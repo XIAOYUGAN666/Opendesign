@@ -106,7 +106,7 @@ describe("ProjectThreadTree", () => {
     mockThreadItems = [];
   });
 
-  test("renders matching rows through the official Items and loads more globally", () => {
+  test("renders matching rows through the official Items and expands within project folder without outer button", () => {
     mockThreadItems = [
       makeThread("thread-1", "审查一"),
       makeThread("thread-2", "审查二"),
@@ -119,8 +119,7 @@ describe("ProjectThreadTree", () => {
       expandedProjectIds: new Set([project.id]),
     });
     const onToggleProject = jest.fn();
-    const onShowAllProject = jest.fn();
-    const onLoadMore = jest.fn();
+    const onExpandMoreProject = jest.fn();
 
     render(
       <SidebarProvider>
@@ -129,8 +128,7 @@ describe("ProjectThreadTree", () => {
           hasMore
           isLoadingMore={false}
           onToggleProject={onToggleProject}
-          onShowAllProject={onShowAllProject}
-          onLoadMore={onLoadMore}
+          onExpandMoreProject={onExpandMoreProject}
         />
       </SidebarProvider>,
     );
@@ -145,8 +143,17 @@ describe("ProjectThreadTree", () => {
         key: "project:11111111-1111-4111-8111-111111111111",
       }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
-    expect(onLoadMore).toHaveBeenCalledTimes(1);
+
+    // 外层不应该有单独的“加载更多”按钮
+    expect(
+      screen.queryByRole("button", { name: "加载更多" }),
+    ).not.toBeInTheDocument();
+
+    // 在项目内因为 hasMore 为 true，显示“展开显示”按钮
+    const expandButton = screen.getByRole("button", { name: "展开显示" });
+    expect(expandButton).toBeInTheDocument();
+    fireEvent.click(expandButton);
+    expect(onExpandMoreProject).toHaveBeenCalledTimes(1);
   });
 
   test("hides a closed project's conversations until that project is opened", () => {
@@ -165,8 +172,7 @@ describe("ProjectThreadTree", () => {
           hasMore={false}
           isLoadingMore={false}
           onToggleProject={onToggleProject}
-          onShowAllProject={jest.fn()}
-          onLoadMore={jest.fn()}
+          onExpandMoreProject={jest.fn()}
         />
       </SidebarProvider>,
     );
@@ -180,9 +186,9 @@ describe("ProjectThreadTree", () => {
     );
   });
 
-  test("offers a separate expand-display action after an open project reaches five rows", () => {
+  test("offers a separate expand-display action after an open project exceeds initial 20 rows", () => {
     const project = makeProject();
-    mockThreadItems = Array.from({ length: 6 }, (_, index) =>
+    mockThreadItems = Array.from({ length: 25 }, (_, index) =>
       makeThread(`thread-${index}`, `审查${index}`),
     );
     const projection = projectThreadProjection({
@@ -190,7 +196,7 @@ describe("ProjectThreadTree", () => {
       threadItems: mockThreadItems,
       expandedProjectIds: new Set([project.id]),
     });
-    const onShowAllProject = jest.fn();
+    const onExpandMoreProject = jest.fn();
 
     render(
       <SidebarProvider>
@@ -199,16 +205,15 @@ describe("ProjectThreadTree", () => {
           hasMore={false}
           isLoadingMore={false}
           onToggleProject={jest.fn()}
-          onShowAllProject={onShowAllProject}
-          onLoadMore={jest.fn()}
+          onExpandMoreProject={onExpandMoreProject}
         />
       </SidebarProvider>,
     );
 
-    expect(screen.getByText("审查4")).toBeInTheDocument();
-    expect(screen.queryByText("审查5")).not.toBeInTheDocument();
+    expect(screen.getByText("审查19")).toBeInTheDocument();
+    expect(screen.queryByText("审查20")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "展开显示" }));
-    expect(onShowAllProject).toHaveBeenCalledWith(
+    expect(onExpandMoreProject).toHaveBeenCalledWith(
       expect.objectContaining({ key: `project:${project.id}` }),
     );
   });
@@ -239,5 +244,99 @@ describe("ProjectThreadTree", () => {
     );
 
     expect(screen.getByRole("region", { name: "已归档" })).toBeInTheDocument();
+  });
+
+  test("renders 16px placeholder when thread is idle without MessageSquare icon", () => {
+    const thread = makeThread("thread-idle", "空闲线程");
+    mockThreadItems = [thread];
+    const project = makeProject();
+    const projection = projectThreadProjection({
+      projects: [project],
+      threadItems: mockThreadItems,
+      expandedProjectIds: new Set([project.id]),
+    });
+
+    const { container } = render(
+      <SidebarProvider>
+        <ProjectThreadTree
+          projection={projection}
+          hasMore={false}
+          isLoadingMore={false}
+          onToggleProject={jest.fn()}
+          onShowAllProject={jest.fn()}
+          onLoadMore={jest.fn()}
+        />
+      </SidebarProvider>,
+    );
+
+    expect(screen.getByText("空闲线程")).toBeInTheDocument();
+    // MessageSquare icon should not exist anywhere
+    expect(container.querySelector("svg.lucide-message-square")).not.toBeInTheDocument();
+    // Loader should not exist when idle
+    expect(screen.queryByRole("status", { name: "正在生成" })).not.toBeInTheDocument();
+    // 16px placeholder slot exists
+    const placeholder = container.querySelector(".size-4.shrink-0.block");
+    expect(placeholder).toBeInTheDocument();
+  });
+
+  test("renders 3x3 matrix loader when thread is running", () => {
+    const runningThread: ProjectThreadItem = {
+      ...makeThread("thread-running", "运行中线程"),
+      isRunning: true,
+    };
+    mockThreadItems = [runningThread];
+    const project = makeProject();
+    const projection = projectThreadProjection({
+      projects: [project],
+      threadItems: mockThreadItems,
+      expandedProjectIds: new Set([project.id]),
+    });
+
+    render(
+      <SidebarProvider>
+        <ProjectThreadTree
+          projection={projection}
+          hasMore={false}
+          isLoadingMore={false}
+          onToggleProject={jest.fn()}
+          onShowAllProject={jest.fn()}
+          onLoadMore={jest.fn()}
+        />
+      </SidebarProvider>,
+    );
+
+    expect(screen.getByText("运行中线程")).toBeInTheDocument();
+    const loader = screen.getByRole("status", { name: "正在生成" });
+    expect(loader).toBeInTheDocument();
+    expect(loader).toHaveAttribute("data-slot", "thread-item-loader");
+    expect(loader).toHaveClass("size-4", "grid-cols-3");
+  });
+
+  test("expand-display button includes 16px placeholder and muted style", () => {
+    const project = makeProject();
+    mockThreadItems = Array.from({ length: 25 }, (_, index) =>
+      makeThread(`thread-${index}`, `审查${index}`),
+    );
+    const projection = projectThreadProjection({
+      projects: [project],
+      threadItems: mockThreadItems,
+      expandedProjectIds: new Set([project.id]),
+    });
+
+    render(
+      <SidebarProvider>
+        <ProjectThreadTree
+          projection={projection}
+          hasMore={false}
+          isLoadingMore={false}
+          onToggleProject={jest.fn()}
+          onExpandMoreProject={jest.fn()}
+        />
+      </SidebarProvider>,
+    );
+
+    const showAllBtn = screen.getByRole("button", { name: "展开显示" });
+    expect(showAllBtn).toHaveClass("text-muted-foreground/75");
+    expect(showAllBtn.querySelector(".size-4.shrink-0.block")).toBeInTheDocument();
   });
 });

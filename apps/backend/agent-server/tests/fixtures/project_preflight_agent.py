@@ -21,7 +21,6 @@ class ChatState(MessagesState):
     fault_pending: bool
     todos: list[Todo]
     approval_decisions: dict[str, object]
-    turn_activity: dict[str, object]
     ui: Annotated[list[AnyUIMessage], ui_message_reducer]
 
 
@@ -38,16 +37,8 @@ def activity_node(state: ChatState) -> dict[str, object]:
         {"name": f"fixture_tool_{index}", "args": {"index": index}, "id": f"fixture-tool-{index}", "type": "tool_call"}
         for index in range(1, tool_count + 1)
     ]
-    started = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
     return {
         "messages": [AIMessage(id="fixture-tool-activity-ai", content="", tool_calls=tool_calls)],
-        "turn_activity": {
-            "schemaVersion": 1, "activityId": "fixture-activity", "initialRunId": "fixture-run",
-            "userMessageId": state["messages"][-1].id, "assistantMessageId": "fixture-tool-activity-ai",
-            "boundaryParentMessageId": "fixture-tool-activity-ai", "status": "running",
-            "startedAt": started, "hasToolActivity": True, "elapsedKind": "graph_wall_clock",
-            "includesApprovalWait": True,
-        },
     }
 
 
@@ -127,19 +118,7 @@ async def complete_node(state: ChatState) -> dict[str, object]:
     user_text = " ".join(str(message.content) for message in state["messages"])
     if "验证工具活动" in user_text or "phase6 工具审批" in user_text:
         await asyncio.sleep(0.4)
-        activity = state["turn_activity"]
-        started = datetime.fromisoformat(str(activity["startedAt"]).replace("Z", "+00:00"))
-        completed = datetime.now(timezone.utc)
-        boundary = {
-            **activity,
-            "status": "completed",
-            "completedAt": completed.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
-            "elapsedMs": max(0, int((completed - started).total_seconds() * 1000)),
-        }
-        parent = next(message for message in state["messages"] if message.id == "fixture-tool-activity-ai")
-        push_ui_message("turn_activity_boundary", boundary, id="turn-activity:fixture-activity", message=parent, state_key="ui")
         return {
-            "turn_activity": boundary,
             "messages": [AIMessage(id="workbench-answer-final", content=FULL_ANSWER)],
         }
     await asyncio.sleep(5 if state.get("todos") else 1.5)

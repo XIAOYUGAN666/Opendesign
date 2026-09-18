@@ -1,0 +1,219 @@
+import { render, screen, fireEvent } from "@testing-library/react";
+
+let mockState: {
+  message: {
+    parts: any[];
+    status: { type: "running" | "complete" | "incomplete" | "requires-action" };
+  };
+} = {
+  message: {
+    parts: [],
+    status: { type: "complete" },
+  },
+};
+
+let mockTiming: { totalStreamTime?: number } | undefined = undefined;
+
+jest.mock("@assistant-ui/react", () => ({
+  useAuiState: (selector: (s: typeof mockState) => any) => selector(mockState),
+  useMessageTiming: () => mockTiming,
+}));
+
+import { SessionTimeline } from "@/components/assistant-ui/session-timeline";
+
+describe("SessionTimeline", () => {
+  beforeEach(() => {
+    mockTiming = undefined;
+    mockState = {
+      message: {
+        parts: [],
+        status: { type: "complete" },
+      },
+    };
+  });
+
+  it("returns null when message has only single final text and no process", () => {
+    mockState.message = {
+      parts: [{ type: "text", text: "你好，请问有什么可以帮您？" }],
+      status: { type: "complete" },
+    };
+
+    const { container } = render(<SessionTimeline />);
+    expect(container.firstChild).toBeNull();
+  });
+
+  it("renders ToolTimeline with duration timing, right-aligned chevron, and allows expanding steps", () => {
+    mockTiming = { totalStreamTime: 4_000 };
+    mockState.message = {
+      parts: [
+        { type: "reasoning", text: "这是详细的思考过程推演", status: { type: "complete" } },
+        {
+          type: "tool-call",
+          toolName: "get_project_summary",
+          args: { projectId: "p-123" },
+          result: { name: "OpenDesign" },
+          status: { type: "complete" },
+          toolCallId: "call-1",
+        },
+        { type: "text", text: "这是最终回答" },
+      ],
+      status: { type: "complete" },
+    };
+
+    render(<SessionTimeline />);
+
+    // Outer resting label when complete displays "用时 Xs"
+    expect(screen.getAllByText("用时 4s")[0]).toBeInTheDocument();
+
+    // Expand the outer timeline
+    const mainTrigger = screen.getAllByText("用时 4s")[0];
+    fireEvent.click(mainTrigger);
+
+    // Both reasoning (深度思考) and tool-call (运行) are visible
+    expect(screen.getByText("深度思考")).toBeInTheDocument();
+    expect(screen.getAllByText("运行").length).toBeGreaterThan(0);
+    expect(screen.getByText("get_project_summary")).toBeInTheDocument();
+
+    // Click on the tool call to expand request and result
+    const toolTrigger = screen.getByRole("button", { name: /get_project_summary/u });
+    fireEvent.click(toolTrigger);
+
+    expect(screen.getByText("Request")).toBeInTheDocument();
+    expect(screen.getByText("Result")).toBeInTheDocument();
+    expect(screen.getByText(/"projectId": "p-123"/)).toBeInTheDocument();
+    expect(screen.getByText(/"name": "OpenDesign"/)).toBeInTheDocument();
+
+    // Click on the reasoning step to expand thinking content
+    const reasoningTrigger = screen.getByRole("button", { name: /深度思考/u });
+    fireEvent.click(reasoningTrigger);
+
+    expect(screen.getByText("这是详细的思考过程推演")).toBeInTheDocument();
+  });
+
+  it("classifies tool verbs into 读取, Pwsh, 搜索, 编辑, 运行", () => {
+    mockTiming = { totalStreamTime: 12_000 };
+    mockState.message = {
+      parts: [
+        { type: "tool-call", toolName: "read_file", status: { type: "complete" }, toolCallId: "c1" },
+        { type: "tool-call", toolName: "run_command", status: { type: "complete" }, toolCallId: "c2" },
+        { type: "tool-call", toolName: "search_symbol", status: { type: "complete" }, toolCallId: "c3" },
+        { type: "tool-call", toolName: "write_to_file", status: { type: "complete" }, toolCallId: "c4" },
+        { type: "tool-call", toolName: "calculate_beam", status: { type: "complete" }, toolCallId: "c5" },
+        { type: "text", text: "最终结果" },
+      ],
+      status: { type: "complete" },
+    };
+
+    render(<SessionTimeline />);
+
+    const mainTrigger = screen.getAllByText(/用时 12s/u)[0];
+    fireEvent.click(mainTrigger);
+
+    expect(screen.getAllByText("读取").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Pwsh").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("搜索").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("编辑").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("运行").length).toBeGreaterThan(0);
+  });
+
+  it("renders intermediate text parts inline within the expanded timeline", () => {
+    mockTiming = { totalStreamTime: 8_000 };
+    mockState.message = {
+      parts: [
+        { type: "text", text: "我先检查一下配置..." },
+        { type: "tool-call", toolName: "read_file", status: { type: "complete" }, toolCallId: "c1" },
+        { type: "text", text: "正在根据文件内容进行分析..." },
+        { type: "tool-call", toolName: "calculate_beam", status: { type: "complete" }, toolCallId: "c2" },
+        { type: "text", text: "这是最后的权威报告。" },
+      ],
+      status: { type: "complete" },
+    };
+
+    render(<SessionTimeline />);
+
+    const mainTrigger = screen.getAllByText(/用时 8s/u)[0];
+    fireEvent.click(mainTrigger);
+
+    // Intermediate text parts are rendered in the timeline
+    expect(screen.getByText("我先检查一下配置...")).toBeInTheDocument();
+    expect(screen.getByText("正在根据文件内容进行分析...")).toBeInTheDocument();
+  });
+
+  it("shows live timing label while streaming", () => {
+    mockState.message = {
+      parts: [
+        {
+          type: "tool-call",
+          toolName: "calculate_beam",
+          status: { type: "running" },
+          toolCallId: "call-run",
+        },
+      ],
+      status: { type: "running" },
+    };
+
+    render(<SessionTimeline />);
+
+    expect(screen.getAllByText(/用时 \d+s/).length).toBeGreaterThan(0);
+  });
+
+  it("immediately renders SessionTimeline with active thinking step when message starts streaming with empty parts", () => {
+    mockState.message = {
+      parts: [],
+      status: { type: "running" },
+    };
+
+    render(<SessionTimeline />);
+
+    expect(screen.getByText("深度思考")).toBeInTheDocument();
+    expect(screen.getByText("思考中…")).toBeInTheDocument();
+  });
+
+  it("appends continuing active step after completed tool while still streaming", () => {
+    mockState.message = {
+      parts: [
+        {
+          type: "tool-call",
+          toolName: "read_file",
+          status: { type: "complete" },
+          toolCallId: "call-done",
+        },
+      ],
+      status: { type: "running" },
+    };
+
+    render(<SessionTimeline />);
+
+    expect(screen.getByText("read_file")).toBeInTheDocument();
+    expect(screen.getByText("深度思考")).toBeInTheDocument();
+    expect(screen.getByText("正在继续处理…")).toBeInTheDocument();
+  });
+
+  it("auto-collapses when streaming transitions to complete", () => {
+    mockTiming = { totalStreamTime: 3_000 };
+    mockState.message = {
+      parts: [
+        {
+          type: "tool-call",
+          toolName: "read_file",
+          status: { type: "complete" },
+          toolCallId: "call-done",
+        },
+      ],
+      status: { type: "running" },
+    };
+
+    const { rerender } = render(<SessionTimeline />);
+    expect(screen.getByText("正在继续处理…")).toBeInTheDocument();
+
+    mockState.message = {
+      ...mockState.message,
+      status: { type: "complete" },
+    };
+    rerender(<SessionTimeline />);
+
+    // Now complete: the continuing active step is removed, timeline collapses to duration
+    expect(screen.queryByText("正在继续处理…")).not.toBeInTheDocument();
+    expect(screen.getAllByText("用时 3s")[0]).toBeInTheDocument();
+  });
+});

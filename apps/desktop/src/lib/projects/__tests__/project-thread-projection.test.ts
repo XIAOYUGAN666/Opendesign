@@ -50,8 +50,8 @@ const secondProject = makeProject(
 );
 
 describe("projectThreadProjection", () => {
-  test("keeps projects closed independently, then previews five rows before an explicit full expansion", () => {
-    const threads = Array.from({ length: 6 }, (_, index) =>
+  test("keeps projects closed independently, then previews twenty rows before step expansion", () => {
+    const threads = Array.from({ length: 25 }, (_, index) =>
       makeThread(`thread-${index}`, { projectId: firstProject.id }),
     );
     const closed = projectThreadProjection({
@@ -75,8 +75,17 @@ describe("projectThreadProjection", () => {
       threadItems: threads,
       expandedProjectIds: new Set([firstProject.id]),
     }).activeGroups[0];
-    expect(preview?.visibleThreads).toHaveLength(5);
-    expect(preview?.hiddenLoadedCount).toBe(1);
+    expect(preview?.visibleThreads).toHaveLength(20);
+    expect(preview?.hiddenLoadedCount).toBe(5);
+
+    const stepExpanded = projectThreadProjection({
+      projects: [firstProject],
+      threadItems: threads,
+      expandedProjectIds: new Set([firstProject.id]),
+      projectVisibleLimits: new Map([[firstProject.id, 30]]),
+    }).activeGroups[0];
+    expect(stepExpanded?.visibleThreads).toHaveLength(25);
+    expect(stepExpanded?.hiddenLoadedCount).toBe(0);
 
     const fullyExpanded = projectThreadProjection({
       projects: [firstProject],
@@ -84,7 +93,7 @@ describe("projectThreadProjection", () => {
       expandedProjectIds: new Set([firstProject.id]),
       fullyExpandedProjectIds: new Set([firstProject.id]),
     }).activeGroups[0];
-    expect(fullyExpanded?.visibleThreads).toHaveLength(6);
+    expect(fullyExpanded?.visibleThreads).toHaveLength(25);
     expect(fullyExpanded?.hiddenLoadedCount).toBe(0);
   });
 });

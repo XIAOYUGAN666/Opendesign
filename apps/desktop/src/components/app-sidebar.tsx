@@ -34,9 +34,13 @@ import {
 } from "@/components/ui/sidebar";
 import { useAuiState } from "@assistant-ui/react";
 import { ProjectThreadTree } from "@/components/chat/project-thread-tree";
-import { projectThreadProjection } from "@/lib/projects/project-thread-projection";
+import {
+  PROJECT_THREAD_EXPAND_STEP,
+  PROJECT_THREAD_INITIAL_LIMIT,
+  projectThreadProjection,
+  type ProjectThreadGroup,
+} from "@/lib/projects/project-thread-projection";
 const PROJECT_EXPANSION_STORAGE_KEY = "sidebar.project-expansion.v1";
-const PROJECT_FULL_EXPANSION_STORAGE_KEY = "sidebar.project-full-expansion.v1";
 const subscribeToHydration = () => () => undefined;
 const getClientHydrationSnapshot = () => true;
 const getServerHydrationSnapshot = () => false;
@@ -70,17 +74,17 @@ function useProjectExpansion() {
   const [expandedProjectIds, setExpandedProjectIds] = useState(() =>
     readProjectIds(PROJECT_EXPANSION_STORAGE_KEY),
   );
-  const [fullyExpandedProjectIds, setFullyExpandedProjectIds] = useState(() =>
-    readProjectIds(PROJECT_FULL_EXPANSION_STORAGE_KEY),
-  );
+  const [projectLimits, setProjectLimits] = useState<Record<string, number>>({});
+
   const expandedSet = useMemo(
     () => new Set(expandedProjectIds),
     [expandedProjectIds],
   );
-  const fullyExpandedSet = useMemo(
-    () => new Set(fullyExpandedProjectIds),
-    [fullyExpandedProjectIds],
+  const visibleLimitsMap = useMemo(
+    () => new Map(Object.entries(projectLimits)),
+    [projectLimits],
   );
+
   const open = useCallback((projectId: string) => {
     setExpandedProjectIds((current) => {
       if (current.includes(projectId)) return current;
@@ -89,6 +93,7 @@ function useProjectExpansion() {
       return next;
     });
   }, []);
+
   const toggle = useCallback((projectId: string) => {
     setExpandedProjectIds((current) => {
       const wasOpen = current.includes(projectId);
@@ -97,35 +102,37 @@ function useProjectExpansion() {
         : [...current, projectId];
       writeProjectIds(PROJECT_EXPANSION_STORAGE_KEY, next);
       if (wasOpen) {
-        setFullyExpandedProjectIds((currentFullyExpanded) => {
-          const nextFullyExpanded = currentFullyExpanded.filter(
-            (id) => id !== projectId,
-          );
-          if (nextFullyExpanded.length !== currentFullyExpanded.length) {
-            writeProjectIds(
-              PROJECT_FULL_EXPANSION_STORAGE_KEY,
-              nextFullyExpanded,
-            );
-          }
-          return nextFullyExpanded;
+        // 折叠即重置：收起项目时，重置回初始 20 个
+        setProjectLimits((currentLimits) => {
+          if (!(projectId in currentLimits)) return currentLimits;
+          const nextLimits = { ...currentLimits };
+          delete nextLimits[projectId];
+          return nextLimits;
         });
       }
       return next;
     });
   }, []);
-  const showAll = useCallback(
-    (projectId: string) => {
-      open(projectId);
-      setFullyExpandedProjectIds((current) => {
-        if (current.includes(projectId)) return current;
-        const next = [...current, projectId];
-        writeProjectIds(PROJECT_FULL_EXPANSION_STORAGE_KEY, next);
-        return next;
-      });
-    },
-    [open],
-  );
-  return { expandedSet, fullyExpandedSet, open, toggle, showAll };
+
+  const expandMore = useCallback((projectId: string) => {
+    open(projectId);
+    setProjectLimits((current) => {
+      const currentLimit = current[projectId] ?? PROJECT_THREAD_INITIAL_LIMIT;
+      return {
+        ...current,
+        [projectId]: currentLimit + PROJECT_THREAD_EXPAND_STEP,
+      };
+    });
+  }, [open]);
+
+  return {
+    expandedSet,
+    visibleLimitsMap,
+    projectLimits,
+    open,
+    toggle,
+    expandMore,
+  };
 }
 
 export function AppSidebar() {
@@ -273,12 +280,43 @@ function ReadyHistory() {
   const { catalog } = useProjectRuntime();
   const { selection, store: selectionStore } = useProjectSelection();
   const threads = useAuiState((state) => state.threads);
-  const { expandedSet, fullyExpandedSet, open, toggle, showAll } =
-    useProjectExpansion();
+  const {
+    expandedSet,
+    visibleLimitsMap,
+    projectLimits,
+    open,
+    toggle,
+    expandMore,
+  } = useProjectExpansion();
+  const [loadingProjectId, setLoadingProjectId] = useState<string | null>(null);
 
   useEffect(() => {
     if (selection) open(selection.projectId);
   }, [open, selection]);
+
+  const handleExpandMoreProject = useCallback(
+    async (group: ProjectThreadGroup) => {
+      if (!group.project) return;
+      const projectId = group.project.id;
+      const currentLimit =
+        projectLimits[projectId] ?? PROJECT_THREAD_INITIAL_LIMIT;
+      const nextLimit = currentLimit + PROJECT_THREAD_EXPAND_STEP;
+
+      expandMore(projectId);
+
+      if (group.threads.length < nextLimit && hasMore && !isLoadingMore) {
+        setLoadingProjectId(projectId);
+        try {
+          await loadMore();
+        } catch {
+          // Ignore pagination error and preserve current UI state
+        } finally {
+          setLoadingProjectId(null);
+        }
+      }
+    },
+    [expandMore, hasMore, isLoadingMore, loadMore, projectLimits],
+  );
 
   if (isLoading) return <LoadingHistory />;
 
@@ -321,7 +359,7 @@ function ReadyHistory() {
     threadItems,
     activeThreadId: threads.mainThreadId,
     expandedProjectIds: expandedSet,
-    fullyExpandedProjectIds: fullyExpandedSet,
+    projectVisibleLimits: visibleLimitsMap,
   });
 
   return (
@@ -329,18 +367,15 @@ function ReadyHistory() {
       projection={projection}
       hasMore={hasMore}
       isLoadingMore={isLoadingMore}
+      loadingProjectId={loadingProjectId}
       onToggleProject={(group) => {
         if (!group.project) return;
         toggle(group.project.id);
-        if (!group.expanded && group.hiddenLoadedCount === 0 && hasMore) {
+        if (!group.expanded && group.threads.length === 0 && hasMore) {
           void loadMore().catch(() => undefined);
         }
       }}
-      onShowAllProject={(group) => {
-        if (!group.project) return;
-        showAll(group.project.id);
-      }}
-      onLoadMore={() => void loadMore().catch(() => undefined)}
+      onExpandMoreProject={handleExpandMoreProject}
     />
   );
 }

@@ -3,9 +3,9 @@
 import {
   ChevronDown,
   ChevronRight,
+  Clock,
   FolderClosed,
   FolderOpen,
-  MessageSquare,
 } from "lucide-react";
 import {
   ThreadListItemPrimitive,
@@ -22,14 +22,25 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
+  ThreadItemLoader,
+  formatThreadTime,
+} from "@/components/chat/thread-item-loader";
 
 export type ProjectThreadTreeProps = {
   readonly projection: ProjectThreadProjection;
   readonly hasMore: boolean;
   readonly isLoadingMore: boolean;
+  readonly loadingProjectId?: string | null;
   readonly onToggleProject: (group: ProjectThreadGroup) => void;
-  readonly onShowAllProject: (group: ProjectThreadGroup) => void;
-  readonly onLoadMore: () => void;
+  readonly onExpandMoreProject?: (group: ProjectThreadGroup) => void;
+  readonly onShowAllProject?: (group: ProjectThreadGroup) => void;
+  readonly onLoadMore?: () => void;
 };
 
 function GroupThreadItem({ group }: { group: ProjectThreadGroup }) {
@@ -41,21 +52,59 @@ function GroupThreadItem({ group }: { group: ProjectThreadGroup }) {
     return null;
   }
 
+  const matchingThread = group.visibleThreads.find(
+    (thread) => thread.id === currentThread.id,
+  );
+  const isRunning = Boolean(
+    currentThread.isRunning ?? matchingThread?.isRunning,
+  );
+  const threadTitle = currentThread.title ?? matchingThread?.title ?? "新对话…";
+  const folderName = group.label;
+  const timeDisplay = formatThreadTime(matchingThread?.lastMessageAt);
+
   return (
     <SidebarMenuItem>
       <ThreadListItemPrimitive.Root className="group/thread-item contents">
-        <SidebarMenuButton
-          className="group-data-[active=true]/thread-item:bg-sidebar-accent group-data-[active=true]/thread-item:font-medium group-data-[active=true]/thread-item:text-sidebar-accent-foreground"
-          disabled={group.readOnly}
-          aria-disabled={group.readOnly || undefined}
-          render={<ThreadListItemPrimitive.Trigger />}
-          tooltip={group.readOnly ? group.label : "线程对话"}
-        >
-          <MessageSquare aria-hidden="true" />
-          <span>
-            <ThreadListItemPrimitive.Title fallback="新对话…" />
-          </span>
-        </SidebarMenuButton>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <SidebarMenuButton
+                className="group-data-[active=true]/thread-item:bg-sidebar-accent group-data-[active=true]/thread-item:font-medium group-data-[active=true]/thread-item:text-sidebar-accent-foreground"
+                disabled={group.readOnly}
+                aria-disabled={group.readOnly || undefined}
+                render={<ThreadListItemPrimitive.Trigger />}
+              />
+            }
+          >
+            {isRunning ? (
+              <ThreadItemLoader />
+            ) : (
+              <span aria-hidden="true" className="size-4 shrink-0 block" />
+            )}
+            <span className="min-w-0 flex-1 truncate text-left">
+              <ThreadListItemPrimitive.Title fallback="新对话…" />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent
+            side="right"
+            align="center"
+            sideOffset={8}
+            className="z-50 flex max-w-xs flex-col items-start gap-1.5 rounded-lg border border-border bg-popover p-2.5 text-xs text-popover-foreground shadow-md"
+            arrowClassName="bg-popover fill-popover border-l border-b border-border"
+          >
+            <div className="line-clamp-2 font-medium leading-snug text-foreground">
+              {threadTitle}
+            </div>
+            <div className="flex items-center gap-1.5 text-muted-foreground">
+              <FolderClosed className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{folderName}</span>
+            </div>
+            <div className="flex items-center gap-1.5 text-muted-foreground">
+              <Clock className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>{timeDisplay}</span>
+            </div>
+          </TooltipContent>
+        </Tooltip>
       </ThreadListItemPrimitive.Root>
     </SidebarMenuItem>
   );
@@ -99,13 +148,21 @@ function ProjectGroupHeader({
 
 function ProjectGroup({
   group,
+  hasMore,
+  isLoadingMore,
+  isGroupLoading,
   onToggle,
-  onShowAll,
+  onExpandMore,
 }: {
   readonly group: ProjectThreadGroup;
+  readonly hasMore: boolean;
+  readonly isLoadingMore: boolean;
+  readonly isGroupLoading: boolean;
   readonly onToggle: () => void;
-  readonly onShowAll: () => void;
+  readonly onExpandMore: () => void;
 }) {
+  const canExpandMore = group.hiddenLoadedCount > 0 || hasMore;
+
   return (
     <section
       aria-label={group.label}
@@ -126,15 +183,20 @@ function ProjectGroup({
               </ThreadListPrimitive.Items>
             </SidebarMenu>
           )}
-          {group.hiddenLoadedCount > 0 ? (
+          {canExpandMore ? (
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton
                   type="button"
-                  onClick={onShowAll}
+                  disabled={isLoadingMore}
+                  onClick={onExpandMore}
+                  className="text-muted-foreground/75 hover:text-foreground/75 hover:bg-sidebar-accent/50"
                   tooltip="展开显示"
                 >
-                  <span>展开显示</span>
+                  <span aria-hidden="true" className="size-4 shrink-0 block" />
+                  <span className="min-w-0 flex-1 truncate text-left">
+                    {isLoadingMore && isGroupLoading ? "正在加载…" : "展开显示"}
+                  </span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
@@ -149,21 +211,34 @@ export function ProjectThreadTree({
   projection,
   hasMore,
   isLoadingMore,
+  loadingProjectId,
   onToggleProject,
+  onExpandMoreProject,
   onShowAllProject,
   onLoadMore,
 }: ProjectThreadTreeProps) {
+  const handleExpandMore = onExpandMoreProject ?? onShowAllProject ?? onLoadMore;
+
   return (
     <ThreadListPrimitive.Root className="contents">
       <div data-testid="project-thread-tree" className="grid gap-3">
-        {projection.activeGroups.map((group) => (
-          <ProjectGroup
-            key={group.key}
-            group={group}
-            onToggle={() => onToggleProject(group)}
-            onShowAll={() => onShowAllProject(group)}
-          />
-        ))}
+        {projection.activeGroups.map((group) => {
+          const isGroupLoading =
+            Boolean(group.project && loadingProjectId === group.project.id) ||
+            (!loadingProjectId && isLoadingMore);
+
+          return (
+            <ProjectGroup
+              key={group.key}
+              group={group}
+              hasMore={hasMore}
+              isLoadingMore={isLoadingMore}
+              isGroupLoading={isGroupLoading}
+              onToggle={() => onToggleProject(group)}
+              onExpandMore={() => handleExpandMore?.(group)}
+            />
+          );
+        })}
         {projection.archivedThreads.length > 0 ? (
           <section aria-label="已归档" data-project-group="archived">
             <SidebarMenu>
@@ -192,20 +267,6 @@ export function ProjectThreadTree({
               </ThreadListPrimitive.Items>
             </SidebarMenu>
           </section>
-        ) : null}
-        {hasMore ? (
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                disabled={isLoadingMore}
-                type="button"
-                onClick={onLoadMore}
-                tooltip="加载更多"
-              >
-                <span>{isLoadingMore ? "正在加载…" : "加载更多"}</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
         ) : null}
       </div>
     </ThreadListPrimitive.Root>

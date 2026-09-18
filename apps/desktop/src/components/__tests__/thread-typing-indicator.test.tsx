@@ -197,6 +197,7 @@ describe("Thread typing indicator", () => {
       screen.queryByRole("button", { name: "Scroll to bottom" }),
     ).not.toBeInTheDocument();
 
+    mockAssistantState.thread.isRunning = false;
     mockAssistantState.thread.messages[1] = {
       role: "assistant",
       parts: [{ type: "text", text: "第一段回复" }],

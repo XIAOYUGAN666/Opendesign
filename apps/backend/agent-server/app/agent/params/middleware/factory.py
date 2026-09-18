@@ -15,7 +15,6 @@ from app.agent.params.middleware.current_user_time import (
     create_current_user_time_middleware,
 )
 from app.agent.params.middleware.approval.factory import create_approval_middleware
-from app.agent.params.middleware.turn_activity import create_turn_activity_middleware
 from app.agent.params.middleware.knowledge_citations.middleware import (
     KnowledgeCitationsMiddleware,
 )
@@ -53,7 +52,6 @@ def create_middleware_param(
         ),
         create_tool_retry_middleware(),
         approval,
-        create_turn_activity_middleware(),
         KnowledgeCitationsMiddleware(),
         create_runtime_model_middleware(model_environment, logger),
         create_model_retry_middleware(),

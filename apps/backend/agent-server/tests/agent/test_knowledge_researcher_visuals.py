@@ -13,7 +13,6 @@ from langchain_core.callbacks import BaseCallbackHandler
 import pytest
 
 from app.agent.params.middleware.knowledge_citations.middleware import KnowledgeCitationsMiddleware
-from app.agent.params.middleware.turn_activity.middleware import TurnActivityMiddleware
 from tests.fixtures.knowledge_subagent_agent import (
     DeterministicParentModel,
     child,
@@ -152,7 +151,7 @@ async def test_actual_child_model_sees_image_once_but_returned_state_stays_text_
             "name": "knowledge-researcher", "description": "synthetic visual child",
             "runnable": wrapper,
         }],
-        middleware=[TurnActivityMiddleware(), KnowledgeCitationsMiddleware()],
+        middleware=[KnowledgeCitationsMiddleware()],
     )
     updates = [
         item async for item in parent.astream(
@@ -328,7 +327,7 @@ async def test_invocation_wrapper_preserves_child_namespace_and_task_contract() 
     parent = create_deep_agent(
         model=DeterministicParentModel(),
         subagents=[{**child, "runnable": wrapper}],
-        middleware=[TurnActivityMiddleware(), KnowledgeCitationsMiddleware()],
+        middleware=[KnowledgeCitationsMiddleware()],
     )
     updates = [
         item async for item in parent.astream(

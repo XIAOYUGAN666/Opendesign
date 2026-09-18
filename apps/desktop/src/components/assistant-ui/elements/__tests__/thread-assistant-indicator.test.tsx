@@ -100,11 +100,6 @@ jest.mock("@/components/assistant-ui/elements/follow-up-suggestions.aui", () => 
   ThreadFollowupSuggestions: mockNull,
 }));
 jest.mock("@/components/assistant-ui/elements/image", () => ({ Image: mockNull }));
-jest.mock("@/components/assistant-ui/elements/assistant-thinking-status", () => ({
-  AssistantThinkingStatus: () => (
-    <div data-slot="aui_assistant-thinking-status" role="status" aria-label="正在思考" />
-  ),
-}));
 jest.mock("@/components/assistant-ui/elements/reasoning.aui", () => ({
   Reasoning: mockNull,
   ReasoningContent: mockContainer,
@@ -197,7 +192,11 @@ jest.mock("@assistant-ui/react", () => ({
   ThreadPrimitive: {
     Messages: MockMessages,
     Root: mockContainer,
-    ScrollToBottom: mockNull,
+    ScrollToBottom: ({
+      render,
+      children,
+    }: PropsWithChildren<{ render?: React.ReactElement }>) =>
+      render ? React.cloneElement(render, undefined, children) : <div>{children}</div>,
     Viewport: mockContainer,
     ViewportFooter: mockContainer,
   },
@@ -213,6 +212,7 @@ describe("Thread assistant indicator", () => {
     jest.useFakeTimers();
     mockState.message.parts = [];
     mockState.message.status = { type: "running" };
+    mockState.thread.isRunning = true;
     mockState.thread.messages[1].parts = [];
   });
 
@@ -229,11 +229,13 @@ describe("Thread assistant indicator", () => {
     ).toBeInTheDocument();
     expect(screen.getByTestId("typing-indicator")).toBeInTheDocument();
 
+    mockState.thread.isRunning = false;
     mockState.message.parts = [{ type: "text", text: "第一段回复" }];
     mockState.thread.messages[1].parts = mockState.message.parts;
     view.rerender(<Thread autoFocus={false} />);
 
     expect(document.querySelector('[data-slot="generation-loader"]')).not.toBeInTheDocument();
+    expect(screen.queryByTestId("typing-indicator")).not.toBeInTheDocument();
     expect(screen.getByTestId("streaming-text")).toHaveTextContent("第一段回复");
     expect(jest.getTimerCount()).toBe(0);
   });

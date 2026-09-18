@@ -8,7 +8,7 @@ import {
 import { useStreamRuntime } from "@assistant-ui/react-langchain";
 import { ApprovalPresentation } from "@/components/chat/approval-presentation";
 import { ProjectToolCallPresentation } from "@/components/chat/tool-call-presentation";
-import { ProjectAssistantMessage } from "@/components/chat/turn-activity-presentation";
+import { AssistantMessage } from "@/components/assistant-ui/assistant-message";
 import { KnowledgeCitationsDataUI } from "@/components/chat/knowledge-citation-text";
 import {
   createContext,
@@ -177,7 +177,7 @@ function PermissionProfileComposerAction() {
 }
 
 const PROJECT_THREAD_COMPONENTS: ThreadComponents = {
-  AssistantMessage: ProjectAssistantMessage,
+  AssistantMessage,
   ToolFallback: ProjectToolCallPresentation,
   ViewportFooterInteraction: ApprovalPresentation,
   ComposerActionBarLeading: PermissionProfileComposerAction,

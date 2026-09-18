@@ -25,6 +25,17 @@ jest.mock("@/hooks/use-project-selection", () => ({
   useProjectSelection: () => mockUseProjectSelection(),
 }));
 
+import React, { createContext, useContext } from "react";
+
+let mockThreadsState = {
+  threadItems: [] as Array<Record<string, unknown>>,
+  mainThreadId: undefined as string | undefined,
+};
+
+const mockThreadContext = createContext<{ id?: string; title?: string } | undefined>(
+  undefined,
+);
+
 jest.mock("@assistant-ui/react", () => {
   const Button = ({ children, ...props }: React.ComponentProps<"button">) => (
     <button {...props}>{children}</button>
@@ -47,22 +58,35 @@ jest.mock("@assistant-ui/react", () => {
         children,
       }: {
         children?: (value: unknown) => React.ReactNode;
-      }) => (children ? <>{children({})}</> : null),
+      }) => (
+        <>
+          {mockThreadsState.threadItems.map((item) => (
+            <mockThreadContext.Provider
+              key={String(item.id)}
+              value={item as { id?: string; title?: string }}
+            >
+              {children ? children(item) : null}
+            </mockThreadContext.Provider>
+          ))}
+        </>
+      ),
       LoadMore: Button,
     },
     ThreadListItemPrimitive: {
       Root: ThreadItemRoot,
       Trigger: Button,
-      Title: ({ fallback }: { fallback?: React.ReactNode }) => <>{fallback}</>,
+      Title: ({ fallback }: { fallback?: React.ReactNode }) => {
+        const item = useContext(mockThreadContext);
+        return <>{item?.title ?? fallback}</>;
+      },
     },
-    useAuiState: (selector: (state: unknown) => unknown) =>
-      selector({
-        threadListItem: undefined,
-        threads: {
-          threadItems: [],
-          mainThreadId: undefined,
-        },
-      }),
+    useAuiState: (selector: (state: unknown) => unknown) => {
+      const item = useContext(mockThreadContext);
+      return selector({
+        threadListItem: item,
+        threads: mockThreadsState,
+      });
+    },
   };
 });
 
@@ -93,6 +117,10 @@ describe("AppSidebar", () => {
       reset: jest.fn(),
       store: { get: jest.fn(() => null) },
     });
+    mockThreadsState = {
+      threadItems: [],
+      mainThreadId: undefined,
+    };
   });
 
   function renderSidebar(
@@ -239,11 +267,106 @@ describe("AppSidebar", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows load more when the adapter reports another page", () => {
+  it("never renders outer load-more button and confines pagination to open project folder", () => {
+    const project = {
+      id: "project-1",
+      systemKey: null,
+      name: "结构项目",
+      kind: "managed" as const,
+      status: "active" as const,
+      sortOrder: 0,
+      primaryWorkspace: {
+        id: "ws-1",
+        kind: "managed" as const,
+        displayName: "结构项目",
+        displayPath: "…/结构项目",
+        status: "active" as const,
+        bindingVersion: 1,
+        syncPolicyVersion: 1,
+        lastValidatedAt: null,
+      },
+      createdAt: null,
+      updatedAt: null,
+    };
+    mockUseProjectRuntime.mockReturnValue({
+      catalog: { activeProjects: [project] },
+    });
+
     renderSidebar("ready", "ready", true);
 
     expect(
-      screen.getByRole("button", { name: "加载更多" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: "加载更多" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "结构项目" }));
+
+    const expandButton = screen.getByRole("button", { name: "展开显示" });
+    expect(expandButton).toBeInTheDocument();
+  });
+
+  it("resets expanded count back to initial 20 when project folder is collapsed and reopened", () => {
+    const project = {
+      id: "project-1",
+      systemKey: null,
+      name: "结构项目",
+      kind: "managed" as const,
+      status: "active" as const,
+      sortOrder: 0,
+      primaryWorkspace: {
+        id: "ws-1",
+        kind: "managed" as const,
+        displayName: "结构项目",
+        displayPath: "…/结构项目",
+        status: "active" as const,
+        bindingVersion: 1,
+        syncPolicyVersion: 1,
+        lastValidatedAt: null,
+      },
+      createdAt: null,
+      updatedAt: null,
+    };
+    mockUseProjectRuntime.mockReturnValue({
+      catalog: { activeProjects: [project] },
+    });
+
+    const threadItems = Array.from({ length: 25 }, (_, index) => ({
+      id: `thread-${index}`,
+      remoteId: `thread-${index}`,
+      title: `审查对话-${index}`,
+      status: "regular" as const,
+      custom: { projectId: project.id },
+      isRunning: false,
+    }));
+    mockThreadsState = {
+      threadItems,
+      mainThreadId: undefined,
+    };
+
+    renderSidebar("ready", "ready", false);
+
+    // 展开项目
+    const trigger = screen.getByRole("button", { name: "结构项目" });
+    fireEvent.click(trigger);
+
+    // 初始展示 20 个（0..19），第 21 个（index 20）不在文档中
+    expect(screen.getByText("审查对话-19")).toBeInTheDocument();
+    expect(screen.queryByText("审查对话-20")).not.toBeInTheDocument();
+
+    // 点击“展开显示”
+    fireEvent.click(screen.getByRole("button", { name: "展开显示" }));
+
+    // 步进展开后显示第 21 个（index 20）
+    expect(screen.getByText("审查对话-20")).toBeInTheDocument();
+
+    // 收起折叠项目
+    fireEvent.click(trigger);
+    expect(screen.queryByText("审查对话-0")).not.toBeInTheDocument();
+
+    // 再次点击展开项目
+    fireEvent.click(trigger);
+
+    // 验证重置：重新展示初始 20 个，第 21 个被重新折叠
+    expect(screen.getByText("审查对话-19")).toBeInTheDocument();
+    expect(screen.queryByText("审查对话-20")).not.toBeInTheDocument();
   });
 });

@@ -14,7 +14,6 @@ import { File } from "@/components/assistant-ui/elements/file";
 import { ThreadFollowupSuggestions } from "@/components/assistant-ui/elements/follow-up-suggestions.aui";
 import { Image } from "@/components/assistant-ui/elements/image";
 import { AssistantLoadingState } from "@/components/assistant-ui/elements/loading-state.aui";
-import { AssistantThinkingStatus } from "@/components/assistant-ui/elements/assistant-thinking-status";
 import { StaticReasoningGroup } from "@/components/assistant-ui/elements/reasoning-panel.aui";
 import { Reasoning } from "@/components/assistant-ui/elements/reasoning.aui";
 import { StreamingTextPart } from "@/components/assistant-ui/elements/streaming-text.aui";
@@ -185,12 +184,6 @@ const isHistoryLoadingView = (s: AssistantState) =>
   !s.thread.isDisabled &&
   !s.threads.isLoading;
 
-const isWaitingForAssistantContent = (s: AssistantState) => {
-  if (!s.thread.isRunning) return false;
-  const lastMessage = s.thread.messages.at(-1);
-  return lastMessage?.role === "assistant" && lastMessage.parts.length === 0;
-};
-
 const ThreadHistorySkeleton: FC = () => (
   <div
     data-slot="aui_thread-history-skeleton"
@@ -342,27 +335,45 @@ const ThreadMessage: FC = () => {
 };
 
 const ThreadViewportControl: FC = () => {
-  const isWaiting = useAuiState(isWaitingForAssistantContent);
-
   return (
     <div className="pointer-events-none absolute inset-x-0 -top-12 z-10 h-9">
       <div className="absolute inset-y-0 right-[calc(50%+1.5rem)] left-0 flex items-center justify-end [&>*]:pointer-events-auto">
         <TodoListPopover />
       </div>
       <div className="pointer-events-auto absolute left-1/2 -translate-x-1/2">
-        {isWaiting ? (
-          <TypingIndicator className="aui-thread-typing-indicator" announce={false} />
-        ) : (
-          <ThreadScrollToBottom />
-        )}
+        <ThreadScrollToBottom />
       </div>
     </div>
   );
 };
 
 const ThreadScrollToBottom: FC = () => {
+  const isRunning = useAuiState((s) => s.thread.isRunning);
+
   return (
-    <ThreadPrimitive.ScrollToBottom render={<TooltipIconButton tooltip="Scroll to bottom" variant="outline" className="aui-thread-scroll-to-bottom dark:border-border dark:bg-background dark:hover:bg-accent rounded-full p-4 disabled:invisible" />}><ArrowDownIcon /></ThreadPrimitive.ScrollToBottom>
+    <ThreadPrimitive.ScrollToBottom
+      render={
+        isRunning ? (
+          <button
+            type="button"
+            className="aui-thread-typing-indicator bg-background border-border hover:bg-accent flex items-center justify-center rounded-full border shadow-sm transition-opacity disabled:invisible cursor-pointer px-3 py-1.5"
+            aria-label="回到底部"
+          />
+        ) : (
+          <TooltipIconButton
+            tooltip="Scroll to bottom"
+            variant="outline"
+            className="aui-thread-scroll-to-bottom dark:border-border dark:bg-background dark:hover:bg-accent rounded-full p-4 disabled:invisible"
+          />
+        )
+      }
+    >
+      {isRunning ? (
+        <TypingIndicator className="aui-thread-typing-indicator" announce={false} />
+      ) : (
+        <ArrowDownIcon />
+      )}
+    </ThreadPrimitive.ScrollToBottom>
   );
 };
 
@@ -615,7 +626,7 @@ export const DefaultAssistantMessage: FC<{
   } = useContext(ThreadComponentsContext);
 
   return (
-    <AssistantMessageShell afterContent={<AssistantThinkingStatus paused={false} />}>
+    <AssistantMessageShell>
         <MessagePrimitive.GroupedParts
           groupBy={groupPartByType({
             reasoning: ["group-chainOfThought", "group-reasoning"],

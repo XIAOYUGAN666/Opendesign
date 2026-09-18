@@ -20,8 +20,8 @@ export function ApprovalPresentation({ children }: PropsWithChildren) {
   const raw = useLangChainInterrupts();
   const threadId = useAuiState((s) => s.threadListItem.id);
   const loading = useAuiState((s) => s.thread.isLoading);
-  if (loading) return <p role="status">正在加载对话…</p>;
   if (raw.length === 0) return children;
+  if (loading) return <p role="status">正在加载对话…</p>;
   const interrupts: ApprovalInterrupt[] = [];
   for (const item of raw) {
     const parsed = parseApprovalInterrupt(item);

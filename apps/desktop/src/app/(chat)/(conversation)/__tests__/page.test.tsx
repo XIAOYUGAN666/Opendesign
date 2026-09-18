@@ -29,12 +29,13 @@ describe("Conversation page", () => {
 
     render(<ConversationPage />);
 
-    expect(screen.getByRole("status")).toHaveTextContent(message);
-    expect(screen.getByText(message)).toHaveClass(
-      "text-sm",
-      "font-normal",
-      "text-muted-foreground",
-    );
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent(message);
+    expect(status).toHaveAttribute("aria-label", message);
+    expect(screen.getByText(message)).toHaveClass("sr-only");
+    expect(
+      document.querySelectorAll('[data-slot="skeleton"]').length,
+    ).toBeGreaterThan(0);
   });
 
   test.each([

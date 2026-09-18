@@ -63,6 +63,13 @@ it("keeps children only without current interrupts", () => {
     screen.queryByRole("button", { name: /在本对话/ }),
   ).not.toBeInTheDocument();
 });
+it("renders children without interrupts even when Thread is loading", () => {
+  mockInterrupts = [];
+  mockLoading = true;
+  render(view());
+  expect(screen.getByRole("textbox")).toBeInTheDocument();
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+});
 it("submits a single action once and keeps its request visible until runtime clears", async () => {
   mockInterrupts = [pending("i1")];
   const result = render(view());

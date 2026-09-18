@@ -29,9 +29,9 @@ pnpm run test:e2e:browser
 
 ```powershell
 cd apps\backend\agent-server
-uv run python -m pytest -q tests/agent/test_turn_activity_middleware.py tests/agent/test_params.py
+uv run python -m pytest -q tests/agent/test_params.py
 cd ..\..\..\desktop
-pnpm test -- --runInBand src/lib/agent-server/__tests__/turn-activity-contract.test.ts src/components/chat/__tests__/tool-call-presentation.test.tsx src/components/chat/__tests__/turn-activity-presentation.test.tsx src/components/__tests__/thread-thinking-indicator.test.tsx
+pnpm test -- --runInBand src/components/assistant-ui/__tests__/session-timeline.test.tsx src/components/assistant-ui/__tests__/assistant-message.test.tsx src/components/chat/__tests__/tool-call-presentation.test.tsx src/components/__tests__/thread-thinking-indicator.test.tsx
 pnpm exec playwright test tests/e2e/tool-activity.spec.ts
 pnpm exec playwright test --config playwright.browser.config.ts tests/e2e/tool-activity.spec.ts
 ```

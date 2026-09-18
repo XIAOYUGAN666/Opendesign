@@ -85,10 +85,9 @@ export function ToolTimeline({
       data-slot="tool-timeline"
       open={open}
       onOpenChange={onOpenChange}
-      className={cn("w-full max-w-sm", className)}
+      className={cn("w-full border-b border-border/40 pb-2.5 mb-2", className)}
     >
-      <CollapsibleTrigger className="group/trigger text-foreground/55 hover:text-foreground/90 flex items-center gap-1.5 rounded-md py-1 text-[13.5px] transition-colors outline-none">
-        <ChevronRightIcon className="size-3.5 shrink-0 opacity-60 transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] group-data-open/trigger:rotate-90 group-data-panel-open/trigger:rotate-90 motion-reduce:transition-none" />
+      <CollapsibleTrigger className="group/trigger text-foreground/55 hover:text-foreground/90 flex w-full items-center justify-between rounded-md py-1 text-[13.5px] transition-colors outline-none cursor-pointer">
         <SwapLabel
           active={streaming ? 0 : 1}
           className="text-start tabular-nums"
@@ -101,9 +100,10 @@ export function ToolTimeline({
           </ShimmerLabel>
           <>{restingLabel}</>
         </SwapLabel>
+        <ChevronRightIcon className="size-3.5 shrink-0 opacity-60 transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] group-data-open/trigger:rotate-90 group-data-panel-open/trigger:rotate-90 motion-reduce:transition-none" />
       </CollapsibleTrigger>
       <CollapsibleContent className={cn(collapsePanel, "outline-none")}>
-        <div className="flex flex-col gap-2.5 ps-4 pt-2.5">
+        <div className="flex w-full flex-col gap-2.5 ps-2 pt-2.5">
           {take(steps, visibleSteps).map((step, index, shown) => {
             const active = streaming && index === shown.length - 1;
             const body = renderStep ? (

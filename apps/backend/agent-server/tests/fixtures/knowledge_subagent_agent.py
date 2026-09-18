@@ -16,7 +16,6 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMe
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 from app.agent.params.middleware.knowledge_citations.middleware import KnowledgeCitationsMiddleware
-from app.agent.params.middleware.turn_activity.middleware import TurnActivityMiddleware
 from app.agent.params.subagents.knowledge_researcher.middleware import create_knowledge_middleware
 from app.agent.params.subagents.knowledge_researcher.client import KnowledgeSearchClientError
 from app.agent.params.subagents.knowledge_researcher.prompts import SYSTEM_PROMPT
@@ -198,6 +197,6 @@ child: CompiledSubAgent = {
 }
 agent = create_deep_agent(
     model=DeterministicParentModel(), subagents=[child],
-    middleware=[TurnActivityMiddleware(), KnowledgeCitationsMiddleware()],
+    middleware=[KnowledgeCitationsMiddleware()],
     system_prompt="确定性合成 fixture：每轮只委托 knowledge-researcher 一次。",
 )

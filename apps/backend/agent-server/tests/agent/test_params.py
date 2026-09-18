@@ -145,7 +145,6 @@ def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.MonkeyPat
         "ToolCallLimitMiddleware",
         "ToolRetryMiddleware",
         "ApprovalPolicyMiddleware",
-        "TurnActivityMiddleware",
         "KnowledgeCitationsMiddleware",
         "dynamic_model_switcher",
         "ModelRetryMiddleware",
@@ -168,7 +167,7 @@ def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.MonkeyPat
     assert tool_retry.max_delay == 4.0
     assert tool_retry.jitter is True
 
-    model_retry = params["middleware"][7]
+    model_retry = params["middleware"][6]
     assert isinstance(model_retry, ModelRetryMiddleware)
     assert model_retry.max_retries == 2
     assert model_retry.on_failure == "continue"
@@ -176,7 +175,7 @@ def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.MonkeyPat
     assert model_retry.backoff_factor == 2.0
     assert model_retry.max_delay == 10.0
     assert model_retry.jitter is True
-    model_limit = params["middleware"][8]
+    model_limit = params["middleware"][7]
     assert isinstance(model_limit, ModelCallLimitMiddleware)
     assert model_limit.run_limit == 24
     assert model_limit.exit_behavior == "end"

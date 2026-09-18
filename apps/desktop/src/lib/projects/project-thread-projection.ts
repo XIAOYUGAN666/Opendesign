@@ -1,6 +1,8 @@
 import type { ProjectSummary } from "@/lib/api-server/project-contract";
 
-export const PROJECT_THREAD_PREVIEW_LIMIT = 5;
+export const PROJECT_THREAD_INITIAL_LIMIT = 20;
+export const PROJECT_THREAD_EXPAND_STEP = 10;
+export const PROJECT_THREAD_PREVIEW_LIMIT = PROJECT_THREAD_INITIAL_LIMIT;
 
 export type ProjectThreadItem = {
   readonly id: string;
@@ -37,6 +39,7 @@ export type ProjectThreadProjectionInput = {
   readonly activeThreadId?: string;
   readonly expandedProjectIds?: ReadonlySet<string>;
   readonly fullyExpandedProjectIds?: ReadonlySet<string>;
+  readonly projectVisibleLimits?: ReadonlyMap<string, number>;
 };
 
 function projectIdOf(thread: ProjectThreadItem): string | undefined {
@@ -51,13 +54,14 @@ function makeGroup(
   threads: readonly ProjectThreadItem[],
   expanded: boolean,
   fullyExpanded: boolean,
+  limit: number,
   readOnly: boolean,
 ): ProjectThreadGroup {
   const visibleThreads = !expanded
     ? []
     : fullyExpanded
       ? [...threads]
-      : threads.slice(0, PROJECT_THREAD_PREVIEW_LIMIT);
+      : threads.slice(0, limit);
   return {
     key,
     label,
@@ -79,6 +83,7 @@ export function projectThreadProjection({
   activeThreadId,
   expandedProjectIds = new Set<string>(),
   fullyExpandedProjectIds = new Set<string>(),
+  projectVisibleLimits,
 }: ProjectThreadProjectionInput): ProjectThreadProjection {
   const projectById = new Map(projects.map((project) => [project.id, project]));
   const activeThreads = threadItems.filter(
@@ -93,17 +98,20 @@ export function projectThreadProjection({
   const activeThreadProjectId = activeThread
     ? projectIdOf(activeThread)
     : undefined;
-  const activeGroups = projects.map((project) =>
-    makeGroup(
+  const activeGroups = projects.map((project) => {
+    const limit =
+      projectVisibleLimits?.get(project.id) ?? PROJECT_THREAD_INITIAL_LIMIT;
+    return makeGroup(
       `project:${project.id}`,
       project.name,
       project,
       activeThreads.filter((thread) => projectIdOf(thread) === project.id),
       expandedProjectIds.has(project.id),
       fullyExpandedProjectIds.has(project.id),
+      limit,
       false,
-    ),
-  );
+    );
+  });
 
   return {
     activeGroups,
