@@ -32,9 +32,9 @@ let mockThreadsState = {
   mainThreadId: undefined as string | undefined,
 };
 
-const mockThreadContext = createContext<{ id?: string; title?: string } | undefined>(
-  undefined,
-);
+const mockThreadContext = createContext<
+  { id?: string; title?: string } | undefined
+>(undefined);
 
 jest.mock("@assistant-ui/react", () => {
   const Button = ({ children, ...props }: React.ComponentProps<"button">) => (
@@ -376,5 +376,68 @@ describe("AppSidebar", () => {
     // 验证重置：重新展示初始 20 个，第 21 个被重新折叠
     expect(screen.getByText("审查对话-19")).toBeInTheDocument();
     expect(screen.queryByText("审查对话-20")).not.toBeInTheDocument();
+  });
+
+  it("navigates to conversation route and selects project when an existing thread is clicked from knowledge", () => {
+    const selectProject = jest.fn();
+    mockUsePathname.mockReturnValue("/knowledge");
+    mockUseProjectSelection.mockReturnValue({
+      reset: jest.fn(),
+      selectProject,
+      selection: null,
+      store: { get: jest.fn(() => null) },
+    });
+
+    const project = {
+      id: "project-1",
+      systemKey: null,
+      name: "结构项目",
+      kind: "managed" as const,
+      status: "active" as const,
+      sortOrder: 0,
+      primaryWorkspace: {
+        id: "ws-1",
+        kind: "managed" as const,
+        displayName: "结构项目",
+        displayPath: "…/结构项目",
+        status: "active" as const,
+        bindingVersion: 1,
+        syncPolicyVersion: 1,
+        lastValidatedAt: null,
+      },
+      createdAt: null,
+      updatedAt: null,
+    };
+    mockUseProjectRuntime.mockReturnValue({
+      catalog: { activeProjects: [project] },
+    });
+
+    mockThreadsState = {
+      threadItems: [
+        {
+          id: "thread-1",
+          remoteId: "thread-1",
+          title: "测试对话",
+          status: "regular" as const,
+          custom: { projectId: project.id },
+          isRunning: false,
+        },
+      ],
+      mainThreadId: undefined,
+    };
+
+    renderSidebar("ready");
+
+    // 展开项目
+    fireEvent.click(screen.getByRole("button", { name: "结构项目" }));
+
+    // 点击该项目下的对话线程
+    fireEvent.click(screen.getByRole("button", { name: "测试对话" }));
+
+    expect(mockPush).toHaveBeenCalledWith("/");
+    expect(selectProject).toHaveBeenCalledWith({
+      projectId: "project-1",
+      workspaceBindingVersion: 1,
+    });
   });
 });

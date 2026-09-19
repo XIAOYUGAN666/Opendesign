@@ -52,4 +52,26 @@ describe("StreamingTextPart", () => {
     expect(streamingText).toHaveTextContent("你好，OpenDesign 助手！");
     expect(streamingText).toHaveAttribute("aria-busy", "true");
   });
+
+  it("renders null and no lonely blue cursor when text is empty or whitespace during running", () => {
+    const view = render(
+      <StreamingTextPart
+        type="text"
+        text=""
+        status={{ type: "running" }}
+      />,
+    );
+
+    expect(view.container.firstChild).toBeNull();
+
+    view.rerender(
+      <StreamingTextPart
+        type="text"
+        text={"   \n\t  "}
+        status={{ type: "running" }}
+      />,
+    );
+
+    expect(view.container.firstChild).toBeNull();
+  });
 });

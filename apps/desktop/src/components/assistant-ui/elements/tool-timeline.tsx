@@ -9,7 +9,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
-import { collapsePanel, ShimmerLabel, SwapLabel } from "./surfaces";
+import { collapsePanel, SwapLabel } from "./surfaces";
 import { take } from "../utils/range";
 
 export interface TimelineStep {
@@ -46,7 +46,7 @@ export interface ToolTimelineProps {
 
 function DefaultTimelineStep({
   step,
-  active,
+  active: _active,
 }: {
   step: TimelineStep;
   active: boolean;
@@ -55,12 +55,9 @@ function DefaultTimelineStep({
   return (
     <div className="fade-in slide-in-from-bottom-1 animate-in fill-mode-both text-foreground/55 flex items-center gap-2 text-[13.5px] duration-300">
       <Icon className="text-foreground/35 size-3.5 shrink-0" />
-      <ShimmerLabel
-        active={active}
-        className="relative inline-block leading-none"
-      >
+      <span className="relative inline-block leading-none">
         {step.verb}
-      </ShimmerLabel>
+      </span>
       <span className="bg-foreground/[0.06] text-foreground/70 rounded-md px-1.5 py-0.5 font-mono text-[11px]">
         {step.chip}
       </span>
@@ -92,12 +89,9 @@ export function ToolTimeline({
           active={streaming ? 0 : 1}
           className="text-start tabular-nums"
         >
-          <ShimmerLabel
-            active={streaming}
-            className="relative inline-block leading-none"
-          >
+          <span className="relative inline-block leading-none">
             {activeLabel}
-          </ShimmerLabel>
+          </span>
           <>{restingLabel}</>
         </SwapLabel>
         <ChevronRightIcon className="size-3.5 shrink-0 opacity-60 transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] group-data-open/trigger:rotate-90 group-data-panel-open/trigger:rotate-90 motion-reduce:transition-none" />

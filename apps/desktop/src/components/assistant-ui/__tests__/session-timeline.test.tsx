@@ -157,19 +157,20 @@ describe("SessionTimeline", () => {
     expect(screen.getAllByText(/用时 \d+s/).length).toBeGreaterThan(0);
   });
 
-  it("immediately renders SessionTimeline with active thinking step when message starts streaming with empty parts", () => {
+  it("immediately renders SessionTimeline with waiting thinking step when message starts streaming with empty parts", () => {
     mockState.message = {
       parts: [],
       status: { type: "running" },
     };
 
-    render(<SessionTimeline />);
+    const { container } = render(<SessionTimeline />);
 
-    expect(screen.getByText("深度思考")).toBeInTheDocument();
-    expect(screen.getByText("思考中…")).toBeInTheDocument();
+    expect(screen.getByText("正在思考中...")).toBeInTheDocument();
+    expect(screen.getByText("正在思考中...")).toHaveClass("shimmer");
+    expect(container.querySelector('[data-slot="loading-state"]')).toBeInTheDocument();
   });
 
-  it("appends continuing active step after completed tool while still streaming", () => {
+  it("appends waiting step at the bottom of timeline after completed tool while still streaming", () => {
     mockState.message = {
       parts: [
         {
@@ -182,11 +183,12 @@ describe("SessionTimeline", () => {
       status: { type: "running" },
     };
 
-    render(<SessionTimeline />);
+    const { container } = render(<SessionTimeline />);
 
     expect(screen.getByText("read_file")).toBeInTheDocument();
-    expect(screen.getByText("深度思考")).toBeInTheDocument();
-    expect(screen.getByText("正在继续处理…")).toBeInTheDocument();
+    expect(screen.getByText("正在思考中...")).toBeInTheDocument();
+    expect(screen.getByText("正在思考中...")).toHaveClass("shimmer");
+    expect(container.querySelector('[data-slot="loading-state"]')).toBeInTheDocument();
   });
 
   it("auto-collapses when streaming transitions to complete", () => {
@@ -204,7 +206,7 @@ describe("SessionTimeline", () => {
     };
 
     const { rerender } = render(<SessionTimeline />);
-    expect(screen.getByText("正在继续处理…")).toBeInTheDocument();
+    expect(screen.getByText("正在思考中...")).toBeInTheDocument();
 
     mockState.message = {
       ...mockState.message,
@@ -212,9 +214,45 @@ describe("SessionTimeline", () => {
     };
     rerender(<SessionTimeline />);
 
-    // Now complete: the continuing active step is removed, timeline collapses to duration
-    expect(screen.queryByText("正在继续处理…")).not.toBeInTheDocument();
+    // Now complete: the waiting step is removed, timeline collapses to duration
+    expect(screen.queryByText("正在思考中...")).not.toBeInTheDocument();
     expect(screen.getAllByText("用时 3s")[0]).toBeInTheDocument();
+  });
+
+  it("ensures duration label, reasoning title, and tool calls have no shimmer effect", () => {
+    mockState.message = {
+      parts: [
+        {
+          type: "reasoning",
+          text: "深入思考问题中...",
+          status: { type: "running" },
+          id: "r-stream",
+        },
+        {
+          type: "tool-call",
+          toolName: "read_file",
+          status: { type: "running" },
+          toolCallId: "call-stream",
+        },
+      ],
+      status: { type: "running" },
+    };
+
+    render(<SessionTimeline />);
+
+    // Duration label should NOT have shimmer class
+    const durationElements = screen.getAllByText(/用时 \d+s/);
+    durationElements.forEach((el) => {
+      expect(el).not.toHaveClass("shimmer");
+    });
+
+    // Reasoning title "深度思考" should NOT have shimmer class
+    const reasoningTitle = screen.getByText("深度思考");
+    expect(reasoningTitle).not.toHaveClass("shimmer");
+
+    // Tool action label should NOT have shimmer class
+    const toolLabel = screen.getAllByText("读取")[0];
+    expect(toolLabel).not.toHaveClass("shimmer");
   });
 
   it("auto-expands reasoning step while running and collapses on complete", () => {
@@ -367,5 +405,43 @@ describe("SessionTimeline", () => {
     const divider = container.querySelector('[data-slot="tool-timeline-divider"]');
     expect(divider).toBeInTheDocument();
     expect(divider).toHaveClass("border-b", "border-border/40");
+  });
+
+  it("auto-collapses timeline when final text starts streaming and process is complete", () => {
+    mockTiming = { totalStreamTime: 3_000 };
+    mockState.message = {
+      parts: [
+        {
+          type: "tool-call",
+          toolName: "read_file",
+          status: { type: "complete" },
+          toolCallId: "c1",
+        },
+      ],
+      status: { type: "running" },
+    };
+
+    const { rerender } = render(<SessionTimeline />);
+    expect(screen.getByText("正在思考中...")).toBeInTheDocument();
+
+    mockState.message = {
+      parts: [
+        {
+          type: "tool-call",
+          toolName: "read_file",
+          status: { type: "complete" },
+          toolCallId: "c1",
+        },
+        {
+          type: "text",
+          text: "根据工程规范，该梁截面满足承载力要求。",
+        },
+      ],
+      status: { type: "running" },
+    };
+    rerender(<SessionTimeline />);
+
+    expect(screen.queryByText("正在思考中...")).not.toBeInTheDocument();
+    expect(screen.getAllByText(/用时 \d+s/).length).toBeGreaterThan(0);
   });
 });

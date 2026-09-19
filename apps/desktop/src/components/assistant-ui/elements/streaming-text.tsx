@@ -13,23 +13,25 @@ const CJK_REGEX = /[\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef]/;
 
 export function tokenizeText(
   text: string,
-): { word: string; hasTrailingSpace: boolean }[] {
-  if (!CJK_REGEX.test(text)) {
-    return text.split(" ").map((word, idx, arr) => ({
-      word,
-      hasTrailingSpace: idx < arr.length - 1,
-    }));
+): { word: string; hasTrailingSpace: boolean; lineBreaks?: number }[] {
+  if (!text || !text.trim()) {
+    return [];
   }
 
-  const tokens: { word: string; hasTrailingSpace: boolean }[] = [];
+  const tokens: { word: string; hasTrailingSpace: boolean; lineBreaks?: number }[] = [];
   const regex =
-    /([a-zA-Z0-9_\-]+)|([\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef])|(\s+)|([^\s\w\u4e00-\u9fa5])/g;
+    /([a-zA-Z0-9_\-]+)|([\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef])|(\r?\n|[^\S\r\n]+)|([^\s\w\u4e00-\u9fa5])/g;
   let match: RegExpExecArray | null;
   while ((match = regex.exec(text)) !== null) {
     const raw = match[0];
     if (/^\s+$/.test(raw)) {
       if (tokens.length > 0) {
-        tokens[tokens.length - 1].hasTrailingSpace = true;
+        const newlines = (raw.match(/\n/g) || []).length;
+        if (newlines > 0) {
+          tokens[tokens.length - 1].lineBreaks = newlines;
+        } else {
+          tokens[tokens.length - 1].hasTrailingSpace = true;
+        }
       }
     } else {
       tokens.push({ word: raw, hasTrailingSpace: false });
@@ -64,6 +66,10 @@ export function StreamingText({
   );
   const shown = take(words, count);
 
+  if (shown.length === 0) {
+    return null;
+  }
+
   return (
     <p
       data-slot="streaming-text"
@@ -71,10 +77,9 @@ export function StreamingText({
         "min-h-[8.5rem] max-w-sm text-sm leading-relaxed text-pretty",
         className,
       )}
-
       {...props}
     >
-      {shown.map(({ word, hasTrailingSpace, mono: isMono }, i) => {
+      {shown.map(({ word, hasTrailingSpace, lineBreaks, mono: isMono }, i) => {
         const fresh = streaming && shown.length - 1 - i < 2;
         return (
           <span
@@ -92,6 +97,11 @@ export function StreamingText({
               {word}
             </span>
             {hasTrailingSpace && " "}
+            {lineBreaks && lineBreaks > 1 ? (
+              <span className="block my-2" aria-hidden="true" />
+            ) : lineBreaks === 1 ? (
+              <br aria-hidden="true" />
+            ) : null}
           </span>
         );
       })}

@@ -24,7 +24,7 @@ function mockPrimitive(tag: "div" | "button") {
 
 const mockItemRename = jest.fn().mockResolvedValue(undefined);
 const mockItemDelete = jest.fn().mockResolvedValue(undefined);
-const mockThreadsItem = jest.fn((options: { id: string }) => ({
+const mockThreadsItem = jest.fn((_options: { id: string }) => ({
   rename: mockItemRename,
   delete: mockItemDelete,
 }));
@@ -93,7 +93,9 @@ jest.mock("@/components/ui/dropdown-menu", () => {
     },
     DropdownMenuTrigger: ({ render }: { render: React.ReactElement }) => {
       const menu = React.useContext(MenuContext);
-      const trigger = render as React.ReactElement<React.HTMLAttributes<HTMLElement>>;
+      const trigger = render as React.ReactElement<
+        React.HTMLAttributes<HTMLElement>
+      >;
       return React.cloneElement(trigger, {
         onClick: (event: React.MouseEvent<HTMLElement>) => {
           trigger.props.onClick?.(event);
@@ -328,9 +330,13 @@ describe("ProjectThreadTree", () => {
 
     expect(screen.getByText("空闲线程")).toBeInTheDocument();
     // MessageSquare icon should not exist anywhere
-    expect(container.querySelector("svg.lucide-message-square")).not.toBeInTheDocument();
+    expect(
+      container.querySelector("svg.lucide-message-square"),
+    ).not.toBeInTheDocument();
     // Loader should not exist when idle
-    expect(screen.queryByRole("status", { name: "正在生成" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("status", { name: "正在生成" }),
+    ).not.toBeInTheDocument();
     // 16px placeholder slot exists
     const placeholder = container.querySelector(".size-4.shrink-0.block");
     expect(placeholder).toBeInTheDocument();
@@ -394,7 +400,9 @@ describe("ProjectThreadTree", () => {
 
     const showAllBtn = screen.getByRole("button", { name: "展开显示" });
     expect(showAllBtn).toHaveClass("text-muted-foreground/75");
-    expect(showAllBtn.querySelector(".size-4.shrink-0.block")).toBeInTheDocument();
+    expect(
+      showAllBtn.querySelector(".size-4.shrink-0.block"),
+    ).toBeInTheDocument();
   });
 
   test("does not render chevron arrow indicators in project folder header", () => {
@@ -417,8 +425,12 @@ describe("ProjectThreadTree", () => {
     );
 
     // ChevronDown / ChevronRight should not exist in the folder header
-    expect(container.querySelector("svg.lucide-chevron-down")).not.toBeInTheDocument();
-    expect(container.querySelector("svg.lucide-chevron-right")).not.toBeInTheDocument();
+    expect(
+      container.querySelector("svg.lucide-chevron-down"),
+    ).not.toBeInTheDocument();
+    expect(
+      container.querySelector("svg.lucide-chevron-right"),
+    ).not.toBeInTheDocument();
   });
 
   test("renders more options button for threads and disables it when thread is running", () => {
@@ -483,7 +495,9 @@ describe("ProjectThreadTree", () => {
     });
 
     // Rename dialog should appear
-    expect(screen.getByRole("heading", { name: "重命名对话" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "重命名对话" }),
+    ).toBeInTheDocument();
     const input = screen.getByPlaceholderText("对话名称");
     expect(input).toHaveValue("原始标题");
 
@@ -529,7 +543,9 @@ describe("ProjectThreadTree", () => {
     });
 
     // AlertDialog should appear
-    expect(screen.getByRole("heading", { name: "删除对话" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "删除对话" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByText("确定要删除该对话吗？删除后将无法恢复。"),
     ).toBeInTheDocument();
@@ -570,11 +586,44 @@ describe("ProjectThreadTree", () => {
       fireEvent.click(screen.getByRole("menuitem", { name: /删除/ }));
     });
 
-    expect(screen.getByRole("heading", { name: "删除对话" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "删除对话" }),
+    ).toBeInTheDocument();
     act(() => {
       fireEvent.click(screen.getByRole("button", { name: "取消" }));
     });
 
     expect(mockItemDelete).not.toHaveBeenCalled();
+  });
+
+  test("invokes onSelectThread when clicking a thread item", () => {
+    const thread = makeThread("thread-1", "审查一");
+    mockThreadItems = [thread];
+    const project = makeProject();
+    const projection = projectThreadProjection({
+      projects: [project],
+      threadItems: mockThreadItems,
+      expandedProjectIds: new Set([project.id]),
+    });
+    const onSelectThread = jest.fn();
+
+    render(
+      <SidebarProvider>
+        <ProjectThreadTree
+          projection={projection}
+          hasMore={false}
+          isLoadingMore={false}
+          onToggleProject={jest.fn()}
+          onSelectThread={onSelectThread}
+        />
+      </SidebarProvider>,
+    );
+
+    const threadButton = screen.getByRole("button", { name: "审查一" });
+    fireEvent.click(threadButton);
+    expect(onSelectThread).toHaveBeenCalledWith(
+      "thread-1",
+      expect.objectContaining({ key: `project:${project.id}` }),
+    );
   });
 });

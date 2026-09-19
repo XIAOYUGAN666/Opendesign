@@ -227,12 +227,9 @@ function TimelineReasoningStep({
     >
       <CollapsibleTrigger className="group/step text-foreground/75 hover:text-foreground flex w-full items-center gap-2 rounded-md py-1 text-start text-[13.5px] transition-colors outline-none cursor-pointer">
         <SparklesIcon className="size-3.5 shrink-0 text-foreground/50" />
-        <ShimmerLabel
-          active={isRunning}
-          className="shrink-0 font-medium text-foreground/90 relative inline-block leading-none"
-        >
+        <span className="shrink-0 font-medium text-foreground/90 relative inline-block leading-none">
           深度思考
-        </ShimmerLabel>
+        </span>
         <span className="bg-foreground/[0.06] text-foreground/70 rounded-md px-1.5 py-0.5 font-mono text-[11px] shrink-0">
           {isRunning ? "思考中…" : durationChip}
         </span>
@@ -278,20 +275,47 @@ function TimelineReasoningStep({
   );
 }
 
-function TimelineActiveStep({ step }: { step: TimelineStep }) {
-  const Icon = step.icon;
+function TimelineWaitingStep() {
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setTick((t) => t + 1);
+    }, 120);
+    return () => clearInterval(interval);
+  }, []);
+
+  const pixelOffset = Math.floor(tick / 3);
+
   return (
-    <div className="group/step text-foreground/75 flex w-full items-center gap-2 rounded-md py-1 text-start text-[13.5px]">
-      <Icon className="size-3.5 shrink-0 text-foreground/50" />
+    <div
+      data-slot="timeline-waiting-step"
+      className="text-foreground/75 flex w-full items-center gap-2 rounded-md py-1 text-start text-[13.5px]"
+    >
+      <div
+        aria-hidden
+        data-slot="loading-state"
+        className="grid grid-cols-3 gap-0.5 size-3.5 shrink-0 place-items-center"
+      >
+        {Array.from({ length: 9 }, (_, index) => {
+          const active = (index * 2 + pixelOffset) % 9 < 3;
+          return (
+            <span
+              key={index}
+              className={cn(
+                "bg-foreground/75 size-[3px] rounded-full transition-opacity duration-300 motion-reduce:transition-none",
+                active ? "opacity-90" : "opacity-20",
+              )}
+            />
+          );
+        })}
+      </div>
       <ShimmerLabel
         active
         className="shrink-0 font-medium text-foreground/90 relative inline-block leading-none"
       >
-        {step.verb}
+        正在思考中...
       </ShimmerLabel>
-      <span className="bg-foreground/[0.06] text-foreground/70 rounded-md px-1.5 py-0.5 font-mono text-[11px] shrink-0">
-        {step.chip}
-      </span>
     </div>
   );
 }
@@ -303,15 +327,43 @@ export function SessionTimeline() {
   const timing = useMessageTiming();
   const [open, setOpen] = useState(Boolean(isStreaming));
   const wasStreamingRef = useRef(Boolean(isStreaming));
+  const userInteractedRef = useRef(false);
+
+  const lastTextIndex = useMemo(() => {
+    for (let i = parts.length - 1; i >= 0; i--) {
+      if (parts[i].type === "text") return i;
+    }
+    return -1;
+  }, [parts]);
+
+  const hasVisibleFinalText = useMemo(() => {
+    return (
+      lastTextIndex !== -1 &&
+      Boolean((parts[lastTextIndex] as { text?: string })?.text?.trim())
+    );
+  }, [parts, lastTextIndex]);
+
+  const hasRunningProcess = useMemo(() => {
+    return parts.some(
+      (part) =>
+        (part.type === "tool-call" || part.type === "reasoning") &&
+        part.status?.type === "running",
+    );
+  }, [parts]);
 
   useEffect(() => {
     if (isStreaming && !wasStreamingRef.current) {
-      setOpen(true);
+      userInteractedRef.current = false;
+      setOpen(!hasVisibleFinalText);
     } else if (!isStreaming && wasStreamingRef.current) {
       setOpen(false);
+    } else if (isStreaming && !userInteractedRef.current) {
+      if (hasVisibleFinalText && !hasRunningProcess) {
+        setOpen(false);
+      }
     }
     wasStreamingRef.current = Boolean(isStreaming);
-  }, [isStreaming]);
+  }, [isStreaming, hasVisibleFinalText, hasRunningProcess]);
 
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const startTimeRef = useRef<number | null>(null);
@@ -346,13 +398,6 @@ export function SessionTimeline() {
     }
   }, [isStreaming, timing?.totalStreamTime]);
 
-  const lastTextIndex = useMemo(() => {
-    for (let i = parts.length - 1; i >= 0; i--) {
-      if (parts[i].type === "text") return i;
-    }
-    return -1;
-  }, [parts]);
-
   type MessagePart = (typeof parts)[number];
   type StepItem =
     | {
@@ -372,7 +417,7 @@ export function SessionTimeline() {
         readonly text: string;
       }
     | {
-        readonly type: "active-step";
+        readonly type: "waiting";
         readonly step: TimelineStep;
       };
 
@@ -424,17 +469,20 @@ export function SessionTimeline() {
     }
 
     if (isStreaming) {
-      const lastPart = parts.at(-1);
-      const isLastPartRunning = lastPart?.status?.type === "running";
-      const isLastPartText = lastPart?.type === "text";
+      const isToolRunning = parts.some(
+        (part) => part.type === "tool-call" && part.status?.type === "running",
+      );
+      const hasVisibleFinalText =
+        lastTextIndex !== -1 &&
+        Boolean((parts[lastTextIndex] as { text?: string })?.text?.trim());
 
-      if (!isLastPartRunning && !isLastPartText) {
+      if (!hasVisibleFinalText && !isToolRunning) {
         list.push({
-          type: "active-step",
+          type: "waiting",
           step: {
-            id: "active-progress",
-            verb: "深度思考",
-            chip: parts.length === 0 ? "思考中…" : "正在继续处理…",
+            id: "active-waiting",
+            verb: "正在思考中...",
+            chip: "",
             icon: SparklesIcon,
           },
         });
@@ -472,8 +520,8 @@ export function SessionTimeline() {
           </div>
         );
       }
-      if (item.type === "active-step") {
-        return <TimelineActiveStep step={item.step} />;
+      if (item.type === "waiting") {
+        return <TimelineWaitingStep />;
       }
       return null;
     },
@@ -499,7 +547,10 @@ export function SessionTimeline() {
       visibleSteps={steps.length}
       streaming={isStreaming}
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        userInteractedRef.current = true;
+        setOpen(next);
+      }}
       restingLabel={durationText}
       activeLabel={durationText}
       stats={[]}

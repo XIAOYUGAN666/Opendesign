@@ -96,4 +96,72 @@ describe("projectThreadProjection", () => {
     expect(fullyExpanded?.visibleThreads).toHaveLength(25);
     expect(fullyExpanded?.hiddenLoadedCount).toBe(0);
   });
+
+  test("filters out unsent draft threads, but displays running or initialized threads", () => {
+    const unsentDraft: ProjectThreadItem = {
+      id: "draft-1",
+      remoteId: undefined,
+      status: "new",
+      custom: { projectId: firstProject.id },
+      isRunning: false,
+    };
+    const sendingThread: ProjectThreadItem = {
+      id: "sending-1",
+      remoteId: undefined,
+      status: "new",
+      custom: { projectId: firstProject.id },
+      isRunning: true,
+    };
+    const initializedThread: ProjectThreadItem = {
+      id: "regular-1",
+      remoteId: "remote-1",
+      status: "regular",
+      custom: { projectId: firstProject.id },
+      isRunning: false,
+    };
+
+    const projection = projectThreadProjection({
+      projects: [firstProject],
+      threadItems: [unsentDraft, sendingThread, initializedThread],
+      expandedProjectIds: new Set([firstProject.id]),
+    });
+
+    const group = projection.activeGroups[0];
+    expect(group?.threads.map((t) => t.id)).toEqual([
+      "sending-1",
+      "regular-1",
+    ]);
+    expect(group?.visibleThreads.some((t) => t.id === "draft-1")).toBe(false);
+  });
+
+  test("stably sorts threads by createdAt descending, ignoring subsequent lastMessageAt changes", () => {
+    const olderThread: ProjectThreadItem = {
+      id: "older",
+      remoteId: "older",
+      status: "regular",
+      createdAt: new Date("2026-01-01T10:00:00Z"),
+      lastMessageAt: new Date("2026-01-05T12:00:00Z"), // Later updated!
+      custom: { projectId: firstProject.id },
+      isRunning: false,
+    };
+    const newerThread: ProjectThreadItem = {
+      id: "newer",
+      remoteId: "newer",
+      status: "regular",
+      createdAt: new Date("2026-01-02T10:00:00Z"),
+      lastMessageAt: new Date("2026-01-02T10:00:00Z"),
+      custom: { projectId: firstProject.id },
+      isRunning: false,
+    };
+
+    const projection = projectThreadProjection({
+      projects: [firstProject],
+      threadItems: [olderThread, newerThread],
+      expandedProjectIds: new Set([firstProject.id]),
+    });
+
+    const group = projection.activeGroups[0];
+    // Newer createdAt must stay at the top even though olderThread was updated more recently
+    expect(group?.threads.map((t) => t.id)).toEqual(["newer", "older"]);
+  });
 });

@@ -10,6 +10,7 @@ export type ProjectThreadItem = {
   readonly externalId?: string | undefined;
   readonly title?: string | undefined;
   readonly lastMessageAt?: Date | undefined;
+  readonly createdAt?: Date | undefined;
   readonly status: "archived" | "regular" | "new" | "deleted";
   readonly custom?: Record<string, unknown> | undefined;
   readonly isRunning?: boolean;
@@ -47,6 +48,36 @@ function projectIdOf(thread: ProjectThreadItem): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
+function isDraftThread(thread: ProjectThreadItem): boolean {
+  return thread.status === "new" && !thread.remoteId && !thread.isRunning;
+}
+
+function getThreadCreatedAtMs(thread: ProjectThreadItem): number {
+  if (thread.createdAt instanceof Date) {
+    const time = thread.createdAt.getTime();
+    if (!Number.isNaN(time)) return time;
+  }
+  if (typeof thread.custom?.createdAt === "string") {
+    const time = new Date(thread.custom.createdAt).getTime();
+    if (!Number.isNaN(time)) return time;
+  }
+  if (thread.lastMessageAt instanceof Date) {
+    const time = thread.lastMessageAt.getTime();
+    if (!Number.isNaN(time)) return time;
+  }
+  return 0;
+}
+
+function sortThreadsByCreatedAt(
+  threads: readonly ProjectThreadItem[],
+): ProjectThreadItem[] {
+  return [...threads].sort((a, b) => {
+    const diff = getThreadCreatedAtMs(b) - getThreadCreatedAtMs(a);
+    if (diff !== 0) return diff;
+    return 0;
+  });
+}
+
 function makeGroup(
   key: string,
   label: string,
@@ -57,22 +88,23 @@ function makeGroup(
   limit: number,
   readOnly: boolean,
 ): ProjectThreadGroup {
+  const sortedThreads = sortThreadsByCreatedAt(threads);
   const visibleThreads = !expanded
     ? []
     : fullyExpanded
-      ? [...threads]
-      : threads.slice(0, limit);
+      ? sortedThreads
+      : sortedThreads.slice(0, limit);
   return {
     key,
     label,
     project,
-    threads: [...threads],
+    threads: sortedThreads,
     visibleThreads,
     hiddenLoadedCount: expanded
-      ? Math.max(threads.length - visibleThreads.length, 0)
+      ? Math.max(sortedThreads.length - visibleThreads.length, 0)
       : 0,
     expanded,
-    empty: threads.length === 0,
+    empty: sortedThreads.length === 0,
     readOnly,
   };
 }
@@ -87,11 +119,14 @@ export function projectThreadProjection({
 }: ProjectThreadProjectionInput): ProjectThreadProjection {
   const projectById = new Map(projects.map((project) => [project.id, project]));
   const activeThreads = threadItems.filter(
-    (thread) => thread.status !== "archived",
+    (thread) =>
+      thread.status !== "archived" &&
+      thread.status !== "deleted" &&
+      !isDraftThread(thread),
   );
-  const archivedThreads = threadItems
-    .filter((thread) => thread.status === "archived")
-    .map((thread) => thread);
+  const archivedThreads = sortThreadsByCreatedAt(
+    threadItems.filter((thread) => thread.status === "archived"),
+  );
   const activeThread = threadItems.find(
     (thread) => thread.id === activeThreadId,
   );

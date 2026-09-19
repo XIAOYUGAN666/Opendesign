@@ -10,9 +10,16 @@ import type {
   ProjectSelectionPort,
 } from "@/lib/projects/project-selection-store";
 
+import {
+  NEW_THREAD_TITLE,
+  createThreadTitle,
+  hasThreadTitle,
+} from "@/lib/agent-server/thread-title";
+
+export { NEW_THREAD_TITLE, createThreadTitle, hasThreadTitle };
+
 export const THREAD_LIST_PAGE_SIZE = 20;
 export const THREAD_LIST_QUERY_SIZE = THREAD_LIST_PAGE_SIZE + 1;
-export const NEW_THREAD_TITLE = "新对话";
 
 export type ThreadListRequestStatus = "idle" | "loading" | "ready" | "error";
 
@@ -47,13 +54,6 @@ export class ThreadAdapterError extends Error {
   }
 }
 
-type GraphemeSegmenter = new (
-  locales?: string | string[],
-  options?: { granularity: "grapheme" },
-) => {
-  segment(input: string): Iterable<{ segment: string }>;
-};
-
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
@@ -66,48 +66,6 @@ function createRemoteThreadId(localThreadId: string): string {
   }
 
   return randomUUID.call(globalThis.crypto);
-}
-
-function getThreadText(message: ThreadMessage): string {
-  return message.content
-    .filter(
-      (
-        part,
-      ): part is Extract<ThreadMessage["content"][number], { type: "text" }> =>
-        part.type === "text" && typeof part.text === "string",
-    )
-    .map((part) => part.text)
-    .join("");
-}
-
-function takeFirstGraphemes(value: string, limit: number): string {
-  const intlWithSegmenter = Intl as typeof Intl & {
-    Segmenter?: GraphemeSegmenter;
-  };
-  const Segmenter = intlWithSegmenter.Segmenter;
-
-  if (Segmenter) {
-    return Array.from(
-      new Segmenter("zh-CN", { granularity: "grapheme" }).segment(value),
-      (part) => part.segment,
-    )
-      .slice(0, limit)
-      .join("");
-  }
-
-  return Array.from(value).slice(0, limit).join("");
-}
-
-export function createThreadTitle(
-  messages: readonly ThreadMessage[],
-): string | undefined {
-  const firstUserMessage = messages.find((message) => message.role === "user");
-  const text = firstUserMessage
-    ? getThreadText(firstUserMessage).replace(/\s+/gu, " ").trim()
-    : "";
-
-  if (!text) return undefined;
-  return takeFirstGraphemes(text, 50);
 }
 
 function getMetadataValue(thread: Thread, key: string): unknown {
@@ -159,21 +117,16 @@ function assertProjectBinding(
   }
 }
 
-export function hasThreadTitle(title: unknown): title is string {
-  const normalizedTitle = typeof title === "string" ? title.trim() : "";
-  return (
-    typeof title === "string" &&
-    normalizedTitle.length > 0 &&
-    normalizedTitle !== NEW_THREAD_TITLE &&
-    normalizedTitle !== "新对话…"
-  );
-}
-
 function getTitle(thread: Thread): string | undefined {
   const title = getMetadataValue(thread, "title");
   if (!hasThreadTitle(title)) return undefined;
   const cleaned = title.replace(/[…]+$/u, "").replace(/\.{3,}$/u, "").trim();
   return hasThreadTitle(cleaned) ? cleaned : undefined;
+}
+
+function getCreatedAt(thread: Thread): Date | undefined {
+  const date = new Date(thread.created_at);
+  return Number.isNaN(date.getTime()) ? undefined : date;
 }
 
 function getLastMessageAt(thread: Thread): Date | undefined {
@@ -187,6 +140,10 @@ function toRemoteThreadMetadata(thread: Thread): RemoteThreadMetadata {
   if (binding) {
     custom.projectId = binding.projectId;
     custom.workspaceBindingVersion = binding.workspaceBindingVersion;
+  }
+  const createdAt = getCreatedAt(thread);
+  if (createdAt) {
+    custom.createdAt = createdAt.toISOString();
   }
 
   return {
@@ -219,7 +176,7 @@ function makeThreadListQuery(
     metadata: { graph_id: assistantId },
     limit: THREAD_LIST_QUERY_SIZE,
     offset,
-    sortBy: "updated_at",
+    sortBy: "created_at",
     sortOrder: "desc",
     select: [
       "thread_id",

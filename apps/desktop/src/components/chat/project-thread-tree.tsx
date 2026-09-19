@@ -71,9 +71,22 @@ export type ProjectThreadTreeProps = {
   readonly onExpandMoreProject?: (group: ProjectThreadGroup) => void;
   readonly onShowAllProject?: (group: ProjectThreadGroup) => void;
   readonly onLoadMore?: () => void;
+  readonly onSelectThread?: (
+    threadId: string,
+    group: ProjectThreadGroup,
+  ) => void;
 };
 
-function GroupThreadItem({ group }: { group: ProjectThreadGroup }) {
+function GroupThreadItem({
+  group,
+  onSelectThread,
+}: {
+  readonly group: ProjectThreadGroup;
+  readonly onSelectThread?: (
+    threadId: string,
+    group: ProjectThreadGroup,
+  ) => void;
+}) {
   const aui = useAui();
   const currentThread = useAuiState((state) => state.threadListItem);
   const [isRenameOpen, setIsRenameOpen] = useState(false);
@@ -145,6 +158,11 @@ function GroupThreadItem({ group }: { group: ProjectThreadGroup }) {
                 disabled={group.readOnly}
                 aria-disabled={group.readOnly || undefined}
                 render={<ThreadListItemPrimitive.Trigger />}
+                onClickCapture={() => {
+                  if (!group.readOnly) {
+                    onSelectThread?.(currentThread.id, group);
+                  }
+                }}
               />
             }
           >
@@ -154,7 +172,7 @@ function GroupThreadItem({ group }: { group: ProjectThreadGroup }) {
               <span aria-hidden="true" className="size-4 shrink-0 block" />
             )}
             <span className="min-w-0 flex-1 truncate text-left">
-              <ThreadListItemPrimitive.Title fallback="新对话" />
+              <ThreadListItemPrimitive.Title fallback={threadTitle} />
             </span>
           </TooltipTrigger>
           <TooltipContent
@@ -212,9 +230,7 @@ function GroupThreadItem({ group }: { group: ProjectThreadGroup }) {
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle>重命名对话</DialogTitle>
-              <DialogDescription>
-                请输入新的对话标题。
-              </DialogDescription>
+              <DialogDescription>请输入新的对话标题。</DialogDescription>
             </DialogHeader>
             <form onSubmit={handleRenameSubmit} className="grid gap-4">
               <Input
@@ -305,6 +321,7 @@ function ProjectGroup({
   isGroupLoading,
   onToggle,
   onExpandMore,
+  onSelectThread,
 }: {
   readonly group: ProjectThreadGroup;
   readonly hasMore: boolean;
@@ -312,6 +329,10 @@ function ProjectGroup({
   readonly isGroupLoading: boolean;
   readonly onToggle: () => void;
   readonly onExpandMore: () => void;
+  readonly onSelectThread?: (
+    threadId: string,
+    group: ProjectThreadGroup,
+  ) => void;
 }) {
   const canExpandMore = group.hiddenLoadedCount > 0 || hasMore;
 
@@ -331,7 +352,12 @@ function ProjectGroup({
           ) : (
             <SidebarMenu>
               <ThreadListPrimitive.Items>
-                {() => <GroupThreadItem group={group} />}
+                {() => (
+                  <GroupThreadItem
+                    group={group}
+                    onSelectThread={onSelectThread}
+                  />
+                )}
               </ThreadListPrimitive.Items>
             </SidebarMenu>
           )}
@@ -368,8 +394,10 @@ export function ProjectThreadTree({
   onExpandMoreProject,
   onShowAllProject,
   onLoadMore,
+  onSelectThread,
 }: ProjectThreadTreeProps) {
-  const handleExpandMore = onExpandMoreProject ?? onShowAllProject ?? onLoadMore;
+  const handleExpandMore =
+    onExpandMoreProject ?? onShowAllProject ?? onLoadMore;
 
   return (
     <ThreadListPrimitive.Root className="contents">
@@ -388,6 +416,7 @@ export function ProjectThreadTree({
               isGroupLoading={isGroupLoading}
               onToggle={() => onToggleProject(group)}
               onExpandMore={() => handleExpandMore?.(group)}
+              onSelectThread={onSelectThread}
             />
           );
         })}
@@ -414,6 +443,7 @@ export function ProjectThreadTree({
                       empty: projection.archivedThreads.length === 0,
                       readOnly: true,
                     }}
+                    onSelectThread={onSelectThread}
                   />
                 )}
               </ThreadListPrimitive.Items>

@@ -21,6 +21,7 @@ export const StreamingTextPart: TextMessagePartComponent = ({
   const streaming = status.type === "running";
 
   if (!streaming) return <MarkdownText />;
+  if (!text.trim()) return null;
 
   return (
     <StreamingText

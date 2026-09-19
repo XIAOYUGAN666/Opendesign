@@ -11,7 +11,6 @@ import {
   collapsePanel,
   field,
   mono,
-  ShimmerLabel,
   SwapLabel,
 } from "./surfaces";
 
@@ -50,12 +49,9 @@ export function ToolCall({
       <CollapsibleTrigger className="group/trigger text-foreground/75 hover:text-foreground flex w-full items-center gap-2 rounded-md py-1 text-start text-[13.5px] transition-colors outline-none cursor-pointer">
         <Icon className="size-3.5 shrink-0 text-foreground/50" />
         <SwapLabel active={running ? 0 : 1} className="shrink-0 font-medium text-foreground/90">
-          <ShimmerLabel
-            active={running}
-            className="relative inline-block leading-none"
-          >
+          <span className="relative inline-block leading-none">
             {activeLabel}
-          </ShimmerLabel>
+          </span>
           <>{label}</>
         </SwapLabel>
         <span

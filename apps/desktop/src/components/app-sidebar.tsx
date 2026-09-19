@@ -40,6 +40,11 @@ import {
   projectThreadProjection,
   type ProjectThreadGroup,
 } from "@/lib/projects/project-thread-projection";
+import { selectionFromProject } from "@/lib/projects/project-selection-store";
+import {
+  createThreadTitle,
+  hasThreadTitle,
+} from "@/lib/agent-server/thread-title";
 const PROJECT_EXPANSION_STORAGE_KEY = "sidebar.project-expansion.v1";
 const subscribeToHydration = () => () => undefined;
 const getClientHydrationSnapshot = () => true;
@@ -74,7 +79,9 @@ function useProjectExpansion() {
   const [expandedProjectIds, setExpandedProjectIds] = useState(() =>
     readProjectIds(PROJECT_EXPANSION_STORAGE_KEY),
   );
-  const [projectLimits, setProjectLimits] = useState<Record<string, number>>({});
+  const [projectLimits, setProjectLimits] = useState<Record<string, number>>(
+    {},
+  );
 
   const expandedSet = useMemo(
     () => new Set(expandedProjectIds),
@@ -114,16 +121,19 @@ function useProjectExpansion() {
     });
   }, []);
 
-  const expandMore = useCallback((projectId: string) => {
-    open(projectId);
-    setProjectLimits((current) => {
-      const currentLimit = current[projectId] ?? PROJECT_THREAD_INITIAL_LIMIT;
-      return {
-        ...current,
-        [projectId]: currentLimit + PROJECT_THREAD_EXPAND_STEP,
-      };
-    });
-  }, [open]);
+  const expandMore = useCallback(
+    (projectId: string) => {
+      open(projectId);
+      setProjectLimits((current) => {
+        const currentLimit = current[projectId] ?? PROJECT_THREAD_INITIAL_LIMIT;
+        return {
+          ...current,
+          [projectId]: currentLimit + PROJECT_THREAD_EXPAND_STEP,
+        };
+      });
+    },
+    [open],
+  );
 
   return {
     expandedSet,
@@ -278,8 +288,19 @@ function ReadyHistory() {
   const { status, isLoading, isLoadingMore, hasMore, reload, loadMore } =
     useThreadListStatus();
   const { catalog } = useProjectRuntime();
-  const { selection, store: selectionStore } = useProjectSelection();
+  const {
+    selection,
+    selectProject,
+    store: selectionStore,
+  } = useProjectSelection();
+  const pathname = usePathname();
+  const router = useRouter();
   const threads = useAuiState((state) => state.threads);
+  const activeThreadMessages = useAuiState((state) => state.thread?.messages);
+  const instantTitle = useMemo(
+    () => (activeThreadMessages ? createThreadTitle(activeThreadMessages) : undefined),
+    [activeThreadMessages],
+  );
   const {
     expandedSet,
     visibleLimitsMap,
@@ -293,6 +314,19 @@ function ReadyHistory() {
   useEffect(() => {
     if (selection) open(selection.projectId);
   }, [open, selection]);
+
+  const handleSelectThread = useCallback(
+    (_threadId: string, group: ProjectThreadGroup) => {
+      if (group.project) {
+        open(group.project.id);
+        selectProject(selectionFromProject(group.project));
+      }
+      if (pathname !== "/") {
+        router.push("/");
+      }
+    },
+    [open, pathname, router, selectProject],
+  );
 
   const handleExpandMoreProject = useCallback(
     async (group: ProjectThreadGroup) => {
@@ -341,15 +375,37 @@ function ReadyHistory() {
   }
 
   const threadItems = threads.threadItems.map((thread) => {
-    if (thread.custom?.projectId) return thread;
-    const binding = selectionStore.get(thread.id);
-    if (!binding) return thread;
+    const custom = (thread.custom ?? {}) as Record<string, unknown>;
+    const binding = custom.projectId
+      ? undefined
+      : selectionStore.get(thread.id);
+    const projectId =
+      typeof custom.projectId === "string" && custom.projectId.length > 0
+        ? custom.projectId
+        : binding?.projectId;
+    const workspaceBindingVersion =
+      typeof custom.workspaceBindingVersion === "number"
+        ? custom.workspaceBindingVersion
+        : binding?.workspaceBindingVersion;
+    const createdAt =
+      typeof custom.createdAt === "string"
+        ? new Date(custom.createdAt)
+        : undefined;
+
+    const effectiveTitle = hasThreadTitle(thread.title)
+      ? thread.title
+      : thread.id === threads.mainThreadId && instantTitle
+        ? instantTitle
+        : thread.title;
+
     return {
       ...thread,
+      title: effectiveTitle,
+      createdAt,
       custom: {
-        ...thread.custom,
-        projectId: binding.projectId,
-        workspaceBindingVersion: binding.workspaceBindingVersion,
+        ...custom,
+        ...(projectId ? { projectId } : {}),
+        ...(workspaceBindingVersion ? { workspaceBindingVersion } : {}),
       },
     };
   });
@@ -376,6 +432,7 @@ function ReadyHistory() {
         }
       }}
       onExpandMoreProject={handleExpandMoreProject}
+      onSelectThread={handleSelectThread}
     />
   );
 }

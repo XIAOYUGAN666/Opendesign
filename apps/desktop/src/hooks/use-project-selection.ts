@@ -60,7 +60,13 @@ function useProjectSelectionContext() {
 
 export function useProjectSelection() {
   const { store } = useProjectSelectionContext();
-  const activeThread = useAuiState((state) => state.threadListItem);
+  const activeThread = useAuiState(
+    (state) =>
+      state.threadListItem ??
+      state.threads?.threadItems?.find(
+        (thread) => thread.id === state.threads?.mainThreadId,
+      ),
+  );
   const localThreadId = activeThread?.id ?? "new-thread";
   const remoteBinding = selectionFromRemoteCustom(activeThread?.custom);
 

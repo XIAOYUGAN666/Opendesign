@@ -155,7 +155,7 @@ describe("RemoteThreadListAdapter", () => {
         metadata: { graph_id: "agent" },
         limit: 21,
         offset: 0,
-        sortBy: "updated_at",
+        sortBy: "created_at",
         sortOrder: "desc",
       }),
     );

@@ -7,7 +7,6 @@ import {
 } from "@assistant-ui/react";
 
 import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
-import { StreamingTextPart } from "@/components/assistant-ui/elements/streaming-text.aui";
 import {
   KnowledgeCitationTextNodes,
   useKnowledgeAnswerGate,
@@ -57,7 +56,5 @@ export const KnowledgeCitationTextPart: TextMessagePartComponent = (part) => {
       </p>
     );
   }
-  if (answerGate === null && (!data || part.status.type === "running"))
-    return <StreamingTextPart {...part} />;
   return <MarkdownText components={components} />;
 };
