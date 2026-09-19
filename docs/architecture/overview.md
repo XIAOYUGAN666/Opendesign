@@ -1,6 +1,6 @@
 # 当前架构
 
-最后核实：2026-09-13
+最后核实：2026-09-19
 
 OpenDesign 是由 Desktop Host、api-server、Agent Server 与 MCP Providers 协作的本地多进程系统。本页只记录当前职责与通信边界；产品边界见 [产品](../product.md)，长期演进见 [目标架构](target-architecture.md)。
 
@@ -89,7 +89,7 @@ Approval Card/user resume 仍属于未实现的后续能力。
 
 ## 当前 MCP 链
 
-Agent Server 通过 `langchain-mcp-adapters` 在 runtime 发现工具；Provider 以 FastMCP/Pydantic 声明 schema、description、annotation 和软件 error。当前 Tauri 不写 MCP config，也不管理 Provider process；当前只有 Dlubal RFEM Provider，自动测试验证 contract/guardrail，不构成真实 RFEM E2E。
+Agent Server 通过 `langchain-mcp-adapters` 在 runtime 发现工具；Provider 以 MCP SDK 声明 schema、description、annotation 和软件 error。Rhino 的平铺包 `apps/backend/plugins/rhino/rhino_mcp/` 现已包含 70 tools、4 resources、2 prompts、认证的 managed Streamable HTTP bootstrap、Bridge framing/auth 与 contract validation；本地 Provider 全量测试为 `343 passed`，Ruff、mypy 和锁检查通过。native identity 按 McNeel Rhino 8 Windows 指引以 `net48;net8.0` 无警告构建，identity 测试 `1 passed`。它尚未接入 Tauri/Yak lifecycle、Agent MCP discovery/attachment 或 Desktop UI，原生 C# 目前只有 plug-in identity，未在真实 Rhino 加载或执行 Rhino/Grasshopper 操作。自动测试不能替代真实软件 E2E。
 
 Desktop 另有一个开发态调试例外：`tauri-plugin-mcp-bridge` 仅在 debug build 注册，绑定 `127.0.0.1` 的 9223+ WebSocket，并由本机 `npx -y @hypothesi/tauri-mcp-server` 客户端连接。它只检查和自动化正在运行的 Tauri WebView/IPC/backend，不拥有 Agent Server MCP discovery、Provider lifecycle、tool schema 或业务 state；release build 不启用该 bridge。
 

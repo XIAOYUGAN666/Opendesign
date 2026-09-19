@@ -5,6 +5,11 @@ import {
   UserMessageAttachments,
 } from "@/components/assistant-ui/elements/attachment.aui";
 import { ConversationMapAui } from "@/components/assistant-ui/elements/conversation-map.aui";
+import {
+  ChainOfThought,
+  ReasoningStepItem,
+  ToolStepItem,
+} from "@/components/assistant-ui/elements/chain-of-thought.aui";
 import { ModelSelector } from "@/components/assistant-ui/elements/model-selector.aui";
 import {
   EmptyState,
@@ -13,10 +18,9 @@ import {
 import { File } from "@/components/assistant-ui/elements/file";
 import { ThreadFollowupSuggestions } from "@/components/assistant-ui/elements/follow-up-suggestions.aui";
 import { Image } from "@/components/assistant-ui/elements/image";
-import { AssistantLoadingState } from "@/components/assistant-ui/elements/loading-state.aui";
 import { StaticReasoningGroup } from "@/components/assistant-ui/elements/reasoning-panel.aui";
 import { Reasoning } from "@/components/assistant-ui/elements/reasoning.aui";
-import { StreamingTextPart } from "@/components/assistant-ui/elements/streaming-text.aui";
+import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
 import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
 import { TodoListPopover } from "@/components/assistant-ui/elements/todo-list";
 import {
@@ -94,8 +98,8 @@ export type ThreadComponents = {
   ViewportFooterInteraction?: ComponentType<PropsWithChildren> | undefined;
   ToolFallback?: ToolCallMessagePartComponent | undefined;
   ToolGroup?:
-    | ComponentType<PropsWithChildren<{ group: ThreadGroupPart }>>
-    | undefined;
+  | ComponentType<PropsWithChildren<{ group: ThreadGroupPart }>>
+  | undefined;
 };
 
 export type ThreadProps = {
@@ -129,48 +133,48 @@ const MODEL_OPTIONS: readonly {
   }[];
   readonly defaultEffort: AgentReasoningEffort;
 }[] = [
-  {
-    id: "deepseek:deepseek-v4-flash",
-    name: "DeepSeek V4 Flash",
-    efforts: [
-      { id: "low", name: "Low" },
-      { id: "high", name: "High" },
-      { id: "max", name: "Max" },
-    ],
-    defaultEffort: "high",
-  },
-  {
-    id: "deepseek:deepseek-v4-pro",
-    name: "DeepSeek V4 Pro",
-    efforts: [
-      { id: "high", name: "High" },
-      { id: "max", name: "Max" },
-    ],
-    defaultEffort: "high",
-  },
-  {
-    id: "openai:gpt-5.6-luna",
-    name: "GPT-5.6 Luna",
-    efforts: [
-      { id: "low", name: "Low" },
-      { id: "medium", name: "Med" },
-      { id: "high", name: "High" },
-      { id: "xhigh", name: "XHigh" },
-    ],
-    defaultEffort: "medium",
-  },
-  {
-    id: "openai:gpt-5.4-nano",
-    name: "GPT-5.4 Nano",
-    efforts: [
-      { id: "low", name: "Low" },
-      { id: "medium", name: "Med" },
-      { id: "high", name: "High" },
-      { id: "xhigh", name: "XHigh" },
-    ],
-    defaultEffort: "medium",
-  },
-];
+    {
+      id: "deepseek:deepseek-v4-flash",
+      name: "DeepSeek V4 Flash",
+      efforts: [
+        { id: "low", name: "Low" },
+        { id: "high", name: "High" },
+        { id: "max", name: "Max" },
+      ],
+      defaultEffort: "high",
+    },
+    {
+      id: "deepseek:deepseek-v4-pro",
+      name: "DeepSeek V4 Pro",
+      efforts: [
+        { id: "high", name: "High" },
+        { id: "max", name: "Max" },
+      ],
+      defaultEffort: "high",
+    },
+    {
+      id: "openai:gpt-5.6-luna",
+      name: "GPT-5.6 Luna",
+      efforts: [
+        { id: "low", name: "Low" },
+        { id: "medium", name: "Med" },
+        { id: "high", name: "High" },
+        { id: "xhigh", name: "XHigh" },
+      ],
+      defaultEffort: "medium",
+    },
+    {
+      id: "openai:gpt-5.4-nano",
+      name: "GPT-5.4 Nano",
+      efforts: [
+        { id: "low", name: "Low" },
+        { id: "medium", name: "Med" },
+        { id: "high", name: "High" },
+        { id: "xhigh", name: "XHigh" },
+      ],
+      defaultEffort: "medium",
+    },
+  ];
 
 const EMPTY_COMPONENTS: ThreadComponents = {};
 
@@ -236,92 +240,92 @@ const ThreadRoot: FC<{
   modelSelection,
   sendDisabledReason,
 }) => {
-  const {
-    Welcome = ThreadWelcome,
-    ComposerFooter: ComposerFooterComponent,
-    ComposerActionBarLeading,
-    ViewportFooterInteraction = Fragment,
-  } = useContext(ThreadComponentsContext);
+    const {
+      Welcome = ThreadWelcome,
+      ComposerFooter: ComposerFooterComponent,
+      ComposerActionBarLeading,
+      ViewportFooterInteraction = Fragment,
+    } = useContext(ThreadComponentsContext);
 
-  return (
-    <ThreadPrimitive.Root
-      className="aui-root aui-thread-root bg-background @container flex h-full flex-col"
-      style={{
-        ["--thread-min-width" as string]: "min(100%, 22rem)",
-        ["--thread-max-width" as string]: "50rem",
-        ["--composer-min-width" as string]: "min(100%, 20rem)",
-        ["--composer-max-width" as string]: "48rem",
-        ["--composer-bg" as string]: "var(--color-card)",
-        ["--composer-radius" as string]: "1.5rem",
-        ["--composer-padding" as string]: "8px",
-      }}
-    >
-      <ThreadPrimitive.Viewport
-        turnAnchor="top"
-        data-slot="aui_thread-viewport"
-        className="relative flex flex-1 flex-col overflow-x-auto overflow-y-scroll scroll-smooth"
+    return (
+      <ThreadPrimitive.Root
+        className="aui-root aui-thread-root bg-background @container flex h-full flex-col"
+        style={{
+          ["--thread-min-width" as string]: "min(100%, 22rem)",
+          ["--thread-max-width" as string]: "50rem",
+          ["--composer-min-width" as string]: "min(100%, 20rem)",
+          ["--composer-max-width" as string]: "48rem",
+          ["--composer-bg" as string]: "var(--color-card)",
+          ["--composer-radius" as string]: "1.5rem",
+          ["--composer-padding" as string]: "8px",
+        }}
       >
-        <ConversationMapAui side="left" className="hidden @4xl:block" />
-        <div
-          className={cn(
-            "mx-auto flex w-full min-w-(--thread-min-width) max-w-(--thread-max-width) flex-1 flex-col px-4 pt-4",
-            isEmpty && "justify-center",
-          )}
+        <ThreadPrimitive.Viewport
+          turnAnchor="top"
+          data-slot="aui_thread-viewport"
+          className="relative flex flex-1 flex-col overflow-x-auto overflow-y-scroll scroll-smooth"
         >
-          <AuiIf condition={isHistoryLoadingView}>
-            <ThreadHistorySkeleton />
-          </AuiIf>
-
+          <ConversationMapAui side="left" className="hidden @4xl:block" />
           <div
-            data-slot="aui_message-group"
-            className="mb-14 flex flex-col gap-y-6 empty:hidden"
-          >
-            <ThreadPrimitive.Messages>
-              {() => <ThreadMessage />}
-            </ThreadPrimitive.Messages>
-          </div>
-
-          <ThreadPrimitive.ViewportFooter
             className={cn(
-              "aui-thread-viewport-footer bg-background flex flex-col gap-4 overflow-visible pb-4 md:pb-6",
-              !isEmpty &&
-                "sticky bottom-0 mt-auto rounded-t-(--composer-radius)",
+              "mx-auto flex w-full min-w-(--thread-min-width) max-w-(--thread-max-width) flex-1 flex-col px-4 pt-4",
+              isEmpty && "justify-center",
             )}
           >
-            <AuiIf condition={(s) => s.thread.isEmpty}>
-              <EmptyState className="mx-auto w-full min-w-(--composer-min-width) max-w-(--composer-max-width)">
-                <Welcome />
-                <ViewportFooterInteraction>
-                  <Composer
-                  autoFocus={autoFocus}
-                  modelSelection={modelSelection}
-                  sendDisabledReason={sendDisabledReason}
-                  actionBarLeading={ComposerActionBarLeading}
-                  footer={ComposerFooterComponent}
-                  />
-                </ViewportFooterInteraction>
-              </EmptyState>
+            <AuiIf condition={isHistoryLoadingView}>
+              <ThreadHistorySkeleton />
             </AuiIf>
-            <AuiIf condition={(s) => !s.thread.isEmpty}>
-              <>
-                <ThreadViewportControl />
-                <ViewportFooterInteraction>
-                <ThreadFollowupSuggestions />
-                <Composer
-                  autoFocus={autoFocus}
-                  modelSelection={modelSelection}
-                  sendDisabledReason={sendDisabledReason}
-                  actionBarLeading={ComposerActionBarLeading}
-                />
-                </ViewportFooterInteraction>
-              </>
-            </AuiIf>
-          </ThreadPrimitive.ViewportFooter>
-        </div>
-      </ThreadPrimitive.Viewport>
-    </ThreadPrimitive.Root>
-  );
-};
+
+            <div
+              data-slot="aui_message-group"
+              className="mb-14 flex flex-col gap-y-6 empty:hidden"
+            >
+              <ThreadPrimitive.Messages>
+                {() => <ThreadMessage />}
+              </ThreadPrimitive.Messages>
+            </div>
+
+            <ThreadPrimitive.ViewportFooter
+              className={cn(
+                "aui-thread-viewport-footer bg-background flex flex-col gap-4 overflow-visible pb-4 md:pb-6",
+                !isEmpty &&
+                "sticky bottom-0 mt-auto rounded-t-(--composer-radius)",
+              )}
+            >
+              <AuiIf condition={(s) => s.thread.isEmpty}>
+                <EmptyState className="mx-auto w-full min-w-(--composer-min-width) max-w-(--composer-max-width)">
+                  <Welcome />
+                  <ViewportFooterInteraction>
+                    <Composer
+                      autoFocus={autoFocus}
+                      modelSelection={modelSelection}
+                      sendDisabledReason={sendDisabledReason}
+                      actionBarLeading={ComposerActionBarLeading}
+                      footer={ComposerFooterComponent}
+                    />
+                  </ViewportFooterInteraction>
+                </EmptyState>
+              </AuiIf>
+              <AuiIf condition={(s) => !s.thread.isEmpty}>
+                <>
+                  <ThreadViewportControl />
+                  <ViewportFooterInteraction>
+                    <ThreadFollowupSuggestions />
+                    <Composer
+                      autoFocus={autoFocus}
+                      modelSelection={modelSelection}
+                      sendDisabledReason={sendDisabledReason}
+                      actionBarLeading={ComposerActionBarLeading}
+                    />
+                  </ViewportFooterInteraction>
+                </>
+              </AuiIf>
+            </ThreadPrimitive.ViewportFooter>
+          </div>
+        </ThreadPrimitive.Viewport>
+      </ThreadPrimitive.Root>
+    );
+  };
 
 const ThreadMessage: FC = () => {
   const { AssistantMessage: AssistantMessageComponent = DefaultAssistantMessage } =
@@ -396,41 +400,41 @@ const Composer: FC<{
   actionBarLeading,
   footer: Footer,
 }) => {
-  return (
-    <div
-      data-slot="aui-composer-shell"
-      className="relative mx-auto w-full min-w-(--composer-min-width) max-w-(--composer-max-width)"
-    >
-      <ComposerPrimitive.Root
-        className={cn(
-          paper,
-          "aui-composer-root relative z-10 flex w-full flex-col gap-0 rounded-[24px] p-2.5",
-        )}
+    return (
+      <div
+        data-slot="aui-composer-shell"
+        className="relative mx-auto w-full min-w-(--composer-min-width) max-w-(--composer-max-width)"
       >
-        <ComposerPrimitive.AttachmentDropzone className="flex w-full flex-col gap-2">
-          <AuiIf condition={(s) => s.thread.capabilities.attachments}>
-            <ComposerAttachments />
-          </AuiIf>
-          <ComposerPrimitive.Input
-            placeholder="请输入消息…"
-            className="aui-composer-input placeholder:text-foreground/35 min-h-11 w-full resize-none overflow-y-auto bg-transparent px-3 text-[15px] outline-none"
-            rows={1}
-            maxRows={12}
-            autoFocus={autoFocus}
-            enterKeyHint="send"
-            aria-label="消息输入框"
-          />
-          <ComposerAction
-            modelSelection={modelSelection}
-            sendDisabledReason={sendDisabledReason}
-            actionBarLeading={actionBarLeading}
-          />
-        </ComposerPrimitive.AttachmentDropzone>
-      </ComposerPrimitive.Root>
-      {Footer ? <Footer /> : null}
-    </div>
-  );
-};
+        <ComposerPrimitive.Root
+          className={cn(
+            paper,
+            "aui-composer-root relative z-10 flex w-full flex-col gap-0 rounded-[24px] p-2.5",
+          )}
+        >
+          <ComposerPrimitive.AttachmentDropzone className="flex w-full flex-col gap-2">
+            <AuiIf condition={(s) => s.thread.capabilities.attachments}>
+              <ComposerAttachments />
+            </AuiIf>
+            <ComposerPrimitive.Input
+              placeholder="请输入消息…"
+              className="aui-composer-input placeholder:text-foreground/35 min-h-11 w-full resize-none overflow-y-auto bg-transparent px-3 text-[15px] outline-none"
+              rows={1}
+              maxRows={12}
+              autoFocus={autoFocus}
+              enterKeyHint="send"
+              aria-label="消息输入框"
+            />
+            <ComposerAction
+              modelSelection={modelSelection}
+              sendDisabledReason={sendDisabledReason}
+              actionBarLeading={actionBarLeading}
+            />
+          </ComposerPrimitive.AttachmentDropzone>
+        </ComposerPrimitive.Root>
+        {Footer ? <Footer /> : null}
+      </div>
+    );
+  };
 
 const ComposerAction: FC<{
   modelSelection?: ComposerModelSelectionState;
@@ -619,68 +623,65 @@ export function AssistantMessageShell({
 
 export const DefaultAssistantMessage: FC<{
   Text?: TextMessagePartComponent;
-}> = ({ Text = StreamingTextPart }) => {
+}> = ({ Text = MarkdownText }) => {
   const {
     ToolFallback: ToolFallbackComponent = ToolFallback,
-    ToolGroup,
   } = useContext(ThreadComponentsContext);
 
   return (
     <AssistantMessageShell>
-        <MessagePrimitive.GroupedParts
-          groupBy={groupPartByType({
-            reasoning: ["group-chainOfThought", "group-reasoning"],
-            "tool-call": ["group-chainOfThought", "group-tool"],
-            "standalone-tool-call": [],
-          })}
-        >
-          {({ part, children }) => {
-            switch (part.type) {
-              case "group-chainOfThought":
-                return <div data-slot="aui_chain-of-thought">{children}</div>;
-              case "group-tool":
-                if (ToolGroup) {
-                  return <ToolGroup group={part}>{children}</ToolGroup>;
-                }
-                return (
-                  <ToolGroupRoot variant="ghost">
-                    <ToolGroupTrigger
-                      count={part.indices.length}
-                      active={part.status.type === "running"}
-                    />
-                    <ToolGroupContent>{children}</ToolGroupContent>
-                  </ToolGroupRoot>
-                );
-              case "group-reasoning": {
-                return <StaticReasoningGroup group={part} />;
-              }
-              case "text":
-                return <Text {...part} />;
-              case "reasoning":
-                return <Reasoning {...part} />;
-              case "tool-call":
-                return part.toolUI ?? <ToolFallbackComponent {...part} />;
-              case "data":
-                return part.dataRendererUI;
-              case "file":
-                return (
-                  <div data-slot="aui_assistant-message-file" className="py-1">
-                    <File {...part} />
-                  </div>
-                );
-              case "image":
-                return (
-                  <div data-slot="aui_assistant-message-image" className="py-1">
-                    <Image {...part} />
-                  </div>
-                );
-              case "indicator":
-                return <AssistantLoadingState announce={false} />;
-              default:
-                return null;
-            }
-          }}
-        </MessagePrimitive.GroupedParts>
+      <AuiIf
+        condition={(s) =>
+          s.message.status?.type === "running" && s.message.parts.length === 0
+        }
+      >
+        <ChainOfThought empty={true} />
+      </AuiIf>
+      <MessagePrimitive.GroupedParts
+        indicator="never"
+        groupBy={groupPartByType({
+          reasoning: ["group-chainOfThought"],
+          "tool-call": ["group-chainOfThought"],
+          "standalone-tool-call": [],
+        })}
+      >
+        {({ part, children }) => {
+          switch (part.type) {
+            case "group-chainOfThought":
+              return (
+                <ChainOfThought group={part as any}>
+                  {children}
+                </ChainOfThought>
+              );
+            case "reasoning":
+              return <ReasoningStepItem part={part} />;
+            case "tool-call":
+              return <ToolStepItem part={part} />;
+            case "group-reasoning":
+              return <StaticReasoningGroup group={part} />;
+            case "text":
+              return <Text {...part} />;
+            case "data":
+              return part.dataRendererUI;
+            case "file":
+              return (
+                <div data-slot="aui_assistant-message-file" className="py-1">
+                  <File {...part} />
+                </div>
+              );
+            case "image":
+              return (
+                <div data-slot="aui_assistant-message-image" className="py-1">
+                  <Image {...part} />
+                </div>
+              );
+            case "indicator":
+              return null;
+            default:
+              return null;
+          }
+        }}
+      </MessagePrimitive.GroupedParts>
     </AssistantMessageShell>
   );
 };
@@ -693,10 +694,10 @@ const AssistantActionBar: FC = () => {
       className="aui-assistant-action-bar-root text-muted-foreground animate-in fade-in col-start-3 row-start-2 -ms-1 flex gap-1 duration-200"
     >
       <ActionBarPrimitive.Copy render={<TooltipIconButton tooltip="Copy" />}><AuiIf condition={(s) => s.message.isCopied}>
-                      <CheckIcon className="animate-in zoom-in-50 fade-in duration-200 ease-out" />
-                    </AuiIf><AuiIf condition={(s) => !s.message.isCopied}>
-                      <CopyIcon className="animate-in zoom-in-75 fade-in duration-150" />
-                    </AuiIf></ActionBarPrimitive.Copy>
+        <CheckIcon className="animate-in zoom-in-50 fade-in duration-200 ease-out" />
+      </AuiIf><AuiIf condition={(s) => !s.message.isCopied}>
+          <CopyIcon className="animate-in zoom-in-75 fade-in duration-150" />
+        </AuiIf></ActionBarPrimitive.Copy>
       <ActionBarPrimitive.Reload render={<TooltipIconButton tooltip="Refresh" />}><RefreshCwIcon /></ActionBarPrimitive.Reload>
       <ActionBarMorePrimitive.Root>
         <ActionBarMorePrimitive.Trigger render={<TooltipIconButton tooltip="More" className="data-[state=open]:bg-accent" />}><MoreHorizontalIcon /></ActionBarMorePrimitive.Trigger>
@@ -707,7 +708,7 @@ const AssistantActionBar: FC = () => {
           className="aui-action-bar-more-content bg-popover text-popover-foreground data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:animate-in data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:animate-out data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 min-w-[8rem] overflow-hidden rounded-xl border p-1.5"
         >
           <ActionBarPrimitive.ExportMarkdown render={<ActionBarMorePrimitive.Item className="aui-action-bar-more-item hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none" />}><DownloadIcon className="size-4" />Export as Markdown
-                              </ActionBarPrimitive.ExportMarkdown>
+          </ActionBarPrimitive.ExportMarkdown>
         </ActionBarMorePrimitive.Content>
       </ActionBarMorePrimitive.Root>
     </ActionBarPrimitive.Root>
@@ -779,9 +780,9 @@ const EditComposer: FC = () => {
         />
         <div className="aui-edit-composer-footer mx-2.5 mb-2.5 flex items-center gap-1.5 self-end">
           <ComposerPrimitive.Cancel render={<Button variant="ghost" size="sm" className="h-8 rounded-full px-3.5" />}>Cancel
-                              </ComposerPrimitive.Cancel>
+          </ComposerPrimitive.Cancel>
           <ComposerPrimitive.Send render={<Button size="sm" className="h-8 rounded-full px-3.5" />}>Update
-                              </ComposerPrimitive.Send>
+          </ComposerPrimitive.Send>
         </div>
       </ComposerPrimitive.Root>
     </MessagePrimitive.Root>

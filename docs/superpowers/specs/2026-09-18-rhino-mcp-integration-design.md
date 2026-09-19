@@ -1,6 +1,6 @@
 # Rhino MCP 插件完整集成设计
 
-状态：书面 Spec，等待用户审阅；尚未进入 implementation plan，不代表当前能力。
+状态：书面 Spec，已获用户确认；实现正在进行。Task 1–5 的源码/contract census、Provider Bridge transport、MCP surface、managed bootstrap 和原生 plug-in identity 已在当前工作树落地并通过确定性验证；Tauri/Yak lifecycle、Agent attachment、Desktop UI、原生 Bridge handlers 及真实 Rhino/Tauri 验证仍未完成。当前能力以[状态页](../../status.md)中的代码与测试证据为准，本 Spec 不代表已交付能力。
 
 日期：2026-09-18。职责范围：MCP Provider、Rhino 原生 Bridge、Tauri Core、Agent Server、Desktop Frontend、发布与验证。
 
@@ -16,7 +16,7 @@
 - Tauri 对 Rhino 原生插件和 Python MCP Provider 的安装、更新、卸载、连接与生命周期管理。
 - Agent Server 通过标准 MCP 发现和调用完整工具集。
 - `/plugins` 中的 Rhino 安装、连接、工具和错误界面。
-- 一次性源码转换中确认的 71 个 MCP 工具、4 个 Resource、2 个 Prompt 和 69 个 Rhino/Grasshopper 原生处理器。
+- 一次性源码转换 census 中的 70 个 MCP 工具、4 个 Resource、2 个 Prompt 和 69 个 Rhino/Grasshopper native routines；Bridge 可分派 command 由 `protocol.json` 与 command schemas 的 65 个名称构成。
 - 确定性测试、真实 Tauri 验证与真实 Rhino 8 验收。
 
 ## 2. 明确的非目标
@@ -162,11 +162,12 @@ rhino_mcp = ["guides/*.md"]
 
 | 内容 | 数量 |
 | --- | ---: |
-| MCP tools | 71 |
+| MCP tools | 70 |
 | MCP resources | 4 |
 | MCP prompts | 2 |
 | Python tool modules | 41 |
-| C# 原生命令处理器 | 69 |
+| C# native routines（历史 census） | 69 |
+| Bridge command dispatch handlers | 65 |
 | command schemas | 65 |
 | response schemas | 17 |
 | Provider tests | 14 |
@@ -278,7 +279,7 @@ python.exe -m rhino_mcp.managed_bootstrap
 
 ### 9.3 工具与 contract
 
-- 首次转换注册全部 71 个 tools、4 个 resources 和 2 个 prompts。
+- 首次转换注册全部 70 个 tools、4 个 resources 和 2 个 prompts。
 - 工具 schema、description 和 annotations 由 Provider 的实际注册内容产生。
 - Tauri signed release 只保存实际 discovery catalog 的 digest，不保存第二份手写 tool schema。
 - Agent attachment 前执行真实 `tools/list`；digest 或 annotation completeness 不匹配时返回 `toolCatalogMismatch`。
@@ -390,7 +391,7 @@ rhino-0.1.0-windows-x86_64.zip
 ├─ native/
 │  └─ rhino-mcp-bridge-0.1.0-rh8-win.yak
 │     ├─ manifest.yml
-│     ├─ net7.0/
+│     ├─ net48/
 │     │  ├─ RhinoMcpBridge.rhp
 │     │  └─ required sibling assemblies
 │     └─ net8.0/
@@ -403,7 +404,7 @@ rhino-0.1.0-windows-x86_64.zip
 
 Yak `manifest.yml` 位于包根，TFM 输出位于对应目录；这符合 Rhino 官方 multi-target package 结构。[Yak package anatomy](https://developer.rhino3d.com/en/guides/yak/the-anatomy-of-a-package/)
 
-Bridge 同时构建 `net7.0;net8.0`，程序集名称在两个 TFM 下保持 `RhinoMcpBridge`。不构建 `net48`。Rhino 8 初始使用 .NET 7，Rhino 8.20 起默认 .NET 8，因此两份目标覆盖支持的 Rhino 8 运行线：[Moving to .NET Core](https://developer.rhino3d.com/guides/rhinocommon/moving-to-dotnet-core/)、[.NET TargetFrameworks](https://learn.microsoft.com/en-us/dotnet/standard/library-guidance/cross-platform-targeting)。
+Bridge 同时构建 `net48;net8.0`，程序集名称在两个 TFM 下保持 `RhinoMcpBridge`。遵循 McNeel 当前 Rhino 8 Windows 插件迁移指南的推荐矩阵：.NET 8 用于 Rhino 8 默认 .NET Core runtime，`net48` 用于 Windows 上的 .NET Framework fallback；后者在 Rhino 9 已弃用，Rhino 9 不在本次兼容目标内。Yak `manifest.yml` 保持包根目录，两个 `.rhp`/依赖分别置于 `net48/` 与 `net8.0/`：[Moving to .NET Core](https://developer.rhino3d.com/guides/rhinocommon/moving-to-dotnet-core/)、[The Anatomy of a Package](https://developer.rhino3d.com/en/guides/yak/the-anatomy-of-a-package/)、[Creating a Multi-targeted Rhino Plug-In Package](https://developer.rhino3d.com/en/guides/yak/creating-a-multi-targeted-rhino-plugin-package/)。
 
 外层 release 验证至少包括：publisher signature、archive byte length、SHA-256、safe extraction、file manifest、SBOM digest、Provider build ID、Bridge/Yak digest、contract digest 和真实 MCP tool catalog digest。任何一项失败都不调用 Yak、不启动 Provider、不替换 active release。
 
@@ -557,9 +558,9 @@ uv run --frozen --extra test mypy rhino_mcp
 必须验证：
 
 - flat-layout wheel 只包含 `rhino_mcp` 及其 package data；
-- 71 tools、4 resources、2 prompts；
+- 70 tools、4 resources、2 prompts；
 - 每个 MCP tool 的 schema、description 和 annotation 可发现；
-- 69 native command handlers 与 Bridge contract completeness；
+- 65 protocol/schema-backed native command handlers 与 Bridge contract completeness；
 - request/response schema 严格验证；
 - framing、frame limit、auth-first、timeout、disconnect 和 `resultUnknown`；
 - capability/version mismatch fail closed；
@@ -574,7 +575,7 @@ dotnet build native/RhinoMcpBridge.sln -c Release
 dotnet test native/RhinoMcpBridge.sln -c Release
 ```
 
-必须分别构建 `net7.0` 与 `net8.0`，验证同一 assembly identity、稳定 GUID、AtStartup、pipe client、ephemeral loopback、token handshake、frame parser、dispatch registry、RequestContext、undo/perception 和 shutdown cleanup。
+必须分别构建 `net48` 与 `net8.0`，验证同一 assembly identity、稳定 GUID、AtStartup、pipe client、ephemeral loopback、token handshake、frame parser、dispatch registry、RequestContext、undo/perception 和 shutdown cleanup。
 
 测试命令和 `TestAllFunctions`/`TestGrasshopperFunctions` 逻辑只能存在于 test target，不进入 release Yak。
 
@@ -583,7 +584,7 @@ dotnet test native/RhinoMcpBridge.sln -c Release
 构建和验证脚本必须证明：
 
 - outer archive 与 Yak 均为 `0.1.0`；
-- Yak 根含 `manifest.yml`，并含 `net7.0`/`net8.0`；
+- Yak 根含 `manifest.yml`，并含 `net48`/`net8.0`；
 - Yak 中没有 test command、dev profile、install script 或原发布 metadata；
 - file manifest、SBOM、archive hash、Bridge digest、contract digest、tool catalog digest 全部一致；
 - isolated Python runtime 可以启动 managed bootstrap；
@@ -591,7 +592,7 @@ dotnet test native/RhinoMcpBridge.sln -c Release
 
 ### 17.4 Agent Server
 
-Agent tests 覆盖第二个 connector、并列 Host snapshot、generation/lease、71-tool discovery、catalog mismatch、preference defaults、三个高风险工具 opt-in、approval admission、drain、disconnect 和 Agent restart republish。
+Agent tests 覆盖第二个 connector、并列 Host snapshot、generation/lease、70-tool discovery、catalog mismatch、preference defaults、三个高风险工具 opt-in、approval admission、drain、disconnect 和 Agent restart republish。
 
 RFEM tests 必须继续通过，证明共享 Host 提取没有改变现有 `dlubal-rfem` 行为。
 
@@ -630,7 +631,7 @@ pnpm run test:e2e
 2. UI 进入 `activationPending`，且不会启动 Rhino。
 3. 用户自行启动/重启 Rhino 后，Bridge AtStartup 自动注册。
 4. Tauri 验证真实 Rhino PID/version/plugin contract，启动 Provider 并 attach Agent。
-5. Agent 实际 `tools/list` 得到全部 71 tools 和匹配 digest；标准 MCP resource/template 与 prompt discovery 分别确认 4 个 Resource 注册和 2 个 Prompt 注册。
+5. Agent 实际 `tools/list` 得到全部 70 tools 和匹配 digest；标准 MCP resource/template 与 prompt discovery 分别确认 4 个 Resource 注册和 2 个 Prompt 注册。
 6. 在一次性空白 Rhino 文档中执行代表性 read-only、mutation、undo、perception、viewport 和 Grasshopper 工具，并验证真实几何/图状态。
 7. 验证三个高风险工具默认不可用；显式启用后仍触发正确 permission/approval。
 8. 切换 active document，证明当前调用保持原 RequestContext、下一调用使用新文档。
@@ -682,7 +683,7 @@ implementation plan 必须按可独立验证的 owner 划分，至少遵循以�
 
 - 目标源码只存在于 `apps/backend/plugins/rhino`，Python import 根是直接的 `rhino_mcp/`。
 - `apps/backend/plugins/rhino` 下没有 `provider/` 或 `src/`；也没有上游 checkout、对照目录、来源文件或同步路径。
-- 71 tools、4 resources、2 prompts、69 native handlers 均有自动化 census 和 catalog evidence。
+- 70 tools、4 resources、2 prompts、69 native routines 的历史 census 与 65 个 schema-backed Bridge handlers 均有自动化证据。
 - Provider/Bridge/Tauri/Agent/Frontend owner 与 transport 符合本 Spec。
 - Tauri 能安装、更新、卸载并控制连接，但没有启动或关闭 Rhino 的能力。
 - 无 Project/file binding、无多实例产品功能、无固定 1999 端口、无手动 Rhino MCP command。

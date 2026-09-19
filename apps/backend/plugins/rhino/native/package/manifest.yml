@@ -1,0 +1,7 @@
+---
+name: rhino-mcp-bridge
+version: 0.1.0
+authors:
+  - Rhino MCP Developer
+description: >
+  Managed connection between Rhino 8, Grasshopper, and the MCP provider.

@@ -1,6 +1,6 @@
 # 当前状态
 
-最后核实：2026-09-14
+最后核实：2026-09-19
 
 本页只描述当前代码、配置和实际验证结果。目标架构、设计稿、Spec/Plan、deterministic fixture 与一次性 smoke 不能替代当前证据。
 
@@ -41,6 +41,7 @@
 | Tool/approval 产品 UI                   | 已实现并接通   | Approval Card、checkpointed tool activity、官方 Timeline/Tool Call/Thinking、Jest/pytest、deterministic Playwright、Phase 6 与工具活动真实 Tauri 部分验收 | 真实 WebView 已观察工具轮与单次审批恢复；完整实时视觉矩阵、拒绝路径、任意硬杀 durability 和外部 Provider 仍未闭环                 |
 | Runtime MCP discovery                   | 部分实现       | Agent plugin-runtime tests、真实 `MCPAdapter` 8-tool discovery/ExecutionGate/restart gate、生成 OpenAPI                                         | 自包含 Provider 与生产目录安装后的真实 Agent attachment 均已通过；完整 native approval/fault matrix 尚未验收                     |
 | Dlubal RFEM 插件 Provider               | 部分实现       | `apps/backend/plugins/dlubal-rfem/`、8-tool contract、managed bootstrap、真实 RFEM 八工具验收                                                   | 固定 `dlubal.api==2.14.13`；制品/Agent 已接通真实 RFEM，native 拒绝/read-once 已验证，批准 mutation 与 Windows trace 待验收      |
+| Rhino MCP 插件 Provider                 | 部分实现       | `apps/backend/plugins/rhino/rhino_mcp/` 的 70 tools / 4 resources / 2 prompts、authenticated managed Streamable HTTP bootstrap、Bridge framing/auth/contract validation；Provider 全量测试 `343 passed`；Ruff/mypy/lock 通过；native identity `net48;net8.0` build 无警告、test `1 passed` | Tauri/Yak lifecycle、Agent attachment、前端和 Rhino 内原生 command/Bridge lifecycle 尚未接入；未在真实 Rhino 验证。目标矩阵遵循 McNeel 当前 Rhino 8 Windows 指引；native 测试仍只证明 assembly identity，不证明真实 Rhino/Grasshopper 行为 |
 | Desktop 插件管理                        | 部分实现       | `/plugins`、生产签名目录安装、Tauri lifecycle、Credential Manager、八工具 Agent attachment                                                      | 端口重分配、Provider/Agent 重启与退出清理已实测；busy/force-stop、disabled-tool 和完整 approval matrix 待验收                    |
 | Windows production packaging            | 部分实现       | frozen private CPython 双构建/独立验证、SBOM、publisher-v1 签名、公开 fixed-HTTPS GitHub Release                                                | 生产 catalog 安装已实测；用户豁免 clean-user/VM 重装启动，该项记录为未验证                                                       |
 | Business API                            | 已实现并接通   | `apps/backend/api-server/`、Alembic `0005` head、PostgreSQL integration、API/Tauri smoke                                                        | 已覆盖 Project 与 Phase 3 Workspace sync；user/account/RBAC、Approval Card 仍缺失，permission profile 由 Agent Server 所有       |

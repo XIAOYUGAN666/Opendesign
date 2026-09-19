@@ -101,7 +101,7 @@ function RootLayoutShell() {
 
 `AssistantThinkingStatus` 只属于最后一个仍运行的 assistant message，位于内容之后、message footer/action bar 之前，处于普通文档流且不受 Timeline disclosure 影响。它与原 message loader、viewport dots 可以同时可见，但只有消息内状态拥有 live-region announcement，其余重复视觉为 decorative；没有第二个计时器。完成耗时只消费 server `elapsedMs`，运行态显示只插值 `startedAt`，不得写回 runtime 或 checkpoint。
 
-`StreamingTextPart` 直接使用 text part 的 `text` 与 `status`：只在 `status.type === "running"` 时呈现官方 `StreamingText` 的新词着色与 caret；part settle 后恢复现有 `MarkdownText`，保留最终 rich-text 渲染。它不复制 stream state，也不改变 Agent Server contract。
+`MarkdownText` 是 assistant-ui 官方富文本消息渲染的最佳实践。它底层基于 `MarkdownTextPrimitive`，直接经 React Context 响应当前 text part 的流式增量，配合 `smooth`、`defer` 与 `dot.css` 原生支持平滑流式吐字与打字光标；不引入任何侵入式切词 hack，完整保留 Markdown 富文本 AST、表格与代码块复制功能。它不复制 stream state，也不改变 Agent Server contract。
 
 `reasoning-panel.aui.tsx` 是 grouped reasoning 的唯一 runtime adapter，使用 `MessagePrimitive.GroupedParts` 提供的 `group.indices` 与 group status，将 reasoning parts 映射为官方 `ReasoningPanel` 的 `{ title, body }` steps。它只读取当前 assistant-ui runtime 的 message state，不创建第二个 runtime、store 或后端 metadata；Static 面板的 disclosure state 只存在于该面板实例，且不与 Composer 的 `reasoning_effort` 选择混用。
 

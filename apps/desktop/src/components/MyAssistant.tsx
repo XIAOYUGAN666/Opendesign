@@ -8,7 +8,6 @@ import {
 import { useStreamRuntime } from "@assistant-ui/react-langchain";
 import { ApprovalPresentation } from "@/components/chat/approval-presentation";
 import { ProjectToolCallPresentation } from "@/components/chat/tool-call-presentation";
-import { AssistantMessage } from "@/components/assistant-ui/assistant-message";
 import { KnowledgeCitationsDataUI } from "@/components/chat/knowledge-citation-text";
 import {
   createContext,
@@ -177,7 +176,6 @@ function PermissionProfileComposerAction() {
 }
 
 const PROJECT_THREAD_COMPONENTS: ThreadComponents = {
-  AssistantMessage,
   ToolFallback: ProjectToolCallPresentation,
   ViewportFooterInteraction: ApprovalPresentation,
   ComposerActionBarLeading: PermissionProfileComposerAction,
@@ -639,7 +637,7 @@ export function MyAssistant() {
   const browserWorkspacePicker = useMemo(
     () =>
       process.env.NODE_ENV === "development" &&
-      process.env.NEXT_PUBLIC_BROWSER_DEV === "1"
+        process.env.NEXT_PUBLIC_BROWSER_DEV === "1"
         ? createBrowserWorkspaceFixturePicker()
         : undefined,
     [],
