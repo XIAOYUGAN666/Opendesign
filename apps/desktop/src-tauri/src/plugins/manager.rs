@@ -1,7 +1,5 @@
 use std::{
-    collections::BTreeMap,
-    fs::{File, OpenOptions},
-    io::{Read, Write},
+    collections::{BTreeMap, VecDeque},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -11,22 +9,34 @@ use std::{
 };
 
 use schemars::JsonSchema;
+use semver::Version;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 use zeroize::Zeroize;
 use zeroize::Zeroizing;
 
 use super::{
-    agent_connection::{AgentPluginClient, ConnectorDescriptor, HostSnapshot},
-    catalog::CatalogV1,
-    download,
-    installer::Installer,
-    lifecycle::{ProviderLaunch, ProviderLifecycle},
-    secrets::{SecretService, SecretValue},
-    software_detection::{detect, Compatibility, SoftwareIdentityV1},
-    trust::PublisherTrust,
-    types::PluginError,
+    dlubal_rfem::{self, secrets::SecretValue},
+    host::{
+        agent_connection::{AgentPluginClient, ConnectorDescriptor, HostSnapshot},
+        catalog::CatalogV1,
+        download,
+        installer::Installer,
+        trust::PublisherTrust,
+        types::{Compatibility, PluginError, SoftwareIdentityV1},
+    },
+    rhino::{
+        bridge_control::BridgeAdmissionState,
+        lifecycle::{
+            AuthenticatedBridge, LifecycleAction, LifecycleAdmission, LifecyclePhase,
+            ProviderLaunchV1, ProviderProcess, ProviderRecovery, RhinoLifecycle,
+        },
+        state::{AttachmentStateV1, ConnectionStateV1, ReleaseIdentityV1},
+    },
 };
+
+#[cfg(windows)]
+use super::rhino::bridge_control::create_control_pipe_server;
 
 const BUNDLED_CATALOG: &[u8] = include_bytes!("../../resources/plugins/catalog.v1.json");
 
@@ -36,19 +46,86 @@ pub struct PluginViewV1 {
     pub schema_version: u32,
     pub package_id: String,
     pub display_name: String,
-    pub plugin_version: String,
+    #[schemars(with = "Option<String>")]
+    pub plugin_version: Option<Version>,
     pub connector_instance_id: Option<String>,
     pub generation: Option<u64>,
     pub revision: u64,
-    pub installation_state: String,
-    pub process_state: String,
-    pub attachment_state: String,
-    pub software_state: String,
-    pub credential_configured: bool,
-    pub secret_revision: u64,
-    pub detected_software: Vec<SoftwareIdentityV1>,
     pub operation_id: Option<String>,
     pub error: Option<PluginError>,
+    pub detail: PluginDetailV1,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PluginSoftwareStateV1 {
+    NotDetected,
+    Compatible,
+    Unsupported,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PluginInstallationStateV1 {
+    NotInstalled,
+    ActivationPending,
+    Installed,
+    RepairRequired,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PluginProcessStateV1 {
+    Stopped,
+    Starting,
+    Running,
+    Stopping,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PluginAttachmentStateV1 {
+    Detached,
+    Discovering,
+    Attached,
+    Error,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DetectedSoftwareV1 {
+    pub identities: Vec<SoftwareIdentityV1>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum PluginDetailV1 {
+    DlubalRfem {
+        software_state: PluginSoftwareStateV1,
+        installation_state: PluginInstallationStateV1,
+        process_state: PluginProcessStateV1,
+        attachment_state: PluginAttachmentStateV1,
+        credential_configured: bool,
+        secret_revision: Option<u64>,
+        detected_software: Option<DetectedSoftwareV1>,
+    },
+    Rhino {
+        software_state: PluginSoftwareStateV1,
+        installation_state: PluginInstallationStateV1,
+        connection_state: super::rhino::state::ConnectionStateV1,
+        provider_state: PluginProcessStateV1,
+        attachment_state: PluginAttachmentStateV1,
+        #[schemars(with = "Option<String>")]
+        native_package_version: Option<Version>,
+        activation_required: bool,
+        ready: bool,
+    },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
@@ -63,6 +140,7 @@ pub struct PluginOperationV1 {
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginLifecycleHintV1 {
+    pub package_id: String,
     pub connector_instance_id: Option<String>,
     pub generation: Option<u64>,
     pub revision: u64,
@@ -72,6 +150,7 @@ pub struct PluginLifecycleHintV1 {
 impl From<&PluginViewV1> for PluginLifecycleHintV1 {
     fn from(plugin: &PluginViewV1) -> Self {
         Self {
+            package_id: plugin.package_id.clone(),
             connector_instance_id: plugin.connector_instance_id.clone(),
             generation: plugin.generation,
             revision: plugin.revision,
@@ -85,10 +164,9 @@ pub struct PluginManager {
     installer: Arc<Installer>,
     catalog: CatalogV1,
     trust: PublisherTrust,
-    secrets: SecretService,
-    lifecycle: Arc<ProviderLifecycle>,
-    salt: [u8; 32],
+    packages: PackageRegistry,
     mutation: Mutex<()>,
+    request_results: StdMutex<MutationRequestCache>,
     operations: StdMutex<BTreeMap<String, (PluginOperationV1, Arc<AtomicBool>)>>,
     runtime: StdMutex<BTreeMap<String, RuntimeState>>,
     agent: tokio::sync::RwLock<Option<Arc<AgentPluginClient>>>,
@@ -96,11 +174,318 @@ pub struct PluginManager {
     agent_revision: AtomicU64,
     published_revision: AtomicU64,
     reconciliation_started: AtomicBool,
+    rhino_listener_started: AtomicBool,
+    rhino_retry: tokio::sync::Notify,
+    rhino_stop: tokio::sync::Notify,
+    rhino_session_active: AtomicBool,
+    rhino_session_changed: tokio::sync::Notify,
+    rhino_force_stop: AtomicBool,
+    rhino_listener: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
+    rhino_lifecycle: RhinoLifecycle,
     closed: AtomicBool,
     event_sink: RwLock<Option<LifecycleEventSink>>,
 }
 
 type LifecycleEventSink = Arc<dyn Fn(PluginLifecycleHintV1) + Send + Sync>;
+
+const REQUEST_RESULT_LIMIT: usize = 256;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct MutationRequestFingerprint {
+    action: &'static str,
+    package_id: String,
+    expected_revision: u64,
+    software_identity: Option<String>,
+}
+
+#[derive(Clone)]
+enum MutationRequestResult {
+    Install(Result<PluginOperationV1, PluginError>),
+    Retry(Result<PluginViewV1, PluginError>),
+}
+
+#[derive(Default)]
+struct MutationRequestCache {
+    order: VecDeque<uuid::Uuid>,
+    entries: BTreeMap<uuid::Uuid, (MutationRequestFingerprint, MutationRequestResult)>,
+}
+
+impl MutationRequestCache {
+    fn lookup(
+        &self,
+        request_id: uuid::Uuid,
+        fingerprint: &MutationRequestFingerprint,
+    ) -> Result<Option<MutationRequestResult>, PluginError> {
+        match self.entries.get(&request_id) {
+            Some((existing, result)) if existing == fingerprint => Ok(Some(result.clone())),
+            Some(_) => Err(PluginError::RevisionConflict),
+            None => Ok(None),
+        }
+    }
+
+    fn remember(
+        &mut self,
+        request_id: uuid::Uuid,
+        fingerprint: MutationRequestFingerprint,
+        result: MutationRequestResult,
+    ) {
+        if !self.entries.contains_key(&request_id) {
+            while self.order.len() >= REQUEST_RESULT_LIMIT {
+                if let Some(expired) = self.order.pop_front() {
+                    self.entries.remove(&expired);
+                }
+            }
+            self.order.push_back(request_id);
+        }
+        self.entries.insert(request_id, (fingerprint, result));
+    }
+}
+
+#[derive(Clone, Copy)]
+enum PackageRef<'a> {
+    DlubalRfem(&'a Arc<dlubal_rfem::Package>),
+    Rhino(&'a Arc<super::rhino::Package>),
+}
+
+impl PackageRef<'_> {
+    fn id(self) -> &'static str {
+        match self {
+            Self::DlubalRfem(_) => dlubal_rfem::Package::ID,
+            Self::Rhino(_) => super::rhino::Package::ID,
+        }
+    }
+
+    fn display_name(self) -> &'static str {
+        match self {
+            Self::DlubalRfem(_) => dlubal_rfem::Package::DISPLAY_NAME,
+            Self::Rhino(_) => super::rhino::Package::DISPLAY_NAME,
+        }
+    }
+
+    fn detect(self) -> Result<Vec<SoftwareIdentityV1>, PluginError> {
+        match self {
+            Self::DlubalRfem(package) => package.detect(),
+            Self::Rhino(package) => package.detect(),
+        }
+    }
+
+    fn compatible_identity(self, identity: &str) -> Result<SoftwareIdentityV1, PluginError> {
+        match self {
+            Self::DlubalRfem(package) => package.compatible_identity(identity),
+            Self::Rhino(package) => package.compatible_identity(identity),
+        }
+    }
+
+    fn compatible_install_identity(
+        self,
+        selected_identity: Option<&str>,
+    ) -> Result<SoftwareIdentityV1, PluginError> {
+        match self {
+            Self::DlubalRfem(package) => {
+                package.compatible_identity(selected_identity.ok_or(PluginError::InvalidContract)?)
+            }
+            Self::Rhino(package) => {
+                if selected_identity.is_some() {
+                    return Err(PluginError::UnsupportedOperation);
+                }
+                let mut compatible = package
+                    .detect()?
+                    .into_iter()
+                    .filter(|identity| identity.compatibility == Compatibility::Compatible);
+                let selected = compatible.next().ok_or(PluginError::AttachmentRejected)?;
+                if compatible.next().is_some() {
+                    return Err(PluginError::UnsupportedOperation);
+                }
+                Ok(selected)
+            }
+        }
+    }
+
+    fn supports_build(self, build: &str) -> bool {
+        match self {
+            Self::DlubalRfem(package) => package.supports_build(build),
+            Self::Rhino(_) => super::rhino::Package::supports_build(build),
+        }
+    }
+
+    fn validate_release(
+        self,
+        release: &super::host::types::ReleaseManifestV1,
+    ) -> Result<(), PluginError> {
+        match self {
+            Self::DlubalRfem(_) => dlubal_rfem::Package::validate_release(release),
+            Self::Rhino(_) => super::rhino::Package::validate_release(release),
+        }
+    }
+
+    fn validate_signed_release(
+        self,
+        signed: &super::host::catalog::SignedReleaseV1,
+    ) -> Result<(), PluginError> {
+        match self {
+            Self::DlubalRfem(_) => dlubal_rfem::Package::validate_signed_release(signed),
+            Self::Rhino(_) => super::rhino::Package::validate_signed_release(signed),
+        }
+    }
+
+    fn save_secret(
+        self,
+        connector: &str,
+        expected_revision: u64,
+        secret: &SecretValue,
+    ) -> Result<u64, PluginError> {
+        match self {
+            Self::DlubalRfem(package) => package.save_secret(connector, expected_revision, secret),
+            Self::Rhino(_) => {
+                let _ = (connector, expected_revision, secret);
+                Err(PluginError::UnsupportedOperation)
+            }
+        }
+    }
+
+    fn delete_secret(self, connector: &str, expected_revision: u64) -> Result<u64, PluginError> {
+        match self {
+            Self::DlubalRfem(package) => package.delete_secret(connector, expected_revision),
+            Self::Rhino(_) => {
+                let _ = (connector, expected_revision);
+                Err(PluginError::UnsupportedOperation)
+            }
+        }
+    }
+
+    fn read_secret_for_start(self, connector: &str) -> Result<SecretValue, PluginError> {
+        match self {
+            Self::DlubalRfem(package) => package.read_secret_for_start(connector),
+            Self::Rhino(_) => {
+                let _ = connector;
+                Err(PluginError::InvalidContract)
+            }
+        }
+    }
+
+    fn native_install_handler(self) -> NativeInstallHandler {
+        match self {
+            Self::DlubalRfem(_) => NativeInstallHandler::None,
+            Self::Rhino(package) => NativeInstallHandler::Rhino(Arc::clone(package)),
+        }
+    }
+
+    async fn start_provider(
+        self,
+        launch: super::dlubal_rfem::lifecycle::ProviderLaunch,
+        secret: &SecretValue,
+    ) -> Result<dlubal_rfem::lifecycle::ProviderReadyV1, PluginError> {
+        match self {
+            Self::DlubalRfem(package) => package.start_provider(launch, secret).await,
+            Self::Rhino(_) => {
+                let mut launch = launch;
+                launch.bearer_token.zeroize();
+                let _ = secret;
+                Err(PluginError::ProviderStartFailed)
+            }
+        }
+    }
+
+    async fn stop_provider(self, connector: &str) -> Result<(), PluginError> {
+        match self {
+            Self::DlubalRfem(package) => package.stop_provider(connector).await,
+            Self::Rhino(_) => {
+                let _ = connector;
+                Ok(())
+            }
+        }
+    }
+
+    async fn provider_is_running(self, connector: &str) -> Result<bool, PluginError> {
+        match self {
+            Self::DlubalRfem(package) => package.provider_is_running(connector).await,
+            Self::Rhino(_) => {
+                let _ = connector;
+                Ok(false)
+            }
+        }
+    }
+
+    async fn shutdown(self) {
+        match self {
+            Self::DlubalRfem(package) => package.shutdown().await,
+            Self::Rhino(_) => {}
+        }
+    }
+}
+
+#[derive(Clone)]
+enum NativeInstallHandler {
+    None,
+    Rhino(Arc<super::rhino::Package>),
+}
+
+impl NativeInstallHandler {
+    fn install(
+        &self,
+        record: &super::host::installer::InstallationRecordV1,
+        directory: &Path,
+    ) -> Result<(), PluginError> {
+        match self {
+            Self::None => Ok(()),
+            Self::Rhino(package) => package.install_native(record, directory),
+        }
+    }
+
+    fn finish(
+        &self,
+        record: &super::host::installer::InstallationRecordV1,
+    ) -> Result<(), PluginError> {
+        match self {
+            Self::None => Ok(()),
+            Self::Rhino(package) => package.finish_native_install(record),
+        }
+    }
+
+    fn uninstall(
+        &self,
+        record: &super::host::installer::InstallationRecordV1,
+    ) -> Result<(), PluginError> {
+        match self {
+            Self::None => Ok(()),
+            Self::Rhino(package) => package.uninstall_native(record),
+        }
+    }
+}
+
+struct PackageRegistry {
+    dlubal_rfem: Arc<dlubal_rfem::Package>,
+    rhino: Arc<super::rhino::Package>,
+}
+
+impl PackageRegistry {
+    fn open(installer: Arc<Installer>, root: &Path) -> Result<Self, PluginError> {
+        Ok(Self {
+            dlubal_rfem: Arc::new(dlubal_rfem::Package::open(installer.clone(), root)?),
+            rhino: Arc::new(super::rhino::Package::open(installer, root)?),
+        })
+    }
+
+    fn resolve(&self, package_id: &str) -> Result<PackageRef<'_>, PluginError> {
+        match package_id {
+            dlubal_rfem::Package::ID => Ok(PackageRef::DlubalRfem(&self.dlubal_rfem)),
+            super::rhino::Package::ID => Ok(PackageRef::Rhino(&self.rhino)),
+            _ => Err(PluginError::InvalidContract),
+        }
+    }
+
+    fn package_ids(&self) -> impl Iterator<Item = &'static str> {
+        [dlubal_rfem::Package::ID, super::rhino::Package::ID].into_iter()
+    }
+
+    async fn shutdown(&self) {
+        for package_id in self.package_ids() {
+            if let Ok(package) = self.resolve(package_id) {
+                package.shutdown().await;
+            }
+        }
+    }
+}
 
 #[derive(Clone, Default)]
 struct RuntimeState {
@@ -111,32 +496,236 @@ struct RuntimeState {
     bearer_token: Zeroizing<String>,
 }
 
+fn reject_busy_runtime(package_id: &str, package_running: bool) -> bool {
+    package_running && package_id != super::rhino::Package::ID
+}
+
+struct RhinoSessionActivityGuard<'a> {
+    active: &'a AtomicBool,
+    changed: &'a tokio::sync::Notify,
+}
+
+impl<'a> RhinoSessionActivityGuard<'a> {
+    fn enter(active: &'a AtomicBool, changed: &'a tokio::sync::Notify) -> Self {
+        active.store(true, Ordering::Release);
+        Self { active, changed }
+    }
+}
+
+impl Drop for RhinoSessionActivityGuard<'_> {
+    fn drop(&mut self) {
+        self.active.store(false, Ordering::Release);
+        self.changed.notify_one();
+    }
+}
+
+fn software_state(identities: &[SoftwareIdentityV1]) -> PluginSoftwareStateV1 {
+    if identities
+        .iter()
+        .any(|identity| identity.compatibility == Compatibility::Compatible)
+    {
+        PluginSoftwareStateV1::Compatible
+    } else if identities.is_empty() {
+        PluginSoftwareStateV1::NotDetected
+    } else {
+        PluginSoftwareStateV1::Unsupported
+    }
+}
+
+fn process_state(value: &str) -> PluginProcessStateV1 {
+    match value {
+        "" | "stopped" => PluginProcessStateV1::Stopped,
+        "starting" => PluginProcessStateV1::Starting,
+        "running" => PluginProcessStateV1::Running,
+        "stopping" => PluginProcessStateV1::Stopping,
+        _ => PluginProcessStateV1::Failed,
+    }
+}
+
+fn attachment_state(value: &str) -> PluginAttachmentStateV1 {
+    match value {
+        "discovering" => PluginAttachmentStateV1::Discovering,
+        "attached" => PluginAttachmentStateV1::Attached,
+        "error" => PluginAttachmentStateV1::Error,
+        _ => PluginAttachmentStateV1::Detached,
+    }
+}
+
+fn plugin_software_state(value: super::rhino::state::SoftwareStateV1) -> PluginSoftwareStateV1 {
+    match value {
+        super::rhino::state::SoftwareStateV1::NotDetected => PluginSoftwareStateV1::NotDetected,
+        super::rhino::state::SoftwareStateV1::Compatible => PluginSoftwareStateV1::Compatible,
+        super::rhino::state::SoftwareStateV1::Unsupported => PluginSoftwareStateV1::Unsupported,
+    }
+}
+
+fn plugin_installation_state(
+    value: super::rhino::state::InstallationStateV1,
+) -> PluginInstallationStateV1 {
+    match value {
+        super::rhino::state::InstallationStateV1::NotInstalled => {
+            PluginInstallationStateV1::NotInstalled
+        }
+        super::rhino::state::InstallationStateV1::ActivationPending => {
+            PluginInstallationStateV1::ActivationPending
+        }
+        super::rhino::state::InstallationStateV1::Installed => PluginInstallationStateV1::Installed,
+        super::rhino::state::InstallationStateV1::RepairRequired => {
+            PluginInstallationStateV1::RepairRequired
+        }
+    }
+}
+
+fn plugin_attachment_state(
+    value: super::rhino::state::AttachmentStateV1,
+) -> PluginAttachmentStateV1 {
+    match value {
+        super::rhino::state::AttachmentStateV1::Detached => PluginAttachmentStateV1::Detached,
+        super::rhino::state::AttachmentStateV1::Discovering => PluginAttachmentStateV1::Discovering,
+        super::rhino::state::AttachmentStateV1::Attached => PluginAttachmentStateV1::Attached,
+        super::rhino::state::AttachmentStateV1::Error => PluginAttachmentStateV1::Error,
+    }
+}
+
+fn recover_pending_rhino_install(
+    installer: &Installer,
+    package: &super::rhino::Package,
+    catalog: &CatalogV1,
+    trust: &PublisherTrust,
+    journal: &super::rhino::state::NativeInstallJournalV1,
+) -> Result<super::host::installer::InstallationRecordV1, PluginError> {
+    let records = installer.records()?;
+    let previous_record = records
+        .installations
+        .iter()
+        .find(|record| record.release.package_id == super::rhino::Package::ID);
+    let previous_identity = previous_record.map(|record| super::rhino::state::ReleaseIdentityV1 {
+        package_id: record.release.package_id.clone(),
+        version: record.release.plugin_version.clone(),
+        sha256: record.archive_digest.clone(),
+    });
+    if previous_identity != journal.previous_release {
+        return Err(PluginError::Tampered);
+    }
+    let candidate = installer
+        .find_recoverable_installation(
+            &journal.target_release.package_id,
+            &journal.target_release.version,
+            &journal.target_release.sha256,
+        )?
+        .ok_or(PluginError::InvalidContract)?;
+    let native = candidate
+        .release
+        .native
+        .as_ref()
+        .ok_or(PluginError::InvalidContract)?;
+    if native.package_id != journal.expected_native.package_id
+        || native.version != journal.expected_native.version
+        || native.sha256 != journal.expected_native.sha256
+    {
+        return Err(PluginError::Tampered);
+    }
+    let software = package.compatible_identity(&candidate.software_identity)?;
+    let signed = catalog.select(
+        super::rhino::Package::ID,
+        &journal.target_release.version.to_string(),
+        &software.exact_build,
+    )?;
+    super::rhino::Package::validate_signed_release(signed)?;
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| PluginError::InvalidContract)?
+        .as_secs();
+    let previous = previous_record.map(|record| {
+        (
+            record.release.release_sequence,
+            record.archive_digest.as_str(),
+        )
+    });
+    let verified = trust.verify(signed, now, previous)?;
+    if verified.manifest() != &candidate.release
+        || verified.archive_digest() != candidate.archive_digest
+        || candidate.archive_digest != journal.target_release.sha256
+    {
+        return Err(PluginError::UntrustedRelease);
+    }
+    installer.commit_recovered_installation(&candidate, records.revision)
+}
+
 impl PluginManager {
     pub fn open(root: &Path) -> Result<Self, PluginError> {
         if !root.is_absolute() {
             return Err(PluginError::StorageUnavailable);
         }
         let installer = Arc::new(Installer::open(root)?);
-        installer.recover()?;
-        let salt = load_salt(root)?;
         let catalog = CatalogV1::decode(BUNDLED_CATALOG)?;
-        #[cfg(windows)]
-        let store = Arc::new(super::secrets::WindowsCredentialStore::new()?);
-        #[cfg(not(windows))]
-        return Err(PluginError::SecretStoreUnavailable);
+        let packages = PackageRegistry::open(installer.clone(), root)?;
+        installer.recover()?;
+        let rhino_record = installer
+            .records()?
+            .installations
+            .into_iter()
+            .find(|record| record.release.package_id == super::rhino::Package::ID);
+        let pending_rhino_journal = packages.rhino.pending_install_journal().ok().flatten();
+        let rhino_recovery = packages.rhino.recover(rhino_record.as_ref());
+        match rhino_recovery {
+            Ok(super::rhino::state::NativeRecoveryAction::CommitTarget) => {
+                let recovered = pending_rhino_journal
+                    .as_ref()
+                    .ok_or(PluginError::InvalidContract)
+                    .and_then(|journal| {
+                        recover_pending_rhino_install(
+                            &installer,
+                            &packages.rhino,
+                            &catalog,
+                            &PublisherTrust::production(),
+                            journal,
+                        )
+                    });
+                match recovered {
+                    Ok(record) => {
+                        let _ = packages.rhino.recover(Some(&record));
+                    }
+                    Err(_) => packages.rhino.mark_repair_required()?,
+                }
+            }
+            Ok(_) => {}
+            Err(_) => packages.rhino.mark_repair_required()?,
+        }
+        let recovered_rhino = installer
+            .records()?
+            .installations
+            .into_iter()
+            .find(|record| record.release.package_id == super::rhino::Package::ID);
+        let rhino_state = packages.rhino.state()?;
+        let rhino_release =
+            recovered_rhino
+                .as_ref()
+                .map(|record| super::rhino::state::ReleaseIdentityV1 {
+                    package_id: record.release.package_id.clone(),
+                    version: record.release.plugin_version.clone(),
+                    sha256: record.archive_digest.clone(),
+                });
+        let rhino_lifecycle = RhinoLifecycle::new(
+            rhino_release,
+            LifecycleAdmission {
+                software: rhino_state.software_state,
+                installation: rhino_state.installation_state,
+                agent_credential_available: false,
+            },
+        );
         Ok(Self {
             // Keep the shell-visible app-data path for child process arguments. On packaged
             // Windows applications canonicalization may expose a protected WpSystem backing
             // path that exists to the host but cannot be used by CreateProcess or Python.
             // Installer owns canonical paths for containment and integrity checks.
             root: root.to_path_buf(),
-            secrets: SecretService::new(installer.clone(), store),
             installer,
             catalog,
             trust: PublisherTrust::production(),
-            lifecycle: Arc::new(ProviderLifecycle::default()),
-            salt,
+            packages,
             mutation: Mutex::new(()),
+            request_results: StdMutex::new(MutationRequestCache::default()),
             operations: StdMutex::new(BTreeMap::new()),
             runtime: StdMutex::new(BTreeMap::new()),
             agent: tokio::sync::RwLock::new(None),
@@ -144,35 +733,35 @@ impl PluginManager {
             agent_revision: AtomicU64::new(1),
             published_revision: AtomicU64::new(0),
             reconciliation_started: AtomicBool::new(false),
+            rhino_listener_started: AtomicBool::new(false),
+            rhino_retry: tokio::sync::Notify::new(),
+            rhino_stop: tokio::sync::Notify::new(),
+            rhino_session_active: AtomicBool::new(false),
+            rhino_session_changed: tokio::sync::Notify::new(),
+            rhino_force_stop: AtomicBool::new(false),
+            rhino_listener: Mutex::new(None),
+            rhino_lifecycle,
             closed: AtomicBool::new(false),
             event_sink: RwLock::new(None),
         })
     }
 
     pub fn list(&self) -> Result<Vec<PluginViewV1>, PluginError> {
-        Ok(vec![self.get("dlubal-rfem")?])
+        self.packages
+            .package_ids()
+            .map(|package_id| self.get(package_id))
+            .collect()
     }
 
     pub fn get(&self, package_id: &str) -> Result<PluginViewV1, PluginError> {
-        if package_id != "dlubal-rfem" {
-            return Err(PluginError::InvalidContract);
-        }
-        let software = detect(&self.salt)?;
+        let package = self.packages.resolve(package_id)?;
+        let software = package.detect()?;
+        let software_state = software_state(&software);
         let records = self.installer.records()?;
         let record = records
             .installations
             .iter()
             .find(|record| record.release.package_id == package_id);
-        let software_state = if software
-            .iter()
-            .any(|item| item.compatibility == Compatibility::Compatible)
-        {
-            "compatible"
-        } else if software.is_empty() {
-            "notDetected"
-        } else {
-            "unsupported"
-        };
         let runtime = match record {
             Some(item) => self
                 .runtime
@@ -186,42 +775,171 @@ impl PluginManager {
         let installed = record
             .and_then(|item| self.installer.package_path(&item.release).ok())
             .is_some_and(|path| path.is_dir());
+        let detail = match package {
+            PackageRef::DlubalRfem(_) => PluginDetailV1::DlubalRfem {
+                software_state,
+                installation_state: if installed {
+                    PluginInstallationStateV1::Installed
+                } else {
+                    PluginInstallationStateV1::NotInstalled
+                },
+                process_state: process_state(&runtime.process_state),
+                attachment_state: attachment_state(&runtime.attachment_state),
+                credential_configured: record.is_some_and(|item| {
+                    item.secret_revision > 0 && item.pending_secret_revision.is_none()
+                }),
+                secret_revision: record.map(|item| item.secret_revision),
+                detected_software: (!software.is_empty()).then_some(DetectedSoftwareV1 {
+                    identities: software,
+                }),
+            },
+            PackageRef::Rhino(package) => {
+                let state = package.state()?;
+                let installation_state = if record.is_none() {
+                    PluginInstallationStateV1::NotInstalled
+                } else if !installed {
+                    PluginInstallationStateV1::RepairRequired
+                } else {
+                    plugin_installation_state(state.installation_state)
+                };
+                let phase = self.rhino_lifecycle.phase();
+                let provider_state = match phase {
+                    LifecyclePhase::Connecting | LifecyclePhase::StartingProvider => {
+                        PluginProcessStateV1::Starting
+                    }
+                    LifecyclePhase::DiscoveringTools | LifecyclePhase::Ready => {
+                        if runtime.process_state.is_empty() {
+                            PluginProcessStateV1::Failed
+                        } else {
+                            process_state(&runtime.process_state)
+                        }
+                    }
+                    LifecyclePhase::ProviderExited => PluginProcessStateV1::Failed,
+                    LifecyclePhase::WaitingForRhino
+                    | LifecyclePhase::ActivationPending
+                    | LifecyclePhase::RepairRequired => PluginProcessStateV1::Stopped,
+                };
+                PluginDetailV1::Rhino {
+                    software_state: plugin_software_state(state.software_state),
+                    installation_state,
+                    connection_state: state.connection_state,
+                    provider_state,
+                    attachment_state: plugin_attachment_state(state.attachment_state),
+                    native_package_version: record
+                        .and_then(|item| item.release.native.as_ref())
+                        .map(|native| native.version.clone()),
+                    activation_required: installation_state
+                        == PluginInstallationStateV1::ActivationPending,
+                    ready: phase == LifecyclePhase::Ready,
+                }
+            }
+        };
         Ok(PluginViewV1 {
             schema_version: 1,
-            package_id: package_id.into(),
-            display_name: "Dlubal RFEM".into(),
-            plugin_version: record.map_or_else(
-                || "0.1.0".into(),
-                |item| item.release.plugin_version.to_string(),
-            ),
+            package_id: package.id().into(),
+            display_name: package.display_name().into(),
+            plugin_version: record.map(|item| item.release.plugin_version.clone()),
             connector_instance_id: record.map(|item| item.connector_instance_id.clone()),
             generation: (!runtime.process_state.is_empty()).then_some(runtime.generation),
             revision: records.revision,
-            installation_state: if installed {
-                "installed"
-            } else {
-                "notInstalled"
-            }
-            .into(),
-            process_state: if runtime.process_state.is_empty() {
-                "stopped".into()
-            } else {
-                runtime.process_state
-            },
-            attachment_state: if runtime.attachment_state.is_empty() {
-                "detached".into()
-            } else {
-                runtime.attachment_state
-            },
-            software_state: software_state.into(),
-            credential_configured: record.is_some_and(|item| {
-                item.secret_revision > 0 && item.pending_secret_revision.is_none()
-            }),
-            secret_revision: record.map_or(0, |item| item.secret_revision),
-            detected_software: software,
             operation_id: None,
             error: None,
+            detail,
         })
+    }
+
+    pub async fn refresh(&self, package_id: &str) -> Result<PluginViewV1, PluginError> {
+        let package = self.packages.resolve(package_id)?;
+        let _ = package.detect()?;
+        if package_id == super::rhino::Package::ID {
+            self.rhino_retry.notify_one();
+        }
+        self.get(package_id)
+    }
+
+    fn cached_mutation_result(
+        &self,
+        request_id: uuid::Uuid,
+        fingerprint: &MutationRequestFingerprint,
+    ) -> Result<Option<MutationRequestResult>, PluginError> {
+        self.request_results
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .lookup(request_id, fingerprint)
+    }
+
+    fn remember_mutation_result(
+        &self,
+        request_id: uuid::Uuid,
+        fingerprint: MutationRequestFingerprint,
+        result: MutationRequestResult,
+    ) -> Result<(), PluginError> {
+        self.request_results
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .remember(request_id, fingerprint, result);
+        Ok(())
+    }
+
+    pub async fn retry(
+        &self,
+        package_id: &str,
+        expected_revision: u64,
+        request_id: uuid::Uuid,
+    ) -> Result<PluginViewV1, PluginError> {
+        let _guard = self.mutation.lock().await;
+        let fingerprint = MutationRequestFingerprint {
+            action: "retry",
+            package_id: package_id.to_owned(),
+            expected_revision,
+            software_identity: None,
+        };
+        if let Some(cached) = self.cached_mutation_result(request_id, &fingerprint)? {
+            return match cached {
+                MutationRequestResult::Retry(result) => result,
+                MutationRequestResult::Install(_) => Err(PluginError::RevisionConflict),
+            };
+        }
+        let result = self.retry_locked(package_id, expected_revision).await;
+        self.remember_mutation_result(
+            request_id,
+            fingerprint,
+            MutationRequestResult::Retry(result.clone()),
+        )?;
+        result
+    }
+
+    async fn retry_locked(
+        &self,
+        package_id: &str,
+        expected_revision: u64,
+    ) -> Result<PluginViewV1, PluginError> {
+        let package = self.packages.resolve(package_id)?;
+        if !matches!(package, PackageRef::Rhino(_)) {
+            return Err(PluginError::UnsupportedOperation);
+        }
+        let records = self.installer.records()?;
+        if records.revision != expected_revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        if !records
+            .installations
+            .iter()
+            .any(|record| record.release.package_id == package_id)
+        {
+            return Err(PluginError::AttachmentRejected);
+        }
+        self.packages.rhino.detect()?;
+        let state = self.packages.rhino.state()?;
+        let agent_credential_available = self.agent.read().await.is_some();
+        self.rhino_lifecycle.update_admission(LifecycleAdmission {
+            software: state.software_state,
+            installation: state.installation_state,
+            agent_credential_available,
+        })?;
+        self.rhino_lifecycle.retry_plugin()?;
+        self.rhino_retry.notify_one();
+        self.get(package_id)
     }
 
     pub async fn install(
@@ -230,10 +948,53 @@ impl PluginManager {
         software_identity: &str,
         expected_revision: u64,
     ) -> Result<PluginOperationV1, PluginError> {
+        self.install_package(
+            package_id,
+            Some(software_identity),
+            expected_revision,
+            uuid::Uuid::new_v4(),
+        )
+        .await
+    }
+
+    pub async fn install_package(
+        &self,
+        package_id: &str,
+        software_identity: Option<&str>,
+        expected_revision: u64,
+        request_id: uuid::Uuid,
+    ) -> Result<PluginOperationV1, PluginError> {
         let _guard = self.mutation.lock().await;
-        if package_id != "dlubal-rfem" {
-            return Err(PluginError::InvalidContract);
+        let fingerprint = MutationRequestFingerprint {
+            action: "install",
+            package_id: package_id.to_owned(),
+            expected_revision,
+            software_identity: software_identity.map(str::to_owned),
+        };
+        if let Some(cached) = self.cached_mutation_result(request_id, &fingerprint)? {
+            return match cached {
+                MutationRequestResult::Install(result) => result,
+                MutationRequestResult::Retry(_) => Err(PluginError::RevisionConflict),
+            };
         }
+        let result = self
+            .install_package_locked(package_id, software_identity, expected_revision)
+            .await;
+        self.remember_mutation_result(
+            request_id,
+            fingerprint,
+            MutationRequestResult::Install(result.clone()),
+        )?;
+        result
+    }
+
+    async fn install_package_locked(
+        &self,
+        package_id: &str,
+        software_identity: Option<&str>,
+        expected_revision: u64,
+    ) -> Result<PluginOperationV1, PluginError> {
+        let package = self.packages.resolve(package_id)?;
         let records = self.installer.records()?;
         if expected_revision != records.revision {
             return Err(PluginError::RevisionConflict);
@@ -248,20 +1009,16 @@ impl PluginManager {
                     && runtime.contains_key(&record.connector_instance_id)
             })
         };
-        if package_running {
+        if reject_busy_runtime(package_id, package_running) {
             return Err(PluginError::PluginBusy);
         }
-        let software = detect(&self.salt)?
-            .into_iter()
-            .find(|item| {
-                item.safe_identity == software_identity
-                    && item.compatibility == Compatibility::Compatible
-            })
-            .ok_or(PluginError::InvalidContract)?;
+        let software = package.compatible_install_identity(software_identity)?;
         let signed = self
             .catalog
             .select_latest(package_id, &software.exact_build)
             .map_err(|_| PluginError::CatalogUnavailable)?;
+        package.validate_signed_release(signed)?;
+        let native_handler = package.native_install_handler();
         let previous = records
             .installations
             .iter()
@@ -301,19 +1058,39 @@ impl PluginManager {
             // only through it. No destination is excluded, so the signed origin and the
             // credential-free CDN hop follow the same operator policy.
             let archive = download::download(&verified, &downloads, &cancelled).await?;
-            let connector = records
+            let existing_connector = records
                 .installations
                 .iter()
                 .find(|record| record.release.package_id == package_id)
-                .map(|record| record.connector_instance_id.clone())
+                .map(|record| record.connector_instance_id.clone());
+            let connector = existing_connector
+                .clone()
                 .unwrap_or_else(|| format!("ci_{}", uuid::Uuid::new_v4().simple()));
-            self.installer.install(
-                archive.path(),
-                &verified,
-                &connector,
-                software_identity,
-                &cancelled,
-            )?;
+            if package_id == super::rhino::Package::ID && existing_connector.is_some() {
+                self.quiesce_rhino_session(&connector).await?;
+            }
+            let software_identity = software.safe_identity.clone();
+            let installer = Arc::clone(&self.installer);
+            let verified = verified.clone();
+            let cancelled = cancelled.clone();
+            let native_handler = native_handler.clone();
+            tokio::task::spawn_blocking(move || {
+                let installed = installer.install_with_activation(
+                    archive.path(),
+                    &verified,
+                    &connector,
+                    &software_identity,
+                    &cancelled,
+                    |record, directory| native_handler.install(record, directory),
+                )?;
+                // Host record commit is already durable. If only the terminal journal rewrite
+                // fails, startup reconciliation can prove the exact active release and Yak
+                // version and safely finish the journal without reporting a false install failure.
+                let _ = native_handler.finish(&installed);
+                Ok::<(), PluginError>(())
+            })
+            .await
+            .map_err(|_| PluginError::StorageUnavailable)??;
             Ok::<(), PluginError>(())
         }
         .await;
@@ -331,7 +1108,36 @@ impl PluginManager {
         if let Ok(mut operations) = self.operations.lock() {
             operations.insert(operation_id, (operation.clone(), cancelled));
         }
+        if result.is_ok() && package_id == super::rhino::Package::ID {
+            self.rhino_retry.notify_one();
+        }
         result.map(|_| operation)
+    }
+
+    async fn quiesce_rhino_session(&self, connector: &str) -> Result<(), PluginError> {
+        self.rhino_lifecycle.stop_by_user()?;
+        self.rhino_force_stop.store(false, Ordering::Release);
+        self.rhino_stop.notify_one();
+
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(15);
+        loop {
+            let changed = self.rhino_session_changed.notified();
+            let runtime_active = self
+                .runtime
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .contains_key(connector);
+            if !runtime_active && !self.rhino_session_active.load(Ordering::Acquire) {
+                break;
+            }
+            tokio::time::timeout_at(deadline, changed)
+                .await
+                .map_err(|_| PluginError::PluginBusy)?;
+        }
+        if self.agent.read().await.is_some() {
+            self.publish_snapshot().await?;
+        }
+        Ok(())
     }
 
     pub async fn set_secret(
@@ -346,16 +1152,23 @@ impl PluginManager {
             value.zeroize();
             return Err(PluginError::RevisionConflict);
         }
-        let secret_revision = records
+        let (package_id, secret_revision) = records
             .installations
             .iter()
             .find(|record| record.connector_instance_id == connector)
-            .map(|record| record.secret_revision)
+            .map(|record| (record.release.package_id.clone(), record.secret_revision))
             .ok_or(PluginError::InvalidContract)?;
+        let package = match self.packages.resolve(&package_id) {
+            Ok(package) => package,
+            Err(error) => {
+                value.zeroize();
+                return Err(error);
+            }
+        };
         let secret = SecretValue::new(value.as_bytes().to_vec());
         value.zeroize();
-        self.secrets.save(connector, secret_revision, &secret?)?;
-        self.get("dlubal-rfem")
+        package.save_secret(connector, secret_revision, &secret?)?;
+        self.get(&package_id)
     }
 
     pub async fn delete_secret(
@@ -368,14 +1181,15 @@ impl PluginManager {
         if records.revision != expected {
             return Err(PluginError::RevisionConflict);
         }
-        let secret_revision = records
+        let (package_id, secret_revision) = records
             .installations
             .iter()
             .find(|record| record.connector_instance_id == connector)
-            .map(|record| record.secret_revision)
+            .map(|record| (record.release.package_id.clone(), record.secret_revision))
             .ok_or(PluginError::InvalidContract)?;
-        self.secrets.delete(connector, secret_revision)?;
-        self.get("dlubal-rfem")
+        let package = self.packages.resolve(&package_id)?;
+        package.delete_secret(connector, secret_revision)?;
+        self.get(&package_id)
     }
 
     pub async fn start(
@@ -388,31 +1202,29 @@ impl PluginManager {
         if records.revision != expected {
             return Err(PluginError::RevisionConflict);
         }
+        let record = records
+            .installations
+            .iter()
+            .find(|item| item.connector_instance_id == connector)
+            .ok_or(PluginError::InvalidContract)?;
+        let package_id = record.release.package_id.clone();
+        let package = self.packages.resolve(&package_id)?;
+        if package_id == super::rhino::Package::ID {
+            return Err(PluginError::UnsupportedOperation);
+        }
         if self
             .runtime
             .lock()
             .map_err(|_| PluginError::StorageUnavailable)?
             .contains_key(connector)
         {
-            return self.get("dlubal-rfem");
+            return self.get(&package_id);
         }
-        let record = records
-            .installations
-            .iter()
-            .find(|item| item.connector_instance_id == connector)
-            .ok_or(PluginError::InvalidContract)?;
-        let software = detect(&self.salt)?
-            .into_iter()
-            .find(|item| {
-                item.safe_identity == record.software_identity
-                    && item.compatibility == Compatibility::Compatible
-                    && record
-                        .release
-                        .software
-                        .supported_builds
-                        .contains(&item.exact_build)
-            })
-            .ok_or(PluginError::InvalidContract)?;
+        let software = package.compatible_identity(&record.software_identity)?;
+        if !package.supports_build(&software.exact_build) {
+            return Err(PluginError::InvalidContract);
+        }
+        package.validate_release(&record.release)?;
         let verified_directory = self.installer.package_path(&record.release)?;
         self.installer
             .verify_directory(&verified_directory, &record.release)?;
@@ -422,11 +1234,11 @@ impl PluginManager {
         {
             return Err(PluginError::PortInUse);
         }
-        let secret = self.secrets.read_for_start(connector)?;
+        let secret = package.read_secret_for_start(connector)?;
         let generation = record
             .generation
             .checked_add(1)
-            .filter(|value| *value <= super::types::MAX_REVISION)
+            .filter(|value| *value <= super::host::types::MAX_REVISION)
             .ok_or(PluginError::InvalidContract)?;
         let mut bearer = [0_u8; 32];
         getrandom::fill(&mut bearer).map_err(|_| PluginError::ProviderStartFailed)?;
@@ -439,10 +1251,9 @@ impl PluginManager {
         bearer.zeroize();
         let data = self.root.join("data").join(connector);
         std::fs::create_dir_all(&data).map_err(|_| PluginError::StorageUnavailable)?;
-        let ready = self
-            .lifecycle
-            .start(
-                ProviderLaunch {
+        let ready = package
+            .start_provider(
+                super::dlubal_rfem::lifecycle::ProviderLaunch {
                     executable: directory.join(Path::new(&record.release.entrypoint)),
                     working_directory: directory,
                     module: record.release.module.clone(),
@@ -480,13 +1291,18 @@ impl PluginManager {
         let _ = self.publish_snapshot().await;
         let manager = self.clone();
         let monitored = connector.to_string();
+        let monitored_package_id = package_id.clone();
         tauri::async_runtime::spawn(async move {
             loop {
                 tokio::time::sleep(std::time::Duration::from_millis(250)).await;
                 if manager.closed.load(Ordering::Acquire) {
                     break;
                 }
-                match manager.lifecycle.is_running(&monitored).await {
+                let check = match manager.packages.resolve(&monitored_package_id) {
+                    Ok(package) => package.provider_is_running(&monitored).await,
+                    Err(error) => Err(error),
+                };
+                match check {
                     Ok(true) => continue,
                     Ok(false) | Err(_) => {
                         if let Ok(mut runtime) = manager.runtime.lock() {
@@ -499,7 +1315,7 @@ impl PluginManager {
                 }
             }
         });
-        self.get("dlubal-rfem")
+        self.get(&package_id)
     }
 
     pub async fn stop(
@@ -513,12 +1329,16 @@ impl PluginManager {
         if expected != records.revision {
             return Err(PluginError::RevisionConflict);
         }
-        if !records
+        let record = records
             .installations
             .iter()
-            .any(|record| record.connector_instance_id == connector)
-        {
-            return Err(PluginError::InvalidContract);
+            .find(|record| record.connector_instance_id == connector)
+            .ok_or(PluginError::InvalidContract)?;
+        let package_id = record.release.package_id.clone();
+        let package = self.packages.resolve(&package_id)?;
+        if package_id == super::rhino::Package::ID {
+            let _ = force;
+            return Err(PluginError::UnsupportedOperation);
         }
         let runtime = self
             .runtime
@@ -542,14 +1362,14 @@ impl PluginManager {
                 }
             }
         }
-        self.lifecycle.stop(connector).await?;
+        package.stop_provider(connector).await?;
         self.runtime
             .lock()
             .map_err(|_| PluginError::StorageUnavailable)?
             .remove(connector);
         self.agent_revision.fetch_add(1, Ordering::AcqRel);
         let _ = self.publish_snapshot().await;
-        self.get("dlubal-rfem")
+        self.get(&package_id)
     }
 
     pub async fn configure_agent(
@@ -557,7 +1377,18 @@ impl PluginManager {
         client: AgentPluginClient,
         event_sink: LifecycleEventSink,
     ) {
+        let client = client.with_registered_packages(self.packages.package_ids());
         *self.agent.write().await = Some(Arc::new(client));
+        let _ = self.packages.rhino.detect();
+        if let Ok(state) = self.packages.rhino.state() {
+            let _ = self.rhino_lifecycle.update_admission(LifecycleAdmission {
+                software: state.software_state,
+                installation: state.installation_state,
+                agent_credential_available: true,
+            });
+        }
+        let _ = self.rhino_lifecycle.agent_restarted();
+        self.rhino_retry.notify_waiters();
         if let Ok(mut current) = self.event_sink.write() {
             *current = Some(event_sink);
         }
@@ -571,7 +1402,393 @@ impl PluginManager {
                 }
             });
         }
+        #[cfg(windows)]
+        if !self.rhino_listener_started.swap(true, Ordering::AcqRel) {
+            let manager = self.clone();
+            let listener = tauri::async_runtime::spawn(async move {
+                manager.run_rhino_bridge_listener().await;
+            });
+            *self.rhino_listener.lock().await = Some(listener);
+        }
         let _ = self.publish_snapshot().await;
+    }
+
+    #[cfg(windows)]
+    async fn refresh_rhino_admission(
+        &self,
+    ) -> Result<Option<super::host::installer::InstallationRecordV1>, PluginError> {
+        self.packages.rhino.detect()?;
+        let state = self.packages.rhino.state()?;
+        let record = self
+            .installer
+            .records()?
+            .installations
+            .into_iter()
+            .find(|record| record.release.package_id == super::rhino::Package::ID);
+        let release = record.as_ref().map(|record| ReleaseIdentityV1 {
+            package_id: record.release.package_id.clone(),
+            version: record.release.plugin_version.clone(),
+            sha256: record.archive_digest.clone(),
+        });
+        let _ = self
+            .rhino_lifecycle
+            .replace_release(release, state.installation_state)?;
+        let agent_credential_available = self.agent.read().await.is_some();
+        let _ = self.rhino_lifecycle.update_admission(LifecycleAdmission {
+            software: state.software_state,
+            installation: state.installation_state,
+            agent_credential_available,
+        })?;
+        Ok(record)
+    }
+
+    #[cfg(windows)]
+    async fn run_rhino_bridge_listener(self: Arc<Self>) {
+        loop {
+            if self.closed.load(Ordering::Acquire) {
+                return;
+            }
+
+            let record = match self.refresh_rhino_admission().await {
+                Ok(Some(record)) => record,
+                Ok(None) => {
+                    tokio::select! {
+                        _ = self.rhino_retry.notified() => {},
+                        _ = self.rhino_stop.notified() => {},
+                        _ = tokio::time::sleep(std::time::Duration::from_millis(500)) => {},
+                    }
+                    continue;
+                }
+                Err(_) => {
+                    tokio::select! {
+                        _ = self.rhino_retry.notified() => {},
+                        _ = tokio::time::sleep(std::time::Duration::from_millis(500)) => {},
+                    }
+                    continue;
+                }
+            };
+
+            let _session_activity = RhinoSessionActivityGuard::enter(
+                &self.rhino_session_active,
+                &self.rhino_session_changed,
+            );
+            if self.rhino_lifecycle.begin_connect().is_err() {
+                tokio::select! {
+                    _ = self.rhino_retry.notified() => {},
+                    _ = self.rhino_stop.notified() => {},
+                    _ = tokio::time::sleep(std::time::Duration::from_millis(500)) => {},
+                }
+                continue;
+            }
+            let generation = match record
+                .generation
+                .checked_add(1)
+                .filter(|value| *value <= super::host::types::MAX_REVISION)
+            {
+                Some(generation) => generation,
+                None => continue,
+            };
+            let mut pipe = match create_control_pipe_server() {
+                Ok(pipe) => pipe,
+                Err(_) => {
+                    let _ = self.packages.rhino.set_connection_state(
+                        ConnectionStateV1::Error,
+                        AttachmentStateV1::Detached,
+                    );
+                    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                    continue;
+                }
+            };
+            let _ = self
+                .packages
+                .rhino
+                .set_connection_state(ConnectionStateV1::Connecting, AttachmentStateV1::Detached);
+            let connected = tokio::select! {
+                result = pipe.connect() => result.is_ok(),
+                _ = self.rhino_stop.notified() => false,
+                _ = tokio::time::sleep(std::time::Duration::from_millis(250)), if self.closed.load(Ordering::Acquire) => false,
+            };
+            if !connected {
+                if self.closed.load(Ordering::Acquire) {
+                    return;
+                }
+                let _ = self.packages.rhino.set_connection_state(
+                    ConnectionStateV1::WaitingForRhino,
+                    AttachmentStateV1::Detached,
+                );
+                continue;
+            }
+
+            let state = match self.packages.rhino.state() {
+                Ok(state) => state,
+                Err(_) => continue,
+            };
+            let admission = BridgeAdmissionState {
+                software: state.software_state,
+                installation: state.installation_state,
+            };
+            let authenticated = tokio::select! {
+                result = self.packages.rhino.authenticate_control_pipe(
+                    pipe,
+                    &record,
+                    generation,
+                    admission,
+                ) => result,
+                _ = self.rhino_stop.notified() => {
+                    let _ = self.packages.rhino.set_connection_state(
+                        ConnectionStateV1::WaitingForRhino,
+                        AttachmentStateV1::Detached,
+                    );
+                    continue;
+                }
+            };
+            let mut bridge = match authenticated {
+                Ok(bridge) => bridge,
+                Err(_) => {
+                    let _ = self.packages.rhino.set_connection_state(
+                        ConnectionStateV1::Error,
+                        AttachmentStateV1::Detached,
+                    );
+                    continue;
+                }
+            };
+
+            let current_record = match self.installer.records().and_then(|records| {
+                records
+                    .installations
+                    .into_iter()
+                    .find(|item| item.connector_instance_id == record.connector_instance_id)
+                    .ok_or(PluginError::RevisionConflict)
+            }) {
+                Ok(current)
+                    if current.archive_digest == record.archive_digest
+                        && current.release == record.release =>
+                {
+                    current
+                }
+                _ => continue,
+            };
+            let action = match self
+                .rhino_lifecycle
+                .authenticate_bridge(AuthenticatedBridge {
+                    release_digest: current_record.archive_digest.clone(),
+                    generation: bridge.generation(),
+                    port: bridge.port(),
+                    capability_digest: bridge.capability_digest().to_owned(),
+                }) {
+                Ok(action) => action,
+                Err(_) => continue,
+            };
+            if action != (LifecycleAction::StartProvider { generation }) {
+                continue;
+            }
+
+            let start_result = self.start_rhino_provider(&current_record, &bridge).await;
+            match start_result {
+                Ok(mut process) => {
+                    if self.rhino_lifecycle.provider_ready(generation).is_err() {
+                        if let Ok(mut runtime) = self.runtime.lock() {
+                            runtime.remove(&current_record.connector_instance_id);
+                        }
+                        let _ = process.stop().await;
+                        continue;
+                    }
+                    let _ = self.packages.rhino.mark_native_active();
+                    let _ = self.publish_snapshot().await;
+                    let _ = self.packages.rhino.set_connection_state(
+                        ConnectionStateV1::Connected,
+                        AttachmentStateV1::Discovering,
+                    );
+
+                    let mut provider_failure = false;
+                    loop {
+                        #[derive(Clone, Copy)]
+                        enum EndReason {
+                            Bridge,
+                            Provider,
+                            Stop,
+                            Shutdown,
+                        }
+                        let reason = tokio::select! {
+                            _ = bridge.wait_for_disconnect() => EndReason::Bridge,
+                            _ = self.rhino_stop.notified() => EndReason::Stop,
+                            _ = tokio::time::sleep(std::time::Duration::from_millis(250)) => {
+                                if self.closed.load(Ordering::Acquire) {
+                                    EndReason::Shutdown
+                                } else if process.is_running().await != Ok(true) {
+                                    provider_failure = true;
+                                    EndReason::Provider
+                                } else {
+                                    continue;
+                                }
+                            }
+                        };
+                        let recovery = if provider_failure {
+                            self.rhino_lifecycle
+                                .provider_failed(generation, true)
+                                .ok()
+                                .map(|failure| failure.recovery)
+                        } else if matches!(reason, EndReason::Stop) {
+                            None
+                        } else {
+                            let _ = self.rhino_lifecycle.bridge_disconnected(generation);
+                            None
+                        };
+                        let force = self.rhino_force_stop.swap(false, Ordering::AcqRel);
+                        self.teardown_rhino_provider(
+                            &current_record.connector_instance_id,
+                            generation,
+                            process,
+                            bridge,
+                            force,
+                        )
+                        .await;
+                        if matches!(reason, EndReason::Shutdown) {
+                            return;
+                        }
+                        if recovery == Some(ProviderRecovery::AwaitExplicitRetry) {
+                            let _ = self.packages.rhino.set_connection_state(
+                                ConnectionStateV1::Error,
+                                AttachmentStateV1::Error,
+                            );
+                        }
+                        break;
+                    }
+                }
+                Err(_) => {
+                    if self.rhino_lifecycle.phase() == LifecyclePhase::WaitingForRhino {
+                        let _ = self.packages.rhino.set_connection_state(
+                            ConnectionStateV1::WaitingForRhino,
+                            AttachmentStateV1::Detached,
+                        );
+                    } else {
+                        let _ = self.rhino_lifecycle.provider_failed(generation, false);
+                    }
+                    drop(bridge);
+                }
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    async fn start_rhino_provider<P>(
+        &self,
+        record: &super::host::installer::InstallationRecordV1,
+        bridge: &super::rhino::bridge_control::BridgeSession<P>,
+    ) -> Result<ProviderProcess, PluginError> {
+        let _guard = tokio::select! {
+            biased;
+            _ = self.rhino_stop.notified() => return Err(PluginError::OperationCancelled),
+            guard = self.mutation.lock() => guard,
+        };
+        if self.rhino_lifecycle.phase() != LifecyclePhase::StartingProvider {
+            return Err(PluginError::OperationCancelled);
+        }
+        let current = self
+            .installer
+            .records()?
+            .installations
+            .into_iter()
+            .find(|item| item.connector_instance_id == record.connector_instance_id)
+            .ok_or(PluginError::RevisionConflict)?;
+        if current.archive_digest != record.archive_digest || current.release != record.release {
+            return Err(PluginError::RevisionConflict);
+        }
+        let directory = self.installer.package_path(&record.release)?;
+        self.installer
+            .verify_directory(&directory, &record.release)?;
+        let contract_root = directory.join("contracts");
+        if !contract_root.is_dir()
+            || std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, record.preferred_port))
+                .is_err()
+        {
+            return Err(PluginError::PortInUse);
+        }
+        let launch = ProviderLaunchV1 {
+            executable: directory.join(Path::new(&record.release.entrypoint)),
+            working_directory: directory,
+            contract_root,
+            connector_instance_id: record.connector_instance_id.clone(),
+            release_version: record.release.plugin_version.to_string(),
+            provider_build_id: record.release.provider_build_id.clone(),
+            generation: bridge.generation(),
+            provider_port: record.preferred_port,
+        };
+        let process = ProviderProcess::start(&launch, bridge).await?;
+        self.installer
+            .update_record(&record.connector_instance_id, |current| {
+                if current.archive_digest != record.archive_digest
+                    || current.release != record.release
+                {
+                    return Err(PluginError::RevisionConflict);
+                }
+                current.generation = launch.generation;
+                Ok(())
+            })?;
+        if self
+            .runtime
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .insert(
+                record.connector_instance_id.clone(),
+                RuntimeState {
+                    process_state: "running".into(),
+                    attachment_state: "discovering".into(),
+                    generation: launch.generation,
+                    port: process.ready.port,
+                    bearer_token: Zeroizing::new(bridge.provider_token().to_owned()),
+                },
+            )
+            .is_some()
+        {
+            return Err(PluginError::HostAlreadyRunning);
+        }
+        self.agent_revision.fetch_add(1, Ordering::AcqRel);
+        Ok(process)
+    }
+
+    #[cfg(windows)]
+    async fn teardown_rhino_provider<P>(
+        &self,
+        connector: &str,
+        generation: u64,
+        process: ProviderProcess,
+        bridge: super::rhino::bridge_control::BridgeSession<P>,
+        force: bool,
+    ) {
+        let revision = self.agent_revision.load(Ordering::Acquire);
+        if !force {
+            if let Some(agent) = self.agent.read().await.clone() {
+                let _ = agent
+                    .drain_until_idle(
+                        connector,
+                        generation,
+                        revision,
+                        std::time::Duration::from_secs(5),
+                    )
+                    .await;
+            }
+        }
+        if let Ok(mut runtime) = self.runtime.lock() {
+            runtime.remove(connector);
+        }
+        self.agent_revision.fetch_add(1, Ordering::AcqRel);
+        let _ = self.publish_snapshot().await;
+        let _ = process.stop().await;
+        drop(bridge);
+        let (connection, attachment) =
+            if self.rhino_lifecycle.phase() == LifecyclePhase::ProviderExited {
+                (ConnectionStateV1::Error, AttachmentStateV1::Error)
+            } else {
+                (
+                    ConnectionStateV1::WaitingForRhino,
+                    AttachmentStateV1::Detached,
+                )
+            };
+        let _ = self
+            .packages
+            .rhino
+            .set_connection_state(connection, attachment);
     }
 
     async fn publish_snapshot(&self) -> Result<(), PluginError> {
@@ -619,7 +1836,7 @@ impl PluginManager {
         if self.published_revision.load(Ordering::Acquire) == revision {
             match agent.renew(&self.host_generation, revision).await {
                 Ok(status) => {
-                    let result = self.apply_agent_status(status, revision);
+                    let result = self.reconcile_agent_status(status, revision);
                     if result.is_ok() {
                         self.emit_lifecycle_hint();
                     }
@@ -655,7 +1872,7 @@ impl PluginManager {
         {
             Ok(status) => {
                 self.published_revision.store(revision, Ordering::Release);
-                let result = self.apply_agent_status(status, revision);
+                let result = self.reconcile_agent_status(status, revision);
                 if result.is_ok() {
                     self.emit_lifecycle_hint();
                 }
@@ -665,7 +1882,7 @@ impl PluginManager {
                 if error == PluginError::AttachmentRejected {
                     if let Ok(status) = agent.renew(&self.host_generation, revision).await {
                         self.published_revision.store(revision, Ordering::Release);
-                        let result = self.apply_agent_status(status, revision);
+                        let result = self.reconcile_agent_status(status, revision);
                         if result.is_ok() {
                             self.emit_lifecycle_hint();
                         }
@@ -677,14 +1894,64 @@ impl PluginManager {
                         state.attachment_state = "waitingAgent".into();
                     }
                 }
+                self.mark_rhino_agent_waiting();
                 Err(error)
             }
         }
     }
 
+    fn sync_rhino_agent_attachment(
+        &self,
+        generation: u64,
+        attached: bool,
+    ) -> Result<(), PluginError> {
+        let attachment = if attached {
+            self.rhino_lifecycle.agent_discovered(generation)?;
+            AttachmentStateV1::Attached
+        } else {
+            self.rhino_lifecycle.agent_detached(generation)?;
+            AttachmentStateV1::Detached
+        };
+        self.packages
+            .rhino
+            .set_connection_state(ConnectionStateV1::Connected, attachment)
+    }
+
+    fn mark_rhino_agent_waiting(&self) {
+        let (Ok(records), Ok(mut runtime)) = (self.installer.records(), self.runtime.lock()) else {
+            return;
+        };
+        for record in records
+            .installations
+            .iter()
+            .filter(|record| record.release.package_id == super::rhino::Package::ID)
+        {
+            if let Some(state) = runtime.get_mut(&record.connector_instance_id) {
+                state.attachment_state = "waitingAgent".into();
+                let _ = self.rhino_lifecycle.agent_detached(state.generation);
+                let _ = self.packages.rhino.set_connection_state(
+                    ConnectionStateV1::Connected,
+                    AttachmentStateV1::Detached,
+                );
+            }
+        }
+    }
+
+    fn reconcile_agent_status(
+        &self,
+        status: super::host::agent_connection::RegistryStatus,
+        revision: u64,
+    ) -> Result<(), PluginError> {
+        let result = self.apply_agent_status(status, revision);
+        if result.is_err() {
+            self.mark_rhino_agent_waiting();
+        }
+        result
+    }
+
     fn apply_agent_status(
         &self,
-        status: super::agent_connection::RegistryStatus,
+        status: super::host::agent_connection::RegistryStatus,
         revision: u64,
     ) -> Result<(), PluginError> {
         if status.schema_version != 1
@@ -710,13 +1977,34 @@ impl PluginManager {
         for state in current.values_mut() {
             state.attachment_state = "waitingAgent".into();
         }
+        let mut connector_status = BTreeMap::new();
         for connector in status.connectors {
-            if connector.status == "attached" {
-                if let Some(state) = current.get_mut(&connector.connector_instance_id) {
-                    if state.generation == connector.generation {
-                        state.attachment_state = "attached".into();
-                    }
+            if let Some(state) = current.get_mut(&connector.connector_instance_id) {
+                if state.generation == connector.generation {
+                    let attached = connector.status == "attached";
+                    state.attachment_state = if attached {
+                        "attached".into()
+                    } else {
+                        "waitingAgent".into()
+                    };
+                    connector_status.insert(
+                        connector.connector_instance_id,
+                        (connector.generation, attached),
+                    );
                 }
+            }
+        }
+        drop(current);
+        let installed = self.installer.records()?;
+        for record in installed
+            .installations
+            .iter()
+            .filter(|record| record.release.package_id == super::rhino::Package::ID)
+        {
+            if let Some((generation, attached)) =
+                connector_status.get(&record.connector_instance_id)
+            {
+                self.sync_rhino_agent_attachment(*generation, *attached)?;
             }
         }
         Ok(())
@@ -726,11 +2014,13 @@ impl PluginManager {
         let Ok(sink) = self.event_sink.read() else {
             return;
         };
-        let Ok(plugin) = self.get("dlubal-rfem") else {
-            return;
-        };
         if let Some(sink) = sink.as_ref() {
-            sink(PluginLifecycleHintV1::from(&plugin));
+            for package_id in self.packages.package_ids() {
+                let Ok(plugin) = self.get(package_id) else {
+                    continue;
+                };
+                sink(PluginLifecycleHintV1::from(&plugin));
+            }
         }
     }
 
@@ -776,7 +2066,16 @@ impl PluginManager {
         if records.revision != expected {
             return Err(PluginError::RevisionConflict);
         }
-        if self
+        let record = records
+            .installations
+            .iter()
+            .find(|record| record.connector_instance_id == connector)
+            .ok_or(PluginError::InvalidContract)?;
+        let package_id = record.release.package_id.clone();
+        let package = self.packages.resolve(&package_id)?;
+        if package_id == super::rhino::Package::ID {
+            self.quiesce_rhino_session(connector).await?;
+        } else if self
             .runtime
             .lock()
             .map_err(|_| PluginError::StorageUnavailable)?
@@ -784,19 +2083,22 @@ impl PluginManager {
         {
             return Err(PluginError::PluginBusy);
         }
-        let record = records
-            .installations
-            .iter()
-            .find(|record| record.connector_instance_id == connector)
-            .ok_or(PluginError::InvalidContract)?;
         let mut revision = expected;
         if delete_configuration && record.secret_revision > 0 {
-            self.secrets.delete(connector, record.secret_revision)?;
+            package.delete_secret(connector, record.secret_revision)?;
             revision = self.installer.records()?.revision;
         }
+        let native_handler = package.native_install_handler();
+        let record = record.clone();
+        tokio::task::spawn_blocking(move || native_handler.uninstall(&record))
+            .await
+            .map_err(|_| PluginError::StorageUnavailable)??;
         self.installer
             .uninstall(connector, revision, !delete_configuration)?;
-        self.get("dlubal-rfem")
+        if package_id == super::rhino::Package::ID {
+            self.rhino_retry.notify_one();
+        }
+        self.get(&package_id)
     }
 
     pub async fn reassign_port(
@@ -809,12 +2111,15 @@ impl PluginManager {
         if expected != records.revision {
             return Err(PluginError::RevisionConflict);
         }
-        if !records
+        let record = records
             .installations
             .iter()
-            .any(|record| record.connector_instance_id == connector)
-        {
-            return Err(PluginError::InvalidContract);
+            .find(|record| record.connector_instance_id == connector)
+            .ok_or(PluginError::InvalidContract)?;
+        let package_id = record.release.package_id.clone();
+        self.packages.resolve(&package_id)?;
+        if package_id == super::rhino::Package::ID {
+            return Err(PluginError::UnsupportedOperation);
         }
         if self
             .runtime
@@ -835,11 +2140,18 @@ impl PluginManager {
             record.preferred_port = port;
             Ok(())
         })?;
-        self.get("dlubal-rfem")
+        self.get(&package_id)
     }
 
     pub fn export_diagnostics(&self, connector: &str) -> Result<String, PluginError> {
-        let plugin = self.get("dlubal-rfem")?;
+        let records = self.installer.records()?;
+        let package_id = records
+            .installations
+            .iter()
+            .find(|record| record.connector_instance_id == connector)
+            .map(|record| record.release.package_id.as_str())
+            .ok_or(PluginError::InvalidContract)?;
+        let plugin = self.get(package_id)?;
         if plugin.connector_instance_id.as_deref() != Some(connector) {
             return Err(PluginError::InvalidContract);
         }
@@ -848,43 +2160,24 @@ impl PluginManager {
 
     pub async fn shutdown(&self) {
         self.closed.store(true, Ordering::Release);
+        self.rhino_stop.notify_one();
+        self.rhino_retry.notify_waiters();
+        if let Some(mut listener) = self.rhino_listener.lock().await.take() {
+            if tokio::time::timeout(std::time::Duration::from_secs(8), &mut listener)
+                .await
+                .is_err()
+            {
+                listener.abort();
+                let _ = listener.await;
+            }
+        }
         if let Ok(mut current) = self.runtime.lock() {
             current.clear();
         }
         self.agent_revision.fetch_add(1, Ordering::AcqRel);
         let _ = self.publish_snapshot().await;
-        self.lifecycle.shutdown().await;
+        self.packages.shutdown().await;
     }
-}
-
-fn load_salt(root: &Path) -> Result<[u8; 32], PluginError> {
-    let path = root.join("software-identity-salt.bin");
-    let mut salt = [0_u8; 32];
-    if path.exists() {
-        let mut file = File::open(path).map_err(|_| PluginError::StorageUnavailable)?;
-        file.read_exact(&mut salt)
-            .map_err(|_| PluginError::StorageUnavailable)?;
-        let mut extra = [0_u8; 1];
-        if file
-            .read(&mut extra)
-            .map_err(|_| PluginError::StorageUnavailable)?
-            != 0
-        {
-            return Err(PluginError::Tampered);
-        }
-    } else {
-        getrandom::fill(&mut salt).map_err(|_| PluginError::StorageUnavailable)?;
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(path)
-            .map_err(|_| PluginError::StorageUnavailable)?;
-        file.write_all(&salt)
-            .map_err(|_| PluginError::StorageUnavailable)?;
-        file.sync_all()
-            .map_err(|_| PluginError::StorageUnavailable)?;
-    }
-    Ok(salt)
 }
 
 #[derive(Default)]
@@ -922,5 +2215,317 @@ mod path_tests {
         let manager = PluginManager::open(root.path()).expect("plugin manager");
 
         assert_eq!(manager.root, root.path());
+    }
+}
+
+#[cfg(test)]
+mod rhino_attachment_tests {
+    use super::{PluginAttachmentStateV1, PluginDetailV1, PluginManager, RuntimeState};
+    use crate::plugins::host::agent_connection::{
+        AgentPluginClient, ConnectorStatus, RegistryStatus,
+    };
+    use crate::plugins::host::types::PluginError;
+    use crate::plugins::rhino::{
+        lifecycle::{AuthenticatedBridge, LifecycleAdmission, LifecyclePhase},
+        state::{InstallationStateV1, ReleaseIdentityV1, SoftwareStateV1},
+    };
+    use semver::Version;
+    use std::fs;
+
+    #[test]
+    fn active_rhino_mutation_is_quiesced_while_other_active_packages_stay_busy() {
+        assert!(!super::reject_busy_runtime("rhino", true));
+        assert!(super::reject_busy_runtime("dlubal-rfem", true));
+        assert!(!super::reject_busy_runtime("rhino", false));
+    }
+
+    fn installed_rhino_record(manager: &PluginManager, connector: &str, digest: &str) {
+        let native_digest = format!("sha256:{}", "e".repeat(64));
+        let manifest = serde_json::json!({
+            "manifestSchemaVersion": 1,
+            "packageId": "rhino",
+            "pluginVersion": "0.1.0",
+            "releaseSequence": 1,
+            "artifactVariantId": "windows-x86_64-rhino-8",
+            "platform": {"os": "windows", "architecture": "x86_64"},
+            "hostContract": {"min": 1, "max": 1},
+            "agentContract": {"min": 1, "max": 1},
+            "startupEnvelopeVersion": 1,
+            "entrypoint": "runtime/python/python.exe",
+            "module": "rhino_mcp.managed_bootstrap",
+            "components": [
+                {"kind": "provider", "id": "rhino"},
+                {"kind": "native", "id": "rhino-mcp-bridge"}
+            ],
+            "mcp": {"transport": "streamable-http", "path": "/mcp"},
+            "software": {
+                "product": "rhino",
+                "major": 8,
+                "supportedBuilds": ["8.26.25349.19001"]
+            },
+            "adapter": {"distribution": "rhino-mcp", "version": "0.1.0"},
+            "providerBuildId": format!("sha256:{}", "a".repeat(64)),
+            "toolCatalogDigest": format!("sha256:{}", "b".repeat(64)),
+            "configurationSchemaVersion": 1,
+            "filesDigest": format!("sha256:{}", "c".repeat(64)),
+            "sbomDigest": format!("sha256:{}", "d".repeat(64)),
+            "native": {
+                "packageId": "rhino-mcp-bridge",
+                "version": "0.1.0",
+                "relativePath": "native/rhino-0.1.0.yak",
+                "sha256": native_digest,
+                "contractVersion": 1,
+                "contractDigest": format!("sha256:{}", "f".repeat(64)),
+                "capabilityDigest": format!("sha256:{}", "9".repeat(64)),
+                "pluginId": "00000000-0000-0000-0000-000000000001"
+            }
+        });
+        let record = serde_json::json!({
+            "connectorInstanceId": connector,
+            "release": manifest,
+            "archiveDigest": digest,
+            "preferredPort": 8765,
+            "generation": 1,
+            "secretRevision": 0,
+            "pendingSecretRevision": null,
+            "verifiedSecretRevision": null,
+            "softwareIdentity": format!("si_{}", "1".repeat(32))
+        });
+        let installations = serde_json::json!({
+            "schemaVersion": 1,
+            "revision": 1,
+            "installations": [record]
+        });
+        fs::write(
+            manager.root.join("installations.json"),
+            serde_json::to_vec(&installations).expect("serialize test installation"),
+        )
+        .expect("write test installation");
+    }
+
+    #[test]
+    fn agent_detachment_projects_a_non_ready_public_rhino_state() {
+        let root = tempfile::tempdir().expect("temporary plugin root");
+        let manager = PluginManager::open(root.path()).expect("plugin manager");
+        let connector = format!("ci_{}", "1".repeat(32));
+        let digest = format!("sha256:{}", "a".repeat(64));
+        installed_rhino_record(&manager, &connector, &digest);
+        let release = ReleaseIdentityV1 {
+            package_id: "rhino".into(),
+            version: Version::new(0, 1, 0),
+            sha256: digest,
+        };
+        manager
+            .rhino_lifecycle
+            .replace_release(Some(release.clone()), InstallationStateV1::Installed)
+            .expect("release identity");
+        manager
+            .rhino_lifecycle
+            .update_admission(LifecycleAdmission {
+                software: SoftwareStateV1::Compatible,
+                installation: InstallationStateV1::Installed,
+                agent_credential_available: true,
+            })
+            .expect("admission");
+        manager.rhino_lifecycle.begin_connect().expect("connect");
+        manager
+            .rhino_lifecycle
+            .authenticate_bridge(AuthenticatedBridge {
+                release_digest: release.sha256,
+                generation: 1,
+                port: 54000,
+                capability_digest: format!("sha256:{}", "b".repeat(64)),
+            })
+            .expect("authenticated bridge");
+        manager
+            .rhino_lifecycle
+            .provider_ready(1)
+            .expect("provider ready");
+        manager
+            .packages
+            .rhino
+            .mark_native_active()
+            .expect("native package active");
+        manager.runtime.lock().expect("runtime state").insert(
+            connector.clone(),
+            RuntimeState {
+                process_state: "running".into(),
+                attachment_state: "waitingAgent".into(),
+                generation: 1,
+                port: 8765,
+                bearer_token: zeroize::Zeroizing::new("test-bearer-token-value".into()),
+            },
+        );
+        let status = |status: &str| RegistryStatus {
+            schema_version: 1,
+            host_generation: Some(manager.host_generation.clone()),
+            revision: 1,
+            lease_active: true,
+            connectors: vec![ConnectorStatus {
+                connector_instance_id: connector.clone(),
+                generation: 1,
+                status: status.into(),
+                in_flight: 0,
+            }],
+        };
+        manager
+            .apply_agent_status(status("attached"), 1)
+            .expect("Agent attachment");
+        let attached = manager.get("rhino").expect("attached Rhino view");
+        assert!(matches!(
+            attached.detail,
+            PluginDetailV1::Rhino {
+                attachment_state: PluginAttachmentStateV1::Attached,
+                ready: true,
+                ..
+            }
+        ));
+
+        manager
+            .apply_agent_status(status("detached"), 1)
+            .expect("Agent detachment");
+        let detached = manager.get("rhino").expect("detached Rhino view");
+        assert_eq!(
+            manager.rhino_lifecycle.phase(),
+            LifecyclePhase::DiscoveringTools
+        );
+        assert!(matches!(
+            detached.detail,
+            PluginDetailV1::Rhino {
+                attachment_state: PluginAttachmentStateV1::Detached,
+                ready: false,
+                ..
+            }
+        ));
+
+        manager
+            .apply_agent_status(status("attached"), 1)
+            .expect("Agent rediscovery");
+        let reattached = manager.get("rhino").expect("reattached Rhino view");
+        assert!(matches!(
+            reattached.detail,
+            PluginDetailV1::Rhino {
+                attachment_state: PluginAttachmentStateV1::Attached,
+                ready: true,
+                ..
+            }
+        ));
+
+        let mut expired = status("attached");
+        expired.lease_active = false;
+        assert!(manager.reconcile_agent_status(expired, 1).is_err());
+        let waiting = manager.get("rhino").expect("waiting Rhino view");
+        assert_eq!(
+            manager.rhino_lifecycle.phase(),
+            LifecyclePhase::DiscoveringTools
+        );
+        assert!(matches!(
+            waiting.detail,
+            PluginDetailV1::Rhino {
+                attachment_state: PluginAttachmentStateV1::Detached,
+                ready: false,
+                ..
+            }
+        ));
+    }
+
+    #[tokio::test]
+    async fn rhino_mutation_waits_for_listener_owned_runtime_cleanup() {
+        let root = tempfile::tempdir().expect("temporary plugin root");
+        let manager =
+            std::sync::Arc::new(PluginManager::open(root.path()).expect("plugin manager"));
+        let connector = format!("ci_{}", "2".repeat(32));
+        manager.runtime.lock().expect("runtime state").insert(
+            connector.clone(),
+            RuntimeState {
+                process_state: "running".into(),
+                attachment_state: "attached".into(),
+                generation: 7,
+                port: 8765,
+                bearer_token: zeroize::Zeroizing::new("test-bearer-token-value".into()),
+            },
+        );
+        manager
+            .rhino_session_active
+            .store(true, std::sync::atomic::Ordering::Release);
+
+        let stopping_manager = std::sync::Arc::clone(&manager);
+        let stopping_connector = connector.clone();
+        let stopping = tokio::spawn(async move {
+            stopping_manager
+                .quiesce_rhino_session(&stopping_connector)
+                .await
+        });
+        manager.rhino_stop.notified().await;
+        assert!(
+            !stopping.is_finished(),
+            "mutation must await session teardown"
+        );
+
+        manager
+            .runtime
+            .lock()
+            .expect("runtime state")
+            .remove(&connector);
+        manager
+            .rhino_session_active
+            .store(false, std::sync::atomic::Ordering::Release);
+        manager.rhino_session_changed.notify_one();
+
+        stopping
+            .await
+            .expect("quiesce task")
+            .expect("quiesce succeeds");
+    }
+
+    #[tokio::test]
+    async fn rhino_mutation_blocks_a_listener_about_to_begin_connect() {
+        let root = tempfile::tempdir().expect("temporary plugin root");
+        let manager = PluginManager::open(root.path()).expect("plugin manager");
+        manager
+            .rhino_lifecycle
+            .replace_release(
+                Some(ReleaseIdentityV1 {
+                    package_id: "rhino".into(),
+                    version: Version::new(0, 1, 0),
+                    sha256: format!("sha256:{}", "a".repeat(64)),
+                }),
+                InstallationStateV1::Installed,
+            )
+            .expect("installed release");
+        manager
+            .rhino_lifecycle
+            .update_admission(LifecycleAdmission {
+                software: SoftwareStateV1::Compatible,
+                installation: InstallationStateV1::Installed,
+                agent_credential_available: true,
+            })
+            .expect("admission");
+
+        manager
+            .quiesce_rhino_session("ci_33333333333333333333333333333333")
+            .await
+            .expect("quiesce idle listener");
+
+        assert!(manager.rhino_lifecycle.begin_connect().is_err());
+    }
+
+    #[tokio::test]
+    async fn rhino_mutation_fails_closed_when_agent_snapshot_cannot_be_confirmed() {
+        let root = tempfile::tempdir().expect("temporary plugin root");
+        let manager = PluginManager::open(root.path()).expect("plugin manager");
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("reserve port");
+        let port = listener.local_addr().expect("reserved address").port();
+        drop(listener);
+
+        let client = AgentPluginClient::new(&format!("http://127.0.0.1:{port}"), "a".repeat(32))
+            .expect("loopback Agent client");
+        *manager.agent.write().await = Some(std::sync::Arc::new(client));
+
+        let result = manager
+            .quiesce_rhino_session("ci_44444444444444444444444444444444")
+            .await;
+
+        assert!(matches!(result, Err(PluginError::AgentUnavailable)));
     }
 }

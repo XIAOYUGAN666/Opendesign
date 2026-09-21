@@ -65,3 +65,54 @@ async def test_drain_race_rejects_new_calls_but_finishes_existing_call():
         await wrapped.ainvoke({})
     release.set()
     assert await pending == "done"
+
+
+@pytest.mark.asyncio
+async def test_rhino_transport_loss_after_admission_is_unknown_and_never_replayed():
+    entered, release = asyncio.Event(), asyncio.Event()
+    calls = []
+
+    async def call(**_args):
+        calls.append(1)
+        entered.set()
+        await release.wait()
+        raise ConnectionResetError("fixture transport closed after dispatch")
+
+    tool = StructuredTool(
+        name="rhino_call",
+        description="Fixture Rhino call",
+        args_schema={},
+        coroutine=call,
+    )
+    registry = PluginRegistry()
+    first = snapshot()
+    descriptor = first.connectors[0].model_copy(update={"packageId": "rhino"})
+    first = first.model_copy(update={"connectors": [descriptor]})
+    await registry.replace(first)
+    await registry.attached(first.hostGeneration, first.revision, descriptor, object())
+    preferences = PluginPreferences(
+        PublicPluginPreferenceStoreAdapter(SimpleNamespace(store=Store())),
+        asyncio.Lock(),
+    )
+    wrapped = wrap_plugin_tool(
+        tool,
+        descriptor=descriptor,
+        native_name="rhino_call",
+        preference_revision=1,
+        registry=registry,
+        preferences=preferences,
+    )
+    pending = asyncio.create_task(wrapped.ainvoke({}))
+    await entered.wait()
+
+    replacement_descriptor = descriptor.model_copy(update={"generation": 2})
+    replacement = first.model_copy(
+        update={"revision": 2, "connectors": [replacement_descriptor]}
+    )
+    await registry.replace(replacement)
+    release.set()
+    with pytest.raises(PluginRuntimeError, match="resultUnknown"):
+        await pending
+    with pytest.raises(PluginRuntimeError, match="generationChanged"):
+        await wrapped.ainvoke({})
+    assert len(calls) == 1

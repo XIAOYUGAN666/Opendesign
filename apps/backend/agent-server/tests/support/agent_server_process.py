@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import contextlib
 import json
 import os
@@ -46,14 +47,24 @@ def _decode_windows_process_rows(payload_text: str) -> list[_OwnedProcess]:
 
 
 def _run_windows_process_query(script: str) -> list[_OwnedProcess]:
+    encoded_script = (
+        "$payload = (& { "
+        + script
+        + " } | Out-String).Trim(); "
+        + "if ($payload) { [Console]::Out.WriteLine("
+        + "[Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($payload))) }"
+    )
     result = subprocess.run(
-        ["powershell.exe", "-NoProfile", "-Command", script],
+        ["powershell.exe", "-NoProfile", "-Command", encoded_script],
         check=True,
         capture_output=True,
-        text=True,
         timeout=STOP_TIMEOUT_SECONDS,
     )
-    return _decode_windows_process_rows(result.stdout)
+    encoded_payload = result.stdout.strip()
+    if not encoded_payload:
+        return []
+    payload_text = base64.b64decode(encoded_payload, validate=True).decode("utf-8")
+    return _decode_windows_process_rows(payload_text)
 
 
 def _windows_process_rows(wql_filter: str) -> list[_OwnedProcess]:

@@ -1,4 +1,4 @@
-use desktop_core::plugins::download::validated_release_redirect;
+use desktop_core::plugins::host::download::validated_release_redirect;
 
 #[test]
 fn only_the_explicit_credential_free_github_release_cdn_can_be_followed() {

@@ -25,5 +25,6 @@
   <PropertyGroup Condition=" '$(ExcludeRestorePackageImports)' != 'true' ">
     <Pkgxunit_analyzers Condition=" '$(Pkgxunit_analyzers)' == '' ">C:\Users\我爱小鱼干\.nuget\packages\xunit.analyzers\2.1.0</Pkgxunit_analyzers>
     <PkgRhinoCommon Condition=" '$(PkgRhinoCommon)' == '' ">C:\Users\我爱小鱼干\.nuget\packages\rhinocommon\8.17.25066.7001</PkgRhinoCommon>
+    <PkgGrasshopper Condition=" '$(PkgGrasshopper)' == '' ">C:\Users\我爱小鱼干\.nuget\packages\grasshopper\8.17.25066.7001</PkgGrasshopper>
   </PropertyGroup>
 </Project>

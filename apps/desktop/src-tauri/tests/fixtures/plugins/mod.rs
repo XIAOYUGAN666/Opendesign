@@ -22,8 +22,8 @@ pub fn release() -> Value {
 }
 
 #[allow(dead_code)]
-pub fn signed_archive() -> (desktop_core::plugins::trust::VerifiedRelease, Vec<u8>) {
-    use desktop_core::plugins::{
+pub fn signed_archive() -> (desktop_core::plugins::host::trust::VerifiedRelease, Vec<u8>) {
+    use desktop_core::plugins::host::{
         catalog::{ArchiveV1, SignedReleaseV1},
         trust::{canonical_bytes, sha256, PublisherTrust},
         types::ReleaseManifestV1,

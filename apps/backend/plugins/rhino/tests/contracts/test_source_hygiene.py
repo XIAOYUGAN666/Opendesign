@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import tomllib
 from pathlib import Path
+from xml.etree import ElementTree
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -21,6 +22,22 @@ GENERATED_DIRECTORIES = {
     "dist",
     "target",
 }
+
+
+def _native_assembly_identifier() -> str:
+    native_projects = tuple((PROJECT_ROOT / "native").glob("*.csproj"))
+    assert len(native_projects) == 1
+    root = ElementTree.parse(native_projects[0]).getroot()
+    assembly_name = next(
+        (
+            item.text
+            for item in root.iter()
+            if item.tag.endswith("AssemblyName") and item.text
+        ),
+        None,
+    )
+    assert assembly_name
+    return assembly_name.casefold()
 
 
 def _project_paths():
@@ -56,7 +73,9 @@ def _forbidden_content() -> tuple[str, ...]:
 def test_source_tree_contains_no_upstream_or_legacy_runtime_metadata() -> None:
     assert PROJECT_ROOT.is_dir()
     forbidden = _forbidden_content()
-
+    # This native assembly identity is defined by this project, not an imported Python module or
+    # upstream launcher name. Read it from the project file rather than duplicating that identity.
+    native_assembly = _native_assembly_identifier()
     for path in _project_paths():
         if path.is_dir():
             assert path.name not in FORBIDDEN_DIRECTORIES
@@ -66,6 +85,7 @@ def test_source_tree_contains_no_upstream_or_legacy_runtime_metadata() -> None:
             )
             if path.suffix.lower() in {".py", ".toml", ".json", ".md", ".yml", ".yaml"}:
                 contents = path.read_text(encoding="utf-8").casefold()
+                contents = contents.replace(native_assembly, "")
                 for token in forbidden:
                     assert token.casefold() not in contents, path.relative_to(
                         PROJECT_ROOT

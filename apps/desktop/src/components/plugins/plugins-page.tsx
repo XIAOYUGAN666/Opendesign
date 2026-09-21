@@ -1,7 +1,8 @@
 "use client";
 
 import { RefreshCw } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Suspense, useMemo } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { useAgentServerRuntime } from "@/components/MyAssistant";
 import { PluginCard } from "@/components/plugins/plugin-card";
@@ -15,10 +16,42 @@ import {
 } from "plugin-host-client";
 
 export function PluginsPage() {
+  return (
+    <Suspense fallback={<p role="status">正在读取插件目录…</p>}>
+      <PluginsPageContent />
+    </Suspense>
+  );
+}
+
+function PluginsPageContent() {
   const client = useMemo(() => createPluginHostClient(), []);
   const { state, refresh } = usePluginLifecycle(client);
-  const [selectedId, setSelectedId] = useState("dlubal-rfem");
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedPackage = searchParams.get("package");
   const agent = useAgentServerRuntime();
+  const fixtureActions = pluginFixtureLabel
+    ? {
+        registerBridge: () =>
+          window.dispatchEvent(new Event("rhino-e2e:bridge-registered")),
+        disconnect: () =>
+          window.dispatchEvent(new Event("rhino-e2e:disconnected")),
+        requireRepair: () =>
+          window.dispatchEvent(new Event("rhino-e2e:repair-required")),
+      }
+    : undefined;
+  const selectedPlugin =
+    state.phase === "ready"
+      ? (state.plugins.find(
+          (plugin) => plugin.packageId === requestedPackage,
+        ) ?? state.plugins[0])
+      : undefined;
+
+  const selectPackage = (packageId: string) => {
+    const next = new URLSearchParams(searchParams.toString());
+    next.set("package", packageId);
+    router.push(`/plugins?${next.toString()}`, { scroll: false });
+  };
 
   return (
     <main className="h-full overflow-y-auto p-6 lg:p-8">
@@ -59,13 +92,13 @@ export function PluginsPage() {
               {state.plugins.map((plugin) => (
                 <PluginCard
                   key={plugin.packageId}
-                  onSelect={() => setSelectedId(plugin.packageId)}
+                  onSelect={() => selectPackage(plugin.packageId)}
                   plugin={plugin}
-                  selected={plugin.packageId === selectedId}
+                  selected={plugin.packageId === selectedPlugin?.packageId}
                 />
               ))}
             </nav>
-            {state.plugins.find((plugin) => plugin.packageId === selectedId) ? (
+            {selectedPlugin ? (
               <PluginDetail
                 client={client}
                 connection={
@@ -75,9 +108,8 @@ export function PluginsPage() {
                 }
                 nativeRuntime={isPluginNativeRuntime()}
                 onRefresh={refresh}
-                plugin={state.plugins.find(
-                  (plugin) => plugin.packageId === selectedId,
-                )!}
+                fixtureActions={fixtureActions}
+                plugin={selectedPlugin}
               />
             ) : null}
           </div>

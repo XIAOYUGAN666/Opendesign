@@ -820,6 +820,20 @@ class TestDeleteLayerTool:
         assert call_args[0][0] == "delete_layer"
         assert call_args[0][1]["name"] == "DeletedLayer"
 
+    @patch("rhino_mcp.tools.delete_layer.get_rhino_connection")
+    def test_delete_layer_propagates_unknown_bridge_result(self, mock_get_conn):
+        from rhino_mcp.bridge import BridgeResultUnknown
+        from rhino_mcp.tools.delete_layer import delete_layer
+
+        mock_conn = MagicMock()
+        mock_conn.send_command.side_effect = BridgeResultUnknown(
+            "Rhino may have received the command."
+        )
+        mock_get_conn.return_value = mock_conn
+
+        with pytest.raises(BridgeResultUnknown):
+            delete_layer(ctx=None, name="DeletedLayer")
+
 
 class TestGetOrSetCurrentLayerTool:
     """Tests for get_or_set_current_layer tool."""

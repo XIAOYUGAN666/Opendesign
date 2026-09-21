@@ -102,7 +102,7 @@ async def discover_connector(
             else expected_digest
         )
         if expected is not None and digest != expected:
-            raise PluginRuntimeError("capabilityDrift")
+            raise PluginRuntimeError("toolCatalogMismatch")
         tools = await adapter.list_tools(cache_mode=cache_mode)
         entries = {}
         originals = {item["name"]: item for item in normalized}

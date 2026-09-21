@@ -1,6 +1,6 @@
 # Desktop 当前架构
 
-最后核实：2026-09-12
+最后核实：2026-09-21
 
 本文只记录 `apps/desktop` 当前代码、配置和可执行验证。跨 deployable unit 的职责见仓库 [架构总览](../../../docs/architecture/overview.md)，长期演进方向见 [目标架构](../../../docs/architecture/target-architecture.md)。
 
@@ -28,7 +28,9 @@ Tauri Builder::setup ──> local development API Server child ── validated
 React lifecycle client/hook ── status subscription/query + explicit retry IPC ──> Tauri
 React Project readiness hook ── authenticated safe control HTTP ──> Agent Server
 Tauri Agent lifecycle ── memory-only runtime principal + startup reconcile ──> Agent Server
-PluginsPage ── typed plugin IPC ──> Tauri PluginManager ── fixed managed bootstrap ──> RFEM Provider
+PluginsPage ── typed plugin IPC ──> Tauri PluginManager ── shared Host + sibling packages ──> RFEM / Rhino Provider
+Tauri Rhino package ── Yak install/recovery + authenticated local Bridge session ──> user-started Rhino 8
+Agent Server ── standard MCP discovery / execution admission ──> attached Provider
 PluginsPage ── authenticated fixed plugin-runtime HTTP ──> Agent Server
 Browser dev at localhost:3000 ── /ok + LangGraph SDK assistant search ──> Agent Server at 127.0.0.1:2024
 Trusted local MCP client (npx -y @hypothesi/tauri-mcp-server) ── localhost WebSocket 9223+ ──> debug-only Tauri MCP bridge
@@ -59,7 +61,7 @@ Tauri application setup 在每个 Desktop process lifetime 中初始化唯一 `P
 | 单元                | 当前拥有                                                                                                                              | 明确不拥有                                                                     |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | Next/React Frontend | 用户输入、页面组合、assistant-ui presentation、线程列表、Knowledge catalog/job 呈现、插件配置意图与安全 readiness/recovery submission | model/tool/E2B 执行、LangGraph/Workspace 权威 state、Provider process、Qdrant  |
-| Tauri Core          | window permission、开发态 Agent/API lifecycle、插件安装/credential/detection/process、native folder/file picker、退出清理             | Agent orchestration、checkpoint、tool schema、engineering business transaction |
+| Tauri Core          | window permission、开发态 Agent/API lifecycle、插件信任/安装/credential/software detection/Provider process、Rhino Yak/Bridge lifecycle、native folder/file picker、退出清理 | Agent orchestration、checkpoint、tool schema、engineering business transaction、Rhino application start/stop |
 | api-server          | Project/Workspace identity、Knowledge ingestion/artifact/Qdrant、snapshot、lease、ChangeSet、apply journal、本机 mutation、PostgreSQL | Tauri state、Agent thread/run/checkpoint、E2B lifecycle、Frontend composition  |
 | Agent Server        | graph/model run、thread/checkpoint、offline/online E2B session/mapping、profile transition/recovery、middleware                       | 本机路径/mutation、Provider package/process lifecycle、Desktop UI              |
 | MCP Provider        | 工程软件 API adapter、typed tool contract、validation、session、risk annotation、外部软件 error                                       | Agent orchestration、Desktop state、应用 lifecycle                             |
@@ -122,7 +124,11 @@ Frontend 在 `MyAssistantProvider` 下以一个 global authority mirror 向每�
 
 `src/hooks/use-agent-server-lifecycle.ts` 将 client selection、当前 lifecycle snapshot、失败和显式 retry 转为共享 provider 可呈现状态；mount/refresh 不发启动命令，它也不拥有 process supervision 或复制 Agent Server state。production connection 由 Tauri 校验后交给 `MyAssistantProvider`，Playwright 与 browser development mode 才能使用显式 loopback connection。
 
-Tauri 的 `PluginManager` 只管理 `apps/backend/plugins` 的已签名自包含 artifact、Windows Credential Manager、固定 Provider process/port/generation 与 Agent snapshot attachment，也不写 Agent MCP config。它从编译期内置目录解析最高的精确 build 稳定版本，复验签名和不可变文件后启动 Provider，向 Agent 发布整态快照并续租，优雅停止先 drain；保留配置卸载会保留 connector/credential record 供重新安装复用。生产 catalog 已固定到公开 `plugin-dlubal-rfem-v0.1.0` HTTPS asset；真实 WebView 已通过安装、密钥保存、启动、Agent attachment、八工具发现、固定诊断和停止。Release 下载读取操作系统代理，但 origin 仍由签名目录固定、只允许一跳 credential-free CDN 跳转、请求不带凭据，解压前校验签名长度与 SHA-256；`downloadFailed`（未取得可用响应）、`downloadRejected`（非 2xx、超长响应或不可接受的跳转位置）与 `artifactMismatch`（字节与签名不符）是三个独立公开类别，Frontend 由 `src/lib/plugins/plugin-error-guidance.ts` 映射为可行动中文提示。Frontend command 不接受 URL、路径、命令、环境或任意 tool input；Provider tool schema 仍来自标准 MCP discovery 和签名 preview。
+`src-tauri/src/plugins/` 将 package-neutral `host/` 与 `dlubal_rfem/`、`rhino/` 并列。共享 Host owns 签名/反回滚校验、通用事务安装、固定 Provider supervision、generation、Agent snapshot/renew/drain 与安全 IPC；每个软件包拥有自己的 release identity、软件检测及软件 lifecycle。RFEM 继续使用其已发布 artifact 和既有真实 WebView/软件证据。Rhino 包额外由 package owner 调用固定 Yak 操作、持久化 Yak/签名 release reconciliation，并通过同用户命名管道核验 Rhino PID/image/build 和签名 Bridge identity；认证 Bridge 后才启动单个 Provider 并接入标准 Agent MCP snapshot。安装/更新后为 `activationPending` 时，用户自行启动或重启 Rhino；Tauri 不启动、关闭或重启 Rhino。代码没有 Rhino Project/file binding 或多实例选择路径。
+
+Rhino release 采用签名的复合 Provider + Yak archive。构建器分别读取两个已编译 Bridge registry 的 capability digest 并要求一致；独立 verifier 从 Yak 内的两个程序集重新计算并匹配 manifest 值。两个独立 release build 字节一致并经 verifier 接受；v0.1.0 由独立 `rhino-publisher-v1` key 签名并公开发布，匿名下载、生产签名复验和 bundled catalog 集成均已通过。真实 Tauri + Rhino 8 收口见 [Rhino checklist](../tests/e2e/rhino-plugin-tauri-checklist.md)，真实安装或 Rhino 会话仍未执行。
+
+Release 下载读取操作系统代理；origin 固定且只允许一跳 credential-free CDN 跳转，请求不带凭据，解压前校验签名长度与 SHA-256。固定 loopback Agent/API/control client 显式绕过系统代理，避免本机 bearer-auth control 请求经过外部代理。`downloadFailed`、`downloadRejected` 与 `artifactMismatch` 保持为独立安全错误类别。Frontend command 不接受 URL、路径、命令、环境或任意 tool input；Provider tool schema 来自标准 MCP discovery，而不是 Tauri 维护的私有 tool contract。
 
 开发态还注册 `tauri-plugin-mcp-bridge` 作为本机调试通道：仅在 debug build 启用，WebSocket 绑定 `127.0.0.1`，从 9223 开始寻找可用端口；`tauri.conf.json` 的 `withGlobalTauri` 与 `mcp-bridge:default` capability 是该通道与 WebView 通信所需的配置。它只提供 UI/IPC/window/backend inspection 与 automation，不接管 Agent Server 的 MCP discovery、Provider process 或 tool schema；不应在 release build 中启用，也不替代真实业务边界。
 
@@ -160,7 +166,7 @@ export function MyAssistant() {
 
 Jest 覆盖 Root Layout、nested layouts/pages、global/chat leaves、主题、lifecycle client/hook、Project catalog/selection/preflight、execution readiness/recovery、AppSidebar、RemoteThreadListAdapter 和 `MyAssistantProvider` 的单一 runtime composition；browser lifecycle tests 覆盖严格 loopback URL、`/ok`、assistant query、三秒超时、错误 responder、retry、Tauri 优先级与错误类别。Rust tests 覆盖 retry、并发 in-flight、API-then-Agent setup、runtime reconcile、token/path redaction、picker cancel 和退出清理。标准 Playwright 使用确定性 LangGraph fixture 验证 UI/thread 行为；browser-mode `project-execution.spec.ts` 以独立 api-server temporary database/data dir 和 Agent fixture 覆盖真实 HTTP snapshot/lease/ChangeSet/recovery wiring。Composer footer 的空/非空条件及最终产品写回另由 real Tauri checklist 验证。`apps/desktop/public/` 只作为可选静态资源目录，不属于当前 Phase 3 E2E 门禁。
 
-这些验证不证明通用 model 质量、真实 RFEM、完整 Approval Card/user resume、MCP/RFEM production tool UI 或 production installer；Phase 3 仍接通固定离线、有界 Workspace execution，Phase 5 Full Access 只接通 profile-bound online E2B generation。
+这些验证不证明通用 model 质量、真实 RFEM/Rhino 软件行为、完整 Approval Card/user resume、生产 MCP tool execution 或 production installer。Rhino 的确定性插件管理用例不证明真实 Tauri WebView、Yak 安装、Bridge 在 Rhino 内载入或 Grasshopper 操作；其真实系统边界以 Rhino checklist 和当前 status 为准。Phase 3 仍接通固定离线、有界 Workspace execution，Phase 5 Full Access 只接通 profile-bound online E2B generation。
 
 ## 任务计划浮窗
 

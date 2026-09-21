@@ -14,7 +14,7 @@
 
 use std::sync::atomic::AtomicBool;
 
-use desktop_core::plugins::{catalog::CatalogV1, download::download, trust::PublisherTrust};
+use desktop_core::plugins::host::{catalog::CatalogV1, download::download, trust::PublisherTrust};
 
 #[tokio::test]
 #[ignore = "downloads the real release over the network; opt in with PLUGIN_DOWNLOAD_NETWORK_SMOKE=1"]

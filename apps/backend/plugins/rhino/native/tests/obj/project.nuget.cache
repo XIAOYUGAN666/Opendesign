@@ -1,9 +1,10 @@
 {
   "version": 2,
-  "dgSpecHash": "IwvljcrHBu0=",
+  "dgSpecHash": "O9MFph7BsX0=",
   "success": true,
   "projectFilePath": "D:\\AI\\Opendesign\\apps\\backend\\plugins\\rhino\\native\\tests\\RhinoMcpBridge.Tests.csproj",
   "expectedPackageFiles": [
+    "C:\\Users\\我爱小鱼干\\.nuget\\packages\\grasshopper\\8.17.25066.7001\\grasshopper.8.17.25066.7001.nupkg.sha512",
     "C:\\Users\\我爱小鱼干\\.nuget\\packages\\microsoft.applicationinsights\\2.23.0\\microsoft.applicationinsights.2.23.0.nupkg.sha512",
     "C:\\Users\\我爱小鱼干\\.nuget\\packages\\microsoft.bcl.asyncinterfaces\\6.0.0\\microsoft.bcl.asyncinterfaces.6.0.0.nupkg.sha512",
     "C:\\Users\\我爱小鱼干\\.nuget\\packages\\microsoft.codecoverage\\18.10.1\\microsoft.codecoverage.18.10.1.nupkg.sha512",
@@ -17,8 +18,11 @@
     "C:\\Users\\我爱小鱼干\\.nuget\\packages\\microsoft.win32.registry\\5.0.0\\microsoft.win32.registry.5.0.0.nupkg.sha512",
     "C:\\Users\\我爱小鱼干\\.nuget\\packages\\rhinocommon\\8.17.25066.7001\\rhinocommon.8.17.25066.7001.nupkg.sha512",
     "C:\\Users\\我爱小鱼干\\.nuget\\packages\\system.diagnostics.diagnosticsource\\5.0.0\\system.diagnostics.diagnosticsource.5.0.0.nupkg.sha512",
+    "C:\\Users\\我爱小鱼干\\.nuget\\packages\\system.io.pipelines\\10.0.12\\system.io.pipelines.10.0.12.nupkg.sha512",
     "C:\\Users\\我爱小鱼干\\.nuget\\packages\\system.security.accesscontrol\\6.0.1\\system.security.accesscontrol.6.0.1.nupkg.sha512",
     "C:\\Users\\我爱小鱼干\\.nuget\\packages\\system.security.principal.windows\\5.0.0\\system.security.principal.windows.5.0.0.nupkg.sha512",
+    "C:\\Users\\我爱小鱼干\\.nuget\\packages\\system.text.encodings.web\\10.0.12\\system.text.encodings.web.10.0.12.nupkg.sha512",
+    "C:\\Users\\我爱小鱼干\\.nuget\\packages\\system.text.json\\10.0.12\\system.text.json.10.0.12.nupkg.sha512",
     "C:\\Users\\我爱小鱼干\\.nuget\\packages\\xunit.analyzers\\2.1.0\\xunit.analyzers.2.1.0.nupkg.sha512",
     "C:\\Users\\我爱小鱼干\\.nuget\\packages\\xunit.runner.visualstudio\\4.0.0\\xunit.runner.visualstudio.4.0.0.nupkg.sha512",
     "C:\\Users\\我爱小鱼干\\.nuget\\packages\\xunit.v3\\4.0.1\\xunit.v3.4.0.1.nupkg.sha512",

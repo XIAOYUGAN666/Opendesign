@@ -12,6 +12,7 @@ from app.agent.plugin_runtime.preferences import (
     PublicPluginPreferenceStoreAdapter,
 )
 from app.agent.plugin_runtime.registry import PluginRegistry
+from app.agent.plugin_runtime.types import ToolPreferenceV1
 from fastmcp import Client, FastMCP
 from langchain_core.messages import HumanMessage
 from tests.agent.test_approval_middleware import (
@@ -36,13 +37,14 @@ async def test_required_or_rejected_approval_has_zero_plugin_admissions_and_requ
     calls = []
 
     @server.tool(annotations={"readOnlyHint": False, "destructiveHint": True})
-    def mutate(value: int) -> dict:
+    def run_command(value: int) -> dict:
         calls.append(value)
         return {"value": value}
 
     registry = PluginRegistry()
     initial = snapshot()
-    descriptor = initial.connectors[0]
+    descriptor = initial.connectors[0].model_copy(update={"packageId": "rhino"})
+    initial = initial.model_copy(update={"connectors": [descriptor]})
     await registry.replace(initial)
     async with discover_connector(
         descriptor, expected_digest=None, client_factory=lambda _: Client(server)
@@ -53,11 +55,34 @@ async def test_required_or_rejected_approval_has_zero_plugin_admissions_and_requ
             PublicPluginPreferenceStoreAdapter(SimpleNamespace(store=Store())),
             asyncio.Lock(),
         )
+        initial_preferences = await preferences.read(
+            descriptor.connectorInstanceId,
+            {"run_command"},
+            package_id="rhino",
+            generation=descriptor.generation,
+            tool_catalog_digest=descriptor.toolCatalogDigest,
+        )
+        assert not initial_preferences.selection("run_command").enabled
+        enabled_preferences = await preferences.update(
+            descriptor.connectorInstanceId,
+            {"run_command"},
+            initial_preferences.revision,
+            [
+                ToolPreferenceV1(
+                    nativeToolName="run_command", enabled=True, approval="ask"
+                )
+            ],
+            package_id="rhino",
+            generation=descriptor.generation,
+            tool_catalog_digest=descriptor.toolCatalogDigest,
+        )
+        assert enabled_preferences.selection("run_command").enabled
+        assert enabled_preferences.selection("run_command").approval == "ask"
         wrapped = wrap_plugin_tool(
             entry.tool,
             descriptor=descriptor,
-            native_name="mutate",
-            preference_revision=1,
+            native_name="run_command",
+            preference_revision=enabled_preferences.revision,
             registry=registry,
             preferences=preferences,
         )

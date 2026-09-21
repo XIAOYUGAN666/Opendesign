@@ -1,4 +1,4 @@
-use desktop_core::plugins::{
+use desktop_core::plugins::host::{
     catalog::{ArchiveV1, SignedReleaseV1},
     trust::{canonical_bytes, PublisherTrust},
     types::{PluginError, ReleaseManifestV1},
@@ -7,6 +7,9 @@ use ed25519_dalek::{Signer, SigningKey};
 
 #[path = "fixtures/plugins/mod.rs"]
 mod fixtures;
+
+#[path = "fixtures/plugins/rhino_release.rs"]
+mod rhino_release;
 
 fn signed() -> (PublisherTrust, SignedReleaseV1) {
     let signing = SigningKey::from_bytes(&[7; 32]);
@@ -50,6 +53,43 @@ fn signature_covers_manifest_archive_and_validity() {
     let mut revoked = release.clone();
     revoked.revoked = true;
     assert!(trust.verify(&revoked, 150, None).is_err());
+}
+
+#[test]
+fn signature_covers_optional_rhino_native_identity_and_digests() {
+    let signing = SigningKey::from_bytes(&[7; 32]);
+    let trust =
+        PublisherTrust::new([(String::from("test-key"), signing.verifying_key().to_bytes())]);
+    let mut release = SignedReleaseV1 {
+        release: ReleaseManifestV1::decode(
+            &serde_json::to_vec(&rhino_release::release()).unwrap(),
+        )
+        .unwrap(),
+        archive: ArchiveV1 {
+            url: "https://github.com/XIAOYUGAN666/opendesign-plugin-releases/releases/download/plugin-rhino-v0.1.0/rhino-0.1.0-windows-x86_64.zip".into(),
+            byte_length: 100,
+            sha256: format!("sha256:{}", "2".repeat(64)),
+        },
+        publisher_key_id: "test-key".into(),
+        not_before: 100,
+        expires_at: 200,
+        revoked: false,
+        signature: String::new(),
+    };
+    release.signature = signing
+        .sign(&release.signing_bytes().unwrap())
+        .to_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+
+    assert!(trust.verify(&release, 150, None).is_ok());
+    let mut changed = release.clone();
+    changed.release.native.as_mut().unwrap().sha256 = format!("sha256:{}", "3".repeat(64));
+    assert_eq!(
+        trust.verify(&changed, 150, None).err(),
+        Some(PluginError::UntrustedRelease)
+    );
 }
 
 #[test]
@@ -97,7 +137,7 @@ fn canonical_metadata_is_stable_and_non_catalog_origins_are_refused() {
 
 #[test]
 fn resolver_selects_the_highest_stable_compatible_release() {
-    use desktop_core::plugins::catalog::CatalogV1;
+    use desktop_core::plugins::host::catalog::CatalogV1;
 
     let (_, signed) = signed();
     let catalog = CatalogV1 {
@@ -115,7 +155,7 @@ fn resolver_selects_the_highest_stable_compatible_release() {
 
 #[test]
 fn production_publisher_key_verifies_the_python_signer_contract() {
-    use desktop_core::plugins::catalog::CatalogV1;
+    use desktop_core::plugins::host::catalog::CatalogV1;
 
     let catalog =
         CatalogV1::decode(include_bytes!("../resources/plugins/catalog.v1.json")).unwrap();
@@ -124,4 +164,146 @@ fn production_publisher_key_verifies_the_python_signer_contract() {
     assert!(PublisherTrust::production()
         .verify(release, release.not_before + 1, None)
         .is_ok());
+}
+
+#[test]
+fn production_rhino_publisher_key_verifies_its_fixed_signer_fixture() {
+    use desktop_core::plugins::host::catalog::CatalogV1;
+
+    let catalog = CatalogV1::decode(include_bytes!(
+        "../../../backend/plugins/rhino/tests/fixtures/rhino_catalog_production_key_v1.json"
+    ))
+    .unwrap();
+    let release = catalog.releases.first().expect("production Rhino fixture");
+
+    assert_eq!(release.release.package_id, "rhino");
+    assert_eq!(release.publisher_key_id, "rhino-publisher-v1");
+    assert!(PublisherTrust::production()
+        .verify(release, release.not_before + 1, None)
+        .is_ok());
+}
+
+#[test]
+fn package_owners_reject_each_others_production_publisher_key() {
+    use desktop_core::plugins::{
+        dlubal_rfem::Package as DlubalRfemPackage,
+        host::{catalog::CatalogV1, types::PluginError},
+        rhino::Package as RhinoPackage,
+    };
+
+    let rfem_catalog =
+        CatalogV1::decode(include_bytes!("../resources/plugins/catalog.v1.json")).unwrap();
+    let rfem = rfem_catalog
+        .select("dlubal-rfem", "0.1.0", "6.14.0013.249")
+        .unwrap();
+    let rhino_catalog = CatalogV1::decode(include_bytes!(
+        "../../../backend/plugins/rhino/tests/fixtures/rhino_catalog_production_key_v1.json"
+    ))
+    .unwrap();
+    let rhino = rhino_catalog.releases.first().unwrap();
+
+    assert!(DlubalRfemPackage::validate_signed_release(rfem).is_ok());
+    assert!(RhinoPackage::validate_signed_release(rhino).is_ok());
+
+    let mut rfem_signed_by_rhino_key = rfem.clone();
+    rfem_signed_by_rhino_key.publisher_key_id = "rhino-publisher-v1".into();
+    let mut rhino_signed_by_rfem_key = rhino.clone();
+    rhino_signed_by_rfem_key.publisher_key_id = "publisher-v1".into();
+
+    assert_eq!(
+        DlubalRfemPackage::validate_signed_release(&rfem_signed_by_rhino_key).err(),
+        Some(PluginError::UntrustedRelease)
+    );
+    assert_eq!(
+        RhinoPackage::validate_signed_release(&rhino_signed_by_rfem_key).err(),
+        Some(PluginError::UntrustedRelease)
+    );
+}
+
+#[test]
+fn package_asset_formatter_is_closed_and_preserves_both_registered_urls() {
+    use desktop_core::plugins::{
+        dlubal_rfem::Package as DlubalRfemPackage, rhino::Package as RhinoPackage,
+    };
+
+    let rfem =
+        ReleaseManifestV1::decode(&serde_json::to_vec(&fixtures::release()).unwrap()).unwrap();
+    let rhino =
+        ReleaseManifestV1::decode(&serde_json::to_vec(&rhino_release::release()).unwrap()).unwrap();
+
+    assert_eq!(
+        DlubalRfemPackage::expected_asset_url(&rfem).unwrap(),
+        "https://github.com/XIAOYUGAN666/opendesign-plugin-releases/releases/download/plugin-dlubal-rfem-v0.1.0/dlubal-rfem-0.1.0-windows-x86_64-rfem-6.14.0013.249-dlubal-api-2.14.13.zip"
+    );
+    assert_eq!(
+        RhinoPackage::expected_asset_url(&rhino).unwrap(),
+        "https://github.com/XIAOYUGAN666/rhino-mcp-releases/releases/download/plugin-rhino-v0.1.0/rhino-0.1.0-windows-x86_64.zip"
+    );
+
+    let mut unknown = rhino.clone();
+    unknown.package_id = "unregistered".into();
+    assert_eq!(
+        RhinoPackage::expected_asset_url(&unknown),
+        Err(PluginError::InvalidContract)
+    );
+    let mut unsafe_artifact = rhino;
+    unsafe_artifact.artifact_variant_id = "../attacker".into();
+    assert_eq!(
+        RhinoPackage::expected_asset_url(&unsafe_artifact),
+        Err(PluginError::InvalidContract)
+    );
+}
+
+#[test]
+fn python_rhino_signer_fixture_verifies_with_the_rust_publisher_contract() {
+    use desktop_core::plugins::host::catalog::CatalogV1;
+
+    let catalog = CatalogV1::decode(include_bytes!(
+        "../../../backend/plugins/rhino/tests/fixtures/rhino_catalog_signer_v1.json"
+    ))
+    .unwrap();
+    let signing_key = SigningKey::from_bytes(&[7; 32]);
+    let trust = PublisherTrust::new([(
+        String::from("rhino-publisher-v1"),
+        signing_key.verifying_key().to_bytes(),
+    )]);
+    let release = catalog.releases.first().unwrap();
+
+    assert_eq!(release.release.package_id, "rhino");
+    assert!(trust.verify(release, 1_700_000_001, None).is_ok());
+}
+
+#[test]
+#[ignore = "run only in the protected Rhino release workflow with downloaded publication assets"]
+fn production_publisher_key_verifies_external_rhino_publication_assets() {
+    use desktop_core::plugins::host::catalog::CatalogV1;
+    use std::{fs, time::SystemTime};
+
+    let catalog_path = std::env::var_os("RHINO_SIGNED_CATALOG_PATH")
+        .expect("release workflow must set RHINO_SIGNED_CATALOG_PATH");
+    let archive_path = std::env::var_os("RHINO_SIGNED_ARCHIVE_PATH")
+        .expect("release workflow must set RHINO_SIGNED_ARCHIVE_PATH");
+    let catalog = CatalogV1::decode(&fs::read(catalog_path).unwrap()).unwrap();
+    assert_eq!(catalog.releases.len(), 1);
+    let signed = catalog.releases.first().unwrap();
+    assert_eq!(signed.release.package_id, "rhino");
+    assert_eq!(
+        signed.archive.url,
+        desktop_core::plugins::rhino::Package::expected_asset_url(&signed.release).unwrap()
+    );
+
+    let archive = fs::read(archive_path).unwrap();
+    assert_eq!(signed.archive.byte_length, archive.len() as u64);
+    assert_eq!(
+        signed.archive.sha256,
+        desktop_core::plugins::host::trust::sha256(&archive)
+    );
+
+    let now = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .expect("system clock must be after Unix epoch")
+        .as_secs();
+    PublisherTrust::production()
+        .verify(signed, now, None)
+        .unwrap();
 }

@@ -6,8 +6,12 @@ import hostSchema from "./generated/host-contract.schema.json";
 import type {
   ConnectorRequest,
   InstallRequest,
+  PluginError,
+  PluginLifecycleHintV1,
   PluginOperationV1,
   PluginViewV1,
+  RefreshPluginRequestV1,
+  RetryPluginRequestV1,
   SecretRequest,
   StopRequest,
   UninstallRequest,
@@ -31,15 +35,11 @@ ajv.addFormat("uint64", {
   validate: (value: number) => Number.isSafeInteger(value) && value >= 0,
 });
 ajv.addSchema(hostSchema, "host-contract");
-const isPlugin = ajv.compile<PluginViewV1>({
-  $ref: "host-contract#/$defs/PluginViewV1",
-});
-const isOperation = ajv.compile<PluginOperationV1>({
-  $ref: "host-contract#/$defs/PluginOperationV1",
-});
 
+export type PluginPackageId = InstallRequest["packageId"];
 export type PluginClientError = { readonly category: string };
 export type PluginLifecycleHint = {
+  readonly packageId: PluginPackageId;
   readonly connectorInstanceId?: string;
   readonly generation?: number;
   readonly revision: number;
@@ -48,7 +48,7 @@ export type PluginLifecycleHint = {
 
 export type PluginHostClient = {
   list(): Promise<readonly PluginViewV1[]>;
-  get(packageId: string): Promise<PluginViewV1>;
+  get(packageId: PluginPackageId): Promise<PluginViewV1>;
   install(request: InstallRequest): Promise<PluginOperationV1>;
   setSecret(request: SecretRequest): Promise<PluginViewV1>;
   deleteSecret(request: ConnectorRequest): Promise<PluginViewV1>;
@@ -56,6 +56,8 @@ export type PluginHostClient = {
   stop(request: StopRequest): Promise<PluginViewV1>;
   reassignPort(request: ConnectorRequest): Promise<PluginViewV1>;
   uninstall(request: UninstallRequest): Promise<PluginViewV1>;
+  refresh(packageId: PluginPackageId): Promise<PluginViewV1>;
+  retry(request: RetryPluginRequestV1): Promise<PluginOperationV1>;
   subscribe(listener: (hint: PluginLifecycleHint) => void): Promise<UnlistenFn>;
 };
 
@@ -65,12 +67,57 @@ type ClientOptions = {
   readonly isTauriRuntime?: () => boolean;
 };
 
+type HostCommand =
+  | "list_plugins"
+  | "get_plugin"
+  | "install_plugin"
+  | "set_plugin_secret"
+  | "delete_plugin_secret"
+  | "start_plugin"
+  | "stop_plugin"
+  | "reassign_plugin_port"
+  | "uninstall_plugin"
+  | "refresh_plugin"
+  | "retry_plugin";
+
+const isPackageId = (value: unknown): value is PluginPackageId =>
+  value === "dlubal-rfem" || value === "rhino";
+
+const isPlugin = ajv.compile<PluginViewV1>({
+  $ref: "host-contract#/$defs/PluginViewV1",
+});
+const isOperation = ajv.compile<PluginOperationV1>({
+  $ref: "host-contract#/$defs/PluginOperationV1",
+});
+const isInstallRequest = ajv.compile<InstallRequest>({
+  $ref: "host-contract#/$defs/InstallRequest",
+});
+const isRefreshRequest = ajv.compile<RefreshPluginRequestV1>({
+  $ref: "host-contract#/$defs/RefreshPluginRequestV1",
+});
+const isRetryRequest = ajv.compile<RetryPluginRequestV1>({
+  $ref: "host-contract#/$defs/RetryPluginRequestV1",
+});
+const isLifecycleHint = ajv.compile<PluginLifecycleHintV1>({
+  $ref: "host-contract#/$defs/PluginLifecycleHintV1",
+});
+const pluginErrorValues = new Set(
+  (hostSchema as { $defs: Record<string, { enum?: unknown }> }).$defs
+    .PluginError.enum as string[],
+);
+
 function error(category: string): PluginClientError {
   return Object.freeze({ category });
 }
 
 function parsePlugin(value: unknown): PluginViewV1 {
   if (!isPlugin(value)) throw error("contractViolation");
+  if (
+    !isPackageId(value.packageId) ||
+    (value.packageId === "rhino") !== (value.detail.kind === "rhino")
+  ) {
+    throw error("contractViolation");
+  }
   return value;
 }
 
@@ -80,25 +127,36 @@ function parseOperation(value: unknown): PluginOperationV1 {
 }
 
 function parseHint(value: unknown): PluginLifecycleHint {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw error("contractViolation");
-  }
-  const hint = value as Record<string, unknown>;
-  if (!Number.isSafeInteger(hint.revision) || Number(hint.revision) <= 0) {
+  if (!isLifecycleHint(value) || !isPackageId(value.packageId)) {
     throw error("contractViolation");
   }
   return {
-    revision: Number(hint.revision),
-    ...(typeof hint.connectorInstanceId === "string"
-      ? { connectorInstanceId: hint.connectorInstanceId }
+    packageId: value.packageId,
+    revision: value.revision,
+    ...(typeof value.connectorInstanceId === "string"
+      ? { connectorInstanceId: value.connectorInstanceId }
       : {}),
-    ...(Number.isSafeInteger(hint.generation)
-      ? { generation: Number(hint.generation) }
+    ...(typeof value.generation === "number"
+      ? { generation: value.generation }
       : {}),
-    ...(typeof hint.operationId === "string"
-      ? { operationId: hint.operationId }
+    ...(typeof value.operationId === "string"
+      ? { operationId: value.operationId }
       : {}),
   };
+}
+
+function parseHostError(caught: unknown): PluginClientError {
+  const candidate =
+    typeof caught === "string"
+      ? caught
+      : typeof caught === "object" && caught !== null && "category" in caught
+        ? (caught as { category: unknown }).category
+        : undefined;
+  if (typeof candidate === "string" && pluginErrorValues.has(candidate)) {
+    return error(candidate as PluginError);
+  }
+  if (typeof candidate === "string") return error("contractViolation");
+  return error("hostUnavailable");
 }
 
 function requestId() {
@@ -116,6 +174,7 @@ export function createPluginHostClient({
         return browserPluginCatalog;
       },
       async get(packageId) {
+        if (!isPackageId(packageId)) throw error("invalidContract");
         const plugin = browserPluginCatalog.find(
           (item) => item.packageId === packageId,
         );
@@ -143,29 +202,45 @@ export function createPluginHostClient({
       async uninstall() {
         throw error("nativeUnavailable");
       },
+      async refresh(packageId) {
+        if (!isPackageId(packageId)) throw error("invalidContract");
+        const plugin = browserPluginCatalog.find(
+          (item) => item.packageId === packageId,
+        );
+        if (!plugin) throw error("invalidContract");
+        return plugin;
+      },
+      async retry() {
+        throw error("nativeUnavailable");
+      },
       async subscribe() {
         return () => undefined;
       },
     };
   }
 
-  const call = async <T>(command: string, args: Record<string, unknown>) => {
+  const call = async <T>(
+    command: HostCommand,
+    args: Record<string, unknown>,
+  ) => {
     try {
       return await invokeImpl<T>(command, args);
     } catch (caught) {
-      throw error(typeof caught === "string" ? caught : "hostUnavailable");
+      throw parseHostError(caught);
     }
   };
   return {
     async list() {
-      const value = await call<unknown[]>("list_plugins", {});
+      const value = await call<unknown>("list_plugins", {});
       if (!Array.isArray(value)) throw error("contractViolation");
       return value.map(parsePlugin);
     },
     async get(packageId) {
+      if (!isPackageId(packageId)) throw error("invalidContract");
       return parsePlugin(await call("get_plugin", { packageId }));
     },
     async install(request) {
+      if (!isInstallRequest(request)) throw error("contractViolation");
       return parseOperation(await call("install_plugin", { request }));
     },
     async setSecret(request) {
@@ -186,12 +261,25 @@ export function createPluginHostClient({
     async uninstall(request) {
       return parsePlugin(await call("uninstall_plugin", { request }));
     },
+    async refresh(packageId) {
+      const request: RefreshPluginRequestV1 = { packageId };
+      if (!isPackageId(packageId) || !isRefreshRequest(request)) {
+        throw error("contractViolation");
+      }
+      return parsePlugin(await call("refresh_plugin", { request }));
+    },
+    async retry(request) {
+      if (!isPackageId(request.packageId) || !isRetryRequest(request)) {
+        throw error("contractViolation");
+      }
+      return parseOperation(await call("retry_plugin", { request }));
+    },
     async subscribe(listener) {
       return listenImpl<unknown>("plugin-lifecycle", (event) => {
         try {
           listener(parseHint(event.payload));
         } catch {
-          // A malformed refresh hint cannot change authoritative state.
+          // Invalid hints cannot change authoritative Host state.
         }
       });
     },

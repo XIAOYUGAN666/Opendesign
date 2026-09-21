@@ -18,6 +18,7 @@ dependencies = [
 [project.optional-dependencies]
 test = [
     "build>=1,<2",
+    "cryptography==50.0.1",
     "httpx>=0.28,<1",
     "mypy>=1.15,<2",
     "pytest>=8,<10",
@@ -62,4 +63,4 @@ exclude = '^rhino_mcp/static/source/'
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
-pythonpath = ["."]
+pythonpath = [".", "scripts"]

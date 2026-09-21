@@ -1,6 +1,4 @@
-from __future__ import annotations
-
-import asyncio
+import threading
 from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID, uuid4
@@ -35,7 +33,7 @@ class ApplicationAdmissionCoordinator:
     """One process-local admission state machine shared by profile and graph owners."""
 
     def __init__(self) -> None:
-        self._lock = asyncio.Lock()
+        self._lock = threading.Lock()
         self._phase: AdmissionPhase = "startup"
         self._revision: int | None = None
         self._target_profile: PermissionProfile | None = None
@@ -45,7 +43,7 @@ class ApplicationAdmissionCoordinator:
     async def admit(
         self, logical_run_id: UUID, profile: ApplicationPermissionProfile
     ) -> AdmissionTicket:
-        async with self._lock:
+        with self._lock:
             if self._phase != "open" or self._revision != profile.revision:
                 raise PermissionProfileError("PERMISSION_PROFILE_BUSY")
             ticket = AdmissionTicket(
@@ -55,11 +53,11 @@ class ApplicationAdmissionCoordinator:
             return ticket
 
     async def release(self, ticket: AdmissionTicket) -> None:
-        async with self._lock:
+        with self._lock:
             self._tickets.pop(ticket.ticket_id, None)
 
     async def begin_same_posture_write(self, expected_revision: int) -> None:
-        async with self._lock:
+        with self._lock:
             self._require_open_revision(expected_revision)
             self._phase = "transition"
             self._target_profile = None
@@ -68,7 +66,7 @@ class ApplicationAdmissionCoordinator:
     async def begin_network_transition(
         self, expected_revision: int, target_profile: PermissionProfile
     ) -> int:
-        async with self._lock:
+        with self._lock:
             if self._phase == "recovery_required":
                 if self._revision != expected_revision or self._tickets:
                     raise PermissionProfileError("PERMISSION_PROFILE_BUSY")
@@ -82,7 +80,7 @@ class ApplicationAdmissionCoordinator:
     async def reopen_unchanged(self, revision: int) -> None:
         if revision < 1:
             raise ValueError("revision must be positive")
-        async with self._lock:
+        with self._lock:
             self._phase = "open"
             self._revision = revision
             self._target_profile = None
@@ -96,13 +94,13 @@ class ApplicationAdmissionCoordinator:
         category: PermissionProfileErrorCategory,
         target_profile: PermissionProfile | None = None,
     ) -> None:
-        async with self._lock:
+        with self._lock:
             self._phase = "recovery_required"
             self._target_profile = target_profile
             self._error_category = category
 
     async def snapshot(self) -> ApplicationAdmissionSnapshot:
-        async with self._lock:
+        with self._lock:
             return ApplicationAdmissionSnapshot(
                 phase=self._phase,
                 revision=self._revision,
@@ -114,7 +112,7 @@ class ApplicationAdmissionCoordinator:
     async def close_for_write(self) -> None:
         """Compatibility close used only while the first authoritative record is written."""
 
-        async with self._lock:
+        with self._lock:
             self._phase = "transition"
             self._target_profile = None
             self._error_category = None
@@ -124,7 +122,7 @@ class ApplicationAdmissionCoordinator:
 
         if revision < 1:
             raise ValueError("revision must be positive")
-        async with self._lock:
+        with self._lock:
             if self._phase == "startup":
                 self._phase = "open"
                 self._revision = revision

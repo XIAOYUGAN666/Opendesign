@@ -58,7 +58,13 @@ async def plugin_run_scope(
                     entry.native_tool_name
                     for entry in discovered.catalog.tools_by_adapter_name.values()
                 }
-                selected = await preferences.read(descriptor.connectorInstanceId, names)
+                selected = await preferences.read(
+                    descriptor.connectorInstanceId,
+                    names,
+                    package_id=descriptor.packageId,
+                    generation=descriptor.generation,
+                    tool_catalog_digest=discovered.digest,
+                )
                 for name, entry in discovered.catalog.tools_by_adapter_name.items():
                     choice = selected.selection(entry.native_tool_name)
                     if not choice.enabled:

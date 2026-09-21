@@ -21,6 +21,8 @@
     "allow-list-plugins",
     "allow-get-plugin",
     "allow-install-plugin",
+    "allow-refresh-plugin",
+    "allow-retry-plugin",
     "allow-cancel-plugin-operation",
     "allow-get-plugin-operation",
     "allow-set-plugin-config",

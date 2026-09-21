@@ -4,8 +4,11 @@
     <Import Project="$(NuGetPackageRoot)microsoft.testing.platform\2.4.0\buildTransitive\net8.0\Microsoft.Testing.Platform.targets" Condition="Exists('$(NuGetPackageRoot)microsoft.testing.platform\2.4.0\buildTransitive\net8.0\Microsoft.Testing.Platform.targets')" />
     <Import Project="$(NuGetPackageRoot)microsoft.testing.platform.msbuild\2.4.0\buildTransitive\Microsoft.Testing.Platform.MSBuild.targets" Condition="Exists('$(NuGetPackageRoot)microsoft.testing.platform.msbuild\2.4.0\buildTransitive\Microsoft.Testing.Platform.MSBuild.targets')" />
     <Import Project="$(NuGetPackageRoot)xunit.v3.core.mtp-v2\4.0.1\buildTransitive\xunit.v3.core.mtp-v2.targets" Condition="Exists('$(NuGetPackageRoot)xunit.v3.core.mtp-v2\4.0.1\buildTransitive\xunit.v3.core.mtp-v2.targets')" />
+    <Import Project="$(NuGetPackageRoot)system.text.json\10.0.12\buildTransitive\net8.0\System.Text.Json.targets" Condition="Exists('$(NuGetPackageRoot)system.text.json\10.0.12\buildTransitive\net8.0\System.Text.Json.targets')" />
+    <Import Project="$(NuGetPackageRoot)rhinocommon\8.17.25066.7001\build\net48\RhinoCommon.targets" Condition="Exists('$(NuGetPackageRoot)rhinocommon\8.17.25066.7001\build\net48\RhinoCommon.targets')" />
     <Import Project="$(NuGetPackageRoot)microsoft.testplatform.testhost\18.10.1\build\net8.0\Microsoft.TestPlatform.TestHost.targets" Condition="Exists('$(NuGetPackageRoot)microsoft.testplatform.testhost\18.10.1\build\net8.0\Microsoft.TestPlatform.TestHost.targets')" />
     <Import Project="$(NuGetPackageRoot)microsoft.codecoverage\18.10.1\build\netstandard2.0\Microsoft.CodeCoverage.targets" Condition="Exists('$(NuGetPackageRoot)microsoft.codecoverage\18.10.1\build\netstandard2.0\Microsoft.CodeCoverage.targets')" />
     <Import Project="$(NuGetPackageRoot)microsoft.net.test.sdk\18.10.1\build\net8.0\Microsoft.NET.Test.Sdk.targets" Condition="Exists('$(NuGetPackageRoot)microsoft.net.test.sdk\18.10.1\build\net8.0\Microsoft.NET.Test.Sdk.targets')" />
+    <Import Project="$(NuGetPackageRoot)grasshopper\8.17.25066.7001\build\net48\Grasshopper.targets" Condition="Exists('$(NuGetPackageRoot)grasshopper\8.17.25066.7001\build\net48\Grasshopper.targets')" />
   </ImportGroup>
 </Project>

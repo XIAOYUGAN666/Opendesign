@@ -27,6 +27,7 @@ impl PermissionProfileClient {
     pub(crate) fn new() -> Result<Self, PermissionProfilePublicError> {
         let build = |timeout| {
             Client::builder()
+                .no_proxy()
                 .redirect(Policy::none())
                 .connect_timeout(CONNECT_TIMEOUT)
                 .timeout(timeout)

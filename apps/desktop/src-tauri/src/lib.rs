@@ -24,8 +24,8 @@ use plugins::{
     commands::{
         activate_plugin_update, cancel_plugin_operation, delete_plugin_secret,
         export_plugin_diagnostics, get_plugin, get_plugin_operation, install_plugin, list_plugins,
-        reassign_plugin_port, set_plugin_config, set_plugin_secret, start_plugin, stop_plugin,
-        uninstall_plugin,
+        reassign_plugin_port, refresh_plugin, retry_plugin, set_plugin_config, set_plugin_secret,
+        start_plugin, stop_plugin, uninstall_plugin,
     },
     manager::PluginManagerState,
 };
@@ -124,6 +124,8 @@ pub fn run() {
             list_plugins,
             get_plugin,
             install_plugin,
+            refresh_plugin,
+            retry_plugin,
             cancel_plugin_operation,
             get_plugin_operation,
             set_plugin_config,

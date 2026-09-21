@@ -36,6 +36,7 @@ pub(crate) trait AgentRuntimeReconcilePort: Send + Sync {
 impl AgentRuntimeReconcileClient {
     pub fn new() -> Result<Self, AgentRuntimeReconcileError> {
         Client::builder()
+            .no_proxy()
             .redirect(Policy::none())
             .connect_timeout(CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)

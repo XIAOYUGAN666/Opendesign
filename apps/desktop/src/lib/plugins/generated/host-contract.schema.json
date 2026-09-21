@@ -9,12 +9,16 @@
     "lifecycle_hint": { "$ref": "#/$defs/PluginLifecycleHintV1" },
     "operation": { "$ref": "#/$defs/PluginOperationV1" },
     "plugin": { "$ref": "#/$defs/PluginViewV1" },
+    "refresh_plugin_request": { "$ref": "#/$defs/RefreshPluginRequestV1" },
+    "retry_plugin_request": { "$ref": "#/$defs/RetryPluginRequestV1" },
     "secret_request": { "$ref": "#/$defs/SecretRequest" },
     "stop_request": { "$ref": "#/$defs/StopRequest" },
     "uninstall_request": { "$ref": "#/$defs/UninstallRequest" }
   },
   "required": [
     "install_request",
+    "refresh_plugin_request",
+    "retry_plugin_request",
     "connector_request",
     "secret_request",
     "stop_request",
@@ -27,6 +31,16 @@
     "Compatibility": {
       "type": "string",
       "enum": ["compatible", "unsupportedBuild", "invalidInstallation"]
+    },
+    "ConnectionStateV1": {
+      "type": "string",
+      "enum": [
+        "waitingForRhino",
+        "connecting",
+        "connected",
+        "reconnecting",
+        "error"
+      ]
     },
     "ConnectorRequest": {
       "type": "object",
@@ -42,24 +56,121 @@
       "additionalProperties": false,
       "required": ["requestId", "connectorInstanceId", "expectedRevision"]
     },
-    "InstallRequest": {
+    "DetectedSoftwareV1": {
       "type": "object",
       "properties": {
-        "expectedRevision": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
-        "packageId": { "type": "string" },
-        "requestId": { "type": "string", "format": "uuid" },
-        "softwareIdentity": { "type": "string" }
+        "identities": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/SoftwareIdentityV1" }
+        }
       },
       "additionalProperties": false,
-      "required": [
-        "requestId",
-        "packageId",
-        "softwareIdentity",
-        "expectedRevision"
+      "required": ["identities"]
+    },
+    "InstallRequest": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "expectedRevision": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "packageId": { "type": "string", "const": "dlubal-rfem" },
+            "requestId": { "type": "string", "format": "uuid" },
+            "softwareIdentity": { "type": "string" }
+          },
+          "additionalProperties": false,
+          "required": [
+            "packageId",
+            "requestId",
+            "expectedRevision",
+            "softwareIdentity"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "expectedRevision": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "packageId": { "type": "string", "const": "rhino" },
+            "requestId": { "type": "string", "format": "uuid" }
+          },
+          "additionalProperties": false,
+          "required": ["packageId", "requestId", "expectedRevision"]
+        }
+      ]
+    },
+    "PluginAttachmentStateV1": {
+      "type": "string",
+      "enum": ["detached", "discovering", "attached", "error"]
+    },
+    "PluginDetailV1": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "attachmentState": { "$ref": "#/$defs/PluginAttachmentStateV1" },
+            "credentialConfigured": { "type": "boolean" },
+            "detectedSoftware": {
+              "anyOf": [
+                { "$ref": "#/$defs/DetectedSoftwareV1" },
+                { "type": "null" }
+              ]
+            },
+            "installationState": {
+              "$ref": "#/$defs/PluginInstallationStateV1"
+            },
+            "kind": { "type": "string", "const": "dlubalRfem" },
+            "processState": { "$ref": "#/$defs/PluginProcessStateV1" },
+            "secretRevision": {
+              "type": ["integer", "null"],
+              "format": "uint64",
+              "minimum": 0
+            },
+            "softwareState": { "$ref": "#/$defs/PluginSoftwareStateV1" }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "softwareState",
+            "installationState",
+            "processState",
+            "attachmentState",
+            "credentialConfigured"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "activationRequired": { "type": "boolean" },
+            "attachmentState": { "$ref": "#/$defs/PluginAttachmentStateV1" },
+            "connectionState": { "$ref": "#/$defs/ConnectionStateV1" },
+            "installationState": {
+              "$ref": "#/$defs/PluginInstallationStateV1"
+            },
+            "kind": { "type": "string", "const": "rhino" },
+            "nativePackageVersion": { "type": ["string", "null"] },
+            "providerState": { "$ref": "#/$defs/PluginProcessStateV1" },
+            "ready": { "type": "boolean" },
+            "softwareState": { "$ref": "#/$defs/PluginSoftwareStateV1" }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "softwareState",
+            "installationState",
+            "connectionState",
+            "providerState",
+            "attachmentState",
+            "activationRequired",
+            "ready"
+          ]
+        }
       ]
     },
     "PluginError": {
@@ -88,7 +199,24 @@
         "pluginBusy",
         "agentUnavailable",
         "attachmentRejected",
-        "catalogUnavailable"
+        "catalogUnavailable",
+        "unsupportedOperation",
+        "unsupportedRhinoVersion",
+        "yakUnavailable",
+        "nativePackageFailed",
+        "bridgeRejected",
+        "bridgeIncompatible",
+        "toolCatalogMismatch",
+        "resultUnknown"
+      ]
+    },
+    "PluginInstallationStateV1": {
+      "type": "string",
+      "enum": [
+        "notInstalled",
+        "activationPending",
+        "installed",
+        "repairRequired"
       ]
     },
     "PluginLifecycleHintV1": {
@@ -101,10 +229,11 @@
           "minimum": 0
         },
         "operationId": { "type": ["string", "null"] },
+        "packageId": { "type": "string" },
         "revision": { "type": "integer", "format": "uint64", "minimum": 0 }
       },
       "additionalProperties": false,
-      "required": ["revision"]
+      "required": ["packageId", "revision"]
     },
     "PluginOperationV1": {
       "type": "object",
@@ -123,16 +252,19 @@
       "additionalProperties": false,
       "required": ["schemaVersion", "operationId", "state"]
     },
+    "PluginProcessStateV1": {
+      "type": "string",
+      "enum": ["stopped", "starting", "running", "stopping", "failed"]
+    },
+    "PluginSoftwareStateV1": {
+      "type": "string",
+      "enum": ["notDetected", "compatible", "unsupported"]
+    },
     "PluginViewV1": {
       "type": "object",
       "properties": {
-        "attachmentState": { "type": "string" },
         "connectorInstanceId": { "type": ["string", "null"] },
-        "credentialConfigured": { "type": "boolean" },
-        "detectedSoftware": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/SoftwareIdentityV1" }
-        },
+        "detail": { "$ref": "#/$defs/PluginDetailV1" },
         "displayName": { "type": "string" },
         "error": {
           "anyOf": [{ "$ref": "#/$defs/PluginError" }, { "type": "null" }]
@@ -142,39 +274,40 @@
           "format": "uint64",
           "minimum": 0
         },
-        "installationState": { "type": "string" },
         "operationId": { "type": ["string", "null"] },
         "packageId": { "type": "string" },
-        "pluginVersion": { "type": "string" },
-        "processState": { "type": "string" },
+        "pluginVersion": { "type": ["string", "null"] },
         "revision": { "type": "integer", "format": "uint64", "minimum": 0 },
-        "schemaVersion": {
-          "type": "integer",
-          "format": "uint32",
-          "minimum": 0
-        },
-        "secretRevision": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
-        "softwareState": { "type": "string" }
+        "schemaVersion": { "type": "integer", "format": "uint32", "minimum": 0 }
       },
       "additionalProperties": false,
       "required": [
         "schemaVersion",
         "packageId",
         "displayName",
-        "pluginVersion",
         "revision",
-        "installationState",
-        "processState",
-        "attachmentState",
-        "softwareState",
-        "credentialConfigured",
-        "secretRevision",
-        "detectedSoftware"
+        "detail"
       ]
+    },
+    "RefreshPluginRequestV1": {
+      "type": "object",
+      "properties": { "packageId": { "type": "string" } },
+      "additionalProperties": false,
+      "required": ["packageId"]
+    },
+    "RetryPluginRequestV1": {
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "packageId": { "type": "string" },
+        "requestId": { "type": "string", "format": "uuid" }
+      },
+      "additionalProperties": false,
+      "required": ["requestId", "packageId", "expectedRevision"]
     },
     "SecretRequest": {
       "type": "object",

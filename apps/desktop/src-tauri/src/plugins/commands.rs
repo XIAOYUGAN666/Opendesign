@@ -4,16 +4,62 @@ use tauri::Emitter;
 use uuid::Uuid;
 
 use super::{
+    host::types::{valid_connector_id, PluginError, MAX_REVISION},
     manager::{PluginLifecycleHintV1, PluginManagerState, PluginOperationV1, PluginViewV1},
-    types::{valid_connector_id, PluginError, MAX_REVISION},
 };
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(
+    tag = "packageId",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum InstallRequest {
+    #[serde(rename = "dlubal-rfem")]
+    DlubalRfem {
+        request_id: Uuid,
+        expected_revision: u64,
+        software_identity: String,
+    },
+    #[serde(rename = "rhino")]
+    Rhino {
+        request_id: Uuid,
+        expected_revision: u64,
+    },
+}
+
+impl InstallRequest {
+    fn into_parts(self) -> (&'static str, Option<String>, u64, Uuid) {
+        match self {
+            Self::DlubalRfem {
+                request_id,
+                expected_revision,
+                software_identity,
+            } => (
+                "dlubal-rfem",
+                Some(software_identity),
+                expected_revision,
+                request_id,
+            ),
+            Self::Rhino {
+                request_id,
+                expected_revision,
+            } => ("rhino", None, expected_revision, request_id),
+        }
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct InstallRequest {
+pub struct RefreshPluginRequestV1 {
+    pub package_id: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RetryPluginRequestV1 {
     pub request_id: Uuid,
     pub package_id: String,
-    pub software_identity: String,
     pub expected_revision: u64,
 }
 #[derive(Deserialize, JsonSchema)]
@@ -58,6 +104,8 @@ pub enum StopMode {
 #[derive(JsonSchema)]
 pub struct HostContractV1 {
     pub install_request: InstallRequest,
+    pub refresh_plugin_request: RefreshPluginRequestV1,
+    pub retry_plugin_request: RetryPluginRequestV1,
     pub connector_request: ConnectorRequest,
     pub secret_request: SecretRequest,
     pub stop_request: StopRequest,
@@ -97,17 +145,47 @@ pub async fn install_plugin(
     state: tauri::State<'_, PluginManagerState>,
     app: tauri::AppHandle,
 ) -> Result<PluginOperationV1, PluginError> {
-    let _ = request.request_id;
+    let (package_id, software_identity, expected_revision, request_id) = request.into_parts();
     let manager = state.manager()?;
     let operation = manager
-        .install(
-            &request.package_id,
-            &request.software_identity,
-            request.expected_revision,
+        .install_package(
+            package_id,
+            software_identity.as_deref(),
+            expected_revision,
+            request_id,
         )
         .await?;
-    emit(&app, &manager.get(&request.package_id)?);
+    emit(&app, &manager.get(package_id)?);
     Ok(operation)
+}
+
+#[tauri::command]
+pub async fn refresh_plugin(
+    request: RefreshPluginRequestV1,
+    state: tauri::State<'_, PluginManagerState>,
+    app: tauri::AppHandle,
+) -> Result<PluginViewV1, PluginError> {
+    let plugin = state.manager()?.refresh(&request.package_id).await?;
+    emit(&app, &plugin);
+    Ok(plugin)
+}
+
+#[tauri::command]
+pub async fn retry_plugin(
+    request: RetryPluginRequestV1,
+    state: tauri::State<'_, PluginManagerState>,
+    app: tauri::AppHandle,
+) -> Result<PluginViewV1, PluginError> {
+    let plugin = state
+        .manager()?
+        .retry(
+            &request.package_id,
+            request.expected_revision,
+            request.request_id,
+        )
+        .await?;
+    emit(&app, &plugin);
+    Ok(plugin)
 }
 #[tauri::command]
 pub async fn cancel_plugin_operation(

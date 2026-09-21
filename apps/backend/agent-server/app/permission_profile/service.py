@@ -45,7 +45,7 @@ class ApplicationPermissionProfileService:
         transition_port: SandboxProfileTransitionPort,
         *,
         now: Callable[[], datetime] | None = None,
-        writer_lock: asyncio.Lock | None = None,
+        writer_lock: Any | None = None,
     ) -> None:
         self._repository = repository
         self._coordinator = coordinator

@@ -1,6 +1,6 @@
 # 开发环境
 
-最后核实：2026-09-12
+最后核实：2026-09-21
 
 命令假定在 Windows PowerShell 中执行。默认完整 Desktop 模式由 Tauri 启动 Next dev、开发态 `apps/backend/agent-server` 与已安装的签名插件 Provider；独立完整浏览器模式需要在另一个终端手工启动 Agent Server，且不具备原生插件生命周期。
 
@@ -9,6 +9,7 @@
 - Windows、Git、PowerShell、Rust toolchain、WebView2。
 - Node.js `>=22`、Corepack、pnpm `11.25.0`。
 - Python 3.12 与 `uv`；每个 Python deployable unit 使用自己的 environment 和 lock。
+- 开发 Rhino Provider/native Bridge 时另需 .NET SDK；只有真实 Rhino live acceptance 才需要 Rhino 8 for Windows 及其 bundled Yak。Tauri 不负责启动 Rhino。
 - Docker Desktop 中 operator-managed PostgreSQL 18，loopback `127.0.0.1:5432`；正式 `opendesign` database 只由 Alembic migration 使用，integration test 仅在同一实例创建/删除唯一命名的临时 database。
 - 真实 Agent run 需要 Agent Server 支持的 model credential；Phase 3 Project execution 还需要有效 `E2B_API_KEY`，会使用 billable hosted compute。真实 RFEM adapter 需要 RFEM 6 与 Dlubal Python schema。
 
@@ -60,6 +61,36 @@ pnpm run tauri dev
 Tauri `beforeDevCommand` 在 `http://localhost:3000` 启动 Next dev。Desktop application `Builder::setup` 先异步启动 API child 并验证 `/ok` 的必需字段 `ok=true`、`service=api-server`、`schemaVersion=1`，再启动 Agent Server；Agent `/ok` ready 后通过 memory-only runtime principal 调固定 reconcile route，完成前不向 Frontend 发布 ready。API failure 不阻断普通 Agent startup，但 Project execution fail closed。Frontend hydration 后只做 lifecycle/readiness 观察，ready 后由 `MyAssistantProvider` 创建唯一 assistant-ui runtime。页面刷新不会重新启动 child；用户明确 retry 只重试相应 lifecycle。Tauri 优先使用 `127.0.0.1:2024`，冲突时回退 loopback ephemeral port，并在退出时先清理 Agent、再清理 API process tree。
 
 Project UX 的正常路径是：仅在初始空 Thread 的 Composer 下方以轻量 `ProjectPreflightBar` 选择或创建 managed/linked Project；它只显示项目选择、类型和必要恢复操作。linked Project 通过 Tauri native picker 产生一次性 intent 并使用安全 display name，原始路径只在 Rust/API internal boundary 使用。选择会随新 Thread 写入不可变 Project/binding metadata；New 清空 draft selection，对话开始后不再显示该栏。Project 与 execution readiness 均为 ready 时 Send 才启用；一次 run 由 api-server snapshot、Agent Server offline E2B `/workspace` 和 api-server ChangeSet apply 组成。unavailable/busy/conflict/recovery 状态 fail closed，并只向 UI 返回安全原因/恢复动作。Phase 3 不启用 online generation、host execution、MCP/RFEM execution 或 local fallback。
+
+## Rhino MCP 开发验证
+
+确定性 Provider/native 验证不要求安装或运行 Rhino：
+
+```powershell
+cd apps\backend\plugins\rhino
+uv lock --check
+uv sync --frozen --extra test --python 3.12.10
+uv run --frozen --extra test pytest -q
+uv run --frozen --extra test ruff format --check rhino_mcp tests
+uv run --frozen --extra test ruff check rhino_mcp tests
+uv run --frozen --extra test mypy rhino_mcp
+dotnet build native/RhinoMcpBridge.sln -c Release
+dotnet test native/RhinoMcpBridge.sln -c Release
+pwsh -NoProfile -File scripts/build-release.ps1
+pwsh -NoProfile -File scripts/verify-release.ps1
+```
+
+当前 Rhino 8 Windows Bridge 使用 `net48;net8.0`，遵循 [McNeel 的 multi-target 指引](https://developer.rhino3d.com/guides/rhinocommon/moving-to-dotnet-core/)。v0.1.0 production-signed release 已发布且签名目录已进入 bundled catalog；这使真实 Tauri WebView 安装验收具备前置条件，但不代表已实际安装。Rhino 下次启动时才加载 Yak 安装的 package，桌面应用不会启动/关闭 Rhino；需要由操作者手动启动。剩余 live case 见 [Rhino Tauri checklist](../../apps/desktop/tests/e2e/rhino-plugin-tauri-checklist.md)。
+
+Tauri 共享 Host 与 Rhino package 的 Rust gates：
+
+```powershell
+cd apps\desktop\src-tauri
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo check
+```
 
 生产构建：
 

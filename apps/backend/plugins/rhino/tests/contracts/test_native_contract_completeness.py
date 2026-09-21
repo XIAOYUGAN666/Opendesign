@@ -25,7 +25,10 @@ def _named_assignment(tree: ast.Module, name: str) -> ast.AST:
             if node.target.id == name and node.value is not None:
                 return node.value
         if isinstance(node, ast.Assign):
-            if any(isinstance(target, ast.Name) and target.id == name for target in node.targets):
+            if any(
+                isinstance(target, ast.Name) and target.id == name
+                for target in node.targets
+            ):
                 return node.value
     raise AssertionError(f"Provider server has no {name} declaration.")
 
@@ -61,7 +64,9 @@ def _bridge_commands(function: ast.FunctionDef) -> set[str]:
         if not isinstance(node, ast.Call):
             continue
         function_name = (
-            node.func.attr if isinstance(node.func, ast.Attribute) else node.func.id
+            node.func.attr
+            if isinstance(node.func, ast.Attribute)
+            else node.func.id
             if isinstance(node.func, ast.Name)
             else None
         )
@@ -99,10 +104,10 @@ def _native_attributes() -> list[tuple[str, str]]:
 
 
 def test_protocol_schema_provider_and_native_dispatch_names_match() -> None:
-    protocol = json.loads((CONTRACTS_ROOT / "protocol.json").read_text(encoding="utf-8"))
-    protocol_commands = set(
-        protocol["$defs"]["command"]["properties"]["type"]["enum"]
+    protocol = json.loads(
+        (CONTRACTS_ROOT / "protocol.json").read_text(encoding="utf-8")
     )
+    protocol_commands = set(protocol["$defs"]["command"]["properties"]["type"]["enum"])
     schema_commands = {
         path.stem for path in (CONTRACTS_ROOT / "commands").glob("*.json")
     }
@@ -122,7 +127,9 @@ def test_protocol_schema_provider_and_native_dispatch_names_match() -> None:
         f"Expected one native dispatch handler per protocol command; found "
         f"{len(native_commands)}. Missing: {sorted(protocol_commands - set(native_commands))}"
     )
-    assert len(native_commands) == len(set(native_commands)), "Duplicate native command names."
+    assert len(native_commands) == len(set(native_commands)), (
+        "Duplicate native command names."
+    )
     assert set(native_commands) == protocol_commands
 
     read_only_tools = _provider_tool_sets("READ_ONLY_TOOL_NAMES")
@@ -158,13 +165,17 @@ def test_protocol_schema_provider_and_native_dispatch_names_match() -> None:
         ), f"{command} SupportsDryRun metadata disagrees with the Provider contract."
 
 
-def test_active_rhino_and_grasshopper_handles_are_captured_in_one_context_factory() -> None:
+def test_active_rhino_and_grasshopper_handles_are_captured_in_one_context_factory() -> (
+    None
+):
     production_files = [
         path
         for path in (PLUGIN_ROOT / "native").rglob("*.cs")
         if "tests" not in path.relative_to(PLUGIN_ROOT / "native").parts
     ]
-    context_files = [path for path in production_files if path.name == "RequestContext.cs"]
+    context_files = [
+        path for path in production_files if path.name == "RequestContext.cs"
+    ]
 
     assert len(context_files) == 1, "The native RequestContext factory is missing."
     for path in production_files:
@@ -180,3 +191,16 @@ def test_active_rhino_and_grasshopper_handles_are_captured_in_one_context_factor
     assert context_source.count("RhinoDoc.ActiveDoc") == 1
     assert context_source.count("Instances.ActiveDocument") == 1
     assert context_source.count("Instances.ActiveCanvas") == 1
+
+
+def test_grasshopper_branch_values_from_sdk_non_generic_lists_are_adapted() -> None:
+    helper_source = (FUNCTIONS_ROOT / "GrasshopperHelpers.cs").read_text(
+        encoding="utf-8"
+    )
+
+    assert "values.Add(SerializeBranchItem(goo));" in helper_source
+    assert re.search(
+        r"internal static object\? SerializeBranchItem\(object\? item\)\s*=>\s*"
+        r"item is IGH_Goo goo\s*\? SerializeGoo\(goo\)\s*:\s*SerializeObject\(item\);",
+        helper_source,
+    ), "SDK branch items must be type-checked before Grasshopper goo serialization."

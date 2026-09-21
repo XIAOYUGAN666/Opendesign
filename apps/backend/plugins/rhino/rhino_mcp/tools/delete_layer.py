@@ -1,4 +1,5 @@
 from mcp.server.mcpserver import Context
+from rhino_mcp.bridge import BridgeError
 from rhino_mcp.server import get_rhino_connection, logger
 
 
@@ -40,6 +41,8 @@ def delete_layer(
         result = rhino.send_command("delete_layer", command_params)
 
         return result["message"]
+    except BridgeError:
+        raise
     except Exception as e:
         logger.error(f"Error deleting layer: {str(e)}")
         return f"Error deleting layer: {str(e)}"

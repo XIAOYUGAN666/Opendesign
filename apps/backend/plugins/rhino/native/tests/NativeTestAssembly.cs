@@ -7,6 +7,8 @@ namespace RhinoMcpBridge.Tests;
 
 internal sealed class NativeTestAssembly : IDisposable
 {
+    private const string SourceRootEnvironmentVariable = "RHINO_NATIVE_SOURCE_ROOT";
+    private const string TestAssemblyEnvironmentVariable = "RHINO_NATIVE_TEST_ASSEMBLY";
     private readonly AssemblyLoadContext _loadContext;
 
     private NativeTestAssembly(Assembly assembly, AssemblyLoadContext loadContext)
@@ -19,18 +21,26 @@ internal sealed class NativeTestAssembly : IDisposable
 
     public string PluginRoot { get; private init; } = string.Empty;
 
+    public Assembly LoadDependency(string assemblyName) =>
+        _loadContext.LoadFromAssemblyName(new AssemblyName(assemblyName));
+
     public static NativeTestAssembly Load()
     {
         var nativeRoot = FindNativeRoot();
         var pluginRoot = nativeRoot.Parent?.FullName
             ?? throw new DirectoryNotFoundException("Could not locate the plug-in root.");
-        var assemblyPath = Path.Combine(
-            nativeRoot.FullName,
-            "bin",
-            "Release",
-            "net8.0",
-            "RhinoMcpBridge.rhp"
-        );
+        var configuredAssemblyPath = Environment.GetEnvironmentVariable(TestAssemblyEnvironmentVariable);
+        var assemblyPath = string.IsNullOrWhiteSpace(configuredAssemblyPath)
+            ? Path.Combine(nativeRoot.FullName, "bin", "Release", "net8.0", "RhinoMcpBridge.rhp")
+            : Path.IsPathRooted(configuredAssemblyPath)
+                ? Path.GetFullPath(configuredAssemblyPath)
+                : throw new DirectoryNotFoundException(
+                    "The isolated Rhino test assembly path must be absolute."
+                );
+        if (!Path.IsPathRooted(assemblyPath))
+        {
+            throw new DirectoryNotFoundException("The isolated Rhino test assembly path must be absolute.");
+        }
         Assert.True(File.Exists(assemblyPath), $"Missing native target: {assemblyPath}");
 
         var loadContext = new AssemblyLoadContext(
@@ -71,6 +81,27 @@ internal sealed class NativeTestAssembly : IDisposable
 
     private static DirectoryInfo FindNativeRoot()
     {
+        var configuredRoot = Environment.GetEnvironmentVariable(SourceRootEnvironmentVariable);
+        if (!string.IsNullOrWhiteSpace(configuredRoot))
+        {
+            if (!Path.IsPathRooted(configuredRoot))
+            {
+                throw new DirectoryNotFoundException(
+                    "The configured Rhino native source root must be absolute."
+                );
+            }
+
+            var fullPath = Path.GetFullPath(configuredRoot);
+            if (!File.Exists(Path.Combine(fullPath, "RhinoMcpBridge.sln")))
+            {
+                throw new DirectoryNotFoundException(
+                    "The configured Rhino native source root is invalid."
+                );
+            }
+
+            return new DirectoryInfo(fullPath);
+        }
+
         for (
             DirectoryInfo? directory = new(AppContext.BaseDirectory);
             directory is not null;

@@ -59,4 +59,43 @@ public sealed class CommandRegistryTests
                 Assert.Contains("RequestContext", handler.Method.GetParameters().Select(p => p.ParameterType.Name))
         );
     }
+
+    [Fact]
+    public void Arbitrary_script_commands_are_mutations_without_dry_run_support()
+    {
+        using var native = NativeTestAssembly.Load();
+        var registryType = native.Assembly.GetType("RhinoMcpBridge.CommandRegistry", throwOnError: true)!;
+        var registry = Activator.CreateInstance(registryType, new object?[] { null });
+        var get = registryType.GetMethod("Get", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
+
+        foreach (var commandName in new[]
+        {
+            "execute_rhinocommon_csharp_code",
+            "execute_rhinoscript_python_code",
+        })
+        {
+            var command = get.Invoke(registry, new object?[] { commandName });
+            Assert.NotNull(command);
+            Assert.False((bool)command.GetType().GetProperty("ReadOnly")!.GetValue(command)!);
+            Assert.False((bool)command.GetType().GetProperty("SupportsDryRun")!.GetValue(command)!);
+        }
+    }
+
+    [Fact]
+    public void Emits_a_stable_sha256_capability_digest_from_the_live_native_registry()
+    {
+        using var native = NativeTestAssembly.Load();
+        var identityType = native.Assembly.GetType("RhinoMcpBridge.BridgeIdentity", throwOnError: true)!;
+        var digestMethod = identityType.GetMethod(
+            "ComputeCapabilityDigest",
+            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
+            Type.EmptyTypes
+        );
+
+        Assert.NotNull(digestMethod);
+        var first = (string)digestMethod!.Invoke(null, null)!;
+        var second = (string)digestMethod.Invoke(null, null)!;
+        Assert.Matches("^sha256:[0-9a-f]{64}$", first);
+        Assert.Equal(first, second);
+    }
 }

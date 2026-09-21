@@ -13,6 +13,8 @@ fn main() {
             "list_plugins",
             "get_plugin",
             "install_plugin",
+            "refresh_plugin",
+            "retry_plugin",
             "cancel_plugin_operation",
             "get_plugin_operation",
             "set_plugin_config",

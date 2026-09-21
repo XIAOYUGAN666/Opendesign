@@ -122,7 +122,8 @@ impl AgentServerLifecycleState {
 
     pub(crate) async fn plugin_runtime_client(
         &self,
-    ) -> Result<crate::plugins::agent_connection::AgentPluginClient, AgentServerPublicError> {
+    ) -> Result<crate::plugins::host::agent_connection::AgentPluginClient, AgentServerPublicError>
+    {
         let runtime_token = self
             .credentials
             .as_ref()
@@ -134,7 +135,7 @@ impl AgentServerLifecycleState {
         let AgentServerLifecycleSnapshot::Ready { connection } = snapshot else {
             return Err(server_exited_error());
         };
-        crate::plugins::agent_connection::AgentPluginClient::new(
+        crate::plugins::host::agent_connection::AgentPluginClient::new(
             &connection.agent_server_url,
             runtime_token,
         )

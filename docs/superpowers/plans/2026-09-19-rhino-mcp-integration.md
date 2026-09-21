@@ -1038,6 +1038,7 @@ git commit -m "refactor(plugins): separate shared host and rfem owner"
 
 - Modify: `apps/desktop/src-tauri/src/plugins/host/types.rs`
 - Modify: `apps/desktop/src-tauri/src/plugins/host/catalog.rs`
+- Modify: `apps/desktop/src-tauri/src/plugins/dlubal_rfem/mod.rs`
 - Modify: `apps/desktop/src-tauri/src/plugins/host/installer.rs`
 - Modify: `apps/desktop/src-tauri/src/plugins/host/trust.rs`
 - Modify: `apps/desktop/src-tauri/tests/plugin_contracts.rs`
@@ -1049,7 +1050,7 @@ git commit -m "refactor(plugins): separate shared host and rfem owner"
 **Interfaces:** Consumes a signed outer release with optional `native` metadata. Produces a verified immutable install tree. It does not invoke Yak; Rhino lifecycle consumes the verified local `.yak` in Task 11.
 
 - [ ] Write the RFEM serialization regression first: deserialize and reserialize the existing RFEM fixture with `native=None`; assert byte equality and successful verification under the existing public key.
-- [ ] Write Rhino manifest RED tests for exact IDs/version/GUID, `components = provider + native`, module `rhino_mcp.managed_bootstrap`, Streamable HTTP `/mcp`, Windows x86_64 Rhino 8 variant, safe relative `.yak` path, lower-case SHA-256, contract version/digest and no extra fields.
+- [ ] Write Rhino manifest RED tests for exact IDs/version/GUID, `components = provider + native`, module `rhino_mcp.managed_bootstrap`, Streamable HTTP `/mcp`, Windows x86_64 Rhino 8 variant, safe relative `.yak` path, lower-case SHA-256, contract version/digest, signed native capability digest and no extra fields.
 - [ ] Write installer RED tests. A bad outer signature/hash/length/file manifest/SBOM/provider build/native hash/contract digest/tool digest must fail before any native installer hook runs. Safe extraction must reject absolute paths, traversal, links/reparse entries, duplicate/case-colliding paths and unexpected executable entrypoints.
 - [ ] Run RED:
 
@@ -1127,9 +1128,9 @@ uv run --frozen --extra test pytest tests/acceptance/test_release_layout.py test
 
 Expected: FAIL because build/verify scripts are absent.
 
-- [ ] Implement the builder as a deterministic orchestrator: verify `uv.lock`; obtain `https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip` and require byte length `11133606` plus SHA-256 `4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3` from `runtime-lock.json`; install only frozen runtime wheels into staging; build both native TFMs; assemble Yak; calculate contract/native/provider/tool/file/SBOM digests; write canonical manifest; zip in normalized order.
+- [ ] Implement the builder as a deterministic orchestrator: verify `uv.lock`; obtain `https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip` and require byte length `11133606` plus SHA-256 `4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3` from `runtime-lock.json`; install only frozen runtime wheels into staging; build both native TFMs; read the actual native registry capability digest from each compiled assembly and require equality; assemble Yak; calculate contract/native/provider/tool/file/SBOM digests; write the canonical signed-capability manifest; zip in normalized order.
 - [ ] Compute `providerBuildId` from canonical source/runtime/dependency/build-input identities, excluding timestamps, outer manifest and signature to avoid a cycle. Compute `toolCatalogDigest` by starting the staged Provider against a deterministic Bridge fixture and normalizing actual `tools/list` names, descriptions, schemas and annotations.
-- [ ] Implement the verifier independently of the builder. It must re-hash every file, re-open nested Yak, validate both TFM identities/GUIDs, execute private `python.exe -I -s -m rhino_mcp.managed_bootstrap` against a fake Bridge, run initialize/discovery and confirm 70/4/2.
+- [ ] Implement the verifier independently of the builder. It must re-hash every file, re-open nested Yak, validate both TFM identities/GUIDs and recompute each compiled registry digest against the signed manifest, execute private `python.exe -I -s -m rhino_mcp.managed_bootstrap` against a fake Bridge, run initialize/discovery and confirm 70/4/2.
 - [ ] Run GREEN twice and record the actual archive digest in execution notes, not in this plan:
 
 ```powershell
@@ -1546,24 +1547,34 @@ git commit -m "feat(desktop): add rhino plugin management experience"
 
 - Create: `apps/backend/plugins/rhino/scripts/sign_catalog.py`
 - Create: `apps/backend/plugins/rhino/tests/acceptance/test_catalog_signing.py`
+- Modify: `apps/backend/plugins/rhino/tests/contracts/test_source_hygiene.py`
+- Modify: `apps/backend/plugins/rhino/tests/fixtures/rhino_catalog_signer_v1.json`
 - Create: `.github/workflows/build-rhino-plugin.yml`
 - Modify: `apps/desktop/src-tauri/resources/plugins/catalog.v1.json`
 - Modify: `apps/desktop/src-tauri/src/plugins/host/catalog.rs`
+- Modify: `apps/desktop/src-tauri/src/plugins/dlubal_rfem/mod.rs`
+- Modify: `apps/desktop/src-tauri/src/plugins/manager.rs`
+- Modify: `apps/desktop/src-tauri/src/plugins/rhino/mod.rs`
+- Modify: `apps/desktop/src-tauri/src/plugins/rhino/lifecycle.rs`
 - Modify: `apps/desktop/src-tauri/tests/plugin_catalog_trust.rs`
+- Modify: `apps/desktop/src-tauri/tests/plugin_rhino_lifecycle.rs`
+- Modify: `apps/desktop/src-tauri/tests/plugin_rhino_manager.rs`
 - Create: `apps/desktop/src-tauri/tests/plugin_rhino_command_e2e.rs`
 - Create: `apps/backend/agent-server/tests/integration/test_rhino_release_process.py`
 - Modify: `apps/desktop/tests/e2e/plugin-management.spec.ts`
 
 **Interfaces:** Produces a publisher-signed fixed-HTTPS catalog entry for the atomic Rhino release and proves the deterministic Host→Provider→Agent flow with test doubles at only the external Rhino/Yak boundary. Actual release publication is an external side effect and requires a separate explicit user authorization during execution.
 
-- [ ] Write signer interoperability RED test: Python canonical payload/signature is accepted by Rust `publisher-v1` verifier. Assert package-aware fixed URL:
+**Execution evidence (2026-09-21):** The user authorized one-time production signing/publication. `XIAOYUGAN666/rhino-mcp-releases` is public; v0.1.0 was signed with independent `rhino-publisher-v1`, published at the fixed URL below, downloaded without credentials, and independently reverified. The bundled catalog now includes the signed Rhino entry while preserving the original RFEM entry bytes. The release archive SHA-256 is `6a363ffa98aeaa55645a3e1e27a07aeee09c054ae88bd75370b0b8c6ae8de494`; signed catalog SHA-256 is `b31d215b029da2cb30b148efdda587abfb88e63742db9352e3dbbb0edc415915`. Live Rhino/Tauri acceptance remains Task 19. The broad authenticated GitHub CLI credential was used only for this one-time upload and was not persisted as a workflow secret; future cross-repository automated uploads require a fine-grained contents-write credential or GitHub App.
+
+- [x] Write signer interoperability RED test: Python canonical payload/signature is accepted by Rust `rhino-publisher-v1` verifier. Assert package-aware fixed URL:
 
 ```text
-https://github.com/XIAOYUGAN666/opendesign-plugin-releases/releases/download/plugin-rhino-v0.1.0/rhino-0.1.0-windows-x86_64.zip
+https://github.com/XIAOYUGAN666/rhino-mcp-releases/releases/download/plugin-rhino-v0.1.0/rhino-0.1.0-windows-x86_64.zip
 ```
 
 No caller may supply another origin/tag/asset name.
-- [ ] Write command E2E RED test around `PluginManager` with real archive verification/installation and deterministic adapters for Yak, pipe, process and Agent. Cover install, `activationPending`, Bridge registration, Provider ready, 70-tool digest attach, refresh, first/second crash, retry, update stale Bridge, journal conflict/repair, uninstall and app-exit cleanup.
+- [ ] Write command E2E RED test around `PluginManager` with real archive verification/installation and deterministic adapters for Yak, pipe, process and Agent. Cover install, `activationPending`, Bridge registration, Provider ready, 70-tool digest attach, refresh, first/second crash, retry, update/uninstall while attached (Agent admission/drain/snapshot removal → Provider stop → Bridge generation invalidation → Yak mutation), stale Bridge rejection, journal conflict/repair and app-exit cleanup. Assert mutation waits for listener-owned teardown, does not launch/close Rhino, and leaves the old Bridge unable to reattach.
 - [ ] Write separate process integration test that launches the final private Python runtime/artifact, native protocol test host and real Agent `MCPAdapter`; prove bearer auth, 70-tool discovery, one read call, one mutation call, high-risk disabled defaults, drain, transport loss/resultUnknown and generation replacement. Do not call real Rhino in this deterministic test.
 - [ ] Run RED:
 
@@ -1580,8 +1591,8 @@ Expected: FAIL before signer/workflow/catalog/E2E composition exists.
 
 - [ ] Implement a package-local signer compatible with the existing Rust trust payload; do not import RFEM package code. Private signing key is read only from a workflow temporary file sourced from the existing protected secret mechanism and is never written to repository, artifact or logs.
 - [ ] Add Windows CI workflow with exact order: checkout → Python 3.12.10/uv frozen sync → Provider tests/static checks → dual-TFM dotnet build/test → deterministic release build twice → release verifier → signer interoperability → upload unsigned review artifact. The publish/sign step is environment-gated and manual; it does not run on ordinary push/PR.
-- [ ] Generalize `expected_asset_url` to a closed package-specific formatter for the two registered packages, not arbitrary URL composition. Preserve the exact RFEM URL and add the exact Rhino URL.
-- [ ] After all deterministic tests pass, stop before dispatching a release. Obtain explicit user authorization for signing/uploading. Only then create tag/release `plugin-rhino-v0.1.0`, upload the exact verified archive and signed catalog entry, fetch anonymously, reverify digest/signature, and merge the signed entry into the bundled catalog without changing the existing RFEM entry.
+- [ ] Keep `expected_asset_url` closed within each package owner: each owner pins its fixed repository, tag and asset; shared Host does not carry a package release origin. Preserve the exact RFEM URL and add the exact Rhino URL in its neutral dedicated repository.
+- [x] After all deterministic tests passed, the user explicitly authorized the one-time signing/upload. The neutral Rhino artifact repository `XIAOYUGAN666/rhino-mcp-releases` was created publicly; tag/release `plugin-rhino-v0.1.0` now contains the exact verified archive and signed catalog entry. Anonymous asset refetch reproduced both digests, package/archive and Tauri signature verifiers passed, and the signed entry was merged into the bundled catalog without changing the RFEM entry bytes. A persistent least-privilege workflow upload credential remains future release automation setup, not a prerequisite for the authorized one-time publication.
 - [ ] Run GREEN across the complete deterministic gates:
 
 ```powershell
@@ -1633,7 +1644,7 @@ git commit -m "build(rhino): integrate signed release pipeline"
 
 **Interfaces:** Exercises the final signed archive in the real Tauri WebView, real Windows pipe/process identity, real Rhino 8/RhinoCommon/Grasshopper and real Agent runtime. This gate requires the user to perform Rhino start/restart/close actions manually; neither product code nor an acceptance helper may do so.
 
-- [ ] Before the live run, verify the exact installed Rhino 8 version, `Rhino.exe` path and bundled Yak belong to the intended test machine. Record safe versions only; do not record usernames, raw paths, PID or tokens in committed evidence.
+- [x] Before the live run, verify the exact installed Rhino 8 version, `Rhino.exe` path and bundled Yak belong to the intended test machine. Record safe versions only; do not record usernames, raw paths, PID or tokens in committed evidence. (Read-only inventory recorded in the checklist; no raw path was persisted.)
 - [ ] Start the real application from `apps/desktop` with `pnpm run tauri dev`. From `/plugins`, install the final signed Rhino release and verify UI becomes `activationPending`. Observe that no Rhino process is created by the application.
 - [ ] Ask the user to start/restart Rhino manually. Verify `RhinoMcpBridge` loads at startup, Tauri validates actual pipe PID/image/version/GUID/contract, one Provider starts, one Agent connector attaches, and actual discovery returns exactly 70 tools with the signed digest.
 - [ ] Through standard MCP, separately list/confirm four resources and two prompts. Through the Agent UI run representative operations in a disposable unsaved test document: document summary/read-only, create/modify, undo, perception delta/health, viewport capture, curve/advanced geometry and a Grasshopper document/component/connect/solution path. Inspect actual Rhino/GH state after each mutation.
@@ -1668,15 +1679,15 @@ git commit -m "test(rhino): record native tauri and rhino acceptance"
 
 **Interfaces:** Documents only behavior and evidence actually present at the end of execution. The Spec and this Plan remain historical workflow records, never current capability proof.
 
-- [ ] Write documentation assertions/checklist first: every changed runtime boundary has one authority owner; setup never instructs `mcpstart`, public PyPI/`uvx`, raw plugin copying or application-driven Rhino launch; testing separates deterministic/native/live/publication evidence; status links to exact source/config/test evidence.
-- [ ] Update Provider architecture with independent project/flat layout, MCP/Bridge contracts and release verifier. Update Desktop architecture/Tauri engineering with shared Host vs sibling package owners, Yak journal, control pipe and one-connection state. Update Frontend engineering with discriminated details and actual Agent tool list.
-- [ ] Record ADR 0014: why the long-lived difference from RFEM is a managed Rhino-loaded Bridge + local Yak lifecycle, why Rhino application control/file binding/multi-instance/private tool proxy were rejected, and how tokens/generation/no-replay are owned.
-- [ ] Update `docs/status.md` conservatively:
+- [x] Write documentation assertions/checklist first: every changed runtime boundary has one authority owner; setup never instructs `mcpstart`, public PyPI/`uvx`, raw plugin copying or application-driven Rhino launch; testing separates deterministic/native/live/publication evidence; status links to exact source/config/test evidence.
+- [x] Update Provider architecture with independent project/flat layout, MCP/Bridge contracts and release verifier. Update Desktop architecture/Tauri engineering with shared Host vs sibling package owners, Yak journal, control pipe and one-connection state. Update Frontend engineering with discriminated details and actual Agent tool list.
+- [x] Record ADR 0014: why the long-lived difference from RFEM is a managed Rhino-loaded Bridge + local Yak lifecycle, why Rhino application control/file binding/multi-instance/private tool proxy were rejected, and how tokens/generation/no-replay are owned.
+- [x] Update `docs/status.md` conservatively:
   - mark deterministic code/tests only if the full commands actually passed;
   - mark real Tauri/Rhino capability only if Task 19 passed;
   - mark publication only if the externally signed release was actually published and anonymously reverified;
   - list every failed/skipped external gate as partial/missing, not complete.
-- [ ] Run documentation and diff gates from repository root:
+- [x] Run documentation and diff gates from repository root:
 
 ```powershell
 pwsh -NoProfile -File scripts/check-docs.ps1
@@ -1687,14 +1698,14 @@ git status --short
 
 Expected: documentation checker and diff check PASS; graph updates successfully; status shows only expected files plus graph output generated by the required update.
 
-- [ ] Inspect the complete change set by owner and confirm no forbidden structural/branding/source metadata:
+- [x] Inspect the complete change set by owner and confirm no forbidden structural/branding/source metadata:
 
 ```powershell
 git diff --stat
 git diff -- docs apps/backend/plugins/rhino apps/backend/agent-server/app/agent/plugin_runtime apps/desktop/src-tauri/src/plugins apps/desktop/src/components/plugins apps/desktop/src/lib/plugins .github/workflows/build-rhino-plugin.yml
 Test-Path apps/backend/plugins/rhino/provider
 Test-Path apps/backend/plugins/rhino/src
-rg -n -i "github\.com/jingcheng-chen|mcpstart|mcpstop|mcptest|mcpversion|opendesign" apps/backend/plugins/rhino apps/desktop/src-tauri/src/plugins/rhino
+rg -n -i --glob '!**/obj/**' --glob '!**/bin/**' --glob '!**/dist/**' --glob '!**/.venv/**' "github\.com/jingcheng-chen|mcpstart|mcpstop|mcptest|mcpversion|opendesign" apps/backend/plugins/rhino apps/desktop/src-tauri/src/plugins/rhino
 ```
 
 Expected: both `Test-Path` commands print `False`; forbidden scan has no production matches; diff contains only intended work.

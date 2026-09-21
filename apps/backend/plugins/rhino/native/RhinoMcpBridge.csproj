@@ -17,14 +17,34 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RhinoCommonVersion>8.17.25066.7001</RhinoCommonVersion>
+    <RhinoProviderBuildId Condition="'$(RhinoProviderBuildId)' == ''">sha256:0000000000000000000000000000000000000000000000000000000000000000</RhinoProviderBuildId>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Remove="tests\**\*.cs" />
+    <EmbeddedResource Include="..\contracts\protocol.json" LogicalName="RhinoMcpBridge.contracts.protocol.json" />
     <PackageReference Include="RhinoCommon" Version="$(RhinoCommonVersion)" ExcludeAssets="runtime" />
     <PackageReference Include="Grasshopper" Version="$(RhinoCommonVersion)" ExcludeAssets="runtime" />
+    <PackageReference Include="System.Text.Json" Version="10.0.12" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" Version="4.8.0" />
     <PackageReference Include="System.Drawing.Common" Version="8.0.0" />
   </ItemGroup>
+
+  <Target Name="GenerateRhinoProviderBuildMetadata" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>RhinoProviderBuildId</_Parameter1>
+        <_Parameter2>$(RhinoProviderBuildId)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+    <WriteCodeFragment
+      AssemblyAttributes="@(AssemblyAttribute)"
+      Language="C#"
+      OutputDirectory="$(IntermediateOutputPath)"
+      OutputFile="RhinoProviderBuildMetadata.g.cs">
+      <Output TaskParameter="OutputFile" ItemName="Compile" />
+      <Output TaskParameter="OutputFile" ItemName="FileWrites" />
+    </WriteCodeFragment>
+  </Target>
 </Project>

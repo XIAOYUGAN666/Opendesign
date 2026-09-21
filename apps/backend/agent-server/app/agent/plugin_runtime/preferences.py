@@ -3,19 +3,29 @@ from __future__ import annotations
 import asyncio
 import re
 from contextlib import AsyncExitStack
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
 from app.agent.plugin_runtime.registry import PluginRuntimeError
-from app.agent.plugin_runtime.types import ExactModel, Revision, ToolPreferenceV1
+from app.agent.plugin_runtime.types import Digest, ExactModel, Revision, ToolPreferenceV1
 
 PREFERENCE_NAMESPACE = ("plugin-runtime", "tool-preferences")
+RHINO_DEFAULT_DISABLED_TOOLS = frozenset(
+    {
+        "run_command",
+        "execute_rhinoscript_python_code",
+        "execute_rhinocommon_csharp_code",
+    }
+)
 
 
 class PreferenceSnapshot(ExactModel):
     schemaVersion: Literal[1] = 1
     revision: Revision = 1
+    packageId: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,63}$")] | None = None
+    generation: Revision | None = None
+    toolCatalogDigest: Digest | None = None
     tools: list[ToolPreferenceV1] = Field(default_factory=list, max_length=1024)
 
     def selection(self, native_name: str) -> ToolPreferenceV1:
@@ -63,17 +73,74 @@ class PluginPreferences:
         self.store = store
         self.writer_lock = writer_lock
 
+    @staticmethod
+    def _validate_scope(
+        package_id: str | None,
+        generation: int | None,
+        tool_catalog_digest: str | None,
+    ) -> None:
+        values = (package_id, generation, tool_catalog_digest)
+        if any(value is not None for value in values) and not all(
+            value is not None for value in values
+        ):
+            raise PluginRuntimeError("invalidPreferenceScope")
+
+    @staticmethod
+    def _matches_scope(
+        stored: PreferenceSnapshot,
+        package_id: str | None,
+        generation: int | None,
+        tool_catalog_digest: str | None,
+    ) -> bool:
+        if package_id is None:
+            return True
+        return (
+            stored.packageId == package_id
+            and stored.generation == generation
+            and stored.toolCatalogDigest == tool_catalog_digest
+        )
+
+    @staticmethod
+    def _default(package_id: str | None, native_name: str) -> ToolPreferenceV1:
+        disabled = (
+            package_id == "rhino" and native_name in RHINO_DEFAULT_DISABLED_TOOLS
+        )
+        return ToolPreferenceV1(
+            nativeToolName=native_name,
+            enabled=not disabled,
+            approval="ask",
+        )
+
     async def read(
-        self, connector_id: str, native_names: set[str]
+        self,
+        connector_id: str,
+        native_names: set[str],
+        *,
+        package_id: str | None = None,
+        generation: int | None = None,
+        tool_catalog_digest: str | None = None,
     ) -> PreferenceSnapshot:
+        self._validate_scope(package_id, generation, tool_catalog_digest)
         stored = await self.store.get(connector_id)
-        existing = {item.nativeToolName: item for item in stored.tools}
+        scope_matches = self._matches_scope(
+            stored, package_id, generation, tool_catalog_digest
+        )
+        existing = (
+            {item.nativeToolName: item for item in stored.tools} if scope_matches else {}
+        )
         return PreferenceSnapshot(
             revision=stored.revision,
+            packageId=package_id if package_id is not None else stored.packageId,
+            generation=generation if package_id is not None else stored.generation,
+            toolCatalogDigest=(
+                tool_catalog_digest
+                if package_id is not None
+                else stored.toolCatalogDigest
+            ),
             tools=[
                 existing.get(
                     name,
-                    ToolPreferenceV1(nativeToolName=name, enabled=True, approval="ask"),
+                    self._default(package_id, name),
                 )
                 for name in sorted(native_names)
             ],
@@ -87,7 +154,11 @@ class PluginPreferences:
         changes: list[ToolPreferenceV1],
         *,
         boundary=None,
+        package_id: str | None = None,
+        generation: int | None = None,
+        tool_catalog_digest: str | None = None,
     ) -> PreferenceSnapshot:
+        self._validate_scope(package_id, generation, tool_catalog_digest)
         async with self.writer_lock, AsyncExitStack() as stack:
             if boundary is not None:
                 await stack.enter_async_context(boundary)
@@ -96,13 +167,40 @@ class PluginPreferences:
                 raise PluginRuntimeError("preferenceConflict")
             if any(item.nativeToolName not in native_names for item in changes):
                 raise PluginRuntimeError("unknownTool")
-            merged = {item.nativeToolName: item for item in stored.tools}
+            scope_matches = self._matches_scope(
+                stored, package_id, generation, tool_catalog_digest
+            )
+            merged = (
+                {item.nativeToolName: item for item in stored.tools}
+                if scope_matches
+                else {}
+            )
             merged.update({item.nativeToolName: item for item in changes})
+            current_package = (
+                package_id if package_id is not None else stored.packageId
+            )
+            current_generation = (
+                generation if package_id is not None else stored.generation
+            )
+            current_digest = (
+                tool_catalog_digest
+                if package_id is not None
+                else stored.toolCatalogDigest
+            )
             await self.store.put(
                 connector_id,
                 PreferenceSnapshot(
                     revision=stored.revision + 1,
+                    packageId=current_package,
+                    generation=current_generation,
+                    toolCatalogDigest=current_digest,
                     tools=[merged[name] for name in sorted(merged)],
                 ),
             )
-            return await self.read(connector_id, native_names)
+            return await self.read(
+                connector_id,
+                native_names,
+                package_id=current_package,
+                generation=current_generation,
+                tool_catalog_digest=current_digest,
+            )

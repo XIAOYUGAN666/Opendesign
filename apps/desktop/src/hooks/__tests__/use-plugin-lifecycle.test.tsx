@@ -5,21 +5,25 @@ import { browserPluginCatalog } from "@/lib/plugins/browser-fixture";
 import type { PluginHostClient } from "@/lib/plugins/client";
 
 describe("usePluginLifecycle", () => {
-  it("refetches authoritative state after a lifecycle hint", async () => {
-    let hint: (() => void) | undefined;
-    const list = jest
-      .fn()
-      .mockResolvedValueOnce(browserPluginCatalog)
-      .mockResolvedValueOnce([
-        {
-          ...browserPluginCatalog[0],
-          revision: 2,
-          installationState: "installed",
-        },
-      ]);
+  it("refetches only the package named by a lifecycle hint and preserves siblings", async () => {
+    let hint:
+      ((value: { packageId: "rhino"; revision: number }) => void) | undefined;
+    const rhino = browserPluginCatalog.find(
+      (item) => item.packageId === "rhino",
+    )!;
+    const updatedRhino = {
+      ...rhino,
+      revision: 2,
+      detail: {
+        ...rhino.detail,
+        installationState: "activationPending" as const,
+      },
+    };
+    const list = jest.fn().mockResolvedValue(browserPluginCatalog);
+    const get = jest.fn(async () => updatedRhino);
     const client: PluginHostClient = {
       list,
-      get: jest.fn(),
+      get,
       install: jest.fn(),
       setSecret: jest.fn(),
       deleteSecret: jest.fn(),
@@ -27,22 +31,34 @@ describe("usePluginLifecycle", () => {
       stop: jest.fn(),
       reassignPort: jest.fn(),
       uninstall: jest.fn(),
+      refresh: jest.fn(),
+      retry: jest.fn(),
       subscribe: jest.fn(async (listener) => {
-        hint = () => listener({ revision: 2 });
+        hint = (value) =>
+          listener({ packageId: value.packageId, revision: value.revision });
         return () => undefined;
       }),
     };
 
     const { result } = renderHook(() => usePluginLifecycle(client));
     await waitFor(() => expect(result.current.state.phase).toBe("ready"));
-    act(() => hint?.());
-    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
-    await waitFor(() =>
+    act(() => hint?.({ packageId: "rhino", revision: 2 }));
+
+    await waitFor(() => expect(get).toHaveBeenCalledWith("rhino"));
+    expect(list).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      if (result.current.state.phase !== "ready") throw new Error("not ready");
       expect(
-        result.current.state.phase === "ready"
-          ? result.current.state.plugins[0]?.revision
-          : 0,
-      ).toBe(2),
-    );
+        result.current.state.plugins.find(
+          (plugin) => plugin.packageId === "rhino",
+        )?.revision,
+      ).toBe(2);
+    });
+    expect(
+      result.current.state.phase === "ready" &&
+        result.current.state.plugins.find(
+          (plugin) => plugin.packageId === "dlubal-rfem",
+        ),
+    ).toEqual(browserPluginCatalog[0]);
   });
 });

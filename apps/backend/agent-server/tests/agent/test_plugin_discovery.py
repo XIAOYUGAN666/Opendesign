@@ -40,7 +40,7 @@ async def test_official_adapter_namespace_metadata_and_full_digest_drift():
     def added() -> str:
         return "unexpected capability"
 
-    with pytest.raises(PluginRuntimeError, match="capabilityDrift"):
+    with pytest.raises(PluginRuntimeError, match="toolCatalogMismatch"):
         async with discover_connector(
             descriptor, client_factory=lambda _: Client(server)
         ):

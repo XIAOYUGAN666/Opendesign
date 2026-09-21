@@ -1,6 +1,6 @@
 # Rhino MCP 插件完整集成设计
 
-状态：书面 Spec，已获用户确认；实现正在进行。Task 1–5 的源码/contract census、Provider Bridge transport、MCP surface、managed bootstrap 和原生 plug-in identity 已在当前工作树落地并通过确定性验证；Tauri/Yak lifecycle、Agent attachment、Desktop UI、原生 Bridge handlers 及真实 Rhino/Tauri 验证仍未完成。当前能力以[状态页](../../status.md)中的代码与测试证据为准，本 Spec 不代表已交付能力。
+状态：书面 Spec，已获用户确认；确定性实现已落地，Production release 与真实 Rhino/Tauri acceptance 仍开放。当前能力以[状态页](../../status.md)中的代码、配置和最近测试证据为准；本 Spec 不代替实现验证。
 
 日期：2026-09-18。职责范围：MCP Provider、Rhino 原生 Bridge、Tauri Core、Agent Server、Desktop Frontend、发布与验证。
 
@@ -375,9 +375,9 @@ verified → nativeInstalling → nativeInstalled → committed
 
 安装或更新成功只进入 `activationPending`。用户自行重新启动 Rhino，新的 Bridge 完成认证握手后才进入 `installed/ready`。Tauri 不提供“启动 Rhino”按钮。
 
-更新只有在新 Yak exact version 安装成功后才提交新的 outer release。提交后立即撤销旧 Agent attachment、停止旧 Provider 并拒绝仍留在 Rhino 内存中的旧 Bridge；用户自行重启 Rhino 后才激活新版本。
+更新先完成 outer release 的签名校验、下载和归档验证；执行 Yak 文件变更前，Tauri 先禁止新的 Agent admission，通过 bounded drain 等待已有调用，提交不含 Rhino connector 的当前 Host snapshot，停止并回收旧 Provider，再使旧 Bridge generation/token 失效。只有该本地会话屏障完成后才执行精确 Yak 更新；Yak exact version 核实成功后才提交新的 outer release。会话屏障超时或 Agent snapshot 无法确认时，更新在 Yak 变更前失败。bounded drain 后仍未完成的已派发调用不得重放，并按 `resultUnknown` 处理。仍驻留在 Rhino 内存中的旧 Bridge 因 release/generation 不匹配而不能启动 Provider 或重新 attach；新版本只在用户自行重启 Rhino 后激活。
 
-卸载顺序是撤销 Agent attachment、停止 Provider、使旧 Bridge generation 失效、执行 Yak uninstall。若 Rhino 仍开着，UI 明确提示用户自行重启 Rhino 才能完成 unload；Tauri 不关闭 Rhino。
+卸载执行同一会话屏障：禁止新的 Agent admission、bounded drain、确认已发布移除 connector 的当前 Host snapshot、停止 Provider、使旧 Bridge generation/token 失效，然后执行 Yak uninstall 并移除 outer record。Agent 未配置且没有运行 session 时可直接执行；已配置但无法确认 Host snapshot 时 fail closed。若 Rhino 仍开着，UI 明确提示用户自行重启 Rhino 才能完成 unload；Tauri 不关闭 Rhino。
 
 ## 12. 发布物与版本
 

@@ -23,7 +23,6 @@ _LEGACY_SANDBOX_SCHEMA_VERSION = 1
 _MUTABLE_STATES = frozenset(
     {"creating", "running", "interrupted", "recovery_required", "cleanup_required"}
 )
-_LOCKS: dict[str, asyncio.Lock] = {}
 _SEARCH_PAGE_SIZE = 64
 _MAX_MAPPING_RECORDS = 4096
 
@@ -244,12 +243,12 @@ def _utc_string(value: datetime) -> str:
     return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
-def sandbox_mapping_key(project_id: UUID) -> str:
-    return str(project_id)
+def sandbox_mapping_key(identifier: UUID) -> str:
+    return str(identifier)
 
 
 class SandboxStoreRepository:
-    """Persist one opaque, compare-and-set E2B generation mapping per Project."""
+    """Persist one opaque, compare-and-set E2B generation mapping per Thread/Project."""
 
     def __init__(
         self,
@@ -260,21 +259,29 @@ class SandboxStoreRepository:
         self._store = store
         self._now = now or (lambda: datetime.now(UTC))
 
-    async def get(self, project_id: UUID) -> SandboxGenerationRecord | None:
-        record = await self._get_mapping(project_id)
+    async def get(self, identifier: UUID) -> SandboxGenerationRecord | None:
+        record = await self._get_mapping(identifier)
         if record is None:
+            for candidate in await self.list_records():
+                if candidate.thread_id == identifier or candidate.project_id == identifier:
+                    return candidate
             return None
         if isinstance(record, LegacySandboxGenerationRecord):
             raise SandboxRepositoryError("SANDBOX_LEGACY_MAPPING")
         return record
 
-    async def get_for_recovery(self, project_id: UUID) -> SandboxMappingRecord | None:
-        return await self._get_mapping(project_id)
+    async def get_for_recovery(self, identifier: UUID) -> SandboxMappingRecord | None:
+        record = await self._get_mapping(identifier)
+        if record is None:
+            for candidate in await self.list_for_recovery():
+                if candidate.thread_id == identifier or candidate.project_id == identifier:
+                    return candidate
+        return record
 
     async def get_legacy_for_migration(
-        self, project_id: UUID
+        self, identifier: UUID
     ) -> LegacySandboxGenerationRecord | None:
-        record = await self._get_mapping(project_id)
+        record = await self.get_for_recovery(identifier)
         if record is None:
             return None
         if not isinstance(record, LegacySandboxGenerationRecord):
@@ -303,28 +310,26 @@ class SandboxStoreRepository:
         permission_profile_revision: int,
         expected: SandboxMappingRecord | None,
     ) -> SandboxGenerationRecord:
-        async with self._lock(project_id):
-            return await self._reserve_locked(
-                project_id=project_id,
-                workspace_binding_version=workspace_binding_version,
-                lease_id=lease_id,
-                thread_id=thread_id,
-                network_mode=network_mode,
-                permission_profile_revision=permission_profile_revision,
-                expected=expected,
-            )
+        return await self._reserve_locked(
+            project_id=project_id,
+            workspace_binding_version=workspace_binding_version,
+            lease_id=lease_id,
+            thread_id=thread_id,
+            network_mode=network_mode,
+            permission_profile_revision=permission_profile_revision,
+            expected=expected,
+        )
 
     async def activate_generation(
         self, expected: SandboxGenerationRecord, *, sandbox_id: str
     ) -> SandboxGenerationRecord:
-        async with self._lock(expected.project_id):
-            current = await self._get_mapping(expected.project_id)
-            if current != expected or expected.state not in {
-                "creating",
-                "recovery_required",
-            }:
-                raise SandboxMappingConflict()
-            return await self._replace(expected, state="running", sandbox_id=sandbox_id)
+        current = await self._get_mapping(expected.project_id)
+        if current != expected or expected.state not in {
+            "creating",
+            "recovery_required",
+        }:
+            raise SandboxMappingConflict()
+        return await self._replace(expected, state="running", sandbox_id=sandbox_id)
 
     async def mark_recovery_required(
         self, expected: SandboxGenerationRecord
@@ -354,17 +359,16 @@ class SandboxStoreRepository:
     ) -> SandboxGenerationRecord:
         """Phase-4 bridge; lifecycle callers move to reserve/create/activate in Task 4."""
 
-        async with self._lock(project_id):
-            reserved = await self._reserve_locked(
-                project_id=project_id,
-                workspace_binding_version=workspace_binding_version,
-                lease_id=lease_id,
-                thread_id=thread_id,
-                network_mode="offline",
-                permission_profile_revision=permission_profile_revision,
-                expected=expected,
-            )
-            return await self._replace(reserved, state="running", sandbox_id=sandbox_id)
+        reserved = await self._reserve_locked(
+            project_id=project_id,
+            workspace_binding_version=workspace_binding_version,
+            lease_id=lease_id,
+            thread_id=thread_id,
+            network_mode="offline",
+            permission_profile_revision=permission_profile_revision,
+            expected=expected,
+        )
+        return await self._replace(reserved, state="running", sandbox_id=sandbox_id)
 
     async def transition(
         self,
@@ -381,25 +385,23 @@ class SandboxStoreRepository:
     ) -> SandboxGenerationRecord:
         """Rebind a running sandbox generation to a new run lease within the same thread."""
 
-        async with self._lock(expected.project_id):
-            current = await self._get_mapping(expected.project_id)
-            if current != expected or expected.state != "running":
-                raise SandboxMappingConflict()
-            payload = expected.storage_value()
-            payload["leaseId"] = str(lease_id)
-            payload["updatedAt"] = _utc_string(self._now())
-            replacement = SandboxGenerationRecord.model_validate(payload)
-            await self._put(replacement)
-            return replacement
+        current = await self._get_mapping(expected.project_id)
+        if current != expected or expected.state != "running":
+            raise SandboxMappingConflict()
+        payload = expected.storage_value()
+        payload["leaseId"] = str(lease_id)
+        payload["updatedAt"] = _utc_string(self._now())
+        replacement = SandboxGenerationRecord.model_validate(payload)
+        await self._put(replacement)
+        return replacement
 
     async def _mark_state(
         self, expected: SandboxGenerationRecord, state: SandboxGenerationState
     ) -> SandboxGenerationRecord:
-        async with self._lock(expected.project_id):
-            current = await self._get_mapping(expected.project_id)
-            if current != expected or expected.state == "killed":
-                raise SandboxMappingConflict()
-            return await self._replace(expected, state=state)
+        current = await self._get_mapping(expected.project_id)
+        if current != expected or expected.state == "killed":
+            raise SandboxMappingConflict()
+        return await self._replace(expected, state=state)
 
     async def _reserve_locked(
         self,
@@ -453,12 +455,12 @@ class SandboxStoreRepository:
         await self._put(replacement)
         return replacement
 
-    async def _get_mapping(self, project_id: UUID) -> SandboxMappingRecord | None:
+    async def _get_mapping(self, identifier: UUID) -> SandboxMappingRecord | None:
         if self._store is None:
             raise SandboxRepositoryError("SANDBOX_STORE_UNAVAILABLE")
         try:
             item = await self._store.aget(
-                SANDBOX_MAPPING_NAMESPACE, sandbox_mapping_key(project_id)
+                SANDBOX_MAPPING_NAMESPACE, sandbox_mapping_key(identifier)
             )
         except SandboxRepositoryError:
             raise
@@ -466,7 +468,7 @@ class SandboxStoreRepository:
             raise SandboxRepositoryError("SANDBOX_STORE_UNAVAILABLE") from error
         if item is None:
             return None
-        return self._parse_record(item.value, project_id)
+        return self._parse_record(item.value, identifier)
 
     async def _list_mappings(self) -> tuple[SandboxMappingRecord, ...]:
         if self._store is None:
@@ -487,17 +489,17 @@ class SandboxStoreRepository:
             for item in items:
                 try:
                     value = item.value
-                    project_id = UUID(str(value["projectId"]))
+                    key_id = UUID(str(value["projectId"]))
                 except (AttributeError, KeyError, TypeError, ValueError) as error:
                     raise SandboxRepositoryError("SANDBOX_MAPPING_INVALID") from error
-                records.append(self._parse_record(value, project_id))
+                records.append(self._parse_record(value, key_id))
             if len(items) < _SEARCH_PAGE_SIZE:
                 return tuple(records)
             offset += len(items)
         raise SandboxRepositoryError("SANDBOX_MAPPING_LIMIT_EXCEEDED")
 
     def _parse_record(
-        self, value: Any, project_id: UUID
+        self, value: Any, identifier: UUID
     ) -> SandboxMappingRecord:
         if not isinstance(value, Mapping):
             raise SandboxRepositoryError("SANDBOX_MAPPING_INVALID")
@@ -513,13 +515,9 @@ class SandboxStoreRepository:
             raise
         except ValidationError as error:
             raise SandboxRepositoryError("SANDBOX_MAPPING_INVALID") from error
-        if record.project_id != project_id:
+        if record.project_id != identifier:
             raise SandboxRepositoryError("SANDBOX_MAPPING_INVALID")
         return record
-
-    def _lock(self, project_id: UUID) -> asyncio.Lock:
-        # Public SDK and ServerRuntime adapters can be distinct Python objects.
-        return _LOCKS.setdefault(sandbox_mapping_key(project_id), asyncio.Lock())
 
     async def _put(self, record: SandboxGenerationRecord) -> None:
         if self._store is None:
