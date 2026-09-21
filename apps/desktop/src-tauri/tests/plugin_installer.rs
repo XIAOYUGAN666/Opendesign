@@ -1,4 +1,4 @@
-use desktop_core::plugins::{
+use desktop_core::plugins::host::{
     installer::{safe_member_path, Installer},
     types::PluginError,
 };
@@ -190,6 +190,151 @@ fn signed_install_preserves_state_and_revalidates_every_file() {
         installer.verify_directory(&directory, &record.release),
         Err(PluginError::Tampered)
     );
+}
+
+#[test]
+fn failed_package_specific_activation_keeps_the_previous_active_release() {
+    let root = tempfile::tempdir().unwrap();
+    let installer = Installer::open(root.path()).unwrap();
+    let (verified, archive) = fixtures::signed_archive();
+    let source = root.path().join("download.zip");
+    fs::write(&source, &archive).unwrap();
+    let connector = format!("ci_{}", "b".repeat(32));
+    let first = installer
+        .install(
+            &source,
+            &verified,
+            &connector,
+            "si_fixture",
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+    let before = installer.records().unwrap();
+
+    let result = installer.install_with_activation(
+        &source,
+        &verified,
+        &connector,
+        "si_fixture",
+        &AtomicBool::new(false),
+        |candidate, directory| {
+            assert_eq!(candidate.release, first.release);
+            installer.verify_directory(directory, &candidate.release)?;
+            Err(PluginError::ArtifactMismatch)
+        },
+    );
+
+    assert!(matches!(result, Err(PluginError::ArtifactMismatch)));
+    let after = installer.records().unwrap();
+    assert_eq!(after.revision, before.revision);
+    assert_eq!(after.installations.len(), 1);
+    assert_eq!(after.installations[0].archive_digest, first.archive_digest);
+}
+
+#[test]
+fn interrupted_external_activation_can_be_revalidated_before_recovery_commit() {
+    let root = tempfile::tempdir().unwrap();
+    let installer = Installer::open(root.path()).unwrap();
+    let (verified, archive) = fixtures::signed_archive();
+    let source = root.path().join("download.zip");
+    fs::write(&source, &archive).unwrap();
+    let connector = format!("ci_{}", "c".repeat(32));
+    let expected_digest = verified.archive_digest().to_owned();
+
+    let result = installer.install_with_activation(
+        &source,
+        &verified,
+        &connector,
+        "si_fixture",
+        &AtomicBool::new(false),
+        |_, _| Err(PluginError::StorageUnavailable),
+    );
+    assert!(matches!(result, Err(PluginError::StorageUnavailable)));
+    assert!(installer.records().unwrap().installations.is_empty());
+    drop(installer);
+
+    let recovered = Installer::open(root.path()).unwrap();
+    recovered.recover().unwrap();
+    let candidate = recovered
+        .find_recoverable_installation(
+            &verified.manifest().package_id,
+            &verified.manifest().plugin_version,
+            &expected_digest,
+        )
+        .unwrap()
+        .expect("Host journal retains the verified candidate for package recovery");
+    recovered
+        .commit_recovered_installation(&candidate, recovered.records().unwrap().revision)
+        .unwrap();
+    assert_eq!(
+        recovered.records().unwrap().installations[0].archive_digest,
+        expected_digest
+    );
+}
+
+#[test]
+fn recovered_update_can_replace_its_connector_when_installation_store_is_full() {
+    let root = tempfile::tempdir().unwrap();
+    let installer = Installer::open(root.path()).unwrap();
+    let (verified, archive) = fixtures::signed_archive();
+    let source = root.path().join("download.zip");
+    fs::write(&source, archive).unwrap();
+    let connector = format!("ci_{}", "e".repeat(32));
+    let expected_digest = verified.archive_digest().to_owned();
+
+    let result = installer.install_with_activation(
+        &source,
+        &verified,
+        &connector,
+        "si_fixture",
+        &AtomicBool::new(false),
+        |_, _| Err(PluginError::StorageUnavailable),
+    );
+    assert!(matches!(result, Err(PluginError::StorageUnavailable)));
+    installer.recover().unwrap();
+    let candidate = installer
+        .find_recoverable_installation(
+            &verified.manifest().package_id,
+            &verified.manifest().plugin_version,
+            &expected_digest,
+        )
+        .unwrap()
+        .expect("Host journal retains the verified update candidate");
+
+    let mut existing = candidate.clone();
+    existing.release.plugin_version = semver::Version::new(0, 0, 1);
+    let mut installations = vec![existing];
+    for index in 1..64 {
+        let mut record = candidate.clone();
+        let package_id = format!("fixture-package-{index}");
+        record.connector_instance_id = format!("ci_{index:032x}");
+        record.release.package_id.clone_from(&package_id);
+        record.release.components[0].id.clone_from(&package_id);
+        installations.push(record);
+    }
+    let full_store = serde_json::json!({
+        "schemaVersion": 1,
+        "revision": 7,
+        "installations": installations,
+    });
+    fs::write(
+        root.path().join("installations.json"),
+        serde_json::to_vec(&full_store).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(installer.records().unwrap().installations.len(), 64);
+
+    installer
+        .commit_recovered_installation(&candidate, 7)
+        .expect("a recovered update replaces its connector without growing the store");
+    let committed = installer.records().unwrap();
+    assert_eq!(committed.installations.len(), 64);
+    let active = committed
+        .installations
+        .iter()
+        .find(|record| record.connector_instance_id == connector)
+        .unwrap();
+    assert_eq!(active.release, candidate.release);
 }
 
 #[test]

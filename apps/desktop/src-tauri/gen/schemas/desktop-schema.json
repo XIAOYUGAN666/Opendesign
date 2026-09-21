@@ -261,6 +261,12 @@
           "markdownDescription": "Enables the reassign_plugin_port command without any pre-configured scope."
         },
         {
+          "description": "Enables the refresh_plugin command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-refresh-plugin",
+          "markdownDescription": "Enables the refresh_plugin command without any pre-configured scope."
+        },
+        {
           "description": "Enables the reset_application_permission_profile command without any pre-configured scope.",
           "type": "string",
           "const": "allow-reset-application-permission-profile",
@@ -277,6 +283,12 @@
           "type": "string",
           "const": "allow-retry-api-server",
           "markdownDescription": "Enables the retry_api_server command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the retry_plugin command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-retry-plugin",
+          "markdownDescription": "Enables the retry_plugin command without any pre-configured scope."
         },
         {
           "description": "Enables the set_application_permission_profile command without any pre-configured scope.",
@@ -399,6 +411,12 @@
           "markdownDescription": "Denies the reassign_plugin_port command without any pre-configured scope."
         },
         {
+          "description": "Denies the refresh_plugin command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-refresh-plugin",
+          "markdownDescription": "Denies the refresh_plugin command without any pre-configured scope."
+        },
+        {
           "description": "Denies the reset_application_permission_profile command without any pre-configured scope.",
           "type": "string",
           "const": "deny-reset-application-permission-profile",
@@ -415,6 +433,12 @@
           "type": "string",
           "const": "deny-retry-api-server",
           "markdownDescription": "Denies the retry_api_server command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the retry_plugin command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-retry-plugin",
+          "markdownDescription": "Denies the retry_plugin command without any pre-configured scope."
         },
         {
           "description": "Denies the set_application_permission_profile command without any pre-configured scope.",

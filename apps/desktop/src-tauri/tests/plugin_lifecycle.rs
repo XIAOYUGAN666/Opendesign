@@ -1,9 +1,11 @@
 use std::{path::PathBuf, process::Command, sync::Arc};
 
 use desktop_core::plugins::{
-    lifecycle::{ProviderLaunch, ProviderLifecycle},
-    secrets::SecretValue,
-    types::PluginError,
+    dlubal_rfem::{
+        lifecycle::{ProviderLaunch, ProviderLifecycle},
+        secrets::SecretValue,
+    },
+    host::types::PluginError,
 };
 
 fn provider_root() -> PathBuf {

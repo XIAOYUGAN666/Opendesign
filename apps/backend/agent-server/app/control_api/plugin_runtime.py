@@ -184,7 +184,13 @@ async def tools(request: Request) -> JSONResponse:
         ) = await get_plugin_runtime_composition().registry.connection(identity)
         native_names = {item["name"] for item in discovered.descriptors}
         async with public_preferences() as preferences:
-            current = await preferences.read(identity, native_names)
+            current = await preferences.read(
+                identity,
+                native_names,
+                package_id=descriptor.packageId,
+                generation=descriptor.generation,
+                tool_catalog_digest=discovered.digest,
+            )
         result = {
             "schemaVersion": 1,
             "connectorInstanceId": identity,
@@ -229,6 +235,9 @@ async def update_preferences(request: Request) -> JSONResponse:
                 value.expectedRevision,
                 value.tools,
                 boundary=registry.configuration(descriptor),
+                package_id=descriptor.packageId,
+                generation=descriptor.generation,
+                tool_catalog_digest=discovered.digest,
             )
         return response(
             PreferenceResponseV1,
@@ -236,7 +245,9 @@ async def update_preferences(request: Request) -> JSONResponse:
                 "schemaVersion": 1,
                 "connectorInstanceId": identity,
                 "generation": descriptor.generation,
-                **current.model_dump(),
+                **current.model_dump(
+                    exclude={"packageId", "generation", "toolCatalogDigest"}
+                ),
             },
         )
     except PluginRuntimeError as error:

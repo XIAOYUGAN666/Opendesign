@@ -1,13 +1,7 @@
-pub mod agent_connection;
-pub mod catalog;
+//! Plugin Host plus package-owned software integrations.
+
 pub mod commands;
-pub mod download;
-pub mod installer;
-pub mod lifecycle;
+pub mod dlubal_rfem;
+pub mod host;
 pub mod manager;
-pub mod secrets;
-pub mod software_detection;
-#[cfg(windows)]
-mod software_windows;
-pub mod trust;
-pub mod types;
+pub mod rhino;

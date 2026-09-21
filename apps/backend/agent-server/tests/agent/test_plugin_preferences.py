@@ -51,3 +51,72 @@ async def test_malformed_store_is_not_replaced_with_default_authority():
     preferences = PluginPreferences(PublicPluginPreferenceStoreAdapter(SimpleNamespace(store=store)), asyncio.Lock())
     with pytest.raises(PluginRuntimeError, match="preferencesUnavailable"):
         await preferences.read(CID, {"write"})
+
+
+@pytest.mark.asyncio
+async def test_rhino_high_risk_defaults_are_package_and_catalog_scoped():
+    store = Store()
+    preferences = PluginPreferences(
+        PublicPluginPreferenceStoreAdapter(SimpleNamespace(store=store)), asyncio.Lock()
+    )
+    names = {
+        "run_command",
+        "execute_rhinoscript_python_code",
+        "execute_rhinocommon_csharp_code",
+        "inspect_document",
+    }
+    digest = "sha256:" + "a" * 64
+    initial = await preferences.read(
+        CID,
+        names,
+        package_id="rhino",
+        generation=1,
+        tool_catalog_digest=digest,
+    )
+    disabled = {item.nativeToolName for item in initial.tools if not item.enabled}
+    assert disabled == {
+        "run_command",
+        "execute_rhinoscript_python_code",
+        "execute_rhinocommon_csharp_code",
+    }
+    assert all(item.approval == "ask" for item in initial.tools)
+
+    saved = await preferences.update(
+        CID,
+        names,
+        initial.revision,
+        [
+            ToolPreferenceV1(
+                nativeToolName="run_command", enabled=True, approval="ask"
+            )
+        ],
+        package_id="rhino",
+        generation=1,
+        tool_catalog_digest=digest,
+    )
+    assert saved.selection("run_command").enabled
+    assert saved.selection("run_command").approval == "ask"
+
+    other_package = await preferences.read(
+        "ci_" + "2" * 32,
+        names,
+        package_id="dlubal-rfem",
+        generation=1,
+        tool_catalog_digest=digest,
+    )
+    assert all(item.enabled and item.approval == "ask" for item in other_package.tools)
+
+    changed_catalog = await preferences.read(
+        CID,
+        names | {"new_native_tool"},
+        package_id="rhino",
+        generation=2,
+        tool_catalog_digest="sha256:" + "b" * 64,
+    )
+    assert not changed_catalog.selection("run_command").enabled
+    assert changed_catalog.selection("new_native_tool").enabled
+    assert {item.nativeToolName for item in changed_catalog.tools if not item.enabled} == {
+        "run_command",
+        "execute_rhinoscript_python_code",
+        "execute_rhinocommon_csharp_code",
+    }

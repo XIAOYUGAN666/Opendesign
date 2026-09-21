@@ -29,7 +29,11 @@ def wrap_plugin_tool(
             # Release it before MCP I/O so a user may disable/drain a busy connector.
             async with preferences.writer_lock:
                 current = await preferences.read(
-                    descriptor.connectorInstanceId, {native_name}
+                    descriptor.connectorInstanceId,
+                    {native_name},
+                    package_id=descriptor.packageId,
+                    generation=descriptor.generation,
+                    tool_catalog_digest=descriptor.toolCatalogDigest,
                 )
                 choice = current.selection(native_name)
                 if current.revision != preference_revision or not choice.enabled:
@@ -42,7 +46,8 @@ def wrap_plugin_tool(
             except (ToolException, PluginRuntimeError):
                 raise
             except Exception:
-                # Never expose transport headers/URLs or replay an uncertain call.
-                raise PluginRuntimeError("connectorCallFailed") from None
+                # Once the MCP coroutine starts, a transport failure cannot prove whether
+                # Rhino observed the command. Never leak peer details or replay it.
+                raise PluginRuntimeError("resultUnknown") from None
 
     return tool.model_copy(update={"coroutine": guarded})

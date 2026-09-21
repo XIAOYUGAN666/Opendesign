@@ -33,6 +33,7 @@ $requiredDocuments = @(
   "docs/architecture/adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md",
   "docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md",
   "docs/architecture/adr/0013-use-tauri-hosted-plugin-runtime.md",
+  "docs/architecture/adr/0014-use-managed-rhino-bridge-and-yak-lifecycle.md",
   "docs/development/setup.md",
   "docs/development/testing.md",
   "docs/development/troubleshooting.md",

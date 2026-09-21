@@ -1,7 +1,6 @@
 use desktop_core::plugins::{
-    installer::Installer,
-    secrets::{credential_target, PluginSecretStore, SecretService, SecretValue},
-    types::PluginError,
+    dlubal_rfem::secrets::{credential_target, PluginSecretStore, SecretService, SecretValue},
+    host::{installer::Installer, types::PluginError},
 };
 use std::{
     collections::BTreeMap,
@@ -132,7 +131,7 @@ fn interrupted_native_write_fences_start_until_explicit_replacement() {
 #[test]
 #[ignore = "writes only a unique test-owned native Credential Manager target"]
 fn native_credential_manager_roundtrip_and_exact_cleanup() {
-    use desktop_core::plugins::secrets::WindowsCredentialStore;
+    use desktop_core::plugins::dlubal_rfem::secrets::WindowsCredentialStore;
     let store = WindowsCredentialStore::new().unwrap();
     let connector = format!("ci_{}", uuid::Uuid::new_v4().simple());
     assert!(store.read(&connector).unwrap().is_none());

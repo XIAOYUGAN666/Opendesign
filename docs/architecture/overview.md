@@ -1,6 +1,6 @@
 # 当前架构
 
-最后核实：2026-09-13
+最后核实：2026-09-19
 
 OpenDesign 是由 Desktop Host、api-server、Agent Server 与 MCP Providers 协作的本地多进程系统。本页只记录当前职责与通信边界；产品边界见 [产品](../product.md)，长期演进见 [目标架构](target-architecture.md)。
 
@@ -81,7 +81,7 @@ Approval Card/user resume 仍属于未实现的后续能力。
 
 - assistant-ui/React：message、composer、attachment 和 run presentation。
 - Agent Server/LangGraph：thread、run、checkpoint、Runtime Context、model call、tool registry、offline/online E2B session/generation mapping、profile admission/transition、interrupt/resume 与显式 Project recovery。
-- Tauri：开发态 Agent/API child process、readiness、port、原生 folder/knowledge-file picker、启动期 runtime reconcile 与退出清理。
+- Tauri：开发态 Agent/API child process、readiness、port、原生 folder/knowledge-file picker、启动期 runtime reconcile 与退出清理；同时管理签名插件 Host、RFEM/Rhino sibling package lifecycle、Provider process 和 Agent attachment。Rhino Yak/Bridge 不授予 Tauri 启动或停止 Rhino 的职责。
 - api-server：Project/Workspace identity、Knowledge catalog/job/version/deletion、immutable artifacts、Qdrant index、snapshot、single-writer lease、staged ChangeSet、apply journal、本机 mutation、PostgreSQL state 与安全 API error。
 - Provider：工程软件 session、tool contract、adapter state 与真实软件 error。
 
@@ -89,7 +89,7 @@ Approval Card/user resume 仍属于未实现的后续能力。
 
 ## 当前 MCP 链
 
-Agent Server 通过 `langchain-mcp-adapters` 在 runtime 发现工具；Provider 以 FastMCP/Pydantic 声明 schema、description、annotation 和软件 error。当前 Tauri 不写 MCP config，也不管理 Provider process；当前只有 Dlubal RFEM Provider，自动测试验证 contract/guardrail，不构成真实 RFEM E2E。
+Agent Server 通过 `langchain-mcp-adapters` 在 runtime 发现工具；Provider 以 MCP SDK 声明 schema、description、annotation 和软件 error。Rhino 的平铺包 `apps/backend/plugins/rhino/rhino_mcp/` 包含 70 tools、4 resources、2 prompts、authenticated managed Streamable HTTP、Bridge framing/auth 与 contract validation；Provider 全量测试为 `386 passed`，Ruff、mypy 和锁检查通过。Rhino-loaded native Bridge 按 McNeel 当前 Rhino 8 Windows 指引 multi-target `net48;net8.0`，native deterministic suite 为 `45 passed`；Tauri Yak/Bridge/Provider lifecycle、Agent attachment 与 Desktop UI 的确定性代码/测试均已接入。Agent final full suite 为 `579 passed, 43 skipped, 1 warning`；前一轮一个 Phase 0 profile-persistence 用例失败，单测与随后完整复跑通过。Release artifact 双构建摘要一致并经独立 verifier 接受；Rhino v0.1.0 已由独立 `rhino-publisher-v1` key 签名，发布至[中性公开仓库](https://github.com/XIAOYUGAN666/rhino-mcp-releases/releases/tag/plugin-rhino-v0.1.0)，并从匿名下载的 archive/catalog 完成摘要与生产签名复验，签名条目已进入 bundled catalog。真实 Tauri WebView、Rhino/Grasshopper 载入与操作及真实 cleanup 仍未验证，自动测试不能替代真实软件 E2E。当前逐项证据在 [Rhino checklist](../../apps/desktop/tests/e2e/rhino-plugin-tauri-checklist.md)。
 
 Desktop 另有一个开发态调试例外：`tauri-plugin-mcp-bridge` 仅在 debug build 注册，绑定 `127.0.0.1` 的 9223+ WebSocket，并由本机 `npx -y @hypothesi/tauri-mcp-server` 客户端连接。它只检查和自动化正在运行的 Tauri WebView/IPC/backend，不拥有 Agent Server MCP discovery、Provider lifecycle、tool schema 或业务 state；release build 不启用该 bridge。
 
@@ -99,7 +99,7 @@ Phase 6 的真实 Tauri 验收另使用 debug-only temporary Agent state seam：
 
 - Settings 尚未实现；Frontend Project 与 Knowledge catalog、picker/URL intake、progress/retry/delete 和 Project-thread sidebar projection 已实现。Knowledge 真实 Tauri WebView acceptance 仍受本机锁屏阻断。
 - Thread List 已接入 LangGraph thread API，并使用 `metadata.title` 持久化标题；Approval Card/user resume 已接通官方 hooks 与 Agent-owned sync resume boundary，归档/重命名 UI、私有前端恢复桥接与真实 Artifact data/preview 尚未实现。
-- production packaging、installer、update、真实 RFEM smoke 尚未验证；本轮真实 model 仅证明一个有界 Phase 3 文件任务，不构成通用模型质量证据。
+- Rhino v0.1.0 production signing/publication/anonymous refetch 已验证；仍未验证真实 Tauri WebView 安装、Rhino/Grasshopper 操作与进程/文件/网络 trace。本轮真实 model 仅证明一个有界 Phase 3 文件任务，不构成通用模型质量证据。RFEM 的既有生产与实时证据单独记载，不由 Rhino deterministic integration 替代。
 - Phase 3 offline Project read/write、Phase 4–5 application-global profile/permit gate/online generation rotation 与 Phase 6 Approval Card/user resume 已接通；Phase 6 于 2026-09-14 按受控生命周期边界完成，real Tauri 验证 Ask deny/once/thread、受控重启 hydration/same-generation reconnect 与快速重复提交，real reviewer 和 offline+online E2B gate 保留各自证据。任意硬杀、断电或主机崩溃下的最新 checkpoint 保证属于独立 production-persistence 范围，需要 PostgreSQL-backed、production-like Agent Server persistence/lifecycle 验收。MCP/RFEM production execution、Windows host execution 与后台 task worker 仍未实现。真实 busy transition 未在 WebView 强制，deterministic integration tests 覆盖该边界。
 
 详见 [当前状态](../status.md)、[Desktop 架构](../../apps/desktop/docs/architecture.md) 和 [目标架构](target-architecture.md)。

@@ -16,7 +16,7 @@ ADR 记录会长期约束系统边界的已接受决策；它们解释“为什�
 | [0010](0010-use-bounded-workspace-sync-and-offline-e2b-runs.md)        | 使用有界 Workspace 同步与离线 E2B run               | Accepted |
 | [0011](0011-use-qdrant-for-multimodal-knowledge-indexes.md)            | 使用 Qdrant 多模态知识索引                          | Accepted |
 | [0012](0012-gate-model-tools-with-action-bound-permits.md)             | 使用 action-bound permit gate 约束模型工具          | Accepted |
-
-| [0013](0013-use-tauri-hosted-plugin-runtime.md) | 使用 Tauri 托管插件安装与进程、Agent 直连 MCP | Accepted |
+| [0013](0013-use-tauri-hosted-plugin-runtime.md)                        | 使用 Tauri 托管插件安装与进程、Agent 直连 MCP       | Accepted |
+| [0014](0014-use-managed-rhino-bridge-and-yak-lifecycle.md)             | 由 Tauri/Yak 管理 Rhino Bridge 与 Provider 生命周期 | Accepted |
 
 只有影响长期职责、协议或数据/状态所有权的决策才新增 ADR。短期实现细节、任务计划和被替代的探索记录应留在 Git 历史。

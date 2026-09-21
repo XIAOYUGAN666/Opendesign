@@ -2,19 +2,11 @@
 
 import { useEffect, useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { DlubalRfemDetail } from "@/components/plugins/dlubal-rfem/detail";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { PluginConfiguration } from "@/components/plugins/plugin-configuration";
+  RhinoDetail,
+  type RhinoFixtureActions,
+} from "@/components/plugins/rhino/detail";
 import { PluginStatus } from "@/components/plugins/plugin-status";
 import { PluginToolsView } from "@/components/plugins/plugin-tools";
 import type { AgentServerConnection } from "@/lib/agent-server/agent-server-contract";
@@ -22,9 +14,27 @@ import {
   createPluginAgentClient,
   type PluginTools,
 } from "@/lib/plugins/agent-client";
-import { newRequestId, type PluginHostClient } from "@/lib/plugins/client";
+import {
+  type PluginHostClient,
+  type PluginPackageId,
+} from "@/lib/plugins/client";
 import { pluginOperationMessage } from "@/lib/plugins/plugin-error-guidance";
 import type { PluginViewV1 } from "@/lib/plugins/generated/host-contract";
+
+function packageIdFor(plugin: PluginViewV1): PluginPackageId {
+  switch (plugin.detail.kind) {
+    case "dlubalRfem":
+      return "dlubal-rfem";
+    case "rhino":
+      return "rhino";
+  }
+}
+
+function errorCategory(caught: unknown): string {
+  return typeof caught === "object" && caught !== null && "category" in caught
+    ? String((caught as { category: unknown }).category)
+    : "unknown";
+}
 
 export function PluginDetail({
   plugin,
@@ -32,253 +42,180 @@ export function PluginDetail({
   connection,
   nativeRuntime,
   onRefresh,
+  fixtureActions,
 }: {
   readonly plugin: PluginViewV1;
   readonly client: PluginHostClient;
   readonly connection?: AgentServerConnection;
   readonly nativeRuntime: boolean;
   readonly onRefresh: () => Promise<void>;
+  readonly fixtureActions?: RhinoFixtureActions;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string>();
-  const [forceStopAvailable, setForceStopAvailable] = useState(false);
-  const [tools, setTools] = useState<PluginTools>();
+  const toolStateKey = [
+    packageIdFor(plugin),
+    plugin.connectorInstanceId ?? "detached",
+    plugin.generation ?? "no-generation",
+    plugin.revision,
+    plugin.detail.attachmentState,
+    connection?.agentServerUrl ?? "no-agent",
+  ].join("\u0000");
+  const [toolState, setToolState] = useState<{
+    readonly key: string;
+    readonly value?: PluginTools;
+  }>();
+  const [preferencesBusy, setPreferencesBusy] = useState(false);
+  const [preferenceNotice, setPreferenceNotice] = useState<{
+    readonly key: string;
+    readonly message: string;
+  }>();
+  const tools = toolState?.key === toolStateKey ? toolState.value : undefined;
+  const preferenceMessage =
+    preferenceNotice?.key === toolStateKey
+      ? preferenceNotice.message
+      : undefined;
   const connector = plugin.connectorInstanceId;
+  const packageId = packageIdFor(plugin);
 
   useEffect(() => {
-    if (!connection || !connector || plugin.attachmentState !== "attached") {
-      return;
-    }
     let active = true;
+    if (
+      !connection ||
+      !connector ||
+      plugin.detail.attachmentState !== "attached"
+    ) {
+      return () => {
+        active = false;
+      };
+    }
     void createPluginAgentClient(connection)
-      .getTools(connector)
-      .then((value) => active && setTools(value))
-      .catch(() => active && setTools(undefined));
+      .getTools(plugin)
+      .then((value) => {
+        if (active) setToolState({ key: toolStateKey, value });
+      })
+      .catch((caught: unknown) => {
+        if (active) {
+          setToolState({ key: toolStateKey });
+          setPreferenceNotice({
+            key: toolStateKey,
+            message: pluginOperationMessage(errorCategory(caught)),
+          });
+        }
+      });
     return () => {
       active = false;
     };
-  }, [connection, connector, plugin.attachmentState]);
+  }, [connection, connector, plugin, toolStateKey]);
 
-  const action = async (run: () => Promise<unknown>, success: string) => {
-    setBusy(true);
-    setMessage(undefined);
-    try {
-      await run();
-      setForceStopAvailable(false);
-      setMessage(success);
-      await onRefresh();
-    } catch (caught) {
-      const category =
-        typeof caught === "object" && caught !== null && "category" in caught
-          ? String((caught as { category: unknown }).category)
-          : "unknown";
-      setMessage(pluginOperationMessage(category));
-      setForceStopAvailable(category === "pluginBusy");
-    } finally {
-      setBusy(false);
-    }
+  const updatePreference = (
+    nativeName: string,
+    enabled: boolean,
+    approval: "ask" | "always_allow" | "block",
+  ) => {
+    if (!connection || !connector || !tools || preferencesBusy) return;
+    const current = tools;
+    const nextTools = current.tools.map((tool) =>
+      tool.nativeToolName === nativeName
+        ? { ...tool, enabled, approval }
+        : tool,
+    );
+    setToolState({
+      key: toolStateKey,
+      value: { ...current, tools: nextTools },
+    });
+    setPreferencesBusy(true);
+    setPreferenceNotice(undefined);
+
+    void (async () => {
+      const agent = createPluginAgentClient(connection);
+      try {
+        await agent.setPreferences(connector, {
+          expectedGeneration: current.generation,
+          expectedRevision: current.revision,
+          tools: nextTools.map((tool) => ({
+            nativeToolName: tool.nativeToolName,
+            enabled: tool.enabled,
+            approval: tool.approval,
+          })),
+        });
+        const authoritative = await agent.getTools(plugin);
+        setToolState({ key: toolStateKey, value: authoritative });
+      } catch (caught) {
+        setPreferenceNotice({
+          key: toolStateKey,
+          message: pluginOperationMessage(errorCategory(caught)),
+        });
+        try {
+          const latestPlugin = await client.get(packageId);
+          const authoritative = await agent.getTools(latestPlugin);
+          setToolState({ key: toolStateKey, value: authoritative });
+        } catch {
+          setToolState({ key: toolStateKey, value: current });
+        }
+      } finally {
+        setPreferencesBusy(false);
+      }
+    })();
   };
-  const request = () => ({
-    requestId: newRequestId(),
-    connectorInstanceId: connector ?? "dlubal-rfem-default",
-    expectedRevision: plugin.revision,
-  });
+
+  let packageDetail;
+  switch (plugin.detail.kind) {
+    case "dlubalRfem":
+      packageDetail = (
+        <DlubalRfemDetail
+          client={client}
+          connection={connection}
+          nativeRuntime={nativeRuntime}
+          onRefresh={onRefresh}
+          plugin={{ ...plugin, detail: plugin.detail }}
+        />
+      );
+      break;
+    case "rhino":
+      packageDetail = (
+        <RhinoDetail
+          client={client}
+          fixtureActions={fixtureActions}
+          nativeRuntime={nativeRuntime}
+          onRefresh={onRefresh}
+          plugin={{ ...plugin, detail: plugin.detail }}
+        />
+      );
+      break;
+    default: {
+      const exhaustive: never = plugin.detail;
+      return exhaustive;
+    }
+  }
 
   return (
     <article className="space-y-7 rounded-xl border bg-card p-6">
       <header>
-        <p className="text-sm text-muted-foreground">OpenDesign 官方插件</p>
+        <p className="text-sm text-muted-foreground">插件管理</p>
         <h2 className="text-2xl font-semibold">{plugin.displayName}</h2>
         <p className="text-sm text-muted-foreground">
-          插件 {plugin.pluginVersion} · RFEM 6.14.0013.249 · dlubal.api 2.14.13
+          插件版本 {plugin.pluginVersion ?? "尚未安装"}
         </p>
       </header>
-      {!nativeRuntime ? (
-        <p className="rounded-md border border-dashed p-3 text-sm">
-          请在桌面应用中使用安装、密钥与进程操作。
-        </p>
-      ) : null}
       <PluginStatus plugin={plugin} />
-      <PluginConfiguration
-        busy={busy || !nativeRuntime || !connector}
-        onDelete={() =>
-          action(() => client.deleteSecret(request()), "密钥已删除")
-        }
-        onSave={(value) =>
-          action(() => client.setSecret({ ...request(), value }), "密钥已保存")
-        }
-        onValidate={() =>
-          action(async () => {
-            if (!connection || !connector)
-              throw { category: "agentUnavailable" };
-            await createPluginAgentClient(connection).getTools(connector);
-          }, "Provider 连接验证通过")
-        }
-        plugin={plugin}
-      />
+      {packageDetail}
       <PluginToolsView
-        onPreference={(nativeName, enabled, approval) => {
-          if (!connection || !connector || !tools) return;
-          void action(async () => {
-            await createPluginAgentClient(connection).setPreferences(
-              connector,
-              {
-                expectedGeneration: tools.generation,
-                expectedRevision: tools.revision,
-                tools: tools.tools.map((tool) => ({
-                  nativeToolName: tool.nativeToolName,
-                  enabled:
-                    tool.nativeToolName === nativeName ? enabled : tool.enabled,
-                  approval:
-                    tool.nativeToolName === nativeName
-                      ? approval
-                      : tool.approval,
-                })),
-              },
-            );
-            setTools(
-              await createPluginAgentClient(connection).getTools(connector),
-            );
-          }, "工具偏好已更新");
-        }}
+        busy={preferencesBusy}
+        onPreference={updatePreference}
         runtime={
-          connection && connector && plugin.attachmentState === "attached"
+          connection &&
+          connector &&
+          plugin.detail.attachmentState === "attached"
             ? tools
             : undefined
         }
       />
-      <section className="flex flex-wrap gap-2" aria-label="插件操作">
-        {plugin.installationState === "notInstalled" ? (
-          <Button
-            disabled={
-              busy || !nativeRuntime || plugin.detectedSoftware.length === 0
-            }
-            onClick={() =>
-              void action(
-                () =>
-                  client.install({
-                    requestId: newRequestId(),
-                    packageId: plugin.packageId,
-                    softwareIdentity:
-                      plugin.detectedSoftware[0]?.safeIdentity ?? "",
-                    expectedRevision: plugin.revision,
-                  }),
-                "安装已开始",
-              )
-            }
-            type="button"
-          >
-            安装
-          </Button>
-        ) : plugin.processState === "running" ? (
-          <>
-            <Button
-              disabled={busy || !connector}
-              onClick={() =>
-                void action(
-                  () => client.stop({ ...request(), mode: "graceful" }),
-                  "已停止",
-                )
-              }
-            >
-              停止
-            </Button>
-            {forceStopAvailable ? (
-              <Button
-                disabled={busy || !connector}
-                onClick={() =>
-                  void action(
-                    () => client.stop({ ...request(), mode: "force" }),
-                    "已强制停止；先前在途操作的结果可能未知",
-                  )
-                }
-                variant="destructive"
-              >
-                强制停止
-              </Button>
-            ) : null}
-          </>
-        ) : (
-          <Button
-            disabled={busy || !connector || !plugin.credentialConfigured}
-            onClick={() => void action(() => client.start(request()), "已启动")}
-          >
-            启动
-          </Button>
-        )}
-        <Button
-          disabled={
-            busy ||
-            !nativeRuntime ||
-            !connector ||
-            plugin.processState === "running"
-          }
-          onClick={() =>
-            void action(() => client.reassignPort(request()), "端口已重新分配")
-          }
-          type="button"
-          variant="outline"
+      {preferenceMessage ? (
+        <p
+          aria-live="polite"
+          className="text-sm text-muted-foreground"
+          role="status"
         >
-          重新分配端口
-        </Button>
-        <AlertDialog>
-          <AlertDialogTrigger
-            disabled={
-              busy ||
-              !nativeRuntime ||
-              !connector ||
-              plugin.processState === "running"
-            }
-            render={<Button variant="outline" />}
-          >
-            卸载
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>卸载 Dlubal RFEM 插件？</AlertDialogTitle>
-              <AlertDialogDescription>
-                默认保留已手动保存的配置，重新安装后可以继续使用。也可以同时删除配置和密钥。
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter className="sm:flex-wrap">
-              <AlertDialogCancel>取消</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() =>
-                  void action(
-                    () =>
-                      client.uninstall({
-                        ...request(),
-                        deleteConfiguration: false,
-                      }),
-                    "插件已卸载，配置已保留",
-                  )
-                }
-                variant="outline"
-              >
-                卸载并保留配置
-              </AlertDialogAction>
-              <AlertDialogAction
-                onClick={() =>
-                  void action(
-                    () =>
-                      client.uninstall({
-                        ...request(),
-                        deleteConfiguration: true,
-                      }),
-                    "插件和配置已删除",
-                  )
-                }
-                variant="destructive"
-              >
-                卸载并删除配置
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      </section>
-      {message ? (
-        <p aria-live="polite" className="text-sm text-muted-foreground">
-          {message}
+          {preferenceMessage}
         </p>
       ) : null}
     </article>

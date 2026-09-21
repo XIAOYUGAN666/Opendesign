@@ -14,7 +14,7 @@ export function PluginCard({
   return (
     <button
       aria-current={selected ? "page" : undefined}
-      className="flex w-full items-center gap-3 rounded-lg border bg-card p-4 text-left transition-colors hover:bg-accent"
+      className="flex w-full items-center gap-3 rounded-lg border bg-card p-4 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-current-page:border-primary"
       onClick={onSelect}
       type="button"
     >

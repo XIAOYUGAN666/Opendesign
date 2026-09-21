@@ -1,4 +1,4 @@
-use desktop_core::plugins::software_detection::{assess, Compatibility, SoftwareEvidence};
+use desktop_core::plugins::dlubal_rfem::software::{assess, Compatibility, SoftwareEvidence};
 
 fn evidence() -> SoftwareEvidence {
     SoftwareEvidence {
@@ -61,7 +61,7 @@ fn replacement_and_build_upgrade_change_safe_identity() {
 #[test]
 #[ignore = "read-only native RFEM installation and Authenticode detection"]
 fn native_rfem_detection_returns_only_safe_public_evidence() {
-    let values = desktop_core::plugins::software_detection::detect(&[7; 32]).unwrap();
+    let values = desktop_core::plugins::dlubal_rfem::software::detect(&[7; 32]).unwrap();
     assert!(
         !values.is_empty(),
         "RFEM installation required for this opt-in check"

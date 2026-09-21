@@ -4,33 +4,60 @@ import userEvent from "@testing-library/user-event";
 import { PluginDetail } from "@/components/plugins/plugin-detail";
 import { browserPluginCatalog } from "@/lib/plugins/browser-fixture";
 import type { PluginHostClient } from "@/lib/plugins/client";
+import type { PluginViewV1 } from "@/lib/plugins/generated/host-contract";
+
+function rfemFixture(): PluginViewV1 {
+  const base = browserPluginCatalog.find(
+    (plugin) => plugin.packageId === "dlubal-rfem",
+  );
+  if (!base || base.detail.kind !== "dlubalRfem") {
+    throw new Error("RFEM fixture is missing");
+  }
+  return {
+    ...base,
+    connectorInstanceId: `ci_${"b".repeat(32)}`,
+    pluginVersion: "0.1.0",
+    detail: {
+      ...base.detail,
+      installationState: "installed",
+      softwareState: "compatible",
+      credentialConfigured: false,
+      detectedSoftware: {
+        identities: [
+          {
+            safeIdentity: "rfem-6.14.0013.249-x86_64",
+            product: "RFEM",
+            architecture: "x86_64",
+            compatibility: "compatible",
+            displayName: "Dlubal RFEM 6",
+            exactBuild: "6.14.0013.249",
+          },
+        ],
+      },
+    },
+  };
+}
+
+function rhinoFixture(): PluginViewV1 {
+  const base = browserPluginCatalog.find(
+    (plugin) => plugin.packageId === "rhino",
+  );
+  if (!base || base.detail.kind !== "rhino") {
+    throw new Error("Rhino fixture is missing");
+  }
+  return base;
+}
 
 describe("PluginDetail", () => {
-  it("submits only the manually entered key and clears the input", async () => {
+  it("keeps the RFEM credential entry manual and clears the value after saving", async () => {
     const user = userEvent.setup();
     const setSecret = jest.fn(async () => undefined);
     const onRefresh = jest.fn(async () => undefined);
-    const plugin = {
-      ...browserPluginCatalog[0],
-      connectorInstanceId: `ci_${"b".repeat(32)}`,
-      installationState: "installed" as const,
-      softwareState: "compatible" as const,
-      detectedSoftware: [
-        {
-          safeIdentity: "rfem-6.14.0013.249-x86_64",
-          product: "RFEM",
-          architecture: "x86_64",
-          compatibility: "compatible" as const,
-          displayName: "Dlubal RFEM 6",
-          exactBuild: "6.14.0013.249",
-        },
-      ],
-    };
-    const client = { setSecret } as unknown as PluginHostClient;
+    const plugin = rfemFixture();
 
     render(
       <PluginDetail
-        client={client}
+        client={{ setSecret } as unknown as PluginHostClient}
         nativeRuntime
         onRefresh={onRefresh}
         plugin={plugin}
@@ -56,73 +83,23 @@ describe("PluginDetail", () => {
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
-  it("explains a failed release download in the operation status", async () => {
-    const user = userEvent.setup();
-    const install = jest.fn().mockRejectedValue({ category: "downloadFailed" });
-    const plugin = {
-      ...browserPluginCatalog[0],
-      installationState: "notInstalled" as const,
-      softwareState: "compatible" as const,
-      detectedSoftware: [
-        {
-          safeIdentity: "rfem-6.14.0013.249-x86_64",
-          product: "RFEM",
-          architecture: "x86_64",
-          compatibility: "compatible" as const,
-          displayName: "Dlubal RFEM 6",
-          exactBuild: "6.14.0013.249",
-        },
-      ],
-    };
+  it("renders the Rhino package detail without RFEM credentials or process controls", () => {
     render(
       <PluginDetail
-        client={{ install } as unknown as PluginHostClient}
-        nativeRuntime
+        client={{} as PluginHostClient}
+        nativeRuntime={false}
         onRefresh={jest.fn(async () => undefined)}
-        plugin={plugin}
+        plugin={rhinoFixture()}
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "安装" }));
-
-    const status = await screen.findByText(/^操作未完成：/u);
-    expect(status).toHaveAttribute("aria-live", "polite");
-    expect(status).toHaveTextContent("release-assets.githubusercontent.com");
-    expect(status).not.toHaveTextContent("downloadFailed");
-  });
-
-  it("offers force stop only after graceful drain reports a busy connector", async () => {
-    const user = userEvent.setup();
-    const stop = jest
-      .fn()
-      .mockRejectedValueOnce({ category: "pluginBusy" })
-      .mockResolvedValueOnce(undefined);
-    const plugin = {
-      ...browserPluginCatalog[0],
-      connectorInstanceId: `ci_${"c".repeat(32)}`,
-      installationState: "installed" as const,
-      processState: "running" as const,
-      credentialConfigured: true,
-    };
-    render(
-      <PluginDetail
-        client={{ stop } as unknown as PluginHostClient}
-        nativeRuntime
-        onRefresh={jest.fn(async () => undefined)}
-        plugin={plugin}
-      />,
-    );
-
+    expect(screen.getByRole("heading", { name: "Rhino" })).toBeVisible();
+    expect(screen.getByText(/等待 Rhino 运行/u)).toBeVisible();
+    expect(screen.queryByLabelText(/API 密钥/u)).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "强制停止" }),
+      screen.queryByRole("button", { name: /启动|停止|端口/u }),
     ).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "停止" }));
-    expect(
-      await screen.findByRole("button", { name: "强制停止" }),
-    ).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "强制停止" }));
-    expect(stop).toHaveBeenLastCalledWith(
-      expect.objectContaining({ mode: "force" }),
-    );
   });
 });

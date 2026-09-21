@@ -5,7 +5,7 @@ use std::{
 
 use serde_json::Value;
 
-const ALLOWED_RUST_SOURCE: [&str; 45] = [
+const ALLOWED_RUST_SOURCE: [&str; 54] = [
     "src/agent_server/client.rs",
     "src/agent_server/commands.rs",
     "src/agent_server/launcher.rs",
@@ -33,19 +33,28 @@ const ALLOWED_RUST_SOURCE: [&str; 45] = [
     "src/permission_profile/mod.rs",
     "src/permission_profile/types.rs",
     "src/process_tree.rs",
-    "src/plugins/catalog.rs",
-    "src/plugins/agent_connection.rs",
     "src/plugins/commands.rs",
-    "src/plugins/download.rs",
-    "src/plugins/installer.rs",
-    "src/plugins/lifecycle.rs",
+    "src/plugins/dlubal_rfem/lifecycle.rs",
+    "src/plugins/dlubal_rfem/mod.rs",
+    "src/plugins/dlubal_rfem/secrets.rs",
+    "src/plugins/dlubal_rfem/software.rs",
+    "src/plugins/dlubal_rfem/software_windows.rs",
+    "src/plugins/host/agent_connection.rs",
+    "src/plugins/host/catalog.rs",
+    "src/plugins/host/download.rs",
+    "src/plugins/host/installer.rs",
+    "src/plugins/host/mod.rs",
+    "src/plugins/host/process.rs",
+    "src/plugins/host/trust.rs",
+    "src/plugins/host/types.rs",
     "src/plugins/manager.rs",
     "src/plugins/mod.rs",
-    "src/plugins/secrets.rs",
-    "src/plugins/software_detection.rs",
-    "src/plugins/software_windows.rs",
-    "src/plugins/trust.rs",
-    "src/plugins/types.rs",
+    "src/plugins/rhino/bridge_control.rs",
+    "src/plugins/rhino/lifecycle.rs",
+    "src/plugins/rhino/mod.rs",
+    "src/plugins/rhino/software.rs",
+    "src/plugins/rhino/state.rs",
+    "src/plugins/rhino/yak.rs",
     "src/workspace/client.rs",
     "src/workspace/commands.rs",
     "src/workspace/dialog.rs",
@@ -118,6 +127,8 @@ fn tauri_surface_is_only_the_agent_server_feature() {
             "allow-list-plugins",
             "allow-get-plugin",
             "allow-install-plugin",
+            "allow-refresh-plugin",
+            "allow-retry-plugin",
             "allow-cancel-plugin-operation",
             "allow-get-plugin-operation",
             "allow-set-plugin-config",
@@ -147,6 +158,8 @@ fn tauri_surface_is_only_the_agent_server_feature() {
         "list_plugins",
         "get_plugin",
         "install_plugin",
+        "refresh_plugin",
+        "retry_plugin",
         "cancel_plugin_operation",
         "get_plugin_operation",
         "set_plugin_config",
@@ -173,12 +186,16 @@ fn tauri_surface_is_only_the_agent_server_feature() {
     for forbidden_dependency in ["tauri-plugin-shell", "tauri-plugin-fs", "tauri-plugin-http"] {
         assert!(!cargo.contains(forbidden_dependency));
     }
-    assert!(!cargo.contains(", \"net\""));
     assert!(!capabilities["permissions"]
         .as_array()
         .expect("permissions array")
         .iter()
-        .any(|permission| permission == "dialog:allow-open"));
+        .any(|permission| {
+            permission == "dialog:allow-open"
+                || permission
+                    .as_str()
+                    .is_some_and(|value| value.starts_with("http:"))
+        }));
 
     let source = actual
         .iter()

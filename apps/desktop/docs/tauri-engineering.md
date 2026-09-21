@@ -2,11 +2,11 @@
 
 状态：已接受的目标工程规范；现有代码未满足的部分属于演进约束。
 
-最后复核：2026-09-12
+最后复核：2026-09-21
 
 ## 作用域与职责
 
-本文适用于 <code>apps/desktop/src-tauri/**</code>。Tauri Core 当前是 Windows local host，负责 window/local permission、开发态 Agent Server 与 Phase 1–3 api-server 的固定 lifecycle、Agent startup reconcile、Rust-only native folder picker → API internal intent，以及 ADR 0013 接受的插件 artifact/credential/software detection/Provider process/Agent attachment lifecycle。Phase 5 继续由 Agent Server 拥有 profile transition 与 online E2B generation；Tauri 不写 Agent MCP config，也不拥有 Provider tool schema 或 engineering transaction。
+本文适用于 <code>apps/desktop/src-tauri/**</code>。Tauri Core 当前是 Windows local host，负责 window/local permission、开发态 Agent Server 与 Phase 1–3 api-server 的固定 lifecycle、Agent startup reconcile、Rust-only native folder picker → API internal intent，以及 shared plugin Host 与各软件包的签名 artifact/credential/software detection/Provider process/Agent attachment lifecycle。Rhino package owner 还管理 Yak install/recovery 与认证 Bridge control；Tauri 不启动/停止 Rhino application、不写 Agent MCP config，也不拥有 Provider tool schema 或 engineering transaction。Phase 5 继续由 Agent Server 拥有 profile transition 与 online E2B generation。
 
 它不拥有 model reasoning、tool execution、Agent orchestration、business rule、LangGraph state 或 MCP tool schema。React 不得经 Tauri 获得 general shell/process execution。
 
@@ -44,11 +44,13 @@ src-tauri/
 └── tests/
 ```
 
+`src/plugins/` 下共享 `host/` 与软件包 `dlubal_rfem/`、`rhino/` 并列。Host owns 通用公钥注册表、签名验证、目录安装、process supervision、Agent attachment 和 IPC；软件包 own 自身 release/software/credential 或 Yak/Bridge policy，并各自固定 publisher key ID（RFEM `publisher-v1`；Rhino `rhino-publisher-v1`）。Host 不按 package ID 选择信任策略；软件包 owner 会拒绝另一软件的 production publisher key，避免一个签名者跨软件包授权。
+
 - main.rs 只调用 `desktop_core::run()`。
 - lib.rs 是唯一 composition root，组装 Builder、plugin、managed state、lifecycle 和全部 command registration。
 - agent_server/commands.rs 与 api_server/commands.rs 只处理窄 IPC boundary、调用各自 lifecycle、映射 safe error；不得暴露通用 shell/process API。
 - command name 全 application 唯一，并在唯一 invoke_handler 集中注册。
-- launcher.rs 只允许固定 audited Agent/API command、受校验 cwd/arguments 和 scrubbed child environment；`plugins/` 只启动已验证 artifact 的固定 `-I -s -B -m dlubal_rfem_mcp.managed_bootstrap`。readiness/client 只访问 exact loopback route；process_tree.rs 负责 Windows Job Object 回收。
+- launcher.rs 只允许固定 audited Agent/API command、受校验 cwd/arguments 和 scrubbed child environment；`plugins/` 只启动 package validator 指定的固定 module（RFEM `dlubal_rfem_mcp.managed_bootstrap` 或 Rhino `rhino_mcp.managed_bootstrap`）及已验证自包含 artifact。readiness/client 只访问 exact loopback route；process_tree.rs 负责 Windows Job Object 回收。
 
 ## IPC
 
@@ -88,6 +90,10 @@ src-tauri/
 - Agent Server 通过标准 MCP discovery 读取 Provider capability，拥有每 run tool catalog、偏好、approval 与 execution admission；Tauri 不写 tool manifest、allowedTools/disabledTools 或 approval decision。
 - Provider visibility 是 server-level control；Agent run approval 归 Agent Server。
 - Tauri 不 import Provider code，不解释 engineering-software business error；安装前只校验签名 release、文件 manifest、配置 schema、SBOM 与签名 tool preview。
+
+Rhino 安装后，Tauri 只通过 Rhino 8 随附的 Yak 安装已验证复合 package，并把状态置为等待用户启动 Rhino 的 `activationPending`。官方 Yak 行为是在 Rhino 下次启动时加载安装/卸载变化；桌面管理器不替用户启动、关闭或重启 Rhino。Rhino 启动后，Tauri 通过当前用户受限 named pipe 先核验内核 peer PID、Rhino image/build、Bridge GUID/protocol/contract/capability identity，再接受认证 registration；随后只管理一条 Provider connection 与一个 Agent connector generation。代码不绑定当前 Rhino 文件、OpenDesign Project 或多个 Rhino instance。关闭 Rhino 后撤销 attachment 并回收 Provider，但保留 Rhino 进程控制权给用户。
+
+Rhino 更新/卸载会先停止新的 Agent admission、bounded-drain 已进入调用、提交移除 Rhino connector 的 Host snapshot，再停 Provider、失效 Bridge generation/token，最后才允许 Yak 修改 package。若本地 session 清理超时或已配置 Agent 的 Host snapshot 未确认，操作会在 Yak 变更前失败；Rhino 本身保持运行，UI 仍要求用户自行重启以加载/卸载 package。
 
 ### Release download 与出网
 

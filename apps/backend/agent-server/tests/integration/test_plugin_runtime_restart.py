@@ -27,7 +27,9 @@ class Store:
         self.items[(tuple(namespace), key)] = {"value": value}
 
 
-def snapshot(*, revision: int, generation: int) -> HostSnapshotV1:
+def snapshot(
+    *, revision: int, generation: int, package_id: str = "dlubal-rfem"
+) -> HostSnapshotV1:
     return HostSnapshotV1.model_validate(
         {
             "schemaVersion": 1,
@@ -37,7 +39,7 @@ def snapshot(*, revision: int, generation: int) -> HostSnapshotV1:
             "connectors": [
                 {
                     "connectorInstanceId": CONNECTOR,
-                    "packageId": "dlubal-rfem",
+                    "packageId": package_id,
                     "pluginVersion": "0.1.0",
                     "artifactVariantId": "windows-x86_64-rfem-test",
                     "providerBuildId": "sha256:" + "2" * 64,
@@ -92,10 +94,10 @@ async def test_agent_restart_requires_host_reapply_and_preserves_public_preferen
 
 
 @pytest.mark.asyncio
-async def test_lease_expiry_and_fresh_generation_close_old_call_admission():
+async def test_lease_expiry_and_rhino_generation_replacement_reject_stale_resume():
     now = [100.0]
     registry = PluginRegistry(clock=lambda: now[0])
-    initial = snapshot(revision=1, generation=1)
+    initial = snapshot(revision=1, generation=1, package_id="rhino")
     old = initial.connectors[0]
     await registry.replace(initial)
     await registry.attached(HOST, 1, old, object())
@@ -106,9 +108,12 @@ async def test_lease_expiry_and_fresh_generation_close_old_call_admission():
             pytest.fail("expired connector admitted")
 
     now[0] = 131.0
-    replacement = snapshot(revision=2, generation=2)
+    replacement = snapshot(revision=2, generation=2, package_id="rhino")
     await registry.replace(replacement)
     await registry.attached(HOST, 2, replacement.connectors[0], object())
+    assert await registry.eligible() == tuple(replacement.connectors)
+    with pytest.raises(PluginRuntimeError, match="generationChanged"):
+        await registry.connection(CONNECTOR, generation=old.generation)
     with pytest.raises(PluginRuntimeError, match="generationChanged"):
         async with registry.admit(old):
             pytest.fail("old generation admitted")
