@@ -285,13 +285,14 @@ test.describe("Next.js App Router chat", () => {
         return text.includes("OpenD") && !text.includes(FULL_ANSWER);
       })
       .toBe(true);
-    const runningText = conversation.locator('.aui-md[data-status="running"]');
-    await expect(runningText).toBeVisible();
+    const streamingText = conversation.locator('[data-slot="streaming-text"]');
+    await expect(streamingText).toBeVisible();
+    await expect(streamingText).toHaveAttribute("aria-busy", "true");
     expect(runStartRequestCount).toBe(1);
 
     await stopButton.click();
     await expect(stopButton).toHaveCount(0);
-    await expect(runningText).toHaveCount(0);
+    await expect(streamingText).toHaveCount(0);
     await expect(composer).toBeEnabled();
 
     await composer.fill("取消后再次发送");
@@ -302,7 +303,7 @@ test.describe("Next.js App Router chat", () => {
     await expect(
       conversation.getByText(FULL_ANSWER, { exact: true }),
     ).toBeVisible();
-    await expect(runningText).toHaveCount(0);
+    await expect(streamingText).toHaveCount(0);
     await expect(composer).toHaveValue("");
     await expect.poll(() => runStartRequestCount).toBe(2);
   });

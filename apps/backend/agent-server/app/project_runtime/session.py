@@ -157,7 +157,7 @@ class ProjectExecutionSession:
                     if (
                         existing_record is not None
                         and existing_record.state == "running"
-                        and (existing_record.thread_id == thread_id or existing_record.thread_id is None)
+                        and existing_record.thread_id == thread_id
                         and existing_record.workspace_binding_version == workspace_binding_version
                         and existing_record.network_mode == network_mode
                         and existing_record.permission_profile_revision == permission_profile_revision

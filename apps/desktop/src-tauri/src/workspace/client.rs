@@ -32,7 +32,6 @@ pub(crate) struct LocalWorkspaceIntentClient {
 impl LocalWorkspaceIntentClient {
     pub(crate) fn new() -> Result<Self, WorkspacePublicError> {
         Client::builder()
-            .no_proxy()
             .redirect(Policy::none())
             .connect_timeout(CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)

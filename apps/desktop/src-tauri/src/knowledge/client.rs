@@ -51,7 +51,6 @@ pub(crate) struct LocalKnowledgeIntakeClient {
 impl LocalKnowledgeIntakeClient {
     pub(crate) fn new() -> Result<Self, KnowledgeCommandError> {
         Client::builder()
-            .no_proxy()
             .redirect(Policy::none())
             .connect_timeout(CONNECT_TIMEOUT)
             .build()
@@ -253,13 +252,7 @@ mod tests {
                 .await
                 .expect("write test response");
         });
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .build()
-            .expect("build isolated test client");
-        let response = client
-            .get(format!("http://{address}"))
-            .send()
+        let response = reqwest::get(format!("http://{address}"))
             .await
             .expect("receive test response");
         server.await.expect("test server task");

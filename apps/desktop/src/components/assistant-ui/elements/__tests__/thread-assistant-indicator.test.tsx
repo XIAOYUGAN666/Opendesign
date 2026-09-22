@@ -91,15 +91,6 @@ jest.mock("@/components/assistant-ui/elements/attachment.aui", () => ({
 jest.mock("@/components/assistant-ui/elements/conversation-map.aui", () => ({
   ConversationMapAui: mockNull,
 }));
-jest.mock("@/components/assistant-ui/elements/chain-of-thought.aui", () => ({
-  ChainOfThought: ({ empty }: { empty?: boolean }) => (
-    <div data-slot="chain-of-thought" data-testid="chain-of-thought">
-      {empty && <div data-slot="generation-grid-icon" />}
-    </div>
-  ),
-  ReasoningStepItem: () => null,
-  ToolStepItem: () => null,
-}));
 jest.mock("@/components/assistant-ui/elements/empty-state", () => ({
   EmptyState: mockContainer,
   EmptyStateGreeting: mockContainer,
@@ -116,9 +107,9 @@ jest.mock("@/components/assistant-ui/elements/reasoning.aui", () => ({
   ReasoningText: mockContainer,
   ReasoningTrigger: mockNull,
 }));
-jest.mock("@/components/assistant-ui/elements/markdown-text", () => ({
-  MarkdownText: ({ text }: { text?: string }) => (
-    <span data-testid="markdown-text">{text}</span>
+jest.mock("@/components/assistant-ui/elements/streaming-text.aui", () => ({
+  StreamingTextPart: ({ text }: { text: string }) => (
+    <span data-testid="streaming-text">{text}</span>
   ),
 }));
 jest.mock("@/components/assistant-ui/elements/tool-fallback.aui", () => ({
@@ -229,16 +220,13 @@ describe("Thread assistant indicator", () => {
     jest.useRealTimers();
   });
 
-  it("renders the thinking waiting state inside the assistant message before content arrives", () => {
+  it("renders the rounded loader inside the assistant message before content arrives", () => {
     const view = render(<Thread autoFocus={false} />);
 
-    const cot = document.querySelector('[data-slot="chain-of-thought"]')!;
-    expect(cot).toBeInTheDocument();
+    const loader = document.querySelector('[data-slot="generation-loader"]')!;
     expect(
-      cot.closest('[data-slot="aui_assistant-message-content"]'),
+      loader.closest('[data-slot="aui_assistant-message-content"]'),
     ).toBeInTheDocument();
-    expect(document.querySelector('[data-slot="generation-grid-icon"]')).toBeInTheDocument();
-    expect(document.querySelector('[data-slot="generation-loader"]')).not.toBeInTheDocument();
     expect(screen.getByTestId("typing-indicator")).toBeInTheDocument();
 
     mockState.thread.isRunning = false;
@@ -246,9 +234,9 @@ describe("Thread assistant indicator", () => {
     mockState.thread.messages[1].parts = mockState.message.parts;
     view.rerender(<Thread autoFocus={false} />);
 
-    expect(document.querySelector('[data-slot="generation-grid-icon"]')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-slot="generation-loader"]')).not.toBeInTheDocument();
     expect(screen.queryByTestId("typing-indicator")).not.toBeInTheDocument();
-    expect(screen.getByTestId("markdown-text")).toHaveTextContent("第一段回复");
+    expect(screen.getByTestId("streaming-text")).toHaveTextContent("第一段回复");
     expect(jest.getTimerCount()).toBe(0);
   });
 });

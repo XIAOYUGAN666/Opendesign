@@ -102,15 +102,6 @@ jest.mock("@/components/assistant-ui/elements/attachment.aui", () => ({
 jest.mock("@/components/assistant-ui/elements/conversation-map.aui", () => ({
   ConversationMapAui: () => null,
 }));
-jest.mock("@/components/assistant-ui/elements/chain-of-thought.aui", () => ({
-  ChainOfThought: ({ empty, group }: { empty?: boolean; group?: any }) => (
-    <div
-      data-testid="chain-of-thought"
-      data-empty={String(Boolean(empty))}
-      data-group={group?.type}
-    />
-  ),
-}));
 jest.mock("@/components/assistant-ui/elements/empty-state", () => ({
   EmptyState: ({ children }: React.PropsWithChildren) => (
     <div data-testid="empty-state">{children}</div>
@@ -148,8 +139,8 @@ jest.mock("@/components/assistant-ui/elements/reasoning-panel.aui", () => ({
     />
   ),
 }));
-jest.mock("@/components/assistant-ui/elements/markdown-text", () => ({
-  MarkdownText: () => null,
+jest.mock("@/components/assistant-ui/elements/streaming-text.aui", () => ({
+  StreamingTextPart: () => null,
 }));
 jest.mock("@/components/assistant-ui/elements/tool-fallback.aui", () => ({
   ToolFallback: () => null,

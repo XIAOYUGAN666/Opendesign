@@ -122,8 +122,7 @@ impl AgentServerLifecycleState {
 
     pub(crate) async fn plugin_runtime_client(
         &self,
-    ) -> Result<crate::plugins::host::agent_connection::AgentPluginClient, AgentServerPublicError>
-    {
+    ) -> Result<crate::plugins::host::agent_connection::AgentPluginClient, AgentServerPublicError> {
         let runtime_token = self
             .credentials
             .as_ref()

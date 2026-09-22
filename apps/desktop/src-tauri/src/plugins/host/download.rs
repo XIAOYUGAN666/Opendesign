@@ -310,9 +310,6 @@ mod tests {
                     return false;
                 };
                 stream
-                    .set_nonblocking(false)
-                    .expect("accepted stream must use blocking reads");
-                stream
                     .set_read_timeout(Some(Duration::from_secs(30)))
                     .expect("read timeout");
                 let mut request = [0_u8; 2048];

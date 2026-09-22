@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ComponentProps } from "react";
+import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 import { ShimmerLabel } from "./surfaces";
 
@@ -59,50 +59,3 @@ export function GenerationLoader({
     </div>
   );
 }
-
-/** 仅九宫格点阵动态图标（不含文字，14px 大小，适配行内图标） */
-export function GenerationGridIcon({
-  variant = "rounded",
-  className,
-}: {
-  variant?: GenerationLoaderVariant;
-  className?: string;
-}) {
-  const [tick, setTick] = useState(0);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setTick((t) => t + 1);
-    }, 120);
-    return () => clearInterval(timer);
-  }, []);
-
-  const pixelOffset = Math.floor(tick / 3);
-
-  return (
-    <div
-      data-slot="generation-grid-icon"
-      aria-hidden
-      className={cn(
-        "grid grid-cols-3 gap-0.5 size-3.5 shrink-0 items-center justify-center p-[0.5px]",
-        className,
-      )}
-    >
-      {Array.from({ length: 9 }, (_, index) => {
-        const active = (index * 2 + pixelOffset) % 9 < 3;
-
-        return (
-          <span
-            key={index}
-            className={cn(
-              "bg-foreground size-[3px] transition-opacity duration-300 motion-reduce:transition-none",
-              CELL_SHAPES[variant],
-              active ? "opacity-90" : "opacity-20",
-            )}
-          />
-        );
-      })}
-    </div>
-  );
-}
-

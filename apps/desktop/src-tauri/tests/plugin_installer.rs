@@ -48,109 +48,6 @@ fn only_one_host_can_own_an_installation_root() {
 }
 
 #[test]
-#[cfg(windows)]
-#[ignore = "requires PLUGIN_STORAGE_TEST_PARENT to be the EFS-encrypted plugin data directory"]
-fn install_publishes_and_recovers_an_artifact_in_an_efs_data_root() {
-    use std::{os::windows::fs::MetadataExt, path::PathBuf};
-
-    let parent = PathBuf::from(
-        std::env::var_os("PLUGIN_STORAGE_TEST_PARENT")
-            .expect("set PLUGIN_STORAGE_TEST_PARENT to the encrypted plugin data directory"),
-    );
-    assert!(parent.is_dir());
-    assert_ne!(
-        fs::metadata(&parent).unwrap().file_attributes() & 0x4000,
-        0,
-        "configured test parent must be EFS-encrypted"
-    );
-
-    let root = tempfile::tempdir_in(parent).unwrap();
-    assert_ne!(
-        fs::metadata(root.path()).unwrap().file_attributes() & 0x4000,
-        0,
-        "temporary test root must inherit EFS encryption"
-    );
-    let installer = Installer::open(root.path()).unwrap();
-    let (verified, archive) = fixtures::signed_archive();
-    let source = root.path().join("download.zip");
-    fs::write(&source, archive).unwrap();
-
-    let record = installer
-        .install(
-            &source,
-            &verified,
-            &format!("ci_{}", "e".repeat(32)),
-            "si_fixture",
-            &AtomicBool::new(false),
-        )
-        .unwrap();
-
-    let package = installer.package_path(&record.release).unwrap();
-    assert!(package.is_dir());
-    installer
-        .verify_directory(&package, &record.release)
-        .unwrap();
-    assert_eq!(installer.records().unwrap().installations.len(), 1);
-}
-
-#[test]
-#[cfg(windows)]
-#[ignore = "requires RHINO_RELEASE_ARCHIVE and an EFS-encrypted PLUGIN_STORAGE_TEST_PARENT"]
-fn rhino_v010_release_archive_extracts_in_efs_storage() {
-    use std::{os::windows::fs::MetadataExt, path::PathBuf};
-
-    use desktop_core::plugins::host::{catalog::CatalogV1, trust::PublisherTrust};
-
-    let parent = PathBuf::from(
-        std::env::var_os("PLUGIN_STORAGE_TEST_PARENT")
-            .expect("set PLUGIN_STORAGE_TEST_PARENT to the encrypted plugin data directory"),
-    );
-    let archive = PathBuf::from(
-        std::env::var_os("RHINO_RELEASE_ARCHIVE")
-            .expect("set RHINO_RELEASE_ARCHIVE to the verified Rhino v0.1.0 archive"),
-    );
-    assert_ne!(
-        fs::metadata(&parent).unwrap().file_attributes() & 0x4000,
-        0,
-        "configured test parent must be EFS-encrypted"
-    );
-
-    let root = tempfile::tempdir_in(parent).unwrap();
-    let installer = Installer::open(root.path()).unwrap();
-    let canonical_root = root.path().canonicalize().unwrap();
-    let staging = canonical_root.join("staging/rhino-v010");
-    fs::create_dir(&staging).unwrap();
-
-    let result = installer.extract(&archive, &staging, &AtomicBool::new(false));
-    assert!(
-        result.is_ok(),
-        "the verified Rhino v0.1.0 release archive must extract: {result:?}"
-    );
-    assert!(staging.join("manifest.json").is_file());
-    assert!(staging.join("runtime/python/python.exe").is_file());
-    assert!(
-        staging
-            .join("native/rhino-mcp-bridge-0.1.0-rh8-win.yak")
-            .is_file()
-    );
-    let catalog = CatalogV1::decode(include_bytes!("../resources/plugins/catalog.v1.json"))
-        .expect("the bundled production catalog must be valid");
-    let signed_release = catalog
-        .releases
-        .iter()
-        .find(|release| release.release.package_id == "rhino")
-        .expect("the bundled catalog must include Rhino v0.1.0");
-    let verified = PublisherTrust::production()
-        .verify(signed_release, signed_release.not_before + 1, None)
-        .expect("the Rhino release must verify with its production publisher key");
-    let verification = installer.verify_directory(&staging, verified.manifest());
-    assert!(
-        verification.is_ok(),
-        "the signed Rhino v0.1.0 release must verify after extraction: {verification:?}"
-    );
-}
-
-#[test]
 fn package_directory_is_content_addressed_and_short_enough_for_nested_sdk_modules() {
     let root = tempfile::tempdir().unwrap();
     let installer = Installer::open(root.path()).unwrap();
@@ -499,71 +396,16 @@ fn recovery_discards_staging_without_activating_uncommitted_records() {
     installer.recover().unwrap();
     assert!(!staging.exists());
     assert_eq!(installer.records().unwrap().installations.len(), 1);
-    let snapshot = fs::read_to_string(journal.with_extension("jsonl")).unwrap();
-    let latest = snapshot.lines().last().unwrap();
-    let value: serde_json::Value = serde_json::from_str(latest).unwrap();
-    assert_eq!(value["payload"]["phase"], "aborted");
-}
-
-#[test]
-fn recovery_removes_an_uncommitted_partial_package_copy() {
-    let root = tempfile::tempdir().unwrap();
-    let installer = Installer::open(root.path()).unwrap();
-    let (verified, archive) = fixtures::signed_archive();
-    let source = root.path().join("download.zip");
-    fs::write(&source, archive).unwrap();
-    let connector = format!("ci_{}", "9".repeat(32));
-    let record = installer
-        .install(
-            &source,
-            &verified,
-            &connector,
-            "si_fixture",
-            &AtomicBool::new(false),
-        )
-        .unwrap();
-    installer
-        .uninstall(&connector, installer.records().unwrap().revision, false)
-        .unwrap();
-
-    let operation = uuid::Uuid::new_v4();
-    let staging = root.path().join("staging").join(operation.to_string());
-    fs::create_dir(&staging).unwrap();
-    fs::write(staging.join("partial"), b"incomplete staging").unwrap();
-    let destination = installer.package_path(&record.release).unwrap();
-    fs::create_dir(&destination).unwrap();
-    fs::write(destination.join("partial"), b"incomplete package copy").unwrap();
-    let journal = root
-        .path()
-        .join("journals")
-        .join(format!("{operation}.json"));
-    fs::write(
-        &journal,
-        serde_json::to_vec(&serde_json::json!({
-            "schemaVersion": 1,
-            "operationId": operation,
-            "phase": "publishing",
-            "record": record,
-        }))
-        .unwrap(),
-    )
-    .unwrap();
-
-    installer.recover().unwrap();
-
-    assert!(!staging.exists());
-    assert!(!destination.exists());
-    let snapshot = fs::read_to_string(journal.with_extension("jsonl")).unwrap();
-    let latest: serde_json::Value = serde_json::from_str(snapshot.lines().last().unwrap()).unwrap();
-    assert_eq!(latest["payload"]["phase"], "discarded");
-    assert!(installer
-        .find_recoverable_installation(
-            &verified.manifest().package_id,
-            &verified.manifest().plugin_version,
-            verified.archive_digest(),
-        )
+    let latest_snapshot = fs::read_to_string(journal.with_extension("jsonl"))
         .unwrap()
-        .is_none());
+        .lines()
+        .last()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&latest_snapshot).unwrap()["payload"]["phase"],
+        "aborted"
+    );
 }
 
 #[test]

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import base64
-import json
 import os
 import subprocess
 import sys
@@ -10,11 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.support.agent_server_process import (
-    _OwnedProcess,
-    _run_windows_process_query,
-    run_owned_test_command,
-)
+from tests.support.agent_server_process import run_owned_test_command
 
 
 def _child_spawning_script(pid_path: Path, *, sleep_seconds: float) -> str:
@@ -52,38 +46,6 @@ def _wait_until_pid_is_gone(pid: int) -> None:
                 return
         time.sleep(0.05)
     raise AssertionError(f"Owned child process {pid} remained alive.")
-
-
-def test_windows_process_query_uses_ascii_transport_for_unicode_command_lines(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    command_line = r"C:\工程\Rhino.exe"
-    rows = [
-        {
-            "ProcessId": 123,
-            "ParentProcessId": 45,
-            "Name": "Rhino.exe",
-            "CommandLine": command_line,
-        }
-    ]
-    payload = base64.b64encode(
-        json.dumps(rows, ensure_ascii=False).encode("utf-8")
-    )
-    calls: list[tuple[list[str], dict[str, object]]] = []
-
-    def fake_run(
-        command: list[str], **kwargs: object
-    ) -> subprocess.CompletedProcess[bytes]:
-        calls.append((command, kwargs))
-        return subprocess.CompletedProcess(command, 0, payload, b"")
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-
-    result = _run_windows_process_query("$rows = Get-CimInstance Win32_Process")
-
-    assert result == [_OwnedProcess(123, 45, "Rhino.exe", command_line)]
-    assert "ToBase64String" in calls[0][0][-1]
-    assert "text" not in calls[0][1]
 
 
 def test_owned_command_returns_a_successful_exit_code(tmp_path: Path) -> None:
