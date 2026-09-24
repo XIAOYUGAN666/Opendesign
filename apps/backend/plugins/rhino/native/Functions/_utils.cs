@@ -231,16 +231,20 @@ internal static class NativeFunctions
         var info = new Dictionary<string, object?>
         {
             ["id"] = obj.Id.ToString("D"),
-            ["name"] = obj.Attributes.Name,
+            ["name"] = string.IsNullOrWhiteSpace(obj.Attributes.Name) ? "(unnamed)" : obj.Attributes.Name,
             ["type"] = GeometryType(geometry),
-            ["layer"] = obj.Attributes.LayerIndex,
-            ["color"] = Rgb(obj.Attributes.ObjectColor),
+            ["layer"] = obj.Document?.Layers.FindIndex(obj.Attributes.LayerIndex)?.FullPath ?? "(deleted layer)",
+            ["color"] = RgbObject(obj.Attributes.ObjectColor),
             ["bounding_box"] = BoundingBox(bbox),
             ["is_valid"] = geometry.IsValid,
         };
         if (includeGeometry)
         {
-            info["geometry"] = GeometryInfo(geometry);
+            var detail = GeometryInfo(geometry);
+            if (detail is not null)
+            {
+                info["geometry"] = detail;
+            }
         }
 
         return info;
@@ -270,7 +274,10 @@ internal static class NativeFunctions
     {
         if (geometry is Point point)
         {
-            return new[] { point.Location.X, point.Location.Y, point.Location.Z };
+            return new Dictionary<string, object?>
+            {
+                ["location"] = PointArray(point.Location),
+            };
         }
 
         if (geometry is Curve curve)
@@ -305,6 +312,13 @@ internal static class NativeFunctions
     internal static double[] PointArray(Point3d point) => new[] { point.X, point.Y, point.Z };
 
     internal static int[] Rgb(Color color) => new[] { (int)color.R, (int)color.G, (int)color.B };
+
+    internal static Dictionary<string, int> RgbObject(Color color) => new()
+    {
+        ["r"] = color.R,
+        ["g"] = color.G,
+        ["b"] = color.B,
+    };
 
     internal static IEnumerable<Guid> SelectedIds(RequestContext context) =>
         context.RhinoDocument.Objects
@@ -448,15 +462,23 @@ internal static class NativeFunctions
         };
     }
 
-    internal static Dictionary<string, object?> LayerInfo(Layer layer) => new()
+    internal static Dictionary<string, object?> LayerInfo(Layer layer)
     {
-        ["id"] = layer.Id.ToString("D"),
-        ["name"] = layer.FullPath,
-        ["color"] = Rgb(layer.Color),
-        ["parent"] = layer.ParentLayerId == Guid.Empty ? null : layer.ParentLayerId.ToString("D"),
-        ["visible"] = layer.IsVisible,
-        ["locked"] = layer.IsLocked,
-    };
+        var info = new Dictionary<string, object?>
+        {
+            ["id"] = layer.Id.ToString("D"),
+            ["name"] = layer.Name,
+            ["color"] = RgbObject(layer.Color),
+            ["visible"] = layer.IsVisible,
+            ["locked"] = layer.IsLocked,
+        };
+        if (layer.ParentLayerId != Guid.Empty)
+        {
+            info["parent"] = layer.ParentLayerId.ToString("D");
+        }
+
+        return info;
+    }
 
     internal static double ParseAngleTolerance(RequestContext context) => context.AngleToleranceRadians;
 }

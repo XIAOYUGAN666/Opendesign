@@ -11,6 +11,10 @@ internal static class ObjectAttributesCommands
         var obj = NativeFunctions.RequireObject(context, parameters);
         var attributes = obj.Attributes;
         var layer = context.RhinoDocument.Layers.FindIndex(attributes.LayerIndex);
+        if (layer is null)
+        {
+            throw new NativeCommandException("layerNotFound", "The Rhino object's layer was not found.");
+        }
         var strings = attributes.GetUserStrings();
         var userStrings = new SortedDictionary<string, string>(StringComparer.Ordinal);
         if (strings is not null)
@@ -24,17 +28,23 @@ internal static class ObjectAttributesCommands
         return new Dictionary<string, object?>
         {
             ["id"] = obj.Id.ToString("D"),
-            ["name"] = attributes.Name,
+            ["name"] = string.IsNullOrWhiteSpace(attributes.Name) ? "(unnamed)" : attributes.Name,
             ["type"] = NativeFunctions.GeometryType(obj.Geometry),
-            ["layer"] = layer?.FullPath,
-            ["color"] = NativeFunctions.Rgb(attributes.ObjectColor),
+            ["layer"] = new Dictionary<string, object?>
+            {
+                ["index"] = layer.Index,
+                ["id"] = layer.Id.ToString("D"),
+                ["name"] = layer.Name,
+                ["full_path"] = layer.FullPath,
+            },
+            ["color"] = NativeFunctions.RgbObject(attributes.ObjectColor),
             ["color_source"] = attributes.ColorSource.ToString(),
             ["material_index"] = attributes.MaterialIndex,
             ["material_source"] = attributes.MaterialSource.ToString(),
             ["visible"] = attributes.Visible,
             ["locked"] = obj.IsLocked,
             ["hidden"] = obj.IsHidden,
-            ["normal"] = null,
+            ["normal"] = obj.IsNormal,
             ["user_strings"] = userStrings,
         };
     }
