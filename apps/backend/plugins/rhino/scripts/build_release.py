@@ -633,6 +633,7 @@ def _build_inputs() -> list[dict[str, str]]:
     paths = (
         PROJECT_ROOT / "pyproject.toml",
         PROJECT_ROOT / "uv.lock",
+        PROJECT_ROOT / "global.json",
         RUNTIME_LOCK_PATH,
         NATIVE_ROOT / "RhinoMcpBridge.csproj",
         NATIVE_ROOT / "packages.lock.json",
