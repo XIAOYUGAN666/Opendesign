@@ -27,8 +27,16 @@ def test_project_execution_backend_uses_the_official_async_e2b_adapter() -> None
     assert isinstance(backend, AsyncE2BSandbox)
     assert isinstance(composite, CompositeBackend)
     assert composite.default.__class__ is AsyncE2BSandbox
-    assert set(composite.routes) == {SKILLS_MOUNT, MEMORIES_MOUNT}
-    assert all(isinstance(route, FilesystemBackend) for route in composite.routes.values())
+    assert set(composite.routes) == {
+        SKILLS_MOUNT,
+        MEMORIES_MOUNT,
+        "/large_tool_results/",
+        "/conversation_history/",
+    }
+    assert isinstance(composite.routes[SKILLS_MOUNT], FilesystemBackend)
+    assert isinstance(composite.routes[MEMORIES_MOUNT], FilesystemBackend)
+    assert isinstance(composite.routes["/large_tool_results/"], StateBackend)
+    assert isinstance(composite.routes["/conversation_history/"], StateBackend)
 
 
 def test_introspection_backend_keeps_the_existing_state_default() -> None:
@@ -42,7 +50,10 @@ async def test_backend_factory_does_not_resolve_local_routes_on_the_event_loop()
     with blockbuster_ctx():
         composite = create_backend_param()
 
-    assert all(isinstance(route, FilesystemBackend) for route in composite.routes.values())
+    assert isinstance(composite.routes[SKILLS_MOUNT], FilesystemBackend)
+    assert isinstance(composite.routes[MEMORIES_MOUNT], FilesystemBackend)
+    assert isinstance(composite.routes["/large_tool_results/"], StateBackend)
+    assert isinstance(composite.routes["/conversation_history/"], StateBackend)
 
 
 def test_offline_project_graph_keeps_only_sandbox_compatible_subagents(

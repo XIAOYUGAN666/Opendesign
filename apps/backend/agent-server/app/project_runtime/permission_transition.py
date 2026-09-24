@@ -5,6 +5,7 @@ from typing import Any, Protocol
 from app.permission_profile.repository import PermissionProfileError
 from app.permission_profile.types import PermissionProfile
 from app.project_runtime.sandbox.repository import (
+    LegacyProjectSandboxGenerationRecord,
     LegacySandboxGenerationRecord,
     SandboxStoreRepository,
 )
@@ -54,11 +55,13 @@ class ProjectRuntimeProfileTransitionPort:
         try:
             records = await self._repository.list_for_recovery()
             for record in records:
-                if record.state == "killed":
+                if record.state == "disposed":
                     continue
-                if isinstance(record, LegacySandboxGenerationRecord):
-                    # v1 lacks profile revision/correlation. Task 6 recovery owns its
-                    # exact-id cleanup; never pretend an arbitrary legacy mapping is safe.
+                if isinstance(
+                    record,
+                    (LegacySandboxGenerationRecord, LegacyProjectSandboxGenerationRecord),
+                ):
+                    # Legacy Project mappings are read only by the legacy recovery owner.
                     raise PermissionProfileError("SANDBOX_CLEANUP_REQUIRED")
                 if _matches_preserved_interrupted_lease(record, interrupted_leases):
                     # Interrupted offline work is no longer executing. Keep its exact
@@ -81,7 +84,7 @@ def _lease_blocks_transition(lease: Any) -> bool:
 def _matches_preserved_interrupted_lease(
     record: Any, leases: dict[Any, Any]
 ) -> bool:
-    if record.state != "interrupted" or record.lease_id is None:
+    if record.state != "idle" or record.lease_id is None:
         return False
     lease = leases.get(record.lease_id)
     if lease is None or lease.sandbox_generation is None:

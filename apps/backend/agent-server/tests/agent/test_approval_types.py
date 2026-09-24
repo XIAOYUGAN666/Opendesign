@@ -20,20 +20,39 @@ def test_tool_identity_and_canonical_hash_are_stable_and_unambiguous() -> None:
     assert canonical_hash({"b": 1, "a": "中"}) == canonical_hash({"a": "中", "b": 1})
 
 
-def test_action_identity_round_trips_only_its_safe_binding_fields() -> None:
+def test_action_identity_v2_round_trips_without_sandbox_generation_or_snapshot() -> None:
     value = ActionIdentity(
         logical_run_id=str(uuid4()),
         thread_id=str(uuid4()),
         tool_call_id="call",
         project_id=str(uuid4()),
-        workspace_snapshot_id=str(uuid4()),
-        sandbox_generation=1,
+        workspace_binding_version=3,
         permission_profile_revision=2,
         normalized_action_hash="a" * 64,
     )
-    assert ActionIdentity.from_storage(value.storage_value()) == value
+    stored = value.storage_value()
+    assert stored["schemaVersion"] == 2
+    assert "sandboxGeneration" not in stored
+    assert "workspaceSnapshotId" not in stored
+    assert ActionIdentity.from_storage(stored) == value
     with pytest.raises(ValueError):
-        ActionIdentity.from_storage({**value.storage_value(), "credential": "forged"})
+        ActionIdentity.from_storage({**stored, "credential": "forged"})
+
+
+def test_action_identity_v1_is_readable_but_remains_generation_bound() -> None:
+    legacy = {
+        "logicalRunId": str(uuid4()),
+        "threadId": str(uuid4()),
+        "toolCallId": "call",
+        "projectId": str(uuid4()),
+        "workspaceSnapshotId": str(uuid4()),
+        "sandboxGeneration": 1,
+        "permissionProfileRevision": 2,
+        "normalizedActionHash": "a" * 64,
+    }
+    identity = ActionIdentity.from_storage(legacy)
+    assert identity.schema_version == 1
+    assert identity.storage_value() == legacy
 
 
 def test_normalized_action_rejects_extra_fields_and_invalid_hashes() -> None:

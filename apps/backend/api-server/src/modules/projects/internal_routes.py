@@ -26,6 +26,14 @@ from src.modules.projects.sync_schemas import (
     WorkspaceRunLeaseView,
     WorkspaceSnapshotEntryCollection,
     WorkspaceSnapshotView,
+    WorkspaceTaskCommit,
+    WorkspaceTaskDraftView,
+    WorkspaceTaskFileCollection,
+    WorkspaceTaskOpen,
+    WorkspaceTaskOverlayStageCreate,
+    WorkspaceTaskOverlayStageView,
+    WorkspaceTaskRefresh,
+    WorkspaceTaskView,
     WorkspaceUnresolvedLeaseView,
 )
 
@@ -55,6 +63,170 @@ async def get_runtime_binding(
 ) -> RuntimeBindingView:
     del principal
     return await service.get_runtime_binding(project_id, binding_version)
+
+
+@agent_project_router.post(
+    "/{project_id}/workspace-tasks",
+    response_model=WorkspaceTaskView,
+    status_code=status.HTTP_201_CREATED,
+)
+async def open_workspace_task(
+    project_id: UUID,
+    request: WorkspaceTaskOpen,
+    service: Annotated[ProjectService, Depends(get_project_service)],
+    principal: Annotated[Principal, Depends(require_agent_principal)],
+) -> WorkspaceTaskView:
+    del principal
+    return await service.open_workspace_task(project_id, request)
+
+
+@agent_workspace_router.get(
+    "/workspace-tasks/{task_id}",
+    response_model=WorkspaceTaskView,
+)
+async def get_workspace_task(
+    task_id: UUID,
+    service: Annotated[ProjectService, Depends(get_project_service)],
+    principal: Annotated[Principal, Depends(require_agent_principal)],
+) -> WorkspaceTaskView:
+    del principal
+    return await service.get_workspace_task(task_id)
+
+
+@agent_workspace_router.get(
+    "/workspace-tasks/{task_id}/drafts/{logical_run_id}/{interrupt_id}",
+    response_model=WorkspaceTaskDraftView,
+)
+async def get_workspace_task_draft(
+    task_id: UUID,
+    logical_run_id: UUID,
+    interrupt_id: str,
+    service: Annotated[ProjectService, Depends(get_project_service)],
+    principal: Annotated[Principal, Depends(require_agent_principal)],
+) -> WorkspaceTaskDraftView:
+    del principal
+    return await service.get_workspace_task_draft(
+        task_id, logical_run_id, interrupt_id
+    )
+
+
+@agent_workspace_router.post(
+    "/workspace-tasks/{task_id}/refresh",
+    response_model=WorkspaceTaskView,
+)
+async def refresh_workspace_task(
+    task_id: UUID,
+    request: WorkspaceTaskRefresh,
+    service: Annotated[ProjectService, Depends(get_project_service)],
+    principal: Annotated[Principal, Depends(require_agent_principal)],
+) -> WorkspaceTaskView:
+    del principal
+    return await service.refresh_workspace_task(task_id, request)
+
+
+@agent_workspace_router.get(
+    "/workspace-tasks/{task_id}/files",
+    response_model=WorkspaceTaskFileCollection,
+)
+async def list_workspace_task_files(
+    task_id: UUID,
+    service: Annotated[ProjectService, Depends(get_project_service)],
+    principal: Annotated[Principal, Depends(require_agent_principal)],
+    cursor: int | None = Query(default=None, ge=0),
+) -> WorkspaceTaskFileCollection:
+    del principal
+    return await service.list_workspace_task_files(task_id, cursor)
+
+
+@agent_workspace_router.get("/workspace-tasks/{task_id}/files/{entry_id}")
+async def read_workspace_task_file(
+    task_id: UUID,
+    entry_id: UUID,
+    service: Annotated[ProjectService, Depends(get_project_service)],
+    principal: Annotated[Principal, Depends(require_agent_principal)],
+) -> Response:
+    del principal
+    content, size_bytes, sha256 = await service.read_workspace_task_file(task_id, entry_id)
+    return Response(
+        content=content,
+        media_type="application/octet-stream",
+        headers={
+            "Content-Length": str(size_bytes),
+            "ETag": f'"{sha256}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@agent_workspace_router.post(
+    "/workspace-tasks/{task_id}/overlay-stages",
+    response_model=WorkspaceTaskOverlayStageView,
+    status_code=status.HTTP_201_CREATED,
+)
+async def stage_workspace_task_overlay(
+    task_id: UUID,
+    request: WorkspaceTaskOverlayStageCreate,
+    service: Annotated[ProjectService, Depends(get_project_service)],
+    principal: Annotated[Principal, Depends(require_agent_principal)],
+) -> WorkspaceTaskOverlayStageView:
+    del principal
+    return await service.stage_task_overlay(task_id, request)
+
+
+@agent_workspace_router.put(
+    "/workspace-tasks/{task_id}/overlay-stages/{stage_id}/contents/{operation_id}",
+    response_model=WorkspaceTaskOverlayStageView,
+)
+async def upload_workspace_task_overlay_content(
+    task_id: UUID,
+    stage_id: UUID,
+    operation_id: UUID,
+    request: Request,
+    service: Annotated[ProjectService, Depends(get_project_service)],
+    principal: Annotated[Principal, Depends(require_agent_principal)],
+) -> WorkspaceTaskOverlayStageView:
+    del principal
+    try:
+        content_length = int(request.headers["content-length"])
+    except (KeyError, ValueError) as error:
+        raise WorkspaceChangeContentInvalid() from error
+    if content_length < 0:
+        raise WorkspaceChangeContentInvalid()
+    return await service.upload_task_overlay_content(
+        task_id,
+        stage_id,
+        operation_id,
+        request.stream(),
+        content_length,
+    )
+
+
+@agent_workspace_router.post(
+    "/workspace-tasks/{task_id}/overlay-stages/{stage_id}/seal",
+    response_model=WorkspaceTaskView,
+)
+async def seal_workspace_task_overlay(
+    task_id: UUID,
+    stage_id: UUID,
+    service: Annotated[ProjectService, Depends(get_project_service)],
+    principal: Annotated[Principal, Depends(require_agent_principal)],
+) -> WorkspaceTaskView:
+    del principal
+    return await service.seal_task_overlay(task_id, stage_id)
+
+
+@agent_workspace_router.post(
+    "/workspace-tasks/{task_id}/commit",
+    response_model=WorkspaceChangeSetView | None,
+)
+async def commit_workspace_task(
+    task_id: UUID,
+    request: WorkspaceTaskCommit,
+    service: Annotated[ProjectService, Depends(get_project_service)],
+    principal: Annotated[Principal, Depends(require_agent_principal)],
+) -> WorkspaceChangeSetView | None:
+    del principal
+    return await service.commit_workspace_task(task_id, request)
 
 
 @agent_project_router.post(
@@ -287,3 +459,16 @@ async def list_unresolved_workspace_run_leases(
         project_id=project_id,
         thread_id=thread_id,
     )
+
+
+@agent_workspace_router.get(
+    "/workspace-run-leases/{lease_id}",
+    response_model=WorkspaceRunLeaseView,
+)
+async def get_workspace_run_lease(
+    lease_id: UUID,
+    service: Annotated[ProjectService, Depends(get_project_service)],
+    principal: Annotated[Principal, Depends(require_agent_principal)],
+) -> WorkspaceRunLeaseView:
+    del principal
+    return await service.get_workspace_run_lease(lease_id)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 from contextlib import asynccontextmanager
 from secrets import compare_digest
@@ -29,6 +30,7 @@ from app.project_runtime.sandbox.repository import (
     SandboxRepositoryError,
     SandboxStoreRepository,
 )
+from app.project_runtime.thread_client import AgentRuntimeThreadClient
 from app.project_runtime.types import ProjectRuntimeClientError
 from app.project_runtime.workspace.sync import WorkspaceSynchronizer
 from app.projects.api_client import ProjectRuntimeBindingError, get_runtime_binding
@@ -51,9 +53,11 @@ _SAFE_CONTROL_CATEGORIES = frozenset(
         "SANDBOX_RECOVERY_REQUIRED",
         "PROJECT_RUNTIME_RECOVERY_NOT_REQUIRED",
         "SANDBOX_MAPPING_INVALID",
+        "SANDBOX_TEMPLATE_UNAVAILABLE",
     }
 )
 _MAX_RECONCILE_REQUEST_BYTES = 64
+_logger = logging.getLogger(__name__)
 
 
 def _bearer(request: Request) -> str:
@@ -136,12 +140,19 @@ async def reconcile(request: Request) -> Response:
         async with _recovery_service() as recovery:
             await recovery.reconcile()
     except ProjectRuntimeConfigurationError:
+        _logger.warning("project runtime reconcile rejected: API_SERVER_UNAVAILABLE")
         return _control_error("API_SERVER_UNAVAILABLE")
     except (
         ProjectRuntimeClientError,
         ProjectRuntimeRecoveryError,
         SandboxRepositoryError,
     ) as error:
+        safe_category = (
+            error.category
+            if error.category in _SAFE_CONTROL_CATEGORIES
+            else "API_SERVER_UNAVAILABLE"
+        )
+        _logger.warning("project runtime reconcile rejected: %s", safe_category)
         return _control_error(error.category)
     except (ValueError, UnicodeDecodeError):
         return JSONResponse({"error": "invalid_request"}, status_code=422)
@@ -156,54 +167,86 @@ async def readiness(request: Request) -> JSONResponse:
         binding_version = int(request.query_params["bindingVersion"])
         if binding_version <= 0:
             raise ValueError
+        thread_value = request.query_params.get("threadId")
+        thread_id = UUID(thread_value) if thread_value is not None else None
     except (KeyError, ValueError):
         return JSONResponse({"error": "invalid_request"}, status_code=422)
     response: dict[str, object] = {
         "schemaVersion": 1,
         "projectId": str(project_id),
         "workspaceBindingVersion": binding_version,
-        "ready": False,
-        "reason": "E2B_CREDENTIAL_MISSING",
+        "ready": True,
+        "reason": None,
         "occupiedThreadId": None,
         "changeSetId": None,
         "expiresAt": None,
     }
-    # Credential absence must not create an API lease or a provider resource.
-    if not os.environ.get("E2B_API_KEY", ""):
-        return JSONResponse(response)
     try:
         binding = await get_runtime_binding(project_id, binding_version)
     except ProjectRuntimeBindingError as error:
         response["reason"] = (
             error.category
             if error.category in {"PROJECT_UNAVAILABLE", "WORKSPACE_BINDING_CHANGED"}
-            else "E2B_UNAVAILABLE"
+            else "PROJECT_UNAVAILABLE"
         )
+        response["ready"] = False
         return JSONResponse(response)
     if (
         binding.project_id != project_id
         or binding.workspace_binding_version != binding_version
     ):
         response["reason"] = "WORKSPACE_BINDING_CHANGED"
+        response["ready"] = False
         return JSONResponse(response)
+
+    if thread_id is None:
+        return JSONResponse(response)
+
+    # Read only the selected LangGraph Thread. Project/thread metadata is
+    # immutable, so a stale or cross-Project selection cannot expose another
+    # Thread's conflict state.
+    try:
+        environment = load_project_control_environment(os.environ)
+        thread = await AgentRuntimeThreadClient(environment).get_project_thread(
+            thread_id
+        )
+    except ProjectRuntimeConfigurationError:
+        return _control_error("PROJECT_UNAVAILABLE")
+    except ProjectRuntimeClientError as error:
+        if error.category == "PROJECT_RUNTIME_THREAD_NOT_FOUND":
+            response["ready"] = False
+            response["reason"] = "WORKSPACE_BINDING_CHANGED"
+            return JSONResponse(response)
+        return _control_error("PROJECT_UNAVAILABLE")
+    if (
+        thread.metadata.project_id != project_id
+        or thread.metadata.workspace_binding_version != binding_version
+    ):
+        response["ready"] = False
+        response["reason"] = "WORKSPACE_BINDING_CHANGED"
+        return JSONResponse(response)
+
     try:
         async with _recovery_service() as recovery:
-            inspection = await recovery.inspect(project_id, binding_version)
+            inspection = await recovery.inspect(
+                project_id, binding_version, thread_id=thread_id
+            )
     except ProjectRuntimeConfigurationError:
-        response["reason"] = "E2B_UNAVAILABLE"
-        return JSONResponse(response)
+        return _control_error("PROJECT_UNAVAILABLE")
     except (
         ProjectRuntimeClientError,
         ProjectRuntimeRecoveryError,
         SandboxRepositoryError,
     ):
-        response["reason"] = "E2B_UNAVAILABLE"
-        return JSONResponse(response)
+        return _control_error("PROJECT_UNAVAILABLE")
     relevant = inspection.lease
-    if inspection.reason is None:
-        response["ready"] = True
-        response["reason"] = None
+    if inspection.reason not in {
+        "PROJECT_WORKSPACE_BUSY",
+        "WORKSPACE_SYNC_CONFLICT",
+        "WORKSPACE_APPLY_RECOVERY_REQUIRED",
+    }:
         return JSONResponse(response)
+    response["ready"] = False
     response["reason"] = inspection.reason
     if relevant is not None:
         response["occupiedThreadId"] = str(relevant.thread_id)
@@ -212,66 +255,6 @@ async def readiness(request: Request) -> JSONResponse:
         )
         response["expiresAt"] = relevant.heartbeat_deadline
     return JSONResponse(response)
-
-
-def _session_request(
-    request: Request, *, binding_required: bool
-) -> tuple[UUID, int | None] | JSONResponse:
-    if not _require_role(request, "ui"):
-        return JSONResponse({"error": "forbidden"}, status_code=403)
-    try:
-        project_id = UUID(request.path_params["project_id"])
-        binding_version = (
-            int(request.query_params["bindingVersion"]) if binding_required else None
-        )
-        if binding_version is not None and binding_version <= 0:
-            raise ValueError
-    except (KeyError, ValueError):
-        return JSONResponse({"error": "invalid_request"}, status_code=422)
-    return project_id, binding_version
-
-
-async def _run_session_action(
-    request: Request, *, action: Literal["recover", "cleanup", "abandon"]
-) -> Response:
-    parsed = _session_request(request, binding_required=action != "cleanup")
-    if isinstance(parsed, JSONResponse):
-        return parsed
-    project_id, binding_version = parsed
-    try:
-        async with _recovery_service() as recovery:
-            if action == "recover":
-                assert binding_version is not None
-                await recovery.recover(project_id, binding_version)
-            elif action == "cleanup":
-                await recovery.cleanup(project_id)
-            else:
-                assert binding_version is not None
-                await recovery.abandon(project_id, binding_version)
-    except ProjectRuntimeConfigurationError:
-        return _control_error("API_SERVER_UNAVAILABLE")
-    except (
-        ProjectRuntimeClientError,
-        ProjectRuntimeRecoveryError,
-        SandboxRepositoryError,
-    ) as error:
-        return _control_error(error.category, status_code=409)
-    except Exception as error:
-        category = getattr(error, "category", "E2B_UNAVAILABLE")
-        return _control_error(category, status_code=409)
-    return Response(status_code=204)
-
-
-async def recover_session(request: Request) -> Response:
-    return await _run_session_action(request, action="recover")
-
-
-async def cleanup_session(request: Request) -> Response:
-    return await _run_session_action(request, action="cleanup")
-
-
-async def abandon_session(request: Request) -> Response:
-    return await _run_session_action(request, action="abandon")
 
 
 async def _associated_changeset(

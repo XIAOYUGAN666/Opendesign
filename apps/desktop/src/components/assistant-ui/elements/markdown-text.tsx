@@ -1,7 +1,5 @@
 "use client";
 
-import "@assistant-ui/react-markdown/styles/dot.css";
-
 import {
   type CodeHeaderProps,
   MarkdownTextPrimitive,
@@ -10,7 +8,7 @@ import {
 } from "@assistant-ui/react-markdown";
 import remarkGfm from "remark-gfm";
 import { type FC, memo, useMemo, useRef } from "react";
-import { useAuiState, type TextMessagePartProps } from "@assistant-ui/react";
+import type { TextMessagePartProps } from "@assistant-ui/react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
@@ -20,110 +18,6 @@ import { cn } from "@/lib/utils";
 type MarkdownTextProps = Partial<TextMessagePartProps> & {
   components?: Parameters<typeof memoizeMarkdownComponents>[0];
 };
-
-const CJK_REGEX = /[\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef]/;
-
-function tokenizeWords(text: string): { word: string; hasTrailingSpace: boolean }[] {
-  if (!text) return [];
-  if (!CJK_REGEX.test(text)) {
-    return text.split(" ").map((word, idx, arr) => ({
-      word,
-      hasTrailingSpace: idx < arr.length - 1,
-    }));
-  }
-  const tokens: { word: string; hasTrailingSpace: boolean }[] = [];
-  const regex =
-    /([a-zA-Z0-9_\-]+)|([\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef])|(\s+)|([^\s\w\u4e00-\u9fa5])/g;
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(text)) !== null) {
-    const raw = match[0];
-    if (/^\s+$/.test(raw)) {
-      if (tokens.length > 0) {
-        tokens[tokens.length - 1].hasTrailingSpace = true;
-      }
-    } else {
-      tokens.push({ word: raw, hasTrailingSpace: false });
-    }
-  }
-  return tokens;
-}
-
-function StreamingWordSpan({
-  word,
-  fresh,
-  hasTrailingSpace,
-}: {
-  word: string;
-  fresh: boolean;
-  hasTrailingSpace: boolean;
-}) {
-  return (
-    <span className="fade-in animate-in fill-mode-both duration-500 motion-reduce:animate-none">
-      <span
-        className={cn(
-          "transition-colors duration-700 motion-reduce:transition-none",
-          fresh ? "text-blue-500 dark:text-blue-400 font-medium" : undefined,
-        )}
-      >
-        {word}
-      </span>
-      {hasTrailingSpace ? " " : ""}
-    </span>
-  );
-}
-
-export function StreamingContent({ children }: { children?: React.ReactNode }) {
-  const isStreaming = useAuiState((s) => s.message.status?.type === "running");
-
-  if (!isStreaming || !children) {
-    return <>{children}</>;
-  }
-
-  if (typeof children === "string") {
-    const tokens = tokenizeWords(children);
-    if (tokens.length === 0) return null;
-    return (
-      <>
-        {tokens.map((token, i) => (
-          <StreamingWordSpan
-            key={i}
-            word={token.word}
-            fresh={tokens.length - 1 - i < 3}
-            hasTrailingSpace={token.hasTrailingSpace}
-          />
-        ))}
-      </>
-    );
-  }
-
-  if (Array.isArray(children)) {
-    const lastIdx = children.length - 1;
-    return (
-      <>
-        {children.map((child, idx) => {
-          if (idx === lastIdx && typeof child === "string") {
-            const tokens = tokenizeWords(child);
-            return (
-              <span key={idx}>
-                {tokens.map((token, i) => (
-                  <StreamingWordSpan
-                    key={i}
-                    word={token.word}
-                    fresh={tokens.length - 1 - i < 3}
-                    hasTrailingSpace={token.hasTrailingSpace}
-                  />
-                ))}
-              </span>
-            );
-          }
-          return child;
-        })}
-      </>
-    );
-  }
-
-  return <>{children}</>;
-}
 
 const useShallowStable = <T extends Record<string, unknown> | undefined>(
   value: T,
@@ -157,7 +51,6 @@ const MarkdownTextImpl: FC<MarkdownTextProps> = ({ components }) => {
       className="aui-md"
       components={markdownComponents}
       defer
-      smooth
     />
   );
 };
@@ -243,16 +136,14 @@ const defaultComponents = memoizeMarkdownComponents({
       {...props}
     />
   ),
-  p: ({ className, children, ...props }) => (
+  p: ({ className, ...props }) => (
     <p
       className={cn(
         "aui-md-p my-3 leading-relaxed first:mt-0 last:mb-0",
         className,
       )}
       {...props}
-    >
-      <StreamingContent>{children}</StreamingContent>
-    </p>
+    />
   ),
   a: ({ className, ...props }) => (
     <a
@@ -332,10 +223,8 @@ const defaultComponents = memoizeMarkdownComponents({
       {...props}
     />
   ),
-  li: ({ className, children, ...props }) => (
-    <li className={cn("aui-md-li leading-relaxed", className)} {...props}>
-      <StreamingContent>{children}</StreamingContent>
-    </li>
+  li: ({ className, ...props }) => (
+    <li className={cn("aui-md-li leading-relaxed", className)} {...props} />
   ),
   strong: ({ className, ...props }) => (
     <strong

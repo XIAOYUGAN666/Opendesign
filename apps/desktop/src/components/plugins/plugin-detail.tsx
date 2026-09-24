@@ -8,7 +8,9 @@ import {
   type RhinoFixtureActions,
 } from "@/components/plugins/rhino/detail";
 import { PluginStatus } from "@/components/plugins/plugin-status";
+import { PluginOperationProgress } from "@/components/plugins/plugin-operation-progress";
 import { PluginToolsView } from "@/components/plugins/plugin-tools";
+import type { PluginQuickActionRunner } from "@/hooks/use-plugin-lifecycle";
 import type { AgentServerConnection } from "@/lib/agent-server/agent-server-contract";
 import {
   createPluginAgentClient,
@@ -20,6 +22,7 @@ import {
 } from "@/lib/plugins/client";
 import { pluginOperationMessage } from "@/lib/plugins/plugin-error-guidance";
 import type { PluginViewV1 } from "@/lib/plugins/generated/host-contract";
+import type { PluginOperationV2 } from "@/lib/plugins/generated/host-contract";
 
 function packageIdFor(plugin: PluginViewV1): PluginPackageId {
   switch (plugin.detail.kind) {
@@ -43,6 +46,11 @@ export function PluginDetail({
   nativeRuntime,
   onRefresh,
   fixtureActions,
+  operation,
+  onOperationStarted,
+  onCancelOperation,
+  onRunQuickAction,
+  quickActionPending,
 }: {
   readonly plugin: PluginViewV1;
   readonly client: PluginHostClient;
@@ -50,6 +58,11 @@ export function PluginDetail({
   readonly nativeRuntime: boolean;
   readonly onRefresh: () => Promise<void>;
   readonly fixtureActions?: RhinoFixtureActions;
+  readonly operation?: PluginOperationV2;
+  readonly onOperationStarted?: (operation: PluginOperationV2) => void;
+  readonly onCancelOperation?: (operationId: string) => Promise<unknown>;
+  readonly onRunQuickAction?: PluginQuickActionRunner;
+  readonly quickActionPending?: boolean;
 }) {
   const toolStateKey = [
     packageIdFor(plugin),
@@ -166,6 +179,10 @@ export function PluginDetail({
           connection={connection}
           nativeRuntime={nativeRuntime}
           onRefresh={onRefresh}
+          onOperationStarted={onOperationStarted}
+          onRunQuickAction={onRunQuickAction}
+          operation={operation}
+          quickActionPending={quickActionPending}
           plugin={{ ...plugin, detail: plugin.detail }}
         />
       );
@@ -177,6 +194,10 @@ export function PluginDetail({
           fixtureActions={fixtureActions}
           nativeRuntime={nativeRuntime}
           onRefresh={onRefresh}
+          onOperationStarted={onOperationStarted}
+          onRunQuickAction={onRunQuickAction}
+          operation={operation}
+          quickActionPending={quickActionPending}
           plugin={{ ...plugin, detail: plugin.detail }}
         />
       );
@@ -197,6 +218,10 @@ export function PluginDetail({
         </p>
       </header>
       <PluginStatus plugin={plugin} />
+      <PluginOperationProgress
+        onCancel={onCancelOperation}
+        operation={operation}
+      />
       {packageDetail}
       <PluginToolsView
         busy={preferencesBusy}

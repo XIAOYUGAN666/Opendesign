@@ -4,6 +4,7 @@ import logging
 from typing import Any
 
 from e2b import AsyncSandbox
+from deepagents.backends.protocol import SandboxBackendProtocol
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
 from app.agent.params.backend import create_backend_param
 from app.agent.params.context_schema import create_context_schema_param
@@ -24,14 +25,23 @@ def assemble_agent_params(
     model_environment: ModelEnvironment,
     logger: logging.Logger,
     sandbox: AsyncSandbox | None = None,
+    backend: SandboxBackendProtocol | None = None,
     project_execution: bool = False,
+    project_scope: object | None = None,
     plugin_catalog: PluginToolCatalog | None = None,
 ) -> dict[str, Any]:
     plugin_catalog = plugin_catalog if plugin_catalog is not None else PluginToolCatalog()
     tools = [] if project_execution else create_tools_param()
     tools = [*tools, *plugin_catalog.tools]
     subagents = create_subagents_param(model_environment=model_environment)
-    backend = create_backend_param() if sandbox is None else create_backend_param(sandbox=sandbox)
+    if backend is None:
+        backend_param = (
+            create_backend_param()
+            if sandbox is None
+            else create_backend_param(sandbox=sandbox)
+        )
+    else:
+        backend_param = create_backend_param(backend=backend)
     params: dict[str, Any] = {
         "model": create_model_param(model_environment=model_environment),
         "tools": tools,
@@ -39,13 +49,14 @@ def assemble_agent_params(
         "middleware": create_middleware_param(
             model_environment=model_environment,
             logger=logger,
+            project_scope=project_scope,
             plugin_catalog=plugin_catalog,
         ),
         "subagents": subagents,
         "skills": create_skills_param(),
         "memory": create_memory_param(),
         "permissions": create_permissions_param(),
-        "backend": backend,
+        "backend": backend_param,
         "context_schema": create_context_schema_param(),
     }
     validate_assembled_params(params)

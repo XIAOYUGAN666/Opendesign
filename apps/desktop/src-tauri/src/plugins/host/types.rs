@@ -42,6 +42,8 @@ pub enum PluginError {
     DownloadRejected,
     #[error("operationCancelled")]
     OperationCancelled,
+    #[error("operationInterrupted")]
+    OperationInterrupted,
     #[error("hostAlreadyRunning")]
     HostAlreadyRunning,
     #[error("providerStartFailed")]

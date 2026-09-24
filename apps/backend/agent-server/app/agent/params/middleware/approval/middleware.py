@@ -109,9 +109,11 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
         model_environment: ModelEnvironment | None = None,
         reviewer: Any | None = None,
         logger: logging.Logger | None = None,
+        project_scope: object | None = None,
     ) -> None:
         self.registry_service = registry_service or _EmptyRegistryService()
         self.reviewer = reviewer
+        self.project_scope = project_scope
         if self.reviewer is None and model_environment is not None:
             from app.agent.params.middleware.approval.reviewer import create_reviewer
 
@@ -138,8 +140,7 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             thread_id=str(effective.thread_id),
             tool_call_id=call_id,
             project_id=str(effective.project_id),
-            workspace_snapshot_id=str(effective.workspace_snapshot_id),
-            sandbox_generation=effective.sandbox_generation,
+            workspace_binding_version=effective.workspace_binding_version,
             permission_profile_revision=effective.permission_profile_revision,
             normalized_action_hash=action.normalized_action_hash,
         )
@@ -331,16 +332,26 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                 else:
                     evaluation["route"] = "deny"
                     evaluation["reasonCode"] = "AUTOMATIC_REVIEW_" + outcome.status.upper()
+        update: dict[str, object] = {
+            "pending_permission_actions": pending,
+            "permission_evaluations": evaluations,
+            "execution_permits": permits,
+            "review_attempts": review_attempts,
+        }
+        if pending:
+            reference = None
+            seal_pending_draft = getattr(self.project_scope, "seal_pending_draft", None)
+            if callable(seal_pending_draft):
+                reference = await seal_pending_draft(str(uuid4()))
+            storage_value = getattr(reference, "storage_value", None)
+            if reference is not None and not callable(storage_value):
+                raise ValueError("PERMISSION_REVIEW_REQUIRED")
+            update["workspace_draft"] = (
+                storage_value() if callable(storage_value) else None
+            )
         return ExtendedModelResponse(
             model_response=response,
-            command=Command(
-                update={
-                    "pending_permission_actions": pending,
-                    "permission_evaluations": evaluations,
-                    "execution_permits": permits,
-                    "review_attempts": review_attempts,
-                }
-            ),
+            command=Command(update=update),
         )
 
     def _human_response(

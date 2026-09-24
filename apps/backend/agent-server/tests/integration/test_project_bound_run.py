@@ -461,7 +461,7 @@ async def test_relink_invalidates_an_old_session_without_writing_the_new_root(
         assert stack.readiness(relinked)["ready"] is True
 
 
-def test_missing_e2b_credential_denies_the_actual_graph_before_a_lease_or_local_write(
+def test_pure_project_chat_sends_without_e2b_credential_or_workspace_lease(
     tmp_path: Path,
 ) -> None:
     with running_project_runtime_stack(tmp_path, e2b_credential=False) as stack:
@@ -476,10 +476,10 @@ def test_missing_e2b_credential_denies_the_actual_graph_before_a_lease_or_local_
             json={"assistant_id": "agent", "input": {"messages": []}},
             timeout=10,
         )
-        assert run.status_code == 503, run.text
-        assert run.json()["detail"] == "E2B_CREDENTIAL_MISSING"
+        assert run.status_code == 200, run.text
+        assert "__error__" not in run.json()
         assert source.read_bytes() == b"baseline\n"
-        assert stack.readiness(project)["reason"] == "E2B_CREDENTIAL_MISSING"
+        assert stack.readiness(project, thread_id)["ready"] is True
         unresolved = httpx.get(
             f"{stack.api.url}/api/internal/v1/workspace-run-leases/unresolved",
             params={"projectId": str(project.project_id)},

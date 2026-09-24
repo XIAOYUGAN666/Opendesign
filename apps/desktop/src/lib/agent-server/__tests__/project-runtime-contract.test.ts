@@ -36,7 +36,7 @@ describe("Project runtime contract", () => {
 
   test.each([
     { ...ready, unexpected: true },
-    { ...ready, ready: true, reason: "E2B_UNAVAILABLE" },
+    { ...ready, ready: false, reason: "SANDBOX_CLEANUP_REQUIRED" },
     { ...ready, ready: false, reason: null },
     { ...ready, projectId: "not-a-uuid" },
     { ...ready, expiresAt: "not-a-timestamp" },
@@ -46,14 +46,16 @@ describe("Project runtime contract", () => {
     );
   });
 
-  test("accepts the explicit sandbox recovery disposition", () => {
+  test("adds the selected Thread only when it is available", () => {
     expect(
-      parseProjectExecutionReadiness({
-        ...ready,
-        ready: false,
-        reason: "SANDBOX_RECOVERY_REQUIRED",
-        occupiedThreadId: "22222222-2222-4222-8222-222222222222",
-      }).reason,
-    ).toBe("SANDBOX_RECOVERY_REQUIRED");
+      projectRuntimeReadinessUrl(
+        connection,
+        ready.projectId,
+        ready.workspaceBindingVersion,
+        "33333333-3333-4333-8333-333333333333",
+      ),
+    ).toBe(
+      "http://127.0.0.1:8123/project-runtime/projects/11111111-1111-4111-8111-111111111111/readiness?bindingVersion=1&threadId=33333333-3333-4333-8333-333333333333",
+    );
   });
 });

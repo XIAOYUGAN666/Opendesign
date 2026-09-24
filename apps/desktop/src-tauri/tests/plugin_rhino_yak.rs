@@ -50,7 +50,7 @@ impl desktop_core::plugins::rhino::yak::YakProcessRunner for FakeYakRunner {
         self.commands.lock().unwrap().push(command);
         Ok(desktop_core::plugins::rhino::yak::YakOutput {
             stdout: if is_list {
-                "rhino-mcp-bridge (0.1.0)\n".into()
+                "Package directory: C:\\Rhino\\packages\\8.0\n\nrhino-mcp-bridge (0.1.0)\n".into()
             } else {
                 String::new()
             },
@@ -76,26 +76,24 @@ fn fake_process_adapter_observes_only_the_three_fixed_yak_operations() {
 }
 
 #[test]
-fn yak_list_parses_exact_package_semver_pairs_and_rejects_ambiguity() {
+fn yak_list_requires_rhino_8_header_and_validates_managed_package() {
     assert_eq!(
-        parse_yak_list("other-package (2.1.0)\r\nrhino-mcp-bridge (0.1.0)\r\n").unwrap(),
-        vec![
-            YakPackageV1 {
-                package_id: "other-package".into(),
-                version: Version::parse("2.1.0").unwrap(),
-            },
-            YakPackageV1 {
-                package_id: "rhino-mcp-bridge".into(),
-                version: Version::parse("0.1.0").unwrap(),
-            }
-        ]
+        parse_yak_list(
+            "Package directory: C:\\Rhino\\packages\\8.0\r\n\r\nDlubal-plugin (8.614.9.2)\r\nrhino-mcp-bridge (0.1.0)\r\nrhinomcp (0.4.1.1)\r\n"
+        )
+        .unwrap(),
+        vec![YakPackageV1 {
+            package_id: "rhino-mcp-bridge".into(),
+            version: Version::parse("0.1.0").unwrap(),
+        }]
     );
 
     for invalid in [
-        "rhino-mcp-bridge 0.1.0\n",
-        "rhino-mcp-bridge (not-a-version)\n",
-        "rhino-mcp-bridge (0.1.0)\nrhino-mcp-bridge (0.1.0)\n",
-        "unexpected Yak output\n",
+        "rhino-mcp-bridge (0.1.0)\n",
+        "Package directory: C:\\Rhino\\packages\\8.0\nrhino-mcp-bridge 0.1.0\n",
+        "Package directory: C:\\Rhino\\packages\\8.0\nrhino-mcp-bridge (not-a-version)\n",
+        "Package directory: C:\\Rhino\\packages\\8.0\nrhino-mcp-bridge (0.1.0)\nrhino-mcp-bridge (0.1.0)\n",
+        "Package directory: C:\\Rhino\\packages\\8.0\nunexpected Yak output\n",
     ] {
         assert!(parse_yak_list(invalid).is_err(), "{invalid:?}");
     }

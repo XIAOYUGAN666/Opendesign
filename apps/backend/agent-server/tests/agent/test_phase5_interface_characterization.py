@@ -160,7 +160,7 @@ def test_phase4_offline_legacy_boundary_and_execute_identity_are_locked() -> Non
         updatedAt="2026-09-12T00:00:00Z",
     )
     assert SANDBOX_MAPPING_NAMESPACE == ("project-runtime", "sandboxes")
-    assert SANDBOX_SCHEMA_VERSION == 2
+    assert SANDBOX_SCHEMA_VERSION == 3
     assert record.sandbox_id == SecretStr("provider-private-id")
     assert record.network_mode == "offline"
     assert record.storage_value()["networkMode"] == "offline"

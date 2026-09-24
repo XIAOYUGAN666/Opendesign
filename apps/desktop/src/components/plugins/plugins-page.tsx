@@ -1,19 +1,15 @@
 "use client";
 
 import { RefreshCw } from "lucide-react";
-import { Suspense, useMemo } from "react";
+import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { useAgentServerRuntime } from "@/components/MyAssistant";
 import { PluginCard } from "@/components/plugins/plugin-card";
 import { PluginDetail } from "@/components/plugins/plugin-detail";
+import { usePluginRuntime } from "@/components/plugins/plugin-runtime-provider";
 import { Button } from "@/components/ui/button";
-import { usePluginLifecycle } from "@/hooks/use-plugin-lifecycle";
-import {
-  createPluginHostClient,
-  isPluginNativeRuntime,
-  pluginFixtureLabel,
-} from "plugin-host-client";
+import { isPluginNativeRuntime, pluginFixtureLabel } from "plugin-host-client";
 
 export function PluginsPage() {
   return (
@@ -24,8 +20,16 @@ export function PluginsPage() {
 }
 
 function PluginsPageContent() {
-  const client = useMemo(() => createPluginHostClient(), []);
-  const { state, refresh } = usePluginLifecycle(client);
+  const {
+    client,
+    state,
+    operations,
+    quickActions,
+    refresh,
+    registerOperation,
+    cancelOperation,
+    runQuickAction,
+  } = usePluginRuntime();
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedPackage = searchParams.get("package");
@@ -65,6 +69,7 @@ function PluginsPageContent() {
           </div>
           <Button
             aria-label="刷新插件"
+            disabled={Object.values(quickActions).some(Boolean)}
             onClick={() => void refresh()}
             size="icon"
             variant="outline"
@@ -108,6 +113,19 @@ function PluginsPageContent() {
                 }
                 nativeRuntime={isPluginNativeRuntime()}
                 onRefresh={refresh}
+                onOperationStarted={registerOperation}
+                onCancelOperation={cancelOperation}
+                onRunQuickAction={runQuickAction}
+                quickActionPending={
+                  quickActions[
+                    selectedPlugin.packageId as "dlubal-rfem" | "rhino"
+                  ]
+                }
+                operation={
+                  operations[
+                    selectedPlugin.packageId as "dlubal-rfem" | "rhino"
+                  ]
+                }
                 fixtureActions={fixtureActions}
                 plugin={selectedPlugin}
               />

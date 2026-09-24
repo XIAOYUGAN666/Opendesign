@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 
 import { ProjectPreflightBar } from "@/components/chat/project-preflight-bar";
 import type { ProjectSendGateResult } from "@/lib/projects/project-send-gate";
@@ -27,21 +27,19 @@ const project = {
 const gate: ProjectSendGateResult = {
   allowed: false,
   disabled: true,
-  reasonCode: "E2B_UNAVAILABLE",
-  reason: "当前执行环境尚未接通，消息暂不能发送。",
+  reasonCode: "PROJECT_WORKSPACE_BUSY",
+  reason: "项目正在使用。",
 };
 
 describe("ProjectPreflightBar", () => {
   test("keeps the project picker compact when sending is unavailable", () => {
-    const onSelect = jest.fn();
-    const onCreateProject = jest.fn();
     render(
       <ProjectPreflightBar
         projects={[project]}
         selection={{ projectId: project.id, workspaceBindingVersion: 2 }}
         gate={gate}
-        onSelect={onSelect}
-        onCreateProject={onCreateProject}
+        onSelect={jest.fn()}
+        onCreateProject={jest.fn()}
       />,
     );
 
@@ -50,12 +48,6 @@ describe("ProjectPreflightBar", () => {
       screen.getByRole("combobox", { name: "结构项目" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("combobox", { name: "结构项目" }));
-    fireEvent.click(screen.getByRole("option", { name: /结构项目/ }));
-    expect(onSelect).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(screen.getByRole("combobox", { name: "结构项目" }));
-    fireEvent.click(screen.getByRole("button", { name: "新建项目" }));
-    expect(onCreateProject).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/清理远程环境/u)).not.toBeInTheDocument();
   });
 });

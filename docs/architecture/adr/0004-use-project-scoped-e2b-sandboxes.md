@@ -1,5 +1,7 @@
 # ADR 0004：使用 Project-scoped E2B Sandbox
 
+> 本 ADR 的 Project-scoped generation 决定已由 [ADR 0015](0015-use-thread-scoped-execution-environments.md) 取代。E2B 仍是文件与 shell execution provider；不回退本机执行。
+
 ## Context
 
 OpenDesign 需要让 Agent 执行文件操作和 Linux shell，同时不能把用户 Windows 主机、任意本机路径或 credential 暴露给模型执行环境。一个 Project 的多个 Thread 共享同一 Workspace，但不同 Project 的数据、生命周期与成本必须隔离。
@@ -55,4 +57,4 @@ kill-confirm，不构成通用 hosted web 或 Windows host execution。
 
 ## Status
 
-Accepted — 2026-09-09
+Superseded for sandbox scope and lifecycle by [ADR 0015](0015-use-thread-scoped-execution-environments.md); E2B provider and no-host-fallback decisions remain.

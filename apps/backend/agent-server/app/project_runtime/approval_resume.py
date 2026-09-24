@@ -15,6 +15,7 @@ from app.project_runtime.sandbox.repository import (
     SandboxStoreRepository,
 )
 from app.project_runtime.session import WorkspaceLease, WorkspaceSnapshot
+from app.project_runtime.workspace_draft import DraftReference
 
 
 class ApprovalResumeError(RuntimeError):
@@ -28,9 +29,10 @@ class ApprovalResumeError(RuntimeError):
 @dataclass(frozen=True, slots=True)
 class ApprovalResumeResolution:
     effective_run_context: EffectiveRunContext
-    lease: WorkspaceLease
-    snapshot: WorkspaceSnapshot
-    record: SandboxGenerationRecord
+    lease: WorkspaceLease | None
+    snapshot: WorkspaceSnapshot | None
+    record: SandboxGenerationRecord | None
+    draft_reference: DraftReference | None = None
 
 
 class ApprovalResumeResolver:
@@ -64,6 +66,54 @@ class ApprovalResumeResolver:
             != effective.workspace_binding_version
         ):
             raise ApprovalResumeError("WORKSPACE_BINDING_CHANGED")
+
+        if effective.workspace_task_id is not None:
+            reference = pending.workspace_draft
+            if (
+                reference is None
+                or reference.task_id != effective.workspace_task_id
+                or reference.logical_run_id != effective.logical_run_id
+                or effective.workspace_overlay_version is None
+                or reference.overlay_version
+                not in {
+                    effective.workspace_overlay_version,
+                    effective.workspace_overlay_version + 1,
+                }
+            ):
+                raise ApprovalResumeError("WORKSPACE_TASK_OVERLAY_STAGE_NOT_FOUND")
+            try:
+                await self._api.get_workspace_task_draft(reference)
+            except Exception as error:
+                category = getattr(error, "category", None)
+                if category in {
+                    "WORKSPACE_TASK_NOT_FOUND",
+                    "WORKSPACE_TASK_EXPIRED",
+                    "WORKSPACE_TASK_OVERLAY_STAGE_NOT_FOUND",
+                    "WORKSPACE_BINDING_CHANGED",
+                }:
+                    raise ApprovalResumeError(category) from error
+                raise ApprovalResumeError("SANDBOX_SESSION_LOST") from error
+            return ApprovalResumeResolution(
+                effective_run_context=effective,
+                lease=None,
+                snapshot=None,
+                record=None,
+                draft_reference=reference,
+            )
+
+        if (
+            pending.workspace_draft is not None
+            or effective.workspace_run_lease_id is None
+            and effective.workspace_snapshot_id is None
+            and effective.sandbox_generation is None
+        ):
+            return ApprovalResumeResolution(
+                effective_run_context=effective,
+                lease=None,
+                snapshot=None,
+                record=None,
+                draft_reference=None,
+            )
 
         lease = await self._resolve_exact_lease(thread_id, effective)
         record = await self._resolve_exact_record(effective, lease)
@@ -140,7 +190,7 @@ class ApprovalResumeResolver:
         self, effective: EffectiveRunContext, lease: Any
     ) -> SandboxGenerationRecord:
         try:
-            record = await self._repository.get(effective.project_id)
+            record = await self._repository.get(effective.project_id, effective.thread_id)
         except SandboxRepositoryError as error:
             raise ApprovalResumeError("SANDBOX_SESSION_LOST") from error
         if (
@@ -151,7 +201,7 @@ class ApprovalResumeResolver:
             or record.network_mode != "offline"
             or record.permission_profile_revision
             != effective.permission_profile_revision
-            or record.state != "interrupted"
+            or record.state != "idle"
         ):
             raise ApprovalResumeError("SANDBOX_SESSION_LOST")
         return record

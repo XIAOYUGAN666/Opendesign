@@ -44,9 +44,9 @@ fixture Playwright 只证明 part partition、刷新 hydration、单一 approval
 
 ### Phase 2/3 Project、Thread 与 execution 路径
 
-`tests/e2e/project-preflight.spec.ts` 和对应 Jest tests 覆盖 managed/linked Project create、native folder intent 的安全摘要、cancel/duplicate-root/relink、empty-Thread preflight、New 清空 draft selection、不可用/busy 的中文 Send disabled reason，以及按 Project 分组的同一 Thread store。`thread-list-adapter` tests 还验证稳定 UUID、不可变 `project_id`/`workspace_binding_version` metadata、stable retry 的远端重读和 mismatch rejection。
+`tests/e2e/project-preflight.spec.ts` 和对应 Jest tests 覆盖 managed/linked Project create、native folder intent 的安全摘要、cancel/duplicate-root/relink、empty-Thread preflight、New 清空 draft selection、当前 Thread 的不可用/冲突 Send reason，以及按 Project 分组的同一 Thread store。普通对话不等待 E2B readiness；readiness 请求按当前 Thread 区分。`thread-list-adapter` tests 还验证稳定 UUID、不可变 `project_id`/`workspace_binding_version` metadata、stable retry 的远端重读和 mismatch rejection。
 
-`tests/e2e/project-execution.spec.ts` 在 browser-mode 中启动 test-owned api-server/Agent stack，以唯一临时 PostgreSQL database/data dir 和 E2B factory-boundary fake 覆盖真实 HTTP snapshot/lease/ChangeSet/recovery wiring；fake 不能绕过 production path/hash/lease/journal validation。生产 bundle 扫描必须确认不存在 fixture readiness marker 或 runtime/credential 名称。原生 picker raw path、API private storage、lease/sandbox ID 与 runtime credential 不进入 WebView、Thread metadata 或普通日志。
+`tests/e2e/project-execution.spec.ts` 在 browser-mode 中启动 test-owned api-server/Agent stack，以唯一临时 PostgreSQL database/data dir 和 E2B factory-boundary fake 覆盖真实 HTTP snapshot/Thread task/overlay/ChangeSet/recovery wiring；fake 不能绕过 production path/hash/lease/journal validation。生产 bundle 扫描必须确认不存在 fixture readiness marker 或 runtime/credential 名称。原生 picker raw path、API private storage、lease/sandbox ID 与 runtime credential 不进入 WebView、Thread metadata 或普通日志。
 
 ## Agent Server
 
@@ -60,7 +60,13 @@ uv run python -m pytest -q
 
 `tests/test_langgraph_config.py` 还锁定主 Agent Server 的 browser-development CORS：唯一允许来源是 `http://localhost:3000`，credentials 关闭，且不允许 `https://example.com` 或 `Origin: null`。
 
-Phase 3 deterministic integration 位于 `tests/integration/test_project_bound_run.py`、`test_project_runtime_recovery.py` 及相邻 contract tests。它通过 test-owned HTTP stack 验证 immutable snapshot、不同 Project 并发、同 Project 单写 race、no-op 与 add/modify/delete、conflict export/abandon、cancel/partial transfer、Agent crash、API journal recovery、relink invalidation、credential/provider unavailable、zero secret/path exposure 和 exact cleanup。相同 Project race 与 crash recovery 在一次测试调用内重复至少 20 次，不以任意 sleep 同步。
+Phase 3 deterministic integration 位于 `tests/integration/test_project_bound_run.py`、`test_project_runtime_recovery.py` 及相邻 contract tests。它通过 test-owned HTTP stack 验证 immutable snapshot、Thread task/overlay、不同 Thread 在同一 Project 下独立执行、no-op 与 add/modify/delete、冲突 export/abandon、cancel/partial transfer、Agent crash、API journal recovery、relink invalidation、credential/provider unavailable、zero secret/path exposure 和后台 exact-generation cleanup。迁移/并发/崩溃 gate 的 PostgreSQL 实测仍需独立运行，fake service 不替代数据库证据。
+
+### Thread-scoped sandbox lifecycle（2026-09-24）
+
+Agent focused control/recovery suite 验证所选 Thread 的 readiness、纯聊天零 E2B 要求、approval draft identity 和自动清理分类。`tests/agent/test_lazy_project_backend.py` 验证 Deep Agents 官方 backend contract 的惰性调用和并发合并；`tests/agent/test_task_sandbox_reconciler.py` 验证安全状态与后台回收策略。Desktop readiness/send gate tests 验证新 Thread 不受另一 Thread 的 E2B 状态影响，且界面不提供日常 sandbox cleanup/recovery controls。
+
+本轮实际结果：Agent lifecycle control/recovery focused 命令为 `11 passed, 15 skipped`；Agent full pytest 为 `632 passed, 44 skipped, 1 warning`；API full pytest 为 `435 passed, 87 skipped, 1 warning`；Desktop full Jest 为 `88 suites / 404 tests passed`，typecheck 与 static build 通过。Project execution/preflight 的 3 个 Playwright case 通过；Desktop 全量 Playwright 为 `21/31`，10 个失败位于 approval、assistant-ui、permission profile、plugin progress 与 tool timeline 流程。当前工作树的全量 lint 在 assistant-ui/session-timeline 路径报告 14 个错误，全量 format check 有 11 个文件未通过；Thread lifecycle 变更文件的定向 lint/format 检查通过。未运行 live E2B、真实 PostgreSQL migration/concurrency/hard-kill、Tauri WebView；这些状态不能由确定性结果替代。
 
 ### Phase 6 approval resume（已完成：受控生命周期边界）
 

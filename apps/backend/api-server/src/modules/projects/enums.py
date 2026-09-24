@@ -56,6 +56,11 @@ class WorkspaceChangeKind(StrEnum):
     DELETE = "delete"
 
 
+class WorkspaceTaskOverlayStageState(StrEnum):
+    STAGING = "staging"
+    SEALED = "sealed"
+
+
 class WorkspaceApplyJournalState(StrEnum):
     PREPARING = "preparing"
     APPLYING = "applying"

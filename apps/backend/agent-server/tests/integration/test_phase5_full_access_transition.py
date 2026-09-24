@@ -39,17 +39,21 @@ class FakeLifecycle:
         self.killed.append(record.generation)
         if self.failure:
             raise RuntimeError("provider cleanup ambiguity")
-        return await self.repository.mark_killed(record)
+        disposing = await self.repository.mark_cleanup_required(record)
+        return await self.repository.mark_killed(disposing)
 
 
 async def _active_mapping(repository: SandboxStoreRepository, project_id: UUID) -> None:
+    thread_id = uuid4()
     reserved = await repository.reserve_generation(
         project_id=project_id,
         workspace_binding_version=1,
         lease_id=uuid4(),
-        thread_id=uuid4(),
+        thread_id=thread_id,
         network_mode="offline",
         permission_profile_revision=1,
+        template_id="workspace-tools-v1",
+        template_fingerprint="4" * 64,
         expected=None,
     )
     await repository.activate_generation(reserved, sandbox_id="private-provider-id")

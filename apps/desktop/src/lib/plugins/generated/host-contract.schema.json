@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "HostContractV1",
-  "description": "Aggregate used only to export the authoritative Host IPC JSON Schema.",
+  "title": "HostContractV2",
+  "description": "Aggregate used only to export the current Host IPC JSON Schema.",
   "type": "object",
   "properties": {
     "connector_request": { "$ref": "#/$defs/ConnectorRequest" },
     "install_request": { "$ref": "#/$defs/InstallRequest" },
     "lifecycle_hint": { "$ref": "#/$defs/PluginLifecycleHintV1" },
-    "operation": { "$ref": "#/$defs/PluginOperationV1" },
+    "operation": { "$ref": "#/$defs/PluginOperationV2" },
     "plugin": { "$ref": "#/$defs/PluginViewV1" },
     "refresh_plugin_request": { "$ref": "#/$defs/RefreshPluginRequestV1" },
     "retry_plugin_request": { "$ref": "#/$defs/RetryPluginRequestV1" },
@@ -192,6 +192,7 @@
         "downloadFailed",
         "downloadRejected",
         "operationCancelled",
+        "operationInterrupted",
         "hostAlreadyRunning",
         "providerStartFailed",
         "providerExited",
@@ -235,23 +236,76 @@
       "additionalProperties": false,
       "required": ["packageId", "revision"]
     },
-    "PluginOperationV1": {
+    "PluginOperationKindV2": {
+      "type": "string",
+      "enum": ["install", "update"]
+    },
+    "PluginOperationStageV2": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "validating",
+        "downloading",
+        "extracting",
+        "verifying",
+        "publishing",
+        "activating",
+        "reconciling",
+        "completed"
+      ]
+    },
+    "PluginOperationStateV2": {
+      "type": "string",
+      "enum": ["queued", "running", "succeeded", "failed", "cancelled"]
+    },
+    "PluginOperationV2": {
       "type": "object",
       "properties": {
+        "bytesCompleted": {
+          "type": ["integer", "null"],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "bytesTotal": {
+          "type": ["integer", "null"],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "canCancel": { "type": "boolean" },
+        "cancelRequested": { "type": "boolean" },
         "error": {
           "anyOf": [{ "$ref": "#/$defs/PluginError" }, { "type": "null" }]
         },
+        "kind": { "$ref": "#/$defs/PluginOperationKindV2" },
         "operationId": { "type": "string" },
+        "packageId": { "$ref": "#/$defs/PluginPackageIdV2" },
+        "revision": { "type": "integer", "format": "uint64", "minimum": 0 },
         "schemaVersion": {
           "type": "integer",
           "format": "uint32",
           "minimum": 0
         },
-        "state": { "type": "string" }
+        "stage": { "$ref": "#/$defs/PluginOperationStageV2" },
+        "startedAtMs": { "type": "integer", "format": "uint64", "minimum": 0 },
+        "state": { "$ref": "#/$defs/PluginOperationStateV2" },
+        "updatedAtMs": { "type": "integer", "format": "uint64", "minimum": 0 }
       },
       "additionalProperties": false,
-      "required": ["schemaVersion", "operationId", "state"]
+      "required": [
+        "schemaVersion",
+        "operationId",
+        "packageId",
+        "kind",
+        "state",
+        "stage",
+        "revision",
+        "cancelRequested",
+        "canCancel",
+        "startedAtMs",
+        "updatedAtMs"
+      ]
     },
+    "PluginPackageIdV2": { "type": "string", "enum": ["dlubal-rfem", "rhino"] },
     "PluginProcessStateV1": {
       "type": "string",
       "enum": ["stopped", "starting", "running", "stopping", "failed"]

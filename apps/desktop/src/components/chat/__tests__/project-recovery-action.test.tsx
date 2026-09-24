@@ -13,24 +13,6 @@ describe("ProjectRecoveryAction", () => {
       "刷新项目",
       "onReloadProject",
     ],
-    [
-      "sandboxRecover",
-      "远程工作副本等待恢复。",
-      "恢复远程工作",
-      "onRecoverSession",
-    ],
-    [
-      "sandboxCleanup",
-      "远程执行环境需要清理。",
-      "清理远程环境",
-      "onCleanupSession",
-    ],
-    [
-      "sandboxLost",
-      "原远程工作副本已失效。",
-      "放弃失效任务",
-      "onAbandonSession",
-    ],
   ] as const)(
     "routes %s recovery to its owner",
     (kind, message, actionName, callbackName) => {
@@ -44,14 +26,6 @@ describe("ProjectRecoveryAction", () => {
       expect(callback).toHaveBeenCalledTimes(1);
     },
   );
-
-  test("keeps the E2B state informational", () => {
-    const callback = jest.fn();
-    render(<ProjectRecoveryAction kind="e2b" onRetryApi={callback} />);
-    expect(screen.getByRole("status")).toHaveTextContent("执行环境尚未接通");
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    expect(callback).not.toHaveBeenCalled();
-  });
 
   test("renders only the recovery control in compact mode", () => {
     const onRetryApi = jest.fn();

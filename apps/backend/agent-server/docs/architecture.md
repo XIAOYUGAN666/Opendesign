@@ -1,12 +1,12 @@
 # Agent Server 架构
 
-最后核实：2026-09-12
+最后核实：2026-09-24
 
 作用域：`apps/backend/agent-server`。本文只记录当前 Agent Server 的 LangGraph 实现；目标系统形态见仓库级 [目标架构](../../../../docs/architecture/target-architecture.md)。
 
 ## 责任与组装
 
-Agent Server 拥有 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection、interrupt/resume，以及 Phase 3–5 offline/online E2B session/generation mapping、profile transition 与显式 recovery orchestration。`langgraph.json` 从 `app/agent/agent.py:agent` 导出 graph；`app/agent/params/assembly.py` 是 `create_deep_agent(...)` 参数的唯一聚合入口。参数 package 按官方 extension point 组装 model、tools、system prompt、middleware、skills、memory、permissions、backend、context schema 和 subagents。
+Agent Server 拥有 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection、interrupt/resume，以及 Phase 3–5 Thread-scoped offline/online E2B lifecycle、profile transition 与后台 reconciliation。`langgraph.json` 从 `app/agent/agent.py:agent` 导出 graph；`app/agent/params/assembly.py` 是 `create_deep_agent(...)` 参数的唯一聚合入口。参数 package 按官方 extension point 组装 model、tools、system prompt、middleware、skills、memory、permissions、backend、context schema 和 subagents。
 
 Agent Server 不安装、启动或监管 MCP Provider，不拥有 Desktop UI 或 Provider process lifecycle。它通过受 runtime credential 保护的 Host snapshot 接收插件描述，用官方 `langchain.mcp.MCPAdapter` 与 FastMCP 4 单连接 ClientGroup 消费经校验的 loopback Streamable HTTP endpoint；Provider 的 tool schema 和外部软件 error 仍由 Provider 拥有。首个签名 Dlubal RFEM artifact 已通过真实 Host attachment，后续插件仍须分别提供发布和真实工程软件证据。
 
@@ -14,25 +14,26 @@ Agent Server 不安装、启动或监管 MCP Provider，不拥有 Desktop UI 或
 
 [ADR 0012](../../../../docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md) 规定 Phase 4 的 Agent Server owner：application-global profile、冻结的 admission ticket/effective run context、normalized action identity、reviewer terminal result、Thread grant、single-use permit 与 execution-attempt claim。profile 只位于 `("application", "permission-profile")/current`；run-scoped effective context、pending approval、evaluation、permit、grant 与 review attempt 只位于 Thread checkpoint；execution-attempt claim 只位于 Agent Server Store。api-server 继续拥有 snapshot、lease、ChangeSet 和 apply journal，Provider 继续拥有实际 tool schema 与外部 side effect。
 
-当前实现使每个 model-visible action 依次经过 normalization、hard deny、policy、human/automatic review、checkpointed permit 和 immediate execution gate；副作用会先写 execution-attempt claim。Tauri 只能以私有 control credential 代理固定 profile routes，Frontend 只能呈现同一 authority mirror；二者都不保存 profile、grant、permit 或 Store state。2026-09-12 的 full suite、real structured reviewer、offline+online E2B gate 与 real Tauri acceptance 已验证三档 profile、在线 generation rotation、eager-kill 与 Ask/Auto 的零/一次 dispatch 边界及 owner cleanup。
+当前实现使每个 model-visible action 依次经过 normalization、hard deny、policy、human/automatic review、checkpointed permit 和 immediate execution gate；副作用会先写 execution-attempt claim。Tauri 只能以私有 control credential 代理固定 profile routes，Frontend 只能呈现同一 authority mirror；二者都不保存 profile、grant、permit 或 Store state。2026-09-12 的 full suite、real structured reviewer 与 real Tauri acceptance 是 schema-v2 Project-keyed lifecycle 的历史证据；它们不证明当前 schema-v3 Thread-keyed lifecycle 已通过 live E2B 或 Tauri 验收。
 
-## Phase 5 online generation 与 profile transition（已接通）
+## Phase 5 online generation 与 profile transition
 
-`app/project_runtime/sandbox/` 将 `ask_user`/`auto_review` 映射为显式 offline
-generation，将 `full_access` 映射为显式 online generation。每次 create 先在 Agent
-Store 写入 schema-v2 reservation 与随机 correlation marker，再调用官方 E2B create；
-ambiguous create 只按精确 marker 分页发现，不扫描或接管无主资源。connect、is_running、
-kill 与 mapping 都校验 Project、binding、lease、generation、network mode 和 profile
-revision；online generation 在正常完成、异常、取消、unexpected interrupt、退出 Full
-Access 和 startup reconcile 后 kill-confirm，绝不进入 idle/approval retention。
+`app/project_runtime/sandbox/` 将 `ask_user`/`auto_review` 映射为 offline generation，
+将 `full_access` 映射为 online generation。当前 schema-v3 reservation/correlation 按
+Project、Thread、binding、generation、network mode、profile revision 和 Template fingerprint
+校验；ambiguous create 只按精确 marker 发现，不扫描或接管无主资源。online generation
+在正常完成、异常、取消、unexpected interrupt、退出 Full Access 和 startup reconcile 后
+kill-confirm，绝不进入 idle/approval retention。
 
-涉及网络姿态的 profile transition 由单进程 admission coordinator 先关门，拒绝 active
-ticket 以及仍在执行、变更或 recovery-required 的 unresolved lease；已经中断的 offline
-lease 作为可恢复历史保留，精确匹配的 generation 不被静默杀掉。其余不兼容 generation
-仍须清理并确认后才提交新的 Store record。Store/远程状态不确定时保持旧 profile、进入
-recovery-required 并阻止新 run；Tauri/Frontend 只收到严格 transport snapshot，不获得
-generation id、credential、raw path 或 control state。API server 的 Workspace/lease/ChangeSet
-ownership 与 MCP Provider discovery 边界不变。
+涉及网络姿态的 profile transition 由单进程 admission coordinator 先关门，并在清理确认后
+才提交新的 Store record。Store/远程状态不确定时保持旧 profile、进入 recovery-required
+并阻止新 run；Tauri/Frontend 只收到严格 transport snapshot，不获得 generation id、credential、
+raw path 或 control state。API server 的 Workspace/lease/ChangeSet ownership 与 MCP Provider
+discovery 边界不变。
+
+2026-09-12 的 live E2B/Tauri 验收覆盖旧 schema-v2 Project-keyed 路径。当前 sandbox 创建还
+要求有效的实测 `TASK_SANDBOX_RETENTION_POLICY_JSON`；配置缺失时 fail closed。本轮只有
+deterministic coverage，尚未重新验收 schema-v3 的 live E2B 延迟、profile transition 与 native Tauri。
 
 ## Phase 6 approval resume（已接通）
 
@@ -91,11 +92,15 @@ Phase 2 的 immutable metadata 与 authorization 继续作为 Phase 3 的 run pr
 
 ## Phase 3 offline Project execution
 
-`app/agent/composition.py` 与 `app/agent/params/backend/factory.py` 只在官方 graph factory 的 `threads.create_run` execution context 为 Project-bound run 解析 `RunnableConfig`/`ServerRuntime.store`，获取单写 lease、immutable snapshot，并创建新的 E2B generation。schema、graph、assistant、thread/state read 或 update 不创建 lease/sandbox；production 没有 LocalShell、自定义 sandbox 或 host-filesystem fallback。
+`open_project_execution()` 在 graph factory 创建图时验证 Project/binding、permission profile 和当前 Thread，但不创建 E2B、WorkspaceTask 或 run lease。`ProjectRunScope` 向 `create_deep_agent(...)` 传入一个实现官方 Deep Agents `SandboxBackendProtocol` 的预构造 backend 实例；第一次文件或 shell tool 调用才通过 `ensure_workspace()` 打开该 Thread 的 task/lease，并创建或连接它自己的 E2B generation。纯回答与不需要文件环境的 MCP 工具不等待 E2B，缺少 E2B credential 或测量配置也不阻断普通消息。
 
-每个 sandbox 使用官方 `AsyncSandbox` 与 `AsyncE2BSandbox`，固定 `secure=true`、`allow_internet_access=false`、1,800 秒且不注入环境变量。`WorkspaceSynchronizer` 只在 `/workspace` 按受限相对路径与逐项 bytes/hash 同步，Agent 永远不接收 canonical Windows root。Project graph 禁用 web search，保留同一个只读 `knowledge-researcher`；受管插件通过单独的认证 MCP 连接和审批 gate 装配，model 与 API/E2B/MCP/Provider secrets 均不进入 sandbox。
+新 generation mapping 以 Project、Thread、binding、permission revision、network posture 与 Template fingerprint 校验；同一 Thread 的后续消息可以复用匹配的热实例，不同 Thread 绝不连接对方的活实例。创建使用锁定的官方 `AsyncSandbox` 和部署 manifest 指定的 E2B Template，文件/命令仍委托给官方 `langchain_e2b.AsyncE2BSandbox`。安全姿态不兼容、binding/template 改变、credential 或 owner 缺失时 fail closed。没有有效 `TASK_SANDBOX_RETENTION_POLICY_JSON` 时关闭 E2B 创建。
 
-`ProjectSandboxSession` 负责 snapshot seed、heartbeat、result manifest、ChangeSet staging/apply 与 exact generation eager cleanup。正常完成、abort、cancel、异常和 conflict staging 后都 kill；API conflict 保持可导出/放弃且零本机覆盖。generation mapping 使用官方 Store namespace 和 CAS。`app/control_api/` 以 UI principal 提供安全 readiness/recovery/export contract，以独立 runtime principal 提供固定 startup reconcile；reconcile 只分类/清理可证明的 state，不自动 resume、apply 或 replay。只有用户显式 recovery action 才能连接原 generation 或处理 unresolved result。
+`WorkspaceSynchronizer` 将 api-server 的 snapshot 与 Thread overlay 增量同步到 `/workspace`，只接受受限相对路径及逐项 bytes/hash；Agent 永远不接收 canonical Windows root。完成时先停稳会写入 workspace 的命令，再将安全结果 seal 到私有 overlay，由 api-server 的 ChangeSet/journal 做路径级冲突校验和本机提交。跨 Thread 改动可以并行准备，不同文件可以提交；同路径冲突保留为可导出/恢复结果。
+
+Agent state Store 中的 schema-v3 mapping 由单一 Agent 生命周期 owner 读取与更新；启动和周期 reconciler 按精确 mapping、Thread checkpoint 与 api-server lease 分类。活动任务、未决审批草稿、未知状态和安全姿态不匹配的实例不会被误杀。正常结束的 offline 实例进入 idle，达到测量出的 grace 后由后台 kill；online 实例不进入 idle 保留。清理失败只影响后台重试，不延迟已持久化的任务终态。旧 Project-keyed mapping 只由 legacy reconcile 精确处理，绝不转交新 Thread。
+
+审批 checkpoint 使用同一 logical run/interrupt identity 引用 api-server 私有草稿；恢复前重验 Thread、Project binding、权限和动作身份。实例可被回收并从 Template 重建，但已 claim 的 MCP/工程软件副作用不自动重放。control API readiness 按所选 Thread 返回 binding 与 actionable workspace conflict/recovery；没有沙箱恢复、清理或放弃路由，provider 生命周期细节留在 Agent 内部修复。
 
 ## Todo 状态
 

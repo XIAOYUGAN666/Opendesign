@@ -19,7 +19,7 @@ from app.project_runtime.session import (
 
 SessionReconnect = Callable[..., Awaitable[ProjectExecutionSession]]
 _MUTABLE_MAPPING_STATES = frozenset(
-    {"creating", "running", "interrupted", "cleanup_required"}
+    {"creating", "active", "idle", "disposing", "quarantined"}
 )
 
 
@@ -57,19 +57,32 @@ class ProjectRuntimeRecoveryService:
         self._reconnect_session = reconnect_session or ProjectExecutionSession.reconnect
 
     async def inspect(
-        self, project_id: UUID, workspace_binding_version: int
+        self,
+        project_id: UUID,
+        workspace_binding_version: int,
+        thread_id: UUID | None = None,
     ) -> ProjectRuntimeInspection:
         leases = tuple(
             lease
             for lease in await self._api.list_unresolved_workspace_run_leases(
-                project_id=project_id
+                project_id=project_id, thread_id=thread_id
             )
             if lease.workspace_binding_version == workspace_binding_version
+            and (thread_id is None or lease.thread_id == thread_id)
         )
         if len(leases) > 1:
-            raise ProjectRuntimeRecoveryError("PROJECT_RUNTIME_CONTRACT_VIOLATION")
+            return ProjectRuntimeInspection(
+                reason="PROJECT_WORKSPACE_BUSY", lease=None, record=None
+            )
         lease = leases[0] if leases else None
-        record = await self._repository.get(project_id)
+        selected_thread = thread_id if thread_id is not None else (
+            None if lease is None else lease.thread_id
+        )
+        record = (
+            None
+            if selected_thread is None
+            else await self._repository.get(project_id, selected_thread)
+        )
         return ProjectRuntimeInspection(
             reason=_classify(lease, record),
             lease=lease,
@@ -78,22 +91,25 @@ class ProjectRuntimeRecoveryService:
 
     async def reconcile(self) -> None:
         leases = await self._api.list_unresolved_workspace_run_leases()
-        lease_by_project: dict[UUID, UnresolvedWorkspaceLease] = {}
+        lease_by_thread: dict[tuple[UUID, UUID], UnresolvedWorkspaceLease] = {}
         for lease in leases:
-            if lease.project_id in lease_by_project:
+            key = (lease.project_id, lease.thread_id)
+            if key in lease_by_thread:
                 raise ProjectRuntimeRecoveryError("PROJECT_RUNTIME_CONTRACT_VIOLATION")
-            lease_by_project[lease.project_id] = lease
+            lease_by_thread[key] = lease
 
         for record in await self._repository.list_records():
-            lease = lease_by_project.get(record.project_id)
+            lease = lease_by_thread.get((record.project_id, record.thread_id))
+            if record.state == "idle" and record.lease_id is None and lease is None:
+                continue
             if not mapping_matches_unresolved_lease(lease, record):
                 await self._reconcile_cleanup(record)
                 continue
             assert lease is not None
-            if record.state == "cleanup_required":
+            if record.state in {"disposing", "quarantined"}:
                 await self._reconcile_cleanup(record)
                 continue
-            if record.state == "killed":
+            if record.state == "disposed":
                 continue
             if lease.changeset_id is not None or lease.state in {
                 "staging",
@@ -103,13 +119,13 @@ class ProjectRuntimeRecoveryService:
                 await self._reconcile_cleanup(record)
                 continue
             try:
-                if lease.state == "active" and record.state == "running":
+                if lease.state == "active" and record.state == "active":
                     await self._api.interrupt_workspace_run_lease(lease.lease_id)
-                    await self._repository.transition(record, state="interrupted")
-                elif lease.state == "active" and record.state == "interrupted":
+                    await self._repository.mark_idle(record, keep_lease=True)
+                elif lease.state == "active" and record.state == "idle":
                     await self._api.interrupt_workspace_run_lease(lease.lease_id)
-                elif lease.state == "interrupted" and record.state == "running":
-                    await self._repository.transition(record, state="interrupted")
+                elif lease.state == "interrupted" and record.state == "active":
+                    await self._repository.mark_idle(record, keep_lease=True)
                 elif lease.state not in {"active", "interrupted"}:
                     await self._reconcile_cleanup(record)
             except SandboxMappingConflict:
@@ -117,8 +133,13 @@ class ProjectRuntimeRecoveryService:
                 # replaces it or infers that execution should resume.
                 continue
 
-    async def recover(self, project_id: UUID, workspace_binding_version: int) -> None:
-        inspected = await self.inspect(project_id, workspace_binding_version)
+    async def recover(
+        self,
+        project_id: UUID,
+        workspace_binding_version: int,
+        thread_id: UUID | None = None,
+    ) -> None:
+        inspected = await self.inspect(project_id, workspace_binding_version, thread_id)
         if inspected.reason != "SANDBOX_RECOVERY_REQUIRED":
             raise ProjectRuntimeRecoveryError(
                 inspected.reason or "PROJECT_RUNTIME_RECOVERY_NOT_REQUIRED"
@@ -127,13 +148,13 @@ class ProjectRuntimeRecoveryService:
         record = inspected.record
         if lease is None or record is None or lease.snapshot_id is None:
             raise ProjectRuntimeRecoveryError("SANDBOX_SESSION_LOST")
-        if record.state == "running":
+        if record.state == "active":
             if lease.state == "active":
                 await self._api.interrupt_workspace_run_lease(lease.lease_id)
-            record = await self._repository.transition(record, state="interrupted")
+            record = await self._repository.mark_idle(record, keep_lease=True)
         elif lease.state == "active":
             await self._api.interrupt_workspace_run_lease(lease.lease_id)
-        if record.state != "interrupted" or not mapping_matches_unresolved_lease(lease, record):
+        if record.state != "idle" or not mapping_matches_unresolved_lease(lease, record):
             raise ProjectRuntimeRecoveryError("SANDBOX_SESSION_LOST")
 
         session = await self._reconnect_session(
@@ -156,20 +177,36 @@ class ProjectRuntimeRecoveryService:
         async with session:
             await session.finish()
 
-    async def cleanup(self, project_id: UUID) -> None:
-        record = await self._repository.get(project_id)
-        if record is None or record.state == "killed":
+    async def cleanup(self, project_id: UUID, thread_id: UUID | None = None) -> None:
+        records = await self._repository.list_records()
+        matching = tuple(
+            record
+            for record in records
+            if record.project_id == project_id
+            and (thread_id is None or record.thread_id == thread_id)
+        )
+        if not matching:
+            return
+        if len(matching) != 1:
+            raise ProjectRuntimeRecoveryError("PROJECT_RUNTIME_CONTRACT_VIOLATION")
+        record = matching[0]
+        if record.state == "disposed":
             return
         if record.state not in _MUTABLE_MAPPING_STATES:
             raise ProjectRuntimeRecoveryError("SANDBOX_MAPPING_INVALID")
         if not self._cleanup_available:
-            if record.state != "cleanup_required":
-                await self._repository.transition(record, state="cleanup_required")
+            if record.state != "disposing":
+                await self._repository.transition(record, state="disposing")
             raise ProjectRuntimeRecoveryError("E2B_CREDENTIAL_MISSING")
         await self._lifecycle.kill(record)
 
-    async def abandon(self, project_id: UUID, workspace_binding_version: int) -> None:
-        inspected = await self.inspect(project_id, workspace_binding_version)
+    async def abandon(
+        self,
+        project_id: UUID,
+        workspace_binding_version: int,
+        thread_id: UUID | None = None,
+    ) -> None:
+        inspected = await self.inspect(project_id, workspace_binding_version, thread_id)
         lease = inspected.lease
         if lease is None:
             return
@@ -177,23 +214,23 @@ class ProjectRuntimeRecoveryService:
             raise ProjectRuntimeRecoveryError("WORKSPACE_CHANGESET_INVALID")
         record = inspected.record
         if record is not None and record.state in _MUTABLE_MAPPING_STATES:
-            await self.cleanup(project_id)
+            await self.cleanup(project_id, record.thread_id)
         await self._api.abort_workspace_run_lease(lease.lease_id)
 
     async def _reconcile_cleanup(self, record: SandboxGenerationRecord) -> None:
-        if record.state == "killed":
+        if record.state == "disposed":
             return
         if not self._cleanup_available:
-            if record.state != "cleanup_required":
+            if record.state != "disposing":
                 try:
-                    await self._repository.transition(record, state="cleanup_required")
+                    await self._repository.transition(record, state="disposing")
                 except SandboxMappingConflict:
                     pass
             return
         try:
             await self._lifecycle.kill(record)
         except Exception:
-            # The lifecycle first persists cleanup_required.  Provider failure
+            # The lifecycle first persists disposing. Provider failure
             # is therefore a safely classified state for a later explicit retry.
             return
 
@@ -217,8 +254,6 @@ def _classify(
     lease: UnresolvedWorkspaceLease | None,
     record: SandboxGenerationRecord | None,
 ) -> str | None:
-    if record is not None and record.state == "cleanup_required":
-        return "SANDBOX_CLEANUP_REQUIRED"
     if lease is not None and (
         lease.state == "recovery_required"
         or lease.changeset_state == "recovery_required"
@@ -226,11 +261,13 @@ def _classify(
         return "WORKSPACE_APPLY_RECOVERY_REQUIRED"
     if lease is not None and lease.changeset_state == "conflicted":
         return "WORKSPACE_SYNC_CONFLICT"
+    if record is not None and record.state in {"disposing", "quarantined"}:
+        return "SANDBOX_CLEANUP_REQUIRED"
     if lease is None:
         if record is not None and record.state in _MUTABLE_MAPPING_STATES:
             return "SANDBOX_CLEANUP_REQUIRED"
         return None
-    if record is None or record.state == "killed":
+    if record is None or record.state == "disposed":
         return (
             "SANDBOX_SESSION_LOST"
             if lease.state == "interrupted"
@@ -242,6 +279,6 @@ def _classify(
             if record.state in _MUTABLE_MAPPING_STATES
             else "SANDBOX_SESSION_LOST"
         )
-    if lease.state == "interrupted" or record.state == "interrupted":
+    if lease.state == "interrupted" or record.state == "idle":
         return "SANDBOX_RECOVERY_REQUIRED"
     return "PROJECT_WORKSPACE_BUSY"

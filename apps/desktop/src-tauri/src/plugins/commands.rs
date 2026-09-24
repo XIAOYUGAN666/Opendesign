@@ -5,7 +5,10 @@ use uuid::Uuid;
 
 use super::{
     host::types::{valid_connector_id, PluginError, MAX_REVISION},
-    manager::{PluginLifecycleHintV1, PluginManagerState, PluginOperationV1, PluginViewV1},
+    manager::{
+        PluginLifecycleHintV1, PluginManagerState, PluginOperationV1, PluginOperationV2,
+        PluginViewV1,
+    },
 };
 
 #[derive(Deserialize, JsonSchema)]
@@ -115,6 +118,21 @@ pub struct HostContractV1 {
     pub lifecycle_hint: PluginLifecycleHintV1,
 }
 
+/// Aggregate used only to export the current Host IPC JSON Schema.
+#[derive(JsonSchema)]
+pub struct HostContractV2 {
+    pub install_request: InstallRequest,
+    pub refresh_plugin_request: RefreshPluginRequestV1,
+    pub retry_plugin_request: RetryPluginRequestV1,
+    pub connector_request: ConnectorRequest,
+    pub secret_request: SecretRequest,
+    pub stop_request: StopRequest,
+    pub uninstall_request: UninstallRequest,
+    pub plugin: PluginViewV1,
+    pub operation: PluginOperationV2,
+    pub lifecycle_hint: PluginLifecycleHintV1,
+}
+
 fn emit(app: &tauri::AppHandle, plugin: &PluginViewV1) {
     let _ = app.emit("plugin-lifecycle", PluginLifecycleHintV1::from(plugin));
 }
@@ -144,7 +162,7 @@ pub async fn install_plugin(
     request: InstallRequest,
     state: tauri::State<'_, PluginManagerState>,
     app: tauri::AppHandle,
-) -> Result<PluginOperationV1, PluginError> {
+) -> Result<PluginOperationV2, PluginError> {
     let (package_id, software_identity, expected_revision, request_id) = request.into_parts();
     let manager = state.manager()?;
     let operation = manager
@@ -191,14 +209,14 @@ pub async fn retry_plugin(
 pub async fn cancel_plugin_operation(
     operation_id: Uuid,
     state: tauri::State<'_, PluginManagerState>,
-) -> Result<PluginOperationV1, PluginError> {
+) -> Result<PluginOperationV2, PluginError> {
     state.manager()?.cancel_operation(operation_id)
 }
 #[tauri::command]
 pub async fn get_plugin_operation(
     operation_id: Uuid,
     state: tauri::State<'_, PluginManagerState>,
-) -> Result<PluginOperationV1, PluginError> {
+) -> Result<PluginOperationV2, PluginError> {
     state.manager()?.get_operation(operation_id)
 }
 #[tauri::command]

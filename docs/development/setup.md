@@ -1,6 +1,6 @@
 # 开发环境
 
-最后核实：2026-09-21
+最后核实：2026-09-24
 
 命令假定在 Windows PowerShell 中执行。默认完整 Desktop 模式由 Tauri 启动 Next dev、开发态 `apps/backend/agent-server` 与已安装的签名插件 Provider；独立完整浏览器模式需要在另一个终端手工启动 Agent Server，且不具备原生插件生命周期。
 
@@ -11,7 +11,7 @@
 - Python 3.12 与 `uv`；每个 Python deployable unit 使用自己的 environment 和 lock。
 - 开发 Rhino Provider/native Bridge 时另需 .NET SDK；只有真实 Rhino live acceptance 才需要 Rhino 8 for Windows 及其 bundled Yak。Tauri 不负责启动 Rhino。
 - Docker Desktop 中 operator-managed PostgreSQL 18，loopback `127.0.0.1:5432`；正式 `opendesign` database 只由 Alembic migration 使用，integration test 仅在同一实例创建/删除唯一命名的临时 database。
-- 真实 Agent run 需要 Agent Server 支持的 model credential；Phase 3 Project execution 还需要有效 `E2B_API_KEY`，会使用 billable hosted compute。真实 RFEM adapter 需要 RFEM 6 与 Dlubal Python schema。
+- 真实 Agent run 需要 Agent Server 支持的 model credential。纯回答不需要 E2B；第一次 Project 文件或 shell 工具调用需要有效 `E2B_API_KEY`、已发布 Template manifest 和由真实运行测量生成的生命周期 policy，并会使用 billable hosted compute。真实 RFEM adapter 需要 RFEM 6 与 Dlubal Python schema。
 
 ## 初始化
 
@@ -27,7 +27,7 @@ Desktop 使用 pnpm 的 isolated linker；不要创建仓库根 Python environme
 
 ## 配置 owner
 
-Agent Server 的 `apps/backend/agent-server/.env` 只保存 model、可选 LangSmith 配置与 `E2B_API_KEY`：
+Agent Server 的 `apps/backend/agent-server/.env` 只保存 model、可选 LangSmith 配置及 Agent 私有 E2B 配置：
 
 ```powershell
 cd apps\backend\agent-server
@@ -35,6 +35,8 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
 `E2B_API_KEY` 留在 Agent Server process，不能放入 Desktop `.env*`、Tauri config、Frontend build variable 或 sandbox env。Tauri 当前不读取 launcher `.env`，也不从环境变量接受任意 command、host、port 或 assistant ID。固定开发命令、cwd、loopback host、assistant ID 与 readiness policy 由 Rust source 管理；Frontend 不读取 model/E2B credential。Agent Server URL 与 assistant ID 由 Tauri runtime validation 后交给 `MyAssistantProvider` 中唯一的官方 runtime；`NEXT_PUBLIC_E2E` 与 `NEXT_PUBLIC_E2E_AGENT_SERVER_URL` 只由 Playwright test seam 使用。
+
+`AGENT_SERVER_TEMPLATE_MANIFEST` 指向 Agent 私有部署文件；`TASK_SANDBOX_RETENTION_POLICY_JSON` 只能由满足 schema 且基于真实冷/热运行、追问间隔、并发和 Provider 配额测量的配置填入。当前没有通过本机 live E2B 验收的测量 policy，不能填猜测值。缺少 Template 或有效 policy 时，文件/shell tool 在 Agent 内 fail closed；纯聊天仍可正常发送。以上设置不进入 WebView、Thread metadata 或 sandbox environment。
 
 `NEXT_PUBLIC_BROWSER_DEV=1` 与 `NEXT_PUBLIC_BROWSER_AGENT_SERVER_URL=http://127.0.0.1:2024` 只由 `dev:browser` 注入开发浏览器 bundle。它们是公开、build-time inline 的 loopback 配置，不能保存 model credential；production static export 不设置这两个值。
 
@@ -60,7 +62,7 @@ pnpm run tauri dev
 
 Tauri `beforeDevCommand` 在 `http://localhost:3000` 启动 Next dev。Desktop application `Builder::setup` 先异步启动 API child 并验证 `/ok` 的必需字段 `ok=true`、`service=api-server`、`schemaVersion=1`，再启动 Agent Server；Agent `/ok` ready 后通过 memory-only runtime principal 调固定 reconcile route，完成前不向 Frontend 发布 ready。API failure 不阻断普通 Agent startup，但 Project execution fail closed。Frontend hydration 后只做 lifecycle/readiness 观察，ready 后由 `MyAssistantProvider` 创建唯一 assistant-ui runtime。页面刷新不会重新启动 child；用户明确 retry 只重试相应 lifecycle。Tauri 优先使用 `127.0.0.1:2024`，冲突时回退 loopback ephemeral port，并在退出时先清理 Agent、再清理 API process tree。
 
-Project UX 的正常路径是：仅在初始空 Thread 的 Composer 下方以轻量 `ProjectPreflightBar` 选择或创建 managed/linked Project；它只显示项目选择、类型和必要恢复操作。linked Project 通过 Tauri native picker 产生一次性 intent 并使用安全 display name，原始路径只在 Rust/API internal boundary 使用。选择会随新 Thread 写入不可变 Project/binding metadata；New 清空 draft selection，对话开始后不再显示该栏。Project 与 execution readiness 均为 ready 时 Send 才启用；一次 run 由 api-server snapshot、Agent Server offline E2B `/workspace` 和 api-server ChangeSet apply 组成。unavailable/busy/conflict/recovery 状态 fail closed，并只向 UI 返回安全原因/恢复动作。Phase 3 不启用 online generation、host execution、MCP/RFEM execution 或 local fallback。
+Project UX 的正常路径是：仅在初始空 Thread 的 Composer 下方以轻量 `ProjectPreflightBar` 选择或创建 managed/linked Project；它只显示项目选择、类型和需要用户处理的 Thread 文件冲突/恢复操作。linked Project 通过 Tauri native picker 产生一次性 intent 并使用安全 display name，原始路径只在 Rust/API internal boundary 使用。选择会随新 Thread 写入不可变 Project/binding metadata；New 清空 draft selection，对话开始后不再显示该栏。Project/binding/profile 校验通过即可发送普通消息；只有 Agent 首次调用文件或 shell tool 时才创建或复用该 Thread 的 E2B 工作环境。api-server 保存 Thread overlay，并在 ChangeSet apply 时按路径 hash 处理冲突。前端不显示 E2B 创建、关闭或清理操作，也没有额外沙箱等待文案。Ask/Auto 的执行网络 posture 为 offline，Full Access 为 online；不提供本机 shell fallback。
 
 ## Rhino MCP 开发验证
 

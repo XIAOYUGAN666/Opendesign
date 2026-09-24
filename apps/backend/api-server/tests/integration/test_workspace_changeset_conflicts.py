@@ -35,7 +35,7 @@ def _settings(database_url: str, data_dir: Path) -> Settings:
     )
 
 
-def test_changeset_conflict_keeps_staged_result_and_project_write_lease_blocked(
+def test_changeset_conflict_keeps_staged_result_without_blocking_another_thread(
     postgres_url: str,
     tmp_path: Path,
 ) -> None:
@@ -105,7 +105,7 @@ def test_changeset_conflict_keeps_staged_result_and_project_write_lease_blocked(
             },
             content=staged_result,
         )
-        competing_lease = client.post(
+        other_thread_lease = client.post(
             f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
             json={
@@ -117,5 +117,4 @@ def test_changeset_conflict_keeps_staged_result_and_project_write_lease_blocked(
 
     assert conflict.status_code == 409
     assert conflict.json()["error"]["category"] == "WORKSPACE_SYNC_CONFLICT"
-    assert competing_lease.status_code == 409
-    assert competing_lease.json()["error"]["category"] == "PROJECT_WORKSPACE_BUSY"
+    assert other_thread_lease.status_code == 201

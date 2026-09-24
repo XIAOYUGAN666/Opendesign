@@ -4,11 +4,20 @@ from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from uuid import UUID
 
+import pytest
 from starlette.testclient import TestClient
 
 from app.control_api import project_runtime
 from app.control_api.app import app
 from app.project_runtime.api_server_client import UnresolvedWorkspaceLease
+
+
+@pytest.fixture(autouse=True)
+def _agent_server_runtime_environment(monkeypatch):
+    monkeypatch.setenv("API_SERVER_URL", "http://127.0.0.1:8124")
+    monkeypatch.setenv("API_SERVER_AGENT_TOKEN", "api-token")
+    monkeypatch.setenv("AGENT_SERVER_URL", "http://127.0.0.1:8123")
+    monkeypatch.setenv("AGENT_SERVER_RUNTIME_TOKEN", "runtime-token")
 
 
 class FakeControlApi:
@@ -39,23 +48,25 @@ class FakeRecoveryService:
         self.inspection = inspection or SimpleNamespace(
             reason=None, lease=None, record=None
         )
-        self.calls: list[tuple[str, UUID | None, int | None]] = []
+        self.calls: list[tuple[str, UUID | None, int | None, UUID | None]] = []
 
     async def reconcile(self) -> None:
-        self.calls.append(("reconcile", None, None))
+        self.calls.append(("reconcile", None, None, None))
 
-    async def inspect(self, project_id: UUID, binding_version: int):
-        self.calls.append(("inspect", project_id, binding_version))
+    async def inspect(
+        self, project_id: UUID, binding_version: int, thread_id: UUID | None = None
+    ):
+        self.calls.append(("inspect", project_id, binding_version, thread_id))
         return self.inspection
 
     async def recover(self, project_id: UUID, binding_version: int) -> None:
-        self.calls.append(("recover-session", project_id, binding_version))
+        self.calls.append(("recover-session", project_id, binding_version, None))
 
     async def cleanup(self, project_id: UUID) -> None:
-        self.calls.append(("cleanup-session", project_id, None))
+        self.calls.append(("cleanup-session", project_id, None, None))
 
     async def abandon(self, project_id: UUID, binding_version: int) -> None:
-        self.calls.append(("abandon-session", project_id, binding_version))
+        self.calls.append(("abandon-session", project_id, binding_version, None))
 
 
 def _install_recovery_service(monkeypatch, service: FakeRecoveryService) -> None:
@@ -108,15 +119,21 @@ def test_runtime_reconcile_requires_the_runtime_principal_and_does_not_auto_muta
             json={"schemaVersion": 1},
         )
     assert accepted.status_code == 204
-    assert recovery.calls == [("reconcile", None, None)]
+    assert recovery.calls == [("reconcile", None, None, None)]
 
 
-def test_readiness_reports_missing_e2b_before_any_provider_or_lease_work(
+def test_readiness_allows_binding_only_chat_without_e2b_or_thread_lookup(
     monkeypatch,
 ) -> None:
     monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "ui-token")
     monkeypatch.delenv("E2B_API_KEY", raising=False)
     project_id = "11111111-1111-1111-1111-111111111111"
+    async def get_binding(project_id: UUID, binding_version: int):
+        return SimpleNamespace(
+            project_id=project_id, workspace_binding_version=binding_version
+        )
+
+    monkeypatch.setattr(project_runtime, "get_runtime_binding", get_binding)
     with TestClient(app) as client:
         denied = client.get(
             f"/project-runtime/projects/{project_id}/readiness?bindingVersion=1"
@@ -127,7 +144,16 @@ def test_readiness_reports_missing_e2b_before_any_provider_or_lease_work(
         )
     assert denied.status_code == 403
     assert accepted.status_code == 200
-    assert accepted.json()["reason"] == "E2B_CREDENTIAL_MISSING"
+    assert accepted.json() == {
+        "schemaVersion": 1,
+        "projectId": project_id,
+        "workspaceBindingVersion": 1,
+        "ready": True,
+        "reason": None,
+        "occupiedThreadId": None,
+        "changeSetId": None,
+        "expiresAt": None,
+    }
 
 
 def test_ui_changeset_routes_check_project_association_before_proxying(
@@ -173,7 +199,7 @@ def test_readiness_maps_conflicted_changeset_without_a_provider_call(
     changeset_id = UUID("44444444-4444-4444-4444-444444444444")
     api = FakeControlApi((_lease(project_id=project_id, changeset_id=changeset_id),))
     monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "ui-token")
-    monkeypatch.setenv("E2B_API_KEY", "test-key")
+    thread_id = UUID("33333333-3333-4333-8333-333333333333")
     recovery = FakeRecoveryService(
         SimpleNamespace(
             reason="WORKSPACE_SYNC_CONFLICT",
@@ -191,9 +217,23 @@ def test_readiness_maps_conflicted_changeset_without_a_provider_call(
         )
 
     monkeypatch.setattr(project_runtime, "get_runtime_binding", get_binding)
+    class FakeThreadClient:
+        def __init__(self, environment):
+            del environment
+
+        async def get_project_thread(self, requested_thread_id: UUID):
+            assert requested_thread_id == thread_id
+            return SimpleNamespace(
+                thread_id=thread_id,
+                metadata=SimpleNamespace(
+                    project_id=project_id, workspace_binding_version=1
+                ),
+            )
+
+    monkeypatch.setattr(project_runtime, "AgentRuntimeThreadClient", FakeThreadClient)
     with TestClient(app) as client:
         response = client.get(
-            f"/project-runtime/projects/{project_id}/readiness?bindingVersion=1",
+            f"/project-runtime/projects/{project_id}/readiness?bindingVersion=1&threadId={thread_id}",
             headers={"authorization": "Bearer ui-token"},
         )
 
@@ -201,36 +241,112 @@ def test_readiness_maps_conflicted_changeset_without_a_provider_call(
     assert response.json()["reason"] == "WORKSPACE_SYNC_CONFLICT"
     assert response.json()["changeSetId"] == str(changeset_id)
     assert response.json()["ready"] is False
+    assert recovery.calls == [("inspect", project_id, 1, thread_id)]
 
 
-def test_ui_session_routes_are_explicit_and_binding_scoped(monkeypatch) -> None:
+def test_other_threads_internal_sandbox_state_does_not_enter_readiness(
+    monkeypatch,
+) -> None:
     project_id = UUID("11111111-1111-1111-1111-111111111111")
+    selected_thread_id = UUID("33333333-3333-4333-8333-333333333333")
+    other_thread_id = UUID("66666666-6666-4666-8666-666666666666")
+    lease = _lease(project_id=project_id)
+    lease = lease.model_copy(update={"thread_id": other_thread_id})
+    recovery = FakeRecoveryService(
+        SimpleNamespace(reason="SANDBOX_CLEANUP_REQUIRED", lease=lease, record=None)
+    )
+    _install_recovery_service(monkeypatch, recovery)
+    monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "ui-token")
+
+    async def get_binding(project_id: UUID, binding_version: int):
+        return SimpleNamespace(
+            project_id=project_id, workspace_binding_version=binding_version
+        )
+
+    monkeypatch.setattr(project_runtime, "get_runtime_binding", get_binding)
+
+    class FakeThreadClient:
+        def __init__(self, environment):
+            del environment
+
+        async def get_project_thread(self, requested_thread_id: UUID):
+            return SimpleNamespace(
+                thread_id=requested_thread_id,
+                metadata=SimpleNamespace(
+                    project_id=project_id, workspace_binding_version=1
+                ),
+            )
+
+    monkeypatch.setattr(project_runtime, "AgentRuntimeThreadClient", FakeThreadClient)
+    with TestClient(app) as client:
+        response = client.get(
+            f"/project-runtime/projects/{project_id}/readiness?bindingVersion=1&threadId={selected_thread_id}",
+            headers={"authorization": "Bearer ui-token"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["ready"] is True
+    assert response.json()["reason"] is None
+    assert response.json()["occupiedThreadId"] is None
+    assert response.json()["changeSetId"] is None
+    assert "private-orphan-id" not in response.text
+    assert "C:\\" not in response.text
+    assert recovery.calls == [("inspect", project_id, 1, selected_thread_id)]
+
+
+def test_readiness_rejects_thread_with_different_immutable_project_binding(
+    monkeypatch,
+) -> None:
+    project_id = UUID("11111111-1111-1111-1111-111111111111")
+    thread_id = UUID("33333333-3333-4333-8333-333333333333")
     recovery = FakeRecoveryService()
     _install_recovery_service(monkeypatch, recovery)
+    monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "ui-token")
+
+    async def get_binding(project_id: UUID, binding_version: int):
+        return SimpleNamespace(
+            project_id=project_id, workspace_binding_version=binding_version
+        )
+
+    monkeypatch.setattr(project_runtime, "get_runtime_binding", get_binding)
+
+    class FakeThreadClient:
+        def __init__(self, environment):
+            del environment
+
+        async def get_project_thread(self, requested_thread_id: UUID):
+            return SimpleNamespace(
+                thread_id=requested_thread_id,
+                metadata=SimpleNamespace(
+                    project_id=UUID("77777777-7777-4777-8777-777777777777"),
+                    workspace_binding_version=1,
+                ),
+            )
+
+    monkeypatch.setattr(project_runtime, "AgentRuntimeThreadClient", FakeThreadClient)
+    with TestClient(app) as client:
+        response = client.get(
+            f"/project-runtime/projects/{project_id}/readiness?bindingVersion=1&threadId={thread_id}",
+            headers={"authorization": "Bearer ui-token"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["reason"] == "WORKSPACE_BINDING_CHANGED"
+    assert recovery.calls == []
+
+
+def test_ui_session_management_routes_are_not_exposed(monkeypatch) -> None:
+    project_id = UUID("11111111-1111-1111-1111-111111111111")
     monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "ui-token")
     root = f"/project-runtime/projects/{project_id}/session"
 
     with TestClient(app) as client:
-        denied = client.post(f"{root}/recover?bindingVersion=1")
-        recovered = client.post(
-            f"{root}/recover?bindingVersion=1",
-            headers={"authorization": "Bearer ui-token"},
-        )
-        cleaned = client.post(
-            f"{root}/cleanup",
-            headers={"authorization": "Bearer ui-token"},
-        )
-        abandoned = client.post(
-            f"{root}/abandon?bindingVersion=1",
-            headers={"authorization": "Bearer ui-token"},
-        )
+        responses = [
+            client.post(
+                f"{root}/{action}?bindingVersion=1",
+                headers={"authorization": "Bearer ui-token"},
+            )
+            for action in ("recover", "cleanup", "abandon")
+        ]
 
-    assert denied.status_code == 403
-    assert recovered.status_code == 204
-    assert cleaned.status_code == 204
-    assert abandoned.status_code == 204
-    assert recovery.calls == [
-        ("recover-session", project_id, 1),
-        ("cleanup-session", project_id, None),
-        ("abandon-session", project_id, 1),
-    ]
+    assert [response.status_code for response in responses] == [404, 404, 404]

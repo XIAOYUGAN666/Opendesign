@@ -115,6 +115,9 @@ jest.mock("@/components/assistant-ui/elements/follow-up-suggestions.aui", () => 
   ThreadFollowupSuggestions: () => null,
 }));
 jest.mock("@/components/assistant-ui/elements/image", () => ({ Image: () => null }));
+jest.mock("@/components/assistant-ui/elements/markdown-text", () => ({
+  MarkdownText: () => null,
+}));
 jest.mock("@/components/assistant-ui/elements/model-selector.aui", () => ({
   ModelSelector: () => <div data-testid="model-selector" />,
 }));
@@ -138,9 +141,6 @@ jest.mock("@/components/assistant-ui/elements/reasoning-panel.aui", () => ({
       data-indices={group.indices.join(",")}
     />
   ),
-}));
-jest.mock("@/components/assistant-ui/elements/streaming-text.aui", () => ({
-  StreamingTextPart: () => null,
 }));
 jest.mock("@/components/assistant-ui/elements/tool-fallback.aui", () => ({
   ToolFallback: () => null,

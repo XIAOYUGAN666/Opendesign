@@ -5,6 +5,7 @@ from typing import Any
 
 from deepagents import create_deep_agent
 from e2b import AsyncSandbox
+from deepagents.backends.protocol import SandboxBackendProtocol
 
 from app.agent.params import assemble_agent_params
 from app.agent.params.middleware.project_session import create_project_session_middleware
@@ -16,6 +17,7 @@ from app.agent.plugin_runtime.catalog import PluginToolCatalog
 def build_agent_graph(
     *,
     sandbox: AsyncSandbox | None = None,
+    backend: SandboxBackendProtocol | None = None,
     project_session: object | None = None,
     effective_run_context: EffectiveRunContext | None = None,
     model_environment: ModelEnvironment | None = None,
@@ -30,7 +32,9 @@ def build_agent_graph(
         model_environment=environment,
         logger=active_logger,
         sandbox=sandbox,
+        backend=backend,
         project_execution=project_session is not None,
+        project_scope=project_session,
         plugin_catalog=plugin_catalog,
     )
     if project_session is not None:

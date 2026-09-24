@@ -27,6 +27,8 @@ impl PermissionProfileClient {
     pub(crate) fn new() -> Result<Self, PermissionProfilePublicError> {
         let build = |timeout| {
             Client::builder()
+                // The Agent control endpoint is Tauri-owned loopback traffic.
+                .no_proxy()
                 .redirect(Policy::none())
                 .connect_timeout(CONNECT_TIMEOUT)
                 .timeout(timeout)

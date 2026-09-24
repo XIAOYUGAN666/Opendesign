@@ -1,5 +1,7 @@
 # ADR 0009：由 Agent Server 强制 Project-bound Thread metadata
 
+> 本 ADR 的 Phase 2 `E2B_UNAVAILABLE` run gate 已由 [ADR 0015](0015-use-thread-scoped-execution-environments.md) 取代；Project binding、runtime principal 与 Thread metadata 所有权仍然有效。
+
 ## Context
 
 Phase 1 已让独立 api-server 拥有 Project、primary WorkspaceBinding 和安全的
@@ -27,9 +29,10 @@ Phase 2 还没有 E2B execution plane。创建或选择 Project 因而不能被�
    Store 读取/写入 Thread 与 migration record。Tauri 只在 API 与 Agent ready 后
    触发一次幂等 route；api-server 只负责确保 `legacy-default` system Project
    和验证 binding，不读取 LangGraph storage。
-4. **Phase 2 run admission 固定关闭。** 即使 Project binding 有效，Agent Server
-   仍拒绝 UI create-run/run/resume，安全错误码为 `E2B_UNAVAILABLE`。后续 Phase 3
-   只能用真实 E2B readiness contract 替换这个 gate，不增加本机执行 fallback。
+4. **Phase 2 run admission 固定关闭（历史决定，已被 ADR 0015 取代）。** 当时即使
+   Project binding 有效，Agent Server 仍拒绝 UI create-run/run/resume，安全错误码为
+   `E2B_UNAVAILABLE`。当前 run 先验证 Project/binding/profile；只有文件或 shell 工具
+   实际需要工作区时才要求 E2B，不增加本机执行 fallback。
 5. **Sidebar 是 projection。** api-server catalog 拥有 Project；assistant-ui
    runtime 拥有 Thread list、active Thread、pagination、archive 和 selection。
    Desktop sidebar 只从官方 Thread store 的 `custom.projectId` 投影分组，不建立

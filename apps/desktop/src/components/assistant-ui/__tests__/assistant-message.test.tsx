@@ -18,10 +18,6 @@ jest.mock("@/components/assistant-ui/elements/markdown-text", () => ({
   MarkdownText: () => null,
 }));
 
-jest.mock("@/components/assistant-ui/elements/streaming-text.aui", () => ({
-  StreamingTextPart: () => null,
-}));
-
 jest.mock("@/components/assistant-ui/elements/reasoning.aui", () => ({
   Reasoning: () => null,
   ReasoningContent: () => null,

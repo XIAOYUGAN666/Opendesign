@@ -118,6 +118,36 @@ class WorkspaceSnapshotEntryNotFound(ApiError):
     retryable = False
 
 
+class WorkspaceTaskNotFound(ApiError):
+    category = "WORKSPACE_TASK_NOT_FOUND"
+    status_code = 404
+    retryable = False
+
+
+class WorkspaceTaskExpired(ApiError):
+    category = "WORKSPACE_TASK_EXPIRED"
+    status_code = 410
+    retryable = False
+
+
+class WorkspaceTaskVersionMismatch(ApiError):
+    category = "WORKSPACE_TASK_VERSION_MISMATCH"
+    status_code = 409
+    retryable = True
+
+
+class WorkspaceTaskStageConflict(ApiError):
+    category = "WORKSPACE_TASK_STAGE_CONFLICT"
+    status_code = 409
+    retryable = False
+
+
+class WorkspaceTaskOverlayStageNotFound(ApiError):
+    category = "WORKSPACE_TASK_OVERLAY_STAGE_NOT_FOUND"
+    status_code = 404
+    retryable = False
+
+
 class WorkspaceChangeSetNotFound(ApiError):
     category = "WORKSPACE_CHANGESET_NOT_FOUND"
     status_code = 404

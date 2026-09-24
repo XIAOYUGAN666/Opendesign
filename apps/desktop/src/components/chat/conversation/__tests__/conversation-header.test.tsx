@@ -84,29 +84,43 @@ describe("ConversationHeader", () => {
   });
 
   test.each([
-    ["SANDBOX_RECOVERY_REQUIRED", "恢复远程工作", "recoverSession"],
-    ["SANDBOX_CLEANUP_REQUIRED", "清理远程环境", "cleanupSession"],
-    ["SANDBOX_SESSION_LOST", "放弃失效任务", "abandonSession"],
-  ] as const)(
-    "offers the explicit %s action without exposing runtime details",
-    async (reason, label, action) => {
-      const user = userEvent.setup();
-      const operation = jest.fn(async () => undefined);
-      mockUseOptionalProjectExecutionRuntime.mockReturnValue({
-        state: {
-          readiness: {
-            ready: false,
-            reason,
-            changeSetId: null,
-          },
+    "SANDBOX_RECOVERY_REQUIRED",
+    "SANDBOX_CLEANUP_REQUIRED",
+    "SANDBOX_SESSION_LOST",
+  ])("does not render controls for internal sandbox state %s", (reason) => {
+    mockUseOptionalProjectExecutionRuntime.mockReturnValue({
+      state: {
+        readiness: { ready: false, reason, changeSetId: null },
+      },
+    });
+
+    render(<ConversationHeader />);
+
+    expect(
+      screen.queryByText(/远程工作|远程环境|失效任务/u),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /清理|恢复远程|放弃失效/u }),
+    ).not.toBeInTheDocument();
+  });
+
+  test("keeps the same-Thread conflict action", () => {
+    mockUseOptionalProjectExecutionRuntime.mockReturnValue({
+      state: {
+        readiness: {
+          ready: false,
+          reason: "WORKSPACE_SYNC_CONFLICT",
+          changeSetId: "44444444-4444-4444-8444-444444444444",
         },
-        [action]: operation,
-      });
+      },
+      exportChangeSet: jest.fn(async () => undefined),
+      abandonChangeSet: jest.fn(async () => undefined),
+    });
 
-      render(<ConversationHeader />);
-      await user.click(screen.getByRole("button", { name: label }));
+    render(<ConversationHeader />);
 
-      expect(operation).toHaveBeenCalledTimes(1);
-    },
-  );
+    expect(
+      screen.getByRole("button", { name: "查看更改" }),
+    ).toBeInTheDocument();
+  });
 });

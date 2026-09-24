@@ -72,3 +72,17 @@ def test_blob_store_accepts_an_os_redirected_owned_namespace(
     store.promote(staged)
 
     assert store.read_exact(key, expected_size=10) == b"redirected"
+
+
+def test_blob_store_owns_task_overlay_blob_keys_and_task_prefixes(tmp_path) -> None:
+    store = BlobStore(tmp_path)
+    task_id = uuid4()
+    entry_id = uuid4()
+    key = store.task_overlay_entry_key(task_id, entry_id)
+
+    staged = store.stage_stream(key, (b"draft",), max_bytes=5)
+    store.promote(staged)
+    assert store.read_exact(key, expected_size=5) == b"draft"
+
+    store.cleanup_prefix(f"workspace-sync/task-overlays/{task_id}")
+    assert not store.exists(key)

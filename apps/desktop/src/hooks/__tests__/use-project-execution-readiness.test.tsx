@@ -39,6 +39,29 @@ describe("useProjectExecutionReadiness", () => {
     expect(client.getReadiness).not.toHaveBeenCalled();
   });
 
+  test("checks only the Project binding before a Thread has a remote identity", async () => {
+    const client = {
+      getReadiness: jest.fn().mockResolvedValue(readiness),
+    } as unknown as ProjectRuntimeClient;
+    renderHook(() =>
+      useProjectExecutionReadiness({
+        connection,
+        projectId,
+        workspaceBindingVersion: 1,
+        threadId: null,
+        client,
+      }),
+    );
+
+    await waitFor(() => expect(client.getReadiness).toHaveBeenCalledTimes(1));
+    expect(client.getReadiness).toHaveBeenCalledWith(
+      projectId,
+      1,
+      undefined,
+      expect.any(AbortSignal),
+    );
+  });
+
   test("aborts stale selection requests and refreshes the active binding", async () => {
     let resolveFirst!: (value: typeof readiness) => void;
     const first = new Promise<typeof readiness>((resolve) => {
@@ -70,6 +93,34 @@ describe("useProjectExecutionReadiness", () => {
     expect(client.getReadiness).toHaveBeenLastCalledWith(
       projectId,
       2,
+      undefined,
+      expect.any(AbortSignal),
+    );
+  });
+
+  test("requests readiness for the selected remote Thread and aborts the old Thread", async () => {
+    const client = {
+      getReadiness: jest.fn().mockResolvedValue(readiness),
+    } as unknown as ProjectRuntimeClient;
+    const { rerender } = renderHook(
+      ({ threadId }) =>
+        useProjectExecutionReadiness({
+          connection,
+          projectId,
+          workspaceBindingVersion: 1,
+          threadId,
+          client,
+        }),
+      { initialProps: { threadId: "33333333-3333-4333-8333-333333333333" } },
+    );
+
+    rerender({ threadId: "44444444-4444-4444-8444-444444444444" });
+
+    await waitFor(() => expect(client.getReadiness).toHaveBeenCalledTimes(2));
+    expect(client.getReadiness).toHaveBeenLastCalledWith(
+      projectId,
+      1,
+      "44444444-4444-4444-8444-444444444444",
       expect.any(AbortSignal),
     );
   });

@@ -12,9 +12,11 @@ def create_approval_middleware(
     registry_service: Any | None = None,
     model_environment: ModelEnvironment,
     logger: logging.Logger,
+    project_scope: object | None = None,
 ) -> ApprovalPolicyMiddleware:
     return ApprovalPolicyMiddleware(
         registry_service=registry_service,
         model_environment=model_environment,
         logger=logger,
+        project_scope=project_scope,
     )

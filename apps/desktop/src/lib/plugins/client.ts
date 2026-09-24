@@ -8,7 +8,7 @@ import type {
   InstallRequest,
   PluginError,
   PluginLifecycleHintV1,
-  PluginOperationV1,
+  PluginOperationV2,
   PluginViewV1,
   RefreshPluginRequestV1,
   RetryPluginRequestV1,
@@ -49,7 +49,7 @@ export type PluginLifecycleHint = {
 export type PluginHostClient = {
   list(): Promise<readonly PluginViewV1[]>;
   get(packageId: PluginPackageId): Promise<PluginViewV1>;
-  install(request: InstallRequest): Promise<PluginOperationV1>;
+  install(request: InstallRequest): Promise<PluginOperationV2>;
   setSecret(request: SecretRequest): Promise<PluginViewV1>;
   deleteSecret(request: ConnectorRequest): Promise<PluginViewV1>;
   start(request: ConnectorRequest): Promise<PluginViewV1>;
@@ -57,8 +57,13 @@ export type PluginHostClient = {
   reassignPort(request: ConnectorRequest): Promise<PluginViewV1>;
   uninstall(request: UninstallRequest): Promise<PluginViewV1>;
   refresh(packageId: PluginPackageId): Promise<PluginViewV1>;
-  retry(request: RetryPluginRequestV1): Promise<PluginOperationV1>;
+  retry(request: RetryPluginRequestV1): Promise<PluginViewV1>;
+  getOperation(operationId: string): Promise<PluginOperationV2>;
+  cancelOperation(operationId: string): Promise<PluginOperationV2>;
   subscribe(listener: (hint: PluginLifecycleHint) => void): Promise<UnlistenFn>;
+  subscribeOperations(
+    listener: (operation: PluginOperationV2) => void,
+  ): Promise<UnlistenFn>;
 };
 
 type ClientOptions = {
@@ -78,7 +83,9 @@ type HostCommand =
   | "reassign_plugin_port"
   | "uninstall_plugin"
   | "refresh_plugin"
-  | "retry_plugin";
+  | "retry_plugin"
+  | "get_plugin_operation"
+  | "cancel_plugin_operation";
 
 const isPackageId = (value: unknown): value is PluginPackageId =>
   value === "dlubal-rfem" || value === "rhino";
@@ -86,8 +93,8 @@ const isPackageId = (value: unknown): value is PluginPackageId =>
 const isPlugin = ajv.compile<PluginViewV1>({
   $ref: "host-contract#/$defs/PluginViewV1",
 });
-const isOperation = ajv.compile<PluginOperationV1>({
-  $ref: "host-contract#/$defs/PluginOperationV1",
+const isOperation = ajv.compile<PluginOperationV2>({
+  $ref: "host-contract#/$defs/PluginOperationV2",
 });
 const isInstallRequest = ajv.compile<InstallRequest>({
   $ref: "host-contract#/$defs/InstallRequest",
@@ -121,7 +128,7 @@ function parsePlugin(value: unknown): PluginViewV1 {
   return value;
 }
 
-function parseOperation(value: unknown): PluginOperationV1 {
+function parseOperation(value: unknown): PluginOperationV2 {
   if (!isOperation(value)) throw error("contractViolation");
   return value;
 }
@@ -213,7 +220,16 @@ export function createPluginHostClient({
       async retry() {
         throw error("nativeUnavailable");
       },
+      async getOperation() {
+        throw error("nativeUnavailable");
+      },
+      async cancelOperation() {
+        throw error("nativeUnavailable");
+      },
       async subscribe() {
+        return () => undefined;
+      },
+      async subscribeOperations() {
         return () => undefined;
       },
     };
@@ -272,7 +288,23 @@ export function createPluginHostClient({
       if (!isPackageId(request.packageId) || !isRetryRequest(request)) {
         throw error("contractViolation");
       }
-      return parseOperation(await call("retry_plugin", { request }));
+      return parsePlugin(await call("retry_plugin", { request }));
+    },
+    async getOperation(operationId) {
+      if (typeof operationId !== "string" || operationId.length === 0) {
+        throw error("invalidContract");
+      }
+      return parseOperation(
+        await call("get_plugin_operation", { operationId }),
+      );
+    },
+    async cancelOperation(operationId) {
+      if (typeof operationId !== "string" || operationId.length === 0) {
+        throw error("invalidContract");
+      }
+      return parseOperation(
+        await call("cancel_plugin_operation", { operationId }),
+      );
     },
     async subscribe(listener) {
       return listenImpl<unknown>("plugin-lifecycle", (event) => {
@@ -280,6 +312,15 @@ export function createPluginHostClient({
           listener(parseHint(event.payload));
         } catch {
           // Invalid hints cannot change authoritative Host state.
+        }
+      });
+    },
+    async subscribeOperations(listener) {
+      return listenImpl<unknown>("plugin-operation", (event) => {
+        try {
+          listener(parseOperation(event.payload));
+        } catch {
+          // Invalid operation events cannot change authoritative Host state.
         }
       });
     },

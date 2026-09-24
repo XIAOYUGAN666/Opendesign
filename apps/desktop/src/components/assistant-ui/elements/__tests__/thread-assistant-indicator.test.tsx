@@ -107,10 +107,8 @@ jest.mock("@/components/assistant-ui/elements/reasoning.aui", () => ({
   ReasoningText: mockContainer,
   ReasoningTrigger: mockNull,
 }));
-jest.mock("@/components/assistant-ui/elements/streaming-text.aui", () => ({
-  StreamingTextPart: ({ text }: { text: string }) => (
-    <span data-testid="streaming-text">{text}</span>
-  ),
+jest.mock("@/components/assistant-ui/elements/markdown-text", () => ({
+  MarkdownText: () => <span data-testid="markdown-text">官方 Markdown</span>,
 }));
 jest.mock("@/components/assistant-ui/elements/tool-fallback.aui", () => ({
   ToolFallback: mockNull,
@@ -220,13 +218,10 @@ describe("Thread assistant indicator", () => {
     jest.useRealTimers();
   });
 
-  it("renders the rounded loader inside the assistant message before content arrives", () => {
+  it("does not render a second loading indicator before content arrives", () => {
     const view = render(<Thread autoFocus={false} />);
 
-    const loader = document.querySelector('[data-slot="generation-loader"]')!;
-    expect(
-      loader.closest('[data-slot="aui_assistant-message-content"]'),
-    ).toBeInTheDocument();
+    expect(document.querySelector('[data-slot="generation-loader"]')).not.toBeInTheDocument();
     expect(screen.getByTestId("typing-indicator")).toBeInTheDocument();
 
     mockState.thread.isRunning = false;
@@ -234,9 +229,8 @@ describe("Thread assistant indicator", () => {
     mockState.thread.messages[1].parts = mockState.message.parts;
     view.rerender(<Thread autoFocus={false} />);
 
-    expect(document.querySelector('[data-slot="generation-loader"]')).not.toBeInTheDocument();
     expect(screen.queryByTestId("typing-indicator")).not.toBeInTheDocument();
-    expect(screen.getByTestId("streaming-text")).toHaveTextContent("第一段回复");
+    expect(screen.getByTestId("markdown-text")).toHaveTextContent("官方 Markdown");
     expect(jest.getTimerCount()).toBe(0);
   });
 });

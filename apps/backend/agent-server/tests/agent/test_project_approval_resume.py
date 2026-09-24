@@ -20,6 +20,7 @@ from app.project_runtime.approval_resume import (
     ApprovalResumeResolver,
 )
 from app.project_runtime.sandbox.repository import SandboxStoreRepository
+from app.project_runtime.workspace_draft import DraftReference
 
 
 def _profile(profile: str, revision: int) -> ApplicationPermissionProfile:
@@ -71,10 +72,14 @@ class Api:
     def __init__(self, leases: tuple[UnresolvedWorkspaceLease, ...]) -> None:
         self.leases = leases
         self.calls: list[UUID] = []
+        self.draft_calls: list[DraftReference] = []
 
     async def list_unresolved_workspace_run_leases(self, *, thread_id: UUID):
         self.calls.append(thread_id)
         return self.leases
+
+    async def get_workspace_task_draft(self, reference: DraftReference) -> None:
+        self.draft_calls.append(reference)
 
 
 class CurrentBinding:
@@ -105,6 +110,8 @@ async def _interrupted_record(
         lease_id=context.workspace_run_lease_id,
         thread_id=context.thread_id,
         permission_profile_revision=context.permission_profile_revision,
+        template_id="workspace-tools-v1",
+        template_fingerprint="2" * 64,
         expected=None,
     )
     return await repository.transition(running, state="interrupted")
@@ -223,6 +230,73 @@ async def test_rejects_binding_change_or_online_posture_before_connect() -> None
 
 
 @pytest.mark.asyncio
+async def test_v2_resume_verifies_exact_task_draft_without_requiring_old_sandbox() -> None:
+    base = _context()
+    reference = DraftReference(
+        task_id=uuid4(),
+        logical_run_id=base.logical_run_id,
+        overlay_version=5,
+        interrupt_id="sealed-stage-1",
+    )
+    effective = base.model_copy(
+        update={
+            "workspace_task_id": reference.task_id,
+            "workspace_overlay_version": 4,
+            "workspace_snapshot_id": None,
+            "workspace_run_lease_id": None,
+            "sandbox_generation": None,
+        }
+    )
+    repository = SandboxStoreRepository(InMemoryStore())
+    binding = CurrentBinding(effective)
+    api = Api(())
+    resolver = ApprovalResumeResolver(
+        api=api, project_resolver=binding, repository=repository
+    )
+
+    resolution = await resolver.resolve(
+        thread_id=effective.thread_id,
+        pending=PendingApprovalSnapshot(
+            effective.thread_id, effective, (), reference
+        ),
+        current_profile=_profile("ask_user", 7),
+    )
+
+    assert resolution.draft_reference == reference
+    assert resolution.lease is None
+    assert resolution.snapshot is None
+    assert resolution.record is None
+    assert api.draft_calls == [reference]
+    assert api.calls == []
+
+
+@pytest.mark.asyncio
+async def test_v2_resume_rejects_missing_draft_for_task_context() -> None:
+    effective = _context().model_copy(
+        update={
+            "workspace_task_id": uuid4(),
+            "workspace_overlay_version": 2,
+            "workspace_snapshot_id": None,
+            "workspace_run_lease_id": None,
+            "sandbox_generation": None,
+        }
+    )
+    resolver = ApprovalResumeResolver(
+        api=Api(()),
+        project_resolver=CurrentBinding(effective),
+        repository=SandboxStoreRepository(InMemoryStore()),
+    )
+
+    with pytest.raises(
+        ApprovalResumeError, match="WORKSPACE_TASK_OVERLAY_STAGE_NOT_FOUND"
+    ):
+        await resolver.resolve(
+            thread_id=effective.thread_id,
+            pending=PendingApprovalSnapshot(effective.thread_id, effective, ()),
+            current_profile=_profile("ask_user", 7),
+        )
+
+@pytest.mark.asyncio
 async def test_graph_factory_reconnects_frozen_context_without_opening_a_replacement(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -301,9 +375,9 @@ async def test_graph_factory_reconnects_frozen_context_without_opening_a_replace
         "get_application_permission_profile_composition",
         lambda: composition,
     )
-    monkeypatch.setattr(
-        agent_module, "load_project_runtime_environment", lambda _env: object()
-    )
+    monkeypatch.setattr(agent_module, "load_api_server_environment", lambda _env: object())
+    monkeypatch.setattr(agent_module, "load_project_control_environment", lambda _env: object())
+    monkeypatch.setattr(agent_module, "load_permission_profile_control_environment", lambda _env: object())
     monkeypatch.setattr(agent_module, "ApprovalStateClient", StateClient)
     monkeypatch.setattr(
         agent_module, "ApiServerProjectClient", lambda _environment: object()

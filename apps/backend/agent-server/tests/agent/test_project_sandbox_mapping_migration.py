@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 from langgraph.store.memory import InMemoryStore
@@ -9,23 +9,25 @@ from pydantic import ValidationError
 
 from app.project_runtime.sandbox.repository import (
     SANDBOX_MAPPING_NAMESPACE,
+    LegacyProjectSandboxGenerationRecord,
     LegacySandboxGenerationRecord,
     SandboxGenerationRecord,
     SandboxMappingConflict,
     SandboxRepositoryError,
     SandboxStoreRepository,
+    legacy_sandbox_mapping_key,
 )
 
 
-def _v2_payload(*, state: str = "creating") -> dict[str, object]:
+def _v2_payload(*, project_id=None, state: str = "creating") -> dict[str, object]:
     return {
         "schemaVersion": 2,
-        "projectId": str(uuid4()),
+        "projectId": str(project_id or uuid4()),
         "workspaceBindingVersion": 2,
         "generation": 4,
         "creationCorrelationId": str(uuid4()),
-        "sandboxId": None,
-        "networkMode": "online",
+        "sandboxId": None if state == "creating" else "provider-private-id",
+        "networkMode": "offline",
         "permissionProfileRevision": 7,
         "state": state,
         "leaseId": str(uuid4()),
@@ -34,108 +36,100 @@ def _v2_payload(*, state: str = "creating") -> dict[str, object]:
     }
 
 
-def test_v2_record_requires_a_safe_create_time_identity_and_valid_state() -> None:
-    """A missing reservation identity or invalid online interrupt would enable unsafe reuse."""
-
+def test_v2_record_is_legacy_only_and_keeps_its_original_project_identity() -> None:
     payload = _v2_payload()
-    creating = SandboxGenerationRecord.model_validate(payload)
-    assert creating.sandbox_id is None
-    assert creating.state == "creating"
-    assert creating.storage_value() == payload
+    legacy = LegacyProjectSandboxGenerationRecord.model_validate(payload)
+    assert legacy.sandbox_id is None
+    assert legacy.state == "creating"
+    assert legacy.storage_value() == payload
 
-    running_without_remote = _v2_payload(state="running")
-    online_interrupted = _v2_payload(state="interrupted")
-    online_interrupted["sandboxId"] = "provider-private-id"
+    invalid_state = _v2_payload(state="interrupted")
+    invalid_state["networkMode"] = "online"
     missing_correlation = _v2_payload()
     missing_correlation["creationCorrelationId"] = None
     naive_timestamp = _v2_payload()
     naive_timestamp["updatedAt"] = "2026-09-12T00:00:00"
     extra_field = _v2_payload()
     extra_field["unexpected"] = True
-
-    for payload in (
-        running_without_remote,
-        online_interrupted,
-        missing_correlation,
-        naive_timestamp,
-        extra_field,
-    ):
+    for value in (invalid_state, missing_correlation, naive_timestamp, extra_field):
         with pytest.raises(ValidationError):
-            SandboxGenerationRecord.model_validate(payload)
+            LegacyProjectSandboxGenerationRecord.model_validate(value)
 
 
 @pytest.mark.asyncio
-async def test_reservation_activation_and_terminal_cas_never_overwrite_a_newer_generation() -> None:
-    """A stale lifecycle writer must not activate or kill a replacement generation."""
+async def test_legacy_project_mapping_never_becomes_a_new_thread_generation() -> None:
+    project_id, legacy_thread, new_thread = uuid4(), uuid4(), uuid4()
+    old_payload = _v2_payload(project_id=project_id, state="running")
+    old_payload["threadId"] = str(legacy_thread)
+    store = InMemoryStore()
+    await store.aput(
+        SANDBOX_MAPPING_NAMESPACE,
+        legacy_sandbox_mapping_key(project_id),
+        old_payload,
+        index=False,
+    )
+    repository = SandboxStoreRepository(store)
 
-    repository = SandboxStoreRepository(InMemoryStore())
-    project_id, lease_id, thread_id = uuid4(), uuid4(), uuid4()
-    reserved = await repository.reserve_generation(
+    assert await repository.get(project_id, new_thread) is None
+    legacy = await repository.get_legacy_for_migration(project_id)
+    assert isinstance(legacy, LegacyProjectSandboxGenerationRecord)
+    assert legacy.thread_id == legacy_thread
+
+    created = await repository.reserve_generation(
         project_id=project_id,
-        workspace_binding_version=3,
-        lease_id=lease_id,
-        thread_id=thread_id,
-        network_mode="online",
-        permission_profile_revision=8,
+        workspace_binding_version=2,
+        lease_id=uuid4(),
+        thread_id=new_thread,
+        network_mode="offline",
+        permission_profile_revision=1,
+        template_id="workspace-tools-v1",
+        template_fingerprint="b" * 64,
         expected=None,
     )
-
-    assert reserved.state == "creating"
-    assert reserved.sandbox_id is None
-    assert reserved.generation == 1
-    assert reserved.network_mode == "online"
-    assert reserved.permission_profile_revision == 8
-    assert UUID(str(reserved.creation_correlation_id)) == reserved.creation_correlation_id
-    assert set(reserved.storage_value()) == {
-        "schemaVersion",
-        "projectId",
-        "workspaceBindingVersion",
-        "generation",
-        "creationCorrelationId",
-        "sandboxId",
-        "networkMode",
-        "permissionProfileRevision",
-        "state",
-        "leaseId",
-        "threadId",
-        "updatedAt",
-    }
-
-    running = await repository.activate_generation(
-        reserved, sandbox_id="provider-private-id"
-    )
-    recovery = await repository.mark_recovery_required(running)
-    with pytest.raises(SandboxMappingConflict):
-        await repository.mark_cleanup_required(running)
-    cleanup = await repository.mark_cleanup_required(recovery)
-    killed = await repository.mark_killed(cleanup)
-    replacement = await repository.reserve_generation(
-        project_id=project_id,
-        workspace_binding_version=3,
-        lease_id=lease_id,
-        thread_id=thread_id,
-        network_mode="offline",
-        permission_profile_revision=9,
-        expected=killed,
-    )
-
-    assert (running.state, recovery.state, cleanup.state, killed.state) == (
-        "running",
-        "recovery_required",
-        "cleanup_required",
-        "killed",
-    )
-    assert replacement.generation == 2
-    assert replacement.network_mode == "offline"
-    assert "provider-private-id" not in repr(running)
+    assert isinstance(created, SandboxGenerationRecord)
+    assert created.thread_id == new_thread
+    assert created.generation == 1
 
 
 @pytest.mark.asyncio
-async def test_legacy_mapping_is_recovery_only_and_killed_tombstone_seeds_next_generation() -> None:
-    """Connecting a mutable v1 mapping would guess its missing profile/correlation identity."""
+async def test_stale_exact_record_cannot_replace_a_newer_thread_generation() -> None:
+    repository = SandboxStoreRepository(InMemoryStore())
+    project_id, thread_id = uuid4(), uuid4()
+    first = await repository.reserve_generation(
+        project_id=project_id,
+        workspace_binding_version=1,
+        lease_id=uuid4(),
+        thread_id=thread_id,
+        network_mode="offline",
+        permission_profile_revision=1,
+        template_id="workspace-tools-v1",
+        template_fingerprint="c" * 64,
+        expected=None,
+    )
+    active = await repository.activate_generation(first, sandbox_id="opaque-provider-id")
+    idle = await repository.mark_idle(active)
+    disposing = await repository.mark_cleanup_required(idle)
+    disposed = await repository.mark_killed(disposing)
+    replacement = await repository.reserve_generation(
+        project_id=project_id,
+        workspace_binding_version=1,
+        lease_id=uuid4(),
+        thread_id=thread_id,
+        network_mode="offline",
+        permission_profile_revision=1,
+        template_id="workspace-tools-v1",
+        template_fingerprint="c" * 64,
+        expected=disposed,
+    )
 
+    assert replacement.generation == 2
+    with pytest.raises(SandboxMappingConflict):
+        await repository.transition(active, state="disposing")
+
+
+@pytest.mark.asyncio
+async def test_schema_v1_record_remains_visible_to_explicit_legacy_recovery() -> None:
     project_id = uuid4()
-    store = InMemoryStore()
     legacy_payload = {
         "schemaVersion": 1,
         "projectId": str(project_id),
@@ -148,55 +142,16 @@ async def test_legacy_mapping_is_recovery_only_and_killed_tombstone_seeds_next_g
         "threadId": None,
         "updatedAt": datetime(2026, 9, 12, tzinfo=UTC).isoformat(),
     }
+    store = InMemoryStore()
     await store.aput(
         SANDBOX_MAPPING_NAMESPACE,
-        str(project_id),
+        legacy_sandbox_mapping_key(project_id),
         legacy_payload,
         index=False,
     )
     repository = SandboxStoreRepository(store)
 
-    with pytest.raises(SandboxRepositoryError, match="SANDBOX_LEGACY_MAPPING"):
-        await repository.get(project_id)
+    assert await repository.get(project_id, uuid4()) is None
     legacy = await repository.get_legacy_for_migration(project_id)
     assert isinstance(legacy, LegacySandboxGenerationRecord)
-    replacement = await repository.reserve_generation(
-        project_id=project_id,
-        workspace_binding_version=2,
-        lease_id=uuid4(),
-        thread_id=uuid4(),
-        network_mode="offline",
-        permission_profile_revision=4,
-        expected=legacy,
-    )
-    assert replacement.generation == 4
-
-
-@pytest.mark.asyncio
-async def test_unknown_mapping_schema_blocks_a_new_reservation_without_overwrite() -> None:
-    """Overwriting an unparseable mapping would discard the only cleanup evidence."""
-
-    project_id = uuid4()
-    store = InMemoryStore()
-    invalid_value = {"schemaVersion": 99, "projectId": str(project_id)}
-    await store.aput(
-        SANDBOX_MAPPING_NAMESPACE,
-        str(project_id),
-        invalid_value,
-        index=False,
-    )
-    repository = SandboxStoreRepository(store)
-
-    with pytest.raises(SandboxRepositoryError, match="SANDBOX_MAPPING_INVALID"):
-        await repository.reserve_generation(
-            project_id=project_id,
-            workspace_binding_version=1,
-            lease_id=uuid4(),
-            thread_id=uuid4(),
-            network_mode="offline",
-            permission_profile_revision=1,
-            expected=None,
-        )
-
-    item = await store.aget(SANDBOX_MAPPING_NAMESPACE, str(project_id))
-    assert item is not None and item.value == invalid_value
+    assert legacy.storage_value()["updatedAt"] == "2026-09-12T00:00:00Z"

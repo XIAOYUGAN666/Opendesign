@@ -36,6 +36,7 @@ from app.project_runtime.api_server_client import ApiServerProjectClient
 from app.project_runtime.environment import ProjectRuntimeEnvironment
 from app.project_runtime.resolver import ProjectRuntimeResolver
 from app.project_runtime.sandbox.lifecycle import ProjectSandboxLifecycle
+from app.project_runtime.sandbox.template import TemplateIdentity
 from app.project_runtime.sandbox.repository import SandboxStoreRepository
 from app.project_runtime.session import ProjectExecutionSession
 from app.project_runtime.thread_client import AgentRuntimeThreadClient
@@ -662,6 +663,7 @@ class ProjectRuntimeStack:
             has_e2b_credential=True,
             create_sandbox=active_fake_e2b.create,
             connect_sandbox=active_fake_e2b.connect,
+            template_identity=TemplateIdentity("test-workspace-v1", "3" * 64),
         )
         session = await ProjectExecutionSession.open(
             api=api,
@@ -683,10 +685,17 @@ class ProjectRuntimeStack:
             fake_e2b=active_fake_e2b,
         )
 
-    def readiness(self, project: ManagedProject) -> dict[str, object]:
+    def readiness(
+        self, project: ManagedProject, thread_id: UUID | None = None
+    ) -> dict[str, object]:
+        params: dict[str, str | int] = {
+            "bindingVersion": project.workspace_binding_version
+        }
+        if thread_id is not None:
+            params["threadId"] = str(thread_id)
         response = httpx.get(
             f"{self.agent.url}/project-runtime/projects/{project.project_id}/readiness",
-            params={"bindingVersion": project.workspace_binding_version},
+            params=params,
             headers={"Authorization": f"Bearer {self.agent.ui_token}"},
             timeout=5,
         )

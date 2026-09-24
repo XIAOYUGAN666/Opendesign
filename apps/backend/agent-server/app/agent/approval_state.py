@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from app.agent.params.middleware.approval.interrupts import ApprovalInterruptPayload
 from app.agent.run_context import EffectiveRunContext
 from app.project_runtime.environment import PermissionProfileControlEnvironment
+from app.project_runtime.workspace_draft import DraftReference
 
 # The official state endpoint includes transcript/tool results. Keep its bound
 # distinct from the 64 KiB client decision envelope; oversized state fails closed.
@@ -35,6 +36,7 @@ class PendingApprovalSnapshot:
     thread_id: UUID
     effective_run_context: EffectiveRunContext
     interrupts: tuple[PendingApprovalInterrupt, ...]
+    workspace_draft: DraftReference | None = None
 
 
 class ApprovalStateClient:
@@ -69,9 +71,26 @@ class ApprovalStateClient:
             effective = EffectiveRunContext.model_validate(
                 values["effective_run_context"]
             )
+            raw_draft = values.get("workspace_draft")
+            workspace_draft = (
+                None if raw_draft is None else DraftReference.from_storage(raw_draft)
+            )
         except (KeyError, ValidationError) as error:
             raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE") from error
+        except ValueError as error:
+            raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE") from error
         if effective.thread_id != thread_id:
+            raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE")
+        if workspace_draft is not None and (
+            effective.workspace_task_id != workspace_draft.task_id
+            or effective.logical_run_id != workspace_draft.logical_run_id
+            or effective.workspace_overlay_version is None
+            or workspace_draft.overlay_version
+            not in {
+                effective.workspace_overlay_version,
+                effective.workspace_overlay_version + 1,
+            }
+        ):
             raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE")
         interrupts: list[PendingApprovalInterrupt] = []
         seen_ids: set[str] = set()
@@ -102,7 +121,9 @@ class ApprovalStateClient:
                 raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE") from error
             seen_ids.add(interrupt_id)
             interrupts.append(PendingApprovalInterrupt(interrupt_id, interrupt))
-        return PendingApprovalSnapshot(thread_id, effective, tuple(interrupts))
+        return PendingApprovalSnapshot(
+            thread_id, effective, tuple(interrupts), workspace_draft
+        )
 
     async def _get_state(self, thread_id: UUID) -> object:
         timeout = _state_request_timeout()

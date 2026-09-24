@@ -2,7 +2,7 @@
 
 状态：已接受的目标形态；不表示所有目录或能力已经实现。
 
-最后复核：2026-09-12
+最后复核：2026-09-24
 
 ## 文档职责
 
@@ -61,23 +61,24 @@ apps/desktop/
 
 ## 已接受的 Project、Workspace、Sandbox 与权限方向
 
-Phase 0B 接受了以下长期边界。Phase 1 已实现其中的最小 Project、唯一 primary WorkspaceBinding、短期 FolderIntent 与 local principal/lifecycle slice；其余目标能力仍未实现：
+Phase 0B 接受了以下长期边界，当前实现成熟度见[当前状态](../status.md)：
 
-- [ADR 0003](adr/0003-project-workspace-api-ownership.md)：未来独立 Business API 拥有 Project catalog、唯一 primary Workspace binding、本机私有路径、snapshot、lease、changeset 与回写事务。
-- [ADR 0004](adr/0004-use-project-scoped-e2b-sandboxes.md)：E2B 是 v1 唯一文件和 shell execution provider；Agent Server 管理每个 Project 的 current generation，且不存在本机执行 fallback。
-- [ADR 0005](adr/0005-use-workspace-snapshots-and-changesets.md)：本机 Workspace 是事实源，远端执行只消费 snapshot，并通过显式 changeset、冲突校验和可恢复 journal 回写。
+- [ADR 0003](adr/0003-project-workspace-api-ownership.md)：独立 Business API 拥有 Project catalog、唯一 primary Workspace binding、本机私有路径、snapshot、lease、changeset 与回写事务。
+- [ADR 0004](adr/0004-use-project-scoped-e2b-sandboxes.md)：保留 E2B 为 v1 唯一文件和 shell execution provider、禁止本机执行 fallback 的决定；Project-scoped generation 已由 ADR 0015 取代。
+- [ADR 0005](adr/0005-use-workspace-snapshots-and-changesets.md)：本机 Workspace 是事实源；对话使用独立 snapshot/overlay，通过逐路径冲突校验和可恢复 journal 回写。
+- [ADR 0015](adr/0015-use-thread-scoped-execution-environments.md)：活 E2B generation 按 Thread 隔离并惰性创建；同一 Thread 可复用匹配实例，idle grace 和容量上限必须来自有效实测配置，回收由 Agent Server 自动完成。
 - [ADR 0006](adr/0006-use-an-application-global-permission-profile.md)：三档 permission profile 是 Agent Server-owned application-global record；`once` 与 Thread grant 仍受 action、Thread、Project、binding、sandbox generation 和 policy revision 限制。
 - [ADR 0012](adr/0012-gate-model-tools-with-action-bound-permits.md)：所有模型可见 action 在 Agent Server 经 canonical normalization、hard deny、policy、durable permit 和 execution-attempt claim 后才可交给真实 tool/Provider；Tauri 只代理固定 profile control route，Frontend 只呈现 authority mirror。
 
-当前 `apps/backend/api-server` 已实现并接入当前 Project path；Phase 4–5 的 application-global profile、permit gate、Full Access online generation rotation 与 selector 已有 deterministic、live E2B 和 real WebView evidence。Approval Card、user resume 与 production MCP/RFEM execution 仍未实现。ADR 0012 的真实 provider/WebView evidence 仍以[当前状态](../status.md)为准。
+当前 `apps/backend/api-server` 已实现并接入当前 Project path；Phase 4–6 的 application-global profile、permit gate、Full Access online generation 与 Approval Card/user resume 已有实现和分层验证。Thread-scoped E2B lifecycle 的 deterministic tests 已通过，但真实 PostgreSQL、当前 E2B Template/policy 和 Tauri acceptance 未完成；生产 MCP/RFEM execution 仍按各自证据分级。ADR 0012 的真实 provider/WebView evidence 仍以[当前状态](../status.md)为准。
 
 [ADR 0009](adr/0009-enforce-project-bound-thread-metadata.md) 接受了 Phase 2 的
 Project-bound Thread 方向：api-server 继续拥有 Project/binding validation，Agent
 Server 通过官方 Auth 拥有 Thread authorization 与 legacy migration，Tauri 只负责
 scoped token 分发和 startup trigger，sidebar 只是 assistant-ui Thread store 的
-projection。有效 Project 在 E2B 尚未实现时仍不能启动 production run；当前状态
-要求对应的 E2B generation 与 Workspace binding 在 run admission 前经 Agent Server
-验证；当前 Phase 3 offline 与 Phase 5 profile-bound online generation 已接通，但
+projection。Project/binding/profile 在 run admission 时验证；匹配 E2B generation 只在
+首次 workspace tool 调用时创建或连接，纯回答不需要 E2B。当前 Phase 3 offline 与
+Phase 5 profile-bound online generation 已接通，但
 不得把后续 target Provider/host execution 方向当成已经实现的能力。
 
 ## 通信与状态所有权

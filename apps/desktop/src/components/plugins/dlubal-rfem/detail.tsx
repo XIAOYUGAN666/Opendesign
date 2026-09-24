@@ -15,10 +15,14 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import type { AgentServerConnection } from "@/lib/agent-server/agent-server-contract";
+import type { PluginQuickActionRunner } from "@/hooks/use-plugin-lifecycle";
 import { createPluginAgentClient } from "@/lib/plugins/agent-client";
 import { newRequestId, type PluginHostClient } from "@/lib/plugins/client";
 import { pluginOperationMessage } from "@/lib/plugins/plugin-error-guidance";
-import type { PluginViewV1 } from "@/lib/plugins/generated/host-contract";
+import type {
+  PluginOperationV2,
+  PluginViewV1,
+} from "@/lib/plugins/generated/host-contract";
 
 import { RfemCredentialPanel } from "./credential-panel";
 
@@ -37,17 +41,29 @@ export function DlubalRfemDetail({
   connection,
   nativeRuntime,
   onRefresh,
+  operation,
+  onOperationStarted,
+  onRunQuickAction,
+  quickActionPending,
 }: {
   readonly plugin: RfemPlugin;
   readonly client: PluginHostClient;
   readonly connection?: AgentServerConnection;
   readonly nativeRuntime: boolean;
   readonly onRefresh: () => Promise<void>;
+  readonly operation?: PluginOperationV2;
+  readonly onOperationStarted?: (operation: PluginOperationV2) => void;
+  readonly onRunQuickAction?: PluginQuickActionRunner;
+  readonly quickActionPending?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
   const [forceStopAvailable, setForceStopAvailable] = useState(false);
   const connector = plugin.connectorInstanceId;
+  const operationBusy =
+    operation?.state === "queued" ||
+    operation?.state === "running" ||
+    quickActionPending;
 
   const request = () => ({
     requestId: newRequestId(),
@@ -59,7 +75,7 @@ export function DlubalRfemDetail({
     setBusy(true);
     setMessage(undefined);
     try {
-      await run();
+      await (onRunQuickAction ? onRunQuickAction("dlubal-rfem", run) : run());
       setForceStopAvailable(false);
       setMessage(success);
       await onRefresh();
@@ -85,7 +101,7 @@ export function DlubalRfemDetail({
         </p>
       ) : null}
       <RfemCredentialPanel
-        busy={busy || !nativeRuntime || !connector}
+        busy={busy || operationBusy || !nativeRuntime || !connector}
         detail={plugin.detail}
         onDelete={() =>
           action(() => client.deleteSecret(request()), "密钥已删除")
@@ -107,20 +123,19 @@ export function DlubalRfemDetail({
       <section className="flex flex-wrap gap-2" aria-label="RFEM 插件操作">
         {plugin.detail.installationState === "notInstalled" ? (
           <Button
-            disabled={busy || !nativeRuntime || !installable}
+            disabled={busy || operationBusy || !nativeRuntime || !installable}
             onClick={() => {
               const identity = identities[0];
               if (!identity) return;
-              void action(
-                () =>
-                  client.install({
-                    requestId: newRequestId(),
-                    packageId: "dlubal-rfem",
-                    softwareIdentity: identity.safeIdentity,
-                    expectedRevision: plugin.revision,
-                  }),
-                "安装已开始",
-              );
+              void action(async () => {
+                const operation = await client.install({
+                  requestId: newRequestId(),
+                  packageId: "dlubal-rfem",
+                  softwareIdentity: identity.safeIdentity,
+                  expectedRevision: plugin.revision,
+                });
+                onOperationStarted?.(operation);
+              }, "安装已开始");
             }}
             type="button"
           >
@@ -129,7 +144,7 @@ export function DlubalRfemDetail({
         ) : plugin.detail.processState === "running" ? (
           <>
             <Button
-              disabled={busy || !connector}
+              disabled={busy || operationBusy || !connector}
               onClick={() =>
                 void action(
                   () => client.stop({ ...request(), mode: "graceful" }),
@@ -142,7 +157,7 @@ export function DlubalRfemDetail({
             </Button>
             {forceStopAvailable ? (
               <Button
-                disabled={busy || !connector}
+                disabled={busy || operationBusy || !connector}
                 onClick={() =>
                   void action(
                     () => client.stop({ ...request(), mode: "force" }),
@@ -158,7 +173,12 @@ export function DlubalRfemDetail({
           </>
         ) : (
           <Button
-            disabled={busy || !connector || !plugin.detail.credentialConfigured}
+            disabled={
+              busy ||
+              operationBusy ||
+              !connector ||
+              !plugin.detail.credentialConfigured
+            }
             onClick={() => void action(() => client.start(request()), "已启动")}
             type="button"
           >
@@ -168,6 +188,7 @@ export function DlubalRfemDetail({
         <Button
           disabled={
             busy ||
+            operationBusy ||
             !nativeRuntime ||
             !connector ||
             plugin.detail.processState === "running"
@@ -184,6 +205,7 @@ export function DlubalRfemDetail({
           <AlertDialogTrigger
             disabled={
               busy ||
+              operationBusy ||
               !nativeRuntime ||
               !connector ||
               plugin.detail.processState === "running"

@@ -6,7 +6,8 @@ export const pluginOperationGuidance: Record<PluginError, string> = {
   missingSecret: "请先保存 Dlubal API 密钥。",
   secretStoreUnavailable: "Windows 凭据管理器当前不可用。",
   secretStateUnknown: "无法确认凭据状态，请重试。",
-  invalidContract: "请求与当前 Host 契约不一致，请更新应用后重试。",
+  invalidContract:
+    "插件请求、签名发布信息或工程软件返回的数据不符合预期。请刷新插件状态后重试；如果仍失败，请检查插件诊断。",
   untrustedRelease: "发布者签名校验失败，请确认发行目录来自可信渠道。",
   releaseExpired: "该发布已过期，请等待新的签名发布。",
   releaseRevoked: "该发布已被撤销，请刷新发行目录。",
@@ -20,6 +21,7 @@ export const pluginOperationGuidance: Record<PluginError, string> = {
   downloadRejected:
     "下载来源返回了非预期响应，请稍后重试；若持续出现，请检查网络代理是否中断了下载。",
   operationCancelled: "操作已取消。",
+  operationInterrupted: "上次安装因 OpenDesign 关闭而中断，请重试。",
   hostAlreadyRunning: "已有另一个 Provider 实例在运行。",
   providerStartFailed: "Provider 启动失败，请检查插件状态后重试。",
   providerExited: "Provider 进程已退出，请使用插件页面的重试操作恢复连接。",

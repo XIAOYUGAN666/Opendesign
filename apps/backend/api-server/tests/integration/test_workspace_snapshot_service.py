@@ -25,6 +25,7 @@ from src.modules.projects.models import (
     WorkspaceSnapshotEntry,
 )
 from src.modules.projects.service import ProjectService
+from src.modules.projects.workspace.write_lock import project_file_operation_lock
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -147,3 +148,100 @@ def test_snapshot_service_persists_only_a_stable_preparing_lease(
             connection.execute(Project.__table__.delete().where(Project.id == project_id))
     finally:
         engine.dispose()
+
+
+def test_snapshot_waits_for_a_complete_locked_file_apply(
+    postgres_url: str, tmp_path
+) -> None:
+    command.upgrade(_migration_config(postgres_url), "head")
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    first = workspace / "first.txt"
+    second = workspace / "second.txt"
+    first.write_bytes(b"first before")
+    second.write_bytes(b"second before")
+    data_dir = tmp_path / "api-data"
+    data_dir.mkdir()
+    project_id = uuid4()
+    binding_id = uuid4()
+    lease_id = uuid4()
+
+    async def capture_after_apply() -> tuple[bytes, bytes]:
+        session_factory = create_session_factory(_settings(postgres_url, data_dir))
+        async with session_factory() as session, session.begin():
+            project = Project(
+                id=project_id,
+                name="Snapshot apply race project",
+                kind=ProjectKind.MANAGED,
+                primary_workspace_binding_id=binding_id,
+            )
+            binding = WorkspaceBinding(
+                id=binding_id,
+                project_id=project_id,
+                kind=ProjectKind.MANAGED,
+                canonical_root_private=str(workspace),
+                canonical_root_key_private=str(workspace).casefold(),
+                display_name="workspace",
+                binding_version=1,
+                sync_policy_version=1,
+                status=WorkspaceBindingStatus.ACTIVE,
+            )
+            lease = WorkspaceRunLease(
+                id=lease_id,
+                project_id=project_id,
+                workspace_binding_id=binding_id,
+                workspace_binding_version=1,
+                thread_id=uuid4(),
+                run_id=uuid4(),
+                state=WorkspaceRunLeaseState.PREPARING,
+            )
+            session.add_all((project, binding, lease))
+
+        service = ProjectService(session_factory, data_dir)
+        first_file_written = asyncio.Event()
+        finish_apply = asyncio.Event()
+
+        async def apply_files() -> None:
+            async with (
+                session_factory() as session,
+                session.begin(),
+                project_file_operation_lock(session, project_id),
+            ):
+                first.write_bytes(b"first after")
+                first_file_written.set()
+                await finish_apply.wait()
+                second.write_bytes(b"second after")
+
+        apply_task = asyncio.create_task(apply_files())
+        await first_file_written.wait()
+        capture_task = asyncio.create_task(
+            service.capture_workspace_snapshot(project_id, lease_id)
+        )
+        await asyncio.sleep(0.05)
+        was_blocked_by_apply = not capture_task.done()
+        finish_apply.set()
+        await apply_task
+        snapshot = await capture_task
+        async with session_factory() as session:
+            entries = list(
+                (
+                    await session.scalars(
+                        select(WorkspaceSnapshotEntry)
+                        .where(WorkspaceSnapshotEntry.snapshot_id == snapshot.id)
+                        .order_by(WorkspaceSnapshotEntry.ordinal)
+                    )
+                ).all()
+            )
+        contents = {
+            entry.relative_path: service._snapshot_capturer.blob_store.read_exact(
+                entry.blob_key or "", expected_size=entry.size_bytes
+            )
+            for entry in entries
+        }
+        assert was_blocked_by_apply
+        return contents["first.txt"], contents["second.txt"]
+
+    configure_windows_asyncio_policy()
+    captured_files = asyncio.run(capture_after_apply())
+
+    assert captured_files == (b"first after", b"second after")

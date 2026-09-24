@@ -81,7 +81,16 @@ def test_agent_acquires_an_idempotent_project_write_lease(postgres_url: str, tmp
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
             json=payload,
         )
-        competing = client.post(
+        same_thread_competing_run = client.post(
+            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            headers={"authorization": f"Bearer {AGENT_TOKEN}"},
+            json={
+                "threadId": str(thread_id),
+                "runId": str(uuid4()),
+                "workspaceBindingVersion": binding_version,
+            },
+        )
+        other_thread = client.post(
             f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
             json={
@@ -96,8 +105,10 @@ def test_agent_acquires_an_idempotent_project_write_lease(postgres_url: str, tmp
     assert first.json() == retry.json()
     assert first.json()["state"] == "preparing"
     assert first.json()["projectId"] == project_id
-    assert competing.status_code == 409
-    assert competing.json()["error"]["category"] == "PROJECT_WORKSPACE_BUSY"
+    assert same_thread_competing_run.status_code == 409
+    assert same_thread_competing_run.json()["error"]["category"] == "PROJECT_WORKSPACE_BUSY"
+    assert other_thread.status_code == 201
+    assert other_thread.json()["threadId"] != first.json()["threadId"]
 
 
 def test_concurrent_postgresql_lease_race_has_one_winner_and_one_busy_result(
@@ -139,8 +150,8 @@ def test_concurrent_postgresql_lease_race_has_one_winner_and_one_busy_result(
 
     results = asyncio.run(race())
 
-    assert sum(isinstance(result, WorkspaceRunLeaseView) for result in results) == 1
-    assert sum(isinstance(result, ProjectWorkspaceBusy) for result in results) == 1
+    assert sum(isinstance(result, WorkspaceRunLeaseView) for result in results) == 2
+    assert sum(isinstance(result, ProjectWorkspaceBusy) for result in results) == 0
 
 
 def test_heartbeat_requires_exact_state_generation_and_never_releases_stale_work(
@@ -215,6 +226,11 @@ def test_heartbeat_requires_exact_state_generation_and_never_releases_stale_work
         assert activated.state == WorkspaceRunLeaseState.ACTIVE
         completed = await service.complete_workspace_run_lease(lease.lease_id)
         assert completed.state == WorkspaceRunLeaseState.COMPLETED
+        terminal_readback = await service.get_workspace_run_lease(lease.lease_id)
+        assert terminal_readback.lease_id == lease.lease_id
+        assert terminal_readback.run_id == lease.run_id
+        assert terminal_readback.state == WorkspaceRunLeaseState.COMPLETED
+        assert terminal_readback.sandbox_generation == 1
         assert (await service.complete_workspace_run_lease(lease.lease_id)).state == (
             WorkspaceRunLeaseState.COMPLETED
         )

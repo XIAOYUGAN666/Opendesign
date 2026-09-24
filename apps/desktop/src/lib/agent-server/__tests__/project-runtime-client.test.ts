@@ -124,7 +124,35 @@ describe("Project runtime client", () => {
     });
   });
 
-  test("uses only the three explicit Project session mutation routes", async () => {
+  test("requests readiness for an exact selected Thread", async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const fetchImpl = jest.fn(async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return response({
+        schemaVersion: 1,
+        projectId,
+        workspaceBindingVersion: 1,
+        ready: true,
+        reason: null,
+        occupiedThreadId: null,
+        changeSetId: null,
+        expiresAt: null,
+      });
+    }) as unknown as typeof fetch;
+    const client = createProjectRuntimeClient({ connection, fetchImpl });
+
+    await client.getReadiness(
+      projectId,
+      1,
+      "33333333-3333-4333-8333-333333333333",
+    );
+
+    expect(calls[0]?.url).toBe(
+      `http://127.0.0.1:8123/project-runtime/projects/${projectId}/readiness?bindingVersion=1&threadId=33333333-3333-4333-8333-333333333333`,
+    );
+  });
+
+  test("does not expose Project sandbox session mutation routes", async () => {
     const calls: Array<{ url: string; init: RequestInit }> = [];
     const fetchImpl = jest.fn(async (url: string, init: RequestInit) => {
       calls.push({ url, init });
@@ -135,21 +163,9 @@ describe("Project runtime client", () => {
     }) as unknown as typeof fetch;
     const client = createProjectRuntimeClient({ connection, fetchImpl });
 
-    await client.recoverSession(projectId, 1);
-    await client.cleanupSession(projectId);
-    await client.abandonSession(projectId, 1);
-
-    expect(calls.map((call) => call.url)).toEqual([
-      `http://127.0.0.1:8123/project-runtime/projects/${projectId}/session/recover?bindingVersion=1`,
-      `http://127.0.0.1:8123/project-runtime/projects/${projectId}/session/cleanup`,
-      `http://127.0.0.1:8123/project-runtime/projects/${projectId}/session/abandon?bindingVersion=1`,
-    ]);
-    for (const call of calls) {
-      expect(call.init).toMatchObject({
-        method: "POST",
-        headers: { Authorization: "Bearer agent-ui-access-token" },
-        redirect: "error",
-      });
-    }
+    expect("cleanupSession" in client).toBe(false);
+    expect("recoverSession" in client).toBe(false);
+    expect("abandonSession" in client).toBe(false);
+    expect(calls).toEqual([]);
   });
 });

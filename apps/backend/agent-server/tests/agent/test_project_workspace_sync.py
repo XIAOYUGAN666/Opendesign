@@ -14,6 +14,7 @@ from app.project_runtime.workspace.sync import (
     MAX_UPLOAD_BATCH_FILES,
     SnapshotEntry,
     SnapshotPage,
+    WorkspaceTaskPage,
     WorkspaceSyncError,
     WorkspaceSynchronizer,
 )
@@ -85,9 +86,15 @@ class FakeSandbox:
 
 
 class FakeBackend:
-    def __init__(self, *, result_manifest: bytes | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        result_manifest: bytes | None = None,
+        manifest_sequence: list[bytes] | None = None,
+    ) -> None:
         self.upload_batches: list[list[tuple[str, bytes]]] = []
         self.result_manifest = result_manifest
+        self.manifest_sequence = list(manifest_sequence or [])
         self.downloads: dict[str, bytes] = {}
 
     async def aupload_files(
@@ -98,6 +105,10 @@ class FakeBackend:
 
     async def aexecute(self, command: str) -> SimpleNamespace:
         assert command == "/opt/opendesign/workspace-manifest /workspace"
+        if self.manifest_sequence:
+            return SimpleNamespace(
+                exit_code=0, output=self.manifest_sequence.pop(0).decode()
+            )
         assert self.result_manifest is not None
         return SimpleNamespace(exit_code=0, output=self.result_manifest.decode())
 
@@ -143,6 +154,29 @@ class FakeApi:
             self.active_downloads -= 1
 
 
+class FakeTaskApi:
+    def __init__(self, task_id, entries, content) -> None:
+        self.task_id = task_id
+        self.entries = entries
+        self.content = content
+        self.reads: list[object] = []
+
+    async def list_workspace_task_entries(self, task_id, cursor):
+        assert task_id == self.task_id
+        assert cursor is None
+        return WorkspaceTaskPage(
+            task_id=task_id,
+            overlay_version=4,
+            entries=tuple(self.entries),
+            next_cursor=None,
+        )
+
+    async def read_workspace_task_entry(self, task_id, entry_id):
+        assert task_id == self.task_id
+        self.reads.append(entry_id)
+        return self.content[entry_id]
+
+
 @pytest.mark.asyncio
 async def test_seed_uses_fixed_file_apis_and_bounded_batches() -> None:
     snapshot_id = uuid4()
@@ -155,7 +189,23 @@ async def test_seed_uses_fixed_file_apis_and_bounded_batches() -> None:
         {item.entry_id: bytes([index % 256]) for index, item in enumerate(entries)},
     )
     sandbox = FakeSandbox()
-    backend = FakeBackend()
+    expected_manifest = {
+        "schemaVersion": 1,
+        "files": [
+            {
+                "relativePath": entry.relative_path,
+                "sizeBytes": entry.size_bytes,
+                "sha256": entry.sha256,
+            }
+            for entry in entries
+        ],
+    }
+    backend = FakeBackend(
+        manifest_sequence=[
+            b'{"schemaVersion":1,"files":[]}',
+            json.dumps(expected_manifest).encode(),
+        ]
+    )
 
     manifest = await WorkspaceSynchronizer(api).seed(
         snapshot_id=snapshot_id,
@@ -165,19 +215,11 @@ async def test_seed_uses_fixed_file_apis_and_bounded_batches() -> None:
 
     assert sandbox.files.calls == [
         ("exists", "/workspace", "root"),
-        ("remove", "/workspace", "root"),
-        ("make_dir", "/workspace", "root"),
         ("make_dir", "/opt/opendesign", "root"),
+        ("exists", "/opt/opendesign/workspace-manifest", "root"),
     ]
-    assert len(sandbox.files.writes) == 1
-    helper_path, helper_content, helper_user = sandbox.files.writes[0]
-    assert helper_path == "/opt/opendesign/workspace-manifest"
-    assert helper_content.startswith(b"#!/usr/bin/env python3\n")
-    assert helper_user == "root"
-    assert sandbox.setup_commands == [
-        ("chown user:user /workspace", "root"),
-        ("chmod 0555 /opt/opendesign/workspace-manifest", "root"),
-    ]
+    assert sandbox.files.writes == []
+    assert sandbox.setup_commands == [("chown user:user /workspace", "root")]
     assert [len(batch) for batch in backend.upload_batches] == [
         MAX_UPLOAD_BATCH_FILES,
         1,
@@ -203,13 +245,96 @@ async def test_seed_fails_closed_on_partial_upload_or_bad_snapshot_bytes() -> No
     entry = SnapshotEntry(uuid4(), "file.txt", 3, digest(b"abc"))
     api = FakeApi([entry], {entry.entry_id: b"wrong"})
     sandbox = FakeSandbox()
-    backend = FakeBackend()
+    backend = FakeBackend(manifest_sequence=[b'{"schemaVersion":1,"files":[]}'])
 
     with pytest.raises(WorkspaceSyncError):
         await WorkspaceSynchronizer(api).seed(
             snapshot_id=uuid4(), sandbox=sandbox, backend=backend
         )
     assert backend.upload_batches == []
+
+
+@pytest.mark.asyncio
+async def test_task_prepare_uploads_only_changed_files_and_deletes_tracked_paths() -> None:
+    task_id = uuid4()
+    current = {
+        "schemaVersion": 1,
+        "files": [
+            {"relativePath": "keep.txt", "sizeBytes": 4, "sha256": digest(b"same")},
+            {"relativePath": "delete.txt", "sizeBytes": 3, "sha256": digest(b"old")},
+        ],
+    }
+    desired = {
+        "schemaVersion": 1,
+        "files": [
+            {"relativePath": "keep.txt", "sizeBytes": 4, "sha256": digest(b"same")},
+            {"relativePath": "add.txt", "sizeBytes": 3, "sha256": digest(b"new")},
+        ],
+    }
+    add_entry = SnapshotEntry(uuid4(), "add.txt", 3, digest(b"new"))
+    keep_entry = SnapshotEntry(uuid4(), "keep.txt", 4, digest(b"same"))
+    api = FakeTaskApi(
+        task_id,
+        [keep_entry, add_entry],
+        {keep_entry.entry_id: b"same", add_entry.entry_id: b"new"},
+    )
+    sandbox = FakeSandbox()
+    backend = FakeBackend(
+        manifest_sequence=[
+            json.dumps(current).encode(),
+            json.dumps(desired).encode(),
+        ]
+    )
+
+    manifest = await WorkspaceSynchronizer(api).prepare_task(
+        task_id=task_id,
+        sandbox=sandbox,
+        backend=backend,
+    )
+
+    assert tuple(entry.relative_path for entry in manifest.entries) == (
+        "add.txt",
+        "keep.txt",
+    )
+    assert backend.upload_batches == [(("/workspace/add.txt", b"new"),)]
+    assert api.reads == [add_entry.entry_id]
+    assert ("remove", "/workspace/delete.txt", "root") in sandbox.files.calls
+    assert ("remove", "/workspace", "root") not in sandbox.files.calls
+
+
+@pytest.mark.asyncio
+async def test_task_prepare_with_identical_manifest_performs_no_file_transfers() -> None:
+    task_id = uuid4()
+    content = b"same"
+    entry = SnapshotEntry(uuid4(), "src/main.py", len(content), digest(content))
+    manifest_data = {
+        "schemaVersion": 1,
+        "files": [
+            {
+                "relativePath": entry.relative_path,
+                "sizeBytes": entry.size_bytes,
+                "sha256": entry.sha256,
+            }
+        ],
+    }
+    api = FakeTaskApi(task_id, [entry], {entry.entry_id: content})
+    sandbox = FakeSandbox()
+    backend = FakeBackend(
+        manifest_sequence=[
+            json.dumps(manifest_data).encode(),
+            json.dumps(manifest_data).encode(),
+        ]
+    )
+
+    await WorkspaceSynchronizer(api).prepare_task(
+        task_id=task_id,
+        sandbox=sandbox,
+        backend=backend,
+    )
+
+    assert backend.upload_batches == []
+    assert api.reads == []
+    assert not any(call[0] == "remove" and call[1].startswith("/workspace/") for call in sandbox.files.calls)
 
 
 @pytest.mark.asyncio

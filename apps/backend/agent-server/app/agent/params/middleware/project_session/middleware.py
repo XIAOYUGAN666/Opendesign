@@ -9,6 +9,7 @@ _READONLY_TOOLS = frozenset(
         "read_file",
         "read_file_or_folder",
         "list_dir",
+        "ls",
         "glob",
         "grep",
         "search",
@@ -20,6 +21,21 @@ _READONLY_TOOLS = frozenset(
         "search_knowledge",
         "get_knowledge_detail",
         "list_knowledge",
+    }
+)
+_WORKSPACE_TOOLS = frozenset(
+    {
+        "read_file",
+        "read_file_or_folder",
+        "ls",
+        "write_file",
+        "edit_file",
+        "list_dir",
+        "glob",
+        "grep",
+        "find_by_name",
+        "grep_search",
+        "execute",
     }
 )
 
@@ -53,12 +69,26 @@ class ProjectSessionMiddleware(AgentMiddleware):
             tool_name = tool_call.get("name", "")
         elif hasattr(tool_call, "name"):
             tool_name = getattr(tool_call, "name", "")
+        if tool_name in _WORKSPACE_TOOLS:
+            self._mark_timing("first_file_tool")
+            ensure_workspace = getattr(self._session, "ensure_workspace", None)
+            if callable(ensure_workspace):
+                await ensure_workspace()
+                self._refresh_effective_run_context(request)
         if tool_name not in _READONLY_TOOLS:
             self._has_mutations = True
         return await handler(request)
 
+    async def aafter_model(self, state: Any, runtime: Any) -> dict[str, Any] | None:
+        del state, runtime
+        self._mark_timing("last_model_output")
+        return None
+
     async def aafter_agent(self, state: Any, runtime: Any) -> dict[str, Any] | None:
         del runtime
+        clear_draft_reference = (
+            isinstance(state, dict) and state.get("workspace_draft") is not None
+        )
         if not self._finished:
             has_mutations = self._has_mutations
             if not has_mutations and isinstance(state, dict):
@@ -84,8 +114,47 @@ class ProjectSessionMiddleware(AgentMiddleware):
                             break
 
             try:
-                await self._session.finish(has_mutations=has_mutations, keep_alive=True)
-            except TypeError:
-                await self._session.finish()
-            self._finished = True
-        return None
+                finish_if_started = getattr(self._session, "finish_if_started", None)
+                if callable(finish_if_started):
+                    await finish_if_started(has_mutations=has_mutations)
+                else:
+                    try:
+                        await self._session.finish(has_mutations=has_mutations, keep_alive=True)
+                    except TypeError:
+                        await self._session.finish()
+                finalize_pending_draft = getattr(
+                    self._session, "finalize_pending_draft", None
+                )
+                if callable(finalize_pending_draft):
+                    await finalize_pending_draft()
+                self._finished = True
+            finally:
+                self._log_timing_summary()
+        return {"workspace_draft": None} if clear_draft_reference else None
+
+    def _mark_timing(self, phase: str) -> None:
+        mark = getattr(self._session, "timing", None)
+        if mark is None:
+            return
+        mark_phase = getattr(mark, "mark", None)
+        if callable(mark_phase):
+            try:
+                mark_phase(phase)
+            except Exception:
+                return
+
+    def _log_timing_summary(self) -> None:
+        timing = getattr(self._session, "timing", None)
+        log_summary = getattr(timing, "log_summary", None)
+        if callable(log_summary):
+            try:
+                log_summary()
+            except Exception:
+                return
+
+    def _refresh_effective_run_context(self, request: Any) -> None:
+        context = getattr(self._session, "effective_run_context", None)
+        storage_value = getattr(context, "storage_value", None)
+        state = getattr(request, "state", None)
+        if callable(storage_value) and isinstance(state, dict):
+            state["effective_run_context"] = storage_value()

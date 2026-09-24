@@ -285,14 +285,13 @@ test.describe("Next.js App Router chat", () => {
         return text.includes("OpenD") && !text.includes(FULL_ANSWER);
       })
       .toBe(true);
-    const streamingText = conversation.locator('[data-slot="streaming-text"]');
-    await expect(streamingText).toBeVisible();
-    await expect(streamingText).toHaveAttribute("aria-busy", "true");
+    await expect(
+      conversation.locator('[data-slot="streaming-text"]'),
+    ).toHaveCount(0);
     expect(runStartRequestCount).toBe(1);
 
     await stopButton.click();
     await expect(stopButton).toHaveCount(0);
-    await expect(streamingText).toHaveCount(0);
     await expect(composer).toBeEnabled();
 
     await composer.fill("取消后再次发送");
@@ -303,7 +302,6 @@ test.describe("Next.js App Router chat", () => {
     await expect(
       conversation.getByText(FULL_ANSWER, { exact: true }),
     ).toBeVisible();
-    await expect(streamingText).toHaveCount(0);
     await expect(composer).toHaveValue("");
     await expect.poll(() => runStartRequestCount).toBe(2);
   });
@@ -330,6 +328,70 @@ test.describe("Next.js App Router chat", () => {
     await expect(page.locator("html")).not.toHaveClass(/\bdark\b/u);
     await page.reload();
     await expect(page.locator("html")).not.toHaveClass(/\bdark\b/u);
+  });
+
+  test("shows only the copy action when an assistant message is hovered or focused", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto("/");
+    await selectBrowserProject(page);
+
+    const conversation = page.getByRole("region", { name: "对话区域" });
+    const composer = page.getByRole("textbox", { name: "消息输入框" });
+    const sendButton = page.getByRole("button", { name: "发送消息" });
+
+    await composer.fill("复制动作第一轮");
+    await sendButton.click();
+    await expect(
+      conversation.getByText(FULL_ANSWER, { exact: true }).last(),
+    ).toBeVisible();
+
+    await composer.fill("复制动作第二轮");
+    await sendButton.click();
+    await expect(
+      conversation.getByText(FULL_ANSWER, { exact: true }).last(),
+    ).toBeVisible();
+
+    const messages = conversation.locator(
+      '[data-slot="aui_assistant-message-root"]',
+    );
+    await expect(messages).toHaveCount(2);
+
+    for (const message of await messages.all()) {
+      const actionBar = message.locator(".aui-assistant-action-bar-root");
+      await expect(actionBar.locator("button")).toHaveCount(1);
+      await expect(actionBar).toHaveCSS("opacity", "0");
+    }
+
+    const firstMessage = messages.first();
+    const firstActionBar = firstMessage.locator(
+      ".aui-assistant-action-bar-root",
+    );
+    await firstMessage.hover();
+    await expect(firstActionBar).toHaveCSS("opacity", "1");
+    await page.mouse.move(0, 0);
+    await expect(firstActionBar).toHaveCSS("opacity", "0");
+
+    const lastMessage = messages.last();
+    const lastActionBar = lastMessage.locator(".aui-assistant-action-bar-root");
+    const copyButton = lastActionBar.getByRole("button", { name: "Copy" });
+
+    await lastMessage.hover();
+    await expect(lastActionBar).toHaveCSS("opacity", "1");
+    await expect(lastActionBar.locator("button")).toHaveCount(1);
+    await copyButton.click();
+    await expect(copyButton).toHaveAttribute("data-copied", "true");
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe(FULL_ANSWER);
+
+    await page.mouse.move(0, 0);
+    await copyButton.focus();
+    await expect(lastActionBar).toHaveCSS("opacity", "1");
+    await copyButton.press("Enter");
+    await expect(copyButton).toHaveAttribute("data-copied", "true");
   });
 
   test("creates a new thread and restores a history item", async ({ page }) => {

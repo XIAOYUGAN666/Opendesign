@@ -130,6 +130,13 @@ fn checked_existing_path(root: &Path, relative: &Path) -> Result<PathBuf, Plugin
     Ok(current)
 }
 
+fn checked_child_path(root: &Path, candidate: &Path) -> Result<PathBuf, PluginError> {
+    let relative = candidate
+        .strip_prefix(root)
+        .map_err(|_| PluginError::UnsafeArchive)?;
+    checked_existing_path(root, relative)
+}
+
 fn checked_directory(root: &Path, relative: &Path) -> Result<PathBuf, PluginError> {
     no_reparse(root)?;
     let mut current = root.to_path_buf();
@@ -333,6 +340,20 @@ pub struct InstallationRecordV1 {
     pub software_identity: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InstallProgressStage {
+    Extracting,
+    Verifying,
+    Publishing,
+    Activating,
+}
+
+pub struct InstallOperationContext<'a, Stage> {
+    pub cancelled: &'a AtomicBool,
+    pub operation_id: Uuid,
+    pub report_stage: Stage,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct InstallationsV1 {
@@ -481,17 +502,12 @@ impl Installer {
         if !destination.exists() {
             return Ok(());
         }
-        no_reparse(destination)?;
-        let resolved_parent = packages.canonicalize().map_err(io_error)?;
-        let resolved = destination.canonicalize().map_err(io_error)?;
-        if resolved.parent() != Some(resolved_parent.as_path()) {
-            return Err(PluginError::UnsafeArchive);
-        }
-        ensure_no_reparse_tree(&resolved)?;
-        if resolved.is_dir() {
-            fs::remove_dir_all(&resolved).map_err(io_error)
+        checked_child_path(&packages, destination)?;
+        ensure_no_reparse_tree(destination)?;
+        if destination.is_dir() {
+            fs::remove_dir_all(destination).map_err(io_error)
         } else {
-            fs::remove_file(&resolved).map_err(io_error)
+            fs::remove_file(destination).map_err(io_error)
         }
     }
 
@@ -666,28 +682,22 @@ impl Installer {
     }
 
     fn migrate_legacy_packages(&self) -> Result<(), PluginError> {
+        let packages_root = checked_existing_path(&self.root, Path::new("packages"))?;
         for record in self.records()?.installations {
             let legacy = self.legacy_package_path(&record.release);
             if !legacy.exists() {
                 continue;
             }
-            no_reparse(&legacy)?;
-            let resolved = legacy.canonicalize().map_err(io_error)?;
-            if !resolved.starts_with(self.root.join("packages")) {
-                return Err(PluginError::UnsafeArchive);
-            }
+            checked_child_path(&packages_root, &legacy)?;
             let destination = self.package_path(&record.release)?;
             if destination.exists() {
                 if self.verify_directory(&destination, &record.release).is_ok() {
-                    let _ = fs::remove_dir_all(&resolved);
+                    checked_child_path(&packages_root, &legacy)?;
+                    let _ = fs::remove_dir_all(&legacy);
                     continue;
                 }
-                no_reparse(&destination)?;
-                let partial = destination.canonicalize().map_err(io_error)?;
-                if !partial.starts_with(self.root.join("packages")) {
-                    return Err(PluginError::UnsafeArchive);
-                }
-                fs::remove_dir_all(partial).map_err(io_error)?;
+                checked_child_path(&packages_root, &destination)?;
+                fs::remove_dir_all(&destination).map_err(io_error)?;
             }
             self.verify_directory(&legacy, &record.release)?;
             if let Err(error) = copy_directory(&legacy, &destination) {
@@ -700,7 +710,8 @@ impl Installer {
                 let _ = fs::remove_dir_all(&destination);
                 return Err(error);
             }
-            let _ = fs::remove_dir_all(&resolved);
+            checked_child_path(&packages_root, &legacy)?;
+            let _ = fs::remove_dir_all(&legacy);
         }
         Ok(())
     }
@@ -726,12 +737,9 @@ impl Installer {
             .ok_or(PluginError::InvalidContract)?;
         let package = self.package_path(&records.installations[index].release)?;
         if package.exists() {
-            no_reparse(&package)?;
-            let resolved = package.canonicalize().map_err(io_error)?;
-            if !resolved.starts_with(self.root.join("packages")) {
-                return Err(PluginError::UnsafeArchive);
-            }
-            fs::remove_dir_all(resolved).map_err(io_error)?;
+            let packages = checked_existing_path(&self.root, Path::new("packages"))?;
+            checked_child_path(&packages, &package)?;
+            fs::remove_dir_all(package).map_err(io_error)?;
         }
         if !retain_record {
             records.installations.remove(index);
@@ -749,11 +757,7 @@ impl Installer {
         if cancelled.load(Ordering::Acquire) {
             return Err(PluginError::OperationCancelled);
         }
-        let canonical = staging.canonicalize().map_err(io_error)?;
-        if !canonical.starts_with(self.root.join("staging")) {
-            return Err(PluginError::UnsafeArchive);
-        }
-        no_reparse(staging)?;
+        checked_child_path(&self.root, staging)?;
         let file = File::open(archive).map_err(io_error)?;
         let mut zip = ZipArchive::new(file).map_err(|_| PluginError::UnsafeArchive)?;
         if zip.len() > 20_000 {
@@ -995,6 +999,7 @@ impl Installer {
             .map_err(|_| PluginError::StorageUnavailable)?;
         let records = self.records()?;
         let journals = checked_existing_path(&self.root, Path::new("journals"))?;
+        let staging_root = checked_existing_path(&self.root, Path::new("staging"))?;
         for path in journal_paths(&journals)? {
             let mut journal: InstallJournalV1 =
                 read_json_state(&path, MAX_JOURNAL_BYTES, MAX_JOURNAL_LOG_BYTES)?
@@ -1021,12 +1026,8 @@ impl Installer {
             let staging = checked_existing_path(&self.root, Path::new("staging"))?
                 .join(journal.operation_id.to_string());
             if staging.exists() {
-                no_reparse(&staging)?;
-                let resolved = staging.canonicalize().map_err(io_error)?;
-                if !resolved.starts_with(self.root.join("staging")) {
-                    return Err(PluginError::UnsafeArchive);
-                }
-                fs::remove_dir_all(&resolved).map_err(io_error)?;
+                checked_child_path(&staging_root, &staging)?;
+                fs::remove_dir_all(&staging).map_err(io_error)?;
             }
             let already_committed = records.installations.iter().any(|record| {
                 record.connector_instance_id == journal.record.connector_instance_id
@@ -1076,6 +1077,32 @@ impl Installer {
         cancelled: &AtomicBool,
         activate_native: impl FnOnce(&InstallationRecordV1, &Path) -> Result<(), PluginError>,
     ) -> Result<InstallationRecordV1, PluginError> {
+        self.install_with_activation_progress(
+            archive,
+            verified,
+            connector_id,
+            software_identity,
+            InstallOperationContext {
+                cancelled,
+                operation_id: Uuid::new_v4(),
+                report_stage: |_| {},
+            },
+            activate_native,
+        )
+    }
+
+    pub fn install_with_activation_progress(
+        &self,
+        archive: &Path,
+        verified: &VerifiedRelease,
+        connector_id: &str,
+        software_identity: &str,
+        context: InstallOperationContext<'_, impl Fn(InstallProgressStage) + Send + Sync>,
+        activate_native: impl FnOnce(&InstallationRecordV1, &Path) -> Result<(), PluginError>,
+    ) -> Result<InstallationRecordV1, PluginError> {
+        let cancelled = context.cancelled;
+        let operation = context.operation_id;
+        let on_stage = context.report_stage;
         let _guard = self
             .mutation
             .lock()
@@ -1107,7 +1134,6 @@ impl Installer {
         if length != verified.archive_length() || digest != verified.archive_digest() {
             return Err(PluginError::ArtifactMismatch);
         }
-        let operation = Uuid::new_v4();
         let staging = self.root.join("staging").join(operation.to_string());
         let journal_path = self.root.join("journals").join(format!("{operation}.json"));
         let record = InstallationRecordV1 {
@@ -1140,6 +1166,7 @@ impl Installer {
         fs::create_dir(&staging).map_err(io_error)?;
         let result = (|| {
             journal.phase = "extracting".into();
+            on_stage(InstallProgressStage::Extracting);
             write_json_snapshot(
                 &journal_path,
                 &journal,
@@ -1147,8 +1174,10 @@ impl Installer {
                 MAX_JOURNAL_LOG_BYTES,
             )?;
             self.extract(archive, &staging, cancelled)?;
+            on_stage(InstallProgressStage::Verifying);
             self.verify_directory(&staging, verified.manifest())?;
             journal.phase = "publishing".into();
+            on_stage(InstallProgressStage::Publishing);
             write_json_snapshot(
                 &journal_path,
                 &journal,
@@ -1175,8 +1204,9 @@ impl Installer {
                     return Err(error);
                 }
             }
-            activate_native(&record, &destination)?;
             journal.phase = "activating".into();
+            on_stage(InstallProgressStage::Activating);
+            activate_native(&record, &destination)?;
             write_json_snapshot(
                 &journal_path,
                 &journal,
@@ -1200,15 +1230,8 @@ impl Installer {
             Ok(record)
         })();
         if staging.exists() {
-            // The UUID was generated by this operation; validate the resolved root before recursive cleanup.
-            no_reparse(&staging)?;
-            if !staging
-                .canonicalize()
-                .map_err(io_error)?
-                .starts_with(self.root.join("staging"))
-            {
-                return Err(PluginError::UnsafeArchive);
-            }
+            // The UUID was generated by this operation; validate the managed path before cleanup.
+            checked_child_path(&self.root, &staging)?;
             fs::remove_dir_all(&staging).map_err(io_error)?;
         }
         result

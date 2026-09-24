@@ -58,13 +58,13 @@ Tauri application setup 在每个 Desktop process lifetime 中初始化唯一 `P
 
 ## 所有权
 
-| 单元                | 当前拥有                                                                                                                              | 明确不拥有                                                                     |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Next/React Frontend | 用户输入、页面组合、assistant-ui presentation、线程列表、Knowledge catalog/job 呈现、插件配置意图与安全 readiness/recovery submission | model/tool/E2B 执行、LangGraph/Workspace 权威 state、Provider process、Qdrant  |
+| 单元                | 当前拥有                                                                                                                                                                     | 明确不拥有                                                                                                   |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Next/React Frontend | 用户输入、页面组合、assistant-ui presentation、线程列表、Knowledge catalog/job 呈现、插件配置意图与安全 readiness/recovery submission                                        | model/tool/E2B 执行、LangGraph/Workspace 权威 state、Provider process、Qdrant                                |
 | Tauri Core          | window permission、开发态 Agent/API lifecycle、插件信任/安装/credential/software detection/Provider process、Rhino Yak/Bridge lifecycle、native folder/file picker、退出清理 | Agent orchestration、checkpoint、tool schema、engineering business transaction、Rhino application start/stop |
-| api-server          | Project/Workspace identity、Knowledge ingestion/artifact/Qdrant、snapshot、lease、ChangeSet、apply journal、本机 mutation、PostgreSQL | Tauri state、Agent thread/run/checkpoint、E2B lifecycle、Frontend composition  |
-| Agent Server        | graph/model run、thread/checkpoint、offline/online E2B session/mapping、profile transition/recovery、middleware                       | 本机路径/mutation、Provider package/process lifecycle、Desktop UI              |
-| MCP Provider        | 工程软件 API adapter、typed tool contract、validation、session、risk annotation、外部软件 error                                       | Agent orchestration、Desktop state、应用 lifecycle                             |
+| api-server          | Project/Workspace identity、Knowledge ingestion/artifact/Qdrant、snapshot、lease、ChangeSet、apply journal、本机 mutation、PostgreSQL                                        | Tauri state、Agent thread/run/checkpoint、E2B lifecycle、Frontend composition                                |
+| Agent Server        | graph/model run、thread/checkpoint、offline/online E2B session/mapping、profile transition/recovery、middleware                                                              | 本机路径/mutation、Provider package/process lifecycle、Desktop UI                                            |
+| MCP Provider        | 工程软件 API adapter、typed tool contract、validation、session、risk annotation、外部软件 error                                                                              | Agent orchestration、Desktop state、应用 lifecycle                                                           |
 
 ## Phase 6 Approval Card（已接通）
 
@@ -98,7 +98,7 @@ reducer 发送稳定 boundary data message；现有 LangGraph SDK、`useStreamRu
 assistant-ui data part/state hook 将其交给 `ProjectAssistantMessage`。该组件按原 part index
 分区：一个 `ToolTimeline` 只包住属于 activity 的 `ToolCall`，最终答案和未知 part 仍在外部，
 专用 tool renderer 优先于只读的 project fallback。消息内 `ThinkingIndicator` 位于内容之后、
-action bar 之前并随消息滚动；loader、消息状态和 viewport dots 共存时只有一个 live status。
+action bar 之前并随消息滚动；消息状态和 viewport dots 共存时只有一个 live status。
 审批决定仍完全由独立 `ApprovalPresentation` 拥有，tool fallback 不提供批准或 resume action。
 
 严格前端 parser 对 malformed/unknown activity fail open，不接收或回写 activity identity、
@@ -126,6 +126,8 @@ Frontend 在 `MyAssistantProvider` 下以一个 global authority mirror 向每�
 
 `src-tauri/src/plugins/` 将 package-neutral `host/` 与 `dlubal_rfem/`、`rhino/` 并列。共享 Host owns 签名/反回滚校验、通用事务安装、固定 Provider supervision、generation、Agent snapshot/renew/drain 与安全 IPC；每个软件包拥有自己的 release identity、软件检测及软件 lifecycle。RFEM 继续使用其已发布 artifact 和既有真实 WebView/软件证据。Rhino 包额外由 package owner 调用固定 Yak 操作、持久化 Yak/签名 release reconciliation，并通过同用户命名管道核验 Rhino PID/image/build 和签名 Bridge identity；认证 Bridge 后才启动单个 Provider 并接入标准 Agent MCP snapshot。安装/更新后为 `activationPending` 时，用户自行启动或重启 Rhino；Tauri 不启动、关闭或重启 Rhino。代码没有 Rhino Project/file binding 或多实例选择路径。
 
+插件安装/更新是共享 Host 的长任务边界：`PluginManager` 持有 `OperationRegistry`、取消 token 和后台任务，`PluginOperationV2` 持久化到 app data 的 `operations/<operation-id>.json`，并以 revision 递增事件投影到 WebView。Command 负责创建、查询和取消，`plugin-operation` event 只发送小型状态快照；React 不把页面级 `busy` 当作事实源。Root Layout 中 `PluginRuntimeProvider` 位于 `ApiServerProvider` 内、`MyAssistantProvider` 外，唯一维护插件快照、operation rehydrate 和按 revision 去重，因此切换知识库/对话/插件页面不会丢失安装状态。应用重启先恢复 Installer journal，再把精确提交的操作置为成功，其他活动操作置为 `operationInterrupted`；不续传下载，也不删除已提交插件。Agent 未连接不阻断安装进度事件。
+
 Rhino release 采用签名的复合 Provider + Yak archive。构建器分别读取两个已编译 Bridge registry 的 capability digest 并要求一致；独立 verifier 从 Yak 内的两个程序集重新计算并匹配 manifest 值。两个独立 release build 字节一致并经 verifier 接受；v0.1.0 由独立 `rhino-publisher-v1` key 签名并公开发布，匿名下载、生产签名复验和 bundled catalog 集成均已通过。真实 Tauri + Rhino 8 收口见 [Rhino checklist](../tests/e2e/rhino-plugin-tauri-checklist.md)，真实安装或 Rhino 会话仍未执行。
 
 Release 下载读取操作系统代理；origin 固定且只允许一跳 credential-free CDN 跳转，请求不带凭据，解压前校验签名长度与 SHA-256。固定 loopback Agent/API/control client 显式绕过系统代理，避免本机 bearer-auth control 请求经过外部代理。`downloadFailed`、`downloadRejected` 与 `artifactMismatch` 保持为独立安全错误类别。Frontend command 不接受 URL、路径、命令、环境或任意 tool input；Provider tool schema 来自标准 MCP discovery，而不是 Tauri 维护的私有 tool contract。
@@ -144,7 +146,7 @@ Frontend 已通过 `lib/api-server/` 的 public principal 接入 Project catalog
 
 本 app lifetime 内的五类 token 只存在于相应内存/受控 child environment：API public token（Frontend Project API）、Tauri internal token（native folder intent）、API agent token（Agent → api-server sync）、Agent UI token（Frontend → Agent Thread/control）和 Agent runtime token（Tauri startup reconcile）。它们的值不进入日志、配置或文档；只有 API public 与 Agent UI token 可经受控 connection DTO 到达 WebView，raw workspace path 只在 Rust/API internal boundary 内流动。
 
-`use-project-execution-readiness.ts` 在 Project 与 immutable Thread metadata 一致后，通过认证 Agent control API 获取安全 readiness；只有 `ready` 才开放 Send，busy、conflict、cleanup/recovery required 或 E2B unavailable 都保留禁用或紧凑恢复动作。production client 不读取 Playwright fixture marker。Agent Server 在 run 内部负责 snapshot/profile-bound offline 或 online E2B/ChangeSet，Frontend 不接收 canonical path、blob key、lease、sandbox ID 或 runtime credential。2026-09-11 的真实 Tauri WebView 已验证：一次人工 native picker 后可连续完成两次 Project 文件写回，Project footer 只在初始空 Thread 出现，已有对话不残留 warning、shadow 或 selector；Phase 5 online E2B 与 profile transition 见对应 checklist，完整证据见 `tests/e2e/project-execution-tauri-checklist.md`。
+`use-project-execution-readiness.ts` 在 Project 与 immutable Thread metadata 一致后，通过认证 Agent control API 查询当前 Thread 的安全 readiness；响应只覆盖 binding、该 Thread 的 busy/conflict/apply recovery 等可行动状态。纯对话不等待 E2B readiness，E2B credential/provider/Template 只在首次文件或 shell tool 调用时由 Agent 判断。production client 不读取 Playwright fixture marker。Agent Server 内部负责 Thread task、snapshot/overlay、profile-bound offline 或 online E2B 及 ChangeSet；Frontend 不接收 canonical path、blob key、lease、sandbox ID 或 runtime credential。Composer 不显示沙箱创建、关闭、恢复或清理入口；需要用户决定的同 Thread 文件冲突仍使用现有导出/恢复操作。2026-09-11 的真实 Tauri WebView 已验证：一次人工 native picker 后可连续完成两次 Project 文件写回，Project footer 只在初始空 Thread 出现，已有对话不残留 warning、shadow 或 selector；新的 Thread-scoped lifecycle 尚无真实 Tauri 验收，完整证据见 `tests/e2e/project-execution-tauri-checklist.md`。
 
 ## assistant-ui 与产品区域
 

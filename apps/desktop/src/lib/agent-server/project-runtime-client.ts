@@ -15,6 +15,7 @@ export type ProjectRuntimeClient = {
   getReadiness(
     projectId: string,
     workspaceBindingVersion: number,
+    threadId?: string,
     signal?: AbortSignal,
   ): Promise<ProjectExecutionReadiness>;
   exportChangeSet(
@@ -30,17 +31,6 @@ export type ProjectRuntimeClient = {
   recoverChangeSet(
     projectId: string,
     changeSetId: string,
-    signal?: AbortSignal,
-  ): Promise<void>;
-  recoverSession(
-    projectId: string,
-    workspaceBindingVersion: number,
-    signal?: AbortSignal,
-  ): Promise<void>;
-  cleanupSession(projectId: string, signal?: AbortSignal): Promise<void>;
-  abandonSession(
-    projectId: string,
-    workspaceBindingVersion: number,
     signal?: AbortSignal,
   ): Promise<void>;
 };
@@ -66,24 +56,6 @@ function changeSetUrl(
     throw error("contractViolation");
   }
   return `${connection.agentServerUrl}/project-runtime/projects/${projectId}/changesets/${changeSetId}/${action}`;
-}
-
-function sessionUrl(
-  connection: AgentServerConnection,
-  projectId: string,
-  action: "recover" | "cleanup" | "abandon",
-  workspaceBindingVersion?: number,
-): string {
-  if (!isUuid(projectId)) throw error("contractViolation");
-  const base = `${connection.agentServerUrl}/project-runtime/projects/${projectId}/session/${action}`;
-  if (action === "cleanup") return base;
-  if (
-    !Number.isSafeInteger(workspaceBindingVersion) ||
-    (workspaceBindingVersion ?? 0) <= 0
-  ) {
-    throw error("contractViolation");
-  }
-  return `${base}?bindingVersion=${workspaceBindingVersion}`;
 }
 
 function withTimeout(signal: AbortSignal | undefined) {
@@ -158,13 +130,14 @@ export function createProjectRuntimeClient({
     });
   const headers = { Authorization: `Bearer ${connection.uiAccessToken}` };
   return {
-    async getReadiness(projectId, workspaceBindingVersion, signal) {
+    async getReadiness(projectId, workspaceBindingVersion, threadId, signal) {
       let url: string;
       try {
         url = projectRuntimeReadinessUrl(
           connection,
           projectId,
           workspaceBindingVersion,
+          threadId,
         );
       } catch {
         throw error("contractViolation");
@@ -246,66 +219,7 @@ export function createProjectRuntimeClient({
         signal,
       );
     },
-    async recoverSession(projectId, workspaceBindingVersion, signal) {
-      await sessionMutation(
-        activeFetch,
-        connection,
-        headers,
-        projectId,
-        "recover",
-        workspaceBindingVersion,
-        signal,
-      );
-    },
-    async cleanupSession(projectId, signal) {
-      await sessionMutation(
-        activeFetch,
-        connection,
-        headers,
-        projectId,
-        "cleanup",
-        undefined,
-        signal,
-      );
-    },
-    async abandonSession(projectId, workspaceBindingVersion, signal) {
-      await sessionMutation(
-        activeFetch,
-        connection,
-        headers,
-        projectId,
-        "abandon",
-        workspaceBindingVersion,
-        signal,
-      );
-    },
   };
-}
-
-async function sessionMutation(
-  fetchImpl: typeof fetch,
-  connection: AgentServerConnection,
-  headers: Record<string, string>,
-  projectId: string,
-  action: "recover" | "cleanup" | "abandon",
-  workspaceBindingVersion: number | undefined,
-  signal?: AbortSignal,
-): Promise<void> {
-  let url: string;
-  try {
-    url = sessionUrl(connection, projectId, action, workspaceBindingVersion);
-  } catch (caught) {
-    throw caught;
-  }
-  const response = await fetchRequest(
-    fetchImpl,
-    url,
-    { method: "POST", headers },
-    signal,
-  );
-  if (response.status === 401 || response.status === 403)
-    throw error("forbidden");
-  if (response.status !== 204) throw error("unavailable");
 }
 
 async function mutation(

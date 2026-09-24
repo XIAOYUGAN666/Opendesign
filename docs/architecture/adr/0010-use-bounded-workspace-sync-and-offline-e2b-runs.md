@@ -1,5 +1,7 @@
 # ADR 0010：使用有界 Workspace 同步与离线 E2B run
 
+> 本 ADR 的 transfer limits、路径/hash 校验、api-server 写回和禁止本机 fallback 仍有效；其 Project-wide lease、每次 run 新建并同步 kill 的生命周期已由 [ADR 0015](0015-use-thread-scoped-execution-environments.md) 修订。
+
 ## Context
 
 ADR 0003 已确定 api-server 拥有本机 Project/Workspace aggregate，ADR 0004
@@ -108,9 +110,10 @@ fail-closed owner。它也要求 deterministic PostgreSQL/fake-provider、opt-in
   provider contract。
 - base64/JSON Workspace payload：无法在每个 raw body 上施加独立 length/hash/
   cancellation boundary，且扩大内存与日志泄露面。
-- Agent host path、background cleanup worker、task worker 或 auto-replay：分别
-  破坏 api-server 本机 owner，或把不确定远端 side effect 当成可重试的 exactly-once
-  operation。
+- api-server 管理 Agent host path、E2B generation cleanup 或 tool replay：会破坏本机
+  Workspace/远端生命周期 owner 边界，或把不确定外部副作用当成可重试的 exactly-once
+  operation。E2B generation 的后台回收改由 Agent Server 按 ADR 0015 管理；api-server
+  仍只回收自己拥有的过期私有 overlay/blob。
 
 ## Evidence
 
@@ -127,4 +130,4 @@ execution.
 
 ## Status
 
-Accepted — 2026-09-11
+Accepted for bounded sync and offline posture; sandbox scope and retention are superseded by [ADR 0015](0015-use-thread-scoped-execution-environments.md).

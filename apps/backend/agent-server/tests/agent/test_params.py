@@ -247,7 +247,12 @@ def test_params_mount_disk_skills_and_memory_through_official_backend(
     backend = params["backend"]
     assert isinstance(backend, CompositeBackend)
     assert isinstance(backend.default, StateBackend)
-    assert set(backend.routes) == {"/skills/", "/memories/"}
+    assert set(backend.routes) == {
+        "/skills/",
+        "/memories/",
+        "/large_tool_results/",
+        "/conversation_history/",
+    }
 
     skills_backend = backend.routes["/skills/"]
     assert isinstance(skills_backend, FilesystemBackend)

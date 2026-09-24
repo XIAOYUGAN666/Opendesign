@@ -1,17 +1,19 @@
 # ADR 0005：使用 Workspace Snapshot 与可恢复 ChangeSet
 
+> 本 ADR 的快照、路径校验与 journaled apply 边界继续有效；执行隔离、对话 overlay 和提交锁粒度由 [ADR 0015](0015-use-thread-scoped-execution-environments.md) 修订。
+
 ## Context
 
 E2B 中的 `/workspace` 是远端 Linux 工作副本，而用户仍可能在本机编辑真实工程。直接 mount、直接覆盖或把远端目录当成事实源都会绕过本机边界，并在并发修改、路径差异和部分失败时造成不可恢复的数据损坏。
 
 ## Decision
 
-本机 Workspace 始终是权威事实源；每次可写 run 使用 immutable snapshot、单写 lease 和显式 reviewed changeset 往返 E2B。
+本机 Workspace 始终是权威事实源；每个 Project Thread 使用 immutable base snapshot、私有 overlay 和显式校验的 ChangeSet 往返其独立 E2B 工作副本。远端执行期间不持有贯穿模型轮次的 Project 写锁；api-server 仅在 snapshot capture 或文件提交的短临界区串行化本机访问。
 
-- api-server 在 run 前校验 binding、排除敏感/不可支持项、拒绝 reparse entry，并按内容 hash 创建有序 snapshot manifest。
+- api-server 在 workspace tool 首次使用前校验 Project/binding、排除敏感/不可支持项、拒绝 reparse entry，并按内容 hash 创建有序 base manifest 与 Thread overlay。
 - Agent Server 只取得 relative path、bytes 和 opaque snapshot/lease id，将 snapshot 上传到 E2B `/workspace`。
 - run 后由 Agent Server 枚举结果、下载新增/修改 bytes 并构建 changeset；远端 manifest 仍视为不受信任输入。
-- api-server 在 apply 前重新校验 path、file type、size、binding version 与 optimistic hashes；本机和 sandbox 同时修改同一路径时 fail closed 为 conflict。
+- api-server 在 apply 前重新校验 path、file type、size、binding version 与逐路径基础 hash；若 Project revision 前进但提交路径未变，可继续合并，不同来源修改同一路径时 fail closed 为 conflict。
 - 新内容先进入同 volume staging；单文件 atomic replace，删除先移入 recovery area，并用 durable apply journal 提供 changeset-level 可恢复提交。
 - cancel、失败或未获授权的 run 不回写；无法确认 apply 状态时锁定 Project 为 recovery_required。
 
@@ -22,7 +24,7 @@ E2B 中的 `/workspace` 是远端 Linux 工作副本，而用户仍可能在本�
 - 远端执行不能直接写用户目录。
 - 用户并发编辑不会被 silent last-write-wins 覆盖。
 - path traversal、Windows reserved name、case collision 和 partial apply 有明确失败语义。
-- sandbox 可以清理或丢失，而 staged result 和本机恢复仍由 api-server 管理。
+- E2B 可以自动清理或丢失，而 sealed overlay、staged result 和本机恢复仍由 api-server 管理。
 
 成本：
 
@@ -43,7 +45,7 @@ E2B 中的 `/workspace` 是远端 Linux 工作副本，而用户仍可能在本�
 - [Original Project/Workspace/E2B Spec](../../superpowers/specs/2026-09-07-project-workspace-sandbox-approval-design.md)
 - [Current status](../../status.md)
 
-本 ADR 接受目标数据流；snapshot、changeset 与 apply journal 当前尚未实现。
+数据流已落地到 api-server snapshot、Thread workspace task/overlay、ChangeSet 和 apply journal。该层的真实 PostgreSQL 并发及崩溃恢复验收状态见[当前状态](../../status.md)。
 
 ## Status
 

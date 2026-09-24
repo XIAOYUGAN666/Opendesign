@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { PluginsPage } from "@/components/plugins/plugins-page";
+import { PluginRuntimeProvider } from "@/components/plugins/plugin-runtime-provider";
 
 const mockPush = jest.fn();
 let mockSearchParams = new URLSearchParams("package=rhino");
@@ -27,13 +28,20 @@ jest.mock("@tauri-apps/api/event", () => ({
 }));
 
 describe("PluginsPage", () => {
+  const renderPage = () =>
+    render(
+      <PluginRuntimeProvider>
+        <PluginsPage />
+      </PluginRuntimeProvider>,
+    );
+
   beforeEach(() => {
     mockPush.mockReset();
     mockSearchParams = new URLSearchParams("package=rhino");
   });
 
   it("shows both package cards and restores the selected package from the URL", async () => {
-    render(<PluginsPage />);
+    renderPage();
 
     const rfem = await screen.findByRole("button", { name: /Dlubal RFEM/u });
     const rhino = screen.getByRole("button", { name: /^Rhino/u });
@@ -47,7 +55,7 @@ describe("PluginsPage", () => {
 
   it("updates the URL selection with keyboard activation", async () => {
     const user = userEvent.setup();
-    render(<PluginsPage />);
+    renderPage();
 
     const rfem = await screen.findByRole("button", { name: /Dlubal RFEM/u });
     rfem.focus();

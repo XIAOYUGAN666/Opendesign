@@ -27,14 +27,18 @@ const exportedSchemaPath = path.join(
 const hostSchemaText =
   process.env.PLUGIN_CONTRACT_EXPORTER === "file"
     ? await readFile(exportedSchemaPath, "utf8")
-    : execFileSync(cargo, ["run", "--quiet", "--bin", "export_plugin_contract"], {
-        cwd: path.join(desktopRoot, "src-tauri"),
-        encoding: "utf8",
-      });
+    : execFileSync(
+        cargo,
+        ["run", "--quiet", "--bin", "export_plugin_contract"],
+        {
+          cwd: path.join(desktopRoot, "src-tauri"),
+          encoding: "utf8",
+        },
+      );
 const hostSchema = JSON.parse(hostSchemaText);
 const hostTypes = await format(
   banner +
-    (await compile(hostSchema, "HostContractV1", {
+    (await compile(hostSchema, "HostContractV2", {
       bannerComment: "",
       additionalProperties: false,
       style: { singleQuote: false, semi: true, tabWidth: 2 },

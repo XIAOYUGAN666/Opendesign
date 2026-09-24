@@ -36,6 +36,9 @@ pub(crate) trait AgentRuntimeReconcilePort: Send + Sync {
 impl AgentRuntimeReconcileClient {
     pub fn new() -> Result<Self, AgentRuntimeReconcileError> {
         Client::builder()
+            // Agent control traffic is authenticated loopback traffic. It must
+            // never be sent through the operator's external HTTP proxy.
+            .no_proxy()
             .redirect(Policy::none())
             .connect_timeout(CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)
@@ -68,6 +71,10 @@ impl AgentRuntimeReconcileClient {
                 }
             })?;
         if response.status() != StatusCode::NO_CONTENT {
+            eprintln!(
+                "[agent-server][startup] reconcile endpoint returned HTTP {}",
+                response.status().as_u16()
+            );
             return Err(match response.status() {
                 StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
                     AgentRuntimeReconcileError::AuthorizationDenied

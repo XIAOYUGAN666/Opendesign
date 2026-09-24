@@ -99,6 +99,8 @@ async def test_reconcile_interrupts_an_exact_running_generation_without_resuming
         lease_id=lease_id,
         thread_id=thread_id,
         expected=None,
+        template_id="workspace-tools-v1",
+        template_fingerprint="1" * 64,
     )
     api = FakeApi(
         [
@@ -123,12 +125,12 @@ async def test_reconcile_interrupts_an_exact_running_generation_without_resuming
 
     await service.reconcile()
 
-    current = await repository.get(project_id)
-    assert current is not None and current.state == "interrupted"
+    current = await repository.get(project_id, thread_id)
+    assert current is not None and current.state == "idle"
     assert current.generation == record.generation
     assert api.interrupted == [lease_id]
     assert lifecycle.killed == []
-    assert (await service.inspect(project_id, 1)).reason == "SANDBOX_RECOVERY_REQUIRED"
+    assert (await service.inspect(project_id, 1, thread_id)).reason == "SANDBOX_RECOVERY_REQUIRED"
 
 
 @pytest.mark.asyncio
@@ -142,6 +144,8 @@ async def test_reconcile_kills_only_a_provably_orphaned_generation_by_cas() -> N
         lease_id=uuid4(),
         thread_id=uuid4(),
         expected=None,
+        template_id="workspace-tools-v1",
+        template_fingerprint="1" * 64,
     )
     lifecycle = FakeLifecycle(repository)
     service = ProjectRuntimeRecoveryService(
@@ -154,8 +158,8 @@ async def test_reconcile_kills_only_a_provably_orphaned_generation_by_cas() -> N
 
     await service.reconcile()
 
-    current = await repository.get(project_id)
-    assert current is not None and current.state == "killed"
+    current = await repository.get(project_id, (await repository.list_records())[0].thread_id)
+    assert current is not None and current.state == "disposed"
     assert lifecycle.killed == [1]
     assert (await service.inspect(project_id, 1)).reason is None
 
@@ -173,6 +177,8 @@ async def test_explicit_recovery_reconnects_and_finishes_only_the_exact_interrup
         lease_id=lease_id,
         thread_id=thread_id,
         expected=None,
+        template_id="workspace-tools-v1",
+        template_fingerprint="1" * 64,
     )
     await repository.transition(running, state="interrupted")
     api = FakeApi(
@@ -238,7 +244,7 @@ async def test_lost_session_can_be_explicitly_abandoned_without_creating_a_gener
         cleanup_available=True,
     )
 
-    assert (await service.inspect(project_id, 1)).reason == "SANDBOX_SESSION_LOST"
+    assert (await service.inspect(project_id, 1, thread_id)).reason == "SANDBOX_SESSION_LOST"
     await service.abandon(project_id, 1)
 
     assert api.aborted == [lease_id]

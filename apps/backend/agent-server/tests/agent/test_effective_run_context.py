@@ -56,11 +56,13 @@ def test_effective_context_is_strict_and_persists_only_safe_authority_fields() -
     )
 
     assert context.storage_value() == {
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "threadId": str(thread_id),
         "logicalRunId": str(run_id),
         "projectId": str(project_id),
         "workspaceBindingVersion": 2,
+        "workspaceTaskId": None,
+        "workspaceOverlayVersion": None,
         "workspaceSnapshotId": str(snapshot_id),
         "workspaceRunLeaseId": str(lease_id),
         "sandboxGeneration": 3,
@@ -120,7 +122,7 @@ async def test_admission_precedes_resolution_and_session_open_and_releases_ticke
         calls: list[dict[str, object]] = []
 
         @classmethod
-        async def open(cls, **kwargs: object) -> object:
+        async def open_task(cls, **kwargs: object) -> object:
             events.append("session-open")
             cls.calls.append(kwargs)
             return session
@@ -138,7 +140,9 @@ async def test_admission_precedes_resolution_and_session_open_and_releases_ticke
         await original_release(ticket)
 
     monkeypatch.setattr(agent_module, "get_application_permission_profile_composition", lambda: composition)
-    monkeypatch.setattr(agent_module, "load_project_runtime_environment", lambda _env: object())
+    monkeypatch.setattr(agent_module, "load_api_server_environment", lambda _env: object())
+    monkeypatch.setattr(agent_module, "load_project_control_environment", lambda _env: object())
+    monkeypatch.setattr(agent_module, "load_permission_profile_control_environment", lambda _env: object())
     monkeypatch.setattr(
         agent_module,
         "ApprovalStateClient",
@@ -156,23 +160,31 @@ async def test_admission_precedes_resolution_and_session_open_and_releases_ticke
     config = {"configurable": {"thread_id": str(thread_id), "run_id": str(run_id)}}
 
     async with agent_module.open_project_execution(config=config, runtime=runtime) as execution:
-        assert execution.session is session
+        assert execution.session.started is False
         assert execution.effective_run_context.logical_run_id == run_id
         assert execution.effective_run_context.permission_profile_revision == 7
+        assert events == ["admit", "resolver-created", "resolve"]
+        assert await execution.session.ensure_workspace() is session
 
     assert events == ["admit", "resolver-created", "resolve", "session-open", "release"]
     assert len(Session.calls) == 1
-    assert Session.calls[0] | {"api": None, "lifecycle": None, "synchronizer": None} == {
+    assert {key: value for key, value in Session.calls[0].items() if key != "timing"} | {
+        "api": None,
+        "lifecycle": None,
+        "synchronizer": None,
+    } == {
         "api": None,
         "lifecycle": None,
         "synchronizer": None,
         "project_id": project_id,
         "thread_id": thread_id,
         "run_id": run_id,
+        "logical_run_id": run_id,
         "workspace_binding_version": 3,
         "network_mode": "offline",
         "permission_profile_revision": 7,
     }
+    assert callable(getattr(Session.calls[0]["timing"], "mark", None))
 
 
 @pytest.mark.asyncio
@@ -222,7 +234,9 @@ async def test_full_access_creates_an_online_generation_after_admission(
             return False
 
     monkeypatch.setattr(agent_module, "get_application_permission_profile_composition", lambda: composition)
-    monkeypatch.setattr(agent_module, "load_project_runtime_environment", lambda _env: object())
+    monkeypatch.setattr(agent_module, "load_api_server_environment", lambda _env: object())
+    monkeypatch.setattr(agent_module, "load_project_control_environment", lambda _env: object())
+    monkeypatch.setattr(agent_module, "load_permission_profile_control_environment", lambda _env: object())
     monkeypatch.setattr(
         agent_module,
         "ApprovalStateClient",
@@ -240,10 +254,11 @@ async def test_full_access_creates_an_online_generation_after_admission(
     async with agent_module.open_project_execution(config=config, runtime=runtime) as execution:
         assert execution.effective_run_context.sandbox_network_mode == "online"
         assert execution.effective_run_context.permission_profile == "full_access"
+        assert execution.session.started is False
+        assert Session.calls == []
 
     assert calls == ["resolver-created", "resolve"]
-    assert Session.calls[0]["network_mode"] == "online"
-    assert Session.calls[0]["permission_profile_revision"] == 7
+    assert Session.calls == []
 
 
 async def _no_pending() -> None:

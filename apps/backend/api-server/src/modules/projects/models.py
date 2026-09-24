@@ -29,6 +29,7 @@ from src.modules.projects.enums import (
     WorkspaceChangeSetState,
     WorkspaceRunLeaseState,
     WorkspaceSnapshotState,
+    WorkspaceTaskOverlayStageState,
 )
 
 
@@ -259,6 +260,256 @@ class WorkspaceSnapshotEntry(Base):
     blob_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
 
 
+class WorkspaceTask(Base):
+    __tablename__ = "workspace_tasks"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["project_id"],
+            ["projects.id"],
+            name="workspace_tasks_project_fk",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["workspace_binding_id", "project_id"],
+            ["workspace_bindings.id", "workspace_bindings.project_id"],
+            name="workspace_tasks_binding_project_fk",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["base_snapshot_id"],
+            ["workspace_snapshots.id"],
+            name="workspace_tasks_base_snapshot_fk",
+            ondelete="SET NULL",
+        ),
+        UniqueConstraint(
+            "project_id",
+            "thread_id",
+            "workspace_binding_version",
+            name="workspace_tasks_project_thread_binding_unique",
+        ),
+        CheckConstraint(
+            "workspace_binding_version > 0", name="workspace_tasks_binding_version_positive"
+        ),
+        CheckConstraint("overlay_version >= 0", name="workspace_tasks_overlay_version_nonnegative"),
+        CheckConstraint("expires_at > created_at", name="workspace_tasks_expiry_after_creation"),
+        Index("workspace_tasks_expiry_idx", "expires_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
+    project_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    workspace_binding_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    workspace_binding_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    thread_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    base_snapshot_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True), nullable=True)
+    overlay_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    last_activity_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class WorkspaceTaskOverlayEntry(Base):
+    __tablename__ = "workspace_task_overlay_entries"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["task_id"],
+            ["workspace_tasks.id"],
+            name="workspace_task_overlay_entries_task_fk",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint(
+            "task_id", "relative_path", name="workspace_task_overlay_entries_path_unique"
+        ),
+        UniqueConstraint(
+            "task_id",
+            "casefolded_path_key",
+            name="workspace_task_overlay_entries_casefolded_path_unique",
+        ),
+        CheckConstraint(
+            "change_kind IN ('add', 'modify', 'delete')",
+            name="workspace_task_overlay_entries_kind_check",
+        ),
+        CheckConstraint(
+            "(change_kind = 'add' AND baseline_sha256 IS NULL) OR "
+            "(change_kind IN ('modify', 'delete') AND baseline_sha256 IS NOT NULL)",
+            name="workspace_task_overlay_entries_baseline_by_kind",
+        ),
+        CheckConstraint(
+            "(change_kind = 'delete' AND result_sha256 IS NULL AND result_size_bytes IS NULL "
+            "AND blob_key IS NULL) OR "
+            "(change_kind IN ('add', 'modify') AND result_sha256 IS NOT NULL "
+            "AND result_size_bytes IS NOT NULL AND blob_key IS NOT NULL)",
+            name="workspace_task_overlay_entries_result_by_kind",
+        ),
+        CheckConstraint(
+            "result_size_bytes IS NULL OR result_size_bytes >= 0",
+            name="workspace_task_overlay_entries_size_nonnegative",
+        ),
+        CheckConstraint(
+            "baseline_sha256 IS NULL OR char_length(baseline_sha256) = 64",
+            name="workspace_task_overlay_entries_baseline_sha256",
+        ),
+        CheckConstraint(
+            "result_sha256 IS NULL OR char_length(result_sha256) = 64",
+            name="workspace_task_overlay_entries_result_sha256",
+        ),
+        CheckConstraint(
+            "char_length(relative_path) <= 1024",
+            name="workspace_task_overlay_entries_path_length",
+        ),
+        CheckConstraint(
+            "char_length(casefolded_path_key) <= 1024",
+            name="workspace_task_overlay_entries_casefolded_path_length",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
+    task_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    relative_path: Mapped[str] = mapped_column(String(1024), nullable=False)
+    casefolded_path_key: Mapped[str] = mapped_column(String(1024), nullable=False)
+    change_kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    baseline_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    result_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    result_size_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    blob_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class WorkspaceTaskOverlayStage(Base):
+    __tablename__ = "workspace_task_overlay_stages"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["task_id"],
+            ["workspace_tasks.id"],
+            name="workspace_task_overlay_stages_task_fk",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint(
+            "task_id",
+            "logical_run_id",
+            "interrupt_key",
+            "expected_overlay_version",
+            name="workspace_task_overlay_stages_idempotency_unique",
+        ),
+        CheckConstraint(
+            "expected_overlay_version >= 0",
+            name="workspace_task_overlay_stages_version_nonnegative",
+        ),
+        CheckConstraint(
+            "char_length(body_sha256) = 64",
+            name="workspace_task_overlay_stages_body_sha256",
+        ),
+        CheckConstraint(
+            "state IN ('staging', 'sealed')",
+            name="workspace_task_overlay_stages_state_check",
+        ),
+        CheckConstraint(
+            "(state = 'staging' AND sealed_at IS NULL) OR "
+            "(state = 'sealed' AND sealed_at IS NOT NULL)",
+            name="workspace_task_overlay_stages_sealed_at_check",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
+    task_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    expected_overlay_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    logical_run_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    interrupt_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    interrupt_key: Mapped[str] = mapped_column(String(128), nullable=False, default="")
+    body_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    state: Mapped[WorkspaceTaskOverlayStageState] = mapped_column(
+        String(16), nullable=False, default=WorkspaceTaskOverlayStageState.STAGING
+    )
+    sealed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class WorkspaceTaskOverlayStageOperation(Base):
+    __tablename__ = "workspace_task_overlay_stage_operations"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["stage_id"],
+            ["workspace_task_overlay_stages.id"],
+            name="workspace_task_overlay_stage_operations_stage_fk",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint(
+            "stage_id",
+            "client_operation_id",
+            name="workspace_task_overlay_stage_operations_client_operation_unique",
+        ),
+        UniqueConstraint(
+            "stage_id", "ordinal", name="workspace_task_overlay_stage_operations_ordinal_unique"
+        ),
+        UniqueConstraint(
+            "stage_id", "relative_path", name="workspace_task_overlay_stage_operations_path_unique"
+        ),
+        UniqueConstraint(
+            "stage_id",
+            "casefolded_path_key",
+            name="workspace_task_overlay_stage_operations_casefolded_path_unique",
+        ),
+        CheckConstraint("ordinal >= 0", name="workspace_task_overlay_stage_operations_ordinal_nonnegative"),
+        CheckConstraint(
+            "kind IN ('add', 'modify', 'delete')",
+            name="workspace_task_overlay_stage_operations_kind_check",
+        ),
+        CheckConstraint(
+            "(kind = 'add' AND baseline_sha256 IS NULL) OR "
+            "(kind IN ('modify', 'delete') AND baseline_sha256 IS NOT NULL)",
+            name="workspace_task_overlay_stage_operations_baseline_by_kind",
+        ),
+        CheckConstraint(
+            "(kind = 'delete' AND result_sha256 IS NULL AND result_size_bytes IS NULL) OR "
+            "(kind IN ('add', 'modify') AND result_sha256 IS NOT NULL "
+            "AND result_size_bytes IS NOT NULL AND result_size_bytes >= 0)",
+            name="workspace_task_overlay_stage_operations_result_by_kind",
+        ),
+        CheckConstraint(
+            "baseline_sha256 IS NULL OR char_length(baseline_sha256) = 64",
+            name="workspace_task_overlay_stage_operations_baseline_sha256",
+        ),
+        CheckConstraint(
+            "result_sha256 IS NULL OR char_length(result_sha256) = 64",
+            name="workspace_task_overlay_stage_operations_result_sha256",
+        ),
+        CheckConstraint(
+            "char_length(relative_path) <= 1024",
+            name="workspace_task_overlay_stage_operations_path_length",
+        ),
+        CheckConstraint(
+            "char_length(casefolded_path_key) <= 1024",
+            name="workspace_task_overlay_stage_operations_casefolded_path_length",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
+    stage_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    ordinal: Mapped[int] = mapped_column(Integer, nullable=False)
+    client_operation_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    kind: Mapped[WorkspaceChangeKind] = mapped_column(String(16), nullable=False)
+    relative_path: Mapped[str] = mapped_column(String(1024), nullable=False)
+    casefolded_path_key: Mapped[str] = mapped_column(String(1024), nullable=False)
+    baseline_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    result_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    result_size_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    blob_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+
+
 class WorkspaceRunLease(Base):
     __tablename__ = "workspace_run_leases"
     __table_args__ = (
@@ -304,10 +555,13 @@ class WorkspaceRunLease(Base):
             name="workspace_run_leases_generation_positive",
         ),
         Index(
-            "workspace_run_leases_one_nonterminal_project_unique",
+            "workspace_run_leases_one_active_thread_unique",
             "project_id",
+            "thread_id",
             unique=True,
-            postgresql_where=text("state NOT IN ('completed', 'aborted')"),
+            postgresql_where=text(
+                "state IN ('preparing', 'active', 'staging', 'applying', 'recovery_required')"
+            ),
         ),
     )
 

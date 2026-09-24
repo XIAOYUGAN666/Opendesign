@@ -1,7 +1,5 @@
-use std::{
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use tokio::sync::{watch, Mutex};
 
@@ -122,7 +120,8 @@ impl AgentServerLifecycleState {
 
     pub(crate) async fn plugin_runtime_client(
         &self,
-    ) -> Result<crate::plugins::host::agent_connection::AgentPluginClient, AgentServerPublicError> {
+    ) -> Result<crate::plugins::host::agent_connection::AgentPluginClient, AgentServerPublicError>
+    {
         let runtime_token = self
             .credentials
             .as_ref()
@@ -413,12 +412,15 @@ impl LifecycleCore {
                             address.port(),
                             launch_config.ui_token.clone(),
                         );
-                        if self
+                        if let Err(error) = self
                             .runtime_reconciler
                             .reconcile(&connection, launch_config.runtime_token.clone())
                             .await
-                            .is_err()
                         {
+                            eprintln!(
+                                "[agent-server][startup] runtime reconcile request failed: {:?}",
+                                error
+                            );
                             let _ = shutdown_child(owned.clone(), self.shutdown_timeout).await;
                             let public = runtime_reconciliation_error();
                             self.finish_generation(

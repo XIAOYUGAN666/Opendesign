@@ -13,14 +13,20 @@ class EffectiveRunContext(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
 
-    schema_version: Literal[1] = Field(default=1, alias="schemaVersion")
+    schema_version: Literal[1, 2] = Field(default=2, alias="schemaVersion")
     thread_id: UUID = Field(alias="threadId")
     logical_run_id: UUID = Field(alias="logicalRunId")
     project_id: UUID = Field(alias="projectId")
     workspace_binding_version: int = Field(alias="workspaceBindingVersion", gt=0, strict=True)
-    workspace_snapshot_id: UUID = Field(alias="workspaceSnapshotId")
-    workspace_run_lease_id: UUID = Field(alias="workspaceRunLeaseId")
-    sandbox_generation: int = Field(alias="sandboxGeneration", gt=0, strict=True)
+    workspace_task_id: UUID | None = Field(default=None, alias="workspaceTaskId")
+    workspace_overlay_version: int | None = Field(
+        default=None, alias="workspaceOverlayVersion", ge=0, strict=True
+    )
+    workspace_snapshot_id: UUID | None = Field(default=None, alias="workspaceSnapshotId")
+    workspace_run_lease_id: UUID | None = Field(default=None, alias="workspaceRunLeaseId")
+    sandbox_generation: int | None = Field(
+        default=None, alias="sandboxGeneration", gt=0, strict=True
+    )
     sandbox_network_mode: Literal["offline", "online"] = Field(
         default="offline", alias="sandboxNetworkMode"
     )
@@ -37,8 +43,20 @@ class EffectiveRunContext(BaseModel):
             "logicalRunId": str(self.logical_run_id),
             "projectId": str(self.project_id),
             "workspaceBindingVersion": self.workspace_binding_version,
-            "workspaceSnapshotId": str(self.workspace_snapshot_id),
-            "workspaceRunLeaseId": str(self.workspace_run_lease_id),
+            "workspaceTaskId": (
+                None if self.workspace_task_id is None else str(self.workspace_task_id)
+            ),
+            "workspaceOverlayVersion": self.workspace_overlay_version,
+            "workspaceSnapshotId": (
+                None
+                if self.workspace_snapshot_id is None
+                else str(self.workspace_snapshot_id)
+            ),
+            "workspaceRunLeaseId": (
+                None
+                if self.workspace_run_lease_id is None
+                else str(self.workspace_run_lease_id)
+            ),
             "sandboxGeneration": self.sandbox_generation,
             "sandboxNetworkMode": self.sandbox_network_mode,
             "permissionProfile": self.permission_profile,

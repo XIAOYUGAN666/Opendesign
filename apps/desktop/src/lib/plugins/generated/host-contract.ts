@@ -29,6 +29,7 @@ export type PluginError =
   | "downloadFailed"
   | "downloadRejected"
   | "operationCancelled"
+  | "operationInterrupted"
   | "hostAlreadyRunning"
   | "providerStartFailed"
   | "providerExited"
@@ -45,6 +46,20 @@ export type PluginError =
   | "bridgeIncompatible"
   | "toolCatalogMismatch"
   | "resultUnknown";
+export type PluginOperationKindV2 = "install" | "update";
+export type PluginPackageIdV2 = "dlubal-rfem" | "rhino";
+export type PluginOperationStageV2 =
+  | "queued"
+  | "validating"
+  | "downloading"
+  | "extracting"
+  | "verifying"
+  | "publishing"
+  | "activating"
+  | "reconciling"
+  | "completed";
+export type PluginOperationStateV2 =
+  "queued" | "running" | "succeeded" | "failed" | "cancelled";
 export type PluginDetailV1 =
   | {
       attachmentState: PluginAttachmentStateV1;
@@ -82,13 +97,13 @@ export type ConnectionStateV1 =
 export type StopMode = "graceful" | "force";
 
 /**
- * Aggregate used only to export the authoritative Host IPC JSON Schema.
+ * Aggregate used only to export the current Host IPC JSON Schema.
  */
-export interface HostContractV1 {
+export interface HostContractV2 {
   connector_request: ConnectorRequest;
   install_request: InstallRequest;
   lifecycle_hint: PluginLifecycleHintV1;
-  operation: PluginOperationV1;
+  operation: PluginOperationV2;
   plugin: PluginViewV1;
   refresh_plugin_request: RefreshPluginRequestV1;
   retry_plugin_request: RetryPluginRequestV1;
@@ -108,11 +123,21 @@ export interface PluginLifecycleHintV1 {
   packageId: string;
   revision: number;
 }
-export interface PluginOperationV1 {
+export interface PluginOperationV2 {
+  bytesCompleted?: number | null;
+  bytesTotal?: number | null;
+  canCancel: boolean;
+  cancelRequested: boolean;
   error?: PluginError | null;
+  kind: PluginOperationKindV2;
   operationId: string;
+  packageId: PluginPackageIdV2;
+  revision: number;
   schemaVersion: number;
-  state: string;
+  stage: PluginOperationStageV2;
+  startedAtMs: number;
+  state: PluginOperationStateV2;
+  updatedAtMs: number;
 }
 export interface PluginViewV1 {
   connectorInstanceId?: string | null;

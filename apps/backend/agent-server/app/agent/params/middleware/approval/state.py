@@ -14,3 +14,4 @@ class ApprovalMiddlewareState(AgentState):
     execution_permits: NotRequired[list[dict[str, object]]]
     thread_approval_grants: NotRequired[list[dict[str, object]]]
     review_attempts: NotRequired[list[dict[str, object]]]
+    workspace_draft: NotRequired[dict[str, object] | None]

@@ -98,6 +98,21 @@ test("shared plugin management covers the Rhino fixture lifecycle and preserves 
   await expectNoRhinoApplicationControls(page);
 
   await page.getByRole("button", { name: "安装 Rhino 内插件" }).click();
+  const operationProgress = page.getByRole("region", {
+    name: "插件安装进度",
+  });
+  await expect(operationProgress).toContainText("下载插件包");
+  await expect(operationProgress).toContainText("/ 1000 B");
+
+  await page.getByRole("link", { name: "知识库" }).click();
+  await expect(page).toHaveURL(/\/knowledge$/u);
+  await page.getByRole("link", { name: "插件" }).click();
+  await expect(page).toHaveURL(/\/plugins$/u);
+  await page.getByRole("button", { name: /^Rhino/u }).click();
+  await expect(page).toHaveURL(/\/plugins\?package=rhino$/u);
+  await expect(operationProgress).toContainText("下载插件包");
+  await expect(operationProgress).toContainText("1000 B / 1000 B");
+
   await expect(page.getByLabel("Rhino 连接状态")).toContainText(
     "等待 Rhino 重新加载",
   );

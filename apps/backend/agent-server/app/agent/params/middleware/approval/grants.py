@@ -68,20 +68,34 @@ class ThreadApprovalGrant:
     thread_id: UUID
     project_id: UUID
     workspace_binding_version: int
-    sandbox_generation: int
+    sandbox_generation: int | None
     permission_profile_revision: int
     policy_schema_version: int
+    schema_version: int = 2
     revoked: bool = False
 
     def storage_value(self) -> dict[str, object]:
+        if self.schema_version == 1:
+            return {
+                "grantId": str(self.grant_id),
+                "sourceInterruptId": self.source_interrupt_id,
+                "descriptor": self.descriptor.model_dump(mode="json"),
+                "threadId": str(self.thread_id),
+                "projectId": str(self.project_id),
+                "workspaceBindingVersion": self.workspace_binding_version,
+                "sandboxGeneration": self.sandbox_generation,
+                "permissionProfileRevision": self.permission_profile_revision,
+                "policySchemaVersion": self.policy_schema_version,
+                "revoked": self.revoked,
+            }
         return {
+            "schemaVersion": 2,
             "grantId": str(self.grant_id),
             "sourceInterruptId": self.source_interrupt_id,
             "descriptor": self.descriptor.model_dump(mode="json"),
             "threadId": str(self.thread_id),
             "projectId": str(self.project_id),
             "workspaceBindingVersion": self.workspace_binding_version,
-            "sandboxGeneration": self.sandbox_generation,
             "permissionProfileRevision": self.permission_profile_revision,
             "policySchemaVersion": self.policy_schema_version,
             "revoked": self.revoked,
@@ -91,6 +105,18 @@ class ThreadApprovalGrant:
     def from_storage(cls, value: object) -> "ThreadApprovalGrant":
         if not isinstance(value, dict):
             raise ValueError("invalid thread grant")
+        legacy_keys = {
+            "grantId", "sourceInterruptId", "descriptor", "threadId", "projectId",
+            "workspaceBindingVersion", "sandboxGeneration", "permissionProfileRevision",
+            "policySchemaVersion", "revoked",
+        }
+        v2_keys = (legacy_keys - {"sandboxGeneration"}) | {"schemaVersion"}
+        schema_version = value.get("schemaVersion", 1)
+        expected_keys = (
+            legacy_keys if schema_version == 1 and "schemaVersion" not in value else v2_keys
+        )
+        if schema_version not in {1, 2} or set(value) != expected_keys:
+            raise ValueError("invalid thread grant")
         descriptor_value = value.get("descriptor")
         return cls(
             grant_id=UUID(str(value["grantId"])),
@@ -99,9 +125,14 @@ class ThreadApprovalGrant:
             thread_id=UUID(str(value["threadId"])),
             project_id=UUID(str(value["projectId"])),
             workspace_binding_version=int(value["workspaceBindingVersion"]),
-            sandbox_generation=int(value["sandboxGeneration"]),
+            sandbox_generation=(
+                None
+                if schema_version == 2 or value.get("sandboxGeneration") is None
+                else int(value["sandboxGeneration"])
+            ),
             permission_profile_revision=int(value["permissionProfileRevision"]),
             policy_schema_version=int(value["policySchemaVersion"]),
+            schema_version=schema_version,
             revoked=value["revoked"] is True,
         )
 
@@ -128,9 +159,10 @@ def issue_exact_action_grant(
         thread_id=effective.thread_id,
         project_id=effective.project_id,
         workspace_binding_version=effective.workspace_binding_version,
-        sandbox_generation=effective.sandbox_generation,
+        sandbox_generation=None,
         permission_profile_revision=effective.permission_profile_revision,
         policy_schema_version=1,
+        schema_version=2,
     )
 
 
@@ -140,13 +172,12 @@ def matches_thread_grant(
     action: NormalizedAction,
     effective: EffectiveRunContext,
 ) -> bool:
-    if grant.revoked or grant.policy_schema_version != 1:
+    if grant.revoked or grant.schema_version != 2 or grant.policy_schema_version != 1:
         return False
     if (
         grant.thread_id != effective.thread_id
         or grant.project_id != effective.project_id
         or grant.workspace_binding_version != effective.workspace_binding_version
-        or grant.sandbox_generation != effective.sandbox_generation
         or grant.permission_profile_revision != effective.permission_profile_revision
     ):
         return False

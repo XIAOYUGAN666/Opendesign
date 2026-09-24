@@ -2,6 +2,7 @@ import { browserPluginCatalog } from "@/lib/plugins/browser-fixture";
 import { createPluginHostClient } from "@/lib/plugins/client";
 import { createPluginHostClient as createE2EPluginHostClient } from "@/lib/plugins/e2e-client";
 import type { PluginViewV1 } from "@/lib/plugins/generated/host-contract";
+import type { PluginOperationV2 } from "@/lib/plugins/generated/host-contract";
 
 function unsafeKeys(value: unknown): string[] {
   if (Array.isArray(value)) return value.flatMap(unsafeKeys);
@@ -69,12 +70,23 @@ describe("plugin Host client", () => {
   });
 
   it("sends tagged install requests and narrow refresh/retry commands", async () => {
-    const invokeImpl = jest.fn(async (): Promise<unknown> => ({
-      schemaVersion: 1,
+    const operation: PluginOperationV2 = {
+      schemaVersion: 2,
       operationId: "request-id",
-      state: "completed",
+      packageId: "rhino",
+      kind: "install",
+      state: "queued",
+      stage: "queued",
+      revision: 1,
+      bytesCompleted: null,
+      bytesTotal: null,
+      cancelRequested: false,
+      canCancel: true,
+      startedAtMs: 1,
+      updatedAtMs: 1,
       error: null,
-    }));
+    };
+    const invokeImpl = jest.fn(async (): Promise<unknown> => operation);
     const client = createPluginHostClient({
       isTauriRuntime: () => true,
       invokeImpl: invokeImpl as never,
@@ -112,12 +124,7 @@ describe("plugin Host client", () => {
       request: { packageId: "rhino" },
     });
 
-    invokeImpl.mockResolvedValueOnce({
-      schemaVersion: 1,
-      operationId: requestId,
-      state: "completed",
-      error: null,
-    });
+    invokeImpl.mockResolvedValueOnce(rhino);
     await client.retry({
       packageId: "rhino",
       requestId,
@@ -192,7 +199,14 @@ describe("plugin Host client", () => {
       requestId: crypto.randomUUID(),
       expectedRevision: rhino.revision,
     });
-    expect(operation.state).toBe("completed");
+    expect(operation.state).toBe("queued");
+    let latest = operation;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      latest = await client.getOperation(operation.operationId);
+      if (latest.state === "succeeded") break;
+    }
+    expect(latest.state).toBe("succeeded");
     const installed = await client.get("rhino");
     expect(installed.detail.kind).toBe("rhino");
     expect(installed.detail.installationState).toBe("activationPending");

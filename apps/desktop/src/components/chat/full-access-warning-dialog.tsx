@@ -68,9 +68,9 @@ export function FullAccessWarningDialog({
                 className="text-muted-foreground mt-0.5 size-5 shrink-0"
               />
               <div className="min-w-0">
-                <p className="text-sm font-medium">联网 E2B 沙箱</p>
+                <p className="text-sm font-medium">联网执行环境</p>
                 <p className="text-muted-foreground text-xs leading-4">
-                  为本次任务提供可联网的远程执行环境。
+                  为本次任务提供可联网的工具执行能力。
                 </p>
               </div>
             </li>
@@ -105,7 +105,7 @@ export function FullAccessWarningDialog({
             <AlertTitle>请确认风险边界</AlertTitle>
             <AlertDescription>
               风险动作不再等待人工或自动
-              reviewer。若远程环境清理状态不确定，切换会保持原权限并停止发送。
+              reviewer。若权限状态无法确认，切换会保持原权限并停止发送。
             </AlertDescription>
           </Alert>
         </div>

@@ -260,7 +260,7 @@ export function PermissionProfileSelector({
           aria-live="polite"
           className="text-xs text-destructive"
         >
-          远程环境清理尚未确认，发送已暂停。
+          权限切换未完成，发送已暂停。
         </p>
       ) : null}
       <FullAccessWarningDialog

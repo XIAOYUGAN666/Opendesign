@@ -25,6 +25,7 @@ from app.agent.params.middleware.approval.middleware import ApprovalPolicyMiddle
 from app.agent.params.middleware.project_session import create_project_session_middleware
 from app.agent.run_context import EffectiveRunContext
 from app.project_runtime.sandbox.lifecycle import ProjectSandboxLifecycle
+from app.project_runtime.sandbox.template import load_template_identity
 from app.project_runtime.sandbox.repository import SandboxStoreRepository
 from app.project_runtime.session import ProjectExecutionSession, ProjectExecutionSessionError
 from app.project_runtime.workspace.sync import WorkspaceSynchronizer
@@ -78,7 +79,15 @@ async def test_real_offline_approval_recompiles_reconnects_and_dispatches_once()
         created.append(remote)
         return remote
 
-    lifecycle = ProjectSandboxLifecycle(repository=repository, has_e2b_credential=True, create_sandbox=create)
+    template_identity = load_template_identity()
+    if template_identity is None:
+        pytest.skip("AGENT_SERVER_TEMPLATE_MANIFEST is required for live E2B")
+    lifecycle = ProjectSandboxLifecycle(
+        repository=repository,
+        has_e2b_credential=True,
+        create_sandbox=create,
+        template_identity=template_identity,
+    )
     synchronizer = WorkspaceSynchronizer(api)
     try:
         session = await ProjectExecutionSession.open(
@@ -100,8 +109,8 @@ async def test_real_offline_approval_recompiles_reconnects_and_dispatches_once()
         pending = first["__interrupt__"][0]
         public = ApprovalInterruptPayload.model_validate(pending.value)
         assert [action.tool_call_id for action in public.actions] == ["deny", "once"]
-        record = await repository.get(api.project_id)
-        assert record.state == "interrupted"
+        record = await repository.get(api.project_id, api.thread_id)
+        assert record.state == "idle"
         assert api.calls.count("interrupt") == 1
         assert await created[0].is_running()
         assert not await created[0].files.exists("/workspace/deny.txt")
@@ -109,7 +118,12 @@ async def test_real_offline_approval_recompiles_reconnects_and_dispatches_once()
 
         # Recreate lifecycle and graph while preserving checkpoint/Store and the
         # one owned hosted generation. No open/capture/seed runs on this path.
-        resumed_lifecycle = ProjectSandboxLifecycle(repository=repository, has_e2b_credential=True, create_sandbox=create)
+        resumed_lifecycle = ProjectSandboxLifecycle(
+            repository=repository,
+            has_e2b_credential=True,
+            create_sandbox=create,
+            template_identity=template_identity,
+        )
         reconnect = dict(
             api=api, lifecycle=resumed_lifecycle, synchronizer=synchronizer,
             lease=replace(session.lease, state="interrupted"), snapshot=session.snapshot,

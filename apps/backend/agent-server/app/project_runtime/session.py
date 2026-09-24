@@ -1,19 +1,22 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import TracebackType
 from typing import Any, Literal, Protocol
 from uuid import UUID, uuid4
 
 from app.project_runtime.sandbox.e2b import E2B_TIMEOUT_SECONDS
 from app.project_runtime.sandbox.lifecycle import ManagedProjectSandbox
+from app.project_runtime.timing import RuntimeTiming
 from app.project_runtime.workspace.manifest import WorkspaceManifestOperation
 from app.project_runtime.workspace.sync import (
     CollectedWorkspaceResult,
     SnapshotEntry,
     SnapshotPage,
+    WorkspaceTaskPage,
 )
+from app.project_runtime.workspace_draft import DraftReference
 
 _HEARTBEAT_INTERVAL_SECONDS = 15.0
 
@@ -77,6 +80,30 @@ class WorkspaceExecutionApi(Protocol):
 
     async def apply_workspace_changeset(self, changeset_id: UUID) -> None: ...
 
+    async def open_workspace_task(self, **kwargs: Any) -> Any: ...
+
+    async def refresh_workspace_task(self, task_id: UUID, **kwargs: Any) -> Any: ...
+
+    async def list_workspace_task_entries(
+        self, task_id: UUID, cursor: int | None
+    ) -> WorkspaceTaskPage: ...
+
+    async def read_workspace_task_entry(
+        self, task_id: UUID, entry_id: UUID
+    ) -> bytes: ...
+
+    async def stage_workspace_task_overlay(self, task_id: UUID, **kwargs: Any) -> Any: ...
+
+    async def upload_workspace_task_overlay_content(
+        self, task_id: UUID, stage_id: UUID, operation_id: UUID, content: bytes
+    ) -> None: ...
+
+    async def seal_workspace_task_overlay(self, task_id: UUID, stage_id: UUID) -> Any: ...
+
+    async def commit_workspace_task(self, task_id: UUID, **kwargs: Any) -> str | None: ...
+
+    async def get_workspace_task_draft(self, reference: DraftReference) -> None: ...
+
 
 class WorkspaceSessionSynchronizer(Protocol):
     async def seed(self, **kwargs: Any) -> Any: ...
@@ -97,6 +124,10 @@ class ProjectExecutionSession:
         snapshot: WorkspaceSnapshot,
         managed: Any,
         baseline_entries: tuple[SnapshotEntry, ...],
+        task: Any | None = None,
+        logical_run_id: UUID | None = None,
+        draft_reference: DraftReference | None = None,
+        timing: RuntimeTiming | None = None,
         heartbeat_interval_seconds: float = _HEARTBEAT_INTERVAL_SECONDS,
     ) -> None:
         self._api = api
@@ -106,6 +137,10 @@ class ProjectExecutionSession:
         self.snapshot = snapshot
         self.managed = managed
         self._baseline_entries = baseline_entries
+        self.task = task
+        self._logical_run_id = logical_run_id
+        self._draft_reference = draft_reference
+        self.timing = timing
         self._heartbeat_interval_seconds = heartbeat_interval_seconds
         self._heartbeat_task: asyncio.Task[None] | None = None
         self._heartbeat_error: BaseException | None = None
@@ -126,8 +161,11 @@ class ProjectExecutionSession:
         workspace_binding_version: int,
         network_mode: Literal["offline", "online"],
         permission_profile_revision: int,
+        timing: RuntimeTiming | None = None,
         heartbeat_interval_seconds: float = _HEARTBEAT_INTERVAL_SECONDS,
     ) -> ProjectExecutionSession:
+        timing = timing or RuntimeTiming(run_id=run_id, thread_id=thread_id)
+        _mark_timing(timing, "run_admitted")
         lease: WorkspaceLease | None = None
         managed: Any | None = None
         may_abort_open_failure = False
@@ -146,22 +184,24 @@ class ProjectExecutionSession:
                 )
                 raise ProjectExecutionSessionError(category)
             may_abort_open_failure = True
+            _mark_timing(timing, "api_snapshot_started")
             snapshot = await api.capture_workspace_snapshot(lease.lease_id)
             baseline_entries = await _read_all_snapshot_entries(api, snapshot.snapshot_id)
+            _mark_timing(timing, "api_snapshot_finished")
 
             # Thread-scoped sandbox reuse: connect to running sandbox if same thread and matching security posture
             repository = getattr(lifecycle, "_repository", None)
             if repository is not None:
                 try:
-                    existing_record = await repository.get(project_id)
+                    existing_record = await repository.get(project_id, thread_id)
                     if (
                         existing_record is not None
-                        and existing_record.state == "running"
-                        and existing_record.thread_id == thread_id
+                        and existing_record.state in {"active", "idle"}
                         and existing_record.workspace_binding_version == workspace_binding_version
                         and existing_record.network_mode == network_mode
                         and existing_record.permission_profile_revision == permission_profile_revision
                     ):
+                        _mark_timing(timing, "sandbox_connect_started")
                         connected = await lifecycle.connect(
                             existing_record,
                             expected_network_mode=network_mode,
@@ -179,10 +219,12 @@ class ProjectExecutionSession:
                             managed = connected
                         if hasattr(managed.sandbox, "set_timeout"):
                             await managed.sandbox.set_timeout(E2B_TIMEOUT_SECONDS)
+                        _mark_timing(timing, "sandbox_connect_finished")
                 except Exception:
                     managed = None
 
             if managed is None:
+                _mark_timing(timing, "sandbox_create_started")
                 managed = await lifecycle.create(
                     project_id=project_id,
                     workspace_binding_version=workspace_binding_version,
@@ -191,11 +233,15 @@ class ProjectExecutionSession:
                     network_mode=network_mode,
                     permission_profile_revision=permission_profile_revision,
                 )
-                await synchronizer.seed(
-                    snapshot_id=snapshot.snapshot_id,
-                    sandbox=managed.sandbox,
-                    backend=managed.backend,
-                )
+                _mark_timing(timing, "sandbox_create_finished")
+
+            _mark_timing(timing, "workspace_seed_started")
+            await synchronizer.seed(
+                snapshot_id=snapshot.snapshot_id,
+                sandbox=managed.sandbox,
+                backend=managed.backend,
+            )
+            _mark_timing(timing, "workspace_seed_finished")
 
             await api.heartbeat_workspace_run_lease(
                 lease.lease_id,
@@ -216,8 +262,192 @@ class ProjectExecutionSession:
             snapshot=snapshot,
             managed=managed,
             baseline_entries=baseline_entries,
+            timing=timing,
             heartbeat_interval_seconds=heartbeat_interval_seconds,
         )
+
+    @classmethod
+    async def open_task(
+        cls,
+        *,
+        api: WorkspaceExecutionApi,
+        lifecycle: Any,
+        synchronizer: WorkspaceSessionSynchronizer,
+        project_id: UUID,
+        thread_id: UUID,
+        run_id: UUID,
+        logical_run_id: UUID | None = None,
+        draft_reference: DraftReference | None = None,
+        workspace_binding_version: int,
+        network_mode: Literal["offline", "online"],
+        permission_profile_revision: int,
+        timing: RuntimeTiming | None = None,
+        heartbeat_interval_seconds: float = _HEARTBEAT_INTERVAL_SECONDS,
+    ) -> ProjectExecutionSession:
+        """Open a short run lease only when a Project workspace tool is used."""
+
+        timing = timing or RuntimeTiming(run_id=run_id, thread_id=thread_id)
+        _mark_timing(timing, "run_admitted")
+        lease: WorkspaceLease | None = None
+        managed: Any | None = None
+        may_abort_open_failure = False
+        try:
+            task = await api.open_workspace_task(
+                project_id=project_id,
+                thread_id=thread_id,
+                workspace_binding_version=workspace_binding_version,
+            )
+            if (
+                task.project_id != project_id
+                or task.thread_id != thread_id
+                or task.workspace_binding_version != workspace_binding_version
+            ):
+                raise ProjectExecutionSessionError(
+                    "PROJECT_RUNTIME_CONTRACT_VIOLATION"
+                )
+            lease = await api.acquire_workspace_run_lease(
+                project_id=project_id,
+                thread_id=thread_id,
+                run_id=run_id,
+                workspace_binding_version=workspace_binding_version,
+            )
+            if lease.state != "preparing":
+                category = (
+                    "SANDBOX_RECOVERY_REQUIRED"
+                    if lease.state == "interrupted"
+                    else "PROJECT_WORKSPACE_BUSY"
+                )
+                raise ProjectExecutionSessionError(category)
+            may_abort_open_failure = True
+            _mark_timing(timing, "api_snapshot_started")
+            task = await api.refresh_workspace_task(task.task_id, lease_id=lease.lease_id)
+            if task.base_snapshot_id is None:
+                raise ProjectExecutionSessionError(
+                    "PROJECT_RUNTIME_CONTRACT_VIOLATION"
+                )
+            baseline_entries = await _read_all_task_entries(api, task.task_id)
+            _mark_timing(timing, "api_snapshot_finished")
+            _mark_timing(timing, "sandbox_create_started")
+            managed = await lifecycle.acquire(
+                project_id=project_id,
+                thread_id=thread_id,
+                workspace_binding_version=workspace_binding_version,
+                lease_id=lease.lease_id,
+                network_mode=network_mode,
+                permission_profile_revision=permission_profile_revision,
+            )
+            _mark_timing(timing, "sandbox_create_finished")
+            _mark_timing(timing, "workspace_seed_started")
+            await synchronizer.prepare_task(
+                task_id=task.task_id,
+                sandbox=managed.sandbox,
+                backend=managed.backend,
+                effective_entries=baseline_entries,
+            )
+            _mark_timing(timing, "workspace_seed_finished")
+            await api.heartbeat_workspace_run_lease(
+                lease.lease_id,
+                state="active",
+                sandbox_generation=managed.record.generation,
+            )
+        except BaseException as error:
+            if lease is not None and may_abort_open_failure:
+                await _abort_open_failure(api, lifecycle, lease, managed)
+            if isinstance(error, ProjectExecutionSessionError):
+                raise
+            raise ProjectExecutionSessionError(_safe_category(error)) from error
+        return cls(
+            api=api,
+            lifecycle=lifecycle,
+            synchronizer=synchronizer,
+            lease=lease,
+            snapshot=WorkspaceSnapshot(snapshot_id=task.base_snapshot_id),
+            managed=managed,
+            baseline_entries=baseline_entries,
+            task=task,
+            logical_run_id=logical_run_id or run_id,
+            draft_reference=draft_reference,
+            timing=timing,
+            heartbeat_interval_seconds=heartbeat_interval_seconds,
+        )
+
+    @classmethod
+    async def commit_pending_draft(
+        cls,
+        *,
+        api: WorkspaceExecutionApi,
+        reference: DraftReference,
+        project_id: UUID,
+        thread_id: UUID,
+        run_id: UUID,
+        workspace_binding_version: int,
+    ) -> None:
+        """Apply a checkpointed draft after approval without creating an E2B instance."""
+
+        lease: WorkspaceLease | None = None
+        commit_started = False
+        try:
+            await api.get_workspace_task_draft(reference)
+            task = await api.open_workspace_task(
+                project_id=project_id,
+                thread_id=thread_id,
+                workspace_binding_version=workspace_binding_version,
+            )
+            if (
+                task.task_id != reference.task_id
+                or task.project_id != project_id
+                or task.thread_id != thread_id
+                or task.workspace_binding_version != workspace_binding_version
+                or task.overlay_version != reference.overlay_version
+            ):
+                raise ProjectExecutionSessionError("WORKSPACE_TASK_OVERLAY_STAGE_NOT_FOUND")
+            lease = await api.acquire_workspace_run_lease(
+                project_id=project_id,
+                thread_id=thread_id,
+                run_id=run_id,
+                workspace_binding_version=workspace_binding_version,
+            )
+            if lease.state == "completed":
+                commit_started = True
+                state = await api.commit_workspace_task(
+                    task.task_id,
+                    lease_id=lease.lease_id,
+                    expected_overlay_version=reference.overlay_version,
+                    draft_reference=reference,
+                )
+            elif lease.state in {"preparing", "active"}:
+                task = await api.refresh_workspace_task(
+                    task.task_id, lease_id=lease.lease_id
+                )
+                if task.overlay_version != reference.overlay_version:
+                    raise ProjectExecutionSessionError(
+                        "WORKSPACE_TASK_OVERLAY_STAGE_NOT_FOUND"
+                    )
+                await api.heartbeat_workspace_run_lease(
+                    lease.lease_id,
+                    state="active",
+                    sandbox_generation=None,
+                )
+                commit_started = True
+                state = await api.commit_workspace_task(
+                    task.task_id,
+                    lease_id=lease.lease_id,
+                    expected_overlay_version=reference.overlay_version,
+                    draft_reference=reference,
+                )
+            else:
+                raise ProjectExecutionSessionError("PROJECT_WORKSPACE_BUSY")
+            if state not in {"applied", "conflicted"}:
+                raise ProjectExecutionSessionError("WORKSPACE_SYNC_INVALID")
+        except BaseException as error:
+            if lease is not None and not commit_started:
+                try:
+                    await api.interrupt_workspace_run_lease(lease.lease_id)
+                except BaseException:
+                    pass
+            if isinstance(error, ProjectExecutionSessionError):
+                raise
+            raise ProjectExecutionSessionError(_safe_category(error)) from error
 
     @classmethod
     async def reconnect(
@@ -232,6 +462,7 @@ class ProjectExecutionSession:
         workspace_binding_version: int,
         expected_network_mode: Literal["offline", "online"],
         expected_profile_revision: int,
+        timing: RuntimeTiming | None = None,
         heartbeat_interval_seconds: float = _HEARTBEAT_INTERVAL_SECONDS,
     ) -> ProjectExecutionSession:
         if (
@@ -239,23 +470,32 @@ class ProjectExecutionSession:
             or record.thread_id != lease.thread_id
             or record.lease_id != lease.lease_id
             or record.workspace_binding_version != workspace_binding_version
-            or record.state != "interrupted"
+            or record.state != "idle"
             or record.network_mode != expected_network_mode
             or record.permission_profile_revision != expected_profile_revision
         ):
             raise ProjectExecutionSessionError("WORKSPACE_BINDING_CHANGED")
         try:
+            _mark_timing(timing, "sandbox_connect_started")
             managed = await lifecycle.connect(
                 record,
                 expected_network_mode=expected_network_mode,
                 expected_profile_revision=expected_profile_revision,
             )
+            _mark_timing(timing, "sandbox_connect_finished")
             await api.heartbeat_workspace_run_lease(
                 lease.lease_id,
                 state="active",
                 sandbox_generation=record.generation,
             )
             baseline_entries = await _read_all_snapshot_entries(api, snapshot.snapshot_id)
+            _mark_timing(timing, "workspace_seed_started")
+            await synchronizer.seed(
+                snapshot_id=snapshot.snapshot_id,
+                sandbox=managed.sandbox,
+                backend=managed.backend,
+            )
+            _mark_timing(timing, "workspace_seed_finished")
         except BaseException as error:
             if isinstance(error, ProjectExecutionSessionError):
                 raise
@@ -268,6 +508,7 @@ class ProjectExecutionSession:
             snapshot=snapshot,
             managed=managed,
             baseline_entries=baseline_entries,
+            timing=timing,
             heartbeat_interval_seconds=heartbeat_interval_seconds,
         )
 
@@ -305,29 +546,68 @@ class ProjectExecutionSession:
         if self._heartbeat_error is not None:
             raise ProjectExecutionSessionError("API_SERVER_UNAVAILABLE") from self._heartbeat_error
         try:
-            if not has_mutations:
+            if not has_mutations and self._draft_reference is None:
                 # 零副作用快速直通：跳过耗时数秒的远程 Manifest 扫描与文件哈希比对
+                _mark_timing(self.timing, "run_terminal_started")
                 await self._api.complete_workspace_run_lease(self.lease.lease_id)
                 self._terminal = True
-                if not keep_alive:
+                _mark_timing(self.timing, "run_terminal_finished")
+                if keep_alive:
+                    await self._mark_sandbox_idle()
+                else:
                     await self._kill_after_terminal()
                 return
 
+            _mark_timing(self.timing, "workspace_collect_started")
             result = await self._synchronizer.collect_result(
                 snapshot_id=self.snapshot.snapshot_id,
                 baseline_entries=self._baseline_entries,
                 sandbox=self.managed.sandbox,
                 backend=self.managed.backend,
             )
+            _mark_timing(self.timing, "workspace_collect_finished")
             if not result.operations:
-                await self._api.complete_workspace_run_lease(self.lease.lease_id)
+                _mark_timing(self.timing, "run_terminal_started")
+                if self._draft_reference is not None and self.task is not None:
+                    result_state = await self._api.commit_workspace_task(
+                        self.task.task_id,
+                        lease_id=self.lease.lease_id,
+                        expected_overlay_version=self._draft_reference.overlay_version,
+                        draft_reference=self._draft_reference,
+                    )
+                    if result_state == "conflicted":
+                        self._terminal = True
+                        await self._mark_sandbox_idle()
+                        _mark_timing(self.timing, "run_terminal_finished")
+                        return
+                else:
+                    await self._api.complete_workspace_run_lease(self.lease.lease_id)
                 self._terminal = True
-                if not keep_alive:
+                self._draft_reference = None
+                _mark_timing(self.timing, "run_terminal_finished")
+                if keep_alive:
+                    await self._mark_sandbox_idle()
+                else:
                     await self._kill_after_terminal()
                 return
-            await self._stage_upload_apply(result)
+            _mark_timing(self.timing, "run_terminal_started")
+            if self.task is None:
+                await self._stage_upload_apply(result)
+            else:
+                result_state = await self._stage_upload_commit_task(result)
+                if result_state == "conflicted":
+                    self._terminal = True
+                    if keep_alive:
+                        await self._mark_sandbox_idle()
+                    else:
+                        await self._kill_after_terminal()
+                    _mark_timing(self.timing, "run_terminal_finished")
+                    return
             self._terminal = True
-            if not keep_alive:
+            _mark_timing(self.timing, "run_terminal_finished")
+            if keep_alive:
+                await self._mark_sandbox_idle()
+            else:
                 await self._kill_after_terminal()
         except ProjectExecutionSessionError as error:
             if error.category == "WORKSPACE_SYNC_CONFLICT":
@@ -372,7 +652,108 @@ class ProjectExecutionSession:
             await self._api.upload_workspace_changeset_content(
                 changeset_id, operation_id, content
             )
+        _mark_timing(self.timing, "workspace_apply_started")
         await self._api.apply_workspace_changeset(changeset_id)
+        _mark_timing(self.timing, "workspace_apply_finished")
+
+    async def _stage_upload_commit_task(
+        self, result: CollectedWorkspaceResult
+    ) -> str | None:
+        if self.task is None:
+            raise ProjectExecutionSessionError("WORKSPACE_SYNC_INVALID")
+        task_id = self.task.task_id
+        logical_run_id = self._logical_run_id
+        if logical_run_id is None:
+            raise ProjectExecutionSessionError("WORKSPACE_SYNC_INVALID")
+        await self._stage_task_overlay(result, interrupt_id=None)
+        assert self.task is not None
+        sealed = self.task
+        state = await self._api.commit_workspace_task(
+            task_id,
+            lease_id=self.lease.lease_id,
+            expected_overlay_version=sealed.overlay_version,
+        )
+        self._draft_reference = None
+        _mark_timing(self.timing, "workspace_apply_finished")
+        return state
+
+    async def _stage_task_overlay(
+        self,
+        result: CollectedWorkspaceResult,
+        *,
+        interrupt_id: str | None,
+    ) -> DraftReference | None:
+        if self.task is None or self._logical_run_id is None:
+            raise ProjectExecutionSessionError("WORKSPACE_SYNC_INVALID")
+        operations = tuple(_to_stage_operation(operation) for operation in result.operations)
+        if not operations:
+            return None
+        task_id = self.task.task_id
+        stage_id, operation_ids = await self._api.stage_workspace_task_overlay(
+            task_id,
+            expected_overlay_version=self.task.overlay_version,
+            logical_run_id=self._logical_run_id,
+            interrupt_id=interrupt_id,
+            operations=operations,
+        )
+        for operation in operations:
+            if operation.kind == "delete":
+                continue
+            operation_info = operation_ids.get(operation.client_operation_id)
+            content = result.content_by_path.get(operation.relative_path)
+            if operation_info is None or content is None:
+                raise ProjectExecutionSessionError("WORKSPACE_SYNC_INVALID")
+            operation_id, content_required = operation_info
+            if content_required:
+                await self._api.upload_workspace_task_overlay_content(
+                    task_id, stage_id, operation_id, content
+                )
+        self.task = await self._api.seal_workspace_task_overlay(task_id, stage_id)
+        if interrupt_id is None:
+            return None
+        return DraftReference(
+            task_id=task_id,
+            overlay_version=self.task.overlay_version,
+            logical_run_id=self._logical_run_id,
+            interrupt_id=interrupt_id,
+        )
+
+    async def seal_pending_draft(self, interrupt_id: str) -> DraftReference | None:
+        if self.task is None or self.managed is None or self._closed or self._terminal:
+            raise ProjectExecutionSessionError("PROJECT_RUNTIME_SESSION_CLOSED")
+        if self._heartbeat_error is not None:
+            raise ProjectExecutionSessionError("API_SERVER_UNAVAILABLE") from self._heartbeat_error
+        await self._stop_heartbeat()
+        try:
+            result = await self._synchronizer.collect_result(
+                snapshot_id=self.snapshot.snapshot_id,
+                baseline_entries=self._baseline_entries,
+                sandbox=self.managed.sandbox,
+                backend=self.managed.backend,
+            )
+            reference = await self._stage_task_overlay(
+                result, interrupt_id=interrupt_id
+            )
+            if reference is None and self._draft_reference is not None:
+                if (
+                    self._draft_reference.task_id == self.task.task_id
+                    and self._draft_reference.logical_run_id == self._logical_run_id
+                    and self._draft_reference.overlay_version == self.task.overlay_version
+                ):
+                    reference = self._draft_reference
+            await self._api.interrupt_workspace_run_lease(self.lease.lease_id)
+            if self.managed.record.network_mode == "online":
+                await self._lifecycle.kill(self.managed.record)
+            else:
+                await self._lifecycle.mark_interrupted(self.managed.record)
+            self._terminal = True
+            self._draft_reference = reference
+            return reference
+        except BaseException as error:
+            await self._abort_and_kill()
+            if isinstance(error, ProjectExecutionSessionError):
+                raise
+            raise ProjectExecutionSessionError(_safe_category(error)) from error
 
     async def _heartbeat_loop(self) -> None:
         try:
@@ -424,9 +805,24 @@ class ProjectExecutionSession:
 
     async def _kill_after_terminal(self) -> None:
         try:
+            _mark_timing(self.timing, "sandbox_kill_started")
             await self._lifecycle.kill(self.managed.record)
+            _mark_timing(self.timing, "sandbox_kill_finished")
         except BaseException as error:
             raise ProjectExecutionSessionError("SANDBOX_CLEANUP_REQUIRED") from error
+
+    async def _mark_sandbox_idle(self) -> None:
+        mark_idle = getattr(self._lifecycle, "mark_idle", None)
+        if not callable(mark_idle):
+            return
+        try:
+            self.managed = replace(
+                self.managed, record=await mark_idle(self.managed.record)
+            )
+        except Exception:
+            # The API and checkpoint terminal boundary is already durable. A
+            # later owner reconciliation can classify this still-active mapping.
+            return
 
 
 async def _read_all_snapshot_entries(
@@ -437,6 +833,30 @@ async def _read_all_snapshot_entries(
     seen: set[int] = set()
     while True:
         page = await api.list_snapshot_entries(snapshot_id, cursor)
+        entries.extend(page.entries)
+        if page.next_cursor is None:
+            return tuple(entries)
+        if page.next_cursor in seen:
+            raise ProjectExecutionSessionError("WORKSPACE_SYNC_INVALID")
+        seen.add(page.next_cursor)
+        cursor = page.next_cursor
+
+
+async def _read_all_task_entries(
+    api: WorkspaceExecutionApi, task_id: UUID
+) -> tuple[SnapshotEntry, ...]:
+    cursor: int | None = None
+    entries: list[SnapshotEntry] = []
+    overlay_version: int | None = None
+    seen: set[int] = set()
+    while True:
+        page = await api.list_workspace_task_entries(task_id, cursor)
+        if (
+            page.task_id != task_id
+            or (overlay_version is not None and page.overlay_version != overlay_version)
+        ):
+            raise ProjectExecutionSessionError("WORKSPACE_SYNC_INVALID")
+        overlay_version = page.overlay_version
         entries.extend(page.entries)
         if page.next_cursor is None:
             return tuple(entries)
@@ -485,6 +905,17 @@ def _safe_category(error: BaseException) -> str:
         "PROJECT_WORKSPACE_BUSY",
         "SANDBOX_CLEANUP_REQUIRED",
         "SANDBOX_SESSION_LOST",
+        "SANDBOX_TEMPLATE_UNAVAILABLE",
     }:
         return category
     return "PROJECT_RUNTIME_UNAVAILABLE"
+
+
+def _mark_timing(timing: RuntimeTiming | None, phase: str) -> None:
+    if timing is None:
+        return
+    try:
+        timing.mark(phase)
+    except Exception:
+        # Timing is diagnostic only and must not affect the execution result.
+        return

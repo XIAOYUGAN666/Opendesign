@@ -69,6 +69,7 @@
 - [docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md](architecture/adr/0012-gate-model-tools-with-action-bound-permits.md)
 - [docs/architecture/adr/0013-use-tauri-hosted-plugin-runtime.md](architecture/adr/0013-use-tauri-hosted-plugin-runtime.md)
 - [docs/architecture/adr/0014-use-managed-rhino-bridge-and-yak-lifecycle.md](architecture/adr/0014-use-managed-rhino-bridge-and-yak-lifecycle.md)
+- [docs/architecture/adr/0015-use-thread-scoped-execution-environments.md](architecture/adr/0015-use-thread-scoped-execution-environments.md)
 - [apps/backend/plugins/docs/README.md](../apps/backend/plugins/docs/README.md)
 - [apps/backend/plugins/docs/architecture.md](../apps/backend/plugins/docs/architecture.md)
 - [docs/development/setup.md](development/setup.md)

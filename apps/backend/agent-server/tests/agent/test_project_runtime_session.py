@@ -17,6 +17,8 @@ from app.project_runtime.session import (
 from app.project_runtime.types import ProjectRuntimeClientError
 from app.project_runtime.workspace.manifest import WorkspaceManifestOperation
 from app.project_runtime.workspace.sync import CollectedWorkspaceResult
+from app.project_runtime.workspace.sync import WorkspaceTaskPage
+from app.project_runtime.workspace_draft import DraftReference
 
 
 @dataclass
@@ -31,17 +33,20 @@ class FakeLifecycle:
         self, *, kill_error: str | None = None, network_mode: str = "offline"
     ) -> None:
         self.record = SandboxGenerationRecord(
-            schemaVersion=2,
+            schemaVersion=3,
             projectId=uuid4(),
+            threadId=uuid4(),
             workspaceBindingVersion=1,
             generation=1,
             creationCorrelationId=uuid4(),
             sandboxId="private-id",
             networkMode=network_mode,
             permissionProfileRevision=7,
-            state="running",
+            templateId="workspace-tools-v1",
+            templateFingerprint="e" * 64,
+            lastActivityAt="2026-09-11T00:00:00+00:00",
+            state="active",
             leaseId=uuid4(),
-            threadId=uuid4(),
             updatedAt="2026-09-11T00:00:00+00:00",
         )
         self.kill_error = kill_error
@@ -49,6 +54,27 @@ class FakeLifecycle:
         self.kill_calls: list[SandboxGenerationRecord] = []
         self.connect_calls: list[SandboxGenerationRecord] = []
         self.interrupt_calls: list[SandboxGenerationRecord] = []
+        self.acquire_calls: list[dict[str, object]] = []
+        self.idle_calls: list[SandboxGenerationRecord] = []
+
+    async def acquire(self, **kwargs: object) -> FakeManagedSandbox:
+        self.acquire_calls.append(kwargs)
+        self.record = self.record.model_copy(
+            update={
+                "project_id": kwargs["project_id"],
+                "thread_id": kwargs["thread_id"],
+                "workspace_binding_version": kwargs["workspace_binding_version"],
+                "lease_id": kwargs["lease_id"],
+                "network_mode": kwargs["network_mode"],
+                "permission_profile_revision": kwargs["permission_profile_revision"],
+                "state": "active",
+            }
+        )
+        return FakeManagedSandbox(self.record)
+
+    async def mark_idle(self, record: SandboxGenerationRecord) -> SandboxGenerationRecord:
+        self.idle_calls.append(record)
+        return record.model_copy(update={"state": "idle", "lease_id": None})
 
     async def create(self, **kwargs: object) -> FakeManagedSandbox:
         self.create_calls += 1
@@ -60,11 +86,11 @@ class FakeLifecycle:
         self.kill_calls.append(record)
         if self.kill_error is not None:
             raise ProjectSandboxLifecycleError(self.kill_error)
-        return record.model_copy(update={"state": "killed"})
+        return record.model_copy(update={"state": "disposed", "sandbox_id": None, "lease_id": None})
 
     async def mark_interrupted(self, record: SandboxGenerationRecord) -> SandboxGenerationRecord:
         self.interrupt_calls.append(record)
-        return record.model_copy(update={"state": "interrupted"})
+        return record.model_copy(update={"state": "idle"})
 
     async def connect(
         self,
@@ -84,9 +110,14 @@ class FakeSynchronizer:
         self.result = result
         self.seed_calls = 0
         self.collect_calls = 0
+        self.prepare_task_calls: list[dict[str, object]] = []
 
     async def seed(self, **_kwargs: object) -> object:
         self.seed_calls += 1
+        return object()
+
+    async def prepare_task(self, **kwargs: object) -> object:
+        self.prepare_task_calls.append(kwargs)
         return object()
 
     async def collect_result(self, **_kwargs: object) -> CollectedWorkspaceResult:
@@ -112,6 +143,17 @@ class FakeApi:
         self.heartbeat_error_after = heartbeat_error_after
         self.calls: list[str] = []
         self.uploads: list[tuple[UUID, UUID, bytes]] = []
+        self.task_id = uuid4()
+        self.task = SimpleNamespace(
+            task_id=self.task_id,
+            project_id=self.project_id,
+            thread_id=self.thread_id,
+            workspace_binding_version=1,
+            base_snapshot_id=uuid4(),
+            overlay_version=0,
+        )
+        self.task_commit_state: str | None = "applied"
+        self.commit_requests: list[dict[str, object]] = []
 
     async def acquire_workspace_run_lease(self, **_kwargs: object) -> WorkspaceLease:
         self.calls.append("acquire")
@@ -120,6 +162,28 @@ class FakeApi:
     async def capture_workspace_snapshot(self, _lease_id: UUID) -> WorkspaceSnapshot:
         self.calls.append("snapshot")
         return self.snapshot
+
+    async def open_workspace_task(self, **_kwargs: object) -> object:
+        self.calls.append("task-open")
+        return self.task
+
+    async def get_workspace_task_draft(self, _reference: DraftReference) -> None:
+        self.calls.append("draft-verify")
+
+    async def refresh_workspace_task(self, task_id: UUID, **_kwargs: object) -> object:
+        assert task_id == self.task_id
+        self.calls.append("task-refresh")
+        return self.task
+
+    async def list_workspace_task_entries(
+        self, task_id: UUID, cursor: int | None
+    ) -> WorkspaceTaskPage:
+        assert task_id == self.task_id
+        self.calls.append("task-entries")
+        return WorkspaceTaskPage(task_id, 0, (), None)
+
+    async def read_workspace_task_entry(self, _task_id: UUID, _entry_id: UUID) -> bytes:
+        raise AssertionError("empty Task manifest must not read files")
 
     async def list_snapshot_entries(self, *_args: object) -> object:
         return SimpleNamespace(entries=(), next_cursor=None)
@@ -158,6 +222,28 @@ class FakeApi:
         self.calls.append("apply")
         if self.apply_error is not None:
             raise ProjectExecutionSessionError(self.apply_error)
+
+    async def stage_workspace_task_overlay(self, _task_id: UUID, **kwargs: object):
+        self.calls.append("task-stage")
+        operation = kwargs["operations"][0]
+        return uuid4(), {
+            operation.client_operation_id: (uuid4(), True)
+        }
+
+    async def upload_workspace_task_overlay_content(
+        self, _task_id: UUID, stage_id: UUID, operation_id: UUID, content: bytes
+    ) -> None:
+        self.calls.append("task-upload")
+        self.uploads.append((stage_id, operation_id, content))
+
+    async def seal_workspace_task_overlay(self, _task_id: UUID, _stage_id: UUID):
+        self.calls.append("task-seal")
+        return SimpleNamespace(overlay_version=1)
+
+    async def commit_workspace_task(self, _task_id: UUID, **_kwargs: object) -> str | None:
+        self.calls.append("task-commit")
+        self.commit_requests.append(_kwargs)
+        return self.task_commit_state
 
 
 def result(*operations: WorkspaceManifestOperation) -> CollectedWorkspaceResult:
@@ -226,6 +312,194 @@ async def test_normal_noop_completes_then_eagerly_kills_the_exact_generation() -
 
 
 @pytest.mark.asyncio
+async def test_task_session_refreshes_task_and_commits_changed_files_to_overlay() -> None:
+    api = FakeApi()
+    lifecycle = FakeLifecycle()
+    operation = WorkspaceManifestOperation(
+        kind="add",
+        relative_path="result.bin",
+        baseline_sha256=None,
+        result_sha256="a" * 64,
+        result_size_bytes=6,
+    )
+    synchronizer = FakeSynchronizer(result(operation))
+    session = await ProjectExecutionSession.open_task(
+        api=api,
+        lifecycle=lifecycle,
+        synchronizer=synchronizer,
+        project_id=api.project_id,
+        thread_id=api.thread_id,
+        run_id=uuid4(),
+        workspace_binding_version=1,
+        network_mode="offline",
+        permission_profile_revision=7,
+    )
+
+    async with session:
+        await session.finish(has_mutations=True, keep_alive=True)
+
+    assert api.calls[:4] == ["task-open", "acquire", "task-refresh", "task-entries"]
+    assert synchronizer.prepare_task_calls[0]["task_id"] == api.task_id
+    assert api.calls[-4:] == ["task-stage", "task-upload", "task-seal", "task-commit"]
+    assert api.uploads[0][2] == b"result"
+    assert lifecycle.idle_calls
+    assert lifecycle.kill_calls == []
+
+
+@pytest.mark.asyncio
+async def test_task_conflict_keeps_overlay_and_does_not_abort_lease() -> None:
+    api = FakeApi()
+    api.task_commit_state = "conflicted"
+    lifecycle = FakeLifecycle()
+    operation = WorkspaceManifestOperation(
+        kind="add",
+        relative_path="result.bin",
+        baseline_sha256=None,
+        result_sha256="a" * 64,
+        result_size_bytes=6,
+    )
+    session = await ProjectExecutionSession.open_task(
+        api=api,
+        lifecycle=lifecycle,
+        synchronizer=FakeSynchronizer(result(operation)),
+        project_id=api.project_id,
+        thread_id=api.thread_id,
+        run_id=uuid4(),
+        workspace_binding_version=1,
+        network_mode="offline",
+        permission_profile_revision=7,
+    )
+
+    async with session:
+        await session.finish(has_mutations=True, keep_alive=True)
+
+    assert api.calls[-1] == "task-commit"
+    assert "abort" not in api.calls
+    assert lifecycle.idle_calls
+    assert lifecycle.kill_calls == []
+
+
+@pytest.mark.asyncio
+async def test_pending_approval_seals_task_overlay_before_interrupting_lease() -> None:
+    api = FakeApi()
+    lifecycle = FakeLifecycle()
+    operation = WorkspaceManifestOperation(
+        kind="add",
+        relative_path="result.bin",
+        baseline_sha256=None,
+        result_sha256="a" * 64,
+        result_size_bytes=6,
+    )
+    session = await ProjectExecutionSession.open_task(
+        api=api,
+        lifecycle=lifecycle,
+        synchronizer=FakeSynchronizer(result(operation)),
+        project_id=api.project_id,
+        thread_id=api.thread_id,
+        run_id=uuid4(),
+        logical_run_id=uuid4(),
+        workspace_binding_version=1,
+        network_mode="offline",
+        permission_profile_revision=7,
+    )
+
+    async with session:
+        reference = await session.seal_pending_draft("approval-1")
+
+    assert isinstance(reference, DraftReference)
+    assert reference.task_id == api.task_id
+    assert reference.overlay_version == 1
+    assert reference.interrupt_id == "approval-1"
+    assert api.calls[-4:] == ["task-stage", "task-upload", "task-seal", "interrupt"]
+    assert "task-commit" not in api.calls
+    assert lifecycle.interrupt_calls
+    assert lifecycle.kill_calls == []
+
+
+@pytest.mark.asyncio
+async def test_resumed_draft_is_committed_even_without_new_local_changes() -> None:
+    api = FakeApi()
+    api.task.overlay_version = 1
+    lifecycle = FakeLifecycle()
+    reference = DraftReference(
+        task_id=api.task_id,
+        overlay_version=1,
+        logical_run_id=uuid4(),
+        interrupt_id="approval-1",
+    )
+    session = await ProjectExecutionSession.open_task(
+        api=api,
+        lifecycle=lifecycle,
+        synchronizer=FakeSynchronizer(result()),
+        project_id=api.project_id,
+        thread_id=api.thread_id,
+        run_id=uuid4(),
+        logical_run_id=reference.logical_run_id,
+        draft_reference=reference,
+        workspace_binding_version=1,
+        network_mode="offline",
+        permission_profile_revision=7,
+    )
+
+    async with session:
+        await session.finish(has_mutations=False, keep_alive=True)
+
+    assert api.calls[-1] == "task-commit"
+    assert api.commit_requests[0]["draft_reference"] == reference
+
+
+@pytest.mark.asyncio
+async def test_draft_only_approval_resume_commits_without_opening_a_sandbox() -> None:
+    api = FakeApi()
+    api.task.overlay_version = 1
+    reference = DraftReference(
+        task_id=api.task_id,
+        overlay_version=1,
+        logical_run_id=uuid4(),
+        interrupt_id="approval-1",
+    )
+
+    await ProjectExecutionSession.commit_pending_draft(
+        api=api,
+        reference=reference,
+        project_id=api.project_id,
+        thread_id=api.thread_id,
+        run_id=uuid4(),
+        workspace_binding_version=1,
+    )
+
+    assert api.calls == [
+        "draft-verify",
+        "task-open",
+        "acquire",
+        "task-refresh",
+        "heartbeat",
+        "task-commit",
+    ]
+    assert api.commit_requests[0]["draft_reference"] == reference
+
+
+@pytest.mark.asyncio
+async def test_session_timing_covers_snapshot_create_seed_terminal_and_cleanup() -> None:
+    api = FakeApi()
+    lifecycle = FakeLifecycle()
+    session = await open_session(api, lifecycle, FakeSynchronizer(result()))
+
+    async with session:
+        session.timing.mark("first_file_tool")
+        session.timing.mark("last_model_output")
+        await session.finish(has_mutations=False)
+
+    summary = session.timing.summary()
+    assert "run_admitted_to_first_file_tool_ms" in summary
+    assert "api_snapshot_ms" in summary
+    assert "sandbox_create_ms" in summary
+    assert "workspace_seed_ms" in summary
+    assert "run_terminal_ms" in summary
+    assert "sandbox_kill_ms" in summary
+
+
+@pytest.mark.asyncio
 async def test_finish_fast_path_skips_collect_result_and_preserves_sandbox() -> None:
     api = FakeApi()
     lifecycle = FakeLifecycle()
@@ -272,7 +546,7 @@ async def test_open_session_reuses_running_sandbox_in_same_thread() -> None:
         update={
             "project_id": api.project_id,
             "thread_id": api.thread_id,
-            "state": "running",
+                "state": "active",
             "workspace_binding_version": 1,
             "network_mode": "offline",
             "permission_profile_revision": 7,
@@ -283,7 +557,7 @@ async def test_open_session_reuses_running_sandbox_in_same_thread() -> None:
     # Session on the same thread: reuses running sandbox
     session = await open_session(api, lifecycle, synchronizer)
     assert lifecycle.create_calls == 0  # Reused via connect, no create call
-    assert synchronizer.seed_calls == 0  # No re-seeding needed
+    assert synchronizer.seed_calls == 1  # Warm workspaces are manifest-synchronized
     assert len(lifecycle.connect_calls) == 1
 
 
@@ -409,7 +683,7 @@ async def test_reconnect_only_uses_the_exact_interrupted_generation() -> None:
             "project_id": api.project_id,
             "thread_id": api.thread_id,
             "lease_id": api.lease.lease_id,
-            "state": "interrupted",
+                "state": "idle",
         }
     )
 
@@ -440,7 +714,7 @@ async def test_reconnect_rejects_a_lost_generation_without_creating_a_replacemen
             "project_id": api.project_id,
             "thread_id": api.thread_id,
             "lease_id": api.lease.lease_id,
-            "state": "interrupted",
+                "state": "idle",
         }
     )
 

@@ -68,6 +68,12 @@ src/
 - 默认使用 Server Component。需要 React hooks、browser/Tauri API、`next-themes` 或 assistant-ui runtime 的最小文件才添加 `"use client"`。
 - static export 不使用依赖 Next Node server 的服务器文件约定，也不运行 `next start`。
 
+## 插件长任务与页面导航
+
+插件安装/更新的权威状态属于 Tauri Host 的 `PluginOperationV2`。`PluginRuntimeProvider` 是唯一的前端运行时投影，负责建立一个 `PluginHostClient`、订阅 `plugin-lifecycle`/`plugin-operation`、在同一 operation ID 内按 revision 丢弃乱序事件，并在 `PluginViewV1.operationId` 存在时重新查询 operation。不同 operation ID 的 revision 独立计数；同 package 的新活动任务替换旧终态，旧任务的迟到事件不能覆盖新任务。它还保存 package 级 quick-action pending，避免页面切换后 refresh、retry、start/stop、secret 或 uninstall 错误恢复为可点击。`PluginsPage`、Rhino 与 RFEM detail 只消费该 Provider，不创建页面级 client/store，也不把组件级 `busy` 当作安装事实源；表单输入、密码可见性和确认框仍可使用局部 UI state。
+
+安装/更新通过 Host Command 立即得到 queued operation，真实下载字节和阶段由 Host event 驱动。共享 `PluginOperationProgress` 使用现有 shadcn/Base UI `Progress`、`Spinner`、`Alert`、`Badge`：下载阶段展示签名长度对应的 determinate bytes，解压/校验/发布/激活/刷新阶段传 `value={null}` 展示不确定进度，不伪造百分比；终态不自动消失。取消只有在 Host 确认后台任务退出后才显示 cancelled。浏览器 E2E client 可以模拟延迟任务与恢复，但不能证明真实 Tauri 或工程软件状态。
+
 ## 字体与排版边界
 
 `src/app/layout.tsx` 是字体定义 owner，只在这里调用 `Noto_Sans_SC` 与 `Geist_Mono`。Root Layout 在 `<html>` 组合两个 `.variable` class 与 `antialiased`；`src/app/globals.css` 通过 Tailwind CSS v4 `@theme inline` 将它们映射为 `font-sans`、`font-heading`、`font-mono`。不要在 page、component 或测试中再次调用相同 loader。
@@ -99,9 +105,11 @@ function RootLayoutShell() {
 
 `ProjectAssistantMessage` 是 tool activity 的产品组合 owner。它使用严格、closed-key v1 parser 读取同一 runtime 的当前 `turn_activity` 与消息自身的 `ui` boundary data part：当前运行轮只用当前 state，较早已完成轮在最新 state 指向另一轮时从匹配自身 message ID 的有效 boundary 恢复完成时间；unknown、stale、malformed 或无法唯一映射的 slice 一律 fail open，继续用默认消息顺序展示全部 part。有效 activity 以稳定 tool-call id 建立 `PartByIndex`，保持原始 part 顺序，并只创建一个外层 `ToolTimeline`；已注册的 specialized tool UI 优先，只读 `ProjectToolCallPresentation` fallback 不含 approval callback、按钮、`addResult` 或 resume。官方 registry 的 Tool Call、Tool Timeline 与 Thinking Indicator 保持原路径；唯一接受的 registry seam 是 Timeline 可传稳定 id 和逐步 renderer。
 
-`AssistantThinkingStatus` 只属于最后一个仍运行的 assistant message，位于内容之后、message footer/action bar 之前，处于普通文档流且不受 Timeline disclosure 影响。它与原 message loader、viewport dots 可以同时可见，但只有消息内状态拥有 live-region announcement，其余重复视觉为 decorative；没有第二个计时器。完成耗时只消费 server `elapsedMs`，运行态显示只插值 `startedAt`，不得写回 runtime 或 checkpoint。
+`AssistantThinkingStatus` 只属于最后一个仍运行的 assistant message，位于内容之后、message footer/action bar 之前，处于普通文档流且不受 Timeline disclosure 影响。它与 viewport dots 可以同时可见，但只有消息内状态拥有 live-region announcement，其余重复视觉为 decorative；没有第二个计时器。完成耗时只消费 server `elapsedMs`，运行态显示只插值 `startedAt`，不得写回 runtime 或 checkpoint。
 
-`StreamingTextPart` 直接使用 text part 的 `text` 与 `status`：只在 `status.type === "running"` 时呈现官方 `StreamingText` 的新词着色与 caret；part settle 后恢复现有 `MarkdownText`，保留最终 rich-text 渲染。它不复制 stream state，也不改变 Agent Server contract。
+助手消息的 `MessageActions` 独立位于 `elements/message-actions.tsx`，使用官方 `ActionBarPrimitive.Copy` 连接当前消息 runtime。动作栏只包含复制，默认透明且不接收指针；悬停整条助手消息或键盘聚焦按钮时显示，生成中沿用 `hideWhenRunning`。复制成功态由 assistant-ui runtime 管理；分支导航与用户消息编辑仍由各自 primitive 提供。每条用户消息的 `ActionBarPrimitive.Edit` 放在消息右下方固定预留的操作区，按钮与消息气泡的右边缘对齐；默认透明且不接收指针，悬停该条消息或键盘聚焦时显示，显隐不会改变消息间距。
+
+默认 assistant message 的 `text` part 直接使用官方 `MarkdownText` renderer；本地保留官方 `components` 扩展供知识库引用链接使用，不注册额外的 Streaming Text component、Text adapter、蓝色逐词流式效果或 caret。Markdown renderer 不导入可在 running 文本末尾插入呼吸黑点的 `dot.css`；等待状态由 `SessionTimeline` 的九宫格与“正在思考中...”行呈现。运行状态读取 assistant-ui message/status，不复制 stream state，也不改变 Agent Server contract。
 
 `reasoning-panel.aui.tsx` 是 grouped reasoning 的唯一 runtime adapter，使用 `MessagePrimitive.GroupedParts` 提供的 `group.indices` 与 group status，将 reasoning parts 映射为官方 `ReasoningPanel` 的 `{ title, body }` steps。它只读取当前 assistant-ui runtime 的 message state，不创建第二个 runtime、store 或后端 metadata；Static 面板的 disclosure state 只存在于该面板实例，且不与 Composer 的 `reasoning_effort` 选择混用。
 
@@ -119,7 +127,7 @@ Agent/API Server 的正常启动属于 Tauri application setup 和 Tauri process
 
 `components/chat/project-picker.tsx`、`create-project-dialog.tsx`、`project-preflight-bar.tsx`、`project-recovery-action.tsx` 与 `project-thread-tree.tsx` 是 Frontend 产品域组合，可以直接依赖 `hooks/`、`lib/projects/`、`lib/desktop/workspace.ts` 和同一 assistant-ui runtime。它们负责 Project catalog、managed/linked create、native picker intent、relink、new-Thread selection、Send preflight 和 sidebar projection；不能保存 raw path、复制 Thread/message state 或创建第二个 runtime。`ProjectPicker` 使用受控 Base UI Combobox：弹层内提供搜索，项目列表保持 catalog 原顺序，选中项只在原位高亮并显示勾选；不可用但未归档的项目仍可被选中以进入恢复操作，Send 继续由 gate 阻止；列表具有固定最大高度和滚动能力，“新建项目”固定在滚动区外。选择、outside press 与 Escape 会关闭弹层，不使用定时关闭。`CreateProjectDialog` 在提交前选择零或一个 folder intent：零个走默认位置的 managed create（需要项目名称），一个走 linked create（使用所选文件夹的安全 display name，不再要求另填项目名称），不存在多文件夹模型；relink 始终携带既有 Project identity 与新 intent。
 
-`components/assistant-ui/elements/` 仍只保留 generic assistant-ui presentation。Project-specific semantics 不写入官方元素；`thread.aui.tsx` 只接收安全的 disabled reason 和可选 Composer footer，footer 是初始空 Thread 中白色 Composer 下方的独立承托层，`ProjectPreflightBar` 只显示项目选择、类型和紧凑恢复操作；不可操作 gate 的文字原因保留给 Send 的无障碍说明，对话开始后整个 footer 不再渲染。有效 Project 的 production send gate 在 Phase 2 仍显示并返回 `E2B_UNAVAILABLE`，不能由 Frontend fixture 或 WebView 输入绕过。
+`components/assistant-ui/elements/` 仍只保留 generic assistant-ui presentation。Project-specific semantics 不写入官方元素；`thread.aui.tsx` 只接收安全的 disabled reason 和可选 Composer footer，footer 是初始空 Thread 中白色 Composer 下方的独立承托层，`ProjectPreflightBar` 只显示项目选择、类型和紧凑的 Thread 冲突/恢复操作；不可操作 gate 的文字原因保留给 Send 的无障碍说明，对话开始后整个 footer 不再渲染。`useProjectExecutionReadiness` 将当前 assistant-ui Thread ID 纳入请求和缓存键；普通对话不受远端 E2B 是否已启动或回收影响，只有服务端返回的 Project/binding/当前 Thread workspace 冲突状态参与 Send gate。Frontend 不管理沙箱或展示生命周期提示。
 
 Todo 展示直接消费同一 runtime 的 `useLangChainState("todos")`。`todo-list.tsx` 内的 `TodoListPopover` 校验并派生展示数据，与官方 `TodoList` 同文件；不新增 Store、Runtime、独立 hook 或 `todo-list-popover.tsx`。`ThreadViewportControl` 保持箭头/等待指示器居中，Todo 入口独立位于左侧；浮窗使用现有 shadcn/Base UI Popover 的原生 `openOnHover` 行为。
 

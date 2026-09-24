@@ -42,7 +42,6 @@ FORBIDDEN_TEXT_PARTS = (
     ("OPENDESIGN_CAPABILITY", "_REGISTRY_PATH"),
     ("OPENDESIGN_TOOL_RUNTIME", "_STATE_PATH"),
     ("Local", "ShellBackend"),
-    ("Sandbox", "BackendProtocol"),
 )
 
 
@@ -63,3 +62,11 @@ def test_current_agent_server_source_does_not_reference_legacy_backend_terms() -
     for parts in FORBIDDEN_TEXT_PARTS:
         token = "".join(parts)
         assert token not in joined, token
+
+
+def test_task_scoped_backend_uses_the_official_deepagents_extension_point() -> None:
+    from deepagents.backends.protocol import SandboxBackendProtocol
+
+    from app.agent.params.backend.lazy_project import LazyProjectBackend
+
+    assert issubclass(LazyProjectBackend, SandboxBackendProtocol)

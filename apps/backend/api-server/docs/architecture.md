@@ -1,10 +1,10 @@
 # api-server 架构
 
-状态：Phase 1–3 Project/Workspace business vertical slice 的实现约束。当前实现状态以仓库根目录的 `docs/status.md`、代码、configuration 和新近测试为准。
+状态：Phase 1–3 Project/Workspace 与 Thread workspace-task business slice 的实现约束。当前实现成熟度以仓库根目录的 `docs/status.md`、代码、configuration 和新近测试为准。
 
 ## 职责和边界
 
-api-server 是独立的本地 FastAPI business API。它拥有 Project catalog、受限的 managed/linked WorkspaceBinding、短期单次消费的 WorkspaceFolderIntent，以及 Agent 专用的 runtime-binding validation。Phase 3 进一步由它拥有 immutable WorkspaceSnapshot、每 Project 单写 WorkspaceRunLease、staged WorkspaceChangeSet、durable apply journal、冲突导出/放弃和本机恢复写回。它使用 PostgreSQL 保存业务状态；canonical local root 只存在于私有列和受限 service。
+api-server 是独立的本地 FastAPI business API。它拥有 Project catalog、受限的 managed/linked WorkspaceBinding、短期单次消费的 WorkspaceFolderIntent，以及 Agent 专用的 runtime-binding validation。Workspace sync 由它拥有 immutable base snapshot、按 `(project_id, thread_id, binding_version)` 唯一的 WorkspaceTask/private overlay、Thread 内短期 WorkspaceRunLease、staged WorkspaceChangeSet、durable apply journal、冲突导出/放弃和本机恢复写回。不同 Thread 可以在同一 Project 上分别准备修改；本机 snapshot capture/apply 只在短文件事务中串行，并按逐路径基础 hash 检查冲突。它使用 PostgreSQL 保存业务状态；canonical local root 只存在于私有列和受限 service。
 
 Knowledge 边界位于同一 deployable unit 的 `modules/knowledge`，与 `modules/projects` 并列。当前 runtime 已实现 compatibility-qualified provider policy、typed server-only settings、test-replaceable integration bundle、安全 capability health、Alembic `0005` 的 catalog/version/ingestion/deletion schema、公开 catalog/URL route，以及固定 `API_SERVER_DATA_DIR/knowledge` 下的流式 immutable artifact store、bounded ZIP extraction、Tauri-only 本机文件 intake 和公开 HTTPS URL intake。URL intake 的 CORS contract 显式允许必需的 `Idempotency-Key`；MinerU loader 同时接受 legacy flat content list 与官方 page-grouped structured content list，并在进入统一 normalization contract 前完成有界展平与结构校验。PostgreSQL 拥有 catalog、document/version、job、current-version switch 与 deletion journal；artifact store 拥有不可变 source/manifest 的写入和完整 MinerU 产物的安全保存边界；Qdrant 单一 `knowledge` collection 只保存可重建的三 named-vector retrieval index。api-server 是唯一 Qdrant application owner，未来 Agent retrieval 也必须通过 api-server，而不是由 Agent Server 直连。
 
@@ -27,7 +27,7 @@ interfaces -> modules -> infrastructure
 
 ## Phase 1–3 边界
 
-当前实现覆盖 managed/linked create、catalog/detail、rename/sort/archive、folder intent、atomic relink、不可用 managed Project 到 linked 的恢复迁移、Agent runtime binding validation，以及 bounded snapshot/lease/ChangeSet/apply/recovery contract。恢复迁移保留 Project identity，撤销旧 binding 并递增 binding version；旧的 managed 私有目录不由 relink 自动删除。`workspace_revision` 从 1 开始，仅在非空 ChangeSet 成功提交时于同一 transaction 递增一次；相同 Project 只允许一个 non-terminal lease。snapshot 捕获使用两遍枚举/内容校验，任何观察到的变更都 fail closed；本机 apply 前重新验证完整 staged result，冲突零覆盖并保留七天供 export/abandon。journal 只承诺 ChangeSet-level 可恢复提交，不声称多文件原子性。
+当前实现覆盖 managed/linked create、catalog/detail、rename/sort/archive、folder intent、atomic relink、不可用 managed Project 到 linked 的恢复迁移、Agent runtime binding validation，以及 bounded snapshot/Thread task/overlay/lease/ChangeSet/apply/recovery contract。恢复迁移保留 Project identity，撤销旧 binding 并递增 binding version；旧的 managed 私有目录不由 relink 自动删除。`workspace_revision` 从 1 开始，仅在非空 ChangeSet 成功提交时于同一 transaction 递增一次；只有同一 Project Thread 允许一个 active run lease，不再用 Project-wide run lease 串行所有对话。Task overlay 使用 optimistic version；本机 apply 按触及路径的基础 hash 判断冲突，revision 前进本身不拒绝未变路径的提交。snapshot capture/apply 期间的 path/hash 校验 fail closed；冲突零覆盖并保留七天供 export/abandon。journal 只承诺 ChangeSet-level 可恢复提交，不声称多文件原子性。
 
 api-server 不创建、连接或清理 E2B，不拥有 Agent generation mapping、model/tool execution 或 UI recovery presentation。user/account/RBAC、admin、cache、rate limit、task worker、permission profile 和 Approval Card 仍未实现；online generation 与 MCP/RFEM execution 也不属于本 unit。
 

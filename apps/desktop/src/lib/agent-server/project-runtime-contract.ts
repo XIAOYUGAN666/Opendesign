@@ -1,16 +1,11 @@
 import type { AgentServerConnection } from "./agent-server-contract";
 
 export type ProjectExecutionReason =
-  | "E2B_CREDENTIAL_MISSING"
-  | "E2B_UNAVAILABLE"
   | "PROJECT_UNAVAILABLE"
   | "WORKSPACE_BINDING_CHANGED"
   | "PROJECT_WORKSPACE_BUSY"
   | "WORKSPACE_SYNC_CONFLICT"
-  | "WORKSPACE_APPLY_RECOVERY_REQUIRED"
-  | "SANDBOX_RECOVERY_REQUIRED"
-  | "SANDBOX_CLEANUP_REQUIRED"
-  | "SANDBOX_SESSION_LOST";
+  | "WORKSPACE_APPLY_RECOVERY_REQUIRED";
 
 export type ProjectExecutionReadiness = {
   readonly schemaVersion: 1;
@@ -31,16 +26,11 @@ const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 
 const REASONS: readonly ProjectExecutionReason[] = [
-  "E2B_CREDENTIAL_MISSING",
-  "E2B_UNAVAILABLE",
   "PROJECT_UNAVAILABLE",
   "WORKSPACE_BINDING_CHANGED",
   "PROJECT_WORKSPACE_BUSY",
   "WORKSPACE_SYNC_CONFLICT",
   "WORKSPACE_APPLY_RECOVERY_REQUIRED",
-  "SANDBOX_RECOVERY_REQUIRED",
-  "SANDBOX_CLEANUP_REQUIRED",
-  "SANDBOX_SESSION_LOST",
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -125,6 +115,7 @@ export function projectRuntimeReadinessUrl(
   connection: AgentServerConnection,
   projectId: string,
   workspaceBindingVersion: number,
+  threadId?: string,
 ): string {
   if (!isUuid(projectId) || !Number.isSafeInteger(workspaceBindingVersion)) {
     throw new Error("Invalid Project execution readiness request");
@@ -132,5 +123,12 @@ export function projectRuntimeReadinessUrl(
   if (workspaceBindingVersion <= 0) {
     throw new Error("Invalid Project execution readiness request");
   }
-  return `${connection.agentServerUrl}/project-runtime/projects/${projectId}/readiness?bindingVersion=${workspaceBindingVersion}`;
+  if (threadId !== undefined && !isUuid(threadId)) {
+    throw new Error("Invalid Project execution readiness request");
+  }
+  const query = new URLSearchParams({
+    bindingVersion: String(workspaceBindingVersion),
+  });
+  if (threadId !== undefined) query.set("threadId", threadId);
+  return `${connection.agentServerUrl}/project-runtime/projects/${projectId}/readiness?${query.toString()}`;
 }

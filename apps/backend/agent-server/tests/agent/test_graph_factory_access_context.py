@@ -32,13 +32,13 @@ async def test_introspection_factory_is_typed_two_argument_and_has_no_execution_
 
 
 @pytest.mark.asyncio
-async def test_execution_factory_uses_one_opened_session_and_its_official_sandbox(
+async def test_execution_factory_uses_one_opened_session_and_its_task_scoped_backend(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     entered = 0
     exited = 0
-    sandbox = object()
-    session = SimpleNamespace(managed=SimpleNamespace(sandbox=sandbox))
+    backend = object()
+    session = SimpleNamespace(backend=backend)
     effective_run_context = EffectiveRunContext(
         thread_id=uuid4(),
         logical_run_id=uuid4(),
@@ -85,7 +85,7 @@ async def test_execution_factory_uses_one_opened_session_and_its_official_sandbo
     assert entered == exited == 1
     assert calls == [
         {
-            "sandbox": sandbox,
+            "backend": backend,
             "project_session": session,
             "effective_run_context": effective_run_context,
             "plugin_catalog": PluginToolCatalog(),

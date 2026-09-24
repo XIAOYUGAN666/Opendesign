@@ -32,6 +32,7 @@ export type UseProjectExecutionReadinessOptions = {
   readonly connection: AgentServerConnection | null;
   readonly projectId: string | null;
   readonly workspaceBindingVersion: number | null;
+  readonly threadId?: string | null;
   readonly client?: ProjectRuntimeClient;
 };
 
@@ -60,9 +61,7 @@ function refreshInterval(state: ProjectExecutionReadinessState): number {
   const reason = state.readiness?.reason;
   return reason === "PROJECT_WORKSPACE_BUSY" ||
     reason === "WORKSPACE_SYNC_CONFLICT" ||
-    reason === "WORKSPACE_APPLY_RECOVERY_REQUIRED" ||
-    reason === "SANDBOX_CLEANUP_REQUIRED" ||
-    reason === "SANDBOX_SESSION_LOST"
+    reason === "WORKSPACE_APPLY_RECOVERY_REQUIRED"
     ? ACTIVE_REFRESH_MS
     : NORMAL_REFRESH_MS;
 }
@@ -71,6 +70,7 @@ export function useProjectExecutionReadiness({
   connection,
   projectId,
   workspaceBindingVersion,
+  threadId = null,
   client: providedClient,
 }: UseProjectExecutionReadinessOptions) {
   const client = useMemo(
@@ -84,7 +84,7 @@ export function useProjectExecutionReadiness({
   const requestId = useRef(0);
   const requestKey =
     client && projectId && workspaceBindingVersion
-      ? `${connection?.agentServerUrl ?? ""}\u0000${connection?.uiAccessToken ?? ""}\u0000${projectId}\u0000${workspaceBindingVersion}`
+      ? `${connection?.agentServerUrl ?? ""}\u0000${connection?.uiAccessToken ?? ""}\u0000${projectId}\u0000${workspaceBindingVersion}\u0000${threadId ?? ""}`
       : null;
   const state = useMemo<ProjectExecutionReadinessState>(
     () =>
@@ -104,7 +104,12 @@ export function useProjectExecutionReadiness({
     const operation = ++requestId.current;
     const controller = new AbortController();
     void client
-      .getReadiness(projectId, workspaceBindingVersion, controller.signal)
+      .getReadiness(
+        projectId,
+        workspaceBindingVersion,
+        threadId ?? undefined,
+        controller.signal,
+      )
       .then((readiness) => {
         if (requestId.current === operation) {
           setStored({
@@ -134,6 +139,7 @@ export function useProjectExecutionReadiness({
     projectId,
     refreshGeneration,
     requestKey,
+    threadId,
     workspaceBindingVersion,
   ]);
 

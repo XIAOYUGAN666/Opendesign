@@ -32,6 +32,8 @@ pub(crate) struct LocalWorkspaceIntentClient {
 impl LocalWorkspaceIntentClient {
     pub(crate) fn new() -> Result<Self, WorkspacePublicError> {
         Client::builder()
+            // The API server is a Tauri-owned loopback service, not external traffic.
+            .no_proxy()
             .redirect(Policy::none())
             .connect_timeout(CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import logging
 import sys
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -36,6 +37,9 @@ from src.modules.knowledge.integrations.openrouter_embeddings import OpenRouterM
 from src.modules.knowledge.integrations.qdrant import QdrantIntegrationError, QdrantKnowledgeStore
 from src.modules.knowledge.retrieval.coordinator import KnowledgeRetrievalCoordinator
 from src.modules.knowledge.service import KnowledgeService
+from src.modules.projects.workspace.task_expiry import WorkspaceTaskExpiry
+
+logger = logging.getLogger(__name__)
 
 
 class KnowledgeWorkerPort(Protocol):
@@ -108,6 +112,15 @@ async def _close_owned_knowledge_integrations(integrations: KnowledgeIntegration
         result = close()
         if inspect.isawaitable(result):
             await result
+
+
+async def _run_workspace_task_expiry(expiry: WorkspaceTaskExpiry) -> None:
+    while True:
+        await asyncio.sleep(900)
+        try:
+            await expiry.expire_batch(limit=64)
+        except Exception:
+            logger.exception("workspace task expiry sweep failed")
 
 
 def configure_windows_asyncio_policy() -> None:
@@ -216,9 +229,15 @@ def create_app(
         if active_worker is not None:
             await active_worker.start()
             await active_worker.recover_nonterminal()
+        task_expiry_task = asyncio.create_task(
+            _run_workspace_task_expiry(app.state.workspace_task_expiry),
+            name="workspace-task-expiry",
+        )
         try:
             yield
         finally:
+            task_expiry_task.cancel()
+            await asyncio.gather(task_expiry_task, return_exceptions=True)
             if active_worker is not None:
                 await active_worker.stop()
             if owns_integrations and active_integrations is not None:
@@ -233,6 +252,10 @@ def create_app(
     app.dependency_overrides[get_settings] = lambda: active_settings
     app.state.session_factory = create_session_factory(active_settings)
     app.state.api_server_data_dir = resolve_api_server_data_dir(active_settings.api_server_data_dir)
+    app.state.workspace_task_expiry = WorkspaceTaskExpiry(
+        app.state.session_factory,
+        app.state.api_server_data_dir,
+    )
     app.state.knowledge_artifact_root = app.state.api_server_data_dir / "knowledge"
     app.state.knowledge_integrations = active_integrations
     app.state.knowledge_retrieval = None

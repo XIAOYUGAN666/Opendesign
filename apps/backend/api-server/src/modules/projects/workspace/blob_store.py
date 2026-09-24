@@ -11,10 +11,10 @@ from pathlib import Path, PurePosixPath
 from uuid import UUID, uuid4
 
 _BLOB_KEY_PATTERN = re.compile(
-    r"workspace-sync/(?:snapshots|changesets)/[0-9a-f-]{36}/[0-9a-f-]{36}\.blob\Z"
+    r"workspace-sync/(?:snapshots|changesets|task-overlays)/[0-9a-f-]{36}/[0-9a-f-]{36}\.blob\Z"
 )
 _OWNED_PREFIX_PATTERN = re.compile(
-    r"workspace-sync/(?:snapshots|changesets)/[0-9a-f-]{36}(?:/[0-9a-f-]{36}\.blob)?\Z"
+    r"workspace-sync/(?:snapshots|changesets|task-overlays)/[0-9a-f-]{36}(?:/[0-9a-f-]{36}\.blob)?\Z"
 )
 _REPARSE_POINT_ATTRIBUTE = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x0400)
 
@@ -72,6 +72,10 @@ class BlobStore:
     @staticmethod
     def changeset_operation_key(changeset_id: UUID, operation_id: UUID) -> str:
         return f"workspace-sync/changesets/{changeset_id}/{operation_id}.blob"
+
+    @staticmethod
+    def task_overlay_entry_key(task_id: UUID, entry_id: UUID) -> str:
+        return f"workspace-sync/task-overlays/{task_id}/{entry_id}.blob"
 
     def stage_stream(self, key: str, chunks: Iterable[bytes], *, max_bytes: int) -> StagedBlob:
         target = self._blob_path(key)
@@ -180,6 +184,13 @@ class BlobStore:
                 shutil.rmtree(target)
             else:
                 target.unlink()
+        except OSError as error:
+            raise BlobStoreError("private blob cleanup failed") from error
+
+    def delete(self, key: str) -> None:
+        target = self._blob_path(key)
+        try:
+            target.unlink(missing_ok=True)
         except OSError as error:
             raise BlobStoreError("private blob cleanup failed") from error
 

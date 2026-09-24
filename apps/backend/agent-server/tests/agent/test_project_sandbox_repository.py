@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import asyncio
 from uuid import uuid4
 
 import pytest
@@ -8,12 +8,17 @@ from langgraph.store.memory import InMemoryStore
 
 from app.project_runtime.sandbox.repository import (
     SANDBOX_MAPPING_NAMESPACE,
+    LegacyProjectSandboxGenerationRecord,
     PublicSandboxStoreAdapter,
     SandboxGenerationRecord,
     SandboxMappingConflict,
     SandboxStoreRepository,
+    legacy_sandbox_mapping_key,
     sandbox_mapping_key,
 )
+
+_TEMPLATE_ID = "workspace-tools-v1"
+_TEMPLATE_FINGERPRINT = "a" * 64
 
 
 class FakePublicStoreClient:
@@ -41,149 +46,178 @@ class FakePublicStoreClient:
         return {"items": matches[offset : offset + limit]}
 
 
+async def _create(
+    repository: SandboxStoreRepository,
+    *,
+    project_id,
+    thread_id,
+    expected=None,
+    generation=1,
+):
+    reserved = await repository.reserve_generation(
+        project_id=project_id,
+        workspace_binding_version=1,
+        lease_id=uuid4(),
+        thread_id=thread_id,
+        network_mode="offline",
+        permission_profile_revision=1,
+        template_id=_TEMPLATE_ID,
+        template_fingerprint=_TEMPLATE_FINGERPRINT,
+        expected=expected,
+    )
+    assert reserved.generation == generation
+    return await repository.activate_generation(
+        reserved, sandbox_id=f"private-{thread_id}-{generation}"
+    )
+
+
 @pytest.mark.asyncio
-async def test_generation_record_uses_one_project_scoped_versioned_mapping() -> None:
+async def test_each_project_conversation_has_an_independent_v3_mapping() -> None:
     store = InMemoryStore()
     repository = SandboxStoreRepository(store)
     project_id = uuid4()
-    lease_id = uuid4()
-    thread_id = uuid4()
+    thread_ids = (uuid4(), uuid4())
 
-    record = await repository.create_generation(
-        project_id=project_id,
-        workspace_binding_version=1,
-        sandbox_id="vendor-private-id",
-        lease_id=lease_id,
-        thread_id=thread_id,
-        expected=None,
-    )
+    records = [
+        await _create(repository, project_id=project_id, thread_id=thread_id)
+        for thread_id in thread_ids
+    ]
 
-    assert record.generation == 1
-    assert record.state == "running"
-    assert record.network_mode == "offline"
-    assert record.permission_profile_revision == 1
+    assert records[0].state == records[1].state == "active"
+    assert records[0].thread_id != records[1].thread_id
+    assert records[0].generation == records[1].generation == 1
     assert SANDBOX_MAPPING_NAMESPACE == ("project-runtime", "sandboxes")
-    assert sandbox_mapping_key(project_id) == str(project_id)
-    item = await store.aget(SANDBOX_MAPPING_NAMESPACE, str(project_id))
+    assert sandbox_mapping_key(project_id, thread_ids[0]) != sandbox_mapping_key(
+        project_id, thread_ids[1]
+    )
+    assert await repository.get(project_id, thread_ids[0]) == records[0]
+    assert await repository.get(project_id, thread_ids[1]) == records[1]
+    assert "private-" not in repr(records[0])
+    item = await store.aget(
+        SANDBOX_MAPPING_NAMESPACE, sandbox_mapping_key(project_id, thread_ids[0])
+    )
     assert item is not None
-    assert item.value == {
-        "schemaVersion": 2,
-        "projectId": str(project_id),
-        "workspaceBindingVersion": 1,
-        "generation": 1,
-        "creationCorrelationId": str(record.creation_correlation_id),
-        "sandboxId": "vendor-private-id",
-        "networkMode": "offline",
-        "permissionProfileRevision": 1,
-        "state": "running",
-        "leaseId": str(lease_id),
-        "threadId": str(thread_id),
-        "updatedAt": record.updated_at.isoformat().replace("+00:00", "Z"),
-    }
-    assert "vendor-private-id" not in repr(record)
+    assert item.value["schemaVersion"] == 3
+    assert item.value["templateFingerprint"] == _TEMPLATE_FINGERPRINT
 
 
 @pytest.mark.asyncio
-async def test_generation_is_monotonic_and_compare_and_set_rejects_stale_state() -> (
-    None
-):
+async def test_concurrent_same_thread_reservation_admits_one_generation() -> None:
     repository = SandboxStoreRepository(InMemoryStore())
-    project_id = uuid4()
-    first = await repository.create_generation(
-        project_id=project_id,
-        workspace_binding_version=1,
-        sandbox_id="first-private-id",
-        lease_id=None,
-        thread_id=None,
-        expected=None,
-    )
-    killed = await repository.transition(first, state="killed")
-    second = await repository.create_generation(
-        project_id=project_id,
-        workspace_binding_version=2,
-        sandbox_id="second-private-id",
-        lease_id=uuid4(),
-        thread_id=uuid4(),
-        expected=killed,
-    )
+    project_id, thread_id = uuid4(), uuid4()
 
-    assert second.generation == 2
-    with pytest.raises(SandboxMappingConflict) as error:
-        await repository.transition(first, state="cleanup_required")
-
-    assert "first-private-id" not in str(error.value)
-    assert (await repository.get(project_id)) == second
-
-
-def test_record_rejects_unknown_fields_and_does_not_expose_vendor_id() -> None:
-    payload = {
-        "schemaVersion": 1,
-        "projectId": str(uuid4()),
-        "workspaceBindingVersion": 1,
-        "generation": 1,
-        "sandboxId": "opaque-id",
-        "networkMode": "offline",
-        "state": "running",
-        "leaseId": None,
-        "threadId": None,
-        "updatedAt": datetime.now(UTC).isoformat(),
-        "unexpected": True,
-    }
-
-    with pytest.raises(Exception) as error:
-        SandboxGenerationRecord.model_validate(payload)
-
-    assert "opaque-id" not in str(error.value)
-
-
-@pytest.mark.asyncio
-async def test_public_store_adapter_lists_the_same_typed_records_without_exposing_ids() -> (
-    None
-):
-    public_store = FakePublicStoreClient()
-    repository = SandboxStoreRepository(PublicSandboxStoreAdapter(public_store))
-    project_ids = [uuid4(), uuid4()]
-    for project_id in project_ids:
-        await repository.create_generation(
+    async def reserve():
+        return await repository.reserve_generation(
             project_id=project_id,
             workspace_binding_version=1,
-            sandbox_id=f"private-{project_id}",
             lease_id=uuid4(),
-            thread_id=uuid4(),
+            thread_id=thread_id,
+            network_mode="offline",
+            permission_profile_revision=1,
+            template_id=_TEMPLATE_ID,
+            template_fingerprint=_TEMPLATE_FINGERPRINT,
             expected=None,
         )
 
-    records = await repository.list_records()
+    results = await asyncio.gather(reserve(), reserve(), return_exceptions=True)
+    reservations = [result for result in results if isinstance(result, SandboxGenerationRecord)]
+    failures = [result for result in results if isinstance(result, SandboxMappingConflict)]
+    assert len(reservations) == 1
+    assert len(failures) == 1
+    assert len(await repository.list_records()) == 1
 
-    assert {record.project_id for record in records} == set(project_ids)
-    assert all(record.state == "running" for record in records)
+
+@pytest.mark.asyncio
+async def test_exact_cas_and_disposed_generation_tombstone_are_thread_local() -> None:
+    repository = SandboxStoreRepository(InMemoryStore())
+    project_id, thread_id = uuid4(), uuid4()
+    first = await _create(repository, project_id=project_id, thread_id=thread_id)
+    disposing = await repository.mark_cleanup_required(first)
+    disposed = await repository.mark_killed(disposing)
+    assert disposed.state == "disposed"
+    assert disposed.sandbox_id is None
+    assert disposed.lease_id is None
+
+    second = await _create(
+        repository,
+        project_id=project_id,
+        thread_id=thread_id,
+        expected=disposed,
+        generation=2,
+    )
+    with pytest.raises(SandboxMappingConflict):
+        await repository.transition(first, state="disposing")
+    assert await repository.get(project_id, thread_id) == second
+    assert await repository.get(project_id, uuid4()) is None
+
+
+@pytest.mark.asyncio
+async def test_old_project_keyed_record_is_visible_only_to_legacy_recovery() -> None:
+    project_id, old_thread_id, new_thread_id = uuid4(), uuid4(), uuid4()
+    old_payload = {
+        "schemaVersion": 2,
+        "projectId": str(project_id),
+        "workspaceBindingVersion": 1,
+        "generation": 4,
+        "creationCorrelationId": str(uuid4()),
+        "sandboxId": "legacy-private-id",
+        "networkMode": "offline",
+        "permissionProfileRevision": 1,
+        "state": "running",
+        "leaseId": str(uuid4()),
+        "threadId": str(old_thread_id),
+        "updatedAt": "2026-09-12T00:00:00Z",
+    }
+    store = InMemoryStore()
+    await store.aput(
+        SANDBOX_MAPPING_NAMESPACE,
+        legacy_sandbox_mapping_key(project_id),
+        old_payload,
+        index=False,
+    )
+    repository = SandboxStoreRepository(store)
+
+    assert await repository.get(project_id, new_thread_id) is None
+    legacy = await repository.get_legacy_for_migration(project_id)
+    assert isinstance(legacy, LegacyProjectSandboxGenerationRecord)
+    assert legacy.thread_id == old_thread_id
+
+    new_record = await _create(
+        repository, project_id=project_id, thread_id=new_thread_id
+    )
+    assert new_record.generation == 1
+    assert await repository.get(project_id, old_thread_id) is None
+    assert await repository.get(project_id, new_thread_id) == new_record
+    recovery_records = await repository.list_for_recovery()
+    assert len(recovery_records) == 2
+
+
+@pytest.mark.asyncio
+async def test_public_store_adapter_preserves_keys_when_listing_v3_records() -> None:
+    public_store = FakePublicStoreClient()
+    repository = SandboxStoreRepository(PublicSandboxStoreAdapter(public_store))
+    project_id = uuid4()
+    thread_ids = (uuid4(), uuid4())
+    records = [
+        await _create(repository, project_id=project_id, thread_id=thread_id)
+        for thread_id in thread_ids
+    ]
+
+    listed = await repository.list_records()
+    assert {record.thread_id for record in listed} == set(thread_ids)
+    assert all(record.state == "active" for record in listed)
     assert all("private-" not in repr(record) for record in records)
 
 
 @pytest.mark.asyncio
-async def test_rebind_run_updates_lease_id_and_rejects_non_running_or_stale() -> None:
-    store = InMemoryStore()
-    repository = SandboxStoreRepository(store)
-    project_id = uuid4()
-    original_lease = uuid4()
-    thread_id = uuid4()
+async def test_rebind_run_requires_exact_thread_and_updates_activity() -> None:
+    repository = SandboxStoreRepository(InMemoryStore())
+    project_id, thread_id = uuid4(), uuid4()
+    record = await _create(repository, project_id=project_id, thread_id=thread_id)
 
-    record = await repository.create_generation(
-        project_id=project_id,
-        workspace_binding_version=1,
-        sandbox_id="private-sandbox-id",
-        lease_id=original_lease,
-        thread_id=thread_id,
-        expected=None,
-    )
-
-    new_lease = uuid4()
-    rebound = await repository.rebind_run(record, lease_id=new_lease)
-    assert rebound.lease_id == new_lease
+    rebound = await repository.rebind_run(record, lease_id=uuid4())
+    assert rebound.lease_id != record.lease_id
     assert rebound.generation == record.generation
-    assert (await repository.get(project_id)) == rebound
-
-    # Stale record CAS conflict
+    assert await repository.get(project_id, thread_id) == rebound
     with pytest.raises(SandboxMappingConflict):
         await repository.rebind_run(record, lease_id=uuid4())
-

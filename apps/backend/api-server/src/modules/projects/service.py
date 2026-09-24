@@ -10,7 +10,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 from zipfile import ZIP_STORED, ZipFile
 
-from sqlalchemy import Select, and_, select
+from sqlalchemy import Select, and_, delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -36,6 +36,11 @@ from src.modules.common.exceptions import (
     WorkspaceSnapshotEntryNotFound,
     WorkspaceSnapshotNotFound,
     WorkspaceSyncConflict,
+    WorkspaceTaskExpired,
+    WorkspaceTaskNotFound,
+    WorkspaceTaskOverlayStageNotFound,
+    WorkspaceTaskStageConflict,
+    WorkspaceTaskVersionMismatch,
 )
 from src.modules.projects.enums import (
     ProjectKind,
@@ -47,6 +52,7 @@ from src.modules.projects.enums import (
     WorkspaceChangeSetState,
     WorkspaceRunLeaseState,
     WorkspaceSnapshotState,
+    WorkspaceTaskOverlayStageState,
 )
 from src.modules.projects.models import (
     Project,
@@ -59,6 +65,10 @@ from src.modules.projects.models import (
     WorkspaceRunLease,
     WorkspaceSnapshot,
     WorkspaceSnapshotEntry,
+    WorkspaceTask,
+    WorkspaceTaskOverlayEntry,
+    WorkspaceTaskOverlayStage,
+    WorkspaceTaskOverlayStageOperation,
 )
 from src.modules.projects.schemas import (
     ProjectCreate,
@@ -70,6 +80,9 @@ from src.modules.projects.schemas import (
     WorkspaceFolderIntentSummary,
 )
 from src.modules.projects.sync_schemas import (
+    WorkspaceChangeAdd,
+    WorkspaceChangeDelete,
+    WorkspaceChangeModify,
     WorkspaceChangeOperation,
     WorkspaceChangeSetCreate,
     WorkspaceChangeSetOperationView,
@@ -80,6 +93,17 @@ from src.modules.projects.sync_schemas import (
     WorkspaceSnapshotEntryCollection,
     WorkspaceSnapshotEntryView,
     WorkspaceSnapshotView,
+    WorkspaceTaskCommit,
+    WorkspaceTaskDraftView,
+    WorkspaceTaskDraftReference,
+    WorkspaceTaskFileCollection,
+    WorkspaceTaskFileEntryView,
+    WorkspaceTaskOpen,
+    WorkspaceTaskOverlayStageCreate,
+    WorkspaceTaskOverlayStageOperationView,
+    WorkspaceTaskOverlayStageView,
+    WorkspaceTaskRefresh,
+    WorkspaceTaskView,
     WorkspaceUnresolvedLeaseView,
 )
 from src.modules.projects.workspace.apply_journal import (
@@ -104,6 +128,12 @@ from src.modules.projects.workspace.snapshot import (
     WorkspaceSnapshotCapturer,
     WorkspaceSnapshotChanged,
 )
+from src.modules.projects.workspace.task_overlay import (
+    TaskOverlayEntrySpec,
+    TaskOverlayError,
+    compose_task_overlay,
+)
+from src.modules.projects.workspace.write_lock import project_file_operation_lock
 
 
 def _utc_now() -> datetime:
@@ -113,9 +143,21 @@ def _utc_now() -> datetime:
 _LEASE_HEARTBEAT_DEADLINE = timedelta(seconds=90)
 _UNRESOLVED_LEASE_PAGE_SIZE = 64
 _CHANGESET_RETENTION = timedelta(days=7)
+_WORKSPACE_TASK_RETENTION = timedelta(days=7)
 _TERMINAL_LEASE_STATES = frozenset(
     {WorkspaceRunLeaseState.COMPLETED, WorkspaceRunLeaseState.ABORTED}
 )
+async def _run_blocking_file_operation[T](
+    operation: Callable[..., T],
+    *args: object,
+    **kwargs: object,
+) -> T:
+    task = asyncio.create_task(asyncio.to_thread(operation, *args, **kwargs))
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        await asyncio.gather(task, return_exceptions=True)
+        raise
 
 
 def is_workspace_intent_expired(expires_at: datetime, now: datetime) -> bool:
@@ -152,6 +194,953 @@ class ProjectService:
         )
         self._apply_executor = apply_executor or WorkspaceApplyExecutor()
 
+    async def open_workspace_task(
+        self,
+        project_id: UUID,
+        request: WorkspaceTaskOpen,
+    ) -> WorkspaceTaskView:
+        now = self._now()
+        async with self._session_factory() as session, session.begin():
+            project, binding = await self._get_project_and_binding(
+                session, project_id, for_update=True
+            )
+            await self._require_current_active_binding(
+                session,
+                project,
+                binding,
+                request.workspace_binding_version,
+            )
+            task = await session.scalar(
+                select(WorkspaceTask)
+                .where(
+                    WorkspaceTask.project_id == project.id,
+                    WorkspaceTask.thread_id == request.thread_id,
+                    WorkspaceTask.workspace_binding_version == binding.binding_version,
+                )
+                .with_for_update()
+            )
+            if task is None:
+                task = WorkspaceTask(
+                    id=uuid4(),
+                    project_id=project.id,
+                    workspace_binding_id=binding.id,
+                    workspace_binding_version=binding.binding_version,
+                    thread_id=request.thread_id,
+                    base_snapshot_id=None,
+                    overlay_version=0,
+                    last_activity_at=now,
+                    expires_at=now + _WORKSPACE_TASK_RETENTION,
+                    created_at=now,
+                    updated_at=now,
+                )
+                session.add(task)
+                await session.flush()
+            else:
+                if task.expires_at <= now:
+                    raise WorkspaceTaskExpired()
+                task.last_activity_at = now
+                task.expires_at = now + _WORKSPACE_TASK_RETENTION
+                await session.flush()
+            return self._to_workspace_task_view(task)
+
+    async def get_workspace_task(self, task_id: UUID) -> WorkspaceTaskView:
+        now = self._now()
+        async with self._session_factory() as session, session.begin():
+            task, project, binding = await self._lock_workspace_task(session, task_id)
+            if (
+                task.workspace_binding_id != binding.id
+                or task.workspace_binding_version != binding.binding_version
+            ):
+                raise WorkspaceBindingChanged()
+            await self._require_current_active_binding(
+                session, project, binding, task.workspace_binding_version
+            )
+            if task.expires_at <= now:
+                raise WorkspaceTaskExpired()
+            snapshot: WorkspaceSnapshot | None = None
+            if task.base_snapshot_id is not None:
+                snapshot = await session.scalar(
+                    select(WorkspaceSnapshot).where(
+                        WorkspaceSnapshot.id == task.base_snapshot_id,
+                        WorkspaceSnapshot.project_id == task.project_id,
+                        WorkspaceSnapshot.workspace_binding_id == task.workspace_binding_id,
+                        WorkspaceSnapshot.workspace_binding_version
+                        == task.workspace_binding_version,
+                        WorkspaceSnapshot.state == WorkspaceSnapshotState.COMMITTED,
+                    )
+                )
+                if snapshot is None:
+                    raise WorkspaceSnapshotNotFound()
+            task.last_activity_at = now
+            task.expires_at = now + _WORKSPACE_TASK_RETENTION
+            await session.flush()
+            return self._to_workspace_task_view(task, snapshot)
+
+    async def get_workspace_task_draft(
+        self,
+        task_id: UUID,
+        logical_run_id: UUID,
+        interrupt_id: str,
+    ) -> WorkspaceTaskDraftView:
+        now = self._now()
+        async with self._session_factory() as session, session.begin():
+            task, project, binding = await self._lock_workspace_task(session, task_id)
+            await self._validate_workspace_task(session, task, project, binding, now)
+            reference = WorkspaceTaskDraftReference(
+                task_id=task_id,
+                logical_run_id=logical_run_id,
+                interrupt_id=interrupt_id,
+                overlay_version=task.overlay_version,
+            )
+            await self._validate_task_draft(session, task, reference)
+            return WorkspaceTaskDraftView(**reference.model_dump(), state="sealed")
+
+    async def refresh_workspace_task(
+        self,
+        task_id: UUID,
+        request: WorkspaceTaskRefresh,
+    ) -> WorkspaceTaskView:
+        async with self._session_factory() as session:
+            task = await session.scalar(select(WorkspaceTask).where(WorkspaceTask.id == task_id))
+            lease = await session.scalar(
+                select(WorkspaceRunLease).where(WorkspaceRunLease.id == request.lease_id)
+            )
+            if task is None:
+                raise WorkspaceTaskNotFound()
+            if lease is None or lease.project_id != task.project_id:
+                raise WorkspaceRunLeaseNotFound()
+            if (
+                lease.thread_id != task.thread_id
+                or lease.workspace_binding_id != task.workspace_binding_id
+                or lease.workspace_binding_version != task.workspace_binding_version
+                or lease.state not in {WorkspaceRunLeaseState.PREPARING, WorkspaceRunLeaseState.ACTIVE}
+            ):
+                raise WorkspaceRunLeaseStateMismatch()
+            project_id = task.project_id
+
+        snapshot = await self.capture_workspace_snapshot(project_id, request.lease_id)
+        now = self._now()
+        async with self._session_factory() as session, session.begin():
+            task, project, binding = await self._lock_workspace_task(session, task_id)
+            if (
+                task.expires_at <= now
+                or task.workspace_binding_id != binding.id
+                or task.workspace_binding_version != binding.binding_version
+                or task.project_id != project.id
+            ):
+                raise WorkspaceTaskExpired() if task.expires_at <= now else WorkspaceBindingChanged()
+            current_lease = await session.scalar(
+                select(WorkspaceRunLease).where(WorkspaceRunLease.id == request.lease_id)
+            )
+            if (
+                current_lease is None
+                or current_lease.thread_id != task.thread_id
+                or current_lease.project_id != task.project_id
+                or current_lease.workspace_binding_id != task.workspace_binding_id
+                or current_lease.workspace_binding_version != task.workspace_binding_version
+                or current_lease.snapshot_id != snapshot.id
+            ):
+                raise WorkspaceRunLeaseStateMismatch()
+            overlay_entries = await self._task_overlay_entries(session, task.id, for_update=True)
+            if overlay_entries:
+                snapshot_files = await self._snapshot_files(session, snapshot.id)
+                snapshot_by_path = {entry.relative_path: entry for entry in snapshot_files}
+                snapshot_by_casefold = {
+                    entry.casefolded_path_key: entry for entry in snapshot_files
+                }
+                overlay_specs = tuple(
+                    WorkspaceChangeSpec(
+                        kind=WorkspaceChangeKind(entry.change_kind),
+                        relative_path=entry.relative_path,
+                        baseline_sha256=entry.baseline_sha256,
+                        result_sha256=entry.result_sha256,
+                        size_bytes=entry.result_size_bytes,
+                    )
+                    for entry in overlay_entries
+                )
+                baseline_conflict = False
+                for entry in overlay_entries:
+                    current = snapshot_by_path.get(entry.relative_path)
+                    folded = snapshot_by_casefold.get(entry.casefolded_path_key)
+                    if entry.change_kind == WorkspaceChangeKind.ADD:
+                        baseline_conflict |= current is not None or folded is not None
+                    else:
+                        baseline_conflict |= (
+                            current is None or current.sha256 != entry.baseline_sha256
+                        )
+                async with project_file_operation_lock(session, task.project_id):
+                    filesystem_conflict = bool(
+                        await _run_blocking_file_operation(
+                            revalidate_workspace_changes,
+                            Path(binding.canonical_root_private),
+                            overlay_specs,
+                            snapshot_files,
+                        )
+                    )
+                if baseline_conflict or filesystem_conflict:
+                    raise WorkspaceSyncConflict()
+            task.base_snapshot_id = snapshot.id
+            task.last_activity_at = now
+            task.expires_at = now + _WORKSPACE_TASK_RETENTION
+            await session.flush()
+            return self._to_workspace_task_view(task, snapshot)
+
+    async def stage_task_overlay(
+        self,
+        task_id: UUID,
+        request: WorkspaceTaskOverlayStageCreate,
+    ) -> WorkspaceTaskOverlayStageView:
+        request_specs = tuple(self._request_change_spec(operation) for operation in request.operations)
+        request_body = json.dumps(
+            request.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")
+        body_sha256 = sha256(request_body).hexdigest()
+        interrupt_key = request.interrupt_id or ""
+        now = self._now()
+        async with self._session_factory() as session, session.begin():
+            task, project, binding = await self._lock_workspace_task(session, task_id)
+            if task is None:
+                raise WorkspaceTaskNotFound()
+            await self._validate_workspace_task(session, task, project, binding, now)
+            existing = await session.scalar(
+                select(WorkspaceTaskOverlayStage)
+                .where(
+                    WorkspaceTaskOverlayStage.task_id == task.id,
+                    WorkspaceTaskOverlayStage.logical_run_id == request.logical_run_id,
+                    WorkspaceTaskOverlayStage.interrupt_key == interrupt_key,
+                    WorkspaceTaskOverlayStage.expected_overlay_version
+                    == request.expected_overlay_version,
+                )
+                .with_for_update()
+            )
+            if existing is not None:
+                if existing.body_sha256 != body_sha256:
+                    raise WorkspaceTaskStageConflict()
+                operations = await self._task_overlay_stage_operations(session, existing.id)
+                return self._to_task_overlay_stage_view(existing, operations)
+            lease = await session.scalar(
+                select(WorkspaceRunLease).where(
+                    WorkspaceRunLease.project_id == task.project_id,
+                    WorkspaceRunLease.thread_id == task.thread_id,
+                    WorkspaceRunLease.workspace_binding_version == task.workspace_binding_version,
+                    WorkspaceRunLease.run_id == request.logical_run_id,
+                )
+            )
+            if lease is None or lease.state != WorkspaceRunLeaseState.ACTIVE:
+                raise WorkspaceRunLeaseStateMismatch()
+            if request.expected_overlay_version != task.overlay_version:
+                raise WorkspaceTaskVersionMismatch()
+            if task.base_snapshot_id is None:
+                raise WorkspaceSnapshotNotFound()
+            snapshot = await self._task_base_snapshot(session, task)
+            base_files = await self._snapshot_files(session, snapshot.id)
+            previous_rows = await self._task_overlay_entries(session, task.id)
+            previous_specs = tuple(self._task_overlay_entry_spec(row) for row in previous_rows)
+            placeholder_keys = {
+                operation.relative_path: "pending"
+                for operation in request_specs
+                if operation.kind != WorkspaceChangeKind.DELETE
+            }
+            try:
+                compose_task_overlay(
+                    base_files,
+                    previous_specs,
+                    request_specs,
+                    staged_blob_keys=placeholder_keys,
+                )
+            except TaskOverlayError as error:
+                raise WorkspaceChangeSetInvalid() from error
+
+            stage = WorkspaceTaskOverlayStage(
+                id=uuid4(),
+                task_id=task.id,
+                expected_overlay_version=request.expected_overlay_version,
+                logical_run_id=request.logical_run_id,
+                interrupt_id=request.interrupt_id,
+                interrupt_key=interrupt_key,
+                body_sha256=body_sha256,
+                state=WorkspaceTaskOverlayStageState.STAGING,
+            )
+            session.add(stage)
+            await session.flush()
+            operations = tuple(
+                WorkspaceTaskOverlayStageOperation(
+                    id=uuid4(),
+                    stage_id=stage.id,
+                    ordinal=ordinal,
+                    client_operation_id=request_operation.client_operation_id,
+                    kind=spec.kind,
+                    relative_path=spec.relative_path,
+                    casefolded_path_key=spec.casefolded_path_key,
+                    baseline_sha256=spec.baseline_sha256,
+                    result_sha256=spec.result_sha256,
+                    result_size_bytes=spec.size_bytes,
+                )
+                for ordinal, (request_operation, spec) in enumerate(
+                    zip(request.operations, request_specs, strict=True)
+                )
+            )
+            session.add_all(operations)
+            task.last_activity_at = now
+            task.expires_at = now + _WORKSPACE_TASK_RETENTION
+            await session.flush()
+            return self._to_task_overlay_stage_view(stage, operations)
+
+    async def upload_task_overlay_content(
+        self,
+        task_id: UUID,
+        stage_id: UUID,
+        operation_id: UUID,
+        chunks: AsyncIterable[bytes],
+        content_length: int,
+    ) -> WorkspaceTaskOverlayStageView:
+        async with self._session_factory() as session:
+            task = await session.scalar(select(WorkspaceTask).where(WorkspaceTask.id == task_id))
+            stage = await session.scalar(
+                select(WorkspaceTaskOverlayStage).where(
+                    WorkspaceTaskOverlayStage.id == stage_id,
+                    WorkspaceTaskOverlayStage.task_id == task_id,
+                )
+            )
+            operation = await session.scalar(
+                select(WorkspaceTaskOverlayStageOperation).where(
+                    WorkspaceTaskOverlayStageOperation.id == operation_id,
+                    WorkspaceTaskOverlayStageOperation.stage_id == stage_id,
+                )
+            )
+            if task is None:
+                raise WorkspaceTaskNotFound()
+            if stage is None:
+                raise WorkspaceTaskOverlayStageNotFound()
+            if operation is None:
+                raise WorkspaceChangeOperationNotFound()
+            if (
+                stage.state != WorkspaceTaskOverlayStageState.STAGING
+                or operation.kind == WorkspaceChangeKind.DELETE
+                or operation.result_sha256 is None
+                or operation.result_size_bytes is None
+            ):
+                raise WorkspaceChangeContentInvalid()
+            expected_sha256 = operation.result_sha256
+            expected_size = operation.result_size_bytes
+        if content_length != expected_size:
+            raise WorkspaceChangeContentInvalid()
+        key = BlobStore.task_overlay_entry_key(task_id, operation_id)
+        try:
+            staged = await self._snapshot_capturer.blob_store.stage_async_stream(
+                key,
+                chunks,
+                max_bytes=WorkspaceLimits().max_file_bytes,
+            )
+        except BlobStoreError as error:
+            raise WorkspaceChangeContentInvalid() from error
+        if staged.size_bytes != expected_size or staged.sha256 != expected_sha256:
+            self._snapshot_capturer.blob_store.discard(staged)
+            raise WorkspaceChangeContentInvalid()
+
+        promoted = False
+        try:
+            async with self._session_factory() as session, session.begin():
+                task, project, binding = await self._lock_workspace_task(session, task_id)
+                await self._validate_workspace_task(
+                    session, task, project, binding, self._now()
+                )
+                stage = await session.scalar(
+                    select(WorkspaceTaskOverlayStage)
+                    .where(
+                        WorkspaceTaskOverlayStage.id == stage_id,
+                        WorkspaceTaskOverlayStage.task_id == task.id,
+                    )
+                    .with_for_update()
+                )
+                operation = await session.scalar(
+                    select(WorkspaceTaskOverlayStageOperation)
+                    .where(
+                        WorkspaceTaskOverlayStageOperation.id == operation_id,
+                        WorkspaceTaskOverlayStageOperation.stage_id == stage_id,
+                    )
+                    .with_for_update()
+                )
+                if stage is None:
+                    raise WorkspaceTaskOverlayStageNotFound()
+                if operation is None:
+                    raise WorkspaceChangeOperationNotFound()
+                if (
+                    stage.state != WorkspaceTaskOverlayStageState.STAGING
+                    or operation.result_sha256 != expected_sha256
+                    or operation.result_size_bytes != expected_size
+                ):
+                    raise WorkspaceChangeContentInvalid()
+                if operation.blob_key is not None:
+                    self._snapshot_capturer.blob_store.discard(staged)
+                    prior = self._snapshot_capturer.blob_store.read_exact(
+                        operation.blob_key, expected_size=expected_size
+                    )
+                    if sha256(prior).hexdigest() != expected_sha256:
+                        raise WorkspaceChangeContentInvalid()
+                else:
+                    self._snapshot_capturer.blob_store.promote(staged)
+                    promoted = True
+                    operation.blob_key = key
+                task.last_activity_at = self._now()
+                task.expires_at = task.last_activity_at + _WORKSPACE_TASK_RETENTION
+                await session.flush()
+                operations = await self._task_overlay_stage_operations(session, stage.id)
+                result = self._to_task_overlay_stage_view(stage, operations)
+        except Exception:
+            if not promoted:
+                self._snapshot_capturer.blob_store.discard(staged)
+            else:
+                self._snapshot_capturer.blob_store.delete(key)
+            raise
+        return result
+
+    async def seal_task_overlay(self, task_id: UUID, stage_id: UUID) -> WorkspaceTaskView:
+        obsolete_blob_keys: set[str] = set()
+        async with self._session_factory() as session, session.begin():
+            task, project, binding = await self._lock_workspace_task(session, task_id)
+            now = self._now()
+            await self._validate_workspace_task(session, task, project, binding, now)
+            stage = await session.scalar(
+                select(WorkspaceTaskOverlayStage)
+                .where(
+                    WorkspaceTaskOverlayStage.id == stage_id,
+                    WorkspaceTaskOverlayStage.task_id == task.id,
+                )
+                .with_for_update()
+            )
+            if stage is None:
+                raise WorkspaceTaskOverlayStageNotFound()
+            snapshot = await self._task_base_snapshot(session, task)
+            if stage.state == WorkspaceTaskOverlayStageState.SEALED:
+                return self._to_workspace_task_view(task, snapshot)
+            if stage.expected_overlay_version != task.overlay_version:
+                raise WorkspaceTaskVersionMismatch()
+            operations = await self._task_overlay_stage_operations(session, stage.id, for_update=True)
+            if any(
+                operation.kind != WorkspaceChangeKind.DELETE and operation.blob_key is None
+                for operation in operations
+            ):
+                raise WorkspaceChangeContentInvalid()
+            base_entries = tuple(
+                (
+                    await session.scalars(
+                        select(WorkspaceSnapshotEntry)
+                        .where(WorkspaceSnapshotEntry.snapshot_id == snapshot.id)
+                        .order_by(WorkspaceSnapshotEntry.ordinal)
+                    )
+                ).all()
+            )
+            base_files = tuple(
+                SnapshotFile(entry.relative_path, entry.casefolded_path_key, entry.sha256)
+                for entry in base_entries
+            )
+            previous_rows = await self._task_overlay_entries(session, task.id, for_update=True)
+            previous_specs = tuple(self._task_overlay_entry_spec(row) for row in previous_rows)
+            operation_specs = tuple(self._task_stage_operation_spec(operation) for operation in operations)
+            staged_blob_keys = {
+                operation.relative_path: operation.blob_key
+                for operation in operations
+                if operation.kind != WorkspaceChangeKind.DELETE and operation.blob_key is not None
+            }
+            try:
+                composed = compose_task_overlay(
+                    base_files,
+                    previous_specs,
+                    operation_specs,
+                    staged_blob_keys=staged_blob_keys,
+                )
+            except TaskOverlayError as error:
+                raise WorkspaceChangeSetInvalid() from error
+            effective_sizes = {entry.relative_path: entry.size_bytes for entry in base_entries}
+            for entry in composed:
+                if entry.kind == WorkspaceChangeKind.DELETE:
+                    effective_sizes.pop(entry.relative_path, None)
+                elif entry.size_bytes is not None:
+                    effective_sizes[entry.relative_path] = entry.size_bytes
+            limits = WorkspaceLimits()
+            try:
+                limits.validate_file_count(len(effective_sizes))
+                limits.validate_snapshot_size(sum(effective_sizes.values()))
+            except ValueError as error:
+                raise WorkspaceChangeSetInvalid() from error
+
+            retained_keys = {entry.blob_key for entry in composed if entry.blob_key is not None}
+            obsolete_blob_keys = {
+                entry.blob_key for entry in previous_rows if entry.blob_key is not None
+            } | {
+                operation.blob_key for operation in operations if operation.blob_key is not None
+            }
+            obsolete_blob_keys.difference_update(retained_keys)
+            await session.execute(
+                delete(WorkspaceTaskOverlayEntry).where(
+                    WorkspaceTaskOverlayEntry.task_id == task.id
+                )
+            )
+            await session.flush()
+            session.add_all(
+                WorkspaceTaskOverlayEntry(
+                    id=uuid4(),
+                    task_id=task.id,
+                    relative_path=entry.relative_path,
+                    casefolded_path_key=entry.relative_path.casefold(),
+                    change_kind=entry.kind,
+                    baseline_sha256=entry.baseline_sha256,
+                    result_sha256=entry.result_sha256,
+                    result_size_bytes=entry.size_bytes,
+                    blob_key=entry.blob_key,
+                )
+                for entry in composed
+            )
+            stage.state = WorkspaceTaskOverlayStageState.SEALED
+            stage.sealed_at = now
+            task.overlay_version += 1
+            task.last_activity_at = now
+            task.expires_at = now + _WORKSPACE_TASK_RETENTION
+            await session.flush()
+            result = self._to_workspace_task_view(task, snapshot)
+        for key in obsolete_blob_keys:
+            try:
+                self._snapshot_capturer.blob_store.delete(key)
+            except BlobStoreError:
+                continue
+        return result
+
+    async def list_workspace_task_files(
+        self,
+        task_id: UUID,
+        cursor: int | None,
+    ) -> WorkspaceTaskFileCollection:
+        now = self._now()
+        async with self._session_factory() as session, session.begin():
+            task, project, binding = await self._lock_workspace_task(session, task_id)
+            await self._validate_workspace_task(session, task, project, binding, now)
+            snapshot = await self._task_base_snapshot(session, task)
+            entries = await self._task_file_refs(session, task, snapshot)
+            start = cursor or 0
+            limit = _UNRESOLVED_LEASE_PAGE_SIZE
+            items = [entry for entry, _ in entries[start : start + limit]]
+            next_cursor = start + len(items) if start + len(items) < len(entries) else None
+            task.last_activity_at = now
+            task.expires_at = now + _WORKSPACE_TASK_RETENTION
+            await session.flush()
+            return WorkspaceTaskFileCollection(
+                task_id=task.id,
+                overlay_version=task.overlay_version,
+                items=items,
+                next_cursor=next_cursor,
+            )
+
+    async def read_workspace_task_file(
+        self,
+        task_id: UUID,
+        entry_id: UUID,
+    ) -> tuple[bytes, int, str]:
+        now = self._now()
+        async with self._session_factory() as session, session.begin():
+            task, project, binding = await self._lock_workspace_task(session, task_id)
+            await self._validate_workspace_task(session, task, project, binding, now)
+            snapshot = await self._task_base_snapshot(session, task)
+            refs = await self._task_file_refs(session, task, snapshot)
+            selected = next((ref for ref in refs if ref[0].entry_id == entry_id), None)
+            if selected is None:
+                raise WorkspaceSnapshotEntryNotFound()
+            entry, blob_key = selected
+            task.last_activity_at = now
+            task.expires_at = now + _WORKSPACE_TASK_RETENTION
+            await session.flush()
+        content = await asyncio.to_thread(
+            self._snapshot_capturer.blob_store.read_exact,
+            blob_key,
+            expected_size=entry.size_bytes,
+        )
+        return content, entry.size_bytes, entry.sha256
+
+    async def commit_workspace_task(
+        self,
+        task_id: UUID,
+        request: WorkspaceTaskCommit,
+    ) -> WorkspaceChangeSetView | None:
+        immediate_result: WorkspaceChangeSetView | None = None
+        task_blobs_to_clear = False
+        copied_change_blobs: set[str] = set()
+        change_request: WorkspaceChangeSetCreate | None = None
+        overlay_entries: tuple[WorkspaceTaskOverlayEntry, ...] = ()
+        lease_id = request.lease_id
+        try:
+            async with self._session_factory() as session, session.begin():
+                task, project, binding = await self._lock_workspace_task(session, task_id)
+                now = self._now()
+                await self._validate_workspace_task(session, task, project, binding, now)
+                lease = await session.scalar(
+                    select(WorkspaceRunLease)
+                    .where(WorkspaceRunLease.id == lease_id)
+                    .with_for_update()
+                )
+                if (
+                    lease is None
+                    or lease.project_id != task.project_id
+                    or lease.thread_id != task.thread_id
+                    or lease.workspace_binding_id != task.workspace_binding_id
+                    or lease.workspace_binding_version != task.workspace_binding_version
+                ):
+                    raise WorkspaceRunLeaseStateMismatch()
+
+                existing = await session.scalar(
+                    select(WorkspaceChangeSet)
+                    .where(WorkspaceChangeSet.lease_id == lease.id)
+                    .with_for_update()
+                )
+                if existing is not None:
+                    changes = await self._changes_for_set(session, existing.id)
+                    overlay_entries = await self._task_overlay_entries(session, task.id)
+                    if existing.state == WorkspaceChangeSetState.APPLIED and overlay_entries:
+                        if task.overlay_version != request.expected_overlay_version:
+                            raise WorkspaceTaskVersionMismatch()
+                        await session.execute(
+                            delete(WorkspaceTaskOverlayEntry).where(
+                                WorkspaceTaskOverlayEntry.task_id == task.id
+                            )
+                        )
+                        task.base_snapshot_id = None
+                        task.overlay_version += 1
+                        task.last_activity_at = now
+                        task.expires_at = now + _WORKSPACE_TASK_RETENTION
+                        task_blobs_to_clear = True
+                        await session.flush()
+                    elif overlay_entries and task.overlay_version != request.expected_overlay_version:
+                        raise WorkspaceTaskVersionMismatch()
+                    immediate_result = self._to_changeset_view(existing, changes)
+                else:
+                    if task.overlay_version != request.expected_overlay_version:
+                        raise WorkspaceTaskVersionMismatch()
+                    overlay_entries = await self._task_overlay_entries(session, task.id)
+                    if not overlay_entries:
+                        return None
+                    if request.draft_reference is not None:
+                        await self._validate_task_draft(session, task, request.draft_reference)
+                    if (
+                        lease.state != WorkspaceRunLeaseState.ACTIVE
+                        or lease.snapshot_id is None
+                        or (
+                            lease.sandbox_generation is None
+                            and request.draft_reference is None
+                        )
+                    ):
+                        raise WorkspaceRunLeaseStateMismatch()
+                    snapshot = await session.scalar(
+                        select(WorkspaceSnapshot).where(
+                            WorkspaceSnapshot.id == lease.snapshot_id,
+                            WorkspaceSnapshot.project_id == task.project_id,
+                            WorkspaceSnapshot.workspace_binding_id == binding.id,
+                            WorkspaceSnapshot.workspace_binding_version == binding.binding_version,
+                            WorkspaceSnapshot.state == WorkspaceSnapshotState.COMMITTED,
+                        )
+                    )
+                    if snapshot is None:
+                        raise WorkspaceSnapshotNotFound()
+                    snapshot_files = await self._snapshot_files(session, snapshot.id)
+                    snapshot_by_path = {entry.relative_path: entry for entry in snapshot_files}
+                    snapshot_by_casefold = {
+                        entry.casefolded_path_key: entry for entry in snapshot_files
+                    }
+                    change_specs = tuple(
+                        WorkspaceChangeSpec(
+                            kind=WorkspaceChangeKind(entry.change_kind),
+                            relative_path=entry.relative_path,
+                            baseline_sha256=entry.baseline_sha256,
+                            result_sha256=entry.result_sha256,
+                            size_bytes=entry.result_size_bytes,
+                        )
+                        for entry in overlay_entries
+                    )
+                    baseline_conflict = False
+                    for entry in overlay_entries:
+                        current = snapshot_by_path.get(entry.relative_path)
+                        folded = snapshot_by_casefold.get(entry.casefolded_path_key)
+                        if entry.change_kind == WorkspaceChangeKind.ADD:
+                            baseline_conflict |= current is not None or folded is not None
+                        else:
+                            baseline_conflict |= (
+                                current is None
+                                or current.sha256 != entry.baseline_sha256
+                            )
+                    async with project_file_operation_lock(session, task.project_id):
+                        filesystem_conflict = bool(
+                            await asyncio.to_thread(
+                                revalidate_workspace_changes,
+                                Path(binding.canonical_root_private),
+                                change_specs,
+                                snapshot_files,
+                            )
+                        )
+                    if baseline_conflict or filesystem_conflict:
+                        changeset = WorkspaceChangeSet(
+                            id=uuid4(),
+                            project_id=task.project_id,
+                            workspace_binding_id=binding.id,
+                            workspace_binding_version=binding.binding_version,
+                            lease_id=lease.id,
+                            snapshot_id=snapshot.id,
+                            sandbox_generation=lease.sandbox_generation,
+                            state=WorkspaceChangeSetState.CONFLICTED,
+                            expires_at=now + _CHANGESET_RETENTION,
+                        )
+                        session.add(changeset)
+                        await session.flush()
+                        conflicted_changes: list[WorkspaceChange] = []
+                        for ordinal, entry in enumerate(overlay_entries):
+                            operation_id = uuid4()
+                            result_blob_key = None
+                            if entry.change_kind != WorkspaceChangeKind.DELETE:
+                                if (
+                                    entry.blob_key is None
+                                    or entry.result_sha256 is None
+                                    or entry.result_size_bytes is None
+                                ):
+                                    raise WorkspaceChangeContentInvalid()
+                                content = await _run_blocking_file_operation(
+                                    self._snapshot_capturer.blob_store.read_exact,
+                                    entry.blob_key,
+                                    expected_size=entry.result_size_bytes,
+                                )
+                                result_blob_key = BlobStore.changeset_operation_key(
+                                    changeset.id,
+                                    operation_id,
+                                )
+                                staged = await _run_blocking_file_operation(
+                                    self._snapshot_capturer.blob_store.stage_stream,
+                                    result_blob_key,
+                                    (content,),
+                                    max_bytes=WorkspaceLimits().max_file_bytes,
+                                )
+                                if staged.sha256 != entry.result_sha256:
+                                    self._snapshot_capturer.blob_store.discard(staged)
+                                    raise WorkspaceChangeContentInvalid()
+                                await _run_blocking_file_operation(
+                                    self._snapshot_capturer.blob_store.promote,
+                                    staged,
+                                )
+                                copied_change_blobs.add(result_blob_key)
+                            conflicted_changes.append(
+                                WorkspaceChange(
+                                    id=operation_id,
+                                    changeset_id=changeset.id,
+                                    ordinal=ordinal,
+                                    client_operation_id=uuid4(),
+                                    kind=WorkspaceChangeKind(entry.change_kind),
+                                    relative_path=entry.relative_path,
+                                    casefolded_path_key=entry.casefolded_path_key,
+                                    baseline_sha256=entry.baseline_sha256,
+                                    result_sha256=entry.result_sha256,
+                                    result_size_bytes=entry.result_size_bytes,
+                                    result_blob_key=result_blob_key,
+                                )
+                            )
+                        session.add_all(conflicted_changes)
+                        lease.state = WorkspaceRunLeaseState.STAGING
+                        await session.flush()
+                        immediate_result = self._to_changeset_view(
+                            changeset, tuple(conflicted_changes)
+                        )
+                    else:
+                        request_operations: list[WorkspaceChangeOperation] = []
+                        for entry in overlay_entries:
+                            kind = WorkspaceChangeKind(entry.change_kind)
+                            if kind == WorkspaceChangeKind.ADD:
+                                if entry.result_sha256 is None or entry.result_size_bytes is None:
+                                    raise WorkspaceChangeContentInvalid()
+                                request_operations.append(
+                                    WorkspaceChangeAdd(
+                                        kind=kind,
+                                        result_sha256=entry.result_sha256,
+                                        size_bytes=entry.result_size_bytes,
+                                        client_operation_id=uuid4(),
+                                        relative_path=entry.relative_path,
+                                    )
+                                )
+                            elif kind == WorkspaceChangeKind.MODIFY:
+                                if (
+                                    entry.baseline_sha256 is None
+                                    or entry.result_sha256 is None
+                                    or entry.result_size_bytes is None
+                                ):
+                                    raise WorkspaceChangeContentInvalid()
+                                request_operations.append(
+                                    WorkspaceChangeModify(
+                                        kind=kind,
+                                        baseline_sha256=entry.baseline_sha256,
+                                        result_sha256=entry.result_sha256,
+                                        size_bytes=entry.result_size_bytes,
+                                        client_operation_id=uuid4(),
+                                        relative_path=entry.relative_path,
+                                    )
+                                )
+                            else:
+                                if entry.baseline_sha256 is None:
+                                    raise WorkspaceChangeContentInvalid()
+                                request_operations.append(
+                                    WorkspaceChangeDelete(
+                                        kind=kind,
+                                        baseline_sha256=entry.baseline_sha256,
+                                        client_operation_id=uuid4(),
+                                        relative_path=entry.relative_path,
+                                    )
+                                )
+                        change_request = WorkspaceChangeSetCreate(
+                            snapshot_id=snapshot.id,
+                            sandbox_generation=lease.sandbox_generation,
+                            operations=request_operations,
+                        )
+        except Exception:
+            for key in copied_change_blobs:
+                self._snapshot_capturer.blob_store.delete(key)
+            raise
+
+        if immediate_result is not None:
+            if task_blobs_to_clear:
+                self._cleanup_task_overlay_blobs(task_id)
+            return await self._continue_task_commit(
+                task_id,
+                lease_id,
+                request.expected_overlay_version,
+                immediate_result,
+                overlay_entries,
+            )
+        if change_request is None:
+            raise WorkspaceApplyRecoveryRequired()
+
+        changeset_view = await self.stage_workspace_changeset(lease_id, change_request)
+        return await self._continue_task_commit(
+            task_id,
+            lease_id,
+            request.expected_overlay_version,
+            changeset_view,
+            overlay_entries,
+        )
+
+    async def _continue_task_commit(
+        self,
+        task_id: UUID,
+        lease_id: UUID,
+        expected_overlay_version: int,
+        changeset_view: WorkspaceChangeSetView,
+        overlay_entries: tuple[WorkspaceTaskOverlayEntry, ...],
+    ) -> WorkspaceChangeSetView:
+        if changeset_view.state == WorkspaceChangeSetState.CONFLICTED:
+            return changeset_view
+        if changeset_view.state == WorkspaceChangeSetState.STAGING:
+            changeset, changes = await self._workspace_changeset_rows_for_lease(lease_id)
+            if changeset.id != changeset_view.changeset_id:
+                raise WorkspaceChangeSetNotFound()
+            overlay_by_path = {entry.relative_path: entry for entry in overlay_entries}
+            operation_ids = {
+                operation.client_operation_id: operation.operation_id
+                for operation in changeset_view.operations
+            }
+            for change in changes:
+                if change.kind == WorkspaceChangeKind.DELETE or change.result_blob_key is not None:
+                    continue
+                overlay_entry = overlay_by_path.get(change.relative_path)
+                operation_id = operation_ids.get(change.client_operation_id)
+                if (
+                    overlay_entry is None
+                    or overlay_entry.blob_key is None
+                    or overlay_entry.result_size_bytes is None
+                    or operation_id is None
+                ):
+                    raise WorkspaceChangeContentInvalid()
+                content = await _run_blocking_file_operation(
+                    self._snapshot_capturer.blob_store.read_exact,
+                    overlay_entry.blob_key,
+                    expected_size=overlay_entry.result_size_bytes,
+                )
+
+                async def content_chunks(chunk: bytes = content) -> AsyncIterable[bytes]:
+                    yield chunk
+
+                try:
+                    changeset_view = await self.upload_workspace_changeset_content(
+                        changeset.id,
+                        operation_id,
+                        content_chunks(),
+                        overlay_entry.result_size_bytes,
+                    )
+                except WorkspaceSyncConflict:
+                    return await self._workspace_changeset_for_lease(lease_id)
+                if changeset_view.state == WorkspaceChangeSetState.CONFLICTED:
+                    return changeset_view
+        if changeset_view.state != WorkspaceChangeSetState.READY:
+            return changeset_view
+        try:
+            changeset_view = await self.apply_workspace_changeset(changeset_view.changeset_id)
+        except WorkspaceSyncConflict:
+            return await self._workspace_changeset_for_lease(lease_id)
+        if changeset_view.state == WorkspaceChangeSetState.APPLIED:
+            await self._clear_applied_task_overlay(
+                task_id,
+                lease_id,
+                expected_overlay_version,
+            )
+            self._cleanup_task_overlay_blobs(task_id)
+        return changeset_view
+
+    async def _workspace_changeset_rows_for_lease(
+        self,
+        lease_id: UUID,
+    ) -> tuple[WorkspaceChangeSet, tuple[WorkspaceChange, ...]]:
+        async with self._session_factory() as session:
+            changeset = await session.scalar(
+                select(WorkspaceChangeSet).where(WorkspaceChangeSet.lease_id == lease_id)
+            )
+            if changeset is None:
+                raise WorkspaceChangeSetNotFound()
+            return changeset, await self._changes_for_set(session, changeset.id)
+
+    async def _workspace_changeset_for_lease(self, lease_id: UUID) -> WorkspaceChangeSetView:
+        changeset, changes = await self._workspace_changeset_rows_for_lease(lease_id)
+        return self._to_changeset_view(changeset, changes)
+
+    async def _clear_applied_task_overlay(
+        self,
+        task_id: UUID,
+        lease_id: UUID,
+        expected_overlay_version: int,
+    ) -> None:
+        async with self._session_factory() as session, session.begin():
+            task, project, binding = await self._lock_workspace_task(session, task_id)
+            await self._validate_workspace_task(session, task, project, binding, self._now())
+            changeset = await session.scalar(
+                select(WorkspaceChangeSet)
+                .where(WorkspaceChangeSet.lease_id == lease_id)
+                .with_for_update()
+            )
+            if changeset is None or changeset.state != WorkspaceChangeSetState.APPLIED:
+                raise WorkspaceApplyRecoveryRequired()
+            entries = await self._task_overlay_entries(session, task.id, for_update=True)
+            if not entries:
+                return
+            if task.overlay_version != expected_overlay_version:
+                raise WorkspaceTaskVersionMismatch()
+            await session.execute(
+                delete(WorkspaceTaskOverlayEntry).where(
+                    WorkspaceTaskOverlayEntry.task_id == task.id
+                )
+            )
+            task.base_snapshot_id = None
+            task.overlay_version += 1
+            task.last_activity_at = self._now()
+            task.expires_at = task.last_activity_at + _WORKSPACE_TASK_RETENTION
+            await session.flush()
+
+    def _cleanup_task_overlay_blobs(self, task_id: UUID) -> None:
+        try:
+            self._snapshot_capturer.blob_store.cleanup_prefix(
+                f"workspace-sync/task-overlays/{task_id}"
+            )
+        except BlobStoreError:
+            return
+
     async def capture_workspace_snapshot(
         self,
         project_id: UUID,
@@ -182,11 +1171,12 @@ class ProjectService:
                     raise WorkspaceSnapshotChanged()
                 assert lease is not None
                 snapshot_id = uuid4()
-                captured = await asyncio.to_thread(
-                    self._snapshot_capturer.capture,
-                    Path(binding.canonical_root_private),
-                    snapshot_id=snapshot_id,
-                )
+                async with project_file_operation_lock(session, project.id):
+                    captured = await _run_blocking_file_operation(
+                        self._snapshot_capturer.capture,
+                        Path(binding.canonical_root_private),
+                        snapshot_id=snapshot_id,
+                    )
                 snapshot = WorkspaceSnapshot(
                     id=snapshot_id,
                     project_id=project.id,
@@ -219,7 +1209,7 @@ class ProjectService:
                 lease.heartbeat_deadline = self._now() + _LEASE_HEARTBEAT_DEADLINE
                 await session.flush()
                 return snapshot
-        except Exception:
+        except BaseException:
             if captured is not None and snapshot_id is not None:
                 self._snapshot_capturer.cleanup(snapshot_id)
             raise
@@ -349,6 +1339,17 @@ class ProjectService:
             lease.state = WorkspaceRunLeaseState.COMPLETED
             lease.heartbeat_deadline = None
             await session.flush()
+            return self._to_run_lease_view(lease, binding)
+
+    async def get_workspace_run_lease(self, lease_id: UUID) -> WorkspaceRunLeaseView:
+        """Read one exact lease, including terminal state, for runtime reconciliation."""
+        async with self._session_factory() as session:
+            lease = await session.scalar(
+                select(WorkspaceRunLease).where(WorkspaceRunLease.id == lease_id)
+            )
+            if lease is None:
+                raise WorkspaceRunLeaseNotFound()
+            binding = await self._lease_binding(session, lease)
             return self._to_run_lease_view(lease, binding)
 
     async def interrupt_workspace_run_lease(self, lease_id: UUID) -> WorkspaceRunLeaseView:
@@ -518,7 +1519,6 @@ class ProjectService:
                 or snapshot.state != WorkspaceSnapshotState.COMMITTED
                 or snapshot.workspace_binding_id != binding.id
                 or snapshot.workspace_binding_version != binding.binding_version
-                or snapshot.workspace_revision != binding.workspace_revision
             ):
                 raise WorkspaceBindingChanged()
             snapshot_files = await self._snapshot_files(session, snapshot.id)
@@ -635,6 +1635,7 @@ class ProjectService:
 
     async def apply_workspace_changeset(self, changeset_id: UUID) -> WorkspaceChangeSetView:
         root: Path | None = None
+        project_id: UUID | None = None
         operations: tuple[ApplyOperation, ...] = ()
         preapply_conflict = False
         async with self._session_factory() as session, session.begin():
@@ -665,16 +1666,16 @@ class ProjectService:
                 or snapshot is None
                 or lease.state != WorkspaceRunLeaseState.STAGING
                 or binding.binding_version != changeset.workspace_binding_version
-                or binding.workspace_revision != snapshot.workspace_revision
             ):
                 raise WorkspaceBindingChanged()
             snapshot_files = await self._snapshot_files(session, snapshot.id)
-            conflicts = await asyncio.to_thread(
-                revalidate_workspace_changes,
-                Path(binding.canonical_root_private),
-                self._change_specs(changes),
-                snapshot_files,
-            )
+            async with project_file_operation_lock(session, changeset.project_id):
+                conflicts = await asyncio.to_thread(
+                    revalidate_workspace_changes,
+                    Path(binding.canonical_root_private),
+                    self._change_specs(changes),
+                    snapshot_files,
+                )
             if conflicts:
                 changeset.state = WorkspaceChangeSetState.CONFLICTED
                 changeset.expires_at = self._now() + _CHANGESET_RETENTION
@@ -703,6 +1704,7 @@ class ProjectService:
                 changeset.state = WorkspaceChangeSetState.APPLYING
                 lease.state = WorkspaceRunLeaseState.APPLYING
                 await session.flush()
+                project_id = changeset.project_id
                 root = Path(binding.canonical_root_private)
                 pending_operations: list[ApplyOperation] = []
                 for change in changes:
@@ -728,83 +1730,121 @@ class ProjectService:
         if preapply_conflict:
             raise WorkspaceSyncConflict()
         assert root is not None
-        for operation in operations:
-            try:
-                await asyncio.to_thread(
-                    self._apply_executor.apply,
-                    root,
-                    changeset_id,
-                    operation,
-                )
-            except WorkspaceApplyError as error:
-                await self._mark_apply_recovery_required(changeset_id, str(error))
-                raise WorkspaceApplyRecoveryRequired() from error
-            async with self._session_factory() as session, session.begin():
-                step = await session.scalar(
-                    select(WorkspaceApplyJournalStep)
-                    .join(
-                        WorkspaceApplyJournal,
-                        WorkspaceApplyJournal.id == WorkspaceApplyJournalStep.journal_id,
-                    )
-                    .where(
-                        WorkspaceApplyJournal.changeset_id == changeset_id,
-                        WorkspaceApplyJournalStep.ordinal == operation.ordinal,
-                    )
+        assert project_id is not None
+        apply_error: WorkspaceApplyError | None = None
+        apply_cancelled = False
+        result: WorkspaceChangeSetView | None = None
+        async with self._session_factory() as session, session.begin():
+            project = await session.scalar(
+                select(Project).where(Project.id == project_id).with_for_update()
+            )
+            if project is None:
+                raise ProjectNotFound()
+            async with project_file_operation_lock(session, project_id):
+                changeset = await session.scalar(
+                    select(WorkspaceChangeSet)
+                    .where(WorkspaceChangeSet.id == changeset_id)
                     .with_for_update()
                 )
-                if step is None:
-                    raise WorkspaceApplyRecoveryRequired()
-                step.state = WorkspaceApplyJournalStepState.APPLIED
-                step.completed_at = self._now()
-
-        async with self._session_factory() as session, session.begin():
-            changeset = await session.scalar(
-                select(WorkspaceChangeSet)
-                .where(WorkspaceChangeSet.id == changeset_id)
-                .with_for_update()
-            )
-            if changeset is None:
-                raise WorkspaceChangeSetNotFound()
-            committed_journal = await session.scalar(
-                select(WorkspaceApplyJournal)
-                .where(WorkspaceApplyJournal.changeset_id == changeset.id)
-                .with_for_update()
-            )
-            lease = await session.scalar(
-                select(WorkspaceRunLease)
-                .where(WorkspaceRunLease.id == changeset.lease_id)
-                .with_for_update()
-            )
-            if committed_journal is None or lease is None:
-                raise WorkspaceApplyRecoveryRequired()
-            stored_steps = await session.scalars(
-                select(WorkspaceApplyJournalStep).where(
-                    WorkspaceApplyJournalStep.journal_id == committed_journal.id
+                if changeset is None:
+                    raise WorkspaceChangeSetNotFound()
+                committed_journal = await session.scalar(
+                    select(WorkspaceApplyJournal)
+                    .where(WorkspaceApplyJournal.changeset_id == changeset.id)
+                    .with_for_update()
                 )
-            )
-            if any(step.state != WorkspaceApplyJournalStepState.APPLIED for step in stored_steps):
-                raise WorkspaceApplyRecoveryRequired()
-            binding = await self._lease_binding(session, lease)
-            changes = await self._changes_for_set(session, changeset.id)
-            committed_journal.state = WorkspaceApplyJournalState.COMMITTED
-            committed_journal.committed_at = self._now()
-            changeset.state = WorkspaceChangeSetState.APPLIED
-            lease.state = WorkspaceRunLeaseState.COMPLETED
-            if changes:
-                binding.workspace_revision += 1
-            await session.flush()
-            result = self._to_changeset_view(changeset, changes)
+                if committed_journal is None:
+                    raise WorkspaceApplyRecoveryRequired()
+                stored_steps = list(
+                    (
+                        await session.scalars(
+                            select(WorkspaceApplyJournalStep)
+                            .where(WorkspaceApplyJournalStep.journal_id == committed_journal.id)
+                            .order_by(WorkspaceApplyJournalStep.ordinal)
+                            .with_for_update()
+                        )
+                    ).all()
+                )
+                steps_by_ordinal = {step.ordinal: step for step in stored_steps}
+                if any(operation.ordinal not in steps_by_ordinal for operation in operations):
+                    raise WorkspaceApplyRecoveryRequired()
+                for operation in operations:
+                    try:
+                        await _run_blocking_file_operation(
+                            self._apply_executor.apply,
+                            root,
+                            changeset_id,
+                            operation,
+                        )
+                    except WorkspaceApplyError as error:
+                        apply_error = error
+                        break
+                    except asyncio.CancelledError:
+                        apply_error = WorkspaceApplyError("workspace apply interrupted")
+                        apply_cancelled = True
+                        break
+                    step = steps_by_ordinal[operation.ordinal]
+                    step.state = WorkspaceApplyJournalStepState.APPLIED
+                    step.completed_at = self._now()
 
-        try:
-            for operation in operations:
-                await asyncio.to_thread(self._apply_executor.cleanup, root, changeset_id, operation)
-        except WorkspaceApplyError as error:
-            raise WorkspaceApplyRecoveryRequired() from error
+                lease = await session.scalar(
+                    select(WorkspaceRunLease)
+                    .where(WorkspaceRunLease.id == changeset.lease_id)
+                    .with_for_update()
+                )
+                if lease is None:
+                    raise WorkspaceApplyRecoveryRequired()
+                binding = await self._lease_binding(session, lease)
+                changes = await self._changes_for_set(session, changeset.id)
+                if apply_error is not None:
+                    committed_journal.state = WorkspaceApplyJournalState.RECOVERY_REQUIRED
+                    committed_journal.recovery_reason = str(apply_error)[:100]
+                    changeset.state = WorkspaceChangeSetState.RECOVERY_REQUIRED
+                    lease.state = WorkspaceRunLeaseState.RECOVERY_REQUIRED
+                    await session.flush()
+                else:
+                    if any(
+                        step.state != WorkspaceApplyJournalStepState.APPLIED
+                        for step in stored_steps
+                    ):
+                        raise WorkspaceApplyRecoveryRequired()
+                    committed_journal.state = WorkspaceApplyJournalState.COMMITTED
+                    committed_journal.committed_at = self._now()
+                    changeset.state = WorkspaceChangeSetState.APPLIED
+                    lease.state = WorkspaceRunLeaseState.COMPLETED
+                    if changes:
+                        binding.workspace_revision += 1
+                    await session.flush()
+                    result = self._to_changeset_view(changeset, changes)
+
+        if apply_cancelled:
+            raise asyncio.CancelledError()
+        if apply_error is not None:
+            raise WorkspaceApplyRecoveryRequired() from apply_error
+        if result is None:
+            raise WorkspaceApplyRecoveryRequired()
+
+        for operation in operations:
+            try:
+                async with (
+                    self._session_factory() as session,
+                    session.begin(),
+                    project_file_operation_lock(session, project_id),
+                ):
+                    await _run_blocking_file_operation(
+                        self._apply_executor.cleanup,
+                        root,
+                        changeset_id,
+                        operation,
+                    )
+            except WorkspaceApplyError as error:
+                raise WorkspaceApplyRecoveryRequired() from error
         return result
 
     async def recover_workspace_changeset(self, changeset_id: UUID) -> WorkspaceChangeSetView:
-        """Explicitly finish committed cleanup or roll an uncommitted journal back exactly."""
+        """Finish committed cleanup or atomically roll back an incomplete journal."""
         root: Path | None = None
+        project_id: UUID | None = None
         operations: tuple[ApplyOperation, ...] = ()
         committed = False
         response: WorkspaceChangeSetView | None = None
@@ -855,84 +1895,145 @@ class ProjectService:
                     )
                 )
             root = Path(binding.canonical_root_private)
+            project_id = binding.project_id
             operations = tuple(pending_operations)
             committed = journal.state == WorkspaceApplyJournalState.COMMITTED
             if committed:
                 if changeset.state != WorkspaceChangeSetState.APPLIED:
                     raise WorkspaceApplyRecoveryRequired()
                 response = self._to_changeset_view(changeset, changes)
-            elif (
-                changeset.state != WorkspaceChangeSetState.RECOVERY_REQUIRED
-                or journal.state != WorkspaceApplyJournalState.RECOVERY_REQUIRED
-                or lease.state != WorkspaceRunLeaseState.RECOVERY_REQUIRED
-            ):
-                raise WorkspaceApplyRecoveryRequired()
+            else:
+                state_tuple = (changeset.state, journal.state, lease.state)
+                recoverable_state_tuples = {
+                    (
+                        WorkspaceChangeSetState.RECOVERY_REQUIRED,
+                        WorkspaceApplyJournalState.RECOVERY_REQUIRED,
+                        WorkspaceRunLeaseState.RECOVERY_REQUIRED,
+                    ),
+                    (
+                        WorkspaceChangeSetState.APPLYING,
+                        WorkspaceApplyJournalState.APPLYING,
+                        WorkspaceRunLeaseState.APPLYING,
+                    ),
+                }
+                if state_tuple not in recoverable_state_tuples:
+                    raise WorkspaceApplyRecoveryRequired()
 
         assert root is not None
+        assert project_id is not None
         if committed:
-            try:
-                for operation in operations:
-                    await asyncio.to_thread(
-                        self._apply_executor.cleanup, root, changeset_id, operation
-                    )
-            except WorkspaceApplyError as error:
-                raise WorkspaceApplyRecoveryRequired() from error
+            for operation in operations:
+                try:
+                    async with (
+                        self._session_factory() as session,
+                        session.begin(),
+                        project_file_operation_lock(session, project_id),
+                    ):
+                        await _run_blocking_file_operation(
+                            self._apply_executor.cleanup,
+                            root,
+                            changeset_id,
+                            operation,
+                        )
+                except WorkspaceApplyError as error:
+                    raise WorkspaceApplyRecoveryRequired() from error
             assert response is not None
             return response
 
-        try:
-            for operation in reversed(operations):
-                await asyncio.to_thread(
-                    self._apply_executor.rollback, root, changeset_id, operation
-                )
-        except WorkspaceApplyError as error:
-            await self._mark_apply_recovery_required(changeset_id, str(error))
-            raise WorkspaceApplyRecoveryRequired() from error
-
+        recovery_error: WorkspaceApplyError | None = None
+        recovery_cancelled = False
+        recovered: WorkspaceChangeSetView | None = None
         async with self._session_factory() as session, session.begin():
-            changeset = await session.scalar(
-                select(WorkspaceChangeSet)
-                .where(WorkspaceChangeSet.id == changeset_id)
-                .with_for_update()
+            project = await session.scalar(
+                select(Project).where(Project.id == project_id).with_for_update()
             )
-            journal = await session.scalar(
-                select(WorkspaceApplyJournal)
-                .where(WorkspaceApplyJournal.changeset_id == changeset_id)
-                .with_for_update()
-            )
-            lease = await session.scalar(
-                select(WorkspaceRunLease)
-                .join(WorkspaceChangeSet, WorkspaceChangeSet.lease_id == WorkspaceRunLease.id)
-                .where(WorkspaceChangeSet.id == changeset_id)
-                .with_for_update()
-            )
-            if changeset is None or journal is None or lease is None:
-                raise WorkspaceApplyRecoveryRequired()
-            if (
-                changeset.state != WorkspaceChangeSetState.RECOVERY_REQUIRED
-                or journal.state != WorkspaceApplyJournalState.RECOVERY_REQUIRED
-                or lease.state != WorkspaceRunLeaseState.RECOVERY_REQUIRED
-            ):
-                raise WorkspaceApplyRecoveryRequired()
-            steps = await session.scalars(
-                select(WorkspaceApplyJournalStep).where(
-                    WorkspaceApplyJournalStep.journal_id == journal.id
+            if project is None:
+                raise ProjectNotFound()
+            async with project_file_operation_lock(session, project_id):
+                changeset = await session.scalar(
+                    select(WorkspaceChangeSet)
+                    .where(WorkspaceChangeSet.id == changeset_id)
+                    .with_for_update()
                 )
-            )
-            now = self._now()
-            for step in steps:
-                step.state = WorkspaceApplyJournalStepState.ROLLED_BACK
-                step.completed_at = now
-            journal.state = WorkspaceApplyJournalState.RECOVERED
-            journal.recovered_at = now
-            journal.recovery_reason = None
-            changeset.state = WorkspaceChangeSetState.ABANDONED
-            changeset.expires_at = None
-            lease.state = WorkspaceRunLeaseState.ABORTED
-            lease.heartbeat_deadline = None
-            await session.flush()
-            changes = await self._changes_for_set(session, changeset.id)
-            return self._to_changeset_view(changeset, changes)
+                journal = await session.scalar(
+                    select(WorkspaceApplyJournal)
+                    .where(WorkspaceApplyJournal.changeset_id == changeset_id)
+                    .with_for_update()
+                )
+                lease = await session.scalar(
+                    select(WorkspaceRunLease)
+                    .join(WorkspaceChangeSet, WorkspaceChangeSet.lease_id == WorkspaceRunLease.id)
+                    .where(WorkspaceChangeSet.id == changeset_id)
+                    .with_for_update()
+                )
+                if changeset is None or journal is None or lease is None:
+                    raise WorkspaceApplyRecoveryRequired()
+                state_tuple = (changeset.state, journal.state, lease.state)
+                recoverable_state_tuples = {
+                    (
+                        WorkspaceChangeSetState.RECOVERY_REQUIRED,
+                        WorkspaceApplyJournalState.RECOVERY_REQUIRED,
+                        WorkspaceRunLeaseState.RECOVERY_REQUIRED,
+                    ),
+                    (
+                        WorkspaceChangeSetState.APPLYING,
+                        WorkspaceApplyJournalState.APPLYING,
+                        WorkspaceRunLeaseState.APPLYING,
+                    ),
+                }
+                if state_tuple not in recoverable_state_tuples:
+                    raise WorkspaceApplyRecoveryRequired()
+                steps = list(
+                    (
+                        await session.scalars(
+                            select(WorkspaceApplyJournalStep)
+                            .where(WorkspaceApplyJournalStep.journal_id == journal.id)
+                            .with_for_update()
+                        )
+                    ).all()
+                )
+                for operation in reversed(operations):
+                    try:
+                        await _run_blocking_file_operation(
+                            self._apply_executor.rollback,
+                            root,
+                            changeset_id,
+                            operation,
+                        )
+                    except WorkspaceApplyError as error:
+                        recovery_error = error
+                        break
+                    except asyncio.CancelledError:
+                        recovery_error = WorkspaceApplyError("workspace rollback interrupted")
+                        recovery_cancelled = True
+                        break
+                if recovery_error is not None:
+                    changeset.state = WorkspaceChangeSetState.RECOVERY_REQUIRED
+                    journal.state = WorkspaceApplyJournalState.RECOVERY_REQUIRED
+                    journal.recovery_reason = str(recovery_error)[:100]
+                    lease.state = WorkspaceRunLeaseState.RECOVERY_REQUIRED
+                else:
+                    now = self._now()
+                    for step in steps:
+                        step.state = WorkspaceApplyJournalStepState.ROLLED_BACK
+                        step.completed_at = now
+                    journal.state = WorkspaceApplyJournalState.RECOVERED
+                    journal.recovered_at = now
+                    journal.recovery_reason = None
+                    changeset.state = WorkspaceChangeSetState.ABANDONED
+                    changeset.expires_at = None
+                    lease.state = WorkspaceRunLeaseState.ABORTED
+                    lease.heartbeat_deadline = None
+                    changes = await self._changes_for_set(session, changeset.id)
+                    recovered = self._to_changeset_view(changeset, changes)
+                await session.flush()
+        if recovery_error is not None:
+            if recovery_cancelled:
+                raise asyncio.CancelledError()
+            raise WorkspaceApplyRecoveryRequired() from recovery_error
+        if recovered is None:
+            raise WorkspaceApplyRecoveryRequired()
+        return recovered
 
     async def abandon_workspace_changeset(self, changeset_id: UUID) -> WorkspaceChangeSetView:
         """Discard only private staged result blobs and release this exact Project lease."""
@@ -1533,6 +2634,7 @@ class ProjectService:
             sync_policy_version=binding.sync_policy_version,
             state=lease.state,
             heartbeat_deadline=lease.heartbeat_deadline,
+            sandbox_generation=lease.sandbox_generation,
         )
 
     @staticmethod
@@ -1545,6 +2647,237 @@ class ProjectService:
             sync_policy_version=snapshot.sync_policy_version,
             state=snapshot.state,
             manifest_digest=snapshot.manifest_digest,
+        )
+
+    async def _validate_task_draft(
+        self,
+        session: AsyncSession,
+        task: WorkspaceTask,
+        reference: WorkspaceTaskDraftReference,
+    ) -> WorkspaceTaskOverlayStage:
+        stage = await session.scalar(
+            select(WorkspaceTaskOverlayStage).where(
+                WorkspaceTaskOverlayStage.task_id == reference.task_id,
+                WorkspaceTaskOverlayStage.logical_run_id == reference.logical_run_id,
+                WorkspaceTaskOverlayStage.interrupt_id == reference.interrupt_id,
+            )
+        )
+        if (
+            stage is None
+            or reference.task_id != task.id
+            or stage.task_id != task.id
+            or stage.logical_run_id != reference.logical_run_id
+            or stage.interrupt_id != reference.interrupt_id
+            or stage.state != WorkspaceTaskOverlayStageState.SEALED
+            or stage.expected_overlay_version + 1 != reference.overlay_version
+            or task.overlay_version != reference.overlay_version
+        ):
+            raise WorkspaceTaskOverlayStageNotFound()
+        return stage
+
+    async def _lock_workspace_task(
+        self,
+        session: AsyncSession,
+        task_id: UUID,
+    ) -> tuple[WorkspaceTask, Project, WorkspaceBinding]:
+        project_id = await session.scalar(
+            select(WorkspaceTask.project_id).where(WorkspaceTask.id == task_id)
+        )
+        if not isinstance(project_id, UUID):
+            raise WorkspaceTaskNotFound()
+        project, binding = await self._get_project_and_binding(
+            session, project_id, for_update=True
+        )
+        task = await session.scalar(
+            select(WorkspaceTask).where(WorkspaceTask.id == task_id).with_for_update()
+        )
+        if task is None:
+            raise WorkspaceTaskNotFound()
+        return task, project, binding
+
+    async def _validate_workspace_task(
+        self,
+        session: AsyncSession,
+        task: WorkspaceTask,
+        project: Project,
+        binding: WorkspaceBinding,
+        now: datetime,
+    ) -> None:
+        if task.expires_at <= now:
+            raise WorkspaceTaskExpired()
+        if (
+            task.project_id != project.id
+            or task.workspace_binding_id != binding.id
+            or task.workspace_binding_version != binding.binding_version
+        ):
+            raise WorkspaceBindingChanged()
+        await self._require_current_active_binding(
+            session,
+            project,
+            binding,
+            task.workspace_binding_version,
+        )
+
+    async def _task_base_snapshot(
+        self,
+        session: AsyncSession,
+        task: WorkspaceTask,
+    ) -> WorkspaceSnapshot:
+        if task.base_snapshot_id is None:
+            raise WorkspaceSnapshotNotFound()
+        snapshot = await session.scalar(
+            select(WorkspaceSnapshot).where(
+                WorkspaceSnapshot.id == task.base_snapshot_id,
+                WorkspaceSnapshot.project_id == task.project_id,
+                WorkspaceSnapshot.workspace_binding_id == task.workspace_binding_id,
+                WorkspaceSnapshot.workspace_binding_version == task.workspace_binding_version,
+                WorkspaceSnapshot.state == WorkspaceSnapshotState.COMMITTED,
+            )
+        )
+        if snapshot is None:
+            raise WorkspaceSnapshotNotFound()
+        return snapshot
+
+    async def _task_overlay_entries(
+        self,
+        session: AsyncSession,
+        task_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> tuple[WorkspaceTaskOverlayEntry, ...]:
+        statement = (
+            select(WorkspaceTaskOverlayEntry)
+            .where(WorkspaceTaskOverlayEntry.task_id == task_id)
+            .order_by(WorkspaceTaskOverlayEntry.relative_path)
+        )
+        if for_update:
+            statement = statement.with_for_update()
+        return tuple((await session.scalars(statement)).all())
+
+    async def _task_overlay_stage_operations(
+        self,
+        session: AsyncSession,
+        stage_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> tuple[WorkspaceTaskOverlayStageOperation, ...]:
+        statement = (
+            select(WorkspaceTaskOverlayStageOperation)
+            .where(WorkspaceTaskOverlayStageOperation.stage_id == stage_id)
+            .order_by(WorkspaceTaskOverlayStageOperation.ordinal)
+        )
+        if for_update:
+            statement = statement.with_for_update()
+        return tuple((await session.scalars(statement)).all())
+
+    async def _task_file_refs(
+        self,
+        session: AsyncSession,
+        task: WorkspaceTask,
+        snapshot: WorkspaceSnapshot,
+    ) -> tuple[tuple[WorkspaceTaskFileEntryView, str], ...]:
+        snapshot_entries = await session.scalars(
+            select(WorkspaceSnapshotEntry)
+            .where(WorkspaceSnapshotEntry.snapshot_id == snapshot.id)
+            .order_by(WorkspaceSnapshotEntry.ordinal)
+        )
+        by_path: dict[str, tuple[WorkspaceTaskFileEntryView, str]] = {}
+        for entry in snapshot_entries:
+            if entry.blob_key is None:
+                raise WorkspaceSnapshotEntryNotFound()
+            by_path[entry.relative_path] = (
+                WorkspaceTaskFileEntryView(
+                    entry_id=entry.id,
+                    relative_path=entry.relative_path,
+                    size_bytes=entry.size_bytes,
+                    sha256=entry.sha256,
+                ),
+                entry.blob_key,
+            )
+        overlay_entries = await self._task_overlay_entries(session, task.id)
+        for overlay_entry in overlay_entries:
+            if overlay_entry.change_kind == WorkspaceChangeKind.DELETE:
+                by_path.pop(overlay_entry.relative_path, None)
+                continue
+            if (
+                overlay_entry.blob_key is None
+                or overlay_entry.result_sha256 is None
+                or overlay_entry.result_size_bytes is None
+            ):
+                raise WorkspaceChangeContentInvalid()
+            by_path[overlay_entry.relative_path] = (
+                WorkspaceTaskFileEntryView(
+                    entry_id=overlay_entry.id,
+                    relative_path=overlay_entry.relative_path,
+                    size_bytes=overlay_entry.result_size_bytes,
+                    sha256=overlay_entry.result_sha256,
+                ),
+                overlay_entry.blob_key,
+            )
+        return tuple(by_path[path] for path in sorted(by_path))
+
+    @staticmethod
+    def _task_overlay_entry_spec(entry: WorkspaceTaskOverlayEntry) -> TaskOverlayEntrySpec:
+        return TaskOverlayEntrySpec(
+            kind=WorkspaceChangeKind(entry.change_kind),
+            relative_path=entry.relative_path,
+            baseline_sha256=entry.baseline_sha256,
+            result_sha256=entry.result_sha256,
+            size_bytes=entry.result_size_bytes,
+            blob_key=entry.blob_key,
+        )
+
+    @staticmethod
+    def _task_stage_operation_spec(
+        operation: WorkspaceTaskOverlayStageOperation,
+    ) -> WorkspaceChangeSpec:
+        return WorkspaceChangeSpec(
+            kind=operation.kind,
+            relative_path=operation.relative_path,
+            baseline_sha256=operation.baseline_sha256,
+            result_sha256=operation.result_sha256,
+            size_bytes=operation.result_size_bytes,
+        )
+
+    @staticmethod
+    def _to_task_overlay_stage_view(
+        stage: WorkspaceTaskOverlayStage,
+        operations: tuple[WorkspaceTaskOverlayStageOperation, ...],
+    ) -> WorkspaceTaskOverlayStageView:
+        return WorkspaceTaskOverlayStageView(
+            stage_id=stage.id,
+            task_id=stage.task_id,
+            expected_overlay_version=stage.expected_overlay_version,
+            state=stage.state.value,
+            operations=[
+                WorkspaceTaskOverlayStageOperationView(
+                    client_operation_id=operation.client_operation_id,
+                    operation_id=operation.id,
+                    content_required=(
+                        operation.kind != WorkspaceChangeKind.DELETE and operation.blob_key is None
+                    ),
+                )
+                for operation in operations
+            ],
+        )
+
+    @staticmethod
+    def _to_workspace_task_view(
+        task: WorkspaceTask,
+        snapshot: WorkspaceSnapshot | None = None,
+    ) -> WorkspaceTaskView:
+        return WorkspaceTaskView(
+            task_id=task.id,
+            project_id=task.project_id,
+            workspace_binding_id=task.workspace_binding_id,
+            thread_id=task.thread_id,
+            workspace_binding_version=task.workspace_binding_version,
+            base_snapshot_id=task.base_snapshot_id,
+            workspace_revision=None if snapshot is None else snapshot.workspace_revision,
+            manifest_digest=None if snapshot is None else snapshot.manifest_digest,
+            overlay_version=task.overlay_version,
+            last_activity_at=task.last_activity_at,
+            expires_at=task.expires_at,
         )
 
     @staticmethod
@@ -1622,32 +2955,6 @@ class ProjectService:
                 changeset.state = WorkspaceChangeSetState.CONFLICTED
                 changeset.expires_at = self._now() + _CHANGESET_RETENTION
 
-    async def _mark_apply_recovery_required(self, changeset_id: UUID, reason: str) -> None:
-        async with self._session_factory() as session, session.begin():
-            changeset = await session.scalar(
-                select(WorkspaceChangeSet)
-                .where(WorkspaceChangeSet.id == changeset_id)
-                .with_for_update()
-            )
-            if changeset is None:
-                return
-            journal = await session.scalar(
-                select(WorkspaceApplyJournal)
-                .where(WorkspaceApplyJournal.changeset_id == changeset.id)
-                .with_for_update()
-            )
-            lease = await session.scalar(
-                select(WorkspaceRunLease)
-                .where(WorkspaceRunLease.id == changeset.lease_id)
-                .with_for_update()
-            )
-            changeset.state = WorkspaceChangeSetState.RECOVERY_REQUIRED
-            if lease is not None:
-                lease.state = WorkspaceRunLeaseState.RECOVERY_REQUIRED
-            if journal is not None:
-                journal.state = WorkspaceApplyJournalState.RECOVERY_REQUIRED
-                journal.recovery_reason = reason[:100]
-
     async def _complete_changeset_if_uploaded(
         self,
         session: AsyncSession,
@@ -1671,18 +2978,18 @@ class ProjectService:
             binding is not None
             and snapshot is not None
             and binding.binding_version == changeset.workspace_binding_version
-            and binding.workspace_revision == snapshot.workspace_revision
             and snapshot.workspace_binding_id == binding.id
         ):
             snapshot_files = await self._snapshot_files(session, snapshot.id)
-            conflicts = bool(
-                await asyncio.to_thread(
-                    revalidate_workspace_changes,
-                    Path(binding.canonical_root_private),
-                    self._change_specs(changes),
-                    snapshot_files,
+            async with project_file_operation_lock(session, changeset.project_id):
+                conflicts = bool(
+                    await asyncio.to_thread(
+                        revalidate_workspace_changes,
+                        Path(binding.canonical_root_private),
+                        self._change_specs(changes),
+                        snapshot_files,
+                    )
                 )
-            )
         changeset.expires_at = self._now() + _CHANGESET_RETENTION
         changeset.state = (
             WorkspaceChangeSetState.CONFLICTED if conflicts else WorkspaceChangeSetState.READY

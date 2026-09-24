@@ -41,7 +41,8 @@ class Lifecycle:
         self.killed.append(record.generation)
         if self.failure is not None:
             raise RuntimeError(self.failure)
-        return await self.repository.mark_killed(record)
+        disposing = await self.repository.mark_cleanup_required(record)
+        return await self.repository.mark_killed(disposing)
 
 
 async def _record(
@@ -58,6 +59,8 @@ async def _record(
         thread_id=thread_id or uuid4(),
         network_mode="offline",
         permission_profile_revision=1,
+        template_id="workspace-tools-v1",
+        template_fingerprint="f" * 64,
         expected=None,
     )
     return await repository.activate_generation(reserved, sandbox_id="provider-private-id")
@@ -87,7 +90,7 @@ async def test_transition_returns_busy_before_mapping_cleanup_for_a_blocking_lea
         await port.prepare("ask_user", "full_access")
 
     assert lifecycle.killed == []
-    assert await repository.get(project_id) == record
+    assert await repository.get(project_id, record.thread_id) == record
 
 
 @pytest.mark.asyncio
@@ -124,7 +127,7 @@ async def test_transition_preserves_an_exact_interrupted_generation_for_later_re
     await port.prepare("ask_user", "full_access")
 
     assert lifecycle.killed == []
-    assert await repository.get(project_id) == interrupted
+    assert await repository.get(project_id, thread_id) == interrupted
 
 
 @pytest.mark.asyncio
@@ -145,7 +148,7 @@ async def test_network_transition_kills_each_incompatible_generation_before_prof
 
     assert lifecycle.killed == [1, 1]
     assert all(
-        record.state == "killed" for record in await repository.list_records()
+        record.state == "disposed" for record in await repository.list_records()
     )
 
 

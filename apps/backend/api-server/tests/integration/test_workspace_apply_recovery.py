@@ -4,6 +4,7 @@ from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
 
+import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
@@ -30,6 +31,12 @@ class _RaisesAfterFirstMutation(WorkspaceApplyExecutor):
         raise WorkspaceApplyError("injected interruption")
 
 
+class _CrashesAfterFirstMutation(WorkspaceApplyExecutor):
+    def apply(self, root: Path, changeset_id: object, operation: ApplyOperation) -> None:
+        super().apply(root, changeset_id, operation)  # type: ignore[arg-type]
+        raise RuntimeError("injected process interruption")
+
+
 def _migration_config(database_url: str) -> Config:
     config = Config(str(PROJECT_ROOT / "alembic.ini"))
     config.set_main_option("sqlalchemy.url", database_url)
@@ -48,19 +55,25 @@ def _settings(database_url: str, data_dir: Path) -> Settings:
     )
 
 
+@pytest.mark.parametrize("process_interruption", [False, True])
 def test_explicit_recovery_restores_the_original_workspace_after_a_crash(
     postgres_url: str,
     tmp_path: Path,
+    process_interruption: bool,
 ) -> None:
     command.upgrade(_migration_config(postgres_url), "head")
     app = create_app(_settings(postgres_url, tmp_path))
     app.dependency_overrides[get_project_service] = lambda: ProjectService(
         app.state.session_factory,
         tmp_path,
-        apply_executor=_RaisesAfterFirstMutation(),
+        apply_executor=(
+            _CrashesAfterFirstMutation()
+            if process_interruption
+            else _RaisesAfterFirstMutation()
+        ),
     )
-    baseline = b"baseline"
-    result = b"changed by sandbox"
+    baseline = {"first.txt": b"baseline first", "second.txt": b"baseline second"}
+    result = {"first.txt": b"changed first", "second.txt": b"changed second"}
     with TestClient(app) as client:
         project = client.post(
             "/api/v1/projects",
@@ -71,8 +84,9 @@ def test_explicit_recovery_restores_the_original_workspace_after_a_crash(
         project_id = project.json()["id"]
         binding_version = project.json()["primaryWorkspace"]["bindingVersion"]
         workspace = tmp_path / "projects" / project_id / "workspace"
-        source = workspace / "source.txt"
-        source.write_bytes(baseline)
+        sources = {name: workspace / name for name in baseline}
+        for name, source in sources.items():
+            source.write_bytes(baseline[name])
         lease = client.post(
             f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
@@ -100,28 +114,41 @@ def test_explicit_recovery_restores_the_original_workspace_after_a_crash(
                     {
                         "clientOperationId": str(uuid4()),
                         "kind": "modify",
-                        "relativePath": "source.txt",
-                        "baselineSha256": entries.json()["items"][0]["sha256"],
-                        "resultSha256": sha256(result).hexdigest(),
-                        "sizeBytes": len(result),
+                        "relativePath": name,
+                        "baselineSha256": next(
+                            item["sha256"]
+                            for item in entries.json()["items"]
+                            if item["relativePath"] == name
+                        ),
+                        "resultSha256": sha256(result[name]).hexdigest(),
+                        "sizeBytes": len(result[name]),
                     }
+                    for name in sorted(result)
                 ],
             },
         )
-        operation_id = staged.json()["operations"][0]["operationId"]
-        uploaded = client.put(
-            f"/api/internal/v1/workspace-changesets/{staged.json()['changesetId']}/contents/{operation_id}",
-            headers={
-                "authorization": f"Bearer {AGENT_TOKEN}",
-                "content-length": str(len(result)),
-            },
-            content=result,
-        )
+        for operation in staged.json()["operations"]:
+            content = result[operation["relativePath"]]
+            uploaded = client.put(
+                f"/api/internal/v1/workspace-changesets/{staged.json()['changesetId']}/contents/{operation['operationId']}",
+                headers={
+                    "authorization": f"Bearer {AGENT_TOKEN}",
+                    "content-length": str(len(content)),
+                },
+                content=content,
+            )
         assert uploaded.json()["state"] == "ready"
-        failed_apply = client.post(
-            f"/api/internal/v1/workspace-changesets/{staged.json()['changesetId']}/apply",
-            headers={"authorization": f"Bearer {AGENT_TOKEN}"},
-        )
+        if process_interruption:
+            with pytest.raises(RuntimeError, match="injected process interruption"):
+                client.post(
+                    f"/api/internal/v1/workspace-changesets/{staged.json()['changesetId']}/apply",
+                    headers={"authorization": f"Bearer {AGENT_TOKEN}"},
+                )
+        else:
+            failed_apply = client.post(
+                f"/api/internal/v1/workspace-changesets/{staged.json()['changesetId']}/apply",
+                headers={"authorization": f"Bearer {AGENT_TOKEN}"},
+            )
         recovered = client.post(
             f"/api/internal/v1/workspace-changesets/{staged.json()['changesetId']}/recover",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
@@ -136,10 +163,11 @@ def test_explicit_recovery_restores_the_original_workspace_after_a_crash(
             },
         )
 
-    assert failed_apply.status_code == 409
-    assert failed_apply.json()["error"]["category"] == "WORKSPACE_APPLY_RECOVERY_REQUIRED"
+    if not process_interruption:
+        assert failed_apply.status_code == 409
+        assert failed_apply.json()["error"]["category"] == "WORKSPACE_APPLY_RECOVERY_REQUIRED"
     assert recovered.status_code == 200, recovered.text
     assert recovered.json()["state"] == "abandoned"
-    assert source.read_bytes() == baseline
+    assert {name: source.read_bytes() for name, source in sources.items()} == baseline
     assert not list(workspace.glob(".opendesign-apply-*"))
     assert replacement.status_code == 201, replacement.text

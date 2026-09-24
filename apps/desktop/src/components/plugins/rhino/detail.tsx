@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import type { PluginQuickActionRunner } from "@/hooks/use-plugin-lifecycle";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,6 +16,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { newRequestId, type PluginHostClient } from "@/lib/plugins/client";
+import type { PluginOperationV2 } from "@/lib/plugins/generated/host-contract";
 import { pluginOperationMessage } from "@/lib/plugins/plugin-error-guidance";
 import {
   getRhinoUiState,
@@ -40,23 +42,35 @@ export function RhinoDetail({
   nativeRuntime,
   onRefresh,
   fixtureActions,
+  operation,
+  onOperationStarted,
+  onRunQuickAction,
+  quickActionPending,
 }: {
   readonly plugin: RhinoPluginView;
   readonly client: PluginHostClient;
   readonly nativeRuntime: boolean;
   readonly onRefresh: () => Promise<void>;
   readonly fixtureActions?: RhinoFixtureActions;
+  readonly operation?: PluginOperationV2;
+  readonly onOperationStarted?: (operation: PluginOperationV2) => void;
+  readonly onRunQuickAction?: PluginQuickActionRunner;
+  readonly quickActionPending?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
   const state = getRhinoUiState(plugin);
   const connector = plugin.connectorInstanceId;
+  const operationBusy =
+    operation?.state === "queued" ||
+    operation?.state === "running" ||
+    quickActionPending;
 
   const action = async (run: () => Promise<unknown>, success: string) => {
     setBusy(true);
     setMessage(undefined);
     try {
-      await run();
+      await (onRunQuickAction ? onRunQuickAction("rhino", run) : run());
       setMessage(success);
       await onRefresh();
     } catch (caught) {
@@ -69,15 +83,14 @@ export function RhinoDetail({
   };
 
   const install = (success: string) =>
-    action(
-      () =>
-        client.install({
-          packageId: "rhino",
-          requestId: newRequestId(),
-          expectedRevision: plugin.revision,
-        }),
-      success,
-    );
+    action(async () => {
+      const operation = await client.install({
+        packageId: "rhino",
+        requestId: newRequestId(),
+        expectedRevision: plugin.revision,
+      });
+      onOperationStarted?.(operation);
+    }, success);
 
   const retryLabel = state === "repairRequired" ? "重试修复" : "重试连接";
   const runFixtureAction = (run: () => void, success: string) => {
@@ -105,7 +118,7 @@ export function RhinoDetail({
         <div className="flex flex-wrap gap-2">
           {state === "notInstalled" ? (
             <Button
-              disabled={busy || !nativeRuntime}
+              disabled={busy || operationBusy || !nativeRuntime}
               onClick={() => void install("Rhino 内插件安装已开始")}
               type="button"
             >
@@ -114,7 +127,7 @@ export function RhinoDetail({
           ) : (
             <>
               <Button
-                disabled={busy || !nativeRuntime}
+                disabled={busy || operationBusy || !nativeRuntime}
                 onClick={() => void install("Rhino 内插件更新已开始")}
                 type="button"
                 variant="outline"
@@ -122,7 +135,7 @@ export function RhinoDetail({
                 更新 Rhino 内插件
               </Button>
               <Button
-                disabled={busy || !nativeRuntime}
+                disabled={busy || operationBusy || !nativeRuntime}
                 onClick={() =>
                   void action(
                     () =>
@@ -142,7 +155,7 @@ export function RhinoDetail({
             </>
           )}
           <Button
-            disabled={busy || !nativeRuntime}
+            disabled={busy || operationBusy || !nativeRuntime}
             onClick={() =>
               void action(() => client.refresh("rhino"), "Rhino 状态已刷新")
             }
@@ -154,7 +167,7 @@ export function RhinoDetail({
           {state !== "notInstalled" ? (
             <AlertDialog>
               <AlertDialogTrigger
-                disabled={busy || !nativeRuntime || !connector}
+                disabled={operationBusy || !nativeRuntime || !connector}
                 render={<Button type="button" variant="destructive" />}
               >
                 卸载
@@ -198,7 +211,7 @@ export function RhinoDetail({
           className="flex flex-wrap gap-2 rounded-md border border-dashed p-3"
         >
           <Button
-            disabled={busy}
+            disabled={busy || operationBusy}
             onClick={() =>
               runFixtureAction(
                 fixtureActions.registerBridge,
@@ -211,7 +224,7 @@ export function RhinoDetail({
             模拟 Bridge 注册（仅 E2E）
           </Button>
           <Button
-            disabled={busy}
+            disabled={busy || operationBusy}
             onClick={() =>
               runFixtureAction(
                 fixtureActions.disconnect,
@@ -224,7 +237,7 @@ export function RhinoDetail({
             模拟 Rhino 断开（仅 E2E）
           </Button>
           <Button
-            disabled={busy}
+            disabled={busy || operationBusy}
             onClick={() =>
               runFixtureAction(
                 fixtureActions.requireRepair,

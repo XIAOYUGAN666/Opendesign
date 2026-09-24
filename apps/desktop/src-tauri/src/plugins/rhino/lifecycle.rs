@@ -121,6 +121,18 @@ impl RhinoLifecycle {
             .unwrap_or(LifecyclePhase::RepairRequired)
     }
 
+    /// Returns whether the user has explicitly stopped reconnect attempts.
+    ///
+    /// The Host listener uses this as a persistent gate. A one-shot notification can wake a
+    /// listener that is already waiting, but it cannot prevent that listener from immediately
+    /// starting another connection attempt after the notification has been consumed.
+    pub fn manually_stopped(&self) -> bool {
+        self.state
+            .lock()
+            .map(|state| state.manually_stopped)
+            .unwrap_or(true)
+    }
+
     pub fn begin_connect(&self) -> Result<LifecyclePhase, PluginError> {
         let mut state = self
             .state
@@ -441,6 +453,33 @@ fn phase_for(installation: InstallationStateV1) -> LifecyclePhase {
         InstallationStateV1::NotInstalled | InstallationStateV1::Installed => {
             LifecyclePhase::WaitingForRhino
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn user_stop_stays_stopped_until_explicit_retry() {
+        let lifecycle = RhinoLifecycle::new(
+            Some(ReleaseIdentityV1 {
+                package_id: "rhino".into(),
+                version: semver::Version::new(0, 1, 0),
+                sha256: format!("sha256:{}", "a".repeat(64)),
+            }),
+            LifecycleAdmission {
+                software: SoftwareStateV1::Compatible,
+                installation: InstallationStateV1::Installed,
+                agent_credential_available: true,
+            },
+        );
+
+        assert!(!lifecycle.manually_stopped());
+        lifecycle.stop_by_user().expect("stop lifecycle");
+        assert!(lifecycle.manually_stopped());
+        lifecycle.retry_plugin().expect("retry lifecycle");
+        assert!(!lifecycle.manually_stopped());
     }
 }
 

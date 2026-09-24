@@ -1,6 +1,6 @@
 //! Fixed, bounded invocations of Rhino's bundled Yak CLI.
 
-use crate::plugins::host::types::{valid_domain_id, PluginError};
+use crate::plugins::host::types::PluginError;
 use semver::Version;
 use std::{
     ffi::OsStr,
@@ -57,31 +57,42 @@ pub fn parse_yak_list(output: &str) -> Result<Vec<YakPackageV1>, PluginError> {
     if output.len() > MAX_YAK_OUTPUT {
         return Err(PluginError::InvalidContract);
     }
-    let mut packages = Vec::new();
-    let mut seen = std::collections::BTreeSet::new();
-    for line in output
+
+    let mut lines = output
         .lines()
         .map(str::trim)
-        .filter(|line| !line.is_empty())
+        .filter(|line| !line.is_empty());
+    if !lines
+        .next()
+        .and_then(|line| line.strip_prefix("Package directory:"))
+        .is_some_and(|directory| !directory.trim().is_empty())
     {
+        return Err(PluginError::InvalidContract);
+    }
+
+    let mut managed_package = None;
+    for line in lines {
         let (package_id, version) = line
             .strip_suffix(')')
             .and_then(|line| line.rsplit_once(" ("))
+            .filter(|(package_id, version)| !package_id.is_empty() && !version.is_empty())
             .ok_or(PluginError::InvalidContract)?;
-        let version = Version::parse(version).map_err(|_| PluginError::InvalidContract)?;
-        if !valid_domain_id(package_id)
-            || !version.pre.is_empty()
-            || !version.build.is_empty()
-            || !seen.insert(package_id.to_owned())
-        {
+        if package_id != RHINO_BRIDGE_PACKAGE_ID {
+            continue;
+        }
+        if managed_package.is_some() {
             return Err(PluginError::InvalidContract);
         }
-        packages.push(YakPackageV1 {
+        let version = Version::parse(version).map_err(|_| PluginError::InvalidContract)?;
+        if !version.pre.is_empty() || !version.build.is_empty() {
+            return Err(PluginError::InvalidContract);
+        }
+        managed_package = Some(YakPackageV1 {
             package_id: package_id.to_owned(),
             version,
         });
     }
-    Ok(packages)
+    Ok(managed_package.into_iter().collect())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -143,6 +154,21 @@ impl YakProcessRunner for SystemYakRunner {
             let _ = command;
             Err(PluginError::StorageUnavailable)
         }
+    }
+}
+
+fn decode_yak_stdout(
+    action: &str,
+    stdout: Vec<u8>,
+    truncated: bool,
+) -> Result<String, PluginError> {
+    match action {
+        // Only `list` output is parsed as a Host-side protocol. Install/uninstall output is
+        // informational and may be localized or much larger than the bounded capture buffer.
+        "install" | "uninstall" => Ok(String::new()),
+        "list" if !truncated => String::from_utf8(stdout).map_err(|_| PluginError::InvalidContract),
+        "list" => Err(PluginError::InvalidContract),
+        _ => Err(PluginError::InvalidContract),
     }
 }
 
@@ -208,7 +234,7 @@ fn execute_windows(command: YakCommand) -> Result<YakOutput, PluginError> {
     let (stdout, stdout_truncated) = stdout_rx
         .recv_timeout(Duration::from_secs(2))
         .map_err(|_| PluginError::StorageUnavailable)?;
-    let (_stderr, stderr_truncated) = stderr_rx
+    let (_stderr, _stderr_truncated) = stderr_rx
         .recv_timeout(Duration::from_secs(2))
         .map_err(|_| PluginError::StorageUnavailable)?;
     stdout_thread
@@ -217,13 +243,15 @@ fn execute_windows(command: YakCommand) -> Result<YakOutput, PluginError> {
     stderr_thread
         .join()
         .map_err(|_| PluginError::StorageUnavailable)?;
-    if stdout_truncated || stderr_truncated {
-        return Err(PluginError::InvalidContract);
-    }
     if !status.success() {
         return Err(PluginError::StorageUnavailable);
     }
-    let stdout = String::from_utf8(stdout).map_err(|_| PluginError::InvalidContract)?;
+    let action = command
+        .arguments
+        .first()
+        .map(String::as_str)
+        .ok_or(PluginError::InvalidContract)?;
+    let stdout = decode_yak_stdout(action, stdout, stdout_truncated)?;
     Ok(YakOutput { stdout })
 }
 
@@ -259,4 +287,48 @@ fn drain_pipe<R: Read + Send + 'static>(
 fn reap_child(child: &mut Child) {
     let _ = child.kill();
     let _ = child.wait();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn install_output_is_not_a_host_contract() {
+        assert_eq!(
+            decode_yak_stdout("install", vec![0xff], true),
+            Ok(String::new())
+        );
+    }
+
+    #[test]
+    fn list_output_remains_bounded_and_utf8_validated() {
+        assert_eq!(
+            decode_yak_stdout("list", b"rhino-mcp-bridge (0.1.0)".to_vec(), false),
+            Ok("rhino-mcp-bridge (0.1.0)".into())
+        );
+        assert_eq!(
+            decode_yak_stdout("list", vec![b'x'; MAX_YAK_OUTPUT + 1], true),
+            Err(PluginError::InvalidContract)
+        );
+        assert_eq!(
+            decode_yak_stdout("list", vec![0xff], false),
+            Err(PluginError::InvalidContract)
+        );
+    }
+
+    #[test]
+    fn parses_yak_8_package_directory_and_vendor_version_rows() {
+        let packages = parse_yak_list(
+            "Package directory: C:\\Users\\Example\\packages\\8.0\n\nDlubal-plugin (8.614.9.2)\nrhino-mcp-bridge (0.1.0)\nrhinomcp (0.4.1.1)\n",
+        )
+        .expect("Yak 8 package list");
+        assert_eq!(
+            packages,
+            vec![YakPackageV1 {
+                package_id: RHINO_BRIDGE_PACKAGE_ID.into(),
+                version: Version::parse("0.1.0").expect("valid managed version"),
+            }]
+        );
+    }
 }

@@ -80,3 +80,33 @@ async def test_project_session_middleware_write_tools_mark_mutations() -> None:
     assert await middleware.aafter_agent({}, object()) is None
     assert session.finish_calls == [{"has_mutations": True, "keep_alive": True}]
 
+
+@pytest.mark.asyncio
+async def test_project_session_middleware_marks_file_tool_and_model_output() -> None:
+    class RecordingTiming:
+        def __init__(self) -> None:
+            self.phases: list[str] = []
+            self.log_calls = 0
+
+        def mark(self, phase: str) -> None:
+            self.phases.append(phase)
+
+        def log_summary(self) -> None:
+            self.log_calls += 1
+
+    session = FakeSessionWithParams()
+    session.timing = RecordingTiming()
+    middleware = ProjectSessionMiddleware(session)
+
+    class FakeRequest:
+        tool_call = {"name": "read_file"}
+
+    async def fake_handler(req: object) -> str:
+        return "ok"
+
+    await middleware.awrap_tool_call(FakeRequest(), fake_handler)
+    await middleware.aafter_model({}, object())
+    await middleware.aafter_agent({}, object())
+
+    assert session.timing.phases == ["first_file_tool", "last_model_output"]
+    assert session.timing.log_calls == 1

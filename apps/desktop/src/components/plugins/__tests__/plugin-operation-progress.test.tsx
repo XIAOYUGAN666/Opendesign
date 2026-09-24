@@ -1,0 +1,76 @@
+import { render, screen } from "@testing-library/react";
+
+import { PluginOperationProgress } from "@/components/plugins/plugin-operation-progress";
+import type { PluginOperationV2 } from "@/lib/plugins/generated/host-contract";
+
+function operation(
+  overrides: Partial<PluginOperationV2> = {},
+): PluginOperationV2 {
+  return {
+    schemaVersion: 2,
+    operationId: "8b2f6c3d-5a36-4d34-9b93-b2e3ebc5c1e2",
+    packageId: "rhino",
+    kind: "install",
+    state: "running",
+    stage: "downloading",
+    revision: 3,
+    bytesCompleted: 512,
+    bytesTotal: 1024,
+    cancelRequested: false,
+    canCancel: true,
+    startedAtMs: 1,
+    updatedAtMs: 2,
+    error: null,
+    ...overrides,
+  };
+}
+
+describe("PluginOperationProgress", () => {
+  it("shows real download bytes and an accessible determinate progress bar", () => {
+    render(<PluginOperationProgress operation={operation()} />);
+
+    expect(screen.getAllByText("下载插件包")[0]).toBeVisible();
+    expect(screen.getByText("512 B / 1.0 KB")).toBeVisible();
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
+      "aria-valuenow",
+      "50",
+    );
+  });
+
+  it("uses indeterminate progress for non-download work and keeps cancel pending", () => {
+    render(
+      <PluginOperationProgress
+        onCancel={jest.fn(async () => undefined)}
+        operation={operation({
+          stage: "publishing",
+          cancelRequested: true,
+          canCancel: false,
+        })}
+      />,
+    );
+
+    expect(screen.getByText("正在取消…")).toBeVisible();
+    expect(screen.getByRole("progressbar")).not.toHaveAttribute(
+      "aria-valuenow",
+    );
+    expect(
+      screen.queryByRole("button", { name: "取消" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps interrupted failures visible with safe guidance", () => {
+    render(
+      <PluginOperationProgress
+        operation={operation({
+          state: "failed",
+          stage: "extracting",
+          error: "operationInterrupted",
+        })}
+      />,
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "上次安装因 OpenDesign 关闭而中断，请重试。",
+    );
+  });
+});

@@ -95,8 +95,7 @@ def _identity(effective: EffectiveRunContext, action: NormalizedAction, call_id:
         thread_id=str(effective.thread_id),
         tool_call_id=call_id,
         project_id=str(effective.project_id),
-        workspace_snapshot_id=str(effective.workspace_snapshot_id),
-        sandbox_generation=effective.sandbox_generation,
+        workspace_binding_version=effective.workspace_binding_version,
         permission_profile_revision=effective.permission_profile_revision,
         normalized_action_hash=action.normalized_action_hash,
     )

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from typing import Literal
+from urllib.parse import quote
 from uuid import UUID
 
 import httpx
@@ -15,7 +16,12 @@ from app.project_runtime.session import (
     WorkspaceStageOperation,
 )
 from app.project_runtime.types import ProjectRuntimeBinding, ProjectRuntimeClientError
-from app.project_runtime.workspace.sync import SnapshotEntry, SnapshotPage
+from app.project_runtime.workspace_draft import DraftReference
+from app.project_runtime.workspace.sync import (
+    SnapshotEntry,
+    SnapshotPage,
+    WorkspaceTaskPage,
+)
 
 _CONNECT_TIMEOUT_SECONDS = 2.0
 _READ_TIMEOUT_SECONDS = 3.0
@@ -42,6 +48,11 @@ _SAFE_API_ERROR_CATEGORIES = frozenset(
         "WORKSPACE_CHANGE_OPERATION_NOT_FOUND",
         "WORKSPACE_CHANGESET_INVALID",
         "WORKSPACE_CHANGE_CONTENT_INVALID",
+        "WORKSPACE_TASK_NOT_FOUND",
+        "WORKSPACE_TASK_EXPIRED",
+        "WORKSPACE_TASK_VERSION_MISMATCH",
+        "WORKSPACE_TASK_STAGE_CONFLICT",
+        "WORKSPACE_TASK_OVERLAY_STAGE_NOT_FOUND",
     }
 )
 
@@ -70,6 +81,11 @@ class _LeaseResponse(_StrictApiModel):
         "recovery_required",
     ]
     heartbeat_deadline: str | None = Field(alias="heartbeatDeadline")
+    sandbox_generation: int | None = Field(default=None, alias="sandboxGeneration", gt=0)
+
+
+class WorkspaceRunLeaseStatus(_LeaseResponse):
+    """One exact run lease, including its authoritative terminal state."""
 
 
 class _SnapshotResponse(_StrictApiModel):
@@ -96,6 +112,64 @@ class _SnapshotPageResponse(_StrictApiModel):
     manifest_digest: str = Field(alias="manifestDigest", pattern=r"^[0-9a-f]{64}$")
     items: tuple[_SnapshotEntryResponse, ...]
     next_cursor: int | None = Field(alias="nextCursor", ge=0)
+
+
+class WorkspaceTaskView(_StrictApiModel):
+    schema_version: Literal[1] = Field(alias="schemaVersion")
+    task_id: UUID = Field(alias="taskId")
+    project_id: UUID = Field(alias="projectId")
+    workspace_binding_id: UUID = Field(alias="workspaceBindingId")
+    thread_id: UUID = Field(alias="threadId")
+    workspace_binding_version: int = Field(alias="workspaceBindingVersion", gt=0)
+    base_snapshot_id: UUID | None = Field(alias="baseSnapshotId")
+    workspace_revision: int | None = Field(alias="workspaceRevision", gt=0)
+    manifest_digest: str | None = Field(
+        alias="manifestDigest", pattern=r"^[0-9a-f]{64}$"
+    )
+    overlay_version: int = Field(alias="overlayVersion", ge=0)
+    last_activity_at: str = Field(alias="lastActivityAt")
+    expires_at: str = Field(alias="expiresAt")
+
+
+class _WorkspaceTaskDraftResponse(_StrictApiModel):
+    schema_version: Literal[1] = Field(alias="schemaVersion")
+    task_id: UUID = Field(alias="taskId")
+    logical_run_id: UUID = Field(alias="logicalRunId")
+    interrupt_id: str = Field(
+        alias="interruptId", min_length=1, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$"
+    )
+    overlay_version: int = Field(alias="overlayVersion", ge=1)
+    state: Literal["sealed"]
+
+
+class _WorkspaceTaskEntryResponse(_StrictApiModel):
+    entry_id: UUID = Field(alias="entryId")
+    relative_path: str = Field(alias="relativePath")
+    size_bytes: int = Field(alias="sizeBytes", ge=0)
+    sha256: str = Field(alias="sha256", pattern=r"^[0-9a-f]{64}$")
+
+
+class _WorkspaceTaskPageResponse(_StrictApiModel):
+    schema_version: Literal[1] = Field(alias="schemaVersion")
+    task_id: UUID = Field(alias="taskId")
+    overlay_version: int = Field(alias="overlayVersion", ge=0)
+    items: tuple[_WorkspaceTaskEntryResponse, ...]
+    next_cursor: int | None = Field(alias="nextCursor", ge=0)
+
+
+class _WorkspaceTaskOverlayOperationResponse(_StrictApiModel):
+    client_operation_id: UUID = Field(alias="clientOperationId")
+    operation_id: UUID = Field(alias="operationId")
+    content_required: bool = Field(alias="contentRequired")
+
+
+class _WorkspaceTaskOverlayStageResponse(_StrictApiModel):
+    schema_version: Literal[1] = Field(alias="schemaVersion")
+    stage_id: UUID = Field(alias="stageId")
+    task_id: UUID = Field(alias="taskId")
+    expected_overlay_version: int = Field(alias="expectedOverlayVersion", ge=0)
+    state: Literal["staging", "sealed"]
+    operations: tuple[_WorkspaceTaskOverlayOperationResponse, ...]
 
 
 class _ChangeSetOperationResponse(_StrictApiModel):
@@ -262,6 +336,224 @@ class ApiServerProjectClient:
         )
         return await _read_raw(response)
 
+    async def open_workspace_task(
+        self,
+        *,
+        project_id: UUID,
+        thread_id: UUID,
+        workspace_binding_version: int,
+    ) -> WorkspaceTaskView:
+        response = await self._request(
+            "POST",
+            f"/api/internal/v1/projects/{project_id}/workspace-tasks",
+            json={
+                "threadId": str(thread_id),
+                "workspaceBindingVersion": workspace_binding_version,
+            },
+        )
+        task = _workspace_task_payload(await _read_json(response))
+        if (
+            task.project_id != project_id
+            or task.thread_id != thread_id
+            or task.workspace_binding_version != workspace_binding_version
+        ):
+            raise ProjectRuntimeClientError("PROJECT_RUNTIME_CONTRACT_VIOLATION")
+        return task
+
+    async def get_workspace_task_draft(self, reference: DraftReference) -> None:
+        response = await self._request(
+            "GET",
+            f"/api/internal/v1/workspace-tasks/{reference.task_id}/drafts/"
+            f"{reference.logical_run_id}/{quote(reference.interrupt_id, safe='')}",
+        )
+        try:
+            draft = _WorkspaceTaskDraftResponse.model_validate(await _read_json(response))
+        except ValidationError as error:
+            raise ProjectRuntimeClientError(
+                "PROJECT_RUNTIME_CONTRACT_VIOLATION"
+            ) from error
+        if (
+            draft.task_id != reference.task_id
+            or draft.logical_run_id != reference.logical_run_id
+            or draft.interrupt_id != reference.interrupt_id
+            or draft.overlay_version != reference.overlay_version
+            or draft.state != "sealed"
+        ):
+            raise ProjectRuntimeClientError("WORKSPACE_TASK_OVERLAY_STAGE_NOT_FOUND")
+
+    async def refresh_workspace_task(
+        self, task_id: UUID, *, lease_id: UUID
+    ) -> WorkspaceTaskView:
+        response = await self._request(
+            "POST",
+            f"/api/internal/v1/workspace-tasks/{task_id}/refresh",
+            json={"leaseId": str(lease_id)},
+        )
+        task = _workspace_task_payload(await _read_json(response))
+        if task.task_id != task_id or task.base_snapshot_id is None:
+            raise ProjectRuntimeClientError("PROJECT_RUNTIME_CONTRACT_VIOLATION")
+        return task
+
+    async def list_workspace_task_entries(
+        self, task_id: UUID, cursor: int | None
+    ) -> WorkspaceTaskPage:
+        params = {} if cursor is None else {"cursor": cursor}
+        response = await self._request(
+            "GET",
+            f"/api/internal/v1/workspace-tasks/{task_id}/files",
+            params=params,
+        )
+        payload = await _read_json(response)
+        try:
+            page = _WorkspaceTaskPageResponse.model_validate(payload)
+        except ValidationError as error:
+            raise ProjectRuntimeClientError(
+                "PROJECT_RUNTIME_CONTRACT_VIOLATION"
+            ) from error
+        if page.task_id != task_id:
+            raise ProjectRuntimeClientError("PROJECT_RUNTIME_CONTRACT_VIOLATION")
+        return WorkspaceTaskPage(
+            task_id=page.task_id,
+            overlay_version=page.overlay_version,
+            entries=tuple(
+                SnapshotEntry(
+                    entry_id=item.entry_id,
+                    relative_path=item.relative_path,
+                    size_bytes=item.size_bytes,
+                    sha256=item.sha256,
+                )
+                for item in page.items
+            ),
+            next_cursor=page.next_cursor,
+        )
+
+    async def read_workspace_task_entry(
+        self, task_id: UUID, entry_id: UUID
+    ) -> bytes:
+        response = await self._request(
+            "GET",
+            f"/api/internal/v1/workspace-tasks/{task_id}/files/{entry_id}",
+        )
+        return await _read_raw(response)
+
+    async def stage_workspace_task_overlay(
+        self,
+        task_id: UUID,
+        *,
+        expected_overlay_version: int,
+        logical_run_id: UUID,
+        interrupt_id: str | None,
+        operations: tuple[WorkspaceStageOperation, ...],
+    ) -> tuple[UUID, dict[UUID, tuple[UUID, bool]]]:
+        body: dict[str, object] = {
+            "expectedOverlayVersion": expected_overlay_version,
+            "logicalRunId": str(logical_run_id),
+            "operations": [_stage_operation_payload(operation) for operation in operations],
+        }
+        if interrupt_id is not None:
+            body["interruptId"] = interrupt_id
+        response = await self._request(
+            "POST",
+            f"/api/internal/v1/workspace-tasks/{task_id}/overlay-stages",
+            json=body,
+        )
+        payload = await _read_json(response)
+        try:
+            stage = _WorkspaceTaskOverlayStageResponse.model_validate(payload)
+        except ValidationError as error:
+            raise ProjectRuntimeClientError(
+                "PROJECT_RUNTIME_CONTRACT_VIOLATION"
+            ) from error
+        if (
+            stage.task_id != task_id
+            or stage.expected_overlay_version != expected_overlay_version
+            or len(stage.operations) != len(operations)
+            or {
+                item.client_operation_id for item in stage.operations
+            }
+            != {item.client_operation_id for item in operations}
+        ):
+            raise ProjectRuntimeClientError("PROJECT_RUNTIME_CONTRACT_VIOLATION")
+        return (
+            stage.stage_id,
+            {
+                item.client_operation_id: (item.operation_id, item.content_required)
+                for item in stage.operations
+            },
+        )
+
+    async def upload_workspace_task_overlay_content(
+        self,
+        task_id: UUID,
+        stage_id: UUID,
+        operation_id: UUID,
+        content: bytes,
+    ) -> None:
+        if len(content) > _MAX_RAW_RESPONSE_BYTES:
+            raise ProjectRuntimeClientError("PROJECT_RUNTIME_CONTRACT_VIOLATION")
+        response = await self._request(
+            "PUT",
+            f"/api/internal/v1/workspace-tasks/{task_id}/overlay-stages/{stage_id}/contents/{operation_id}",
+            content=content,
+            headers={"Content-Type": "application/octet-stream"},
+        )
+        payload = await _read_json(response)
+        try:
+            stage = _WorkspaceTaskOverlayStageResponse.model_validate(payload)
+        except ValidationError as error:
+            raise ProjectRuntimeClientError(
+                "PROJECT_RUNTIME_CONTRACT_VIOLATION"
+            ) from error
+        if stage.task_id != task_id or stage.stage_id != stage_id:
+            raise ProjectRuntimeClientError("PROJECT_RUNTIME_CONTRACT_VIOLATION")
+
+    async def seal_workspace_task_overlay(
+        self, task_id: UUID, stage_id: UUID
+    ) -> WorkspaceTaskView:
+        response = await self._request(
+            "POST",
+            f"/api/internal/v1/workspace-tasks/{task_id}/overlay-stages/{stage_id}/seal",
+        )
+        task = _workspace_task_payload(await _read_json(response))
+        if task.task_id != task_id:
+            raise ProjectRuntimeClientError("PROJECT_RUNTIME_CONTRACT_VIOLATION")
+        return task
+
+    async def commit_workspace_task(
+        self,
+        task_id: UUID,
+        *,
+        lease_id: UUID,
+        expected_overlay_version: int,
+        draft_reference: DraftReference | None = None,
+    ) -> str | None:
+        body: dict[str, object] = {
+            "leaseId": str(lease_id),
+            "expectedOverlayVersion": expected_overlay_version,
+        }
+        if draft_reference is not None:
+            body["draftReference"] = draft_reference.storage_value()
+        response = await self._request(
+            "POST",
+            f"/api/internal/v1/workspace-tasks/{task_id}/commit",
+            json=body,
+        )
+        payload = await _read_json(response)
+        if payload is None:
+            return None
+        try:
+            changeset = _ChangeSetResponse.model_validate(payload)
+        except ValidationError as error:
+            raise ProjectRuntimeClientError(
+                "PROJECT_RUNTIME_CONTRACT_VIOLATION"
+            ) from error
+        if changeset.lease_id != lease_id or changeset.state not in {
+            "applied",
+            "conflicted",
+        }:
+            raise ProjectRuntimeClientError("PROJECT_RUNTIME_CONTRACT_VIOLATION")
+        return changeset.state
+
     async def heartbeat_workspace_run_lease(
         self,
         lease_id: UUID,
@@ -378,6 +670,21 @@ class ApiServerProjectClient:
         ):
             raise ProjectRuntimeClientError("PROJECT_RUNTIME_CONTRACT_VIOLATION")
         return leases
+
+    async def get_workspace_run_lease(self, lease_id: UUID) -> WorkspaceRunLeaseStatus:
+        response = await self._request(
+            "GET", f"/api/internal/v1/workspace-run-leases/{lease_id}"
+        )
+        payload = await _read_json(response)
+        try:
+            lease = WorkspaceRunLeaseStatus.model_validate(payload)
+        except ValidationError as error:
+            raise ProjectRuntimeClientError(
+                "PROJECT_RUNTIME_CONTRACT_VIOLATION"
+            ) from error
+        if lease.lease_id != lease_id:
+            raise ProjectRuntimeClientError("PROJECT_RUNTIME_CONTRACT_VIOLATION")
+        return lease
 
     async def recover_workspace_changeset(self, changeset_id: UUID) -> None:
         response = await self._request(
@@ -537,6 +844,13 @@ async def _changeset_payload(response: httpx.Response) -> _ChangeSetResponse:
     payload = await _read_json(response)
     try:
         return _ChangeSetResponse.model_validate(payload)
+    except ValidationError as error:
+        raise ProjectRuntimeClientError("PROJECT_RUNTIME_CONTRACT_VIOLATION") from error
+
+
+def _workspace_task_payload(payload: object) -> WorkspaceTaskView:
+    try:
+        return WorkspaceTaskView.model_validate(payload)
     except ValidationError as error:
         raise ProjectRuntimeClientError("PROJECT_RUNTIME_CONTRACT_VIOLATION") from error
 

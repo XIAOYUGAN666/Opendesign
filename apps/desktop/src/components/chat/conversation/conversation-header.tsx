@@ -158,30 +158,6 @@ function ProjectRecoveryControl({
       />
     );
   }
-  if (readiness.reason === "SANDBOX_RECOVERY_REQUIRED") {
-    return (
-      <ProjectRuntimeAction
-        label="恢复远程工作"
-        action={runtime.recoverSession}
-      />
-    );
-  }
-  if (readiness.reason === "SANDBOX_CLEANUP_REQUIRED") {
-    return (
-      <ProjectRuntimeAction
-        label="清理远程环境"
-        action={runtime.cleanupSession}
-      />
-    );
-  }
-  if (readiness.reason === "SANDBOX_SESSION_LOST") {
-    return (
-      <ProjectRuntimeAction
-        label="放弃失效任务"
-        action={runtime.abandonSession}
-      />
-    );
-  }
   return null;
 }
 

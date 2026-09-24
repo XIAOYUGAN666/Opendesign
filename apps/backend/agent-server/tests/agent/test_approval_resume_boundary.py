@@ -34,6 +34,7 @@ from app.security.approval_resume import (
     ApprovalResumeError,
     ApprovalResumeMiddleware,
 )
+from app.project_runtime.workspace_draft import DraftReference
 
 
 def test_official_state_read_allows_cold_graph_load_but_stays_bounded() -> None:
@@ -300,6 +301,52 @@ async def test_state_client_reads_only_a_strict_current_approval_snapshot() -> N
     assert snapshot is not None
     assert snapshot.thread_id == thread_id
     assert snapshot.interrupts[0].payload == payload()
+
+
+@pytest.mark.asyncio
+async def test_state_client_reads_only_a_task_bound_draft_reference() -> None:
+    thread_id = uuid4()
+    base_context = effective(thread_id)
+    reference = DraftReference(
+        task_id=uuid4(),
+        logical_run_id=base_context.logical_run_id,
+        overlay_version=4,
+        interrupt_id="sealed-stage-1",
+    )
+    context = base_context.model_copy(
+        update={
+            "workspace_task_id": reference.task_id,
+            "workspace_overlay_version": 3,
+        }
+    )
+    environment = PermissionProfileControlEnvironment(
+        agent_server_url="http://127.0.0.1:2024",
+        agent_server_runtime_token=SecretStr("runtime-token"),
+    )
+
+    class ResponseClient(ApprovalStateClient):
+        async def _get_state(self, requested_thread_id: UUID):
+            assert requested_thread_id == thread_id
+            return {
+                "values": {
+                    "effective_run_context": context.storage_value(),
+                    "workspace_draft": reference.storage_value(),
+                },
+                "tasks": [
+                    {
+                        "interrupts": [
+                            {
+                                "id": "real-interrupt",
+                                "value": payload().model_dump(mode="json"),
+                            }
+                        ]
+                    }
+                ],
+            }
+
+    snapshot = await ResponseClient(environment).read_pending(thread_id)
+    assert snapshot is not None
+    assert snapshot.workspace_draft == reference
 
 
 def test_auth_first_middleware_rejects_normal_send_and_forwards_one_valid_resume_with_sync_durability(

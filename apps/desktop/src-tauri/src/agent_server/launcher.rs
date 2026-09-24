@@ -24,7 +24,7 @@ const TAURI_TEST_MODE_ENV: &str = "TAURI_TEST_MODE";
 const TEST_AGENT_STATE_DIR_ENV: &str = "AGENT_SERVER_TEST_STATE_DIR";
 const TEST_AGENT_CONFIG_ENV: &str = "AGENT_SERVER_TEST_CONFIG";
 const TEST_AGENT_STATE_DIR_PREFIX: &str = "opendesign-phase6-agent-";
-const SENSITIVE_LOG_MARKERS: [&str; 14] = [
+const SENSITIVE_LOG_MARKERS: [&str; 15] = [
     "authorization",
     "bearer ",
     "api_key",
@@ -39,6 +39,7 @@ const SENSITIVE_LOG_MARKERS: [&str; 14] = [
     "agent_server_runtime_token",
     "agent_server_control_token",
     "agent_server_url",
+    "agent_server_state_dir",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +54,15 @@ pub fn development_agent_server_command(
     port: u16,
     api_server_endpoint: Option<ApiServerEndpoint>,
 ) -> AgentServerCommand {
+    let cwd = default_agent_server_cwd();
+    let mut environment: Vec<_> = api_server_endpoint
+        .into_iter()
+        .map(|endpoint| ("API_SERVER_URL".to_string(), endpoint.as_str().to_string()))
+        .collect();
+    environment.push((
+        "AGENT_SERVER_STATE_DIR".to_string(),
+        cwd.join(".langgraph_api").to_string_lossy().into_owned(),
+    ));
     AgentServerCommand {
         program: "uv",
         args: [
@@ -71,11 +81,8 @@ pub fn development_agent_server_command(
         .into_iter()
         .map(str::to_string)
         .collect(),
-        cwd: default_agent_server_cwd(),
-        environment: api_server_endpoint
-            .into_iter()
-            .map(|endpoint| ("API_SERVER_URL".to_string(), endpoint.as_str().to_string()))
-            .collect(),
+        cwd,
+        environment,
     }
 }
 
@@ -84,6 +91,7 @@ fn development_agent_server_command_with_config(
     config: &AgentServerLaunchConfig,
 ) -> Result<AgentServerCommand, AgentServerInternalError> {
     let (cwd, test_config) = resolve_agent_server_launch_paths()?;
+    let state_dir = cwd.join(".langgraph_api");
     let mut args = Vec::with_capacity(15);
     if test_config.is_some() {
         args.push("--project".to_string());
@@ -116,7 +124,7 @@ fn development_agent_server_command_with_config(
         program: "uv",
         args,
         cwd,
-        environment: agent_server_child_environment(config),
+        environment: agent_server_child_environment(config, &state_dir),
     })
 }
 
@@ -432,8 +440,11 @@ fn install_reviewed_ambient_environment(command: &mut Command, project_dir: &Pat
     command.env("UV_CACHE_DIR", project_dir.join(".uv-cache"));
 }
 
-fn agent_server_child_environment(config: &AgentServerLaunchConfig) -> Vec<(String, String)> {
-    let mut environment = Vec::with_capacity(6);
+fn agent_server_child_environment(
+    config: &AgentServerLaunchConfig,
+    state_dir: &Path,
+) -> Vec<(String, String)> {
+    let mut environment = Vec::with_capacity(7);
     if let Some(endpoint) = &config.api_server_endpoint {
         environment.push(("API_SERVER_URL".to_string(), endpoint.as_str().to_string()));
     }
@@ -458,6 +469,10 @@ fn agent_server_child_environment(config: &AgentServerLaunchConfig) -> Vec<(Stri
     environment.push((
         "AGENT_SERVER_URL".to_string(),
         config.agent_server_url.clone(),
+    ));
+    environment.push((
+        "AGENT_SERVER_STATE_DIR".to_string(),
+        state_dir.to_string_lossy().into_owned(),
     ));
     environment
 }
@@ -574,7 +589,8 @@ mod credential_scope_tests {
             runtime_token: credentials.runtime_token.clone(),
             control_token: credentials.control_token.clone(),
         };
-        let environment = agent_server_child_environment(&config);
+        let state_dir = std::env::temp_dir().join("agent-state-test");
+        let environment = agent_server_child_environment(&config, &state_dir);
         let keys: Vec<_> = environment.iter().map(|(key, _)| key.as_str()).collect();
         assert_eq!(
             keys,
@@ -585,12 +601,14 @@ mod credential_scope_tests {
                 "AGENT_SERVER_RUNTIME_TOKEN",
                 "AGENT_SERVER_CONTROL_TOKEN",
                 "AGENT_SERVER_URL",
+                "AGENT_SERVER_STATE_DIR",
             ]
         );
         assert_eq!(environment[1].1, "agent-api-token");
         assert_eq!(environment[2].1, credentials.ui_token.secret());
         assert_eq!(environment[3].1, credentials.runtime_token.secret());
         assert_eq!(environment[4].1, credentials.control_token.secret());
+        assert!(environment[6].1.ends_with("agent-state-test"));
         for (key, value) in environment {
             let line = format!("{key}={value}");
             assert_eq!(

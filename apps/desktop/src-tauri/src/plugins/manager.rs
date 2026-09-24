@@ -15,13 +15,14 @@ use tokio::sync::Mutex;
 use zeroize::Zeroize;
 use zeroize::Zeroizing;
 
+use super::operation::OperationRegistry;
 use super::{
     dlubal_rfem::{self, secrets::SecretValue},
     host::{
         agent_connection::{AgentPluginClient, ConnectorDescriptor, HostSnapshot},
         catalog::CatalogV1,
         download,
-        installer::Installer,
+        installer::{InstallOperationContext, Installer},
         trust::PublisherTrust,
         types::{Compatibility, PluginError, SoftwareIdentityV1},
     },
@@ -137,6 +138,11 @@ pub struct PluginOperationV1 {
     pub error: Option<PluginError>,
 }
 
+pub use super::operation::{
+    PluginOperationKindV2, PluginOperationStageV2, PluginOperationStateV2, PluginOperationV2,
+    PluginPackageIdV2,
+};
+
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginLifecycleHintV1 {
@@ -166,8 +172,10 @@ pub struct PluginManager {
     trust: PublisherTrust,
     packages: PackageRegistry,
     mutation: Mutex<()>,
+    snapshot_publish: Mutex<()>,
     request_results: StdMutex<MutationRequestCache>,
-    operations: StdMutex<BTreeMap<String, (PluginOperationV1, Arc<AtomicBool>)>>,
+    operations: OperationRegistry,
+    operation_tasks: StdMutex<BTreeMap<String, tauri::async_runtime::JoinHandle<()>>>,
     runtime: StdMutex<BTreeMap<String, RuntimeState>>,
     agent: tokio::sync::RwLock<Option<Arc<AgentPluginClient>>>,
     host_generation: String,
@@ -184,9 +192,11 @@ pub struct PluginManager {
     rhino_lifecycle: RhinoLifecycle,
     closed: AtomicBool,
     event_sink: RwLock<Option<LifecycleEventSink>>,
+    operation_event_sink: RwLock<Option<OperationEventSink>>,
 }
 
 type LifecycleEventSink = Arc<dyn Fn(PluginLifecycleHintV1) + Send + Sync>;
+pub type OperationEventSink = Arc<dyn Fn(PluginOperationV2) + Send + Sync>;
 
 const REQUEST_RESULT_LIMIT: usize = 256;
 
@@ -200,7 +210,7 @@ struct MutationRequestFingerprint {
 
 #[derive(Clone)]
 enum MutationRequestResult {
-    Install(Result<PluginOperationV1, PluginError>),
+    Install(Result<PluginOperationV2, PluginError>),
     Retry(Result<PluginViewV1, PluginError>),
 }
 
@@ -551,6 +561,13 @@ fn attachment_state(value: &str) -> PluginAttachmentStateV1 {
     }
 }
 
+fn now_ms() -> Result<u64, PluginError> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .map_err(|_| PluginError::InvalidContract)
+}
+
 fn plugin_software_state(value: super::rhino::state::SoftwareStateV1) -> PluginSoftwareStateV1 {
     match value {
         super::rhino::state::SoftwareStateV1::NotDetected => PluginSoftwareStateV1::NotDetected,
@@ -653,7 +670,7 @@ fn recover_pending_rhino_install(
 }
 
 impl PluginManager {
-    pub fn open(root: &Path) -> Result<Self, PluginError> {
+    pub fn open(root: &Path) -> Result<Arc<Self>, PluginError> {
         if !root.is_absolute() {
             return Err(PluginError::StorageUnavailable);
         }
@@ -668,7 +685,13 @@ impl PluginManager {
             .find(|record| record.release.package_id == super::rhino::Package::ID);
         let pending_rhino_journal = packages.rhino.pending_install_journal().ok().flatten();
         let rhino_recovery = packages.rhino.recover(rhino_record.as_ref());
+        let mut recovered_rhino_install_target = None;
         match rhino_recovery {
+            Ok(super::rhino::state::NativeRecoveryAction::MarkCommitted) => {
+                recovered_rhino_install_target = pending_rhino_journal
+                    .as_ref()
+                    .map(|journal| journal.target_release.clone());
+            }
             Ok(super::rhino::state::NativeRecoveryAction::CommitTarget) => {
                 let recovered = pending_rhino_journal
                     .as_ref()
@@ -683,9 +706,17 @@ impl PluginManager {
                         )
                     });
                 match recovered {
-                    Ok(record) => {
-                        let _ = packages.rhino.recover(Some(&record));
-                    }
+                    Ok(record) => match packages.rhino.recover(Some(&record)) {
+                        Ok(
+                            super::rhino::state::NativeRecoveryAction::MarkCommitted
+                            | super::rhino::state::NativeRecoveryAction::Consistent,
+                        ) => {
+                            recovered_rhino_install_target = pending_rhino_journal
+                                .as_ref()
+                                .map(|journal| journal.target_release.clone());
+                        }
+                        _ => packages.rhino.mark_repair_required()?,
+                    },
                     Err(_) => packages.rhino.mark_repair_required()?,
                 }
             }
@@ -714,19 +745,22 @@ impl PluginManager {
                 agent_credential_available: false,
             },
         );
-        Ok(Self {
+        let operations = OperationRegistry::open(root)?;
+        let manager = Arc::new(Self {
             // Keep the shell-visible app-data path for child process arguments. On packaged
             // Windows applications canonicalization may expose a protected WpSystem backing
             // path that exists to the host but cannot be used by CreateProcess or Python.
-            // Installer owns canonical paths for containment and integrity checks.
+            // Installer owns component-checked managed paths for containment and integrity checks.
             root: root.to_path_buf(),
             installer,
             catalog,
             trust: PublisherTrust::production(),
             packages,
             mutation: Mutex::new(()),
+            snapshot_publish: Mutex::new(()),
             request_results: StdMutex::new(MutationRequestCache::default()),
-            operations: StdMutex::new(BTreeMap::new()),
+            operations,
+            operation_tasks: StdMutex::new(BTreeMap::new()),
             runtime: StdMutex::new(BTreeMap::new()),
             agent: tokio::sync::RwLock::new(None),
             host_generation: uuid::Uuid::new_v4().hyphenated().to_string(),
@@ -743,7 +777,13 @@ impl PluginManager {
             rhino_lifecycle,
             closed: AtomicBool::new(false),
             event_sink: RwLock::new(None),
-        })
+            operation_event_sink: RwLock::new(None),
+        });
+        manager.recover_operations()?;
+        if let Some(target) = recovered_rhino_install_target.as_ref() {
+            manager.reconcile_failed_rhino_install(target)?;
+        }
+        Ok(manager)
     }
 
     pub fn list(&self) -> Result<Vec<PluginViewV1>, PluginError> {
@@ -842,7 +882,10 @@ impl PluginManager {
             connector_instance_id: record.map(|item| item.connector_instance_id.clone()),
             generation: (!runtime.process_state.is_empty()).then_some(runtime.generation),
             revision: records.revision,
-            operation_id: None,
+            operation_id: self
+                .operations
+                .latest_for_package(package_id)?
+                .map(|operation| operation.operation_id),
             error: None,
             detail,
         })
@@ -943,11 +986,11 @@ impl PluginManager {
     }
 
     pub async fn install(
-        &self,
+        self: &Arc<Self>,
         package_id: &str,
         software_identity: &str,
         expected_revision: u64,
-    ) -> Result<PluginOperationV1, PluginError> {
+    ) -> Result<PluginOperationV2, PluginError> {
         self.install_package(
             package_id,
             Some(software_identity),
@@ -958,12 +1001,12 @@ impl PluginManager {
     }
 
     pub async fn install_package(
-        &self,
+        self: &Arc<Self>,
         package_id: &str,
         software_identity: Option<&str>,
         expected_revision: u64,
         request_id: uuid::Uuid,
-    ) -> Result<PluginOperationV1, PluginError> {
+    ) -> Result<PluginOperationV2, PluginError> {
         let _guard = self.mutation.lock().await;
         let fingerprint = MutationRequestFingerprint {
             action: "install",
@@ -977,9 +1020,48 @@ impl PluginManager {
                 MutationRequestResult::Retry(_) => Err(PluginError::RevisionConflict),
             };
         }
-        let result = self
-            .install_package_locked(package_id, software_identity, expected_revision)
-            .await;
+        if let Some(operation) = self.operations.find_request(
+            package_id,
+            &request_id.to_string(),
+            expected_revision,
+            software_identity,
+        )? {
+            self.remember_mutation_result(
+                request_id,
+                fingerprint,
+                MutationRequestResult::Install(Ok(operation.clone())),
+            )?;
+            return Ok(operation);
+        }
+        let result =
+            self.prepare_install(package_id, software_identity, expected_revision, request_id);
+        if let Ok(operation) = &result {
+            self.remember_mutation_result(
+                request_id,
+                fingerprint,
+                MutationRequestResult::Install(Ok(operation.clone())),
+            )?;
+            self.emit_operation(operation);
+            let manager = Arc::clone(self);
+            let operation_id = operation.operation_id.clone();
+            let package_id = package_id.to_owned();
+            let software_identity = software_identity.map(str::to_owned);
+            let task = tauri::async_runtime::spawn(async move {
+                manager
+                    .run_install(
+                        operation_id,
+                        package_id,
+                        software_identity,
+                        expected_revision,
+                    )
+                    .await;
+            });
+            self.operation_tasks
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .insert(operation.operation_id.clone(), task);
+            return Ok(operation.clone());
+        }
         self.remember_mutation_result(
             request_id,
             fingerprint,
@@ -988,12 +1070,13 @@ impl PluginManager {
         result
     }
 
-    async fn install_package_locked(
+    fn prepare_install(
         &self,
         package_id: &str,
         software_identity: Option<&str>,
         expected_revision: u64,
-    ) -> Result<PluginOperationV1, PluginError> {
+        request_id: uuid::Uuid,
+    ) -> Result<PluginOperationV2, PluginError> {
         let package = self.packages.resolve(package_id)?;
         let records = self.installer.records()?;
         if expected_revision != records.revision {
@@ -1012,13 +1095,15 @@ impl PluginManager {
         if reject_busy_runtime(package_id, package_running) {
             return Err(PluginError::PluginBusy);
         }
+        if self.operations.active_for_package(package_id)? {
+            return Err(PluginError::PluginBusy);
+        }
         let software = package.compatible_install_identity(software_identity)?;
         let signed = self
             .catalog
             .select_latest(package_id, &software.exact_build)
             .map_err(|_| PluginError::CatalogUnavailable)?;
         package.validate_signed_release(signed)?;
-        let native_handler = package.native_install_handler();
         let previous = records
             .installations
             .iter()
@@ -1036,82 +1121,235 @@ impl PluginManager {
         let verified = self.trust.verify(signed, now, previous)?;
         let operation_id = uuid::Uuid::new_v4().to_string();
         let cancelled = Arc::new(AtomicBool::new(false));
-        self.operations
-            .lock()
-            .map_err(|_| PluginError::StorageUnavailable)?
-            .insert(
-                operation_id.clone(),
-                (
-                    PluginOperationV1 {
-                        schema_version: 1,
-                        operation_id: operation_id.clone(),
-                        state: "running".into(),
-                        error: None,
-                    },
-                    cancelled.clone(),
-                ),
-            );
-        let downloads = self.root.join("downloads");
-        std::fs::create_dir_all(&downloads).map_err(|_| PluginError::StorageUnavailable)?;
-        let result = async {
-            // Production keeps the operator's system proxy: a locked-down host may reach GitHub
-            // only through it. No destination is excluded, so the signed origin and the
-            // credential-free CDN hop follow the same operator policy.
-            let archive = download::download(&verified, &downloads, &cancelled).await?;
-            let existing_connector = records
+        let operation = PluginOperationV2 {
+            schema_version: 2,
+            operation_id,
+            package_id: match package_id {
+                super::dlubal_rfem::Package::ID => PluginPackageIdV2::DlubalRfem,
+                super::rhino::Package::ID => PluginPackageIdV2::Rhino,
+                _ => return Err(PluginError::InvalidContract),
+            },
+            kind: if records
                 .installations
                 .iter()
-                .find(|record| record.release.package_id == package_id)
-                .map(|record| record.connector_instance_id.clone());
-            let connector = existing_connector
-                .clone()
-                .unwrap_or_else(|| format!("ci_{}", uuid::Uuid::new_v4().simple()));
-            if package_id == super::rhino::Package::ID && existing_connector.is_some() {
-                self.quiesce_rhino_session(&connector).await?;
-            }
-            let software_identity = software.safe_identity.clone();
-            let installer = Arc::clone(&self.installer);
-            let verified = verified.clone();
-            let cancelled = cancelled.clone();
-            let native_handler = native_handler.clone();
-            tokio::task::spawn_blocking(move || {
-                let installed = installer.install_with_activation(
-                    archive.path(),
-                    &verified,
-                    &connector,
-                    &software_identity,
-                    &cancelled,
-                    |record, directory| native_handler.install(record, directory),
-                )?;
-                // Host record commit is already durable. If only the terminal journal rewrite
-                // fails, startup reconciliation can prove the exact active release and Yak
-                // version and safely finish the journal without reporting a false install failure.
-                let _ = native_handler.finish(&installed);
-                Ok::<(), PluginError>(())
-            })
-            .await
-            .map_err(|_| PluginError::StorageUnavailable)??;
-            Ok::<(), PluginError>(())
-        }
-        .await;
-        let operation = PluginOperationV1 {
-            schema_version: 1,
-            operation_id: operation_id.clone(),
-            state: if result.is_ok() {
-                "succeeded"
+                .any(|record| record.release.package_id == package_id)
+            {
+                PluginOperationKindV2::Update
             } else {
-                "failed"
-            }
-            .into(),
-            error: result.as_ref().err().copied(),
+                PluginOperationKindV2::Install
+            },
+            state: PluginOperationStateV2::Queued,
+            stage: PluginOperationStageV2::Queued,
+            revision: 1,
+            bytes_completed: None,
+            bytes_total: Some(verified.archive_length()),
+            cancel_requested: false,
+            can_cancel: true,
+            started_at_ms: now_ms()?,
+            updated_at_ms: now_ms()?,
+            error: None,
         };
-        if let Ok(mut operations) = self.operations.lock() {
-            operations.insert(operation_id, (operation.clone(), cancelled));
+        self.operations.create(
+            operation.clone(),
+            super::operation::OperationTarget {
+                release_sequence: verified.manifest().release_sequence,
+                plugin_version: verified.manifest().plugin_version.clone(),
+                archive_digest: verified.archive_digest().to_owned(),
+                request_id: Some(request_id.to_string()),
+                expected_revision: Some(expected_revision),
+                software_identity: software_identity.map(str::to_owned),
+            },
+            cancelled,
+        )?;
+        Ok(operation)
+    }
+
+    async fn run_install(
+        self: Arc<Self>,
+        operation_id: String,
+        package_id: String,
+        software_identity: Option<String>,
+        expected_revision: u64,
+    ) {
+        let result = self
+            .run_install_inner(
+                &operation_id,
+                &package_id,
+                software_identity,
+                expected_revision,
+            )
+            .await;
+        let terminal = match result {
+            Ok(()) => self.update_operation(&operation_id, true, |operation| {
+                operation.state = PluginOperationStateV2::Succeeded;
+                operation.stage = PluginOperationStageV2::Completed;
+                operation.can_cancel = false;
+                operation.error = None;
+            }),
+            Err(error) => self.update_operation(&operation_id, true, |operation| {
+                operation.state = if error == PluginError::OperationCancelled {
+                    PluginOperationStateV2::Cancelled
+                } else {
+                    PluginOperationStateV2::Failed
+                };
+                operation.can_cancel = false;
+                operation.error = Some(error);
+            }),
+        };
+        if let Ok(operation) = terminal {
+            self.emit_operation(&operation);
+            if operation.state == PluginOperationStateV2::Succeeded
+                && package_id == super::rhino::Package::ID
+            {
+                self.rhino_retry.notify_one();
+            }
         }
-        if result.is_ok() && package_id == super::rhino::Package::ID {
-            self.rhino_retry.notify_one();
+    }
+
+    async fn run_install_inner(
+        self: &Arc<Self>,
+        operation_id: &str,
+        package_id: &str,
+        software_identity: Option<String>,
+        expected_revision: u64,
+    ) -> Result<(), PluginError> {
+        let entry = self.operations.entry(operation_id)?;
+        if entry.cancelled.load(Ordering::Acquire) {
+            return Err(PluginError::OperationCancelled);
         }
-        result.map(|_| operation)
+        self.update_operation(operation_id, true, |operation| {
+            operation.state = PluginOperationStateV2::Running;
+            operation.stage = PluginOperationStageV2::Validating;
+        })?;
+        let package = self.packages.resolve(package_id)?;
+        let records = self.installer.records()?;
+        if records.revision != expected_revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        let software = package.compatible_install_identity(software_identity.as_deref())?;
+        let previous = records
+            .installations
+            .iter()
+            .find(|record| record.release.package_id == package_id)
+            .map(|record| {
+                (
+                    record.release.release_sequence,
+                    record.archive_digest.as_str(),
+                )
+            });
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| PluginError::InvalidContract)?
+            .as_secs();
+        let signed = self
+            .catalog
+            .select_latest(package_id, &software.exact_build)
+            .map_err(|_| PluginError::CatalogUnavailable)?;
+        package.validate_signed_release(signed)?;
+        let verified = self.trust.verify(signed, now, previous)?;
+        if verified.manifest().release_sequence != entry.target.release_sequence
+            || verified.manifest().plugin_version != entry.target.plugin_version
+            || verified.archive_digest() != entry.target.archive_digest
+        {
+            return Err(PluginError::ArtifactMismatch);
+        }
+        self.update_operation(operation_id, true, |operation| {
+            operation.stage = PluginOperationStageV2::Downloading;
+            operation.bytes_completed = Some(0);
+            operation.bytes_total = Some(verified.archive_length());
+        })?;
+        let downloads = self.root.join("downloads");
+        std::fs::create_dir_all(&downloads).map_err(|_| PluginError::StorageUnavailable)?;
+        let manager = Arc::clone(self);
+        let operation_key = operation_id.to_owned();
+        let progress = move |completed: u64, total: u64| {
+            let _ = manager.update_operation(&operation_key, false, |operation| {
+                operation.bytes_completed = Some(completed.min(total));
+                operation.bytes_total = Some(total);
+            });
+        };
+        let archive = download::download_for_operation(
+            &verified,
+            &downloads,
+            operation_id,
+            &entry.cancelled,
+            Some(&progress),
+        )
+        .await?;
+        let existing_connector = records
+            .installations
+            .iter()
+            .find(|record| record.release.package_id == package_id)
+            .map(|record| record.connector_instance_id.clone());
+        let connector = existing_connector
+            .clone()
+            .unwrap_or_else(|| format!("ci_{}", uuid::Uuid::new_v4().simple()));
+        if package_id == super::rhino::Package::ID && existing_connector.is_some() {
+            self.quiesce_rhino_session(&connector).await?;
+        }
+        self.update_operation(operation_id, true, |operation| {
+            operation.stage = PluginOperationStageV2::Extracting;
+        })?;
+        let installer = Arc::clone(&self.installer);
+        let verified_for_install = verified.clone();
+        let cancelled = entry.cancelled.clone();
+        let native_handler = package.native_install_handler();
+        let progress_manager = Arc::clone(self);
+        let progress_operation_id = operation_id.to_owned();
+        let operation_uuid =
+            uuid::Uuid::parse_str(operation_id).map_err(|_| PluginError::InvalidContract)?;
+        let installed = tokio::task::spawn_blocking(move || {
+            installer
+                .install_with_activation_progress(
+                    archive.path(),
+                    &verified_for_install,
+                    &connector,
+                    &software.safe_identity,
+                    InstallOperationContext {
+                        cancelled: &cancelled,
+                        operation_id: operation_uuid,
+                        report_stage: |stage| {
+                            let stage = match stage {
+                                super::host::installer::InstallProgressStage::Extracting => {
+                                    PluginOperationStageV2::Extracting
+                                }
+                                super::host::installer::InstallProgressStage::Verifying => {
+                                    PluginOperationStageV2::Verifying
+                                }
+                                super::host::installer::InstallProgressStage::Publishing => {
+                                    PluginOperationStageV2::Publishing
+                                }
+                                super::host::installer::InstallProgressStage::Activating => {
+                                    PluginOperationStageV2::Activating
+                                }
+                            };
+                            let _ = progress_manager.update_operation(
+                                &progress_operation_id,
+                                true,
+                                |operation| {
+                                    operation.stage = stage;
+                                    operation.can_cancel = matches!(
+                                        stage,
+                                        PluginOperationStageV2::Extracting
+                                            | PluginOperationStageV2::Verifying
+                                    );
+                                },
+                            );
+                        },
+                    },
+                    |record, directory| native_handler.install(record, directory),
+                )
+                .map(|installed| (installed, native_handler))
+        })
+        .await
+        .map_err(|_| PluginError::StorageUnavailable)??;
+        let _ = installed.1.finish(&installed.0);
+        self.update_operation(operation_id, true, |operation| {
+            operation.stage = PluginOperationStageV2::Reconciling;
+            operation.can_cancel = false;
+        })?;
+        let _ = self.get(package_id)?;
+        Ok(())
     }
 
     async fn quiesce_rhino_session(&self, connector: &str) -> Result<(), PluginError> {
@@ -1447,6 +1685,15 @@ impl PluginManager {
         loop {
             if self.closed.load(Ordering::Acquire) {
                 return;
+            }
+
+            if self.rhino_lifecycle.manually_stopped() {
+                tokio::select! {
+                    _ = self.rhino_retry.notified() => {},
+                    _ = self.rhino_stop.notified() => {},
+                    _ = tokio::time::sleep(std::time::Duration::from_millis(500)) => {},
+                }
+                continue;
             }
 
             let record = match self.refresh_rhino_admission().await {
@@ -1792,6 +2039,10 @@ impl PluginManager {
     }
 
     async fn publish_snapshot(&self) -> Result<(), PluginError> {
+        // Reconcile and lifecycle callbacks can both publish the same revision. Serialize the
+        // full renew/replace transaction so the Agent never receives a duplicate revision from
+        // two concurrent Host writers.
+        let _snapshot_guard = self.snapshot_publish.lock().await;
         let Some(agent) = self.agent.read().await.clone() else {
             return Err(PluginError::AgentUnavailable);
         };
@@ -2024,35 +2275,109 @@ impl PluginManager {
         }
     }
 
+    pub fn configure_operation_events(&self, sink: OperationEventSink) {
+        if let Ok(mut current) = self.operation_event_sink.write() {
+            *current = Some(sink);
+        }
+    }
+
+    fn emit_operation(&self, operation: &PluginOperationV2) {
+        let Ok(sink) = self.operation_event_sink.read() else {
+            return;
+        };
+        if let Some(sink) = sink.as_ref() {
+            sink(operation.clone());
+        }
+    }
+
+    fn update_operation<F>(
+        &self,
+        operation_id: &str,
+        persist: bool,
+        update: F,
+    ) -> Result<PluginOperationV2, PluginError>
+    where
+        F: FnOnce(&mut PluginOperationV2),
+    {
+        let operation = self.operations.update(operation_id, persist, update)?;
+        self.emit_operation(&operation);
+        Ok(operation)
+    }
+
+    fn recover_operations(&self) -> Result<(), PluginError> {
+        let records = self.installer.records()?;
+        let recovered = self.operations.recover_active(|entry| {
+            records.installations.iter().any(|record| {
+                record.release.package_id == entry.operation.package_id.as_str()
+                    && record.release.release_sequence == entry.target.release_sequence
+                    && record.release.plugin_version == entry.target.plugin_version
+                    && record.archive_digest == entry.target.archive_digest
+            })
+        })?;
+        for operation in recovered {
+            let _ = std::fs::remove_file(
+                self.root
+                    .join("downloads")
+                    .join(format!("{}.zip", operation.operation_id)),
+            );
+            let _ =
+                std::fs::remove_dir_all(self.root.join("staging").join(&operation.operation_id));
+        }
+        Ok(())
+    }
+
+    fn reconcile_failed_rhino_install(
+        &self,
+        target: &ReleaseIdentityV1,
+    ) -> Result<(), PluginError> {
+        if target.package_id != super::rhino::Package::ID {
+            return Ok(());
+        }
+        let records = self.installer.records()?;
+        let Some(record) = records.installations.iter().find(|record| {
+            record.release.package_id == target.package_id
+                && record.release.plugin_version == target.version
+                && record.archive_digest == target.sha256
+        }) else {
+            return Ok(());
+        };
+        self.operations.reconcile_failed_as_succeeded(|entry| {
+            entry.operation.package_id.as_str() == super::rhino::Package::ID
+                && entry.operation.stage == super::operation::PluginOperationStageV2::Activating
+                && entry.operation.error == Some(PluginError::InvalidContract)
+                && entry.target.release_sequence == record.release.release_sequence
+                && entry.target.plugin_version == record.release.plugin_version
+                && entry.target.archive_digest == record.archive_digest
+        })?;
+        Ok(())
+    }
+
     pub fn get_operation(
         &self,
         operation_id: uuid::Uuid,
-    ) -> Result<PluginOperationV1, PluginError> {
-        self.operations
-            .lock()
-            .map_err(|_| PluginError::StorageUnavailable)?
-            .get(&operation_id.to_string())
-            .map(|(operation, _)| operation.clone())
-            .ok_or(PluginError::InvalidContract)
+    ) -> Result<PluginOperationV2, PluginError> {
+        self.operations.get(&operation_id.to_string())
     }
 
     pub fn cancel_operation(
         &self,
         operation_id: uuid::Uuid,
-    ) -> Result<PluginOperationV1, PluginError> {
-        let mut operations = self
-            .operations
-            .lock()
-            .map_err(|_| PluginError::StorageUnavailable)?;
-        let (operation, cancelled) = operations
-            .get_mut(&operation_id.to_string())
-            .ok_or(PluginError::InvalidContract)?;
-        if operation.state == "running" {
-            cancelled.store(true, Ordering::Release);
-            operation.state = "cancelled".into();
-            operation.error = Some(PluginError::OperationCancelled);
+    ) -> Result<PluginOperationV2, PluginError> {
+        let operation = self.operations.get(&operation_id.to_string())?;
+        if !matches!(
+            operation.state,
+            PluginOperationStateV2::Queued | PluginOperationStateV2::Running
+        ) {
+            return Ok(operation);
         }
-        Ok(operation.clone())
+        if !operation.can_cancel {
+            return Err(PluginError::UnsupportedOperation);
+        }
+        let operation = self
+            .operations
+            .cancel_requested(&operation_id.to_string())?;
+        self.emit_operation(&operation);
+        Ok(operation)
     }
 
     pub async fn uninstall(
@@ -2162,6 +2487,28 @@ impl PluginManager {
         self.closed.store(true, Ordering::Release);
         self.rhino_stop.notify_one();
         self.rhino_retry.notify_waiters();
+        let task_ids: Vec<String> = self
+            .operation_tasks
+            .lock()
+            .map(|tasks| tasks.keys().cloned().collect())
+            .unwrap_or_default();
+        for operation_id in task_ids {
+            if let Ok(operation_id) = uuid::Uuid::parse_str(&operation_id) {
+                let _ = self.cancel_operation(operation_id);
+            }
+        }
+        let operation_tasks = self
+            .operation_tasks
+            .lock()
+            .map(|mut tasks| std::mem::take(&mut *tasks))
+            .unwrap_or_default();
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+        for (_, mut task) in operation_tasks.into_iter() {
+            if tokio::time::timeout_at(deadline, &mut task).await.is_err() {
+                task.abort();
+                let _ = task.await;
+            }
+        }
         if let Some(mut listener) = self.rhino_listener.lock().await.take() {
             if tokio::time::timeout(std::time::Duration::from_secs(8), &mut listener)
                 .await
@@ -2185,7 +2532,7 @@ pub struct PluginManagerState(RwLock<Option<Arc<PluginManager>>>);
 
 impl PluginManagerState {
     pub fn initialize(&self, root: &Path) -> Result<(), PluginError> {
-        let manager = Arc::new(PluginManager::open(root)?);
+        let manager = PluginManager::open(root)?;
         let mut state = self
             .0
             .write()
@@ -2432,8 +2779,7 @@ mod rhino_attachment_tests {
     #[tokio::test]
     async fn rhino_mutation_waits_for_listener_owned_runtime_cleanup() {
         let root = tempfile::tempdir().expect("temporary plugin root");
-        let manager =
-            std::sync::Arc::new(PluginManager::open(root.path()).expect("plugin manager"));
+        let manager = PluginManager::open(root.path()).expect("plugin manager");
         let connector = format!("ci_{}", "2".repeat(32));
         manager.runtime.lock().expect("runtime state").insert(
             connector.clone(),

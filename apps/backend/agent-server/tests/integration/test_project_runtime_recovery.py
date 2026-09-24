@@ -55,8 +55,7 @@ async def _race_for_one_session(stack, project, first_thread_id, second_thread_i
     return sessions[0]
 
 
-@pytest.mark.asyncio
-async def test_reconcile_is_non_executing_and_an_exact_interrupted_mapping_can_reconnect_once(
+def test_readiness_hides_interrupted_sandbox_and_session_routes_are_retired(
     tmp_path: Path,
 ) -> None:
     with running_project_runtime_stack(tmp_path) as stack:
@@ -80,8 +79,9 @@ async def test_reconcile_is_non_executing_and_an_exact_interrupted_mapping_can_r
         assert interrupted.status_code == 200, interrupted.text
         assert "__interrupt__" in interrupted.json()
         assert source.read_bytes() == b"baseline\n"
-        before = stack.readiness(project)
-        assert before["reason"] == "SANDBOX_RECOVERY_REQUIRED"
+        before = stack.readiness(project, thread_id)
+        assert before["ready"] is True
+        assert before["reason"] is None
 
         reconciled = httpx.post(
             f"{stack.agent.url}/project-runtime/reconcile",
@@ -91,18 +91,17 @@ async def test_reconcile_is_non_executing_and_an_exact_interrupted_mapping_can_r
         )
         assert reconciled.status_code == 204, reconciled.text
         assert source.read_bytes() == b"baseline\n"
-        assert stack.readiness(project)["reason"] == "SANDBOX_RECOVERY_REQUIRED"
+        assert stack.readiness(project, thread_id)["ready"] is True
 
-        recovered = httpx.post(
+        retired_route = httpx.post(
             f"{stack.agent.url}/project-runtime/projects/{project.project_id}/session/recover",
             params={"bindingVersion": project.workspace_binding_version},
             headers={"Authorization": f"Bearer {stack.agent.ui_token}"},
-            timeout=30,
+            timeout=5,
         )
-        assert recovered.status_code == 204, recovered.text
-
-        assert source.read_bytes() == remote_result
-        assert stack.readiness(project)["ready"] is True
+        assert retired_route.status_code == 404, retired_route.text
+        assert source.read_bytes() == b"baseline\n"
+        assert remote_result not in source.read_bytes()
 
 
 def test_injected_api_journal_crash_requires_explicit_recovery_without_a_mixed_result(
@@ -185,9 +184,9 @@ async def test_same_project_race_and_interrupted_recovery_remain_deterministic_o
                     "/workspace/source.txt", expected
                 )
 
-            record = await opened.repository.get(project.project_id)
+            record = await opened.repository.get(project.project_id, first_thread_id)
             assert record is not None
-            assert record.state == "interrupted"
+            assert record.state == "idle"
             reconnected = await ProjectExecutionSession.reconnect(
                 api=opened.api,
                 lifecycle=opened.lifecycle,

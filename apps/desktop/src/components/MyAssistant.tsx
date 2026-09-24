@@ -91,9 +91,6 @@ type ProjectExecutionRuntimeContextValue = {
   readonly exportChangeSet: () => Promise<void>;
   readonly abandonChangeSet: () => Promise<void>;
   readonly recoverChangeSet: () => Promise<void>;
-  readonly recoverSession: () => Promise<void>;
-  readonly cleanupSession: () => Promise<void>;
-  readonly abandonSession: () => Promise<void>;
 };
 
 export type AgentServerThreadListStatus = {
@@ -438,6 +435,12 @@ function ProjectExecutionRuntimeProvider({
   readonly connection: AgentServerConnection;
 }>) {
   const { selection } = useProjectSelection();
+  const activeThreadId = useAuiState((state) => {
+    const active = state.threads.threadItems.find(
+      (thread) => thread.id === state.threads.mainThreadId,
+    );
+    return active?.remoteId ?? null;
+  });
   const projectRuntimeClient = useMemo<ProjectRuntimeClient>(
     () => createProjectRuntimeClient({ connection }),
     [connection],
@@ -447,6 +450,7 @@ function ProjectExecutionRuntimeProvider({
       connection,
       projectId: selection?.projectId ?? null,
       workspaceBindingVersion: selection?.workspaceBindingVersion ?? null,
+      threadId: activeThreadId,
       client: projectRuntimeClient,
     });
   const requireChangeSetAction = useCallback(() => {
@@ -484,38 +488,6 @@ function ProjectExecutionRuntimeProvider({
     await action.client.recoverChangeSet(action.projectId, action.changeSetId);
     refreshExecutionReadiness();
   }, [refreshExecutionReadiness, requireChangeSetAction]);
-  const requireSessionAction = useCallback(() => {
-    if (!selection) return null;
-    return {
-      client: projectRuntimeClient,
-      projectId: selection.projectId,
-      workspaceBindingVersion: selection.workspaceBindingVersion,
-    };
-  }, [projectRuntimeClient, selection]);
-  const recoverSession = useCallback(async () => {
-    const action = requireSessionAction();
-    if (!action) return;
-    await action.client.recoverSession(
-      action.projectId,
-      action.workspaceBindingVersion,
-    );
-    refreshExecutionReadiness();
-  }, [refreshExecutionReadiness, requireSessionAction]);
-  const cleanupSession = useCallback(async () => {
-    const action = requireSessionAction();
-    if (!action) return;
-    await action.client.cleanupSession(action.projectId);
-    refreshExecutionReadiness();
-  }, [refreshExecutionReadiness, requireSessionAction]);
-  const abandonSession = useCallback(async () => {
-    const action = requireSessionAction();
-    if (!action) return;
-    await action.client.abandonSession(
-      action.projectId,
-      action.workspaceBindingVersion,
-    );
-    refreshExecutionReadiness();
-  }, [refreshExecutionReadiness, requireSessionAction]);
   const value = useMemo<ProjectExecutionRuntimeContextValue>(
     () => ({
       state: executionReadiness,
@@ -523,19 +495,13 @@ function ProjectExecutionRuntimeProvider({
       exportChangeSet,
       abandonChangeSet,
       recoverChangeSet,
-      recoverSession,
-      cleanupSession,
-      abandonSession,
     }),
     [
       abandonChangeSet,
-      abandonSession,
-      cleanupSession,
       executionReadiness,
       exportChangeSet,
       refreshExecutionReadiness,
       recoverChangeSet,
-      recoverSession,
     ],
   );
 
@@ -736,21 +702,11 @@ export function MyAssistant() {
       onRetryAgent: retryAgentFromComposer,
       onRelink: openRelinkProject,
       onReloadProject: reloadProjectForReselection,
-      onRecoverSession: () => {
-        void projectExecutionRuntime.recoverSession().catch(() => undefined);
-      },
-      onCleanupSession: () => {
-        void projectExecutionRuntime.cleanupSession().catch(() => undefined);
-      },
-      onAbandonSession: () => {
-        void projectExecutionRuntime.abandonSession().catch(() => undefined);
-      },
     }),
     [
       catalog.activeProjects,
       openCreateProject,
       openRelinkProject,
-      projectExecutionRuntime,
       reloadProjectForReselection,
       retryAgentFromComposer,
       retryApiFromComposer,

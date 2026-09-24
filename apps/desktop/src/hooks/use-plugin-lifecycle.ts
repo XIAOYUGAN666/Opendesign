@@ -8,18 +8,40 @@ import {
   type PluginHostClient,
   type PluginPackageId,
 } from "@/lib/plugins/client";
-import type { PluginViewV1 } from "@/lib/plugins/generated/host-contract";
+import type {
+  PluginOperationV2,
+  PluginViewV1,
+} from "@/lib/plugins/generated/host-contract";
 
 export type PluginLifecycleState =
   | { readonly phase: "loading" }
   | { readonly phase: "ready"; readonly plugins: readonly PluginViewV1[] }
   | { readonly phase: "failed"; readonly error: PluginClientError };
 
+export type PluginOperationMap = Readonly<
+  Record<PluginPackageId, PluginOperationV2 | undefined>
+>;
+
+export type PluginQuickActionRunner = <T>(
+  packageId: PluginPackageId,
+  action: () => Promise<T>,
+) => Promise<T>;
+
 function safeError(caught: unknown): PluginClientError {
   return typeof caught === "object" && caught !== null && "category" in caught
     ? (caught as PluginClientError)
     : { category: "hostUnavailable" };
 }
+
+const emptyOperations: PluginOperationMap = {
+  "dlubal-rfem": undefined,
+  rhino: undefined,
+};
+
+const emptyQuickActions: Readonly<Record<PluginPackageId, boolean>> = {
+  "dlubal-rfem": false,
+  rhino: false,
+};
 
 export function usePluginLifecycle(clientOverride?: PluginHostClient) {
   const client = useMemo(
@@ -29,24 +51,76 @@ export function usePluginLifecycle(clientOverride?: PluginHostClient) {
   const [state, setState] = useState<PluginLifecycleState>({
     phase: "loading",
   });
+  const [operations, setOperations] =
+    useState<PluginOperationMap>(emptyOperations);
+  const [quickActions, setQuickActions] = useState(emptyQuickActions);
   const stateRef = useRef(state);
+  const operationsRef = useRef(operations);
 
   const publish = useCallback((next: PluginLifecycleState) => {
     stateRef.current = next;
     setState(next);
   }, []);
 
+  const registerOperation = useCallback((operation: PluginOperationV2) => {
+    const packageId = operation.packageId as PluginPackageId;
+    const current = operationsRef.current[packageId];
+    if (current) {
+      if (current.operationId === operation.operationId) {
+        if (current.revision >= operation.revision) return;
+      } else {
+        const currentIsActive =
+          current.state === "queued" || current.state === "running";
+        const incomingIsActive =
+          operation.state === "queued" || operation.state === "running";
+
+        // Revisions are scoped to an operation ID and restart at 1 for every retry.
+        // Since the Host permits one active operation per package, an incoming active
+        // operation supersedes an older terminal result; a late terminal event from an
+        // older operation must not replace the currently active one.
+        if (currentIsActive !== incomingIsActive) {
+          if (currentIsActive) return;
+        } else if (
+          current.startedAtMs > operation.startedAtMs ||
+          (current.startedAtMs === operation.startedAtMs &&
+            current.updatedAtMs >= operation.updatedAtMs)
+        ) {
+          return;
+        }
+      }
+    }
+    const next = { ...operationsRef.current, [packageId]: operation };
+    operationsRef.current = next;
+    setOperations(next);
+  }, []);
+
+  const rehydrate = useCallback(
+    async (plugins: readonly PluginViewV1[]) => {
+      await Promise.all(
+        plugins.map(async (plugin) => {
+          if (!plugin.operationId) return;
+          try {
+            const operation = await client.getOperation(plugin.operationId);
+            if (operation.operationId === plugin.operationId) {
+              registerOperation(operation);
+            }
+          } catch {
+            // The plugin snapshot remains the authoritative recovery fallback.
+          }
+        }),
+      );
+    },
+    [client, registerOperation],
+  );
+
   const refresh = useCallback(
     async (packageId?: PluginPackageId) => {
       try {
         const current = stateRef.current;
-        const packageWasLoaded =
-          packageId !== undefined &&
-          current.phase === "ready" &&
-          current.plugins.some((plugin) => plugin.packageId === packageId);
-
-        if (!packageWasLoaded || packageId === undefined) {
-          publish({ phase: "ready", plugins: await client.list() });
+        if (packageId === undefined) {
+          const plugins = await client.list();
+          publish({ phase: "ready", plugins });
+          await rehydrate(plugins);
           return;
         }
 
@@ -54,52 +128,114 @@ export function usePluginLifecycle(clientOverride?: PluginHostClient) {
         if (updated.packageId !== packageId) {
           throw Object.freeze({ category: "contractViolation" });
         }
-        const latest = stateRef.current;
-        if (
-          latest.phase !== "ready" ||
-          !latest.plugins.some((plugin) => plugin.packageId === packageId)
-        ) {
-          publish({ phase: "ready", plugins: await client.list() });
+        if (updated.operationId) {
+          try {
+            registerOperation(await client.getOperation(updated.operationId));
+          } catch {
+            // Keep the plugin snapshot usable if a terminal record was pruned.
+          }
+        }
+        if (current.phase !== "ready") {
+          const plugins = await client.list();
+          publish({ phase: "ready", plugins });
+          await rehydrate(plugins);
           return;
         }
-        const previous = latest.plugins.find(
+        const previous = current.plugins.find(
           (plugin) => plugin.packageId === packageId,
-        )!;
-        if (updated.revision < previous.revision) return;
-        publish({
-          phase: "ready",
-          plugins: latest.plugins.map((plugin) =>
-            plugin.packageId === packageId ? updated : plugin,
-          ),
-        });
+        );
+        if (!previous || updated.revision >= previous.revision) {
+          publish({
+            phase: "ready",
+            plugins: current.plugins.some(
+              (plugin) => plugin.packageId === packageId,
+            )
+              ? current.plugins.map((plugin) =>
+                  plugin.packageId === packageId ? updated : plugin,
+                )
+              : [...current.plugins, updated],
+          });
+        }
       } catch (caught) {
         publish({ phase: "failed", error: safeError(caught) });
       }
     },
-    [client, publish],
+    [client, publish, rehydrate, registerOperation],
+  );
+
+  const cancelOperation = useCallback(
+    async (operationId: string) => {
+      const operation = await client.cancelOperation(operationId);
+      registerOperation(operation);
+      return operation;
+    },
+    [client, registerOperation],
+  );
+
+  const runQuickAction = useCallback<PluginQuickActionRunner>(
+    async (packageId, action) => {
+      setQuickActions((current) => ({ ...current, [packageId]: true }));
+      try {
+        return await action();
+      } finally {
+        setQuickActions((current) => ({ ...current, [packageId]: false }));
+      }
+    },
+    [],
   );
 
   useEffect(() => {
     let disposed = false;
-    let unlisten: (() => void) | undefined;
-    void Promise.resolve().then(() => {
-      if (!disposed) return refresh();
-      return undefined;
-    });
+    let unlistenLifecycle: (() => void) | undefined;
+    let unlistenOperations: (() => void) | undefined;
     void client
-      .subscribe((hint) => void refresh(hint.packageId))
+      .subscribe((hint) => {
+        if (!disposed) void refresh(hint.packageId);
+      })
       .then((dispose) => {
         if (disposed) dispose();
-        else unlisten = dispose;
+        else unlistenLifecycle = dispose;
       })
-      .catch(() => {
-        // Listing/getting the Host snapshot remains the recovery truth.
-      });
+      .catch(() => undefined);
+    void client
+      .subscribeOperations((operation) => {
+        if (!disposed) registerOperation(operation);
+      })
+      .then((dispose) => {
+        if (disposed) dispose();
+        else unlistenOperations = dispose;
+      })
+      .catch(() => undefined);
+    queueMicrotask(() => {
+      if (!disposed) void refresh();
+    });
     return () => {
       disposed = true;
-      unlisten?.();
+      unlistenLifecycle?.();
+      unlistenOperations?.();
     };
-  }, [client, refresh]);
+  }, [client, refresh, registerOperation]);
 
-  return useMemo(() => ({ state, refresh }), [refresh, state]);
+  return useMemo(
+    () => ({
+      client,
+      state,
+      operations,
+      quickActions,
+      refresh,
+      registerOperation,
+      cancelOperation,
+      runQuickAction,
+    }),
+    [
+      cancelOperation,
+      client,
+      operations,
+      quickActions,
+      refresh,
+      registerOperation,
+      runQuickAction,
+      state,
+    ],
+  );
 }

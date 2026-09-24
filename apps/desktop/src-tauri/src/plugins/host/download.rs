@@ -3,7 +3,7 @@
 use std::{
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use sha2::{Digest, Sha256};
@@ -13,6 +13,9 @@ use super::{
     trust::{encode_digest, VerifiedRelease},
     types::PluginError,
 };
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const TRANSFER_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub struct DownloadedArchive {
     path: PathBuf,
@@ -55,8 +58,9 @@ pub fn validated_release_redirect(location: &str) -> Result<reqwest::Url, Plugin
 fn client() -> Result<reqwest::Client, PluginError> {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(120))
+        // Large signed artifacts may be transferred through a slow but healthy operator proxy.
+        // Bound connection and idle-read time instead of imposing a fixed total transfer limit.
+        .connect_timeout(CONNECT_TIMEOUT)
         .build()
         .map_err(|_| PluginError::DownloadFailed)
 }
@@ -66,24 +70,50 @@ pub async fn download(
     directory: &Path,
     cancelled: &AtomicBool,
 ) -> Result<DownloadedArchive, PluginError> {
-    let client = client()?;
-    download_with_client(verified, directory, cancelled, &client).await
+    let operation_id = uuid::Uuid::new_v4().to_string();
+    download_for_operation(verified, directory, &operation_id, cancelled, None).await
 }
 
-async fn download_with_client(
+pub async fn download_for_operation(
     verified: &VerifiedRelease,
     directory: &Path,
+    operation_id: &str,
     cancelled: &AtomicBool,
+    progress: Option<&ProgressCallback>,
+) -> Result<DownloadedArchive, PluginError> {
+    uuid::Uuid::parse_str(operation_id).map_err(|_| PluginError::InvalidContract)?;
+    let client = client()?;
+    download_with_observer(
+        verified,
+        directory,
+        operation_id,
+        cancelled,
+        progress,
+        &client,
+    )
+    .await
+}
+
+pub type ProgressCallback = dyn Fn(u64, u64) + Send + Sync;
+
+async fn download_with_observer(
+    verified: &VerifiedRelease,
+    directory: &Path,
+    operation_id: &str,
+    cancelled: &AtomicBool,
+    progress: Option<&ProgressCallback>,
     client: &reqwest::Client,
 ) -> Result<DownloadedArchive, PluginError> {
     if cancelled.load(Ordering::Acquire) {
         return Err(PluginError::OperationCancelled);
     }
-    let mut response = client
-        .get(verified.archive_url())
-        .send()
-        .await
-        .map_err(|_| PluginError::DownloadFailed)?;
+    let mut response = tokio::time::timeout(
+        TRANSFER_IDLE_TIMEOUT,
+        client.get(verified.archive_url()).send(),
+    )
+    .await
+    .map_err(|_| PluginError::DownloadFailed)?
+    .map_err(|_| PluginError::DownloadFailed)?;
     if response.status() == reqwest::StatusCode::FOUND {
         // GitHub release assets require one explicit CDN hop. Recheck the origin and construct a
         // fresh credential-free request; reqwest never follows redirects.
@@ -92,11 +122,13 @@ async fn download_with_client(
             .get(reqwest::header::LOCATION)
             .and_then(|value| value.to_str().ok())
             .ok_or(PluginError::DownloadRejected)?;
-        response = client
-            .get(validated_release_redirect(location)?)
-            .send()
-            .await
-            .map_err(|_| PluginError::DownloadFailed)?;
+        response = tokio::time::timeout(
+            TRANSFER_IDLE_TIMEOUT,
+            client.get(validated_release_redirect(location)?).send(),
+        )
+        .await
+        .map_err(|_| PluginError::DownloadFailed)?
+        .map_err(|_| PluginError::DownloadFailed)?;
     }
     if !response.status().is_success() {
         return Err(PluginError::DownloadRejected);
@@ -107,7 +139,7 @@ async fn download_with_client(
     {
         return Err(PluginError::DownloadRejected);
     }
-    let path = directory.join(format!("{}.zip", uuid::Uuid::new_v4()));
+    let path = directory.join(format!("{operation_id}.zip"));
     let owned: DownloadedArchive;
     let mut output = tokio::fs::OpenOptions::new()
         .write(true)
@@ -116,7 +148,7 @@ async fn download_with_client(
         .await
         .map_err(|_| PluginError::StorageUnavailable)?;
     owned = DownloadedArchive { path };
-    verify_response_body(&mut response, verified, &mut output, cancelled).await?;
+    verify_response_body(&mut response, verified, &mut output, cancelled, progress).await?;
     output
         .sync_all()
         .await
@@ -146,12 +178,17 @@ async fn verify_response_body<W: AsyncWrite + Unpin>(
     verified: &VerifiedRelease,
     output: &mut W,
     cancelled: &AtomicBool,
+    progress: Option<&ProgressCallback>,
 ) -> Result<(), PluginError> {
     let expected = verified.archive_length();
     let mut total = 0_u64;
     let mut digest = Sha256::new();
+    let mut last_report = Instant::now() - Duration::from_secs(1);
     loop {
-        let chunk = response.chunk().await.map_err(chunk_error)?;
+        let chunk = tokio::time::timeout(TRANSFER_IDLE_TIMEOUT, response.chunk())
+            .await
+            .map_err(|_| PluginError::DownloadFailed)?
+            .map_err(chunk_error)?;
         let Some(chunk) = chunk else {
             break;
         };
@@ -167,9 +204,21 @@ async fn verify_response_body<W: AsyncWrite + Unpin>(
             .write_all(&chunk)
             .await
             .map_err(|_| PluginError::StorageUnavailable)?;
+        if let Some(progress) = progress {
+            if total == chunk.len() as u64
+                || total == expected
+                || last_report.elapsed() >= Duration::from_millis(250)
+            {
+                progress(total, expected);
+                last_report = Instant::now();
+            }
+        }
     }
     if total != expected || encode_digest(&digest.finalize()) != verified.archive_digest() {
         return Err(PluginError::ArtifactMismatch);
+    }
+    if let Some(progress) = progress {
+        progress(total, expected);
     }
     Ok(())
 }
@@ -179,6 +228,7 @@ mod tests {
     use std::{
         io::{Read, Write},
         net::{TcpListener, TcpStream},
+        sync::{Arc, Mutex},
     };
 
     use ed25519_dalek::{Signer, SigningKey};
@@ -201,6 +251,16 @@ mod tests {
             .no_proxy()
             .build()
             .expect("build direct loopback test client")
+    }
+
+    async fn download_with_client(
+        verified: &VerifiedRelease,
+        directory: &Path,
+        cancelled: &AtomicBool,
+        client: &reqwest::Client,
+    ) -> Result<DownloadedArchive, PluginError> {
+        let operation_id = uuid::Uuid::new_v4().to_string();
+        download_with_observer(verified, directory, &operation_id, cancelled, None, client).await
     }
 
     /// Signs a release whose archive bytes are exactly `body`, using a test-only publisher key.
@@ -309,6 +369,12 @@ mod tests {
                     eprintln!("test loopback accept deadline elapsed");
                     return false;
                 };
+                // Windows can inherit the listener's non-blocking mode on accepted sockets. The
+                // request read below intentionally uses a bounded blocking timeout so the fixture
+                // is deterministic across platforms.
+                stream
+                    .set_nonblocking(false)
+                    .expect("blocking accepted stream");
                 stream
                     .set_read_timeout(Some(Duration::from_secs(30)))
                     .expect("read timeout");
@@ -382,6 +448,47 @@ mod tests {
         assert!(
             cleaned,
             "the verified archive is removed with the operation"
+        );
+    }
+
+    #[tokio::test]
+    async fn reports_bounded_monotonic_signed_byte_progress() {
+        let (port, server) = spawn_server(1, |_, stream| {
+            write_response(stream, "200 OK", BODY.len() as u64, BODY);
+        });
+        let mut release = verified_release(BODY);
+        release.set_archive_url_for_test(format!("http://127.0.0.1:{port}/archive.zip"));
+        let directory = tempfile::tempdir().expect("temp directory");
+        let client = test_client();
+        let progress = Arc::new(Mutex::new(Vec::new()));
+        let observed = Arc::clone(&progress);
+        let callback = move |completed: u64, total: u64| {
+            observed
+                .lock()
+                .expect("progress lock")
+                .push((completed, total));
+        };
+        let operation_id = uuid::Uuid::new_v4().to_string();
+        let result = download_with_observer(
+            &release,
+            directory.path(),
+            &operation_id,
+            &AtomicBool::new(false),
+            Some(&callback),
+            &client,
+        )
+        .await;
+        assert!(server.join().expect("server thread"));
+        assert!(result.is_ok());
+        let progress = progress.lock().expect("progress lock").clone();
+        assert!(!progress.is_empty());
+        assert!(progress.windows(2).all(|values| values[0].0 <= values[1].0));
+        assert!(progress
+            .iter()
+            .all(|(completed, total)| *completed <= *total && *total == BODY.len() as u64));
+        assert_eq!(
+            progress.last(),
+            Some(&(BODY.len() as u64, BODY.len() as u64))
         );
     }
 

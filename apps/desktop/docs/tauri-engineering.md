@@ -84,6 +84,8 @@ src-tauri/
 - process log 需 bounded、分 unit 隔离并脱敏；secret/environment 不进入 log。Agent child environment 清空后只保留运行时必需变量、受限 API connection、UI/runtime principal 与 Agent Server project-local configuration，并显式开启 Windows Python UTF-8 mode；API data directory、database URL、Tauri principal 与 raw path 不跨越到 Agent。
 - Agent Server/Provider/api-server 的 application state 不因 process 被 Tauri 管理而归 Tauri；folder picker 的原始路径只交给 API internal route，永不作为 IPC DTO 返回。
 
+共享插件安装 operation 由 `PluginManager` 持有：每个 package 同时只有一个 queued/running operation，后台任务拥有 cancellation token 和 JoinHandle，操作状态由 `OperationRegistry` 原子快照保存。慢 I/O 不在 Tauri command 中等待；install command 只完成校验、创建记录并返回 operation ID。进度事件最多每 250 ms 更新一次，首个 chunk、最终字节、阶段变化和终态立即发布；事件不包含 URL、路径、PID、命令行、credential 或 token。取消先发布 `cancelRequested`，只有 worker 真正退出才进入 `cancelled`；进入 publishing/activating/reconciling 后拒绝取消。退出时请求所有活动任务取消并最多等待五秒，剩余 handle 中止，下次启动由 Installer journal recovery 后将未提交 operation 恢复为 `operationInterrupted`。Agent attachment/lifecycle 事件与安装 operation 事件分离。
+
 ## MCP config 与 Provider
 
 - Tauri 不写 Agent Server MCP config。它只管理 `apps/backend/plugins` 发布出来的签名自包含 artifact，并通过 Agent 固定 Host snapshot/renew/drain route 发布运行中的 connector descriptor。
@@ -93,6 +95,8 @@ src-tauri/
 - Tauri 不 import Provider code，不解释 engineering-software business error；安装前只校验签名 release、文件 manifest、配置 schema、SBOM 与签名 tool preview。
 
 Rhino 安装后，Tauri 只通过 Rhino 8 随附的 Yak 安装已验证复合 package，并把状态置为等待用户启动 Rhino 的 `activationPending`。官方 Yak 行为是在 Rhino 下次启动时加载安装/卸载变化；桌面管理器不替用户启动、关闭或重启 Rhino。Rhino 启动后，Tauri 通过当前用户受限 named pipe 先核验内核 peer PID、Rhino image/build、Bridge GUID/protocol/contract/capability identity，再接受认证 registration；随后只管理一条 Provider connection 与一个 Agent connector generation。代码不绑定当前 Rhino 文件、OpenDesign Project 或多个 Rhino instance。关闭 Rhino 后撤销 attachment 并回收 Provider，但保留 Rhino 进程控制权给用户。
+
+Yak 的 `install`/`uninstall` 输出只用于诊断，不属于 Host 协议；操作是否成功由 Yak 进程退出状态决定，截断或非 UTF-8 的提示文本不得推翻成功结果。只有 `list` 的 stdout 会进入 Host 状态解析，因此它必须有界、完整且为 UTF-8；stderr 始终有界读取并丢弃。这样可避免本地化或较长的安装日志被误报为 `invalidContract`。
 
 Rhino 更新/卸载会先停止新的 Agent admission、bounded-drain 已进入调用、提交移除 Rhino connector 的 Host snapshot，再停 Provider、失效 Bridge generation/token，最后才允许 Yak 修改 package。若本地 session 清理超时或已配置 Agent 的 Host snapshot 未确认，操作会在 Yak 变更前失败；Rhino 本身保持运行，UI 仍要求用户自行重启以加载/卸载 package。
 

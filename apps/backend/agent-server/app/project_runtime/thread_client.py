@@ -7,7 +7,7 @@ from uuid import UUID
 import httpx
 from pydantic import ValidationError
 
-from app.project_runtime.environment import ProjectRuntimeEnvironment
+from app.project_runtime.environment import ProjectControlEnvironment
 from app.project_runtime.types import (
     ProjectRuntimeClientError,
     ProjectRuntimeThread,
@@ -23,7 +23,7 @@ _MAX_RESPONSE_BYTES = 64 * 1024
 class AgentRuntimeThreadClient:
     def __init__(
         self,
-        environment: ProjectRuntimeEnvironment,
+        environment: ProjectControlEnvironment,
         *,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:

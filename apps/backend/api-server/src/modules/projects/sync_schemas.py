@@ -40,6 +40,7 @@ class WorkspaceRunLeaseView(ProjectSchema):
     sync_policy_version: int = Field(gt=0)
     state: WorkspaceRunLeaseState
     heartbeat_deadline: datetime | None
+    sandbox_generation: int | None = Field(default=None, gt=0)
 
 
 class WorkspaceSnapshotView(ProjectSchema):
@@ -66,6 +67,53 @@ class WorkspaceSnapshotEntryCollection(ProjectSchema):
     manifest_digest: Sha256Hex
     items: list[WorkspaceSnapshotEntryView]
     next_cursor: int | None = Field(default=None, ge=0)
+
+
+class WorkspaceTaskOpen(ProjectSchema):
+    thread_id: UUID
+    workspace_binding_version: int = Field(gt=0)
+
+
+class WorkspaceTaskView(ProjectSchema):
+    schema_version: Literal[1] = 1
+    task_id: UUID
+    project_id: UUID
+    workspace_binding_id: UUID
+    thread_id: UUID
+    workspace_binding_version: int = Field(gt=0)
+    base_snapshot_id: UUID | None
+    workspace_revision: int | None = Field(default=None, gt=0)
+    manifest_digest: Sha256Hex | None = None
+    overlay_version: int = Field(ge=0)
+    last_activity_at: datetime
+    expires_at: datetime
+
+
+class WorkspaceTaskDraftView(ProjectSchema):
+    schema_version: Literal[1] = 1
+    task_id: UUID
+    logical_run_id: UUID
+    interrupt_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
+    overlay_version: int = Field(ge=1)
+    state: Literal["sealed"]
+
+
+class WorkspaceTaskDraftReference(ProjectSchema):
+    schema_version: Literal[1] = 1
+    task_id: UUID
+    logical_run_id: UUID
+    interrupt_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
+    overlay_version: int = Field(ge=1)
+
+
+class WorkspaceTaskRefresh(ProjectSchema):
+    lease_id: UUID
+
+
+class WorkspaceTaskCommit(ProjectSchema):
+    lease_id: UUID
+    expected_overlay_version: int = Field(ge=0)
+    draft_reference: WorkspaceTaskDraftReference | None = None
 
 
 class WorkspaceUnresolvedLeaseView(ProjectSchema):
@@ -116,6 +164,54 @@ WorkspaceChangeOperation = Annotated[
     WorkspaceChangeAdd | WorkspaceChangeModify | WorkspaceChangeDelete,
     Field(discriminator="kind"),
 ]
+
+
+class WorkspaceTaskOverlayStageCreate(ProjectSchema):
+    expected_overlay_version: int = Field(ge=0)
+    logical_run_id: UUID
+    interrupt_id: str | None = Field(default=None, min_length=1, max_length=128)
+    operations: list[WorkspaceChangeOperation] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_unique_overlay_operations(self) -> WorkspaceTaskOverlayStageCreate:
+        client_operation_ids = [operation.client_operation_id for operation in self.operations]
+        paths = [operation.relative_path for operation in self.operations]
+        casefolded_paths = [path.casefold() for path in paths]
+        if len(client_operation_ids) != len(set(client_operation_ids)):
+            raise ValueError("overlay operation ids must be unique")
+        if len(paths) != len(set(paths)) or len(casefolded_paths) != len(set(casefolded_paths)):
+            raise ValueError("overlay paths must be unique")
+        return self
+
+
+class WorkspaceTaskOverlayStageOperationView(ProjectSchema):
+    client_operation_id: UUID
+    operation_id: UUID
+    content_required: bool
+
+
+class WorkspaceTaskOverlayStageView(ProjectSchema):
+    schema_version: Literal[1] = 1
+    stage_id: UUID
+    task_id: UUID
+    expected_overlay_version: int = Field(ge=0)
+    state: Literal["staging", "sealed"]
+    operations: list[WorkspaceTaskOverlayStageOperationView]
+
+
+class WorkspaceTaskFileEntryView(ProjectSchema):
+    entry_id: UUID
+    relative_path: RelativePath
+    size_bytes: int = Field(ge=0)
+    sha256: Sha256Hex
+
+
+class WorkspaceTaskFileCollection(ProjectSchema):
+    schema_version: Literal[1] = 1
+    task_id: UUID
+    overlay_version: int = Field(ge=0)
+    items: list[WorkspaceTaskFileEntryView]
+    next_cursor: int | None = Field(default=None, ge=0)
 
 
 class WorkspaceChangeSetCreate(ProjectSchema):

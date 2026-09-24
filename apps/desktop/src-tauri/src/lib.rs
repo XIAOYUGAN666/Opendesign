@@ -108,6 +108,14 @@ pub fn run() {
             app.state::<PluginManagerState>()
                 .initialize(&plugin_root)
                 .map_err(|error| format!("plugin manager initialization failed: {error:?}"))?;
+            let manager = app
+                .state::<PluginManagerState>()
+                .manager()
+                .map_err(|error| format!("plugin manager state unavailable: {error:?}"))?;
+            let operation_app = app.handle().clone();
+            manager.configure_operation_events(std::sync::Arc::new(move |operation| {
+                let _ = operation_app.emit("plugin-operation", operation);
+            }));
             start_servers_on_app_setup(app.handle());
             Ok(())
         })

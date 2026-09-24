@@ -3,7 +3,7 @@ import type { PluginHostClient, PluginPackageId } from "./client";
 import type {
   ConnectorRequest,
   InstallRequest,
-  PluginOperationV1,
+  PluginOperationV2,
   PluginViewV1,
   RetryPluginRequestV1,
   SecretRequest,
@@ -159,8 +159,144 @@ function expectRevision(plugin: PluginViewV1, expected: number) {
   if (expected !== plugin.revision) failure("revisionConflict");
 }
 
-function completed(operationId: string): PluginOperationV1 {
-  return { schemaVersion: 1, operationId, state: "completed", error: null };
+const operations = new Map<string, PluginOperationV2>();
+const lifecycleListeners = new Set<
+  (hint: {
+    packageId: PluginPackageId;
+    revision: number;
+    operationId?: string;
+  }) => void
+>();
+const operationListeners = new Set<(operation: PluginOperationV2) => void>();
+
+function emitOperation(operation: PluginOperationV2) {
+  operations.set(operation.operationId, operation);
+  for (const listener of operationListeners) listener(operation);
+}
+
+function emitLifecycle(packageId: PluginPackageId) {
+  const plugin = requirePlugin(packageId);
+  for (const listener of lifecycleListeners) {
+    listener({
+      packageId,
+      revision: plugin.revision,
+      ...(plugin.operationId ? { operationId: plugin.operationId } : {}),
+    });
+  }
+}
+
+function operationNow() {
+  return Date.now();
+}
+
+function makeOperation(
+  packageId: PluginPackageId,
+  operationId: string,
+): PluginOperationV2 {
+  const now = operationNow();
+  return {
+    schemaVersion: 2,
+    operationId,
+    packageId,
+    kind: "install",
+    state: "queued",
+    stage: "queued",
+    revision: 1,
+    bytesCompleted: 0,
+    bytesTotal: 1000,
+    cancelRequested: false,
+    canCancel: true,
+    startedAtMs: now,
+    updatedAtMs: now,
+    error: null,
+  };
+}
+
+function patchOperation(
+  operation: PluginOperationV2,
+  patch: Partial<PluginOperationV2>,
+) {
+  const next = {
+    ...operation,
+    ...patch,
+    revision: operation.revision + 1,
+    updatedAtMs: operationNow(),
+  };
+  emitOperation(next);
+  return next;
+}
+
+async function runInstallFixture(
+  packageId: PluginPackageId,
+  operationId: string,
+) {
+  let operation = operations.get(operationId);
+  if (!operation) return;
+  operation = patchOperation(operation, {
+    state: "running",
+    stage: "validating",
+  });
+  await new Promise((resolve) => window.setTimeout(resolve, 25));
+  operation = operations.get(operationId);
+  if (!operation) return;
+  operation = patchOperation(operation, {
+    stage: "downloading",
+    bytesCompleted: 0,
+  });
+  for (const completed of [200, 400, 600, 800, 1000]) {
+    await new Promise((resolve) => window.setTimeout(resolve, 35));
+    operation = operations.get(operationId);
+    if (!operation) return;
+    if (operation.cancelRequested) {
+      patchOperation(operation, {
+        state: "cancelled",
+        canCancel: false,
+        error: "operationCancelled",
+      });
+      return;
+    }
+    operation = patchOperation(operation, {
+      bytesCompleted: completed,
+      bytesTotal: 1000,
+    });
+  }
+  operation = patchOperation(operation, { stage: "extracting" });
+  await new Promise((resolve) => window.setTimeout(resolve, 25));
+  operation = patchOperation(operation, { stage: "verifying" });
+  await new Promise((resolve) => window.setTimeout(resolve, 25));
+  operation = patchOperation(operation, {
+    stage: "activating",
+    canCancel: false,
+  });
+  await new Promise((resolve) => window.setTimeout(resolve, 25));
+  operation = patchOperation(operation, { stage: "reconciling" });
+  const nextPlugin = update(packageId, (plugin) => ({
+    ...plugin,
+    ...(packageId === "rhino"
+      ? { connectorInstanceId: rhinoConnectorId }
+      : { connectorInstanceId: connectorId }),
+    detail:
+      packageId === "rhino"
+        ? {
+            ...(plugin.detail as RhinoDetail),
+            installationState: "activationPending",
+            activationRequired: true,
+            connectionState: "waitingForRhino",
+          }
+        : {
+            ...(plugin.detail as RfemDetail),
+            installationState: "installed",
+          },
+  }));
+  emitLifecycle(packageId);
+  patchOperation(operation, {
+    state: "succeeded",
+    stage: "completed",
+    canCancel: false,
+    bytesCompleted: 1000,
+    error: null,
+  });
+  void nextPlugin;
 }
 
 export function createPluginHostClient(): PluginHostClient {
@@ -174,31 +310,17 @@ export function createPluginHostClient(): PluginHostClient {
     async install(request: InstallRequest) {
       const current = requirePlugin(request.packageId);
       expectRevision(current, request.expectedRevision);
-      if (request.packageId === "rhino") {
-        update("rhino", (plugin) => ({
-          ...plugin,
-          connectorInstanceId: rhinoConnectorId,
-          operationId: request.requestId,
-          detail: {
-            ...(plugin.detail as RhinoDetail),
-            installationState: "activationPending",
-            activationRequired: true,
-            connectionState: "waitingForRhino",
-          },
-        }));
-        return completed(request.requestId);
+      if (request.packageId === "dlubal-rfem" && !request.softwareIdentity) {
+        failure("invalidContract");
       }
-      if (!request.softwareIdentity) failure("invalidContract");
-      update("dlubal-rfem", (plugin) => ({
+      const operation = makeOperation(request.packageId, request.requestId);
+      emitOperation(operation);
+      update(request.packageId, (plugin) => ({
         ...plugin,
-        connectorInstanceId: connectorId,
         operationId: request.requestId,
-        detail: {
-          ...(plugin.detail as RfemDetail),
-          installationState: "installed",
-        },
       }));
-      return completed(request.requestId);
+      void runInstallFixture(request.packageId, request.requestId);
+      return operation;
     },
     async setSecret(request: SecretRequest) {
       const current = requirePlugin("dlubal-rfem");
@@ -358,10 +480,29 @@ export function createPluginHostClient(): PluginHostClient {
           operationId: request.requestId,
         }));
       }
-      return completed(request.requestId);
+      return snapshot(requirePlugin(request.packageId));
     },
-    async subscribe() {
-      return () => undefined;
+    async getOperation(operationId: string) {
+      const operation = operations.get(operationId);
+      if (!operation) failure("invalidContract");
+      return operation;
+    },
+    async cancelOperation(operationId: string) {
+      const operation = operations.get(operationId);
+      if (!operation) failure("invalidContract");
+      if (!operation.canCancel) failure("unsupportedOperation");
+      return patchOperation(operation, {
+        cancelRequested: true,
+        canCancel: false,
+      });
+    },
+    async subscribe(listener) {
+      lifecycleListeners.add(listener);
+      return () => lifecycleListeners.delete(listener);
+    },
+    async subscribeOperations(listener) {
+      operationListeners.add(listener);
+      return () => operationListeners.delete(listener);
     },
   };
 }

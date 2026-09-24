@@ -113,7 +113,6 @@ describe("evaluateProjectSendGate", () => {
       { selection: { ...selection, workspaceBindingVersion: 2 } },
       "WORKSPACE_BINDING_CHANGED",
     ],
-    ["execution", { execution: null }, "E2B_UNAVAILABLE"],
   ] as const)(
     "returns the first blocking reason for %s",
     (_name, override, reasonCode) => {
@@ -135,25 +134,35 @@ describe("evaluateProjectSendGate", () => {
   );
 
   test.each([
-    "E2B_CREDENTIAL_MISSING",
-    "E2B_UNAVAILABLE",
-    "PROJECT_WORKSPACE_BUSY",
     "WORKSPACE_SYNC_CONFLICT",
     "WORKSPACE_APPLY_RECOVERY_REQUIRED",
-    "SANDBOX_RECOVERY_REQUIRED",
-    "SANDBOX_CLEANUP_REQUIRED",
-    "SANDBOX_SESSION_LOST",
-  ] as const)("uses the exact server readiness reason %s", (reason) => {
+  ] as const)(
+    "blocks on the selected Thread's actionable state %s",
+    (reason) => {
+      expect(
+        evaluateProjectSendGate({
+          apiState: readyApi,
+          agentState: readyAgent,
+          selection,
+          project,
+          execution: { ...readyExecution, ready: false, reason },
+          permissionProfile: readyProfile,
+        }),
+      ).toMatchObject({ reasonCode: reason });
+    },
+  );
+
+  test("allows pure Project chat while execution readiness is loading", () => {
     expect(
       evaluateProjectSendGate({
         apiState: readyApi,
         agentState: readyAgent,
         selection,
         project,
-        execution: { ...readyExecution, ready: false, reason },
+        execution: null,
         permissionProfile: readyProfile,
       }),
-    ).toMatchObject({ reasonCode: reason });
+    ).toEqual({ allowed: true, disabled: false });
   });
 
   test("allows only a typed server-ready execution environment", () => {

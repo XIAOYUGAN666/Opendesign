@@ -44,8 +44,7 @@ async def test_live_reviewer_returns_one_schema_valid_terminal_outcome() -> None
         thread_id=str(uuid4()),
         tool_call_id="synthetic-review-call",
         project_id=str(uuid4()),
-        workspace_snapshot_id=str(uuid4()),
-        sandbox_generation=1,
+        workspace_binding_version=1,
         permission_profile_revision=1,
         normalized_action_hash="f" * 64,
     )
