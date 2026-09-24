@@ -198,7 +198,8 @@ internal static class Program
     {
         if (command == delayCommand && delayCommand.Length > 0)
         {
-            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+            // Exceed the integration Provider's 5-second timeout after successful startup.
+            await Task.Delay(TimeSpan.FromSeconds(6), cancellationToken).ConfigureAwait(false);
         }
 
         if (command == "describe_capabilities")

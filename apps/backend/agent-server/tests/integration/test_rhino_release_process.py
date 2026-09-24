@@ -230,7 +230,8 @@ def _start_provider(
             "token": bridge_token,
         },
         "contractRoot": str((release_root / "contracts").resolve(strict=True)),
-        "requestTimeoutMs": 150,
+        # Cold CI authentication needs headroom; the delayed command takes 6 seconds.
+        "requestTimeoutMs": 5_000,
     }
     safe_environment = {
         key: value
