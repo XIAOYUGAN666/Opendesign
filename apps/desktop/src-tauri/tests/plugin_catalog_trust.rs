@@ -167,6 +167,27 @@ fn production_publisher_key_verifies_the_python_signer_contract() {
 }
 
 #[test]
+fn bundled_catalog_selects_the_signed_rhino_update_without_losing_existing_releases() {
+    use desktop_core::plugins::host::catalog::CatalogV1;
+
+    let catalog =
+        CatalogV1::decode(include_bytes!("../resources/plugins/catalog.v1.json")).unwrap();
+    assert_eq!(catalog.releases.len(), 4);
+    assert!(catalog
+        .select("dlubal-rfem", "0.1.0", "6.14.0013.249")
+        .is_ok());
+    assert!(catalog.select("rhino", "0.1.0", "8.26.25349.19001").is_ok());
+    let update = catalog.select_latest("rhino", "8.26.25349.19001").unwrap();
+    assert_eq!(update.release.plugin_version.to_string(), "0.1.2");
+    assert_eq!(update.release.release_sequence, 3);
+    for release in &catalog.releases {
+        assert!(PublisherTrust::production()
+            .verify(release, release.not_before + 1, None)
+            .is_ok());
+    }
+}
+
+#[test]
 fn production_rhino_publisher_key_verifies_its_fixed_signer_fixture() {
     use desktop_core::plugins::host::catalog::CatalogV1;
 
