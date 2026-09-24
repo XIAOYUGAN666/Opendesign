@@ -122,7 +122,7 @@ def test_provider_bridge_client_interoperates_with_native_server_process() -> No
             )
         )
         result = bridge.call("describe_capabilities", {})
-        assert result["version"] == "0.1.0"
+        assert result["version"] == "0.1.1"
         assert result["command_count"] == 3
         assert result["perception"]["envelope_flags"] == []
     finally:

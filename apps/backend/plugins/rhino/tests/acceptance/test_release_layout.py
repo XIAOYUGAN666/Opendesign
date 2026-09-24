@@ -25,7 +25,7 @@ def test_yak_uses_root_manifest_and_both_official_framework_directories() -> Non
     entries = {
         "manifest.yml": (
             b"name: rhino-mcp-bridge\n"
-            b"version: 0.1.0\n"
+            b"version: 0.1.1\n"
             b"authors:\n  - Rhino MCP Developer\n"
             b"keywords:\n  - guid:74a1e8f4-1134-4686-a3e5-ee8bf393dec9\n"
             b"description: Managed Rhino Bridge.\n"
@@ -45,7 +45,7 @@ def test_yak_uses_root_manifest_and_both_official_framework_directories() -> Non
     assert "net8.0/RhinoMcpBridge.rhp" in members
     verify_yak_archive(
         payload,
-        expected_plugin_version="0.1.0",
+        expected_plugin_version="0.1.1",
         expected_plugin_guid="74a1e8f4-1134-4686-a3e5-ee8bf393dec9",
     )
 
@@ -63,7 +63,7 @@ def test_release_template_freezes_private_runtime_and_composite_files() -> None:
         "file-manifest.json",
         "SBOM.spdx.json",
         "runtime/python/python.exe",
-        "native/rhino-mcp-bridge-0.1.0-rh8-win.yak",
+        "native/rhino-mcp-bridge-0.1.1-rh8-win.yak",
         "rhino_mcp/__init__.py",
         "contracts/protocol.json",
         "contracts/tool-catalog.json",

@@ -24,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Sign and publish the exact verified Rhino release through the protected environment
+        description: Sign the verified Rhino release; publish automatically when a scoped release token is configured
         required: true
         default: false
         type: boolean
@@ -89,7 +89,7 @@ jobs:
           $buildA = Join-Path $env:RUNNER_TEMP 'rhino-build-a'
           $buildB = Join-Path $env:RUNNER_TEMP 'rhino-build-b'
           New-Item -ItemType Directory -Path $buildA, $buildB -Force | Out-Null
-          $archiveName = 'rhino-0.1.0-windows-x86_64.zip'
+          $archiveName = 'rhino-0.1.1-windows-x86_64.zip'
           $archiveA = Join-Path $buildA $archiveName
           $archiveB = Join-Path $buildB $archiveName
           $pluginRoot = Join-Path $env:GITHUB_WORKSPACE 'apps/backend/plugins/rhino'
@@ -112,7 +112,7 @@ jobs:
       - name: Run the private release through the Agent MCPAdapter
         working-directory: apps/backend/agent-server
         run: |
-          $env:RHINO_RELEASE_ARCHIVE = Join-Path $env:RUNNER_TEMP 'rhino-build-a/rhino-0.1.0-windows-x86_64.zip'
+          $env:RHINO_RELEASE_ARCHIVE = Join-Path $env:RUNNER_TEMP 'rhino-build-a/rhino-0.1.1-windows-x86_64.zip'
           $env:RHINO_DOTNET_EXE = (Get-Command dotnet).Source
           $env:RHINO_BRIDGE_TEST_HOST = Join-Path $env:GITHUB_WORKSPACE 'apps/backend/plugins/rhino/native/tests/BridgeTestHost/bin/Release/net8.0/BridgeTestHost.dll'
           uv run --frozen pytest -q tests/integration/test_rhino_release_process.py
@@ -123,7 +123,7 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: rhino-review-${{ github.sha }}
-          path: ${{ runner.temp }}/rhino-build-a/rhino-0.1.0-windows-x86_64.zip
+          path: ${{ runner.temp }}/rhino-build-a/rhino-0.1.1-windows-x86_64.zip
           if-no-files-found: error
           retention-days: 7
 
@@ -132,6 +132,8 @@ jobs:
     needs: build-and-verify
     runs-on: windows-2025
     environment: rhino-release
+    env:
+      RELEASE_TOKEN_AVAILABLE: ${{ secrets.PLUGIN_RELEASE_TOKEN != '' }}
     defaults:
       run:
         shell: pwsh
@@ -158,7 +160,7 @@ jobs:
       - name: Validate review artifact
         run: |
           $assets = @(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP 'rhino-publish') -File)
-          if ($assets.Count -ne 1 -or $assets[0].Name -ne 'rhino-0.1.0-windows-x86_64.zip') { throw 'unexpectedRhinoReviewArtifact' }
+          if ($assets.Count -ne 1 -or $assets[0].Name -ne 'rhino-0.1.1-windows-x86_64.zip') { throw 'unexpectedRhinoReviewArtifact' }
           $archive = $assets[0].FullName
           $pluginRoot = Join-Path $env:GITHUB_WORKSPACE 'apps/backend/plugins/rhino'
           & (Join-Path $pluginRoot 'scripts/verify-release.ps1') -ArchivePath $archive -DotnetExe (Get-Command dotnet).Source -UvExe (Get-Command uv).Source
@@ -191,36 +193,50 @@ jobs:
             if (Test-Path -LiteralPath $keyPath) { Remove-Item -LiteralPath $keyPath -Force }
           }
 
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rhino-signed-catalog-${{ github.sha }}
+          path: ${{ runner.temp }}/catalog.v1.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Report manual publication handoff
+        if: env.RELEASE_TOKEN_AVAILABLE != 'true'
+        run: Write-Output 'Signed catalog is staged as a workflow artifact; the release must be published separately.'
+
       - name: Create a draft release in the fixed release repository
+        if: env.RELEASE_TOKEN_AVAILABLE == 'true'
         env:
           GH_TOKEN: ${{ secrets.PLUGIN_RELEASE_TOKEN }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN)) { throw 'missingRhinoReleaseToken' }
           $catalogPath = Join-Path $env:RUNNER_TEMP 'catalog.v1.json'
-          gh release create plugin-rhino-v0.1.0 $env:RHINO_RELEASE_ARCHIVE $catalogPath --repo XIAOYUGAN666/rhino-mcp-releases --title 'Rhino MCP plugin v0.1.0' --notes 'Initial production-signed Rhino MCP release. Deterministic packaging and signature gates passed. Real Rhino 8/Tauri acceptance: pending (not yet performed).' --draft
+          gh release create plugin-rhino-v0.1.1 $env:RHINO_RELEASE_ARCHIVE $catalogPath --repo XIAOYUGAN666/rhino-mcp-releases --title 'Rhino MCP plugin v0.1.1' --notes 'Fix the native document summary response contract. Deterministic packaging and signature gates passed; real Rhino tool verification follows installation.' --draft
 
       - name: Verify draft assets before publication
+        if: env.RELEASE_TOKEN_AVAILABLE == 'true'
         env:
           GH_TOKEN: ${{ secrets.PLUGIN_RELEASE_TOKEN }}
         run: |
           $draftRoot = Join-Path $env:RUNNER_TEMP 'rhino-draft-assets'
           New-Item -ItemType Directory -Path $draftRoot | Out-Null
-          gh release download plugin-rhino-v0.1.0 --repo XIAOYUGAN666/rhino-mcp-releases --pattern 'rhino-0.1.0-windows-x86_64.zip' --pattern 'catalog.v1.json' --dir $draftRoot
-          $env:RHINO_SIGNED_ARCHIVE_PATH = Join-Path $draftRoot 'rhino-0.1.0-windows-x86_64.zip'
+          gh release download plugin-rhino-v0.1.1 --repo XIAOYUGAN666/rhino-mcp-releases --pattern 'rhino-0.1.1-windows-x86_64.zip' --pattern 'catalog.v1.json' --dir $draftRoot
+          $env:RHINO_SIGNED_ARCHIVE_PATH = Join-Path $draftRoot 'rhino-0.1.1-windows-x86_64.zip'
           $env:RHINO_SIGNED_CATALOG_PATH = Join-Path $draftRoot 'catalog.v1.json'
           cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --test plugin_catalog_trust production_publisher_key_verifies_external_rhino_publication_assets -- --ignored
 
       - name: Publish and anonymously verify the fixed release assets
+        if: env.RELEASE_TOKEN_AVAILABLE == 'true'
         env:
           GH_TOKEN: ${{ secrets.PLUGIN_RELEASE_TOKEN }}
         run: |
-          gh release edit plugin-rhino-v0.1.0 --repo XIAOYUGAN666/rhino-mcp-releases --draft=false
+          gh release edit plugin-rhino-v0.1.1 --repo XIAOYUGAN666/rhino-mcp-releases --draft=false
           $publishedRoot = Join-Path $env:RUNNER_TEMP 'rhino-published-assets'
           New-Item -ItemType Directory -Path $publishedRoot | Out-Null
-          $origin = 'https://github.com/XIAOYUGAN666/rhino-mcp-releases/releases/download/plugin-rhino-v0.1.0'
-          Invoke-WebRequest -Uri "$origin/rhino-0.1.0-windows-x86_64.zip" -OutFile (Join-Path $publishedRoot 'rhino-0.1.0-windows-x86_64.zip')
+          $origin = 'https://github.com/XIAOYUGAN666/rhino-mcp-releases/releases/download/plugin-rhino-v0.1.1'
+          Invoke-WebRequest -Uri "$origin/rhino-0.1.1-windows-x86_64.zip" -OutFile (Join-Path $publishedRoot 'rhino-0.1.1-windows-x86_64.zip')
           Invoke-WebRequest -Uri "$origin/catalog.v1.json" -OutFile (Join-Path $publishedRoot 'catalog.v1.json')
-          $env:RHINO_SIGNED_ARCHIVE_PATH = Join-Path $publishedRoot 'rhino-0.1.0-windows-x86_64.zip'
+          $env:RHINO_SIGNED_ARCHIVE_PATH = Join-Path $publishedRoot 'rhino-0.1.1-windows-x86_64.zip'
           $env:RHINO_SIGNED_CATALOG_PATH = Join-Path $publishedRoot 'catalog.v1.json'
           cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --test plugin_catalog_trust production_publisher_key_verifies_external_rhino_publication_assets -- --ignored
           & (Join-Path $env:GITHUB_WORKSPACE 'apps/backend/plugins/rhino/scripts/verify-release.ps1') -ArchivePath $env:RHINO_SIGNED_ARCHIVE_PATH -DotnetExe (Get-Command dotnet).Source -UvExe (Get-Command uv).Source

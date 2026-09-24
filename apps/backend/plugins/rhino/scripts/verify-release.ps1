@@ -1,5 +1,5 @@
 param(
-    [string]$ArchivePath = "dist\rhino-0.1.0-windows-x86_64.zip",
+    [string]$ArchivePath = "dist\rhino-0.1.1-windows-x86_64.zip",
     [string]$DotnetExe,
     [string]$UvExe
 )

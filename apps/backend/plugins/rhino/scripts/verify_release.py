@@ -21,7 +21,7 @@ from release_probe import ReleaseProbeError, probe_managed_runtime
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = PROJECT_ROOT.parents[3]
 PLUGIN_GUID = "74a1e8f4-1134-4686-a3e5-ee8bf393dec9"
-YAK_MEMBER = "native/rhino-mcp-bridge-0.1.0-rh8-win.yak"
+YAK_MEMBER = "native/rhino-mcp-bridge-0.1.1-rh8-win.yak"
 RUNTIME_ROOT_FILES = frozenset(
     {
         "python.exe",
@@ -321,7 +321,7 @@ def verify_release_archive(
             if (
                 manifest.get("manifestSchemaVersion") != 1
                 or manifest.get("packageId") != "rhino"
-                or manifest.get("pluginVersion") != "0.1.0"
+                or manifest.get("pluginVersion") != "0.1.1"
                 or manifest.get("entrypoint") != "runtime/python/python.exe"
                 or manifest.get("module") != "rhino_mcp.managed_bootstrap"
                 or manifest.get("mcp") != {"transport": "streamable-http", "path": "/mcp"}
@@ -336,7 +336,7 @@ def verify_release_archive(
             native = manifest.get("native")
             if not isinstance(native, dict) or native != {
                 "packageId": "rhino-mcp-bridge",
-                "version": "0.1.0",
+                "version": "0.1.1",
                 "relativePath": YAK_MEMBER,
                 "sha256": native.get("sha256"),
                 "contractVersion": 1,
@@ -392,7 +392,7 @@ def verify_release_archive(
             _check_digest(native.get("sha256"), _digest(yak_bytes), "Yak package")
             yak_members = verify_yak_archive(
                 yak_bytes,
-                expected_plugin_version="0.1.0",
+                expected_plugin_version="0.1.1",
                 expected_plugin_guid=PLUGIN_GUID,
             )
             if "net48/RhinoMcpBridge.rhp" not in yak_members or "net8.0/RhinoMcpBridge.rhp" not in yak_members:

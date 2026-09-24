@@ -30,7 +30,7 @@ internal static class BridgeTestSupport
                 "register",
                 "rhino-mcp-control-v1",
                 "74a1e8f4-1134-4686-a3e5-ee8bf393dec9",
-                "0.1.0",
+                "0.1.1",
                 (uint)1,
                 (uint)8,
                 providerBuildId,

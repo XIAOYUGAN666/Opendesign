@@ -117,7 +117,7 @@ def test_distribution_declares_no_public_console_script_or_source_metadata() -> 
     assert project_file.is_file()
     metadata = tomllib.loads(project_file.read_text(encoding="utf-8"))["project"]
     assert metadata["name"] == "rhino-mcp-provider"
-    assert metadata["version"] == "0.1.0"
+    assert metadata["version"] == "0.1.1"
     assert "scripts" not in metadata
     assert "readme" not in metadata
     assert "license" not in metadata
