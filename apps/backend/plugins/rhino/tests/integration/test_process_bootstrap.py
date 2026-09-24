@@ -67,7 +67,7 @@ def _envelope(bridge_port: int, mcp_port: int) -> bytes:
         {
             "schemaVersion": 1,
             "packageId": "rhino",
-            "releaseVersion": "0.1.1",
+            "releaseVersion": "0.1.2",
             "providerBuildId": PROVIDER_BUILD_ID,
             "connectorInstanceId": "ci_0123456789abcdef0123456789abcdef",
             "generation": 1,

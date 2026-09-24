@@ -47,7 +47,7 @@ def test_built_wheel_contains_only_flat_python_package_and_distribution_metadata
 
     assert any(name.startswith("rhino_mcp/") for name in members)
     assert any(
-        name.startswith("rhino_mcp_provider-0.1.1.dist-info/") for name in members
+        name.startswith("rhino_mcp_provider-0.1.2.dist-info/") for name in members
     )
     assert all(
         not name.startswith(("native/", "contracts/", "scripts/", "tests/"))

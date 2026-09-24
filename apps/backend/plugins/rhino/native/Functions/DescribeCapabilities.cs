@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Globalization;
 
 namespace RhinoMcpBridge.Functions;
 
@@ -18,10 +17,29 @@ internal static class DescribeCapabilities
             }).ToArray();
         return new Dictionary<string, object?>
         {
-            ["version"] = Rhino.RhinoApp.ExeVersion.ToString(CultureInfo.InvariantCulture),
+            ["version"] = typeof(DescribeCapabilities).Assembly.GetName().Version?.ToString(3)
+                ?? throw new InvalidOperationException("Bridge version is unavailable."),
             ["command_count"] = commands.Length,
             ["commands"] = commands,
-            ["perception"] = true,
+            ["perception"] = new Dictionary<string, object?>
+            {
+                ["description"] = "Mutating commands accept opt-in envelope flags.",
+                ["envelope_flags"] = new[]
+                {
+                    new Dictionary<string, object?>
+                    {
+                        ["flag"] = "include_delta",
+                        ["attaches"] = "_delta",
+                        ["description"] = "Attaches a change delta to a mutating command result.",
+                    },
+                    new Dictionary<string, object?>
+                    {
+                        ["flag"] = "include_health",
+                        ["attaches"] = "_health",
+                        ["description"] = "Attaches a geometry health report to a mutating command result.",
+                    },
+                },
+            },
         };
     }
 }

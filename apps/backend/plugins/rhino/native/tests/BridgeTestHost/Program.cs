@@ -7,7 +7,7 @@ internal static class Program
 {
     private const int MaxConfigurationLength = 4096;
     private const string CapabilityResult = """
-        {"version":"0.1.1","command_count":3,"commands":[{"name":"create_layer","read_only":false,"supports_dry_run":false},{"name":"delete_layer","read_only":false,"supports_dry_run":false},{"name":"describe_capabilities","read_only":true,"supports_dry_run":false}],"perception":{"description":"Test host","envelope_flags":[]}}
+        {"version":"0.1.2","command_count":3,"commands":[{"name":"create_layer","read_only":false,"supports_dry_run":false},{"name":"delete_layer","read_only":false,"supports_dry_run":false},{"name":"describe_capabilities","read_only":true,"supports_dry_run":false}],"perception":{"description":"Test host","envelope_flags":[]}}
         """;
 
     public static async Task<int> Main(string[] args)

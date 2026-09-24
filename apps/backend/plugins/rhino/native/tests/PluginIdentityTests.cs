@@ -9,7 +9,7 @@ namespace RhinoMcpBridge.Tests;
 public sealed class PluginIdentityTests
 {
     private const string ExpectedAssemblyName = "RhinoMcpBridge";
-    private const string ExpectedVersion = "0.1.1.0";
+    private const string ExpectedVersion = "0.1.2.0";
     private const string ExpectedGuid = "74a1e8f4-1134-4686-a3e5-ee8bf393dec9";
     private const string ExpectedLoadTime = "AtStartup";
     private const string ExpectedCapabilityDigestEnvironmentVariable =

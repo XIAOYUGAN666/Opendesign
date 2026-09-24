@@ -225,7 +225,7 @@ def probe_managed_runtime(
     startup = {
         "schemaVersion": 1,
         "packageId": "rhino",
-        "releaseVersion": "0.1.1",
+        "releaseVersion": "0.1.2",
         "providerBuildId": provider_build_id,
         "connectorInstanceId": connector_id,
         "generation": 1,

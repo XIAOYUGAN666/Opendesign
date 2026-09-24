@@ -28,7 +28,7 @@ def _payload() -> dict[str, object]:
     return {
         "schemaVersion": 1,
         "packageId": "rhino",
-        "releaseVersion": "0.1.1",
+        "releaseVersion": "0.1.2",
         "providerBuildId": PROVIDER_BUILD_ID,
         "connectorInstanceId": "ci_0123456789abcdef0123456789abcdef",
         "generation": 1,
@@ -59,7 +59,7 @@ def test_valid_startup_envelope_resolves_exact_managed_identities() -> None:
 
     assert envelope.schema_version == 1
     assert envelope.package_id == "rhino"
-    assert envelope.release_version == "0.1.1"
+    assert envelope.release_version == "0.1.2"
     assert envelope.provider_build_id == PROVIDER_BUILD_ID
     assert envelope.connector_instance_id == "ci_0123456789abcdef0123456789abcdef"
     assert envelope.generation == 1

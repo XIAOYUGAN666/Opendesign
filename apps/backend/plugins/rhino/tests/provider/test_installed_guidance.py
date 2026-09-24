@@ -9,6 +9,6 @@ def test_packaged_guidance_topics_are_readable() -> None:
         assert result["available_topics"] == list(TOPICS)
         assert (
             result["package_version"] == "0+unknown"
-            or result["package_version"] == "0.1.1"
+            or result["package_version"] == "0.1.2"
         )
         assert result["content"].strip()

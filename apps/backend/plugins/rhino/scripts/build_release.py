@@ -28,8 +28,8 @@ NATIVE_ROOT = PROJECT_ROOT / "native"
 RUNTIME_LOCK_PATH = PROJECT_ROOT / "packaging" / "runtime-lock.json"
 RELEASE_TEMPLATE_PATH = PROJECT_ROOT / "packaging" / "release-template.json"
 PLUGIN_GUID = "74a1e8f4-1134-4686-a3e5-ee8bf393dec9"
-YAK_NAME = "rhino-mcp-bridge-0.1.1-rh8-win.yak"
-ARCHIVE_NAME = "rhino-0.1.1-windows-x86_64.zip"
+YAK_NAME = "rhino-mcp-bridge-0.1.2-rh8-win.yak"
+ARCHIVE_NAME = "rhino-0.1.2-windows-x86_64.zip"
 BUILD_ID_SENTINEL = 'PROVIDER_BUILD_ID = "sha256:" + "0" * 64'
 BUILD_ID_PATTERN = re.compile(r'^PROVIDER_BUILD_ID\s*=.*$', re.MULTILINE)
 SHA256_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -670,7 +670,7 @@ def _build_identity(
     description = {
         "schemaVersion": 1,
         "packageId": "rhino",
-        "releaseVersion": "0.1.1",
+        "releaseVersion": "0.1.2",
         "providerSource": _source_records(),
         "contractSource": _contract_records(),
         "buildInputs": _build_inputs(),
@@ -736,7 +736,7 @@ def _sbom_package(
 def _sbom(stage_root: Path, lock: dict[str, Any], native_yak: bytes, source_date_epoch: int) -> bytes:
     site_packages = stage_root / "runtime" / "python" / "Lib" / "site-packages"
     packages = [
-        _sbom_package("rhino-mcp-provider", "0.1.1"),
+        _sbom_package("rhino-mcp-provider", "0.1.2"),
         _sbom_package(
             "CPython",
             lock["python"]["version"],
@@ -745,7 +745,7 @@ def _sbom(stage_root: Path, lock: dict[str, Any], native_yak: bytes, source_date
         ),
         _sbom_package(
             "rhino-mcp-bridge",
-            "0.1.1",
+            "0.1.2",
             checksum=hashlib.sha256(native_yak).hexdigest(),
         ),
     ]
@@ -771,8 +771,8 @@ def _sbom(stage_root: Path, lock: dict[str, Any], native_yak: bytes, source_date
         "spdxVersion": "SPDX-2.3",
         "dataLicense": "CC0-1.0",
         "SPDXID": "SPDXRef-DOCUMENT",
-        "name": "rhino-provider-release-0.1.1",
-        "documentNamespace": "https://spdx.org/spdxdocs/rhino-provider-release-0.1.1-" + hashlib.sha256(
+        "name": "rhino-provider-release-0.1.2",
+        "documentNamespace": "https://spdx.org/spdxdocs/rhino-provider-release-0.1.2-" + hashlib.sha256(
             canonical_json_bytes(packages)
         ).hexdigest(),
         "creationInfo": {
