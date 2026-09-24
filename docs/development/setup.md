@@ -11,7 +11,7 @@
 - Python 3.12 与 `uv`；每个 Python deployable unit 使用自己的 environment 和 lock。
 - 开发 Rhino Provider/native Bridge 时另需 .NET SDK；只有真实 Rhino live acceptance 才需要 Rhino 8 for Windows 及其 bundled Yak。Tauri 不负责启动 Rhino。
 - Docker Desktop 中 operator-managed PostgreSQL 18，loopback `127.0.0.1:5432`；正式 `opendesign` database 只由 Alembic migration 使用，integration test 仅在同一实例创建/删除唯一命名的临时 database。
-- 真实 Agent run 需要 Agent Server 支持的 model credential。纯回答不需要 E2B；第一次 Project 文件或 shell 工具调用需要有效 `E2B_API_KEY`、已发布 Template manifest 和由真实运行测量生成的生命周期 policy，并会使用 billable hosted compute。真实 RFEM adapter 需要 RFEM 6 与 Dlubal Python schema。
+- 真实 Agent run 需要 Agent Server 支持的 model credential。纯回答及本地 `/skills`、`/memories` 读取不需要 E2B；第一次 Project 工作区文件或 shell 工具调用需要有效 `E2B_API_KEY`，并会使用 billable hosted compute。真实 RFEM adapter 需要 RFEM 6 与 Dlubal Python schema。
 
 ## 初始化
 
@@ -36,7 +36,7 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 
 `E2B_API_KEY` 留在 Agent Server process，不能放入 Desktop `.env*`、Tauri config、Frontend build variable 或 sandbox env。Tauri 当前不读取 launcher `.env`，也不从环境变量接受任意 command、host、port 或 assistant ID。固定开发命令、cwd、loopback host、assistant ID 与 readiness policy 由 Rust source 管理；Frontend 不读取 model/E2B credential。Agent Server URL 与 assistant ID 由 Tauri runtime validation 后交给 `MyAssistantProvider` 中唯一的官方 runtime；`NEXT_PUBLIC_E2E` 与 `NEXT_PUBLIC_E2E_AGENT_SERVER_URL` 只由 Playwright test seam 使用。
 
-`AGENT_SERVER_TEMPLATE_MANIFEST` 指向 Agent 私有部署文件；`TASK_SANDBOX_RETENTION_POLICY_JSON` 只能由满足 schema 且基于真实冷/热运行、追问间隔、并发和 Provider 配额测量的配置填入。当前没有通过本机 live E2B 验收的测量 policy，不能填猜测值。缺少 Template 或有效 policy 时，文件/shell tool 在 Agent 内 fail closed；纯聊天仍可正常发送。以上设置不进入 WebView、Thread metadata 或 sandbox environment。
+`AGENT_SERVER_TEMPLATE_MANIFEST` 可指向 Agent 私有部署文件；缺失时使用 E2B SDK 默认环境，显式配置无效文件仍拒绝启动。`TASK_SANDBOX_RETENTION_POLICY_JSON` 只能由满足 schema 且基于真实冷/热运行、追问间隔、并发和 Provider 配额测量的配置填入。当前没有通过本机 live E2B 验收的测量 policy，不能填猜测值。缺失或无效时，Agent 不设置额外空闲宽限期，也不自定并发额度；后台在确认安全结算后的下一轮调和中回收。缺少 E2B credential 时，工作区文件/shell tool 仍不能执行。以上设置不进入 WebView、Thread metadata 或 sandbox environment。
 
 `NEXT_PUBLIC_BROWSER_DEV=1` 与 `NEXT_PUBLIC_BROWSER_AGENT_SERVER_URL=http://127.0.0.1:2024` 只由 `dev:browser` 注入开发浏览器 bundle。它们是公开、build-time inline 的 loopback 配置，不能保存 model credential；production static export 不设置这两个值。
 
@@ -82,7 +82,7 @@ pwsh -NoProfile -File scripts/build-release.ps1
 pwsh -NoProfile -File scripts/verify-release.ps1
 ```
 
-当前 Rhino 8 Windows Bridge 使用 `net48;net8.0`，遵循 [McNeel 的 multi-target 指引](https://developer.rhino3d.com/guides/rhinocommon/moving-to-dotnet-core/)。v0.1.0 production-signed release 已发布且签名目录已进入 bundled catalog；这使真实 Tauri WebView 安装验收具备前置条件，但不代表已实际安装。Rhino 下次启动时才加载 Yak 安装的 package，桌面应用不会启动/关闭 Rhino；需要由操作者手动启动。剩余 live case 见 [Rhino Tauri checklist](../../apps/desktop/tests/e2e/rhino-plugin-tauri-checklist.md)。
+当前 Rhino 8 Windows Bridge 使用 `net48;net8.0`，遵循 [McNeel 的 multi-target 指引](https://developer.rhino3d.com/guides/rhinocommon/moving-to-dotnet-core/)。v0.1.1 production-signed release 已在本机安装；真实 Tauri Host 与 Agent 能连接，但能力声明返回值违反 Provider 契约，工具调用仍不可用。v0.1.2 已签名公开发布并通过匿名下载复验，仍须完成本机更新和真实工具调用，才可宣称工具可用。Rhino 下次启动时才加载 Yak 安装的 package；Desktop 不自动启动或关闭 Rhino。剩余 live case 见 [Rhino Tauri checklist](../../apps/desktop/tests/e2e/rhino-plugin-tauri-checklist.md)。
 
 Tauri 共享 Host 与 Rhino package 的 Rust gates：
 

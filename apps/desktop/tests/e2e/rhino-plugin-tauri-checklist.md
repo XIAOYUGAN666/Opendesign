@@ -14,14 +14,14 @@
 
 ## Spec 中的 18 项 live cases
 
-截至 2026-09-22，Case 1 是 2026-09-20 只读机器盘点；Case 2–3 已在真实 Tauri 进程中完成安装 slice 的部分验证；Case 4–18 仍 `OPEN / NOT RUN`。本次没有启动 Rhino 或伪造 native evidence。
+截至 2026-09-24，Case 1 是 2026-09-20 只读机器盘点；Case 2–3 已在真实 Tauri 进程中完成安装 slice 的部分验证。Case 4 的 Bridge/Provider/Agent 连接已通过；Case 5 的 70 tools discovery 已通过；Case 6 的 v0.1.1 四次只读调用均触发能力声明的 response contract 错误，v0.1.2 已签名发布，尚待本机安装与复验。其余项目继续开放。
 
 1. **Rhino/Yak 安装身份** — `PARTIAL`。执行上述只读注册表/文件版本检查，结果见“机器盘点”；没有把本机真实安装路径写入证据文件。
 2. **安装最终签名 Yak** — `PARTIAL`。真实 Tauri 安装请求已下载、解压、校验并恢复 journal；Yak 列表实际发现 `rhino-mcp-bridge (0.1.0)`。尚未在 Rhino 中加载 Bridge。
 3. **activationPending 且不启动 Rhino** — `PARTIAL`。安装完成后真实 `list_plugins` 观察到 `nativePackageVersion=0.1.0`、`installationState=activationPending`，并保持等待 Rhino；未启动 Rhino。
-4. **人工启动后 Bridge 注册与 Agent attach** — `OPEN / NOT RUN`。仍需用户人工启动 Rhino 后观察；此任务未代用户启动或控制 Rhino。
-5. **70-tool digest、4 Resource、2 Prompt 的真实 MCP discovery** — `OPEN / NOT RUN`。没有真实 Bridge/Provider/Agent 会话；deterministic Agent process test 不能代替本项。
-6. **真实 Rhino/Grasshopper 几何操作与状态核对** — `OPEN / NOT RUN`。未创建或修改文档、未运行命令、未操作 Grasshopper。
+4. **人工启动后 Bridge 注册与 Agent attach** — `PARTIAL`。用户授权重启后，真实 Rhino Bridge 注册、Provider `running`、Agent `attached`、Host `ready=true`；尚未执行关闭/重连等生命周期验收。
+5. **70-tool digest、4 Resource、2 Prompt 的真实 MCP discovery** — `PARTIAL`。真实 Agent 发现 70 个工具；4 Resource、2 Prompt 的实际读取尚未核对。
+6. **真实 Rhino/Grasshopper 几何操作与状态核对** — `FAILED / OPEN`。v0.1.1 已安装且 Host/Agent ready，但真实聊天的 `describe_capabilities`、`get_document_summary`、`gh_get_document_info` 和 `get_objects` 均触发 `invalidContract`。根因是原生能力声明中的 `perception` 布尔值违反对象契约，其他调用在兼容性预检时被同一错误拦截。v0.1.2 已修正能力声明及物体响应字段并签名发布，仍待本机安装和真实复验；未创建或修改几何，也未操作 Grasshopper。
 7. **高风险工具默认关闭及 permission/approval** — `OPEN / NOT RUN`。尚无真实 Agent attachment 与用户 approval session。
 8. **跨文档切换期间 RequestContext 固定** — `OPEN / NOT RUN`。未运行暂停中的真实 Rhino/Grasshopper 操作或切换活动文档。
 9. **人工关闭 Rhino 后撤销工具并清理 Provider** — `OPEN / NOT RUN`。没有启动真实连接，未执行关闭操作。
