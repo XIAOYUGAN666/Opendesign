@@ -241,7 +241,7 @@ def _run_native_identity_test(
             "-p:RestoreLockedMode=true",
             "-p:ContinuousIntegrationBuild=true",
         ],
-        cwd=REPO_ROOT,
+        cwd=PROJECT_ROOT,
         env=environment,
         capture_output=True,
         text=True,
