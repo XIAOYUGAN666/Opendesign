@@ -23,6 +23,7 @@
   <ItemGroup>
     <Compile Remove="tests\**\*.cs" />
     <EmbeddedResource Include="..\contracts\protocol.json" LogicalName="RhinoMcpBridge.contracts.protocol.json" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" Condition="'$(TargetFramework)' == 'net48'" />
     <PackageReference Include="RhinoCommon" Version="$(RhinoCommonVersion)" ExcludeAssets="runtime" />
     <PackageReference Include="Grasshopper" Version="$(RhinoCommonVersion)" ExcludeAssets="runtime" />
     <PackageReference Include="System.Text.Json" Version="10.0.12" />
