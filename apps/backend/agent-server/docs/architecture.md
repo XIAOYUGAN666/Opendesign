@@ -14,7 +14,7 @@ Agent Server 不安装、启动或监管 MCP Provider，不拥有 Desktop UI 或
 
 [ADR 0012](../../../../docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md) 规定 Phase 4 的 Agent Server owner：application-global profile、冻结的 admission ticket/effective run context、normalized action identity、reviewer terminal result、Thread grant、single-use permit 与 execution-attempt claim。profile 只位于 `("application", "permission-profile")/current`；run-scoped effective context、pending approval、evaluation、permit、grant 与 review attempt 只位于 Thread checkpoint；execution-attempt claim 只位于 Agent Server Store。api-server 继续拥有 snapshot、lease、ChangeSet 和 apply journal，Provider 继续拥有实际 tool schema 与外部 side effect。
 
-当前实现使每个 model-visible action 依次经过 normalization、hard deny、policy、human/automatic review、checkpointed permit 和 immediate execution gate；副作用会先写 execution-attempt claim。Tauri 只能以私有 control credential 代理固定 profile routes，Frontend 只能呈现同一 authority mirror；二者都不保存 profile、grant、permit 或 Store state。2026-09-12 的 full suite、real structured reviewer 与 real Tauri acceptance 是 schema-v2 Project-keyed lifecycle 的历史证据；它们不证明当前 schema-v3 Thread-keyed lifecycle 已通过 live E2B 或 Tauri 验收。
+当前实现使每个 model-visible action 依次经过 normalization、hard deny、policy、human/automatic review、checkpointed permit 和 immediate execution gate；副作用会先写 execution-attempt claim。Tauri 只能以私有 control credential 代理固定 profile routes，Frontend 只能呈现同一 authority mirror；二者都不保存 profile、grant、permit 或 Store state。2026-09-12 的 full suite、real structured reviewer 与 real Tauri acceptance 是 schema-v2 Project-keyed lifecycle 的历史证据；当前 schema-v3 的真实 E2B 验收范围见下文，真实 Tauri 尚未复验。
 
 ## Phase 5 online generation 与 profile transition
 
@@ -31,9 +31,12 @@ kill-confirm，绝不进入 idle/approval retention。
 raw path 或 control state。API server 的 Workspace/lease/ChangeSet ownership 与 MCP Provider
 discovery 边界不变。
 
-2026-09-12 的 live E2B/Tauri 验收覆盖旧 schema-v2 Project-keyed 路径。当前 sandbox 创建还
-要求有效的实测 `TASK_SANDBOX_RETENTION_POLICY_JSON`；配置缺失时 fail closed。本轮只有
-deterministic coverage，尚未重新验收 schema-v3 的 live E2B 延迟、profile transition 与 native Tauri。
+2026-09-12 的 live E2B/Tauri 验收覆盖旧 schema-v2 Project-keyed 路径。当前缺少有效实测
+`TASK_SANDBOX_RETENTION_POLICY_JSON` 时仍可按需创建，但后台确认安全结算后立即回收，
+不启用空闲保留或应用侧并发上限。2026-09-24 的真实 E2B 验收覆盖 schema-v3 联网
+Thread task 的创建、命令执行、完成后 kill-confirm，以及无保留策略时旧版待清理实例的
+身份核对和回收；离线/联网姿态与网络访问另经真实 E2B 验证。这些验收使用测试 API、
+内存 Store 与测试同步器，尚未覆盖真实 PostgreSQL、profile transition 或 native Tauri。
 
 ## Phase 6 approval resume（已接通）
 
@@ -92,13 +95,13 @@ Phase 2 的 immutable metadata 与 authorization 继续作为 Phase 3 的 run pr
 
 ## Phase 3 offline Project execution
 
-`open_project_execution()` 在 graph factory 创建图时验证 Project/binding、permission profile 和当前 Thread，但不创建 E2B、WorkspaceTask 或 run lease。`ProjectRunScope` 向 `create_deep_agent(...)` 传入一个实现官方 Deep Agents `SandboxBackendProtocol` 的预构造 backend 实例；第一次文件或 shell tool 调用才通过 `ensure_workspace()` 打开该 Thread 的 task/lease，并创建或连接它自己的 E2B generation。纯回答与不需要文件环境的 MCP 工具不等待 E2B，缺少 E2B credential 或测量配置也不阻断普通消息。
+`open_project_execution()` 在 graph factory 创建图时验证 Project/binding、permission profile 和当前 Thread，但不创建 E2B、WorkspaceTask 或 run lease。`ProjectRunScope` 向 `create_deep_agent(...)` 传入一个实现官方 Deep Agents `SandboxBackendProtocol` 的预构造 backend 实例；第一次访问 Project 工作区的文件或 shell tool 才通过 `ensure_workspace()` 打开该 Thread 的 task/lease，并创建或连接它自己的 E2B generation。`/skills`、`/memories` 等 CompositeBackend 本地挂载读取不触发 E2B。纯回答与不需要文件环境的 MCP 工具也不等待 E2B。
 
-新 generation mapping 以 Project、Thread、binding、permission revision、network posture 与 Template fingerprint 校验；同一 Thread 的后续消息可以复用匹配的热实例，不同 Thread 绝不连接对方的活实例。创建使用锁定的官方 `AsyncSandbox` 和部署 manifest 指定的 E2B Template，文件/命令仍委托给官方 `langchain_e2b.AsyncE2BSandbox`。安全姿态不兼容、binding/template 改变、credential 或 owner 缺失时 fail closed。没有有效 `TASK_SANDBOX_RETENTION_POLICY_JSON` 时关闭 E2B 创建。
+新 generation mapping 以 Project、Thread、binding、permission revision、network posture 与 Template fingerprint 校验；同一 Thread 的后续消息可以复用匹配的热实例，不同 Thread 绝不连接对方的活实例。创建使用锁定的官方 `AsyncSandbox`；已配置有效 manifest 时使用版本化 E2B Template，否则使用 SDK 默认环境及固定内部映射标识。文件/命令仍委托给官方 `langchain_e2b.AsyncE2BSandbox`。安全姿态不兼容、binding/template 改变、credential 或 owner 缺失时 fail closed；测量 policy 缺失只关闭空闲保留和应用侧并发上限。
 
 `WorkspaceSynchronizer` 将 api-server 的 snapshot 与 Thread overlay 增量同步到 `/workspace`，只接受受限相对路径及逐项 bytes/hash；Agent 永远不接收 canonical Windows root。完成时先停稳会写入 workspace 的命令，再将安全结果 seal 到私有 overlay，由 api-server 的 ChangeSet/journal 做路径级冲突校验和本机提交。跨 Thread 改动可以并行准备，不同文件可以提交；同路径冲突保留为可导出/恢复结果。
 
-Agent state Store 中的 schema-v3 mapping 由单一 Agent 生命周期 owner 读取与更新；启动和周期 reconciler 按精确 mapping、Thread checkpoint 与 api-server lease 分类。活动任务、未决审批草稿、未知状态和安全姿态不匹配的实例不会被误杀。正常结束的 offline 实例进入 idle，达到测量出的 grace 后由后台 kill；online 实例不进入 idle 保留。清理失败只影响后台重试，不延迟已持久化的任务终态。旧 Project-keyed mapping 只由 legacy reconcile 精确处理，绝不转交新 Thread。
+Agent state Store 中的 schema-v3 mapping 由单一 Agent 生命周期 owner 读取与更新；启动和周期 reconciler 按精确 mapping、Thread checkpoint 与 api-server lease 分类。活动任务、未决审批草稿、未知状态和安全姿态不匹配的实例不会被误杀。正常结束的 offline 实例进入 idle，有实测 policy 时达到对应 grace 后由后台 kill，否则在下一轮安全调和时 kill；online 实例不进入 idle 保留。清理失败只影响后台重试，不延迟已持久化的任务终态。旧 Project-keyed mapping 只由 legacy reconcile 精确处理，绝不转交新 Thread。
 
 审批 checkpoint 使用同一 logical run/interrupt identity 引用 api-server 私有草稿；恢复前重验 Thread、Project binding、权限和动作身份。实例可被回收并从 Template 重建，但已 claim 的 MCP/工程软件副作用不自动重放。control API readiness 按所选 Thread 返回 binding 与 actionable workspace conflict/recovery；没有沙箱恢复、清理或放弃路由，provider 生命周期细节留在 Agent 内部修复。
 
@@ -139,7 +142,7 @@ uv run python -m pytest -q -m live_permission_reviewer tests/live/test_permissio
 Remove-Item Env:RUN_PERMISSION_REVIEWER_LIVE_TESTS
 $env:RUN_E2B_LIVE_TESTS = "1" # 仅在 E2B_API_KEY 已存在时；会产生 hosted compute 费用
 $env:RUN_E2B_ONLINE_LIVE_TESTS = "1" # Phase 5 online generation；会产生 hosted compute 费用
-uv run python -m pytest -q -m "live_e2b or live_e2b_online" tests/live/test_e2b_project_execution.py tests/live/test_e2b_permission_gate.py tests/live/test_e2b_online_generation.py
+uv run python -m pytest -q -m "live_e2b or live_e2b_online" tests/live/test_e2b_project_execution.py tests/live/test_e2b_permission_gate.py tests/live/test_e2b_online_generation.py tests/live/test_task_sandbox_lifecycle.py
 Remove-Item Env:RUN_E2B_ONLINE_LIVE_TESTS
 Remove-Item Env:RUN_E2B_LIVE_TESTS
 ```

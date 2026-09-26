@@ -46,14 +46,20 @@ export function getRhinoUiState(plugin: RhinoPluginView): RhinoUiState {
   return "waitingForRhino";
 }
 
-const stateLabels: Record<RhinoUiState, string> = {
+const installationLabels = {
   notInstalled: "未安装",
   activationPending: "等待 Rhino 重新加载",
-  waitingForRhino: "等待 Rhino 运行",
-  connecting: "正在连接 Rhino",
-  ready: "已连接 Rhino",
+  installed: "已安装",
   repairRequired: "需要修复",
-};
+} as const;
+
+const connectionLabels = {
+  waitingForRhino: "等待内插件连接",
+  connecting: "正在连接",
+  connected: "已连接",
+  reconnecting: "正在重新连接",
+  error: "需要检查",
+} as const;
 
 function lifecycleText(state: RhinoUiState): string {
   switch (state) {
@@ -77,24 +83,28 @@ export function RhinoConnectionPanel({
 }) {
   const state = getRhinoUiState(plugin);
   const detail = plugin.detail;
-  const connectionLabel = stateLabels[state];
   const message = plugin.error
     ? pluginOperationMessage(plugin.error)
-    : lifecycleText(state);
+    : state === "notInstalled"
+      ? null
+      : lifecycleText(state);
 
   return (
-    <section
-      aria-label="Rhino 连接状态"
-      className="space-y-3 rounded-lg border p-4"
-    >
-      <div className="grid gap-3 text-sm sm:grid-cols-2">
+    <section aria-label="Rhino 连接状态" className="space-y-3">
+      <div className="grid gap-2 text-sm sm:grid-cols-2">
         <div>
           <p className="text-xs text-muted-foreground">内插件安装状态</p>
-          <p className="font-medium">{stateLabels[state]}</p>
+          <p className="font-medium">
+            {installationLabels[detail.installationState]}
+          </p>
         </div>
         <div>
           <p className="text-xs text-muted-foreground">Rhino 连接</p>
-          <p className="font-medium">{connectionLabel}</p>
+          <p className="font-medium">
+            {detail.installationState === "notInstalled"
+              ? "未连接"
+              : connectionLabels[detail.connectionState]}
+          </p>
         </div>
         <div>
           <p className="text-xs text-muted-foreground">Agent 连接器</p>
@@ -115,13 +125,15 @@ export function RhinoConnectionPanel({
           </p>
         </div>
       </div>
-      <p
-        aria-live="polite"
-        className="text-sm text-muted-foreground"
-        role="status"
-      >
-        {message}
-      </p>
+      {message ? (
+        <p
+          aria-live="polite"
+          className="text-sm text-muted-foreground"
+          role="status"
+        >
+          {message}
+        </p>
+      ) : null}
     </section>
   );
 }

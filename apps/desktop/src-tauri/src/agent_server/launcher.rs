@@ -1,5 +1,4 @@
 use std::{
-    ffi::{OsStr, OsString},
     net::SocketAddr,
     path::{Path, PathBuf},
     process::Stdio,
@@ -44,7 +43,7 @@ const SENSITIVE_LOG_MARKERS: [&str; 15] = [
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentServerCommand {
-    pub program: &'static str,
+    pub program: PathBuf,
     pub args: Vec<String>,
     pub cwd: PathBuf,
     pub environment: Vec<(String, String)>,
@@ -64,10 +63,10 @@ pub fn development_agent_server_command(
         cwd.join(".langgraph_api").to_string_lossy().into_owned(),
     ));
     AgentServerCommand {
-        program: "uv",
+        program: agent_server_python(&cwd),
         args: [
-            "run",
-            "langgraph",
+            "-m",
+            "langgraph_cli",
             "dev",
             "--config",
             "langgraph.json",
@@ -92,13 +91,9 @@ fn development_agent_server_command_with_config(
 ) -> Result<AgentServerCommand, AgentServerInternalError> {
     let (cwd, test_config) = resolve_agent_server_launch_paths()?;
     let state_dir = cwd.join(".langgraph_api");
-    let mut args = Vec::with_capacity(15);
-    if test_config.is_some() {
-        args.push("--project".to_string());
-        args.push(default_agent_server_cwd().to_string_lossy().into_owned());
-    }
+    let mut args = Vec::with_capacity(13);
     args.extend(
-        ["run", "langgraph", "dev", "--config"]
+        ["-m", "langgraph_cli", "dev", "--config"]
             .into_iter()
             .map(str::to_string),
     );
@@ -121,11 +116,19 @@ fn development_agent_server_command_with_config(
     );
     args.push(port.to_string());
     Ok(AgentServerCommand {
-        program: "uv",
+        program: agent_server_python(&default_agent_server_cwd()),
         args,
         cwd,
         environment: agent_server_child_environment(config, &state_dir),
     })
+}
+
+fn agent_server_python(project_dir: &Path) -> PathBuf {
+    #[cfg(windows)]
+    return project_dir.join(".venv").join("Scripts").join("python.exe");
+
+    #[cfg(not(windows))]
+    project_dir.join(".venv").join("bin").join("python")
 }
 
 fn default_agent_server_cwd() -> PathBuf {
@@ -251,11 +254,11 @@ pub(crate) struct DevelopmentAgentServerLauncher;
 impl AgentServerLauncher for DevelopmentAgentServerLauncher {
     fn preflight(&self) -> AgentServerFuture<'_, Result<(), AgentServerInternalError>> {
         let project_dir = default_agent_server_cwd();
-        let uv_program = OsString::from("uv");
+        let python = agent_server_python(&project_dir);
         let launch_paths = resolve_agent_server_launch_paths();
         Box::pin(async move {
             let _ = launch_paths?;
-            validate_development_environment(&project_dir, &uv_program).await
+            validate_development_environment(&project_dir, &python).await
         })
     }
 
@@ -270,7 +273,7 @@ impl AgentServerLauncher for DevelopmentAgentServerLauncher {
 
 async fn validate_development_environment(
     project_dir: &Path,
-    uv_program: &OsStr,
+    python: &Path,
 ) -> Result<(), AgentServerInternalError> {
     if !project_dir.is_dir() {
         return Err(AgentServerInternalError::DevelopmentEnvironment(
@@ -284,32 +287,38 @@ async fn validate_development_environment(
         ));
     }
 
-    let mut command = Command::new(uv_program);
+    if !python.is_file() {
+        return Err(AgentServerInternalError::DevelopmentEnvironment(
+            "Agent Server Python environment is unavailable",
+        ));
+    }
+    let mut command = Command::new(python);
     command
-        .arg("--version")
+        .args(["-m", "langgraph_cli", "--help"])
         .current_dir(project_dir)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     install_reviewed_ambient_environment(&mut command, project_dir);
-    let mut child = command
-        .spawn()
-        .map_err(|_| AgentServerInternalError::DevelopmentEnvironment("uv is unavailable"))?;
+    let mut child = command.spawn().map_err(|_| {
+        AgentServerInternalError::DevelopmentEnvironment("Agent Server Python is unavailable")
+    })?;
 
     let status = match tokio::time::timeout(PREFLIGHT_TIMEOUT, child.wait()).await {
-        Ok(result) => result
-            .map_err(|_| AgentServerInternalError::DevelopmentEnvironment("uv preflight failed"))?,
+        Ok(result) => result.map_err(|_| {
+            AgentServerInternalError::DevelopmentEnvironment("Agent Server Python preflight failed")
+        })?,
         Err(_) => {
             let _ = child.start_kill();
             let _ = child.wait().await;
             return Err(AgentServerInternalError::DevelopmentEnvironment(
-                "uv preflight timed out",
+                "Agent Server Python preflight timed out",
             ));
         }
     };
     if !status.success() {
         return Err(AgentServerInternalError::DevelopmentEnvironment(
-            "uv preflight returned a failure",
+            "Agent Server Python preflight returned a failure",
         ));
     }
     Ok(())
@@ -632,17 +641,35 @@ fn request_graceful_shutdown(child: &mut Child, pid: u32) -> std::io::Result<()>
     const CTRL_BREAK_EVENT: u32 = 1;
     #[link(name = "kernel32")]
     extern "system" {
+        fn AttachConsole(dw_process_id: u32) -> i32;
+        fn FreeConsole() -> i32;
         fn GenerateConsoleCtrlEvent(dw_ctrl_event: u32, dw_process_group_id: u32) -> i32;
+        fn GetConsoleWindow() -> *mut std::ffi::c_void;
     }
     if child.id().is_none() {
         return Ok(());
     }
-    let sent = unsafe { GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, pid) };
-    if sent == 0 {
+    if unsafe { GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, pid) } != 0 {
+        return Ok(());
+    }
+    let initial_error = std::io::Error::last_os_error();
+    if !unsafe { GetConsoleWindow().is_null() } {
+        return Err(initial_error);
+    }
+    // Packaged Tauri is a GUI process and usually has no console. The child
+    // gets its own console, so the host must attach before addressing its group.
+    if unsafe { AttachConsole(pid) } == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let result = if unsafe { GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, pid) } == 0 {
         Err(std::io::Error::last_os_error())
     } else {
         Ok(())
+    };
+    if unsafe { FreeConsole() } == 0 && result.is_ok() {
+        return Err(std::io::Error::last_os_error());
     }
+    result
 }
 
 #[cfg(not(windows))]
@@ -706,15 +733,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn preflight_rejects_a_missing_uv_program_without_reading_process_environment() {
+    async fn preflight_rejects_a_missing_python_program_without_reading_process_environment() {
         let project = tempdir().expect("project tempdir");
         std::fs::write(project.path().join("langgraph.json"), "{}").expect("config");
         let error = validate_development_environment(
             project.path(),
-            std::ffi::OsStr::new("definitely-missing-uv"),
+            &project.path().join("definitely-missing-python"),
         )
         .await
-        .expect_err("missing uv");
+        .expect_err("missing Python");
         assert!(error
             .to_string()
             .contains("development environment unavailable"));
@@ -723,9 +750,10 @@ mod tests {
     #[tokio::test]
     async fn preflight_rejects_a_missing_langgraph_config() {
         let project = tempdir().expect("project tempdir");
-        let error = validate_development_environment(project.path(), std::ffi::OsStr::new("uv"))
-            .await
-            .expect_err("missing config");
+        let error =
+            validate_development_environment(project.path(), &project.path().join("python"))
+                .await
+                .expect_err("missing config");
         assert!(error
             .to_string()
             .contains("development environment unavailable"));

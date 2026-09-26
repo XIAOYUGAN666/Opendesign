@@ -66,7 +66,7 @@ export function RhinoDetail({
     operation?.state === "running" ||
     quickActionPending;
 
-  const action = async (run: () => Promise<unknown>, success: string) => {
+  const action = async (run: () => Promise<unknown>, success?: string) => {
     setBusy(true);
     setMessage(undefined);
     try {
@@ -82,7 +82,7 @@ export function RhinoDetail({
     }
   };
 
-  const install = (success: string) =>
+  const install = () =>
     action(async () => {
       const operation = await client.install({
         packageId: "rhino",
@@ -90,7 +90,7 @@ export function RhinoDetail({
         expectedRevision: plugin.revision,
       });
       onOperationStarted?.(operation);
-    }, success);
+    });
 
   const retryLabel = state === "repairRequired" ? "重试修复" : "重试连接";
   const runFixtureAction = (run: () => void, success: string) => {
@@ -99,27 +99,19 @@ export function RhinoDetail({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {!nativeRuntime ? (
         <p className="rounded-md border border-dashed p-3 text-sm">
           请在桌面应用中管理 Rhino 内插件的安装与连接。
         </p>
       ) : null}
       <RhinoConnectionPanel plugin={plugin} />
-      <section className="space-y-2" aria-labelledby="rhino-management-title">
-        <div>
-          <h3 className="font-medium" id="rhino-management-title">
-            Rhino 内插件管理
-          </h3>
-          <p className="text-sm text-muted-foreground">
-            本页面只管理 Rhino 内插件及其连接；Rhino 由你自行启动和关闭。
-          </p>
-        </div>
+      <section aria-label="Rhino 内插件管理">
         <div className="flex flex-wrap gap-2">
           {state === "notInstalled" ? (
             <Button
               disabled={busy || operationBusy || !nativeRuntime}
-              onClick={() => void install("Rhino 内插件安装已开始")}
+              onClick={() => void install()}
               type="button"
             >
               安装 Rhino 内插件
@@ -128,7 +120,7 @@ export function RhinoDetail({
             <>
               <Button
                 disabled={busy || operationBusy || !nativeRuntime}
-                onClick={() => void install("Rhino 内插件更新已开始")}
+                onClick={() => void install()}
                 type="button"
                 variant="outline"
               >

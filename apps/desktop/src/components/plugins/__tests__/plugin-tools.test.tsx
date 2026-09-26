@@ -5,10 +5,12 @@ import { PluginToolsView } from "@/components/plugins/plugin-tools";
 import type { PluginTools } from "@/lib/plugins/agent-client";
 
 describe("PluginToolsView", () => {
-  it("does not present signed release metadata as an attached Agent catalog", () => {
+  it("does not present signed release metadata as an attached Agent catalog", async () => {
+    const user = userEvent.setup();
     render(<PluginToolsView />);
 
-    expect(screen.getByRole("heading", { name: "工具" })).toBeVisible();
+    expect(screen.getByText("工具")).toBeVisible();
+    await user.click(screen.getByText("工具"));
     expect(
       screen.getByText("连接器附加到 Agent 后显示实际工具。"),
     ).toBeVisible();
@@ -41,6 +43,10 @@ describe("PluginToolsView", () => {
 
     render(<PluginToolsView onPreference={onPreference} runtime={runtime} />);
 
+    expect(screen.getByText("工具 (4)")).toBeVisible();
+    expect(screen.getByText("get_document_summary")).not.toBeVisible();
+    await user.click(screen.getByText("工具 (4)"));
+
     for (const name of [
       "run_command",
       "execute_rhinoscript_python_code",
@@ -58,5 +64,12 @@ describe("PluginToolsView", () => {
     await user.click(screen.getByLabelText("启用 run_command"));
 
     expect(onPreference).toHaveBeenCalledWith("run_command", true, "ask");
+
+    await user.type(
+      screen.getByRole("searchbox", { name: "搜索工具" }),
+      "summary",
+    );
+    expect(screen.getByText("get_document_summary")).toBeVisible();
+    expect(screen.queryByText("run_command")).not.toBeInTheDocument();
   });
 });

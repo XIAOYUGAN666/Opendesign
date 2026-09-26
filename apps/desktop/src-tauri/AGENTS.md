@@ -25,7 +25,7 @@
 
 ## Process、permission 与 MCP
 
-- 只启动固定 `uv`、validated cwd/argument；定义 readiness、30 秒 deadline、内部 graceful/force cleanup、tree reaping 与 exit cleanup。
+- Agent Server 只启动仓库 `.venv` 中固定的 Python/LangGraph CLI，API Server 仍使用固定 `uv`；两者都验证 cwd/argument，并定义 readiness、30 秒 deadline、内部 graceful/force cleanup、tree reaping 与 exit cleanup。
 - API 与 Agent 的正常 start 由 `Builder::setup` 在每个 Tauri application process lifetime 中按 API-then-Agent 顺序异步触发一次；页面 mount/refresh 只订阅并查询状态。用户显式 retry 可调用对应窄 command；并发 setup/retry 共享同一个 in-flight operation，不自动 restart，也没有公开 stop/restart/log command。
 - unknown start/timeout 后先 query owner state，不 blind retry；preferred port `2024` 被占用时只回退到 OS 分配的 loopback ephemeral port。
 - capability/permission 使用 least privilege；remote URL 不获得 local IPC。

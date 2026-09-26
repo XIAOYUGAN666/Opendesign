@@ -66,7 +66,9 @@ Phase 3 deterministic integration 位于 `tests/integration/test_project_bound_r
 
 Agent focused control/recovery suite 验证所选 Thread 的 readiness、纯聊天零 E2B 要求、approval draft identity 和自动清理分类。`tests/agent/test_lazy_project_backend.py` 验证 Deep Agents 官方 backend contract 的惰性调用和并发合并；`tests/agent/test_task_sandbox_reconciler.py` 验证安全状态与后台回收策略。Desktop readiness/send gate tests 验证新 Thread 不受另一 Thread 的 E2B 状态影响，且界面不提供日常 sandbox cleanup/recovery controls。
 
-本轮实际结果：Agent lifecycle control/recovery focused 命令为 `11 passed, 15 skipped`；Agent full pytest 为 `632 passed, 44 skipped, 1 warning`；API full pytest 为 `435 passed, 87 skipped, 1 warning`；Desktop full Jest 为 `88 suites / 404 tests passed`，typecheck 与 static build 通过。Project execution/preflight 的 3 个 Playwright case 通过；Desktop 全量 Playwright 为 `21/31`，10 个失败位于 approval、assistant-ui、permission profile、plugin progress 与 tool timeline 流程。当前工作树的全量 lint 在 assistant-ui/session-timeline 路径报告 14 个错误，全量 format check 有 11 个文件未通过；Thread lifecycle 变更文件的定向 lint/format 检查通过。未运行 live E2B、真实 PostgreSQL migration/concurrency/hard-kill、Tauri WebView；这些状态不能由确定性结果替代。
+前轮实际结果：Agent lifecycle control/recovery focused 命令为 `11 passed, 15 skipped`；Agent full pytest 为 `632 passed, 44 skipped, 1 warning`；API full pytest 为 `435 passed, 87 skipped, 1 warning`；Desktop full Jest 为 `88 suites / 404 tests passed`，typecheck 与 static build 通过。Project execution/preflight 的 3 个 Playwright case 通过；Desktop 全量 Playwright 为 `21/31`，10 个失败位于 approval、assistant-ui、permission profile、plugin progress 与 tool timeline 流程。当前工作树的全量 lint 在 assistant-ui/session-timeline 路径报告 14 个错误，全量 format check 有 11 个文件未通过；Thread lifecycle 变更文件的定向 lint/format 检查通过。该轮未运行 live E2B、真实 PostgreSQL migration/concurrency/hard-kill、Tauri WebView；这些状态不能由确定性结果替代。当前真实 E2B 局部验收见下文。
+
+2026-09-24 后续修复验收：当前 Thread-scoped 生命周期的 2 条真实 E2B 测试通过，现有离线/联网网络姿态测试 1 条通过，三条均核查专属 marker 无残留。Agent full `uv run python -m pytest -q` 使用独立状态目录为 `644 passed, 46 skipped, 1 warning`。focused suite 首轮 `565 passed, 1 failed`，唯一失败是 Windows 0.2 秒子进程启动竞态，单独复跑 `1 passed`；全量复跑同项通过。真实 PostgreSQL、完整 profile transition 和 native Tauri 仍待验收。
 
 ### Phase 6 approval resume（已完成：受控生命周期边界）
 
@@ -103,8 +105,8 @@ build、typecheck 与 lint 通过。
 可能触及日常 `.langgraph_api`；因此本轮没有用该模式直接验收。仅在
 `TAURI_TEST_MODE=1`（debug build）且同时提供绝对路径
 `AGENT_SERVER_TEST_STATE_DIR=%TEMP%\\opendesign-phase6-agent-<run-id>` 和该目录内的
-`AGENT_SERVER_TEST_CONFIG` 时，Rust launcher 才接受测试路径，并以 `uv --project`
-指向仓库 Agent project、以临时目录作为子进程 CWD。路径必须是 `%TEMP%` 的直接子目录，
+`AGENT_SERVER_TEST_CONFIG` 时，Rust launcher 才接受测试路径，并使用仓库 Agent `.venv` 的 Python
+直接运行 LangGraph CLI，以临时目录作为子进程 CWD。路径必须是 `%TEMP%` 的直接子目录，
 配置必须位于该目录；release build 和缺失/越界路径都会拒绝。该 seam 不读取、复制、
 清空或覆盖仓库 `.langgraph_api`。
 
@@ -128,6 +130,23 @@ Remove-Item Env:RUN_E2B_LIVE_TESTS
 ```
 
 ### Phase 5 online E2B generation（显式 opt-in）
+
+当前 Thread-scoped 生命周期的真实 E2B 验收位于
+`tests/live/test_task_sandbox_lifecycle.py`：联网 task 走生产 session/lifecycle 创建、
+执行命令、正常结算与 kill-confirm；另以真实离线实例验证无 retention policy 时旧版
+`cleanup_required` 的身份核对与回收。测试用测试 API、内存 Store 和测试同步器，
+不覆盖真实 PostgreSQL、native Tauri 或 profile transition。每条测试只查询并清理自己的
+creation marker，且把测试实例的超时限制为 300 秒。
+
+```powershell
+cd apps\backend\agent-server
+$env:RUN_E2B_LIVE_TESTS = "1"
+try {
+  uv run --env-file .env --frozen python -m pytest -q -m live_e2b tests/live/test_task_sandbox_lifecycle.py
+} finally {
+  Remove-Item Env:RUN_E2B_LIVE_TESTS
+}
+```
 
 `tests/live/test_e2b_online_generation.py` 只有在 `RUN_E2B_LIVE_TESTS=1`、
 `RUN_E2B_ONLINE_LIVE_TESTS=1` 和调用进程中的 `E2B_API_KEY` 同时存在时才创建真实

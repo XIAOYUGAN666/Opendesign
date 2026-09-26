@@ -73,4 +73,31 @@ describe("PluginOperationProgress", () => {
       "上次安装因 OpenDesign 关闭而中断，请重试。",
     );
   });
+
+  it("reports an uncertain Rhino Yak result without blaming the signed release", () => {
+    render(
+      <PluginOperationProgress
+        operation={operation({
+          state: "failed",
+          stage: "activating",
+          error: "invalidContract",
+        })}
+      />,
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent("安装结果待确认");
+    expect(screen.getByRole("alert")).toHaveTextContent("请刷新 Rhino 状态");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("签名发布信息");
+  });
+
+  it("hides the restart hint once Rhino is connected and ready", () => {
+    const { container } = render(
+      <PluginOperationProgress
+        operation={operation({ state: "succeeded", stage: "completed" })}
+        rhinoReady
+      />,
+    );
+
+    expect(container).toBeEmptyDOMElement();
+  });
 });

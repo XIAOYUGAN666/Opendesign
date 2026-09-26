@@ -6,19 +6,24 @@ use desktop_core::agent_server::{
 fn public_launcher_contract_is_available() {
     let endpoint = ApiServerEndpoint::parse("http://127.0.0.1:8124").expect("loopback endpoint");
     let command = development_agent_server_command(8123, Some(endpoint));
-    assert_eq!(command.program, "uv");
+    #[cfg(windows)]
+    assert!(command.program.ends_with("python.exe"));
+    #[cfg(not(windows))]
+    assert!(command.program.ends_with("python"));
+    assert_eq!(&command.args[..3], ["-m", "langgraph_cli", "dev"]);
     assert!(command
         .args
         .iter()
         .any(|argument| argument == "--no-reload"));
     assert!(command.cwd.ends_with("apps/backend/agent-server"));
-    assert_eq!(
-        command.environment,
-        vec![(
-            "API_SERVER_URL".to_string(),
-            "http://127.0.0.1:8124".to_string()
-        )]
-    );
+    assert!(command
+        .environment
+        .iter()
+        .any(|(key, value)| key == "API_SERVER_URL" && value == "http://127.0.0.1:8124"));
+    assert!(command
+        .environment
+        .iter()
+        .any(|(key, value)| key == "AGENT_SERVER_STATE_DIR" && value.ends_with(".langgraph_api")));
     assert!(command.environment.iter().all(|(key, _)| {
         !matches!(
             key.as_str(),
@@ -30,7 +35,8 @@ fn public_launcher_contract_is_available() {
     }));
     assert!(development_agent_server_command(8123, None)
         .environment
-        .is_empty());
+        .iter()
+        .all(|(key, _)| key != "API_SERVER_URL"));
     assert_eq!(
         sanitize_agent_server_log_line("stdout", "token=secret"),
         "[agent-server][stdout] [REDACTED]"

@@ -62,37 +62,41 @@ export function usePluginLifecycle(clientOverride?: PluginHostClient) {
     setState(next);
   }, []);
 
-  const registerOperation = useCallback((operation: PluginOperationV2) => {
-    const packageId = operation.packageId as PluginPackageId;
-    const current = operationsRef.current[packageId];
-    if (current) {
-      if (current.operationId === operation.operationId) {
-        if (current.revision >= operation.revision) return;
-      } else {
-        const currentIsActive =
-          current.state === "queued" || current.state === "running";
-        const incomingIsActive =
-          operation.state === "queued" || operation.state === "running";
+  const registerOperation = useCallback(
+    (operation: PluginOperationV2): boolean => {
+      const packageId = operation.packageId as PluginPackageId;
+      const current = operationsRef.current[packageId];
+      if (current) {
+        if (current.operationId === operation.operationId) {
+          if (current.revision >= operation.revision) return false;
+        } else {
+          const currentIsActive =
+            current.state === "queued" || current.state === "running";
+          const incomingIsActive =
+            operation.state === "queued" || operation.state === "running";
 
-        // Revisions are scoped to an operation ID and restart at 1 for every retry.
-        // Since the Host permits one active operation per package, an incoming active
-        // operation supersedes an older terminal result; a late terminal event from an
-        // older operation must not replace the currently active one.
-        if (currentIsActive !== incomingIsActive) {
-          if (currentIsActive) return;
-        } else if (
-          current.startedAtMs > operation.startedAtMs ||
-          (current.startedAtMs === operation.startedAtMs &&
-            current.updatedAtMs >= operation.updatedAtMs)
-        ) {
-          return;
+          // Revisions are scoped to an operation ID and restart at 1 for every retry.
+          // Since the Host permits one active operation per package, an incoming active
+          // operation supersedes an older terminal result; a late terminal event from an
+          // older operation must not replace the currently active one.
+          if (currentIsActive !== incomingIsActive) {
+            if (currentIsActive) return false;
+          } else if (
+            current.startedAtMs > operation.startedAtMs ||
+            (current.startedAtMs === operation.startedAtMs &&
+              current.updatedAtMs >= operation.updatedAtMs)
+          ) {
+            return false;
+          }
         }
       }
-    }
-    const next = { ...operationsRef.current, [packageId]: operation };
-    operationsRef.current = next;
-    setOperations(next);
-  }, []);
+      const next = { ...operationsRef.current, [packageId]: operation };
+      operationsRef.current = next;
+      setOperations(next);
+      return true;
+    },
+    [],
+  );
 
   const rehydrate = useCallback(
     async (plugins: readonly PluginViewV1[]) => {
@@ -199,7 +203,15 @@ export function usePluginLifecycle(clientOverride?: PluginHostClient) {
       .catch(() => undefined);
     void client
       .subscribeOperations((operation) => {
-        if (!disposed) registerOperation(operation);
+        if (!disposed && registerOperation(operation)) {
+          if (
+            operation.state === "succeeded" ||
+            operation.state === "failed" ||
+            operation.state === "cancelled"
+          ) {
+            void refresh(operation.packageId as PluginPackageId);
+          }
+        }
       })
       .then((dispose) => {
         if (disposed) dispose();

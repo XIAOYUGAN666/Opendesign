@@ -155,4 +155,68 @@ describe("usePluginLifecycle", () => {
     });
     await waitFor(() => expect(result.current.quickActions.rhino).toBe(false));
   });
+
+  it("refreshes the package snapshot when an install operation succeeds", async () => {
+    const rhino = browserPluginCatalog.find(
+      (plugin) => plugin.packageId === "rhino",
+    );
+    if (!rhino || rhino.detail.kind !== "rhino") {
+      throw new Error("Rhino fixture is missing");
+    }
+    const operation: PluginOperationV2 = {
+      schemaVersion: 2,
+      operationId: "33333333-3333-4333-8333-333333333333",
+      packageId: "rhino",
+      kind: "install",
+      state: "succeeded",
+      stage: "completed",
+      revision: 2,
+      bytesCompleted: 37_819_711,
+      bytesTotal: 37_819_711,
+      cancelRequested: false,
+      canCancel: false,
+      startedAtMs: 1_000,
+      updatedAtMs: 2_000,
+      error: null,
+    };
+    const updatedRhino = {
+      ...rhino,
+      revision: rhino.revision + 1,
+      operationId: operation.operationId,
+      pluginVersion: "0.1.0",
+      detail: {
+        ...rhino.detail,
+        installationState: "activationPending" as const,
+        nativePackageVersion: "0.1.0",
+      },
+    };
+    let operationEvent: ((operation: PluginOperationV2) => void) | undefined;
+    const get = jest.fn(async () => updatedRhino);
+    const client = {
+      list: jest.fn(async () => browserPluginCatalog),
+      get,
+      getOperation: jest.fn(async () => operation),
+      subscribe: jest.fn(async () => () => undefined),
+      subscribeOperations: jest.fn(async (listener) => {
+        operationEvent = listener;
+        return () => undefined;
+      }),
+    } as unknown as PluginHostClient;
+
+    const { result } = renderHook(() => usePluginLifecycle(client));
+    await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+    act(() => operationEvent?.(operation));
+
+    await waitFor(() => {
+      expect(get).toHaveBeenCalledWith("rhino");
+      if (result.current.state.phase !== "ready") {
+        throw new Error("plugin state is not ready");
+      }
+      expect(
+        result.current.state.plugins.find(
+          (plugin) => plugin.packageId === "rhino",
+        )?.detail.installationState,
+      ).toBe("activationPending");
+    });
+  });
 });

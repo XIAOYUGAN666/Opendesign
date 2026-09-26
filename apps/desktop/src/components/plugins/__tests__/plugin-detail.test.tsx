@@ -94,7 +94,7 @@ describe("PluginDetail", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Rhino" })).toBeVisible();
-    expect(screen.getByText(/等待 Rhino 运行/u)).toBeVisible();
+    expect(screen.getByText("未连接", { exact: true })).toBeVisible();
     expect(screen.queryByLabelText(/API 密钥/u)).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();

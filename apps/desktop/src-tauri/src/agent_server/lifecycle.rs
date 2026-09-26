@@ -23,7 +23,7 @@ use crate::loopback_port::{LoopbackPortAllocator, PortAllocator};
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 const EXIT_MONITOR_INTERVAL: Duration = Duration::from_millis(250);
 const READINESS_TIMEOUT: Duration = Duration::from_secs(30);
-const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(30);
 
 type OwnedChild = Arc<Mutex<Box<dyn AgentServerChild>>>;
 type LifecycleEventSink = Arc<dyn Fn(AgentServerLifecycleSnapshot) + Send + Sync>;
@@ -626,15 +626,31 @@ async fn shutdown_child(
     child: OwnedChild,
     timeout: Duration,
 ) -> Result<(), AgentServerInternalError> {
-    {
+    let graceful_result = {
         let mut child = child.lock().await;
-        let _ = child.request_graceful_shutdown().await;
-    }
+        child.request_graceful_shutdown().await
+    };
     let deadline = Instant::now() + timeout;
     loop {
-        let exited = child.lock().await.has_exited().await?;
-        if exited || Instant::now() >= deadline {
-            return child.lock().await.force_shutdown().await;
+        let exited = match child.lock().await.has_exited().await {
+            Ok(exited) => exited,
+            Err(error) => {
+                child.lock().await.force_shutdown().await?;
+                return Err(error);
+            }
+        };
+        if exited {
+            child.lock().await.force_shutdown().await?;
+            return graceful_result;
+        }
+        if Instant::now() >= deadline {
+            child.lock().await.force_shutdown().await?;
+            return Err(graceful_result.err().unwrap_or_else(|| {
+                AgentServerInternalError::Shutdown(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "Agent Server graceful shutdown timed out",
+                ))
+            }));
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
@@ -670,7 +686,7 @@ mod tests {
         client::{AgentRuntimeReconcileError, AgentRuntimeReconcilePort},
         types::{AgentRuntimeAccessToken, AgentServerCredentials},
     };
-    use super::{AgentServerLifecycleState, LifecycleCore, LifecycleTiming};
+    use super::{shutdown_child, AgentServerLifecycleState, LifecycleCore, LifecycleTiming};
     use crate::agent_server::{
         AgentServerConnection, AgentServerErrorCategory, AgentServerLifecycleSnapshot,
         ApiServerEndpoint, ReadinessObservation,
@@ -709,6 +725,8 @@ mod tests {
         exited: bool,
         graceful_stops: usize,
         forced_stops: usize,
+        graceful_failure: bool,
+        graceful_does_not_exit: bool,
     }
 
     impl Default for FakeChild {
@@ -737,6 +755,14 @@ mod tests {
             Box::pin(async move {
                 let mut state = state.lock().await;
                 state.graceful_stops += 1;
+                if state.graceful_failure {
+                    return Err(AgentServerInternalError::Shutdown(std::io::Error::other(
+                        "graceful signal unavailable",
+                    )));
+                }
+                if state.graceful_does_not_exit {
+                    return Ok(());
+                }
                 state.exited = true;
                 Ok(())
             })
@@ -753,6 +779,40 @@ mod tests {
                 Ok(())
             })
         }
+    }
+
+    #[tokio::test]
+    async fn failed_graceful_signal_is_reported_after_tree_cleanup() {
+        let child = FakeChild::default();
+        let state = child.state.clone();
+        state.lock().await.graceful_failure = true;
+        let owned: super::OwnedChild = Arc::new(Mutex::new(Box::new(child)));
+
+        let error = shutdown_child(owned, Duration::from_millis(10))
+            .await
+            .expect_err("graceful failure must be reported");
+
+        assert!(matches!(error, AgentServerInternalError::Shutdown(_)));
+        let state = state.lock().await;
+        assert_eq!(state.graceful_stops, 1);
+        assert_eq!(state.forced_stops, 1);
+    }
+
+    #[tokio::test]
+    async fn graceful_timeout_is_reported_after_tree_cleanup() {
+        let child = FakeChild::default();
+        let state = child.state.clone();
+        state.lock().await.graceful_does_not_exit = true;
+        let owned: super::OwnedChild = Arc::new(Mutex::new(Box::new(child)));
+
+        let error = shutdown_child(owned, Duration::from_millis(1))
+            .await
+            .expect_err("graceful timeout must be reported");
+
+        assert!(matches!(error, AgentServerInternalError::Shutdown(_)));
+        let state = state.lock().await;
+        assert_eq!(state.graceful_stops, 1);
+        assert_eq!(state.forced_stops, 1);
     }
 
     #[derive(Clone, Default)]

@@ -44,13 +44,16 @@ function formatBytes(value: number | null | undefined) {
 export function PluginOperationProgress({
   operation,
   onCancel,
+  rhinoReady = false,
 }: {
   readonly operation?: PluginOperationV2;
   readonly onCancel?: (operationId: string) => Promise<unknown>;
+  readonly rhinoReady?: boolean;
 }) {
   if (!operation) return null;
 
   if (operation.state === "succeeded") {
+    if (operation.packageId === "rhino" && rhinoReady) return null;
     return (
       <p
         aria-live="polite"
@@ -65,11 +68,19 @@ export function PluginOperationProgress({
     );
   }
   if (operation.state === "failed") {
+    const rhinoYakResultUnknown =
+      operation.packageId === "rhino" &&
+      operation.stage === "activating" &&
+      operation.error === "invalidContract";
     return (
       <Alert variant="destructive">
-        <AlertTitle>安装未完成</AlertTitle>
+        <AlertTitle>
+          {rhinoYakResultUnknown ? "安装结果待确认" : "安装未完成"}
+        </AlertTitle>
         <AlertDescription>
-          {pluginOperationMessage(operation.error ?? "resultUnknown")}
+          {rhinoYakResultUnknown
+            ? "Rhino 安装器已执行，但管理器未能确认安装结果。请刷新 Rhino 状态；若仍未安装，请更新 OpenDesign 后重试。"
+            : pluginOperationMessage(operation.error ?? "resultUnknown")}
         </AlertDescription>
       </Alert>
     );

@@ -24,7 +24,7 @@ export function PluginCard({
       <span className="min-w-0 flex-1">
         <span className="block font-medium">{plugin.displayName}</span>
         <span className="block text-sm text-muted-foreground">
-          版本 {plugin.pluginVersion}
+          {plugin.pluginVersion ? `版本 ${plugin.pluginVersion}` : "未安装"}
         </span>
       </span>
       <ChevronRight

@@ -542,6 +542,7 @@ class ProjectExecutionSession:
             raise ProjectExecutionSessionError("API_SERVER_UNAVAILABLE") from self._heartbeat_error
         if self._closed or self._terminal:
             raise ProjectExecutionSessionError("PROJECT_RUNTIME_SESSION_CLOSED")
+        keep_alive = keep_alive and self.managed.record.network_mode == "offline"
         await self._stop_heartbeat()
         if self._heartbeat_error is not None:
             raise ProjectExecutionSessionError("API_SERVER_UNAVAILABLE") from self._heartbeat_error
@@ -577,7 +578,10 @@ class ProjectExecutionSession:
                     )
                     if result_state == "conflicted":
                         self._terminal = True
-                        await self._mark_sandbox_idle()
+                        if keep_alive:
+                            await self._mark_sandbox_idle()
+                        else:
+                            await self._kill_after_terminal()
                         _mark_timing(self.timing, "run_terminal_finished")
                         return
                 else:

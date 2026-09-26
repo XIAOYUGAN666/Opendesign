@@ -209,31 +209,38 @@ export function PluginDetail({
   }
 
   return (
-    <article className="space-y-7 rounded-xl border bg-card p-6">
+    <article className="space-y-5 rounded-xl border bg-card p-6">
       <header>
-        <p className="text-sm text-muted-foreground">插件管理</p>
         <h2 className="text-2xl font-semibold">{plugin.displayName}</h2>
-        <p className="text-sm text-muted-foreground">
-          插件版本 {plugin.pluginVersion ?? "尚未安装"}
-        </p>
+        {plugin.detail.kind === "dlubalRfem" ? (
+          <p className="text-sm text-muted-foreground">
+            插件版本 {plugin.pluginVersion ?? "尚未安装"}
+          </p>
+        ) : null}
       </header>
-      <PluginStatus plugin={plugin} />
+      {plugin.detail.kind === "dlubalRfem" ? (
+        <PluginStatus plugin={plugin} />
+      ) : null}
       <PluginOperationProgress
         onCancel={onCancelOperation}
         operation={operation}
+        rhinoReady={plugin.detail.kind === "rhino" && plugin.detail.ready}
       />
       {packageDetail}
-      <PluginToolsView
-        busy={preferencesBusy}
-        onPreference={updatePreference}
-        runtime={
-          connection &&
-          connector &&
-          plugin.detail.attachmentState === "attached"
-            ? tools
-            : undefined
-        }
-      />
+      {plugin.detail.kind === "dlubalRfem" ||
+      plugin.detail.attachmentState === "attached" ? (
+        <PluginToolsView
+          busy={preferencesBusy}
+          onPreference={updatePreference}
+          runtime={
+            connection &&
+            connector &&
+            plugin.detail.attachmentState === "attached"
+              ? tools
+              : undefined
+          }
+        />
+      ) : null}
       {preferenceMessage ? (
         <p
           aria-live="polite"

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from hashlib import sha256
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
@@ -28,6 +29,13 @@ class TemplateIdentity:
             raise SandboxTemplateError("SANDBOX_TEMPLATE_INVALID")
         if not _FINGERPRINT.fullmatch(self.fingerprint):
             raise SandboxTemplateError("SANDBOX_TEMPLATE_INVALID")
+
+
+# A stable mapping identity for the SDK's default sandbox. It is never passed
+# as a provider Template ID; the provider receives template=None.
+DEFAULT_TEMPLATE_IDENTITY = TemplateIdentity(
+    "e2b-default", sha256(b"e2b-default-v1").hexdigest()
+)
 
 
 def load_template_identity(
@@ -61,4 +69,3 @@ def load_template_identity(
         raise
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError) as error:
         raise SandboxTemplateError() from error
-

@@ -37,7 +37,7 @@ def test_template_manifest_is_loaded_as_a_strict_deployment_contract(tmp_path) -
     assert identity == TemplateIdentity("workspace-tools-v1", "a" * 64)
 
 
-def test_missing_template_manifest_disables_creation_without_guessing_a_default() -> None:
+def test_missing_template_manifest_leaves_sdk_default_selection_to_lifecycle() -> None:
     assert load_template_identity({}) is None
 
 

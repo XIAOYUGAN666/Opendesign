@@ -410,7 +410,9 @@ test.describe("Next.js App Router chat", () => {
     await composer.fill("侧边栏恢复测试");
     await sendButton.click();
     await expect(
-      conversation.getByText("侧边栏恢复测试", { exact: true }),
+      conversation
+        .getByRole("paragraph")
+        .getByText("侧边栏恢复测试", { exact: true }),
     ).toBeVisible();
     await expect(
       conversation.getByText(FULL_ANSWER, { exact: true }),
@@ -423,7 +425,9 @@ test.describe("Next.js App Router chat", () => {
 
     await navigation.getByRole("button", { name: "新对话" }).click();
     await expect(
-      conversation.getByText("侧边栏恢复测试", { exact: true }),
+      conversation
+        .getByRole("paragraph")
+        .getByText("侧边栏恢复测试", { exact: true }),
     ).toHaveCount(0);
     await expect(
       conversation.locator('[data-slot="empty-state"]'),
@@ -442,14 +446,67 @@ test.describe("Next.js App Router chat", () => {
       0,
     );
     await expect(
-      conversation.getByText("侧边栏恢复测试", { exact: true }),
+      conversation
+        .getByRole("paragraph")
+        .getByText("侧边栏恢复测试", { exact: true }),
     ).toBeVisible();
-    await expect(artifact).toBeVisible();
-    await expect(separator).toBeVisible();
+    await expect(artifact).toHaveCount(0);
+    await expect(separator).toHaveCount(0);
 
     await page.reload();
     await expect(
       navigation.getByRole("button", { name: /侧边栏恢复测试/u }),
+    ).toBeVisible();
+    await historyItem.click();
+    await expect(
+      conversation
+        .getByRole("paragraph")
+        .getByText("侧边栏恢复测试", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      conversation.getByText(FULL_ANSWER, { exact: true }),
+    ).toBeVisible();
+  });
+
+  test("shows an unavailable history state when a titled thread has no messages", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await selectBrowserProject(page);
+
+    const conversation = page.getByRole("region", { name: "对话区域" });
+    const navigation = page.getByRole("navigation", { name: "主导航" });
+    const composer = page.getByRole("textbox", { name: "消息输入框" });
+    await composer.fill("缺失状态测试");
+    await page.getByRole("button", { name: "发送消息" }).click();
+    await expect(
+      conversation.getByText(FULL_ANSWER, { exact: true }),
+    ).toBeVisible();
+    const historyItem = navigation.getByRole("button", {
+      name: /缺失状态测试/u,
+    });
+    await expect(historyItem).toBeVisible();
+    await navigation.getByRole("button", { name: "新对话" }).click();
+
+    let suppressedStates = 0;
+    await page.route("**/threads/*/state", async (route) => {
+      const response = await route.fetch();
+      const state = (await response.json()) as Record<string, unknown>;
+      suppressedStates += 1;
+      await route.fulfill({ response, json: { ...state, values: {} } });
+    });
+    await page.reload();
+    await historyItem.click();
+    await expect(
+      conversation.getByRole("alert").getByText("对话消息无法读取"),
+    ).toBeVisible();
+    expect(suppressedStates).toBeGreaterThan(0);
+    await expect(composer).toHaveCount(0);
+
+    await page.unroute("**/threads/*/state");
+    await conversation.getByRole("button", { name: "重新加载" }).click();
+    await expect(
+      conversation.getByText(FULL_ANSWER, { exact: true }),
     ).toBeVisible();
   });
 

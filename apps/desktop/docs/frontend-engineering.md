@@ -70,7 +70,7 @@ src/
 
 ## 插件长任务与页面导航
 
-插件安装/更新的权威状态属于 Tauri Host 的 `PluginOperationV2`。`PluginRuntimeProvider` 是唯一的前端运行时投影，负责建立一个 `PluginHostClient`、订阅 `plugin-lifecycle`/`plugin-operation`、在同一 operation ID 内按 revision 丢弃乱序事件，并在 `PluginViewV1.operationId` 存在时重新查询 operation。不同 operation ID 的 revision 独立计数；同 package 的新活动任务替换旧终态，旧任务的迟到事件不能覆盖新任务。它还保存 package 级 quick-action pending，避免页面切换后 refresh、retry、start/stop、secret 或 uninstall 错误恢复为可点击。`PluginsPage`、Rhino 与 RFEM detail 只消费该 Provider，不创建页面级 client/store，也不把组件级 `busy` 当作安装事实源；表单输入、密码可见性和确认框仍可使用局部 UI state。
+插件安装/更新的权威状态属于 Tauri Host 的 `PluginOperationV2`。`PluginRuntimeProvider` 是唯一的前端运行时投影，负责建立一个 `PluginHostClient`、订阅 `plugin-lifecycle`/`plugin-operation`、在同一 operation ID 内按 revision 丢弃乱序事件，并在 `PluginViewV1.operationId` 存在时重新查询 operation。不同 operation ID 的 revision 独立计数；同 package 的新活动任务替换旧终态，旧任务的迟到事件不能覆盖新任务。收到有效的操作终态后，Provider 还会重新获取对应 package 的 Host 快照，避免页面同时显示“安装完成”和旧的“未安装”状态。它保存 package 级 quick-action pending，避免页面切换后 refresh、retry、start/stop、secret 或 uninstall 错误恢复为可点击。`PluginsPage`、Rhino 与 RFEM detail 只消费该 Provider，不创建页面级 client/store，也不把组件级 `busy` 当作安装事实源；表单输入、密码可见性和确认框仍可使用局部 UI state。
 
 安装/更新通过 Host Command 立即得到 queued operation，真实下载字节和阶段由 Host event 驱动。共享 `PluginOperationProgress` 使用现有 shadcn/Base UI `Progress`、`Spinner`、`Alert`、`Badge`：下载阶段展示签名长度对应的 determinate bytes，解压/校验/发布/激活/刷新阶段传 `value={null}` 展示不确定进度，不伪造百分比；终态不自动消失。取消只有在 Host 确认后台任务退出后才显示 cancelled。浏览器 E2E client 可以模拟延迟任务与恢复，但不能证明真实 Tauri 或工程软件状态。
 
@@ -114,6 +114,8 @@ function RootLayoutShell() {
 `reasoning-panel.aui.tsx` 是 grouped reasoning 的唯一 runtime adapter，使用 `MessagePrimitive.GroupedParts` 提供的 `group.indices` 与 group status，将 reasoning parts 映射为官方 `ReasoningPanel` 的 `{ title, body }` steps。它只读取当前 assistant-ui runtime 的 message state，不创建第二个 runtime、store 或后端 metadata；Static 面板的 disclosure state 只存在于该面板实例，且不与 Composer 的 `reasoning_effort` 选择混用。
 
 Agent/API Server 的正常启动属于 Tauri application setup 和 Tauri process lifetime。Frontend mount/refresh 只订阅 lifecycle event 并查询当前 snapshot；用户点击失败界面的“重试”时，hook 才经 typed client 调用相应 retry command。`components/app-title-bar.tsx` 只负责标题栏 UI，`lib/desktop/window.ts` 与 `lib/desktop/workspace.ts` 是跨组件复用的 Tauri 能力适配层；组件不得直接导入 Tauri Window API。Frontend 不调用 raw Tauri command、不复制 thread/run/checkpoint、也不监督 process。
+
+已有标题的远端 Thread 若完成 hydration 后仍为空，`MyAssistant` 显示消息不可读取状态并停止该 Thread 的输入；用户重试经 assistant-ui `threads.reloadMainThread()` 重新向 Agent Server 读取。初始新对话保留官方 EmptyState。这个判断只消费官方 Thread store，不把 Thread List 中的缓存 `values` 当作消息权威源。
 
 所有外部 response/event 必须 runtime validation。错误保留 owner/category，只向用户暴露安全 message，不泄露 secret、credential、raw command、environment、control token 或不必要 local path。
 

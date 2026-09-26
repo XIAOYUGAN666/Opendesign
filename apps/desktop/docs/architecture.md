@@ -38,7 +38,7 @@ Trusted local MCP client (npx -y @hypothesi/tauri-mcp-server) ── localhost W
 
 `next.config.mjs` 使用 `output: "export"` 与 `images.unoptimized: true`。Tauri development URL 是 `http://localhost:3000`，production `frontendDist` 是 `../out`；当前不运行 Next Node server，因此不使用依赖服务器 runtime 的 route handler、server action、middleware 或运行时图片优化。
 
-Tauri application setup 在每个 Desktop process lifetime 中初始化唯一 `PluginManager`，再启动一次 `apps/backend/api-server` 的固定 Uvicorn child，`/ok` 返回必需的 `ok=true`、`service=api-server`、`schemaVersion=1` 后把 loopback API URL 与受限 agent principal 注入随后启动的 Agent Server；API failure 时 Agent Server 仍启动，但 Project execution fail closed。API data directory、database URL、Tauri internal principal 和原始路径不会进入 Agent Server 或 WebView。Agent Server 使用固定 `uv run langgraph dev --no-reload`：本地 runtime persistence 不能触发自身 watcher 重启；优先 loopback port `2024`，被占用时回退到 OS 分配的 loopback ephemeral port，并按 LangGraph `/ok` 返回必需的 `ok=true`。Agent ready 后，Tauri 用独立 runtime principal 调用固定 reconcile route；只有 readiness 与 reconcile 都成功才发布 ready。退出先回收 Provider process tree，再给 Agent 最多五秒完成优雅 persistence shutdown，最后清理 API。React mount/refresh 只订阅状态，不触发正常启动；只有用户明确点击重试时才调用相应 retry。
+Tauri application setup 在每个 Desktop process lifetime 中初始化唯一 `PluginManager`，再启动一次 `apps/backend/api-server` 的固定 Uvicorn child，`/ok` 返回必需的 `ok=true`、`service=api-server`、`schemaVersion=1` 后把 loopback API URL 与受限 agent principal 注入随后启动的 Agent Server；API failure 时 Agent Server 仍启动，但 Project execution fail closed。API data directory、database URL、Tauri internal principal 和原始路径不会进入 Agent Server 或 WebView。Agent Server 直接运行仓库 `.venv` 的 `python -m langgraph_cli dev --no-reload`，由 Tauri 持有实际 LangGraph 进程；本地 runtime persistence 不能触发自身 watcher 重启。优先 loopback port `2024`，被占用时回退到 OS 分配的 loopback ephemeral port，并按 LangGraph `/ok` 返回必需的 `ok=true`。Agent ready 后，Tauri 用独立 runtime principal 调用固定 reconcile route；只有 readiness 与 reconcile 都成功才发布 ready。退出先回收 Provider process tree，再给 Agent 最多三十秒完成优雅 persistence shutdown，失败时报告并回收进程树，最后清理 API。React mount/refresh 只订阅状态，不触发正常启动；只有用户明确点击重试时才调用相应 retry。
 
 ## App Router 组合
 
@@ -143,6 +143,8 @@ Frontend 已通过 `lib/api-server/` 的 public principal 接入 Project catalog
 ## Phase 2 Thread 与 Phase 3 运行边界
 
 `lib/agent-server/thread-list-adapter.ts` 创建或验证 Thread 时要求不可变的 `project_id` 与 `workspace_binding_version` metadata；stable retry 先重新读取远端 metadata 和 API runtime binding，验证一致后才绑定当前 Project。UI principal 不能重指派 Project，message、checkpoint、title 与 archive 继续由 Agent Server 拥有。
+
+Thread List 的标题与正文状态分别由 LangGraph thread metadata 和 checkpoint 提供。已命名的远端 Thread 在 hydration 完成后若仍没有消息，`MyAssistant` 显示读取失败并暂停 Composer，重试只调用 assistant-ui 的 `threads.reloadMainThread()`；Frontend 不从列表中的缓存 `values` 拼接对话，也不覆盖 Agent Server 状态。现有开发态 in-memory 持久化仍不能提供生产级 durability。
 
 本 app lifetime 内的五类 token 只存在于相应内存/受控 child environment：API public token（Frontend Project API）、Tauri internal token（native folder intent）、API agent token（Agent → api-server sync）、Agent UI token（Frontend → Agent Thread/control）和 Agent runtime token（Tauri startup reconcile）。它们的值不进入日志、配置或文档；只有 API public 与 Agent UI token 可经受控 connection DTO 到达 WebView，raw workspace path 只在 Rust/API internal boundary 内流动。
 

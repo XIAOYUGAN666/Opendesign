@@ -202,6 +202,37 @@ async def test_terminal_run_and_completed_task_are_read_back_before_active_becom
 
 
 @pytest.mark.asyncio
+async def test_missing_measurement_reclaims_only_after_durable_idle_verification():
+    now = datetime(2026, 9, 24, tzinfo=UTC)
+    repository = SandboxStoreRepository(InMemoryStore(), now=lambda: now)
+    record = await _active_record(repository)
+    api = FakeApi()
+    threads = FakeThreads()
+    threads.states[record.thread_id] = ThreadLifecycleState(
+        thread_id=record.thread_id, status="idle", draft_reference=None
+    )
+    lifecycle = FakeLifecycle(repository)
+    reconciler = TaskSandboxReconciler(
+        api=api,
+        repository=repository,
+        lifecycle=lifecycle,
+        threads=threads,
+        policy=None,
+        now=lambda: now,
+    )
+
+    # An unverified lease must keep the active generation alive.
+    assert (await reconciler.reconcile_once()).retained == 1
+    assert lifecycle.killed == []
+
+    api.statuses[record.lease_id] = _status(record, "completed")
+    assert (await reconciler.reconcile_once()).settled == 1
+    assert lifecycle.killed == []
+    assert (await reconciler.reconcile_once()).disposed == 1
+    assert lifecycle.killed == [record.generation]
+
+
+@pytest.mark.asyncio
 async def test_busy_or_unverifiable_thread_is_never_killed_or_marked_idle():
     repository = SandboxStoreRepository(InMemoryStore())
     record = await _active_record(repository)
@@ -433,3 +464,32 @@ async def test_completed_legacy_generation_is_killed_only_after_thread_readback(
     assert summary.disposed == 1
     assert lifecycle.killed == [record.generation]
     assert killed is not None and killed.state == "killed" and killed.sandbox_id is None
+
+
+@pytest.mark.asyncio
+async def test_legacy_cleanup_required_reconciles_without_retention_measurement():
+    now = datetime(2026, 9, 24, tzinfo=UTC)
+    store = InMemoryStore()
+    repository = SandboxStoreRepository(store, now=lambda: now)
+    record, _ = await _legacy_record(store, state="cleanup_required")
+    api = FakeApi()
+    api.statuses[record.lease_id] = _status(record, "completed")
+    threads = FakeThreads()
+    threads.states[record.thread_id] = ThreadLifecycleState(
+        thread_id=record.thread_id, status="idle", draft_reference=None
+    )
+    lifecycle = FakeLifecycle(repository)
+    reconciler = TaskSandboxReconciler(
+        api=api,
+        repository=repository,
+        lifecycle=lifecycle,
+        threads=threads,
+        policy=None,
+        now=lambda: now,
+    )
+
+    summary = await reconciler.reconcile_once()
+
+    assert summary.disposed == 1
+    assert summary.failed == 0
+    assert lifecycle.killed == [record.generation]

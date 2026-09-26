@@ -491,7 +491,7 @@ mod windows {
             Pipes::{GetNamedPipeClientProcessId, GetNamedPipeInfo, PIPE_REJECT_REMOTE_CLIENTS},
             Threading::{
                 GetCurrentProcess, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW,
-                WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION,
+                WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
             },
         },
     };
@@ -889,7 +889,11 @@ mod windows {
             return Err(PluginError::AttachmentRejected);
         }
         OwnedWinHandle::new(unsafe {
-            OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process_id)
+            OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
+                0,
+                process_id,
+            )
         })
     }
 

@@ -1,7 +1,7 @@
 # 对话级执行环境与自动生命周期设计
 
 日期：2026-09-23
-状态：设计已确认；实现与验证状态见[当前状态](../../status.md)。
+状态：设计已确认；2026-09-24 修订可选测量配置缺失时的执行回退；实现与验证状态见[当前状态](../../status.md)。
 
 ## 1. 意图与决定
 
@@ -20,7 +20,7 @@ OpenDesign 的沙箱是执行细节。用户选择 Project、发起对话、审�
 | [Deep Agents 生产指南](https://docs.langchain.com/oss/python/deepagents/going-to-production)同时列出 thread-scoped 与 assistant-scoped sandbox；前者让新对话获得独立环境，后者允许跨对话共享文件与包。 | 任务数据采用 thread-scoped；共享需求交给 Project Workspace 和版本化基础环境。跨对话共享活实例不是框架禁令，但不符合本产品选定的独立工作副本语义。 |
 | [E2B Template](https://docs.e2b.dev/template/quickstart)可预装依赖，官方建议大量创建相似环境时优先用 Template 而非 Snapshot；[E2B persistence](https://docs.e2b.dev/sandbox/persistence)说明暂停实例不会自动过期删除。 | 默认从版本化 Template 创建独立实例；不把 E2B pause 或 snapshot 当作持久正确性基础。运行实例必须有自动回收上限。 |
 
-这些资料都没有给出适用于 OpenDesign 的固定空闲分钟数或延迟目标。数值必须由本产品的真实 E2B 时延、追问间隔、并发和费用测量确定，不能把 Codex 的预备态缓存时长直接当成 E2B 活实例时长。
+这些资料都没有给出适用于 OpenDesign 的固定空闲分钟数或延迟目标。数值必须由本产品的真实 E2B 时延、追问间隔、并发和费用测量确定，不能把 Codex 的预备态缓存时长直接当成 E2B 活实例时长。缺少有效测量时不设置额外空闲宽限期或应用侧并发上限，工作区执行仍可按需创建实例；后台确认 Thread、lease 与草稿安全结算后，在下一轮调和回收。未配置发布 Template 时使用 E2B SDK 默认环境；显式配置无效 manifest 仍拒绝启动。
 
 ## 3. 当前代码证据与差距
 
@@ -60,15 +60,15 @@ Agent Server 保留 graph、Thread、checkpoint、审批、权限档位和外部
 
 实例状态为 `creating → active → idle → disposing → disposed`；创建或回收结果不明时进入隔离待核查状态，由同一 owner 按精确 ID/创建标记自动重试。后台 worker 在启动时及运行期间调和 Store 与 E2B 状态；E2B timeout 是最终保险，不能代替 Store 的回收记录。已提交且无未决安全风险的旧实例清理失败，不要求其他对话的用户手动清理；若无法证明隔离或额度不足，则返回准确的执行不可用错误并继续后台修复。
 
-默认 Template 预装通用工具、固定版本和 Workspace 校验辅助程序，不含用户 Project 文件、Thread 临时文件或 secret。模板版本由工具链与 setup 内容的 fingerprint 决定，变化时新实例使用新版本；旧实例不跨不兼容版本复用。项目专属依赖层只有在受控安装方式、版本输入与收益得到验证后才加入，不作为首版正确性的前提。离线与联网权限采用各自的创建参数和实例，安全档位或策略版本变化必须使不兼容的热实例失效；不得把在线实例重新标记为离线实例继续使用。Provider 工具与其外部副作用仍走既有 MCP 和 permit/attempt gate，不进入 E2B 文件同步合同。
+发布的 Template 预装通用工具、固定版本和 Workspace 校验辅助程序，不含用户 Project 文件、Thread 临时文件或 secret。模板版本由工具链与 setup 内容的 fingerprint 决定，变化时新实例使用新版本；旧实例不跨不兼容版本复用。项目专属依赖层只有在受控安装方式、版本输入与收益得到验证后才加入，不作为首版正确性的前提。离线与联网权限采用各自的创建参数和实例，安全档位或策略版本变化必须使不兼容的热实例失效；不得把在线实例重新标记为离线实例继续使用。Provider 工具与其外部副作用仍走既有 MCP 和 permit/attempt gate，不进入 E2B 文件同步合同。
 
 ### 4.3 Deep Agents：按需绑定与工作区同步
 
 graph factory 在 state/schema read 时仍保持无 E2B 副作用，所有调用保持同一 graph topology。Project-bound run 可先开始模型工作；第一次需要 Project 文件或 shell 工具时，Agent Server 通过 Deep Agents 官方 backend extension point 单次创建或连接当前 Thread 的实例，再准备工作副本。锁定的 `deepagents==0.6.12` 接受预构造 backend instance；backend factory pattern 已在 Deep Agents 0.5.0 弃用。实现使用惰性 `SandboxBackendProtocol` adapter，仅代理生命周期并把文件/命令交给官方 `langchain-e2b.AsyncE2BSandbox`，不重写其语义。不使用提示词意图分类来判断是否需要沙箱。纯回答及只访问不需要文件环境的外部工具，目标是零 E2B create、connect 和 Project 写租约。
 
-首次启动从版本化 Template 创建实例，并按 manifest/hash 上传受限工作副本。相同对话的热实例再次使用时，必须对比 API Server 当前 Project revision、该对话的未提交改动与实例已应用的 manifest，只同步增删改文件；不能因为“同 Thread”就跳过同步，也不能无条件清空整个工作目录。若同一文件有本机或其他对话的新改动，先形成冲突或安全重基结果，绝不静默覆盖。运行目录区分受管理的项目镜像与临时 scratch；只有项目镜像及显式保存的产物进入持久变更集。
+首次启动从已配置的版本化 Template 或 SDK 默认环境创建实例，并按 manifest/hash 上传受限工作副本。相同对话的热实例再次使用时，必须对比 API Server 当前 Project revision、该对话的未提交改动与实例已应用的 manifest，只同步增删改文件；不能因为“同 Thread”就跳过同步，也不能无条件清空整个工作目录。若同一文件有本机或其他对话的新改动，先形成冲突或安全重基结果，绝不静默覆盖。运行目录区分受管理的项目镜像与临时 scratch；只有项目镜像及显式保存的产物进入持久变更集。
 
-运行中可保留任务需要的进程；保存改动前须使可能继续修改工作区的命令停稳。正常回复在改动已持久提交或明确进入可恢复冲突状态、LangGraph checkpoint 已落盘后才进入终态。远端实例的 idle/kill 不在这个用户等待链上。短时后续消息复用热实例；空闲达到经真实时延和费用数据确定的宽限期后，后台自动 kill。实施计划须在上线前依据冷启动时延、追问间隔和费用测量确定默认宽限期及最大活实例数，不能留下无限保活配置。额度紧张时先回收最久空闲实例，不回收活动实例。E2B pause/snapshot 可作为以后经实测证实有益的优化，默认路径不依赖它们。
+运行中可保留任务需要的进程；保存改动前须使可能继续修改工作区的命令停稳。正常回复在改动已持久提交或明确进入可恢复冲突状态、LangGraph checkpoint 已落盘后才进入终态。远端实例的 idle/kill 不在这个用户等待链上。有真实测量配置时，短时后续消息可复用热实例，达到据时延和费用数据确定的宽限期后由后台 kill；缺少有效测量时不设置额外空闲宽限期，后台在确认安全结算后下一轮调和即 kill。实施计划须在上线前依据冷启动时延、追问间隔和费用测量确定默认宽限期及最大活实例数，不能留下无限保活配置。额度紧张时先回收最久空闲实例，不回收活动实例。E2B pause/snapshot 可作为以后经实测证实有益的优化，默认路径不依赖它们。
 
 ### 4.4 审批、取消与失败
 

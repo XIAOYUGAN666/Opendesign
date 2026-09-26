@@ -51,7 +51,7 @@ const lifecycleGuidance = {
   activationPending:
     "Rhino 内插件已完成安装，但当前 Rhino 进程需重新加载。请手动关闭并重新打开 Rhino；管理器不会启动或重启 Rhino。",
   waitingForRhino:
-    "插件正在等待 Rhino 运行并注册连接。Rhino 由你手动启动；此状态不是错误。",
+    "正在等待 Rhino 内插件注册连接。若 Rhino 已打开，请先保存工作，再手动重启 Rhino 以加载内插件。",
   repairRequired:
     "Rhino 内插件状态需要修复。选择“重试”重新核对并恢复；配置会保留，管理器不会删除数据或启动 Rhino。",
 } as const;

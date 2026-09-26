@@ -27,7 +27,7 @@ from app.project_runtime.sandbox.repository import (
     SandboxStoreRepository,
 )
 from app.project_runtime.sandbox.template import (
-    SandboxTemplateError,
+    DEFAULT_TEMPLATE_IDENTITY,
     TemplateIdentity,
     load_template_identity,
 )
@@ -95,10 +95,11 @@ class ProjectSandboxLifecycle:
         permission_profile_revision: int,
     ) -> ManagedProjectSandbox:
         self._require_credential()
-        policy = self._require_retention_policy()
-        template = self._require_template_identity()
+        policy = self._retention_policy
+        template = self._resolved_template_identity()
         async with _LIVE_CAP_LOCK:
-            await self._ensure_live_capacity(policy)
+            if policy is not None:
+                await self._ensure_live_capacity(policy)
             expected = await self._repository.get(project_id, thread_id)
             reservation = await self._repository.reserve_generation(
                 project_id=project_id,
@@ -114,7 +115,7 @@ class ProjectSandboxLifecycle:
         remote: AsyncSandbox | None = None
         try:
             remote = await self._create_sandbox(
-                template=template.template_id,
+                template=template.template_id if self._template_identity is not None else None,
                 secure=True,
                 allow_internet_access=network_mode == "online",
                 timeout=E2B_TIMEOUT_SECONDS,
@@ -158,8 +159,7 @@ class ProjectSandboxLifecycle:
         """Connect or create one compatible generation for this exact conversation."""
 
         self._require_credential()
-        self._require_retention_policy()
-        identity = self._require_template_identity()
+        identity = self._resolved_template_identity()
         key = f"{project_id}:{thread_id}"
         async with _ACQUIRE_LOCKS.setdefault(key, asyncio.Lock()):
             record = await self._repository.get(project_id, thread_id)
@@ -220,7 +220,7 @@ class ProjectSandboxLifecycle:
             or record.sandbox_id is None
         ):
             raise ProjectSandboxLifecycleError("SANDBOX_SESSION_LOST")
-        template = self._require_template_identity()
+        template = self._resolved_template_identity()
         if (
             record.template_id != template.template_id
             or record.template_fingerprint != template.fingerprint
@@ -508,15 +508,5 @@ class ProjectSandboxLifecycle:
         if occupied >= policy.max_live_instances:
             raise ProjectSandboxLifecycleError("SANDBOX_CAPACITY_EXHAUSTED")
 
-    def _require_retention_policy(self) -> SandboxRetentionPolicy:
-        if self._retention_policy is None:
-            raise ProjectSandboxLifecycleError("SANDBOX_RETENTION_POLICY_REQUIRED")
-        return self._retention_policy
-
-    def _require_template_identity(self) -> TemplateIdentity:
-        if self._template_identity is None:
-            raise ProjectSandboxLifecycleError("SANDBOX_TEMPLATE_UNAVAILABLE")
-        try:
-            return self._template_identity
-        except SandboxTemplateError as error:
-            raise ProjectSandboxLifecycleError(error.category) from error
+    def _resolved_template_identity(self) -> TemplateIdentity:
+        return self._template_identity or DEFAULT_TEMPLATE_IDENTITY

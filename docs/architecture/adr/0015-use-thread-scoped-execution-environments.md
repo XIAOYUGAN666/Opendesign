@@ -14,7 +14,7 @@ Codex Cloud 文档描述每条云端 chat 使用独立 checkout，并允许缓�
 2. **按需创建。** Agent Server 在 Project/binding/profile admission 后可先运行纯模型或外部工具。仅当 Deep Agents 文件或 shell 工具首次访问工作区时，`ProjectRunScope` 才取得该 Thread 的 Workspace task 与短期 lease，并创建或连接匹配的 E2B generation。并发首次访问通过单一 owner 与 Thread 内去重收敛到同一个 generation。
 3. **持久事实。** api-server 保存本机 Project Workspace、immutable base snapshot、私有 Thread overlay、已校验 ChangeSet 和 apply journal。E2B 文件、依赖安装和进程均是可重建执行状态。回写只在短暂文件操作/事务边界串行化；不以 Project 全局 revision 的变化拒绝未触及路径的并行提交，同路径或无法验证的改动仍安全冲突。
 4. **自动回收。** Agent Server 的单进程 owner 管理 Thread 映射、启动恢复和后台回收。活动执行、未决草稿或不确定副作用不会被回收。已安全结算的离线实例按经过测量的 idle grace 自动清理；在线实例不进入空闲保留。清理失败由 owner 对精确 generation 后台重试。
-5. **测量门槛。** idle grace 和同时存活上限从有效的真实运行测量及 Provider 配额推导。缺少或不符合 schema 的 `TASK_SANDBOX_RETENTION_POLICY_JSON` 时，不创建 E2B；纯对话仍可继续。不得以 Codex 缓存时长、任意常量或未验证的 Provider 配额代替测量。
+5. **测量门槛。** idle grace 和同时存活上限从有效的真实运行测量及 Provider 配额推导。缺少或不符合 schema 的 `TASK_SANDBOX_RETENTION_POLICY_JSON` 时，仍允许按需创建 E2B，但不启用空闲保留或应用侧并发上限；后台 owner 在确认 Thread、lease 与草稿均安全结算后，下一轮调和即回收实例。Provider 自身配额仍适用。不得以 Codex 缓存时长、任意常量或未验证的 Provider 配额代替测量。
 6. **审批恢复。** LangGraph checkpoint 只保存不透明 task/draft 引用和动作身份；api-server 保存可恢复文件草稿。恢复时重新验证 Thread、Project binding、权限和原工具身份。E2B 可以重建，工程软件的未知外部副作用不得自动重放。
 7. **用户界面。** Desktop 仅按当前 Thread 查询 actionable Project 状态。界面不呈现 E2B 创建、关闭、重试、恢复或清理控件，也不添加沙箱生命周期提示。用户继续处理需要其决定的权限审批与该 Thread 的文件冲突/恢复。
 
@@ -26,6 +26,7 @@ Codex Cloud 文档描述每条云端 chat 使用独立 checkout，并允许缓�
 - 分属不同 Thread 的改动可并行准备并在提交时做路径级冲突校验；同路径竞态仍需用户处理。
 - 即时 UI 清理操作被移除，Agent owner、测量配置和自动 reconciler 成为正常生命周期的必要组成。
 - E2B、数据库与本机窗口行为仍须用真实环境验证；确定性测试不能证明 Provider 延迟、限额、费用或崩溃 durability。
+- 缺失可选的 Template manifest 时使用 E2B SDK 默认环境；映射使用固定内部标识，SDK create 不接收伪造的 Template ID。显式配置了无效 manifest 时仍拒绝启动。
 
 ## Rejected alternatives
 
@@ -51,4 +52,4 @@ Codex Cloud 文档描述每条云端 chat 使用独立 checkout，并允许缓�
 
 ## Status
 
-Accepted — 2026-09-24
+Accepted — 2026-09-24；同日修订测量缺失时的执行回退，修复文件工具不可用的回归。

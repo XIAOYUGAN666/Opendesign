@@ -73,7 +73,7 @@ async def _lifespan(app: Starlette) -> AsyncIterator[None]:
     app.state.sandbox_owner = owner
     policy = SandboxRetentionPolicy.from_environment(os.environ)
     reconciler_task: asyncio.Task[None] | None = None
-    if policy is not None and os.environ.get("E2B_API_KEY", "").strip():
+    if os.environ.get("E2B_API_KEY", "").strip():
         reconciler_task = asyncio.create_task(_sandbox_reconciler_loop(policy))
     app.state.sandbox_reconciler_task = reconciler_task
     try:
@@ -90,7 +90,7 @@ async def _lifespan(app: Starlette) -> AsyncIterator[None]:
         app.state.sandbox_owner = None
 
 
-async def _sandbox_reconciler_loop(policy: SandboxRetentionPolicy) -> None:
+async def _sandbox_reconciler_loop(policy: SandboxRetentionPolicy | None) -> None:
     try:
         environment = load_project_control_environment(os.environ)
         headers = {

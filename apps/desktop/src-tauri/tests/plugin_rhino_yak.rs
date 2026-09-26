@@ -1,9 +1,14 @@
+#[cfg(windows)]
+use desktop_core::plugins::rhino::yak::{SystemYakRunner, YakClient};
 use desktop_core::plugins::rhino::{
     state::{
         recover_native_install, CommittedNativeIdentity, JournalPhase, NativeIdentityV1,
         NativeInstallJournalV1, NativeRecoveryAction, ReleaseIdentityV1,
     },
-    yak::{build_command, parse_yak_list, YakAction, YakPackageV1, MAX_YAK_OUTPUT},
+    yak::{
+        build_command, parse_yak_list, parse_yak_list_bytes, YakAction, YakPackageV1,
+        MAX_YAK_OUTPUT,
+    },
 };
 use semver::Version;
 use std::{
@@ -50,9 +55,10 @@ impl desktop_core::plugins::rhino::yak::YakProcessRunner for FakeYakRunner {
         self.commands.lock().unwrap().push(command);
         Ok(desktop_core::plugins::rhino::yak::YakOutput {
             stdout: if is_list {
-                "Package directory: C:\\Rhino\\packages\\8.0\n\nrhino-mcp-bridge (0.1.0)\n".into()
+                b"Package directory: C:\\Rhino\\packages\\8.0\n\nrhino-mcp-bridge (0.1.0)\n"
+                    .to_vec()
             } else {
-                String::new()
+                Vec::new()
             },
         })
     }
@@ -103,6 +109,38 @@ fn yak_list_requires_rhino_8_header_and_validates_managed_package() {
 fn yak_list_output_is_bounded_before_parsing() {
     let oversized = "x".repeat(MAX_YAK_OUTPUT + 1);
     assert!(parse_yak_list(&oversized).is_err());
+}
+
+#[test]
+fn yak_list_accepts_non_utf8_package_directory_without_relaxing_managed_identity() {
+    let output = b"Package directory: C:\\Users\\\xce\xd2\xb0\xae\\packages\\8.0\r\n\r\nrhino-mcp-bridge (0.1.0)\r\n";
+    assert_eq!(
+        parse_yak_list_bytes(output).unwrap(),
+        vec![YakPackageV1 {
+            package_id: "rhino-mcp-bridge".into(),
+            version: Version::parse("0.1.0").unwrap(),
+        }]
+    );
+    let malformed =
+        b"Package directory: C:\\Users\\\xce\xd2\\packages\\8.0\r\nrhino-mcp-bridge (0.1.0\r\n";
+    assert_eq!(
+        parse_yak_list_bytes(malformed),
+        Err(desktop_core::plugins::host::types::PluginError::InvalidContract)
+    );
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "requires local Rhino Yak; set RHINO_YAK_READONLY_TEST_EXE"]
+fn local_yak_list_is_readable_when_opted_in() {
+    let executable = std::env::var_os("RHINO_YAK_READONLY_TEST_EXE")
+        .expect("set RHINO_YAK_READONLY_TEST_EXE to the local Yak.exe");
+    let packages = YakClient::new(PathBuf::from(executable), Arc::new(SystemYakRunner))
+        .list()
+        .expect("local Yak list must be readable");
+    assert!(packages
+        .iter()
+        .any(|package| package.package_id == "rhino-mcp-bridge"));
 }
 
 fn native() -> NativeIdentityV1 {

@@ -54,18 +54,25 @@ pub struct YakPackageV1 {
 }
 
 pub fn parse_yak_list(output: &str) -> Result<Vec<YakPackageV1>, PluginError> {
+    parse_yak_list_bytes(output.as_bytes())
+}
+
+/// Yak writes its package directory using the Windows console code page when stdout is
+/// redirected. The directory is not an identity we need to decode; package IDs and versions
+/// are ASCII. Parse those fields as bytes so non-UTF-8 user directories remain supported.
+pub fn parse_yak_list_bytes(output: &[u8]) -> Result<Vec<YakPackageV1>, PluginError> {
     if output.len() > MAX_YAK_OUTPUT {
         return Err(PluginError::InvalidContract);
     }
 
     let mut lines = output
-        .lines()
-        .map(str::trim)
+        .split(|byte| *byte == b'\n')
+        .map(|line| line.trim_ascii())
         .filter(|line| !line.is_empty());
-    if !lines
+    if lines
         .next()
-        .and_then(|line| line.strip_prefix("Package directory:"))
-        .is_some_and(|directory| !directory.trim().is_empty())
+        .and_then(|line| line.strip_prefix(b"Package directory:"))
+        .is_none_or(|directory| directory.trim_ascii().is_empty())
     {
         return Err(PluginError::InvalidContract);
     }
@@ -73,22 +80,30 @@ pub fn parse_yak_list(output: &str) -> Result<Vec<YakPackageV1>, PluginError> {
     let mut managed_package = None;
     for line in lines {
         let (package_id, version) = line
-            .strip_suffix(')')
-            .and_then(|line| line.rsplit_once(" ("))
+            .strip_suffix(b")")
+            .and_then(|line| {
+                line.windows(2)
+                    .rposition(|pair| pair == b" (")
+                    .map(|at| (&line[..at], &line[at + 2..]))
+            })
             .filter(|(package_id, version)| !package_id.is_empty() && !version.is_empty())
             .ok_or(PluginError::InvalidContract)?;
-        if package_id != RHINO_BRIDGE_PACKAGE_ID {
+        if package_id != RHINO_BRIDGE_PACKAGE_ID.as_bytes() {
             continue;
         }
         if managed_package.is_some() {
             return Err(PluginError::InvalidContract);
         }
-        let version = Version::parse(version).map_err(|_| PluginError::InvalidContract)?;
+        let version = std::str::from_utf8(version)
+            .map_err(|_| PluginError::InvalidContract)
+            .and_then(|version| {
+                Version::parse(version).map_err(|_| PluginError::InvalidContract)
+            })?;
         if !version.pre.is_empty() || !version.build.is_empty() {
             return Err(PluginError::InvalidContract);
         }
         managed_package = Some(YakPackageV1 {
-            package_id: package_id.to_owned(),
+            package_id: RHINO_BRIDGE_PACKAGE_ID.to_owned(),
             version,
         });
     }
@@ -97,7 +112,7 @@ pub fn parse_yak_list(output: &str) -> Result<Vec<YakPackageV1>, PluginError> {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct YakOutput {
-    pub stdout: String,
+    pub stdout: Vec<u8>,
 }
 
 /// Narrow adapter so deterministic tests can prove exact command construction without running
@@ -130,7 +145,7 @@ impl YakClient {
         let output = self
             .runner
             .run(build_command(&self.executable, YakAction::List))?;
-        parse_yak_list(&output.stdout)
+        parse_yak_list_bytes(&output.stdout)
     }
 
     pub fn uninstall(&self) -> Result<(), PluginError> {
@@ -161,12 +176,12 @@ fn decode_yak_stdout(
     action: &str,
     stdout: Vec<u8>,
     truncated: bool,
-) -> Result<String, PluginError> {
+) -> Result<Vec<u8>, PluginError> {
     match action {
         // Only `list` output is parsed as a Host-side protocol. Install/uninstall output is
         // informational and may be localized or much larger than the bounded capture buffer.
-        "install" | "uninstall" => Ok(String::new()),
-        "list" if !truncated => String::from_utf8(stdout).map_err(|_| PluginError::InvalidContract),
+        "install" | "uninstall" => Ok(Vec::new()),
+        "list" if !truncated => Ok(stdout),
         "list" => Err(PluginError::InvalidContract),
         _ => Err(PluginError::InvalidContract),
     }
@@ -297,24 +312,21 @@ mod tests {
     fn install_output_is_not_a_host_contract() {
         assert_eq!(
             decode_yak_stdout("install", vec![0xff], true),
-            Ok(String::new())
+            Ok(Vec::new())
         );
     }
 
     #[test]
-    fn list_output_remains_bounded_and_utf8_validated() {
+    fn list_output_remains_bounded_without_decoding_directory() {
         assert_eq!(
             decode_yak_stdout("list", b"rhino-mcp-bridge (0.1.0)".to_vec(), false),
-            Ok("rhino-mcp-bridge (0.1.0)".into())
+            Ok(b"rhino-mcp-bridge (0.1.0)".to_vec())
         );
         assert_eq!(
             decode_yak_stdout("list", vec![b'x'; MAX_YAK_OUTPUT + 1], true),
             Err(PluginError::InvalidContract)
         );
-        assert_eq!(
-            decode_yak_stdout("list", vec![0xff], false),
-            Err(PluginError::InvalidContract)
-        );
+        assert_eq!(decode_yak_stdout("list", vec![0xff], false), Ok(vec![0xff]));
     }
 
     #[test]

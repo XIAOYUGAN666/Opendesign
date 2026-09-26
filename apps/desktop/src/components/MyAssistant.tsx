@@ -6,6 +6,8 @@ import {
   useAuiState,
 } from "@assistant-ui/react";
 import { useStreamRuntime } from "@assistant-ui/react-langchain";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { ApprovalPresentation } from "@/components/chat/approval-presentation";
 import { ProjectToolCallPresentation } from "@/components/chat/tool-call-presentation";
 import { AssistantMessage } from "@/components/assistant-ui/assistant-message";
@@ -598,6 +600,21 @@ function AssistantThreadListStatusProvider({
 }
 
 export function MyAssistant() {
+  const aui = useAui();
+  const modelSelection = useAgentModelSelection();
+  const [reloadingHistory, setReloadingHistory] = useState(false);
+  const historyUnavailable = useAuiState((state) => {
+    const active = state.threads.threadItems.find(
+      (thread) => thread.id === state.threads.mainThreadId,
+    );
+    return (
+      active?.status === "regular" &&
+      Boolean(active.remoteId) &&
+      hasThreadTitle(active.title) &&
+      !state.thread.isLoading &&
+      state.thread.isEmpty
+    );
+  });
   const { api, catalog, client } = useProjectRuntime();
   const { state: apiState, retry: retryApi } = api;
   const { state: agentState, retry: retryAgent } = useAgentServerRuntime();
@@ -719,11 +736,37 @@ export function MyAssistant() {
   return (
     <>
       <ProjectComposerFooterContext.Provider value={projectComposerFooter}>
-        <Thread
-          modelSelection={useAgentModelSelection()}
-          components={PROJECT_THREAD_COMPONENTS}
-          sendDisabledReason={sendGate.allowed ? undefined : sendGate.reason}
-        />
+        {historyUnavailable ? (
+          <div className="grid h-full place-items-center p-6">
+            <Alert className="max-w-md" variant="destructive">
+              <AlertTitle>对话消息无法读取</AlertTitle>
+              <AlertDescription>
+                对话记录仍在，但消息没有加载成功。请重新加载；如果仍为空，请保留本地数据。
+              </AlertDescription>
+              <Button
+                className="mt-3"
+                disabled={reloadingHistory}
+                onClick={() => {
+                  setReloadingHistory(true);
+                  void aui.threads
+                    .reloadMainThread()
+                    .catch(() => undefined)
+                    .finally(() => setReloadingHistory(false));
+                }}
+                type="button"
+                variant="outline"
+              >
+                {reloadingHistory ? "重新加载中…" : "重新加载"}
+              </Button>
+            </Alert>
+          </div>
+        ) : (
+          <Thread
+            modelSelection={modelSelection}
+            components={PROJECT_THREAD_COMPONENTS}
+            sendDisabledReason={sendGate.allowed ? undefined : sendGate.reason}
+          />
+        )}
       </ProjectComposerFooterContext.Provider>
       <CreateProjectDialog
         open={dialogOpen}

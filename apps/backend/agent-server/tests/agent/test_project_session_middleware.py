@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import pytest
 
+from app.agent.params.backend import create_backend_param
+from app.agent.params.backend.lazy_project import ProjectRunScope
 from app.agent.params.middleware.project_session import ProjectSessionMiddleware
 
 
@@ -110,3 +112,75 @@ async def test_project_session_middleware_marks_file_tool_and_model_output() -> 
 
     assert session.timing.phases == ["first_file_tool", "last_model_output"]
     assert session.timing.log_calls == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("name", "args"),
+    [
+        ("read_file", {"file_path": "/skills/rfem-timber-engineering/SKILL.md"}),
+        ("ls", {"path": "/skills/rfem-timber-engineering"}),
+        ("grep", {"pattern": "timber", "path": "/memories"}),
+        ("glob", {"pattern": "*.md", "path": "/conversation_history"}),
+    ],
+)
+async def test_local_mount_reads_do_not_start_project_workspace(name, args) -> None:
+    class LocalOnlySession:
+        async def ensure_workspace(self) -> None:
+            raise AssertionError("local mount must not start E2B")
+
+    class Request:
+        tool_call = {"name": name, "args": args}
+
+    async def handler(_request):
+        return "local result"
+
+    assert await ProjectSessionMiddleware(LocalOnlySession()).awrap_tool_call(
+        Request(), handler
+    ) == "local result"
+
+
+@pytest.mark.asyncio
+async def test_workspace_read_still_starts_project_workspace() -> None:
+    class RecordingSession:
+        def __init__(self):
+            self.starts = 0
+
+        async def ensure_workspace(self):
+            self.starts += 1
+
+    class Request:
+        tool_call = {"name": "read_file", "args": {"file_path": "/workspace/a.txt"}}
+
+    session = RecordingSession()
+
+    async def handler(_request):
+        assert session.starts == 1
+        return "workspace result"
+
+    assert await ProjectSessionMiddleware(session).awrap_tool_call(
+        Request(), handler
+    ) == "workspace result"
+
+
+@pytest.mark.asyncio
+async def test_project_skill_read_returns_file_without_creating_e2b() -> None:
+    async def forbidden_session_factory():
+        raise AssertionError("local skill read must not create an execution session")
+
+    scope = ProjectRunScope(forbidden_session_factory)
+    backend = create_backend_param(backend=scope.backend)
+
+    class Request:
+        tool_call = {
+            "name": "read_file",
+            "args": {"file_path": "/skills/rfem-timber-engineering/SKILL.md"},
+        }
+
+    async def handler(_request):
+        return await backend.aread("/skills/rfem-timber-engineering/SKILL.md", 0, 5)
+
+    result = await ProjectSessionMiddleware(scope).awrap_tool_call(Request(), handler)
+    assert result.file_data is not None
+    assert "rfem-timber-engineering" in result.file_data["content"].lower()
+    assert scope.started is False

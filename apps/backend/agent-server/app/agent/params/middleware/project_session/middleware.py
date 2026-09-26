@@ -4,6 +4,8 @@ from typing import Any, Awaitable, Callable
 
 from langchain.agents.middleware import AgentMiddleware
 
+from app.agent.params.backend.factory import is_local_backend_path
+
 _READONLY_TOOLS = frozenset(
     {
         "read_file",
@@ -38,6 +40,23 @@ _WORKSPACE_TOOLS = frozenset(
         "execute",
     }
 )
+_ROUTED_READ_PATH_ARGS = {
+    "read_file": "file_path",
+    "ls": "path",
+    "glob": "path",
+    "grep": "path",
+}
+
+
+def _needs_workspace(tool_name: str, tool_call: Any) -> bool:
+    if tool_name not in _WORKSPACE_TOOLS:
+        return False
+    path_arg = _ROUTED_READ_PATH_ARGS.get(tool_name)
+    if path_arg is None:
+        return True
+    args = tool_call.get("args") if isinstance(tool_call, dict) else getattr(tool_call, "args", None)
+    path = args.get(path_arg) if isinstance(args, dict) else None
+    return not (isinstance(path, str) and is_local_backend_path(path))
 
 
 class ProjectSessionMiddleware(AgentMiddleware):
@@ -71,6 +90,7 @@ class ProjectSessionMiddleware(AgentMiddleware):
             tool_name = getattr(tool_call, "name", "")
         if tool_name in _WORKSPACE_TOOLS:
             self._mark_timing("first_file_tool")
+        if _needs_workspace(tool_name, tool_call):
             ensure_workspace = getattr(self._session, "ensure_workspace", None)
             if callable(ensure_workspace):
                 await ensure_workspace()

@@ -347,10 +347,48 @@ async def test_task_session_refreshes_task_and_commits_changed_files_to_overlay(
 
 
 @pytest.mark.asyncio
-async def test_task_conflict_keeps_overlay_and_does_not_abort_lease() -> None:
+@pytest.mark.parametrize("has_mutations", [False, True])
+async def test_online_task_finish_kills_after_settlement_despite_keep_alive(
+    has_mutations: bool,
+) -> None:
+    api = FakeApi()
+    lifecycle = FakeLifecycle(network_mode="online")
+    operation = WorkspaceManifestOperation(
+        kind="add",
+        relative_path="result.bin",
+        baseline_sha256=None,
+        result_sha256="a" * 64,
+        result_size_bytes=6,
+    )
+    synchronizer = FakeSynchronizer(result(operation) if has_mutations else result())
+    session = await ProjectExecutionSession.open_task(
+        api=api,
+        lifecycle=lifecycle,
+        synchronizer=synchronizer,
+        project_id=api.project_id,
+        thread_id=api.thread_id,
+        run_id=uuid4(),
+        workspace_binding_version=1,
+        network_mode="online",
+        permission_profile_revision=7,
+    )
+
+    async with session:
+        await session.finish(has_mutations=has_mutations, keep_alive=True)
+
+    assert api.calls[-1] == ("task-commit" if has_mutations else "complete")
+    assert lifecycle.kill_calls == [lifecycle.record]
+    assert lifecycle.idle_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("network_mode", ["offline", "online"])
+async def test_task_conflict_keeps_overlay_and_does_not_abort_lease(
+    network_mode: str,
+) -> None:
     api = FakeApi()
     api.task_commit_state = "conflicted"
-    lifecycle = FakeLifecycle()
+    lifecycle = FakeLifecycle(network_mode=network_mode)
     operation = WorkspaceManifestOperation(
         kind="add",
         relative_path="result.bin",
@@ -366,7 +404,7 @@ async def test_task_conflict_keeps_overlay_and_does_not_abort_lease() -> None:
         thread_id=api.thread_id,
         run_id=uuid4(),
         workspace_binding_version=1,
-        network_mode="offline",
+        network_mode=network_mode,
         permission_profile_revision=7,
     )
 
@@ -375,8 +413,8 @@ async def test_task_conflict_keeps_overlay_and_does_not_abort_lease() -> None:
 
     assert api.calls[-1] == "task-commit"
     assert "abort" not in api.calls
-    assert lifecycle.idle_calls
-    assert lifecycle.kill_calls == []
+    assert bool(lifecycle.idle_calls) is (network_mode == "offline")
+    assert bool(lifecycle.kill_calls) is (network_mode == "online")
 
 
 @pytest.mark.asyncio

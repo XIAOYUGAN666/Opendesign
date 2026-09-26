@@ -113,7 +113,7 @@ class TaskSandboxReconciler:
         repository: SandboxStoreRepository,
         lifecycle: ProjectSandboxLifecycle,
         threads: ThreadLifecycleReader,
-        policy: SandboxRetentionPolicy,
+        policy: SandboxRetentionPolicy | None,
         now: Any | None = None,
     ) -> None:
         self._api = api
@@ -247,7 +247,7 @@ class TaskSandboxReconciler:
             return "settled"
         if record.state == "idle":
             if self._now() - record.updated_at < timedelta(
-                seconds=self._policy.idle_grace_seconds
+                seconds=self._policy.idle_grace_seconds if self._policy else 0
             ):
                 return "retry_deferred"
             if unresolved is not None:
@@ -293,8 +293,9 @@ class TaskSandboxReconciler:
             # checkpoint with no durable Task draft. Preserve it for the
             # existing exact recovery path.
             return "retained"
+        legacy_retry_grace = min(30, self._policy.idle_grace_seconds) if self._policy else 0
         if record.state == "cleanup_required" and self._now() - record.updated_at < timedelta(
-            seconds=min(30, self._policy.idle_grace_seconds)
+            seconds=legacy_retry_grace
         ):
             return "retry_deferred"
         if record.thread_id is None:

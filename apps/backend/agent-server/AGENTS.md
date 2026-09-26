@@ -10,7 +10,7 @@
 - Agent secret 只放在 Git 忽略的 .env；不得写入 source、tracked config、test、log、skill 或 memory resource。
 - skills/ 与 memories/ 是 instruction resource，不是 Python module 或 callable tool，并保持只读 Agent mount。
 - Store namespace 与 metadata 优先使用 LangGraph 官方 extension point 和职责名称；不得新增产品前缀的运行字段。旧 namespace 只能由独立的一次性迁移材料读取，正常 runtime 不兼容读取。
-- Project-bound Thread metadata 由 Agent Server 的 Auth hook 强制校验：UI 只能创建、搜索、读取和更新已绑定且仍 active/available 的 Thread，Project 与 binding version 不可重指派；所有 UI run 在 E2B 未接入时返回 `E2B_UNAVAILABLE`。
+- Project-bound Thread metadata 由 Agent Server 的 Auth hook 强制校验：UI 只能创建、搜索、读取和更新已绑定且仍 active/available 的 Thread，Project 与 binding version 不可重指派；只有访问 Project 工作区的文件/命令工具才需要 E2B，本地只读挂载与纯回答不启动 E2B，且不得回退到 host 执行。
 
 在本目录验证 focused contract：
 

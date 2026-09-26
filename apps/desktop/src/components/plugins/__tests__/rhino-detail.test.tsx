@@ -80,13 +80,14 @@ describe("Rhino package detail", () => {
     ["notInstalled", "未安装"],
     ["activationPending", pluginLifecycleMessage("activationPending")],
     ["waitingForRhino", pluginLifecycleMessage("waitingForRhino")],
-    ["connecting", "正在连接 Rhino"],
-    ["ready", "已连接 Rhino"],
+    ["connecting", "正在连接"],
+    ["ready", "已连接"],
     ["repairRequired", pluginLifecycleMessage("repairRequired")],
   ] as const)("shows the %s lifecycle state", (state, expected) => {
     renderRhino(rhinoAt(state));
 
     expect(screen.getByLabelText("Rhino 连接状态")).toHaveTextContent(expected);
+    expect(screen.queryByLabelText("插件状态")).not.toBeInTheDocument();
   });
 
   it.each([

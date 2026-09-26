@@ -17,6 +17,14 @@ _LOCAL_ROUTES = {
 }
 
 
+def is_local_backend_path(path: str) -> bool:
+    """Match the same mount roots that CompositeBackend routes locally."""
+    return any(
+        path == prefix.rstrip("/") or path.startswith(prefix)
+        for prefix in _LOCAL_ROUTES
+    )
+
+
 def create_backend_param(
     *,
     sandbox: AsyncSandbox | None = None,

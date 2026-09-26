@@ -122,7 +122,7 @@ test("shared plugin management covers the Rhino fixture lifecycle and preserves 
   await page
     .getByRole("button", { name: "模拟 Bridge 注册（仅 E2E）" })
     .click();
-  await expect(page.getByLabel("Rhino 连接状态")).toContainText("已连接 Rhino");
+  await expect(page.getByLabel("Rhino 连接状态")).toContainText("已连接");
   await expect(page.getByText("run_command", { exact: true })).toBeVisible();
   for (const name of toolNames.slice(0, 3)) {
     await expect(page.getByLabel(`启用 ${name}`)).not.toBeChecked();
@@ -149,11 +149,11 @@ test("shared plugin management covers the Rhino fixture lifecycle and preserves 
 
   await page.getByRole("button", { name: "模拟 Rhino 断开（仅 E2E）" }).click();
   await expect(page.getByLabel("Rhino 连接状态")).toContainText(
-    "等待 Rhino 运行",
+    "等待内插件连接",
   );
   await expect(
-    page.getByText("连接器附加到 Agent 后显示实际工具。"),
-  ).toBeVisible();
+    page.getByRole("heading", { name: "工具", exact: true }),
+  ).toHaveCount(0);
   await expectNoRhinoApplicationControls(page);
 
   await page.getByRole("button", { name: "模拟安装冲突（仅 E2E）" }).click();
@@ -168,7 +168,7 @@ test("shared plugin management covers the Rhino fixture lifecycle and preserves 
 
   await page.getByRole("button", { name: "重试修复" }).click();
   await expect(page.getByLabel("Rhino 连接状态")).toContainText(
-    "等待 Rhino 运行",
+    "等待内插件连接",
   );
   await expectNoRhinoApplicationControls(page);
 

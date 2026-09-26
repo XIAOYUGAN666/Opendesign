@@ -590,23 +590,56 @@ async def test_measured_live_cap_never_evicts_an_existing_generation() -> None:
 
 
 @pytest.mark.asyncio
-async def test_sandbox_creation_is_disabled_without_measured_retention_policy(monkeypatch) -> None:
+async def test_missing_retention_measurement_allows_nonretaining_execution(monkeypatch) -> None:
     from app.project_runtime.sandbox.policy import SANDBOX_RETENTION_POLICY_ENV
 
     monkeypatch.delenv(SANDBOX_RETENTION_POLICY_ENV, raising=False)
-    runtime, _repository = lifecycle()
+    calls = []
 
-    with pytest.raises(ProjectSandboxLifecycleError) as error:
-        await runtime.create(
-            project_id=uuid4(),
-            workspace_binding_version=1,
-            lease_id=uuid4(),
-            thread_id=uuid4(),
-            network_mode="offline",
-            permission_profile_revision=1,
-        )
+    async def create(**kwargs):
+        calls.append(kwargs)
+        return FakeSandbox()
 
-    assert error.value.category == "SANDBOX_RETENTION_POLICY_REQUIRED"
+    runtime, _repository = lifecycle(create=create)
+    managed = await runtime.create(
+        project_id=uuid4(),
+        workspace_binding_version=1,
+        lease_id=uuid4(),
+        thread_id=uuid4(),
+        network_mode="offline",
+        permission_profile_revision=1,
+    )
+
+    assert managed.record.state == "active"
+    assert calls[0]["template"] == _TEMPLATE.template_id
+
+
+@pytest.mark.asyncio
+async def test_missing_template_manifest_uses_sdk_default_sandbox(monkeypatch) -> None:
+    monkeypatch.delenv("AGENT_SERVER_TEMPLATE_MANIFEST", raising=False)
+    calls = []
+
+    async def create(**kwargs):
+        calls.append(kwargs)
+        return FakeSandbox()
+
+    runtime = ProjectSandboxLifecycle(
+        repository=SandboxStoreRepository(InMemoryStore()),
+        has_e2b_credential=True,
+        create_sandbox=create,
+    )
+    managed = await runtime.create(
+        project_id=uuid4(),
+        workspace_binding_version=1,
+        lease_id=uuid4(),
+        thread_id=uuid4(),
+        network_mode="offline",
+        permission_profile_revision=1,
+    )
+
+    assert calls[0]["template"] is None
+    assert managed.record.template_id == "e2b-default"
+    assert len(managed.record.template_fingerprint) == 64
 
 
 @pytest.mark.asyncio
