@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from app.agent.plugin_runtime.run_scope import plugin_run_scope
 
+import asyncio
 import contextlib
 import os
 from dataclasses import dataclass
@@ -28,12 +29,12 @@ from app.project_runtime.sandbox.lifecycle import network_mode_for_profile
 from app.project_runtime.sandbox.repository import SandboxStoreRepository
 from app.project_runtime.session import (
     ProjectExecutionSession,
-    ProjectExecutionSessionError,
 )
 from app.project_runtime.workspace_draft import DraftReference
 from app.project_runtime.thread_client import AgentRuntimeThreadClient
 from app.project_runtime.workspace.sync import WorkspaceSynchronizer
 from app.agent.params.backend.lazy_project import ProjectRunScope
+from app.agent.params.skills.registry import get_skill_runtime_registry
 from app.project_runtime.timing import RuntimeTiming
 
 
@@ -222,16 +223,32 @@ async def open_project_execution(
 @contextlib.asynccontextmanager
 async def agent(config: RunnableConfig, runtime: ServerRuntime):
     if runtime.execution_runtime is None:
-        yield build_agent_graph()
+        skill_snapshot = await asyncio.to_thread(
+            get_skill_runtime_registry().make_run_snapshot
+        )
+        try:
+            yield await asyncio.to_thread(
+                build_agent_graph, skills_root=skill_snapshot.root
+            )
+        finally:
+            await asyncio.to_thread(skill_snapshot.close)
         return
     async with open_project_execution(config=config, runtime=runtime) as execution:
         async with plugin_run_scope() as plugin_catalog:
             backend = getattr(execution.session, "backend", None)
             if backend is None:
                 backend = execution.session.managed.backend
-            yield build_agent_graph(
-                backend=backend,
-                project_session=execution.session,
-                effective_run_context=execution.effective_run_context,
-                plugin_catalog=plugin_catalog,
+            skill_snapshot = await asyncio.to_thread(
+                get_skill_runtime_registry().make_run_snapshot
             )
+            try:
+                yield await asyncio.to_thread(
+                    build_agent_graph,
+                    backend=backend,
+                    project_session=execution.session,
+                    effective_run_context=execution.effective_run_context,
+                    plugin_catalog=plugin_catalog,
+                    skills_root=skill_snapshot.root,
+                )
+            finally:
+                await asyncio.to_thread(skill_snapshot.close)

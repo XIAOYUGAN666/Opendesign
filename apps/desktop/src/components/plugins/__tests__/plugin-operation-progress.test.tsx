@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 
-import { PluginOperationProgress } from "@/components/plugins/plugin-operation-progress";
+import { PluginOperationProgress } from "@/components/plugins/plugins/plugin-operation-progress";
 import type { PluginOperationV2 } from "@/lib/plugins/generated/host-contract";
 
 function operation(

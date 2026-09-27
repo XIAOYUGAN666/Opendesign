@@ -26,6 +26,14 @@ fn main() {
             "activate_plugin_update",
             "uninstall_plugin",
             "export_plugin_diagnostics",
+            "list_skills",
+            "get_skill",
+            "read_skill_file",
+            "pick_skill_folder",
+            "install_skill",
+            "confirm_local_skill_trust",
+            "uninstall_skill",
+            "reconcile_skills",
         ]),
     ))
     .expect("failed to build Tauri permissions");

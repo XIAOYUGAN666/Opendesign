@@ -1,6 +1,6 @@
 # 测试
 
-最后核实：2026-09-21
+最后核实：2026-09-26
 
 OpenDesign 的测试按 runtime owner 分层。当前代码、配置和本次实际命令输出高于历史快照或计划。
 
@@ -17,6 +17,8 @@ pnpm run build
 pnpm run test:e2e
 pnpm run test:e2e:browser
 ```
+
+插件与技能目录的 focused 门禁：`pnpm test -- --runInBand src/components/plugins`、`pnpm exec playwright test tests/e2e/plugin-management.spec.ts tests/e2e/skill-catalog.spec.ts`、`pnpm run check:plugin-contracts` 与 `pnpm run check:skill-contracts`。Rust 从 `apps/desktop/src-tauri` 运行 `cargo run --features build-tools --bin build_skill_catalog -- --check`、`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test` 和 `cargo check`；Agent 从 `apps/backend/agent-server` 运行 `uv run python scripts/export_skill_runtime_openapi.py --check` 及技能 runtime 的 focused pytest。浏览器 fixture 只验证布局和交互；安装、原生 folder picker、显式信任、Host/Agent 同步、重启持久化须另在真实 Tauri WebView 验收。`pnpm tauri build --no-bundle` 只验证可执行文件构建，不代表 Windows installer 已打包或真实 Agent 在生产部署可启动。
 
 - Jest/Testing Library 测试就近放在 `src/**/__tests__/`，覆盖 Root Layout、Typography CSS contract、`(chat)` nested/parallel layouts、conversation/artifact pages、global/chat leaves、`MyAssistant`、next-themes、lifecycle client/hook 和官方组件组合。
 - `next build` 必须生成 `out/index.html`、`out/_next/` 与本地 `.woff2`；`out/` 不得保留 Google Fonts 运行时 URL。

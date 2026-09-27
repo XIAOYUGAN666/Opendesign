@@ -97,11 +97,12 @@ impl AgentServerCredentials {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub(crate) struct AgentServerStartContext {
     pub api_server_endpoint: Option<ApiServerEndpoint>,
     pub api_server_agent_token: Option<AgentServerApiToken>,
     pub credentials: AgentServerCredentials,
+    pub skill_manager: Option<std::sync::Arc<crate::skills::manager::SkillManager>>,
 }
 
 impl AgentServerStartContext {
@@ -115,6 +116,7 @@ impl AgentServerStartContext {
                 runtime_token: AgentRuntimeAccessToken::from_secret("test-runtime-access-token"),
                 control_token: AgentControlAccessToken::from_secret("test-control-access-token"),
             },
+            skill_manager: None,
         }
     }
 

@@ -202,6 +202,13 @@ async def tools(request: Request) -> JSONResponse:
                     **item,
                     "nativeToolName": item["name"],
                     "adapterToolName": identity + "_" + item["name"],
+                    "risk": (
+                        entry.risk
+                        if (entry := discovered.catalog.tools_by_adapter_name.get(
+                            identity + "_" + item["name"]
+                        )) is not None
+                        else "unknown"
+                    ),
                     "enabled": current.selection(item["name"]).enabled,
                     "approval": current.selection(item["name"]).approval,
                 }

@@ -29,7 +29,14 @@ const hostSchemaText =
     ? await readFile(exportedSchemaPath, "utf8")
     : execFileSync(
         cargo,
-        ["run", "--quiet", "--bin", "export_plugin_contract"],
+        [
+          "run",
+          "--quiet",
+          "--features",
+          "build-tools",
+          "--bin",
+          "export_plugin_contract",
+        ],
         {
           cwd: path.join(desktopRoot, "src-tauri"),
           encoding: "utf8",

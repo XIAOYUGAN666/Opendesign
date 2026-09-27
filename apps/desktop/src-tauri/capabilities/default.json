@@ -34,6 +34,14 @@
     "allow-activate-plugin-update",
     "allow-uninstall-plugin",
     "allow-export-plugin-diagnostics",
+    "allow-list-skills",
+    "allow-get-skill",
+    "allow-read-skill-file",
+    "allow-pick-skill-folder",
+    "allow-install-skill",
+    "allow-confirm-local-skill-trust",
+    "allow-uninstall-skill",
+    "allow-reconcile-skills",
     "mcp-bridge:default"
   ]
 }

@@ -47,10 +47,10 @@ async def authenticate(authorization: str | None = None) -> Auth.types.MinimalUs
     supplied = _bearer_token(authorization)
     ui_token = os.environ.get("AGENT_SERVER_UI_TOKEN", "")
     if ui_token and compare_digest(supplied, ui_token):
-        return {"identity": "ui", "permissions": ["threads:ui", "plugin-runtime:ui"]}
+        return {"identity": "ui", "permissions": ["threads:ui", "plugin-runtime:ui", "skill-runtime:ui"]}
     runtime_token = os.environ.get("AGENT_SERVER_RUNTIME_TOKEN", "")
     if runtime_token and compare_digest(supplied, runtime_token):
-        return {"identity": "runtime", "permissions": ["project-runtime:reconcile", "plugin-runtime:host"]}
+        return {"identity": "runtime", "permissions": ["project-runtime:reconcile", "plugin-runtime:host", "skill-runtime:host"]}
     control_token = os.environ.get("AGENT_SERVER_CONTROL_TOKEN", "")
     if control_token and compare_digest(supplied, control_token):
         return {"identity": "control", "permissions": ["permission-profile:control"]}

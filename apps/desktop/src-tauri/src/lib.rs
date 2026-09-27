@@ -5,6 +5,7 @@ mod loopback_port;
 pub mod permission_profile;
 pub mod plugins;
 mod process_tree;
+pub mod skills;
 pub mod workspace;
 
 use agent_server::{
@@ -29,6 +30,10 @@ use plugins::{
     },
     manager::PluginManagerState,
 };
+use skills::commands::{
+    confirm_local_skill_trust, get_skill, install_skill, list_skills, pick_skill_folder,
+    read_skill_file, reconcile_skills, uninstall_skill, SkillManagerState,
+};
 use tauri::{Emitter, Manager};
 use workspace::pick_workspace_folder;
 
@@ -52,6 +57,18 @@ fn start_servers_on_app_setup(app: &tauri::AppHandle) {
             .start_on_app_setup(&app_handle, api_endpoint, api_agent_token)
             .await;
         if agent_result.is_ok() {
+            if let Ok(manager) = app_handle.state::<SkillManagerState>().manager() {
+                if let Ok(pending) = manager.pending_uninstalls() {
+                    for (id, revision) in pending {
+                        if let Err(error) = manager.ack_uninstall(&id, revision) {
+                            eprintln!(
+                                "[skills][startup] pending uninstall cleanup: {}",
+                                error.category
+                            );
+                        }
+                    }
+                }
+            }
             if let (Ok(client), Ok(manager)) = (
                 agent_server.plugin_runtime_client().await,
                 app_handle.state::<PluginManagerState>().manager(),
@@ -103,7 +120,18 @@ pub fn run() {
         .manage(AgentServerLifecycleState::new())
         .manage(ApiServerLifecycleState::new())
         .manage(PluginManagerState::default())
+        .manage(SkillManagerState::default())
         .setup(|app| {
+            let skill_resources = app
+                .path()
+                .resolve("resources/skills", tauri::path::BaseDirectory::Resource)?;
+            let skill_data = app.path().app_data_dir()?.join("skills");
+            if let Err(error) = app
+                .state::<SkillManagerState>()
+                .initialize(skill_resources, skill_data)
+            {
+                eprintln!("[skills][startup] {}", error.category);
+            }
             let plugin_root = app.path().app_data_dir()?.join("plugins");
             app.state::<PluginManagerState>()
                 .initialize(&plugin_root)
@@ -144,7 +172,15 @@ pub fn run() {
             reassign_plugin_port,
             activate_plugin_update,
             uninstall_plugin,
-            export_plugin_diagnostics
+            export_plugin_diagnostics,
+            list_skills,
+            get_skill,
+            read_skill_file,
+            pick_skill_folder,
+            install_skill,
+            confirm_local_skill_trust,
+            uninstall_skill,
+            reconcile_skills
         ])
         .build(tauri::generate_context!())
         .expect("failed to build OpenDesign");

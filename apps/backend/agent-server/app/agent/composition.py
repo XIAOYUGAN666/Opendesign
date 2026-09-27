@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any
 
 from deepagents import create_deep_agent
@@ -23,6 +24,7 @@ def build_agent_graph(
     model_environment: ModelEnvironment | None = None,
     logger: logging.Logger | None = None,
     plugin_catalog: PluginToolCatalog | None = None,
+    skills_root: Path | None = None,
 ) -> Any:
     """Assemble one graph; it owns no process-global Project session cache."""
 
@@ -36,6 +38,7 @@ def build_agent_graph(
         project_execution=project_session is not None,
         project_scope=project_session,
         plugin_catalog=plugin_catalog,
+        skills_root=skills_root,
     )
     if project_session is not None:
         params["middleware"] = [

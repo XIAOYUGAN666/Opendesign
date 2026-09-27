@@ -1,0 +1,301 @@
+{
+  "components": {
+    "schemas": {
+      "HostSkillV1": {
+        "additionalProperties": false,
+        "properties": {
+          "digest": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Digest",
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/SkillFileV1"
+            },
+            "maxItems": 256,
+            "minItems": 1,
+            "title": "Files",
+            "type": "array"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9-]{0,63}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "bundled",
+              "local"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "trusted": {
+            "title": "Trusted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "digest",
+          "source",
+          "trusted",
+          "files"
+        ],
+        "title": "HostSkillV1",
+        "type": "object"
+      },
+      "SkillActivationItemV1": {
+        "additionalProperties": false,
+        "properties": {
+          "digest": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Digest",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9-]{0,63}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "synced": {
+            "title": "Synced",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "digest",
+          "synced",
+          "enabled"
+        ],
+        "title": "SkillActivationItemV1",
+        "type": "object"
+      },
+      "SkillActivationStatusV1": {
+        "additionalProperties": false,
+        "properties": {
+          "hostGeneration": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hostgeneration"
+          },
+          "hostRevision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hostrevision"
+          },
+          "revision": {
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "schemaVersion": {
+            "const": 1,
+            "title": "Schemaversion",
+            "type": "integer"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillActivationItemV1"
+            },
+            "title": "Skills",
+            "type": "array"
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "revision",
+          "hostGeneration",
+          "hostRevision",
+          "skills"
+        ],
+        "title": "SkillActivationStatusV1",
+        "type": "object"
+      },
+      "SkillActivationUpdateV1": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "expectedRevision": {
+            "minimum": 0,
+            "title": "Expectedrevision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "enabled"
+        ],
+        "title": "SkillActivationUpdateV1",
+        "type": "object"
+      },
+      "SkillFileV1": {
+        "additionalProperties": false,
+        "properties": {
+          "contentBase64": {
+            "title": "Contentbase64",
+            "type": "string"
+          },
+          "digest": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Digest",
+            "type": "string"
+          },
+          "relativePath": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Relativepath",
+            "type": "string"
+          }
+        },
+        "required": [
+          "relativePath",
+          "digest",
+          "contentBase64"
+        ],
+        "title": "SkillFileV1",
+        "type": "object"
+      },
+      "SkillHostSnapshotV1": {
+        "additionalProperties": false,
+        "properties": {
+          "hostGeneration": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9-]{0,63}$",
+            "title": "Hostgeneration",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "schemaVersion": {
+            "const": 1,
+            "title": "Schemaversion",
+            "type": "integer"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/HostSkillV1"
+            },
+            "maxItems": 256,
+            "title": "Skills",
+            "type": "array"
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "hostGeneration",
+          "revision",
+          "skills"
+        ],
+        "title": "SkillHostSnapshotV1",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Skill Runtime Control",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/skill-runtime/host-snapshot": {
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillHostSnapshotV1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillActivationStatusV1"
+                }
+              }
+            },
+            "description": "Current activation status"
+          }
+        }
+      }
+    },
+    "/skill-runtime/skills/{skill_id}/activation": {
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "skill_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillActivationUpdateV1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillActivationStatusV1"
+                }
+              }
+            },
+            "description": "Current activation status"
+          }
+        }
+      }
+    },
+    "/skill-runtime/status": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillActivationStatusV1"
+                }
+              }
+            },
+            "description": "Current activation status"
+          }
+        }
+      }
+    }
+  }
+}

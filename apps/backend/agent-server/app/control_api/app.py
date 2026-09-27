@@ -24,6 +24,8 @@ from app.control_api.permission_profile import (
 )
 from app.security.approval_resume import ApprovalResumeMiddleware
 from app.control_api.plugin_runtime import routes as plugin_runtime_routes
+from app.control_api.skill_runtime import routes as skill_runtime_routes
+from app.agent.params.skills.registry import get_skill_runtime_registry
 from app.project_runtime.sandbox.owner_lock import (
     AgentSandboxOwnerLock,
     AgentSandboxOwnerLockError,
@@ -71,6 +73,7 @@ async def _lifespan(app: Starlette) -> AsyncIterator[None]:
     except AgentSandboxOwnerLockError as error:
         raise RuntimeError(error.category) from error
     app.state.sandbox_owner = owner
+    app.state.skill_runtime = get_skill_runtime_registry()
     policy = SandboxRetentionPolicy.from_environment(os.environ)
     reconciler_task: asyncio.Task[None] | None = None
     if os.environ.get("E2B_API_KEY", "").strip():
@@ -134,6 +137,7 @@ async def _sandbox_reconciler_loop(policy: SandboxRetentionPolicy | None) -> Non
 app = Starlette(
     routes=[
         *plugin_runtime_routes,
+        *skill_runtime_routes,
         Route(
             "/application/permission-profile",
             get_application_permission_profile,

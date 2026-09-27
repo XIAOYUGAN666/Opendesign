@@ -80,6 +80,7 @@ describe("plugin Agent client", () => {
         {
           name: "rhino_run_command",
           nativeToolName: "run_command",
+          risk: "write",
           enabled: false,
           approval: "ask",
           title: "Run Rhino command",
@@ -126,6 +127,36 @@ describe("plugin Agent client", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it("rejects a missing or invalid Agent risk classification", async () => {
+    const valid = {
+      schemaVersion: 1,
+      connectorInstanceId: connector,
+      generation: 4,
+      revision: 1,
+      toolCatalogDigest: `sha256:${"b".repeat(64)}`,
+      tools: [
+        {
+          name: "rhino_run_command",
+          nativeToolName: "run_command",
+          enabled: true,
+          approval: "ask",
+          title: null,
+          description: null,
+        },
+      ],
+    };
+    for (const risk of [undefined, "execute_code", "<script>"]) {
+      const payload = { ...valid, tools: [{ ...valid.tools[0], risk }] };
+      const client = createPluginAgentClient(
+        connection,
+        jest.fn(async () => jsonResponse(payload)) as typeof fetch,
+      );
+      await expect(client.getTools(attachedRhino())).rejects.toEqual({
+        category: "contractViolation",
+      });
+    }
+  });
+
   it("maps authorization and malformed responses to safe categories", async () => {
     const forbidden = createPluginAgentClient(
       connection,
@@ -144,5 +175,21 @@ describe("plugin Agent client", () => {
     await expect(malformed.getTools(attachedRhino())).rejects.toEqual({
       category: "contractViolation",
     });
+  });
+
+  it("preserves a revision conflict for authoritative preference recovery", async () => {
+    const client = createPluginAgentClient(
+      connection,
+      jest.fn(async () =>
+        jsonResponse({ error: { category: "preferenceConflict" } }, 409),
+      ) as typeof fetch,
+    );
+    await expect(
+      client.setPreferences(connector, {
+        expectedGeneration: 4,
+        expectedRevision: 1,
+        tools: [],
+      }),
+    ).rejects.toEqual({ category: "preferenceConflict" });
   });
 });

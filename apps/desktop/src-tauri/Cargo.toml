@@ -3,6 +3,29 @@ name = "desktop"
 version = "0.1.0"
 edition = "2021"
 default-run = "desktop"
+autobins = false
+
+[features]
+build-tools = []
+
+[[bin]]
+name = "desktop"
+path = "src/main.rs"
+
+[[bin]]
+name = "build_skill_catalog"
+path = "tools/build_skill_catalog.rs"
+required-features = ["build-tools"]
+
+[[bin]]
+name = "export_skill_contract"
+path = "tools/export_skill_contract.rs"
+required-features = ["build-tools"]
+
+[[bin]]
+name = "export_plugin_contract"
+path = "tools/export_plugin_contract.rs"
+required-features = ["build-tools"]
 
 [lib]
 name = "desktop_core"
@@ -12,6 +35,7 @@ path = "src/lib.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+base64 = "0.22"
 ed25519-dalek = "=3.0.0"
 fs4 = "=1.1.0"
 schemars = { version = "=1.2.2", features = ["uuid1"] }

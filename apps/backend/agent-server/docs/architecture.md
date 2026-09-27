@@ -1,6 +1,6 @@
 # Agent Server 架构
 
-最后核实：2026-09-24
+最后核实：2026-09-26
 
 作用域：`apps/backend/agent-server`。本文只记录当前 Agent Server 的 LangGraph 实现；目标系统形态见仓库级 [目标架构](../../../../docs/architecture/target-architecture.md)。
 
@@ -123,7 +123,7 @@ Desktop 通过现有 LangChain Runtime 的 `useLangChainState("todos")` 读取�
 
 ## 参数与扩展边界
 
-skills 和 memories 是只读 instruction resources，不是 Python callable tools；filesystem backend 禁止 Agent 修改其挂载内容。当前 parent registry 只装配只读 `knowledge-researcher`；旧 Neo4j 子代理、专用测试和直接依赖已从当前工作树移除，没有运行时回退。新增能力应继续使用官方 LangChain/LangGraph/Deep Agents/`langchain.mcp.MCPAdapter` extension point，避免 custom workflow router 或 shared backend project。
+skills 和 memories 是只读 instruction resources，不是 Python callable tools；filesystem backend 禁止 Agent 修改其挂载内容。技能不再从仓库源码目录直接挂载。Tauri Host 以私有 runtime principal 向固定 `/skill-runtime/host-snapshot` 发布带 generation、revision、摘要和有界文件内容的快照；Agent 校验并拥有启用状态。UI principal 只能读 `/skill-runtime/status` 和提交指定技能的启用更新。每次新 run 捕获当时已确认启用的不可变 `/skills/` 内容根，同 Thread 后续 run 由官方 SkillsMiddleware 替换机制刷新技能元数据；旧 run 保留其旧快照。Agent 重启后在 Host 新快照到达前不采用旧启用内容。本机导入需要 Host 显式信任；Provider 的 tool/approval 权限不由技能扩大。当前 parent registry 只装配只读 `knowledge-researcher`；旧 Neo4j 子代理、专用测试和直接依赖已从当前工作树移除，没有运行时回退。新增能力应继续使用官方 LangChain/LangGraph/Deep Agents/`langchain.mcp.MCPAdapter` extension point，避免 custom workflow router 或 shared backend project。
 
 `knowledge-researcher` 的独立构造已置于 `params/subagents/knowledge_researcher/`：固定 Luna model、LangChain `create_agent` runnable、一个仅向 model 暴露 `query` 的 search tool、server 注入的全局知识库 scope、180 秒期限和 child-local evidence/result validator。它只通过已认证 internal API 读取检索证据，不接收 Qdrant credential、collection 管理权或 artifact locator。检索证据的可选 `page_range` 按原始 0-based 页索引校验并显示完整跨页位置，parent citation UI data 传递同一页范围，旧单页引用仍兼容。视觉证据只在当前 child model call 的私有临时 message 中传递，不进入 tool/checkpoint/trace 的持久 payload；parent 使用真实 task result 的 evidence ID 校验引用并输出受限 citation UI data。Responses API 最终 text block 使用 LangChain message text 投影做引用校验，同一有效 ID 的多次正文引用只生成一张证据卡，未知或跨 snapshot ID 仍 fail closed。普通和 Project parent 已只注册此 child，旧 Neo4j 专用 source/test 与直接依赖已从开发工作树移除；真实 Luna 合成视觉及合成 parent→child fixture 已通过。API Server 对 GB/手册双 PDF 的隔离发布和 27 次 scoped retrieval 已通过；另一次隔离原生 Tauri Project 运行中，真实 child 完成 `search_knowledge` 后父代理根据 GB 55001-2021 PDF 第 13 页表 2.2.2-1 回答普通房屋和构筑物设计工作年限为 50 年，子代理完成卡片出现在父 AI 消息内。但复核发现正文把 PDF 第 54 页赋给 `[E2]`，UI 中 `[E2]` 实为第 3–4 页、`[E3]` 才是第 54 页；因此该原生运行证明传输/展示路径，不能算引用正确性的验收。child 与 parent 现按真实 ledger 对邻近 `[E<n>]` 的显式 PDF 页及 0-based `page_index` 做 fail-closed 校验；仍需在更新后的 native graph 上复测。这不证明多题答案质量、版本变更、生产部署或持久会话验收，闭环发布门槛仍未达到。
 

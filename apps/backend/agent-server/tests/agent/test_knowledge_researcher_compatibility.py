@@ -19,7 +19,7 @@ class ResearchResult(BaseModel):
 
 
 def test_pinned_child_construction_contract() -> None:
-    assert deepagents.__version__ == "0.6.12"
+    assert deepagents.__version__ == "0.7.18"
     assert CompiledSubAgent.__required_keys__ == {"name", "description", "runnable"}
     assert "response_format" in inspect.signature(create_agent).parameters
     assert "subgraphs" in inspect.signature(

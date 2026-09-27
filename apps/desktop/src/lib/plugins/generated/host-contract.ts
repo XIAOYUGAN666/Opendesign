@@ -94,6 +94,7 @@ export type PluginSoftwareStateV1 =
   "notDetected" | "compatible" | "unsupported";
 export type ConnectionStateV1 =
   "waitingForRhino" | "connecting" | "connected" | "reconnecting" | "error";
+export type PluginIconV1 = "dlubalRfem" | "rhino";
 export type StopMode = "graceful" | "force";
 
 /**
@@ -148,6 +149,7 @@ export interface PluginViewV1 {
   operationId?: string | null;
   packageId: string;
   pluginVersion?: string | null;
+  presentation: PluginPresentationV1;
   revision: number;
   schemaVersion: number;
 }
@@ -161,6 +163,17 @@ export interface SoftwareIdentityV1 {
   exactBuild: string;
   product: string;
   safeIdentity: string;
+}
+export interface PluginPresentationV1 {
+  iconKey: PluginIconV1;
+  links: PluginLinkV1[];
+  overview: string[];
+  publisher?: string | null;
+  summary: string;
+}
+export interface PluginLinkV1 {
+  label: string;
+  url: string;
 }
 export interface RefreshPluginRequestV1 {
   packageId: string;

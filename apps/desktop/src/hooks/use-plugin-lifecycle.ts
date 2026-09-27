@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import {
-  createPluginHostClient,
-  type PluginClientError,
-  type PluginHostClient,
-  type PluginPackageId,
+import { createPluginHostClient } from "plugin-host-client";
+import type {
+  PluginClientError,
+  PluginHostClient,
+  PluginPackageId,
 } from "@/lib/plugins/client";
 import type {
   PluginOperationV2,

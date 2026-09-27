@@ -141,6 +141,9 @@ def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.MonkeyPat
     assert "interrupt_on" not in params
     middleware_type_names = [type(item).__name__ for item in params["middleware"]]
     assert middleware_type_names == [
+        "RefreshingSkillsMiddleware",
+        "FilesystemMiddleware",
+        "TodoListMiddleware",
         "runtime_tool_selector",
         "ToolCallLimitMiddleware",
         "ToolRetryMiddleware",
@@ -151,13 +154,16 @@ def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.MonkeyPat
         "ModelCallLimitMiddleware",
         "current_user_time",
     ]
-    task_limit = params["middleware"][1]
+    assert {tool.name for tool in params["middleware"][1].tools} == {
+        "ls", "read_file", "write_file", "edit_file", "glob", "grep", "execute"
+    }
+    task_limit = params["middleware"][4]
     assert isinstance(task_limit, ToolCallLimitMiddleware)
     assert task_limit.tool_name == "task"
     assert task_limit.run_limit == 1
     assert task_limit.exit_behavior == "continue"
 
-    tool_retry = params["middleware"][2]
+    tool_retry = params["middleware"][5]
     assert isinstance(tool_retry, ToolRetryMiddleware)
     assert tool_retry.max_retries == 1
     assert tool_retry._tool_filter is not None
@@ -167,7 +173,7 @@ def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.MonkeyPat
     assert tool_retry.max_delay == 4.0
     assert tool_retry.jitter is True
 
-    model_retry = params["middleware"][6]
+    model_retry = params["middleware"][9]
     assert isinstance(model_retry, ModelRetryMiddleware)
     assert model_retry.max_retries == 2
     assert model_retry.on_failure == "continue"
@@ -175,7 +181,7 @@ def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.MonkeyPat
     assert model_retry.backoff_factor == 2.0
     assert model_retry.max_delay == 10.0
     assert model_retry.jitter is True
-    model_limit = params["middleware"][7]
+    model_limit = params["middleware"][10]
     assert isinstance(model_limit, ModelCallLimitMiddleware)
     assert model_limit.run_limit == 24
     assert model_limit.exit_behavior == "end"
@@ -210,10 +216,10 @@ def test_backend_param_is_created_directly(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     current_thread_id = threading.get_ident()
-    backend = object()
+    backend = StateBackend()
     observed: dict[str, object] = {}
 
-    def create_backend_param() -> object:
+    def create_backend_param(*, skills_root=None) -> object:
         observed["thread_id"] = threading.get_ident()
         return backend
 
@@ -236,7 +242,7 @@ def test_memory_param_is_active_and_filesystem_backed() -> None:
     assert PARAMETER_COVERAGE["store"].passed is False
 
 
-def test_params_mount_disk_skills_and_memory_through_official_backend(
+def test_skills_mount_uses_managed_snapshot_only(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     params = _assemble_params(monkeypatch)
@@ -257,7 +263,8 @@ def test_params_mount_disk_skills_and_memory_through_official_backend(
     skills_backend = backend.routes["/skills/"]
     assert isinstance(skills_backend, FilesystemBackend)
     assert skills_backend.virtual_mode is True
-    assert skills_backend.cwd.resolve() == (agent_server_root / "skills").resolve()
+    assert skills_backend.cwd.resolve() != (agent_server_root / "skills").resolve()
+    assert not (skills_backend.cwd / "rfem-timber-engineering" / "SKILL.md").exists()
     listing = backend.ls("/skills/")
     assert listing.error is None
     listed_skill_paths = {
@@ -265,9 +272,7 @@ def test_params_mount_disk_skills_and_memory_through_official_backend(
         for entry in listing.entries
         if entry["is_dir"]
     }
-    assert {
-        "/skills/rfem-timber-engineering/",
-    } <= listed_skill_paths
+    assert listed_skill_paths == set()
 
     memory_backend = backend.routes["/memories/"]
     assert isinstance(memory_backend, FilesystemBackend)

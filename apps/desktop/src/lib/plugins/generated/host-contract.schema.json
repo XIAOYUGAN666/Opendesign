@@ -211,6 +211,7 @@
         "resultUnknown"
       ]
     },
+    "PluginIconV1": { "type": "string", "enum": ["dlubalRfem", "rhino"] },
     "PluginInstallationStateV1": {
       "type": "string",
       "enum": [
@@ -235,6 +236,15 @@
       },
       "additionalProperties": false,
       "required": ["packageId", "revision"]
+    },
+    "PluginLinkV1": {
+      "type": "object",
+      "properties": {
+        "label": { "type": "string" },
+        "url": { "type": "string" }
+      },
+      "additionalProperties": false,
+      "required": ["label", "url"]
     },
     "PluginOperationKindV2": {
       "type": "string",
@@ -306,6 +316,21 @@
       ]
     },
     "PluginPackageIdV2": { "type": "string", "enum": ["dlubal-rfem", "rhino"] },
+    "PluginPresentationV1": {
+      "type": "object",
+      "properties": {
+        "iconKey": { "$ref": "#/$defs/PluginIconV1" },
+        "links": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PluginLinkV1" }
+        },
+        "overview": { "type": "array", "items": { "type": "string" } },
+        "publisher": { "type": ["string", "null"] },
+        "summary": { "type": "string" }
+      },
+      "additionalProperties": false,
+      "required": ["iconKey", "summary", "overview", "links"]
+    },
     "PluginProcessStateV1": {
       "type": "string",
       "enum": ["stopped", "starting", "running", "stopping", "failed"]
@@ -331,6 +356,7 @@
         "operationId": { "type": ["string", "null"] },
         "packageId": { "type": "string" },
         "pluginVersion": { "type": ["string", "null"] },
+        "presentation": { "$ref": "#/$defs/PluginPresentationV1" },
         "revision": { "type": "integer", "format": "uint64", "minimum": 0 },
         "schemaVersion": { "type": "integer", "format": "uint32", "minimum": 0 }
       },
@@ -339,6 +365,7 @@
         "schemaVersion",
         "packageId",
         "displayName",
+        "presentation",
         "revision",
         "detail"
       ]

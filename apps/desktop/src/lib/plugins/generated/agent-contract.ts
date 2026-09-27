@@ -559,6 +559,11 @@ export interface components {
         readonly [key: string]: unknown;
       } | null;
       /**
+       * Risk
+       * @enum {string}
+       */
+      readonly risk: "read_only" | "write" | "destructive" | "unknown";
+      /**
        * Title
        * @default null
        */

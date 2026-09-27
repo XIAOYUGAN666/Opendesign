@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 from deepagents import create_deep_agent
+from langchain.agents.middleware import TodoListMiddleware
 from langchain.agents.middleware.todo import Todo
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -49,7 +50,7 @@ async def test_builtin_todos_stream_replace_and_checkpoint_with_runtime_tool_sel
     )
     agent = create_deep_agent(
         model=model,
-        middleware=[create_runtime_tool_selection_middleware()],
+        middleware=[TodoListMiddleware(), create_runtime_tool_selection_middleware()],
         context_schema=AgentRuntimeContext,
         checkpointer=InMemorySaver(),
     )

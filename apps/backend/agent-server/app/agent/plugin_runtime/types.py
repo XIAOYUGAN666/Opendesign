@@ -134,6 +134,7 @@ class RegistryStatusV1(ExactModel):
 class PluginToolView(MCPTool):
     nativeToolName: NativeToolName
     adapterToolName: str
+    risk: Literal["read_only", "write", "destructive", "unknown"]
     enabled: bool
     approval: Literal["ask", "always_allow", "block"]
 

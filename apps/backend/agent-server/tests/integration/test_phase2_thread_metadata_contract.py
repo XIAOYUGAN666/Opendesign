@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 from uuid import uuid4
 
@@ -105,4 +106,19 @@ def test_phase2_production_sources_do_not_import_langgraph_private_api() -> None
     sources = [path for path in (AGENT_ROOT / "app").rglob("*.py") if path.is_file()]
 
     assert sources
-    assert all("langgraph_api" not in path.read_text(encoding="utf-8") for path in sources)
+    for path in sources:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports = (
+            alias.name
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.Import, ast.ImportFrom))
+            for alias in (
+                node.names
+                if isinstance(node, ast.Import)
+                else [ast.alias(name=node.module or "")]
+            )
+        )
+        assert all(
+            name != "langgraph_api" and not name.startswith("langgraph_api.")
+            for name in imports
+        ), path

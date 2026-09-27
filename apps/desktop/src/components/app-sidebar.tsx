@@ -199,7 +199,7 @@ function NewConversationGroup({ ready }: { ready: boolean }) {
         </SidebarMenuItem>
         <SidebarMenuItem>
           <SidebarMenuButton
-            isActive={pathname === "/plugins"}
+            isActive={pathname === "/plugins" || pathname === "/plugins/skills"}
             render={<Link href="/plugins" />}
             tooltip="插件"
           >
@@ -298,7 +298,10 @@ function ReadyHistory() {
   const threads = useAuiState((state) => state.threads);
   const activeThreadMessages = useAuiState((state) => state.thread?.messages);
   const instantTitle = useMemo(
-    () => (activeThreadMessages ? createThreadTitle(activeThreadMessages) : undefined),
+    () =>
+      activeThreadMessages
+        ? createThreadTitle(activeThreadMessages)
+        : undefined,
     [activeThreadMessages],
   );
   const {

@@ -13,7 +13,7 @@ def test_official_mcp_bridge_and_frozen_dependencies():
     from fastmcp.client.group import ClientGroup
 
     assert all(callable(item) for item in (MCPAdapter, Client, ClientGroup))
-    expected = {"langchain": "1.4.0", "fastmcp": "4.0.3", "mcp": "2.2.0"}
+    expected = {"langchain": "1.4.2", "fastmcp": "4.0.3", "mcp": "2.2.0"}
     locked = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
     packages = {item["name"]: item["version"] for item in locked["package"]}
     for name, frozen in expected.items():

@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SkillHostContractV1",
+  "type": "object",
+  "properties": {
+    "entries": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/SkillCatalogEntryV1" }
+    },
+    "error": { "$ref": "#/$defs/SkillPublicError" },
+    "getRequest": { "$ref": "#/$defs/SkillIdRequestV1" },
+    "installRequest": { "$ref": "#/$defs/SkillInstallRequestV1" },
+    "pendingImport": { "$ref": "#/$defs/PendingSkillImportV1" },
+    "preview": { "$ref": "#/$defs/SkillFilePreviewV1" },
+    "readRequest": { "$ref": "#/$defs/SkillReadRequestV1" },
+    "revisionRequest": { "$ref": "#/$defs/SkillRevisionRequestV1" },
+    "trustRequest": { "$ref": "#/$defs/SkillTrustRequestV1" }
+  },
+  "additionalProperties": false,
+  "required": [
+    "entries",
+    "pendingImport",
+    "preview",
+    "error",
+    "getRequest",
+    "readRequest",
+    "installRequest",
+    "revisionRequest",
+    "trustRequest"
+  ],
+  "$defs": {
+    "PendingSkillImportV1": {
+      "type": "object",
+      "properties": {
+        "entry": { "$ref": "#/$defs/SkillCatalogEntryV1" },
+        "token": { "type": "string" }
+      },
+      "additionalProperties": false,
+      "required": ["token", "entry"]
+    },
+    "SkillCatalogEntryV1": {
+      "type": "object",
+      "properties": {
+        "description": { "type": "string" },
+        "digest": { "type": "string" },
+        "files": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/SkillFileRefV1" }
+        },
+        "id": { "type": "string" },
+        "installState": { "$ref": "#/$defs/SkillInstallStateV1" },
+        "name": { "type": "string" },
+        "revision": { "type": "integer", "format": "uint64", "minimum": 0 },
+        "source": { "$ref": "#/$defs/SkillSourceV1" },
+        "trustState": { "$ref": "#/$defs/SkillTrustStateV1" }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "description",
+        "source",
+        "digest",
+        "files",
+        "installState",
+        "trustState",
+        "revision"
+      ]
+    },
+    "SkillFilePreviewV1": {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string" },
+        "sizeBytes": { "type": "integer", "format": "uint64", "minimum": 0 },
+        "text": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false,
+      "required": ["kind", "sizeBytes"]
+    },
+    "SkillFileRefV1": {
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string" },
+        "id": { "type": "string" },
+        "kind": { "type": "string" },
+        "sizeBytes": { "type": "integer", "format": "uint64", "minimum": 0 }
+      },
+      "additionalProperties": false,
+      "required": ["id", "displayName", "kind", "sizeBytes"]
+    },
+    "SkillIdRequestV1": {
+      "type": "object",
+      "properties": { "id": { "type": "string" } },
+      "additionalProperties": false,
+      "required": ["id"]
+    },
+    "SkillInstallRequestV1": {
+      "type": "object",
+      "properties": {
+        "expectedDigest": { "type": "string" },
+        "id": { "type": "string" },
+        "pendingToken": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false,
+      "required": ["id", "expectedDigest"]
+    },
+    "SkillInstallStateV1": {
+      "type": "string",
+      "enum": ["available", "installed", "pendingUninstall", "repairRequired"]
+    },
+    "SkillPublicError": {
+      "type": "object",
+      "properties": { "category": { "type": "string" } },
+      "additionalProperties": false,
+      "required": ["category"]
+    },
+    "SkillReadRequestV1": {
+      "type": "object",
+      "properties": {
+        "fileId": { "type": "string" },
+        "id": { "type": "string" },
+        "pendingToken": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false,
+      "required": ["id", "fileId"]
+    },
+    "SkillRevisionRequestV1": {
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "id": { "type": "string" }
+      },
+      "additionalProperties": false,
+      "required": ["id", "expectedRevision"]
+    },
+    "SkillSourceV1": { "type": "string", "enum": ["bundled", "local"] },
+    "SkillTrustRequestV1": {
+      "type": "object",
+      "properties": {
+        "digest": { "type": "string" },
+        "expectedRevision": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "id": { "type": "string" }
+      },
+      "additionalProperties": false,
+      "required": ["id", "digest", "expectedRevision"]
+    },
+    "SkillTrustStateV1": {
+      "type": "string",
+      "enum": ["notRequired", "unconfirmed", "confirmed"]
+    }
+  }
+}

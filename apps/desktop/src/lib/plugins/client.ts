@@ -121,7 +121,26 @@ function parsePlugin(value: unknown): PluginViewV1 {
   if (!isPlugin(value)) throw error("contractViolation");
   if (
     !isPackageId(value.packageId) ||
-    (value.packageId === "rhino") !== (value.detail.kind === "rhino")
+    (value.packageId === "rhino") !== (value.detail.kind === "rhino") ||
+    (value.packageId === "rhino") !==
+      (value.presentation.iconKey === "rhino") ||
+    !value.presentation.summary.trim() ||
+    value.presentation.overview.some((item) => !item.trim()) ||
+    value.presentation.links.some((link) => {
+      try {
+        const url = new URL(link.url);
+        return (
+          !link.label.trim() ||
+          link.url.length > 2048 ||
+          url.protocol !== "https:" ||
+          !url.hostname ||
+          !!url.username ||
+          !!url.password
+        );
+      } catch {
+        return true;
+      }
+    })
   ) {
     throw error("contractViolation");
   }

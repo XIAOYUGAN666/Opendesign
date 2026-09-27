@@ -16,6 +16,7 @@ use zeroize::Zeroize;
 use zeroize::Zeroizing;
 
 use super::operation::OperationRegistry;
+use super::presentation::{presentation_for, PluginPresentationV1};
 use super::{
     dlubal_rfem::{self, secrets::SecretValue},
     host::{
@@ -47,6 +48,7 @@ pub struct PluginViewV1 {
     pub schema_version: u32,
     pub package_id: String,
     pub display_name: String,
+    pub presentation: PluginPresentationV1,
     #[schemars(with = "Option<String>")]
     pub plugin_version: Option<Version>,
     pub connector_instance_id: Option<String>,
@@ -211,7 +213,7 @@ struct MutationRequestFingerprint {
 #[derive(Clone)]
 enum MutationRequestResult {
     Install(Result<PluginOperationV2, PluginError>),
-    Retry(Result<PluginViewV1, PluginError>),
+    Retry(Box<Result<PluginViewV1, PluginError>>),
 }
 
 #[derive(Default)]
@@ -878,6 +880,7 @@ impl PluginManager {
             schema_version: 1,
             package_id: package.id().into(),
             display_name: package.display_name().into(),
+            presentation: presentation_for(package.id())?,
             plugin_version: record.map(|item| item.release.plugin_version.clone()),
             connector_instance_id: record.map(|item| item.connector_instance_id.clone()),
             generation: (!runtime.process_state.is_empty()).then_some(runtime.generation),
@@ -939,7 +942,7 @@ impl PluginManager {
         };
         if let Some(cached) = self.cached_mutation_result(request_id, &fingerprint)? {
             return match cached {
-                MutationRequestResult::Retry(result) => result,
+                MutationRequestResult::Retry(result) => *result,
                 MutationRequestResult::Install(_) => Err(PluginError::RevisionConflict),
             };
         }
@@ -947,7 +950,7 @@ impl PluginManager {
         self.remember_mutation_result(
             request_id,
             fingerprint,
-            MutationRequestResult::Retry(result.clone()),
+            MutationRequestResult::Retry(Box::new(result.clone())),
         )?;
         result
     }

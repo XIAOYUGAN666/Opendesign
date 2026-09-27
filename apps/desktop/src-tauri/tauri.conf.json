@@ -27,6 +27,6 @@
   "bundle": {
     "active": false,
     "icon": [],
-    "resources": ["resources/plugins/catalog.v1.json"]
+    "resources": ["resources/plugins/catalog.v1.json", "resources/skills"]
   }
 }

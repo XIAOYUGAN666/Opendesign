@@ -39,6 +39,7 @@ export default defineConfig({
       env: {
         ...process.env,
         NEXT_PUBLIC_E2E: "1",
+        NEXT_PUBLIC_SKILL_E2E_FIXTURE: "1",
         NEXT_PUBLIC_E2E_AGENT_SERVER_URL: "http://127.0.0.1:8123",
         NEXT_PUBLIC_E2E_AGENT_SERVER_TOKEN: "e2e-development-access-token",
         NEXT_PUBLIC_E2E_API_SERVER_URL: "http://127.0.0.1:8124",

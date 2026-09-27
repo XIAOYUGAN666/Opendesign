@@ -9,7 +9,13 @@ export type PluginTools = Omit<
 > & {
   readonly tools: readonly Pick<
     AgentToolView,
-    "name" | "nativeToolName" | "enabled" | "approval" | "title" | "description"
+    | "name"
+    | "nativeToolName"
+    | "risk"
+    | "enabled"
+    | "approval"
+    | "title"
+    | "description"
   >[];
 };
 export type ToolPreferences = components["schemas"]["PreferenceResponseV1"];
@@ -108,6 +114,9 @@ function parseTools(
       !tool.name ||
       typeof tool.nativeToolName !== "string" ||
       !tool.nativeToolName ||
+      !["read_only", "write", "destructive", "unknown"].includes(
+        String(tool.risk),
+      ) ||
       typeof tool.enabled !== "boolean" ||
       !["ask", "always_allow", "block"].includes(String(tool.approval)) ||
       !(tool.title === null || typeof tool.title === "string") ||
@@ -118,6 +127,7 @@ function parseTools(
     return {
       name: tool.name,
       nativeToolName: tool.nativeToolName,
+      risk: tool.risk as PluginTools["tools"][number]["risk"],
       enabled: tool.enabled,
       approval: tool.approval as "ask" | "always_allow" | "block",
       title: tool.title,
@@ -178,7 +188,32 @@ export function createPluginAgentClient(
     if (response.status === 401 || response.status === 403) {
       throw Object.freeze({ category: "forbidden" });
     }
-    if (!response.ok) throw Object.freeze({ category: "agentUnavailable" });
+    if (!response.ok) {
+      if (response.status === 409) {
+        try {
+          const body = await readJson(response);
+          if (
+            isRecord(body) &&
+            isRecord(body.error) &&
+            ["preferenceConflict", "unknownTool"].includes(
+              String(body.error.category),
+            )
+          ) {
+            throw Object.freeze({ category: body.error.category });
+          }
+        } catch (caught) {
+          if (
+            isRecord(caught) &&
+            ["preferenceConflict", "unknownTool"].includes(
+              String(caught.category),
+            )
+          ) {
+            throw caught;
+          }
+        }
+      }
+      throw Object.freeze({ category: "agentUnavailable" });
+    }
     return readJson(response);
   };
 

@@ -8,7 +8,7 @@ from uuid import uuid4
 import pytest
 from deepagents import create_deep_agent
 from deepagents.backends import CompositeBackend, StateBackend
-from deepagents.backends.protocol import SandboxBackendProtocol
+from deepagents.backends.protocol import GrepResult, SandboxBackendProtocol
 
 from app.agent.params.backend.factory import create_backend_param
 from app.agent.params.backend.lazy_project import ProjectRunScope
@@ -27,6 +27,17 @@ class FakeBackend:
         self.read_paths.append(path)
         return f"{offset}:{limit}:{path}"
 
+    async def agrep(
+        self, pattern: str, path: str | None = None, glob: str | None = None
+    ) -> GrepResult:
+        assert (pattern, path, glob) == ("timber", "/workspace", "*.md")
+        return GrepResult(
+            matches=[
+                {"path": "/workspace/a.md", "line": 1, "text": "timber"},
+                {"path": "/workspace/b.md", "line": 2, "text": "timber"},
+            ]
+        )
+
 
 class FakeSession:
     def __init__(self) -> None:
@@ -44,6 +55,25 @@ class FakeSession:
     async def finish(self, *, has_mutations: bool, keep_alive: bool) -> None:
         assert keep_alive is True
         self.finished.append(has_mutations)
+
+
+@pytest.mark.asyncio
+async def test_lazy_backend_caps_legacy_e2b_grep_matches() -> None:
+    session = FakeSession()
+
+    async def create_session():
+        return session
+
+    backend = ProjectRunScope(create_session).backend
+    result = await backend.agrep(
+        "timber", "/workspace", "*.md", max_count=1
+    )
+
+    assert result.error is None
+    assert result.matches == [
+        {"path": "/workspace/a.md", "line": 1, "text": "timber"}
+    ]
+    assert result.truncated is True
 
 
 @pytest.mark.asyncio

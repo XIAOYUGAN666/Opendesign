@@ -28,7 +28,8 @@ async def test_introspection_factory_is_typed_two_argument_and_has_no_execution_
     async with agent_module.agent({"configurable": {}}, runtime) as graph:
         assert graph == "introspection-graph"
 
-    assert calls == [{}]
+    assert len(calls) == 1
+    assert calls[0]["skills_root"].parent.name == "run-snapshots"
 
 
 @pytest.mark.asyncio
@@ -83,6 +84,8 @@ async def test_execution_factory_uses_one_opened_session_and_its_task_scoped_bac
         assert graph == "execution-graph"
 
     assert entered == exited == 1
+    assert len(calls) == 1
+    assert calls[0].pop("skills_root").parent.name == "run-snapshots"
     assert calls == [
         {
             "backend": backend,

@@ -5,7 +5,7 @@ use std::{
 
 use serde_json::Value;
 
-const ALLOWED_RUST_SOURCE: [&str; 57] = [
+const ALLOWED_RUST_SOURCE: [&str; 65] = [
     "src/agent_server/client.rs",
     "src/agent_server/commands.rs",
     "src/agent_server/launcher.rs",
@@ -19,7 +19,6 @@ const ALLOWED_RUST_SOURCE: [&str; 57] = [
     "src/api_server/mod.rs",
     "src/api_server/readiness.rs",
     "src/api_server/types.rs",
-    "src/bin/export_plugin_contract.rs",
     "src/lib.rs",
     "src/loopback_port.rs",
     "src/main.rs",
@@ -52,12 +51,21 @@ const ALLOWED_RUST_SOURCE: [&str; 57] = [
     "src/plugins/manager.rs",
     "src/plugins/mod.rs",
     "src/plugins/operation.rs",
+    "src/plugins/presentation.rs",
     "src/plugins/rhino/bridge_control.rs",
     "src/plugins/rhino/lifecycle.rs",
     "src/plugins/rhino/mod.rs",
     "src/plugins/rhino/software.rs",
     "src/plugins/rhino/state.rs",
     "src/plugins/rhino/yak.rs",
+    "src/skills/agent_connection.rs",
+    "src/skills/catalog.rs",
+    "src/skills/commands.rs",
+    "src/skills/import.rs",
+    "src/skills/manager.rs",
+    "src/skills/mod.rs",
+    "src/skills/snapshot.rs",
+    "src/skills/types.rs",
     "src/workspace/client.rs",
     "src/workspace/commands.rs",
     "src/workspace/dialog.rs",
@@ -83,7 +91,7 @@ fn collect_rust_files(root: &Path, current: &Path, output: &mut Vec<String>) {
 }
 
 #[test]
-fn tauri_surface_is_only_the_agent_server_feature() {
+fn tauri_surface_matches_reviewed_local_commands() {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let source_root = manifest.join("src");
     let mut actual = Vec::new();
@@ -92,6 +100,23 @@ fn tauri_surface_is_only_the_agent_server_feature() {
     let mut expected = ALLOWED_RUST_SOURCE.map(str::to_string).to_vec();
     expected.sort();
     assert_eq!(actual, expected);
+
+    let cargo_manifest =
+        fs::read_to_string(manifest.join("Cargo.toml")).expect("read Cargo manifest");
+    assert!(cargo_manifest.contains("autobins = false"));
+    assert_eq!(
+        cargo_manifest
+            .matches("required-features = [\"build-tools\"]")
+            .count(),
+        3
+    );
+    for tool in [
+        "build_skill_catalog.rs",
+        "export_plugin_contract.rs",
+        "export_skill_contract.rs",
+    ] {
+        assert!(manifest.join("tools").join(tool).is_file());
+    }
 
     let config: Value = serde_json::from_str(
         &fs::read_to_string(manifest.join("tauri.conf.json")).expect("read Tauri config"),
@@ -143,6 +168,14 @@ fn tauri_surface_is_only_the_agent_server_feature() {
             "allow-activate-plugin-update",
             "allow-uninstall-plugin",
             "allow-export-plugin-diagnostics",
+            "allow-list-skills",
+            "allow-get-skill",
+            "allow-read-skill-file",
+            "allow-pick-skill-folder",
+            "allow-install-skill",
+            "allow-confirm-local-skill-trust",
+            "allow-uninstall-skill",
+            "allow-reconcile-skills",
             "mcp-bridge:default"
         ])
     );
@@ -174,6 +207,14 @@ fn tauri_surface_is_only_the_agent_server_feature() {
         "activate_plugin_update",
         "uninstall_plugin",
         "export_plugin_diagnostics",
+        "list_skills",
+        "get_skill",
+        "read_skill_file",
+        "pick_skill_folder",
+        "install_skill",
+        "confirm_local_skill_trust",
+        "uninstall_skill",
+        "reconcile_skills",
     ] {
         assert!(build.contains(&format!("\"{command}\"")));
     }
@@ -230,7 +271,7 @@ fn tauri_surface_is_only_the_agent_server_feature() {
     assert!(agent_types.contains("pub struct AgentRuntimeAccessToken(String);"));
     assert!(agent_types.contains("AgentRuntimeAccessToken([REDACTED])"));
     assert!(!agent_types.contains("pub struct AgentRuntimeAccessToken(String);\n\n#[derive"));
-    assert!(!source.contains("#[tauri::command]\npub async fn reconcile"));
+    assert!(!source.contains("#[tauri::command]\npub async fn reconcile("));
     assert!(!source.contains("invoke_handler![]"));
 
     let entrypoint = fs::read_to_string(manifest.join("src/lib.rs")).expect("read entrypoint");

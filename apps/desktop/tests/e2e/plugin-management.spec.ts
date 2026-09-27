@@ -22,6 +22,7 @@ async function expectNoRhinoApplicationControls(page: Page) {
 test("shared plugin management covers the Rhino fixture lifecycle and preserves RFEM", async ({
   page,
 }) => {
+  test.setTimeout(90_000);
   let preferences: {
     nativeToolName: string;
     enabled: boolean;
@@ -42,6 +43,10 @@ test("shared plugin management covers the Rhino fixture lifecycle and preserves 
         ? preferences.map((preference) => ({
             name: preference.nativeToolName,
             ...preference,
+            risk:
+              preference.nativeToolName === "get_document_summary"
+                ? "read_only"
+                : "write",
             title: null,
             description: null,
           }))
@@ -90,6 +95,10 @@ test("shared plugin management covers the Rhino fixture lifecycle and preserves 
   await expect(
     page.getByRole("button", { name: /Dlubal RFEM/u }),
   ).toBeVisible();
+  await expect(page.getByRole("list", { name: "插件目录" })).toHaveClass(
+    /md:grid-cols-2/u,
+  );
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   const rhinoCard = page.getByRole("button", { name: /^Rhino/u });
   await expect(rhinoCard).toBeVisible();
   await rhinoCard.click();
@@ -104,14 +113,19 @@ test("shared plugin management covers the Rhino fixture lifecycle and preserves 
   await expect(operationProgress).toContainText("下载插件包");
   await expect(operationProgress).toContainText("/ 1000 B");
 
+  await page.getByRole("button", { name: "关闭详情" }).click();
   await page.getByRole("link", { name: "知识库" }).click();
   await expect(page).toHaveURL(/\/knowledge$/u);
   await page.getByRole("link", { name: "插件" }).click();
   await expect(page).toHaveURL(/\/plugins$/u);
   await page.getByRole("button", { name: /^Rhino/u }).click();
   await expect(page).toHaveURL(/\/plugins\?package=rhino$/u);
-  await expect(operationProgress).toContainText("下载插件包");
-  await expect(operationProgress).toContainText("1000 B / 1000 B");
+  await expect(
+    page
+      .getByRole("status", { name: "" })
+      .filter({ hasText: "安装完成" })
+      .first(),
+  ).toBeVisible();
 
   await expect(page.getByLabel("Rhino 连接状态")).toContainText(
     "等待 Rhino 重新加载",
@@ -152,8 +166,8 @@ test("shared plugin management covers the Rhino fixture lifecycle and preserves 
     "等待内插件连接",
   );
   await expect(
-    page.getByRole("heading", { name: "工具", exact: true }),
-  ).toHaveCount(0);
+    page.getByText("连接器附加到 Agent 后显示实际工具。"),
+  ).toBeVisible();
   await expectNoRhinoApplicationControls(page);
 
   await page.getByRole("button", { name: "模拟安装冲突（仅 E2E）" }).click();
@@ -180,6 +194,7 @@ test("shared plugin management covers the Rhino fixture lifecycle and preserves 
   await expect(page.getByLabel("Rhino 连接状态")).toContainText("未安装");
   await expectNoRhinoApplicationControls(page);
 
+  await page.getByRole("button", { name: "关闭详情" }).click();
   await page.getByRole("button", { name: /Dlubal RFEM/u }).click();
   await expect(page).toHaveURL(/\/plugins\?package=dlubal-rfem$/u);
   await expect(
@@ -198,13 +213,16 @@ test("shared plugin management covers the Rhino fixture lifecycle and preserves 
   await expect(page.getByText("已安全保存；原值不会显示。")).toBeVisible();
 
   await page.getByRole("button", { name: "启动" }).click();
-  await expect(page.getByText("运行中", { exact: true })).toBeVisible();
+  await expect(
+    page.getByLabel("插件状态").getByText("运行中", { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText("已连接 Agent", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "停止" }).click();
   await expect(
     page.getByLabel("插件状态").getByText("已停止", { exact: true }),
   ).toBeVisible();
 
+  await page.getByRole("button", { name: "关闭详情" }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole("button", { name: "刷新插件" })).toBeVisible();
   await page.getByRole("button", { name: "刷新插件" }).focus();

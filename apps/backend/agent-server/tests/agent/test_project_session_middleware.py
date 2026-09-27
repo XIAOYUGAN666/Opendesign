@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from app.agent.params.backend import create_backend_param
@@ -164,12 +166,15 @@ async def test_workspace_read_still_starts_project_workspace() -> None:
 
 
 @pytest.mark.asyncio
-async def test_project_skill_read_returns_file_without_creating_e2b() -> None:
+async def test_project_skill_read_returns_file_without_creating_e2b(tmp_path: Path) -> None:
     async def forbidden_session_factory():
         raise AssertionError("local skill read must not create an execution session")
 
     scope = ProjectRunScope(forbidden_session_factory)
-    backend = create_backend_param(backend=scope.backend)
+    skill_file = tmp_path / "rfem-timber-engineering" / "SKILL.md"
+    skill_file.parent.mkdir()
+    skill_file.write_text("# rfem-timber-engineering\n", encoding="utf-8")
+    backend = create_backend_param(backend=scope.backend, skills_root=tmp_path)
 
     class Request:
         tool_call = {

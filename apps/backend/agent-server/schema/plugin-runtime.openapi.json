@@ -436,6 +436,16 @@
             "default": null,
             "title": "Outputschema"
           },
+          "risk": {
+            "enum": [
+              "read_only",
+              "write",
+              "destructive",
+              "unknown"
+            ],
+            "title": "Risk",
+            "type": "string"
+          },
           "title": {
             "anyOf": [
               {
@@ -454,6 +464,7 @@
           "inputSchema",
           "nativeToolName",
           "adapterToolName",
+          "risk",
           "enabled",
           "approval"
         ],

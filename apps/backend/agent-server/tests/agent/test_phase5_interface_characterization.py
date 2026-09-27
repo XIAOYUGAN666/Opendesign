@@ -39,7 +39,7 @@ def _repository_root() -> Path:
 
 
 def test_locked_phase5_runtime_versions_and_public_e2b_surface() -> None:
-    """Keep Phase 5 on the tested public SDK surface without a dependency upgrade."""
+    """Keep Phase 5 on the tested public SDK surface after the skill reload upgrade."""
 
     assert platform.python_version() == "3.12.10"
     assert {
@@ -52,9 +52,9 @@ def test_locked_phase5_runtime_versions_and_public_e2b_surface() -> None:
         "langgraph-sdk": version("langgraph-sdk"),
         "e2b": version("e2b"),
     } == {
-        "deepagents": "0.6.12",
-        "langchain": "1.4.0",
-        "langchain-core": "1.6.2",
+        "deepagents": "0.7.18",
+        "langchain": "1.4.2",
+        "langchain-core": "1.6.4",
         "langchain-e2b": "0.0.6",
         "langgraph": "1.2.11",
         "langgraph-cli": "0.4.31",

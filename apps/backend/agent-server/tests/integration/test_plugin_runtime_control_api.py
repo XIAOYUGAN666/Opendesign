@@ -1,4 +1,6 @@
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
+import asyncio
 
 import httpx
 import pytest
@@ -7,6 +9,8 @@ from starlette.applications import Starlette
 from app.control_api import plugin_runtime as api
 from app.agent.plugin_runtime.composition import PluginRuntimeComposition
 from app.agent.plugin_runtime.registry import PluginRuntimeError
+from app.agent.plugin_runtime.preferences import PluginPreferences, PublicPluginPreferenceStoreAdapter
+from tests.agent.test_plugin_preferences import Store
 from tests.agent.test_plugin_registry import snapshot
 
 
@@ -75,3 +79,69 @@ async def test_fixed_diagnostics_reject_arbitrary_invocation_fields(application,
         response = await client.post("/plugin-runtime/connectors/ci_" + "1" * 32 + "/diagnostics/rfem",
                                      json={"expectedGeneration": 1, "expectedRevision": 1, "kind": "health", field: value})
         assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_tool_risk_comes_from_discovery(application, monkeypatch):
+    identity = "ci_" + "1" * 32
+    names = ("read", "write", "unknown")
+    digest = "sha256:" + "a" * 64
+    descriptor = SimpleNamespace(packageId="dlubal-rfem", generation=1)
+    discovered = SimpleNamespace(
+        digest=digest,
+        descriptors=tuple({"name": name, "inputSchema": {"type": "object"}} for name in names),
+        catalog=SimpleNamespace(tools_by_adapter_name={
+            identity + "_" + name: SimpleNamespace(risk=risk)
+            for name, risk in zip(names, ("read_only", "write", "unknown"))
+        }),
+    )
+
+    async def connection(connector_id, **kwargs):
+        assert connector_id == identity
+        return descriptor, discovered
+
+    composition = api.get_plugin_runtime_composition()
+    monkeypatch.setattr(composition.registry, "connection", connection)
+    preferences = PluginPreferences(
+        PublicPluginPreferenceStoreAdapter(SimpleNamespace(store=Store())), asyncio.Lock()
+    )
+
+    @asynccontextmanager
+    async def public_store():
+        yield preferences
+
+    monkeypatch.setattr(api, "public_preferences", public_store)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(application), base_url="http://127.0.0.1:8199",
+                                 headers={"authorization": "Bearer ui-test"}) as client:
+        result = await client.get(f"/plugin-runtime/connectors/{identity}/tools")
+    assert result.status_code == 200
+    assert {tool["nativeToolName"]: tool["risk"] for tool in result.json()["tools"]} == {
+        "read": "read_only", "write": "write", "unknown": "unknown"
+    }
+
+
+@pytest.mark.asyncio
+async def test_group_preference_update_is_atomic():
+    preferences = PluginPreferences(
+        PublicPluginPreferenceStoreAdapter(SimpleNamespace(store=Store())), asyncio.Lock()
+    )
+    identity = "ci_" + "1" * 32
+    names = {"read_one", "read_two", "write_one"}
+    from app.agent.plugin_runtime.types import ToolPreferenceV1
+
+    changes = [
+        ToolPreferenceV1(nativeToolName=name, enabled=False, approval="block")
+        for name in ("read_one", "read_two")
+    ]
+    saved = await preferences.update(identity, names, 1, changes)
+    assert saved.revision == 2
+    assert all(not saved.selection(name).enabled for name in ("read_one", "read_two"))
+    with pytest.raises(PluginRuntimeError, match="preferenceConflict"):
+        await preferences.update(identity, names, 1, changes)
+    with pytest.raises(PluginRuntimeError, match="unknownTool"):
+        await preferences.update(identity, names, 2, changes + [
+            ToolPreferenceV1(nativeToolName="not_in_catalog", enabled=False, approval="block")
+        ])
+    reloaded = await preferences.read(identity, names)
+    assert reloaded.revision == 2
+    assert reloaded.tools == saved.tools

@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { PluginDetail } from "@/components/plugins/plugin-detail";
+import { PluginDetail } from "@/components/plugins/plugins/plugin-detail";
 import { browserPluginCatalog } from "@/lib/plugins/browser-fixture";
 import type { PluginHostClient } from "@/lib/plugins/client";
 import {

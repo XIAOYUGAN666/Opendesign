@@ -121,6 +121,10 @@ Agent/API Server 的正常启动属于 Tauri application setup 和 Tauri process
 
 ## Plugin management
 
+`/plugins` 与 `/plugins/skills` 共享 `src/app/plugins/layout.tsx` 的静态二级导航，组件分别位于 `src/components/plugins/plugins/` 与 `src/components/plugins/skills/`。卡片的尾部 `＋／✔` 只反映 Host 安装状态，整张卡片是一个打开专属详情 Dialog 的按钮。技能详情以独立折叠“关于／文件”导航和右侧只读文件预览组成；文件读取只提交 Host 给出的 opaque file ID，不提交本机路径。Markdown 不渲染原始 HTML、图片或可点击外链。
+
+技能 Host IPC contract 由 Rust schemars 生成，Agent activation contract 由 Pydantic OpenAPI 生成；`src/hooks/use-skill-catalog.ts` 只投影 Host 安装与 Agent 同摘要、同 revision 的同步/启用状态。本机导入 token 只存在页面内存，需预览并分别确认安装和信任；安装本身不自动启用。浏览器 E2E 的 RFEM 卡片有明显 fixture 标记，不作为 native 安装证据。
+
 `src/components/plugins/` owns `/plugins` presentation；`src/lib/plugins/client.ts` 通过 typed Tauri IPC 提交安装、更新、卸载、配置和 lifecycle 意图，并 runtime-validate Host response。Host 的 `PluginViewV1.detail` 是由 Rust contract 生成的 discriminated union：RFEM 与 Rhino 分别进入 `dlubalRfem`、`rhino` detail owner，不用一组扁平可选字段互相污染。Rhino UI 可呈现 `activationPending`、waiting、Bridge/Provider 和 Agent attachment 的分离状态，但不启动 Rhino、不选择 Rhino file/Project/instance，也不调用 RhinoCommon。
 
 `src/lib/plugins/agent-client.ts` 仅查询 Tauri 已附着 connector 对应的 Agent-owned 实际 MCP tool list；UI 不把 signed preview 冒充运行时工具，不复制 Provider schema。三项 Rhino 高风险工具初始 disabled；Frontend 的工具开关只修改 Agent preference，execution approval 与 permit gate 仍由 Agent Server 执行。Frontend errors 只通过 `plugin-error-guidance.ts` 将安全 owner category 映射成用户提示，不显示 raw local path、command、token 或 environment。

@@ -67,6 +67,29 @@ describe("plugin Host client", () => {
     await expect(client.list()).rejects.toEqual({
       category: "contractViolation",
     });
+
+    invokeImpl.mockResolvedValueOnce([
+      {
+        ...rhino,
+        presentation: { ...rhino.presentation, iconKey: "dlubalRfem" },
+      },
+    ]);
+    await expect(client.list()).rejects.toEqual({
+      category: "contractViolation",
+    });
+
+    invokeImpl.mockResolvedValueOnce([
+      {
+        ...rhino,
+        presentation: {
+          ...rhino.presentation,
+          links: [{ label: "unsafe", url: "javascript:alert(1)" }],
+        },
+      },
+    ]);
+    await expect(client.list()).rejects.toEqual({
+      category: "contractViolation",
+    });
   });
 
   it("sends tagged install requests and narrow refresh/retry commands", async () => {

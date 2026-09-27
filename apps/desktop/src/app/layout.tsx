@@ -6,7 +6,7 @@ import { Geist_Mono, Noto_Sans_SC } from "next/font/google";
 import { AppSidebar } from "@/components/app-sidebar";
 import { ApiServerProvider } from "@/components/api-server-provider";
 import { MyAssistantProvider } from "@/components/MyAssistant";
-import { PluginRuntimeProvider } from "@/components/plugins/plugin-runtime-provider";
+import { PluginRuntimeProvider } from "@/components/plugins/plugins/plugin-runtime-provider";
 import { ThemeProvider } from "@/components/theme-provider";
 import { TitleBar } from "@/components/app-title-bar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";

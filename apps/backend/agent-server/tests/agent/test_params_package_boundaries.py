@@ -12,7 +12,7 @@ from app.agent.params.memory import (
 from app.agent.params.middleware import create_middleware_param
 from app.agent.params.model import MODEL_IDS, ModelEnvironment, create_model_param
 from app.agent.params.permissions import create_permissions_param
-from app.agent.params.skills import SKILLS_DIR, SKILLS_MOUNT, create_skills_param
+from app.agent.params.skills import SKILLS_MOUNT, managed_empty_skills_dir, create_skills_param
 from app.agent.params.subagents import create_subagents_param
 from app.agent.params.system_prompt import create_system_prompt_param
 from app.agent.params.tools import create_tools_param
@@ -87,7 +87,7 @@ def test_params_public_facades_remain_importable() -> None:
     assert callable(create_model_param)
     assert callable(create_permissions_param)
     assert SKILLS_MOUNT == "/skills/"
-    assert SKILLS_DIR.name == "skills"
+    assert managed_empty_skills_dir().name == "empty"
     assert callable(create_skills_param)
     assert callable(create_subagents_param)
     assert callable(create_system_prompt_param)

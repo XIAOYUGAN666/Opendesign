@@ -7,6 +7,7 @@ export default defineConfig({
     "browser-development.spec.ts",
     "permission-profile.spec.ts",
     "plugin-management.spec.ts",
+    "skill-catalog.spec.ts",
     "project-execution.spec.ts",
     "project-preflight.spec.ts",
     "tool-activity.spec.ts",
@@ -37,6 +38,7 @@ export default defineConfig({
       env: {
         ...process.env,
         NEXT_PUBLIC_E2E: "1",
+        NEXT_PUBLIC_SKILL_E2E_FIXTURE: "1",
         NEXT_PUBLIC_BROWSER_DEV: "1",
         NEXT_PUBLIC_BROWSER_AGENT_SERVER_URL: "http://127.0.0.1:8123",
         NEXT_PUBLIC_BROWSER_AGENT_SERVER_TOKEN:

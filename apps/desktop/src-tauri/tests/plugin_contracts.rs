@@ -3,6 +3,7 @@ use desktop_core::plugins::{
     dlubal_rfem::Package as DlubalRfemPackage,
     host::types::{Compatibility, ReleaseManifestV1, SoftwareIdentityV1},
     manager::PluginViewV1,
+    presentation::presentation_for,
 };
 use serde_json::json;
 
@@ -85,6 +86,7 @@ fn plugin_detail_variants_reject_fields_owned_by_the_other_package() {
         "schemaVersion": 1,
         "packageId": "dlubal-rfem",
         "displayName": "Dlubal RFEM",
+        "presentation": presentation_for("dlubal-rfem").unwrap(),
         "pluginVersion": null,
         "connectorInstanceId": null,
         "generation": null,
@@ -106,6 +108,7 @@ fn plugin_detail_variants_reject_fields_owned_by_the_other_package() {
         "schemaVersion": 1,
         "packageId": "rhino",
         "displayName": "Rhino",
+        "presentation": presentation_for("rhino").unwrap(),
         "pluginVersion": null,
         "connectorInstanceId": null,
         "generation": null,

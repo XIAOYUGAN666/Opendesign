@@ -4,6 +4,7 @@ import logging
 
 from langchain.agents.middleware import (
     ModelCallLimitMiddleware,
+    TodoListMiddleware,
     ToolCallLimitMiddleware,
 )
 
@@ -43,6 +44,7 @@ def create_middleware_param(
         project_scope=project_scope,
     )
     middleware = [
+        TodoListMiddleware(),
         create_runtime_tool_selection_middleware(),
         # A task tool invokes a Deep Agents subagent. One delegation is enough for
         # the current single-researcher setup; additional attempts return a

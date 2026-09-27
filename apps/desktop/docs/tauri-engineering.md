@@ -2,7 +2,7 @@
 
 状态：已接受的目标工程规范；现有代码未满足的部分属于演进约束。
 
-最后复核：2026-09-21
+最后复核：2026-09-26
 
 ## 作用域与职责
 
@@ -11,6 +11,10 @@
 它不拥有 model reasoning、tool execution、Agent orchestration、business rule、LangGraph state 或 MCP tool schema。React 不得经 Tauri 获得 general shell/process execution。
 
 ## 固定技术与项目形态
+
+`skills/` 是独立于 Provider 的 Host skill owner：`resources/skills/` 内置离线签名目录和真实 RFEM 技能包；签名发布私钥只保存在受保护的用户目录，不打入仓库或应用。Tauri 校验 publisher、文件摘要、文件数量/大小与相对路径后展示目录；原生 folder picker 捕获本机私有副本。安装记录、信任确认和待卸载状态保存在 app data 的 `skills/`，版本化 state 文件与摘要 commit marker 避免 Windows 配置目录不支持 rename 时暴露半写状态。Host 在 Agent ready 前用私有 runtime token 发布技能快照，之后安装/信任/卸载重新同步；runtime token 与原始路径均不能进入 WebView。
+
+技能发布私钥为 32 字节 Ed25519 seed，由发布者在仓库外的受限用户目录保管。本机发布时从 `apps/desktop/src-tauri` 执行 `$env:SKILL_SIGNING_KEY_FILE = '<受限用户目录中的私钥文件>'; cargo run --features build-tools --bin build_skill_catalog`；只读复验执行 `cargo run --features build-tools --bin build_skill_catalog -- --check`。三个构建／契约工具位于 `tools/`，需要显式 `build-tools` feature，不能随应用 installer 打包。不要将私钥、seed 或环境变量值写入日志、文档、测试快照或发行资源。提交的 `resources/skills/` 必须经内置 production 公钥复验；仅有本机开发构建通过不等于 installer 已包含并加载该资源。
 
 - Tauri v2、Rust、Cargo。
 - Tauri async runtime/Tokio。
@@ -163,6 +167,6 @@ cargo test --test minimal_ipc_surface mcp_bridge_is_localhost_only_and_debug_onl
 
 真实连接需在 `apps/desktop` 运行 `pnpm run tauri dev`，并让已配置的 `npx -y @hypothesi/tauri-mcp-server` 客户端探测该 debug app。2026-09-12 的 Phase 5 checklist 已用该路径验证真实 API/Agent、Full warning/Cancel、在线 E2B Workspace+HTTPS、eager-kill、同一 Project 的 generation rotation、restart persistence、Full→Ask 和退出清理；bridge 仍只是 debug-only 自动化通道，不是 release capability。
 
-从 Desktop 项目目录运行 `pnpm tauri build --no-bundle` 可同时验证静态导出和最终 binary 名称；当前应生成 `src-tauri/target/release/OpenDesign.exe`。它不替代实际 WebView 或 installer smoke。
+从 Desktop 项目目录运行 `pnpm tauri build --no-bundle` 可同时验证静态导出和最终 binary 名称；当前应生成 `src-tauri/target/release/OpenDesign.exe`。2026-09-26 以命令行临时覆盖 `bundle.active=true`、`bundle.icon=["icons/icon.ico"]` 并使用 `--bundles msi --ci --no-sign` 成功生成未签名 MSI；其文件表只含主程序、两个目录 JSON 和五个技能文件，release 技能资源与仓库资源摘要相同，没有构建／契约工具。默认配置仍为 `bundle.active=false`；该打包检查不等于安装后资源加载或真实 Agent 运行。
 
 当前规范矩阵见仓库[测试](../../../docs/development/testing.md)。已删除的旧 MCP command test 不再作为验证入口；只报告实际运行的 `agent_server_*` 与 `minimal_ipc_surface` 测试结果。

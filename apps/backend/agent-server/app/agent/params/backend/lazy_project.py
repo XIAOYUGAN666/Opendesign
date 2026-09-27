@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable
 from types import TracebackType
 from typing import Any
 
-from deepagents.backends.protocol import SandboxBackendProtocol
+from deepagents.backends.protocol import GrepResult, SandboxBackendProtocol
 from app.project_runtime.workspace_draft import DraftReference
 
 ProjectSessionFactory = Callable[[], Awaitable[Any]]
@@ -138,8 +138,18 @@ class LazyProjectBackend(SandboxBackendProtocol):
         pattern: str,
         path: str | None = None,
         glob: str | None = None,
-    ) -> Any:
-        return await (await self._delegate()).agrep(pattern, path, glob)
+        *,
+        max_count: int | None = None,
+    ) -> GrepResult:
+        # langchain-e2b still exposes the older three-argument grep contract.
+        result = await (await self._delegate()).agrep(pattern, path, glob)
+        if max_count is None or result.matches is None or len(result.matches) <= max_count:
+            return result
+        return GrepResult(
+            error=result.error,
+            matches=result.matches[:max_count],
+            truncated=True,
+        )
 
     async def aexecute(self, command: str, *, timeout: int | None = None) -> Any:
         return await (await self._delegate()).aexecute(command, timeout=timeout)

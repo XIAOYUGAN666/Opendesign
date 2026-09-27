@@ -48,3 +48,12 @@ def has_plugin_role(request: Request, role: str) -> bool:
         return False
     expected = os.environ.get(environment_name, "")
     return bool(expected) and compare_digest(bearer_token(request.headers.get("authorization")), expected)
+
+
+def has_skill_role(request: Request, role: str) -> bool:
+    """Skill control is separately scoped even though it uses existing process tokens."""
+    environment_name = {"host": "AGENT_SERVER_RUNTIME_TOKEN", "ui": "AGENT_SERVER_UI_TOKEN"}.get(role)
+    if environment_name is None:
+        return False
+    expected = os.environ.get(environment_name, "")
+    return bool(expected) and compare_digest(bearer_token(request.headers.get("authorization")), expected)

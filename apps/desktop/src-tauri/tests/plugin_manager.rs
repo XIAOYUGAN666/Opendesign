@@ -80,6 +80,26 @@ async fn manager_exposes_durable_initial_state_and_validates_mutations() {
     );
 }
 
+#[test]
+fn plugin_presentation_is_host_owned_for_both_packages() {
+    let root = tempfile::tempdir().unwrap();
+    let manager = PluginManager::open(root.path()).unwrap();
+    let rfem = serde_json::to_value(manager.get("dlubal-rfem").unwrap()).unwrap();
+    let rhino = serde_json::to_value(manager.get("rhino").unwrap()).unwrap();
+
+    assert_eq!(rfem["presentation"]["iconKey"], "dlubalRfem");
+    assert_eq!(rhino["presentation"]["iconKey"], "rhino");
+    for plugin in [&rfem, &rhino] {
+        assert!(plugin["presentation"]["summary"]
+            .as_str()
+            .is_some_and(|value| !value.is_empty()));
+        assert!(plugin["presentation"]["overview"]
+            .as_array()
+            .is_some_and(|value| !value.is_empty()));
+        assert_eq!(plugin["presentation"]["links"], serde_json::json!([]));
+    }
+}
+
 #[tokio::test]
 async fn install_request_ids_replay_the_same_result_and_reject_changed_payloads() {
     let root = tempfile::tempdir().unwrap();

@@ -5,7 +5,8 @@ from typing import cast
 
 from deepagents import FilesystemPermission, create_deep_agent
 from e2b import AsyncSandbox
-from langchain.agents.middleware import HumanInTheLoopMiddleware
+from langchain.agents.middleware import HumanInTheLoopMiddleware, TodoListMiddleware
+from deepagents.middleware.filesystem import FilesystemMiddleware
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage
 from langchain_e2b import AsyncE2BSandbox
@@ -30,9 +31,17 @@ def test_sandbox_file_and_execute_tools_keep_the_phase4_public_contract() -> Non
     """Changing a built-in name or argument key invalidates Phase 4 policy input."""
 
     ToolCapturingFakeModel.captured_tools = []
+    backend = AsyncE2BSandbox(sandbox=cast(AsyncSandbox, object()))
     graph = create_deep_agent(
         model=ToolCapturingFakeModel(responses=[AIMessage(content="done")]),
-        backend=AsyncE2BSandbox(sandbox=cast(AsyncSandbox, object())),
+        backend=backend,
+        middleware=[
+            FilesystemMiddleware(
+                backend=backend,
+                tools=["ls", "read_file", "write_file", "edit_file", "glob", "grep", "execute"],
+            ),
+            TodoListMiddleware(),
+        ],
     )
 
     graph.invoke({"messages": [{"role": "user", "content": "probe"}]})

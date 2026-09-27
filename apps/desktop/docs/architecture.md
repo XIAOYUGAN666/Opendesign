@@ -1,6 +1,6 @@
 # Desktop 当前架构
 
-最后核实：2026-09-21
+最后核实：2026-09-26
 
 本文只记录 `apps/desktop` 当前代码、配置和可执行验证。跨 deployable unit 的职责见仓库 [架构总览](../../../docs/architecture/overview.md)，长期演进方向见 [目标架构](../../../docs/architecture/target-architecture.md)。
 
@@ -21,7 +21,9 @@ Tauri v2
                           │   └─ MyAssistant → assistant-ui Thread
                           └─ @artifact/layout.tsx → @artifact/page.tsx
                               └─ ArtifactHeader + ArtifactEmpty
-                      └─ (plugin)/plugins/page.tsx → PluginsPage
+                      └─ plugins/layout.tsx → CatalogNav
+                          ├─ page.tsx → PluginsPage
+                          └─ skills/page.tsx → SkillsPage
 
 MyAssistantProvider ── useStreamRuntime + RemoteThreadListAdapter ──> Agent Server
 Tauri Builder::setup ──> local development API Server child ── validated URL only ──> Agent Server child
@@ -32,6 +34,9 @@ PluginsPage ── typed plugin IPC ──> Tauri PluginManager ── shared Ho
 Tauri Rhino package ── Yak install/recovery + authenticated local Bridge session ──> user-started Rhino 8
 Agent Server ── standard MCP discovery / execution admission ──> attached Provider
 PluginsPage ── authenticated fixed plugin-runtime HTTP ──> Agent Server
+SkillsPage ── typed skill IPC ──> Tauri SkillManager ── signed bundled/local copies
+SkillsPage ── authenticated fixed skill-runtime HTTP ──> Agent activation
+Tauri Agent lifecycle ── private skill snapshot before ready ──> Agent Server
 Browser dev at localhost:3000 ── /ok + LangGraph SDK assistant search ──> Agent Server at 127.0.0.1:2024
 Trusted local MCP client (npx -y @hypothesi/tauri-mcp-server) ── localhost WebSocket 9223+ ──> debug-only Tauri MCP bridge
 ```
@@ -42,6 +47,8 @@ Tauri application setup 在每个 Desktop process lifetime 中初始化唯一 `P
 
 ## App Router 组合
 
+技能目录的事实来自签名随包资源与 Host 安装记录。资源位于 `src-tauri/resources/skills/`，运行时副本和版本化提交记录位于 Tauri app data 的 `skills/`；本机导入由原生 picker 捕获私有快照，原始路径不进入 WebView。Agent 只接收 Host 经固定 loopback route 发布的相对文件名、摘要与内容，并在新 run 捕获已启用技能的只读快照。Host 安装不等于 Agent 启用；同摘要与 revision 的同步确认后，用户仍需显式启用。卸载先撤出 Host 快照，Agent 确认后清理副本。Agent 不可达时保留待卸载记录，重启协调后完成清理。
+
 - `src/app/layout.tsx` 是唯一 Root Layout，声明 `html`、`body`、metadata、global CSS、`ThemeProvider` 和全局 Desktop shell。
 - `src/app/(chat)/layout.tsx` 直接接收隐式 `children` 与 `@artifact` named slot，用 shadcn `ResizablePanelGroup`、`ResizablePanel` 和 `ResizableHandle` 组合区域；初始空 Thread 不渲染产物 slot 或分隔条，对话区域占满可用宽度。当前 Thread 非空后，对话区域默认占 70%，约束在 40%–80%，产物区域默认占 30%，约束在 20%–60%；产物可见性仍是该 route 的 UI state，由对话 header 的 `PanelRight` 控件切换。
 - `TitleBar` 位于全局 `SidebarProvider` 之上；`AppSidebar` 使用 shadcn `Sidebar` 的 `collapsible="icon"`，固定在标题栏下方，展开宽度为 `16rem`、收起宽度为 `3rem`。
@@ -49,7 +56,7 @@ Tauri application setup 在每个 Desktop process lifetime 中初始化唯一 `P
 - `(chat)/(conversation)/layout.tsx` 提供对话区域 header 和 viewport；`ConversationHeader` 仅在 lifecycle ready 且当前 Thread 非空时，从 assistant-ui 当前 `mainThreadId` 对应的 `threads.threadItems[].title` 读取真实历史标题并控制产物 slot；runtime 未就绪或初始空 Thread 不渲染该 header。`page.tsx` 在 Agent Server lifecycle ready 后挂载纯线程界面 `MyAssistant`。
 - `(chat)/@artifact/layout.tsx` 提供产物区域 header 和 viewport，并在 viewport 内使用 `18rem` 理想最小宽度、`64rem` 最大宽度的响应式居中内容容器；`page.tsx` 目前只渲染 shadcn `Empty` 占位。
 - `(chat)` 是 Route Group，不改变 `/` URL；`@artifact` 是 Parallel Route slot，不形成 URL segment。
-- `(plugin)/plugins/page.tsx` 只组合 `PluginsPage` 并形成 `/plugins`；它继续位于 Root Layout 的唯一 `MyAssistantProvider` 与 SidebarProvider 内，不创建 Thread 或第二 assistant runtime。
+- `plugins/layout.tsx` 以静态 Link 提供“插件／技能”二级导航；`plugins/page.tsx` 与 `plugins/skills/page.tsx` 分别形成 `/plugins`、`/plugins/skills`。两页继续使用 Root Layout 的唯一 `MyAssistantProvider` 与 SidebarProvider，不创建第二 assistant runtime。详情分别由插件与技能专属 Dialog 组合，目录均默认两列，窄屏一列。
 - `(knowledge)/knowledge/page.tsx` 在静态 `Suspense` 边界内组合 `KnowledgePage` 并形成 `/knowledge`；可恢复选择只使用已校验的 `?base=<uuid>`。`ApiServerProvider` 是 Project 与 Knowledge 共用的唯一 API lifecycle owner，Knowledge route 不创建 assistant runtime、API state 副本或 Qdrant client。
 
 知识库引用仍位于父 AI 消息内，由既有 citation data part 和引用卡片呈现；严格 parser 兼容旧单页消息，并只接受经校验的可选 `pageRange`，跨页证据显示完整 1-based 页范围。Frontend 不查询 Qdrant 或推断页码，未知字段和不一致页范围不会成为可点击引用。
