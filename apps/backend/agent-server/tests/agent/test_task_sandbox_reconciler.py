@@ -14,10 +14,7 @@ from app.project_runtime.sandbox.reconciler import (
     ThreadLifecycleState,
 )
 from app.project_runtime.sandbox.repository import (
-    SANDBOX_MAPPING_NAMESPACE,
-    LegacyProjectSandboxGenerationRecord,
     SandboxStoreRepository,
-    legacy_sandbox_mapping_key,
 )
 from app.project_runtime.workspace_draft import DraftReference
 
@@ -78,19 +75,6 @@ class FakeLifecycle:
     async def dispose_unknown_create(self, record):
         return False
 
-    async def verify_legacy_provider_identity(self, record):
-        return self.identity_valid
-
-    async def kill_legacy(self, record):
-        self.killed.append(record.generation)
-        cleanup = record
-        if record.state != "cleanup_required":
-            cleanup = await self.repository.mark_legacy_cleanup_required(record)
-        return await self.repository.mark_legacy_killed(cleanup)
-
-    async def dispose_legacy_unknown_create(self, record):
-        return False
-
 
 class FakeThreads:
     def __init__(self) -> None:
@@ -117,43 +101,6 @@ async def _active_record(repository: SandboxStoreRepository, *, network="offline
         reservation, sandbox_id=f"sandbox-{uuid4()}"
     )
     return record
-
-
-async def _legacy_record(store, *, state="running", changeset=False):
-    project_id, thread_id, lease_id = uuid4(), uuid4(), uuid4()
-    payload = {
-        "schemaVersion": 2,
-        "projectId": str(project_id),
-        "workspaceBindingVersion": 1,
-        "generation": 2,
-        "creationCorrelationId": str(uuid4()),
-        "sandboxId": "legacy-sandbox-id",
-        "networkMode": "offline",
-        "permissionProfileRevision": 1,
-        "state": state,
-        "leaseId": str(lease_id),
-        "threadId": str(thread_id),
-        "updatedAt": "2026-09-20T00:00:00Z",
-    }
-    await store.aput(
-        SANDBOX_MAPPING_NAMESPACE,
-        legacy_sandbox_mapping_key(project_id),
-        payload,
-        index=False,
-    )
-    record = LegacyProjectSandboxGenerationRecord.model_validate(payload)
-    unresolved = (
-        SimpleNamespace(
-            project_id=project_id,
-            thread_id=thread_id,
-            lease_id=lease_id,
-            workspace_binding_version=1,
-            sandbox_generation=2,
-            state="interrupted",
-            changeset_id=uuid4(),
-        ),
-    ) if changeset else ()
-    return record, unresolved
 
 
 def _status(record, state: str):
@@ -317,7 +264,9 @@ async def test_interrupt_draft_is_sealed_before_idle_and_then_can_be_reclaimed()
     settled = await reconciler.reconcile_once()
     idle = await repository.get(record.project_id, record.thread_id)
     assert settled.settled == 1
-    assert idle is not None and idle.state == "idle" and idle.lease_id == record.lease_id
+    assert (
+        idle is not None and idle.state == "idle" and idle.lease_id == record.lease_id
+    )
     assert lifecycle.killed == []
 
     now += timedelta(seconds=11)
@@ -397,99 +346,26 @@ async def test_sdk_reader_uses_a_narrow_status_and_draft_projection():
         thread_id=thread_id, status="interrupted", draft_reference=draft
     )
     assert sdk.threads.query["select"] == ["thread_id", "status"]
-    assert sdk.threads.query["extract"] == {
-        "workspaceDraft": "values.workspace_draft"
-    }
+    assert sdk.threads.query["extract"] == {"workspaceDraft": "values.workspace_draft"}
 
 
 @pytest.mark.asyncio
-async def test_legacy_project_mapping_with_unresolved_changeset_is_preserved():
-    store = InMemoryStore()
-    repository = SandboxStoreRepository(store)
-    record, unresolved = await _legacy_record(store, changeset=True)
-    api = FakeApi()
-    api.unresolved = unresolved
-    lifecycle = FakeLifecycle(repository)
-    threads = FakeThreads()
-    threads.states[record.thread_id] = ThreadLifecycleState(
-        thread_id=record.thread_id, status="interrupted", draft_reference=None
-    )
-    reconciler = TaskSandboxReconciler(
-        api=api,
-        repository=repository,
-        lifecycle=lifecycle,
-        threads=threads,
-        policy=_policy(),
-    )
-
-    summary = await reconciler.reconcile_once()
-
-    assert summary.retained == 1
-    assert lifecycle.killed == []
-    assert await repository.get_legacy_for_migration(record.project_id) == record
-
-
-@pytest.mark.asyncio
-async def test_completed_legacy_generation_is_killed_only_after_thread_readback():
-    now = datetime(2026, 9, 24, tzinfo=UTC)
-    store = InMemoryStore()
-    repository = SandboxStoreRepository(store, now=lambda: now)
-    record, _ = await _legacy_record(store)
-    api = FakeApi()
-    api.statuses[record.lease_id] = SimpleNamespace(
-        lease_id=record.lease_id,
-        project_id=record.project_id,
-        thread_id=record.thread_id,
-        workspace_binding_version=1,
-        sandbox_generation=record.generation,
-        state="completed",
-    )
-    lifecycle = FakeLifecycle(repository)
-    threads = FakeThreads()
-    threads.states[record.thread_id] = ThreadLifecycleState(
-        thread_id=record.thread_id, status="idle", draft_reference=None
-    )
-    reconciler = TaskSandboxReconciler(
-        api=api,
-        repository=repository,
-        lifecycle=lifecycle,
-        threads=threads,
-        policy=_policy(),
-        now=lambda: now,
-    )
-
-    summary = await reconciler.reconcile_once()
-
-    killed = await repository.get_legacy_for_migration(record.project_id)
-    assert summary.disposed == 1
-    assert lifecycle.killed == [record.generation]
-    assert killed is not None and killed.state == "killed" and killed.sandbox_id is None
-
-
-@pytest.mark.asyncio
-async def test_legacy_cleanup_required_reconciles_without_retention_measurement():
-    now = datetime(2026, 9, 24, tzinfo=UTC)
-    store = InMemoryStore()
-    repository = SandboxStoreRepository(store, now=lambda: now)
-    record, _ = await _legacy_record(store, state="cleanup_required")
-    api = FakeApi()
-    api.statuses[record.lease_id] = _status(record, "completed")
-    threads = FakeThreads()
-    threads.states[record.thread_id] = ThreadLifecycleState(
-        thread_id=record.thread_id, status="idle", draft_reference=None
-    )
+async def test_disposing_generation_is_reclaimed_without_retention_policy():
+    repository = SandboxStoreRepository(InMemoryStore())
+    active = await _active_record(repository)
+    record = await repository.mark_cleanup_required(active)
     lifecycle = FakeLifecycle(repository)
     reconciler = TaskSandboxReconciler(
-        api=api,
+        api=FakeApi(),
         repository=repository,
         lifecycle=lifecycle,
-        threads=threads,
+        threads=FakeThreads(),
         policy=None,
-        now=lambda: now,
     )
 
     summary = await reconciler.reconcile_once()
 
-    assert summary.disposed == 1
-    assert summary.failed == 0
+    assert summary.disposed == 1 and summary.failed == 0
     assert lifecycle.killed == [record.generation]
+    stored = await repository.get(record.project_id, record.thread_id)
+    assert stored is not None and stored.state == "disposed"

@@ -1,66 +1,44 @@
 # Agent Server 架构
 
-最后核实：2026-09-26
+最后核实：2026-09-27
 
 作用域：`apps/backend/agent-server`。本文只记录当前 Agent Server 的 LangGraph 实现；目标系统形态见仓库级 [目标架构](../../../../docs/architecture/target-architecture.md)。
 
 ## 责任与组装
 
-Agent Server 拥有 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection、interrupt/resume，以及 Phase 3–5 Thread-scoped offline/online E2B lifecycle、profile transition 与后台 reconciliation。`langgraph.json` 从 `app/agent/agent.py:agent` 导出 graph；`app/agent/params/assembly.py` 是 `create_deep_agent(...)` 参数的唯一聚合入口。参数 package 按官方 extension point 组装 model、tools、system prompt、middleware、skills、memory、permissions、backend、context schema 和 subagents。
+Agent Server 拥有 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection、interrupt/resume，以及 Phase 3–5 Thread-scoped offline/online E2B lifecycle、默认权限与后台 reconciliation。`langgraph.json` 从 `app/agent/agent.py:agent` 导出 graph；`app/agent/params/assembly.py` 是 `create_deep_agent(...)` 参数的唯一聚合入口。参数 package 按官方 extension point 组装 model、tools、system prompt、middleware、skills、memory、permissions、backend、context schema 和 subagents。
 
 Agent Server 不安装、启动或监管 MCP Provider，不拥有 Desktop UI 或 Provider process lifecycle。它通过受 runtime credential 保护的 Host snapshot 接收插件描述，用官方 `langchain.mcp.MCPAdapter` 与 FastMCP 4 单连接 ClientGroup 消费经校验的 loopback Streamable HTTP endpoint；Provider 的 tool schema 和外部软件 error 仍由 Provider 拥有。首个签名 Dlubal RFEM artifact 已通过真实 Host attachment，后续插件仍须分别提供发布和真实工程软件证据。
 
 ## Phase 4 permission boundary（已接通）
 
-[ADR 0012](../../../../docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md) 规定 Phase 4 的 Agent Server owner：application-global profile、冻结的 admission ticket/effective run context、normalized action identity、reviewer terminal result、Thread grant、single-use permit 与 execution-attempt claim。profile 只位于 `("application", "permission-profile")/current`；run-scoped effective context、pending approval、evaluation、permit、grant 与 review attempt 只位于 Thread checkpoint；execution-attempt claim 只位于 Agent Server Store。api-server 继续拥有 snapshot、lease、ChangeSet 和 apply journal，Provider 继续拥有实际 tool schema 与外部 side effect。
+[ADR 0012](../../../../docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md) 规定 Phase 4 的 Agent Server owner：application-global profile、每个运行冻结的 effective run context、normalized action identity、reviewer terminal result、Thread grant、single-use permit 与 execution-attempt claim。profile 只位于 `("application", "permission-profile")/current`；run-scoped effective context、pending approval、evaluation、permit、grant 与 review attempt 只位于 Thread checkpoint；execution-attempt claim 只位于 Agent Server Store。api-server 继续拥有 snapshot、lease、ChangeSet 和 apply journal，Provider 继续拥有实际 tool schema 与外部 side effect。
 
 当前实现使每个 model-visible action 依次经过 normalization、hard deny、policy、human/automatic review、checkpointed permit 和 immediate execution gate；副作用会先写 execution-attempt claim。Tauri 只能以私有 control credential 代理固定 profile routes，Frontend 只能呈现同一 authority mirror；二者都不保存 profile、grant、permit 或 Store state。2026-09-12 的 full suite、real structured reviewer 与 real Tauri acceptance 是 schema-v2 Project-keyed lifecycle 的历史证据；当前 schema-v3 的真实 E2B 验收范围见下文，真实 Tauri 尚未复验。
 
-## Phase 5 online generation 与 profile transition
+## 默认权限与 Thread 执行环境
 
-`app/project_runtime/sandbox/` 将 `ask_user`/`auto_review` 映射为 offline generation，
-将 `full_access` 映射为 online generation。当前 schema-v3 reservation/correlation 按
-Project、Thread、binding、generation、network mode、profile revision 和 Template fingerprint
-校验；ambiguous create 只按精确 marker 发现，不扫描或接管无主资源。online generation
-在正常完成、异常、取消、unexpected interrupt、退出 Full Access 和 startup reconcile 后
-kill-confirm，绝不进入 idle/approval retention。
+`ApplicationPermissionProfileService` 只管理新运行的默认策略。单进程 writer lock 下读取和按 `expectedRevision` 保存 Store 中的版本记录；返回契约为 `{record}`。保存不扫描租约、不创建或清理 E2B，也不关闭全局运行入口。Store 写入响应不确定时，客户端重新读取权威记录；没有独立的 process-local transition/recovery 状态。当前 writer lock 不提供跨 worker CAS。
 
-涉及网络姿态的 profile transition 由单进程 admission coordinator 先关门，并在清理确认后
-才提交新的 Store record。Store/远程状态不确定时保持旧 profile、进入 recovery-required
-并阻止新 run；Tauri/Frontend 只收到严格 transport snapshot，不获得 generation id、credential、
-raw path 或 control state。API server 的 Workspace/lease/ChangeSet ownership 与 MCP Provider
-discovery 边界不变。
+新运行在解析工作区前冻结 profile/revision/network mode；当前运行和已暂停的审批延续原 `EffectiveRunContext`。切换为 Full Access 不会自动批准旧动作，切回 Ask/Auto 也不立即撤销正在执行的联网操作。需要立即停止时须取消对应任务并确认其停止与环境回收；默认设置的保存成功不代表已完成撤销。
 
-2026-09-12 的 live E2B/Tauri 验收覆盖旧 schema-v2 Project-keyed 路径。当前缺少有效实测
-`TASK_SANDBOX_RETENTION_POLICY_JSON` 时仍可按需创建，但后台确认安全结算后立即回收，
-不启用空闲保留或应用侧并发上限。2026-09-24 的真实 E2B 验收覆盖 schema-v3 联网
-Thread task 的创建、命令执行、完成后 kill-confirm，以及无保留策略时旧版待清理实例的
-身份核对和回收；离线/联网姿态与网络访问另经真实 E2B 验证。这些验收使用测试 API、
-内存 Store 与测试同步器，尚未覆盖真实 PostgreSQL、profile transition 或 native Tauri。
+`app/project_runtime/sandbox/` 把 Ask/Auto 映射为 offline、Full Access 映射为 online。schema-v3 mapping 按 Project、Thread、binding、generation、network、profile revision 和 Template fingerprint 校验。环境只在访问工作区时按需取得；姿态改变在该 Thread 下次需要环境时处理，不清理其他 Thread。online generation 结算后 kill-confirm，offline 由后台 owner 按实测保留策略回收。单实例清理失败留在该实例的 disposing/quarantined 状态并后台重试，不阻止默认设置保存或其他 Thread 的纯回答。
 
-## Phase 6 approval resume（已接通）
+未配置有效 `TASK_SANDBOX_RETENTION_POLICY_JSON` 时允许按需创建，但不启用空闲保留或应用侧并发上限；后台确认安全结算后回收。2026-09-24 的真实 E2B 证据覆盖 Thread task 创建、执行与 kill-confirm，不证明当前改动后的真实审批、PostgreSQL durability 或所有 native 路径。
 
-`app/agent/params/middleware/approval/interrupts.py` 是公开 schema-v1 的 typed source；
-safe display 与 grant digest 不包含授权规则。response 只携带真实 interrupt id 与原序
-`tool_call_id/option_id`。HTTP middleware 在读取 body 前验证 UI bearer，并通过内部
-`ApprovalStateClient` 重新读取当前 Thread；拒绝 stale、重复、缺项及状态注入。官方
-protocol-v2 `input.respond` 不提供 durability 参数，因此通过该入口且完成校验的 response
-会在 Agent-owned boundary 内转为官方 `/threads/{thread_id}/runs` contract，并固定
-`durability="sync"`；Frontend 仍只提交 interrupt target 与 ordered decision response。
-决定请求最多 64 KiB；包含 transcript/tool results 的内部 state response 单独限制为
-8 MiB，超限返回 `APPROVAL_STATE_UNAVAILABLE`，不降级为无审批或放行。
-同进程 claim 是并发边界，不是分布式 CAS；checkpoint 与 ExecutionGate Store claim
-仍是 durable decision/side-effect 边界。
+## 官方 HITL 与审批恢复
 
-`open_project_execution` 在 snapshot/create/seed 前识别 pending approval；
-`ApprovalResumeResolver` 核对当前 binding、冻结 Ask/offline context、interrupted lease
-及原 mapping 后仅允许 `ProjectExecutionSession.reconnect`，不创建替代 generation。
-无效或缺失状态 fail closed。跨服务、live E2B harness 与真实 Tauri 用户审批路径均已
-运行；真实 WebView 覆盖 Thread grant、受控重启 hydration/same-generation reconnect 与
-快速重复提交。Phase 6 于 2026-09-14 按受控生命周期边界完成。任意硬杀、断电或主机
-崩溃时，本地开发 in-memory runtime 的后台 file flush 尚不能保证最后 checkpoint 已落盘；
-该保证属于独立的 production-persistence 范围，需要 PostgreSQL-backed、production-like
-Agent Server persistence/lifecycle 与故障注入验收，不能从 Phase 6 受控重启证据推导。
+每次 graph factory 解析 MCP catalog 后，`ApprovalPolicyMiddleware` 为 `execute` 和本次 MCP 工具配置官方 `HumanInTheLoopMiddleware`，用公开 `when` 条件只暂停 policy 选中的动作。官方中间件拥有 `interrupt()`、有序 `approve/reject` 决定和拒绝 ToolMessage。应用不实现第二套暂停/恢复协议。
+
+官方 HITL 默认公开工具参数。为保持安全展示边界，应用经公开 `aafter_model` hook 向它提供 AIMessage 的安全展示副本；原始 tool call 保留在 checkpoint，批准后恢复原参数。禁止 `edit/respond`；不可安全展示的动作直接拒绝。公开 envelope 使用官方 `action_requests/review_configs`，其中 `args` 是严格安全摘要。后端直接引用安装依赖的 HITL typed source；`scripts/export_approval_contract.py` 与 Desktop `generate:approval-contracts` 生成前端类型，不手写第二份契约。
+
+Frontend 经 assistant-ui interrupt/respond hooks 提交按原序的 `{decisions:[{type:"approve"|"reject"}]}`。本对话允许另带有界 `grant_requests`，只包含本次被批准的 tool-call ID。HTTP boundary 先验证 UI bearer，再读当前 checkpoint、完整 interrupt 集合与私有 pending action，核对 action hash、Thread/Project/binding/profile revision 和 descriptor；服务端生成精确 grant，通过官方 `Command(update=..., resume={interrupt_id: response})` 一并提交。用户不能提供 state update、permit、grant 内容或 `goto`。普通运行 input 只接受消息，权限状态通过官方 `OmitFromInput` 隐藏并在 HTTP 边界拒绝注入。
+
+protocol-v2 `input.respond` 在 Agent boundary 内转成官方 runs contract 并固定 `durability="sync"`；直接 runs resume 也必须明确 interrupt ID，经过同一验证。旧 `approval_required`、`interrupt_id + tool_call_id/option_id` 响应和无版本 action/grant 读取已退役。单进程 request claim 拒绝重复提交；执行前再次规范化实际工具、检查硬性禁止、精确 permit 和持久 execution-attempt claim。外部副作用结果未知时不自动重放。
+
+审批恢复只依赖同一 Thread 的冻结上下文、当前 binding 与可选 durable task/draft；默认权限变化不参与旧审批的授权判断。E2B 可按原冻结网络策略重建，保留实例不是恢复前提。决定 body 限制 64 KiB，内部 state response 限制 8 MiB；读取失败保持拒绝。
+
+本地 LangGraph dev runtime 的受控 checkpoint/restart 与生产崩溃持久性分开验证。同步 durability 不能证明断电时文件已落盘；生产 PostgreSQL persistence、多 worker CAS 和未知外部软件结果的恢复仍是独立门禁。
 
 ## Turn activity presentation state（已实现）
 
@@ -101,9 +79,9 @@ Phase 2 的 immutable metadata 与 authorization 继续作为 Phase 3 的 run pr
 
 `WorkspaceSynchronizer` 将 api-server 的 snapshot 与 Thread overlay 增量同步到 `/workspace`，只接受受限相对路径及逐项 bytes/hash；Agent 永远不接收 canonical Windows root。完成时先停稳会写入 workspace 的命令，再将安全结果 seal 到私有 overlay，由 api-server 的 ChangeSet/journal 做路径级冲突校验和本机提交。跨 Thread 改动可以并行准备，不同文件可以提交；同路径冲突保留为可导出/恢复结果。
 
-Agent state Store 中的 schema-v3 mapping 由单一 Agent 生命周期 owner 读取与更新；启动和周期 reconciler 按精确 mapping、Thread checkpoint 与 api-server lease 分类。活动任务、未决审批草稿、未知状态和安全姿态不匹配的实例不会被误杀。正常结束的 offline 实例进入 idle，有实测 policy 时达到对应 grace 后由后台 kill，否则在下一轮安全调和时 kill；online 实例不进入 idle 保留。清理失败只影响后台重试，不延迟已持久化的任务终态。旧 Project-keyed mapping 只由 legacy reconcile 精确处理，绝不转交新 Thread。
+Agent state Store 中的 schema-v3 mapping 由单一 Agent 生命周期 owner 读取与更新；启动和周期 reconciler 按精确 mapping、Thread checkpoint 与 api-server lease 分类。活动任务、未决审批草稿、未知状态和安全姿态不匹配的实例不会被误杀。正常结束的 offline 实例进入 idle，有实测 policy 时达到对应 grace 后由后台 kill，否则在下一轮安全调和时 kill；online 实例不进入 idle 保留。清理失败只影响后台重试，不延迟已持久化的任务终态。运行时只接受 schema-v3 Thread-keyed mapping；schema-v1/v2 的 model、解析、回收和旧状态别名已退役，不保留兼容读取或自动迁移。旧数据须在停止唯一 Agent owner 后按精确范围清退；不得在线改写开发态 Store，亦不得将旧实例转交新 Thread。
 
-审批 checkpoint 使用同一 logical run/interrupt identity 引用 api-server 私有草稿；恢复前重验 Thread、Project binding、权限和动作身份。实例可被回收并从 Template 重建，但已 claim 的 MCP/工程软件副作用不自动重放。control API readiness 按所选 Thread 返回 binding 与 actionable workspace conflict/recovery；没有沙箱恢复、清理或放弃路由，provider 生命周期细节留在 Agent 内部修复。
+审批 checkpoint 使用同一 logical run/interrupt identity 引用 api-server 私有草稿；恢复前重验 Thread、Project binding、权限和动作身份。冻结运行上下文只接受当前 schema-v2；已触及 Workspace 的审批必须通过持久 Task draft 恢复，纯工具审批可保持惰性上下文。依赖旧租约和驻留实例的审批恢复分支已删除。实例可被回收并从 Template 重建，但已 claim 的 MCP/工程软件副作用不自动重放。control API readiness 按所选 Thread 返回 binding 与 actionable workspace conflict/recovery；没有沙箱恢复、清理或放弃路由，provider 生命周期细节留在 Agent 内部修复。
 
 ## Todo 状态
 
@@ -119,7 +97,7 @@ Desktop 通过现有 LangChain Runtime 的 `useLangChainState("todos")` 读取�
 
 当前新插件测试包含真实 in-process FastMCP 与 loopback Provider process discovery、审批前零 dispatch、generation/selection/drain 边界；签名安装包、Tauri Host、真实 RFEM 工程操作及完整 Desktop UI 验收仍缺失。
 
-`ApprovalPolicyMiddleware` 对 Deep Agents built-in file/execute、application internal action 以及启用时的 runtime MCP tool 使用同一 normalizer。`("application", "permission-profile")/current` 是唯一 profile record；旧 `("approval", "settings")` 和 tool-wide policy/grant namespace 不被 runtime 读取。human decision 只接受 server-held action batch 的 `deny | once | thread`，而 automatic reviewer 的 denied/failed/timed-out/aborted outcome 不会降级为人工批准。`scripts/migrate_permission_profile.py` 默认 dry run，只有 `--apply` 才会为缺失新记录初始化 Ask；它不删除历史 Thread/message/checkpoint，也不迁移旧 mode 或 tool-wide grant。
+`ApprovalPolicyMiddleware` 对 Deep Agents built-in file/execute、application internal action 以及启用时的 runtime MCP tool 使用同一 normalizer。`("application", "permission-profile")/current` 是唯一 profile record；旧 `("approval", "settings")` 和 tool-wide policy/grant namespace 不被 runtime 读取。human decision 只接受 server-held action batch 的 官方 `approve/reject` 和独立 `grant_requests`，而 automatic reviewer 的 denied/failed/timed-out/aborted outcome 不会降级为人工批准。旧设置迁移脚本已删除；缺失记录由权限服务初始化 Ask，不再读取旧 namespace 或迁移旧 mode/tool-wide grant。
 
 ## 参数与扩展边界
 
@@ -147,4 +125,4 @@ Remove-Item Env:RUN_E2B_ONLINE_LIVE_TESTS
 Remove-Item Env:RUN_E2B_LIVE_TESTS
 ```
 
-集成 persistence test 位于 `tests/integration/test_agent_server_persistence.py`。Phase 3 deterministic integration 另覆盖不同 Project 并发、同 Project race、冲突、取消/partial failure、Agent/API crash recovery、relink invalidation 与 credential/provider failure；Phase 5 deterministic/live tests 另覆盖 online creation、generation rotation、correlation discovery、profile transition/recovery 与 eager kill-confirm。Project binding、Auth、Desktop/Tauri、online E2B 与人工 native picker 边界见仓库 [测试](../../../../docs/development/testing.md)。Approval Card/user resume 已由 Phase 6 接通；MCP/RFEM production execution 仍保留各自范围与证据边界。
+集成 persistence test 位于 `tests/integration/test_agent_server_persistence.py`。Phase 3 deterministic integration 另覆盖不同 Project 并发、同 Project race、冲突、取消/partial failure、Agent/API crash recovery、relink invalidation 与 credential/provider failure；Phase 5 deterministic/live tests 另覆盖 online creation、generation rotation、correlation discovery、版本化默认策略与 eager kill-confirm。Project binding、Auth、Desktop/Tauri、online E2B 与人工 native picker 边界见仓库 [测试](../../../../docs/development/testing.md)。Approval Card/user resume 已由 Phase 6 接通；MCP/RFEM production execution 仍保留各自范围与证据边界。

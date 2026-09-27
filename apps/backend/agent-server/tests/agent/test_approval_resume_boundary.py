@@ -207,18 +207,18 @@ def effective(thread_id: UUID) -> EffectiveRunContext:
 
 
 def payload() -> ApprovalInterruptPayload:
+    action = ApprovalActionRequest(
+        tool_call_id="call-1",
+        action_hash="a" * 64,
+        display=ApprovalDisplay(title="执行命令", summary="离线工作区"),
+        reason="需要你的明确决定。",
+        allowed_options=("deny", "once"),
+    )
     return ApprovalInterruptPayload(
-        kind="approval_required",
-        schema_version=1,
-        actions=(
-            ApprovalActionRequest(
-                tool_call_id="call-1",
-                action_hash="a" * 64,
-                display=ApprovalDisplay(title="执行命令", summary="离线工作区"),
-                reason="需要你的明确决定。",
-                allowed_options=("deny", "once"),
-            ),
-        ),
+        action_requests=[{"name": "execute", "args": action.model_dump(mode="json")}],
+        review_configs=[
+            {"action_name": "execute", "allowed_decisions": ["approve", "reject"]}
+        ],
     )
 
 
@@ -235,8 +235,7 @@ class FakeStateClient:
 def response() -> ApprovalInterruptResponse:
     return ApprovalInterruptResponse.model_validate(
         {
-            "interrupt_id": "real-interrupt",
-            "decisions": [{"tool_call_id": "call-1", "option_id": "once"}],
+            "decisions": [{"type": "approve"}],
         }
     )
 
@@ -389,7 +388,7 @@ def test_auth_first_middleware_rejects_normal_send_and_forwards_one_valid_resume
         "params": {
             "namespace": [],
             "interrupt_id": "real-interrupt",
-            "response": response().model_dump(mode="json"),
+            "response": response().official_response(),
         },
     }
     with TestClient(app) as client:
@@ -418,7 +417,8 @@ def test_auth_first_middleware_rejects_normal_send_and_forwards_one_valid_resume
             "body": {
                 "assistant_id": "agent",
                 "command": {
-                    "resume": {"real-interrupt": response().model_dump(mode="json")}
+                    "resume": {"real-interrupt": response().official_response()},
+                    "update": {"thread_approval_grants": []},
                 },
                 "durability": "sync",
             },
@@ -452,7 +452,7 @@ def test_auth_first_middleware_rejects_duplicate_parallel_response_entries(
     item = {
         "namespace": [],
         "interrupt_id": "real-interrupt",
-        "response": response().model_dump(mode="json"),
+        "response": response().official_response(),
     }
     with TestClient(app) as client:
         duplicate = client.post(
@@ -500,7 +500,7 @@ async def test_twenty_concurrent_response_races_accept_exactly_one_claim() -> No
 
 
 @pytest.mark.parametrize("suffix", ["runs", "runs/wait", "runs/stream"])
-def test_legacy_runs_cannot_bypass_pending_validation(monkeypatch, suffix) -> None:
+def test_official_runs_cannot_bypass_pending_validation(monkeypatch, suffix) -> None:
     thread_id = uuid4()
     client = FakeStateClient(
         PendingApprovalSnapshot(
@@ -525,7 +525,7 @@ def test_legacy_runs_cannot_bypass_pending_validation(monkeypatch, suffix) -> No
     url = f"/threads/{thread_id}/{suffix}"
     valid = {
         "assistant_id": "agent",
-        "command": {"resume": response().model_dump(mode="json")},
+        "command": {"resume": {"real-interrupt": response().official_response()}},
         "durability": "sync",
     }
     with TestClient(app, headers={"Authorization": "Bearer ui-token"}) as http:
@@ -561,7 +561,12 @@ def test_legacy_runs_cannot_bypass_pending_validation(monkeypatch, suffix) -> No
         )
         assert http.post(url, json=valid).status_code == 200
         assert http.post(url, json=valid).status_code == 409
-    assert accepted == [valid]
+    assert accepted == [
+        {
+            **valid,
+            "command": {**valid["command"], "update": {"thread_approval_grants": []}},
+        }
+    ]
 
 
 @pytest.mark.asyncio
@@ -591,3 +596,39 @@ async def test_unauthenticated_body_is_not_read(monkeypatch) -> None:
     )
     assert sent[0]["status"] == 403
     assert state.calls == 0
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "effective_run_context",
+        "execution_permits",
+        "thread_approval_grants",
+        "pending_permission_actions",
+    ],
+)
+@pytest.mark.parametrize("protocol", [False, True])
+def test_run_input_cannot_inject_permission_authority(monkeypatch, key, protocol):
+    thread = uuid4()
+
+    async def endpoint(request):
+        raise AssertionError("untrusted authority reached graph")
+
+    app = Starlette(
+        routes=[Route("/threads/{thread_id}/{operation}", endpoint, methods=["POST"])]
+    )
+    app.add_middleware(
+        ApprovalResumeMiddleware,
+        coordinator=ApprovalResumeCoordinator(FakeStateClient(None)),
+    )
+    monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "ui-token")
+    body = {"assistant_id": "agent", "input": {"messages": [], key: []}}
+    if protocol:
+        body = {"id": 1, "method": "run.start", "params": body}
+    with TestClient(app, headers={"Authorization": "Bearer ui-token"}) as client:
+        assert (
+            client.post(
+                f"/threads/{thread}/" + ("commands" if protocol else "runs"), json=body
+            ).status_code
+            == 422
+        )

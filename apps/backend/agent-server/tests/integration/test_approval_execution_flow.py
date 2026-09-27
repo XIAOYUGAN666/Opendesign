@@ -35,14 +35,13 @@ def test_exact_subsequent_grant_and_ordered_mixed_batch(
             item for task in pending["tasks"] for item in task.get("interrupts", [])
         )
         decisions = (
-            [{"tool_call_id": "phase6-repeat-0", "option_id": "thread"}]
+            [{"type": "approve"}]
             if prompt == "repeat exact"
-            else [
-                {"tool_call_id": "phase6-denied", "option_id": "deny"},
-                {"tool_call_id": "phase6-write", "option_id": "once"},
-            ]
+            else [{"type": "reject"}, {"type": "approve"}]
         )
-        response = {"interrupt_id": interrupt["id"], "decisions": decisions}
+        response = {"decisions": decisions}
+        if prompt == "repeat exact":
+            response["grant_requests"] = ["phase6-repeat-0"]
         body = {
             "assistant_id": "agent",
             "command": {"resume": {interrupt["id"]: response}},
@@ -63,8 +62,8 @@ def test_exact_subsequent_grant_and_ordered_mixed_batch(
             if prompt == "mixed batch":
                 for invalid in [
                     decisions[:1],
-                    list(reversed(decisions)),
-                    [decisions[0], decisions[0]],
+                    decisions + [{"type": "approve"}],
+                    [{"type": "edit"}, decisions[1]],
                 ]:
                     malformed = deepcopy(body)
                     malformed["command"]["resume"][interrupt["id"]]["decisions"] = (
@@ -177,11 +176,15 @@ def test_production_approval_reconnects_exact_session_and_applies_once(
             "command": {
                 "resume": {
                     interrupt["id"]: {
-                        "interrupt_id": interrupt["id"],
                         "decisions": [
-                            {"tool_call_id": action.tool_call_id, "option_id": option}
+                            {"type": "reject" if option == "deny" else "approve"}
                             for action in payload.actions
                         ],
+                        "grant_requests": [
+                            action.tool_call_id for action in payload.actions
+                        ]
+                        if option == "thread"
+                        else [],
                     },
                 }
             },
@@ -261,9 +264,8 @@ def test_twenty_real_http_duplicate_resume_races(tmp_path: Path) -> None:
                 "command": {
                     "resume": {
                         interrupt["id"]: {
-                            "interrupt_id": interrupt["id"],
                             "decisions": [
-                                {"tool_call_id": "phase6-write", "option_id": "once"},
+                                {"type": "approve"},
                             ],
                         },
                     }

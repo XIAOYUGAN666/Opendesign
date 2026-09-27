@@ -22,9 +22,7 @@ permission gate。
   action identity、reviewer terminal result、Thread approval grant、single-use execution
   permit 以及 execution-attempt claim 的唯一 owner。它们不来自 Frontend、Tauri、Thread
   metadata、runConfig、checkpoint input 或模型内容。
-- 新 Project run 先取得 admission ticket，冻结 profile/revision，才可取得 Workspace
-  lease 或创建/连接 E2B generation。Ask/Auto mutation 在 Store commit 期间关闭新 admission，
-  不重写已有 ticket；Store 不可用或写入不确定时保持 fail closed。
+- 新 Project run 读取版本化默认策略并冻结为 EffectiveRunContext，才可按需取得工作区资源。设置保存只做 Store revision CAS，不等待清理或活动 run。已有任务和待审批任务继续使用原策略；立即撤销活动联网能力需要另行取消任务并确认停止。
 - 所有 model-visible built-in file/execute、application 和已注册 MCP action 都先 canonical
   normalize，再经过 hard deny、pure policy、human/automatic review、checkpointed permit 和
   immediate execution gate。Deep Agents filesystem permissions 只是文件路由的纵深防御，
@@ -32,30 +30,13 @@ permission gate。
 - side-effecting handler 前必须持久写入 execution-attempt claim。claim 写入失败时调用零次；
   已有 `claimed`/`unknown` attempt 返回 `EXECUTION_RESULT_UNKNOWN`，不盲目 retry。这是最多
   一次 dispatch attempt 边界，不是对外部软件的 exactly-once 保证。
-- Ask interrupt 只接受服务端保持的 ordered action batch 与 `deny | once | thread` response。
-  `thread` 将服务端签发、精确匹配 Thread/Project/binding/generation/profile revision/policy
-  schema/descriptor 的 grant 和当前一次 permit 一同 durable checkpoint；任何不匹配或 failed
-  checkpoint 都不得调用 handler。
-- `full_access` 保留为合法 stored/type 和 pure policy input。Phase 4 production transition
-  与 Send 对任何涉及它的请求都 fail closed，直到 Phase 5 证明 online generation rotation
-  与 kill-confirm；Desktop 只能展示禁用选项，不能确认或伪造该姿态。
+- HumanInTheLoopMiddleware 拥有条件 interrupt、有序 approve/reject 与拒绝反馈。应用仅通过公开 hook 提供安全展示副本，再恢复 checkpoint 中原始参数；不支持 edit/respond。每次运行由已解析 MCP catalog 生成 interrupt_on，执行前仍重验实际工具身份和硬性禁止规则。
+- “本对话允许”通过有界 grant_requests 请求服务端验证当前 interrupt 和私有 pending action 后签发。标准决定与服务端生成 grant 使用官方 Command resume/update 持久提交。schema-v2 action/grant 按 Thread/Project/binding/profile revision/descriptor 约束，不依赖可回收的 sandbox generation；旧无版本格式不再读取。
 - Tauri 只持有独立的 memory-only control credential，向 Agent Server 三个固定 profile
   route 发起无状态代理请求；WebView 只接收 typed record/error DTO。Frontend 的 selector
   是同一 authority mirror 的呈现，不写 localStorage、不改变 Thread、不进入 run config。
-- Phase 6 的 human resume 只接受当前 checkpoint 的 strict schema-v1
-  `approval_required` interrupt 和 real interrupt id。浏览器只回传 ordered
-  `interrupt_id + decisions(tool_call_id, option_id)`；它不回传 action hash、descriptor、
-  grant、permit、profile、Project、generation、state update 或 `goto`。auth-first
-  boundary 以当前 pending state 验证完整 response set，resumed graph 再次验证并在同一
-  durable update 中写入 explicit denial、optional server-held exact descriptor grant 和
-  current permit。无效、过期、partial、reordered 或 duplicate response 保留 barrier，零 handler。
-- Pending `ask_user` approval only resumes an exact retained offline context. It may reconnect
-  the matching Project binding, interrupted lease/snapshot/mapping and generation after
-  admission linearization, but must never acquire a lease, capture a snapshot, create a
-  generation or seed a Workspace. An old Ask context may continue after an Ask ↔ Auto
-  change without rewriting its revision; Full/online, closed admission or any identity
-  mismatch fails closed. The process-local request claim is not distributed CAS; durable
-  grant/permit/execution-attempt state remains the crash boundary.
+- 公开审批协议直接采用官方 HITL action_requests/review_configs 和 decisions，真实 interrupt ID 位于官方 resume target。本地服务端重新读取完整 pending 集合，拒绝 stale、partial、duplicate 和客户端状态注入；对照公开 DTO 的安全 args 和私有身份后才能形成 permit。
+- Pending approval 通过同一 Thread 的冻结上下文和 durable task/draft 恢复；默认设置后来变为 Full Access 不会批准它，也不阻断原离线策略的恢复。重建环境必须使用原权限并再次核对 Project binding。execution-attempt journal 防止未知副作用自动重放。
 
 ## Consequences
 
@@ -64,17 +45,15 @@ permission gate。
 - policy、grant、permit 和 execution audit 都可归属到一个可验证的 Agent Server boundary。
 - 自动 reviewer 的 approved/denied/failed/timed_out/aborted terminal outcomes 都不会静默
   降级为人工批准或重复调用工具。
-- profile change、Project relink、generation rotation 或 policy revision 自动使旧 grant
+- 新运行的 profile revision、Project relink 或 policy revision 自动使旧 grant
   失效，无需把更宽的权限写回历史 checkpoint。
 
 成本：
 
-- 需要 protected control route、single-process admission coordination、durable state update
+- 需要 protected control route、single-process settings/resume coordination、durable state update
   和 execution journal；其跨 worker CAS 仍是未来能力。
-- approval resume 必须重连 checkpoint 所绑定的 exact offline E2B generation，不能为恢复
-  创建新 generation 或自动 replay。
-- Phase 4 不提供 Approval Card/user-facing resume，MCP/RFEM production execution 或 online
-  full-access execution；这些分别保留给后续阶段和其验证门。
+- 安全展示 adapter 和 Thread grant 是产品扩展，标准 HITL 只负责暂停和决定；两者须分别测试。
+- 本地 dev checkpoint 不提供生产硬杀/断电 durability 或多 worker CAS 保证。
 
 ## Rejected alternatives
 
@@ -89,6 +68,10 @@ permission gate。
 
 ## Evidence
 
+- [官方 Human-in-the-loop](https://docs.langchain.com/oss/python/langchain/human-in-the-loop)
+- [官方 Deep Agents HITL](https://docs.langchain.com/oss/python/deepagents/human-in-the-loop)
+
+
 - [ADR 0002](0002-use-runtime-mcp-discovery-and-provider-owned-schemas.md)
 - [ADR 0004](0004-use-project-scoped-e2b-sandboxes.md)
 - [ADR 0006](0006-use-an-application-global-permission-profile.md)
@@ -101,4 +84,4 @@ production execution.
 
 ## Status
 
-Accepted — 2026-09-11
+Accepted — 2026-09-11；2026-09-27 按用户决定改用新运行默认策略、官方 HITL 与 durable draft 恢复。

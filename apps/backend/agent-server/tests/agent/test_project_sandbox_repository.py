@@ -8,17 +8,41 @@ from langgraph.store.memory import InMemoryStore
 
 from app.project_runtime.sandbox.repository import (
     SANDBOX_MAPPING_NAMESPACE,
-    LegacyProjectSandboxGenerationRecord,
     PublicSandboxStoreAdapter,
     SandboxGenerationRecord,
     SandboxMappingConflict,
+    SandboxRepositoryError,
     SandboxStoreRepository,
-    legacy_sandbox_mapping_key,
     sandbox_mapping_key,
 )
 
 _TEMPLATE_ID = "workspace-tools-v1"
 _TEMPLATE_FINGERPRINT = "a" * 64
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("schema_version", [1, 2])
+async def test_retired_sandbox_schemas_are_rejected(schema_version: int) -> None:
+    project_id = uuid4()
+    payload = {
+        "schemaVersion": schema_version,
+        "projectId": str(project_id),
+        "workspaceBindingVersion": 1,
+        "generation": 1,
+        "sandboxId": "retired-provider-id",
+        "networkMode": "offline",
+        "state": "killed",
+        "leaseId": None,
+        "threadId": None,
+        "updatedAt": "2026-09-12T00:00:00Z",
+    }
+    if schema_version == 2:
+        payload.update(creationCorrelationId=str(uuid4()), permissionProfileRevision=1)
+    store = InMemoryStore()
+    await store.aput(SANDBOX_MAPPING_NAMESPACE, str(project_id), payload, index=False)
+
+    with pytest.raises(SandboxRepositoryError, match="SANDBOX_MAPPING_INVALID"):
+        await SandboxStoreRepository(store).list_for_recovery()
 
 
 class FakePublicStoreClient:
@@ -120,8 +144,12 @@ async def test_concurrent_same_thread_reservation_admits_one_generation() -> Non
         )
 
     results = await asyncio.gather(reserve(), reserve(), return_exceptions=True)
-    reservations = [result for result in results if isinstance(result, SandboxGenerationRecord)]
-    failures = [result for result in results if isinstance(result, SandboxMappingConflict)]
+    reservations = [
+        result for result in results if isinstance(result, SandboxGenerationRecord)
+    ]
+    failures = [
+        result for result in results if isinstance(result, SandboxMappingConflict)
+    ]
     assert len(reservations) == 1
     assert len(failures) == 1
     assert len(await repository.list_records()) == 1
@@ -146,50 +174,9 @@ async def test_exact_cas_and_disposed_generation_tombstone_are_thread_local() ->
         generation=2,
     )
     with pytest.raises(SandboxMappingConflict):
-        await repository.transition(first, state="disposing")
+        await repository.mark_cleanup_required(first)
     assert await repository.get(project_id, thread_id) == second
     assert await repository.get(project_id, uuid4()) is None
-
-
-@pytest.mark.asyncio
-async def test_old_project_keyed_record_is_visible_only_to_legacy_recovery() -> None:
-    project_id, old_thread_id, new_thread_id = uuid4(), uuid4(), uuid4()
-    old_payload = {
-        "schemaVersion": 2,
-        "projectId": str(project_id),
-        "workspaceBindingVersion": 1,
-        "generation": 4,
-        "creationCorrelationId": str(uuid4()),
-        "sandboxId": "legacy-private-id",
-        "networkMode": "offline",
-        "permissionProfileRevision": 1,
-        "state": "running",
-        "leaseId": str(uuid4()),
-        "threadId": str(old_thread_id),
-        "updatedAt": "2026-09-12T00:00:00Z",
-    }
-    store = InMemoryStore()
-    await store.aput(
-        SANDBOX_MAPPING_NAMESPACE,
-        legacy_sandbox_mapping_key(project_id),
-        old_payload,
-        index=False,
-    )
-    repository = SandboxStoreRepository(store)
-
-    assert await repository.get(project_id, new_thread_id) is None
-    legacy = await repository.get_legacy_for_migration(project_id)
-    assert isinstance(legacy, LegacyProjectSandboxGenerationRecord)
-    assert legacy.thread_id == old_thread_id
-
-    new_record = await _create(
-        repository, project_id=project_id, thread_id=new_thread_id
-    )
-    assert new_record.generation == 1
-    assert await repository.get(project_id, old_thread_id) is None
-    assert await repository.get(project_id, new_thread_id) == new_record
-    recovery_records = await repository.list_for_recovery()
-    assert len(recovery_records) == 2
 
 
 @pytest.mark.asyncio
@@ -221,3 +208,41 @@ async def test_rebind_run_requires_exact_thread_and_updates_activity() -> None:
     assert await repository.get(project_id, thread_id) == rebound
     with pytest.raises(SandboxMappingConflict):
         await repository.rebind_run(record, lease_id=uuid4())
+
+
+@pytest.mark.asyncio
+async def test_stale_exact_record_cannot_replace_a_newer_thread_generation() -> None:
+    repository = SandboxStoreRepository(InMemoryStore())
+    project_id, thread_id = uuid4(), uuid4()
+    first = await repository.reserve_generation(
+        project_id=project_id,
+        workspace_binding_version=1,
+        lease_id=uuid4(),
+        thread_id=thread_id,
+        network_mode="offline",
+        permission_profile_revision=1,
+        template_id="workspace-tools-v1",
+        template_fingerprint="c" * 64,
+        expected=None,
+    )
+    active = await repository.activate_generation(
+        first, sandbox_id="opaque-provider-id"
+    )
+    idle = await repository.mark_idle(active)
+    disposing = await repository.mark_cleanup_required(idle)
+    disposed = await repository.mark_killed(disposing)
+    replacement = await repository.reserve_generation(
+        project_id=project_id,
+        workspace_binding_version=1,
+        lease_id=uuid4(),
+        thread_id=thread_id,
+        network_mode="offline",
+        permission_profile_revision=1,
+        template_id="workspace-tools-v1",
+        template_fingerprint="c" * 64,
+        expected=disposed,
+    )
+
+    assert replacement.generation == 2
+    with pytest.raises(SandboxMappingConflict):
+        await repository.mark_cleanup_required(active)

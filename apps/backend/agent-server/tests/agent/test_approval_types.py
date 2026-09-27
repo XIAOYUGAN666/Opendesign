@@ -20,7 +20,9 @@ def test_tool_identity_and_canonical_hash_are_stable_and_unambiguous() -> None:
     assert canonical_hash({"b": 1, "a": "中"}) == canonical_hash({"a": "中", "b": 1})
 
 
-def test_action_identity_v2_round_trips_without_sandbox_generation_or_snapshot() -> None:
+def test_action_identity_v2_round_trips_without_sandbox_generation_or_snapshot() -> (
+    None
+):
     value = ActionIdentity(
         logical_run_id=str(uuid4()),
         thread_id=str(uuid4()),
@@ -39,7 +41,7 @@ def test_action_identity_v2_round_trips_without_sandbox_generation_or_snapshot()
         ActionIdentity.from_storage({**stored, "credential": "forged"})
 
 
-def test_action_identity_v1_is_readable_but_remains_generation_bound() -> None:
+def test_action_identity_v1_is_rejected() -> None:
     legacy = {
         "logicalRunId": str(uuid4()),
         "threadId": str(uuid4()),
@@ -50,9 +52,8 @@ def test_action_identity_v1_is_readable_but_remains_generation_bound() -> None:
         "permissionProfileRevision": 2,
         "normalizedActionHash": "a" * 64,
     }
-    identity = ActionIdentity.from_storage(legacy)
-    assert identity.schema_version == 1
-    assert identity.storage_value() == legacy
+    with pytest.raises(ValueError):
+        ActionIdentity.from_storage(legacy)
 
 
 def test_normalized_action_rejects_extra_fields_and_invalid_hashes() -> None:

@@ -12,15 +12,20 @@ from langgraph.store.memory import InMemoryStore
 
 from app.project_runtime.sandbox.lifecycle import ProjectSandboxLifecycle
 from app.project_runtime.sandbox.discovery import creation_metadata
-from app.project_runtime.sandbox.reconciler import TaskSandboxReconciler, ThreadLifecycleState
+from app.project_runtime.sandbox.reconciler import (
+    TaskSandboxReconciler,
+    ThreadLifecycleState,
+)
 from app.project_runtime.sandbox.repository import (
-    SANDBOX_MAPPING_NAMESPACE,
     SandboxStoreRepository,
-    legacy_sandbox_mapping_key,
 )
 from app.project_runtime.session import ProjectExecutionSession
 from tests.agent.test_project_runtime_session import FakeApi, FakeSynchronizer, result
-from tests.agent.test_task_sandbox_reconciler import FakeApi as ReconcilerFakeApi, FakeThreads, _status
+from tests.agent.test_task_sandbox_reconciler import (
+    FakeApi as ReconcilerFakeApi,
+    FakeThreads,
+    _status,
+)
 
 
 ENABLED = os.getenv("RUN_E2B_LIVE_TESTS") == "1"
@@ -42,7 +47,9 @@ async def _owned(metadata: dict[str, str]) -> list[str]:
 
 
 @pytest.mark.asyncio
-async def test_online_task_finish_kill_confirms_exact_real_generation(monkeypatch) -> None:
+async def test_online_task_finish_kill_confirms_exact_real_generation(
+    monkeypatch,
+) -> None:
     monkeypatch.delenv("TASK_SANDBOX_RETENTION_POLICY_JSON", raising=False)
     monkeypatch.delenv("AGENT_SERVER_TEMPLATE_MANIFEST", raising=False)
     api = FakeApi()
@@ -104,10 +111,24 @@ async def test_online_task_finish_kill_confirms_exact_real_generation(monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_legacy_cleanup_without_policy_kills_exact_real_generation(monkeypatch) -> None:
+async def test_disposing_without_policy_kills_exact_real_generation(
+    monkeypatch,
+) -> None:
     monkeypatch.delenv("TASK_SANDBOX_RETENTION_POLICY_JSON", raising=False)
-    correlation_id = uuid4()
-    metadata = creation_metadata(correlation_id)
+    project_id, thread_id, lease_id = uuid4(), uuid4(), uuid4()
+    repository = SandboxStoreRepository(InMemoryStore())
+    reservation = await repository.reserve_generation(
+        project_id=project_id,
+        thread_id=thread_id,
+        lease_id=lease_id,
+        workspace_binding_version=1,
+        network_mode="offline",
+        permission_profile_revision=1,
+        template_id="base",
+        template_fingerprint="a" * 64,
+        expected=None,
+    )
+    metadata = creation_metadata(reservation.creation_correlation_id)
     remote: AsyncSandbox | None = None
     try:
         remote = await AsyncSandbox.create(
@@ -117,30 +138,10 @@ async def test_legacy_cleanup_without_policy_kills_exact_real_generation(monkeyp
             metadata=metadata,
             envs={},
         )
-        project_id, thread_id, lease_id = uuid4(), uuid4(), uuid4()
-        store = InMemoryStore()
-        await store.aput(
-            SANDBOX_MAPPING_NAMESPACE,
-            legacy_sandbox_mapping_key(project_id),
-            {
-                "schemaVersion": 2,
-                "projectId": str(project_id),
-                "workspaceBindingVersion": 1,
-                "generation": 2,
-                "creationCorrelationId": str(correlation_id),
-                "sandboxId": remote.sandbox_id,
-                "networkMode": "offline",
-                "permissionProfileRevision": 1,
-                "state": "cleanup_required",
-                "leaseId": str(lease_id),
-                "threadId": str(thread_id),
-                "updatedAt": "2026-09-20T00:00:00Z",
-            },
-            index=False,
+        active = await repository.activate_generation(
+            reservation, sandbox_id=remote.sandbox_id
         )
-        repository = SandboxStoreRepository(store)
-        record = await repository.get_legacy_for_migration(project_id)
-        assert record is not None
+        record = await repository.mark_cleanup_required(active)
         api = ReconcilerFakeApi()
         api.statuses[lease_id] = _status(record, "completed")
         threads = FakeThreads()

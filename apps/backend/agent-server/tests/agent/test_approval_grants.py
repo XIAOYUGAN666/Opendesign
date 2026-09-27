@@ -44,7 +44,9 @@ def test_exact_server_issued_grant_matches_only_every_bound_dimension() -> None:
         source_interrupt_id="interrupt-1",
         action=action(),
         effective=effective,
-        descriptor=ExactActionGrantDescriptor(normalized_action_hash=action().normalized_action_hash),
+        descriptor=ExactActionGrantDescriptor(
+            normalized_action_hash=action().normalized_action_hash
+        ),
     )
 
     assert matches_thread_grant(grant=grant, action=action(), effective=effective)
@@ -55,7 +57,9 @@ def test_exact_server_issued_grant_matches_only_every_bound_dimension() -> None:
         "permission_profile_revision": 9,
     }.items():
         assert not matches_thread_grant(
-            grant=grant, action=action(), effective=effective.model_copy(update={field: value})
+            grant=grant,
+            action=action(),
+            effective=effective.model_copy(update={field: value}),
         )
     changed = ActionNormalizer().normalize(
         {"id": "call", "name": "execute", "args": {"command": "echo changed"}}
@@ -72,7 +76,9 @@ def test_exact_server_issued_grant_matches_only_every_bound_dimension() -> None:
         effective=effective.model_copy(update={"sandbox_generation": 9}),
     )
     assert not matches_thread_grant(
-        grant=replace(grant, policy_schema_version=2), action=action(), effective=effective,
+        grant=replace(grant, policy_schema_version=2),
+        action=action(),
+        effective=effective,
     )
 
 
@@ -100,11 +106,8 @@ def test_v2_thread_grant_survives_sandbox_recycling_but_legacy_grant_does_not() 
         "sandboxGeneration": 3,
     }
     legacy.pop("schemaVersion")
-    legacy_grant = type(grant).from_storage(legacy)
-    assert legacy_grant.schema_version == 1
-    assert not matches_thread_grant(
-        grant=legacy_grant, action=action_value, effective=effective
-    )
+    with pytest.raises(ValueError, match="invalid thread grant"):
+        type(grant).from_storage(legacy)
 
 
 def test_descriptor_is_strict_and_never_accepts_client_hash_fields() -> None:

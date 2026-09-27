@@ -12,12 +12,6 @@ const ask: ApplicationPermissionProfile = {
 };
 const snapshot = (record: ApplicationPermissionProfile = ask) => ({
   record,
-  transition: {
-    schemaVersion: 1 as const,
-    state: "ready" as const,
-    targetProfile: null,
-    errorCategory: null,
-  },
 });
 
 describe("useApplicationPermissionProfile", () => {
@@ -74,50 +68,74 @@ describe("useApplicationPermissionProfile", () => {
         phase: "ready",
         record: refreshed,
         snapshot: snapshot(refreshed),
+        saveError: { category: "PERMISSION_PROFILE_CONFLICT", retryable: true },
       }),
     );
     expect(client.set).toHaveBeenCalledWith("auto_review", 1);
     expect(client.get).toHaveBeenCalledTimes(2);
   });
 
-  test("uses the server recovery target, not a locally inferred profile, for retry", async () => {
-    const full = { ...ask, profile: "full_access" as const, revision: 4 };
-    const recovery = {
-      record: full,
-      transition: {
-        schemaVersion: 1 as const,
-        state: "recovery_required" as const,
-        targetProfile: "ask_user" as const,
-        errorCategory: "SANDBOX_CLEANUP_REQUIRED" as const,
-      },
-    };
+  test("reconciles an unknown write outcome and retry only reads", async () => {
+    const full = { ...ask, profile: "full_access" as const, revision: 2 };
     const client = {
       get: jest
         .fn()
-        .mockResolvedValueOnce(snapshot(full))
-        .mockResolvedValueOnce(recovery),
-      reset: jest.fn().mockRejectedValue({
-        category: "SANDBOX_CLEANUP_REQUIRED",
+        .mockResolvedValueOnce(snapshot())
+        .mockResolvedValue(snapshot(full)),
+      set: jest.fn().mockRejectedValue({
+        category: "PERMISSION_PROFILE_UNAVAILABLE",
         retryable: true,
       }),
-      set: jest.fn().mockResolvedValueOnce(snapshot({ ...ask, revision: 5 })),
-    } as unknown as ApplicationPermissionProfileClient;
+      reset: jest.fn(),
+    };
     const { result } = renderHook(() =>
       useApplicationPermissionProfile({ client }),
     );
     await waitFor(() => expect(result.current.state.phase).toBe("ready"));
-
-    await act(async () => result.current.reset());
-
-    await waitFor(() =>
-      expect(result.current.state).toMatchObject({
-        phase: "recovery-blocked",
-        record: full,
-        snapshot: recovery,
-      }),
-    );
+    await act(async () => result.current.setProfile("full_access"));
+    expect(result.current.state).toMatchObject({
+      phase: "ready",
+      record: full,
+      saveError: { category: "PERMISSION_PROFILE_UNAVAILABLE" },
+    });
     await act(async () => result.current.retry());
+    expect(client.set).toHaveBeenCalledTimes(1);
+    expect(client.get).toHaveBeenCalledTimes(3);
+  });
 
-    expect(client.set).toHaveBeenLastCalledWith("ask_user", 4);
+  test("refresh during save cannot overwrite the confirmed revision", async () => {
+    let finish!: (value: ReturnType<typeof snapshot>) => void;
+    const client = {
+      get: jest.fn().mockResolvedValue(snapshot()),
+      set: jest.fn(
+        () =>
+          new Promise<ReturnType<typeof snapshot>>((resolve) => {
+            finish = resolve;
+          }),
+      ),
+      reset: jest.fn(),
+    };
+    const { result } = renderHook(() =>
+      useApplicationPermissionProfile({ client }),
+    );
+    await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+    let saving!: Promise<void>;
+    act(() => {
+      saving = result.current.setProfile("full_access");
+    });
+    let refreshing!: Promise<void>;
+    act(() => {
+      refreshing = result.current.refresh();
+    });
+    await act(async () => {
+      finish(snapshot({ ...ask, revision: 2, profile: "full_access" }));
+      await saving;
+      await refreshing;
+    });
+    expect(client.get).toHaveBeenCalledTimes(1);
+    expect(result.current.state).toMatchObject({
+      phase: "ready",
+      record: { revision: 2, profile: "full_access" },
+    });
   });
 });

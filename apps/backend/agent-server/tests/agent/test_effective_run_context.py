@@ -10,7 +10,10 @@ from app.agent.run_context import EffectiveRunContext, reviewer_route_for_profil
 from app.permission_profile.composition import (
     create_application_permission_profile_composition,
 )
-from app.permission_profile.repository import PermissionProfileError
+from app.permission_profile.repository import (
+    PermissionProfileError,
+    PermissionProfileRepository,
+)
 from app.permission_profile.types import ApplicationPermissionProfile
 
 
@@ -85,6 +88,7 @@ async def test_admission_precedes_resolution_and_session_open_and_releases_ticke
     store = InMemoryStore(_profile().storage_value())
     events: list[str] = []
     thread_id, run_id, project_id = uuid4(), uuid4(), uuid4()
+
     class OpenedSession:
         lease = SimpleNamespace(lease_id=uuid4())
         snapshot = SimpleNamespace(snapshot_id=uuid4())
@@ -127,48 +131,64 @@ async def test_admission_precedes_resolution_and_session_open_and_releases_ticke
             cls.calls.append(kwargs)
             return session
 
-    original_admit = composition.coordinator.admit
-
-    async def admit(logical_run_id: object, profile: object) -> object:
-        events.append("admit")
-        return await original_admit(logical_run_id, profile)
-
-    original_release = composition.coordinator.release
-
-    async def release(ticket: object) -> None:
-        events.append("release")
-        await original_release(ticket)
-
-    monkeypatch.setattr(agent_module, "get_application_permission_profile_composition", lambda: composition)
-    monkeypatch.setattr(agent_module, "load_api_server_environment", lambda _env: object())
-    monkeypatch.setattr(agent_module, "load_project_control_environment", lambda _env: object())
-    monkeypatch.setattr(agent_module, "load_permission_profile_control_environment", lambda _env: object())
+    monkeypatch.setattr(
+        agent_module,
+        "get_application_permission_profile_composition",
+        lambda: composition,
+    )
+    monkeypatch.setattr(
+        agent_module, "load_api_server_environment", lambda _env: object()
+    )
+    monkeypatch.setattr(
+        agent_module, "load_project_control_environment", lambda _env: object()
+    )
+    monkeypatch.setattr(
+        agent_module,
+        "load_permission_profile_control_environment",
+        lambda _env: object(),
+    )
     monkeypatch.setattr(
         agent_module,
         "ApprovalStateClient",
-        lambda _environment: SimpleNamespace(read_pending=lambda _thread_id: _no_pending()),
+        lambda _environment: SimpleNamespace(
+            read_pending=lambda _thread_id: _no_pending()
+        ),
     )
-    monkeypatch.setattr(agent_module, "ApiServerProjectClient", lambda _environment: object())
-    monkeypatch.setattr(agent_module, "AgentRuntimeThreadClient", lambda _environment: object())
+    monkeypatch.setattr(
+        agent_module, "ApiServerProjectClient", lambda _environment: object()
+    )
+    monkeypatch.setattr(
+        agent_module, "AgentRuntimeThreadClient", lambda _environment: object()
+    )
     monkeypatch.setattr(agent_module, "ProjectRuntimeResolver", Resolver)
-    monkeypatch.setattr(agent_module, "ProjectSandboxLifecycle", lambda **_kwargs: object())
+    monkeypatch.setattr(
+        agent_module, "ProjectSandboxLifecycle", lambda **_kwargs: object()
+    )
     monkeypatch.setattr(agent_module, "WorkspaceSynchronizer", lambda _api: object())
     monkeypatch.setattr(agent_module, "ProjectExecutionSession", Session)
-    monkeypatch.setattr(composition.coordinator, "admit", admit)
-    monkeypatch.setattr(composition.coordinator, "release", release)
     runtime = SimpleNamespace(store=store)
     config = {"configurable": {"thread_id": str(thread_id), "run_id": str(run_id)}}
 
-    async with agent_module.open_project_execution(config=config, runtime=runtime) as execution:
+    async with agent_module.open_project_execution(
+        config=config, runtime=runtime
+    ) as execution:
         assert execution.session.started is False
         assert execution.effective_run_context.logical_run_id == run_id
         assert execution.effective_run_context.permission_profile_revision == 7
-        assert events == ["admit", "resolver-created", "resolve"]
+        assert events == ["resolver-created", "resolve"]
+        updated = await composition.service(PermissionProfileRepository(store)).update(
+            "full_access", 7
+        )
+        assert updated.profile == "full_access"
+        assert execution.effective_run_context.permission_profile == "ask_user"
+        assert execution.effective_run_context.permission_profile_revision == 7
         assert await execution.session.ensure_workspace() is session
 
-    assert events == ["admit", "resolver-created", "resolve", "session-open", "release"]
+    assert events == ["resolver-created", "resolve", "session-open"]
     assert len(Session.calls) == 1
-    assert {key: value for key, value in Session.calls[0].items() if key != "timing"} | {
+    assert {
+        key: value for key, value in Session.calls[0].items() if key != "timing"
+    } | {
         "api": None,
         "lifecycle": None,
         "synchronizer": None,
@@ -233,25 +253,47 @@ async def test_full_access_creates_an_online_generation_after_admission(
         async def __aexit__(self, *_args: object) -> bool:
             return False
 
-    monkeypatch.setattr(agent_module, "get_application_permission_profile_composition", lambda: composition)
-    monkeypatch.setattr(agent_module, "load_api_server_environment", lambda _env: object())
-    monkeypatch.setattr(agent_module, "load_project_control_environment", lambda _env: object())
-    monkeypatch.setattr(agent_module, "load_permission_profile_control_environment", lambda _env: object())
+    monkeypatch.setattr(
+        agent_module,
+        "get_application_permission_profile_composition",
+        lambda: composition,
+    )
+    monkeypatch.setattr(
+        agent_module, "load_api_server_environment", lambda _env: object()
+    )
+    monkeypatch.setattr(
+        agent_module, "load_project_control_environment", lambda _env: object()
+    )
+    monkeypatch.setattr(
+        agent_module,
+        "load_permission_profile_control_environment",
+        lambda _env: object(),
+    )
     monkeypatch.setattr(
         agent_module,
         "ApprovalStateClient",
-        lambda _environment: SimpleNamespace(read_pending=lambda _thread_id: _no_pending()),
+        lambda _environment: SimpleNamespace(
+            read_pending=lambda _thread_id: _no_pending()
+        ),
     )
-    monkeypatch.setattr(agent_module, "ApiServerProjectClient", lambda _environment: object())
-    monkeypatch.setattr(agent_module, "AgentRuntimeThreadClient", lambda _environment: object())
+    monkeypatch.setattr(
+        agent_module, "ApiServerProjectClient", lambda _environment: object()
+    )
+    monkeypatch.setattr(
+        agent_module, "AgentRuntimeThreadClient", lambda _environment: object()
+    )
     monkeypatch.setattr(agent_module, "ProjectRuntimeResolver", Resolver)
-    monkeypatch.setattr(agent_module, "ProjectSandboxLifecycle", lambda **_kwargs: object())
+    monkeypatch.setattr(
+        agent_module, "ProjectSandboxLifecycle", lambda **_kwargs: object()
+    )
     monkeypatch.setattr(agent_module, "WorkspaceSynchronizer", lambda _api: object())
     monkeypatch.setattr(agent_module, "ProjectExecutionSession", Session)
     runtime = SimpleNamespace(store=store)
     config = {"configurable": {"thread_id": str(thread_id), "run_id": str(run_id)}}
 
-    async with agent_module.open_project_execution(config=config, runtime=runtime) as execution:
+    async with agent_module.open_project_execution(
+        config=config, runtime=runtime
+    ) as execution:
         assert execution.effective_run_context.sandbox_network_mode == "online"
         assert execution.effective_run_context.permission_profile == "full_access"
         assert execution.session.started is False

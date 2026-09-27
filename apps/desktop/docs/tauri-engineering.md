@@ -6,7 +6,7 @@
 
 ## 作用域与职责
 
-本文适用于 <code>apps/desktop/src-tauri/**</code>。Tauri Core 当前是 Windows local host，负责 window/local permission、开发态 Agent Server 与 Phase 1–3 api-server 的固定 lifecycle、Agent startup reconcile、Rust-only native folder picker → API internal intent，以及 shared plugin Host 与各软件包的签名 artifact/credential/software detection/Provider process/Agent attachment lifecycle。Rhino package owner 还管理 Yak install/recovery 与认证 Bridge control；Tauri 不启动/停止 Rhino application、不写 Agent MCP config，也不拥有 Provider tool schema 或 engineering transaction。Phase 5 继续由 Agent Server 拥有 profile transition 与 online E2B generation。
+本文适用于 <code>apps/desktop/src-tauri/**</code>。Tauri Core 当前是 Windows local host，负责 window/local permission、开发态 Agent Server 与 Phase 1–3 api-server 的固定 lifecycle、Agent startup reconcile、Rust-only native folder picker → API internal intent，以及 shared plugin Host 与各软件包的签名 artifact/credential/software detection/Provider process/Agent attachment lifecycle。Rhino package owner 还管理 Yak install/recovery 与认证 Bridge control；Tauri 不启动/停止 Rhino application、不写 Agent MCP config，也不拥有 Provider tool schema 或 engineering transaction。Agent Server 拥有版本化默认权限与 online E2B generation；Tauri 固定 profile commands 只代理 `{record}`，不再传输全局资源切换状态。
 
 它不拥有 model reasoning、tool execution、Agent orchestration、business rule、LangGraph state 或 MCP tool schema。React 不得经 Tauri 获得 general shell/process execution。
 

@@ -20,16 +20,11 @@ from app.permission_profile.repository import (
 )
 from app.permission_profile.service import ApplicationPermissionProfileService
 from app.permission_profile.types import ApplicationPermissionProfile, PermissionProfile
-from app.project_runtime.api_server_client import ApiServerProjectClient
-from app.project_runtime.environment import load_project_control_environment
-from app.project_runtime.permission_transition import ProjectRuntimeProfileTransitionPort
-from app.project_runtime.sandbox.lifecycle import ProjectSandboxLifecycle
-from app.project_runtime.sandbox.repository import (
-    PublicSandboxStoreAdapter,
-    SandboxStoreRepository,
-)
+from app.project_runtime.environment import load_permission_profile_control_environment
 
 _MAX_REQUEST_BYTES = 1024
+
+
 def _process_composition() -> ApplicationPermissionProfileComposition:
     return get_application_permission_profile_composition()
 
@@ -51,7 +46,9 @@ def _authorize(request: Request) -> JSONResponse | None:
 
 async def _body(request: Request, expected_keys: set[str]) -> dict[str, object] | None:
     length = request.headers.get("content-length")
-    if length is not None and (not length.isdecimal() or int(length) > _MAX_REQUEST_BYTES):
+    if length is not None and (
+        not length.isdecimal() or int(length) > _MAX_REQUEST_BYTES
+    ):
         return None
     try:
         payload = await request.json()
@@ -64,24 +61,16 @@ async def _body(request: Request, expected_keys: set[str]) -> dict[str, object] 
 
 @asynccontextmanager
 async def _service() -> AsyncIterator[ApplicationPermissionProfileService]:
-    environment = load_project_control_environment(os.environ)
+    environment = load_permission_profile_control_environment(os.environ)
     headers = {
         "authorization": "Bearer "
         + environment.agent_server_runtime_token.get_secret_value()
     }
     async with get_client(url=environment.agent_server_url, headers=headers) as client:
-        repository = PermissionProfileRepository(PublicPermissionProfileStoreAdapter(client))
-        sandbox_repository = SandboxStoreRepository(PublicSandboxStoreAdapter(client.store))
-        lifecycle = ProjectSandboxLifecycle(
-            repository=sandbox_repository,
-            has_e2b_credential=bool(os.environ.get("E2B_API_KEY", "")),
+        repository = PermissionProfileRepository(
+            PublicPermissionProfileStoreAdapter(client)
         )
-        transition_port = ProjectRuntimeProfileTransitionPort(
-            api=ApiServerProjectClient(environment),
-            repository=sandbox_repository,
-            lifecycle=lifecycle,
-        )
-        yield _process_composition().service(repository, transition_port)
+        yield _process_composition().service(repository)
 
 
 def _response(snapshot: object) -> JSONResponse:
@@ -106,9 +95,12 @@ async def set_application_permission_profile(request: Request) -> JSONResponse:
     payload = await _body(request, {"profile", "expectedRevision"})
     profile = payload.get("profile") if payload is not None else None
     revision = payload.get("expectedRevision") if payload is not None else None
-    if profile not in {"ask_user", "auto_review", "full_access"} or not isinstance(
-        revision, int
-    ) or isinstance(revision, bool) or revision < 1:
+    if (
+        profile not in {"ask_user", "auto_review", "full_access"}
+        or not isinstance(revision, int)
+        or isinstance(revision, bool)
+        or revision < 1
+    ):
         return JSONResponse({"error": "invalid_request"}, status_code=422)
     try:
         async with _service() as service:
@@ -117,10 +109,6 @@ async def set_application_permission_profile(request: Request) -> JSONResponse:
     except PermissionProfileError as error:
         if error.category == "PERMISSION_PROFILE_CONFLICT":
             return _error(error.category, 409, retryable=True)
-        if error.category == "PERMISSION_PROFILE_BUSY":
-            return _error(error.category, 503, retryable=True)
-        if error.category == "SANDBOX_CLEANUP_REQUIRED":
-            return _error(error.category, 503, retryable=True)
         return _error("PERMISSION_PROFILE_UNAVAILABLE", 503, retryable=True)
     except Exception:
         return _error("PERMISSION_PROFILE_UNAVAILABLE", 503, retryable=True)
@@ -140,10 +128,6 @@ async def reset_application_permission_profile(request: Request) -> JSONResponse
     except PermissionProfileError as error:
         if error.category == "PERMISSION_PROFILE_CONFLICT":
             return _error(error.category, 409, retryable=True)
-        if error.category == "PERMISSION_PROFILE_BUSY":
-            return _error(error.category, 503, retryable=True)
-        if error.category == "SANDBOX_CLEANUP_REQUIRED":
-            return _error(error.category, 503, retryable=True)
         return _error("PERMISSION_PROFILE_UNAVAILABLE", 503, retryable=True)
     except Exception:
         return _error("PERMISSION_PROFILE_UNAVAILABLE", 503, retryable=True)

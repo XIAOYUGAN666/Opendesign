@@ -34,9 +34,11 @@ const action = (id: string) => ({
 const pending = (id: string, calls = ["call-1"]) => ({
   id,
   value: {
-    kind: "approval_required",
-    schema_version: 1,
-    actions: calls.map(action),
+    actionRequests: calls.map((id) => ({ name: "execute", args: action(id) })),
+    reviewConfigs: calls.map(() => ({
+      action_name: "execute",
+      allowedDecisions: ["approve", "reject"],
+    })),
   },
 });
 const view = () => (
@@ -81,8 +83,7 @@ it("submits a single action once and keeps its request visible until runtime cle
   expect(mockRespond).toHaveBeenCalledTimes(1);
   expect(mockRespond).toHaveBeenCalledWith(
     {
-      interrupt_id: "i1",
-      decisions: [{ tool_call_id: "call-1", option_id: "once" }],
+      decisions: [{ type: "approve" }],
     },
     { interruptId: "i1", namespace: [] },
   );
@@ -108,12 +109,10 @@ it("submits every parallel interrupt in one response after all choices", async (
   expect(mockRespondAll).toHaveBeenCalledTimes(1);
   expect(mockRespondAll).toHaveBeenCalledWith({
     i1: {
-      interrupt_id: "i1",
-      decisions: [{ tool_call_id: "call-1", option_id: "deny" }],
+      decisions: [{ type: "reject" }],
     },
     i2: {
-      interrupt_id: "i2",
-      decisions: [{ tool_call_id: "call-2", option_id: "once" }],
+      decisions: [{ type: "approve" }],
     },
   });
   expect(mockRespond).not.toHaveBeenCalled();

@@ -8,6 +8,8 @@ from uuid import UUID, uuid4
 import pytest
 from langgraph.store.memory import InMemoryStore
 
+from tests.support.sandbox import active_generation
+
 from app.project_runtime.sandbox.lifecycle import (
     ProjectSandboxLifecycle,
     ProjectSandboxLifecycleError,
@@ -64,7 +66,9 @@ def lifecycle(
 
 
 @pytest.mark.asyncio
-async def test_create_reserves_before_offline_provider_call_without_environment_injection() -> None:
+async def test_create_reserves_before_offline_provider_call_without_environment_injection() -> (
+    None
+):
     """Moving the reservation after create would make an unknown provider result orphaned."""
 
     calls: list[dict[str, object]] = []
@@ -98,14 +102,19 @@ async def test_create_reserves_before_offline_provider_call_without_environment_
     assert calls[0]["allow_internet_access"] is False
     assert calls[0]["timeout"] == 1800
     assert calls[0]["metadata"]["runtime-owner"] == "project-sandbox"
-    assert UUID(calls[0]["metadata"]["creation-id"]) == managed.record.creation_correlation_id
+    assert (
+        UUID(calls[0]["metadata"]["creation-id"])
+        == managed.record.creation_correlation_id
+    )
     assert "envs" not in calls[0]
     assert managed.record.sandbox_id.get_secret_value() == "private-sandbox-id"
     assert managed.sandbox is remote
 
 
 @pytest.mark.asyncio
-async def test_create_maps_full_access_network_posture_to_an_explicit_online_generation() -> None:
+async def test_create_maps_full_access_network_posture_to_an_explicit_online_generation() -> (
+    None
+):
     """An online Full Access run must not inherit the offline create default."""
 
     calls: list[dict[str, object]] = []
@@ -153,7 +162,12 @@ async def test_acquire_isolates_threads_and_shares_one_same_thread_create() -> N
         connect_sandbox=connect,
         template_identity=_TEMPLATE,
     )
-    project_id, first_thread, second_thread, lease_id = uuid4(), uuid4(), uuid4(), uuid4()
+    project_id, first_thread, second_thread, lease_id = (
+        uuid4(),
+        uuid4(),
+        uuid4(),
+        uuid4(),
+    )
 
     async def acquire(thread_id: UUID, run_lease: UUID):
         return await runtime.acquire(
@@ -295,8 +309,12 @@ async def test_acquire_disposes_an_incompatible_idle_generation_before_replaceme
     assert replacement.record.workspace_binding_version == (
         2 if changed == "binding" else 1
     )
-    assert replacement.record.network_mode == ("online" if changed == "network" else "offline")
-    assert replacement.record.permission_profile_revision == (8 if changed == "profile" else 7)
+    assert replacement.record.network_mode == (
+        "online" if changed == "network" else "offline"
+    )
+    assert replacement.record.permission_profile_revision == (
+        8 if changed == "profile" else 7
+    )
 
 
 @pytest.mark.asyncio
@@ -355,12 +373,16 @@ async def test_connect_reuses_only_the_exact_current_generation() -> None:
     assert connects == ["private-sandbox-id"]
     with pytest.raises(ProjectSandboxLifecycleError) as error:
         await runtime.connect(
-            created.record.model_copy(update={"generation": created.record.generation + 1}),
+            created.record.model_copy(
+                update={"generation": created.record.generation + 1}
+            ),
             expected_network_mode="offline",
             expected_profile_revision=7,
         )
     assert error.value.category == "SANDBOX_SESSION_LOST"
-    assert (await repository.get(created.record.project_id, created.record.thread_id)) == created.record
+    assert (
+        await repository.get(created.record.project_id, created.record.thread_id)
+    ) == created.record
 
 
 @pytest.mark.asyncio
@@ -469,7 +491,10 @@ async def test_terminal_kill_marks_the_exact_generation_killed() -> None:
 
     assert killed.state == "disposed"
     assert remote.kill_calls == 1
-    assert await repository.get(managed.record.project_id, managed.record.thread_id) == killed
+    assert (
+        await repository.get(managed.record.project_id, managed.record.thread_id)
+        == killed
+    )
 
 
 @pytest.mark.asyncio
@@ -509,7 +534,9 @@ async def test_cleanup_requires_a_credential_before_connecting_to_the_provider()
 
     assert error.value.category == "E2B_CREDENTIAL_MISSING"
     assert connected is False
-    assert (await repository.get(managed.record.project_id, managed.record.thread_id)).state == "disposing"
+    assert (
+        await repository.get(managed.record.project_id, managed.record.thread_id)
+    ).state == "disposing"
 
 
 @pytest.mark.asyncio
@@ -537,7 +564,9 @@ async def test_cleanup_treats_an_already_stopped_exact_generation_as_killed() ->
 
     assert killed.state == "disposed"
     assert remote.kill_calls == 0
-    assert (await repository.get(managed.record.project_id, managed.record.thread_id)) == killed
+    assert (
+        await repository.get(managed.record.project_id, managed.record.thread_id)
+    ) == killed
 
 
 @pytest.mark.asyncio
@@ -586,11 +615,15 @@ async def test_measured_live_cap_never_evicts_an_existing_generation() -> None:
 
     assert error.value.category == "SANDBOX_CAPACITY_EXHAUSTED"
     assert remote.kill_calls == 0
-    assert (await repository.get(first.record.project_id, first.record.thread_id)).state == "active"
+    assert (
+        await repository.get(first.record.project_id, first.record.thread_id)
+    ).state == "active"
 
 
 @pytest.mark.asyncio
-async def test_missing_retention_measurement_allows_nonretaining_execution(monkeypatch) -> None:
+async def test_missing_retention_measurement_allows_nonretaining_execution(
+    monkeypatch,
+) -> None:
     from app.project_runtime.sandbox.policy import SANDBOX_RETENTION_POLICY_ENV
 
     monkeypatch.delenv(SANDBOX_RETENTION_POLICY_ENV, raising=False)
@@ -668,7 +701,10 @@ async def test_relink_invalidates_and_kills_only_the_old_exact_generation() -> N
 
     assert invalidated.state == "disposed"
     assert remote.kill_calls == 1
-    assert await repository.get(managed.record.project_id, managed.record.thread_id) == invalidated
+    assert (
+        await repository.get(managed.record.project_id, managed.record.thread_id)
+        == invalidated
+    )
 
 
 @pytest.mark.asyncio
@@ -687,9 +723,10 @@ async def test_stale_cleanup_cannot_clear_a_newer_generation_mapping() -> None:
         network_mode="offline",
         permission_profile_revision=7,
     )
-    disposing = await repository.transition(first.record, state="disposing")
-    killed = await repository.transition(disposing, state="killed")
-    newer = await repository.create_generation(
+    disposing = await repository.mark_cleanup_required(first.record)
+    killed = await repository.mark_killed(disposing)
+    newer = await active_generation(
+        repository,
         project_id=first.record.project_id,
         workspace_binding_version=2,
         sandbox_id="second-private-id",
@@ -704,4 +741,6 @@ async def test_stale_cleanup_cannot_clear_a_newer_generation_mapping() -> None:
         await runtime.kill(first.record)
 
     assert error.value.category == "SANDBOX_SESSION_LOST"
-    assert await repository.get(first.record.project_id, first.record.thread_id) == newer
+    assert (
+        await repository.get(first.record.project_id, first.record.thread_id) == newer
+    )

@@ -4,9 +4,6 @@ import inspect
 import platform
 from importlib.metadata import version
 from pathlib import Path
-from uuid import uuid4
-
-import pytest
 from e2b import (
     AsyncSandbox,
     AsyncSandboxPaginator,
@@ -16,7 +13,6 @@ from e2b import (
     SandboxQuery,
     TimeoutException,
 )
-from pydantic import SecretStr, ValidationError
 
 import app.agent.agent as agent_module
 from app.agent.params.context_schema.schema import AgentRuntimeContext
@@ -28,7 +24,6 @@ from app.permission_profile.types import (
     ApplicationPermissionProfile,
 )
 from app.project_runtime.sandbox.repository import (
-    LegacySandboxGenerationRecord,
     SANDBOX_MAPPING_NAMESPACE,
     SANDBOX_SCHEMA_VERSION,
 )
@@ -141,36 +136,14 @@ def test_phase4_profile_routes_commands_and_admission_order_are_locked() -> None
     ]
 
     execution_source = inspect.getsource(agent_module.open_project_execution)
-    assert execution_source.index(".admit(") < execution_source.index("resolver.resolve")
-
-
-def test_phase4_offline_legacy_boundary_and_execute_identity_are_locked() -> None:
-    """New online support must preserve the v1 migration boundary and offline hash."""
-
-    record = LegacySandboxGenerationRecord(
-        schemaVersion=1,
-        projectId=uuid4(),
-        workspaceBindingVersion=2,
-        generation=3,
-        sandboxId="provider-private-id",
-        networkMode="offline",
-        state="running",
-        leaseId=uuid4(),
-        threadId=uuid4(),
-        updatedAt="2026-09-12T00:00:00Z",
+    assert execution_source.index(".get_or_initialize()") < execution_source.index(
+        "resolver.resolve"
     )
+
+
+def test_offline_execute_identity_is_locked() -> None:
     assert SANDBOX_MAPPING_NAMESPACE == ("project-runtime", "sandboxes")
     assert SANDBOX_SCHEMA_VERSION == 3
-    assert record.sandbox_id == SecretStr("provider-private-id")
-    assert record.network_mode == "offline"
-    assert record.storage_value()["networkMode"] == "offline"
-    with pytest.raises(ValidationError):
-        LegacySandboxGenerationRecord.model_validate(
-            {
-                **record.storage_value(),
-                "networkMode": "online",
-            }
-        )
 
     action = ActionNormalizer().normalize(
         {
@@ -203,7 +176,11 @@ def test_phase4_production_code_has_no_network_mutation_or_host_fallback() -> No
 
     application_source = "\n".join(
         source.read_text(encoding="utf-8")
-        for source in sorted((_repository_root() / "apps" / "backend" / "agent-server" / "app").rglob("*.py"))
+        for source in sorted(
+            (_repository_root() / "apps" / "backend" / "agent-server" / "app").rglob(
+                "*.py"
+            )
+        )
     )
     assert ".update_network(" not in application_source
     assert "Local" + "ShellBackend" not in application_source

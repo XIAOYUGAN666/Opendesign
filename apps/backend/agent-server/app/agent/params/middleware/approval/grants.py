@@ -40,7 +40,9 @@ class MCPToolScopeGrantDescriptor(BaseModel):
 
 
 GrantDescriptor = (
-    ExactActionGrantDescriptor | FileOperationScopeGrantDescriptor | MCPToolScopeGrantDescriptor
+    ExactActionGrantDescriptor
+    | FileOperationScopeGrantDescriptor
+    | MCPToolScopeGrantDescriptor
 )
 
 
@@ -68,26 +70,12 @@ class ThreadApprovalGrant:
     thread_id: UUID
     project_id: UUID
     workspace_binding_version: int
-    sandbox_generation: int | None
     permission_profile_revision: int
     policy_schema_version: int
-    schema_version: int = 2
+    schema_version: Literal[2] = 2
     revoked: bool = False
 
     def storage_value(self) -> dict[str, object]:
-        if self.schema_version == 1:
-            return {
-                "grantId": str(self.grant_id),
-                "sourceInterruptId": self.source_interrupt_id,
-                "descriptor": self.descriptor.model_dump(mode="json"),
-                "threadId": str(self.thread_id),
-                "projectId": str(self.project_id),
-                "workspaceBindingVersion": self.workspace_binding_version,
-                "sandboxGeneration": self.sandbox_generation,
-                "permissionProfileRevision": self.permission_profile_revision,
-                "policySchemaVersion": self.policy_schema_version,
-                "revoked": self.revoked,
-            }
         return {
             "schemaVersion": 2,
             "grantId": str(self.grant_id),
@@ -105,17 +93,32 @@ class ThreadApprovalGrant:
     def from_storage(cls, value: object) -> "ThreadApprovalGrant":
         if not isinstance(value, dict):
             raise ValueError("invalid thread grant")
-        legacy_keys = {
-            "grantId", "sourceInterruptId", "descriptor", "threadId", "projectId",
-            "workspaceBindingVersion", "sandboxGeneration", "permissionProfileRevision",
-            "policySchemaVersion", "revoked",
+        expected_keys = {
+            "schemaVersion",
+            "grantId",
+            "sourceInterruptId",
+            "descriptor",
+            "threadId",
+            "projectId",
+            "workspaceBindingVersion",
+            "permissionProfileRevision",
+            "policySchemaVersion",
+            "revoked",
         }
-        v2_keys = (legacy_keys - {"sandboxGeneration"}) | {"schemaVersion"}
-        schema_version = value.get("schemaVersion", 1)
-        expected_keys = (
-            legacy_keys if schema_version == 1 and "schemaVersion" not in value else v2_keys
-        )
-        if schema_version not in {1, 2} or set(value) != expected_keys:
+        if (
+            set(value) != expected_keys
+            or type(value["schemaVersion"]) is not int
+            or value["schemaVersion"] != 2
+        ):
+            raise ValueError("invalid thread grant")
+        if type(value["revoked"]) is not bool or any(
+            type(value[key]) is not int or value[key] < 1
+            for key in (
+                "workspaceBindingVersion",
+                "permissionProfileRevision",
+                "policySchemaVersion",
+            )
+        ):
             raise ValueError("invalid thread grant")
         descriptor_value = value.get("descriptor")
         return cls(
@@ -125,14 +128,9 @@ class ThreadApprovalGrant:
             thread_id=UUID(str(value["threadId"])),
             project_id=UUID(str(value["projectId"])),
             workspace_binding_version=int(value["workspaceBindingVersion"]),
-            sandbox_generation=(
-                None
-                if schema_version == 2 or value.get("sandboxGeneration") is None
-                else int(value["sandboxGeneration"])
-            ),
             permission_profile_revision=int(value["permissionProfileRevision"]),
             policy_schema_version=int(value["policySchemaVersion"]),
-            schema_version=schema_version,
+            schema_version=2,
             revoked=value["revoked"] is True,
         )
 
@@ -144,9 +142,11 @@ def issue_exact_action_grant(
     effective: EffectiveRunContext,
     descriptor: GrantDescriptor,
 ) -> ThreadApprovalGrant:
-    """The only Phase 4 grant factory: server-held action and context in, grant out."""
+    """The exact-action grant factory: server-held action and context in, grant out."""
 
-    if not source_interrupt_id or any(ord(character) < 32 for character in source_interrupt_id):
+    if not source_interrupt_id or any(
+        ord(character) < 32 for character in source_interrupt_id
+    ):
         raise ValueError("source interrupt id is required")
     if isinstance(descriptor, ExactActionGrantDescriptor) and (
         descriptor.normalized_action_hash != action.normalized_action_hash
@@ -159,7 +159,6 @@ def issue_exact_action_grant(
         thread_id=effective.thread_id,
         project_id=effective.project_id,
         workspace_binding_version=effective.workspace_binding_version,
-        sandbox_generation=None,
         permission_profile_revision=effective.permission_profile_revision,
         policy_schema_version=1,
         schema_version=2,
@@ -188,7 +187,8 @@ def matches_thread_grant(
         return (
             action.kind == "file_write"
             and action.tool_name == descriptor.operation
-            and descriptor.workspace_binding_version == effective.workspace_binding_version
+            and descriptor.workspace_binding_version
+            == effective.workspace_binding_version
         )
     if isinstance(descriptor, MCPToolScopeGrantDescriptor):
         # Plugin generations use exact-action grants including arguments, catalog
@@ -198,7 +198,8 @@ def matches_thread_grant(
         return (
             action.kind == "mcp"
             and action.tool_identity is not None
-            and action.tool_identity.connector_instance_id == descriptor.connector_instance_id
+            and action.tool_identity.connector_instance_id
+            == descriptor.connector_instance_id
             and action.tool_identity.tool_name == descriptor.native_tool_name
             and action.normalized_payload.get("annotationRevision")
             == descriptor.annotation_revision

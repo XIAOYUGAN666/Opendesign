@@ -61,15 +61,6 @@ def control_environment(monkeypatch: pytest.MonkeyPatch):
         yield FakeClient(store)
 
     monkeypatch.setattr(profile_route, "get_client", fake_client)
-    monkeypatch.setattr(
-        profile_route,
-        "ApiServerProjectClient",
-        lambda _environment: type(
-            "FakeApi",
-            (),
-            {"list_unresolved_workspace_run_leases": lambda _self: _empty_leases()},
-        )(),
-    )
     return store
 
 
@@ -109,13 +100,10 @@ async def test_profile_routes_initialize_compare_revision_and_reset(
     assert first_body["record"]["profile"] == "ask_user"
     assert first_body["record"]["revision"] == 1
     assert first_body["record"]["schemaVersion"] == 1
-    assert isinstance(first_body["record"]["updatedAt"], str) and first_body["record"]["updatedAt"].endswith("Z")
-    assert first_body["transition"] == {
-        "schemaVersion": 1,
-        "state": "ready",
-        "targetProfile": None,
-        "errorCategory": None,
-    }
+    assert isinstance(first_body["record"]["updatedAt"], str) and first_body["record"][
+        "updatedAt"
+    ].endswith("Z")
+    assert set(first_body) == {"record"}
 
     updated = await _request(
         "PUT",
@@ -148,7 +136,7 @@ async def test_profile_routes_initialize_compare_revision_and_reset(
 
 
 @pytest.mark.asyncio
-async def test_profile_route_allows_a_quiescent_full_access_transition(
+async def test_profile_route_updates_full_access_without_resource_dependencies(
     control_environment: FakeStore,
 ) -> None:
     first = await _request("GET", "/application/permission-profile")
@@ -182,9 +170,7 @@ async def test_profile_route_rejects_untrusted_principals_host_and_body_before_s
         await _request("GET", "/application/permission-profile", token="ui-token")
     ).status_code == 403
     assert (
-        await _request(
-            "GET", "/application/permission-profile", host="example.test"
-        )
+        await _request("GET", "/application/permission-profile", host="example.test")
     ).status_code == 400
     malformed = await _request(
         "PUT",

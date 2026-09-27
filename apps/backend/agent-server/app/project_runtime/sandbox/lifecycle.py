@@ -19,7 +19,6 @@ from app.project_runtime.sandbox.e2b import (
     create_execution_backend,
 )
 from app.project_runtime.sandbox.repository import (
-    LegacyProjectSandboxGenerationRecord,
     SandboxGenerationRecord,
     SandboxMappingConflict,
     SandboxNetworkMode,
@@ -76,7 +75,9 @@ class ProjectSandboxLifecycle:
         self._connect_sandbox = connect_sandbox or AsyncSandbox.connect
         self._discovery = discovery or SandboxDiscovery()
         self._template_identity = (
-            template_identity if template_identity is not None else load_template_identity()
+            template_identity
+            if template_identity is not None
+            else load_template_identity()
         )
         self._retention_policy = (
             retention_policy
@@ -115,7 +116,9 @@ class ProjectSandboxLifecycle:
         remote: AsyncSandbox | None = None
         try:
             remote = await self._create_sandbox(
-                template=template.template_id if self._template_identity is not None else None,
+                template=template.template_id
+                if self._template_identity is not None
+                else None,
                 secure=True,
                 allow_internet_access=network_mode == "online",
                 timeout=E2B_TIMEOUT_SECONDS,
@@ -181,7 +184,9 @@ class ProjectSandboxLifecycle:
                     expected_profile_revision=permission_profile_revision,
                 )
                 if record.state == "idle":
-                    rebound = await self._repository.rebind_run(record, lease_id=lease_id)
+                    rebound = await self._repository.rebind_run(
+                        record, lease_id=lease_id
+                    )
                     managed = ManagedProjectSandbox(
                         record=rebound,
                         sandbox=managed.sandbox,
@@ -250,7 +255,9 @@ class ProjectSandboxLifecycle:
         if record.state not in {"creating", "quarantined"}:
             raise ProjectSandboxLifecycleError("SANDBOX_SESSION_LOST")
         try:
-            sandbox_id = await self._discovery.find_unique(record.creation_correlation_id)
+            sandbox_id = await self._discovery.find_unique(
+                record.creation_correlation_id
+            )
         except SandboxDiscoveryError as error:
             await self._mark_recovery(record)
             raise ProjectSandboxLifecycleError("SANDBOX_CLEANUP_REQUIRED") from error
@@ -263,7 +270,9 @@ class ProjectSandboxLifecycle:
             remote = await self._connect_sandbox(sandbox_id)
             if not await remote.is_running():
                 return await self._repository.mark_killed(record)
-            return await self._repository.activate_generation(record, sandbox_id=sandbox_id)
+            return await self._repository.activate_generation(
+                record, sandbox_id=sandbox_id
+            )
         except SandboxMappingConflict as error:
             raise ProjectSandboxLifecycleError("SANDBOX_SESSION_LOST") from error
         except Exception as error:
@@ -349,19 +358,18 @@ class ProjectSandboxLifecycle:
         return bool(
             getattr(info, "sandbox_id", None) == sandbox_id
             and isinstance(metadata, dict)
-            and metadata
-            == creation_metadata(record.creation_correlation_id)
+            and metadata == creation_metadata(record.creation_correlation_id)
         )
 
-    async def dispose_unknown_create(
-        self, record: SandboxGenerationRecord
-    ) -> bool:
+    async def dispose_unknown_create(self, record: SandboxGenerationRecord) -> bool:
         """Resolve a failed pre-workspace create by its unique creation marker."""
         if record.state != "quarantined" or record.sandbox_id is not None:
             return False
         self._require_credential()
         try:
-            sandbox_id = await self._discovery.find_unique(record.creation_correlation_id)
+            sandbox_id = await self._discovery.find_unique(
+                record.creation_correlation_id
+            )
         except SandboxDiscoveryError:
             try:
                 await self._repository.schedule_cleanup_retry(record)
@@ -373,11 +381,9 @@ class ProjectSandboxLifecycle:
         try:
             remote = await self._connect_sandbox(sandbox_id)
             info = await remote.get_info()
-            if (
-                getattr(info, "sandbox_id", None) != sandbox_id
-                or getattr(info, "metadata", None)
-                != creation_metadata(record.creation_correlation_id)
-            ):
+            if getattr(info, "sandbox_id", None) != sandbox_id or getattr(
+                info, "metadata", None
+            ) != creation_metadata(record.creation_correlation_id):
                 try:
                     await self._repository.schedule_cleanup_retry(record)
                 except SandboxRepositoryError:
@@ -394,78 +400,6 @@ class ProjectSandboxLifecycle:
             except SandboxRepositoryError:
                 pass
             return False
-
-    async def verify_legacy_provider_identity(
-        self, record: LegacyProjectSandboxGenerationRecord
-    ) -> bool:
-        if record.sandbox_id is None:
-            return False
-        self._require_credential()
-        try:
-            sandbox_id = record.sandbox_id.get_secret_value()
-            remote = await self._connect_sandbox(sandbox_id)
-            info = await remote.get_info()
-        except Exception:
-            return False
-        return bool(
-            getattr(info, "sandbox_id", None) == sandbox_id
-            and getattr(info, "metadata", None)
-            == creation_metadata(record.creation_correlation_id)
-        )
-
-    async def kill_legacy(
-        self, record: LegacyProjectSandboxGenerationRecord
-    ) -> LegacyProjectSandboxGenerationRecord:
-        if record.state == "killed":
-            return record
-        if record.sandbox_id is None:
-            raise ProjectSandboxLifecycleError("SANDBOX_CLEANUP_REQUIRED")
-        cleanup = record
-        if record.state != "cleanup_required":
-            cleanup = await self._repository.mark_legacy_cleanup_required(record)
-        try:
-            self._require_credential()
-            sandbox_id = cleanup.sandbox_id
-            if sandbox_id is None or not await self.verify_legacy_provider_identity(cleanup):
-                raise ProjectSandboxLifecycleError("SANDBOX_CLEANUP_REQUIRED")
-            remote = await self._connect_sandbox(sandbox_id.get_secret_value())
-            if await remote.is_running():
-                await remote.kill()
-            if await remote.is_running():
-                raise ProjectSandboxLifecycleError("SANDBOX_CLEANUP_REQUIRED")
-        except SandboxNotFoundException:
-            pass
-        except Exception as error:
-            try:
-                await self._repository.mark_legacy_cleanup_required(cleanup)
-            except SandboxRepositoryError:
-                pass
-            if isinstance(error, ProjectSandboxLifecycleError):
-                raise
-            raise ProjectSandboxLifecycleError("SANDBOX_CLEANUP_REQUIRED") from error
-        try:
-            return await self._repository.mark_legacy_killed(cleanup)
-        except SandboxRepositoryError as error:
-            raise ProjectSandboxLifecycleError("SANDBOX_CLEANUP_REQUIRED") from error
-
-    async def dispose_legacy_unknown_create(
-        self, record: LegacyProjectSandboxGenerationRecord
-    ) -> bool:
-        if record.state != "creating" or record.sandbox_id is not None:
-            return False
-        self._require_credential()
-        try:
-            sandbox_id = await self._discovery.find_unique(record.creation_correlation_id)
-        except SandboxDiscoveryError:
-            return False
-        if sandbox_id is None:
-            await self._repository.mark_legacy_killed(record)
-            return True
-        cleanup = await self._repository.mark_legacy_cleanup_required(
-            record, sandbox_id=sandbox_id
-        )
-        await self.kill_legacy(cleanup)
-        return True
 
     async def _resolve_failed_create(
         self, reservation: SandboxGenerationRecord, remote: AsyncSandbox | None
@@ -495,16 +429,7 @@ class ProjectSandboxLifecycle:
 
     async def _ensure_live_capacity(self, policy: SandboxRetentionPolicy) -> None:
         records = await self._repository.list_for_recovery()
-        occupied = sum(
-            1
-            for record in records
-            if record.state not in {"disposed", "killed"}
-            and (
-                isinstance(record, SandboxGenerationRecord)
-                or getattr(record, "sandbox_id", None) is not None
-                or record.state == "creating"
-            )
-        )
+        occupied = sum(1 for record in records if record.state != "disposed")
         if occupied >= policy.max_live_instances:
             raise ProjectSandboxLifecycleError("SANDBOX_CAPACITY_EXHAUSTED")
 

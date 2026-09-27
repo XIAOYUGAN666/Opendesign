@@ -14,10 +14,7 @@ from app.project_runtime.api_server_client import (
 from app.project_runtime.sandbox.lifecycle import ProjectSandboxLifecycle
 from app.project_runtime.sandbox.policy import SandboxRetentionPolicy
 from app.project_runtime.sandbox.repository import (
-    LegacyProjectSandboxGenerationRecord,
-    LegacySandboxGenerationRecord,
     SandboxGenerationRecord,
-    SandboxMappingRecord,
     SandboxMappingConflict,
     SandboxRepositoryError,
     SandboxStoreRepository,
@@ -122,7 +119,6 @@ class TaskSandboxReconciler:
         self._threads = threads
         self._policy = policy
         self._now = now or (lambda: datetime.now(UTC))
-        self._legacy_retry_after: dict[tuple[UUID, int], datetime] = {}
 
     async def reconcile_once(self) -> ReconcileSummary:
         records = await self._repository.list_for_recovery()
@@ -146,18 +142,8 @@ class TaskSandboxReconciler:
         for record in ordered[: self._MAX_RECORDS_PER_PASS]:
             counters["scanned"] += 1
             try:
-                if isinstance(record, SandboxGenerationRecord):
-                    lease = lease_by_thread.get((record.project_id, record.thread_id))
-                    result = await self._reconcile_record(record, lease)
-                elif isinstance(record, LegacyProjectSandboxGenerationRecord):
-                    result = await self._reconcile_legacy(
-                        record,
-                        lease_by_thread.get((record.project_id, record.thread_id))
-                        if record.thread_id is not None
-                        else None,
-                    )
-                else:
-                    result = "retained"
+                lease = lease_by_thread.get((record.project_id, record.thread_id))
+                result = await self._reconcile_record(record, lease)
                 counters[result] += 1
             except SandboxMappingConflict:
                 counters["retained"] += 1
@@ -165,30 +151,22 @@ class TaskSandboxReconciler:
                 counters["failed"] += 1
         return ReconcileSummary(**counters)
 
-    def _priority(self, record: SandboxMappingRecord) -> tuple[int, datetime]:
-        if isinstance(record, SandboxGenerationRecord):
-            retry = record.retry_after or record.updated_at
-            state_priority = {
-                "disposing": 0,
-                "quarantined": 0,
-                "idle": 1,
-                "active": 2,
-                "creating": 3,
-                "disposed": 4,
-            }[record.state]
-            return (
-                state_priority,
-                retry if record.state in {"disposing", "quarantined"} else record.updated_at,
-            )
-        if isinstance(record, LegacyProjectSandboxGenerationRecord):
-            if record.state == "cleanup_required":
-                return 0, record.updated_at
-            if record.state in {"running", "creating"}:
-                return 2, record.updated_at
-            return 3, record.updated_at
-        if isinstance(record, LegacySandboxGenerationRecord):
-            return 4, record.updated_at
-        return 5, record.updated_at
+    def _priority(self, record: SandboxGenerationRecord) -> tuple[int, datetime]:
+        retry = record.retry_after or record.updated_at
+        state_priority = {
+            "disposing": 0,
+            "quarantined": 0,
+            "idle": 1,
+            "active": 2,
+            "creating": 3,
+            "disposed": 4,
+        }[record.state]
+        return (
+            state_priority,
+            retry
+            if record.state in {"disposing", "quarantined"}
+            else record.updated_at,
+        )
 
     async def _reconcile_record(
         self,
@@ -204,10 +182,9 @@ class TaskSandboxReconciler:
                 return "retry_deferred"
             if unresolved is not None:
                 durable_interrupt = await self._is_durable_interrupt(record, unresolved)
-                durable_conflict = (
-                    self._matches_record(unresolved, record)
-                    and unresolved.changeset_state in {"conflicted", "recovery_required"}
-                )
+                durable_conflict = self._matches_record(
+                    unresolved, record
+                ) and unresolved.changeset_state in {"conflicted", "recovery_required"}
                 if not durable_interrupt and not durable_conflict:
                     return "retained"
             if record.sandbox_id is None:
@@ -225,9 +202,9 @@ class TaskSandboxReconciler:
             return "disposed"
         if record.state == "active":
             if unresolved is not None:
-                if self._matches_record(unresolved, record) and await self._is_durable_interrupt(
-                    record, unresolved
-                ):
+                if self._matches_record(
+                    unresolved, record
+                ) and await self._is_durable_interrupt(record, unresolved):
                     idle = await self._repository.mark_idle(record, keep_lease=True)
                     if record.network_mode == "online":
                         return "disposed" if await self._dispose(idle) else "retained"
@@ -275,78 +252,6 @@ class TaskSandboxReconciler:
                     return "retained"
             return "disposed" if await self._dispose(record) else "retained"
         return "retained"
-
-    async def _reconcile_legacy(
-        self,
-        record: LegacyProjectSandboxGenerationRecord,
-        unresolved: UnresolvedWorkspaceLease | None,
-    ) -> Literal["settled", "disposed", "retained", "retry_deferred"]:
-        if record.state in {"killed", "interrupted", "recovery_required"}:
-            return "retained"
-        retry_key = (record.project_id, record.generation)
-        retry_after = self._legacy_retry_after.get(retry_key)
-        if retry_after is not None and retry_after > self._now():
-            return "retry_deferred"
-        self._legacy_retry_after.pop(retry_key, None)
-        if unresolved is not None:
-            # A legacy lease may still carry an unexported ChangeSet or a
-            # checkpoint with no durable Task draft. Preserve it for the
-            # existing exact recovery path.
-            return "retained"
-        legacy_retry_grace = min(30, self._policy.idle_grace_seconds) if self._policy else 0
-        if record.state == "cleanup_required" and self._now() - record.updated_at < timedelta(
-            seconds=legacy_retry_grace
-        ):
-            return "retry_deferred"
-        if record.thread_id is None:
-            return "retained"
-        thread = await self._threads.read(record.thread_id)
-        if thread.draft_reference is not None:
-            return "retained"
-        if record.lease_id is not None:
-            try:
-                status = await self._api.get_workspace_run_lease(record.lease_id)
-            except Exception:
-                return "retained"
-            if (
-                status.lease_id != record.lease_id
-                or status.project_id != record.project_id
-                or status.thread_id != record.thread_id
-                or status.workspace_binding_version != record.workspace_binding_version
-                or (
-                    status.state != "completed"
-                    and not (
-                        record.state == "creating"
-                        and status.state == "aborted"
-                        and thread.status == "error"
-                    )
-                )
-                or (
-                    status.sandbox_generation is not None
-                    and status.sandbox_generation != record.generation
-                )
-            ):
-                return "retained"
-        elif record.state not in {"cleanup_required", "creating"}:
-            return "retained"
-        if record.state == "creating" and record.sandbox_id is None:
-            if thread.status not in {"idle", "error"}:
-                return "retained"
-            try:
-                disposed = await self._lifecycle.dispose_legacy_unknown_create(record)
-            except Exception:
-                disposed = False
-            if not disposed:
-                self._legacy_retry_after[retry_key] = self._now() + timedelta(seconds=30)
-            return "disposed" if disposed else "retained"
-        if thread.status != "idle":
-            return "retained"
-        try:
-            await self._lifecycle.kill_legacy(record)
-        except Exception:
-            self._legacy_retry_after[retry_key] = self._now() + timedelta(seconds=30)
-            return "retained"
-        return "disposed"
 
     async def _is_durable_interrupt(
         self,

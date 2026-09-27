@@ -37,6 +37,8 @@ class PendingApprovalSnapshot:
     effective_run_context: EffectiveRunContext
     interrupts: tuple[PendingApprovalInterrupt, ...]
     workspace_draft: DraftReference | None = None
+    pending_actions: tuple[dict[str, object], ...] = ()
+    thread_grants: tuple[dict[str, object], ...] = ()
 
 
 class ApprovalStateClient:
@@ -122,7 +124,12 @@ class ApprovalStateClient:
             seen_ids.add(interrupt_id)
             interrupts.append(PendingApprovalInterrupt(interrupt_id, interrupt))
         return PendingApprovalSnapshot(
-            thread_id, effective, tuple(interrupts), workspace_draft
+            thread_id,
+            effective,
+            tuple(interrupts),
+            workspace_draft,
+            tuple(values.get("pending_permission_actions") or []),
+            tuple(values.get("thread_approval_grants") or []),
         )
 
     async def _get_state(self, thread_id: UUID) -> object:

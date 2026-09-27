@@ -18,7 +18,6 @@ from app.agent.params.middleware.approval.middleware import ApprovalPolicyMiddle
 from app.agent.params.middleware.project_session import (
     create_project_session_middleware,
 )
-from app.project_runtime.sandbox.e2b import create_execution_backend
 
 _FIXTURE_COMMAND = "printf 'approved\\n' > /workspace/approval.txt"
 _REPEAT_COMMAND = "printf 'approved\\n' >> /workspace/approval.txt"
@@ -123,9 +122,9 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
     async with open_project_execution(config=config, runtime=runtime) as execution:
         yield create_deep_agent(
             model=ApprovalModel(responses=[]),
-            backend=create_execution_backend(execution.session.managed.sandbox),
+            backend=execution.session.backend,
             middleware=[
-                ApprovalPolicyMiddleware(),
+                ApprovalPolicyMiddleware(project_scope=execution.session),
                 create_project_session_middleware(
                     execution.session, execution.effective_run_context
                 ),

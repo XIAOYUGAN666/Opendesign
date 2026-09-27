@@ -303,3 +303,25 @@ class ActionNormalizer:
 
 def is_exact_read_only_command(command: str) -> bool:
     return command in _READ_ONLY_COMMANDS
+
+
+def action_from_storage(value: object) -> NormalizedAction:
+    if not isinstance(value, dict):
+        raise ValueError("invalid normalized action")
+    identity_value = value.get("toolIdentity")
+    identity = None
+    if identity_value is not None:
+        if not isinstance(identity_value, dict):
+            raise ValueError("invalid normalized action")
+        identity = ToolIdentity(
+            str(identity_value["connectorInstanceId"]), str(identity_value["toolName"])
+        )
+    return NormalizedAction(
+        schema_version=value["schemaVersion"],
+        kind=value["kind"],
+        tool_name=value["toolName"],
+        normalized_payload=value["normalizedPayload"],
+        normalized_action_hash=value["normalizedActionHash"],
+        risk=value["risk"],
+        tool_identity=identity,
+    )

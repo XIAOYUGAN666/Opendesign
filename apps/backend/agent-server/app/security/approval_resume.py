@@ -19,7 +19,17 @@ from app.agent.approval_state import (
     ApprovalStateError,
     PendingApprovalSnapshot,
 )
-from app.agent.params.middleware.approval.interrupts import ApprovalInterruptResponse
+from app.agent.params.middleware.approval.interrupts import (
+    ApprovalInterruptResponse,
+    descriptor_hash_for,
+)
+from app.agent.params.middleware.approval.grants import (
+    grant_descriptor_from_storage,
+    issue_exact_action_grant,
+    ThreadApprovalGrant,
+)
+from app.agent.params.middleware.approval.normalizer import action_from_storage
+from app.agent.params.middleware.approval.types import ActionIdentity
 from app.project_runtime.environment import load_permission_profile_control_environment
 
 _COMMAND_PATH = re.compile(r"^/threads/([^/]+)/(commands|runs(?:/wait|/stream)?)$")
@@ -38,6 +48,7 @@ class ApprovalResumeClaim:
     thread_id: UUID
     snapshot: PendingApprovalSnapshot
     responses: Mapping[str, ApprovalInterruptResponse]
+    grants: tuple[dict[str, object], ...]
 
 
 class ApprovalResumeCoordinator:
@@ -74,25 +85,90 @@ class ApprovalResumeCoordinator:
             }
             if set(responses) != set(expected) or len(responses) != len(expected):
                 raise ApprovalResumeError("APPROVAL_RESPONSE_INVALID")
+            grants = list(snapshot.thread_grants)
             for interrupt in snapshot.interrupts:
                 response = responses.get(interrupt.interrupt_id)
-                if response is None or response.interrupt_id != interrupt.interrupt_id:
+                if response is None:
                     raise ApprovalResumeError("APPROVAL_RESPONSE_INVALID")
                 if len(response.decisions) != len(interrupt.payload.actions):
                     raise ApprovalResumeError("APPROVAL_RESPONSE_INVALID")
+                requested = set(response.grant_requests)
+                allowed_grants = set()
                 for decision, action in zip(
                     response.decisions, interrupt.payload.actions, strict=True
                 ):
                     if (
-                        decision.tool_call_id != action.tool_call_id
-                        or decision.option_id not in action.allowed_options
+                        decision["type"] == "approve"
+                        and "once" not in action.allowed_options
                     ):
                         raise ApprovalResumeError("APPROVAL_RESPONSE_INVALID")
+                    if action.tool_call_id not in requested:
+                        continue
+                    if (
+                        decision["type"] != "approve"
+                        or "thread" not in action.allowed_options
+                    ):
+                        raise ApprovalResumeError("APPROVAL_RESPONSE_INVALID")
+                    try:
+                        matches = [
+                            item
+                            for item in snapshot.pending_actions
+                            if item.get("toolCallId") == action.tool_call_id
+                        ]
+                        if len(matches) != 1:
+                            raise ValueError("missing pending authority")
+                        pending = matches[0]
+                        identity = ActionIdentity.from_storage(pending["identity"])
+                        normalized = action_from_storage(pending["action"])
+                        descriptor = grant_descriptor_from_storage(
+                            pending["grantDescriptor"]
+                        )
+                        effective = snapshot.effective_run_context
+                        if (
+                            identity.thread_id != str(thread_id)
+                            or identity.logical_run_id != str(effective.logical_run_id)
+                            or identity.project_id != str(effective.project_id)
+                            or identity.workspace_binding_version
+                            != effective.workspace_binding_version
+                            or identity.permission_profile_revision
+                            != effective.permission_profile_revision
+                            or identity.normalized_action_hash != action.action_hash
+                            or normalized.normalized_action_hash != action.action_hash
+                            or action.grant_descriptor is None
+                            or descriptor_hash_for(descriptor)
+                            != action.grant_descriptor.descriptor_hash
+                        ):
+                            raise ValueError("pending authority mismatch")
+                        grant = issue_exact_action_grant(
+                            source_interrupt_id=interrupt.interrupt_id,
+                            action=normalized,
+                            effective=effective,
+                            descriptor=descriptor,
+                        )
+                        if not any(
+                            ThreadApprovalGrant.from_storage(item).source_interrupt_id
+                            == interrupt.interrupt_id
+                            and descriptor_hash_for(
+                                ThreadApprovalGrant.from_storage(item).descriptor
+                            )
+                            == descriptor_hash_for(descriptor)
+                            for item in grants
+                        ):
+                            grants.append(grant.storage_value())
+                    except (KeyError, TypeError, ValueError) as error:
+                        raise ApprovalResumeError(
+                            "APPROVAL_RESPONSE_INVALID"
+                        ) from error
+                    allowed_grants.add(action.tool_call_id)
+                if requested != allowed_grants:
+                    raise ApprovalResumeError("APPROVAL_RESPONSE_INVALID")
             key = (thread_id, expected)
             if key in self._claimed:
                 raise ApprovalResumeError("APPROVAL_RESPONSE_CONFLICT")
             self._claimed.add(key)
-            return ApprovalResumeClaim(thread_id, snapshot, dict(responses))
+            return ApprovalResumeClaim(
+                thread_id, snapshot, dict(responses), tuple(grants)
+            )
 
     async def release_rejected(self, claim: ApprovalResumeClaim) -> None:
         lock = self._locks.setdefault(claim.thread_id, asyncio.Lock())
@@ -167,12 +243,28 @@ class ApprovalResumeMiddleware(BaseHTTPMiddleware):
         if body is None:
             return _error("APPROVAL_RESPONSE_INVALID", 422)
         is_protocol_command = match.group(2) == "commands"
+        run_body = (
+            body.get("params")
+            if is_protocol_command and body.get("method") == "run.start"
+            else body
+        )
+        if (
+            is_protocol_command
+            and body.get("method") == "run.start"
+            and isinstance(run_body, dict)
+            and "command" in run_body
+        ):
+            return _error("APPROVAL_RESPONSE_INVALID", 422)
+        if isinstance(run_body, dict) and "input" in run_body:
+            run_input = run_body["input"]
+            if not isinstance(run_input, dict) or set(run_input) - {"messages"}:
+                return _error("APPROVAL_RESPONSE_INVALID", 422)
         if not is_protocol_command:
             # Standard runs remain supported for ordinary input; pending approval
             # responses must cross the same current-state validation as commands.
             if "command" in body:
                 try:
-                    body = _legacy_resume_command(body)
+                    body = _official_resume_command(body)
                 except ValueError:
                     return _error("APPROVAL_RESPONSE_INVALID", 422)
             else:
@@ -205,9 +297,7 @@ class ApprovalResumeMiddleware(BaseHTTPMiddleware):
         except ValueError:
             return _error("APPROVAL_RESPONSE_INVALID", 422)
         command_id = body["id"] if is_protocol_command else None
-        if is_protocol_command:
-            assert type(command_id) is int
-            _rewrite_protocol_resume_as_sync_run(request, responses)
+        _rewrite_resume_as_sync_run(request, claim)
         response = await call_next(request)
         if response.status_code >= 400:
             await self._coordinator.release_rejected(claim)
@@ -287,24 +377,23 @@ def _one_response(value: Mapping[str, object]) -> dict[str, ApprovalInterruptRes
     if not isinstance(interrupt_id, str):
         raise ValueError("invalid command")
     response = ApprovalInterruptResponse.model_validate(value.get("response"))
-    if response.interrupt_id != interrupt_id:
-        raise ValueError("invalid command")
     return {interrupt_id: response}
 
 
-def _rewrite_protocol_resume_as_sync_run(
-    request: Request, responses: Mapping[str, ApprovalInterruptResponse]
-) -> None:
+def _rewrite_resume_as_sync_run(request: Request, claim: ApprovalResumeClaim) -> None:
     """Route validated protocol resumes through the durable run-create contract."""
-    path = request.url.path.removesuffix("/commands") + "/runs"
+    path = request.url.path
+    if path.endswith("/commands"):
+        path = path.removesuffix("/commands") + "/runs"
     encoded = json.dumps(
         {
             "assistant_id": "agent",
             "command": {
                 "resume": {
-                    interrupt_id: response.model_dump(mode="json")
-                    for interrupt_id, response in responses.items()
-                }
+                    interrupt_id: response.official_response()
+                    for interrupt_id, response in claim.responses.items()
+                },
+                "update": {"thread_approval_grants": list(claim.grants)},
             },
             "durability": "sync",
         },
@@ -332,7 +421,7 @@ def _status_for(category: str) -> int:
     )
 
 
-def _legacy_resume_command(body: Mapping[str, object]) -> dict[str, object]:
+def _official_resume_command(body: Mapping[str, object]) -> dict[str, object]:
     if set(body) - {"assistant_id", "command", "durability", "stream_mode"}:
         raise ValueError("invalid resume")
     if body.get("assistant_id") != "agent" or body.get("durability", "sync") != "sync":
@@ -343,10 +432,6 @@ def _legacy_resume_command(body: Mapping[str, object]) -> dict[str, object]:
     resume = command["resume"]
     if not isinstance(resume, dict) or not resume:
         raise ValueError("invalid resume")
-    if set(resume) == {"interrupt_id", "decisions"}:
-        if not isinstance(resume["interrupt_id"], str):
-            raise ValueError("invalid resume")
-        resume = {resume["interrupt_id"]: resume}
     return {
         "id": 0,
         "method": "input.respond",

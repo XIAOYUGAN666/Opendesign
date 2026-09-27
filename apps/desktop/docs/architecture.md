@@ -70,13 +70,13 @@ Tauri application setup 在每个 Desktop process lifetime 中初始化唯一 `P
 | Next/React Frontend | 用户输入、页面组合、assistant-ui presentation、线程列表、Knowledge catalog/job 呈现、插件配置意图与安全 readiness/recovery submission                                        | model/tool/E2B 执行、LangGraph/Workspace 权威 state、Provider process、Qdrant                                |
 | Tauri Core          | window permission、开发态 Agent/API lifecycle、插件信任/安装/credential/software detection/Provider process、Rhino Yak/Bridge lifecycle、native folder/file picker、退出清理 | Agent orchestration、checkpoint、tool schema、engineering business transaction、Rhino application start/stop |
 | api-server          | Project/Workspace identity、Knowledge ingestion/artifact/Qdrant、snapshot、lease、ChangeSet、apply journal、本机 mutation、PostgreSQL                                        | Tauri state、Agent thread/run/checkpoint、E2B lifecycle、Frontend composition                                |
-| Agent Server        | graph/model run、thread/checkpoint、offline/online E2B session/mapping、profile transition/recovery、middleware                                                              | 本机路径/mutation、Provider package/process lifecycle、Desktop UI                                            |
+| Agent Server        | graph/model run、thread/checkpoint、offline/online E2B session/mapping、版本化默认权限、middleware                                                                           | 本机路径/mutation、Provider package/process lifecycle、Desktop UI                                            |
 | MCP Provider        | 工程软件 API adapter、typed tool contract、validation、session、risk annotation、外部软件 error                                                                              | Agent orchestration、Desktop state、应用 lifecycle                                                           |
 
 ## Phase 6 Approval Card（已接通）
 
 `components/chat/approval-presentation.tsx` 通过既有 `useStreamRuntime` 的公开
-interrupt/respond hooks 读取当前 Thread。严格 parser 只接受 schema-v1 human approval；
+interrupt/respond hooks 读取当前 Thread。严格 parser 读取官方 JS SDK 的 `actionRequests/reviewConfigs` 与安全参数摘要；SDK 附带的 Python 字段别名不作为另一条读取路径。
 loading 或未知 interrupt 不提供发送/批准控件。官方 registry `ApprovalCard` 保持通用，
 产品 adapter 通过 generic `ViewportFooterInteraction` slot 替换 Composer/follow-up，
 保留 transcript、滚动和 sidebar。单 action 立即提交，多 action 按原序收集，parallel
@@ -117,9 +117,9 @@ deterministic Playwright 已覆盖完成、刷新恢复、审批单一 action ow
 
 [ADR 0012](../../../docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md) 规定且当前 deterministic suite 已覆盖：Tauri 持有一枚与 UI/runtime token 不同的 memory-only Agent control credential，并以固定 GET/PUT/reset request 无状态代理 application-global permission profile。Tauri 不缓存 profile、不持有 grant/permit、不访问 LangGraph Store，也不拥有 review 或 tool execution policy。WebView 只能得到安全 typed DTO/error。
 
-Frontend 在 `MyAssistantProvider` 下以一个 global authority mirror 向每个新建或活动 Thread 供应同一 profile record；`components/chat/permission-profile-selector.tsx` 是直接产品组件，`thread.aui.tsx` 保持 generic，`MyAssistant.tsx` 仍是唯一 runtime/provider owner。profile、revision、grant、action、sandbox identity 不进入 `runConfig` 或 localStorage。Full Access 先经过可取消、presentation-only warning，再显示持久高风险视觉；transition/recovery 状态保持真实旧 profile，发送在非 ready 时关闭。真实 Tauri WebView、真实 reviewer/E2B 与 deterministic gate 已验证 Phase 5；Approval Card/user resume 已由 Phase 6 接通。
+Frontend 在 `MyAssistantProvider` 下以一个 global authority mirror 向每个新建或活动 Thread 供应同一 profile record；`components/chat/permission-profile-selector.tsx` 是直接产品组件，`thread.aui.tsx` 保持 generic，`MyAssistant.tsx` 仍是唯一 runtime/provider owner。profile、revision、grant、action、sandbox identity 不进入 `runConfig` 或 localStorage。Full Access 先经过可取消、presentation-only warning，再显示持久高风险视觉；保存只影响新运行；已有任务和待审批任务保留冻结权限。加载、保存及权威读取失败期间暂停新消息，保存失败后一律重新读取，成功后恢复 ready 并显示保存未确认提示；重新读取不发起第二次写入。真实 Tauri WebView、真实 reviewer/E2B 与 deterministic gate 已验证 Phase 5；Approval Card/user resume 已由 Phase 6 接通。
 
-`full_access` 的 online E2B generation、kill-confirm 和下一次运行的 generation rotation 由 Agent Server 所有；Tauri 只代理固定 typed control commands，Frontend 不读取或持有 sandbox id、credential、raw path 或 generation state。真实 WebView 验收覆盖 Workspace+HTTPS、同一 Project 的第二次 generation、restart persistence 和 Full→Ask；无 production-safe lease hook 时，busy transition 保留 deterministic integration evidence。
+`full_access` 的 online E2B generation、kill-confirm 和下一次运行的 generation rotation 由 Agent Server 所有；Tauri 只代理固定 typed control commands，Frontend 不读取或持有 sandbox id、credential、raw path 或 generation state。默认策略变更不触发清理；online 任务结束后的回收仍由 Agent owner 负责。旧 Phase 5 实机证据保留为历史记录，不证明当前新运行默认语义的全部外部软件路径。
 
 跨单元只使用 runtime-validated Tauri IPC、LangGraph SDK/HTTP 和标准 MCP；Frontend 不保存远端消息/checkpoint 的第二权威副本。
 

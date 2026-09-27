@@ -75,8 +75,10 @@ class ProjectRuntimeRecoveryService:
                 reason="PROJECT_WORKSPACE_BUSY", lease=None, record=None
             )
         lease = leases[0] if leases else None
-        selected_thread = thread_id if thread_id is not None else (
-            None if lease is None else lease.thread_id
+        selected_thread = (
+            thread_id
+            if thread_id is not None
+            else (None if lease is None else lease.thread_id)
         )
         record = (
             None
@@ -154,7 +156,9 @@ class ProjectRuntimeRecoveryService:
             record = await self._repository.mark_idle(record, keep_lease=True)
         elif lease.state == "active":
             await self._api.interrupt_workspace_run_lease(lease.lease_id)
-        if record.state != "idle" or not mapping_matches_unresolved_lease(lease, record):
+        if record.state != "idle" or not mapping_matches_unresolved_lease(
+            lease, record
+        ):
             raise ProjectRuntimeRecoveryError("SANDBOX_SESSION_LOST")
 
         session = await self._reconnect_session(
@@ -196,7 +200,7 @@ class ProjectRuntimeRecoveryService:
             raise ProjectRuntimeRecoveryError("SANDBOX_MAPPING_INVALID")
         if not self._cleanup_available:
             if record.state != "disposing":
-                await self._repository.transition(record, state="disposing")
+                await self._repository.mark_cleanup_required(record)
             raise ProjectRuntimeRecoveryError("E2B_CREDENTIAL_MISSING")
         await self._lifecycle.kill(record)
 
@@ -223,7 +227,7 @@ class ProjectRuntimeRecoveryService:
         if not self._cleanup_available:
             if record.state != "disposing":
                 try:
-                    await self._repository.transition(record, state="disposing")
+                    await self._repository.mark_cleanup_required(record)
                 except SandboxMappingConflict:
                     pass
             return

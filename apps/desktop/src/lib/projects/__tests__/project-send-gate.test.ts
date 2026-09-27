@@ -65,12 +65,6 @@ const readyProfile = {
       schemaVersion: 1 as const,
       updatedAt: "2026-09-11T00:00:00Z",
     },
-    transition: {
-      schemaVersion: 1 as const,
-      state: "ready" as const,
-      targetProfile: null,
-      errorCategory: null,
-    },
   },
 };
 
@@ -178,7 +172,7 @@ describe("evaluateProjectSendGate", () => {
     ).toEqual({ allowed: true, disabled: false });
   });
 
-  test("fails closed on profile loading, unavailability, transition and recovery before Project checks", () => {
+  test("fails closed on profile loading, unavailability, saving before Project checks", () => {
     for (const permissionProfile of [
       { phase: "loading" as const },
       {
@@ -194,24 +188,6 @@ describe("evaluateProjectSendGate", () => {
         phase: "updating" as const,
         record: readyProfile.record,
         snapshot: readyProfile.snapshot,
-      },
-      {
-        phase: "recovery-blocked" as const,
-        record: { ...readyProfile.record, profile: "full_access" as const },
-        snapshot: {
-          ...readyProfile.snapshot,
-          record: { ...readyProfile.record, profile: "full_access" as const },
-          transition: {
-            schemaVersion: 1 as const,
-            state: "recovery_required" as const,
-            targetProfile: "ask_user" as const,
-            errorCategory: "SANDBOX_CLEANUP_REQUIRED" as const,
-          },
-        },
-        error: {
-          category: "SANDBOX_CLEANUP_REQUIRED" as const,
-          retryable: true,
-        },
       },
     ]) {
       expect(

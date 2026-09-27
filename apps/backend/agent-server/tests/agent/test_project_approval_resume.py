@@ -6,6 +6,9 @@ from uuid import UUID, uuid4
 import pytest
 from langgraph.store.memory import InMemoryStore
 
+from tests.support.sandbox import active_generation
+from pydantic import ValidationError
+
 import app.agent.agent as agent_module
 from app.agent.approval_state import PendingApprovalSnapshot
 from app.agent.run_context import EffectiveRunContext
@@ -103,7 +106,8 @@ class CurrentBinding:
 async def _interrupted_record(
     repository: SandboxStoreRepository, context: EffectiveRunContext
 ):
-    running = await repository.create_generation(
+    running = await active_generation(
+        repository,
         project_id=context.project_id,
         workspace_binding_version=context.workspace_binding_version,
         sandbox_id="test-only-private-id",
@@ -114,82 +118,59 @@ async def _interrupted_record(
         template_fingerprint="2" * 64,
         expected=None,
     )
-    return await repository.transition(running, state="interrupted")
+    return await repository.mark_idle(running, keep_lease=True)
+
+
+def test_retired_run_context_schema_is_rejected() -> None:
+    with pytest.raises(ValidationError):
+        EffectiveRunContext.model_validate(
+            {**_context().storage_value(), "schemaVersion": 1}
+        )
+
+
+@pytest.mark.asyncio
+async def test_retired_retained_generation_resume_is_rejected() -> None:
+    context = _context()
+    repository = SandboxStoreRepository(InMemoryStore())
+    await _interrupted_record(repository, context)
+    resolver = ApprovalResumeResolver(
+        api=Api((_lease(context),)),
+        project_resolver=CurrentBinding(context),
+    )
+    with pytest.raises(ApprovalResumeError, match="SANDBOX_SESSION_LOST"):
+        await resolver.resolve(
+            thread_id=context.thread_id,
+            pending=PendingApprovalSnapshot(context.thread_id, context, ()),
+        )
 
 
 @pytest.mark.asyncio
 async def test_resume_resolution_preserves_frozen_ask_context_after_auto_revision() -> (
     None
 ):
-    context = _context()
-    repository = SandboxStoreRepository(InMemoryStore())
-    record = await _interrupted_record(repository, context)
+    context = _context().model_copy(
+        update={
+            "workspace_snapshot_id": None,
+            "workspace_run_lease_id": None,
+            "sandbox_generation": None,
+        }
+    )
     binding = CurrentBinding(context)
-    api = Api((_lease(context),))
+    api = Api(())
     resolver = ApprovalResumeResolver(
         api=api,
         project_resolver=binding,
-        repository=repository,
     )
 
     resolution = await resolver.resolve(
         thread_id=context.thread_id,
         pending=PendingApprovalSnapshot(context.thread_id, context, ()),
-        current_profile=_profile("auto_review", 8),
     )
 
     assert resolution.effective_run_context == context
-    assert resolution.lease.lease_id == context.workspace_run_lease_id
-    assert resolution.snapshot.snapshot_id == context.workspace_snapshot_id
-    assert resolution.record == record
+    assert resolution.draft_reference is None
     assert binding.calls == [context.thread_id]
-    assert api.calls == [context.thread_id]
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("lease_update", "record", "expected"),
-    [
-        ({"state": "active"}, True, "SANDBOX_SESSION_LOST"),
-        (
-            {"changeSetId": str(uuid4()), "changeSetState": "ready"},
-            True,
-            "SANDBOX_SESSION_LOST",
-        ),
-        ({"sandboxGeneration": 2}, True, "SANDBOX_SESSION_LOST"),
-        ({"projectId": str(uuid4())}, True, "SANDBOX_SESSION_LOST"),
-        ({"threadId": str(uuid4())}, True, "SANDBOX_SESSION_LOST"),
-        ({"leaseId": str(uuid4())}, True, "SANDBOX_SESSION_LOST"),
-        ({"snapshotId": str(uuid4())}, True, "SANDBOX_SESSION_LOST"),
-        ({"workspaceBindingVersion": 4}, True, "SANDBOX_SESSION_LOST"),
-        ({}, False, "SANDBOX_SESSION_LOST"),
-    ],
-)
-async def test_rejects_non_exact_retained_state_without_resource_creation(
-    lease_update: dict[str, object], record: bool, expected: str
-) -> None:
-    context = _context()
-    repository = SandboxStoreRepository(InMemoryStore())
-    if record:
-        await _interrupted_record(repository, context)
-    binding = CurrentBinding(context)
-    api = Api((_lease(context, **lease_update),))
-    resolver = ApprovalResumeResolver(
-        api=api,
-        project_resolver=binding,
-        repository=repository,
-    )
-
-    with pytest.raises(ApprovalResumeError) as error:
-        await resolver.resolve(
-            thread_id=context.thread_id,
-            pending=PendingApprovalSnapshot(context.thread_id, context, ()),
-            current_profile=_profile("ask_user", 7),
-        )
-
-    assert error.value.category == expected
-    assert binding.calls == [context.thread_id]
-    assert api.calls == [context.thread_id]
+    assert api.calls == []
 
 
 @pytest.mark.asyncio
@@ -202,35 +183,20 @@ async def test_rejects_binding_change_or_online_posture_before_connect() -> None
     resolver = ApprovalResumeResolver(
         api=api,
         project_resolver=changed_binding,
-        repository=repository,
     )
 
     with pytest.raises(ApprovalResumeError, match="WORKSPACE_BINDING_CHANGED"):
         await resolver.resolve(
             thread_id=context.thread_id,
             pending=PendingApprovalSnapshot(context.thread_id, context, ()),
-            current_profile=_profile("ask_user", 7),
         )
-    assert api.calls == []
-
-    offline_binding = CurrentBinding(context)
-    offline_resolver = ApprovalResumeResolver(
-        api=api,
-        project_resolver=offline_binding,
-        repository=repository,
-    )
-    with pytest.raises(ApprovalResumeError, match="PERMISSION_PROFILE_UNAVAILABLE"):
-        await offline_resolver.resolve(
-            thread_id=context.thread_id,
-            pending=PendingApprovalSnapshot(context.thread_id, context, ()),
-            current_profile=_profile("full_access", 9),
-        )
-    assert offline_binding.calls == []
     assert api.calls == []
 
 
 @pytest.mark.asyncio
-async def test_v2_resume_verifies_exact_task_draft_without_requiring_old_sandbox() -> None:
+async def test_task_resume_verifies_exact_task_draft_without_requiring_old_sandbox() -> (
+    None
+):
     base = _context()
     reference = DraftReference(
         task_id=uuid4(),
@@ -250,28 +216,20 @@ async def test_v2_resume_verifies_exact_task_draft_without_requiring_old_sandbox
     repository = SandboxStoreRepository(InMemoryStore())
     binding = CurrentBinding(effective)
     api = Api(())
-    resolver = ApprovalResumeResolver(
-        api=api, project_resolver=binding, repository=repository
-    )
+    resolver = ApprovalResumeResolver(api=api, project_resolver=binding)
 
     resolution = await resolver.resolve(
         thread_id=effective.thread_id,
-        pending=PendingApprovalSnapshot(
-            effective.thread_id, effective, (), reference
-        ),
-        current_profile=_profile("ask_user", 7),
+        pending=PendingApprovalSnapshot(effective.thread_id, effective, (), reference),
     )
 
     assert resolution.draft_reference == reference
-    assert resolution.lease is None
-    assert resolution.snapshot is None
-    assert resolution.record is None
     assert api.draft_calls == [reference]
     assert api.calls == []
 
 
 @pytest.mark.asyncio
-async def test_v2_resume_rejects_missing_draft_for_task_context() -> None:
+async def test_task_resume_rejects_missing_draft_for_task_context() -> None:
     effective = _context().model_copy(
         update={
             "workspace_task_id": uuid4(),
@@ -284,7 +242,6 @@ async def test_v2_resume_rejects_missing_draft_for_task_context() -> None:
     resolver = ApprovalResumeResolver(
         api=Api(()),
         project_resolver=CurrentBinding(effective),
-        repository=SandboxStoreRepository(InMemoryStore()),
     )
 
     with pytest.raises(
@@ -293,36 +250,36 @@ async def test_v2_resume_rejects_missing_draft_for_task_context() -> None:
         await resolver.resolve(
             thread_id=effective.thread_id,
             pending=PendingApprovalSnapshot(effective.thread_id, effective, ()),
-            current_profile=_profile("ask_user", 7),
         )
 
+
 @pytest.mark.asyncio
-async def test_graph_factory_reconnects_frozen_context_without_opening_a_replacement(
+async def test_graph_factory_restores_frozen_draft_and_opens_workspace_lazily(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     context = _context()
+    reference = DraftReference(
+        task_id=uuid4(),
+        logical_run_id=context.logical_run_id,
+        overlay_version=1,
+        interrupt_id="test-stage",
+    )
+    context = context.model_copy(
+        update={"workspace_task_id": reference.task_id, "workspace_overlay_version": 1}
+    )
     composition = create_application_permission_profile_composition()
     runtime = SimpleNamespace(store=InMemoryStore())
     await runtime.store.aput(
         ("application", "permission-profile"),
         "current",
-        _profile("auto_review", 8).storage_value(),
+        _profile("full_access", 8).storage_value(),
     )
-    lease = SimpleNamespace(
-        lease_id=context.workspace_run_lease_id,
-        project_id=context.project_id,
-        thread_id=context.thread_id,
-        workspace_binding_version=context.workspace_binding_version,
-        state="interrupted",
-    )
-    snapshot = SimpleNamespace(snapshot_id=context.workspace_snapshot_id)
     record = SimpleNamespace(
         generation=context.sandbox_generation,
         network_mode="offline",
         permission_profile_revision=context.permission_profile_revision,
     )
-    reconnect_calls: list[dict[str, object]] = []
-    admitted: list[UUID] = []
+    open_calls: list[dict[str, object]] = []
 
     class StateClient:
         def __init__(self, _environment: object) -> None:
@@ -338,24 +295,17 @@ async def test_graph_factory_reconnects_frozen_context_without_opening_a_replace
 
         async def resolve(self, **kwargs: object) -> ApprovalResumeResolution:
             assert kwargs["thread_id"] == context.thread_id
-            assert kwargs["current_profile"] == _profile("auto_review", 8)
             return ApprovalResumeResolution(
                 effective_run_context=context,
-                lease=lease,
-                snapshot=snapshot,
-                record=record,
+                draft_reference=reference,
             )
 
     class Session:
         managed = SimpleNamespace(record=record, sandbox=object())
 
         @classmethod
-        async def open(cls, **_kwargs: object):
-            raise AssertionError("approval resume must not open a replacement session")
-
-        @classmethod
-        async def reconnect(cls, **kwargs: object):
-            reconnect_calls.append(kwargs)
+        async def open_task(cls, **kwargs: object):
+            open_calls.append(kwargs)
             return cls()
 
         async def __aenter__(self):
@@ -364,20 +314,22 @@ async def test_graph_factory_reconnects_frozen_context_without_opening_a_replace
         async def __aexit__(self, *_args: object) -> bool:
             return False
 
-    original_admit = composition.coordinator.admit
-
-    async def admit(logical_run_id: UUID, profile: ApplicationPermissionProfile):
-        admitted.append(logical_run_id)
-        return await original_admit(logical_run_id, profile)
-
     monkeypatch.setattr(
         agent_module,
         "get_application_permission_profile_composition",
         lambda: composition,
     )
-    monkeypatch.setattr(agent_module, "load_api_server_environment", lambda _env: object())
-    monkeypatch.setattr(agent_module, "load_project_control_environment", lambda _env: object())
-    monkeypatch.setattr(agent_module, "load_permission_profile_control_environment", lambda _env: object())
+    monkeypatch.setattr(
+        agent_module, "load_api_server_environment", lambda _env: object()
+    )
+    monkeypatch.setattr(
+        agent_module, "load_project_control_environment", lambda _env: object()
+    )
+    monkeypatch.setattr(
+        agent_module,
+        "load_permission_profile_control_environment",
+        lambda _env: object(),
+    )
     monkeypatch.setattr(agent_module, "ApprovalStateClient", StateClient)
     monkeypatch.setattr(
         agent_module, "ApiServerProjectClient", lambda _environment: object()
@@ -392,7 +344,6 @@ async def test_graph_factory_reconnects_frozen_context_without_opening_a_replace
     )
     monkeypatch.setattr(agent_module, "WorkspaceSynchronizer", lambda _api: object())
     monkeypatch.setattr(agent_module, "ProjectExecutionSession", Session)
-    monkeypatch.setattr(composition.coordinator, "admit", admit)
 
     async with agent_module.open_project_execution(
         config={
@@ -404,19 +355,16 @@ async def test_graph_factory_reconnects_frozen_context_without_opening_a_replace
         runtime=runtime,
     ) as execution:
         assert execution.effective_run_context == context
-        assert execution.session.managed.record is record
+        assert open_calls == []
+        assert execution.session.draft_reference == reference
+        resumed = await execution.session.ensure_workspace()
+        assert resumed.managed.record is record
 
-    assert admitted == [context.logical_run_id]
-    assert reconnect_calls == [
-        {
-            "api": reconnect_calls[0]["api"],
-            "lifecycle": reconnect_calls[0]["lifecycle"],
-            "synchronizer": reconnect_calls[0]["synchronizer"],
-            "lease": lease,
-            "snapshot": snapshot,
-            "record": record,
-            "workspace_binding_version": context.workspace_binding_version,
-            "expected_network_mode": "offline",
-            "expected_profile_revision": context.permission_profile_revision,
-        }
-    ]
+    assert len(open_calls) == 1
+    assert open_calls[0]["logical_run_id"] == context.logical_run_id
+    assert open_calls[0]["draft_reference"] == reference
+    assert (
+        open_calls[0]["permission_profile_revision"]
+        == context.permission_profile_revision
+    )
+    assert open_calls[0]["network_mode"] == "offline"

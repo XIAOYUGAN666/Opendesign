@@ -18,6 +18,7 @@ export type ApplicationPermissionProfileState =
   | { readonly phase: "loading" }
   | {
       readonly phase: "ready";
+      readonly saveError?: PermissionProfileClientError;
       readonly record: ApplicationPermissionProfile;
       readonly snapshot: ApplicationPermissionProfileSnapshot;
     }
@@ -25,12 +26,6 @@ export type ApplicationPermissionProfileState =
       readonly phase: "updating";
       readonly record: ApplicationPermissionProfile;
       readonly snapshot: ApplicationPermissionProfileSnapshot;
-    }
-  | {
-      readonly phase: "recovery-blocked";
-      readonly record: ApplicationPermissionProfile;
-      readonly snapshot: ApplicationPermissionProfileSnapshot;
-      readonly error: PermissionProfileClientError;
     }
   | {
       readonly phase: "unavailable";
@@ -71,6 +66,7 @@ export function useApplicationPermissionProfile({
 
   useEffect(() => {
     mounted.current = true;
+    mutation.current = null;
     const operation = ++requestId.current;
     setState({ phase: "loading" });
     void defaultClient
@@ -97,6 +93,7 @@ export function useApplicationPermissionProfile({
   }, [defaultClient]);
 
   const refresh = useCallback(async () => {
+    if (mutation.current) return mutation.current;
     const operation = ++requestId.current;
     try {
       const snapshot = await defaultClient.get();
@@ -122,10 +119,13 @@ export function useApplicationPermissionProfile({
       ) => Promise<ApplicationPermissionProfileSnapshot>,
     ) => {
       if (mutation.current) return mutation.current;
-      if (state.phase !== "ready" && state.phase !== "recovery-blocked") {
+      if (state.phase !== "ready") {
         return Promise.resolve();
       }
 
+      const generation = ++requestId.current;
+      const isCurrent = () =>
+        mounted.current && requestId.current === generation;
       const previous = state.record;
       const previousSnapshot = state.snapshot;
       setState({
@@ -135,66 +135,35 @@ export function useApplicationPermissionProfile({
       });
       const pending = operation(previous)
         .then((snapshot) => {
-          if (mounted.current) {
+          if (isCurrent()) {
             setState({ phase: "ready", record: snapshot.record, snapshot });
           }
         })
         .catch(async (error: unknown) => {
           const safeError = unavailable(error);
-          if (safeError.category === "PERMISSION_PROFILE_CONFLICT") {
-            try {
-              const snapshot = await defaultClient.get();
-              if (mounted.current) {
-                setState({ phase: "ready", record: snapshot.record, snapshot });
-              }
-              return;
-            } catch (refreshError) {
-              if (mounted.current) {
-                setState({
-                  phase: "unavailable",
-                  record: previous,
-                  snapshot: previousSnapshot,
-                  error: unavailable(refreshError),
-                });
-              }
-              return;
+          try {
+            const snapshot = await defaultClient.get();
+            if (isCurrent()) {
+              setState({
+                phase: "ready",
+                record: snapshot.record,
+                snapshot,
+                saveError: safeError,
+              });
             }
-          }
-          if (
-            mounted.current &&
-            safeError.category === "SANDBOX_CLEANUP_REQUIRED"
-          ) {
-            try {
-              const snapshot = await defaultClient.get();
-              if (mounted.current) {
-                setState({
-                  phase: "recovery-blocked",
-                  record: snapshot.record,
-                  snapshot,
-                  error: safeError,
-                });
-              }
-            } catch {
-              if (mounted.current) {
-                setState({
-                  phase: "recovery-blocked",
-                  record: previous,
-                  snapshot: previousSnapshot,
-                  error: safeError,
-                });
-              }
+          } catch (refreshError) {
+            if (isCurrent()) {
+              setState({
+                phase: "unavailable",
+                record: previous,
+                snapshot: previousSnapshot,
+                error: unavailable(refreshError),
+              });
             }
-          } else if (mounted.current) {
-            setState({
-              phase: "unavailable",
-              record: previous,
-              snapshot: previousSnapshot,
-              error: safeError,
-            });
           }
         })
         .finally(() => {
-          mutation.current = null;
+          if (mutation.current === pending) mutation.current = null;
         });
       mutation.current = pending;
       return pending;
@@ -211,18 +180,7 @@ export function useApplicationPermissionProfile({
     () => runMutation((record) => defaultClient.reset(record.revision)),
     [defaultClient, runMutation],
   );
-  const retry = useCallback(
-    () =>
-      runMutation((record) =>
-        defaultClient.set(
-          state.phase === "recovery-blocked"
-            ? (state.snapshot.transition.targetProfile ?? record.profile)
-            : record.profile,
-          record.revision,
-        ),
-      ),
-    [defaultClient, runMutation, state],
-  );
+  const retry = refresh;
 
   return { state, setProfile, reset, retry, refresh };
 }

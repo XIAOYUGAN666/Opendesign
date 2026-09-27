@@ -55,8 +55,16 @@ def _entry(
 
 
 PARAMETER_COVERAGE: dict[str, ParameterCoverage] = {
-    "model": _entry("model", "active", "app.agent.params.model", True, "Server allowlist model object."),
-    "tools": _entry("tools", "active", "app.agent.params.tools", True, "Native and MCP tools."),
+    "model": _entry(
+        "model",
+        "active",
+        "app.agent.params.model",
+        True,
+        "Server allowlist model object.",
+    ),
+    "tools": _entry(
+        "tools", "active", "app.agent.params.tools", True, "Native and MCP tools."
+    ),
     "system_prompt": _entry(
         "system_prompt",
         "active",
@@ -78,7 +86,13 @@ PARAMETER_COVERAGE: dict[str, ParameterCoverage] = {
         True,
         "Optional read-only knowledge-base retrieval in a scoped knowledge-researcher; no global delegation requirement.",
     ),
-    "skills": _entry("skills", "active", "app.agent.params.skills", True, "Mounts Deep Agents SKILL.md source paths."),
+    "skills": _entry(
+        "skills",
+        "active",
+        "app.agent.params.skills",
+        True,
+        "Mounts Deep Agents SKILL.md source paths.",
+    ),
     "memory": _entry(
         "memory",
         "active",
@@ -105,7 +119,7 @@ PARAMETER_COVERAGE: dict[str, ParameterCoverage] = {
         "omitted_default",
         "app.agent.params.coverage",
         False,
-        "Per-batch HITL names are discovered at runtime by approval middleware; no static interrupt_on map is safe.",
+        "The approval adapter configures official HumanInTheLoopMiddleware per run from execute plus the resolved MCP catalog, using conditional when and safe display arguments.",
     ),
     "response_format": _entry(
         "response_format",
@@ -142,9 +156,27 @@ PARAMETER_COVERAGE: dict[str, ParameterCoverage] = {
         False,
         "LangGraph Agent Server runtime owns BaseStore provisioning; no app-defined store is passed.",
     ),
-    "debug": _entry("debug", "omitted_default", "app.agent.params.coverage", False, "Uses official default False."),
-    "name": _entry("name", "omitted_default", "app.agent.params.coverage", False, "Graph identity comes from langgraph.json."),
-    "cache": _entry("cache", "omitted_default", "app.agent.params.coverage", False, "No app cache layer is configured."),
+    "debug": _entry(
+        "debug",
+        "omitted_default",
+        "app.agent.params.coverage",
+        False,
+        "Uses official default False.",
+    ),
+    "name": _entry(
+        "name",
+        "omitted_default",
+        "app.agent.params.coverage",
+        False,
+        "Graph identity comes from langgraph.json.",
+    ),
+    "cache": _entry(
+        "cache",
+        "omitted_default",
+        "app.agent.params.coverage",
+        False,
+        "No app cache layer is configured.",
+    ),
 }
 
 ACTIVE_CREATE_DEEP_AGENT_PARAM_NAMES = frozenset(

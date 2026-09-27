@@ -7,7 +7,6 @@ from pydantic import ValidationError
 
 from app.agent.params.middleware.approval.grants import ExactActionGrantDescriptor
 from app.agent.params.middleware.approval.interrupts import (
-    ApprovalActionDecision,
     ApprovalActionRequest,
     ApprovalDisplay,
     ApprovalGrantDisplay,
@@ -56,14 +55,19 @@ def test_public_interrupt_is_strict_ordered_and_json_round_trippable() -> None:
         effective=effective(),
     )
     payload = ApprovalInterruptPayload(
-        kind="approval_required", schema_version=1, actions=[request]
+        action_requests=[{"name": "execute", "args": request.model_dump(mode="json")}],
+        review_configs=[
+            {"action_name": "execute", "allowed_decisions": ["approve", "reject"]}
+        ],
     )
 
     serialized = payload.model_dump(mode="json")
-    assert serialized["kind"] == "approval_required"
-    assert serialized["schema_version"] == 1
-    assert serialized["actions"][0]["tool_call_id"] == "call_01"
-    assert serialized["actions"][0]["allowed_options"] == ["deny", "once", "thread"]
+    assert serialized["action_requests"][0]["args"]["tool_call_id"] == "call_01"
+    assert serialized["action_requests"][0]["args"]["allowed_options"] == [
+        "deny",
+        "once",
+        "thread",
+    ]
     assert (
         ApprovalInterruptPayload.model_validate_json(payload.model_dump_json())
         == payload
@@ -73,7 +77,7 @@ def test_public_interrupt_is_strict_ordered_and_json_round_trippable() -> None:
         ApprovalInterruptPayload.model_validate({**serialized, "grant": "forged"})
     with pytest.raises(ValidationError):
         ApprovalInterruptPayload.model_validate({**serialized, "schema_version": True})
-    for required in ("kind", "schema_version"):
+    for required in ("action_requests", "review_configs"):
         with pytest.raises(ValidationError):
             ApprovalInterruptPayload.model_validate(
                 {key: value for key, value in serialized.items() if key != required}
@@ -113,12 +117,11 @@ def test_response_rejects_extra_and_non_exact_decisions() -> None:
     """The response transports choices only, in pending-action order."""
 
     response = ApprovalInterruptResponse(
-        interrupt_id="real-interrupt-id",
-        decisions=[ApprovalActionDecision(tool_call_id="call_01", option_id="once")],
+        decisions=[{"type": "approve"}],
     )
     assert response.model_dump(mode="json") == {
-        "interrupt_id": "real-interrupt-id",
-        "decisions": [{"tool_call_id": "call_01", "option_id": "once"}],
+        "decisions": [{"type": "approve"}],
+        "grant_requests": [],
     }
     with pytest.raises(ValidationError):
         ApprovalInterruptResponse.model_validate(

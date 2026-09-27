@@ -6,6 +6,8 @@ from uuid import UUID, uuid4
 import pytest
 from langgraph.store.memory import InMemoryStore
 
+from tests.support.sandbox import active_generation
+
 from app.project_runtime.api_server_client import UnresolvedWorkspaceLease
 from app.project_runtime.recovery import ProjectRuntimeRecoveryService
 from app.project_runtime.sandbox.repository import SandboxStoreRepository
@@ -68,8 +70,8 @@ class FakeLifecycle:
 
     async def kill(self, record):
         self.killed.append(record.generation)
-        cleanup = await self.repository.transition(record, state="cleanup_required")
-        return await self.repository.transition(cleanup, state="killed")
+        cleanup = await self.repository.mark_cleanup_required(record)
+        return await self.repository.mark_killed(cleanup)
 
 
 @dataclass
@@ -92,7 +94,8 @@ async def test_reconcile_interrupts_an_exact_running_generation_without_resuming
 ):
     project_id, lease_id, thread_id = uuid4(), uuid4(), uuid4()
     repository = SandboxStoreRepository(InMemoryStore())
-    record = await repository.create_generation(
+    record = await active_generation(
+        repository,
         project_id=project_id,
         workspace_binding_version=1,
         sandbox_id="private-exact-id",
@@ -130,14 +133,17 @@ async def test_reconcile_interrupts_an_exact_running_generation_without_resuming
     assert current.generation == record.generation
     assert api.interrupted == [lease_id]
     assert lifecycle.killed == []
-    assert (await service.inspect(project_id, 1, thread_id)).reason == "SANDBOX_RECOVERY_REQUIRED"
+    assert (
+        await service.inspect(project_id, 1, thread_id)
+    ).reason == "SANDBOX_RECOVERY_REQUIRED"
 
 
 @pytest.mark.asyncio
 async def test_reconcile_kills_only_a_provably_orphaned_generation_by_cas() -> None:
     project_id = uuid4()
     repository = SandboxStoreRepository(InMemoryStore())
-    await repository.create_generation(
+    await active_generation(
+        repository,
         project_id=project_id,
         workspace_binding_version=1,
         sandbox_id="private-orphan-id",
@@ -158,7 +164,9 @@ async def test_reconcile_kills_only_a_provably_orphaned_generation_by_cas() -> N
 
     await service.reconcile()
 
-    current = await repository.get(project_id, (await repository.list_records())[0].thread_id)
+    current = await repository.get(
+        project_id, (await repository.list_records())[0].thread_id
+    )
     assert current is not None and current.state == "disposed"
     assert lifecycle.killed == [1]
     assert (await service.inspect(project_id, 1)).reason is None
@@ -170,7 +178,8 @@ async def test_explicit_recovery_reconnects_and_finishes_only_the_exact_interrup
 ):
     project_id, lease_id, thread_id, snapshot_id = uuid4(), uuid4(), uuid4(), uuid4()
     repository = SandboxStoreRepository(InMemoryStore())
-    running = await repository.create_generation(
+    running = await active_generation(
+        repository,
         project_id=project_id,
         workspace_binding_version=1,
         sandbox_id="private-recover-id",
@@ -180,7 +189,7 @@ async def test_explicit_recovery_reconnects_and_finishes_only_the_exact_interrup
         template_id="workspace-tools-v1",
         template_fingerprint="1" * 64,
     )
-    await repository.transition(running, state="interrupted")
+    await repository.mark_idle(running, keep_lease=True)
     api = FakeApi(
         [
             _lease(
@@ -244,7 +253,9 @@ async def test_lost_session_can_be_explicitly_abandoned_without_creating_a_gener
         cleanup_available=True,
     )
 
-    assert (await service.inspect(project_id, 1, thread_id)).reason == "SANDBOX_SESSION_LOST"
+    assert (
+        await service.inspect(project_id, 1, thread_id)
+    ).reason == "SANDBOX_SESSION_LOST"
     await service.abandon(project_id, 1)
 
     assert api.aborted == [lease_id]

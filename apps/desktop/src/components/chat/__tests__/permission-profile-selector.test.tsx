@@ -111,22 +111,10 @@ const ask = {
 };
 const askSnapshot = {
   record: ask,
-  transition: {
-    schemaVersion: 1 as const,
-    state: "ready" as const,
-    targetProfile: null,
-    errorCategory: null,
-  },
 };
 const full = { ...ask, profile: "full_access" as const };
 const fullSnapshot = {
   record: full,
-  transition: {
-    schemaVersion: 1 as const,
-    state: "ready" as const,
-    targetProfile: null,
-    errorCategory: null,
-  },
 };
 
 describe("PermissionProfileSelector", () => {
@@ -231,16 +219,16 @@ describe("PermissionProfileSelector", () => {
     expect(screen.getByText("要开启完全访问权限吗？")).toBeInTheDocument();
   });
 
-  test("keeps the current profile disabled while recovery is blocked", () => {
+  test("shows a save error while retaining the freshly read profile", () => {
     const onSelect = jest.fn();
     render(
       <PermissionProfileSelector
         state={{
-          phase: "recovery-blocked",
+          phase: "ready",
           record: ask,
           snapshot: askSnapshot,
-          error: {
-            category: "SANDBOX_CLEANUP_REQUIRED",
+          saveError: {
+            category: "PERMISSION_PROFILE_UNAVAILABLE",
             retryable: true,
           },
         }}
@@ -251,12 +239,9 @@ describe("PermissionProfileSelector", () => {
 
     expect(
       screen.getByRole("button", { name: /应用权限设置.*请求批准/ }),
-    ).toBeDisabled();
-    expect(
-      screen.getByRole("button", { name: "重试切换" }),
-    ).toBeInTheDocument();
+    ).not.toBeDisabled();
     expect(screen.getByRole("status")).toHaveTextContent(
-      "权限切换未完成，发送已暂停。",
+      "保存未确认，已重新读取当前设置。请核对后重试。",
     );
   });
 });

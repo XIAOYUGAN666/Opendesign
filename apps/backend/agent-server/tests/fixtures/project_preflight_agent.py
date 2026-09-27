@@ -25,7 +25,14 @@ class ChatState(MessagesState):
 
 
 def _prompt(state: ChatState) -> str:
-    return next((str(message.content) for message in reversed(state["messages"]) if message.type == "human"), "")
+    return next(
+        (
+            str(message.content)
+            for message in reversed(state["messages"])
+            if message.type == "human"
+        ),
+        "",
+    )
 
 
 def activity_node(state: ChatState) -> dict[str, object]:
@@ -34,11 +41,18 @@ def activity_node(state: ChatState) -> dict[str, object]:
         return {}
     tool_count = 1 if "phase6 工具审批" in prompt else 2
     tool_calls = [
-        {"name": f"fixture_tool_{index}", "args": {"index": index}, "id": f"fixture-tool-{index}", "type": "tool_call"}
+        {
+            "name": f"fixture_tool_{index}",
+            "args": {"index": index},
+            "id": f"fixture-tool-{index}",
+            "type": "tool_call",
+        }
         for index in range(1, tool_count + 1)
     ]
     return {
-        "messages": [AIMessage(id="fixture-tool-activity-ai", content="", tool_calls=tool_calls)],
+        "messages": [
+            AIMessage(id="fixture-tool-activity-ai", content="", tool_calls=tool_calls)
+        ],
     }
 
 
@@ -47,17 +61,37 @@ def approval_node(state: ChatState) -> dict[str, object]:
     if "phase6" not in prompt:
         return {}
     count = 1 if "工具审批" in prompt else (2 if "多项" in prompt else 1)
-    actions = [{
-        "tool_call_id": "fixture-tool-1" if "工具审批" in prompt else f"fixture-{index}",
-        "action_hash": "a" * 64,
-        "display": {"title": f"测试操作 {index}", "summary": "离线工作区内的测试操作", "detail": None},
-        "reason": "执行前需要你的决定。",
-        "allowed_options": ["deny", "once"] if "无范围" in prompt else ["deny", "once", "thread"],
-        "grant_descriptor": None if "无范围" in prompt else {
-            "descriptor_hash": "b" * 64, "display": "仅相同操作",
-        },
-    } for index in range(1, count + 1)]
-    payload = {"kind": "approval_required", "schema_version": 1, "actions": actions}
+    actions = [
+        {
+            "tool_call_id": "fixture-tool-1"
+            if "工具审批" in prompt
+            else f"fixture-{index}",
+            "action_hash": "a" * 64,
+            "display": {
+                "title": f"测试操作 {index}",
+                "summary": "离线工作区内的测试操作",
+                "detail": None,
+            },
+            "reason": "执行前需要你的决定。",
+            "allowed_options": ["deny", "once"]
+            if "无范围" in prompt
+            else ["deny", "once", "thread"],
+            "grant_descriptor": None
+            if "无范围" in prompt
+            else {
+                "descriptor_hash": "b" * 64,
+                "display": "仅相同操作",
+            },
+        }
+        for index in range(1, count + 1)
+    ]
+    payload = {
+        "action_requests": [{"name": "execute", "args": action} for action in actions],
+        "review_configs": [
+            {"action_name": "execute", "allowed_decisions": ["approve", "reject"]}
+            for _ in actions
+        ],
+    }
     if "无效" in prompt:
         payload["schema_version"] = 99
     response = interrupt(payload)
@@ -71,9 +105,13 @@ async def answer_node(state: ChatState) -> dict[str, object]:
     user_text = " ".join(str(message.content) for message in state["messages"])
     if "验证工具活动" in user_text or "phase6 工具审批" in user_text:
         await asyncio.sleep(1.2)
-        tool_ai = next(message for message in state["messages"] if message.id == "fixture-tool-activity-ai")
+        tool_ai = next(
+            message
+            for message in state["messages"]
+            if message.id == "fixture-tool-activity-ai"
+        )
         denied = any(
-            decision.get("option_id") == "deny"
+            decision.get("type") == "reject"
             for decision in (state.get("approval_decisions") or {}).get("decisions", [])
             if isinstance(decision, dict)
         )

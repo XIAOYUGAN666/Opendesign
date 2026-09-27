@@ -31,7 +31,7 @@ from tests.agent.test_plugin_registry import snapshot
 async def test_required_or_rejected_approval_has_zero_plugin_admissions_and_requests(
     monkeypatch,
 ):
-    import app.agent.params.middleware.approval.middleware as approval_module
+    import langchain.agents.middleware.human_in_the_loop as approval_module
 
     server = FastMCP("approval")
     calls = []
@@ -104,7 +104,11 @@ async def test_required_or_rejected_approval_has_zero_plugin_admissions_and_requ
             ModelRequest(state=state, runtime=runtime, tools=[wrapped]),
             lambda _: model_handler(call),
         )
-        pending = {**state, **response.command.update}
+        pending = {
+            **state,
+            **response.command.update,
+            "messages": response.model_response.result,
+        }
 
         async def handler(request):
             return await wrapped.ainvoke({**request.tool_call, "type": "tool_call"})
@@ -119,8 +123,7 @@ async def test_required_or_rejected_approval_has_zero_plugin_admissions_and_requ
             approval_module,
             "interrupt",
             lambda _: {
-                "interrupt_id": "real-interrupt",
-                "decisions": [{"tool_call_id": "plugin-call", "option_id": "deny"}],
+                "decisions": [{"type": "reject"}],
             },
         )
         decision = await middleware.aafter_model(pending, runtime)

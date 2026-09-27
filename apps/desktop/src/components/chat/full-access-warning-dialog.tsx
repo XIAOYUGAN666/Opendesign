@@ -49,10 +49,8 @@ export function FullAccessWarningDialog({
                   要开启完全访问权限吗？
                 </DialogTitle>
                 <DialogDescription>
-                  完全访问权限会为本次工程任务创建可联网的 E2B
-                  沙箱，并自动执行已注册、已规范化且仍受 Workspace
-                  边界约束的动作。 它不授予 Windows
-                  主机、任意本地文件、未注册工具或密钥访问权限。
+                  完全访问权限会让新运行按需使用联网执行环境，并自动执行已注册、已规范化且受工作区边界约束的动作。
+                  正在运行或等待审批的任务保留原权限。切回其他模式仅影响新运行；如需立即停止联网操作，请先停止相关任务。
                 </DialogDescription>
               </div>
             </div>
@@ -70,7 +68,7 @@ export function FullAccessWarningDialog({
               <div className="min-w-0">
                 <p className="text-sm font-medium">联网执行环境</p>
                 <p className="text-muted-foreground text-xs leading-4">
-                  为本次任务提供可联网的工具执行能力。
+                  为新运行按需提供联网工具执行能力。
                 </p>
               </div>
             </li>
@@ -104,8 +102,7 @@ export function FullAccessWarningDialog({
             <TriangleAlertIcon aria-hidden="true" />
             <AlertTitle>请确认风险边界</AlertTitle>
             <AlertDescription>
-              风险动作不再等待人工或自动
-              reviewer。若权限状态无法确认，切换会保持原权限并停止发送。
+              新运行中的风险动作不再等待人工或自动审批。保存结果未确认时会重新读取当前设置；读取失败时暂停发送。
             </AlertDescription>
           </Alert>
         </div>

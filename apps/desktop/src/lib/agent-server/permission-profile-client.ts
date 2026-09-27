@@ -98,12 +98,6 @@ function createDeterministicE2ePermissionProfileClient(): ApplicationPermissionP
   };
   const snapshot = () => ({
     record,
-    transition: {
-      schemaVersion: 1 as const,
-      state: "ready" as const,
-      targetProfile: null,
-      errorCategory: null,
-    },
   });
   const update = (
     profile: PermissionProfile,

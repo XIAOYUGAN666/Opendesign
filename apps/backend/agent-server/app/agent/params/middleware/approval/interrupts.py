@@ -1,7 +1,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Annotated, Literal
+from typing import Literal
+
+from langchain.agents.middleware.human_in_the_loop import (
+    ActionRequest,
+    ReviewConfig,
+    ApproveDecision,
+    RejectDecision,
+)
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -79,45 +86,77 @@ class ApprovalActionRequest(_StrictPublicModel):
 
 
 class ApprovalInterruptPayload(_StrictPublicModel):
-    kind: Literal["approval_required"]
-    schema_version: Annotated[int, Field(strict=True, ge=1, le=1)]
-    actions: tuple[ApprovalActionRequest, ...] = Field(
-        min_length=1, max_length=16, strict=False
-    )
+    """Official HITL envelope, with an application-owned safe argument projection."""
+
+    action_requests: list[ActionRequest] = Field(min_length=1, max_length=16)
+    review_configs: list[ReviewConfig] = Field(min_length=1, max_length=16)
+
+    @property
+    def actions(self) -> tuple[ApprovalActionRequest, ...]:
+        return tuple(
+            ApprovalActionRequest.model_validate(item["args"])
+            for item in self.action_requests
+        )
 
     @model_validator(mode="after")
     def _validate_actions(self) -> ApprovalInterruptPayload:
-        identifiers = [action.tool_call_id for action in self.actions]
-        if len(set(identifiers)) != len(identifiers):
+        actions = self.actions
+        if len({action.tool_call_id for action in actions}) != len(actions):
             raise ValueError("approval action ids must be unique")
-        return self
-
-
-class ApprovalActionDecision(_StrictPublicModel):
-    tool_call_id: str = Field(min_length=1, max_length=256)
-    option_id: ApprovalOptionId
-
-    @model_validator(mode="after")
-    def _reject_controls(self) -> ApprovalActionDecision:
-        if _has_control_characters(self.tool_call_id):
-            raise ValueError("approval decision contains control characters")
+        if len(self.review_configs) != len(actions):
+            raise ValueError("invalid review configuration")
+        for request, config in zip(
+            self.action_requests, self.review_configs, strict=True
+        ):
+            if config["action_name"] != request["name"] or config[
+                "allowed_decisions"
+            ] != ["approve", "reject"]:
+                raise ValueError("unsupported review configuration")
         return self
 
 
 class ApprovalInterruptResponse(_StrictPublicModel):
-    interrupt_id: str = Field(min_length=1, max_length=512)
-    decisions: tuple[ApprovalActionDecision, ...] = Field(
-        min_length=1, max_length=16, strict=False
+    """Official decisions plus a bounded product extension for exact Thread grants."""
+
+    decisions: list[ApproveDecision | RejectDecision] = Field(
+        min_length=1, max_length=16
     )
+    grant_requests: tuple[str, ...] = Field(default=(), max_length=16, strict=False)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _strict_decisions(cls, value):
+        if not isinstance(value, dict) or not isinstance(value.get("decisions"), list):
+            raise ValueError("invalid decisions")
+        for decision in value["decisions"]:
+            if not isinstance(decision, dict):
+                raise ValueError("invalid decision")
+            allowed = (
+                {"type"} if decision.get("type") == "approve" else {"type", "message"}
+            )
+            if (
+                decision.get("type") not in {"approve", "reject"}
+                or set(decision) - allowed
+            ):
+                raise ValueError("invalid decision")
+            if "message" in decision and (
+                not isinstance(decision["message"], str)
+                or len(decision["message"]) > 1024
+            ):
+                raise ValueError("invalid rejection message")
+        return value
 
     @model_validator(mode="after")
-    def _validate_response(self) -> ApprovalInterruptResponse:
-        if _has_control_characters(self.interrupt_id):
-            raise ValueError("approval interrupt id contains control characters")
-        identifiers = [decision.tool_call_id for decision in self.decisions]
-        if len(set(identifiers)) != len(identifiers):
-            raise ValueError("approval decision ids must be unique")
+    def _validate_grants(self) -> ApprovalInterruptResponse:
+        if len(set(self.grant_requests)) != len(self.grant_requests) or any(
+            not item or len(item) > 256 or _has_control_characters(item)
+            for item in self.grant_requests
+        ):
+            raise ValueError("invalid grant request")
         return self
+
+    def official_response(self) -> dict[str, object]:
+        return {"decisions": self.decisions}
 
 
 def build_approval_action(

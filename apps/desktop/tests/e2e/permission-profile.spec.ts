@@ -6,17 +6,26 @@ test.describe("application permission profile", () => {
   }) => {
     await page.goto("/");
 
-    const fullAccess = page.getByRole("button", { name: /完全访问权限/ });
-    await expect(fullAccess).toBeVisible();
-    await fullAccess.click();
-    await expect(page.getByText("确认完全访问权限")).toBeVisible();
+    const selector = page.getByRole("button", { name: /^应用权限设置：/ });
+    await expect(selector).toBeEnabled();
+    const initialLabel = await selector.getAttribute("aria-label");
+    await selector.click();
+    await page.getByRole("menuitemradio", { name: /^完全访问权限/ }).click();
+    await expect(
+      page.getByRole("dialog", { name: "要开启完全访问权限吗？" }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "取消" }).click();
-    await expect(page.getByText("确认完全访问权限")).toHaveCount(0);
-    await expect(fullAccess).toHaveAttribute("aria-pressed", "false");
+    await expect(
+      page.getByRole("dialog", { name: "要开启完全访问权限吗？" }),
+    ).toHaveCount(0);
+    await expect(selector).toHaveAttribute("aria-label", initialLabel!);
 
-    await fullAccess.click();
+    await selector.click();
+    await page.getByRole("menuitemradio", { name: /^完全访问权限/ }).click();
     await page.getByRole("button", { name: "确认并切换" }).click();
-    await expect(page.getByText("在线完全访问已启用")).toBeVisible();
-    await expect(fullAccess).toHaveAttribute("aria-pressed", "true");
+    await expect(selector).toHaveAttribute(
+      "aria-label",
+      "应用权限设置：完全访问权限",
+    );
   });
 });

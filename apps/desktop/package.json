@@ -23,7 +23,9 @@
     "test:compatibility:approval": "uv run --project ../backend/agent-server python ../backend/agent-server/tests/support/run_compatibility_browser.py",
     "test:watch": "jest --watch",
     "tauri": "tauri",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "generate:approval-contracts": "node scripts/generate-approval-contracts.mjs",
+    "check:approval-contracts": "node scripts/generate-approval-contracts.mjs --check"
   },
   "dependencies": {
     "@assistant-ui/react": "^0.15.17",

@@ -1,6 +1,6 @@
 use desktop_core::permission_profile::{
     ApplicationPermissionProfile, ApplicationPermissionProfileSnapshot, PermissionProfile,
-    PermissionProfilePublicError, PermissionProfileTransition, PermissionProfileTransitionState,
+    PermissionProfilePublicError,
 };
 use serde_json::json;
 
@@ -13,12 +13,6 @@ fn permission_profile_dtos_use_the_frozen_camel_case_contract() {
             schema_version: 1,
             updated_at: "2026-09-11T00:00:00Z".to_string(),
         },
-        transition: PermissionProfileTransition {
-            schema_version: 1,
-            state: PermissionProfileTransitionState::Ready,
-            target_profile: None,
-            error_category: None,
-        },
     };
 
     assert_eq!(
@@ -29,12 +23,6 @@ fn permission_profile_dtos_use_the_frozen_camel_case_contract() {
                 "revision": 2,
                 "schemaVersion": 1,
                 "updatedAt": "2026-09-11T00:00:00Z"
-            },
-            "transition": {
-                "schemaVersion": 1,
-                "state": "ready",
-                "targetProfile": null,
-                "errorCategory": null
             }
         })
     );

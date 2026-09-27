@@ -1,28 +1,17 @@
-export type ApprovalOptionId = "deny" | "once" | "thread";
-export type ApprovalAction = Readonly<{
-  tool_call_id: string;
-  action_hash: string;
-  display: Readonly<{ title: string; summary: string; detail?: string | null }>;
-  reason: string;
-  allowed_options: readonly ApprovalOptionId[];
-  grant_descriptor?: Readonly<{
-    descriptor_hash: string;
-    display: string;
-  }> | null;
-}>;
+import type {
+  ApprovalActionRequest,
+  ApprovalInterruptResponse,
+} from "./generated/approval-contract";
+export type { ApprovalInterruptResponse } from "./generated/approval-contract";
+export type ApprovalAction = ApprovalActionRequest;
+export type ApprovalOptionId = ApprovalAction["allowed_options"][number];
 export type ApprovalInterruptPayload = Readonly<{
-  kind: "approval_required";
-  schema_version: 1;
   actions: readonly ApprovalAction[];
 }>;
 export type ApprovalInterrupt = Readonly<{
   interruptId: string;
   payload: ApprovalInterruptPayload;
 }>;
-export type ApprovalInterruptResponse = {
-  interrupt_id: string;
-  decisions: { tool_call_id: string; option_id: ApprovalOptionId }[];
-};
 export type ApprovalInterruptParseResult =
   { status: "valid"; interrupt: ApprovalInterrupt } | { status: "invalid" };
 
@@ -106,28 +95,49 @@ export function parseApprovalInterrupt(interrupt: {
   if (
     !text(interrupt.id, 512) ||
     !record(value) ||
-    !keys(value, ["kind", "schema_version", "actions"]) ||
-    value.kind !== "approval_required" ||
-    value.schema_version !== 1 ||
-    !Array.isArray(value.actions) ||
-    value.actions.length < 1 ||
-    value.actions.length > 16 ||
-    !value.actions.every(action) ||
-    new Set(value.actions.map((item) => item.tool_call_id)).size !==
-      value.actions.length
+    !keys(
+      value,
+      ["actionRequests", "reviewConfigs"],
+      ["action_requests", "review_configs"],
+    ) ||
+    !Array.isArray(value.actionRequests) ||
+    !Array.isArray(value.reviewConfigs) ||
+    value.actionRequests.length < 1 ||
+    value.actionRequests.length > 16 ||
+    value.actionRequests.length !== value.reviewConfigs.length
   ) {
     return { status: "invalid" };
   }
+  const actions: ApprovalAction[] = [];
+  // useLangChainInterrupts exposes the SDK's canonical camelCase projection.
+  // Its accompanying Python aliases are SDK-owned, never a second input path.
+  for (let index = 0; index < value.actionRequests.length; index++) {
+    const request: unknown = value.actionRequests[index];
+    const config: unknown = value.reviewConfigs[index];
+    if (
+      !record(request) ||
+      !keys(request, ["name", "args"], ["description", "action_name"]) ||
+      !text(request.name, 256) ||
+      !action(request.args) ||
+      (request.description !== undefined && !text(request.description, 240)) ||
+      !record(config) ||
+      !keys(
+        config,
+        ["action_name", "allowedDecisions"],
+        ["allowed_decisions"],
+      ) ||
+      config.action_name !== request.name ||
+      JSON.stringify(config.allowedDecisions) !==
+        JSON.stringify(["approve", "reject"])
+    )
+      return { status: "invalid" };
+    actions.push(request.args);
+  }
+  if (new Set(actions.map((item) => item.tool_call_id)).size !== actions.length)
+    return { status: "invalid" };
   return {
     status: "valid",
-    interrupt: {
-      interruptId: interrupt.id,
-      payload: {
-        kind: "approval_required",
-        schema_version: 1,
-        actions: value.actions,
-      },
-    },
+    interrupt: { interruptId: interrupt.id, payload: { actions } },
   };
 }
 
@@ -137,11 +147,15 @@ export function buildApprovalResponse(
 ): ApprovalInterruptResponse {
   if (selections.size !== interrupt.payload.actions.length)
     throw new Error("审批选择不完整");
+  const grant_requests: string[] = [];
   const decisions = interrupt.payload.actions.map((item) => {
     const optionId = selections.get(item.tool_call_id);
     if (!optionId || !item.allowed_options.includes(optionId))
       throw new Error("审批选择无效");
-    return { tool_call_id: item.tool_call_id, option_id: optionId };
+    if (optionId === "thread") grant_requests.push(item.tool_call_id);
+    return {
+      type: optionId === "deny" ? ("reject" as const) : ("approve" as const),
+    };
   });
-  return { interrupt_id: interrupt.interruptId, decisions };
+  return grant_requests.length ? { decisions, grant_requests } : { decisions };
 }

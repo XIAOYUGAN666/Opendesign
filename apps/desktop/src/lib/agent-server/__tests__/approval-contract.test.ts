@@ -11,11 +11,15 @@ const action = {
   allowed_options: ["deny", "once"],
   grant_descriptor: null,
 };
-const value = {
-  kind: "approval_required",
-  schema_version: 1,
-  actions: [action],
-};
+const payload = (actions = [action]) =>
+  ({
+    actionRequests: actions.map((args) => ({ name: "execute", args })),
+    reviewConfigs: actions.map(() => ({
+      action_name: "execute",
+      allowedDecisions: ["approve", "reject"],
+    })),
+  }) as Record<string, unknown>;
+const value = payload();
 
 it("builds only ordered decision fields from a valid current interrupt", () => {
   const parsed = parseApprovalInterrupt({ id: "current", value });
@@ -24,8 +28,7 @@ it("builds only ordered decision fields from a valid current interrupt", () => {
   expect(
     buildApprovalResponse(parsed.interrupt, new Map([["call-1", "once"]])),
   ).toEqual({
-    interrupt_id: "current",
-    decisions: [{ tool_call_id: "call-1", option_id: "once" }],
+    decisions: [{ type: "approve" }],
   });
   expect(() =>
     buildApprovalResponse(parsed.interrupt, new Map([["call-1", "thread"]])),
@@ -38,13 +41,13 @@ it.each([
   { ...value, schema_version: 2 },
   { ...value, kind: "automatic_review" },
   { ...value, project_id: "forged" },
-  { ...value, actions: [] },
-  { ...value, actions: [action, action] },
-  { ...value, actions: [{ ...action, action_hash: "A".repeat(64) }] },
-  { ...value, actions: [{ ...action, reason: "secret\ntext" }] },
-  { ...value, actions: [{ ...action, allowed_options: ["once"] }] },
-  { ...value, actions: [{ ...action, allowed_options: ["deny", "deny"] }] },
-  { ...value, actions: [{ ...action, allowed_options: ["deny", "thread"] }] },
+  payload([]),
+  payload([action, action]),
+  payload([{ ...action, action_hash: "A".repeat(64) }]),
+  payload([{ ...action, reason: "secret\ntext" }]),
+  payload([{ ...action, allowed_options: ["once"] }]),
+  payload([{ ...action, allowed_options: ["deny", "deny"] }]),
+  payload([{ ...action, allowed_options: ["deny", "thread"] }]),
   {
     ...value,
     actions: [
@@ -65,22 +68,23 @@ it.each([
 });
 
 it("accepts thread only with the declared safe descriptor", () => {
+  const grantedAction = {
+    ...action,
+    allowed_options: ["deny", "once", "thread"],
+    grant_descriptor: { descriptor_hash: "b".repeat(64), display: "相同操作" },
+  };
+  const parsed = parseApprovalInterrupt({
+    id: "current",
+    value: {
+      actionRequests: [{ name: "execute", args: grantedAction }],
+      reviewConfigs: [
+        { action_name: "execute", allowedDecisions: ["approve", "reject"] },
+      ],
+    },
+  });
+  expect(parsed.status).toBe("valid");
+  if (parsed.status !== "valid") throw new Error("invalid");
   expect(
-    parseApprovalInterrupt({
-      id: "current",
-      value: {
-        ...value,
-        actions: [
-          {
-            ...action,
-            allowed_options: ["deny", "once", "thread"],
-            grant_descriptor: {
-              descriptor_hash: "b".repeat(64),
-              display: "相同操作",
-            },
-          },
-        ],
-      },
-    }).status,
-  ).toBe("valid");
+    buildApprovalResponse(parsed.interrupt, new Map([["call-1", "thread"]])),
+  ).toEqual({ decisions: [{ type: "approve" }], grant_requests: ["call-1"] });
 });

@@ -176,8 +176,6 @@ async fn parse_error_response(
         StatusCode::SERVICE_UNAVAILABLE => matches!(
             envelope.error.category,
             PermissionProfileErrorCategory::PermissionProfileUnavailable
-                | PermissionProfileErrorCategory::PermissionProfileBusy
-                | PermissionProfileErrorCategory::SandboxCleanupRequired
         ),
         _ => false,
     };
@@ -278,21 +276,21 @@ mod tests {
             let get = read_request(&mut stream).to_ascii_lowercase();
             assert!(get.starts_with("get /application/permission-profile http/1.1"));
             assert!(get.contains("authorization: bearer control-test-token"));
-            write_snapshot_response(&mut stream, "{\"record\":{\"profile\":\"ask_user\",\"revision\":1,\"schemaVersion\":1,\"updatedAt\":\"2026-09-11T00:00:00Z\"},\"transition\":{\"schemaVersion\":1,\"state\":\"ready\",\"targetProfile\":null,\"errorCategory\":null}}");
+            write_snapshot_response(&mut stream, "{\"record\":{\"profile\":\"ask_user\",\"revision\":1,\"schemaVersion\":1,\"updatedAt\":\"2026-09-11T00:00:00Z\"}}");
 
             let (mut stream, _) = listener.accept().expect("accept PUT");
             let put = read_request(&mut stream).to_ascii_lowercase();
             assert!(put.starts_with("put /application/permission-profile http/1.1"));
             assert!(put.contains("authorization: bearer control-test-token"));
             assert!(put.contains("{\"profile\":\"auto_review\",\"expectedrevision\":1}"));
-            write_snapshot_response(&mut stream, "{\"record\":{\"profile\":\"auto_review\",\"revision\":2,\"schemaVersion\":1,\"updatedAt\":\"2026-09-11T00:00:00Z\"},\"transition\":{\"schemaVersion\":1,\"state\":\"ready\",\"targetProfile\":null,\"errorCategory\":null}}");
+            write_snapshot_response(&mut stream, "{\"record\":{\"profile\":\"auto_review\",\"revision\":2,\"schemaVersion\":1,\"updatedAt\":\"2026-09-11T00:00:00Z\"}}");
 
             let (mut stream, _) = listener.accept().expect("accept reset");
             let reset = read_request(&mut stream).to_ascii_lowercase();
             assert!(reset.starts_with("post /application/permission-profile/reset http/1.1"));
             assert!(reset.contains("authorization: bearer control-test-token"));
             assert!(reset.contains("{\"expectedrevision\":2}"));
-            write_snapshot_response(&mut stream, "{\"record\":{\"profile\":\"ask_user\",\"revision\":3,\"schemaVersion\":1,\"updatedAt\":\"2026-09-11T00:00:00Z\"},\"transition\":{\"schemaVersion\":1,\"state\":\"ready\",\"targetProfile\":null,\"errorCategory\":null}}");
+            write_snapshot_response(&mut stream, "{\"record\":{\"profile\":\"ask_user\",\"revision\":3,\"schemaVersion\":1,\"updatedAt\":\"2026-09-11T00:00:00Z\"}}");
         });
 
         let client = PermissionProfileClient::new().expect("create client");

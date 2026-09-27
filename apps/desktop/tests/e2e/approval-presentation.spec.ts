@@ -37,7 +37,9 @@ for (const [label, option] of [
     );
     await expect(page.getByRole("button", { name: "发送消息" })).toHaveCount(0);
     await expect(
-      page.getByText(`phase6 单项 ${option}`, { exact: true }),
+      page
+        .locator(".aui-user-message-content")
+        .getByText(`phase6 单项 ${option}`, { exact: true }),
     ).toBeVisible();
     await expect(page.getByRole("group", { name: "应用权限设置" })).toHaveCount(
       0,
@@ -52,8 +54,8 @@ for (const [label, option] of [
         namespace: [],
         interrupt_id: expect.any(String),
         response: {
-          interrupt_id: expect.any(String),
-          decisions: [{ tool_call_id: "fixture-1", option_id: option }],
+          decisions: [{ type: option === "deny" ? "reject" : "approve" }],
+          ...(option === "thread" ? { grant_requests: ["fixture-1"] } : {}),
         },
       },
     ]);
@@ -87,8 +89,8 @@ test("multi-action waits for ordered choices and posts a single response", async
   );
   await page.getByRole("button", { name: "提交审批决定" }).click();
   expect((await request).postDataJSON().params.response.decisions).toEqual([
-    { tool_call_id: "fixture-1", option_id: "deny" },
-    { tool_call_id: "fixture-2", option_id: "once" },
+    { type: "reject" },
+    { type: "approve" },
   ]);
 });
 

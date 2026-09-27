@@ -15,7 +15,9 @@ describe("FullAccessWarningDialog", () => {
     );
 
     expect(screen.getByText("要开启完全访问权限吗？")).toBeInTheDocument();
-    expect(screen.getByText(/不授予 Windows 主机/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/正在运行或等待审批的任务保留原权限/),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
 
     expect(onOpenChange).toHaveBeenCalledWith(false);

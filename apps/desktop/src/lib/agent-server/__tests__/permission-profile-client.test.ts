@@ -20,12 +20,6 @@ const record = {
 };
 const snapshot = (nextRecord = record) => ({
   record: nextRecord,
-  transition: {
-    schemaVersion: 1 as const,
-    state: "ready" as const,
-    targetProfile: null,
-    errorCategory: null,
-  },
 });
 
 describe("application permission profile client", () => {

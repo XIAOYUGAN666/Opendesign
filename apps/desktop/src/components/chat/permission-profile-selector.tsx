@@ -111,15 +111,23 @@ export function PermissionProfileSelector({
   }
   if (state.phase === "unavailable") {
     return (
-      <Badge
-        variant="outline"
-        role="status"
-        aria-live="polite"
-        aria-label="权限设置暂时不可用"
-      >
-        <CircleAlertIcon data-icon="inline-start" />
-        权限设置暂时不可用
-      </Badge>
+      <div className="flex items-center gap-1">
+        <Badge
+          variant="outline"
+          role="status"
+          aria-live="polite"
+          aria-label="权限设置暂时不可用"
+        >
+          <CircleAlertIcon data-icon="inline-start" />
+          权限设置暂时不可用
+        </Badge>
+        {onRetry ? (
+          <Button type="button" variant="link" size="sm" onClick={onRetry}>
+            <RotateCcwIcon aria-hidden="true" />
+            重新读取
+          </Button>
+        ) : null}
+      </div>
     );
   }
 
@@ -129,8 +137,7 @@ export function PermissionProfileSelector({
   );
   const SelectedIcon = selectedChoice?.icon ?? ShieldCheckIcon;
   const updating = state.phase === "updating";
-  const recoveryBlocked = state.phase === "recovery-blocked";
-  const triggerDisabled = updating || recoveryBlocked;
+  const triggerDisabled = updating;
 
   function updateWarningOpen(open: boolean) {
     setWarningOverride(
@@ -190,13 +197,13 @@ export function PermissionProfileSelector({
           >
             <DropdownMenuGroup>
               <DropdownMenuLabel className="px-2 py-1.5 text-sm text-foreground">
-                应如何批准 OpenDesign 操作？
+                新运行应如何批准操作？
               </DropdownMenuLabel>
             </DropdownMenuGroup>
             {selected === "full_access" ? (
               <Badge variant="destructive" className="mx-2 mb-1">
                 <ShieldCheckIcon data-icon="inline-start" />
-                在线完全访问已启用
+                新运行默认在线完全访问
               </Badge>
             ) : null}
             <DropdownMenuSeparator />
@@ -241,26 +248,14 @@ export function PermissionProfileSelector({
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-        {recoveryBlocked && onRetry ? (
-          <Button
-            type="button"
-            variant="link"
-            size="sm"
-            className="text-destructive"
-            onClick={onRetry}
-          >
-            <RotateCcwIcon data-icon="inline-start" aria-hidden="true" />
-            重试切换
-          </Button>
-        ) : null}
       </div>
-      {recoveryBlocked ? (
+      {state.phase === "ready" && state.saveError ? (
         <p
           role="status"
           aria-live="polite"
           className="text-xs text-destructive"
         >
-          权限切换未完成，发送已暂停。
+          保存未确认，已重新读取当前设置。请核对后重试。
         </p>
       ) : null}
       <FullAccessWarningDialog

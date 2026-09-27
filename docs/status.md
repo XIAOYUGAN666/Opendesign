@@ -1,6 +1,14 @@
 # 当前状态
 
-最后核实：2026-09-26
+最后核实：2026-09-27
+
+2026-09-27 当前权限线路已改为版本化新运行默认策略与官方 HITL：设置不等待资源回收，旧审批保留冻结上下文；HTTP boundary 校验标准 decisions 和独立 grant_requests，执行前保留硬性禁止、身份/permit/attempt 检查。旧全局 admission/transition、旧审批响应和无版本 action/grant 读取已删除。实现依据见 [Agent 架构](../apps/backend/agent-server/docs/architecture.md) 与 [ADR 0012](architecture/adr/0012-gate-model-tools-with-action-bound-permits.md)。
+
+本轮 Desktop Jest 为 91 suites / 422 tests passed，typecheck、契约生成漂移检查、static build、本次修改文件 lint/format、Rust fmt/Clippy/test/check 均通过。Playwright 为 29 passed / 4 failed：审批与权限设置 10 项全部通过，失败在产物区、消息复制按钮及工具时间线。全量 lint 仍有未改动消息/时间线文件的 14 个错误，全量 format check 有 11 个未改动文件失败。Agent 权限/审批 focused 55 项通过。
+
+Agent 广泛定向运行有 547 passed、1 个 Windows 子进程超时；full pytest 首轮未通过，复测在 Windows 子进程测试中运行约 10 分钟后中止；缺少隔离 API 测试库的 9 个审批集成用例跳过。
+
+真实 Tauri 已验证 Auto→Full→刷新→Auto，后端 revision 69→70→71 与界面一致，无旧切换阻塞提示，最终恢复 Auto 和 OpenDesign 项目；该实测未发送模型请求，不能证明真实 MCP/E2B 执行或生产持久恢复。旧 Phase 4–6 记录不追认新实现。
 
 本页只描述当前代码、配置和实际验证结果。目标架构、设计稿、Spec/Plan、deterministic fixture 与一次性 smoke 不能替代当前证据。
 
@@ -253,14 +261,17 @@ api-server 将本机 Workspace 保持为事实源，并以 Thread overlay 保存
 
 2026-09-24 的后续修复与真实 E2B 验收：联网 Thread task 经当前 session/lifecycle 创建、执行命令后正常完成，即使上层传入 keep-alive 也 kill-confirm；无保留策略时，旧版 `cleanup_required` generation 通过身份核对后回收。离线/联网创建姿态、离线 DNS 禁止、在线 HTTPS、secret 不注入与在线 kill-confirm 另通过现有 live E2B 测试。三条 live 测试均通过，专属 marker 查询无残留。Agent full suite 在独立状态目录为 `644 passed, 46 skipped, 1 warning`；focused suite 首轮 `565 passed, 1 failed`，唯一失败的 Windows 0.2 秒子进程启动竞态单独复跑及全量复跑均通过。测试 API、内存 Store 和测试同步器不能证明真实 PostgreSQL、profile transition、native Tauri 或 production persistence。
 
+2026-09-27 已退役沙箱 schema-v1/v2 兼容 model、读取、回收及旧状态别名；运行时仅接受当前 v3 mapping。审批恢复仅接受当前 v2 冻结上下文及 Task draft/惰性路径，旧驻留实例恢复分支已移除。约束由 [sandbox repository tests](../apps/backend/agent-server/tests/agent/test_project_sandbox_repository.py) 和 [approval resume tests](../apps/backend/agent-server/tests/agent/test_project_approval_resume.py) 验证。该轮清退时仍采用全局清理/admission；后续已由本页开头的默认策略与官方 HITL 线路替代。 本次最新 Agent focused contract 为 `559 passed`；清退期间 full suite 为 `645 passed, 46 skipped, 3 failed, 4 errors`，失败和错误输出指向测试辅助程序的 Windows 进程树查询 5 秒超时，全量门槛未通过。当前开发环境已清退 10 条 v2 mapping，两个无 ChangeSet/Task 的中断租约经 API service 终止，对应 10 个远端 ID 均确认不存在。重启后的真实 Tauri 完成 `auto_review → full_access → auto_review`，最后 revision 69、transition ready；这只验证无活动任务时的权限切换，不证明工具审批、远端执行或生产持久恢复的完整闭环。
+
 ## Phase 5 Full Access 与 online E2B
 
 Agent Server 以 profile/revision 冻结的 admission context 决定网络姿态：Ask/Auto 固定
 `allow_internet_access=false`，Full Access 固定 `allow_internet_access=true`。当前 schema-v3
 reservation/correlation 与 Project、Thread、binding、generation、network mode、profile revision
-及 Template fingerprint 匹配；profile transition 清理确认后才提交新 profile，cleanup ambiguity
-保留旧 profile 并关闭 admission。online generation 在 run 结束、异常、取消、unexpected
-interrupt、Full→Ask 与 startup reconcile 后 kill-confirm，不进入 idle/approval retention。
+及 Template fingerprint 匹配。默认 profile 通过版本比较更新，不触发全局资源清理；
+已开始的 run 和待审批动作保留冻结权限。online generation 在所属 run 结束、异常、取消、
+unexpected interrupt 与 startup reconcile 后 kill-confirm，不进入 idle/approval retention。
+Full→Ask 只改变新 run 的默认网络姿态，不表示正在运行的联网操作已被撤销。
 Full Access 仍受 hard deny、normalization、action-bound permit、execution-attempt claim 和
 Workspace scope 约束。
 

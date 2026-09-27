@@ -18,8 +18,7 @@ export type ProjectSendGateReasonCode =
   | "WORKSPACE_APPLY_RECOVERY_REQUIRED"
   | "PERMISSION_PROFILE_LOADING"
   | "PERMISSION_PROFILE_UNAVAILABLE"
-  | "PERMISSION_PROFILE_TRANSITIONING"
-  | "PERMISSION_PROFILE_RECOVERY_REQUIRED";
+  | "PERMISSION_PROFILE_UPDATING";
 
 export type ProjectSendGateInput = {
   readonly recoveryRequired?: boolean;
@@ -53,8 +52,7 @@ const REASONS: Readonly<Record<ProjectSendGateReasonCode, string>> = {
   WORKSPACE_APPLY_RECOVERY_REQUIRED: "恢复项目。",
   PERMISSION_PROFILE_LOADING: "正在读取应用权限设置。",
   PERMISSION_PROFILE_UNAVAILABLE: "应用权限设置暂时不可用。",
-  PERMISSION_PROFILE_TRANSITIONING: "应用权限正在切换，暂不能发送。",
-  PERMISSION_PROFILE_RECOVERY_REQUIRED: "应用权限正在恢复，暂不能发送。",
+  PERMISSION_PROFILE_UPDATING: "正在保存默认权限设置。",
 };
 
 function blocked(reasonCode: ProjectSendGateReasonCode): ProjectSendGateResult {
@@ -76,17 +74,7 @@ export function evaluateProjectSendGate(
     return blocked("PERMISSION_PROFILE_UNAVAILABLE");
   }
   if (input.permissionProfile.phase === "updating") {
-    return blocked("PERMISSION_PROFILE_TRANSITIONING");
-  }
-  if (input.permissionProfile.phase === "recovery-blocked") {
-    return blocked("PERMISSION_PROFILE_RECOVERY_REQUIRED");
-  }
-  if (input.permissionProfile.snapshot.transition.state !== "ready") {
-    return blocked(
-      input.permissionProfile.snapshot.transition.state === "recovery_required"
-        ? "PERMISSION_PROFILE_RECOVERY_REQUIRED"
-        : "PERMISSION_PROFILE_TRANSITIONING",
-    );
+    return blocked("PERMISSION_PROFILE_UPDATING");
   }
 
   if (input.recoveryRequired) {
