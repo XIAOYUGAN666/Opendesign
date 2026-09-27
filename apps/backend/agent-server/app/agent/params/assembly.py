@@ -5,7 +5,7 @@ from typing import Any
 
 from e2b import AsyncSandbox
 from deepagents.middleware.filesystem import FilesystemMiddleware
-from deepagents.backends.protocol import SandboxBackendProtocol
+from deepagents.backends.protocol import BackendProtocol, SandboxBackendProtocol
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
 from app.agent.params.backend import create_backend_param
 from app.agent.params.context_schema import create_context_schema_param
@@ -37,6 +37,8 @@ def assemble_agent_params(
     project_scope: object | None = None,
     plugin_catalog: PluginToolCatalog | None = None,
     skills_root: Path | None = None,
+    attachment_backend: BackendProtocol | None = None,
+    attachment_middleware: object | None = None,
 ) -> dict[str, Any]:
     plugin_catalog = plugin_catalog if plugin_catalog is not None else PluginToolCatalog()
     tools = [] if project_execution else create_tools_param()
@@ -44,12 +46,12 @@ def assemble_agent_params(
     subagents = create_subagents_param(model_environment=model_environment)
     if backend is None:
         backend_param = (
-            create_backend_param(skills_root=skills_root)
+            create_backend_param(skills_root=skills_root, attachment_backend=attachment_backend)
             if sandbox is None
-            else create_backend_param(sandbox=sandbox, skills_root=skills_root)
+            else create_backend_param(sandbox=sandbox, skills_root=skills_root, attachment_backend=attachment_backend)
         )
     else:
-        backend_param = create_backend_param(backend=backend, skills_root=skills_root)
+        backend_param = create_backend_param(backend=backend, skills_root=skills_root, attachment_backend=attachment_backend)
     params: dict[str, Any] = {
         "model": create_model_param(model_environment=model_environment),
         "tools": tools,
@@ -57,19 +59,25 @@ def assemble_agent_params(
         "middleware": [RefreshingSkillsMiddleware(backend=backend_param, sources=create_skills_param()), FilesystemMiddleware(
             backend=backend_param,
             tools=_APPROVED_FILESYSTEM_TOOLS,
-            _permissions=create_permissions_param(),
+            _permissions=create_permissions_param(attachments=attachment_backend is not None),
         ), *create_middleware_param(
             model_environment=model_environment,
             logger=logger,
             project_scope=project_scope,
             plugin_catalog=plugin_catalog,
-        )],
+        ), *([attachment_middleware] if attachment_middleware is not None else [])],
         "subagents": subagents,
         "skills": create_skills_param(),
         "memory": create_memory_param(),
-        "permissions": create_permissions_param(),
+        "permissions": create_permissions_param(attachments=attachment_backend is not None),
         "backend": backend_param,
         "context_schema": create_context_schema_param(),
     }
+    if attachment_middleware is not None:
+        # wrap_model_call runs in list order. Resolve the model and explicit
+        # composer selections before hydrating IDs, then let the official
+        # filesystem middleware scrub/offload using that same selected model.
+        filesystem_middleware = params["middleware"].pop(1)
+        params["middleware"].append(filesystem_middleware)
     validate_assembled_params(params)
     return params

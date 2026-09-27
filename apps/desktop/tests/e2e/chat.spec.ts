@@ -43,9 +43,9 @@ test.describe("Next.js App Router chat", () => {
     await expect(
       conversation.locator('[data-slot="empty-state-suggestions"]'),
     ).toHaveCount(0);
-    await expect(composer).toHaveAttribute("placeholder", "请输入消息…");
+    await expect(composer).toHaveAttribute("aria-placeholder", "请输入消息…");
     await expect(sendButton).toBeDisabled();
-    await expect(page.getByRole("button", { name: "添加附件" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "添加附件" })).toBeVisible();
     await expect(
       page.getByRole("button", { name: "开始语音输入" }),
     ).toHaveCount(0);
@@ -130,11 +130,14 @@ test.describe("Next.js App Router chat", () => {
     await composer.fill(longDraft);
 
     await expect
-      .poll(async () => (await composer.boundingBox())?.height ?? Infinity)
+      .poll(
+        async () =>
+          (await composer.locator("..").boundingBox())?.height ?? Infinity,
+      )
       .toBeLessThanOrEqual(300);
     await expect
       .poll(async () => {
-        return composer.evaluate((textarea) => {
+        return composer.locator("..").evaluate((textarea) => {
           textarea.scrollTop = textarea.scrollHeight;
           return (
             textarea.scrollHeight > textarea.clientHeight &&
@@ -258,7 +261,9 @@ test.describe("Next.js App Router chat", () => {
     await composer.fill("请生成一个可以被取消的回答");
     await composer.press("Shift+Enter");
     await composer.pressSequentially("第二行");
-    await expect(composer).toHaveValue("请生成一个可以被取消的回答\n第二行");
+    await expect(composer).toHaveText("请生成一个可以被取消的回答\n第二行", {
+      useInnerText: true,
+    });
     await expect(sendButton).toBeEnabled();
     await composer.press("Enter");
     await expect(conversation.locator('[data-slot="empty-state"]')).toHaveCount(
@@ -302,7 +307,7 @@ test.describe("Next.js App Router chat", () => {
     await expect(
       conversation.getByText(FULL_ANSWER, { exact: true }),
     ).toBeVisible();
-    await expect(composer).toHaveValue("");
+    await expect(composer).toHaveText("");
     await expect.poll(() => runStartRequestCount).toBe(2);
   });
 
@@ -411,7 +416,7 @@ test.describe("Next.js App Router chat", () => {
     await sendButton.click();
     await expect(
       conversation
-        .getByRole("paragraph")
+        .locator('[data-slot="aui_user-message-root"]')
         .getByText("侧边栏恢复测试", { exact: true }),
     ).toBeVisible();
     await expect(
@@ -426,7 +431,7 @@ test.describe("Next.js App Router chat", () => {
     await navigation.getByRole("button", { name: "新对话" }).click();
     await expect(
       conversation
-        .getByRole("paragraph")
+        .locator('[data-slot="aui_user-message-root"]')
         .getByText("侧边栏恢复测试", { exact: true }),
     ).toHaveCount(0);
     await expect(
@@ -447,7 +452,7 @@ test.describe("Next.js App Router chat", () => {
     );
     await expect(
       conversation
-        .getByRole("paragraph")
+        .locator('[data-slot="aui_user-message-root"]')
         .getByText("侧边栏恢复测试", { exact: true }),
     ).toBeVisible();
     await expect(artifact).toHaveCount(0);
@@ -460,7 +465,7 @@ test.describe("Next.js App Router chat", () => {
     await historyItem.click();
     await expect(
       conversation
-        .getByRole("paragraph")
+        .locator('[data-slot="aui_user-message-root"]')
         .getByText("侧边栏恢复测试", { exact: true }),
     ).toBeVisible();
     await expect(

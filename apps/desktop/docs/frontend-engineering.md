@@ -1,8 +1,28 @@
 # Desktop Frontend 工程规范
 
+## 聊天附件接线
+
+唯一 runtime `MyAssistant.tsx` 显式注册官方 `adapters.attachments`。`use-chat-attachment-adapter.ts` 负责本地上传/封存/撤销和异步 owner 校验，草稿和消息由 assistant-ui 管理。选择器打开时捕获 Thread，切换后的结果不能误绑；粘贴使用 DOM File 和公开 Composer API，保留文本/IME。
+
+`use-attachment-resource.ts` 使用当前 connection 鉴权读取、校验 hash、管理 Blob URL 生命周期；图片加载预览，文档先取 metadata、点击官方 File.Download 后才取原件。不把 bearer、临时 URL 或原件写入消息。现有 UserFilePart 组合官方 File/Image；主／编辑 Composer 都使用官方入口，编辑粘贴明确调用消息自己的 `aui.message().composer()`。不新增附件组件目录或消息 converter。`pnpm run check:attachment-contracts` 检查生成契约 drift。Chrome 测试不能代表 Windows WebView picker/clipboard/拖放验收，已执行项见[原生清单](../tests/e2e/chat-attachments-tauri-checklist.md)。
+
 最后核实：2026-09-14
 
 本文适用于 `apps/desktop/src/**`。Frontend 使用 Next.js App Router static export，由 Tauri 加载 `out/`；它负责用户意图、页面组合、assistant-ui presentation 与安全的 approval/resume submission，不拥有 model/tool、Agent state 或 process lifecycle。
+
+## Composer 引用组合与兼容边界
+
+官方安装的 `composer-trigger-popover.aui.tsx`、`directive-text.aui.tsx`、`directive-text.tsx` 位于 `components/assistant-ui/elements/`；Lexical 直接从 `@assistant-ui/react-lexical` 导入。`thread.aui.tsx` 内调用 `unstable_useMentionAdapter({ items, includeModelContextTools: false })`，`/` 与 `@` 都使用 Directive 行为和默认 formatter。`MyAssistant.tsx` 提供 items、loading/error 与 refresh 窄 props，组件不请求 Host/Agent。主／编辑 Composer 使用公开 `submitMode`、表单 preventDefault 和 Send disabled 一致处理发送门禁，保留 runtime 的 model runConfig。
+
+锁文件基线为 React package 0.15.22、react-langchain 0.0.33、Core 0.3.21、Store 0.3.15、react-lexical 0.2.15、Lexical peers 0.51.0；Core/Store 必须单实例。Jest 中实际 formatter 用 Node ESM 导出兼容 fixture；消息展示的组件测试 mock Lexical，真实输入交互由 Playwright 验证，不能把 mock 结果当作上游键盘证据。
+
+用户已确认保留官方 0.2.15 的复制粘贴限制：粘贴保留完整 directive 文本与 ID，但不自动恢复胶囊；未增加本地 clipboard 插件。
+
+用户另外批准在已安装的 Popover 内补充展示滚动：官方 scope 的 `highlightedIndex/items` 变化后，对当前 `[data-highlighted]` 行调用 `scrollIntoView({ block: "nearest", inline: "nearest" })`。Items 官方包装层参与 flex 高度约束，标题固定、列表内部滚动。没有新增键盘处理或高亮状态。
+
+官方默认 directive 格式不提供完整 Markdown code/quote/escape 保护；附件若转换为来源不明 text block，也不能宣称与用户正文完全隔离。当前 runtime 未启用附件／语音 adapters；保留相关 UI capability gate，不宣称原生附件、语音或 IME 已验收。Lexical 的输入标签与官方 listbox 保留，但 0.2.15 的 ContentEditable 未透传触发菜单 active-descendant/controls，完整读屏关联仍属上游兼容缺口，不另造 Lexical 插件。
+
+Playwright 可用 `E2E_FRONTEND_PORT` 指定独立前端端口，夹具同步扩展仅测试环境的 CORS。测试 Next 输出在 `.next/e2e`；`NEXT_DIST_DIR` 使用 Next 官方 `distDir` 避免与已运行开发服务共享锁。未设置该变量的生产构建仍使用默认 `.next` 与 `out/`；设置自定义 distDir 后，Next static export 使用该目录，隔离构建应检查该目录内的资源。
 
 ## 技术基线
 

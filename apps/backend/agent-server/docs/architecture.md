@@ -1,8 +1,25 @@
 # Agent Server 架构
 
+## 聊天附件边界
+
+`app/attachments` 通过 API HTTP 访问原件和提取状态；consumer models 从 API OpenAPI 生成。上传 route 从真实 LangGraph Thread 和 runtime-binding 解析 scope，不接受 UI 自报 Project。
+
+`AttachmentMiddleware` claim 官方 opaque file ID，只对 model request 副本 hydrate；checkpoint 保留 ID。模型选择、Composer references 先执行，hydrate 后进入官方 FilesystemMiddleware；附件内容不成为显式技能/插件选择。媒体依据实际模型 profile 和 endpoint；每次调用含历史媒体的 base64 预算为 10 MiB，直接文本合计 32 KiB。
+
+`AttachmentBackend` 是只读 `BackendProtocol`，挂在 `/attachments/`，沿用官方文件工具；读取不启动 E2B。既有授权 execute 前才复制原件到当前 generation，复制失败不执行命令。输入副本不进入 `/workspace` ChangeSet。真实模型/E2B 合成探针与原生 UI 验收分别记录。
+
 最后核实：2026-09-27
 
 作用域：`apps/backend/agent-server`。本文只记录当前 Agent Server 的 LangGraph 实现；目标系统形态见仓库级 [目标架构](../../../../docs/architecture/target-architecture.md)。
+
+## Composer 技能／插件引用
+
+Frontend 通过现有 LangGraph SDK 原消息正文发送默认 directive，例如 `:skill[审查]{name=review}`、`:plugin[Rhino]{name=rhino}`。`params/middleware/factory.py` 内的 `create_composer_reference_middleware` 使用官方 async `@wrap_model_call`：读取有效 `request.messages` 中最后一条 HumanMessage 的字符串或各独立 text block；只识别 skill/plugin，不拼接不同 block、不解析 image/file part，也不回溯新一轮无引用消息之前的选择。
+
+技能 ID 与官方本轮 `skills_metadata` 中 `/skills/<id>/SKILL.md` 的目录段关联，不按用户 label 或 frontmatter 显示名授权。模型收到读取该路径并遵循技能的指令，全文读取仍由 Deep Agents 官方 `read_file` 完成。插件 ID 经现有 registry 的 `eligible()` 与本轮不可变 `PluginToolCatalog` 的 connector/generation 交集确认，只提示本次 request 中可用且非 block 的工具；其余已授权工具不被过滤。失效引用返回安全、可操作的既有 run error，审批与执行身份检查不变。
+
+追加提示保留已有 SystemMessage content blocks，只覆盖当次模型请求；原消息、checkpoint schema、Runtime Context 均不增加选择字段。工具循环及官方 interrupt/resume 在源 HumanMessage 仍在有效上下文时继续解析；源消息经裁剪／compaction 移除后，不臆造旧选择。默认格式不是完整 Markdown 解析器，也不能隔离失去来源信息的文本附件。确定性 graph 测试证明读取、请求提示与恢复定位，不证明真实模型必然执行所选技能／插件。
+
 
 ## 责任与组装
 

@@ -6,6 +6,16 @@ OpenDesign 的测试按 runtime owner 分层。当前代码、配置和本次实
 
 ## Desktop Frontend
 
+### 聊天附件专项
+
+API unit 执行 `uv run --frozen pytest tests/unit/modules/attachments -q` 和 `tests/integration/test_attachment_*.py`。集成测试沿用临时 PostgreSQL fixture；受限转换测试要求先构建 `attachments-markitdown:0.1.8`。`test_attachment_cross_service_http.py` 通过真实 loopback HTTP 和 Agent 独立 uv 环境检查跨服务 generated client、hash 和官方 read_file。
+
+Agent unit 执行 `uv run python -m pytest tests/agent/test_attachment_*.py -q`，以及 `scripts/generate_attachment_contracts.py --check`、`scripts/export_attachment_control_openapi.py --check`。API 的生成检查为 `scripts/export_attachments_openapi.py --check`。这些脚本不启动业务服务。
+
+Desktop 执行 `pnpm run check:attachment-contracts`、附件 adapter/runtime 的就近 Jest，以及 `pnpm exec playwright test tests/e2e/attachments.spec.ts`。Playwright 的附件 HTTP 使用边界 double，验证真实官方 runtime/UI 与 LangGraph history；它不证明 API 原件持久性，该部分由真实数据库和跨服务 HTTP tests 验证。
+
+已配置 Agent 私有凭据后，显式设置 `RUN_CHAT_ATTACHMENTS_LIVE=1`、`LANGSMITH_TRACING=false`，运行 `uv run --env-file .env python -m pytest tests/live/test_chat_attachments.py -q`：仅发送合成 PNG/PDF，创建并回收测试自有 E2B，产生模型/E2B 费用。Windows Tauri picker、paste、drop 与安装包是单独的 native gate，不能由 Chrome 替代；已执行 TXT/DOCX/下载/正常关闭恢复及尚未通过的条目见[原生清单](../../apps/desktop/tests/e2e/chat-attachments-tauri-checklist.md)。
+
 在 `apps/desktop` 执行：
 
 ```powershell

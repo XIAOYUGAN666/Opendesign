@@ -83,6 +83,8 @@
 - [apps/desktop/docs/tauri-engineering.md](../apps/desktop/docs/tauri-engineering.md)
 - [apps/backend/api-server/docs/architecture.md](../apps/backend/api-server/docs/architecture.md)
 
+- [docs/architecture/adr/0016-use-local-chat-attachments.md](architecture/adr/0016-use-local-chat-attachments.md)
+
 ## 状态用语
 
 只使用以下标签描述实现成熟度：

@@ -11,7 +11,7 @@ from app.agent.params.middleware.approval.types import (
     canonical_hash,
 )
 
-_READ_MOUNTS = ("/workspace", "/skills", "/memories")
+_READ_MOUNTS = ("/workspace", "/skills", "/memories", "/attachments")
 _READ_ONLY_COMMANDS = frozenset(
     {
         "pwd",

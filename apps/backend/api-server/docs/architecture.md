@@ -4,6 +4,14 @@
 
 ## 职责和边界
 
+### 聊天附件
+
+`src/modules/attachments` 与 Project、Knowledge 并列。原件、封存、引用、提取任务和私有文件归 API；scope 校验由接口 composition 注入，不跨模块 import Project service。public principal 可上传/封存/下载；scope 登记、claim、目录和派生文件仅允许 Agent principal。Alembic `0007` 保存记录。
+
+原件使用私有 UUID key，不以用户文件名拼本机路径；检查实际 bytes、hash 和可验证 MIME。封存与撤销共用行锁；重复 claim 幂等。仅失效 lease、超过 TTL、未封存且无引用的原件可清理。下载不触发解析。
+
+MarkItDown 通过同一 Dockerfile 的 `attachments` target 运行于 API 拥有的一次性离线容器。任务持久化、过期可恢复、旧 attempt 不可发布；失败/空结果不伪造 ready。提取不调用 Knowledge、MinerU 或 Qdrant，见 [ADR 0016](../../../../docs/architecture/adr/0016-use-local-chat-attachments.md)。
+
 api-server 是独立的本地 FastAPI business API。它拥有 Project catalog、受限的 managed/linked WorkspaceBinding、短期单次消费的 WorkspaceFolderIntent，以及 Agent 专用的 runtime-binding validation。Workspace sync 由它拥有 immutable base snapshot、按 `(project_id, thread_id, binding_version)` 唯一的 WorkspaceTask/private overlay、Thread 内短期 WorkspaceRunLease、staged WorkspaceChangeSet、durable apply journal、冲突导出/放弃和本机恢复写回。不同 Thread 可以在同一 Project 上分别准备修改；本机 snapshot capture/apply 只在短文件事务中串行，并按逐路径基础 hash 检查冲突。它使用 PostgreSQL 保存业务状态；canonical local root 只存在于私有列和受限 service。
 
 Knowledge 边界位于同一 deployable unit 的 `modules/knowledge`，与 `modules/projects` 并列。当前 runtime 已实现 compatibility-qualified provider policy、typed server-only settings、test-replaceable integration bundle、安全 capability health、Alembic `0005` 的 catalog/version/ingestion/deletion schema、公开 catalog/URL route，以及固定 `API_SERVER_DATA_DIR/knowledge` 下的流式 immutable artifact store、bounded ZIP extraction、Tauri-only 本机文件 intake 和公开 HTTPS URL intake。URL intake 的 CORS contract 显式允许必需的 `Idempotency-Key`；MinerU loader 同时接受 legacy flat content list 与官方 page-grouped structured content list，并在进入统一 normalization contract 前完成有界展平与结构校验。PostgreSQL 拥有 catalog、document/version、job、current-version switch 与 deletion journal；artifact store 拥有不可变 source/manifest 的写入和完整 MinerU 产物的安全保存边界；Qdrant 单一 `knowledge` collection 只保存可重建的三 named-vector retrieval index。api-server 是唯一 Qdrant application owner，未来 Agent retrieval 也必须通过 api-server，而不是由 Agent Server 直连。

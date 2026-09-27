@@ -6,6 +6,7 @@ import { FolderPlus, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useSkillCatalog } from "@/hooks/use-skill-catalog";
+import { useAgentServerRuntime } from "@/components/MyAssistant";
 import { skillBrowserFixtureLabel } from "@/lib/skills/host-client";
 import { SkillCard } from "./skill-card";
 import { SkillDetailDialog } from "./skill-detail-dialog";
@@ -19,7 +20,10 @@ export function SkillsPage() {
 }
 
 function SkillsPageContent() {
-  const catalog = useSkillCatalog();
+  const { state } = useAgentServerRuntime();
+  const catalog = useSkillCatalog(
+    state.phase === "ready" ? state.connection : undefined,
+  );
   const router = useRouter();
   const params = useSearchParams();
   const selectedId = params.get("skill");

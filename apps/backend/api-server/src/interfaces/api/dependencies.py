@@ -8,6 +8,11 @@ from typing import cast
 from fastapi import Request
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from src.infrastructure.config.settings import Settings
+from src.modules.attachments.composition import compose_attachments
+from src.modules.attachments.extraction import ExtractionService
+from src.modules.attachments.schemas import AttachmentScope
+from src.modules.attachments.service import AttachmentService
 from src.modules.common.exceptions import ApiContractViolation
 from src.modules.knowledge.artifacts.store import ArtifactStore
 from src.modules.knowledge.composition import KnowledgeIntegrations
@@ -33,6 +38,28 @@ def get_project_service(request: Request) -> ProjectService:
         data_dir,
         workspace_intent_ttl=timedelta(seconds=workspace_intent_ttl_seconds),
     )
+
+
+def get_attachment_service(request: Request) -> AttachmentService:
+    projects = get_project_service(request)
+    settings: Settings = request.app.state.attachment_settings
+
+    async def validate_scope(scope: AttachmentScope) -> None:
+        await projects.get_runtime_binding(scope.project_id, scope.workspace_binding_version)
+
+    return compose_attachments(
+        request.app.state.session_factory,
+        request.app.state.api_server_data_dir,
+        settings,
+        validate_scope,
+    )
+
+
+def get_attachment_extraction(request: Request) -> ExtractionService:
+    service = request.app.state.attachment_extraction
+    if not isinstance(service, ExtractionService):
+        raise ApiContractViolation()
+    return service
 
 
 def get_knowledge_service(request: Request) -> KnowledgeService:

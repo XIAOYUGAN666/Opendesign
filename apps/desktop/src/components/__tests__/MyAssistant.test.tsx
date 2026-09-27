@@ -1,6 +1,14 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 
 import {
+  useComposerReferenceItems,
   MyAssistant,
   MyAssistantProvider,
   useAgentServerRuntime,
@@ -17,6 +25,7 @@ const reload = jest.fn(async () => undefined);
 const generateTitle = jest.fn(async () => undefined);
 const runtime = {
   threads: {
+    subscribe: () => () => {},
     getItemById: () => ({ generateTitle }),
     reload,
   },
@@ -198,6 +207,7 @@ describe("MyAssistant", () => {
         Authorization: `Bearer ${connection.uiAccessToken}`,
       },
       unstable_threadListAdapter: threadListAdapter,
+      adapters: { attachments: expect.objectContaining({ accept: "*", add: expect.any(Function), send: expect.any(Function), remove: expect.any(Function) }) },
     });
     await waitFor(() =>
       expect(setRunConfig).toHaveBeenLastCalledWith({
@@ -351,5 +361,130 @@ describe("MyAssistant", () => {
     );
 
     await waitFor(() => expect(generateTitle).toHaveBeenCalledTimes(2));
+  });
+});
+
+const mockSkillRefresh = jest.fn(async () => {});
+let mockSkills = {
+  entries: [] as Array<{
+    id: string;
+    name: string;
+    description: string;
+    installState: string;
+    synced: boolean;
+    enabled: boolean;
+  }>,
+  phase: "ready",
+  agentPhase: "ready",
+  refresh: mockSkillRefresh,
+};
+const mockPluginRefresh = jest.fn(async () => {});
+let mockPluginState: import("@/hooks/use-plugin-lifecycle").PluginLifecycleState =
+  { phase: "ready", plugins: [] };
+const mockGetTools = jest.fn();
+jest.mock("@/hooks/use-skill-catalog", () => ({
+  useSkillCatalog: () => mockSkills,
+}));
+jest.mock("@/components/plugins/plugins/plugin-runtime-provider", () => ({
+  usePluginRuntime: () => ({
+    state: mockPluginState,
+    refresh: mockPluginRefresh,
+  }),
+}));
+jest.mock("@/lib/plugins/agent-client", () => ({
+  createPluginAgentClient: () => ({ getTools: mockGetTools }),
+}));
+
+describe("composer catalog projection", () => {
+  const catalog = jest.requireActual("@/lib/plugins/browser-fixture")
+    .browserPluginCatalog as import("@/lib/plugins/generated/host-contract").PluginViewV1[];
+  const plugin = (generation: number) => ({
+    ...catalog[1]!,
+    connectorInstanceId: "ci_" + "a".repeat(32),
+    generation,
+    detail: { ...catalog[1]!.detail, attachmentState: "attached" as const },
+  });
+  beforeEach(() => {
+    mockSkills = { ...mockSkills, entries: [] };
+    mockGetTools.mockReset();
+    mockPluginState = { phase: "ready", plugins: [] };
+  });
+  it("offers only installed synced enabled skills and usable plugin tools", async () => {
+    mockSkills.entries = [true, false].map((enabled, i) => ({
+      id: `skill-${i}`,
+      name: `Skill ${i}`,
+      description: "test",
+      installState: "installed",
+      synced: true,
+      enabled,
+    }));
+    mockSkills.entries.push(
+      {
+        ...mockSkills.entries[0]!,
+        id: "uninstalled",
+        installState: "available",
+      },
+      { ...mockSkills.entries[0]!, id: "unsynced", synced: false },
+    );
+    mockPluginState = { phase: "ready", plugins: [plugin(1)] };
+    mockGetTools.mockResolvedValue({
+      tools: [{ enabled: true, approval: "block" }],
+    });
+    const { result, rerender } = renderHook(() =>
+      useComposerReferenceItems(connection),
+    );
+    await waitFor(() => expect(result.current.pluginsLoading).toBe(false));
+    expect(result.current.skillItems?.map((item) => item.id)).toEqual([
+      "skill-0",
+    ]);
+    expect(result.current.pluginItems).toEqual([]);
+    const calls = mockGetTools.mock.calls.length;
+    rerender();
+    expect(mockGetTools).toHaveBeenCalledTimes(calls);
+  });
+  it("discards late old-generation tools immediately on replacement", async () => {
+    let resolveOld!: (value: unknown) => void;
+    mockGetTools
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveOld = resolve;
+          }),
+      )
+      .mockResolvedValue({ tools: [{ enabled: false, approval: "ask" }] });
+    mockPluginState = { phase: "ready", plugins: [plugin(1)] };
+    const { result, rerender } = renderHook(() =>
+      useComposerReferenceItems(connection),
+    );
+    await waitFor(() => expect(mockGetTools).toHaveBeenCalledTimes(1));
+    mockPluginState = { phase: "ready", plugins: [plugin(2)] };
+    rerender();
+    expect(result.current.pluginItems).toEqual([]);
+    await waitFor(() => expect(result.current.pluginsLoading).toBe(false));
+    await act(async () =>
+      resolveOld({ tools: [{ enabled: true, approval: "ask" }] }),
+    );
+    expect(result.current.pluginItems).toEqual([]);
+  });
+  it("one failed plugin does not remove another usable plugin", async () => {
+    mockPluginState = {
+      phase: "ready",
+      plugins: [
+        plugin(1),
+        {
+          ...catalog[0]!,
+          detail: { ...catalog[0]!.detail, attachmentState: "attached" },
+        },
+      ],
+    };
+    mockGetTools
+      .mockResolvedValueOnce({ tools: [{ enabled: true, approval: "ask" }] })
+      .mockRejectedValueOnce(new Error("unavailable"));
+    const { result } = renderHook(() => useComposerReferenceItems(connection));
+    await waitFor(() => expect(result.current.pluginsLoading).toBe(false));
+    expect(result.current.pluginItems?.map((item) => item.id)).toEqual([
+      "rhino",
+    ]);
+    expect(result.current.pluginsError).toContain("部分插件目录暂不可用");
   });
 });

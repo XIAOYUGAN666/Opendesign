@@ -1,0 +1,72 @@
+{
+  "packages": {
+    "react": "0.15.22",
+    "lexical": "0.2.15"
+  },
+  "cases": [
+    {
+      "item": {
+        "type": "skill",
+        "id": "review",
+        "label": "方案审查"
+      },
+      "serialized": ":skill[方案审查]{name=review}",
+      "parsed": [
+        {
+          "kind": "mention",
+          "type": "skill",
+          "label": "方案审查",
+          "id": "review"
+        }
+      ]
+    },
+    {
+      "item": {
+        "type": "plugin",
+        "id": "rhino",
+        "label": "Rhino"
+      },
+      "serialized": ":plugin[Rhino]{name=rhino}",
+      "parsed": [
+        {
+          "kind": "mention",
+          "type": "plugin",
+          "label": "Rhino",
+          "id": "rhino"
+        }
+      ]
+    },
+    {
+      "item": {
+        "type": "plugin",
+        "id": "dlubal-rfem",
+        "label": "Dlubal RFEM"
+      },
+      "serialized": ":plugin[Dlubal RFEM]{name=dlubal-rfem}",
+      "parsed": [
+        {
+          "kind": "mention",
+          "type": "plugin",
+          "label": "Dlubal RFEM",
+          "id": "dlubal-rfem"
+        }
+      ]
+    },
+    {
+      "item": {
+        "type": "skill",
+        "id": "review",
+        "label": "review"
+      },
+      "serialized": ":skill[review]",
+      "parsed": [
+        {
+          "kind": "mention",
+          "type": "skill",
+          "label": "review",
+          "id": "review"
+        }
+      ]
+    }
+  ]
+}

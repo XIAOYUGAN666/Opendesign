@@ -27,6 +27,17 @@ Desktop 使用 pnpm 的 isolated linker；不要创建仓库根 Python environme
 
 ## 配置 owner
 
+### 聊天附件提取
+
+API 依赖包含锁定的 MarkItDown；生产转换使用本机 Docker Engine 的受限一次性容器。在 API unit 构建固定 image：
+
+```powershell
+cd apps\backend\api-server
+docker build --target attachments -t attachments-markitdown:0.1.8 .
+```
+
+启动新版本 API 前按既有部署流程运行 `uv run --frozen alembic upgrade head`，其中 `0007` 新增附件表。验收测试只迁移自己的临时数据库，不对日常数据库执行此命令。Docker/image 不可用时提取失败会保留原件，不回退到 Host 上不受限的解析进程。原件默认上限 50 MiB，每消息 10 个/100 MiB，实际限制由 API Settings 和 `/api/v1/attachments/policy` 提供。
+
 Agent Server 的 `apps/backend/agent-server/.env` 只保存 model、可选 LangSmith 配置及 Agent 私有 E2B 配置：
 
 ```powershell

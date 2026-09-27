@@ -53,6 +53,7 @@ jest.mock("@assistant-ui/react", () => {
       return visible ? children : null;
     },
     ComposerPrimitive: {
+      Unstable_TriggerPopoverRoot: Container,
       Root: Container,
       AttachmentDropzone: Container,
       Input: ({ maxRows, ...props }: { maxRows?: number }) => {
@@ -90,6 +91,11 @@ jest.mock("@assistant-ui/react", () => {
     BranchPickerPrimitive: {},
     ErrorPrimitive: {},
     MessagePrimitive: {},
+    unstable_useMentionAdapter: () => ({}),
+    unstable_useTriggerPopoverRootContext: () => ({
+      subscribeAria: () => () => {},
+      getActiveAria: () => null,
+    }),
     groupPartByType: jest.fn(),
     useAuiState: (selector: (state: typeof mockAssistantState) => unknown) =>
       selector(mockAssistantState),
@@ -212,3 +218,15 @@ describe("Thread typing indicator", () => {
     ).toBeInTheDocument();
   });
 });
+
+// These tests cover message presentation; real Lexical interaction is covered in Playwright.
+jest.mock("@assistant-ui/react-lexical", () => ({
+  LexicalComposerInput: () => null,
+}));
+jest.mock(
+  "@/components/assistant-ui/elements/composer-trigger-popover.aui",
+  () => ({ ComposerTriggerPopover: () => null }),
+);
+jest.mock("@/components/assistant-ui/elements/directive-text.aui", () => ({
+  createDirectiveText: () => () => null,
+}));

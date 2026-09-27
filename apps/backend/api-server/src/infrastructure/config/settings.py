@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     api_server_agent_token: SecretStr
     api_server_data_dir: str | None = None
     api_server_workspace_intent_ttl_seconds: int = Field(default=300, ge=1, le=3600)
+    attachment_max_files_per_message: int = Field(default=10, ge=1, le=100)
+    attachment_max_file_bytes: int = Field(default=50 * 1024 * 1024, ge=1)
+    attachment_max_message_bytes: int = Field(default=100 * 1024 * 1024, ge=1)
+    attachment_unsealed_ttl_seconds: int = Field(default=86400, ge=1)
+    attachment_extraction_concurrency: int = Field(default=1, ge=1, le=4)
+    attachment_extraction_timeout_seconds: int = Field(default=60, ge=1, le=300)
     api_server_environment: Literal["development", "production"] = "development"
     api_server_allowed_origins: tuple[str, ...]
     api_server_allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost", "testserver")

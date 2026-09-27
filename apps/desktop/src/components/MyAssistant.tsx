@@ -4,8 +4,15 @@ import {
   AssistantRuntimeProvider,
   useAui,
   useAuiState,
+  type Unstable_Mention,
 } from "@assistant-ui/react";
+import { useSkillCatalog } from "@/hooks/use-skill-catalog";
+import { usePluginRuntime } from "@/components/plugins/plugins/plugin-runtime-provider";
+import { createPluginAgentClient } from "@/lib/plugins/agent-client";
 import { useStreamRuntime } from "@assistant-ui/react-langchain";
+import { AttachmentInputContext, createChatAttachmentAdapter } from "@/hooks/use-chat-attachment-adapter";
+import { AttachmentsClient } from "@/lib/api-server/attachments-client";
+import { AttachmentControlClient } from "@/lib/agent-server/attachments-client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ApprovalPresentation } from "@/components/chat/approval-presentation";
@@ -26,6 +33,7 @@ import {
 import {
   Thread,
   type ThreadComponents,
+  type ThreadProps,
 } from "@/components/assistant-ui/elements/thread.aui";
 import { CreateProjectDialog } from "@/components/chat/create-project-dialog";
 import { useApiServerRuntime } from "@/components/api-server-provider";
@@ -366,6 +374,11 @@ function ReadyAssistantRuntime({
   connection: AgentServerConnection;
   readonly selectionStore: ProjectSelectionStore;
 }>) {
+  const apiRuntime = useApiServerRuntime();
+  const apiConnection = apiRuntime.state.phase === "ready" ? apiRuntime.state.connection : undefined;
+  const attachmentController = useMemo(() => apiConnection ? createChatAttachmentAdapter({
+    api: new AttachmentsClient(apiConnection), control: new AttachmentControlClient(connection),
+  }) : undefined, [apiConnection, connection]);
   const [listStatus, setListStatus] = useState<ThreadListRequestStatus>("idle");
   const onListStatusChange = useCallback(
     (status: ThreadListRequestStatus) => setListStatus(status),
@@ -397,10 +410,17 @@ function ReadyAssistantRuntime({
     assistantId: connection.assistantId,
     defaultHeaders,
     unstable_threadListAdapter: threadListAdapter,
+    adapters: { attachments: attachmentController?.adapter },
   });
+  useEffect(() => {
+    attachmentController?.bindRuntime(runtime);
+    const unsubscribe = runtime.threads.subscribe(() => attachmentController?.abortPending());
+    return () => { unsubscribe(); attachmentController?.dispose(); };
+  }, [runtime, attachmentController]);
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
+      <AttachmentInputContext.Provider value={attachmentController}>
       <KnowledgeCitationsDataUI />
       <ApplicationPermissionProfileRuntimeProvider>
         <ProjectExecutionRuntimeProvider connection={connection}>
@@ -415,6 +435,7 @@ function ReadyAssistantRuntime({
           </AgentModelSelectionProvider>
         </ProjectExecutionRuntimeProvider>
       </ApplicationPermissionProfileRuntimeProvider>
+      </AttachmentInputContext.Provider>
     </AssistantRuntimeProvider>
   );
 }
@@ -618,6 +639,9 @@ export function MyAssistant() {
   const { api, catalog, client } = useProjectRuntime();
   const { state: apiState, retry: retryApi } = api;
   const { state: agentState, retry: retryAgent } = useAgentServerRuntime();
+  const references = useComposerReferenceItems(
+    agentState.phase === "ready" ? agentState.connection : undefined,
+  );
   const { selection, selectProject, reset } = useProjectSelection();
   const browserWorkspacePicker = useMemo(
     () =>
@@ -762,6 +786,7 @@ export function MyAssistant() {
           </div>
         ) : (
           <Thread
+            {...references}
             modelSelection={modelSelection}
             components={PROJECT_THREAD_COMPONENTS}
             sendDisabledReason={sendGate.allowed ? undefined : sendGate.reason}
@@ -855,4 +880,114 @@ export function useThreadListStatus(): AgentServerThreadListStatus {
   }
 
   return context;
+}
+
+/** App catalog projection only; composer text and sending remain owned by assistant-ui. */
+export function useComposerReferenceItems(
+  connection?: AgentServerConnection,
+): Pick<
+  ThreadProps,
+  | "skillItems"
+  | "pluginItems"
+  | "skillsLoading"
+  | "pluginsLoading"
+  | "skillsError"
+  | "pluginsError"
+  | "onRefreshReferences"
+> {
+  const skills = useSkillCatalog(connection);
+  const { state: plugins, refresh: refreshPlugins } = usePluginRuntime();
+  const [toolsSnapshot, setToolsSnapshot] = useState<{
+    connection: AgentServerConnection;
+    source: typeof plugins;
+    items: Unstable_Mention[];
+    failed: boolean;
+  }>();
+  useEffect(() => {
+    if (!connection || plugins.phase !== "ready") return;
+    let active = true;
+    const client = createPluginAgentClient(connection);
+    void Promise.allSettled(
+      plugins.plugins.map(
+        async (plugin): Promise<Unstable_Mention | undefined> => {
+          if (plugin.detail.attachmentState !== "attached") return;
+          const catalog = await client.getTools(plugin);
+          if (
+            !catalog?.tools.some(
+              (tool) => tool.enabled && tool.approval !== "block",
+            )
+          )
+            return;
+          return {
+            id: plugin.packageId,
+            type: "plugin",
+            label: /[\]\r\n]/u.test(plugin.displayName)
+              ? plugin.packageId
+              : plugin.displayName,
+            description: plugin.presentation.summary,
+            icon: plugin.presentation.iconKey,
+          };
+        },
+      ),
+    ).then((results) => {
+      if (!active) return;
+      setToolsSnapshot({
+        connection,
+        source: plugins,
+        items: results.flatMap((result) =>
+          result.status === "fulfilled" && result.value ? [result.value] : [],
+        ),
+        failed: results.some((result) => result.status === "rejected"),
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [connection, plugins]);
+  const current =
+    toolsSnapshot?.connection === connection &&
+    toolsSnapshot?.source === plugins
+      ? toolsSnapshot
+      : undefined;
+  const skillItems = useMemo(
+    (): Unstable_Mention[] =>
+      skills.phase === "ready" && skills.agentPhase === "ready"
+        ? skills.entries
+            .filter(
+              (entry) =>
+                entry.installState === "installed" &&
+                entry.synced &&
+                entry.enabled,
+            )
+            .map((entry) => ({
+              id: entry.id,
+              type: "skill",
+              label: /[\]\r\n]/u.test(entry.name) ? entry.id : entry.name,
+              description: entry.description,
+              icon: "skill",
+            }))
+        : [],
+    [skills.entries, skills.phase, skills.agentPhase],
+  );
+  const refreshSkills = skills.refresh;
+  const onRefreshReferences = useCallback(async () => {
+    await Promise.allSettled([refreshSkills(), refreshPlugins()]);
+  }, [refreshSkills, refreshPlugins]);
+  return {
+    skillItems,
+    pluginItems: current?.items ?? [],
+    skillsLoading: skills.phase === "loading",
+    pluginsLoading:
+      plugins.phase === "loading" ||
+      (!!connection && plugins.phase === "ready" && !current),
+    skillsError:
+      skills.phase === "failed" || skills.agentPhase === "failed"
+        ? "技能目录暂不可用，请重新打开重试"
+        : undefined,
+    pluginsError:
+      plugins.phase === "failed" || current?.failed
+        ? "部分插件目录暂不可用，请重新打开重试"
+        : undefined,
+    onRefreshReferences,
+  };
 }

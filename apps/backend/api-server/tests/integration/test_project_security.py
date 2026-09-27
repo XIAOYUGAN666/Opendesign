@@ -89,6 +89,10 @@ def test_public_contract_does_not_leak_paths_tokens_or_database_configuration(
 
     schema = openapi.json()
     assert set(schema["paths"]) == {
+        "/api/v1/attachments/policy",
+        "/api/v1/attachments/{attachment_id}",
+        "/api/v1/attachments/{attachment_id}/content",
+        "/api/v1/attachments/{attachment_id}/seal",
         "/api/v1/knowledge-ingestion-policy",
         "/api/v1/knowledge-bases",
         "/api/v1/knowledge-bases/{knowledge_base_id}",

@@ -344,3 +344,11 @@ apps/desktop/
 - [LangGraph 持久化](https://docs.langchain.com/oss/python/langgraph/persistence)：线程、checkpoint 和恢复；Agent Server 管理持久化，本功能不建立独立引用记录或 checkpointer。
 - [Next.js public 目录](https://nextjs.org/docs/app/api-reference/file-conventions/public-folder)、[静态导出](https://nextjs.org/docs/app/guides/static-exports)、[Image](https://nextjs.org/docs/app/api-reference/components/image)与[Tauri Next.js 集成](https://v2.tauri.app/start/frontend/nextjs/)：前端静态资源的项目根目录、引用路径、导出目录和打包关系；[Tauri 额外资源](https://v2.tauri.app/develop/resources/)用于前端目录之外的文件。
 - [OpenDesign 当前架构](../../architecture/overview.md)、[Desktop 当前架构](../../../apps/desktop/docs/architecture.md)、[Agent Server 当前架构](../../../apps/backend/agent-server/docs/architecture.md)：现有 state、协议、审批与 Provider 边界；代码和新近测试继续是实现事实源。
+
+## 实施验证后的已确认兼容限制（2026-09-27）
+
+50 条候选实测发现官方高亮不会自动滚入视野；用户批准在已安装的 `composer-trigger-popover.aui.tsx` 内增加最小展示滚动：订阅已有 scope 的高亮与 items，使用 DOM `scrollIntoView` 的 nearest 对齐。列表包装层添加 flex 高度约束，保证滚动发生在菜单内部。官方触发、方向键、索引、选择和 formatter 继续保持原样；此项为明确批准的展示定制。
+
+用户确认继续使用官方 react-lexical 0.2.15 原版行为：从输入框复制胶囊再粘贴时，完整 `:type[label]{name=id}` 文本及身份保留，但不会自动重建原子胶囊。验收以保留身份和正确发送为准；粘贴后的胶囊外观／原子删除列为待上游修复，不新增本地 Lexical 插件。菜单选中、历史编辑恢复仍使用官方胶囊。
+
+已安装版本的 ContentEditable 只有输入标签等已公开透传项，未自动关联菜单 controls/active-descendant；菜单自身保留官方 listbox/option/highlight 语义。完整读屏关联、原生 IME 和超过 50 项虚拟化仍未验收，不将基础输入标签与浏览器 composition 测试等同于这些能力。

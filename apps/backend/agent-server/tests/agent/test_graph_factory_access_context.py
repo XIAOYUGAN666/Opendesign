@@ -36,6 +36,8 @@ async def test_introspection_factory_is_typed_two_argument_and_has_no_execution_
 async def test_execution_factory_uses_one_opened_session_and_its_task_scoped_backend(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setenv("API_SERVER_URL", "http://127.0.0.1:8001")
+    monkeypatch.setenv("API_SERVER_AGENT_TOKEN", "attachment-fixture")
     entered = 0
     exited = 0
     backend = object()
@@ -86,6 +88,8 @@ async def test_execution_factory_uses_one_opened_session_and_its_task_scoped_bac
     assert entered == exited == 1
     assert len(calls) == 1
     assert calls[0].pop("skills_root").parent.name == "run-snapshots"
+    assert calls[0].pop("attachment_backend").scope.thread_id == effective_run_context.thread_id
+    assert calls[0].pop("attachment_middleware").scope.project_id == effective_run_context.project_id
     assert calls == [
         {
             "backend": backend,

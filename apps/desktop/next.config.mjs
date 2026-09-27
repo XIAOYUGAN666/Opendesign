@@ -7,11 +7,15 @@ const pluginHostClient =
 
 /** @type {import("next").NextConfig} */
 const nextConfig = {
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   output: "export",
   images: {
     unoptimized: true,
   },
-  assetPrefix: isProd ? undefined : `http://${internalHost}:3000`,
+  assetPrefix:
+    isProd || process.env.NEXT_PUBLIC_E2E === "1"
+      ? undefined
+      : `http://${internalHost}:3000`,
   turbopack: {
     resolveAlias: {
       "plugin-host-client": pluginHostClient,

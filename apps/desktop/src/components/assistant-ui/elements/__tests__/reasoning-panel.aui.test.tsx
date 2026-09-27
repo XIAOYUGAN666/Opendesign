@@ -76,6 +76,7 @@ function makeGroup(
   return {
     type: "group-reasoning",
     status: { type: status },
+    counts: { running: status === "running" ? indices.length : 0, complete: status === "complete" ? indices.length : 0, incomplete: 0, requiresAction: 0 },
     indices,
   } as StaticReasoningGroupProps["group"];
 }

@@ -41,6 +41,11 @@ from app.project_runtime.workspace.sync import WorkspaceSynchronizer
 from app.agent.params.backend.lazy_project import ProjectRunScope
 from app.agent.params.skills.registry import get_skill_runtime_registry
 from app.project_runtime.timing import RuntimeTiming
+from app.attachments.client import AttachmentClient
+from app.attachments.contracts_generated import AttachmentScope
+from app.attachments.sandbox_inputs import AttachmentSandboxInputs
+from app.agent.params.backend.attachments import AttachmentBackend
+from app.agent.params.middleware.attachments import AttachmentMiddleware
 
 
 @dataclass(frozen=True, slots=True)
@@ -210,6 +215,13 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
             await asyncio.to_thread(skill_snapshot.close)
         return
     async with open_project_execution(config=config, runtime=runtime) as execution:
+        context = execution.effective_run_context
+        attachment_scope = AttachmentScope(
+            project_id=context.project_id, thread_id=context.thread_id,
+            workspace_binding_version=context.workspace_binding_version,
+        )
+        attachment_client = AttachmentClient(load_api_server_environment(os.environ))
+        execution.session.attachment_inputs = AttachmentSandboxInputs(attachment_client, attachment_scope)
         async with plugin_run_scope() as plugin_catalog:
             skill_snapshot = await asyncio.to_thread(
                 get_skill_runtime_registry().make_run_snapshot
@@ -222,6 +234,8 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
                     effective_run_context=execution.effective_run_context,
                     plugin_catalog=plugin_catalog,
                     skills_root=skill_snapshot.root,
+                    attachment_backend=AttachmentBackend(attachment_client, attachment_scope),
+                    attachment_middleware=AttachmentMiddleware(attachment_client, attachment_scope),
                 )
             finally:
                 await asyncio.to_thread(skill_snapshot.close)

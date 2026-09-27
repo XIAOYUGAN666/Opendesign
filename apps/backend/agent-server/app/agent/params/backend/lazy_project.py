@@ -30,6 +30,7 @@ class ProjectRunScope:
         self.timing = timing
         self.draft_reference = draft_reference
         self._draft_finalizer = draft_finalizer
+        self.attachment_inputs = None
 
     @property
     def started(self) -> bool:
@@ -152,7 +153,10 @@ class LazyProjectBackend(SandboxBackendProtocol):
         )
 
     async def aexecute(self, command: str, *, timeout: int | None = None) -> Any:
-        return await (await self._delegate()).aexecute(command, timeout=timeout)
+        session = await self._execution.ensure_workspace()
+        if self._execution.attachment_inputs is not None:
+            await self._execution.attachment_inputs.prepare(session)
+        return await session.managed.backend.aexecute(command, timeout=timeout)
 
     async def aupload_files(self, files: list[tuple[str, bytes]]) -> Any:
         return await (await self._delegate()).aupload_files(files)

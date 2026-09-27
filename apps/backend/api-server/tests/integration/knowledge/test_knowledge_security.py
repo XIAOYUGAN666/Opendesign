@@ -56,4 +56,9 @@ def test_knowledge_routes_require_public_bearer_and_openapi_is_safe(
         "token=private",
     ):
         assert forbidden not in openapi
-    assert openapi.count('"delete"') == 2
+    knowledge_paths = {
+        path: methods
+        for path, methods in client.app.openapi()["paths"].items()
+        if "/knowledge-" in path
+    }
+    assert sum("delete" in methods for methods in knowledge_paths.values()) == 2

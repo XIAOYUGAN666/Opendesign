@@ -143,7 +143,7 @@ export function createSkillHostClient(
   };
 }
 
-const fixtureEntry: SkillCatalogEntryV1 = {
+let fixtureEntry: SkillCatalogEntryV1 = {
   id: "rfem-timber-engineering",
   name: "RFEM 木结构工程",
   description: "用于 RFEM 木结构工程分析的技能包。",
@@ -162,7 +162,20 @@ const fixtureEntry: SkillCatalogEntryV1 = {
   ],
 };
 function fixture(command: string, request?: object): unknown {
-  if (command === "list_skills") return [fixtureEntry];
+  if (command === "list_skills") {
+    if (sessionStorage.getItem("skill-e2e-catalog-size") === "50") {
+      return Array.from({ length: 50 }, (_, index) =>
+        index === 0
+          ? fixtureEntry
+          : {
+              ...fixtureEntry,
+              id: `reference-fixture-${index}`,
+              name: `浏览器技能 ${index}`,
+            },
+      );
+    }
+    return [fixtureEntry];
+  }
   if (command === "read_skill_file")
     return {
       kind: "markdown",
@@ -170,9 +183,14 @@ function fixture(command: string, request?: object): unknown {
       text: "# RFEM 木结构工程\n\n浏览器示例。",
     };
   if (command === "pick_skill_folder") return null;
-  if (command === "install_skill")
-    return { ...fixtureEntry, installState: "installed", revision: 1 };
-  if (command === "uninstall_skill") return fixtureEntry;
+  if (command === "install_skill") {
+    fixtureEntry = { ...fixtureEntry, installState: "installed", revision: 1 };
+    return fixtureEntry;
+  }
+  if (command === "uninstall_skill") {
+    fixtureEntry = { ...fixtureEntry, installState: "available", revision: 2 };
+    return fixtureEntry;
+  }
   if (command === "reconcile_skills") return undefined;
   if (command === "confirm_local_skill_trust")
     return { ...fixtureEntry, trustState: "confirmed", revision: 2 };

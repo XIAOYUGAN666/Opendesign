@@ -1,5 +1,12 @@
 "use client";
 
+import NextImage from "next/image";
+import { LexicalComposerInput } from "@assistant-ui/react-lexical";
+import { useCaptureAttachmentInput, usePasteAttachmentInput } from "@/hooks/use-chat-attachment-adapter";
+import { useAttachmentResource } from "@/hooks/use-attachment-resource";
+import { ComposerTriggerPopover } from "./composer-trigger-popover.aui";
+import { createDirectiveText } from "./directive-text.aui";
+
 import {
   ComposerAttachments,
   UserMessageAttachments,
@@ -49,8 +56,14 @@ import {
   type ImageMessagePartComponent,
   type ToolCallMessagePartComponent,
   useAuiState,
+  useAui,
+  unstable_defaultDirectiveFormatter,
+  unstable_useMentionAdapter,
+  unstable_useTriggerPopoverRootContext,
+  type Unstable_Mention,
 } from "@assistant-ui/react";
 import {
+  Boxes,
   ArrowDownIcon,
   ArrowUpIcon,
   ChevronLeftIcon,
@@ -64,6 +77,9 @@ import {
   createContext,
   Fragment,
   useContext,
+  useEffect,
+  useEffectEvent,
+  useSyncExternalStore,
   type ComponentType,
   type FC,
   type PropsWithChildren,
@@ -91,7 +107,17 @@ export type ThreadComponents = {
     | undefined;
 };
 
-export type ThreadProps = {
+type ReferenceProps = {
+  skillItems?: readonly Unstable_Mention[];
+  pluginItems?: readonly Unstable_Mention[];
+  skillsLoading?: boolean;
+  pluginsLoading?: boolean;
+  skillsError?: string;
+  pluginsError?: string;
+  onRefreshReferences?: () => Promise<void>;
+};
+
+export type ThreadProps = ReferenceProps & {
   components?: ThreadComponents | undefined;
   autoFocus?: boolean | undefined;
   modelSelection?: ComposerModelSelectionState | undefined;
@@ -203,12 +229,14 @@ export const Thread: FC<ThreadProps> = ({
   autoFocus = true,
   modelSelection,
   sendDisabledReason,
+  ...references
 }) => {
   const isEmpty = useAuiState((s) => s.thread.isEmpty);
 
   return (
     <ThreadComponentsContext.Provider value={components}>
       <ThreadRoot
+        {...references}
         isEmpty={isEmpty}
         autoFocus={autoFocus}
         modelSelection={modelSelection}
@@ -218,7 +246,7 @@ export const Thread: FC<ThreadProps> = ({
   );
 };
 
-const ThreadRoot: FC<{
+const ThreadRoot: FC<ReferenceProps & {
   isEmpty: boolean;
   autoFocus: boolean;
   modelSelection?: ComposerModelSelectionState;
@@ -228,6 +256,7 @@ const ThreadRoot: FC<{
   autoFocus,
   modelSelection,
   sendDisabledReason,
+  ...references
 }) => {
   const {
     Welcome = ThreadWelcome,
@@ -270,7 +299,7 @@ const ThreadRoot: FC<{
             className="mb-14 flex flex-col gap-y-6 empty:hidden"
           >
             <ThreadPrimitive.Messages>
-              {() => <ThreadMessage />}
+              {() => <ThreadMessage {...references} sendDisabledReason={sendDisabledReason} />}
             </ThreadPrimitive.Messages>
           </div>
 
@@ -286,6 +315,7 @@ const ThreadRoot: FC<{
                 <Welcome />
                 <ViewportFooterInteraction>
                   <Composer
+                  {...references}
                   autoFocus={autoFocus}
                   modelSelection={modelSelection}
                   sendDisabledReason={sendDisabledReason}
@@ -301,6 +331,7 @@ const ThreadRoot: FC<{
                 <ViewportFooterInteraction>
                 <ThreadFollowupSuggestions />
                 <Composer
+                  {...references}
                   autoFocus={autoFocus}
                   modelSelection={modelSelection}
                   sendDisabledReason={sendDisabledReason}
@@ -316,13 +347,13 @@ const ThreadRoot: FC<{
   );
 };
 
-const ThreadMessage: FC = () => {
+const ThreadMessage: FC<ReferenceProps & Pick<ThreadProps, "sendDisabledReason">> = (props) => {
   const { AssistantMessage: AssistantMessageComponent = DefaultAssistantMessage } =
     useContext(ThreadComponentsContext);
   const role = useAuiState((s) => s.message.role);
   const isEditing = useAuiState((s) => s.message.composer.isEditing);
 
-  if (isEditing) return <EditComposer />;
+  if (isEditing) return <EditComposer {...props} />;
   if (role === "user") return <UserMessage />;
   return <AssistantMessageComponent />;
 };
@@ -376,7 +407,30 @@ const ThreadWelcome: FC = () => {
   );
 };
 
-const Composer: FC<{
+const LEXICAL_INPUT_CLASS = "aui-composer-input relative min-h-11 max-h-72 w-full bg-transparent px-3 text-[15px] leading-6 [&_.aui-lexical-input]:min-h-11 [&_.aui-lexical-input]:outline-none [&_.aui-lexical-placeholder]:pointer-events-none [&_.aui-lexical-placeholder]:absolute [&_.aui-lexical-placeholder]:top-0 [&_.aui-lexical-placeholder]:text-muted-foreground";
+const EMPTY_MENTIONS: readonly Unstable_Mention[] = [];
+const REFERENCE_ICONS = {
+  skill: Boxes,
+  rhino: ({ className }: { className?: string }) => <NextImage src="/plugin-icons/rhino.svg" alt="" width={16} height={16} className={cn("object-contain", className)} />,
+  dlubalRfem: ({ className }: { className?: string }) => <NextImage src="/plugin-icons/dlubal-rfem.svg" alt="" width={16} height={16} className={cn("object-contain", className)} />,
+};
+const UserDirectiveText = createDirectiveText(unstable_defaultDirectiveFormatter, { iconMap: { skill: Boxes } });
+
+function ReferenceTriggers({ skillItems = EMPTY_MENTIONS, pluginItems = EMPTY_MENTIONS, skillsLoading, pluginsLoading, skillsError, pluginsError, onRefreshReferences }: ReferenceProps) {
+  const skills = unstable_useMentionAdapter({ items: skillItems, includeModelContextTools: false });
+  const plugins = unstable_useMentionAdapter({ items: pluginItems, includeModelContextTools: false });
+  const root = unstable_useTriggerPopoverRootContext();
+  const active = useSyncExternalStore(root.subscribeAria, root.getActiveAria, () => null);
+  const popoverId = active?.popoverId;
+  const refresh = useEffectEvent(() => { void onRefreshReferences?.(); });
+  useEffect(() => { if (popoverId) refresh(); }, [popoverId]);
+  return <>
+    <ComposerTriggerPopover char="/" aria-label="技能" {...skills} iconMap={REFERENCE_ICONS} isLoading={skillsLoading} emptyItemsLabel={skillsError ?? "没有可用的匹配技能"} loadingLabel="正在读取技能…" />
+    <ComposerTriggerPopover char="@" aria-label="插件" {...plugins} iconMap={REFERENCE_ICONS} isLoading={pluginsLoading} emptyItemsLabel={pluginsError ?? "没有可用的匹配插件"} loadingLabel="正在读取插件…" />
+  </>;
+}
+
+const Composer: FC<ReferenceProps & {
   autoFocus: boolean;
   modelSelection?: ComposerModelSelectionState;
   sendDisabledReason?: string;
@@ -388,27 +442,39 @@ const Composer: FC<{
   sendDisabledReason,
   actionBarLeading,
   footer: Footer,
+  ...references
 }) => {
+  const captureAttachmentInput = useCaptureAttachmentInput();
+  const pasteAttachmentInput = usePasteAttachmentInput();
   return (
     <div
       data-slot="aui-composer-shell"
       className="relative mx-auto w-full min-w-(--composer-min-width) max-w-(--composer-max-width)"
     >
+      <ComposerPrimitive.Unstable_TriggerPopoverRoot>
+      <ReferenceTriggers {...references} />
       <ComposerPrimitive.Root
+        onSubmit={(event) => { if (sendDisabledReason) event.preventDefault(); }}
         className={cn(
           paper,
           "aui-composer-root relative z-10 flex w-full flex-col gap-0 rounded-[24px] p-2.5",
         )}
       >
-        <ComposerPrimitive.AttachmentDropzone className="flex w-full flex-col gap-2">
+        <ComposerPrimitive.AttachmentDropzone className="flex w-full flex-col gap-2"
+          onDropCapture={captureAttachmentInput}
+          onPasteCapture={(event) => {
+            const files = Array.from(event.clipboardData.files);
+            if (!files.length || !pasteAttachmentInput) return;
+            pasteAttachmentInput(files);
+            if (!event.clipboardData.getData("text/plain")) event.preventDefault();
+          }}>
           <AuiIf condition={(s) => s.thread.capabilities.attachments}>
             <ComposerAttachments />
           </AuiIf>
-          <ComposerPrimitive.Input
+          <LexicalComposerInput
             placeholder="请输入消息…"
-            className="aui-composer-input placeholder:text-foreground/35 min-h-11 w-full resize-none overflow-y-auto bg-transparent px-3 text-[15px] outline-none"
-            rows={1}
-            maxRows={12}
+            className={LEXICAL_INPUT_CLASS}
+            submitMode={sendDisabledReason ? "none" : "enter"}
             autoFocus={autoFocus}
             enterKeyHint="send"
             aria-label="消息输入框"
@@ -420,6 +486,7 @@ const Composer: FC<{
           />
         </ComposerPrimitive.AttachmentDropzone>
       </ComposerPrimitive.Root>
+      </ComposerPrimitive.Unstable_TriggerPopoverRoot>
       {Footer ? <Footer /> : null}
     </div>
   );
@@ -430,6 +497,7 @@ const ComposerAction: FC<{
   sendDisabledReason?: string;
   actionBarLeading?: ComponentType;
 }> = ({ modelSelection, sendDisabledReason, actionBarLeading: ActionBarLeading }) => {
+  const captureAttachmentInput = useCaptureAttachmentInput();
   return (
     <div className="aui-composer-action-wrapper relative flex min-w-0 items-center gap-2">
       <div
@@ -442,6 +510,7 @@ const ComposerAction: FC<{
         >
           <AuiIf condition={(s) => s.thread.capabilities.attachments}>
             <ComposerPrimitive.AddAttachment
+              onClickCapture={captureAttachmentInput}
               aria-label="添加附件"
               className={cn(
                 ghostButton,
@@ -676,7 +745,31 @@ export const DefaultAssistantMessage: FC = () => {
   );
 };
 
-const UserFilePart: FileMessagePartComponent = (part) => (
+const AuthenticatedUserFilePart: FC<{ id: string; filename?: string }> = ({ id, filename }) => {
+  const resource = useAttachmentResource(id);
+  return <div data-slot="aui_user-message-file" className="py-1">
+    {resource?.url && resource.view?.mimeType.startsWith("image/") ?
+      <Image type="image" image={resource.url} filename={resource.view.filename} status={{ type: "complete" }} /> :
+      <File.Root><File.Icon mimeType={resource?.view?.mimeType} /><File.Name>{resource?.view?.filename ?? filename ?? "附件"}</File.Name>
+        {resource?.view && <File.Size bytes={resource.view.sizeBytes} />}
+        {resource?.view && <File.Download data={resource.url ?? "blob:pending"} sourceType="url" mimeType={resource.view.mimeType} filename={resource.view.filename}
+          aria-label={`下载 ${resource.view.filename}`}
+          onClick={async (event) => {
+            const anchor = event.currentTarget;
+            if (anchor.href !== "blob:pending") return;
+            event.preventDefault();
+            const url = await resource.download?.();
+            if (url && anchor.isConnected) {
+              anchor.href = url;
+              anchor.click();
+            }
+          }} />}
+      </File.Root>}
+    {(!resource?.view || resource.failed) && <span role="status" className="text-muted-foreground text-xs">{resource?.failed ? "附件暂不可用，请重试下载。" : "正在读取附件…"}</span>}
+  </div>;
+};
+
+const UserFilePart: FileMessagePartComponent = (part) => part.sourceType === "id" && /^[0-9a-f-]{36}$/i.test(part.data) ? <AuthenticatedUserFilePart id={part.data} filename={part.filename} /> : (
   <div data-slot="aui_user-message-file" className="py-1">
     <File {...part} />
   </div>
@@ -698,9 +791,9 @@ const UserMessage: FC = () => {
       <UserMessageAttachments />
 
       <div className="aui-user-message-content-wrapper relative col-start-2 min-w-0 pb-6">
-        <div className="aui-user-message-content peer bg-muted text-foreground rounded-xl px-4 py-2 wrap-break-word empty:hidden">
+        <div className="aui-user-message-content whitespace-pre-wrap peer bg-muted text-foreground rounded-xl px-4 py-2 wrap-break-word empty:hidden">
           <MessagePrimitive.Parts
-            components={{ File: UserFilePart, Image: UserImagePart }}
+            components={{ Text: UserDirectiveText, File: UserFilePart, Image: UserImagePart }}
           />
         </div>
         <div className="aui-user-action-bar-wrapper absolute end-0 bottom-0 peer-empty:hidden pointer-events-none opacity-0 transition-opacity duration-150 group-hover/user-message:pointer-events-auto group-hover/user-message:opacity-100 group-focus-within/user-message:pointer-events-auto group-focus-within/user-message:opacity-100">
@@ -727,24 +820,46 @@ const UserActionBar: FC = () => {
   );
 };
 
-const EditComposer: FC = () => {
+const EditComposer: FC<ReferenceProps & Pick<ThreadProps, "sendDisabledReason">> = ({ sendDisabledReason, ...references }) => {
+  const aui = useAui();
+  const captureAttachmentInput = useCaptureAttachmentInput();
   return (
     <MessagePrimitive.Root
       data-slot="aui_edit-composer-wrapper"
       className="flex flex-col px-2 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
     >
-      <ComposerPrimitive.Root className="aui-edit-composer-root border-border/60 dark:border-muted-foreground/15 ms-auto flex w-full max-w-[85%] cursor-text flex-col rounded-(--composer-radius) border bg-(--composer-bg)">
-        <ComposerPrimitive.Input
-          className="aui-edit-composer-input text-foreground min-h-14 w-full resize-none bg-transparent px-4 pt-3 pb-1 text-base outline-none"
+      <div className="relative ms-auto w-full max-w-[85%]" data-slot="aui-edit-composer-shell">
+      <ComposerPrimitive.Unstable_TriggerPopoverRoot>
+      <ReferenceTriggers {...references} />
+      <ComposerPrimitive.Root onSubmit={(event) => { if (sendDisabledReason) event.preventDefault(); }} className="aui-edit-composer-root border-border/60 dark:border-muted-foreground/15 flex w-full cursor-text flex-col rounded-(--composer-radius) border bg-(--composer-bg)">
+        <ComposerPrimitive.AttachmentDropzone className="flex w-full flex-col gap-2"
+          onDropCapture={captureAttachmentInput}
+          onPasteCapture={(event) => {
+            const files = Array.from(event.clipboardData.files);
+            if (!files.length) return;
+            captureAttachmentInput?.();
+            const composer = aui.message().composer();
+            for (const file of files) void composer.addAttachment(file).catch(() => {});
+            if (!event.clipboardData.getData("text/plain")) event.preventDefault();
+          }}>
+        <ComposerAttachments />
+        <LexicalComposerInput
+          className={LEXICAL_INPUT_CLASS}
+          aria-label="编辑消息"
+          submitMode={sendDisabledReason ? "none" : "enter"}
           autoFocus
         />
+        </ComposerPrimitive.AttachmentDropzone>
         <div className="aui-edit-composer-footer mx-2.5 mb-2.5 flex items-center gap-1.5 self-end">
+          <ComposerPrimitive.AddAttachment onClickCapture={captureAttachmentInput} aria-label="添加附件到编辑消息" render={<Button variant="ghost" size="sm" />}><PlusIcon className="size-4" /></ComposerPrimitive.AddAttachment>
           <ComposerPrimitive.Cancel render={<Button variant="ghost" size="sm" className="h-8 rounded-full px-3.5" />}>Cancel
                               </ComposerPrimitive.Cancel>
-          <ComposerPrimitive.Send render={<Button size="sm" className="h-8 rounded-full px-3.5" />}>Update
+          <ComposerPrimitive.Send disabled={Boolean(sendDisabledReason)} render={<Button size="sm" className="h-8 rounded-full px-3.5" />}>Update
                               </ComposerPrimitive.Send>
         </div>
       </ComposerPrimitive.Root>
+      </ComposerPrimitive.Unstable_TriggerPopoverRoot>
+      </div>
     </MessagePrimitive.Root>
   );
 };

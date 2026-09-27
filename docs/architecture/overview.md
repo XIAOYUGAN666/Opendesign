@@ -6,6 +6,8 @@ OpenDesign 是由 Desktop Host、api-server、Agent Server 与 MCP Providers 协
 
 ## 运行单元与所有权
 
+聊天附件遵循 [ADR 0016](adr/0016-use-local-chat-attachments.md)：API 拥有原件、引用和受限 MarkItDown 提取，Agent 拥有 Thread scope、临时模型输入和官方文件挂载，Frontend 通过 AttachmentAdapter 和 File/Image 呈现。原件处理与 Knowledge 摄取独立，Tauri lifecycle 不新增另一条通道。
+
 | 单元                     | 拥有                                                                                                                                                                       | 不拥有                                                                                        |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | Next.js Desktop Frontend | 用户意图、App Router/UI composition、assistant-ui presentation、知识库目录/摄取状态呈现、主题与安全 submission                                                             | model/tool 执行、LangGraph state、Provider process、工程软件 state、Qdrant                    |

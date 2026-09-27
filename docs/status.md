@@ -2,6 +2,14 @@
 
 最后核实：2026-09-27
 
+聊天附件为**部分实现，主链路已接通并验证**：官方 AttachmentAdapter 接本地 API 原件/封存/引用，Agent 官方 middleware/只读 backend 接模型与文件工具，MarkItDown 为独立于 Knowledge 的受限文本提取；现有 UserFilePart 组合官方 File/Image。真实 PostgreSQL 附件测试 38 项与额外 multipart 超限测试、Agent 附件测试 14 项、Chrome 选择/纯附件发送/历史按需下载通过；GPT-5.4 Nano 合成图片/PDF和 E2B 原件 round-trip 通过。真实 Tauri 文件选择、TXT 阅读、DOCX 提取/官方 read_file、下载 hash 和 Agent 正常关闭后的 checkpoint 恢复已有[原生验收记录](../apps/desktop/tests/e2e/chat-attachments-tauri-checklist.md)。Frontend 完整 Jest 96 套件/439 测试、typecheck 及最终静态构建 通过。完整 API/Agent suite、Desktop 全量 lint/format/Playwright 仍有失败，不能宣称全仓门禁通过；系统剪贴板/拖放等 native 条目、安装包和任意硬杀持久性仍未通过。测试没有迁移日常数据库。边界见 [ADR 0016](architecture/adr/0016-use-local-chat-attachments.md)，命令见 [测试](development/testing.md#聊天附件专项)。
+
+Composer 技能／插件引用现为部分实现：主输入和编辑框已使用官方 Lexical、Trigger Popover、DirectiveText；`/` 只列可用技能，`@` 只列可用插件，引用随原始消息经现有 SDK 发送。Agent 使用官方模型中间件临时追加选择说明，技能继续由官方 `read_file` 读取。实现与边界见 [Frontend 工程规范](../apps/desktop/docs/frontend-engineering.md#composer-引用组合与兼容边界)、[Agent 架构](../apps/backend/agent-server/docs/architecture.md)；专项确定性测试和浏览器 fixture 已接通，真实 Tauri／模型／Provider 路径尚未验收。用户确认保留粘贴后显示 directive 文本的官方行为；完整读屏关联、Markdown 材料保护和大目录虚拟化仍有限制。
+
+引用实施后的新增证据：Jest 93 suites／429 tests、Agent focused 59 项、引用专项 Playwright 4 项通过；50 条内部滚动与高亮可见已实测。typecheck、static export 通过；全量 format 仍有 9 个未改动文件失败。Agent full 为 616 passed／16 failed／15 errors／46 skipped，Windows 子进程与生命周期 fixture 未过；完整 Playwright 首轮 29 passed／7 failed，本功能相关三项已调整并定向复验，原有产物、复制按钮及两个时间线失败仍开放。以下权限线路段落保留该次独立验收记录。
+
+引用接线的首次 full lint 为 17 errors，新增循环依赖两项与测试 require 一项已修正；原有 14 项仍开放，后续重复扫描中止，不能声称 full lint 通过。连接参数修正后，Jest、typecheck 和引用／技能管理页 Playwright 5 项再次通过。
+
 2026-09-27 当前权限线路已改为版本化新运行默认策略与官方 HITL：设置不等待资源回收，旧审批保留冻结上下文；HTTP boundary 校验标准 decisions 和独立 grant_requests，执行前保留硬性禁止、身份/permit/attempt 检查。旧全局 admission/transition、旧审批响应和无版本 action/grant 读取已删除。实现依据见 [Agent 架构](../apps/backend/agent-server/docs/architecture.md) 与 [ADR 0012](architecture/adr/0012-gate-model-tools-with-action-bound-permits.md)。
 
 本轮 Desktop Jest 为 91 suites / 422 tests passed，typecheck、契约生成漂移检查、static build、本次修改文件 lint/format、Rust fmt/Clippy/test/check 均通过。Playwright 为 29 passed / 4 failed：审批与权限设置 10 项全部通过，失败在产物区、消息复制按钮及工具时间线。全量 lint 仍有未改动消息/时间线文件的 14 个错误，全量 format check 有 11 个未改动文件失败。Agent 权限/审批 focused 55 项通过。

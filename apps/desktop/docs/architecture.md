@@ -4,6 +4,14 @@
 
 本文只记录 `apps/desktop` 当前代码、配置和可执行验证。跨 deployable unit 的职责见仓库 [架构总览](../../../docs/architecture/overview.md)，长期演进方向见 [目标架构](../../../docs/architecture/target-architecture.md)。
 
+## Composer 引用
+
+`MyAssistant.tsx` 从现有技能与插件 clients 投影当前可用候选；异步结果绑定 connection 与目录快照，旧连接响应不再提供候选。`thread.aui.tsx` 组合官方 mention adapter、Trigger Popover、Lexical 输入及 DirectiveText，主输入与编辑输入各有独立 Trigger Root。选择只改变草稿，发送仍由唯一 `useStreamRuntime` 完成，原文以 `messages[].content` 进入 LangGraph；不增加 selected 字段、引用 Provider 或前端权威 Agent state。
+
+技能候选要求 installed、synced、enabled；插件要求 attached、工具查询成功且至少一个工具 enabled 且非 block。菜单打开时重新读取目录；输入字符不触发业务目录查询。后端在模型请求时再次确认引用身份，执行权限仍由原门禁拥有。确定性 fixture 不证明真实 Tauri、Provider 或模型遵从性。
+
+现有 `useSkillCatalog(connection)` 接收 runtime 连接；`MyAssistant` 与技能管理页分别传入当前连接。hook 不反向 import 页面或 runtime owner，避免目录接线形成循环依赖。
+
 ## 运行拓扑
 
 ```text

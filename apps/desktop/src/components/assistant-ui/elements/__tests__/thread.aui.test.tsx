@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 type MessagePart = {
   type: string;
@@ -28,6 +28,7 @@ let mockState = {
 };
 
 let mockGroupedPartsMode: "default" | "reasoning" = "default";
+const mockEditAddAttachment = jest.fn().mockResolvedValue(undefined);
 
 function MockAuiIf({
   condition,
@@ -155,6 +156,12 @@ jest.mock("@/components/assistant-ui/elements/typing-indicator", () => ({
   TypingIndicator: () => null,
 }));
 jest.mock("@lobehub/icons", () => ({ ModelIcon: () => null }));
+jest.mock("@assistant-ui/react-lexical", () => ({
+  LexicalComposerInput: ({ submitMode, ...props }: Record<string, unknown>) =>
+    <textarea {...props} data-submit-mode={submitMode} />,
+}));
+jest.mock("@/components/assistant-ui/elements/composer-trigger-popover.aui", () => ({ ComposerTriggerPopover: mockNull }));
+jest.mock("@/components/assistant-ui/elements/directive-text.aui", () => ({ createDirectiveText: () => mockNull }));
 
 jest.mock("@assistant-ui/react", () => {
   const Primitive = mockPrimitive("div");
@@ -182,6 +189,7 @@ jest.mock("@assistant-ui/react", () => {
       Root: MockBranchPickerRoot,
     },
     ComposerPrimitive: {
+      Unstable_TriggerPopoverRoot: Primitive,
       AddAttachment: Button,
       AttachmentDropzone: Primitive,
       Cancel: Button,
@@ -208,8 +216,11 @@ jest.mock("@assistant-ui/react", () => {
       ViewportFooter: Primitive,
     },
     groupPartByType: () => [],
+    unstable_useMentionAdapter: () => ({}),
+    unstable_useTriggerPopoverRootContext: () => ({ subscribeAria: () => () => {}, getActiveAria: () => null }),
     useAuiState: (selector: (state: typeof mockState) => unknown) =>
       selector(mockState),
+    useAui: () => ({ message: () => ({ composer: () => ({ addAttachment: mockEditAddAttachment }) }) }),
   };
 });
 
@@ -293,6 +304,28 @@ describe("Thread generic composition", () => {
       screen.getByRole("textbox", { name: "消息输入框" }),
     ).toBeInTheDocument();
   });
+  test("editing uses the same send gate as the main draft", () => {
+    mockGroupedPartsMode = "reasoning";
+    mockState.message.composer.isEditing = true;
+    render(<Thread sendDisabledReason="请选择项目" />);
+    expect(screen.getByLabelText("编辑消息")).toHaveAttribute("data-submit-mode", "none");
+    expect(screen.getByLabelText("消息输入框")).toHaveAttribute("data-submit-mode", "none");
+    expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "发送消息" })).toBeDisabled();
+  });
+
+  test("mixed file paste targets the editing message composer exactly once", () => {
+    mockGroupedPartsMode = "reasoning";
+    mockState.message.composer.isEditing = true;
+    mockEditAddAttachment.mockClear();
+    render(<Thread />);
+    const file = new File(["original"], "edit.txt", { type: "text/plain" });
+    fireEvent.paste(screen.getByLabelText("编辑消息"), {
+      clipboardData: { files: [file], getData: () => "keep text" },
+    });
+    expect(mockEditAddAttachment).toHaveBeenCalledTimes(1);
+    expect(mockEditAddAttachment).toHaveBeenCalledWith(file);
+  });
 
   test("keeps the disabled send reason out of the composer layout", () => {
     render(<Thread sendDisabledReason="发送前请选择一个项目。" />);
@@ -301,6 +334,7 @@ describe("Thread generic composition", () => {
     const send = screen.getByRole("button", { name: "发送消息" });
     expect(input).not.toBeDisabled();
     expect(send).toBeDisabled();
+    expect(input).toHaveAttribute("data-submit-mode", "none");
     expect(send).toHaveAttribute(
       "aria-describedby",
       "composer-send-disabled-reason",

@@ -74,6 +74,7 @@ test.describe("project execution", () => {
     await expect(
       page
         .getByRole("region", { name: "对话区域" })
+        .locator('[data-slot="aui_user-message-root"]')
         .getByText("验证项目执行链路", {
           exact: true,
         }),

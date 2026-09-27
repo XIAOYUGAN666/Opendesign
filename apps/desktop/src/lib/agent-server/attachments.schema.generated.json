@@ -1,0 +1,209 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "components": {
+    "schemas": {
+      "AttachmentCapabilities": {
+        "additionalProperties": false,
+        "properties": {
+          "direct_images": {
+            "default": false,
+            "title": "Direct Images",
+            "type": "boolean"
+          },
+          "direct_pdf": {
+            "default": false,
+            "title": "Direct Pdf",
+            "type": "boolean"
+          },
+          "originals": {
+            "default": true,
+            "title": "Originals",
+            "type": "boolean"
+          },
+          "reason": {
+            "default": "Model and endpoint capability must be verified before direct media use.",
+            "title": "Reason",
+            "type": "string"
+          },
+          "text_extraction": {
+            "default": true,
+            "title": "Text Extraction",
+            "type": "boolean"
+          }
+        },
+        "title": "AttachmentCapabilities",
+        "type": "object"
+      },
+      "AttachmentScope": {
+        "additionalProperties": false,
+        "properties": {
+          "principal": {
+            "const": "local-user",
+            "default": "local-user",
+            "title": "Principal",
+            "type": "string"
+          },
+          "projectId": {
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "threadId": {
+            "format": "uuid",
+            "title": "Threadid",
+            "type": "string"
+          },
+          "workspaceBindingVersion": {
+            "minimum": 1,
+            "title": "Workspacebindingversion",
+            "type": "integer"
+          }
+        },
+        "required": ["projectId", "threadId", "workspaceBindingVersion"],
+        "title": "AttachmentScope",
+        "type": "object"
+      },
+      "AttachmentView": {
+        "additionalProperties": false,
+        "properties": {
+          "extraction": { "$ref": "#/components/schemas/ExtractionView" },
+          "filename": { "title": "Filename", "type": "string" },
+          "id": { "format": "uuid", "title": "Id", "type": "string" },
+          "mimeType": { "title": "Mimetype", "type": "string" },
+          "path": { "title": "Path", "type": "string" },
+          "scope": { "$ref": "#/components/schemas/AttachmentScope" },
+          "sha256": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/Sha256" },
+              { "type": "null" }
+            ],
+            "default": null,
+            "title": "Sha256"
+          },
+          "sizeBytes": {
+            "minimum": 0,
+            "title": "Sizebytes",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "uploading",
+              "ready",
+              "sealed",
+              "referenced",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "extraction",
+          "filename",
+          "id",
+          "mimeType",
+          "path",
+          "scope",
+          "sizeBytes",
+          "status"
+        ],
+        "title": "AttachmentView",
+        "type": "object"
+      },
+      "ExtractionView": {
+        "additionalProperties": false,
+        "properties": {
+          "attachmentId": {
+            "format": "uuid",
+            "title": "Attachmentid",
+            "type": "string"
+          },
+          "errorCategory": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "default": null,
+            "title": "Errorcategory"
+          },
+          "extractionId": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "default": null,
+            "title": "Extractionid"
+          },
+          "limitations": {
+            "anyOf": [
+              { "items": { "type": "string" }, "type": "array" },
+              { "type": "null" }
+            ],
+            "default": null,
+            "title": "Limitations"
+          },
+          "path": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "default": null,
+            "title": "Path"
+          },
+          "status": {
+            "default": "not_requested",
+            "enum": [
+              "not_requested",
+              "pending",
+              "running",
+              "ready",
+              "empty",
+              "failed",
+              "unsupported"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": ["attachmentId"],
+        "title": "ExtractionView",
+        "type": "object"
+      },
+      "Sha256": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Sha256",
+        "type": "string"
+      },
+      "UploadIntent": {
+        "additionalProperties": false,
+        "properties": {
+          "threadId": {
+            "format": "uuid",
+            "title": "Threadid",
+            "type": "string"
+          },
+          "upload": { "$ref": "#/components/schemas/UploadRequest" }
+        },
+        "required": ["threadId", "upload"],
+        "title": "UploadIntent",
+        "type": "object"
+      },
+      "UploadRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "filename": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Filename",
+            "type": "string"
+          },
+          "mimeType": {
+            "default": "application/octet-stream",
+            "maxLength": 127,
+            "minLength": 1,
+            "title": "Mimetype",
+            "type": "string"
+          }
+        },
+        "required": ["filename"],
+        "title": "UploadRequest",
+        "type": "object"
+      }
+    }
+  }
+}

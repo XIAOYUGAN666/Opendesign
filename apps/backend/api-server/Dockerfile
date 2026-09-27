@@ -24,3 +24,10 @@ COPY alembic.ini ./
 COPY migrations ./migrations
 COPY src ./src
 CMD ["/app/.venv/bin/alembic", "upgrade", "head"]
+
+# A bounded, offline conversion process owned by the API, using its exact lock.
+FROM dependencies AS attachments
+COPY src ./src
+ENV PATH="/app/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+USER 65534:65534
+ENTRYPOINT ["python", "-m", "src.modules.attachments.extraction", "--worker"]

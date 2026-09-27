@@ -18,8 +18,10 @@ from src.infrastructure.database.health import verify_database_health
 from src.infrastructure.database.session import create_session_factory
 from src.infrastructure.logging.configuration import configure_logging
 from src.infrastructure.middleware import install_middleware
+from src.interfaces.api.dependencies import get_attachment_service
 from src.interfaces.api.internal.v1 import router as internal_api_v1_router
 from src.interfaces.api.v1 import router as api_v1_router
+from src.modules.attachments.extraction import ExtractionService
 from src.modules.common.exceptions import ApiContractViolation, ApiError
 from src.modules.common.schemas import ApiErrorBody, ApiErrorEnvelope
 from src.modules.knowledge.artifacts.store import ArtifactStore
@@ -229,6 +231,13 @@ def create_app(
         if active_worker is not None:
             await active_worker.start()
             await active_worker.recover_nonterminal()
+        extraction = ExtractionService(
+            get_attachment_service(Request({"type": "http", "app": app})),
+            concurrency=active_settings.attachment_extraction_concurrency,
+            timeout_seconds=active_settings.attachment_extraction_timeout_seconds,
+        )
+        app.state.attachment_extraction = extraction
+        await extraction.start()
         task_expiry_task = asyncio.create_task(
             _run_workspace_task_expiry(app.state.workspace_task_expiry),
             name="workspace-task-expiry",
@@ -236,6 +245,7 @@ def create_app(
         try:
             yield
         finally:
+            await extraction.stop()
             task_expiry_task.cancel()
             await asyncio.gather(task_expiry_task, return_exceptions=True)
             if active_worker is not None:
@@ -251,6 +261,7 @@ def create_app(
     )
     app.dependency_overrides[get_settings] = lambda: active_settings
     app.state.session_factory = create_session_factory(active_settings)
+    app.state.attachment_settings = active_settings
     app.state.api_server_data_dir = resolve_api_server_data_dir(active_settings.api_server_data_dir)
     app.state.workspace_task_expiry = WorkspaceTaskExpiry(
         app.state.session_factory,

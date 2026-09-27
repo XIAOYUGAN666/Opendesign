@@ -29,11 +29,16 @@ jest.mock("@/components/assistant-ui/elements/reasoning.aui", () => ({
 jest.mock("@assistant-ui/react", () => {
   const React = require("react");
   return {
-    useAuiState: (selector: (s: typeof mockState) => any) => selector(mockState),
+    useAuiState: (selector: (s: typeof mockState) => any) =>
+      selector(mockState),
     useMessageTiming: () => ({ totalStreamTime: 3_000 }),
     makeAssistantDataUI: (config: any) => config,
     MessagePrimitive: {
-      Root: ({ children, ...props }: any) => <div data-testid="message-root" {...props}>{children}</div>,
+      Root: ({ children, ...props }: any) => (
+        <div data-testid="message-root" {...props}>
+          {children}
+        </div>
+      ),
       Parts: ({ children }: any) => {
         return (
           <div data-testid="message-parts">
@@ -105,14 +110,20 @@ describe("AssistantMessage", () => {
     render(<AssistantMessage />);
 
     // Final answer text is rendered
-    expect(screen.getByTestId("citation-text")).toHaveTextContent("这是最终给用户的完整回答");
+    expect(screen.getByTestId("citation-text")).toHaveTextContent(
+      "这是最终给用户的完整回答",
+    );
     // No tool timeline rendered
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("renders timeline at top and text outside/below when tools are used", () => {
     mockState.message.parts = [
-      { type: "reasoning", text: "深度思考中...", status: { type: "complete" } },
+      {
+        type: "reasoning",
+        text: "深度思考中...",
+        status: { type: "complete" },
+      },
       {
         type: "tool-call",
         toolName: "rfem_calculate",
@@ -153,3 +164,15 @@ describe("AssistantMessage", () => {
     expect(citationTexts[0]).toHaveTextContent("最终结论：模型验证全部通过。");
   });
 });
+
+// These tests cover message presentation; real Lexical interaction is covered in Playwright.
+jest.mock("@assistant-ui/react-lexical", () => ({
+  LexicalComposerInput: () => null,
+}));
+jest.mock(
+  "@/components/assistant-ui/elements/composer-trigger-popover.aui",
+  () => ({ ComposerTriggerPopover: () => null }),
+);
+jest.mock("@/components/assistant-ui/elements/directive-text.aui", () => ({
+  createDirectiveText: () => () => null,
+}));

@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 
 from starlette.applications import Starlette
 from starlette.middleware.cors import CORSMiddleware
+import os
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
@@ -187,7 +188,7 @@ app = Starlette(
 )
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://127.0.0.1:3000", "http://localhost:3000"],
+    allow_origins=["http://127.0.0.1:3000", "http://localhost:3000", f"http://127.0.0.1:{os.environ.get('E2E_FRONTEND_PORT', '3000')}"],
     allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Accept"],
 )

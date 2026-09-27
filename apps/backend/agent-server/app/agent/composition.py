@@ -6,7 +6,7 @@ from typing import Any
 
 from deepagents import create_deep_agent
 from e2b import AsyncSandbox
-from deepagents.backends.protocol import SandboxBackendProtocol
+from deepagents.backends.protocol import BackendProtocol, SandboxBackendProtocol
 
 from app.agent.params import assemble_agent_params
 from app.agent.params.middleware.project_session import create_project_session_middleware
@@ -25,6 +25,8 @@ def build_agent_graph(
     logger: logging.Logger | None = None,
     plugin_catalog: PluginToolCatalog | None = None,
     skills_root: Path | None = None,
+    attachment_backend: BackendProtocol | None = None,
+    attachment_middleware: object | None = None,
 ) -> Any:
     """Assemble one graph; it owns no process-global Project session cache."""
 
@@ -39,6 +41,8 @@ def build_agent_graph(
         project_scope=project_session,
         plugin_catalog=plugin_catalog,
         skills_root=skills_root,
+        attachment_backend=attachment_backend,
+        attachment_middleware=attachment_middleware,
     )
     if project_session is not None:
         params["middleware"] = [

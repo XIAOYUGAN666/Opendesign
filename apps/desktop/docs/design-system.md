@@ -4,6 +4,12 @@
 
 Desktop 的 UI 基线是 Next.js App Router 的 Tailwind CSS v4、shadcn/ui Base Nova + Base UI，以及 assistant-ui 官方 Elements。这里的 Design System 指 shadcn 主题层：semantic colors、radius、字体变量和组件状态的统一，不引入独立的组件文档平台。代码、registry 配置和可执行测试是当前事实源；设计稿只作为视觉参考，不替代运行证据。
 
+## Composer 技能／插件菜单
+
+官方 `composer-trigger-popover.aui.tsx` 保留 adapter、matcher、选择及键盘机制，只定制展示：面板与 Composer 同宽，标准总高 320px，上方间距 8px，标题固定、候选列表内部滚动；可视区不足时降低最大高度。每行是图标、名称与单行截断说明，不分来源或分类。技能直接使用 lucide `Boxes`；插件菜单直接读取项目根 `public/plugin-icons/rhino.svg`、`dlubal-rfem.svg`。
+
+输入胶囊采用 npm `LexicalComposerInput`，历史用户文本采用官方 `createDirectiveText`。两者共享默认 formatter；品牌图标仅菜单按条目区分，历史／输入胶囊沿用官方按 type 与 fallback 的能力。超过 50 项时官方列表尚无虚拟化，当前实现不声称满足该规模的仓库要求。
+
 ## 来源与目录
 
 | 层                            | 当前来源                                                                                               |

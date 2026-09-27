@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 const knowledgeFixture = process.env.KNOWLEDGE_E2E_FIXTURE === "1";
+const frontendPort = process.env.E2E_FRONTEND_PORT ?? "3000";
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -16,7 +17,7 @@ export default defineConfig({
   workers: 1,
   reporter: "list",
   use: {
-    baseURL: "http://127.0.0.1:3000",
+    baseURL: `http://127.0.0.1:${frontendPort}`,
     channel: "chrome",
     serviceWorkers: "block",
     trace: "retain-on-failure",
@@ -32,13 +33,14 @@ export default defineConfig({
       env: { ...process.env, LANGSMITH_TRACING: "false" },
     },
     {
-      command: "pnpm run dev:e2e",
+      command: `pnpm run dev:e2e --port ${frontendPort}`,
       cwd: ".",
-      url: "http://127.0.0.1:3000",
+      url: `http://127.0.0.1:${frontendPort}`,
       reuseExistingServer: false,
       env: {
         ...process.env,
         NEXT_PUBLIC_E2E: "1",
+        NEXT_DIST_DIR: ".next/e2e",
         NEXT_PUBLIC_SKILL_E2E_FIXTURE: "1",
         NEXT_PUBLIC_E2E_AGENT_SERVER_URL: "http://127.0.0.1:8123",
         NEXT_PUBLIC_E2E_AGENT_SERVER_TOKEN: "e2e-development-access-token",

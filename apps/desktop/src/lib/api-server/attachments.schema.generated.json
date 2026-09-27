@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "components": {
+    "schemas": {
+      "ApiErrorBody": {
+        "properties": {
+          "category": { "title": "Category", "type": "string" },
+          "correlationId": {
+            "format": "uuid",
+            "title": "Correlationid",
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "retryable": { "title": "Retryable", "type": "boolean" }
+        },
+        "required": ["category", "retryable", "correlationId"],
+        "title": "ApiErrorBody",
+        "type": "object"
+      },
+      "ApiErrorEnvelope": {
+        "properties": {
+          "error": { "$ref": "#/components/schemas/ApiErrorBody" }
+        },
+        "required": ["error"],
+        "title": "ApiErrorEnvelope",
+        "type": "object"
+      },
+      "AttachmentPolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "maxFileBytes": {
+            "default": 52428800,
+            "minimum": 1,
+            "title": "Maxfilebytes",
+            "type": "integer"
+          },
+          "maxFilesPerMessage": {
+            "default": 10,
+            "minimum": 1,
+            "title": "Maxfilespermessage",
+            "type": "integer"
+          },
+          "maxMessageBytes": {
+            "default": 104857600,
+            "minimum": 1,
+            "title": "Maxmessagebytes",
+            "type": "integer"
+          },
+          "unsealedTtlSeconds": {
+            "default": 86400,
+            "minimum": 1,
+            "title": "Unsealedttlseconds",
+            "type": "integer"
+          }
+        },
+        "title": "AttachmentPolicy",
+        "type": "object"
+      },
+      "AttachmentScope": {
+        "additionalProperties": false,
+        "properties": {
+          "principal": {
+            "const": "local-user",
+            "default": "local-user",
+            "title": "Principal",
+            "type": "string"
+          },
+          "projectId": {
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "threadId": {
+            "format": "uuid",
+            "title": "Threadid",
+            "type": "string"
+          },
+          "workspaceBindingVersion": {
+            "minimum": 1,
+            "title": "Workspacebindingversion",
+            "type": "integer"
+          }
+        },
+        "required": ["projectId", "workspaceBindingVersion", "threadId"],
+        "title": "AttachmentScope",
+        "type": "object"
+      },
+      "AttachmentView": {
+        "additionalProperties": false,
+        "properties": {
+          "extraction": { "$ref": "#/components/schemas/ExtractionView" },
+          "filename": { "title": "Filename", "type": "string" },
+          "id": { "format": "uuid", "title": "Id", "type": "string" },
+          "mimeType": { "title": "Mimetype", "type": "string" },
+          "path": { "title": "Path", "type": "string" },
+          "scope": { "$ref": "#/components/schemas/AttachmentScope" },
+          "sha256": {
+            "anyOf": [
+              { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Sha256"
+          },
+          "sizeBytes": {
+            "minimum": 0,
+            "title": "Sizebytes",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "uploading",
+              "ready",
+              "sealed",
+              "referenced",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "filename",
+          "mimeType",
+          "sizeBytes",
+          "status",
+          "path",
+          "extraction"
+        ],
+        "title": "AttachmentView",
+        "type": "object"
+      },
+      "Body_upload_api_v1_attachments__attachment_id__content_put": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": ["file"],
+        "title": "Body_upload_api_v1_attachments__attachment_id__content_put",
+        "type": "object"
+      },
+      "ExtractionView": {
+        "additionalProperties": false,
+        "properties": {
+          "attachmentId": {
+            "format": "uuid",
+            "title": "Attachmentid",
+            "type": "string"
+          },
+          "errorCategory": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "title": "Errorcategory"
+          },
+          "extractionId": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Extractionid"
+          },
+          "limitations": {
+            "items": { "type": "string" },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "path": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "title": "Path"
+          },
+          "status": {
+            "default": "not_requested",
+            "enum": [
+              "not_requested",
+              "pending",
+              "running",
+              "ready",
+              "empty",
+              "failed",
+              "unsupported"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": ["attachmentId"],
+        "title": "ExtractionView",
+        "type": "object"
+      }
+    },
+    "securitySchemes": { "HTTPBearer": { "scheme": "bearer", "type": "http" } }
+  }
+}

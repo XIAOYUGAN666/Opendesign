@@ -25,6 +25,9 @@ $config = Get-Content `
   -LiteralPath (Join-Path $PSScriptRoot "project_preflight.langgraph.json") `
   -Raw | ConvertFrom-Json
 $config.dependencies = @($agentProjectRoot)
+if ($env:E2E_FRONTEND_PORT) {
+  $config.http.cors.allow_origins += "http://127.0.0.1:$($env:E2E_FRONTEND_PORT)"
+}
 if ($KnowledgeFixture) {
   $config.graphs.agent = "./knowledge_subagent_agent.py:agent"
 }

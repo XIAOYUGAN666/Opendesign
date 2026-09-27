@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useAgentServerRuntime } from "@/components/MyAssistant";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { AgentServerConnection } from "@/lib/agent-server/agent-server-contract";
 import {
   createSkillAgentClient,
   projectSkillStatus,
@@ -21,41 +21,57 @@ function category(error: unknown): string {
     : "unavailable";
 }
 
-export function useSkillCatalog() {
-  const agent = useAgentServerRuntime();
+export function useSkillCatalog(agentConnection?: AgentServerConnection) {
   const [entries, setEntries] = useState<SkillCatalogEntryV1[]>([]);
   const [phase, setPhase] = useState<Phase>("loading");
   const [error, setError] = useState<string>();
-  const [agentStatus, setAgentStatus] = useState<SkillAgentStatus>();
+  const [agentSnapshot, setAgentSnapshot] = useState<{
+    connection: AgentServerConnection;
+    status: SkillAgentStatus;
+  }>();
+  const requestVersion = useRef(0);
   const [pendingImport, setPendingImport] = useState<PendingSkillImportV1>();
   const [busy, setBusy] = useState(false);
-  const agentConnection =
-    agent.state.phase === "ready" ? agent.state.connection : undefined;
+  const agentStatus =
+    agentSnapshot?.connection === agentConnection
+      ? agentSnapshot?.status
+      : undefined;
 
   const refresh = useCallback(async () => {
+    const version = ++requestVersion.current;
+    setPhase("loading");
+    setAgentSnapshot(undefined);
     try {
-      setEntries(await host.list());
-      setPhase("ready");
+      const nextEntries = await host.list();
+      if (version !== requestVersion.current) return;
+      setEntries(nextEntries);
       setError(undefined);
     } catch (caught) {
+      if (version !== requestVersion.current) return;
       setPhase("failed");
       setError(category(caught));
+      return;
     }
     if (agentConnection) {
       try {
-        setAgentStatus(await createSkillAgentClient(agentConnection).status());
+        const status = await createSkillAgentClient(agentConnection).status();
+        if (version !== requestVersion.current) return;
+        setAgentSnapshot({ connection: agentConnection, status });
       } catch {
-        setAgentStatus(undefined);
+        if (version === requestVersion.current) setAgentSnapshot(undefined);
       }
-    } else setAgentStatus(undefined);
+    }
+    if (version === requestVersion.current) setPhase("ready");
   }, [agentConnection]);
   useEffect(() => {
+    const version = requestVersion;
     let active = true;
     void Promise.resolve().then(() => {
       if (active) return refresh();
     });
     return () => {
       active = false;
+      version.current++;
     };
   }, [refresh]);
   const projected = useMemo(
@@ -76,9 +92,11 @@ export function useSkillCatalog() {
     phase,
     error,
     agentPhase: agentConnection
-      ? agentStatus
-        ? "ready"
-        : "failed"
+      ? phase === "loading"
+        ? "loading"
+        : agentStatus
+          ? "ready"
+          : "failed"
       : "unavailable",
     agentStatus,
     pendingImport,
@@ -113,14 +131,16 @@ export function useSkillCatalog() {
           throw Object.freeze({ category: "agentUnavailable" });
         }
         setBusy(true);
+        const version = requestVersion.current;
         try {
-          setAgentStatus(
-            await createSkillAgentClient(agentConnection).activate(
-              entry.id,
-              agentStatus.revision,
-              enabled,
-            ),
+          const status = await createSkillAgentClient(agentConnection).activate(
+            entry.id,
+            agentStatus.revision,
+            enabled,
           );
+          if (version === requestVersion.current) {
+            setAgentSnapshot({ connection: agentConnection, status });
+          }
         } catch (error) {
           await refresh();
           throw error;

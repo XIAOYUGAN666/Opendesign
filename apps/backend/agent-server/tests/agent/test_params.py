@@ -153,6 +153,7 @@ def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.MonkeyPat
         "ModelRetryMiddleware",
         "ModelCallLimitMiddleware",
         "current_user_time",
+        "composer_references",
     ]
     assert {tool.name for tool in params["middleware"][1].tools} == {
         "ls", "read_file", "write_file", "edit_file", "glob", "grep", "execute"
@@ -219,7 +220,7 @@ def test_backend_param_is_created_directly(
     backend = StateBackend()
     observed: dict[str, object] = {}
 
-    def create_backend_param(*, skills_root=None) -> object:
+    def create_backend_param(*, skills_root=None, attachment_backend=None) -> object:
         observed["thread_id"] = threading.get_ident()
         return backend
 
