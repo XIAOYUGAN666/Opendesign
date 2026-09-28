@@ -20,14 +20,14 @@ from app.agent.params.model.environment import ModelEnvironment
 
 def review_call(index: int = 0) -> ReviewCallInput:
     return ReviewCallInput(
-        user_intent="Update the synthetic Project file.",
-        project_display_name="Synthetic Project",
+        user_intent="Update the synthetic Workspace file.",
+        workspace_display_name="Synthetic Workspace",
         normalized_action={"commandSha256": f"{index}" * 64, "network": "offline"},
         action_identity=ActionIdentity(
             logical_run_id=str(uuid4()),
             thread_id=str(uuid4()),
             tool_call_id=f"call-{index}",
-            project_id=str(uuid4()),
+            workspace_id=str(uuid4()),
             workspace_binding_version=1,
             permission_profile_revision=1,
             normalized_action_hash=f"{index}" * 64,
@@ -93,7 +93,7 @@ async def test_reviewer_payload_and_outcome_never_persist_raw_sensitive_content(
     call = review_call()
     call = ReviewCallInput(
         user_intent="token=secret-sentinel",
-        project_display_name="Project",
+        workspace_display_name="Workspace",
         normalized_action={"contentSha256": "a" * 64},
         action_identity=call.action_identity,
         attempt_id=call.attempt_id,

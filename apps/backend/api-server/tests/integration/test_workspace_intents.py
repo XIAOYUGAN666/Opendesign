@@ -12,17 +12,17 @@ from src.infrastructure.app_factory import configure_windows_asyncio_policy, cre
 from src.infrastructure.config.settings import Settings
 from src.infrastructure.database.session import create_session_factory
 from src.modules.common.exceptions import WorkspaceIntentConsumed
-from src.modules.projects.schemas import ProjectCreate
-from src.modules.projects.service import ProjectService
+from src.modules.workspaces.schemas import WorkspaceCreate
+from src.modules.workspaces.service import WorkspaceService
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 PUBLIC_TOKEN = "public-token-for-integration-tests"
 TAURI_TOKEN = "tauri-token-for-integration-tests"
 AGENT_TOKEN = "agent-token-for-integration-tests"
 
 
 def _migration_config(database_url: str) -> Config:
-    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    config = Config(str(WORKSPACE_ROOT / "alembic.ini"))
     config.set_main_option("sqlalchemy.url", database_url)
     return config
 
@@ -52,7 +52,7 @@ def _clear_workspace_data(database_url: str) -> None:
             connection.execute(text("DELETE FROM workspace_snapshots"))
             connection.execute(text("DELETE FROM workspace_folder_intents"))
             connection.execute(text("DELETE FROM workspace_bindings"))
-            connection.execute(text("DELETE FROM projects"))
+            connection.execute(text("DELETE FROM workspaces"))
     finally:
         engine.dispose()
 
@@ -123,7 +123,7 @@ def test_linked_create_consumes_one_safe_intent_without_touching_the_user_folder
         assert intent.status_code == 201
 
         linked = client.post(
-            "/api/v1/projects",
+            "/api/v1/workspaces",
             headers=_headers(PUBLIC_TOKEN),
             json={"kind": "linked", "workspaceIntentId": intent.json()["id"]},
         )
@@ -133,7 +133,7 @@ def test_linked_create_consumes_one_safe_intent_without_touching_the_user_folder
         assert sentinel.read_text(encoding="utf-8") == "user data"
 
         consumed = client.post(
-            "/api/v1/projects",
+            "/api/v1/workspaces",
             headers=_headers(PUBLIC_TOKEN),
             json={"kind": "linked", "workspaceIntentId": intent.json()["id"]},
         )
@@ -146,13 +146,13 @@ def test_linked_create_consumes_one_safe_intent_without_touching_the_user_folder
             json={"selectedPath": str(selected_path)},
         )
         duplicate = client.post(
-            "/api/v1/projects",
+            "/api/v1/workspaces",
             headers=_headers(PUBLIC_TOKEN),
             json={"kind": "linked", "workspaceIntentId": duplicate_intent.json()["id"]},
         )
         assert duplicate.status_code == 409
         assert duplicate.json()["error"]["category"] == "WORKSPACE_ROOT_ALREADY_BOUND"
-        assert duplicate.json()["error"]["details"] == {"existingProjectId": linked.json()["id"]}
+        assert duplicate.json()["error"]["details"] == {"existingWorkspaceId": linked.json()["id"]}
         assert str(selected_path) not in duplicate.text
 
         override_path = tmp_path / "private-marker-7931" / "foundation-model"
@@ -163,7 +163,7 @@ def test_linked_create_consumes_one_safe_intent_without_touching_the_user_folder
             json={"selectedPath": str(override_path)},
         )
         overridden = client.post(
-            "/api/v1/projects",
+            "/api/v1/workspaces",
             headers=_headers(PUBLIC_TOKEN),
             json={
                 "kind": "linked",
@@ -175,7 +175,7 @@ def test_linked_create_consumes_one_safe_intent_without_touching_the_user_folder
         assert overridden.json()["name"] == "Foundation analysis"
 
 
-def test_one_intent_can_create_only_one_linked_project_under_real_postgresql_concurrency(
+def test_one_intent_can_create_only_one_linked_workspace_under_real_postgresql_concurrency(
     postgres_url: str,
     tmp_path: Path,
 ) -> None:
@@ -186,9 +186,9 @@ def test_one_intent_can_create_only_one_linked_project_under_real_postgresql_con
     settings = _settings(postgres_url, tmp_path)
 
     async def create_concurrently() -> tuple[object, object]:
-        service = ProjectService(create_session_factory(settings), tmp_path)
+        service = WorkspaceService(create_session_factory(settings), tmp_path)
         intent = await service.create_workspace_intent(str(selected_path))
-        request = ProjectCreate(kind="linked", workspace_intent_id=intent.id)
+        request = WorkspaceCreate(kind="linked", workspace_intent_id=intent.id)
         return await asyncio.gather(
             service.create_linked(request),
             service.create_linked(request),

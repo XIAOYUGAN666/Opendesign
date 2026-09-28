@@ -61,10 +61,10 @@ def _wait_for_loopback(port: int, process: subprocess.Popen[bytes]) -> None:
 def test_published_handbook_answer_has_matching_source_and_pdf_page(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    agent_project = Path(__file__).resolve().parents[2]
-    api_project = agent_project.parent / "api-server"
-    api_values = dotenv_values(api_project / ".env")
-    agent_values = dotenv_values(agent_project / ".env")
+    agent_workspace = Path(__file__).resolve().parents[2]
+    api_workspace = agent_workspace.parent / "api-server"
+    api_values = dotenv_values(api_workspace / ".env")
+    agent_values = dotenv_values(agent_workspace / ".env")
     assert api_values.get("DATABASE_URL")
     assert api_values.get("OPENAI_API_KEY") and api_values.get("OPENROUTER_API_KEY")
     assert agent_values.get("OPENAI_API_KEY")
@@ -104,7 +104,7 @@ def test_published_handbook_answer_has_matching_source_and_pdf_page(
             "LANGSMITH_TRACING": "false",
         }
     )
-    api_python = api_project / ".venv" / "Scripts" / "python.exe"
+    api_python = api_workspace / ".venv" / "Scripts" / "python.exe"
     assert api_python.is_file()
     with tempfile.TemporaryFile() as output:
         process = subprocess.Popen(
@@ -120,7 +120,7 @@ def test_published_handbook_answer_has_matching_source_and_pdf_page(
                 "--loop",
                 "src.infrastructure.app_factory:uvicorn_selector_event_loop_factory",
             ],
-            cwd=api_project,
+            cwd=api_workspace,
             env=api_env,
             stdout=output,
             stderr=subprocess.STDOUT,

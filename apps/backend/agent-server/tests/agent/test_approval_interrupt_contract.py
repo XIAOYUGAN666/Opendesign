@@ -22,7 +22,7 @@ def effective() -> EffectiveRunContext:
     return EffectiveRunContext(
         thread_id=uuid4(),
         logical_run_id=uuid4(),
-        project_id=uuid4(),
+        workspace_id=uuid4(),
         workspace_binding_version=1,
         workspace_snapshot_id=uuid4(),
         workspace_run_lease_id=uuid4(),

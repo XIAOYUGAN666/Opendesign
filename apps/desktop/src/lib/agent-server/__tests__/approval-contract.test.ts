@@ -6,7 +6,7 @@ import {
 const action = {
   tool_call_id: "call-1",
   action_hash: "a".repeat(64),
-  display: { title: "执行命令", summary: "离线工作区", detail: null },
+  display: { title: "执行命令", summary: "离线项目", detail: null },
   reason: "需要确认",
   allowed_options: ["deny", "once"],
   grant_descriptor: null,
@@ -40,7 +40,7 @@ it.each([
   { ...value, schema_version: "1" },
   { ...value, schema_version: 2 },
   { ...value, kind: "automatic_review" },
-  { ...value, project_id: "forged" },
+  { ...value, workspace_id: "forged" },
   payload([]),
   payload([action, action]),
   payload([{ ...action, action_hash: "A".repeat(64) }]),

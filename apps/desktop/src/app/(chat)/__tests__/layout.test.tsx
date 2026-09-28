@@ -18,7 +18,7 @@ jest.mock("@assistant-ui/react", () => ({
 
 jest.mock("@/components/MyAssistant", () => ({
   useOptionalAgentServerRuntime: () => ({ state: { phase: mockRuntimePhase } }),
-  useOptionalProjectExecutionRuntime: () => null,
+  useOptionalWorkspaceExecutionRuntime: () => null,
 }));
 
 describe("Chat route layout", () => {

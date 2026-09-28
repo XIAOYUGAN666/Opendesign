@@ -5,12 +5,12 @@ import pytest
 
 from app.attachments.client import AttachmentClient, AttachmentError
 from app.attachments.contracts_generated import AttachmentScope
-from app.project_runtime.environment import ApiServerEnvironment
+from app.workspace_runtime.environment import ApiServerEnvironment
 
 
 @pytest.mark.asyncio
 async def test_download_is_scoped_bounded_and_does_not_follow_redirects():
-    scope = AttachmentScope(project_id=uuid4(), thread_id=uuid4(), workspace_binding_version=1)
+    scope = AttachmentScope(workspace_id=uuid4(), thread_id=uuid4(), workspace_binding_version=1)
     requests = []
 
     def respond(request):
@@ -31,7 +31,7 @@ async def test_download_is_scoped_bounded_and_does_not_follow_redirects():
 
 @pytest.mark.asyncio
 async def test_bad_contract_and_remote_redirect_are_safe():
-    scope = AttachmentScope(project_id=uuid4(), thread_id=uuid4(), workspace_binding_version=1)
+    scope = AttachmentScope(workspace_id=uuid4(), thread_id=uuid4(), workspace_binding_version=1)
     for response in [
         httpx.Response(200, json={"secret": "never expose"}),
         httpx.Response(307, headers={"location": "https://example.com/secret"}),

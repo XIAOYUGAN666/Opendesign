@@ -18,7 +18,7 @@ EXPECTED_AGENT_STACK = {
 }
 
 
-def test_python_version_is_pinned_to_project_baseline() -> None:
+def test_python_version_is_pinned_to_workspace_baseline() -> None:
     assert Path(".python-version").read_text(encoding="utf-8").strip() == "3.12.10"
 
 

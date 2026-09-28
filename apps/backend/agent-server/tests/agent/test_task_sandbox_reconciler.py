@@ -7,16 +7,16 @@ from uuid import uuid4
 import pytest
 from langgraph.store.memory import InMemoryStore
 
-from app.project_runtime.sandbox.policy import SandboxRetentionPolicy
-from app.project_runtime.sandbox.reconciler import (
+from app.workspace_runtime.sandbox.policy import SandboxRetentionPolicy
+from app.workspace_runtime.sandbox.reconciler import (
     LangGraphThreadLifecycleReader,
     TaskSandboxReconciler,
     ThreadLifecycleState,
 )
-from app.project_runtime.sandbox.repository import (
+from app.workspace_runtime.sandbox.repository import (
     SandboxStoreRepository,
 )
-from app.project_runtime.workspace_draft import DraftReference
+from app.workspace_runtime.workspace_draft import DraftReference
 
 
 def _policy() -> SandboxRetentionPolicy:
@@ -85,9 +85,9 @@ class FakeThreads:
 
 
 async def _active_record(repository: SandboxStoreRepository, *, network="offline"):
-    project_id, thread_id, lease_id = uuid4(), uuid4(), uuid4()
+    workspace_id, thread_id, lease_id = uuid4(), uuid4(), uuid4()
     reservation = await repository.reserve_generation(
-        project_id=project_id,
+        workspace_id=workspace_id,
         workspace_binding_version=1,
         lease_id=lease_id,
         thread_id=thread_id,
@@ -106,7 +106,7 @@ async def _active_record(repository: SandboxStoreRepository, *, network="offline
 def _status(record, state: str):
     return SimpleNamespace(
         lease_id=record.lease_id,
-        project_id=record.project_id,
+        workspace_id=record.workspace_id,
         thread_id=record.thread_id,
         workspace_binding_version=record.workspace_binding_version,
         sandbox_generation=record.generation,
@@ -137,7 +137,7 @@ async def test_terminal_run_and_completed_task_are_read_back_before_active_becom
 
     first = await reconciler.reconcile_once()
 
-    idle = await repository.get(record.project_id, record.thread_id)
+    idle = await repository.get(record.workspace_id, record.thread_id)
     assert first.settled == 1
     assert idle is not None and idle.state == "idle" and idle.lease_id is None
     assert lifecycle.killed == []
@@ -186,7 +186,7 @@ async def test_busy_or_unverifiable_thread_is_never_killed_or_marked_idle():
     api = FakeApi()
     api.unresolved = (
         SimpleNamespace(
-            project_id=record.project_id,
+            workspace_id=record.workspace_id,
             thread_id=record.thread_id,
             lease_id=record.lease_id,
             workspace_binding_version=1,
@@ -210,7 +210,7 @@ async def test_busy_or_unverifiable_thread_is_never_killed_or_marked_idle():
 
     summary = await reconciler.reconcile_once()
 
-    current = await repository.get(record.project_id, record.thread_id)
+    current = await repository.get(record.workspace_id, record.thread_id)
     assert summary.retained == 1
     assert current == record
     assert lifecycle.killed == []
@@ -230,7 +230,7 @@ async def test_interrupt_draft_is_sealed_before_idle_and_then_can_be_reclaimed()
     api = FakeApi()
     api.unresolved = (
         SimpleNamespace(
-            project_id=record.project_id,
+            workspace_id=record.workspace_id,
             thread_id=record.thread_id,
             lease_id=record.lease_id,
             workspace_binding_version=1,
@@ -262,7 +262,7 @@ async def test_interrupt_draft_is_sealed_before_idle_and_then_can_be_reclaimed()
     )
 
     settled = await reconciler.reconcile_once()
-    idle = await repository.get(record.project_id, record.thread_id)
+    idle = await repository.get(record.workspace_id, record.thread_id)
     assert settled.settled == 1
     assert (
         idle is not None and idle.state == "idle" and idle.lease_id == record.lease_id
@@ -299,7 +299,7 @@ async def test_failed_provider_kill_is_persisted_and_retried_after_backoff():
     )
 
     failed = await reconciler.reconcile_once()
-    disposing = await repository.get(record.project_id, record.thread_id)
+    disposing = await repository.get(record.workspace_id, record.thread_id)
     assert failed.failed == 1
     assert disposing is not None and disposing.state == "disposing"
     assert disposing.cleanup_attempts == 1
@@ -367,5 +367,5 @@ async def test_disposing_generation_is_reclaimed_without_retention_policy():
 
     assert summary.disposed == 1 and summary.failed == 0
     assert lifecycle.killed == [record.generation]
-    stored = await repository.get(record.project_id, record.thread_id)
+    stored = await repository.get(record.workspace_id, record.thread_id)
     assert stored is not None and stored.state == "disposed"

@@ -14,10 +14,10 @@ import {
 
 import {
   useAgentServerRuntime,
-  useProjectRuntime,
+  useWorkspaceRuntime,
   useThreadListStatus,
 } from "@/components/MyAssistant";
-import { useProjectSelection } from "@/hooks/use-project-selection";
+import { useWorkspaceSelection } from "@/hooks/use-workspace-selection";
 import type { AgentServerLifecycleState } from "@/hooks/use-agent-server-lifecycle";
 import {
   Sidebar,
@@ -33,24 +33,25 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { useAuiState } from "@assistant-ui/react";
-import { ProjectThreadTree } from "@/components/chat/project-thread-tree";
+import { useWorkspaceActions } from "@/hooks/use-workspace-actions";
+import { WorkspaceThreadTree } from "@/components/chat/workspace-thread-tree";
 import {
-  PROJECT_THREAD_EXPAND_STEP,
-  PROJECT_THREAD_INITIAL_LIMIT,
-  projectThreadProjection,
-  type ProjectThreadGroup,
-} from "@/lib/projects/project-thread-projection";
-import { selectionFromProject } from "@/lib/projects/project-selection-store";
+  WORKSPACE_THREAD_EXPAND_STEP,
+  WORKSPACE_THREAD_INITIAL_LIMIT,
+  workspaceThreadProjection,
+  type WorkspaceThreadGroup,
+} from "@/lib/workspaces/workspace-thread-projection";
+import { selectionFromWorkspace } from "@/lib/workspaces/workspace-selection-store";
 import {
   createThreadTitle,
   hasThreadTitle,
 } from "@/lib/agent-server/thread-title";
-const PROJECT_EXPANSION_STORAGE_KEY = "sidebar.project-expansion.v1";
+const WORKSPACE_EXPANSION_STORAGE_KEY = "sidebar.workspace-expansion.v1";
 const subscribeToHydration = () => () => undefined;
 const getClientHydrationSnapshot = () => true;
 const getServerHydrationSnapshot = () => false;
 
-function readProjectIds(storageKey: string): string[] {
+function readWorkspaceIds(storageKey: string): string[] {
   if (typeof window === "undefined") return [];
   try {
     const parsed: unknown = JSON.parse(
@@ -58,8 +59,8 @@ function readProjectIds(storageKey: string): string[] {
     );
     return Array.isArray(parsed)
       ? parsed.filter(
-          (projectId): projectId is string =>
-            typeof projectId === "string" && projectId.length > 0,
+          (workspaceId): workspaceId is string =>
+            typeof workspaceId === "string" && workspaceId.length > 0,
         )
       : [];
   } catch {
@@ -67,53 +68,56 @@ function readProjectIds(storageKey: string): string[] {
   }
 }
 
-function writeProjectIds(storageKey: string, projectIds: readonly string[]) {
+function writeWorkspaceIds(
+  storageKey: string,
+  workspaceIds: readonly string[],
+) {
   try {
-    window.localStorage.setItem(storageKey, JSON.stringify(projectIds));
+    window.localStorage.setItem(storageKey, JSON.stringify(workspaceIds));
   } catch {
     // Sidebar preferences are optional and never gate history.
   }
 }
 
-function useProjectExpansion() {
-  const [expandedProjectIds, setExpandedProjectIds] = useState(() =>
-    readProjectIds(PROJECT_EXPANSION_STORAGE_KEY),
+function useWorkspaceExpansion() {
+  const [expandedWorkspaceIds, setExpandedWorkspaceIds] = useState(() =>
+    readWorkspaceIds(WORKSPACE_EXPANSION_STORAGE_KEY),
   );
-  const [projectLimits, setProjectLimits] = useState<Record<string, number>>(
-    {},
-  );
+  const [workspaceLimits, setWorkspaceLimits] = useState<
+    Record<string, number>
+  >({});
 
   const expandedSet = useMemo(
-    () => new Set(expandedProjectIds),
-    [expandedProjectIds],
+    () => new Set(expandedWorkspaceIds),
+    [expandedWorkspaceIds],
   );
   const visibleLimitsMap = useMemo(
-    () => new Map(Object.entries(projectLimits)),
-    [projectLimits],
+    () => new Map(Object.entries(workspaceLimits)),
+    [workspaceLimits],
   );
 
-  const open = useCallback((projectId: string) => {
-    setExpandedProjectIds((current) => {
-      if (current.includes(projectId)) return current;
-      const next = [...current, projectId];
-      writeProjectIds(PROJECT_EXPANSION_STORAGE_KEY, next);
+  const open = useCallback((workspaceId: string) => {
+    setExpandedWorkspaceIds((current) => {
+      if (current.includes(workspaceId)) return current;
+      const next = [...current, workspaceId];
+      writeWorkspaceIds(WORKSPACE_EXPANSION_STORAGE_KEY, next);
       return next;
     });
   }, []);
 
-  const toggle = useCallback((projectId: string) => {
-    setExpandedProjectIds((current) => {
-      const wasOpen = current.includes(projectId);
+  const toggle = useCallback((workspaceId: string) => {
+    setExpandedWorkspaceIds((current) => {
+      const wasOpen = current.includes(workspaceId);
       const next = wasOpen
-        ? current.filter((id) => id !== projectId)
-        : [...current, projectId];
-      writeProjectIds(PROJECT_EXPANSION_STORAGE_KEY, next);
+        ? current.filter((id) => id !== workspaceId)
+        : [...current, workspaceId];
+      writeWorkspaceIds(WORKSPACE_EXPANSION_STORAGE_KEY, next);
       if (wasOpen) {
         // 折叠即重置：收起项目时，重置回初始 20 个
-        setProjectLimits((currentLimits) => {
-          if (!(projectId in currentLimits)) return currentLimits;
+        setWorkspaceLimits((currentLimits) => {
+          if (!(workspaceId in currentLimits)) return currentLimits;
           const nextLimits = { ...currentLimits };
-          delete nextLimits[projectId];
+          delete nextLimits[workspaceId];
           return nextLimits;
         });
       }
@@ -122,13 +126,14 @@ function useProjectExpansion() {
   }, []);
 
   const expandMore = useCallback(
-    (projectId: string) => {
-      open(projectId);
-      setProjectLimits((current) => {
-        const currentLimit = current[projectId] ?? PROJECT_THREAD_INITIAL_LIMIT;
+    (workspaceId: string) => {
+      open(workspaceId);
+      setWorkspaceLimits((current) => {
+        const currentLimit =
+          current[workspaceId] ?? WORKSPACE_THREAD_INITIAL_LIMIT;
         return {
           ...current,
-          [projectId]: currentLimit + PROJECT_THREAD_EXPAND_STEP,
+          [workspaceId]: currentLimit + WORKSPACE_THREAD_EXPAND_STEP,
         };
       });
     },
@@ -138,7 +143,7 @@ function useProjectExpansion() {
   return {
     expandedSet,
     visibleLimitsMap,
-    projectLimits,
+    workspaceLimits,
     open,
     toggle,
     expandMore,
@@ -162,7 +167,7 @@ export function AppSidebar() {
       </SidebarHeader>
       <SidebarContent>
         <NewConversationGroup ready={isReady} />
-        <ProjectHistoryGroup phase={state.phase} />
+        <WorkspaceHistoryGroup phase={state.phase} />
       </SidebarContent>
     </Sidebar>
   );
@@ -213,7 +218,7 @@ function NewConversationGroup({ ready }: { ready: boolean }) {
 }
 
 function ReadyNewConversationButton() {
-  const { reset } = useProjectSelection();
+  const { reset } = useWorkspaceSelection();
   const pathname = usePathname();
   const router = useRouter();
   return (
@@ -231,7 +236,7 @@ function ReadyNewConversationButton() {
   );
 }
 
-function ProjectHistoryGroup({
+function WorkspaceHistoryGroup({
   phase,
 }: {
   phase: AgentServerLifecycleState["phase"];
@@ -285,14 +290,15 @@ function UnavailableHistory() {
 }
 
 function ReadyHistory() {
+  const workspaceActions = useWorkspaceActions();
   const { status, isLoading, isLoadingMore, hasMore, reload, loadMore } =
     useThreadListStatus();
-  const { catalog } = useProjectRuntime();
+  const { catalog } = useWorkspaceRuntime();
   const {
     selection,
-    selectProject,
+    selectWorkspace,
     store: selectionStore,
-  } = useProjectSelection();
+  } = useWorkspaceSelection();
   const pathname = usePathname();
   const router = useRouter();
   const threads = useAuiState((state) => state.threads);
@@ -307,52 +313,53 @@ function ReadyHistory() {
   const {
     expandedSet,
     visibleLimitsMap,
-    projectLimits,
+    workspaceLimits,
     open,
     toggle,
     expandMore,
-  } = useProjectExpansion();
-  const [loadingProjectId, setLoadingProjectId] = useState<string | null>(null);
+  } = useWorkspaceExpansion();
+  const [loadingWorkspaceId, setLoadingWorkspaceId] = useState<string | null>(
+    null,
+  );
 
   useEffect(() => {
-    if (selection) open(selection.projectId);
+    if (selection) open(selection.workspaceId);
   }, [open, selection]);
 
   const handleSelectThread = useCallback(
-    (_threadId: string, group: ProjectThreadGroup) => {
-      if (group.project) {
-        open(group.project.id);
-        selectProject(selectionFromProject(group.project));
+    (_threadId: string, group: WorkspaceThreadGroup) => {
+      if (group.workspace) {
+        open(group.workspace.id);
+        selectWorkspace(selectionFromWorkspace(group.workspace));
       }
       if (pathname !== "/") {
         router.push("/");
       }
     },
-    [open, pathname, router, selectProject],
+    [open, pathname, router, selectWorkspace],
   );
 
-  const handleExpandMoreProject = useCallback(
-    async (group: ProjectThreadGroup) => {
-      if (!group.project) return;
-      const projectId = group.project.id;
+  const handleExpandMoreWorkspace = useCallback(
+    async (group: WorkspaceThreadGroup) => {
+      const workspaceId = group.workspace?.id ?? "ungrouped";
       const currentLimit =
-        projectLimits[projectId] ?? PROJECT_THREAD_INITIAL_LIMIT;
-      const nextLimit = currentLimit + PROJECT_THREAD_EXPAND_STEP;
+        workspaceLimits[workspaceId] ?? WORKSPACE_THREAD_INITIAL_LIMIT;
+      const nextLimit = currentLimit + WORKSPACE_THREAD_EXPAND_STEP;
 
-      expandMore(projectId);
+      expandMore(workspaceId);
 
       if (group.threads.length < nextLimit && hasMore && !isLoadingMore) {
-        setLoadingProjectId(projectId);
+        setLoadingWorkspaceId(workspaceId);
         try {
           await loadMore();
         } catch {
           // Ignore pagination error and preserve current UI state
         } finally {
-          setLoadingProjectId(null);
+          setLoadingWorkspaceId(null);
         }
       }
     },
-    [expandMore, hasMore, isLoadingMore, loadMore, projectLimits],
+    [expandMore, hasMore, isLoadingMore, loadMore, workspaceLimits],
   );
 
   if (isLoading) return <LoadingHistory />;
@@ -379,13 +386,13 @@ function ReadyHistory() {
 
   const threadItems = threads.threadItems.map((thread) => {
     const custom = (thread.custom ?? {}) as Record<string, unknown>;
-    const binding = custom.projectId
+    const binding = custom.workspaceId
       ? undefined
       : selectionStore.get(thread.id);
-    const projectId =
-      typeof custom.projectId === "string" && custom.projectId.length > 0
-        ? custom.projectId
-        : binding?.projectId;
+    const workspaceId =
+      typeof custom.workspaceId === "string" && custom.workspaceId.length > 0
+        ? custom.workspaceId
+        : binding?.workspaceId;
     const workspaceBindingVersion =
       typeof custom.workspaceBindingVersion === "number"
         ? custom.workspaceBindingVersion
@@ -407,34 +414,36 @@ function ReadyHistory() {
       createdAt,
       custom: {
         ...custom,
-        ...(projectId ? { projectId } : {}),
+        ...(workspaceId ? { workspaceId } : {}),
         ...(workspaceBindingVersion ? { workspaceBindingVersion } : {}),
       },
     };
   });
 
-  const projection = projectThreadProjection({
-    projects: catalog.activeProjects,
+  const projection = workspaceThreadProjection({
+    workspaces: catalog.activeWorkspaces,
     threadItems,
     activeThreadId: threads.mainThreadId,
-    expandedProjectIds: expandedSet,
-    projectVisibleLimits: visibleLimitsMap,
+    expandedWorkspaceIds: expandedSet,
+    workspaceVisibleLimits: visibleLimitsMap,
   });
 
   return (
-    <ProjectThreadTree
+    <WorkspaceThreadTree
+      onRenameWorkspace={workspaceActions.rename}
+      onRemoveWorkspace={(id) => workspaceActions.setListed(id, false)}
       projection={projection}
       hasMore={hasMore}
       isLoadingMore={isLoadingMore}
-      loadingProjectId={loadingProjectId}
-      onToggleProject={(group) => {
-        if (!group.project) return;
-        toggle(group.project.id);
+      loadingWorkspaceId={loadingWorkspaceId}
+      onToggleWorkspace={(group) => {
+        if (!group.workspace) return;
+        toggle(group.workspace.id);
         if (!group.expanded && group.threads.length === 0 && hasMore) {
           void loadMore().catch(() => undefined);
         }
       }}
-      onExpandMoreProject={handleExpandMoreProject}
+      onExpandMoreWorkspace={handleExpandMoreWorkspace}
       onSelectThread={handleSelectThread}
     />
   );

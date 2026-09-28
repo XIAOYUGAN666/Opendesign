@@ -20,7 +20,7 @@ from app.permission_profile.repository import (
 )
 from app.permission_profile.service import ApplicationPermissionProfileService
 from app.permission_profile.types import ApplicationPermissionProfile, PermissionProfile
-from app.project_runtime.environment import load_permission_profile_control_environment
+from app.workspace_runtime.environment import load_permission_profile_control_environment
 
 _MAX_REQUEST_BYTES = 1024
 

@@ -22,14 +22,14 @@ from langgraph.types import Command
 from app.agent.params.middleware.approval.gate import ATTEMPT_NAMESPACE
 from app.agent.params.middleware.approval.interrupts import ApprovalInterruptPayload
 from app.agent.params.middleware.approval.middleware import ApprovalPolicyMiddleware
-from app.agent.params.middleware.project_session import create_project_session_middleware
+from app.agent.params.middleware.workspace_session import create_workspace_session_middleware
 from app.agent.run_context import EffectiveRunContext
-from app.project_runtime.sandbox.lifecycle import ProjectSandboxLifecycle
-from app.project_runtime.sandbox.template import load_template_identity
-from app.project_runtime.sandbox.repository import SandboxStoreRepository
-from app.project_runtime.session import ProjectExecutionSession, ProjectExecutionSessionError
-from app.project_runtime.workspace.sync import WorkspaceSynchronizer
-from tests.agent.test_project_runtime_session import FakeApi
+from app.workspace_runtime.sandbox.lifecycle import WorkspaceSandboxLifecycle
+from app.workspace_runtime.sandbox.template import load_template_identity
+from app.workspace_runtime.sandbox.repository import SandboxStoreRepository
+from app.workspace_runtime.session import WorkspaceExecutionSession, WorkspaceExecutionSessionError
+from app.workspace_runtime.filesystem.sync import WorkspaceSynchronizer
+from tests.agent.test_workspace_runtime_session import FakeApi
 
 ENABLED = (
     os.getenv("RUN_E2B_LIVE_TESTS") == "1"
@@ -57,7 +57,7 @@ def graph_for(session, effective, checkpointer, store, *, resumed=False):
         responses.insert(0, AIMessage(content="bounded approval", tool_calls=actions))
     return create_deep_agent(
         model=BoundModel(responses=responses), backend=session.managed.backend,
-        middleware=[ApprovalPolicyMiddleware(), create_project_session_middleware(session, effective)],
+        middleware=[ApprovalPolicyMiddleware(), create_workspace_session_middleware(session, effective)],
         checkpointer=checkpointer, store=store,
     )
 
@@ -82,7 +82,7 @@ async def test_real_offline_approval_recompiles_reconnects_and_dispatches_once()
     template_identity = load_template_identity()
     if template_identity is None:
         pytest.skip("AGENT_SERVER_TEMPLATE_MANIFEST is required for live E2B")
-    lifecycle = ProjectSandboxLifecycle(
+    lifecycle = WorkspaceSandboxLifecycle(
         repository=repository,
         has_e2b_credential=True,
         create_sandbox=create,
@@ -90,13 +90,13 @@ async def test_real_offline_approval_recompiles_reconnects_and_dispatches_once()
     )
     synchronizer = WorkspaceSynchronizer(api)
     try:
-        session = await ProjectExecutionSession.open(
+        session = await WorkspaceExecutionSession.open(
             api=api, lifecycle=lifecycle, synchronizer=synchronizer,
-            project_id=api.project_id, thread_id=api.thread_id, run_id=uuid4(),
+            workspace_id=api.workspace_id, thread_id=api.thread_id, run_id=uuid4(),
             workspace_binding_version=1, network_mode="offline", permission_profile_revision=7,
         )
         frozen = EffectiveRunContext(
-            thread_id=api.thread_id, logical_run_id=uuid4(), project_id=api.project_id,
+            thread_id=api.thread_id, logical_run_id=uuid4(), workspace_id=api.workspace_id,
             workspace_binding_version=1, workspace_snapshot_id=session.snapshot.snapshot_id,
             workspace_run_lease_id=session.lease.lease_id, sandbox_generation=session.managed.record.generation,
             sandbox_network_mode="offline", permission_profile="ask_user",
@@ -109,7 +109,7 @@ async def test_real_offline_approval_recompiles_reconnects_and_dispatches_once()
         pending = first["__interrupt__"][0]
         public = ApprovalInterruptPayload.model_validate(pending.value)
         assert [action.tool_call_id for action in public.actions] == ["deny", "once"]
-        record = await repository.get(api.project_id, api.thread_id)
+        record = await repository.get(api.workspace_id, api.thread_id)
         assert record.state == "idle"
         assert api.calls.count("interrupt") == 1
         assert await created[0].is_running()
@@ -118,7 +118,7 @@ async def test_real_offline_approval_recompiles_reconnects_and_dispatches_once()
 
         # Recreate lifecycle and graph while preserving checkpoint/Store and the
         # one owned hosted generation. No open/capture/seed runs on this path.
-        resumed_lifecycle = ProjectSandboxLifecycle(
+        resumed_lifecycle = WorkspaceSandboxLifecycle(
             repository=repository,
             has_e2b_credential=True,
             create_sandbox=create,
@@ -129,9 +129,9 @@ async def test_real_offline_approval_recompiles_reconnects_and_dispatches_once()
             lease=replace(session.lease, state="interrupted"), snapshot=session.snapshot,
             record=record, workspace_binding_version=1, expected_network_mode="offline",
         )
-        with pytest.raises(ProjectExecutionSessionError):
-            await ProjectExecutionSession.reconnect(**reconnect, expected_profile_revision=8)
-        resumed = await ProjectExecutionSession.reconnect(**reconnect, expected_profile_revision=7)
+        with pytest.raises(WorkspaceExecutionSessionError):
+            await WorkspaceExecutionSession.reconnect(**reconnect, expected_profile_revision=8)
+        resumed = await WorkspaceExecutionSession.reconnect(**reconnect, expected_profile_revision=7)
         assert resumed.managed.record == record
         async with resumed:
             graph = graph_for(resumed, frozen, checkpoints, store, resumed=True)

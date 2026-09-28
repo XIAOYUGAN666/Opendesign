@@ -37,7 +37,7 @@ def _store_item_value(item: object) -> dict[str, object]:
 def _start_probe_server(application: Path):
     return running_agent_server(
         application,
-        project_root=AGENT_ROOT,
+        workspace_root=AGENT_ROOT,
         config_name="phase3_factory_probe.langgraph.json",
         extra_env={"PHASE3_RUNTIME_TOKEN": RUNTIME_TOKEN},
     )

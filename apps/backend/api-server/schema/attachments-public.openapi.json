@@ -82,11 +82,6 @@
             "title": "Principal",
             "type": "string"
           },
-          "projectId": {
-            "format": "uuid",
-            "title": "Projectid",
-            "type": "string"
-          },
           "threadId": {
             "format": "uuid",
             "title": "Threadid",
@@ -96,10 +91,15 @@
             "minimum": 1.0,
             "title": "Workspacebindingversion",
             "type": "integer"
+          },
+          "workspaceId": {
+            "format": "uuid",
+            "title": "Workspaceid",
+            "type": "string"
           }
         },
         "required": [
-          "projectId",
+          "workspaceId",
           "workspaceBindingVersion",
           "threadId"
         ],

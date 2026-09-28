@@ -23,11 +23,11 @@ from src.modules.knowledge.ingestion.pipeline import (
     PipelineStageFailure,
 )
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
+WORKSPACE_ROOT = Path(__file__).resolve().parents[3]
 
 
 def _config(database_url: str) -> Config:
-    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    config = Config(str(WORKSPACE_ROOT / "alembic.ini"))
     config.set_main_option("sqlalchemy.url", database_url)
     return config
 

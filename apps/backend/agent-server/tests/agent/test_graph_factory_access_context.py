@@ -45,7 +45,7 @@ async def test_execution_factory_uses_one_opened_session_and_its_task_scoped_bac
     effective_run_context = EffectiveRunContext(
         thread_id=uuid4(),
         logical_run_id=uuid4(),
-        project_id=uuid4(),
+        workspace_id=uuid4(),
         workspace_binding_version=1,
         workspace_snapshot_id=uuid4(),
         workspace_run_lease_id=uuid4(),
@@ -60,7 +60,7 @@ async def test_execution_factory_uses_one_opened_session_and_its_task_scoped_bac
         nonlocal entered, exited
         entered += 1
         try:
-            yield agent_module.OpenProjectExecution(
+            yield agent_module.OpenWorkspaceExecution(
                 session=session,
                 effective_run_context=effective_run_context,
             )
@@ -68,7 +68,7 @@ async def test_execution_factory_uses_one_opened_session_and_its_task_scoped_bac
             exited += 1
 
     calls: list[dict[str, object]] = []
-    monkeypatch.setattr(agent_module, "open_project_execution", open_session)
+    monkeypatch.setattr(agent_module, "open_workspace_execution", open_session)
     monkeypatch.setattr(
         agent_module,
         "build_agent_graph",
@@ -89,11 +89,11 @@ async def test_execution_factory_uses_one_opened_session_and_its_task_scoped_bac
     assert len(calls) == 1
     assert calls[0].pop("skills_root").parent.name == "run-snapshots"
     assert calls[0].pop("attachment_backend").scope.thread_id == effective_run_context.thread_id
-    assert calls[0].pop("attachment_middleware").scope.project_id == effective_run_context.project_id
+    assert calls[0].pop("attachment_middleware").scope.workspace_id == effective_run_context.workspace_id
     assert calls == [
         {
             "backend": backend,
-            "project_session": session,
+            "workspace_session": session,
             "effective_run_context": effective_run_context,
             "plugin_catalog": PluginToolCatalog(),
         }

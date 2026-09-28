@@ -18,7 +18,7 @@ from app.attachments.client import AttachmentClient, AttachmentError
 from app.attachments.contracts_generated import UploadRequest
 from app.attachments.scope import resolve_attachment_scope
 from app.control_api.auth import bearer_token, has_expected_control_host
-from app.project_runtime.environment import load_api_server_environment
+from app.workspace_runtime.environment import load_api_server_environment
 
 
 class UploadIntent(BaseModel):

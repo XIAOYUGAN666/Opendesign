@@ -55,7 +55,7 @@ function exceptionalLabel(
   return "工具状态不可用";
 }
 
-function ProjectToolStateDisclosure({
+function WorkspaceToolStateDisclosure({
   toolName,
   argsText,
   result,
@@ -189,7 +189,7 @@ function ScopedKnowledgeTaskPart({
   );
 }
 
-export const ProjectToolCallPresentation: ToolCallMessagePartComponent = ({
+export const WorkspaceToolCallPresentation: ToolCallMessagePartComponent = ({
   toolCallId,
   toolName,
   args,
@@ -251,7 +251,7 @@ export const ProjectToolCallPresentation: ToolCallMessagePartComponent = ({
     );
   }
   return (
-    <ProjectToolStateDisclosure
+    <WorkspaceToolStateDisclosure
       toolName={toolName}
       argsText={argsText}
       result={result}

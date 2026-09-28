@@ -22,6 +22,8 @@ OpenDesign 是面向工程垂直领域的本地优先智能体工作台，将工
 
 ## 品牌与运行接口
 
+本业务 UI 统一称“项目”，代码、HTTP/JSON、数据库和测试统一使用 `Workspace` / `workspace`；`WorkspaceBinding` 只代表目录绑定。历史 Alembic 版本及第三方固定名称不机械替换。项目删除是 `isListed=false` 的列表操作，不能归档实体、解除会话绑定或停止运行。完整本地路径唯一展示例外是 Tauri principal 的 `workspace-display` 内部接口与 `get_workspace_display` IPC；不得进入普通目录响应、Agent、模型、日志或前端持久化存储。
+
 `OpenDesign` 是产品、窗口、安装包和用户可见文本的名称。保留 Tauri `productName`、`mainBinaryName`、现有 application identifier、产品提示和展示品牌；不要把这条规则理解为删除产品名称。
 
 运行时字段、事件、环境变量、Store namespace、storage key、route 和内部 sentinel 不以品牌命名。优先直接采用 framework 的官方 contract；框架留给应用命名的位置使用职责名称。Cargo/npm/Python distribution 可使用职责名称，但不得改变最终安装产物的 OpenDesign 品牌或现有 application identifier。

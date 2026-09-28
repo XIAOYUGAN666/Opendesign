@@ -28,13 +28,13 @@ from app.agent.params.middleware.approval.interrupts import (
     ApprovalInterruptResponse,
 )
 from app.agent.run_context import EffectiveRunContext
-from app.project_runtime.environment import PermissionProfileControlEnvironment
+from app.workspace_runtime.environment import PermissionProfileControlEnvironment
 from app.security.approval_resume import (
     ApprovalResumeCoordinator,
     ApprovalResumeError,
     ApprovalResumeMiddleware,
 )
-from app.project_runtime.workspace_draft import DraftReference
+from app.workspace_runtime.workspace_draft import DraftReference
 
 
 def test_official_state_read_allows_cold_graph_load_but_stays_bounded() -> None:
@@ -194,7 +194,7 @@ def effective(thread_id: UUID) -> EffectiveRunContext:
     return EffectiveRunContext(
         thread_id=thread_id,
         logical_run_id=uuid4(),
-        project_id=uuid4(),
+        workspace_id=uuid4(),
         workspace_binding_version=1,
         workspace_snapshot_id=uuid4(),
         workspace_run_lease_id=uuid4(),

@@ -243,6 +243,12 @@
           "markdownDescription": "Enables the get_skill command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_workspace_display command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-workspace-display",
+          "markdownDescription": "Enables the get_workspace_display command without any pre-configured scope."
+        },
+        {
           "description": "Enables the install_plugin command without any pre-configured scope.",
           "type": "string",
           "const": "allow-install-plugin",
@@ -439,6 +445,12 @@
           "type": "string",
           "const": "deny-get-skill",
           "markdownDescription": "Denies the get_skill command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_workspace_display command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-workspace-display",
+          "markdownDescription": "Denies the get_workspace_display command without any pre-configured scope."
         },
         {
           "description": "Denies the install_plugin command without any pre-configured scope.",

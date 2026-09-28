@@ -46,28 +46,28 @@ class WorkspaceSelectionInvalid(ApiError):
         super().__init__({"reason": reason})
 
 
-class ProjectNotFound(ApiError):
-    category = "PROJECT_NOT_FOUND"
+class WorkspaceNotFound(ApiError):
+    category = "WORKSPACE_NOT_FOUND"
     status_code = 404
     retryable = False
 
 
-class ProjectArchived(ApiError):
-    category = "PROJECT_ARCHIVED"
+class WorkspaceArchived(ApiError):
+    category = "WORKSPACE_ARCHIVED"
     status_code = 409
     retryable = False
 
-    def __init__(self, project_id: UUID) -> None:
-        super().__init__({"projectId": str(project_id)})
+    def __init__(self, workspace_id: UUID) -> None:
+        super().__init__({"workspaceId": str(workspace_id)})
 
 
-class ProjectUnavailable(ApiError):
-    category = "PROJECT_UNAVAILABLE"
+class WorkspaceUnavailable(ApiError):
+    category = "WORKSPACE_UNAVAILABLE"
     status_code = 409
     retryable = True
 
-    def __init__(self, project_id: UUID) -> None:
-        super().__init__({"projectId": str(project_id)})
+    def __init__(self, workspace_id: UUID) -> None:
+        super().__init__({"workspaceId": str(workspace_id)})
 
 
 class WorkspaceBindingChanged(ApiError):
@@ -76,8 +76,8 @@ class WorkspaceBindingChanged(ApiError):
     retryable = True
 
 
-class ProjectWorkspaceBusy(ApiError):
-    category = "PROJECT_WORKSPACE_BUSY"
+class WorkspaceBusy(ApiError):
+    category = "WORKSPACE_BUSY"
     status_code = 409
     retryable = True
 
@@ -184,13 +184,13 @@ class WorkspaceApplyRecoveryRequired(ApiError):
     retryable = False
 
 
-class ProjectKindMismatch(ApiError):
-    category = "PROJECT_KIND_MISMATCH"
+class WorkspaceKindMismatch(ApiError):
+    category = "WORKSPACE_KIND_MISMATCH"
     status_code = 409
     retryable = False
 
-    def __init__(self, project_id: UUID) -> None:
-        super().__init__({"projectId": str(project_id)})
+    def __init__(self, workspace_id: UUID) -> None:
+        super().__init__({"workspaceId": str(workspace_id)})
 
 
 class WorkspaceIntentExpired(ApiError):
@@ -210,5 +210,5 @@ class WorkspaceRootAlreadyBound(ApiError):
     status_code = 409
     retryable = False
 
-    def __init__(self, existing_project_id: UUID) -> None:
-        super().__init__({"existingProjectId": str(existing_project_id)})
+    def __init__(self, existing_workspace_id: UUID) -> None:
+        super().__init__({"existingWorkspaceId": str(existing_workspace_id)})

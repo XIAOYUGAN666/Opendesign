@@ -17,7 +17,7 @@ class AttachmentSchema(BaseModel):
 class AttachmentScope(AttachmentSchema):
     # Tokens rotate every Host lifetime; this single-user installation's owner does not.
     principal: Literal["local-user"] = "local-user"
-    project_id: UUID
+    workspace_id: UUID
     workspace_binding_version: int = Field(ge=1)
     thread_id: UUID
 

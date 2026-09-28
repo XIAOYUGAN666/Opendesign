@@ -20,7 +20,7 @@ def effective() -> EffectiveRunContext:
     return EffectiveRunContext(
         thread_id=uuid4(),
         logical_run_id=uuid4(),
-        project_id=uuid4(),
+        workspace_id=uuid4(),
         workspace_binding_version=1,
         workspace_snapshot_id=uuid4(),
         workspace_run_lease_id=uuid4(),
@@ -83,7 +83,7 @@ def test_safe_display_is_useful_without_leaking_authority_or_secrets(
 
     assert display.title == expected_title
     assert all(sentinel not in public for sentinel in forbidden)
-    assert str(effective().project_id) not in public
+    assert str(effective().workspace_id) not in public
     if action.kind == "file_write":
         assert "/workspace/result.txt" in public
         assert action.normalized_payload["contentSha256"] in public

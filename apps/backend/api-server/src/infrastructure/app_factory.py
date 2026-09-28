@@ -39,7 +39,7 @@ from src.modules.knowledge.integrations.openrouter_embeddings import OpenRouterM
 from src.modules.knowledge.integrations.qdrant import QdrantIntegrationError, QdrantKnowledgeStore
 from src.modules.knowledge.retrieval.coordinator import KnowledgeRetrievalCoordinator
 from src.modules.knowledge.service import KnowledgeService
-from src.modules.projects.workspace.task_expiry import WorkspaceTaskExpiry
+from src.modules.workspaces.filesystem.task_expiry import WorkspaceTaskExpiry
 
 logger = logging.getLogger(__name__)
 

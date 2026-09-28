@@ -2654,7 +2654,7 @@ mod rhino_attachment_tests {
     }
 
     #[test]
-    fn agent_detachment_projects_a_non_ready_public_rhino_state() {
+    fn agent_detachment_workspaces_a_non_ready_public_rhino_state() {
         let root = tempfile::tempdir().expect("temporary plugin root");
         let manager = PluginManager::open(root.path()).expect("plugin manager");
         let connector = format!("ci_{}", "1".repeat(32));

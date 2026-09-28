@@ -5,7 +5,7 @@ import os
 from uuid import UUID
 from app.attachments.client import AttachmentClient
 from app.attachments.contracts_generated import AttachmentScope, ClaimRequest
-from app.project_runtime.environment import ApiServerEnvironment
+from app.workspace_runtime.environment import ApiServerEnvironment
 from app.agent.params.backend.attachments import AttachmentBackend
 from deepagents.backends import CompositeBackend, StateBackend
 from deepagents.middleware.filesystem import FilesystemMiddleware

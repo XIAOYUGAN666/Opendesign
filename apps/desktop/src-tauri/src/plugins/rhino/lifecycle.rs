@@ -1,6 +1,6 @@
 //! Single-generation Rhino Provider lifecycle policy.
 //!
-//! This state machine is deliberately independent of a Rhino document, project, or process
+//! This state machine is deliberately independent of a Rhino document, workspace, or process
 //! launch mechanism. The manager feeds it verified release/admission evidence and performs the
 //! returned actions outside the lock.
 

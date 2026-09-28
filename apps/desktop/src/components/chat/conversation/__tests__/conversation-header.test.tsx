@@ -5,7 +5,7 @@ import { ConversationHeader } from "@/components/chat/conversation/conversation-
 
 const mockUseAuiState = jest.fn();
 const mockUseOptionalAgentServerRuntime = jest.fn();
-const mockUseOptionalProjectExecutionRuntime = jest.fn();
+const mockUseOptionalWorkspaceExecutionRuntime = jest.fn();
 
 jest.mock("@assistant-ui/react", () => ({
   useAuiState: (selector: (state: unknown) => unknown) =>
@@ -14,8 +14,8 @@ jest.mock("@assistant-ui/react", () => ({
 
 jest.mock("@/components/MyAssistant", () => ({
   useOptionalAgentServerRuntime: () => mockUseOptionalAgentServerRuntime(),
-  useOptionalProjectExecutionRuntime: () =>
-    mockUseOptionalProjectExecutionRuntime(),
+  useOptionalWorkspaceExecutionRuntime: () =>
+    mockUseOptionalWorkspaceExecutionRuntime(),
 }));
 
 describe("ConversationHeader", () => {
@@ -24,7 +24,7 @@ describe("ConversationHeader", () => {
     mockUseOptionalAgentServerRuntime.mockReturnValue({
       state: { phase: "ready" },
     });
-    mockUseOptionalProjectExecutionRuntime.mockReturnValue(undefined);
+    mockUseOptionalWorkspaceExecutionRuntime.mockReturnValue(undefined);
     mockUseAuiState.mockImplementation((selector) =>
       selector({
         thread: { isEmpty: false },
@@ -88,7 +88,7 @@ describe("ConversationHeader", () => {
     "SANDBOX_CLEANUP_REQUIRED",
     "SANDBOX_SESSION_LOST",
   ])("does not render controls for internal sandbox state %s", (reason) => {
-    mockUseOptionalProjectExecutionRuntime.mockReturnValue({
+    mockUseOptionalWorkspaceExecutionRuntime.mockReturnValue({
       state: {
         readiness: { ready: false, reason, changeSetId: null },
       },
@@ -105,7 +105,7 @@ describe("ConversationHeader", () => {
   });
 
   test("keeps the same-Thread conflict action", () => {
-    mockUseOptionalProjectExecutionRuntime.mockReturnValue({
+    mockUseOptionalWorkspaceExecutionRuntime.mockReturnValue({
       state: {
         readiness: {
           ready: false,

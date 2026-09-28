@@ -123,13 +123,13 @@ def create_middleware_param(
     model_environment: ModelEnvironment,
     logger: logging.Logger,
     plugin_catalog: PluginToolCatalog | None = None,
-    project_scope: object | None = None,
+    workspace_scope: object | None = None,
 ) -> list:
     approval = create_approval_middleware(
         registry_service=plugin_catalog,
         model_environment=model_environment,
         logger=logger,
-        project_scope=project_scope,
+        workspace_scope=workspace_scope,
     )
     middleware = [
         TodoListMiddleware(),

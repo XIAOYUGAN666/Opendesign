@@ -44,11 +44,11 @@ def _profile(profile: str = "ask_user") -> ApplicationPermissionProfile:
 
 
 def test_effective_context_is_strict_and_persists_only_safe_authority_fields() -> None:
-    thread_id, run_id, project_id, snapshot_id, lease_id = (uuid4() for _ in range(5))
+    thread_id, run_id, workspace_id, snapshot_id, lease_id = (uuid4() for _ in range(5))
     context = EffectiveRunContext(
         thread_id=thread_id,
         logical_run_id=run_id,
-        project_id=project_id,
+        workspace_id=workspace_id,
         workspace_binding_version=2,
         workspace_snapshot_id=snapshot_id,
         workspace_run_lease_id=lease_id,
@@ -62,7 +62,7 @@ def test_effective_context_is_strict_and_persists_only_safe_authority_fields() -
         "schemaVersion": 2,
         "threadId": str(thread_id),
         "logicalRunId": str(run_id),
-        "projectId": str(project_id),
+        "workspaceId": str(workspace_id),
         "workspaceBindingVersion": 2,
         "workspaceTaskId": None,
         "workspaceOverlayVersion": None,
@@ -87,7 +87,7 @@ async def test_admission_precedes_resolution_and_session_open_and_releases_ticke
     composition = create_application_permission_profile_composition()
     store = InMemoryStore(_profile().storage_value())
     events: list[str] = []
-    thread_id, run_id, project_id = uuid4(), uuid4(), uuid4()
+    thread_id, run_id, workspace_id = uuid4(), uuid4(), uuid4()
 
     class OpenedSession:
         lease = SimpleNamespace(lease_id=uuid4())
@@ -118,7 +118,7 @@ async def test_admission_precedes_resolution_and_session_open_and_releases_ticke
             events.append("resolve")
             return SimpleNamespace(
                 binding=SimpleNamespace(
-                    project_id=project_id, workspace_binding_version=3
+                    workspace_id=workspace_id, workspace_binding_version=3
                 )
             )
 
@@ -140,7 +140,7 @@ async def test_admission_precedes_resolution_and_session_open_and_releases_ticke
         agent_module, "load_api_server_environment", lambda _env: object()
     )
     monkeypatch.setattr(
-        agent_module, "load_project_control_environment", lambda _env: object()
+        agent_module, "load_workspace_control_environment", lambda _env: object()
     )
     monkeypatch.setattr(
         agent_module,
@@ -155,21 +155,21 @@ async def test_admission_precedes_resolution_and_session_open_and_releases_ticke
         ),
     )
     monkeypatch.setattr(
-        agent_module, "ApiServerProjectClient", lambda _environment: object()
+        agent_module, "ApiServerWorkspaceClient", lambda _environment: object()
     )
     monkeypatch.setattr(
         agent_module, "AgentRuntimeThreadClient", lambda _environment: object()
     )
-    monkeypatch.setattr(agent_module, "ProjectRuntimeResolver", Resolver)
+    monkeypatch.setattr(agent_module, "WorkspaceRuntimeResolver", Resolver)
     monkeypatch.setattr(
-        agent_module, "ProjectSandboxLifecycle", lambda **_kwargs: object()
+        agent_module, "WorkspaceSandboxLifecycle", lambda **_kwargs: object()
     )
     monkeypatch.setattr(agent_module, "WorkspaceSynchronizer", lambda _api: object())
-    monkeypatch.setattr(agent_module, "ProjectExecutionSession", Session)
+    monkeypatch.setattr(agent_module, "WorkspaceExecutionSession", Session)
     runtime = SimpleNamespace(store=store)
     config = {"configurable": {"thread_id": str(thread_id), "run_id": str(run_id)}}
 
-    async with agent_module.open_project_execution(
+    async with agent_module.open_workspace_execution(
         config=config, runtime=runtime
     ) as execution:
         assert execution.session.started is False
@@ -196,7 +196,7 @@ async def test_admission_precedes_resolution_and_session_open_and_releases_ticke
         "api": None,
         "lifecycle": None,
         "synchronizer": None,
-        "project_id": project_id,
+        "workspace_id": workspace_id,
         "thread_id": thread_id,
         "run_id": run_id,
         "logical_run_id": run_id,
@@ -214,7 +214,7 @@ async def test_full_access_creates_an_online_generation_after_admission(
     composition = create_application_permission_profile_composition()
     store = InMemoryStore(_profile("full_access").storage_value())
     calls: list[str] = []
-    thread_id, run_id, project_id = uuid4(), uuid4(), uuid4()
+    thread_id, run_id, workspace_id = uuid4(), uuid4(), uuid4()
 
     class Resolver:
         def __init__(self, *_args: object) -> None:
@@ -225,7 +225,7 @@ async def test_full_access_creates_an_online_generation_after_admission(
             calls.append("resolve")
             return SimpleNamespace(
                 binding=SimpleNamespace(
-                    project_id=project_id, workspace_binding_version=1
+                    workspace_id=workspace_id, workspace_binding_version=1
                 )
             )
 
@@ -262,7 +262,7 @@ async def test_full_access_creates_an_online_generation_after_admission(
         agent_module, "load_api_server_environment", lambda _env: object()
     )
     monkeypatch.setattr(
-        agent_module, "load_project_control_environment", lambda _env: object()
+        agent_module, "load_workspace_control_environment", lambda _env: object()
     )
     monkeypatch.setattr(
         agent_module,
@@ -277,21 +277,21 @@ async def test_full_access_creates_an_online_generation_after_admission(
         ),
     )
     monkeypatch.setattr(
-        agent_module, "ApiServerProjectClient", lambda _environment: object()
+        agent_module, "ApiServerWorkspaceClient", lambda _environment: object()
     )
     monkeypatch.setattr(
         agent_module, "AgentRuntimeThreadClient", lambda _environment: object()
     )
-    monkeypatch.setattr(agent_module, "ProjectRuntimeResolver", Resolver)
+    monkeypatch.setattr(agent_module, "WorkspaceRuntimeResolver", Resolver)
     monkeypatch.setattr(
-        agent_module, "ProjectSandboxLifecycle", lambda **_kwargs: object()
+        agent_module, "WorkspaceSandboxLifecycle", lambda **_kwargs: object()
     )
     monkeypatch.setattr(agent_module, "WorkspaceSynchronizer", lambda _api: object())
-    monkeypatch.setattr(agent_module, "ProjectExecutionSession", Session)
+    monkeypatch.setattr(agent_module, "WorkspaceExecutionSession", Session)
     runtime = SimpleNamespace(store=store)
     config = {"configurable": {"thread_id": str(thread_id), "run_id": str(run_id)}}
 
-    async with agent_module.open_project_execution(
+    async with agent_module.open_workspace_execution(
         config=config, runtime=runtime
     ) as execution:
         assert execution.effective_run_context.sandbox_network_mode == "online"

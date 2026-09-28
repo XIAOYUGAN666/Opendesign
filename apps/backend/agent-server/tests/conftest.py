@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from app.project_runtime.sandbox.policy import SANDBOX_RETENTION_POLICY_ENV
+from app.workspace_runtime.sandbox.policy import SANDBOX_RETENTION_POLICY_ENV
 
 _DETERMINISTIC_TEST_POLICY = {
     "schemaVersion": 1,

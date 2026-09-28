@@ -11,9 +11,9 @@ from src.infrastructure.config.database_url import resolve_migration_database_ur
 from src.infrastructure.database.base import Base
 from src.modules.attachments import models as attachment_models
 from src.modules.knowledge import models as knowledge_models
-from src.modules.projects import models as project_models
+from src.modules.workspaces import models as workspace_models
 
-del attachment_models, knowledge_models, project_models
+del attachment_models, knowledge_models, workspace_models
 config = context.config
 
 if config.config_file_name is not None:

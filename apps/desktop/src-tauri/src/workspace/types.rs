@@ -1,5 +1,30 @@
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceDisplay {
+    pub workspace_id: uuid::Uuid,
+    pub workspace_binding_version: u64,
+    pub display_path: String,
+}
+
+impl WorkspaceDisplay {
+    pub(crate) fn validate(&self, expected_id: uuid::Uuid) -> Result<(), WorkspacePublicError> {
+        if self.workspace_id != expected_id
+            || self.workspace_binding_version == 0
+            || self.display_path.is_empty()
+            || self.display_path.len() > 131068
+            || self.display_path.chars().any(char::is_control)
+            || !std::path::Path::new(&self.display_path).is_absolute()
+        {
+            return Err(WorkspacePublicError::for_category(
+                WorkspaceErrorCategory::ContractViolation,
+            ));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceFolderIntentSummary {

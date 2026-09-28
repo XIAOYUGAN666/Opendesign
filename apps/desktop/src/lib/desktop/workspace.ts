@@ -1,5 +1,42 @@
 import { invoke as tauriInvoke, isTauri } from "@tauri-apps/api/core";
 
+export type WorkspaceDisplay = {
+  readonly workspaceId: string;
+  readonly workspaceBindingVersion: number;
+  readonly displayPath: string;
+};
+
+export async function getWorkspaceDisplay(
+  workspaceId: string,
+): Promise<WorkspaceDisplay> {
+  if (!UUID_PATTERN.test(workspaceId))
+    throw new WorkspacePickerError("contractViolation", false);
+  if (!isTauri())
+    throw new WorkspacePickerError("browserDevelopmentUnavailable", false);
+  try {
+    const value: unknown = await tauriInvoke("get_workspace_display", {
+      workspaceId,
+    });
+    if (
+      !isRecord(value) ||
+      Object.keys(value).length !== 3 ||
+      value.workspaceId !== workspaceId ||
+      !Number.isSafeInteger(value.workspaceBindingVersion) ||
+      (value.workspaceBindingVersion as number) <= 0 ||
+      typeof value.displayPath !== "string" ||
+      value.displayPath.length === 0 ||
+      value.displayPath.length > 32767 ||
+      /[\u0000-\u001f]/u.test(value.displayPath)
+    ) {
+      throw new WorkspacePickerError("contractViolation", false);
+    }
+    return value as WorkspaceDisplay;
+  } catch (error) {
+    if (error instanceof WorkspacePickerError) throw error;
+    throw new WorkspacePickerError("requestFailed");
+  }
+}
+
 export type WorkspaceFolderIntentSummary = {
   readonly id: string;
   readonly displayName: string;

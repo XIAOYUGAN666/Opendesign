@@ -5,7 +5,7 @@ from fastapi import Request
 
 from src.interfaces.api.dependencies import get_attachment_service
 from tests.integration.test_attachment_api import attachment_client, upload
-from tests.integration.test_project_runtime_binding import PUBLIC_TOKEN, _headers
+from tests.integration.test_workspace_runtime_binding import PUBLIC_TOKEN, _headers
 
 __all__ = ["attachment_client"]
 

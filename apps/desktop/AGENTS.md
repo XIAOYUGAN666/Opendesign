@@ -15,10 +15,10 @@
 `src/app` 只保存路由文件：唯一 Root Layout、`(chat)` Route Group、nested layouts、`@artifact` Parallel Route、pages、`globals.css` 与就近 `__tests__/`。产品组件和通用代码位于 `src` 的同级目录：
 
 - `components/app-title-bar.tsx`：全局标题栏 UI；`components/MyAssistant.tsx`：唯一 assistant-ui runtime/provider 与 Thread composition；`lib/desktop/window.ts`：Tauri 窗口能力适配层；`components/app-sidebar.tsx`：shadcn 主侧边栏。
-- `components/chat/conversation/`、`components/chat/artifact/`：`(chat)` route segment 专属组件；`components/chat/project-*`：Project picker、preflight、recovery 与 Thread tree 等产品域组合。
+- `components/chat/conversation/`、`components/chat/artifact/`：`(chat)` route segment 专属组件；`components/chat/workspace-*`：Workspace picker、preflight、recovery 与 Thread tree 等产品域组合。
 - `components/assistant-ui/elements/`：assistant-ui 官方 registry source；`components/ui/`：shadcn 官方生成 source。
 - `components/MyAssistant.tsx`、`components/theme-provider.tsx`、`components/mode-toggle.tsx`：官方 runtime/Thread/theme composition。`MyAssistant.tsx` 同时导出供 Root Layout 使用的 `MyAssistantProvider` 与对话页使用的 `MyAssistant`，不建立第二个 runtime 文件。组件通过 `lib/desktop/window.ts` 使用窗口能力，不直接导入 Tauri Window API。
-- `hooks/`：官方 hooks、Agent Server lifecycle 与 Project catalog/selection/migration hooks；`lib/agent-server/`：typed lifecycle、Thread adapter 与 migration client；`lib/projects/`：Project API/selection/send gate；`lib/desktop/`：跨组件复用的 Desktop/Tauri 能力适配器。
+- `hooks/`：官方 hooks、Agent Server lifecycle 与 Workspace catalog/selection/migration hooks；`lib/agent-server/`：typed lifecycle、Thread adapter 与 migration client；`lib/workspaces/`：Workspace API/selection/send gate；`lib/desktop/`：跨组件复用的 Desktop/Tauri 能力适配器。
 - `public/` 位于 Desktop 项目根目录，保存用户提供的真实静态资源，不创建假资源或 placeholder。
 
 只保留一个包含 `html`/`body` 的 `src/app/layout.tsx`。`(chat)/layout.tsx` 通过隐式 `children` 与 `@artifact` slot 组合对话和产物区域；`(conversation)/layout.tsx` 与 `@artifact/layout.tsx` 提供各自区域布局。不要另建第二个 root layout、额外 runtime 文件或手写 router；唯一共享 runtime provider 是 `MyAssistant.tsx` 导出的 `MyAssistantProvider`。

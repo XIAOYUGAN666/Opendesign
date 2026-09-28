@@ -10,13 +10,16 @@ import { useSkillCatalog } from "@/hooks/use-skill-catalog";
 import { usePluginRuntime } from "@/components/plugins/plugins/plugin-runtime-provider";
 import { createPluginAgentClient } from "@/lib/plugins/agent-client";
 import { useStreamRuntime } from "@assistant-ui/react-langchain";
-import { AttachmentInputContext, createChatAttachmentAdapter } from "@/hooks/use-chat-attachment-adapter";
+import {
+  AttachmentInputContext,
+  createChatAttachmentAdapter,
+} from "@/hooks/use-chat-attachment-adapter";
 import { AttachmentsClient } from "@/lib/api-server/attachments-client";
 import { AttachmentControlClient } from "@/lib/agent-server/attachments-client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ApprovalPresentation } from "@/components/chat/approval-presentation";
-import { ProjectToolCallPresentation } from "@/components/chat/tool-call-presentation";
+import { WorkspaceToolCallPresentation } from "@/components/chat/tool-call-presentation";
 import { AssistantMessage } from "@/components/assistant-ui/assistant-message";
 import { KnowledgeCitationsDataUI } from "@/components/chat/knowledge-citation-text";
 import {
@@ -35,13 +38,13 @@ import {
   type ThreadComponents,
   type ThreadProps,
 } from "@/components/assistant-ui/elements/thread.aui";
-import { CreateProjectDialog } from "@/components/chat/create-project-dialog";
+import { CreateWorkspaceDialog } from "@/components/chat/create-workspace-dialog";
 import { useApiServerRuntime } from "@/components/api-server-provider";
 import { PermissionProfileSelector } from "@/components/chat/permission-profile-selector";
 import {
-  ProjectPreflightBar,
-  type ProjectPreflightBarProps,
-} from "@/components/chat/project-preflight-bar";
+  WorkspacePreflightBar,
+  type WorkspacePreflightBarProps,
+} from "@/components/chat/workspace-preflight-bar";
 import type { UseApiServerLifecycleResult } from "@/hooks/use-api-server-lifecycle";
 import {
   useAgentServerLifecycle,
@@ -52,17 +55,17 @@ import {
   type ApplicationPermissionProfileController,
 } from "@/hooks/use-application-permission-profile";
 import {
-  useProjectCatalog,
-  type UseProjectCatalogResult,
-} from "@/hooks/use-project-catalog";
+  useWorkspaceCatalog,
+  type UseWorkspaceCatalogResult,
+} from "@/hooks/use-workspace-catalog";
 import {
-  useProjectExecutionReadiness,
-  type ProjectExecutionReadinessState,
-} from "@/hooks/use-project-execution-readiness";
+  useWorkspaceExecutionReadiness,
+  type WorkspaceExecutionReadinessState,
+} from "@/hooks/use-workspace-execution-readiness";
 import {
-  ProjectSelectionProvider,
-  useProjectSelection,
-} from "@/hooks/use-project-selection";
+  WorkspaceSelectionProvider,
+  useWorkspaceSelection,
+} from "@/hooks/use-workspace-selection";
 import {
   createRemoteThreadListAdapter,
   hasThreadTitle,
@@ -70,33 +73,33 @@ import {
 } from "@/lib/agent-server/thread-list-adapter";
 import type { AgentServerConnection } from "@/lib/agent-server/agent-server-contract";
 import {
-  ProjectsClient,
-  ProjectsClientError,
-} from "@/lib/api-server/projects-client";
-import type { ProjectSummary } from "@/lib/api-server/project-contract";
+  WorkspacesClient,
+  WorkspacesClientError,
+} from "@/lib/api-server/workspaces-client";
+import type { WorkspaceSummary } from "@/lib/api-server/workspace-contract";
 import {
-  createProjectSelectionStore,
-  selectionFromProject,
-  type ProjectSelectionStore,
-} from "@/lib/projects/project-selection-store";
-import { evaluateProjectSendGate } from "@/lib/projects/project-send-gate";
+  createWorkspaceSelectionStore,
+  selectionFromWorkspace,
+  type WorkspaceSelectionStore,
+} from "@/lib/workspaces/workspace-selection-store";
+import { evaluateWorkspaceSendGate } from "@/lib/workspaces/workspace-send-gate";
 import {
-  createProjectRuntimeClient,
-  type ProjectRuntimeClient,
-} from "@/lib/agent-server/project-runtime-client";
+  createWorkspaceRuntimeClient,
+  type WorkspaceRuntimeClient,
+} from "@/lib/agent-server/workspace-runtime-client";
 import { createBrowserWorkspaceFixturePicker } from "@/lib/desktop/browser-workspace-fixture";
 
 type AgentServerRuntimeContextValue = UseAgentServerLifecycleResult;
 
-type ProjectRuntimeContextValue = {
+type WorkspaceRuntimeContextValue = {
   readonly api: UseApiServerLifecycleResult;
-  readonly catalog: UseProjectCatalogResult;
-  readonly client: ProjectsClient | null;
-  readonly selectionStore: ProjectSelectionStore;
+  readonly catalog: UseWorkspaceCatalogResult;
+  readonly client: WorkspacesClient | null;
+  readonly selectionStore: WorkspaceSelectionStore;
 };
 
-type ProjectExecutionRuntimeContextValue = {
-  readonly state: ProjectExecutionReadinessState;
+type WorkspaceExecutionRuntimeContextValue = {
+  readonly state: WorkspaceExecutionReadinessState;
   readonly refresh: () => void;
   readonly exportChangeSet: () => Promise<void>;
   readonly abandonChangeSet: () => Promise<void>;
@@ -147,11 +150,11 @@ const MODEL_REASONING_EFFORTS: Readonly<
 const AgentServerRuntimeContext = createContext<
   AgentServerRuntimeContextValue | undefined
 >(undefined);
-const ProjectRuntimeContext = createContext<
-  ProjectRuntimeContextValue | undefined
+const WorkspaceRuntimeContext = createContext<
+  WorkspaceRuntimeContextValue | undefined
 >(undefined);
-const ProjectExecutionRuntimeContext = createContext<
-  ProjectExecutionRuntimeContextValue | undefined
+const WorkspaceExecutionRuntimeContext = createContext<
+  WorkspaceExecutionRuntimeContextValue | undefined
 >(undefined);
 
 const AgentServerThreadListContext = createContext<
@@ -163,13 +166,13 @@ const AgentModelSelectionContext = createContext<
 const ApplicationPermissionProfileContext = createContext<
   ApplicationPermissionProfileController | undefined
 >(undefined);
-const ProjectComposerFooterContext = createContext<
-  ProjectPreflightBarProps | undefined
+const WorkspaceComposerFooterContext = createContext<
+  WorkspacePreflightBarProps | undefined
 >(undefined);
 
-function ProjectComposerFooter() {
-  const props = useContext(ProjectComposerFooterContext);
-  return props ? <ProjectPreflightBar {...props} /> : null;
+function WorkspaceComposerFooter() {
+  const props = useContext(WorkspaceComposerFooterContext);
+  return props ? <WorkspacePreflightBar {...props} /> : null;
 }
 
 function PermissionProfileComposerAction() {
@@ -183,22 +186,22 @@ function PermissionProfileComposerAction() {
   );
 }
 
-const PROJECT_THREAD_COMPONENTS: ThreadComponents = {
+const WORKSPACE_THREAD_COMPONENTS: ThreadComponents = {
   AssistantMessage,
-  ToolFallback: ProjectToolCallPresentation,
+  ToolFallback: WorkspaceToolCallPresentation,
   ViewportFooterInteraction: ApprovalPresentation,
   ComposerActionBarLeading: PermissionProfileComposerAction,
-  ComposerFooter: ProjectComposerFooter,
+  ComposerFooter: WorkspaceComposerFooter,
 };
 
 export function MyAssistantProvider({ children }: PropsWithChildren) {
   const lifecycle = useAgentServerLifecycle();
   const api = useApiServerRuntime();
-  const [selectionStore] = useState(createProjectSelectionStore);
+  const [selectionStore] = useState(createWorkspaceSelectionStore);
   const client = useMemo(() => {
     if (api.state.phase !== "ready") return null;
     try {
-      return new ProjectsClient({
+      return new WorkspacesClient({
         apiServerUrl: api.state.connection.apiServerUrl,
         publicAccessToken: api.state.connection.publicAccessToken,
       });
@@ -206,31 +209,31 @@ export function MyAssistantProvider({ children }: PropsWithChildren) {
       return null;
     }
   }, [api.state]);
-  const catalog = useProjectCatalog({
+  const catalog = useWorkspaceCatalog({
     client,
     enabled: api.state.phase === "ready",
   });
-  const selectableProjectIds = useMemo(
+  const selectableWorkspaceIds = useMemo(
     () =>
       new Set(
-        // Keep unavailable projects selectable for the explicit relink
+        // Keep unavailable workspaces selectable for the explicit relink
         // recovery action. The send gate still rejects them until the API
         // reports an active workspace binding.
-        catalog.activeProjects.map((project) => project.id),
+        catalog.listedWorkspaces.map((workspace) => workspace.id),
       ),
-    [catalog.activeProjects],
+    [catalog.listedWorkspaces],
   );
-  const projectRuntime = useMemo<ProjectRuntimeContextValue>(
+  const workspaceRuntime = useMemo<WorkspaceRuntimeContextValue>(
     () => ({ api, catalog, client, selectionStore }),
     [api, catalog, client, selectionStore],
   );
 
   return (
     <AgentServerRuntimeContext.Provider value={lifecycle}>
-      <ProjectRuntimeContext.Provider value={projectRuntime}>
-        <ProjectSelectionProvider
+      <WorkspaceRuntimeContext.Provider value={workspaceRuntime}>
+        <WorkspaceSelectionProvider
           store={selectionStore}
-          selectableProjectIds={selectableProjectIds}
+          selectableWorkspaceIds={selectableWorkspaceIds}
         >
           {lifecycle.state.phase === "ready" ? (
             <ReadyAssistantRuntime
@@ -242,8 +245,8 @@ export function MyAssistantProvider({ children }: PropsWithChildren) {
           ) : (
             children
           )}
-        </ProjectSelectionProvider>
-      </ProjectRuntimeContext.Provider>
+        </WorkspaceSelectionProvider>
+      </WorkspaceRuntimeContext.Provider>
     </AgentServerRuntimeContext.Provider>
   );
 }
@@ -372,13 +375,23 @@ function ReadyAssistantRuntime({
   children,
 }: PropsWithChildren<{
   connection: AgentServerConnection;
-  readonly selectionStore: ProjectSelectionStore;
+  readonly selectionStore: WorkspaceSelectionStore;
 }>) {
   const apiRuntime = useApiServerRuntime();
-  const apiConnection = apiRuntime.state.phase === "ready" ? apiRuntime.state.connection : undefined;
-  const attachmentController = useMemo(() => apiConnection ? createChatAttachmentAdapter({
-    api: new AttachmentsClient(apiConnection), control: new AttachmentControlClient(connection),
-  }) : undefined, [apiConnection, connection]);
+  const apiConnection =
+    apiRuntime.state.phase === "ready"
+      ? apiRuntime.state.connection
+      : undefined;
+  const attachmentController = useMemo(
+    () =>
+      apiConnection
+        ? createChatAttachmentAdapter({
+            api: new AttachmentsClient(apiConnection),
+            control: new AttachmentControlClient(connection),
+          })
+        : undefined,
+    [apiConnection, connection],
+  );
   const [listStatus, setListStatus] = useState<ThreadListRequestStatus>("idle");
   const onListStatusChange = useCallback(
     (status: ThreadListRequestStatus) => setListStatus(status),
@@ -414,27 +427,32 @@ function ReadyAssistantRuntime({
   });
   useEffect(() => {
     attachmentController?.bindRuntime(runtime);
-    const unsubscribe = runtime.threads.subscribe(() => attachmentController?.abortPending());
-    return () => { unsubscribe(); attachmentController?.dispose(); };
+    const unsubscribe = runtime.threads.subscribe(() =>
+      attachmentController?.abortPending(),
+    );
+    return () => {
+      unsubscribe();
+      attachmentController?.dispose();
+    };
   }, [runtime, attachmentController]);
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <AttachmentInputContext.Provider value={attachmentController}>
-      <KnowledgeCitationsDataUI />
-      <ApplicationPermissionProfileRuntimeProvider>
-        <ProjectExecutionRuntimeProvider connection={connection}>
-          <MissingThreadTitleBackfill runtime={runtime} />
-          <AgentModelSelectionProvider>
-            <AssistantThreadListStatusProvider
-              listStatus={listStatus}
-              runtime={runtime}
-            >
-              {children}
-            </AssistantThreadListStatusProvider>
-          </AgentModelSelectionProvider>
-        </ProjectExecutionRuntimeProvider>
-      </ApplicationPermissionProfileRuntimeProvider>
+        <KnowledgeCitationsDataUI />
+        <ApplicationPermissionProfileRuntimeProvider>
+          <WorkspaceExecutionRuntimeProvider connection={connection}>
+            <MissingThreadTitleBackfill runtime={runtime} />
+            <AgentModelSelectionProvider>
+              <AssistantThreadListStatusProvider
+                listStatus={listStatus}
+                runtime={runtime}
+              >
+                {children}
+              </AssistantThreadListStatusProvider>
+            </AgentModelSelectionProvider>
+          </WorkspaceExecutionRuntimeProvider>
+        </ApplicationPermissionProfileRuntimeProvider>
       </AttachmentInputContext.Provider>
     </AssistantRuntimeProvider>
   );
@@ -451,45 +469,45 @@ function ApplicationPermissionProfileRuntimeProvider({
   );
 }
 
-function ProjectExecutionRuntimeProvider({
+function WorkspaceExecutionRuntimeProvider({
   connection,
   children,
 }: PropsWithChildren<{
   readonly connection: AgentServerConnection;
 }>) {
-  const { selection } = useProjectSelection();
+  const { selection } = useWorkspaceSelection();
   const activeThreadId = useAuiState((state) => {
     const active = state.threads.threadItems.find(
       (thread) => thread.id === state.threads.mainThreadId,
     );
     return active?.remoteId ?? null;
   });
-  const projectRuntimeClient = useMemo<ProjectRuntimeClient>(
-    () => createProjectRuntimeClient({ connection }),
+  const workspaceRuntimeClient = useMemo<WorkspaceRuntimeClient>(
+    () => createWorkspaceRuntimeClient({ connection }),
     [connection],
   );
   const { state: executionReadiness, refresh: refreshExecutionReadiness } =
-    useProjectExecutionReadiness({
+    useWorkspaceExecutionReadiness({
       connection,
-      projectId: selection?.projectId ?? null,
+      workspaceId: selection?.workspaceId ?? null,
       workspaceBindingVersion: selection?.workspaceBindingVersion ?? null,
       threadId: activeThreadId,
-      client: projectRuntimeClient,
+      client: workspaceRuntimeClient,
     });
   const requireChangeSetAction = useCallback(() => {
     const readiness = executionReadiness.readiness;
     if (!selection || !readiness?.changeSetId) return null;
     return {
-      client: projectRuntimeClient,
-      projectId: selection.projectId,
+      client: workspaceRuntimeClient,
+      workspaceId: selection.workspaceId,
       changeSetId: readiness.changeSetId,
     };
-  }, [executionReadiness.readiness, projectRuntimeClient, selection]);
+  }, [executionReadiness.readiness, workspaceRuntimeClient, selection]);
   const exportChangeSet = useCallback(async () => {
     const action = requireChangeSetAction();
     if (!action) return;
     const { blob, filename } = await action.client.exportChangeSet(
-      action.projectId,
+      action.workspaceId,
       action.changeSetId,
     );
     const objectUrl = URL.createObjectURL(blob);
@@ -502,16 +520,22 @@ function ProjectExecutionRuntimeProvider({
   const abandonChangeSet = useCallback(async () => {
     const action = requireChangeSetAction();
     if (!action) return;
-    await action.client.abandonChangeSet(action.projectId, action.changeSetId);
+    await action.client.abandonChangeSet(
+      action.workspaceId,
+      action.changeSetId,
+    );
     refreshExecutionReadiness();
   }, [refreshExecutionReadiness, requireChangeSetAction]);
   const recoverChangeSet = useCallback(async () => {
     const action = requireChangeSetAction();
     if (!action) return;
-    await action.client.recoverChangeSet(action.projectId, action.changeSetId);
+    await action.client.recoverChangeSet(
+      action.workspaceId,
+      action.changeSetId,
+    );
     refreshExecutionReadiness();
   }, [refreshExecutionReadiness, requireChangeSetAction]);
-  const value = useMemo<ProjectExecutionRuntimeContextValue>(
+  const value = useMemo<WorkspaceExecutionRuntimeContextValue>(
     () => ({
       state: executionReadiness,
       refresh: refreshExecutionReadiness,
@@ -529,9 +553,9 @@ function ProjectExecutionRuntimeProvider({
   );
 
   return (
-    <ProjectExecutionRuntimeContext.Provider value={value}>
+    <WorkspaceExecutionRuntimeContext.Provider value={value}>
       {children}
-    </ProjectExecutionRuntimeContext.Provider>
+    </WorkspaceExecutionRuntimeContext.Provider>
   );
 }
 
@@ -636,13 +660,13 @@ export function MyAssistant() {
       state.thread.isEmpty
     );
   });
-  const { api, catalog, client } = useProjectRuntime();
+  const { api, catalog, client } = useWorkspaceRuntime();
   const { state: apiState, retry: retryApi } = api;
   const { state: agentState, retry: retryAgent } = useAgentServerRuntime();
   const references = useComposerReferenceItems(
     agentState.phase === "ready" ? agentState.connection : undefined,
   );
-  const { selection, selectProject, reset } = useProjectSelection();
+  const { selection, selectWorkspace, reset } = useWorkspaceSelection();
   const browserWorkspacePicker = useMemo(
     () =>
       process.env.NODE_ENV === "development" &&
@@ -651,43 +675,42 @@ export function MyAssistant() {
         : undefined,
     [],
   );
-  const activeProject = selection
-    ? (catalog.byId.get(selection.projectId) ?? null)
+  const activeWorkspace = selection
+    ? (catalog.byId.get(selection.workspaceId) ?? null)
     : null;
-  const projectExecutionRuntime = useProjectExecutionRuntime();
+  const workspaceExecutionRuntime = useWorkspaceExecutionRuntime();
   const permissionProfile = useApplicationPermissionProfileRuntime();
-  const sendGate = evaluateProjectSendGate({
+  const sendGate = evaluateWorkspaceSendGate({
     apiState,
     agentState,
     selection,
-    project: activeProject,
+    workspace: activeWorkspace,
     execution:
-      projectExecutionRuntime.state.phase === "ready"
-        ? projectExecutionRuntime.state.readiness
+      workspaceExecutionRuntime.state.phase === "ready"
+        ? workspaceExecutionRuntime.state.readiness
         : null,
     permissionProfile: permissionProfile.state,
   });
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [projectToRelink, setProjectToRelink] = useState<ProjectSummary | null>(
-    null,
-  );
+  const [workspaceToRelink, setWorkspaceToRelink] =
+    useState<WorkspaceSummary | null>(null);
 
-  const openCreateProject = useCallback(() => {
-    setProjectToRelink(null);
+  const openCreateWorkspace = useCallback(() => {
+    setWorkspaceToRelink(null);
     setDialogOpen(true);
   }, []);
-  const openRelinkProject = useCallback(() => {
-    if (!activeProject) return;
-    setProjectToRelink(activeProject);
+  const openRelinkWorkspace = useCallback(() => {
+    if (!activeWorkspace) return;
+    setWorkspaceToRelink(activeWorkspace);
     setDialogOpen(true);
-  }, [activeProject]);
+  }, [activeWorkspace]);
   const requireClient = useCallback(() => {
-    if (!client) throw new ProjectsClientError("apiUnavailable");
+    if (!client) throw new WorkspacesClientError("apiUnavailable");
     return client;
   }, [client]);
   const createManaged = useCallback(
     async (request: { name: string }) => {
-      const created = await requireClient().createManagedProject(request);
+      const created = await requireClient().createManagedWorkspace(request);
       await catalog.reload();
       return created;
     },
@@ -695,16 +718,16 @@ export function MyAssistant() {
   );
   const createLinked = useCallback(
     async (request: { folderIntentId: string }) => {
-      const created = await requireClient().createLinkedProject(request);
+      const created = await requireClient().createLinkedWorkspace(request);
       await catalog.reload();
       return created;
     },
     [catalog, requireClient],
   );
-  const relinkProject = useCallback(
-    async (request: { projectId: string; folderIntentId: string }) => {
-      const updated = await requireClient().relinkProject(
-        request.projectId,
+  const relinkWorkspace = useCallback(
+    async (request: { workspaceId: string; folderIntentId: string }) => {
+      const updated = await requireClient().relinkWorkspace(
+        request.workspaceId,
         request.folderIntentId,
       );
       await catalog.reload();
@@ -713,18 +736,19 @@ export function MyAssistant() {
     [catalog, requireClient],
   );
   const afterCreate = useCallback(
-    (project: Parameters<typeof selectionFromProject>[0]) => {
-      selectProject(selectionFromProject(project));
+    (workspace: Parameters<typeof selectionFromWorkspace>[0]) => {
+      selectWorkspace(selectionFromWorkspace(workspace));
     },
-    [selectProject],
+    [selectWorkspace],
   );
-  const reloadProjectForReselection = useCallback(() => {
+  const reloadWorkspaceForReselection = useCallback(() => {
     reset();
     void catalog.reload().catch(() => undefined);
   }, [catalog, reset]);
-  const selectComposerProject = useCallback(
-    (project: ProjectSummary) => selectProject(selectionFromProject(project)),
-    [selectProject],
+  const selectComposerWorkspace = useCallback(
+    (workspace: WorkspaceSummary) =>
+      selectWorkspace(selectionFromWorkspace(workspace)),
+    [selectWorkspace],
   );
   const retryApiFromComposer = useCallback(() => {
     void retryApi().catch(() => undefined);
@@ -732,26 +756,26 @@ export function MyAssistant() {
   const retryAgentFromComposer = useCallback(() => {
     void retryAgent().catch(() => undefined);
   }, [retryAgent]);
-  const projectComposerFooter = useMemo<ProjectPreflightBarProps>(
+  const workspaceComposerFooter = useMemo<WorkspacePreflightBarProps>(
     () => ({
-      projects: catalog.activeProjects,
+      workspaces: catalog.listedWorkspaces,
       selection,
       gate: sendGate,
-      onSelect: selectComposerProject,
-      onCreateProject: openCreateProject,
+      onSelect: selectComposerWorkspace,
+      onCreateWorkspace: openCreateWorkspace,
       onRetryApi: retryApiFromComposer,
       onRetryAgent: retryAgentFromComposer,
-      onRelink: openRelinkProject,
-      onReloadProject: reloadProjectForReselection,
+      onRelink: openRelinkWorkspace,
+      onReloadWorkspace: reloadWorkspaceForReselection,
     }),
     [
-      catalog.activeProjects,
-      openCreateProject,
-      openRelinkProject,
-      reloadProjectForReselection,
+      catalog.listedWorkspaces,
+      openCreateWorkspace,
+      openRelinkWorkspace,
+      reloadWorkspaceForReselection,
       retryAgentFromComposer,
       retryApiFromComposer,
-      selectComposerProject,
+      selectComposerWorkspace,
       sendGate,
       selection,
     ],
@@ -759,7 +783,7 @@ export function MyAssistant() {
 
   return (
     <>
-      <ProjectComposerFooterContext.Provider value={projectComposerFooter}>
+      <WorkspaceComposerFooterContext.Provider value={workspaceComposerFooter}>
         {historyUnavailable ? (
           <div className="grid h-full place-items-center p-6">
             <Alert className="max-w-md" variant="destructive">
@@ -788,22 +812,27 @@ export function MyAssistant() {
           <Thread
             {...references}
             modelSelection={modelSelection}
-            components={PROJECT_THREAD_COMPONENTS}
+            components={WORKSPACE_THREAD_COMPONENTS}
             sendDisabledReason={sendGate.allowed ? undefined : sendGate.reason}
           />
         )}
-      </ProjectComposerFooterContext.Provider>
-      <CreateProjectDialog
+      </WorkspaceComposerFooterContext.Provider>
+      <CreateWorkspaceDialog
         open={dialogOpen}
         onOpenChange={(nextOpen) => {
           setDialogOpen(nextOpen);
-          if (!nextOpen) setProjectToRelink(null);
+          if (!nextOpen) setWorkspaceToRelink(null);
         }}
         onCreateManaged={createManaged}
         onCreateLinked={createLinked}
-        onRelink={relinkProject}
-        projectToRelink={projectToRelink}
+        onRelink={relinkWorkspace}
+        workspaceToRelink={workspaceToRelink}
         onCreated={afterCreate}
+        onExistingWorkspaceId={async (id) => {
+          const workspace = await requireClient().setWorkspaceListed(id, true);
+          await catalog.reload(true);
+          afterCreate(workspace);
+        }}
         pickFolder={browserWorkspacePicker}
       />
     </>
@@ -846,26 +875,26 @@ export function useOptionalAgentServerRuntime():
   return useContext(AgentServerRuntimeContext);
 }
 
-export function useProjectRuntime(): ProjectRuntimeContextValue {
-  const context = useContext(ProjectRuntimeContext);
+export function useWorkspaceRuntime(): WorkspaceRuntimeContextValue {
+  const context = useContext(WorkspaceRuntimeContext);
   if (!context) {
     throw new Error(
-      "useProjectRuntime must be used within MyAssistantProvider.",
+      "useWorkspaceRuntime must be used within MyAssistantProvider.",
     );
   }
   return context;
 }
 
-export function useOptionalProjectExecutionRuntime():
-  ProjectExecutionRuntimeContextValue | undefined {
-  return useContext(ProjectExecutionRuntimeContext);
+export function useOptionalWorkspaceExecutionRuntime():
+  WorkspaceExecutionRuntimeContextValue | undefined {
+  return useContext(WorkspaceExecutionRuntimeContext);
 }
 
-export function useProjectExecutionRuntime(): ProjectExecutionRuntimeContextValue {
-  const context = useContext(ProjectExecutionRuntimeContext);
+export function useWorkspaceExecutionRuntime(): WorkspaceExecutionRuntimeContextValue {
+  const context = useContext(WorkspaceExecutionRuntimeContext);
   if (!context) {
     throw new Error(
-      "useProjectExecutionRuntime must be used within MyAssistantProvider.",
+      "useWorkspaceExecutionRuntime must be used within MyAssistantProvider.",
     );
   }
   return context;

@@ -3,12 +3,12 @@ import {
   parseApiServerLifecycleSnapshot,
 } from "@/lib/api-server/api-server-contract";
 import {
-  parseProjectList,
-  parseProjectSummary,
-} from "@/lib/api-server/project-contract";
+  parseWorkspaceList,
+  parseWorkspaceSummary,
+} from "@/lib/api-server/workspace-contract";
 
 const publicAccessToken = "a".repeat(64);
-const projectId = "11111111-1111-4111-8111-111111111111";
+const workspaceId = "11111111-1111-4111-8111-111111111111";
 const bindingId = "22222222-2222-4222-8222-222222222222";
 const timestamp = "2026-09-10T00:00:00.000Z";
 
@@ -17,9 +17,9 @@ const connection = {
   publicAccessToken,
 };
 
-const project = {
-  id: projectId,
-  systemKey: null,
+const workspace = {
+  id: workspaceId,
+  isListed: true,  systemKey: null,
   name: "结构审查",
   kind: "managed" as const,
   status: "active" as const,
@@ -38,14 +38,14 @@ const project = {
   updatedAt: timestamp,
 };
 
-describe("API Server and Project contracts", () => {
+describe("API Server and Workspace contracts", () => {
   test("accepts the exact safe public DTOs", () => {
     expect(parseApiServerConnection(connection)).toEqual(connection);
     expect(
       parseApiServerLifecycleSnapshot({ phase: "ready", connection }),
     ).toEqual({ phase: "ready", connection });
-    expect(parseProjectSummary(project)).toEqual(project);
-    expect(parseProjectList([project])).toEqual([project]);
+    expect(parseWorkspaceSummary(workspace)).toEqual(workspace);
+    expect(parseWorkspaceList([workspace])).toEqual([workspace]);
   });
 
   test("rejects non-loopback URLs and malformed lifecycle payloads", () => {
@@ -67,30 +67,30 @@ describe("API Server and Project contracts", () => {
     );
   });
 
-  test("rejects unknown, private, wildcard and invalid Project fields", () => {
+  test("rejects unknown, private, wildcard and invalid Workspace fields", () => {
     expect(() =>
-      parseProjectSummary({ ...project, canonicalRoot: "secret" }),
-    ).toThrow("Invalid Project summary");
-    expect(() => parseProjectSummary({ ...project, status: "*" })).toThrow(
-      "Invalid Project summary",
+      parseWorkspaceSummary({ ...workspace, canonicalRoot: "secret" }),
+    ).toThrow("Invalid Workspace summary");
+    expect(() => parseWorkspaceSummary({ ...workspace, status: "*" })).toThrow(
+      "Invalid Workspace summary",
     );
-    expect(() => parseProjectSummary({ ...project, kind: "other" })).toThrow(
-      "Invalid Project summary",
+    expect(() => parseWorkspaceSummary({ ...workspace, kind: "other" })).toThrow(
+      "Invalid Workspace summary",
     );
     expect(() =>
-      parseProjectSummary({
-        ...project,
-        primaryWorkspace: { ...project.primaryWorkspace, bindingVersion: 0 },
+      parseWorkspaceSummary({
+        ...workspace,
+        primaryWorkspace: { ...workspace.primaryWorkspace, bindingVersion: 0 },
       }),
-    ).toThrow("Invalid Project summary");
+    ).toThrow("Invalid Workspace summary");
     expect(() =>
-      parseProjectSummary({
-        ...project,
+      parseWorkspaceSummary({
+        ...workspace,
         primaryWorkspace: {
-          ...project.primaryWorkspace,
+          ...workspace.primaryWorkspace,
           lastValidatedAt: "not-a-timestamp",
         },
       }),
-    ).toThrow("Invalid Project summary");
+    ).toThrow("Invalid Workspace summary");
   });
 });

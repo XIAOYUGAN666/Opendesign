@@ -15,10 +15,10 @@ from app.agent.params.backend import create_backend_param
 from app.agent.params.memory import MEMORIES_MOUNT
 from app.agent.params.model.environment import ModelEnvironment
 from app.agent.params.skills.paths import SKILLS_MOUNT
-from app.project_runtime.sandbox.e2b import create_execution_backend
+from app.workspace_runtime.sandbox.e2b import create_execution_backend
 
 
-def test_project_execution_backend_uses_the_official_async_e2b_adapter() -> None:
+def test_workspace_execution_backend_uses_the_official_async_e2b_adapter() -> None:
     remote = cast(AsyncSandbox, object())
 
     backend = create_execution_backend(remote)
@@ -56,7 +56,7 @@ async def test_backend_factory_does_not_resolve_local_routes_on_the_event_loop()
     assert isinstance(composite.routes["/conversation_history/"], StateBackend)
 
 
-def test_offline_project_graph_keeps_only_sandbox_compatible_subagents(
+def test_offline_workspace_graph_keeps_only_sandbox_compatible_subagents(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("DEEPSEEK_API_KEY", "deepseek-test")
@@ -67,9 +67,9 @@ def test_offline_project_graph_keeps_only_sandbox_compatible_subagents(
             openai_api_key="openai-test",
             deepseek_api_key="deepseek-test",
         ),
-        logger=logging.getLogger("offline-project-composition-test"),
+        logger=logging.getLogger("offline-workspace-composition-test"),
         sandbox=remote,
-        project_execution=True,
+        workspace_execution=True,
     )
 
     assert params["tools"] == []

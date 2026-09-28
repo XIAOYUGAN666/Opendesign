@@ -28,7 +28,7 @@ class ChatAttachment(Base):
     )
     id: Mapped[UUID] = mapped_column(primary_key=True)
     principal: Mapped[str] = mapped_column(String(64))
-    project_id: Mapped[UUID] = mapped_column(ForeignKey("projects.id"))
+    workspace_id: Mapped[UUID] = mapped_column(ForeignKey("workspaces.id"))
     workspace_binding_version: Mapped[int] = mapped_column(Integer)
     thread_id: Mapped[UUID] = mapped_column(index=True)
     filename: Mapped[str] = mapped_column(String(255))

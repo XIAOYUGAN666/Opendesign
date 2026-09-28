@@ -1,24 +1,30 @@
 # api-server 架构
 
-状态：Phase 1–3 Project/Workspace 与 Thread workspace-task business slice 的实现约束。当前实现成熟度以仓库根目录的 `docs/status.md`、代码、configuration 和新近测试为准。
+## Workspace 身份与列表可见性
+
+UI 称“项目”，代码实体为 `Workspace`，目录绑定为 `WorkspaceBinding`。`src/modules/workspaces/` 拥有 models、schemas、service 和 public/internal routes；内部文件事务位于 `filesystem/`。附件 scope 同样使用 `workspace_id`。`GET /api/v1/workspaces` 默认仅返回 `isListed=true`，完整目录显式传 `includeUnlisted=true`；`PATCH` 支持 name 与 isListed。隐藏列表入口不会归档、解除 binding、失效 lease 或停止执行。
+
+`GET /api/internal/v1/workspaces/{id}/workspace-display` 只接受 Tauri principal，返回完整展示路径、ID 和 binding version。公开响应与 Agent binding/sync 不返回该路径。正式 Alembic `0008_unify_workspace_identity` 重命名表、列、约束并添加 `is_listed`，保留全部 UUID 和关系；0001–0007 历史版本保持原样。
+
+状态：Phase 1–3 Workspace / WorkspaceBinding 与 Thread workspace-task business slice 的实现约束。当前实现成熟度以仓库根目录的 `docs/status.md`、代码、configuration 和新近测试为准。
 
 ## 职责和边界
 
 ### 聊天附件
 
-`src/modules/attachments` 与 Project、Knowledge 并列。原件、封存、引用、提取任务和私有文件归 API；scope 校验由接口 composition 注入，不跨模块 import Project service。public principal 可上传/封存/下载；scope 登记、claim、目录和派生文件仅允许 Agent principal。Alembic `0007` 保存记录。
+`src/modules/attachments` 与 Workspace、Knowledge 并列。原件、封存、引用、提取任务和私有文件归 API；scope 校验由接口 composition 注入，不跨模块 import Workspace service。public principal 可上传/封存/下载；scope 登记、claim、目录和派生文件仅允许 Agent principal。Alembic `0007` 保存记录。
 
 原件使用私有 UUID key，不以用户文件名拼本机路径；检查实际 bytes、hash 和可验证 MIME。封存与撤销共用行锁；重复 claim 幂等。仅失效 lease、超过 TTL、未封存且无引用的原件可清理。下载不触发解析。
 
 MarkItDown 通过同一 Dockerfile 的 `attachments` target 运行于 API 拥有的一次性离线容器。任务持久化、过期可恢复、旧 attempt 不可发布；失败/空结果不伪造 ready。提取不调用 Knowledge、MinerU 或 Qdrant，见 [ADR 0016](../../../../docs/architecture/adr/0016-use-local-chat-attachments.md)。
 
-api-server 是独立的本地 FastAPI business API。它拥有 Project catalog、受限的 managed/linked WorkspaceBinding、短期单次消费的 WorkspaceFolderIntent，以及 Agent 专用的 runtime-binding validation。Workspace sync 由它拥有 immutable base snapshot、按 `(project_id, thread_id, binding_version)` 唯一的 WorkspaceTask/private overlay、Thread 内短期 WorkspaceRunLease、staged WorkspaceChangeSet、durable apply journal、冲突导出/放弃和本机恢复写回。不同 Thread 可以在同一 Project 上分别准备修改；本机 snapshot capture/apply 只在短文件事务中串行，并按逐路径基础 hash 检查冲突。它使用 PostgreSQL 保存业务状态；canonical local root 只存在于私有列和受限 service。
+api-server 是独立的本地 FastAPI business API。它拥有 Workspace catalog、受限的 managed/linked WorkspaceBinding、短期单次消费的 WorkspaceFolderIntent，以及 Agent 专用的 runtime-binding validation。Workspace sync 由它拥有 immutable base snapshot、按 `(workspace_id, thread_id, binding_version)` 唯一的 WorkspaceTask/private overlay、Thread 内短期 WorkspaceRunLease、staged WorkspaceChangeSet、durable apply journal、冲突导出/放弃和本机恢复写回。不同 Thread 可以在同一 Workspace 上分别准备修改；本机 snapshot capture/apply 只在短文件事务中串行，并按逐路径基础 hash 检查冲突。它使用 PostgreSQL 保存业务状态；canonical local root 只存在于私有列和受限 service。
 
-Knowledge 边界位于同一 deployable unit 的 `modules/knowledge`，与 `modules/projects` 并列。当前 runtime 已实现 compatibility-qualified provider policy、typed server-only settings、test-replaceable integration bundle、安全 capability health、Alembic `0005` 的 catalog/version/ingestion/deletion schema、公开 catalog/URL route，以及固定 `API_SERVER_DATA_DIR/knowledge` 下的流式 immutable artifact store、bounded ZIP extraction、Tauri-only 本机文件 intake 和公开 HTTPS URL intake。URL intake 的 CORS contract 显式允许必需的 `Idempotency-Key`；MinerU loader 同时接受 legacy flat content list 与官方 page-grouped structured content list，并在进入统一 normalization contract 前完成有界展平与结构校验。PostgreSQL 拥有 catalog、document/version、job、current-version switch 与 deletion journal；artifact store 拥有不可变 source/manifest 的写入和完整 MinerU 产物的安全保存边界；Qdrant 单一 `knowledge` collection 只保存可重建的三 named-vector retrieval index。api-server 是唯一 Qdrant application owner，未来 Agent retrieval 也必须通过 api-server，而不是由 Agent Server 直连。
+Knowledge 边界位于同一 deployable unit 的 `modules/knowledge`，与 `modules/workspaces` 并列。当前 runtime 已实现 compatibility-qualified provider policy、typed server-only settings、test-replaceable integration bundle、安全 capability health、Alembic `0005` 的 catalog/version/ingestion/deletion schema、公开 catalog/URL route，以及固定 `API_SERVER_DATA_DIR/knowledge` 下的流式 immutable artifact store、bounded ZIP extraction、Tauri-only 本机文件 intake 和公开 HTTPS URL intake。URL intake 的 CORS contract 显式允许必需的 `Idempotency-Key`；MinerU loader 同时接受 legacy flat content list 与官方 page-grouped structured content list，并在进入统一 normalization contract 前完成有界展平与结构校验。PostgreSQL 拥有 catalog、document/version、job、current-version switch 与 deletion journal；artifact store 拥有不可变 source/manifest 的写入和完整 MinerU 产物的安全保存边界；Qdrant 单一 `knowledge` collection 只保存可重建的三 named-vector retrieval index。api-server 是唯一 Qdrant application owner，未来 Agent retrieval 也必须通过 api-server，而不是由 Agent Server 直连。
 
-Project service 是所有 Project、binding、intent 与 Workspace sync 业务不变量和 transaction 的 owner。route 只处理 HTTP 输入/输出，CRUD 不承担跨步骤业务规则。公开 HTTP schema 只返回安全 display data；Tauri 通过 internal API 发送原生 picker 所选的 raw path，且 raw path 不回到 WebView。Agent internal API 将有界 metadata collection 与逐项 raw bytes route 分离，每个接收端重新核对 path、length 和 SHA-256。
+Workspace service 是所有 Workspace、binding、intent 与 Workspace sync 业务不变量和 transaction 的 owner。route 只处理 HTTP 输入/输出，CRUD 不承担跨步骤业务规则。公开 HTTP schema 只返回安全 display data；Tauri 通过 internal API 发送原生 picker 所选的 raw path，且 raw path 不回到 WebView。Agent internal API 将有界 metadata collection 与逐项 raw bytes route 分离，每个接收端重新核对 path、length 和 SHA-256。
 
-Tauri 拥有 api-server lifecycle、loopback readiness、native folder picker、private data-dir provisioning 和 Rust-private internal principal。Agent Server 不 import 本项目、不访问 Project database 或 Workspace path；它只通过受限 agent principal 使用 typed HTTP contract。Frontend 只通过受限 public principal 调用 public Project API，不接收 snapshot/storage/lease/journal data。
+Tauri 拥有 api-server lifecycle、loopback readiness、native folder picker、private data-dir provisioning 和 Rust-private internal principal。Agent Server 不 import 本项目、不访问 Workspace database 或 Workspace path；它只通过受限 agent principal 使用 typed HTTP contract。Frontend 只通过受限 public principal 调用 public Workspace API，不接收 snapshot/storage/lease/journal data。
 
 ## 分层
 
@@ -29,13 +35,13 @@ interfaces -> modules -> infrastructure
 ```
 
 - `interfaces` 组合 FastAPI application、lifespan、middleware 与 route aggregator，不承载业务规则。
-- `modules/projects` 拥有 Project aggregate 的 schemas、models、CRUD、service、public routes 与 internal routes；`workspace/` 负责 policy、immutable capture、private blob store、ChangeSet validation 和 journaled local apply。internal routes 仅服务 Tauri folder intent 与 Agent runtime binding/sync。
+- `modules/workspaces` 拥有 Workspace aggregate 的 schemas、models、CRUD、service、public routes 与 internal routes；`workspace/` 负责 policy、immutable capture、private blob store、ChangeSet validation 和 journaled local apply。internal routes 仅服务 Tauri folder intent 与 Agent runtime binding/sync。
 - `modules/knowledge` 拥有 global knowledge catalog、ingestion checkpoint、artifact、provider integration、coverage、publication 与 deletion rule；其 route 仍保持薄，模块不得迁入 Agent Server、Tauri 或独立 Python server。当前 [qualified provider policy](../src/modules/knowledge/provider_policy.py)、catalog/local-source service、[compatibility probes](../tests/compatibility/knowledge/README.md)、默认 worker composition、deletion coordinator 与独立 dependency lock分别提供配置、source acceptance、provider contract、可恢复 publication 和 verified deletion 证据。
-- `infrastructure` 提供 settings、principal authentication、logging、SQLAlchemy session、migration health 与 database integration；它不依赖具体 Project rule。
+- `infrastructure` 提供 settings、principal authentication、logging、SQLAlchemy session、migration health 与 database integration；它不依赖具体 Workspace rule。
 
 ## Phase 1–3 边界
 
-当前实现覆盖 managed/linked create、catalog/detail、rename/sort/archive、folder intent、atomic relink、不可用 managed Project 到 linked 的恢复迁移、Agent runtime binding validation，以及 bounded snapshot/Thread task/overlay/lease/ChangeSet/apply/recovery contract。恢复迁移保留 Project identity，撤销旧 binding 并递增 binding version；旧的 managed 私有目录不由 relink 自动删除。`workspace_revision` 从 1 开始，仅在非空 ChangeSet 成功提交时于同一 transaction 递增一次；只有同一 Project Thread 允许一个 active run lease，不再用 Project-wide run lease 串行所有对话。Task overlay 使用 optimistic version；本机 apply 按触及路径的基础 hash 判断冲突，revision 前进本身不拒绝未变路径的提交。snapshot capture/apply 期间的 path/hash 校验 fail closed；冲突零覆盖并保留七天供 export/abandon。journal 只承诺 ChangeSet-level 可恢复提交，不声称多文件原子性。
+当前实现覆盖 managed/linked create、catalog/detail、rename/sort/archive、folder intent、atomic relink、不可用 managed Workspace 到 linked 的恢复迁移、Agent runtime binding validation，以及 bounded snapshot/Thread task/overlay/lease/ChangeSet/apply/recovery contract。恢复迁移保留 Workspace identity，撤销旧 binding 并递增 binding version；旧的 managed 私有目录不由 relink 自动删除。`workspace_revision` 从 1 开始，仅在非空 ChangeSet 成功提交时于同一 transaction 递增一次；只有同一 Workspace Thread 允许一个 active run lease，不再用 Workspace-wide run lease 串行所有对话。Task overlay 使用 optimistic version；本机 apply 按触及路径的基础 hash 判断冲突，revision 前进本身不拒绝未变路径的提交。snapshot capture/apply 期间的 path/hash 校验 fail closed；冲突零覆盖并保留七天供 export/abandon。journal 只承诺 ChangeSet-level 可恢复提交，不声称多文件原子性。
 
 api-server 不创建、连接或清理 E2B，不拥有 Agent generation mapping、model/tool execution 或 UI recovery presentation。user/account/RBAC、admin、cache、rate limit、task worker、permission profile 和 Approval Card 仍未实现；online generation 与 MCP/RFEM execution 也不属于本 unit。
 

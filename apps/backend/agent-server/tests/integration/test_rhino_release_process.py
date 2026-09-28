@@ -28,8 +28,8 @@ from app.agent.plugin_runtime.registry import PluginRegistry, PluginRuntimeError
 from app.agent.plugin_runtime.types import ConnectorDescriptorV1, HostSnapshotV1
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[5]
-PROVIDER_ROOT = PROJECT_ROOT / "apps" / "backend" / "plugins" / "rhino"
+WORKSPACE_ROOT = Path(__file__).resolve().parents[5]
+PROVIDER_ROOT = WORKSPACE_ROOT / "apps" / "backend" / "plugins" / "rhino"
 BRIDGE_HOST_ENV = "RHINO_BRIDGE_TEST_HOST"
 BRIDGE_HOST = (
     Path(os.environ[BRIDGE_HOST_ENV]).resolve()

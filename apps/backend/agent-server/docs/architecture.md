@@ -1,8 +1,14 @@
 # Agent Server 架构
 
+## Workspace 身份
+
+UI 的“项目”在 Agent 代码中统一为 Workspace。`app/workspaces/` 校验不可变 Thread binding 并调用 API；`app/workspace_runtime/` 拥有运行、恢复与 sandbox，文件同步位于其 `filesystem/`；`app/control_api/workspace_runtime.py` 注册 `/workspace-runtime`；`app/agent/params/middleware/workspace_session/` 与 `backend/lazy_workspace.py` 接入官方 middleware/backend 扩展点。Auth、Runtime Context、附件、授权和 Store 仅使用 `workspace_id` / `workspaceId`，不常驻兼容旧字段。
+
+项目列表可见性归 API 所有，Agent 不以 `isListed` 判断绑定或执行权限。隐藏入口不会改变 Thread metadata、checkpoint、binding version 或正在运行的任务。升级必须保持旧会话历史和授权范围；已结束的审计原始记录不全文替换。迁移流程与边界见[开发环境](../../../../docs/development/setup.md#workspace-命名升级)。
+
 ## 聊天附件边界
 
-`app/attachments` 通过 API HTTP 访问原件和提取状态；consumer models 从 API OpenAPI 生成。上传 route 从真实 LangGraph Thread 和 runtime-binding 解析 scope，不接受 UI 自报 Project。
+`app/attachments` 通过 API HTTP 访问原件和提取状态；consumer models 从 API OpenAPI 生成。上传 route 从真实 LangGraph Thread 和 runtime-binding 解析 scope，不接受 UI 自报 Workspace。
 
 `AttachmentMiddleware` claim 官方 opaque file ID，只对 model request 副本 hydrate；checkpoint 保留 ID。模型选择、Composer references 先执行，hydrate 后进入官方 FilesystemMiddleware；附件内容不成为显式技能/插件选择。媒体依据实际模型 profile 和 endpoint；每次调用含历史媒体的 base64 预算为 10 MiB，直接文本合计 32 KiB。
 
@@ -31,7 +37,7 @@ Agent Server 不安装、启动或监管 MCP Provider，不拥有 Desktop UI 或
 
 [ADR 0012](../../../../docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md) 规定 Phase 4 的 Agent Server owner：application-global profile、每个运行冻结的 effective run context、normalized action identity、reviewer terminal result、Thread grant、single-use permit 与 execution-attempt claim。profile 只位于 `("application", "permission-profile")/current`；run-scoped effective context、pending approval、evaluation、permit、grant 与 review attempt 只位于 Thread checkpoint；execution-attempt claim 只位于 Agent Server Store。api-server 继续拥有 snapshot、lease、ChangeSet 和 apply journal，Provider 继续拥有实际 tool schema 与外部 side effect。
 
-当前实现使每个 model-visible action 依次经过 normalization、hard deny、policy、human/automatic review、checkpointed permit 和 immediate execution gate；副作用会先写 execution-attempt claim。Tauri 只能以私有 control credential 代理固定 profile routes，Frontend 只能呈现同一 authority mirror；二者都不保存 profile、grant、permit 或 Store state。2026-09-12 的 full suite、real structured reviewer 与 real Tauri acceptance 是 schema-v2 Project-keyed lifecycle 的历史证据；当前 schema-v3 的真实 E2B 验收范围见下文，真实 Tauri 尚未复验。
+当前实现使每个 model-visible action 依次经过 normalization、hard deny、policy、human/automatic review、checkpointed permit 和 immediate execution gate；副作用会先写 execution-attempt claim。Tauri 只能以私有 control credential 代理固定 profile routes，Frontend 只能呈现同一 authority mirror；二者都不保存 profile、grant、permit 或 Store state。2026-09-12 的 full suite、real structured reviewer 与 real Tauri acceptance 是 schema-v2 Workspace-keyed lifecycle 的历史证据；当前 schema-v3 的真实 E2B 验收范围见下文，真实 Tauri 尚未复验。
 
 ## 默认权限与 Thread 执行环境
 
@@ -39,7 +45,7 @@ Agent Server 不安装、启动或监管 MCP Provider，不拥有 Desktop UI 或
 
 新运行在解析工作区前冻结 profile/revision/network mode；当前运行和已暂停的审批延续原 `EffectiveRunContext`。切换为 Full Access 不会自动批准旧动作，切回 Ask/Auto 也不立即撤销正在执行的联网操作。需要立即停止时须取消对应任务并确认其停止与环境回收；默认设置的保存成功不代表已完成撤销。
 
-`app/project_runtime/sandbox/` 把 Ask/Auto 映射为 offline、Full Access 映射为 online。schema-v3 mapping 按 Project、Thread、binding、generation、network、profile revision 和 Template fingerprint 校验。环境只在访问工作区时按需取得；姿态改变在该 Thread 下次需要环境时处理，不清理其他 Thread。online generation 结算后 kill-confirm，offline 由后台 owner 按实测保留策略回收。单实例清理失败留在该实例的 disposing/quarantined 状态并后台重试，不阻止默认设置保存或其他 Thread 的纯回答。
+`app/workspace_runtime/sandbox/` 把 Ask/Auto 映射为 offline、Full Access 映射为 online。schema-v3 mapping 按 Workspace、Thread、binding、generation、network、profile revision 和 Template fingerprint 校验。环境只在访问工作区时按需取得；姿态改变在该 Thread 下次需要环境时处理，不清理其他 Thread。online generation 结算后 kill-confirm，offline 由后台 owner 按实测保留策略回收。单实例清理失败留在该实例的 disposing/quarantined 状态并后台重试，不阻止默认设置保存或其他 Thread 的纯回答。
 
 未配置有效 `TASK_SANDBOX_RETENTION_POLICY_JSON` 时允许按需创建，但不启用空闲保留或应用侧并发上限；后台确认安全结算后回收。2026-09-24 的真实 E2B 证据覆盖 Thread task 创建、执行与 kill-confirm，不证明当前改动后的真实审批、PostgreSQL durability 或所有 native 路径。
 
@@ -49,7 +55,7 @@ Agent Server 不安装、启动或监管 MCP Provider，不拥有 Desktop UI 或
 
 官方 HITL 默认公开工具参数。为保持安全展示边界，应用经公开 `aafter_model` hook 向它提供 AIMessage 的安全展示副本；原始 tool call 保留在 checkpoint，批准后恢复原参数。禁止 `edit/respond`；不可安全展示的动作直接拒绝。公开 envelope 使用官方 `action_requests/review_configs`，其中 `args` 是严格安全摘要。后端直接引用安装依赖的 HITL typed source；`scripts/export_approval_contract.py` 与 Desktop `generate:approval-contracts` 生成前端类型，不手写第二份契约。
 
-Frontend 经 assistant-ui interrupt/respond hooks 提交按原序的 `{decisions:[{type:"approve"|"reject"}]}`。本对话允许另带有界 `grant_requests`，只包含本次被批准的 tool-call ID。HTTP boundary 先验证 UI bearer，再读当前 checkpoint、完整 interrupt 集合与私有 pending action，核对 action hash、Thread/Project/binding/profile revision 和 descriptor；服务端生成精确 grant，通过官方 `Command(update=..., resume={interrupt_id: response})` 一并提交。用户不能提供 state update、permit、grant 内容或 `goto`。普通运行 input 只接受消息，权限状态通过官方 `OmitFromInput` 隐藏并在 HTTP 边界拒绝注入。
+Frontend 经 assistant-ui interrupt/respond hooks 提交按原序的 `{decisions:[{type:"approve"|"reject"}]}`。本对话允许另带有界 `grant_requests`，只包含本次被批准的 tool-call ID。HTTP boundary 先验证 UI bearer，再读当前 checkpoint、完整 interrupt 集合与私有 pending action，核对 action hash、Thread/Workspace/binding/profile revision 和 descriptor；服务端生成精确 grant，通过官方 `Command(update=..., resume={interrupt_id: response})` 一并提交。用户不能提供 state update、permit、grant 内容或 `goto`。普通运行 input 只接受消息，权限状态通过官方 `OmitFromInput` 隐藏并在 HTTP 边界拒绝注入。
 
 protocol-v2 `input.respond` 在 Agent boundary 内转成官方 runs contract 并固定 `durability="sync"`；直接 runs resume 也必须明确 interrupt ID，经过同一验证。旧 `approval_required`、`interrupt_id + tool_call_id/option_id` 响应和无版本 action/grant 读取已退役。单进程 request claim 拒绝重复提交；执行前再次规范化实际工具、检查硬性禁止、精确 permit 和持久 execution-attempt claim。外部副作用结果未知时不自动重放。
 
@@ -82,23 +88,23 @@ thread、message、run、checkpoint 的权威 state 由 LangGraph Agent Server r
 
 Runtime conversation boundary 采用官方 `@assistant-ui/react-langchain` 的 `useStreamRuntime`，由 assistant-ui 负责 thread/message/run presentation；Retry 后由 authoritative Agent Server state hydration 恢复，不自动重新提交用户消息。deterministic multi-chunk/fault/release 流程仅属于 E2E fixture，不是生产 graph 的 streaming protocol 改造。
 
-## Phase 2 Project-bound Thread
+## Phase 2 Workspace-bound Thread
 
-`app/projects/thread_binding.py` 定义 `project_id` 与 `workspace_binding_version` 的严格 metadata contract。`app/security/auth.py` 在官方 Auth hook 中要求 UI 只能创建、搜索、读取和更新已绑定且经 api-server 重新校验为 active/available 的 Thread；Project 与 binding version 不可重指派。Agent 通过 `agent-internal` API route 验证 Project runtime binding，不直接访问 Project database 或 workspace path。
+`app/workspaces/thread_binding.py` 定义 `workspace_id` 与 `workspace_binding_version` 的严格 metadata contract。`app/security/auth.py` 在官方 Auth hook 中要求 UI 只能创建、搜索、读取和更新已绑定且经 api-server 重新校验为 active/available 的 Thread；Workspace 与 binding version 不可重指派。Agent 通过 `agent-internal` API route 验证 Workspace runtime binding，不直接访问 Workspace database 或 workspace path。
 
 Phase 2 的 immutable metadata 与 authorization 继续作为 Phase 3 的 run prerequisite；binding inactive/unavailable/stale 或 metadata mismatch 均在远程资源创建前拒绝。
 
-## Phase 3 offline Project execution
+## Phase 3 offline Workspace execution
 
-`open_project_execution()` 在 graph factory 创建图时验证 Project/binding、permission profile 和当前 Thread，但不创建 E2B、WorkspaceTask 或 run lease。`ProjectRunScope` 向 `create_deep_agent(...)` 传入一个实现官方 Deep Agents `SandboxBackendProtocol` 的预构造 backend 实例；第一次访问 Project 工作区的文件或 shell tool 才通过 `ensure_workspace()` 打开该 Thread 的 task/lease，并创建或连接它自己的 E2B generation。`/skills`、`/memories` 等 CompositeBackend 本地挂载读取不触发 E2B。纯回答与不需要文件环境的 MCP 工具也不等待 E2B。
+`open_workspace_execution()` 在 graph factory 创建图时验证 Workspace/binding、permission profile 和当前 Thread，但不创建 E2B、WorkspaceTask 或 run lease。`WorkspaceRunScope` 向 `create_deep_agent(...)` 传入一个实现官方 Deep Agents `SandboxBackendProtocol` 的预构造 backend 实例；第一次访问 Workspace 目录的文件或 shell tool 才通过 `ensure_workspace()` 打开该 Thread 的 task/lease，并创建或连接它自己的 E2B generation。`/skills`、`/memories` 等 CompositeBackend 本地挂载读取不触发 E2B。纯回答与不需要文件环境的 MCP 工具也不等待 E2B。
 
-新 generation mapping 以 Project、Thread、binding、permission revision、network posture 与 Template fingerprint 校验；同一 Thread 的后续消息可以复用匹配的热实例，不同 Thread 绝不连接对方的活实例。创建使用锁定的官方 `AsyncSandbox`；已配置有效 manifest 时使用版本化 E2B Template，否则使用 SDK 默认环境及固定内部映射标识。文件/命令仍委托给官方 `langchain_e2b.AsyncE2BSandbox`。安全姿态不兼容、binding/template 改变、credential 或 owner 缺失时 fail closed；测量 policy 缺失只关闭空闲保留和应用侧并发上限。
+新 generation mapping 以 Workspace、Thread、binding、permission revision、network posture 与 Template fingerprint 校验；同一 Thread 的后续消息可以复用匹配的热实例，不同 Thread 绝不连接对方的活实例。创建使用锁定的官方 `AsyncSandbox`；已配置有效 manifest 时使用版本化 E2B Template，否则使用 SDK 默认环境及固定内部映射标识。文件/命令仍委托给官方 `langchain_e2b.AsyncE2BSandbox`。安全姿态不兼容、binding/template 改变、credential 或 owner 缺失时 fail closed；测量 policy 缺失只关闭空闲保留和应用侧并发上限。
 
 `WorkspaceSynchronizer` 将 api-server 的 snapshot 与 Thread overlay 增量同步到 `/workspace`，只接受受限相对路径及逐项 bytes/hash；Agent 永远不接收 canonical Windows root。完成时先停稳会写入 workspace 的命令，再将安全结果 seal 到私有 overlay，由 api-server 的 ChangeSet/journal 做路径级冲突校验和本机提交。跨 Thread 改动可以并行准备，不同文件可以提交；同路径冲突保留为可导出/恢复结果。
 
 Agent state Store 中的 schema-v3 mapping 由单一 Agent 生命周期 owner 读取与更新；启动和周期 reconciler 按精确 mapping、Thread checkpoint 与 api-server lease 分类。活动任务、未决审批草稿、未知状态和安全姿态不匹配的实例不会被误杀。正常结束的 offline 实例进入 idle，有实测 policy 时达到对应 grace 后由后台 kill，否则在下一轮安全调和时 kill；online 实例不进入 idle 保留。清理失败只影响后台重试，不延迟已持久化的任务终态。运行时只接受 schema-v3 Thread-keyed mapping；schema-v1/v2 的 model、解析、回收和旧状态别名已退役，不保留兼容读取或自动迁移。旧数据须在停止唯一 Agent owner 后按精确范围清退；不得在线改写开发态 Store，亦不得将旧实例转交新 Thread。
 
-审批 checkpoint 使用同一 logical run/interrupt identity 引用 api-server 私有草稿；恢复前重验 Thread、Project binding、权限和动作身份。冻结运行上下文只接受当前 schema-v2；已触及 Workspace 的审批必须通过持久 Task draft 恢复，纯工具审批可保持惰性上下文。依赖旧租约和驻留实例的审批恢复分支已删除。实例可被回收并从 Template 重建，但已 claim 的 MCP/工程软件副作用不自动重放。control API readiness 按所选 Thread 返回 binding 与 actionable workspace conflict/recovery；没有沙箱恢复、清理或放弃路由，provider 生命周期细节留在 Agent 内部修复。
+审批 checkpoint 使用同一 logical run/interrupt identity 引用 api-server 私有草稿；恢复前重验 Thread、Workspace binding、权限和动作身份。冻结运行上下文只接受当前 schema-v2；已触及 Workspace 的审批必须通过持久 Task draft 恢复，纯工具审批可保持惰性上下文。依赖旧租约和驻留实例的审批恢复分支已删除。实例可被回收并从 Template 重建，但已 claim 的 MCP/工程软件副作用不自动重放。control API readiness 按所选 Thread 返回 binding 与 actionable workspace conflict/recovery；没有沙箱恢复、清理或放弃路由，provider 生命周期细节留在 Agent 内部修复。
 
 ## Todo 状态
 
@@ -118,11 +124,11 @@ Desktop 通过现有 LangChain Runtime 的 `useLangChainState("todos")` 读取�
 
 ## 参数与扩展边界
 
-skills 和 memories 是只读 instruction resources，不是 Python callable tools；filesystem backend 禁止 Agent 修改其挂载内容。技能不再从仓库源码目录直接挂载。Tauri Host 以私有 runtime principal 向固定 `/skill-runtime/host-snapshot` 发布带 generation、revision、摘要和有界文件内容的快照；Agent 校验并拥有启用状态。UI principal 只能读 `/skill-runtime/status` 和提交指定技能的启用更新。每次新 run 捕获当时已确认启用的不可变 `/skills/` 内容根，同 Thread 后续 run 由官方 SkillsMiddleware 替换机制刷新技能元数据；旧 run 保留其旧快照。Agent 重启后在 Host 新快照到达前不采用旧启用内容。本机导入需要 Host 显式信任；Provider 的 tool/approval 权限不由技能扩大。当前 parent registry 只装配只读 `knowledge-researcher`；旧 Neo4j 子代理、专用测试和直接依赖已从当前工作树移除，没有运行时回退。新增能力应继续使用官方 LangChain/LangGraph/Deep Agents/`langchain.mcp.MCPAdapter` extension point，避免 custom workflow router 或 shared backend project。
+skills 和 memories 是只读 instruction resources，不是 Python callable tools；filesystem backend 禁止 Agent 修改其挂载内容。技能不再从仓库源码目录直接挂载。Tauri Host 以私有 runtime principal 向固定 `/skill-runtime/host-snapshot` 发布带 generation、revision、摘要和有界文件内容的快照；Agent 校验并拥有启用状态。UI principal 只能读 `/skill-runtime/status` 和提交指定技能的启用更新。每次新 run 捕获当时已确认启用的不可变 `/skills/` 内容根，同 Thread 后续 run 由官方 SkillsMiddleware 替换机制刷新技能元数据；旧 run 保留其旧快照。Agent 重启后在 Host 新快照到达前不采用旧启用内容。本机导入需要 Host 显式信任；Provider 的 tool/approval 权限不由技能扩大。当前 parent registry 只装配只读 `knowledge-researcher`；旧 Neo4j 子代理、专用测试和直接依赖已从当前工作树移除，没有运行时回退。新增能力应继续使用官方 LangChain/LangGraph/Deep Agents/`langchain.mcp.MCPAdapter` extension point，避免 custom workflow router 或 shared backend workspace。
 
-`knowledge-researcher` 的独立构造已置于 `params/subagents/knowledge_researcher/`：固定 Luna model、LangChain `create_agent` runnable、一个仅向 model 暴露 `query` 的 search tool、server 注入的全局知识库 scope、180 秒期限和 child-local evidence/result validator。它只通过已认证 internal API 读取检索证据，不接收 Qdrant credential、collection 管理权或 artifact locator。检索证据的可选 `page_range` 按原始 0-based 页索引校验并显示完整跨页位置，parent citation UI data 传递同一页范围，旧单页引用仍兼容。视觉证据只在当前 child model call 的私有临时 message 中传递，不进入 tool/checkpoint/trace 的持久 payload；parent 使用真实 task result 的 evidence ID 校验引用并输出受限 citation UI data。Responses API 最终 text block 使用 LangChain message text 投影做引用校验，同一有效 ID 的多次正文引用只生成一张证据卡，未知或跨 snapshot ID 仍 fail closed。普通和 Project parent 已只注册此 child，旧 Neo4j 专用 source/test 与直接依赖已从开发工作树移除；真实 Luna 合成视觉及合成 parent→child fixture 已通过。API Server 对 GB/手册双 PDF 的隔离发布和 27 次 scoped retrieval 已通过；另一次隔离原生 Tauri Project 运行中，真实 child 完成 `search_knowledge` 后父代理根据 GB 55001-2021 PDF 第 13 页表 2.2.2-1 回答普通房屋和构筑物设计工作年限为 50 年，子代理完成卡片出现在父 AI 消息内。但复核发现正文把 PDF 第 54 页赋给 `[E2]`，UI 中 `[E2]` 实为第 3–4 页、`[E3]` 才是第 54 页；因此该原生运行证明传输/展示路径，不能算引用正确性的验收。child 与 parent 现按真实 ledger 对邻近 `[E<n>]` 的显式 PDF 页及 0-based `page_index` 做 fail-closed 校验；仍需在更新后的 native graph 上复测。这不证明多题答案质量、版本变更、生产部署或持久会话验收，闭环发布门槛仍未达到。
+`knowledge-researcher` 的独立构造已置于 `params/subagents/knowledge_researcher/`：固定 Luna model、LangChain `create_agent` runnable、一个仅向 model 暴露 `query` 的 search tool、server 注入的全局知识库 scope、180 秒期限和 child-local evidence/result validator。它只通过已认证 internal API 读取检索证据，不接收 Qdrant credential、collection 管理权或 artifact locator。检索证据的可选 `page_range` 按原始 0-based 页索引校验并显示完整跨页位置，parent citation UI data 传递同一页范围，旧单页引用仍兼容。视觉证据只在当前 child model call 的私有临时 message 中传递，不进入 tool/checkpoint/trace 的持久 payload；parent 使用真实 task result 的 evidence ID 校验引用并输出受限 citation UI data。Responses API 最终 text block 使用 LangChain message text 投影做引用校验，同一有效 ID 的多次正文引用只生成一张证据卡，未知或跨 snapshot ID 仍 fail closed。普通和 Workspace parent 已只注册此 child，旧 Neo4j 专用 source/test 与直接依赖已从开发工作树移除；真实 Luna 合成视觉及合成 parent→child fixture 已通过。API Server 对 GB/手册双 PDF 的隔离发布和 27 次 scoped retrieval 已通过；另一次隔离原生 Tauri Workspace 运行中，真实 child 完成 `search_knowledge` 后父代理根据 GB 55001-2021 PDF 第 13 页表 2.2.2-1 回答普通房屋和构筑物设计工作年限为 50 年，子代理完成卡片出现在父 AI 消息内。但复核发现正文把 PDF 第 54 页赋给 `[E2]`，UI 中 `[E2]` 实为第 3–4 页、`[E3]` 才是第 54 页；因此该原生运行证明传输/展示路径，不能算引用正确性的验收。child 与 parent 现按真实 ledger 对邻近 `[E<n>]` 的显式 PDF 页及 0-based `page_index` 做 fail-closed 校验；仍需在更新后的 native graph 上复测。这不证明多题答案质量、版本变更、生产部署或持久会话验收，闭环发布门槛仍未达到。
 
-前述“仍需复测”是首次 GB 原生运行后的时间点结论。2026-09-16 更新后，子代理保留原问句→证据不相关时以已知文档、章节、构件和术语改写的 agentic retrieval，不向 query 预填未知答案；同一 Qdrant 点因查询不同造成的向量分支及水合 MIME 变化不会被误判为原文冲突，但 identity、摘录、版本和 PDF 页仍须一致。父代理只读知识库路径先直接委派，不运行本地命令，`cited_evidence_ids[i]` 与仅包含已引用项的 `evidence[i]` 一一对应，数组位置不是 E 编号。一次真实 Luna→测试专用 API→已发布隔离库的手册问答，以及随后真实 Tauri Project 父代理→子代理→API/Qdrant→Frontend 运行，均返回 GB/T 50708-2012；原生 [E3] 卡片来自手册 PDF 第 24 页，另一手册证据 [E5] 亦为该页，[E4] 来自 GB 55001-2021 PDF 第 61 页并明确不作为本题依据。这关闭了一个新样本的出处核对，不追认旧错页回答。`ApprovalStateClient` 的官方 Thread state 自读仍 fail closed，仅将开发态 cold graph 的读取超时有界延长；`langgraph_runtime_inmem` 首次 transport timeout、重启后历史回放及一次完成 lease 的消息缺失仍属未验证/不稳定，不能宣称持久会话或生产可用。
+前述“仍需复测”是首次 GB 原生运行后的时间点结论。2026-09-16 更新后，子代理保留原问句→证据不相关时以已知文档、章节、构件和术语改写的 agentic retrieval，不向 query 预填未知答案；同一 Qdrant 点因查询不同造成的向量分支及水合 MIME 变化不会被误判为原文冲突，但 identity、摘录、版本和 PDF 页仍须一致。父代理只读知识库路径先直接委派，不运行本地命令，`cited_evidence_ids[i]` 与仅包含已引用项的 `evidence[i]` 一一对应，数组位置不是 E 编号。一次真实 Luna→测试专用 API→已发布隔离库的手册问答，以及随后真实 Tauri Workspace 父代理→子代理→API/Qdrant→Frontend 运行，均返回 GB/T 50708-2012；原生 [E3] 卡片来自手册 PDF 第 24 页，另一手册证据 [E5] 亦为该页，[E4] 来自 GB 55001-2021 PDF 第 61 页并明确不作为本题依据。这关闭了一个新样本的出处核对，不追认旧错页回答。`ApprovalStateClient` 的官方 Thread state 自读仍 fail closed，仅将开发态 cold graph 的读取超时有界延长；`langgraph_runtime_inmem` 首次 transport timeout、重启后历史回放及一次完成 lease 的消息缺失仍属未验证/不稳定，不能宣称持久会话或生产可用。
 
 2026-09-16 冷启动审批读取补充：上段所述仅延长超时是改动前的运行证据。后续原生复测再次给出手册 PDF 第 24 页正确答案和父 AI 消息中的完成子代理卡片，但仍观察到一次非读取类 `transport_timeout`。当前 `ApprovalStateClient` 对官方幂等 Thread state GET 的任一 `httpx.TimeoutException` 使用新 HTTP client 最多重读一次当前 state；超时种类按固定类别安全记录，每次读取均有界，第二次超时或其他传输/状态错误继续闭锁，不使用缓存。读取、连接超时及非超时错误的确定性注入测试已通过。扩展后的单次原生冷启动实测记录同一请求先发生 `connect_timeout`，随即新鲜官方 state GET 返回 200，之后子代理成功，父代理再次回答 GB/T 50708-2012 并引用手册原始 PDF 第 24 页。这证明此样本的有界恢复，不证明多次冷启动或历史会话稳定。
 
@@ -137,9 +143,9 @@ uv run python -m pytest -q -m live_permission_reviewer tests/live/test_permissio
 Remove-Item Env:RUN_PERMISSION_REVIEWER_LIVE_TESTS
 $env:RUN_E2B_LIVE_TESTS = "1" # 仅在 E2B_API_KEY 已存在时；会产生 hosted compute 费用
 $env:RUN_E2B_ONLINE_LIVE_TESTS = "1" # Phase 5 online generation；会产生 hosted compute 费用
-uv run python -m pytest -q -m "live_e2b or live_e2b_online" tests/live/test_e2b_project_execution.py tests/live/test_e2b_permission_gate.py tests/live/test_e2b_online_generation.py tests/live/test_task_sandbox_lifecycle.py
+uv run python -m pytest -q -m "live_e2b or live_e2b_online" tests/live/test_e2b_workspace_execution.py tests/live/test_e2b_permission_gate.py tests/live/test_e2b_online_generation.py tests/live/test_task_sandbox_lifecycle.py
 Remove-Item Env:RUN_E2B_ONLINE_LIVE_TESTS
 Remove-Item Env:RUN_E2B_LIVE_TESTS
 ```
 
-集成 persistence test 位于 `tests/integration/test_agent_server_persistence.py`。Phase 3 deterministic integration 另覆盖不同 Project 并发、同 Project race、冲突、取消/partial failure、Agent/API crash recovery、relink invalidation 与 credential/provider failure；Phase 5 deterministic/live tests 另覆盖 online creation、generation rotation、correlation discovery、版本化默认策略与 eager kill-confirm。Project binding、Auth、Desktop/Tauri、online E2B 与人工 native picker 边界见仓库 [测试](../../../../docs/development/testing.md)。Approval Card/user resume 已由 Phase 6 接通；MCP/RFEM production execution 仍保留各自范围与证据边界。
+集成 persistence test 位于 `tests/integration/test_agent_server_persistence.py`。Phase 3 deterministic integration 另覆盖不同 Workspace 并发、同 Workspace race、冲突、取消/partial failure、Agent/API crash recovery、relink invalidation 与 credential/provider failure；Phase 5 deterministic/live tests 另覆盖 online creation、generation rotation、correlation discovery、版本化默认策略与 eager kill-confirm。Workspace binding、Auth、Desktop/Tauri、online E2B 与人工 native picker 边界见仓库 [测试](../../../../docs/development/testing.md)。Approval Card/user resume 已由 Phase 6 接通；MCP/RFEM production execution 仍保留各自范围与证据边界。

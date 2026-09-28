@@ -9,7 +9,7 @@ from alembic.config import Config
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DatabaseError, IntegrityError
 
-from src.modules.projects.models import (
+from src.modules.workspaces.models import (
     WorkspaceApplyJournal,
     WorkspaceApplyJournalStep,
     WorkspaceChange,
@@ -19,11 +19,11 @@ from src.modules.projects.models import (
     WorkspaceSnapshotEntry,
 )
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _migration_config(database_url: str) -> Config:
-    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    config = Config(str(WORKSPACE_ROOT / "alembic.ini"))
     config.set_main_option("sqlalchemy.url", database_url)
     return config
 
@@ -32,62 +32,62 @@ def _migrate_to_head(database_url: str) -> None:
     command.upgrade(_migration_config(database_url), "head")
 
 
-def _seed_project_and_binding(connection) -> tuple[UUID, UUID]:
-    project_id = uuid4()
+def _seed_workspace_and_binding(connection) -> tuple[UUID, UUID]:
+    workspace_id = uuid4()
     binding_id = uuid4()
     private_root = f"private-root-{binding_id}"
     connection.execute(
         text(
             """
-            INSERT INTO projects (
+            INSERT INTO workspaces (
               id, name, kind, status, sort_order, primary_workspace_binding_id
             ) VALUES (
-              :project_id, 'sync test', 'managed', 'active', 0, :binding_id
+              :workspace_id, 'sync test', 'managed', 'active', 0, :binding_id
             )
             """
         ),
-        {"project_id": project_id, "binding_id": binding_id},
+        {"workspace_id": workspace_id, "binding_id": binding_id},
     )
     connection.execute(
         text(
             """
             INSERT INTO workspace_bindings (
-              id, project_id, kind, canonical_root_private,
+              id, workspace_id, kind, canonical_root_private,
               canonical_root_key_private, display_name, binding_version,
               sync_policy_version, status
             ) VALUES (
-              :binding_id, :project_id, 'managed', :private_root,
+              :binding_id, :workspace_id, 'managed', :private_root,
               :private_root, 'sync test', 1, 1, 'active'
             )
             """
         ),
         {
-            "project_id": project_id,
+            "workspace_id": workspace_id,
             "binding_id": binding_id,
             "private_root": private_root,
         },
     )
-    return project_id, binding_id
+    return workspace_id, binding_id
 
 
 def _snapshot(
-    connection, project_id: UUID, binding_id: UUID, *, snapshot_id: UUID | None = None
+    connection, workspace_id: UUID, binding_id: UUID, *, snapshot_id: UUID | None = None
 ) -> UUID:
     snapshot_id = snapshot_id or uuid4()
     connection.execute(
         text(
             """
             INSERT INTO workspace_snapshots (
-              id, project_id, workspace_binding_id, workspace_binding_version,
+              id, workspace_id, workspace_binding_id, workspace_binding_version,
               workspace_revision, sync_policy_version, state, manifest_digest
             ) VALUES (
-              :snapshot_id, :project_id, :binding_id, 1, 1, 1, 'committed', :digest
+              :snapshot_id, :workspace_id, :binding_id, 1, 1, 1, 'committed', :digest
             )
             """
         ),
         {
             "snapshot_id": snapshot_id,
-            "project_id": project_id,
+            "workspace_id": workspace_id,
             "binding_id": binding_id,
             "digest": "a" * 64,
         },
@@ -110,8 +110,8 @@ def test_workspace_revision_and_active_lease_constraints(postgres_url: str) -> N
     engine = create_engine(postgres_url)
     try:
         with engine.begin() as connection:
-            project_id, binding_id = _seed_project_and_binding(connection)
-            snapshot_id = _snapshot(connection, project_id, binding_id)
+            workspace_id, binding_id = _seed_workspace_and_binding(connection)
+            snapshot_id = _snapshot(connection, workspace_id, binding_id)
             revision = connection.execute(
                 text("SELECT workspace_revision FROM workspace_bindings WHERE id = :binding_id"),
                 {"binding_id": binding_id},
@@ -143,7 +143,7 @@ def test_workspace_revision_and_active_lease_constraints(postgres_url: str) -> N
             first_lease_id = uuid4()
             values = {
                 "lease_id": first_lease_id,
-                "project_id": project_id,
+                "workspace_id": workspace_id,
                 "binding_id": binding_id,
                 "snapshot_id": snapshot_id,
                 "thread_id": uuid4(),
@@ -153,10 +153,10 @@ def test_workspace_revision_and_active_lease_constraints(postgres_url: str) -> N
                 text(
                     """
                     INSERT INTO workspace_run_leases (
-                      id, project_id, workspace_binding_id, workspace_binding_version,
+                      id, workspace_id, workspace_binding_id, workspace_binding_version,
                       snapshot_id, thread_id, run_id, state
                     ) VALUES (
-                      :lease_id, :project_id, :binding_id, 1, :snapshot_id,
+                      :lease_id, :workspace_id, :binding_id, 1, :snapshot_id,
                       :thread_id, :run_id, 'active'
                     )
                     """
@@ -171,10 +171,10 @@ def test_workspace_revision_and_active_lease_constraints(postgres_url: str) -> N
                     text(
                         """
                             INSERT INTO workspace_run_leases (
-                              id, project_id, workspace_binding_id, workspace_binding_version,
+                              id, workspace_id, workspace_binding_id, workspace_binding_version,
                               snapshot_id, thread_id, run_id, state
                             ) VALUES (
-                              :lease_id, :project_id, :binding_id, 1, :snapshot_id,
+                              :lease_id, :workspace_id, :binding_id, 1, :snapshot_id,
                               :thread_id, :run_id, 'active'
                             )
                             """
@@ -190,8 +190,8 @@ def test_snapshot_changeset_and_journal_constraints(postgres_url: str) -> None:
     engine = create_engine(postgres_url)
     try:
         with engine.begin() as connection:
-            project_id, binding_id = _seed_project_and_binding(connection)
-            snapshot_id = _snapshot(connection, project_id, binding_id)
+            workspace_id, binding_id = _seed_workspace_and_binding(connection)
+            snapshot_id = _snapshot(connection, workspace_id, binding_id)
             entry_id = uuid4()
             entry = {
                 "entry_id": entry_id,
@@ -236,17 +236,17 @@ def test_snapshot_changeset_and_journal_constraints(postgres_url: str) -> None:
                 text(
                     """
                     INSERT INTO workspace_run_leases (
-                      id, project_id, workspace_binding_id, workspace_binding_version,
+                      id, workspace_id, workspace_binding_id, workspace_binding_version,
                       snapshot_id, thread_id, run_id, state
                     ) VALUES (
-                      :lease_id, :project_id, :binding_id, 1, :snapshot_id,
+                      :lease_id, :workspace_id, :binding_id, 1, :snapshot_id,
                       :thread_id, :run_id, 'staging'
                     )
                     """
                 ),
                 {
                     "lease_id": lease_id,
-                    "project_id": project_id,
+                    "workspace_id": workspace_id,
                     "binding_id": binding_id,
                     "snapshot_id": snapshot_id,
                     "thread_id": uuid4(),
@@ -258,17 +258,17 @@ def test_snapshot_changeset_and_journal_constraints(postgres_url: str) -> None:
                 text(
                     """
                     INSERT INTO workspace_changesets (
-                      id, project_id, workspace_binding_id, workspace_binding_version,
+                      id, workspace_id, workspace_binding_id, workspace_binding_version,
                       lease_id, snapshot_id, sandbox_generation, state
                     ) VALUES (
-                      :changeset_id, :project_id, :binding_id, 1, :lease_id,
+                      :changeset_id, :workspace_id, :binding_id, 1, :lease_id,
                       :snapshot_id, 1, 'staging'
                     )
                     """
                 ),
                 {
                     "changeset_id": changeset_id,
-                    "project_id": project_id,
+                    "workspace_id": workspace_id,
                     "binding_id": binding_id,
                     "lease_id": lease_id,
                     "snapshot_id": snapshot_id,

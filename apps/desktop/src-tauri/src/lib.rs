@@ -35,7 +35,7 @@ use skills::commands::{
     read_skill_file, reconcile_skills, uninstall_skill, SkillManagerState,
 };
 use tauri::{Emitter, Manager};
-use workspace::pick_workspace_folder;
+use workspace::{get_workspace_display, pick_workspace_folder};
 
 fn start_servers_on_app_setup(app: &tauri::AppHandle) {
     let app_handle = app.clone();
@@ -153,6 +153,7 @@ pub fn run() {
             retry_api_server,
             get_api_server_status,
             pick_workspace_folder,
+            get_workspace_display,
             pick_knowledge_files,
             get_application_permission_profile,
             set_application_permission_profile,

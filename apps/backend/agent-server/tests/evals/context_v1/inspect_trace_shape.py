@@ -28,7 +28,7 @@ from app.agent.params.model import load_model_environment
 from .harness import running_synthetic_providers, discover_evaluation_catalog
 
 
-PROJECT = "context-v1-shape"
+WORKSPACE = "context-v1-shape"
 PROBE_NAME = "context-v1-trace-shape"
 SHAPE_PATH = Path(".run/context-v1-trace-shape.json")
 
@@ -90,7 +90,7 @@ async def _run_probe() -> dict[str, Any]:
     client = Client()
     roots = list(
         client.list_runs(
-            project_name=os.environ.get("LANGSMITH_PROJECT", PROJECT),
+            project_name=os.environ.get("LANGSMITH_PROJECT", WORKSPACE),
             is_root=True,
             start_time=started,
             limit=20,

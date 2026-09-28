@@ -30,7 +30,7 @@ from app.agent.params.middleware.approval.grants import (
 )
 from app.agent.params.middleware.approval.normalizer import action_from_storage
 from app.agent.params.middleware.approval.types import ActionIdentity
-from app.project_runtime.environment import load_permission_profile_control_environment
+from app.workspace_runtime.environment import load_permission_profile_control_environment
 
 _COMMAND_PATH = re.compile(r"^/threads/([^/]+)/(commands|runs(?:/wait|/stream)?)$")
 _MAX_BODY_BYTES = 64 * 1024
@@ -127,7 +127,7 @@ class ApprovalResumeCoordinator:
                         if (
                             identity.thread_id != str(thread_id)
                             or identity.logical_run_id != str(effective.logical_run_id)
-                            or identity.project_id != str(effective.project_id)
+                            or identity.workspace_id != str(effective.workspace_id)
                             or identity.workspace_binding_version
                             != effective.workspace_binding_version
                             or identity.permission_profile_revision

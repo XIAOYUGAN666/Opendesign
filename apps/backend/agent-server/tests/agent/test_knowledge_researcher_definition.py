@@ -24,7 +24,7 @@ def test_child_construction_is_local_and_has_only_search_tool(monkeypatch) -> No
     monkeypatch.setattr(definition, "create_luna_research_model", fake_model)
     child = definition.create_knowledge_researcher(
         model_environment=ModelEnvironment(openai_api_key="test-key", deepseek_api_key=""),
-        context=KnowledgeResearchContext(project_id=UUID(int=1)),
+        context=KnowledgeResearchContext(workspace_id=UUID(int=1)),
     )
     assert set(child) == CompiledSubAgent.__required_keys__
     assert child["name"] == "knowledge-researcher"

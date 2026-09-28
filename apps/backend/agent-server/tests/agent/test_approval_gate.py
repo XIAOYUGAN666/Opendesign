@@ -41,7 +41,7 @@ def action_and_identity():
         logical_run_id=str(uuid4()),
         thread_id=str(uuid4()),
         tool_call_id="call-1",
-        project_id=str(uuid4()),
+        workspace_id=str(uuid4()),
         workspace_binding_version=1,
         permission_profile_revision=1,
         normalized_action_hash=action.normalized_action_hash,

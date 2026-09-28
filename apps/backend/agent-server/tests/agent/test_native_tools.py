@@ -25,7 +25,7 @@ def test_native_tools_only_include_web_search_with_tavily_api_key(
 
 def test_removed_native_tools_are_not_exported() -> None:
     assert not hasattr(native, "read_context_status")
-    assert not hasattr(native, "search_project_knowledge")
+    assert not hasattr(native, "search_workspace_knowledge")
 
 
 def test_web_search_schema_only_exposes_query() -> None:

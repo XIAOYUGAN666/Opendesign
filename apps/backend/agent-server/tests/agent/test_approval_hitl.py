@@ -61,7 +61,7 @@ async def test_official_hitl_keeps_original_arguments_and_rejects_without_execut
     context = EffectiveRunContext(
         thread_id=thread,
         logical_run_id=uuid4(),
-        project_id=uuid4(),
+        workspace_id=uuid4(),
         workspace_binding_version=1,
         sandbox_network_mode="offline",
         permission_profile="ask_user",
@@ -106,7 +106,7 @@ async def test_thread_grant_is_server_issued_and_applies_to_next_exact_action():
     context = EffectiveRunContext(
         thread_id=thread,
         logical_run_id=uuid4(),
-        project_id=uuid4(),
+        workspace_id=uuid4(),
         workspace_binding_version=1,
         sandbox_network_mode="offline",
         permission_profile="ask_user",

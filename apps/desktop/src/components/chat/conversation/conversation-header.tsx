@@ -11,7 +11,7 @@ import {
 
 import {
   useOptionalAgentServerRuntime,
-  useOptionalProjectExecutionRuntime,
+  useOptionalWorkspaceExecutionRuntime,
 } from "@/components/MyAssistant";
 import { Button } from "@/components/ui/button";
 import {
@@ -73,7 +73,7 @@ function ReadyConversationHeader({
   readonly artifactVisibility: ArtifactVisibilityContextValue;
 }) {
   const isEmpty = useAuiState((state) => state.thread.isEmpty);
-  const projectExecution = useOptionalProjectExecutionRuntime();
+  const workspaceExecution = useOptionalWorkspaceExecutionRuntime();
 
   if (isEmpty) return null;
 
@@ -83,7 +83,7 @@ function ReadyConversationHeader({
         <ActiveThreadTitle />
       </h1>
       <div className="ml-auto flex shrink-0 items-center gap-2">
-        <ProjectRecoveryControl runtime={projectExecution} />
+        <WorkspaceRecoveryControl runtime={workspaceExecution} />
         <Button
           aria-label={artifactVisibility.open ? "收起产物区域" : "打开产物区域"}
           aria-pressed={artifactVisibility.open}
@@ -100,10 +100,10 @@ function ReadyConversationHeader({
   );
 }
 
-function ProjectRecoveryControl({
+function WorkspaceRecoveryControl({
   runtime,
 }: {
-  readonly runtime: ReturnType<typeof useOptionalProjectExecutionRuntime>;
+  readonly runtime: ReturnType<typeof useOptionalWorkspaceExecutionRuntime>;
 }) {
   const readiness = runtime?.state.readiness;
   if (!runtime || !readiness) return null;
@@ -152,7 +152,7 @@ function ProjectRecoveryControl({
 
   if (readiness.reason === "WORKSPACE_APPLY_RECOVERY_REQUIRED") {
     return (
-      <ProjectRuntimeAction
+      <WorkspaceRuntimeAction
         label="恢复项目"
         action={runtime.recoverChangeSet}
       />
@@ -161,7 +161,7 @@ function ProjectRecoveryControl({
   return null;
 }
 
-function ProjectRuntimeAction({
+function WorkspaceRuntimeAction({
   label,
   action,
 }: {

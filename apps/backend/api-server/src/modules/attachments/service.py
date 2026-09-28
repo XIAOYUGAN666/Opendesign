@@ -53,7 +53,7 @@ def extraction_view(row: ChatAttachmentExtraction) -> ExtractionView:
 
 def scope_of(row: ChatAttachment) -> AttachmentScope:
     return AttachmentScope(
-        project_id=row.project_id,
+        workspace_id=row.workspace_id,
         workspace_binding_version=row.workspace_binding_version,
         thread_id=row.thread_id,
     )
@@ -160,7 +160,7 @@ class AttachmentService:
             row = ChatAttachment(
                 id=uuid4(),
                 principal=scope.principal,
-                project_id=scope.project_id,
+                workspace_id=scope.workspace_id,
                 workspace_binding_version=scope.workspace_binding_version,
                 thread_id=scope.thread_id,
                 filename=request.filename,
@@ -309,7 +309,7 @@ class AttachmentService:
         async with self.sessions() as session:
             rows = await session.scalars(
                 select(ChatAttachment).where(
-                    ChatAttachment.project_id == scope.project_id,
+                    ChatAttachment.workspace_id == scope.workspace_id,
                     ChatAttachment.workspace_binding_version == scope.workspace_binding_version,
                     ChatAttachment.thread_id == scope.thread_id,
                     ChatAttachment.principal == scope.principal,

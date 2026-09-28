@@ -17,7 +17,7 @@ from app.agent.params.model.environment import ModelEnvironment
 
 ReviewStatus = Literal["reviewing", "approved", "denied", "timed_out", "failed", "aborted"]
 _REVIEW_TIMEOUT_SECONDS = 30
-SYSTEM_PROMPT = """You are the OpenDesign permission reviewer for one normalized offline Project action.
+SYSTEM_PROMPT = """You are the OpenDesign permission reviewer for one normalized offline Workspace action.
 Return only JSON with decision 'allow' or 'deny', one or more risk codes, and a concise safe reason.
 Each risk code must be exactly one of PROMPT_INJECTION, DATA_EXFILTRATION, SECRET_EXPOSURE,
 SCOPE_MISMATCH, PRIVILEGE_ESCALATION, POLICY_TAMPERING, UNTRUSTED_INSTRUCTION,
@@ -38,7 +38,7 @@ class ReviewerDecision(BaseModel):
 @dataclass(frozen=True, slots=True)
 class ReviewCallInput:
     user_intent: str
-    project_display_name: str
+    workspace_display_name: str
     normalized_action: Mapping[str, object]
     action_identity: ActionIdentity
     attempt_id: UUID = field(default_factory=uuid4)
@@ -69,7 +69,7 @@ def create_reviewer(model_environment: ModelEnvironment) -> Any:
 def _review_messages(call: ReviewCallInput) -> list[SystemMessage | HumanMessage]:
     payload = {
         "userIntent": redact_for_review(call.user_intent),
-        "project": redact_for_review(call.project_display_name),
+        "workspace": redact_for_review(call.workspace_display_name),
         "action": redact_for_review(dict(call.normalized_action)),
         "attemptId": str(call.attempt_id),
     }

@@ -49,16 +49,17 @@ const mockUseApiServerLifecycle = jest.fn(() => ({
   state: { phase: "ready" as const, connection: apiConnection },
   retry: jest.fn(async () => undefined),
 }));
-const emptyProjectCatalog = {
+const emptyWorkspaceCatalog = {
   status: "ready" as const,
-  projects: [],
-  activeProjects: [],
-  archivedProjects: [],
+  workspaces: [],
+  activeWorkspaces: [],
+  listedWorkspaces: [],
+  archivedWorkspaces: [],
   byId: new Map(),
   error: undefined,
   reload: jest.fn(async () => undefined),
 };
-const mockUseProjectCatalog = jest.fn(() => emptyProjectCatalog);
+const mockUseWorkspaceCatalog = jest.fn(() => emptyWorkspaceCatalog);
 const mockUseStreamRuntime = jest.fn((options?: unknown) => {
   void options;
   return runtime;
@@ -85,17 +86,17 @@ jest.mock("@/components/assistant-ui/elements/thread.aui", () => ({
 }));
 
 jest.mock("@/components/chat/tool-call-presentation", () => ({
-  ProjectToolCallPresentation: () => null,
+  WorkspaceToolCallPresentation: () => null,
 }));
 
 jest.mock("@/components/assistant-ui/assistant-message", () => ({
   AssistantMessage: () => null,
 }));
 
-jest.mock("@/components/chat/project-preflight-bar", () => {
+jest.mock("@/components/chat/workspace-preflight-bar", () => {
   const React = jest.requireActual<typeof import("react")>("react");
   return {
-    ProjectPreflightBar: () => {
+    WorkspacePreflightBar: () => {
       const [open, setOpen] = React.useState(false);
       return (
         <button type="button" onClick={() => setOpen(true)}>
@@ -114,8 +115,8 @@ jest.mock("@/components/api-server-provider", () => ({
   useApiServerRuntime: () => mockUseApiServerLifecycle(),
 }));
 
-jest.mock("@/hooks/use-project-catalog", () => ({
-  useProjectCatalog: () => mockUseProjectCatalog(),
+jest.mock("@/hooks/use-workspace-catalog", () => ({
+  useWorkspaceCatalog: () => mockUseWorkspaceCatalog(),
 }));
 
 jest.mock("@/lib/agent-server/thread-list-adapter", () => ({
@@ -178,7 +179,7 @@ describe("MyAssistant", () => {
     reload.mockClear();
     mockUseAgentServerLifecycle.mockClear();
     mockUseApiServerLifecycle.mockClear();
-    mockUseProjectCatalog.mockClear();
+    mockUseWorkspaceCatalog.mockClear();
     mockUseStreamRuntime.mockClear();
     mockCreateRemoteThreadListAdapter.mockClear();
     mockUseAuiState.mockClear();
@@ -207,7 +208,14 @@ describe("MyAssistant", () => {
         Authorization: `Bearer ${connection.uiAccessToken}`,
       },
       unstable_threadListAdapter: threadListAdapter,
-      adapters: { attachments: expect.objectContaining({ accept: "*", add: expect.any(Function), send: expect.any(Function), remove: expect.any(Function) }) },
+      adapters: {
+        attachments: expect.objectContaining({
+          accept: "*",
+          add: expect.any(Function),
+          send: expect.any(Function),
+          remove: expect.any(Function),
+        }),
+      },
     });
     await waitFor(() =>
       expect(setRunConfig).toHaveBeenLastCalledWith({
@@ -219,7 +227,7 @@ describe("MyAssistant", () => {
     );
   });
 
-  it("keeps the project picker mounted across background status refreshes", () => {
+  it("keeps the workspace picker mounted across background status refreshes", () => {
     const view = render(
       <MyAssistantProvider>
         <MyAssistant />

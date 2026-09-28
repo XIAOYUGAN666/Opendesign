@@ -148,6 +148,7 @@ fn tauri_surface_matches_reviewed_local_commands() {
             "allow-retry-api-server",
             "allow-get-api-server-status",
             "allow-pick-workspace-folder",
+            "allow-get-workspace-display",
             "allow-pick-knowledge-files",
             "allow-get-application-permission-profile",
             "allow-set-application-permission-profile",

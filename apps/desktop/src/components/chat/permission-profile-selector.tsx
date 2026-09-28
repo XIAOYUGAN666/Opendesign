@@ -150,7 +150,7 @@ export function PermissionProfileSelector({
       updateWarningOpen(true);
       return;
     }
-    onSelect(profile);
+    if (profile !== selected) onSelect(profile);
   }
 
   function confirmFullAccess() {
@@ -221,11 +221,7 @@ export function PermissionProfileSelector({
                     key={choice.profile}
                     value={choice.profile}
                     disabled={triggerDisabled}
-                    onClick={
-                      isFullAccess
-                        ? () => handleProfileSelect(choice.profile)
-                        : undefined
-                    }
+                    closeOnClick={true}
                     className="items-start gap-3 py-2.5 pr-9 pl-2"
                   >
                     <ChoiceIcon

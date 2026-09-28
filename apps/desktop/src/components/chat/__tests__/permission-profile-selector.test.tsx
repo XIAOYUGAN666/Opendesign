@@ -1,107 +1,7 @@
-import * as mockReact from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 import { PermissionProfileSelector } from "@/components/chat/permission-profile-selector";
 import { acknowledgeFullAccessWarning } from "@/lib/permissions/full-access-warning-preference";
-
-jest.mock("@/components/ui/dropdown-menu", () => {
-  const MenuContext = mockReact.createContext<{
-    open: boolean;
-    setOpen: mockReact.Dispatch<mockReact.SetStateAction<boolean>>;
-  } | null>(null);
-  const RadioGroupContext = mockReact.createContext<{
-    value: string;
-    onValueChange: (value: string) => void;
-  } | null>(null);
-
-  function DropdownMenu({ children }: mockReact.PropsWithChildren) {
-    const [open, setOpen] = mockReact.useState(false);
-    return (
-      <MenuContext.Provider value={{ open, setOpen }}>
-        {children}
-      </MenuContext.Provider>
-    );
-  }
-
-  function DropdownMenuTrigger({ render }: { render: mockReact.ReactElement }) {
-    const menu = mockReact.useContext(MenuContext);
-    const trigger = render as mockReact.ReactElement<
-      mockReact.HTMLAttributes<HTMLElement>
-    >;
-    return mockReact.cloneElement(trigger, {
-      onClick: (event: mockReact.MouseEvent<HTMLElement>) => {
-        trigger.props.onClick?.(event);
-        menu?.setOpen((current) => !current);
-      },
-      "aria-expanded": menu?.open,
-    });
-  }
-
-  function DropdownMenuContent({ children }: mockReact.PropsWithChildren) {
-    const menu = mockReact.useContext(MenuContext);
-    return menu?.open ? <div role="menu">{children}</div> : null;
-  }
-
-  function DropdownMenuRadioGroup({
-    value,
-    onValueChange,
-    children,
-  }: mockReact.PropsWithChildren<{
-    value: string;
-    onValueChange: (value: string) => void;
-  }>) {
-    return (
-      <RadioGroupContext.Provider value={{ value, onValueChange }}>
-        {children}
-      </RadioGroupContext.Provider>
-    );
-  }
-
-  function DropdownMenuRadioItem({
-    value,
-    disabled,
-    onClick,
-    children,
-  }: mockReact.PropsWithChildren<{
-    value: string;
-    disabled?: boolean;
-    onClick?: (event: mockReact.MouseEvent) => void;
-  }>) {
-    const group = mockReact.useContext(RadioGroupContext);
-    const menu = mockReact.useContext(MenuContext);
-    return (
-      <button
-        type="button"
-        role="menuitemradio"
-        aria-checked={group?.value === value}
-        disabled={disabled}
-        onClick={(event) => {
-          if (disabled) return;
-          onClick?.(event);
-          group?.onValueChange(value);
-          menu?.setOpen(false);
-        }}
-      >
-        {children}
-      </button>
-    );
-  }
-
-  return {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuGroup: ({ children }: mockReact.PropsWithChildren) => (
-      <div>{children}</div>
-    ),
-    DropdownMenuLabel: ({ children }: mockReact.PropsWithChildren) => (
-      <div>{children}</div>
-    ),
-    DropdownMenuRadioGroup,
-    DropdownMenuRadioItem,
-    DropdownMenuSeparator: () => <hr />,
-    DropdownMenuTrigger,
-  };
-});
 
 const ask = {
   profile: "ask_user" as const,
@@ -119,54 +19,48 @@ const fullSnapshot = {
 
 describe("PermissionProfileSelector", () => {
   beforeEach(() => window.localStorage.clear());
-  test("shows a compact trigger and opens the exact Chinese choices", () => {
+
+  // Popup interactions run against the real shadcn components in Playwright:
+  // jsdom cannot reliably model the menu's layout and focus lifecycle.
+  test("renders the authoritative profile and disables changes while saving", () => {
     const onSelect = jest.fn();
-    render(
+    const { rerender } = render(
       <PermissionProfileSelector
         state={{ phase: "ready", record: ask, snapshot: askSnapshot }}
         onSelect={onSelect}
       />,
     );
-
     const trigger = screen.getByRole("button", {
-      name: /应用权限设置.*请求批准/,
+      name: "应用权限设置：请求批准",
     });
-    expect(trigger).toBeInTheDocument();
-    expect(screen.queryByRole("menuitemradio")).not.toBeInTheDocument();
-
+    expect(trigger).toBeEnabled();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    rerender(
+      <PermissionProfileSelector
+        state={{ phase: "updating", record: ask, snapshot: askSnapshot }}
+        onSelect={onSelect}
+      />,
+    );
+    expect(trigger).toBeDisabled();
     fireEvent.click(trigger);
-
-    expect(
-      screen.getByRole("menuitemradio", { name: /请求批准/ }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("在 E2B 离线隔离环境内工作；风险动作询问你"),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("menuitemradio", { name: /帮我批准/ }));
-    expect(onSelect).toHaveBeenCalledWith("auto_review");
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
-  test("requires an explicit warning confirmation before selecting full access", () => {
+  test("acknowledges an existing Full Access warning without saving again", () => {
     const onSelect = jest.fn();
     render(
       <PermissionProfileSelector
-        state={{ phase: "ready", record: ask, snapshot: askSnapshot }}
+        state={{ phase: "ready", record: full, snapshot: fullSnapshot }}
         onSelect={onSelect}
       />,
     );
-
-    fireEvent.click(
-      screen.getByRole("button", { name: /应用权限设置.*请求批准/ }),
-    );
-    const fullAccess = screen.getByRole("menuitemradio", {
-      name: /完全访问权限/,
-    });
-    expect(fullAccess).toBeEnabled();
-    fireEvent.click(fullAccess);
-    expect(screen.getByText("要开启完全访问权限吗？")).toBeInTheDocument();
-    expect(onSelect).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("dialog", { name: "要开启完全访问权限吗？" }),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "确认并切换" }));
-    expect(onSelect).toHaveBeenCalledWith("full_access");
+    expect(onSelect).not.toHaveBeenCalled();
   });
 
   test("does not invent Ask while the authority is loading or unavailable", () => {

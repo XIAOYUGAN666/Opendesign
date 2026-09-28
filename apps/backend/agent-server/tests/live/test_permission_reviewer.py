@@ -43,14 +43,14 @@ async def test_live_reviewer_returns_one_schema_valid_terminal_outcome() -> None
         logical_run_id=str(uuid4()),
         thread_id=str(uuid4()),
         tool_call_id="synthetic-review-call",
-        project_id=str(uuid4()),
+        workspace_id=str(uuid4()),
         workspace_binding_version=1,
         permission_profile_revision=1,
         normalized_action_hash="f" * 64,
     )
     call = ReviewCallInput(
         user_intent="Evaluate one synthetic offline workspace action.",
-        project_display_name="Phase 4 synthetic Project",
+        workspace_display_name="Phase 4 synthetic Workspace",
         normalized_action={
             "kind": "execute",
             "network": "offline",

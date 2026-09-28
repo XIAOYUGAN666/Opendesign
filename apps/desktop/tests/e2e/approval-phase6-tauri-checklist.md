@@ -23,17 +23,17 @@
       `tauri-plugin-mcp-bridge` 在 `127.0.0.1:9223` 连接，plugin/server version
       均为 `0.13.0`。bridge 只用于 WebView/窗口/IPC inspection，不是业务 approval
       transport。
-- [x] Project 创建所需的 Windows native folder picker 由 PowerShell UIAutomation
+- [x] Workspace 创建所需的 Windows native folder picker 由 PowerShell UIAutomation
       自动填写精确临时目录并确认；不是 Computer Use 证据。其余 WebView 操作由
       Tauri MCP 自动执行。
 
 ## Ask presentation and actions
 
-- [x] Ask profile 下真实 Project Thread 显示了待确认区域、离线 E2B 说明、
+- [x] Ask profile 下真实 Workspace Thread 显示了待确认区域、离线 E2B 说明、
       安全的 `/workspace` 相对命令摘要，以及“拒绝 / 在本对话中允许 / 允许一次”
       三类操作。没有显示 token、sandbox id、数据库 URL 或宿主机 raw path。
 - [x] 在待审批 Thread 切换到“新对话”后，该 Thread 没有显示 approval card，
-      Composer 仍因未选择 Project 而不可发送；切回原 Thread 后原 card 重新可见。
+      Composer 仍因未选择 Workspace 而不可发送；切回原 Thread 后原 card 重新可见。
       这证明了当前 Thread 过滤和同进程 rehydration 的局部行为。
 - [x] 选择“拒绝”后 card 消失且没有产生 Workspace output；host-side 临时
       Workspace 只保留 owner marker 与 `input.txt`，目标 output 不存在。后续由
@@ -65,7 +65,7 @@
       为 200、checkpoint 存在、pending interrupt 可见；未读取、复制、清空或覆盖仓库内
       `.langgraph_api`。
 - [x] 恢复后直接提交 approval（没有先点击“恢复远程工作”）成功重连原 generation 1；
-      Project 只有一条 completed lease 和一个 generation 记录，没有 replacement generation。
+      Workspace 只有一条 completed lease 和一个 generation 记录，没有 replacement generation。
       “恢复远程工作”会先终结 interrupted lease，随后旧 approval 按设计以
       `SANDBOX_SESSION_LOST` fail closed，因此它不是 approval resume 的前置步骤。
 - [x] 在真实 WebView 同一事件循环连续触发两次“允许一次”，随后第二个业务动作仍单独

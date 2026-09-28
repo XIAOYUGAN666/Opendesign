@@ -8,8 +8,8 @@ export default defineConfig({
     "permission-profile.spec.ts",
     "plugin-management.spec.ts",
     "skill-catalog.spec.ts",
-    "project-execution.spec.ts",
-    "project-preflight.spec.ts",
+    "workspace-execution.spec.ts",
+    "workspace-preflight.spec.ts",
     "tool-activity.spec.ts",
   ],
   testIgnore: "compatibility/**",
@@ -24,7 +24,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: "pwsh -NoProfile -File start_project_execution_e2e.ps1",
+      command: "pwsh -NoProfile -File start_workspace_execution_e2e.ps1",
       cwd: "../backend/agent-server/tests/fixtures",
       url: "http://127.0.0.1:8123/ok",
       reuseExistingServer: false,

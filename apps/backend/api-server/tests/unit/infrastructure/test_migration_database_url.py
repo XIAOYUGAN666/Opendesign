@@ -18,7 +18,7 @@ def test_explicit_alembic_url_has_priority_over_environment_and_env_file(tmp_pat
     assert database_url == "postgresql+psycopg://explicit-host/explicit-db"
 
 
-def test_environment_url_has_priority_over_project_env_file(tmp_path: Path) -> None:
+def test_environment_url_has_priority_over_workspace_env_file(tmp_path: Path) -> None:
     env_file = tmp_path / ".env"
     env_file.write_text("DATABASE_URL=postgresql+psycopg://file-host/file-db\n", encoding="utf-8")
 
@@ -31,7 +31,7 @@ def test_environment_url_has_priority_over_project_env_file(tmp_path: Path) -> N
     assert database_url == "postgresql+psycopg://environment-host/environment-db"
 
 
-def test_project_env_file_supplies_database_url_when_no_override_exists(tmp_path: Path) -> None:
+def test_workspace_env_file_supplies_database_url_when_no_override_exists(tmp_path: Path) -> None:
     env_file = tmp_path / ".env"
     env_file.write_text("DATABASE_URL=postgresql+psycopg://file-host/file-db\n", encoding="utf-8")
 

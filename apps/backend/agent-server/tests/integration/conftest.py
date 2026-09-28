@@ -34,7 +34,7 @@ def phase0_application(tmp_path: Path) -> Path:
 def phase0_server(phase0_application: Path):
     with running_agent_server(
         phase0_application,
-        project_root=AGENT_ROOT,
+        workspace_root=AGENT_ROOT,
         config_name="phase0.langgraph.json",
     ) as server:
         yield server

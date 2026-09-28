@@ -53,11 +53,11 @@ class AttachmentScope(BaseModel):
         populate_by_name=True,
     )
     principal: Literal['local-user'] = Field('local-user', title='Principal')
-    project_id: UUID = Field(..., alias='projectId', title='Projectid')
     thread_id: UUID = Field(..., alias='threadId', title='Threadid')
     workspace_binding_version: int = Field(
         ..., alias='workspaceBindingVersion', ge=1, title='Workspacebindingversion'
     )
+    workspace_id: UUID = Field(..., alias='workspaceId', title='Workspaceid')
 
 
 class Sha256(RootModel[str]):

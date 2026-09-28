@@ -21,7 +21,7 @@ from app.agent.params.middleware.approval.policy import PermissionPolicy
 from app.agent.params.middleware.approval.reviewer import ReviewCallInput, review_calls
 from app.agent.params.middleware.approval.types import ActionIdentity, NormalizedAction
 from app.agent.run_context import EffectiveRunContext, reviewer_route_for_profile
-from app.project_runtime.workspace.sync import WorkspaceSynchronizer
+from app.workspace_runtime.filesystem.sync import WorkspaceSynchronizer
 
 
 RUN_LIVE = os.getenv("RUN_E2B_LIVE_TESTS") == "1"
@@ -78,7 +78,7 @@ def _effective(profile: str) -> EffectiveRunContext:
     return EffectiveRunContext(
         thread_id=uuid4(),
         logical_run_id=uuid4(),
-        project_id=uuid4(),
+        workspace_id=uuid4(),
         workspace_binding_version=1,
         workspace_snapshot_id=uuid4(),
         workspace_run_lease_id=uuid4(),
@@ -94,7 +94,7 @@ def _identity(effective: EffectiveRunContext, action: NormalizedAction, call_id:
         logical_run_id=str(effective.logical_run_id),
         thread_id=str(effective.thread_id),
         tool_call_id=call_id,
-        project_id=str(effective.project_id),
+        workspace_id=str(effective.workspace_id),
         workspace_binding_version=effective.workspace_binding_version,
         permission_profile_revision=effective.permission_profile_revision,
         normalized_action_hash=action.normalized_action_hash,
@@ -195,7 +195,7 @@ async def test_live_offline_e2b_permission_gate_has_exactly_once_side_effects() 
 
         review_input = ReviewCallInput(
             user_intent="Synthetic offline action.",
-            project_display_name="Phase 4 synthetic Project",
+            workspace_display_name="Phase 4 synthetic Workspace",
             normalized_action=auto_action.storage_value(),
             action_identity=auto_identity,
         )

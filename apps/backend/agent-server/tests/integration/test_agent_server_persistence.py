@@ -14,8 +14,8 @@ from tests.support.agent_server_process import (
 )
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-FIXTURE_ROOT = PROJECT_ROOT / "tests" / "fixtures"
+WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
+FIXTURE_ROOT = WORKSPACE_ROOT / "tests" / "fixtures"
 
 
 def _port_accepts_connections(port: int) -> bool:
@@ -53,7 +53,7 @@ def test_stop_waits_for_the_owned_windows_process_tree_and_closes_port(
         fixture_names=("deterministic_chat_agent.py",),
         config_name="langgraph.json",
     )
-    with running_agent_server(tmp_path, project_root=PROJECT_ROOT) as server:
+    with running_agent_server(tmp_path, workspace_root=WORKSPACE_ROOT) as server:
         owned_pids = tuple(row.pid for row in server.owned_processes)
         names = {row.name.lower() for row in server.owned_processes}
         assert "langgraph.exe" in names
@@ -74,7 +74,7 @@ def test_thread_messages_and_todos_survive_agent_server_process_restart(
         fixture_names=("deterministic_chat_agent.py",),
         config_name="langgraph.json",
     )
-    with running_agent_server(tmp_path, project_root=PROJECT_ROOT) as first:
+    with running_agent_server(tmp_path, workspace_root=WORKSPACE_ROOT) as first:
         client = get_sync_client(url=first.url)
         created = client.threads.create(metadata={"title": "持久化测试"})
         thread_id = created["thread_id"]
@@ -92,7 +92,7 @@ def test_thread_messages_and_todos_survive_agent_server_process_restart(
     persistence_directory = tmp_path / ".langgraph_api"
     assert persistence_directory.is_dir()
 
-    with running_agent_server(tmp_path, project_root=PROJECT_ROOT) as second:
+    with running_agent_server(tmp_path, workspace_root=WORKSPACE_ROOT) as second:
         restored = get_sync_client(url=second.url)
         rows = restored.threads.search(ids=[thread_id])
         state = restored.threads.get_state(thread_id)

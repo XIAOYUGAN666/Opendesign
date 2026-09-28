@@ -11,27 +11,27 @@ from sqlalchemy import create_engine, select
 from src.infrastructure.app_factory import configure_windows_asyncio_policy
 from src.infrastructure.config.settings import Settings
 from src.infrastructure.database.session import create_session_factory
-from src.modules.projects.enums import (
-    ProjectKind,
+from src.modules.workspaces.enums import (
     WorkspaceBindingStatus,
+    WorkspaceKind,
     WorkspaceRunLeaseState,
     WorkspaceSnapshotState,
 )
-from src.modules.projects.models import (
-    Project,
+from src.modules.workspaces.filesystem.write_lock import workspace_file_operation_lock
+from src.modules.workspaces.models import (
+    Workspace,
     WorkspaceBinding,
     WorkspaceRunLease,
     WorkspaceSnapshot,
     WorkspaceSnapshotEntry,
 )
-from src.modules.projects.service import ProjectService
-from src.modules.projects.workspace.write_lock import project_file_operation_lock
+from src.modules.workspaces.service import WorkspaceService
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _migration_config(database_url: str) -> Config:
-    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    config = Config(str(WORKSPACE_ROOT / "alembic.ini"))
     config.set_main_option("sqlalchemy.url", database_url)
     return config
 
@@ -52,30 +52,30 @@ def test_snapshot_service_persists_only_a_stable_preparing_lease(
     postgres_url: str, tmp_path
 ) -> None:
     command.upgrade(_migration_config(postgres_url), "head")
-    workspace = tmp_path / "workspace"
-    workspace.mkdir()
-    (workspace / "source.txt").write_bytes(b"immutable source")
+    workspace_root = tmp_path / "workspace"
+    workspace_root.mkdir()
+    (workspace_root / "source.txt").write_bytes(b"immutable source")
     data_dir = tmp_path / "api-data"
     data_dir.mkdir()
-    project_id = uuid4()
+    workspace_id = uuid4()
     binding_id = uuid4()
     lease_id = uuid4()
 
     async def capture_and_read() -> tuple[WorkspaceSnapshot, list[WorkspaceSnapshotEntry]]:
         session_factory = create_session_factory(_settings(postgres_url, data_dir))
         async with session_factory() as session, session.begin():
-            project = Project(
-                id=project_id,
-                name="Snapshot integration project",
-                kind=ProjectKind.MANAGED,
+            workspace = Workspace(
+                id=workspace_id,
+                name="Snapshot integration workspace",
+                kind=WorkspaceKind.MANAGED,
                 primary_workspace_binding_id=binding_id,
             )
             binding = WorkspaceBinding(
                 id=binding_id,
-                project_id=project_id,
-                kind=ProjectKind.MANAGED,
-                canonical_root_private=str(workspace),
-                canonical_root_key_private=str(workspace).casefold(),
+                workspace_id=workspace_id,
+                kind=WorkspaceKind.MANAGED,
+                canonical_root_private=str(workspace_root),
+                canonical_root_key_private=str(workspace_root).casefold(),
                 display_name="workspace",
                 binding_version=1,
                 sync_policy_version=1,
@@ -83,17 +83,17 @@ def test_snapshot_service_persists_only_a_stable_preparing_lease(
             )
             lease = WorkspaceRunLease(
                 id=lease_id,
-                project_id=project_id,
+                workspace_id=workspace_id,
                 workspace_binding_id=binding_id,
                 workspace_binding_version=1,
                 thread_id=uuid4(),
                 run_id=uuid4(),
                 state=WorkspaceRunLeaseState.PREPARING,
             )
-            session.add_all((project, binding, lease))
+            session.add_all((workspace, binding, lease))
 
-        service = ProjectService(session_factory, data_dir)
-        captured = await service.capture_workspace_snapshot(project_id, lease_id)
+        service = WorkspaceService(session_factory, data_dir)
+        captured = await service.capture_workspace_snapshot(workspace_id, lease_id)
         assert captured.id is not None
 
         async with session_factory() as session:
@@ -145,42 +145,40 @@ def test_snapshot_service_persists_only_a_stable_preparing_lease(
             connection.execute(
                 WorkspaceBinding.__table__.delete().where(WorkspaceBinding.id == binding_id)
             )
-            connection.execute(Project.__table__.delete().where(Project.id == project_id))
+            connection.execute(Workspace.__table__.delete().where(Workspace.id == workspace_id))
     finally:
         engine.dispose()
 
 
-def test_snapshot_waits_for_a_complete_locked_file_apply(
-    postgres_url: str, tmp_path
-) -> None:
+def test_snapshot_waits_for_a_complete_locked_file_apply(postgres_url: str, tmp_path) -> None:
     command.upgrade(_migration_config(postgres_url), "head")
-    workspace = tmp_path / "workspace"
-    workspace.mkdir()
-    first = workspace / "first.txt"
-    second = workspace / "second.txt"
+    workspace_root = tmp_path / "workspace"
+    workspace_root.mkdir()
+    first = workspace_root / "first.txt"
+    second = workspace_root / "second.txt"
     first.write_bytes(b"first before")
     second.write_bytes(b"second before")
     data_dir = tmp_path / "api-data"
     data_dir.mkdir()
-    project_id = uuid4()
+    workspace_id = uuid4()
     binding_id = uuid4()
     lease_id = uuid4()
 
     async def capture_after_apply() -> tuple[bytes, bytes]:
         session_factory = create_session_factory(_settings(postgres_url, data_dir))
         async with session_factory() as session, session.begin():
-            project = Project(
-                id=project_id,
-                name="Snapshot apply race project",
-                kind=ProjectKind.MANAGED,
+            workspace = Workspace(
+                id=workspace_id,
+                name="Snapshot apply race workspace",
+                kind=WorkspaceKind.MANAGED,
                 primary_workspace_binding_id=binding_id,
             )
             binding = WorkspaceBinding(
                 id=binding_id,
-                project_id=project_id,
-                kind=ProjectKind.MANAGED,
-                canonical_root_private=str(workspace),
-                canonical_root_key_private=str(workspace).casefold(),
+                workspace_id=workspace_id,
+                kind=WorkspaceKind.MANAGED,
+                canonical_root_private=str(workspace_root),
+                canonical_root_key_private=str(workspace_root).casefold(),
                 display_name="workspace",
                 binding_version=1,
                 sync_policy_version=1,
@@ -188,16 +186,16 @@ def test_snapshot_waits_for_a_complete_locked_file_apply(
             )
             lease = WorkspaceRunLease(
                 id=lease_id,
-                project_id=project_id,
+                workspace_id=workspace_id,
                 workspace_binding_id=binding_id,
                 workspace_binding_version=1,
                 thread_id=uuid4(),
                 run_id=uuid4(),
                 state=WorkspaceRunLeaseState.PREPARING,
             )
-            session.add_all((project, binding, lease))
+            session.add_all((workspace, binding, lease))
 
-        service = ProjectService(session_factory, data_dir)
+        service = WorkspaceService(session_factory, data_dir)
         first_file_written = asyncio.Event()
         finish_apply = asyncio.Event()
 
@@ -205,7 +203,7 @@ def test_snapshot_waits_for_a_complete_locked_file_apply(
             async with (
                 session_factory() as session,
                 session.begin(),
-                project_file_operation_lock(session, project_id),
+                workspace_file_operation_lock(session, workspace_id),
             ):
                 first.write_bytes(b"first after")
                 first_file_written.set()
@@ -215,7 +213,7 @@ def test_snapshot_waits_for_a_complete_locked_file_apply(
         apply_task = asyncio.create_task(apply_files())
         await first_file_written.wait()
         capture_task = asyncio.create_task(
-            service.capture_workspace_snapshot(project_id, lease_id)
+            service.capture_workspace_snapshot(workspace_id, lease_id)
         )
         await asyncio.sleep(0.05)
         was_blocked_by_apply = not capture_task.done()

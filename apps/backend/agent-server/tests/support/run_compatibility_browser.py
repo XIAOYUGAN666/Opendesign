@@ -38,7 +38,7 @@ def main() -> int:
         )
         with running_agent_server(
             application,
-            project_root=AGENT_ROOT,
+            workspace_root=AGENT_ROOT,
             config_name="phase0.langgraph.json",
         ) as server:
             environment = dict(os.environ)

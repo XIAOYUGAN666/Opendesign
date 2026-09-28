@@ -10,7 +10,7 @@ from pathlib import Path
 import uvicorn
 
 from tests.integration.test_attachment_api import attachment_client, upload
-from tests.integration.test_project_runtime_binding import AGENT_TOKEN, PUBLIC_TOKEN, _headers
+from tests.integration.test_workspace_runtime_binding import AGENT_TOKEN, PUBLIC_TOKEN, _headers
 
 __all__ = ["attachment_client"]
 

@@ -4,7 +4,7 @@ import json
 import shutil
 from pathlib import Path
 
-from app.project_runtime.sandbox.owner_lock import (
+from app.workspace_runtime.sandbox.owner_lock import (
     AgentSandboxOwnerLock,
     AgentSandboxOwnerLockError,
 )
@@ -52,7 +52,7 @@ def test_langgraph_runtime_lifespan_owns_its_persistent_state_directory(
 
     with running_agent_server(
         application,
-        project_root=AGENT_SERVER_ROOT,
+        workspace_root=AGENT_SERVER_ROOT,
         config_name="agent-runtime-owner.langgraph.json",
         extra_env={
             "AGENT_SERVER_STATE_DIR": str(state_dir),

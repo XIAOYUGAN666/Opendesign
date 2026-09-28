@@ -33,15 +33,15 @@ def assemble_agent_params(
     logger: logging.Logger,
     sandbox: AsyncSandbox | None = None,
     backend: SandboxBackendProtocol | None = None,
-    project_execution: bool = False,
-    project_scope: object | None = None,
+    workspace_execution: bool = False,
+    workspace_scope: object | None = None,
     plugin_catalog: PluginToolCatalog | None = None,
     skills_root: Path | None = None,
     attachment_backend: BackendProtocol | None = None,
     attachment_middleware: object | None = None,
 ) -> dict[str, Any]:
     plugin_catalog = plugin_catalog if plugin_catalog is not None else PluginToolCatalog()
-    tools = [] if project_execution else create_tools_param()
+    tools = [] if workspace_execution else create_tools_param()
     tools = [*tools, *plugin_catalog.tools]
     subagents = create_subagents_param(model_environment=model_environment)
     if backend is None:
@@ -63,7 +63,7 @@ def assemble_agent_params(
         ), *create_middleware_param(
             model_environment=model_environment,
             logger=logger,
-            project_scope=project_scope,
+            workspace_scope=workspace_scope,
             plugin_catalog=plugin_catalog,
         ), *([attachment_middleware] if attachment_middleware is not None else [])],
         "subagents": subagents,

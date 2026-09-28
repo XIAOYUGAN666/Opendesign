@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from app.project_runtime.sandbox.repository import (
+from app.workspace_runtime.sandbox.repository import (
     SandboxGenerationRecord,
     SandboxStoreRepository,
 )
@@ -9,7 +9,7 @@ from app.project_runtime.sandbox.repository import (
 async def active_generation(
     repository: SandboxStoreRepository,
     *,
-    project_id: UUID,
+    workspace_id: UUID,
     thread_id: UUID,
     workspace_binding_version: int,
     sandbox_id: str,
@@ -21,7 +21,7 @@ async def active_generation(
 ) -> SandboxGenerationRecord:
     """Build a test fixture through the current reserve/activate contract."""
     reserved = await repository.reserve_generation(
-        project_id=project_id,
+        workspace_id=workspace_id,
         thread_id=thread_id,
         workspace_binding_version=workspace_binding_version,
         lease_id=lease_id,

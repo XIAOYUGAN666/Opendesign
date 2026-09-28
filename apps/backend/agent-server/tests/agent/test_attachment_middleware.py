@@ -11,7 +11,7 @@ from app.agent.params.middleware.attachments import AttachmentMiddleware
 @pytest.mark.asyncio
 async def test_office_waits_for_ready_derived_text_before_first_model_request():
     identifier, extraction_id = uuid4(), uuid4()
-    scope = AttachmentScope(project_id=uuid4(), thread_id=uuid4(), workspace_binding_version=1)
+    scope = AttachmentScope(workspace_id=uuid4(), thread_id=uuid4(), workspace_binding_version=1)
     pending = ExtractionView(
         attachment_id=identifier, extraction_id=extraction_id, status="pending"
     )
@@ -60,7 +60,7 @@ async def test_office_waits_for_ready_derived_text_before_first_model_request():
 @pytest.mark.asyncio
 async def test_claim_then_hydrate_keeps_checkpoint_opaque_and_unknown_model_text_only():
     identifier = uuid4()
-    scope = AttachmentScope(project_id=uuid4(), thread_id=uuid4(), workspace_binding_version=1)
+    scope = AttachmentScope(workspace_id=uuid4(), thread_id=uuid4(), workspace_binding_version=1)
     view = AttachmentView(
         id=identifier,
         scope=scope,
@@ -112,7 +112,7 @@ async def test_product_graph_selects_model_before_attachment_and_official_filesy
 
     monkeypatch.setenv("TAVILY_API_KEY", "fixture")
     identifier = uuid4()
-    scope = AttachmentScope(project_id=uuid4(), thread_id=uuid4(), workspace_binding_version=1)
+    scope = AttachmentScope(workspace_id=uuid4(), thread_id=uuid4(), workspace_binding_version=1)
     payload = b"image-content-probe"
     view = AttachmentView(
         id=identifier,
@@ -190,7 +190,7 @@ async def test_real_agent_wrap_order_never_parses_attachment_text_as_composer_se
             return self._generate(messages)
 
     identifier = uuid4()
-    scope = AttachmentScope(project_id=uuid4(), thread_id=uuid4(), workspace_binding_version=1)
+    scope = AttachmentScope(workspace_id=uuid4(), thread_id=uuid4(), workspace_binding_version=1)
     payload = b":plugin[unavailable-malicious-plugin]"
     view = AttachmentView(
         id=identifier,

@@ -19,7 +19,7 @@ from app.attachments.contracts_generated import (
     ScopedUploadRequest,
     UploadRequest,
 )
-from app.project_runtime.environment import ApiServerEnvironment
+from app.workspace_runtime.environment import ApiServerEnvironment
 
 
 class AttachmentError(RuntimeError):
@@ -37,7 +37,7 @@ class AttachmentClient:
             None
             if scope is None
             else {
-                "projectId": str(scope.project_id),
+                "workspaceId": str(scope.workspace_id),
                 "threadId": str(scope.thread_id),
                 "workspaceBindingVersion": str(scope.workspace_binding_version),
             }
@@ -72,7 +72,7 @@ class AttachmentClient:
                             category = error.category
                             if (
                                 not category.startswith(
-                                    ("ATTACHMENT_", "EXTRACTION_", "PROJECT_", "WORKSPACE_BINDING_")
+                                    ("ATTACHMENT_", "EXTRACTION_", "WORKSPACE_", "WORKSPACE_BINDING_")
                                 )
                                 or not category.replace("_", "").isalnum()
                                 or len(category) > 80

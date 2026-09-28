@@ -163,7 +163,7 @@ test("official selection inserts a chip without a run, then sends one original m
   await input.press("Tab");
   await expect(input).toContainText("Rhino");
   expect(submissions).toHaveLength(0);
-  // The project gate applies even to a draft containing only a chip.
+  // The workspace gate applies even to a draft containing only a chip.
   await input.press("Enter");
   expect(submissions).toHaveLength(0);
   await page.getByRole("combobox", { name: "选择项目", exact: true }).click();

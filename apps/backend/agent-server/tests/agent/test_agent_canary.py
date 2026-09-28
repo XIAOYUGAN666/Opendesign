@@ -54,7 +54,7 @@ def test_system_prompt_defines_product_boundaries() -> None:
         "proactively delegate",
         "context-researcher",
         "workspace",
-        "project",
+        "workspace",
         "active document",
         "current user-local time",
         "tool schema",

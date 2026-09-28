@@ -13,7 +13,7 @@ def test_ui_scope_cannot_be_forged_and_runtime_token_is_not_ui(monkeypatch):
     resolver = AsyncMock()
     monkeypatch.setattr(attachments, "resolve_attachment_scope", resolver)
     client = TestClient(Starlette(routes=attachments.routes), base_url="http://127.0.0.1:2024")
-    body = {"threadId": str(uuid4()), "upload": {"filename": "data.txt"}, "projectId": str(uuid4())}
+    body = {"threadId": str(uuid4()), "upload": {"filename": "data.txt"}, "workspaceId": str(uuid4())}
     assert (
         client.post(
             "/attachments/uploads", json=body, headers={"Authorization": "Bearer ui-fixture"}

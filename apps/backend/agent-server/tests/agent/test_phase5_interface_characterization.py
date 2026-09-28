@@ -23,7 +23,7 @@ from app.permission_profile.types import (
     PROFILE_NAMESPACE,
     ApplicationPermissionProfile,
 )
-from app.project_runtime.sandbox.repository import (
+from app.workspace_runtime.sandbox.repository import (
     SANDBOX_MAPPING_NAMESPACE,
     SANDBOX_SCHEMA_VERSION,
 )
@@ -63,7 +63,7 @@ def test_locked_phase5_runtime_versions_and_public_e2b_surface() -> None:
     )
     assert "query" in inspect.signature(AsyncSandbox.list).parameters
     paginator = AsyncSandbox.list(
-        SandboxQuery(metadata={"runtime-owner": "project-sandbox"})
+        SandboxQuery(metadata={"runtime-owner": "workspace-sandbox"})
     )
     assert isinstance(paginator, AsyncSandboxPaginator)
     assert inspect.iscoroutinefunction(paginator.next_items)
@@ -135,14 +135,14 @@ def test_phase4_profile_routes_commands_and_admission_order_are_locked() -> None
         if f"fn {name}(" in command_source
     ]
 
-    execution_source = inspect.getsource(agent_module.open_project_execution)
+    execution_source = inspect.getsource(agent_module.open_workspace_execution)
     assert execution_source.index(".get_or_initialize()") < execution_source.index(
         "resolver.resolve"
     )
 
 
 def test_offline_execute_identity_is_locked() -> None:
-    assert SANDBOX_MAPPING_NAMESPACE == ("project-runtime", "sandboxes")
+    assert SANDBOX_MAPPING_NAMESPACE == ("workspace-runtime", "sandboxes")
     assert SANDBOX_SCHEMA_VERSION == 3
 
     action = ActionNormalizer().normalize(

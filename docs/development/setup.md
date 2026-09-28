@@ -11,7 +11,7 @@
 - Python 3.12 与 `uv`；每个 Python deployable unit 使用自己的 environment 和 lock。
 - 开发 Rhino Provider/native Bridge 时另需 .NET SDK；只有真实 Rhino live acceptance 才需要 Rhino 8 for Windows 及其 bundled Yak。Tauri 不负责启动 Rhino。
 - Docker Desktop 中 operator-managed PostgreSQL 18，loopback `127.0.0.1:5432`；正式 `opendesign` database 只由 Alembic migration 使用，integration test 仅在同一实例创建/删除唯一命名的临时 database。
-- 真实 Agent run 需要 Agent Server 支持的 model credential。纯回答及本地 `/skills`、`/memories` 读取不需要 E2B；第一次 Project 工作区文件或 shell 工具调用需要有效 `E2B_API_KEY`，并会使用 billable hosted compute。真实 RFEM adapter 需要 RFEM 6 与 Dlubal Python schema。
+- 真实 Agent run 需要 Agent Server 支持的 model credential。纯回答及本地 `/skills`、`/memories` 读取不需要 E2B；第一次 Workspace 目录文件或 shell 工具调用需要有效 `E2B_API_KEY`，并会使用 billable hosted compute。真实 RFEM adapter 需要 RFEM 6 与 Dlubal Python schema。
 
 ## 初始化
 
@@ -60,20 +60,28 @@ uv run --frozen alembic upgrade head
 uv run --frozen alembic current
 ```
 
-Tauri 启动 API child 时会为该 app lifetime 覆盖 principal 并传入 app-local data directory；child 仍从本 API project 的 `.env` 读取 PostgreSQL URL。只把受限 API URL/agent principal 交给 Agent Server；不要把 `DATABASE_URL`、data directory、Tauri principal 或 raw workspace path 加入 Frontend/Agent 环境或 Tauri config。
+Tauri 启动 API child 时会为该 app lifetime 覆盖 principal 并传入 app-local data directory；child 仍从本 API workspace 的 `.env` 读取 PostgreSQL URL。只把受限 API URL/agent principal 交给 Agent Server；不要把 `DATABASE_URL`、data directory、Tauri principal 或 raw workspace path 加入 Frontend/Agent 环境或 Tauri config。
 
 Knowledge 运行前由 operator 单独启动 loopback Qdrant 1.19.1，并把 `QDRANT_URL` 指向该实例。api-server 会校验既有单一 `knowledge` collection 的三 named-vector schema 与 tenant payload indexes；不匹配时 fail closed，不自动删除或重建。Qdrant 官方默认单请求上限为 32 MiB，应用仍使用更保守的 8 MiB/64 points 写入 envelope。首次启动或 migration 变更后先执行 `uv run --frozen alembic upgrade head`，再检查 `/ok` 的 knowledge capability；不得让 Desktop 自动 provision PostgreSQL/Qdrant 或把正式 `knowledge` collection 用作测试资源。
 
 ## 启动 Desktop
+
+### Workspace 命名升级
+
+UI 统一称“项目”，业务代码和持久化 contract 统一为 Workspace。数据库必须升级至 `0008_unify_workspace_identity`；正式 Alembic 历史链保留。该版本只重命名表、外键字段和约束，新增默认 true 的 `is_listed`，不移动文件夹、不重建 UUID。
+
+旧 Agent 数据不能仅靠 Alembic 升级：metadata、checkpoint 业务字段、当前授权 scope 与 Store 必须由 Agent owner 在停止运行后一起转换，遇到冲突或待审批任务应停止升级，不能自动决定审批。本机本次一次性迁移已核对空闲线程、消息字节、数据库全字段、绑定版本及升级后历史继续运行；临时工具完成后删除，不随正常服务提供旧字段兼容。迁移前后的历史消息、执行审计与历史 Alembic 文件保持原始内容；新环境只接受 `workspace_id` / `workspaceId`。其他未转换的旧数据部署需单独安排 owner 升级窗口，不能直接混用新版服务。
+
+### 启动命令
 
 ```powershell
 cd (git rev-parse --show-toplevel)\apps\desktop
 pnpm run tauri dev
 ```
 
-Tauri `beforeDevCommand` 在 `http://localhost:3000` 启动 Next dev。Desktop application `Builder::setup` 先异步启动 API child 并验证 `/ok` 的必需字段 `ok=true`、`service=api-server`、`schemaVersion=1`，再启动 Agent Server；Agent `/ok` ready 后通过 memory-only runtime principal 调固定 reconcile route，完成前不向 Frontend 发布 ready。API failure 不阻断普通 Agent startup，但 Project execution fail closed。Frontend hydration 后只做 lifecycle/readiness 观察，ready 后由 `MyAssistantProvider` 创建唯一 assistant-ui runtime。页面刷新不会重新启动 child；用户明确 retry 只重试相应 lifecycle。Tauri 优先使用 `127.0.0.1:2024`，冲突时回退 loopback ephemeral port，并在退出时先清理 Agent、再清理 API process tree。
+Tauri `beforeDevCommand` 在 `http://localhost:3000` 启动 Next dev。Desktop application `Builder::setup` 先异步启动 API child 并验证 `/ok` 的必需字段 `ok=true`、`service=api-server`、`schemaVersion=1`，再启动 Agent Server；Agent `/ok` ready 后通过 memory-only runtime principal 调固定 reconcile route，完成前不向 Frontend 发布 ready。API failure 不阻断普通 Agent startup，但 Workspace execution fail closed。Frontend hydration 后只做 lifecycle/readiness 观察，ready 后由 `MyAssistantProvider` 创建唯一 assistant-ui runtime。页面刷新不会重新启动 child；用户明确 retry 只重试相应 lifecycle。Tauri 优先使用 `127.0.0.1:2024`，冲突时回退 loopback ephemeral port，并在退出时先清理 Agent、再清理 API process tree。
 
-Project UX 的正常路径是：仅在初始空 Thread 的 Composer 下方以轻量 `ProjectPreflightBar` 选择或创建 managed/linked Project；它只显示项目选择、类型和需要用户处理的 Thread 文件冲突/恢复操作。linked Project 通过 Tauri native picker 产生一次性 intent 并使用安全 display name，原始路径只在 Rust/API internal boundary 使用。选择会随新 Thread 写入不可变 Project/binding metadata；New 清空 draft selection，对话开始后不再显示该栏。Project/binding/profile 校验通过即可发送普通消息；只有 Agent 首次调用文件或 shell tool 时才创建或复用该 Thread 的 E2B 工作环境。api-server 保存 Thread overlay，并在 ChangeSet apply 时按路径 hash 处理冲突。前端不显示 E2B 创建、关闭或清理操作，也没有额外沙箱等待文案。Ask/Auto 的执行网络 posture 为 offline，Full Access 为 online；不提供本机 shell fallback。
+Workspace UX 的正常路径是：仅在初始空 Thread 的 Composer 下方以轻量 `WorkspacePreflightBar` 选择或创建 managed/linked Workspace；它只显示项目选择、类型和需要用户处理的 Thread 文件冲突/恢复操作。linked Workspace 通过 Tauri native picker 产生一次性 intent 并使用安全 display name，原始路径只在 Rust/API internal boundary 使用。选择会随新 Thread 写入不可变 Workspace/binding metadata；New 清空 draft selection，对话开始后不再显示该栏。Workspace/binding/profile 校验通过即可发送普通消息；只有 Agent 首次调用文件或 shell tool 时才创建或复用该 Thread 的 E2B 工作环境。api-server 保存 Thread overlay，并在 ChangeSet apply 时按路径 hash 处理冲突。前端不显示 E2B 创建、关闭或清理操作，也没有额外沙箱等待文案。Ask/Auto 的执行网络 posture 为 offline，Full Access 为 online；不提供本机 shell fallback。
 
 ## Rhino MCP 开发验证
 
@@ -158,7 +166,7 @@ Phase 6 真实 Tauri approval 验收若需要隔离 LangGraph 文件状态，只
 build 使用 Rust launcher 的 test seam：`TAURI_TEST_MODE=1`、
 `AGENT_SERVER_TEST_STATE_DIR=%TEMP%\\opendesign-phase6-agent-<run-id>` 和同目录内的
 `AGENT_SERVER_TEST_CONFIG` 必须同时提供。该目录必须是 `%TEMP%` 的直接子目录，config
-必须位于其中；launcher 仍用仓库 Agent project 的 `uv` 环境，但以临时目录作为 CWD，
+必须位于其中；launcher 仍用仓库 Agent workspace 的 `uv` 环境，但以临时目录作为 CWD，
 因此不会读取、复制、清空或覆盖仓库 `.langgraph_api`。该 seam 只服务一次性验收，
 不是 production configuration；实际结果见 [Phase 6 Tauri checklist](../../apps/desktop/tests/e2e/approval-phase6-tauri-checklist.md)。
 

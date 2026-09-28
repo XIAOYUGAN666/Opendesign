@@ -20,10 +20,10 @@ from src.modules.knowledge.exceptions import KnowledgeSearchFailure
 from src.modules.knowledge.ingestion.sources.url import UrlSourceRouter
 from src.modules.knowledge.retrieval.coordinator import KnowledgeRetrievalCoordinator
 from src.modules.knowledge.service import KnowledgeEnqueuer, KnowledgeService
-from src.modules.projects.service import ProjectService
+from src.modules.workspaces.service import WorkspaceService
 
 
-def get_project_service(request: Request) -> ProjectService:
+def get_workspace_service(request: Request) -> WorkspaceService:
     session_factory = getattr(request.app.state, "session_factory", None)
     data_dir = getattr(request.app.state, "api_server_data_dir", None)
     workspace_intent_ttl_seconds = getattr(request.app.state, "workspace_intent_ttl_seconds", None)
@@ -33,7 +33,7 @@ def get_project_service(request: Request) -> ProjectService:
         or not isinstance(workspace_intent_ttl_seconds, int)
     ):
         raise ApiContractViolation()
-    return ProjectService(
+    return WorkspaceService(
         session_factory,
         data_dir,
         workspace_intent_ttl=timedelta(seconds=workspace_intent_ttl_seconds),
@@ -41,11 +41,11 @@ def get_project_service(request: Request) -> ProjectService:
 
 
 def get_attachment_service(request: Request) -> AttachmentService:
-    projects = get_project_service(request)
+    workspaces = get_workspace_service(request)
     settings: Settings = request.app.state.attachment_settings
 
     async def validate_scope(scope: AttachmentScope) -> None:
-        await projects.get_runtime_binding(scope.project_id, scope.workspace_binding_version)
+        await workspaces.get_runtime_binding(scope.workspace_id, scope.workspace_binding_version)
 
     return compose_attachments(
         request.app.state.session_factory,

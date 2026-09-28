@@ -38,4 +38,4 @@ class KnowledgeResearchContext(BaseModel):
     scope: KnowledgeRetrievalScope = Field(default_factory=AllActiveGlobalScope)
     thread_id: UUID | None = None
     logical_run_id: UUID | None = None
-    project_id: UUID | None = None
+    workspace_id: UUID | None = None

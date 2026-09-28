@@ -10,7 +10,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_REQUEST_BYTES: usize = 64;
 const MAX_RESPONSE_BYTES: u64 = 64 * 1024;
-const RECONCILE_PATH: &str = "/project-runtime/reconcile";
+const RECONCILE_PATH: &str = "/workspace-runtime/reconcile";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentRuntimeReconcileError {
@@ -167,7 +167,7 @@ mod tests {
         let connection = AgentServerConnection::loopback(8123);
         assert_eq!(
             reconcile_endpoint(&connection),
-            Ok("http://127.0.0.1:8123/project-runtime/reconcile".to_string())
+            Ok("http://127.0.0.1:8123/workspace-runtime/reconcile".to_string())
         );
 
         let malformed = AgentServerConnection {
@@ -191,7 +191,7 @@ mod tests {
             let mut request = [0_u8; 4096];
             let read = stream.read(&mut request).expect("read reconcile request");
             let request = String::from_utf8_lossy(&request[..read]).to_ascii_lowercase();
-            assert!(request.starts_with("post /project-runtime/reconcile http/1.1"));
+            assert!(request.starts_with("post /workspace-runtime/reconcile http/1.1"));
             assert!(request.contains(&expected_authorization.to_ascii_lowercase()));
             assert!(request.contains("content-type: application/json"));
             stream

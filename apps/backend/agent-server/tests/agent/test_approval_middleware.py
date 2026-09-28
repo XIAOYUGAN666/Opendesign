@@ -15,7 +15,7 @@ from langgraph.runtime import Runtime as GraphRuntime
 from app.agent.params.middleware.approval.middleware import ApprovalPolicyMiddleware
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
 from app.agent.run_context import EffectiveRunContext
-from app.project_runtime.workspace_draft import DraftReference
+from app.workspace_runtime.workspace_draft import DraftReference
 
 
 class Store:
@@ -65,7 +65,7 @@ def effective(profile: str = "ask_user") -> dict[str, object]:
     return EffectiveRunContext(
         thread_id=uuid4(),
         logical_run_id=uuid4(),
-        project_id=uuid4(),
+        workspace_id=uuid4(),
         workspace_binding_version=1,
         workspace_snapshot_id=uuid4(),
         workspace_run_lease_id=uuid4(),
@@ -236,7 +236,7 @@ async def test_pending_draft_is_sealed_before_official_interrupt_and_cleared_on_
             return reference
 
     middleware = ApprovalPolicyMiddleware(
-        registry_service=Registry(), project_scope=Scope()
+        registry_service=Registry(), workspace_scope=Scope()
     )
     request = ModelRequest(
         state={

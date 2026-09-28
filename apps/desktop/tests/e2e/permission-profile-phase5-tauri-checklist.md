@@ -17,12 +17,12 @@ raw local paths.
 - [x] Initial keyboard focus was on Cancel. Cancelling emitted no profile update
       command and returned to Request approval.
 - [x] Confirming Full Access showed the persistent high-risk visual state.
-- [x] A real project run in Full Access made one harmless fixture Workspace
+- [x] A real workspace run in Full Access made one harmless fixture Workspace
       change and one HTTPS HEAD request. The resulting Workspace change was applied
       by the local API service; the visible response reported HTTP 200. The run
       completed normally and its online generation was deleted and confirmed absent
       from the owning lifecycle logs.
-- [x] The same Project then completed a second Full Access online run. It made a
+- [x] The same Workspace then completed a second Full Access online run. It made a
       second harmless Workspace file change and a second HTTPS HEAD request with
       HTTP 200; the lifecycle log showed a separate create/delete cycle for the
       newer generation.
@@ -32,7 +32,7 @@ raw local paths.
       transition completed.
 - [x] The disposable PostgreSQL containers, test listeners, and marked fixture
       workspaces were removed, and the known temporary API data directories were
-      removed. No production database, project, or source file was used as a test
+      removed. No production database, workspace, or source file was used as a test
       target.
 
 ## Explicit limitations

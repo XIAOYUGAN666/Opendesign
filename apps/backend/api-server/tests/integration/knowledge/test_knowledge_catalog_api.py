@@ -10,12 +10,12 @@ from sqlalchemy import create_engine, text
 from src.infrastructure.app_factory import create_app
 from src.infrastructure.config.settings import Settings
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
+WORKSPACE_ROOT = Path(__file__).resolve().parents[3]
 HEADERS = {"authorization": "Bearer public-token-for-integration-tests"}
 
 
 def _config(database_url: str) -> Config:
-    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    config = Config(str(WORKSPACE_ROOT / "alembic.ini"))
     config.set_main_option("sqlalchemy.url", database_url)
     return config
 

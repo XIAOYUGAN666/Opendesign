@@ -26,10 +26,10 @@ def test_locked_thread_metadata_contract_is_preserved_by_public_sdk(
         config_name="langgraph.json",
     )
 
-    project_id = str(uuid4())
+    workspace_id = str(uuid4())
     thread_id = str(uuid4())
     original_metadata = {
-        "project_id": project_id,
+        "workspace_id": workspace_id,
         "workspace_binding_version": 1,
         "archived": False,
         "title": "原始标题",
@@ -37,7 +37,7 @@ def test_locked_thread_metadata_contract_is_preserved_by_public_sdk(
 
     with running_agent_server(
         application,
-        project_root=AGENT_ROOT,
+        workspace_root=AGENT_ROOT,
     ) as server:
         client = get_sync_client(url=server.url)
 
@@ -58,7 +58,7 @@ def test_locked_thread_metadata_contract_is_preserved_by_public_sdk(
             graph_id="agent",
             if_exists="do_nothing",
             metadata={
-                "project_id": str(uuid4()),
+                "workspace_id": str(uuid4()),
                 "workspace_binding_version": 99,
                 "archived": True,
                 "title": "冲突重试标题",
@@ -96,10 +96,10 @@ def test_locked_thread_metadata_contract_is_preserved_by_public_sdk(
         )
         assert [row["thread_id"] for row in by_graph_id] == [thread_id]
 
-        by_project_id = client.threads.search(
-            metadata={"project_id": project_id},
+        by_workspace_id = client.threads.search(
+            metadata={"workspace_id": workspace_id},
         )
-        assert [row["thread_id"] for row in by_project_id] == [thread_id]
+        assert [row["thread_id"] for row in by_workspace_id] == [thread_id]
 
 
 def test_phase2_production_sources_do_not_import_langgraph_private_api() -> None:

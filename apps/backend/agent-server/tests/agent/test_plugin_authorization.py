@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.security.auth import authenticate, allow_project_runtime_store
+from app.security.auth import authenticate, allow_workspace_runtime_store
 
 
 @pytest.mark.asyncio
@@ -20,4 +20,4 @@ async def test_plugin_roles_and_exact_store_namespace(monkeypatch):
         ("runtime", ["plugin-runtime", "tool-preferences"], "*", False),
     ]:
         ctx = SimpleNamespace(user=SimpleNamespace(identity=role))
-        assert await allow_project_runtime_store(ctx, {"namespace": namespace, "key": key}) is expected
+        assert await allow_workspace_runtime_store(ctx, {"namespace": namespace, "key": key}) is expected

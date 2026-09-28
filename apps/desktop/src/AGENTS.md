@@ -5,9 +5,9 @@
 ## 所有权与目录
 
 - `app/` 是 routing-only：`layout.tsx`、`globals.css`、`(chat)` Route Group、`(conversation)` segment、`@artifact` Parallel Route、`page.tsx` 与就近 `__tests__/`。
-- `components/app-title-bar.tsx` 放全局标题栏 UI；`components/MyAssistant.tsx` 放唯一的 assistant-ui LangGraph runtime/provider 与 Thread composition；`components/api-server-provider.tsx` 放 Project/Knowledge 共用的唯一 API lifecycle context；`lib/desktop/window.ts` 放 Tauri 窗口能力适配层；`components/app-sidebar.tsx` 放 shadcn 主侧边栏；`components/chat/**` 与 `components/knowledge/**` 分别放聊天和知识库 route 的产品组件。
+- `components/app-title-bar.tsx` 放全局标题栏 UI；`components/MyAssistant.tsx` 放唯一的 assistant-ui LangGraph runtime/provider 与 Thread composition；`components/api-server-provider.tsx` 放 Workspace/Knowledge 共用的唯一 API lifecycle context；`lib/desktop/window.ts` 放 Tauri 窗口能力适配层；`components/app-sidebar.tsx` 放 shadcn 主侧边栏；`components/chat/**` 与 `components/knowledge/**` 分别放聊天和知识库 route 的产品组件。
 - `components/MyAssistant.tsx` 导出 Root Layout 使用的 `MyAssistantProvider`、对话页使用的 `MyAssistant` 以及同一 provider 下的窄状态 hooks；`components/assistant-ui/elements/` 与 `components/ui/` 保留官方 registry 文件及文件名。
-- `hooks/` 放官方 hooks、Agent/API lifecycle、Project 与 Knowledge server-authoritative hooks；`lib/api-server/` 放 Project/Knowledge 的 runtime-validated public clients；`lib/agent-server/` 放 typed lifecycle 与 Thread adapter；`lib/projects/` 放 Project selection/send gate；`lib/desktop/` 放跨组件复用的窄 Desktop/Tauri 能力适配器。
+- `hooks/` 放官方 hooks、Agent/API lifecycle、Workspace 与 Knowledge server-authoritative hooks；`lib/api-server/` 放 Workspace/Knowledge 的 runtime-validated public clients；`lib/agent-server/` 放 typed lifecycle 与 Thread adapter；`lib/workspaces/` 放 Workspace selection/send gate；`lib/desktop/` 放跨组件复用的窄 Desktop/Tauri 能力适配器。
 - `public/` 不属于 `src/`，位于 `apps/desktop/public/`，只接收用户真实静态资源。
 
 依赖方向是 `app → components/hooks/lib`：路由可以组合外部 owner；外部 owner 不得 import `@/app`，聊天 conversation 与 artifact 组件互不依赖。不要创建额外的 route abstraction、第二个 runtime/provider 文件或集中式 unit-test tree；共享 provider 只由 `MyAssistant.tsx` 拥有。

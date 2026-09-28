@@ -89,8 +89,8 @@ pub(crate) struct DevelopmentApiServerLauncher;
 
 impl ApiServerLauncher for DevelopmentApiServerLauncher {
     fn preflight(&self) -> ApiServerFuture<'_, Result<(), ApiServerInternalError>> {
-        let project_dir = default_api_server_cwd();
-        Box::pin(async move { validate_development_environment(&project_dir).await })
+        let workspace_dir = default_api_server_cwd();
+        Box::pin(async move { validate_development_environment(&workspace_dir).await })
     }
 
     fn spawn(
@@ -103,18 +103,18 @@ impl ApiServerLauncher for DevelopmentApiServerLauncher {
 }
 
 async fn validate_development_environment(
-    project_dir: &Path,
+    workspace_dir: &Path,
 ) -> Result<(), ApiServerInternalError> {
-    if !project_dir.is_dir() {
+    if !workspace_dir.is_dir() {
         return Err(ApiServerInternalError::DevelopmentEnvironment(
             "API Server directory is unavailable",
         ));
     }
     for required_file in ["pyproject.toml", "uv.lock"] {
-        let path = project_dir.join(required_file);
+        let path = workspace_dir.join(required_file);
         if !path.is_file() || std::fs::File::open(&path).is_err() {
             return Err(ApiServerInternalError::DevelopmentEnvironment(
-                "API Server project files are unavailable",
+                "API Server workspace files are unavailable",
             ));
         }
     }
@@ -122,11 +122,11 @@ async fn validate_development_environment(
     let mut child = Command::new(OsStr::new("uv"));
     child
         .arg("--version")
-        .current_dir(project_dir)
+        .current_dir(workspace_dir)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    install_reviewed_ambient_environment(&mut child, project_dir);
+    install_reviewed_ambient_environment(&mut child, workspace_dir);
     let mut child = child
         .spawn()
         .map_err(|_| ApiServerInternalError::DevelopmentEnvironment("uv is unavailable"))?;
@@ -297,7 +297,7 @@ fn is_test_database_url(database_url: &str) -> bool {
     suffix.len() == 32 && suffix.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-fn install_reviewed_ambient_environment(command: &mut Command, project_dir: &Path) {
+fn install_reviewed_ambient_environment(command: &mut Command, workspace_dir: &Path) {
     command.env_clear();
     for variable in ["SystemRoot", "PATH", "TEMP", "TMP"] {
         if let Some(value) = std::env::var_os(variable) {
@@ -305,7 +305,7 @@ fn install_reviewed_ambient_environment(command: &mut Command, project_dir: &Pat
         }
     }
     command.env("PYTHONUTF8", "1");
-    command.env("UV_CACHE_DIR", project_dir.join(".uv-cache"));
+    command.env("UV_CACHE_DIR", workspace_dir.join(".uv-cache"));
 }
 
 pub fn sanitize_api_server_log_line(channel: &str, line: &str) -> String {

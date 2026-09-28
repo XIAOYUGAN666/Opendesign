@@ -19,7 +19,7 @@ def context(**updates: object) -> EffectiveRunContext:
     values: dict[str, object] = {
         "thread_id": uuid4(),
         "logical_run_id": uuid4(),
-        "project_id": uuid4(),
+        "workspace_id": uuid4(),
         "workspace_binding_version": 2,
         "workspace_snapshot_id": uuid4(),
         "workspace_run_lease_id": uuid4(),
@@ -52,7 +52,7 @@ def test_exact_server_issued_grant_matches_only_every_bound_dimension() -> None:
     assert matches_thread_grant(grant=grant, action=action(), effective=effective)
     for field, value in {
         "thread_id": uuid4(),
-        "project_id": uuid4(),
+        "workspace_id": uuid4(),
         "workspace_binding_version": 9,
         "permission_profile_revision": 9,
     }.items():

@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from app.project_runtime.sandbox.template import (
+from app.workspace_runtime.sandbox.template import (
     SandboxTemplateError,
     TemplateIdentity,
     load_template_identity,

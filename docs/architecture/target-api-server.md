@@ -1,6 +1,6 @@
 # 目标 api-server 架构
 
-状态：目标形态与已实现的 Phase 1/3 Project slice。<code>apps/backend/api-server</code> 已实现 Project、唯一 primary WorkspaceBinding、短期 FolderIntent、principal separation、snapshot/ChangeSet 与 Thread workspace-task/overlay contract；真实 PostgreSQL migration、并发提交和故障恢复成熟度以代码、configuration、[当前状态](../status.md)与新近测试为准。
+状态：目标形态与已实现的 Phase 1/3 Workspace slice。<code>apps/backend/api-server</code> 已实现 Workspace、唯一 primary WorkspaceBinding、短期 FolderIntent、principal separation、snapshot/ChangeSet 与 Thread workspace-task/overlay contract；真实 PostgreSQL migration、并发提交和故障恢复成熟度以代码、configuration、[当前状态](../status.md)与新近测试为准。
 
 最后复核：2026-09-24
 
@@ -10,23 +10,23 @@ api-server 是独立的本地 FastAPI business API，拥有 OpenDesign business 
 
 它不代理 LangGraph stream、MCP tool call 或 Provider lifecycle；不拥有 Agent checkpoint、thread、run、interrupt/resume；不管理本地 Agent 或 Provider process。
 
-## 已接受的 Project / Workspace aggregate
+## 已接受的 Workspace / Workspace aggregate
 
 [ADR 0003](adr/0003-project-workspace-api-ownership.md) 与 [ADR 0005](adr/0005-use-workspace-snapshots-and-changesets.md) 已接受以下目标边界：
 
-- 一个 Project 在 v1 恰好拥有一个 active primary WorkspaceBinding；canonical local root 只存在于 api-server 私有存储和内部 service。
-- api-server 是 immutable WorkspaceSnapshot、以 Project/Thread/binding 为 key 的 WorkspaceTask/private overlay、Thread 内 WorkspaceRunLease、WorkspaceChangeSet、path conflict detection 与 recoverable apply journal 的唯一 owner。
+- 一个 Workspace 在 v1 恰好拥有一个 active primary WorkspaceBinding；canonical local root 只存在于 api-server 私有存储和内部 service。
+- api-server 是 immutable WorkspaceSnapshot、以 Workspace/Thread/binding 为 key 的 WorkspaceTask/private overlay、Thread 内 WorkspaceRunLease、WorkspaceChangeSet、path conflict detection 与 recoverable apply journal 的唯一 owner。
 - public API 只返回安全 display data；Tauri 的目录 intent 和 Agent Server 的 snapshot/changeset 协作只走受保护 internal contract。
-- Agent Server 只持 `project_id`、binding version、lease/snapshot/changeset opaque id 与传输中的 bytes，不 import 本 project，也不直接写本机目录。
-- LangGraph Thread 仍只拥有不可变 Project 引用以及自己的 message/checkpoint/interrupt；api-server 不复制 Agent state。
+- Agent Server 只持 `workspace_id`、binding version、lease/snapshot/changeset opaque id 与传输中的 bytes，不 import 本 workspace，也不直接写本机目录。
+- LangGraph Thread 仍只拥有不可变 Workspace 引用以及自己的 message/checkpoint/interrupt；api-server 不复制 Agent state。
 
-执行资源与数据隔离遵循 [ADR 0015](adr/0015-use-thread-scoped-execution-environments.md)：api-server 为每个 Project Thread 提供独立工作副本；E2B sandbox ID、文件、依赖和进程不写入 api-server public DTO，也不跨 Thread 共享。E2B 不可用不阻断纯回答；首次 workspace tool 才需要 sandbox。
+执行资源与数据隔离遵循 [ADR 0015](adr/0015-use-thread-scoped-execution-environments.md)：api-server 为每个 Workspace Thread 提供独立工作副本；E2B sandbox ID、文件、依赖和进程不写入 api-server public DTO，也不跨 Thread 共享。E2B 不可用不阻断纯回答；首次 workspace tool 才需要 sandbox。
 
-Phase 2 的 Agent-facing contract 只接受 Project id 与预期的 binding version，并
-返回 `projectStatus`、`bindingAvailability`、`workspaceBindingVersion` 和
+Phase 2 的 Agent-facing contract 只接受 Workspace id 与预期的 binding version，并
+返回 `workspaceStatus`、`bindingAvailability`、`workspaceBindingVersion` 和
 `syncPolicyVersion` 等安全字段。该 contract 由 `agent-internal` principal 保护；
 它不返回 canonical root、binding database id、folder intent、provider secret 或
-sandbox data。Agent Server 使用它在 Thread create/retry 时验证不可变 Project
+sandbox data。Agent Server 使用它在 Thread create/retry 时验证不可变 Workspace
 binding，api-server 不因此拥有 Thread migration 或 run admission。
 
 ## 已接受的 Knowledge aggregate
@@ -35,7 +35,7 @@ binding，api-server 不因此拥有 Thread migration 或 run admission。
 
 Desktop 只能通过 public typed API 呈现 catalog/job，并由 Tauri 的窄原生 picker 把路径直接提交给 internal intake；路径、provider credential、artifact locator 和 Qdrant client 不进入 WebView 或 Agent Server。当前同一 knowledge module 已实现窄 internal retrieval route，Agent Server 的 `knowledge-researcher` 只调用该 route，不能直连 Qdrant；旧 Neo4j 产品子代理不再作为回退。多文档质量基线、真实 Agent/Tauri 问答与 release-ready 仍须独立验收，当前没有 reranker。
 
-这些是 Phase 0B 接受的目标决策。Phase 1/3 已将 Project、唯一 primary WorkspaceBinding、短期 WorkspaceFolderIntent、snapshot、Thread task/overlay、Thread 内 lease、ChangeSet 与 apply journal 接入 api-server；该实现仍需通过真实 PostgreSQL migration、并发提交及 crash recovery gate。admin、cache、rate limit 与通用业务 task queue 仍属后续目标。
+这些是 Phase 0B 接受的目标决策。Phase 1/3 已将 Workspace、唯一 primary WorkspaceBinding、短期 WorkspaceFolderIntent、snapshot、Thread task/overlay、Thread 内 lease、ChangeSet 与 apply journal 接入 api-server；该实现仍需通过真实 PostgreSQL migration、并发提交及 crash recovery gate。admin、cache、rate limit 与通用业务 task queue 仍属后续目标。
 
 ## 独立项目边界
 
@@ -63,7 +63,7 @@ apps/backend/api-server/
     └── integration/
 ```
 
-configuration、dependency、migration、script、environment 与 test 全部留在该 project 内，不提升到 <code>apps/backend</code>。不得与 Agent Server 或 Provider 共享 Python package、lock、<code>.venv</code>、database 或 environment file。Python 使用仓库政策版本 3.12.10，并由 uv 管理。
+configuration、dependency、migration、script、environment 与 test 全部留在该 workspace 内，不提升到 <code>apps/backend</code>。不得与 Agent Server 或 Provider 共享 Python package、lock、<code>.venv</code>、database 或 environment file。Python 使用仓库政策版本 3.12.10，并由 uv 管理。
 
 Dockerfile 使用 multi-stage build，至少区分 dependency export、base environment、development/production runtime 与 migration task。
 

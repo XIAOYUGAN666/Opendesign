@@ -80,7 +80,7 @@ def test_factory_exposes_required_contexts_without_execution_side_effects(
         headers=_headers(phase0_server, phase0_server.internal_token),
     )
     thread = client.threads.create(
-        metadata={"project_id": "project-fixture"},
+        metadata={"workspace_id": "workspace-fixture"},
         graph_id="phase0_contract",
     )
     thread_id = thread["thread_id"]
@@ -135,11 +135,11 @@ def test_profile_store_metadata_cas_and_default_routes(
         "revision": 1,
     }
     thread = client.threads.create(
-        metadata={"project_id": "project-fixture"}, graph_id="phase0_contract"
+        metadata={"workspace_id": "workspace-fixture"}, graph_id="phase0_contract"
     )
     thread_id = thread["thread_id"]
     metadata = client.threads.get(thread_id)["metadata"]
-    assert metadata["project_id"] == "project-fixture"
+    assert metadata["workspace_id"] == "workspace-fixture"
     assert "path" not in metadata
     run = client.runs.wait(thread_id, "phase0_contract", input={"probe": "run"})
     assert run
@@ -174,17 +174,17 @@ def test_profile_store_metadata_cas_and_default_routes(
 def test_profile_and_factory_observation_survive_server_restart(
     phase0_application: Path,
 ) -> None:
-    project_root = Path(__file__).resolve().parents[2]
+    workspace_root = Path(__file__).resolve().parents[2]
     with running_agent_server(
         phase0_application,
-        project_root=project_root,
+        workspace_root=workspace_root,
         config_name="phase0.langgraph.json",
     ) as first:
         assert _write_profile(first, profile="auto_review", expected_revision=0).status_code == 200
 
     with running_agent_server(
         phase0_application,
-        project_root=project_root,
+        workspace_root=workspace_root,
         config_name="phase0.langgraph.json",
     ) as second:
         with httpx.Client(base_url=second.url) as http:
@@ -197,7 +197,7 @@ def test_profile_and_factory_observation_survive_server_restart(
             url=second.url, headers=_headers(second, second.internal_token)
         )
         thread = client.threads.create(
-            metadata={"project_id": "project-fixture"}, graph_id="phase0_contract"
+            metadata={"workspace_id": "workspace-fixture"}, graph_id="phase0_contract"
         )
         client.runs.wait(thread["thread_id"], "phase0_contract", input={"probe": "run"})
         events = client.store.search_items(("phase0", "factory-events"), limit=100)
@@ -423,10 +423,10 @@ def test_failed_profile_transition_keeps_admissions_closed_and_profile_visible(
 def test_restart_stays_closed_until_fixture_reconciliation_finishes(
     phase0_application: Path,
 ) -> None:
-    project_root = Path(__file__).resolve().parents[2]
+    workspace_root = Path(__file__).resolve().parents[2]
     with running_agent_server(
         phase0_application,
-        project_root=project_root,
+        workspace_root=workspace_root,
         config_name="phase0.langgraph.json",
         extra_env={"PHASE0_ADMISSION_START_CLOSED": "1"},
     ) as server:

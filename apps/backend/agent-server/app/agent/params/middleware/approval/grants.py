@@ -68,7 +68,7 @@ class ThreadApprovalGrant:
     source_interrupt_id: str
     descriptor: GrantDescriptor
     thread_id: UUID
-    project_id: UUID
+    workspace_id: UUID
     workspace_binding_version: int
     permission_profile_revision: int
     policy_schema_version: int
@@ -82,7 +82,7 @@ class ThreadApprovalGrant:
             "sourceInterruptId": self.source_interrupt_id,
             "descriptor": self.descriptor.model_dump(mode="json"),
             "threadId": str(self.thread_id),
-            "projectId": str(self.project_id),
+            "workspaceId": str(self.workspace_id),
             "workspaceBindingVersion": self.workspace_binding_version,
             "permissionProfileRevision": self.permission_profile_revision,
             "policySchemaVersion": self.policy_schema_version,
@@ -99,7 +99,7 @@ class ThreadApprovalGrant:
             "sourceInterruptId",
             "descriptor",
             "threadId",
-            "projectId",
+            "workspaceId",
             "workspaceBindingVersion",
             "permissionProfileRevision",
             "policySchemaVersion",
@@ -126,7 +126,7 @@ class ThreadApprovalGrant:
             source_interrupt_id=str(value["sourceInterruptId"]),
             descriptor=grant_descriptor_from_storage(descriptor_value),
             thread_id=UUID(str(value["threadId"])),
-            project_id=UUID(str(value["projectId"])),
+            workspace_id=UUID(str(value["workspaceId"])),
             workspace_binding_version=int(value["workspaceBindingVersion"]),
             permission_profile_revision=int(value["permissionProfileRevision"]),
             policy_schema_version=int(value["policySchemaVersion"]),
@@ -157,7 +157,7 @@ def issue_exact_action_grant(
         source_interrupt_id=source_interrupt_id,
         descriptor=descriptor,
         thread_id=effective.thread_id,
-        project_id=effective.project_id,
+        workspace_id=effective.workspace_id,
         workspace_binding_version=effective.workspace_binding_version,
         permission_profile_revision=effective.permission_profile_revision,
         policy_schema_version=1,
@@ -175,7 +175,7 @@ def matches_thread_grant(
         return False
     if (
         grant.thread_id != effective.thread_id
-        or grant.project_id != effective.project_id
+        or grant.workspace_id != effective.workspace_id
         or grant.workspace_binding_version != effective.workspace_binding_version
         or grant.permission_profile_revision != effective.permission_profile_revision
     ):

@@ -21,26 +21,26 @@ from app.permission_profile.repository import (
     PermissionProfileError,
     PermissionProfileRepository,
 )
-from app.project_runtime.api_server_client import ApiServerProjectClient
-from app.project_runtime.approval_resume import ApprovalResumeResolver
-from app.project_runtime.environment import (
+from app.workspace_runtime.api_server_client import ApiServerWorkspaceClient
+from app.workspace_runtime.approval_resume import ApprovalResumeResolver
+from app.workspace_runtime.environment import (
     load_api_server_environment,
     load_permission_profile_control_environment,
-    load_project_control_environment,
+    load_workspace_control_environment,
 )
-from app.project_runtime.resolver import ProjectRuntimeResolver
-from app.project_runtime.sandbox.lifecycle import ProjectSandboxLifecycle
-from app.project_runtime.sandbox.lifecycle import network_mode_for_profile
-from app.project_runtime.sandbox.repository import SandboxStoreRepository
-from app.project_runtime.session import (
-    ProjectExecutionSession,
+from app.workspace_runtime.resolver import WorkspaceRuntimeResolver
+from app.workspace_runtime.sandbox.lifecycle import WorkspaceSandboxLifecycle
+from app.workspace_runtime.sandbox.lifecycle import network_mode_for_profile
+from app.workspace_runtime.sandbox.repository import SandboxStoreRepository
+from app.workspace_runtime.session import (
+    WorkspaceExecutionSession,
 )
-from app.project_runtime.workspace_draft import DraftReference
-from app.project_runtime.thread_client import AgentRuntimeThreadClient
-from app.project_runtime.workspace.sync import WorkspaceSynchronizer
-from app.agent.params.backend.lazy_project import ProjectRunScope
+from app.workspace_runtime.workspace_draft import DraftReference
+from app.workspace_runtime.thread_client import AgentRuntimeThreadClient
+from app.workspace_runtime.filesystem.sync import WorkspaceSynchronizer
+from app.agent.params.backend.lazy_workspace import WorkspaceRunScope
 from app.agent.params.skills.registry import get_skill_runtime_registry
-from app.project_runtime.timing import RuntimeTiming
+from app.workspace_runtime.timing import RuntimeTiming
 from app.attachments.client import AttachmentClient
 from app.attachments.contracts_generated import AttachmentScope
 from app.attachments.sandbox_inputs import AttachmentSandboxInputs
@@ -49,7 +49,7 @@ from app.agent.params.middleware.attachments import AttachmentMiddleware
 
 
 @dataclass(frozen=True, slots=True)
-class OpenProjectExecution:
+class OpenWorkspaceExecution:
     session: object
     effective_run_context: EffectiveRunContext
 
@@ -57,24 +57,24 @@ class OpenProjectExecution:
 def _run_identifiers(config: RunnableConfig) -> tuple[UUID, UUID]:
     configurable = config.get("configurable", {})
     if not isinstance(configurable, dict):
-        raise ValueError("Project execution requires a public thread and run identity")
+        raise ValueError("Workspace execution requires a public thread and run identity")
     try:
         return UUID(str(configurable["thread_id"])), UUID(str(configurable["run_id"]))
     except (KeyError, TypeError, ValueError) as error:
         raise ValueError(
-            "Project execution requires a public thread and run identity"
+            "Workspace execution requires a public thread and run identity"
         ) from error
 
 
 @contextlib.asynccontextmanager
-async def open_project_execution(*, config: RunnableConfig, runtime: ServerRuntime):
+async def open_workspace_execution(*, config: RunnableConfig, runtime: ServerRuntime):
     api_environment = load_api_server_environment(os.environ)
-    control_environment = load_project_control_environment(os.environ)
+    control_environment = load_workspace_control_environment(os.environ)
     permission_environment = load_permission_profile_control_environment(os.environ)
     thread_id, run_id = _run_identifiers(config)
-    api = ApiServerProjectClient(api_environment)
+    api = ApiServerWorkspaceClient(api_environment)
     pending = await ApprovalStateClient(permission_environment).read_pending(thread_id)
-    resolver = ProjectRuntimeResolver(
+    resolver = WorkspaceRuntimeResolver(
         AgentRuntimeThreadClient(control_environment), api
     )
     repository = SandboxStoreRepository(runtime.store)
@@ -89,7 +89,7 @@ async def open_project_execution(*, config: RunnableConfig, runtime: ServerRunti
         effective_run_context = EffectiveRunContext(
             thread_id=thread_id,
             logical_run_id=run_id,
-            project_id=resolved.binding.project_id,
+            workspace_id=resolved.binding.workspace_id,
             workspace_binding_version=resolved.binding.workspace_binding_version,
             sandbox_network_mode=network_mode_for_profile(profile.profile),
             permission_profile=profile.profile,
@@ -99,16 +99,16 @@ async def open_project_execution(*, config: RunnableConfig, runtime: ServerRunti
         timing = RuntimeTiming(run_id=run_id, thread_id=thread_id)
         timing.mark("run_admitted")
 
-        async def open_task_session() -> ProjectExecutionSession:
-            lifecycle = ProjectSandboxLifecycle(
+        async def open_task_session() -> WorkspaceExecutionSession:
+            lifecycle = WorkspaceSandboxLifecycle(
                 repository=repository,
                 has_e2b_credential=bool(os.environ.get("E2B_API_KEY", "").strip()),
             )
-            session = await ProjectExecutionSession.open_task(
+            session = await WorkspaceExecutionSession.open_task(
                 api=api,
                 lifecycle=lifecycle,
                 synchronizer=synchronizer,
-                project_id=resolved.binding.project_id,
+                workspace_id=resolved.binding.workspace_id,
                 thread_id=thread_id,
                 run_id=run_id,
                 logical_run_id=run_id,
@@ -126,17 +126,17 @@ async def open_project_execution(*, config: RunnableConfig, runtime: ServerRunti
                 raise PermissionProfileError("PERMISSION_PROFILE_UNAVAILABLE")
             return session
 
-        session = ProjectRunScope(open_task_session, timing=timing)
+        session = WorkspaceRunScope(open_task_session, timing=timing)
         session.effective_run_context = effective_run_context
         async with session:
-            yield OpenProjectExecution(
+            yield OpenWorkspaceExecution(
                 session=session,
                 effective_run_context=effective_run_context,
             )
     else:
         resolution = await ApprovalResumeResolver(
             api=api,
-            project_resolver=resolver,
+            workspace_resolver=resolver,
         ).resolve(
             thread_id=thread_id,
             pending=pending,
@@ -145,16 +145,16 @@ async def open_project_execution(*, config: RunnableConfig, runtime: ServerRunti
         timing = RuntimeTiming(run_id=run_id, thread_id=thread_id)
         timing.mark("run_admitted")
 
-        async def open_resumed_task_session() -> ProjectExecutionSession:
-            lifecycle = ProjectSandboxLifecycle(
+        async def open_resumed_task_session() -> WorkspaceExecutionSession:
+            lifecycle = WorkspaceSandboxLifecycle(
                 repository=repository,
                 has_e2b_credential=bool(os.environ.get("E2B_API_KEY", "").strip()),
             )
-            resumed = await ProjectExecutionSession.open_task(
+            resumed = await WorkspaceExecutionSession.open_task(
                 api=api,
                 lifecycle=lifecycle,
                 synchronizer=synchronizer,
-                project_id=effective_run_context.project_id,
+                workspace_id=effective_run_context.workspace_id,
                 thread_id=thread_id,
                 run_id=run_id,
                 logical_run_id=effective_run_context.logical_run_id,
@@ -176,10 +176,10 @@ async def open_project_execution(*, config: RunnableConfig, runtime: ServerRunti
             return resumed
 
         async def finalize_pending_draft(reference: DraftReference) -> None:
-            await ProjectExecutionSession.commit_pending_draft(
+            await WorkspaceExecutionSession.commit_pending_draft(
                 api=api,
                 reference=reference,
-                project_id=effective_run_context.project_id,
+                workspace_id=effective_run_context.workspace_id,
                 thread_id=thread_id,
                 run_id=run_id,
                 workspace_binding_version=(
@@ -187,7 +187,7 @@ async def open_project_execution(*, config: RunnableConfig, runtime: ServerRunti
                 ),
             )
 
-        session = ProjectRunScope(
+        session = WorkspaceRunScope(
             open_resumed_task_session,
             timing=timing,
             draft_reference=resolution.draft_reference,
@@ -195,7 +195,7 @@ async def open_project_execution(*, config: RunnableConfig, runtime: ServerRunti
         )
         session.effective_run_context = effective_run_context
         async with session:
-            yield OpenProjectExecution(
+            yield OpenWorkspaceExecution(
                 session=session,
                 effective_run_context=effective_run_context,
             )
@@ -214,10 +214,10 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
         finally:
             await asyncio.to_thread(skill_snapshot.close)
         return
-    async with open_project_execution(config=config, runtime=runtime) as execution:
+    async with open_workspace_execution(config=config, runtime=runtime) as execution:
         context = execution.effective_run_context
         attachment_scope = AttachmentScope(
-            project_id=context.project_id, thread_id=context.thread_id,
+            workspace_id=context.workspace_id, thread_id=context.thread_id,
             workspace_binding_version=context.workspace_binding_version,
         )
         attachment_client = AttachmentClient(load_api_server_environment(os.environ))
@@ -230,7 +230,7 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
                 yield await asyncio.to_thread(
                     build_agent_graph,
                     backend=execution.session.backend,
-                    project_session=execution.session,
+                    workspace_session=execution.session,
                     effective_run_context=execution.effective_run_context,
                     plugin_catalog=plugin_catalog,
                     skills_root=skill_snapshot.root,

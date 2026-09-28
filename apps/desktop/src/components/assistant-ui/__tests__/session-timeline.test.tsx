@@ -49,8 +49,8 @@ describe("SessionTimeline", () => {
         { type: "reasoning", text: "这是详细的思考过程推演", status: { type: "complete" } },
         {
           type: "tool-call",
-          toolName: "get_project_summary",
-          args: { projectId: "p-123" },
+          toolName: "get_workspace_summary",
+          args: { workspaceId: "p-123" },
           result: { name: "OpenDesign" },
           status: { type: "complete" },
           toolCallId: "call-1",
@@ -72,15 +72,15 @@ describe("SessionTimeline", () => {
     // Both reasoning (深度思考) and tool-call (运行) are visible
     expect(screen.getByText("深度思考")).toBeInTheDocument();
     expect(screen.getAllByText("运行").length).toBeGreaterThan(0);
-    expect(screen.getByText("get_project_summary")).toBeInTheDocument();
+    expect(screen.getByText("get_workspace_summary")).toBeInTheDocument();
 
     // Click on the tool call to expand request and result
-    const toolTrigger = screen.getByRole("button", { name: /get_project_summary/u });
+    const toolTrigger = screen.getByRole("button", { name: /get_workspace_summary/u });
     fireEvent.click(toolTrigger);
 
     expect(screen.getByText("Request")).toBeInTheDocument();
     expect(screen.getByText("Result")).toBeInTheDocument();
-    expect(screen.getByText(/"projectId": "p-123"/)).toBeInTheDocument();
+    expect(screen.getByText(/"workspaceId": "p-123"/)).toBeInTheDocument();
     expect(screen.getByText(/"name": "OpenDesign"/)).toBeInTheDocument();
 
     // Click on the reasoning step to expand thinking content

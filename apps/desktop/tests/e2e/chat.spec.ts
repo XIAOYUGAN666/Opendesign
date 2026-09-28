@@ -9,7 +9,7 @@ async function selectTheme(page: Page, label: string) {
   await page.getByRole("menuitem", { name: label, exact: true }).click();
 }
 
-async function selectBrowserProject(page: Page) {
+async function selectBrowserWorkspace(page: Page) {
   await page
     .getByRole("combobox", { name: /^(选择项目|浏览器项目)$/u })
     .click();
@@ -167,7 +167,7 @@ test.describe("Next.js App Router chat", () => {
     });
 
     await page.goto("/");
-    await selectBrowserProject(page);
+    await selectBrowserWorkspace(page);
 
     const composer = page.getByRole("textbox", { name: "消息输入框" });
     const sendButton = page.getByRole("button", { name: "发送消息" });
@@ -256,7 +256,7 @@ test.describe("Next.js App Router chat", () => {
     await expect(separator).toHaveCount(0);
     await expect(composer).toBeEnabled();
     await expect(sendButton).toBeDisabled();
-    await selectBrowserProject(page);
+    await selectBrowserWorkspace(page);
 
     await composer.fill("请生成一个可以被取消的回答");
     await composer.press("Shift+Enter");
@@ -341,7 +341,7 @@ test.describe("Next.js App Router chat", () => {
   }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.goto("/");
-    await selectBrowserProject(page);
+    await selectBrowserWorkspace(page);
 
     const conversation = page.getByRole("region", { name: "对话区域" });
     const composer = page.getByRole("textbox", { name: "消息输入框" });
@@ -401,7 +401,7 @@ test.describe("Next.js App Router chat", () => {
 
   test("creates a new thread and restores a history item", async ({ page }) => {
     await page.goto("/");
-    await selectBrowserProject(page);
+    await selectBrowserWorkspace(page);
 
     const conversation = page.getByRole("region", { name: "对话区域" });
     const composer = page.getByRole("textbox", { name: "消息输入框" });
@@ -477,7 +477,7 @@ test.describe("Next.js App Router chat", () => {
     page,
   }) => {
     await page.goto("/");
-    await selectBrowserProject(page);
+    await selectBrowserWorkspace(page);
 
     const conversation = page.getByRole("region", { name: "对话区域" });
     const navigation = page.getByRole("navigation", { name: "主导航" });
@@ -520,7 +520,7 @@ test.describe("Next.js App Router chat", () => {
   }) => {
     await page.setViewportSize({ width: 1920, height: 900 });
     await page.goto("/");
-    await selectBrowserProject(page);
+    await selectBrowserWorkspace(page);
 
     const conversation = page.getByRole("region", { name: "对话区域" });
     const threadViewport = conversation.locator(

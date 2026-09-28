@@ -12,7 +12,7 @@ from src.modules.attachments.models import (
     ChatAttachmentExtraction,
     ChatAttachmentReference,
 )
-from tests.integration.test_project_runtime_binding import (
+from tests.integration.test_workspace_runtime_binding import (
     AGENT_TOKEN,
     PUBLIC_TOKEN,
     TAURI_TOKEN,
@@ -26,14 +26,14 @@ from tests.integration.test_project_runtime_binding import (
 def attachment_client(postgres_url, tmp_path):
     command.upgrade(_migration_config(postgres_url), "head")
     with TestClient(create_app(_settings(postgres_url, tmp_path))) as client:
-        project = client.post(
-            "/api/v1/projects",
+        workspace = client.post(
+            "/api/v1/workspaces",
             headers=_headers(PUBLIC_TOKEN),
             json={"kind": "managed", "name": "attachment test"},
         ).json()
         scope = {
-            "projectId": project["id"],
-            "workspaceBindingVersion": project["primaryWorkspace"]["bindingVersion"],
+            "workspaceId": workspace["id"],
+            "workspaceBindingVersion": workspace["primaryWorkspace"]["bindingVersion"],
             "threadId": str(uuid4()),
         }
         yield client, scope
@@ -41,7 +41,7 @@ def attachment_client(postgres_url, tmp_path):
     try:
         with engine.begin() as connection:
             owned = select(ChatAttachment.id).where(
-                ChatAttachment.project_id == UUID(scope["projectId"])
+                ChatAttachment.workspace_id == UUID(scope["workspaceId"])
             )
             connection.execute(
                 delete(ChatAttachmentExtraction).where(
@@ -54,7 +54,9 @@ def attachment_client(postgres_url, tmp_path):
                 )
             )
             connection.execute(
-                delete(ChatAttachment).where(ChatAttachment.project_id == UUID(scope["projectId"]))
+                delete(ChatAttachment).where(
+                    ChatAttachment.workspace_id == UUID(scope["workspaceId"])
+                )
             )
     finally:
         engine.dispose()

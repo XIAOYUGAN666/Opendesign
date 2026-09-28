@@ -1,0 +1,100 @@
+param([switch]$KnowledgeFixture)
+
+$ErrorActionPreference = "Stop"
+
+$agentWorkspaceRoot = (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path
+$runRoot = Join-Path `
+  ([System.IO.Path]::GetTempPath()) `
+  ("opendesign-workspace-preflight-" + [Guid]::NewGuid().ToString("N"))
+$applicationRoot = Join-Path $runRoot "application"
+New-Item -ItemType Directory -Path $applicationRoot -Force | Out-Null
+
+Copy-Item `
+  -LiteralPath (Join-Path $PSScriptRoot "workspace_preflight_agent.py") `
+  -Destination $applicationRoot
+Copy-Item `
+  -LiteralPath (Join-Path $PSScriptRoot "workspace_preflight_control_api.py") `
+  -Destination $applicationRoot
+if ($KnowledgeFixture) {
+  Copy-Item `
+    -LiteralPath (Join-Path $PSScriptRoot "knowledge_subagent_agent.py") `
+    -Destination $applicationRoot
+}
+
+$config = Get-Content `
+  -LiteralPath (Join-Path $PSScriptRoot "workspace_preflight.langgraph.json") `
+  -Raw | ConvertFrom-Json
+$config.dependencies = @($agentWorkspaceRoot)
+if ($env:E2E_FRONTEND_PORT) {
+  $config.http.cors.allow_origins += "http://127.0.0.1:$($env:E2E_FRONTEND_PORT)"
+}
+if ($KnowledgeFixture) {
+  $config.graphs.agent = "./knowledge_subagent_agent.py:agent"
+}
+$config | ConvertTo-Json -Depth 10 | Set-Content `
+  -LiteralPath (Join-Path $applicationRoot "workspace_preflight.langgraph.json") `
+  -Encoding utf8
+
+$apiStdoutLog = Join-Path $PSScriptRoot ".workspace-preflight-api.stdout.log"
+$apiStderrLog = Join-Path $PSScriptRoot ".workspace-preflight-api.stderr.log"
+$apiProcess = Start-Process `
+  -FilePath "uv" `
+  -ArgumentList @(
+    "run", "--project", $agentWorkspaceRoot, "uvicorn", "workspace_preflight_http_app:app",
+    "--host", "127.0.0.1", "--port", "8124"
+  ) `
+  -WorkingDirectory $PSScriptRoot `
+  -WindowStyle Hidden `
+  -RedirectStandardOutput $apiStdoutLog `
+  -RedirectStandardError $apiStderrLog `
+  -PassThru
+
+try {
+  $apiReady = $false
+  $healthHeaders = @{
+    Authorization = "Bearer " + ("e" * 64)
+  }
+  for ($attempt = 0; $attempt -lt 100; $attempt++) {
+    if ($apiProcess.HasExited) {
+      throw "Workspace preflight API fixture exited before readiness."
+    }
+    try {
+      $health = Invoke-WebRequest `
+        -Uri "http://127.0.0.1:8124/ok" `
+        -Headers $healthHeaders `
+        -UseBasicParsing
+      if ($health.StatusCode -eq 200) {
+        $apiReady = $true
+        break
+      }
+    } catch {
+      # The fixture is still starting; keep the bounded readiness probe.
+    }
+    Start-Sleep -Milliseconds 100
+  }
+  if (-not $apiReady) {
+    throw "Workspace preflight API fixture did not become ready."
+  }
+
+  Push-Location $applicationRoot
+  & uv run --project $agentWorkspaceRoot langgraph dev `
+    --config workspace_preflight.langgraph.json `
+    --no-browser --no-reload --host 127.0.0.1 --port 8123
+  $exitCode = $LASTEXITCODE
+  Pop-Location
+} finally {
+  if ($apiProcess -and -not $apiProcess.HasExited) {
+    Stop-Process -Id $apiProcess.Id -Force
+  }
+  if (Test-Path -LiteralPath $runRoot) {
+    $temporaryParent = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath()).TrimEnd('\', '/')
+    $resolvedRunRoot = [System.IO.Path]::GetFullPath($runRoot)
+    if (-not $resolvedRunRoot.StartsWith($temporaryParent + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase) -or
+        -not ([System.IO.Path]::GetFileName($resolvedRunRoot) -match '^opendesign-workspace-preflight-[0-9a-f]{32}$')) {
+      throw "Refusing to remove an unexpected fixture directory."
+    }
+    Remove-Item -LiteralPath $runRoot -Recurse -Force
+  }
+}
+
+exit $exitCode

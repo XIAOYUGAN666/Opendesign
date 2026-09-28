@@ -25,8 +25,8 @@ export default defineConfig({
   webServer: [
     {
       command: knowledgeFixture
-        ? "pwsh -NoProfile -File start_project_preflight_e2e.ps1 -KnowledgeFixture"
-        : "pwsh -NoProfile -File start_project_preflight_e2e.ps1",
+        ? "pwsh -NoProfile -File start_workspace_preflight_e2e.ps1 -KnowledgeFixture"
+        : "pwsh -NoProfile -File start_workspace_preflight_e2e.ps1",
       cwd: "../backend/agent-server/tests/fixtures",
       url: "http://127.0.0.1:8123/ok",
       reuseExistingServer: false,

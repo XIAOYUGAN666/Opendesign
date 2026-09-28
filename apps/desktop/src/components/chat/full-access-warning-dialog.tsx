@@ -49,7 +49,7 @@ export function FullAccessWarningDialog({
                   要开启完全访问权限吗？
                 </DialogTitle>
                 <DialogDescription>
-                  完全访问权限会让新运行按需使用联网执行环境，并自动执行已注册、已规范化且受工作区边界约束的动作。
+                  完全访问权限会让新运行按需使用联网执行环境，并自动执行已注册、已规范化且受项目边界约束的动作。
                   正在运行或等待审批的任务保留原权限。切回其他模式仅影响新运行；如需立即停止联网操作，请先停止相关任务。
                 </DialogDescription>
               </div>

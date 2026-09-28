@@ -10,7 +10,7 @@ from app.attachments.contracts_generated import AttachmentScope, AttachmentView,
 
 @pytest.mark.asyncio
 async def test_paginated_read_and_all_mutations_denied():
-    scope = AttachmentScope(project_id=uuid4(), thread_id=uuid4(), workspace_binding_version=1)
+    scope = AttachmentScope(workspace_id=uuid4(), thread_id=uuid4(), workspace_binding_version=1)
     identifier = uuid4()
     payload = b"one\ntwo\nthree"
     view = AttachmentView(

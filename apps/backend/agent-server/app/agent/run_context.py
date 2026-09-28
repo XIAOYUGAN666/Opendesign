@@ -9,14 +9,14 @@ from app.permission_profile.types import PermissionProfile
 
 
 class EffectiveRunContext(BaseModel):
-    """Frozen, server-only authority for one Project execution attempt."""
+    """Frozen, server-only authority for one Workspace execution attempt."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
 
     schema_version: Literal[2] = Field(default=2, alias="schemaVersion")
     thread_id: UUID = Field(alias="threadId")
     logical_run_id: UUID = Field(alias="logicalRunId")
-    project_id: UUID = Field(alias="projectId")
+    workspace_id: UUID = Field(alias="workspaceId")
     workspace_binding_version: int = Field(
         alias="workspaceBindingVersion", gt=0, strict=True
     )
@@ -49,7 +49,7 @@ class EffectiveRunContext(BaseModel):
             "schemaVersion": self.schema_version,
             "threadId": str(self.thread_id),
             "logicalRunId": str(self.logical_run_id),
-            "projectId": str(self.project_id),
+            "workspaceId": str(self.workspace_id),
             "workspaceBindingVersion": self.workspace_binding_version,
             "workspaceTaskId": (
                 None if self.workspace_task_id is None else str(self.workspace_task_id)

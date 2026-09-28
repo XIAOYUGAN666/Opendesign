@@ -123,7 +123,7 @@ function RootLayoutShell() {
 
 `TypingIndicator` 使用同一 assistant-ui runtime 的 `thread.isRunning` 与最新 message parts：仅在 run 已开始且最新 assistant message 还没有 content 时，显示在 Composer 正上方的 viewport footer control slot；首个 content 到达后立即消失，并把该位置还给 `ThreadPrimitive.ScrollToBottom`。它不创建第二份 loading state。
 
-`ProjectAssistantMessage` 是 tool activity 的产品组合 owner。它使用严格、closed-key v1 parser 读取同一 runtime 的当前 `turn_activity` 与消息自身的 `ui` boundary data part：当前运行轮只用当前 state，较早已完成轮在最新 state 指向另一轮时从匹配自身 message ID 的有效 boundary 恢复完成时间；unknown、stale、malformed 或无法唯一映射的 slice 一律 fail open，继续用默认消息顺序展示全部 part。有效 activity 以稳定 tool-call id 建立 `PartByIndex`，保持原始 part 顺序，并只创建一个外层 `ToolTimeline`；已注册的 specialized tool UI 优先，只读 `ProjectToolCallPresentation` fallback 不含 approval callback、按钮、`addResult` 或 resume。官方 registry 的 Tool Call、Tool Timeline 与 Thinking Indicator 保持原路径；唯一接受的 registry seam 是 Timeline 可传稳定 id 和逐步 renderer。
+`WorkspaceAssistantMessage` 是 tool activity 的产品组合 owner。它使用严格、closed-key v1 parser 读取同一 runtime 的当前 `turn_activity` 与消息自身的 `ui` boundary data part：当前运行轮只用当前 state，较早已完成轮在最新 state 指向另一轮时从匹配自身 message ID 的有效 boundary 恢复完成时间；unknown、stale、malformed 或无法唯一映射的 slice 一律 fail open，继续用默认消息顺序展示全部 part。有效 activity 以稳定 tool-call id 建立 `PartByIndex`，保持原始 part 顺序，并只创建一个外层 `ToolTimeline`；已注册的 specialized tool UI 优先，只读 `WorkspaceToolCallPresentation` fallback 不含 approval callback、按钮、`addResult` 或 resume。官方 registry 的 Tool Call、Tool Timeline 与 Thinking Indicator 保持原路径；唯一接受的 registry seam 是 Timeline 可传稳定 id 和逐步 renderer。
 
 `AssistantThinkingStatus` 只属于最后一个仍运行的 assistant message，位于内容之后、message footer/action bar 之前，处于普通文档流且不受 Timeline disclosure 影响。它与 viewport dots 可以同时可见，但只有消息内状态拥有 live-region announcement，其余重复视觉为 decorative；没有第二个计时器。完成耗时只消费 server `elapsedMs`，运行态显示只插值 `startedAt`，不得写回 runtime 或 checkpoint。
 
@@ -145,21 +145,21 @@ Agent/API Server 的正常启动属于 Tauri application setup 和 Tauri process
 
 技能 Host IPC contract 由 Rust schemars 生成，Agent activation contract 由 Pydantic OpenAPI 生成；`src/hooks/use-skill-catalog.ts` 只投影 Host 安装与 Agent 同摘要、同 revision 的同步/启用状态。本机导入 token 只存在页面内存，需预览并分别确认安装和信任；安装本身不自动启用。浏览器 E2E 的 RFEM 卡片有明显 fixture 标记，不作为 native 安装证据。
 
-`src/components/plugins/` owns `/plugins` presentation；`src/lib/plugins/client.ts` 通过 typed Tauri IPC 提交安装、更新、卸载、配置和 lifecycle 意图，并 runtime-validate Host response。Host 的 `PluginViewV1.detail` 是由 Rust contract 生成的 discriminated union：RFEM 与 Rhino 分别进入 `dlubalRfem`、`rhino` detail owner，不用一组扁平可选字段互相污染。Rhino UI 可呈现 `activationPending`、waiting、Bridge/Provider 和 Agent attachment 的分离状态，但不启动 Rhino、不选择 Rhino file/Project/instance，也不调用 RhinoCommon。
+`src/components/plugins/` owns `/plugins` presentation；`src/lib/plugins/client.ts` 通过 typed Tauri IPC 提交安装、更新、卸载、配置和 lifecycle 意图，并 runtime-validate Host response。Host 的 `PluginViewV1.detail` 是由 Rust contract 生成的 discriminated union：RFEM 与 Rhino 分别进入 `dlubalRfem`、`rhino` detail owner，不用一组扁平可选字段互相污染。Rhino UI 可呈现 `activationPending`、waiting、Bridge/Provider 和 Agent attachment 的分离状态，但不启动 Rhino、不选择 Rhino file/Workspace/instance，也不调用 RhinoCommon。
 
 `src/lib/plugins/agent-client.ts` 仅查询 Tauri 已附着 connector 对应的 Agent-owned 实际 MCP tool list；UI 不把 signed preview 冒充运行时工具，不复制 Provider schema。三项 Rhino 高风险工具初始 disabled；Frontend 的工具开关只修改 Agent preference，execution approval 与 permit gate 仍由 Agent Server 执行。Frontend errors 只通过 `plugin-error-guidance.ts` 将安全 owner category 映射成用户提示，不显示 raw local path、command、token 或 environment。
 
-## Project domain composition
+## Workspace domain composition
 
-`components/chat/project-picker.tsx`、`create-project-dialog.tsx`、`project-preflight-bar.tsx`、`project-recovery-action.tsx` 与 `project-thread-tree.tsx` 是 Frontend 产品域组合，可以直接依赖 `hooks/`、`lib/projects/`、`lib/desktop/workspace.ts` 和同一 assistant-ui runtime。它们负责 Project catalog、managed/linked create、native picker intent、relink、new-Thread selection、Send preflight 和 sidebar projection；不能保存 raw path、复制 Thread/message state 或创建第二个 runtime。`ProjectPicker` 使用受控 Base UI Combobox：弹层内提供搜索，项目列表保持 catalog 原顺序，选中项只在原位高亮并显示勾选；不可用但未归档的项目仍可被选中以进入恢复操作，Send 继续由 gate 阻止；列表具有固定最大高度和滚动能力，“新建项目”固定在滚动区外。选择、outside press 与 Escape 会关闭弹层，不使用定时关闭。`CreateProjectDialog` 在提交前选择零或一个 folder intent：零个走默认位置的 managed create（需要项目名称），一个走 linked create（使用所选文件夹的安全 display name，不再要求另填项目名称），不存在多文件夹模型；relink 始终携带既有 Project identity 与新 intent。
+`components/chat/workspace-picker.tsx`、`create-workspace-dialog.tsx`、`workspace-preflight-bar.tsx`、`workspace-recovery-action.tsx` 与 `workspace-thread-tree.tsx` 是 Frontend 产品域组合，可以直接依赖 `hooks/`、`lib/workspaces/`、`lib/desktop/workspace.ts` 和同一 assistant-ui runtime。它们负责 Workspace catalog、managed/linked create、native picker intent、relink、new-Thread selection、Send preflight 和 sidebar projection；不能保存 raw path、复制 Thread/message state 或创建第二个 runtime。`WorkspacePicker` 使用受控 Base UI Combobox：弹层内提供搜索，项目列表保持 catalog 原顺序，选中项只在原位高亮并显示勾选；不可用但未归档的项目仍可被选中以进入恢复操作，Send 继续由 gate 阻止；列表具有固定最大高度和滚动能力，“新建项目”固定在滚动区外。选择、outside press 与 Escape 会关闭弹层，不使用定时关闭。`CreateWorkspaceDialog` 在提交前选择零或一个 folder intent：零个走默认位置的 managed create（需要项目名称），一个走 linked create（使用所选文件夹的安全 display name，不再要求另填项目名称），不存在多文件夹模型；relink 始终携带既有 Workspace identity 与新 intent。
 
-`components/assistant-ui/elements/` 仍只保留 generic assistant-ui presentation。Project-specific semantics 不写入官方元素；`thread.aui.tsx` 只接收安全的 disabled reason 和可选 Composer footer，footer 是初始空 Thread 中白色 Composer 下方的独立承托层，`ProjectPreflightBar` 只显示项目选择、类型和紧凑的 Thread 冲突/恢复操作；不可操作 gate 的文字原因保留给 Send 的无障碍说明，对话开始后整个 footer 不再渲染。`useProjectExecutionReadiness` 将当前 assistant-ui Thread ID 纳入请求和缓存键；普通对话不受远端 E2B 是否已启动或回收影响，只有服务端返回的 Project/binding/当前 Thread workspace 冲突状态参与 Send gate。Frontend 不管理沙箱或展示生命周期提示。
+`components/assistant-ui/elements/` 仍只保留 generic assistant-ui presentation。Workspace-specific semantics 不写入官方元素；`thread.aui.tsx` 只接收安全的 disabled reason 和可选 Composer footer，footer 是初始空 Thread 中白色 Composer 下方的独立承托层，`WorkspacePreflightBar` 只显示项目选择、类型和紧凑的 Thread 冲突/恢复操作；不可操作 gate 的文字原因保留给 Send 的无障碍说明，对话开始后整个 footer 不再渲染。`useWorkspaceExecutionReadiness` 将当前 assistant-ui Thread ID 纳入请求和缓存键；普通对话不受远端 E2B 是否已启动或回收影响，只有服务端返回的 Workspace/binding/当前 Thread workspace 冲突状态参与 Send gate。Frontend 不管理沙箱或展示生命周期提示。
 
 Todo 展示直接消费同一 runtime 的 `useLangChainState("todos")`。`todo-list.tsx` 内的 `TodoListPopover` 校验并派生展示数据，与官方 `TodoList` 同文件；不新增 Store、Runtime、独立 hook 或 `todo-list-popover.tsx`。`ThreadViewportControl` 保持箭头/等待指示器居中，Todo 入口独立位于左侧；浮窗使用现有 shadcn/Base UI Popover 的原生 `openOnHover` 行为。
 
 ## 官方 source 规则
 
-`components/ui/`、`components/assistant-ui/elements/` 与其 hooks 是官方生成 source，保留官方路径、文件名、大小写和 package-compatible 内容。新增组件先阅读官方文档，执行 `pnpm exec shadcn info --json`、对应 registry `view`/`--dry-run`，再生成；产品布局和 Project 语义写在相邻 `components/chat/project-*` owner，不复制官方 Thread。已确认的局部组合包括主 Composer 的官方 `ComposerPrimitive` Runtime 示例、Tool Timeline 的稳定 id/step renderer seam，以及底部 Todo 控件：官方 Thread 没有对应的 Composer/底部控件 slot，因此只修改本地 `thread.aui.tsx` 的对应区域；按产品文件合并要求，Todo 浮窗与官方列表同放 `todo-list.tsx`。这些组合不新增私有 slot、权威 state 或 runtime adapter；更新 registry 时须保留这些局部组合。
+`components/ui/`、`components/assistant-ui/elements/` 与其 hooks 是官方生成 source，保留官方路径、文件名、大小写和 package-compatible 内容。新增组件先阅读官方文档，执行 `pnpm exec shadcn info --json`、对应 registry `view`/`--dry-run`，再生成；产品布局和 Workspace 语义写在相邻 `components/chat/workspace-*` owner，不复制官方 Thread。已确认的局部组合包括主 Composer 的官方 `ComposerPrimitive` Runtime 示例、Tool Timeline 的稳定 id/step renderer seam，以及底部 Todo 控件：官方 Thread 没有对应的 Composer/底部控件 slot，因此只修改本地 `thread.aui.tsx` 的对应区域；按产品文件合并要求，Todo 浮窗与官方列表同放 `todo-list.tsx`。这些组合不新增私有 slot、权威 state 或 runtime adapter；更新 registry 时须保留这些局部组合。
 
 ## Web Interface Guidelines 参考基线
 
@@ -168,7 +168,7 @@ Todo 展示直接消费同一 runtime 的 `useLangChainState("todos")`。`todo-l
 ### OpenDesign 适用方式
 
 - 本节是 UI 设计与实现的通用审查基线，不替代本文件前文、最近的 `AGENTS.md`、Desktop 架构、Design System 或 owner test。发生冲突时，先遵守本仓库的产品、所有权、安全和 runtime contract。
-- URL 只承载适合分享、刷新与前进/后退的导航状态。不得为了满足 deep-link 规则而复制 assistant-ui 的 Thread/message/run state、Project 权威状态或 Tauri/Agent Server 私有状态。
+- URL 只承载适合分享、刷新与前进/后退的导航状态。不得为了满足 deep-link 规则而复制 assistant-ui 的 Thread/message/run state、Workspace 权威状态或 Tauri/Agent Server 私有状态。
 - 移动端、iOS、macOS Safari 和 Web 媒体规则用于响应式设计与 browser-mode 覆盖；OpenDesign 当前生产载体仍以 Windows Tauri WebView 为主，并继续执行相应的 Windows 验证。
 - 上游 README 在移动输入建议中提到 `maximum-scale=1`，但这与同文“不得禁用缩放”及上游 `AGENTS.md` 的明确禁令冲突。OpenDesign 采用可访问性更安全的规则：移动端输入字号至少为 16 px，且不得通过 `user-scalable=no` 或 `maximum-scale=1` 禁止缩放。
 - 普通 `POST`/`PATCH`/`DELETE` 的 500 ms 是交互预算，不适用于模型 run、工程软件操作等天然长任务；长任务必须立即确认已开始、持续展示进度，并允许适用的取消或恢复。

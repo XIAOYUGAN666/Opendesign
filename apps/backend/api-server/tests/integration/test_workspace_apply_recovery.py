@@ -11,15 +11,15 @@ from fastapi.testclient import TestClient
 
 from src.infrastructure.app_factory import create_app
 from src.infrastructure.config.settings import Settings
-from src.interfaces.api.dependencies import get_project_service
-from src.modules.projects.service import ProjectService
-from src.modules.projects.workspace.apply_journal import (
+from src.interfaces.api.dependencies import get_workspace_service
+from src.modules.workspaces.filesystem.apply_journal import (
     ApplyOperation,
     WorkspaceApplyError,
     WorkspaceApplyExecutor,
 )
+from src.modules.workspaces.service import WorkspaceService
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 PUBLIC_TOKEN = "public-token-workspace-recovery-tests"
 TAURI_TOKEN = "tauri-token-workspace-recovery-tests"
 AGENT_TOKEN = "agent-token-workspace-recovery-tests"
@@ -38,7 +38,7 @@ class _CrashesAfterFirstMutation(WorkspaceApplyExecutor):
 
 
 def _migration_config(database_url: str) -> Config:
-    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    config = Config(str(WORKSPACE_ROOT / "alembic.ini"))
     config.set_main_option("sqlalchemy.url", database_url)
     return config
 
@@ -63,32 +63,30 @@ def test_explicit_recovery_restores_the_original_workspace_after_a_crash(
 ) -> None:
     command.upgrade(_migration_config(postgres_url), "head")
     app = create_app(_settings(postgres_url, tmp_path))
-    app.dependency_overrides[get_project_service] = lambda: ProjectService(
+    app.dependency_overrides[get_workspace_service] = lambda: WorkspaceService(
         app.state.session_factory,
         tmp_path,
         apply_executor=(
-            _CrashesAfterFirstMutation()
-            if process_interruption
-            else _RaisesAfterFirstMutation()
+            _CrashesAfterFirstMutation() if process_interruption else _RaisesAfterFirstMutation()
         ),
     )
     baseline = {"first.txt": b"baseline first", "second.txt": b"baseline second"}
     result = {"first.txt": b"changed first", "second.txt": b"changed second"}
     with TestClient(app) as client:
-        project = client.post(
-            "/api/v1/projects",
+        workspace = client.post(
+            "/api/v1/workspaces",
             headers={"authorization": f"Bearer {PUBLIC_TOKEN}"},
-            json={"kind": "managed", "name": "Recovery project"},
+            json={"kind": "managed", "name": "Recovery workspace"},
         )
-        assert project.status_code == 201
-        project_id = project.json()["id"]
-        binding_version = project.json()["primaryWorkspace"]["bindingVersion"]
-        workspace = tmp_path / "projects" / project_id / "workspace"
-        sources = {name: workspace / name for name in baseline}
+        assert workspace.status_code == 201
+        workspace_id = workspace.json()["id"]
+        binding_version = workspace.json()["primaryWorkspace"]["bindingVersion"]
+        workspace_root = tmp_path / "workspaces" / workspace_id / "workspace"
+        sources = {name: workspace_root / name for name in baseline}
         for name, source in sources.items():
             source.write_bytes(baseline[name])
         lease = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
             json={
                 "threadId": str(uuid4()),
@@ -154,7 +152,7 @@ def test_explicit_recovery_restores_the_original_workspace_after_a_crash(
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
         )
         replacement = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
             json={
                 "threadId": str(uuid4()),
@@ -169,5 +167,5 @@ def test_explicit_recovery_restores_the_original_workspace_after_a_crash(
     assert recovered.status_code == 200, recovered.text
     assert recovered.json()["state"] == "abandoned"
     assert {name: source.read_bytes() for name, source in sources.items()} == baseline
-    assert not list(workspace.glob(".opendesign-apply-*"))
+    assert not list(workspace_root.glob(".opendesign-apply-*"))
     assert replacement.status_code == 201, replacement.text

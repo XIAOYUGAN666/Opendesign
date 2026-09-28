@@ -33,15 +33,15 @@ describe("ApiServerProvider", () => {
     retry.mockClear();
   });
 
-  test("shares one lifecycle result with project and knowledge consumers", () => {
+  test("shares one lifecycle result with workspace and knowledge consumers", () => {
     render(
       <ApiServerProvider>
-        <RuntimeConsumer label="project" />
+        <RuntimeConsumer label="workspace" />
         <RuntimeConsumer label="knowledge" />
       </ApiServerProvider>,
     );
 
-    expect(screen.getByText("project:ready")).toBeInTheDocument();
+    expect(screen.getByText("workspace:ready")).toBeInTheDocument();
     expect(screen.getByText("knowledge:ready")).toBeInTheDocument();
     expect(mockUseApiServerLifecycle).toHaveBeenCalledTimes(1);
   });

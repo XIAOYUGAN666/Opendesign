@@ -14,28 +14,28 @@ from sqlalchemy import select
 from src.infrastructure.app_factory import create_app
 from src.infrastructure.config.settings import Settings
 from src.modules.common.exceptions import (
-    ProjectWorkspaceBusy,
+    WorkspaceBusy,
     WorkspaceRunLeaseStale,
     WorkspaceRunLeaseStateMismatch,
     WorkspaceRunLeaseTerminal,
 )
-from src.modules.projects.enums import WorkspaceRunLeaseState
-from src.modules.projects.models import WorkspaceRunLease
-from src.modules.projects.service import ProjectService
-from src.modules.projects.sync_schemas import (
+from src.modules.workspaces.enums import WorkspaceRunLeaseState
+from src.modules.workspaces.models import WorkspaceRunLease
+from src.modules.workspaces.service import WorkspaceService
+from src.modules.workspaces.sync_schemas import (
     WorkspaceRunLeaseAcquire,
     WorkspaceRunLeaseHeartbeat,
     WorkspaceRunLeaseView,
 )
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 PUBLIC_TOKEN = "public-token-workspace-lease-tests"
 TAURI_TOKEN = "tauri-token-workspace-lease-tests"
 AGENT_TOKEN = "agent-token-workspace-lease-tests"
 
 
 def _migration_config(database_url: str) -> Config:
-    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    config = Config(str(WORKSPACE_ROOT / "alembic.ini"))
     config.set_main_option("sqlalchemy.url", database_url)
     return config
 
@@ -52,37 +52,37 @@ def _settings(database_url: str, data_dir: Path) -> Settings:
     )
 
 
-def test_agent_acquires_an_idempotent_project_write_lease(postgres_url: str, tmp_path) -> None:
+def test_agent_acquires_an_idempotent_workspace_write_lease(postgres_url: str, tmp_path) -> None:
     command.upgrade(_migration_config(postgres_url), "head")
     app = create_app(_settings(postgres_url, tmp_path))
     thread_id = uuid4()
     run_id = uuid4()
     with TestClient(app) as client:
-        project = client.post(
-            "/api/v1/projects",
+        workspace = client.post(
+            "/api/v1/workspaces",
             headers={"authorization": f"Bearer {PUBLIC_TOKEN}"},
-            json={"kind": "managed", "name": "Lease project"},
+            json={"kind": "managed", "name": "Lease workspace"},
         )
-        assert project.status_code == 201
-        project_id = project.json()["id"]
-        binding_version = project.json()["primaryWorkspace"]["bindingVersion"]
+        assert workspace.status_code == 201
+        workspace_id = workspace.json()["id"]
+        binding_version = workspace.json()["primaryWorkspace"]["bindingVersion"]
         payload = {
             "threadId": str(thread_id),
             "runId": str(run_id),
             "workspaceBindingVersion": binding_version,
         }
         first = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
             json=payload,
         )
         retry = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
             json=payload,
         )
         same_thread_competing_run = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
             json={
                 "threadId": str(thread_id),
@@ -91,7 +91,7 @@ def test_agent_acquires_an_idempotent_project_write_lease(postgres_url: str, tmp
             },
         )
         other_thread = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
             json={
                 "threadId": str(uuid4()),
@@ -104,9 +104,9 @@ def test_agent_acquires_an_idempotent_project_write_lease(postgres_url: str, tmp
     assert retry.status_code == 201
     assert first.json() == retry.json()
     assert first.json()["state"] == "preparing"
-    assert first.json()["projectId"] == project_id
+    assert first.json()["workspaceId"] == workspace_id
     assert same_thread_competing_run.status_code == 409
-    assert same_thread_competing_run.json()["error"]["category"] == "PROJECT_WORKSPACE_BUSY"
+    assert same_thread_competing_run.json()["error"]["category"] == "WORKSPACE_BUSY"
     assert other_thread.status_code == 201
     assert other_thread.json()["threadId"] != first.json()["threadId"]
 
@@ -118,17 +118,17 @@ def test_concurrent_postgresql_lease_race_has_one_winner_and_one_busy_result(
     command.upgrade(_migration_config(postgres_url), "head")
     app = create_app(_settings(postgres_url, tmp_path))
     with TestClient(app) as client:
-        project = client.post(
-            "/api/v1/projects",
+        workspace = client.post(
+            "/api/v1/workspaces",
             headers={"authorization": f"Bearer {PUBLIC_TOKEN}"},
-            json={"kind": "managed", "name": "Concurrent lease project"},
+            json={"kind": "managed", "name": "Concurrent lease workspace"},
         )
-    assert project.status_code == 201
-    project_id = project.json()["id"]
-    binding_version = project.json()["primaryWorkspace"]["bindingVersion"]
-    service = ProjectService(app.state.session_factory, tmp_path)
+    assert workspace.status_code == 201
+    workspace_id = workspace.json()["id"]
+    binding_version = workspace.json()["primaryWorkspace"]["bindingVersion"]
+    service = WorkspaceService(app.state.session_factory, tmp_path)
 
-    # Two independent async transactions target the same Project and therefore
+    # Two independent async transactions target the same Workspace and therefore
     # exercise the partial PostgreSQL unique index rather than an in-memory fake.
     async def race() -> list[WorkspaceRunLeaseView | BaseException]:
         requests = (
@@ -141,7 +141,7 @@ def test_concurrent_postgresql_lease_race_has_one_winner_and_one_busy_result(
         )
         results = await asyncio.gather(
             *(
-                service.acquire_workspace_run_lease(UUID(project_id), request)
+                service.acquire_workspace_run_lease(UUID(workspace_id), request)
                 for request in requests
             ),
             return_exceptions=True,
@@ -151,7 +151,7 @@ def test_concurrent_postgresql_lease_race_has_one_winner_and_one_busy_result(
     results = asyncio.run(race())
 
     assert sum(isinstance(result, WorkspaceRunLeaseView) for result in results) == 2
-    assert sum(isinstance(result, ProjectWorkspaceBusy) for result in results) == 0
+    assert sum(isinstance(result, WorkspaceBusy) for result in results) == 0
 
 
 def test_heartbeat_requires_exact_state_generation_and_never_releases_stale_work(
@@ -161,24 +161,24 @@ def test_heartbeat_requires_exact_state_generation_and_never_releases_stale_work
     command.upgrade(_migration_config(postgres_url), "head")
     app = create_app(_settings(postgres_url, tmp_path))
     with TestClient(app) as client:
-        project = client.post(
-            "/api/v1/projects",
+        workspace = client.post(
+            "/api/v1/workspaces",
             headers={"authorization": f"Bearer {PUBLIC_TOKEN}"},
-            json={"kind": "managed", "name": "Heartbeat lease project"},
+            json={"kind": "managed", "name": "Heartbeat lease workspace"},
         )
-    assert project.status_code == 201
-    project_id = UUID(project.json()["id"])
-    binding_version = project.json()["primaryWorkspace"]["bindingVersion"]
-    (tmp_path / "projects" / str(project_id) / "workspace" / "source.txt").write_text(
+    assert workspace.status_code == 201
+    workspace_id = UUID(workspace.json()["id"])
+    binding_version = workspace.json()["primaryWorkspace"]["bindingVersion"]
+    (tmp_path / "workspaces" / str(workspace_id) / "workspace" / "source.txt").write_text(
         "heartbeat fixture", encoding="utf-8"
     )
     clock = datetime(2026, 9, 11, 9, tzinfo=UTC)
-    service = ProjectService(app.state.session_factory, tmp_path, now=lambda: clock)
+    service = WorkspaceService(app.state.session_factory, tmp_path, now=lambda: clock)
 
     async def exercise_heartbeat() -> None:
         nonlocal clock
         preparing = await service.acquire_workspace_run_lease(
-            project_id,
+            workspace_id,
             WorkspaceRunLeaseAcquire(
                 thread_id=uuid4(), run_id=uuid4(), workspace_binding_version=binding_version
             ),
@@ -187,7 +187,7 @@ def test_heartbeat_requires_exact_state_generation_and_never_releases_stale_work
         assert aborted_preparing.state == WorkspaceRunLeaseState.ABORTED
 
         lease = await service.acquire_workspace_run_lease(
-            project_id,
+            workspace_id,
             WorkspaceRunLeaseAcquire(
                 thread_id=uuid4(), run_id=uuid4(), workspace_binding_version=binding_version
             ),
@@ -211,11 +211,11 @@ def test_heartbeat_requires_exact_state_generation_and_never_releases_stale_work
                 WorkspaceRunLeaseHeartbeat(state=WorkspaceRunLeaseState.PREPARING),
             )
         unresolved = await service.list_unresolved_workspace_run_leases(
-            project_id=project_id,
+            workspace_id=workspace_id,
             thread_id=None,
         )
         assert unresolved[0].state == WorkspaceRunLeaseState.PREPARING
-        await service.capture_workspace_snapshot(project_id, lease.lease_id)
+        await service.capture_workspace_snapshot(workspace_id, lease.lease_id)
         activated = await service.heartbeat_workspace_run_lease(
             lease.lease_id,
             WorkspaceRunLeaseHeartbeat(
@@ -236,12 +236,12 @@ def test_heartbeat_requires_exact_state_generation_and_never_releases_stale_work
         )
 
         interrupted_lease = await service.acquire_workspace_run_lease(
-            project_id,
+            workspace_id,
             WorkspaceRunLeaseAcquire(
                 thread_id=uuid4(), run_id=uuid4(), workspace_binding_version=binding_version
             ),
         )
-        await service.capture_workspace_snapshot(project_id, interrupted_lease.lease_id)
+        await service.capture_workspace_snapshot(workspace_id, interrupted_lease.lease_id)
         await service.heartbeat_workspace_run_lease(
             interrupted_lease.lease_id,
             WorkspaceRunLeaseHeartbeat(

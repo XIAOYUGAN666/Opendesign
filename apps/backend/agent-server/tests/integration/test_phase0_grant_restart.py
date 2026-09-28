@@ -9,7 +9,7 @@ from langgraph_sdk import get_sync_client
 from tests.support.agent_server_process import TestAgentServer, running_agent_server
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _client(server: TestAgentServer):
@@ -46,7 +46,7 @@ def test_server_generated_grant_survives_pending_and_completed_restart(
 ) -> None:
     with running_agent_server(
         phase0_application,
-        project_root=PROJECT_ROOT,
+        workspace_root=WORKSPACE_ROOT,
         config_name="phase0.langgraph.json",
     ) as first:
         client = _client(first)
@@ -60,7 +60,7 @@ def test_server_generated_grant_survives_pending_and_completed_restart(
 
     with running_agent_server(
         phase0_application,
-        project_root=PROJECT_ROOT,
+        workspace_root=WORKSPACE_ROOT,
         config_name="phase0.langgraph.json",
     ) as second:
         client = _client(second)
@@ -85,7 +85,7 @@ def test_server_generated_grant_survives_pending_and_completed_restart(
 
     with running_agent_server(
         phase0_application,
-        project_root=PROJECT_ROOT,
+        workspace_root=WORKSPACE_ROOT,
         config_name="phase0.langgraph.json",
     ) as third:
         after = _client(third).threads.get_state(thread_id)["values"]

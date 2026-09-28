@@ -43,7 +43,7 @@ def _profile(server: TestAgentServer) -> dict[str, object]:
             {"namespace": ["application", "permission-profile"], "key": "current"},
         ),
         ("POST", "/threads/fixture/state", {"values": {"grants": [{}]}}),
-        ("PATCH", "/threads/fixture", {"metadata": {"project_id": "changed"}}),
+        ("PATCH", "/threads/fixture", {"metadata": {"workspace_id": "changed"}}),
         (
             "POST",
             "/threads/fixture/runs/wait",

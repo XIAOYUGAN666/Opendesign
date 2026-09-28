@@ -80,7 +80,7 @@ class ActionIdentity:
     logical_run_id: str
     thread_id: str
     tool_call_id: str
-    project_id: str
+    workspace_id: str
     workspace_binding_version: int | None
     permission_profile_revision: int
     normalized_action_hash: str
@@ -94,7 +94,7 @@ class ActionIdentity:
             "logicalRunId": self.logical_run_id,
             "threadId": self.thread_id,
             "toolCallId": self.tool_call_id,
-            "projectId": self.project_id,
+            "workspaceId": self.workspace_id,
             "workspaceBindingVersion": self.workspace_binding_version,
             "permissionProfileRevision": self.permission_profile_revision,
             "normalizedActionHash": self.normalized_action_hash,
@@ -109,7 +109,7 @@ class ActionIdentity:
             "logicalRunId",
             "threadId",
             "toolCallId",
-            "projectId",
+            "workspaceId",
             "workspaceBindingVersion",
             "permissionProfileRevision",
             "normalizedActionHash",
@@ -126,7 +126,7 @@ class ActionIdentity:
                 "logicalRunId",
                 "threadId",
                 "toolCallId",
-                "projectId",
+                "workspaceId",
                 "normalizedActionHash",
             )
         }
@@ -151,7 +151,7 @@ class ActionIdentity:
             logical_run_id=strings["logicalRunId"],
             thread_id=strings["threadId"],
             tool_call_id=strings["toolCallId"],
-            project_id=strings["projectId"],
+            workspace_id=strings["workspaceId"],
             workspace_binding_version=binding_version,
             permission_profile_revision=revision,
             normalized_action_hash=action_hash,

@@ -263,7 +263,7 @@ describe("Thread generic composition", () => {
     };
   });
 
-  test("renders the project footer below the empty-thread composer only", () => {
+  test("renders the workspace footer below the empty-thread composer only", () => {
     const view = render(
       <Thread
         components={{

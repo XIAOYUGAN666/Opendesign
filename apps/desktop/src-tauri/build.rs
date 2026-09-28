@@ -6,6 +6,7 @@ fn main() {
             "retry_api_server",
             "get_api_server_status",
             "pick_workspace_folder",
+            "get_workspace_display",
             "pick_knowledge_files",
             "get_application_permission_profile",
             "set_application_permission_profile",

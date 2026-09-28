@@ -123,12 +123,15 @@ fn development_agent_server_command_with_config(
     })
 }
 
-fn agent_server_python(project_dir: &Path) -> PathBuf {
+fn agent_server_python(workspace_dir: &Path) -> PathBuf {
     #[cfg(windows)]
-    return project_dir.join(".venv").join("Scripts").join("python.exe");
+    return workspace_dir
+        .join(".venv")
+        .join("Scripts")
+        .join("python.exe");
 
     #[cfg(not(windows))]
-    project_dir.join(".venv").join("bin").join("python")
+    workspace_dir.join(".venv").join("bin").join("python")
 }
 
 fn default_agent_server_cwd() -> PathBuf {
@@ -253,12 +256,12 @@ pub(crate) struct DevelopmentAgentServerLauncher;
 
 impl AgentServerLauncher for DevelopmentAgentServerLauncher {
     fn preflight(&self) -> AgentServerFuture<'_, Result<(), AgentServerInternalError>> {
-        let project_dir = default_agent_server_cwd();
-        let python = agent_server_python(&project_dir);
+        let workspace_dir = default_agent_server_cwd();
+        let python = agent_server_python(&workspace_dir);
         let launch_paths = resolve_agent_server_launch_paths();
         Box::pin(async move {
             let _ = launch_paths?;
-            validate_development_environment(&project_dir, &python).await
+            validate_development_environment(&workspace_dir, &python).await
         })
     }
 
@@ -272,15 +275,15 @@ impl AgentServerLauncher for DevelopmentAgentServerLauncher {
 }
 
 async fn validate_development_environment(
-    project_dir: &Path,
+    workspace_dir: &Path,
     python: &Path,
 ) -> Result<(), AgentServerInternalError> {
-    if !project_dir.is_dir() {
+    if !workspace_dir.is_dir() {
         return Err(AgentServerInternalError::DevelopmentEnvironment(
             "Agent Server directory is unavailable",
         ));
     }
-    let config = project_dir.join("langgraph.json");
+    let config = workspace_dir.join("langgraph.json");
     if !config.is_file() || std::fs::File::open(&config).is_err() {
         return Err(AgentServerInternalError::DevelopmentEnvironment(
             "langgraph.json is unavailable",
@@ -295,11 +298,11 @@ async fn validate_development_environment(
     let mut command = Command::new(python);
     command
         .args(["-m", "langgraph_cli", "--help"])
-        .current_dir(project_dir)
+        .current_dir(workspace_dir)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    install_reviewed_ambient_environment(&mut command, project_dir);
+    install_reviewed_ambient_environment(&mut command, workspace_dir);
     let mut child = command.spawn().map_err(|_| {
         AgentServerInternalError::DevelopmentEnvironment("Agent Server Python is unavailable")
     })?;
@@ -437,7 +440,7 @@ async fn spawn_development_child(
     }))
 }
 
-fn install_reviewed_ambient_environment(command: &mut Command, project_dir: &Path) {
+fn install_reviewed_ambient_environment(command: &mut Command, workspace_dir: &Path) {
     command.env_clear();
     for variable in ["SystemRoot", "PATH", "TEMP", "TMP"] {
         if let Some(value) = std::env::var_os(variable) {
@@ -446,7 +449,7 @@ fn install_reviewed_ambient_environment(command: &mut Command, project_dir: &Pat
     }
     // LangGraph's UTF-8 resources must not inherit the Windows ANSI code page.
     command.env("PYTHONUTF8", "1");
-    command.env("UV_CACHE_DIR", project_dir.join(".uv-cache"));
+    command.env("UV_CACHE_DIR", workspace_dir.join(".uv-cache"));
 }
 
 fn agent_server_child_environment(
@@ -734,11 +737,11 @@ mod tests {
 
     #[tokio::test]
     async fn preflight_rejects_a_missing_python_program_without_reading_process_environment() {
-        let project = tempdir().expect("project tempdir");
-        std::fs::write(project.path().join("langgraph.json"), "{}").expect("config");
+        let workspace = tempdir().expect("workspace tempdir");
+        std::fs::write(workspace.path().join("langgraph.json"), "{}").expect("config");
         let error = validate_development_environment(
-            project.path(),
-            &project.path().join("definitely-missing-python"),
+            workspace.path(),
+            &workspace.path().join("definitely-missing-python"),
         )
         .await
         .expect_err("missing Python");
@@ -749,9 +752,9 @@ mod tests {
 
     #[tokio::test]
     async fn preflight_rejects_a_missing_langgraph_config() {
-        let project = tempdir().expect("project tempdir");
+        let workspace = tempdir().expect("workspace tempdir");
         let error =
-            validate_development_environment(project.path(), &project.path().join("python"))
+            validate_development_environment(workspace.path(), &workspace.path().join("python"))
                 .await
                 .expect_err("missing config");
         assert!(error

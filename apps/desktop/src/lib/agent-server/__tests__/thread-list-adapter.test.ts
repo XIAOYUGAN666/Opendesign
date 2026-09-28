@@ -6,18 +6,18 @@ import {
   createRemoteThreadListAdapter,
   createThreadTitle,
 } from "@/lib/agent-server/thread-list-adapter";
-import type { ProjectSelectionPort } from "@/lib/projects/project-selection-store";
+import type { WorkspaceSelectionPort } from "@/lib/workspaces/workspace-selection-store";
 
 const streamEvents: string[] = [];
-const TEST_PROJECT_ID = "11111111-1111-4111-8111-111111111111";
+const TEST_WORKSPACE_ID = "11111111-1111-4111-8111-111111111111";
 const TEST_BINDING = {
-  projectId: TEST_PROJECT_ID,
+  workspaceId: TEST_WORKSPACE_ID,
   workspaceBindingVersion: 1,
 };
 
 function makeSelection(
   value: typeof TEST_BINDING | null = TEST_BINDING,
-): ProjectSelectionPort {
+): WorkspaceSelectionPort {
   return {
     getForInitialize: jest.fn().mockReturnValue(value),
     bindRemote: jest.fn(),
@@ -235,7 +235,7 @@ describe("RemoteThreadListAdapter", () => {
     });
   });
 
-  it("maps valid Project bindings to custom fields", async () => {
+  it("maps valid Workspace bindings to custom fields", async () => {
     const threadApi = {
       create: jest.fn(),
       get: jest.fn(),
@@ -244,7 +244,7 @@ describe("RemoteThreadListAdapter", () => {
       search: jest.fn().mockResolvedValue([
         makeThread("bound", "2026-01-03T00:00:00.000Z", {
           graph_id: "agent",
-          project_id: TEST_PROJECT_ID,
+          workspace_id: TEST_WORKSPACE_ID,
           workspace_binding_version: 3,
         }),
       ]),
@@ -262,7 +262,7 @@ describe("RemoteThreadListAdapter", () => {
         {
           remoteId: "bound",
           custom: {
-            projectId: TEST_PROJECT_ID,
+            workspaceId: TEST_WORKSPACE_ID,
             workspaceBindingVersion: 3,
           },
         },
@@ -270,7 +270,7 @@ describe("RemoteThreadListAdapter", () => {
     });
   });
 
-  it("rejects initialization without a draft Project before calling LangGraph", async () => {
+  it("rejects initialization without a draft Workspace before calling LangGraph", async () => {
     const create = jest.fn();
     const adapter = createRemoteThreadListAdapter({
       apiUrl: "http://127.0.0.1:8123",
@@ -289,16 +289,16 @@ describe("RemoteThreadListAdapter", () => {
     });
 
     await expect(adapter.initialize("local-thread")).rejects.toMatchObject({
-      category: "PROJECT_REQUIRED",
+      category: "WORKSPACE_REQUIRED",
     });
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("revalidates an ifExists collision and rejects a mismatched existing Project", async () => {
+  it("revalidates an ifExists collision and rejects a mismatched existing Workspace", async () => {
     const remoteThreadId = "33333333-3333-4333-8333-333333333333";
     const wrongThread = makeThread(remoteThreadId, "2026-01-01T00:00:00.000Z", {
       graph_id: "agent",
-      project_id: "44444444-4444-4444-8444-444444444444",
+      workspace_id: "44444444-4444-4444-8444-444444444444",
       workspace_binding_version: 1,
     });
     const create = jest.fn().mockResolvedValue(wrongThread);
@@ -321,7 +321,7 @@ describe("RemoteThreadListAdapter", () => {
     });
 
     await expect(adapter.initialize("local-thread")).rejects.toMatchObject({
-      category: "THREAD_PROJECT_MISMATCH",
+      category: "THREAD_WORKSPACE_MISMATCH",
     });
     expect(get).toHaveBeenCalledWith(remoteThreadId);
     expect(selection.bindRemote).not.toHaveBeenCalled();
@@ -368,7 +368,7 @@ describe("RemoteThreadListAdapter", () => {
     const remoteThreadId = "11111111-1111-4111-8111-111111111111";
     const thread = makeThread(remoteThreadId, "2026-01-01T00:00:00.000Z", {
       graph_id: "agent",
-      project_id: TEST_PROJECT_ID,
+      workspace_id: TEST_WORKSPACE_ID,
       workspace_binding_version: 1,
     });
     const randomUUID = jest
@@ -410,7 +410,7 @@ describe("RemoteThreadListAdapter", () => {
         ifExists: "do_nothing",
         metadata: {
           graph_id: "agent",
-          project_id: TEST_PROJECT_ID,
+          workspace_id: TEST_WORKSPACE_ID,
           workspace_binding_version: 1,
           archived: false,
         },
@@ -448,7 +448,7 @@ describe("RemoteThreadListAdapter", () => {
     const remoteThreadId = "22222222-2222-4222-8222-222222222222";
     const thread = makeThread(remoteThreadId, "2026-01-01T00:00:00.000Z", {
       graph_id: "agent",
-      project_id: TEST_PROJECT_ID,
+      workspace_id: TEST_WORKSPACE_ID,
       workspace_binding_version: 1,
     });
     const randomUUID = jest

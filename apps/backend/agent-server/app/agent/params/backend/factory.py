@@ -8,7 +8,7 @@ from e2b import AsyncSandbox
 
 from app.agent.params.memory import MEMORIES_DIR, MEMORIES_MOUNT
 from app.agent.params.skills.paths import SKILLS_MOUNT, managed_empty_skills_dir
-from app.project_runtime.sandbox.e2b import create_execution_backend
+from app.workspace_runtime.sandbox.e2b import create_execution_backend
 
 
 _LOCAL_ROUTE_PREFIXES = (

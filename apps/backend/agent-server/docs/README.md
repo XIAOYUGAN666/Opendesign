@@ -10,7 +10,7 @@ apps/backend/agent-server 是 LangGraph application boundary。它导出一个�
 
 ## 运行
 
-在仓库根目录进入本 project，并使用自己的 uv environment。仓库政策是 Python 3.12.10。
+在仓库根目录进入本 workspace，并使用自己的 uv environment。仓库政策是 Python 3.12.10。
 
 ~~~powershell
 cd apps/backend/agent-server

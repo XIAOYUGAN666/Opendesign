@@ -13,8 +13,10 @@ from src.modules.common.exceptions import ApiDatabaseUnavailable
 
 
 def _migration_head() -> str | None:
-    project_root = Path(__file__).resolve().parents[3]
-    return ScriptDirectory.from_config(Config(str(project_root / "alembic.ini"))).get_current_head()
+    workspace_root = Path(__file__).resolve().parents[3]
+    return ScriptDirectory.from_config(
+        Config(str(workspace_root / "alembic.ini"))
+    ).get_current_head()
 
 
 async def verify_database_health(settings: Settings) -> None:

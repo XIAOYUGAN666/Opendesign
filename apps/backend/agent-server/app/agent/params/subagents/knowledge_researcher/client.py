@@ -16,8 +16,8 @@ from app.agent.params.subagents.knowledge_researcher.scope import (
     KnowledgeRetrievalScope,
     SelectedScope,
 )
-from app.project_runtime.environment import (
-    ProjectRuntimeConfigurationError,
+from app.workspace_runtime.environment import (
+    WorkspaceRuntimeConfigurationError,
     load_api_server_environment,
 )
 
@@ -65,7 +65,7 @@ class KnowledgeSearchClient:
         source = self._environment if self._environment is not None else os.environ
         try:
             config = load_api_server_environment(source)
-        except ProjectRuntimeConfigurationError:
+        except WorkspaceRuntimeConfigurationError:
             raise KnowledgeSearchClientError("internal_failure") from None
         safe_query = query.strip()
         if (

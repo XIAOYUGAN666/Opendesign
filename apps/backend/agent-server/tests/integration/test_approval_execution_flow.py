@@ -11,16 +11,16 @@ import pytest
 from langgraph_sdk import get_sync_client
 
 from app.agent.params.middleware.approval.interrupts import ApprovalInterruptPayload
-from tests.support.project_runtime_stack import running_project_runtime_stack
+from tests.support.workspace_runtime_stack import running_workspace_runtime_stack
 
 
 @pytest.mark.parametrize("prompt", ["repeat exact", "mixed batch"])
 def test_exact_subsequent_grant_and_ordered_mixed_batch(
     tmp_path: Path, prompt: str
 ) -> None:
-    with running_project_runtime_stack(tmp_path, approval=True) as stack:
-        project = stack.create_project()
-        thread = str(stack.create_bound_thread(project))
+    with running_workspace_runtime_stack(tmp_path, approval=True) as stack:
+        workspace = stack.create_workspace()
+        thread = str(stack.create_bound_thread(workspace))
         headers = {"Authorization": f"Bearer {stack.agent.ui_token}"}
         client = get_sync_client(url=stack.agent.url, headers=headers)
         first = client.runs.wait(
@@ -75,8 +75,8 @@ def test_exact_subsequent_grant_and_ordered_mixed_batch(
                         ).status_code
                         == 422
                     )
-                    assert not (project.workspace_root / "approval.txt").exists()
-                    assert not (project.workspace_root / "denied.txt").exists()
+                    assert not (workspace.workspace_root / "approval.txt").exists()
+                    assert not (workspace.workspace_root / "denied.txt").exists()
             prior_run_ids = {run["run_id"] for run in client.runs.list(thread)}
             result = http.post(f"/threads/{thread}/commands", json=protocol_body)
             assert result.status_code == 200, result.text
@@ -106,11 +106,11 @@ def test_exact_subsequent_grant_and_ordered_mixed_batch(
         if grants:
             assert grants[0]["sourceInterruptId"] == interrupt["id"]
         assert (
-            project.workspace_root / "approval.txt"
+            workspace.workspace_root / "approval.txt"
         ).read_bytes() == b"approved\n" * (2 if prompt == "repeat exact" else 1)
-        assert not (project.workspace_root / "denied.txt").exists()
+        assert not (workspace.workspace_root / "denied.txt").exists()
         assert len(list((stack.test_root / "sandbox-provider").glob("*.json"))) == 1
-        assert stack.readiness(project)["ready"] is True
+        assert stack.readiness(workspace)["ready"] is True
 
 
 @pytest.mark.parametrize("option", ["deny", "once", "thread"])
@@ -119,11 +119,11 @@ def test_production_approval_reconnects_exact_session_and_applies_once(
     tmp_path: Path, option: str, restart: bool
 ) -> None:
     with (
-        running_project_runtime_stack(tmp_path, approval=True) as stack,
+        running_workspace_runtime_stack(tmp_path, approval=True) as stack,
         ExitStack() as contexts,
     ):
-        project = stack.create_project()
-        thread_id = str(stack.create_bound_thread(project))
+        workspace = stack.create_workspace()
+        thread_id = str(stack.create_bound_thread(workspace))
         headers = {"Authorization": f"Bearer {stack.agent.ui_token}"}
         client = get_sync_client(url=stack.agent.url, headers=headers)
         started = client.runs.wait(
@@ -159,7 +159,7 @@ def test_production_approval_reconnects_exact_session_and_applies_once(
         interrupt = interrupts[0]
         payload = ApprovalInterruptPayload.model_validate(interrupt["value"])
         frozen = pending["values"]["effective_run_context"]
-        assert not (project.workspace_root / "approval.txt").exists()
+        assert not (workspace.workspace_root / "approval.txt").exists()
         if restart:
             contexts.enter_context(stack.restarted_agent())
             headers = {"Authorization": f"Bearer {stack.agent.ui_token}"}
@@ -214,25 +214,25 @@ def test_production_approval_reconnects_exact_session_and_applies_once(
                 == 409
             )
         if option == "deny":
-            assert not (project.workspace_root / "approval.txt").exists()
+            assert not (workspace.workspace_root / "approval.txt").exists()
             assert any(
                 message.get("content") == "PERMISSION_ACTION_DENIED"
                 for message in finished["values"]["messages"]
             )
         else:
             assert (
-                project.workspace_root / "approval.txt"
+                workspace.workspace_root / "approval.txt"
             ).read_bytes() == b"approved\n"
         grants = finished["values"].get("thread_approval_grants", [])
         assert len(grants) == (1 if option == "thread" else 0)
         if grants:
             assert grants[0]["sourceInterruptId"] == interrupt["id"]
-        assert stack.readiness(project)["ready"] is True
+        assert stack.readiness(workspace)["ready"] is True
         assert len(list((stack.test_root / "sandbox-provider").glob("*.json"))) == 1
 
 
 def test_twenty_real_http_duplicate_resume_races(tmp_path: Path) -> None:
-    with running_project_runtime_stack(tmp_path, approval=True) as stack:
+    with running_workspace_runtime_stack(tmp_path, approval=True) as stack:
         headers = {"Authorization": f"Bearer {stack.agent.ui_token}"}
         client = get_sync_client(url=stack.agent.url, headers=headers)
 
@@ -246,8 +246,8 @@ def test_twenty_real_http_duplicate_resume_races(tmp_path: Path) -> None:
             ).status_code
 
         for _ in range(20):
-            project = stack.create_project()
-            thread = str(stack.create_bound_thread(project))
+            workspace = stack.create_workspace()
+            thread = str(stack.create_bound_thread(workspace))
             first = client.runs.wait(
                 thread,
                 "agent",
@@ -280,7 +280,7 @@ def test_twenty_real_http_duplicate_resume_races(tmp_path: Path) -> None:
                 ]
                 assert sorted(item.result() for item in futures) == [200, 409]
             assert (
-                project.workspace_root / "approval.txt"
+                workspace.workspace_root / "approval.txt"
             ).read_bytes() == b"approved\n"
             assert (
                 client.threads.get_state(thread)["values"]["effective_run_context"]

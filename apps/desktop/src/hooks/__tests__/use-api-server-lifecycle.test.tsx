@@ -46,7 +46,7 @@ describe("useApiServerLifecycle", () => {
     expect(result.current.state).toEqual({ phase: "ready", connection });
   });
 
-  test("projects lifecycle events and hides malformed errors", async () => {
+  test("workspaces lifecycle events and hides malformed errors", async () => {
     const fake = createClient();
     const { result } = renderHook(() =>
       useApiServerLifecycle({ createClient: async () => fake.client }),

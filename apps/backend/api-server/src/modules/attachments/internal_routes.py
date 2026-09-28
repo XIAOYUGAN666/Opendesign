@@ -31,12 +31,12 @@ Extraction = Annotated[ExtractionService, Depends(get_attachment_extraction)]
 
 
 def requested_scope(
-    project_id: Annotated[UUID, Query(alias="projectId")],
+    workspace_id: Annotated[UUID, Query(alias="workspaceId")],
     workspace_binding_version: Annotated[int, Query(alias="workspaceBindingVersion", ge=1)],
     thread_id: Annotated[UUID, Query(alias="threadId")],
 ) -> AttachmentScope:
     return AttachmentScope(
-        project_id=project_id,
+        workspace_id=workspace_id,
         workspace_binding_version=workspace_binding_version,
         thread_id=thread_id,
     )

@@ -6,9 +6,9 @@ import type {
 import { Client, type Thread } from "@langchain/langgraph-sdk";
 
 import type {
-  ProjectDraftSelection,
-  ProjectSelectionPort,
-} from "@/lib/projects/project-selection-store";
+  WorkspaceDraftSelection,
+  WorkspaceSelectionPort,
+} from "@/lib/workspaces/workspace-selection-store";
 
 import {
   NEW_THREAD_TITLE,
@@ -32,14 +32,14 @@ type CreateRemoteThreadListAdapterOptions = {
   apiUrl: string;
   assistantId: string;
   uiAccessToken: string;
-  selection: ProjectSelectionPort;
+  selection: WorkspaceSelectionPort;
   client?: Pick<Client, "threads">;
   onListStatusChange?: (status: ThreadListRequestStatus) => void;
 };
 
 export type ThreadAdapterErrorCategory =
-  | "PROJECT_REQUIRED"
-  | "THREAD_PROJECT_MISMATCH"
+  | "WORKSPACE_REQUIRED"
+  | "THREAD_WORKSPACE_MISMATCH"
   | "WORKSPACE_BINDING_CHANGED"
   | "UNAUTHORIZED"
   | "CONTRACT_VIOLATION";
@@ -72,7 +72,7 @@ function getMetadataValue(thread: Thread, key: string): unknown {
   return thread.metadata?.[key];
 }
 
-function isProjectId(value: unknown): value is string {
+function isWorkspaceId(value: unknown): value is string {
   return typeof value === "string" && UUID_PATTERN.test(value);
 }
 
@@ -80,47 +80,53 @@ function isBindingVersion(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
-function getProjectBinding(thread: Thread): ProjectDraftSelection | null {
-  const projectId = getMetadataValue(thread, "project_id");
+function getWorkspaceBinding(thread: Thread): WorkspaceDraftSelection | null {
+  const workspaceId = getMetadataValue(thread, "workspace_id");
   const workspaceBindingVersion = getMetadataValue(
     thread,
     "workspace_binding_version",
   );
 
-  if (projectId === undefined && workspaceBindingVersion === undefined) {
+  if (workspaceId === undefined && workspaceBindingVersion === undefined) {
     return null;
   }
 
-  if (!isProjectId(projectId) || !isBindingVersion(workspaceBindingVersion)) {
+  if (
+    !isWorkspaceId(workspaceId) ||
+    !isBindingVersion(workspaceBindingVersion)
+  ) {
     throw new ThreadAdapterError("CONTRACT_VIOLATION");
   }
 
-  return { projectId, workspaceBindingVersion };
+  return { workspaceId, workspaceBindingVersion };
 }
 
-function sameProjectBinding(
-  left: ProjectDraftSelection | null,
-  right: ProjectDraftSelection,
+function sameWorkspaceBinding(
+  left: WorkspaceDraftSelection | null,
+  right: WorkspaceDraftSelection,
 ): boolean {
   return (
-    left?.projectId === right.projectId &&
+    left?.workspaceId === right.workspaceId &&
     left.workspaceBindingVersion === right.workspaceBindingVersion
   );
 }
 
-function assertProjectBinding(
+function assertWorkspaceBinding(
   thread: Thread,
-  expected: ProjectDraftSelection,
+  expected: WorkspaceDraftSelection,
 ): void {
-  if (!sameProjectBinding(getProjectBinding(thread), expected)) {
-    throw new ThreadAdapterError("THREAD_PROJECT_MISMATCH");
+  if (!sameWorkspaceBinding(getWorkspaceBinding(thread), expected)) {
+    throw new ThreadAdapterError("THREAD_WORKSPACE_MISMATCH");
   }
 }
 
 function getTitle(thread: Thread): string | undefined {
   const title = getMetadataValue(thread, "title");
   if (!hasThreadTitle(title)) return undefined;
-  const cleaned = title.replace(/[…]+$/u, "").replace(/\.{3,}$/u, "").trim();
+  const cleaned = title
+    .replace(/[…]+$/u, "")
+    .replace(/\.{3,}$/u, "")
+    .trim();
   return hasThreadTitle(cleaned) ? cleaned : undefined;
 }
 
@@ -135,10 +141,10 @@ function getLastMessageAt(thread: Thread): Date | undefined {
 }
 
 function toRemoteThreadMetadata(thread: Thread): RemoteThreadMetadata {
-  const binding = getProjectBinding(thread);
+  const binding = getWorkspaceBinding(thread);
   const custom: Record<string, unknown> = {};
   if (binding) {
-    custom.projectId = binding.projectId;
+    custom.workspaceId = binding.workspaceId;
     custom.workspaceBindingVersion = binding.workspaceBindingVersion;
   }
   const createdAt = getCreatedAt(thread);
@@ -252,7 +258,7 @@ export function createRemoteThreadListAdapter({
 
       const binding = selection.getForInitialize(threadId);
       if (!binding) {
-        throw new ThreadAdapterError("PROJECT_REQUIRED");
+        throw new ThreadAdapterError("WORKSPACE_REQUIRED");
       }
 
       // assistant-ui local IDs are intentionally not sent to LangGraph because
@@ -269,7 +275,7 @@ export function createRemoteThreadListAdapter({
           ifExists: "do_nothing",
           metadata: {
             graph_id: assistantId,
-            project_id: binding.projectId,
+            workspace_id: binding.workspaceId,
             workspace_binding_version: binding.workspaceBindingVersion,
             archived: false,
           },
@@ -277,11 +283,11 @@ export function createRemoteThreadListAdapter({
         .then(async (thread) => {
           let validatedThread = thread;
           try {
-            assertProjectBinding(validatedThread, binding);
+            assertWorkspaceBinding(validatedThread, binding);
           } catch (error) {
             if (
               !(error instanceof ThreadAdapterError) ||
-              error.category !== "THREAD_PROJECT_MISMATCH"
+              error.category !== "THREAD_WORKSPACE_MISMATCH"
             ) {
               throw error;
             }
@@ -289,7 +295,7 @@ export function createRemoteThreadListAdapter({
             // authoritative row before deciding whether this local thread can
             // be bound to it.
             validatedThread = await threads.get(thread.thread_id);
-            assertProjectBinding(validatedThread, binding);
+            assertWorkspaceBinding(validatedThread, binding);
           }
 
           remoteThreadIds.set(threadId, validatedThread.thread_id);

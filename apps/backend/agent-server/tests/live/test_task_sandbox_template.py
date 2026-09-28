@@ -5,8 +5,8 @@ import os
 import pytest
 from e2b import AsyncSandbox
 
-from app.project_runtime.sandbox.e2b import E2B_TIMEOUT_SECONDS
-from app.project_runtime.sandbox.template import load_template_identity
+from app.workspace_runtime.sandbox.e2b import E2B_TIMEOUT_SECONDS
+from app.workspace_runtime.sandbox.template import load_template_identity
 
 ENABLED = os.getenv("RUN_E2B_LIVE_TESTS") == "1"
 if ENABLED and not os.getenv("E2B_API_KEY"):

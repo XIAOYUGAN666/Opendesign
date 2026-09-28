@@ -88,11 +88,11 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
         model_environment: ModelEnvironment | None = None,
         reviewer: Any | None = None,
         logger: logging.Logger | None = None,
-        project_scope: object | None = None,
+        workspace_scope: object | None = None,
     ) -> None:
         self.registry_service = registry_service or _EmptyRegistryService()
         self.reviewer = reviewer
-        self.project_scope = project_scope
+        self.workspace_scope = workspace_scope
         if self.reviewer is None and model_environment is not None:
             from app.agent.params.middleware.approval.reviewer import create_reviewer
 
@@ -144,7 +144,7 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             logical_run_id=str(effective.logical_run_id),
             thread_id=str(effective.thread_id),
             tool_call_id=call_id,
-            project_id=str(effective.project_id),
+            workspace_id=str(effective.workspace_id),
             workspace_binding_version=effective.workspace_binding_version,
             permission_profile_revision=effective.permission_profile_revision,
             normalized_action_hash=action.normalized_action_hash,
@@ -308,7 +308,7 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                         user_intent=_latest_user_intent(
                             request.state.get("messages") or []
                         ),
-                        project_display_name=str(effective.project_id),
+                        workspace_display_name=str(effective.workspace_id),
                         normalized_action=action.storage_value(),
                         action_identity=identity,
                     )
@@ -362,7 +362,7 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
         }
         if pending:
             reference = None
-            seal_pending_draft = getattr(self.project_scope, "seal_pending_draft", None)
+            seal_pending_draft = getattr(self.workspace_scope, "seal_pending_draft", None)
             if callable(seal_pending_draft):
                 reference = await seal_pending_draft(str(uuid4()))
             storage_value = getattr(reference, "storage_value", None)

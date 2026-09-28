@@ -6,6 +6,30 @@ use super::{
 use crate::api_server::{ApiServerLifecycleSnapshot, ApiServerLifecycleState};
 
 #[tauri::command]
+pub async fn get_workspace_display(
+    workspace_id: String,
+    api_server: tauri::State<'_, ApiServerLifecycleState>,
+) -> Result<super::WorkspaceDisplay, WorkspacePublicError> {
+    let id = uuid::Uuid::parse_str(&workspace_id).map_err(|_| {
+        WorkspacePublicError::for_category(WorkspaceErrorCategory::ContractViolation)
+    })?;
+    let connection = match api_server.snapshot().await {
+        ApiServerLifecycleSnapshot::Ready { connection } => connection,
+        _ => {
+            return Err(WorkspacePublicError::for_category(
+                WorkspaceErrorCategory::ApiUnavailable,
+            ))
+        }
+    };
+    let token = api_server
+        .internal_access_token()
+        .map_err(|_| WorkspacePublicError::for_category(WorkspaceErrorCategory::ApiUnavailable))?;
+    LocalWorkspaceIntentClient::new()?
+        .display(connection.endpoint(), token, id)
+        .await
+}
+
+#[tauri::command]
 pub async fn pick_workspace_folder(
     app: tauri::AppHandle,
     api_server: tauri::State<'_, ApiServerLifecycleState>,

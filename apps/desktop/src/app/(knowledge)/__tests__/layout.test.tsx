@@ -9,6 +9,6 @@ test("knowledge route owns a non-chat workspace region", () => {
     </KnowledgeLayout>,
   );
   expect(
-    screen.getByRole("region", { name: "知识库工作区" }),
+    screen.getByRole("region", { name: "知识库项目" }),
   ).toHaveTextContent("内容");
 });

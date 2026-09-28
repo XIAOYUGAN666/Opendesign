@@ -9,7 +9,7 @@ from e2b import AsyncSandbox
 from deepagents.backends.protocol import BackendProtocol, SandboxBackendProtocol
 
 from app.agent.params import assemble_agent_params
-from app.agent.params.middleware.project_session import create_project_session_middleware
+from app.agent.params.middleware.workspace_session import create_workspace_session_middleware
 from app.agent.params.model import ModelEnvironment, load_model_environment
 from app.agent.run_context import EffectiveRunContext
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
@@ -19,7 +19,7 @@ def build_agent_graph(
     *,
     sandbox: AsyncSandbox | None = None,
     backend: SandboxBackendProtocol | None = None,
-    project_session: object | None = None,
+    workspace_session: object | None = None,
     effective_run_context: EffectiveRunContext | None = None,
     model_environment: ModelEnvironment | None = None,
     logger: logging.Logger | None = None,
@@ -28,7 +28,7 @@ def build_agent_graph(
     attachment_backend: BackendProtocol | None = None,
     attachment_middleware: object | None = None,
 ) -> Any:
-    """Assemble one graph; it owns no process-global Project session cache."""
+    """Assemble one graph; it owns no process-global Workspace session cache."""
 
     environment = model_environment or load_model_environment()
     active_logger = logger or logging.getLogger("agent")
@@ -37,16 +37,16 @@ def build_agent_graph(
         logger=active_logger,
         sandbox=sandbox,
         backend=backend,
-        project_execution=project_session is not None,
-        project_scope=project_session,
+        workspace_execution=workspace_session is not None,
+        workspace_scope=workspace_session,
         plugin_catalog=plugin_catalog,
         skills_root=skills_root,
         attachment_backend=attachment_backend,
         attachment_middleware=attachment_middleware,
     )
-    if project_session is not None:
+    if workspace_session is not None:
         params["middleware"] = [
             *params["middleware"],
-            create_project_session_middleware(project_session, effective_run_context),
+            create_workspace_session_middleware(workspace_session, effective_run_context),
         ]
     return create_deep_agent(**params)

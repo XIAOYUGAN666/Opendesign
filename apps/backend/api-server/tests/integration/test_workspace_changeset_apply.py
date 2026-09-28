@@ -11,14 +11,14 @@ from fastapi.testclient import TestClient
 from src.infrastructure.app_factory import create_app
 from src.infrastructure.config.settings import Settings
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 PUBLIC_TOKEN = "public-token-workspace-apply-tests"
 TAURI_TOKEN = "tauri-token-workspace-apply-tests"
 AGENT_TOKEN = "agent-token-workspace-apply-tests"
 
 
 def _migration_config(database_url: str) -> Config:
-    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    config = Config(str(WORKSPACE_ROOT / "alembic.ini"))
     config.set_main_option("sqlalchemy.url", database_url)
     return config
 
@@ -45,19 +45,19 @@ def test_late_local_conflict_returns_an_error_and_never_overwrites_local_bytes(
     sandbox_result = b"sandbox result"
     local_result = b"local edit after staging"
     with TestClient(app) as client:
-        project = client.post(
-            "/api/v1/projects",
+        workspace = client.post(
+            "/api/v1/workspaces",
             headers={"authorization": f"Bearer {PUBLIC_TOKEN}"},
-            json={"kind": "managed", "name": "Late conflict project"},
+            json={"kind": "managed", "name": "Late conflict workspace"},
         )
-        assert project.status_code == 201
-        project_id = project.json()["id"]
-        binding_version = project.json()["primaryWorkspace"]["bindingVersion"]
-        workspace = tmp_path / "projects" / project_id / "workspace"
-        source = workspace / "source.txt"
+        assert workspace.status_code == 201
+        workspace_id = workspace.json()["id"]
+        binding_version = workspace.json()["primaryWorkspace"]["bindingVersion"]
+        workspace_root = tmp_path / "workspaces" / workspace_id / "workspace"
+        source = workspace_root / "source.txt"
         source.write_bytes(baseline)
         lease = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
             json={
                 "threadId": str(uuid4()),
@@ -114,7 +114,7 @@ def test_late_local_conflict_returns_an_error_and_never_overwrites_local_bytes(
     assert applied.status_code == 409, applied.text
     assert applied.json()["error"]["category"] == "WORKSPACE_SYNC_CONFLICT"
     assert source.read_bytes() == local_result
-    assert not list(workspace.glob(".opendesign-apply-*"))
+    assert not list(workspace_root.glob(".opendesign-apply-*"))
     assert exported.status_code == 200
     assert exported.headers["content-type"] == "application/zip"
 
@@ -130,24 +130,24 @@ def test_distinct_threads_commit_changes_to_disjoint_files_from_one_revision(
     result_a = b"result a"
     result_b = b"result b"
     with TestClient(app) as client:
-        project = client.post(
-            "/api/v1/projects",
+        workspace = client.post(
+            "/api/v1/workspaces",
             headers={"authorization": f"Bearer {PUBLIC_TOKEN}"},
             json={"kind": "managed", "name": "Disjoint conversation commits"},
         )
-        assert project.status_code == 201
-        project_id = project.json()["id"]
-        binding_version = project.json()["primaryWorkspace"]["bindingVersion"]
-        workspace = tmp_path / "projects" / project_id / "workspace"
-        source_a = workspace / "a.txt"
-        source_b = workspace / "b.txt"
+        assert workspace.status_code == 201
+        workspace_id = workspace.json()["id"]
+        binding_version = workspace.json()["primaryWorkspace"]["bindingVersion"]
+        workspace_root = tmp_path / "workspaces" / workspace_id / "workspace"
+        source_a = workspace_root / "a.txt"
+        source_b = workspace_root / "b.txt"
         source_a.write_bytes(baseline_a)
         source_b.write_bytes(baseline_b)
         auth = {"authorization": f"Bearer {AGENT_TOKEN}"}
 
         def open_snapshot() -> tuple[str, str, dict[str, str]]:
             lease = client.post(
-                f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+                f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
                 headers=auth,
                 json={
                     "threadId": str(uuid4()),
@@ -165,9 +165,7 @@ def test_distinct_threads_commit_changes_to_disjoint_files_from_one_revision(
                 f"/api/internal/v1/workspace-snapshots/{snapshot.json()['snapshotId']}/files",
                 headers=auth,
             )
-            hashes = {
-                item["relativePath"]: item["sha256"] for item in entries.json()["items"]
-            }
+            hashes = {item["relativePath"]: item["sha256"] for item in entries.json()["items"]}
             return lease.json()["leaseId"], snapshot.json()["snapshotId"], hashes
 
         lease_a, snapshot_a, hashes_a = open_snapshot()
@@ -209,12 +207,8 @@ def test_distinct_threads_commit_changes_to_disjoint_files_from_one_revision(
             assert uploaded.json()["state"] == "ready"
             return staged.json()["changesetId"]
 
-        changeset_a = stage_and_upload(
-            lease_a, snapshot_a, "a.txt", hashes_a["a.txt"], result_a
-        )
-        changeset_b = stage_and_upload(
-            lease_b, snapshot_b, "b.txt", hashes_b["b.txt"], result_b
-        )
+        changeset_a = stage_and_upload(lease_a, snapshot_a, "a.txt", hashes_a["a.txt"], result_a)
+        changeset_b = stage_and_upload(lease_b, snapshot_b, "b.txt", hashes_b["b.txt"], result_b)
         applied_a = client.post(
             f"/api/internal/v1/workspace-changesets/{changeset_a}/apply", headers=auth
         )
@@ -236,16 +230,16 @@ def test_empty_changeset_apply_is_idempotent_and_does_not_increment_workspace_re
     command.upgrade(_migration_config(postgres_url), "head")
     app = create_app(_settings(postgres_url, tmp_path))
     with TestClient(app) as client:
-        project = client.post(
-            "/api/v1/projects",
+        workspace = client.post(
+            "/api/v1/workspaces",
             headers={"authorization": f"Bearer {PUBLIC_TOKEN}"},
-            json={"kind": "managed", "name": "Empty changeset project"},
+            json={"kind": "managed", "name": "Empty changeset workspace"},
         )
-        assert project.status_code == 201
-        project_id = project.json()["id"]
-        binding_version = project.json()["primaryWorkspace"]["bindingVersion"]
+        assert workspace.status_code == 201
+        workspace_id = workspace.json()["id"]
+        binding_version = workspace.json()["primaryWorkspace"]["bindingVersion"]
         lease = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
             json={
                 "threadId": str(uuid4()),
@@ -276,7 +270,7 @@ def test_empty_changeset_apply_is_idempotent_and_does_not_increment_workspace_re
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
         )
         replacement = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
             json={
                 "threadId": str(uuid4()),

@@ -10,14 +10,14 @@ from fastapi.testclient import TestClient
 from src.infrastructure.app_factory import create_app
 from src.infrastructure.config.settings import Settings
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 PUBLIC_TOKEN = "public-token-workspace-snapshot-api-tests"
 TAURI_TOKEN = "tauri-token-workspace-snapshot-api-tests"
 AGENT_TOKEN = "agent-token-workspace-snapshot-api-tests"
 
 
 def _migration_config(database_url: str) -> Config:
-    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    config = Config(str(WORKSPACE_ROOT / "alembic.ini"))
     config.set_main_option("sqlalchemy.url", database_url)
     return config
 
@@ -38,18 +38,18 @@ def test_agent_can_capture_page_and_read_exact_snapshot_bytes(postgres_url: str,
     command.upgrade(_migration_config(postgres_url), "head")
     app = create_app(_settings(postgres_url, tmp_path))
     with TestClient(app) as client:
-        project = client.post(
-            "/api/v1/projects",
+        workspace = client.post(
+            "/api/v1/workspaces",
             headers={"authorization": f"Bearer {PUBLIC_TOKEN}"},
-            json={"kind": "managed", "name": "Snapshot API project"},
+            json={"kind": "managed", "name": "Snapshot API workspace"},
         )
-        assert project.status_code == 201
-        project_id = project.json()["id"]
-        binding_version = project.json()["primaryWorkspace"]["bindingVersion"]
-        workspace = tmp_path / "projects" / project_id / "workspace"
-        (workspace / "source.txt").write_bytes(b"snapshot bytes")
+        assert workspace.status_code == 201
+        workspace_id = workspace.json()["id"]
+        binding_version = workspace.json()["primaryWorkspace"]["bindingVersion"]
+        workspace_root = tmp_path / "workspaces" / workspace_id / "workspace"
+        (workspace_root / "source.txt").write_bytes(b"snapshot bytes")
         lease = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
             json={
                 "threadId": str(uuid4()),
@@ -119,19 +119,19 @@ def test_snapshot_file_pages_are_ordinally_stable_and_capped_at_64(
     command.upgrade(_migration_config(postgres_url), "head")
     app = create_app(_settings(postgres_url, tmp_path))
     with TestClient(app) as client:
-        project = client.post(
-            "/api/v1/projects",
+        workspace = client.post(
+            "/api/v1/workspaces",
             headers={"authorization": f"Bearer {PUBLIC_TOKEN}"},
-            json={"kind": "managed", "name": "Paged snapshot API project"},
+            json={"kind": "managed", "name": "Paged snapshot API workspace"},
         )
-        assert project.status_code == 201
-        project_id = project.json()["id"]
-        binding_version = project.json()["primaryWorkspace"]["bindingVersion"]
-        workspace = tmp_path / "projects" / project_id / "workspace"
+        assert workspace.status_code == 201
+        workspace_id = workspace.json()["id"]
+        binding_version = workspace.json()["primaryWorkspace"]["bindingVersion"]
+        workspace_root = tmp_path / "workspaces" / workspace_id / "workspace"
         for ordinal in range(65):
-            (workspace / f"file-{ordinal:03}.txt").write_text(str(ordinal), encoding="utf-8")
+            (workspace_root / f"file-{ordinal:03}.txt").write_text(str(ordinal), encoding="utf-8")
         lease = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
             json={
                 "threadId": str(uuid4()),

@@ -33,7 +33,7 @@ jest.mock("@langchain/react", () => ({
 }));
 
 import {
-  ProjectToolCallPresentation,
+  WorkspaceToolCallPresentation,
   toDisplayText,
 } from "@/components/chat/tool-call-presentation";
 
@@ -55,7 +55,7 @@ function part(
   };
 }
 
-describe("ProjectToolCallPresentation", () => {
+describe("WorkspaceToolCallPresentation", () => {
   beforeEach(() => {
     mockSubagents.clear();
     mockStream = undefined;
@@ -82,7 +82,7 @@ describe("ProjectToolCallPresentation", () => {
 
   it("uses the official normal disclosure with exact request text", async () => {
     const user = userEvent.setup();
-    render(<ProjectToolCallPresentation {...part()} />);
+    render(<WorkspaceToolCallPresentation {...part()} />);
     await user.click(screen.getByRole("button"));
     expect(screen.getByText("exact request")).toBeInTheDocument();
     expect(screen.getByText("result")).toBeInTheDocument();
@@ -94,7 +94,7 @@ describe("ProjectToolCallPresentation", () => {
     const props = part({
       status: { type: "requires-action", reason: "interrupt" },
     });
-    render(<ProjectToolCallPresentation {...props} />);
+    render(<WorkspaceToolCallPresentation {...props} />);
 
     expect(screen.getByText(/工具等待审批/)).toBeInTheDocument();
     expect(
@@ -108,14 +108,14 @@ describe("ProjectToolCallPresentation", () => {
   });
 
   it("lets errors override a complete-looking status", () => {
-    render(<ProjectToolCallPresentation {...part({ isError: true })} />);
+    render(<WorkspaceToolCallPresentation {...part({ isError: true })} />);
     expect(screen.getByText(/工具调用失败/)).toBeInTheDocument();
     expect(screen.queryByText("已调用工具")).not.toBeInTheDocument();
   });
 
   it("places only a validated knowledge task in the subagent card", () => {
     render(
-      <ProjectToolCallPresentation
+      <WorkspaceToolCallPresentation
         {...part({
           toolName: "task",
           args: {
@@ -131,7 +131,7 @@ describe("ProjectToolCallPresentation", () => {
 
   it("rehydrates a completed knowledge task without a live discovery snapshot", () => {
     render(
-      <ProjectToolCallPresentation
+      <WorkspaceToolCallPresentation
         {...part({
           toolName: "task",
           args: {
@@ -149,7 +149,7 @@ describe("ProjectToolCallPresentation", () => {
 
   it("shows a cancelled knowledge task as a stopped subagent, not a generic tool", () => {
     render(
-      <ProjectToolCallPresentation
+      <WorkspaceToolCallPresentation
         {...part({
           toolName: "task",
           args: {
@@ -167,7 +167,7 @@ describe("ProjectToolCallPresentation", () => {
 
   it("treats an unmatched pending task after stop as stopped, not an approval", () => {
     render(
-      <ProjectToolCallPresentation
+      <WorkspaceToolCallPresentation
         {...part({
           toolName: "task",
           args: {
@@ -196,7 +196,7 @@ describe("ProjectToolCallPresentation", () => {
     mockSubagents.set("namespace-key", snapshot);
     mockStream = { marker: "existing-stream" };
     render(
-      <ProjectToolCallPresentation
+      <WorkspaceToolCallPresentation
         {...part({
           toolName: "task",
           args: {
@@ -212,7 +212,7 @@ describe("ProjectToolCallPresentation", () => {
 
   it("keeps other or malformed tasks on the existing safe tool path", () => {
     const { rerender } = render(
-      <ProjectToolCallPresentation
+      <WorkspaceToolCallPresentation
         {...part({
           toolName: "task",
           args: { subagent_type: "other", description: "Question" },
@@ -221,7 +221,7 @@ describe("ProjectToolCallPresentation", () => {
     );
     expect(screen.getByText("已调用工具")).toBeInTheDocument();
     rerender(
-      <ProjectToolCallPresentation
+      <WorkspaceToolCallPresentation
         {...part({
           toolName: "task",
           args: { subagent_type: "knowledge-researcher" },

@@ -1,5 +1,7 @@
 # Tauri Core 作用域说明
 
+项目业务代码统一命名 Workspace。完整路径的唯一 UI 展示通道是 `get_workspace_display`：仅通过 Tauri 私有 API principal 读取同一 workspace ID 与 binding version 的路径，校验响应后返回 WebView，不记录日志、不持久化到前端、不传给 Agent。普通目录选择摘要继续隐藏完整路径。
+
 适用于 <code>apps/desktop/src-tauri/**</code>。修改前必须阅读[Tauri 工程规范](../docs/tauri-engineering.md)和[Desktop 当前架构](../docs/architecture.md)。
 
 ## 职责

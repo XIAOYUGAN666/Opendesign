@@ -27,7 +27,7 @@ jest.mock("@assistant-ui/react", () => ({
 const action = (id: string) => ({
   tool_call_id: id,
   action_hash: "a".repeat(64),
-  display: { title: id, summary: "离线工作区" },
+  display: { title: id, summary: "离线项目" },
   reason: "需要确认",
   allowed_options: ["deny", "once"],
 });

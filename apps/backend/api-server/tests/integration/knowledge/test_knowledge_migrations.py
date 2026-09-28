@@ -9,11 +9,11 @@ from sqlalchemy import create_engine, inspect, text
 
 from src.infrastructure.database.base import Base
 from src.modules.knowledge import models as knowledge_models
-from src.modules.projects import models as project_models
+from src.modules.workspaces import models as workspace_models
 
-del knowledge_models, project_models
+del knowledge_models, workspace_models
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
+WORKSPACE_ROOT = Path(__file__).resolve().parents[3]
 KNOWLEDGE_TABLES = {
     "knowledge_bases",
     "knowledge_documents",
@@ -24,7 +24,7 @@ KNOWLEDGE_TABLES = {
 
 
 def _config(postgres_url: str) -> Config:
-    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    config = Config(str(WORKSPACE_ROOT / "alembic.ini"))
     config.set_main_option("sqlalchemy.url", postgres_url)
     return config
 
@@ -35,11 +35,12 @@ def test_metadata_and_migration_have_one_head() -> None:
     assert len(script.get_heads()) == 1
 
 
-def test_knowledge_migration_round_trip_preserves_project_data(postgres_url: str) -> None:
+def test_knowledge_migration_round_trip_preserves_workspace_data(postgres_url: str) -> None:
     config = _config(postgres_url)
-    command.upgrade(config, "0004_allow_pre_snapshot_abort")
+    command.upgrade(config, "head")
+    command.downgrade(config, "0004_allow_pre_snapshot_abort")
     engine = create_engine(postgres_url)
-    project_id = "10000000-0000-0000-0000-000000000001"
+    workspace_id = "10000000-0000-0000-0000-000000000001"
     binding_id = "20000000-0000-0000-0000-000000000001"
     with engine.begin() as connection:
         connection.execute(
@@ -48,20 +49,35 @@ def test_knowledge_migration_round_trip_preserves_project_data(postgres_url: str
                 "(id, name, kind, status, sort_order, primary_workspace_binding_id) "
                 "VALUES (:id, 'preserved', 'managed', 'active', 0, :binding_id)"
             ),
-            {"id": project_id, "binding_id": binding_id},
+            {"id": workspace_id, "binding_id": binding_id},
         )
         connection.execute(
             text(
                 "INSERT INTO workspace_bindings "
                 "(id, project_id, kind, canonical_root_private, canonical_root_key_private, "
                 "display_name, binding_version, sync_policy_version, workspace_revision, status) "
-                "VALUES (:binding_id, :project_id, 'managed', 'private', 'private-key', "
+                "VALUES (:binding_id, :workspace_id, 'managed', 'private', 'private-key', "
                 "'preserved', 1, 1, 1, 'active')"
             ),
-            {"binding_id": binding_id, "project_id": project_id},
+            {"binding_id": binding_id, "workspace_id": workspace_id},
         )
     command.upgrade(config, "head")
+    command.upgrade(config, "head")
     command.check(config)
+
+    with engine.connect() as connection:
+        preserved = connection.execute(
+            text(
+                "SELECT w.id, w.name, w.is_listed, b.id, b.binding_version "
+                "FROM workspaces w JOIN workspace_bindings b ON b.workspace_id=w.id "
+                "WHERE w.id=:id"
+            ),
+            {"id": workspace_id},
+        ).one()
+        assert str(preserved[0]) == workspace_id
+        assert preserved[1:3] == ("preserved", True)
+        assert str(preserved[3]) == binding_id
+        assert preserved[4] == 1
 
     inspector = inspect(engine)
     assert KNOWLEDGE_TABLES <= set(inspector.get_table_names())
@@ -86,7 +102,9 @@ def test_knowledge_migration_round_trip_preserves_project_data(postgres_url: str
     assert not KNOWLEDGE_TABLES & set(inspector.get_table_names())
     with engine.connect() as connection:
         assert (
-            connection.scalar(text("SELECT name FROM projects WHERE id = :id"), {"id": project_id})
+            connection.scalar(
+                text("SELECT name FROM projects WHERE id = :id"), {"id": workspace_id}
+            )
             == "preserved"
         )
 

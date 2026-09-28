@@ -42,7 +42,7 @@ def safe_reason_for(reason_code: str) -> str:
 
 
 def safe_display_for(*, tool_call: Mapping[str, object], action: NormalizedAction):
-    """Project a normalized action without exporting its executable authority."""
+    """Workspace a normalized action without exporting its executable authority."""
 
     from app.agent.params.middleware.approval.interrupts import ApprovalDisplay
 
@@ -56,7 +56,7 @@ def safe_display_for(*, tool_call: Mapping[str, object], action: NormalizedActio
             return None
         return ApprovalDisplay(
             title="执行命令",
-            summary="将在当前 Project 的离线 E2B 工作区中运行。",
+            summary="将在当前 Workspace 的离线 E2B 项目中运行。",
             detail=detail,
         )
     if action.kind == "file_write":
@@ -73,7 +73,7 @@ def safe_display_for(*, tool_call: Mapping[str, object], action: NormalizedActio
         size = len(content.encode("utf-8"))
         return ApprovalDisplay(
             title="写入文件",
-            summary="将在当前 Project 的离线 E2B 工作区中修改文件。",
+            summary="将在当前 Workspace 的离线 E2B 项目中修改文件。",
             detail=f"{path} · {size} bytes · SHA-256: {digest}",
         )
     if action.kind == "mcp" and action.tool_identity is not None:

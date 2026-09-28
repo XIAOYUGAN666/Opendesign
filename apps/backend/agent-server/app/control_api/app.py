@@ -11,7 +11,7 @@ from starlette.applications import Starlette
 from starlette.routing import Route
 from app.control_api.attachments import routes as attachment_routes
 
-from app.control_api.project_runtime import (
+from app.control_api.workspace_runtime import (
     abandon_changeset,
     export_changeset,
     readiness,
@@ -27,22 +27,22 @@ from app.security.approval_resume import ApprovalResumeMiddleware
 from app.control_api.plugin_runtime import routes as plugin_runtime_routes
 from app.control_api.skill_runtime import routes as skill_runtime_routes
 from app.agent.params.skills.registry import get_skill_runtime_registry
-from app.project_runtime.sandbox.owner_lock import (
+from app.workspace_runtime.sandbox.owner_lock import (
     AgentSandboxOwnerLock,
     AgentSandboxOwnerLockError,
 )
-from app.project_runtime.api_server_client import ApiServerProjectClient
-from app.project_runtime.environment import (
-    ProjectRuntimeConfigurationError,
-    load_project_control_environment,
+from app.workspace_runtime.api_server_client import ApiServerWorkspaceClient
+from app.workspace_runtime.environment import (
+    WorkspaceRuntimeConfigurationError,
+    load_workspace_control_environment,
 )
-from app.project_runtime.sandbox.lifecycle import ProjectSandboxLifecycle
-from app.project_runtime.sandbox.policy import SandboxRetentionPolicy
-from app.project_runtime.sandbox.reconciler import (
+from app.workspace_runtime.sandbox.lifecycle import WorkspaceSandboxLifecycle
+from app.workspace_runtime.sandbox.policy import SandboxRetentionPolicy
+from app.workspace_runtime.sandbox.reconciler import (
     LangGraphThreadLifecycleReader,
     TaskSandboxReconciler,
 )
-from app.project_runtime.sandbox.repository import (
+from app.workspace_runtime.sandbox.repository import (
     PublicSandboxStoreAdapter,
     SandboxStoreRepository,
 )
@@ -96,15 +96,15 @@ async def _lifespan(app: Starlette) -> AsyncIterator[None]:
 
 async def _sandbox_reconciler_loop(policy: SandboxRetentionPolicy | None) -> None:
     try:
-        environment = load_project_control_environment(os.environ)
+        environment = load_workspace_control_environment(os.environ)
         headers = {
             "authorization": "Bearer "
             + environment.agent_server_runtime_token.get_secret_value()
         }
-        api = ApiServerProjectClient(environment)
+        api = ApiServerWorkspaceClient(environment)
         async with get_client(url=environment.agent_server_url, headers=headers) as client:
             repository = SandboxStoreRepository(PublicSandboxStoreAdapter(client.store))
-            lifecycle = ProjectSandboxLifecycle(
+            lifecycle = WorkspaceSandboxLifecycle(
                 repository=repository,
                 has_e2b_credential=bool(os.environ.get("E2B_API_KEY", "").strip()),
                 retention_policy=policy,
@@ -130,7 +130,7 @@ async def _sandbox_reconciler_loop(policy: SandboxRetentionPolicy | None) -> Non
                     category = getattr(error, "category", "SANDBOX_RECONCILE_UNAVAILABLE")
                     _logger.warning("task sandbox reconciliation deferred: %s", category)
                 await asyncio.sleep(_SANDBOX_RECONCILE_INTERVAL_SECONDS)
-    except (ProjectRuntimeConfigurationError, Exception) as error:
+    except (WorkspaceRuntimeConfigurationError, Exception) as error:
         category = getattr(error, "category", "SANDBOX_RECONCILE_UNAVAILABLE")
         _logger.warning("task sandbox reconciliation stopped: %s", category)
 
@@ -155,24 +155,24 @@ app = Starlette(
             reset_application_permission_profile,
             methods=["POST"],
         ),
-        Route("/project-runtime/reconcile", reconcile, methods=["POST"]),
+        Route("/workspace-runtime/reconcile", reconcile, methods=["POST"]),
         Route(
-            "/project-runtime/projects/{project_id}/readiness",
+            "/workspace-runtime/workspaces/{workspace_id}/readiness",
             readiness,
             methods=["GET"],
         ),
         Route(
-            "/project-runtime/projects/{project_id}/changesets/{changeset_id}/export",
+            "/workspace-runtime/workspaces/{workspace_id}/changesets/{changeset_id}/export",
             export_changeset,
             methods=["GET"],
         ),
         Route(
-            "/project-runtime/projects/{project_id}/changesets/{changeset_id}/abandon",
+            "/workspace-runtime/workspaces/{workspace_id}/changesets/{changeset_id}/abandon",
             abandon_changeset,
             methods=["POST"],
         ),
         Route(
-            "/project-runtime/projects/{project_id}/changesets/{changeset_id}/recover",
+            "/workspace-runtime/workspaces/{workspace_id}/changesets/{changeset_id}/recover",
             recover_changeset,
             methods=["POST"],
         ),

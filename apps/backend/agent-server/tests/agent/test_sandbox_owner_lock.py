@@ -4,7 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from app.project_runtime.sandbox.owner_lock import (
+from app.workspace_runtime.sandbox.owner_lock import (
     AgentSandboxOwnerLock,
     AgentSandboxOwnerLockError,
 )
@@ -13,7 +13,7 @@ AGENT_SERVER_ROOT = Path(__file__).resolve().parents[2]
 _PROBE = """
 import sys
 from pathlib import Path
-from app.project_runtime.sandbox.owner_lock import AgentSandboxOwnerLock, AgentSandboxOwnerLockError
+from app.workspace_runtime.sandbox.owner_lock import AgentSandboxOwnerLock, AgentSandboxOwnerLockError
 try:
     lock = AgentSandboxOwnerLock.acquire(Path(sys.argv[1]))
 except AgentSandboxOwnerLockError as error:
@@ -26,7 +26,7 @@ _HOLDER = """
 import sys
 import time
 from pathlib import Path
-from app.project_runtime.sandbox.owner_lock import AgentSandboxOwnerLock
+from app.workspace_runtime.sandbox.owner_lock import AgentSandboxOwnerLock
 lock = AgentSandboxOwnerLock.acquire(Path(sys.argv[1]))
 print('acquired', flush=True)
 time.sleep(60)

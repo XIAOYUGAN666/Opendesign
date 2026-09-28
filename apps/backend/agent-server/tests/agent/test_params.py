@@ -135,7 +135,7 @@ def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.MonkeyPat
     tool_names = [tool.name for tool in params["tools"]]
     assert tool_names == ["web_search"]
     assert "read_context_status" not in tool_names
-    assert "search_project_knowledge" not in tool_names
+    assert "search_workspace_knowledge" not in tool_names
     assert params["context_schema"].__name__ == "AgentRuntimeContext"
     assert "response_format" not in params
     assert "interrupt_on" not in params
@@ -317,11 +317,11 @@ def test_params_register_context_and_knowledge_researchers(monkeypatch) -> None:
     assert [subagent["name"] for subagent in params["subagents"]] == [
         "knowledge-researcher",
     ]
-    project_params = assemble_agent_params(
+    workspace_params = assemble_agent_params(
         model_environment=MODEL_ENV,
         logger=logging.getLogger("test"),
-        project_execution=True,
+        workspace_execution=True,
     )
-    assert [subagent["name"] for subagent in project_params["subagents"]] == [
+    assert [subagent["name"] for subagent in workspace_params["subagents"]] == [
         "knowledge-researcher",
     ]

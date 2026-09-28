@@ -122,17 +122,17 @@ export interface components {
        */
       principal: "local-user";
       /**
-       * Projectid
-       * Format: uuid
-       */
-      projectId: string;
-      /**
        * Threadid
        * Format: uuid
        */
       threadId: string;
       /** Workspacebindingversion */
       workspaceBindingVersion: number;
+      /**
+       * Workspaceid
+       * Format: uuid
+       */
+      workspaceId: string;
     };
     /** AttachmentView */
     AttachmentView: {

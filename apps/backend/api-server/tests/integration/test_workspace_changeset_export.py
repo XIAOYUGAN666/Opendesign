@@ -14,14 +14,14 @@ from fastapi.testclient import TestClient
 from src.infrastructure.app_factory import create_app
 from src.infrastructure.config.settings import Settings
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 PUBLIC_TOKEN = "public-token-workspace-export-tests"
 TAURI_TOKEN = "tauri-token-workspace-export-tests"
 AGENT_TOKEN = "agent-token-workspace-export-tests"
 
 
 def _migration_config(database_url: str) -> Config:
-    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    config = Config(str(WORKSPACE_ROOT / "alembic.ini"))
     config.set_main_option("sqlalchemy.url", database_url)
     return config
 
@@ -47,19 +47,19 @@ def test_agent_exports_a_ready_changeset_as_a_bounded_safe_zip(
     baseline = b"baseline source"
     changed = b"changed source"
     with TestClient(app) as client:
-        project = client.post(
-            "/api/v1/projects",
+        workspace = client.post(
+            "/api/v1/workspaces",
             headers={"authorization": f"Bearer {PUBLIC_TOKEN}"},
-            json={"kind": "managed", "name": "Export project"},
+            json={"kind": "managed", "name": "Export workspace"},
         )
-        assert project.status_code == 201
-        project_id = project.json()["id"]
-        binding_version = project.json()["primaryWorkspace"]["bindingVersion"]
-        workspace = tmp_path / "projects" / project_id / "workspace"
-        (workspace / "source.txt").write_bytes(baseline)
-        (workspace / "delete.txt").write_bytes(b"remove me")
+        assert workspace.status_code == 201
+        workspace_id = workspace.json()["id"]
+        binding_version = workspace.json()["primaryWorkspace"]["bindingVersion"]
+        workspace_root = tmp_path / "workspaces" / workspace_id / "workspace"
+        (workspace_root / "source.txt").write_bytes(baseline)
+        (workspace_root / "delete.txt").write_bytes(b"remove me")
         lease = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
             json={
                 "threadId": str(uuid4()),
@@ -149,18 +149,18 @@ def test_agent_abandons_a_ready_changeset_releases_its_lease_and_is_idempotent(
     app = create_app(_settings(postgres_url, tmp_path))
     result = b"sandbox result"
     with TestClient(app) as client:
-        project = client.post(
-            "/api/v1/projects",
+        workspace = client.post(
+            "/api/v1/workspaces",
             headers={"authorization": f"Bearer {PUBLIC_TOKEN}"},
-            json={"kind": "managed", "name": "Abandon project"},
+            json={"kind": "managed", "name": "Abandon workspace"},
         )
-        assert project.status_code == 201
-        project_id = project.json()["id"]
-        binding_version = project.json()["primaryWorkspace"]["bindingVersion"]
-        workspace = tmp_path / "projects" / project_id / "workspace"
-        (workspace / "source.txt").write_bytes(b"baseline")
+        assert workspace.status_code == 201
+        workspace_id = workspace.json()["id"]
+        binding_version = workspace.json()["primaryWorkspace"]["bindingVersion"]
+        workspace_root = tmp_path / "workspaces" / workspace_id / "workspace"
+        (workspace_root / "source.txt").write_bytes(b"baseline")
         lease = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
             json={
                 "threadId": str(uuid4()),
@@ -213,7 +213,7 @@ def test_agent_abandons_a_ready_changeset_releases_its_lease_and_is_idempotent(
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
         )
         replacement = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
             json={
                 "threadId": str(uuid4()),

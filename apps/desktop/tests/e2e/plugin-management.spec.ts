@@ -12,7 +12,7 @@ const toolCatalogDigest = `sha256:${"b".repeat(64)}`;
 async function expectNoRhinoApplicationControls(page: Page) {
   await expect(
     page.getByRole("button", {
-      name: /启动|停止|端口|Project|Workspace|文件|实例|mcpstart|mcpstop/iu,
+      name: /启动|停止|端口|Workspace|Workspace|文件|实例|mcpstart|mcpstop/iu,
     }),
   ).toHaveCount(0);
   await expect(page.getByRole("textbox")).toHaveCount(0);

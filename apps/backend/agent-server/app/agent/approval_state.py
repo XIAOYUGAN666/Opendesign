@@ -10,8 +10,8 @@ from pydantic import ValidationError
 
 from app.agent.params.middleware.approval.interrupts import ApprovalInterruptPayload
 from app.agent.run_context import EffectiveRunContext
-from app.project_runtime.environment import PermissionProfileControlEnvironment
-from app.project_runtime.workspace_draft import DraftReference
+from app.workspace_runtime.environment import PermissionProfileControlEnvironment
+from app.workspace_runtime.workspace_draft import DraftReference
 
 # The official state endpoint includes transcript/tool results. Keep its bound
 # distinct from the 64 KiB client decision envelope; oversized state fails closed.

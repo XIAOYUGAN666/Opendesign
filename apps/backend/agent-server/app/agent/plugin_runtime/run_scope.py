@@ -16,7 +16,7 @@ from app.agent.plugin_runtime.preferences import (
     PublicPluginPreferenceStoreAdapter,
 )
 from app.agent.plugin_runtime.registry import PluginRuntimeError
-from app.project_runtime.environment import load_permission_profile_control_environment
+from app.workspace_runtime.environment import load_permission_profile_control_environment
 
 
 @asynccontextmanager

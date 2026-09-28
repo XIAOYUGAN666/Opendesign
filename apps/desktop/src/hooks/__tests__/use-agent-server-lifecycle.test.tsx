@@ -85,7 +85,7 @@ describe("useAgentServerLifecycle", () => {
     expect(fake.client.retry).not.toHaveBeenCalled();
   });
 
-  test("projects intermediate snapshots and exposes the validated ready connection", async () => {
+  test("workspaces intermediate snapshots and exposes the validated ready connection", async () => {
     const fake = createFakeClient();
     const { result } = renderHook(() =>
       useAgentServerLifecycle({ createClient: async () => fake.client }),
@@ -100,7 +100,7 @@ describe("useAgentServerLifecycle", () => {
     expect(result.current.state).toEqual({ phase: "ready", connection });
   });
 
-  test("projects safe failure details", async () => {
+  test("workspaces safe failure details", async () => {
     const fake = createFakeClient();
     jest
       .mocked(fake.client.getStatus)

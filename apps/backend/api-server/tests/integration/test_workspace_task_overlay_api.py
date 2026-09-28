@@ -11,14 +11,14 @@ from fastapi.testclient import TestClient
 from src.infrastructure.app_factory import create_app
 from src.infrastructure.config.settings import Settings
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 PUBLIC_TOKEN = "public-token-workspace-task-overlay-tests"
 TAURI_TOKEN = "tauri-token-workspace-task-overlay-tests"
 AGENT_TOKEN = "agent-token-workspace-task-overlay-tests"
 
 
 def _migration_config(database_url: str) -> Config:
-    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    config = Config(str(WORKSPACE_ROOT / "alembic.ini"))
     config.set_main_option("sqlalchemy.url", database_url)
     return config
 
@@ -45,27 +45,27 @@ def test_task_overlay_stages_compose_and_survive_service_recreation(
     first_result = b"first draft result"
     final_result = b"final draft result"
     with TestClient(app) as client:
-        project = client.post(
-            "/api/v1/projects",
+        workspace = client.post(
+            "/api/v1/workspaces",
             headers={"authorization": f"Bearer {PUBLIC_TOKEN}"},
-            json={"kind": "managed", "name": "Task overlay project"},
+            json={"kind": "managed", "name": "Task overlay workspace"},
         )
-        assert project.status_code == 201, project.text
-        project_id = project.json()["id"]
-        binding_version = project.json()["primaryWorkspace"]["bindingVersion"]
-        workspace = tmp_path / "projects" / project_id / "workspace"
-        (workspace / "draft.txt").write_bytes(original)
-        (workspace / "keep.txt").write_bytes(b"unchanged")
+        assert workspace.status_code == 201, workspace.text
+        workspace_id = workspace.json()["id"]
+        binding_version = workspace.json()["primaryWorkspace"]["bindingVersion"]
+        workspace_root = tmp_path / "workspaces" / workspace_id / "workspace"
+        (workspace_root / "draft.txt").write_bytes(original)
+        (workspace_root / "keep.txt").write_bytes(b"unchanged")
         thread_id = str(uuid4())
         run_id = str(uuid4())
         auth = {"authorization": f"Bearer {AGENT_TOKEN}"}
         task = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-tasks",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-tasks",
             headers=auth,
             json={"threadId": thread_id, "workspaceBindingVersion": binding_version},
         )
         lease = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
             headers=auth,
             json={
                 "threadId": thread_id,
@@ -122,9 +122,12 @@ def test_task_overlay_stages_compose_and_survive_service_recreation(
         assert first_stage.status_code == 201, first_stage.text
         assert duplicate_stage.json()["stageId"] == first_stage.json()["stageId"]
         for operation in first_stage.json()["operations"]:
-            content = first_result if operation["clientOperationId"] == first_stage_request[
-                "operations"
-            ][0]["clientOperationId"] else b"temporary"
+            content = (
+                first_result
+                if operation["clientOperationId"]
+                == first_stage_request["operations"][0]["clientOperationId"]
+                else b"temporary"
+            )
             uploaded = client.put(
                 f"/api/internal/v1/workspace-tasks/{task.json()['taskId']}/overlay-stages/{first_stage.json()['stageId']}/contents/{operation['operationId']}",
                 headers={**auth, "content-length": str(len(content))},
@@ -245,5 +248,5 @@ def test_task_overlay_stages_compose_and_survive_service_recreation(
     assert retried_commit.json()["changesetId"] == committed.json()["changesetId"]
     assert cleared_task.json()["overlayVersion"] == 3
     assert cleared_task.json()["baseSnapshotId"] is None
-    assert (workspace / "draft.txt").read_bytes() == final_result
-    assert not (workspace / "scratch.txt").exists()
+    assert (workspace_root / "draft.txt").read_bytes() == final_result
+    assert not (workspace_root / "scratch.txt").exists()

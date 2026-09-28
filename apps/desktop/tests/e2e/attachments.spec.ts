@@ -15,7 +15,7 @@ test("official picker uploads, file-only send keeps opaque ID and history downlo
     id,
     scope: {
       principal: "local-user",
-      projectId: "11111111-1111-4111-8111-111111111111",
+      workspaceId: "11111111-1111-4111-8111-111111111111",
       workspaceBindingVersion: 1,
       threadId,
     },

@@ -11,12 +11,12 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import RunnableConfig
 from langgraph_sdk.runtime import ServerRuntime
-from project_execution_agent import _Commands
+from workspace_execution_agent import _Commands
 
-from app.agent.agent import open_project_execution
+from app.agent.agent import open_workspace_execution
 from app.agent.params.middleware.approval.middleware import ApprovalPolicyMiddleware
-from app.agent.params.middleware.project_session import (
-    create_project_session_middleware,
+from app.agent.params.middleware.workspace_session import (
+    create_workspace_session_middleware,
 )
 
 _FIXTURE_COMMAND = "printf 'approved\\n' > /workspace/approval.txt"
@@ -119,13 +119,13 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
             middleware=[ApprovalPolicyMiddleware()],
         )
         return
-    async with open_project_execution(config=config, runtime=runtime) as execution:
+    async with open_workspace_execution(config=config, runtime=runtime) as execution:
         yield create_deep_agent(
             model=ApprovalModel(responses=[]),
             backend=execution.session.backend,
             middleware=[
-                ApprovalPolicyMiddleware(project_scope=execution.session),
-                create_project_session_middleware(
+                ApprovalPolicyMiddleware(workspace_scope=execution.session),
+                create_workspace_session_middleware(
                     execution.session, execution.effective_run_context
                 ),
             ],

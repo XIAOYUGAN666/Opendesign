@@ -11,14 +11,14 @@ from fastapi.testclient import TestClient
 from src.infrastructure.app_factory import create_app
 from src.infrastructure.config.settings import Settings
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 PUBLIC_TOKEN = "public-token-workspace-task-commit-tests"
 TAURI_TOKEN = "tauri-token-workspace-task-commit-tests"
 AGENT_TOKEN = "agent-token-workspace-task-commit-tests"
 
 
 def _migration_config(database_url: str) -> Config:
-    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    config = Config(str(WORKSPACE_ROOT / "alembic.ini"))
     config.set_main_option("sqlalchemy.url", database_url)
     return config
 
@@ -45,27 +45,27 @@ def test_same_path_task_commit_stays_exportable_after_another_thread_changes_it(
     task_result = b"conversation draft"
     local_result = b"newer local file"
     with TestClient(app) as client:
-        project = client.post(
-            "/api/v1/projects",
+        workspace = client.post(
+            "/api/v1/workspaces",
             headers={"authorization": f"Bearer {PUBLIC_TOKEN}"},
             json={"kind": "managed", "name": "Task commit conflict"},
         )
-        assert project.status_code == 201, project.text
-        project_id = project.json()["id"]
-        binding_version = project.json()["primaryWorkspace"]["bindingVersion"]
-        workspace = tmp_path / "projects" / project_id / "workspace"
-        source = workspace / "source.txt"
+        assert workspace.status_code == 201, workspace.text
+        workspace_id = workspace.json()["id"]
+        binding_version = workspace.json()["primaryWorkspace"]["bindingVersion"]
+        workspace_root = tmp_path / "workspaces" / workspace_id / "workspace"
+        source = workspace_root / "source.txt"
         source.write_bytes(original)
         thread_id = str(uuid4())
         run_one = str(uuid4())
         auth = {"authorization": f"Bearer {AGENT_TOKEN}"}
         task = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-tasks",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-tasks",
             headers=auth,
             json={"threadId": thread_id, "workspaceBindingVersion": binding_version},
         )
         lease_one = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
             headers=auth,
             json={
                 "threadId": thread_id,
@@ -124,7 +124,7 @@ def test_same_path_task_commit_stays_exportable_after_another_thread_changes_it(
         source.write_bytes(local_result)
         run_two = str(uuid4())
         lease_two = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
             headers=auth,
             json={
                 "threadId": thread_id,
@@ -179,29 +179,29 @@ def test_refresh_rebases_overlay_after_an_untouched_file_changes(
     initial_notes = b"initial notes"
     updated_notes = b"newer notes from another conversation"
     with TestClient(app) as client:
-        project = client.post(
-            "/api/v1/projects",
+        workspace = client.post(
+            "/api/v1/workspaces",
             headers={"authorization": f"Bearer {PUBLIC_TOKEN}"},
             json={"kind": "managed", "name": "Task overlay rebase"},
         )
-        assert project.status_code == 201, project.text
-        project_id = project.json()["id"]
-        binding_version = project.json()["primaryWorkspace"]["bindingVersion"]
-        workspace = tmp_path / "projects" / project_id / "workspace"
-        source = workspace / "source.txt"
-        notes = workspace / "notes.txt"
+        assert workspace.status_code == 201, workspace.text
+        workspace_id = workspace.json()["id"]
+        binding_version = workspace.json()["primaryWorkspace"]["bindingVersion"]
+        workspace_root = tmp_path / "workspaces" / workspace_id / "workspace"
+        source = workspace_root / "source.txt"
+        notes = workspace_root / "notes.txt"
         source.write_bytes(original)
         notes.write_bytes(initial_notes)
         thread_id = str(uuid4())
         auth = {"authorization": f"Bearer {AGENT_TOKEN}"}
         task = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-tasks",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-tasks",
             headers=auth,
             json={"threadId": thread_id, "workspaceBindingVersion": binding_version},
         )
         run_one = str(uuid4())
         lease_one = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
             headers=auth,
             json={
                 "threadId": thread_id,
@@ -220,7 +220,8 @@ def test_refresh_rebases_overlay_after_an_untouched_file_changes(
             headers=auth,
         )
         source_hash = next(
-            item["sha256"] for item in manifest.json()["items"]
+            item["sha256"]
+            for item in manifest.json()["items"]
             if item["relativePath"] == "source.txt"
         )
         stage = client.post(
@@ -263,7 +264,7 @@ def test_refresh_rebases_overlay_after_an_untouched_file_changes(
         notes.write_bytes(updated_notes)
         run_two = str(uuid4())
         lease_two = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
             headers=auth,
             json={
                 "threadId": thread_id,

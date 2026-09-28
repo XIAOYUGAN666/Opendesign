@@ -36,8 +36,8 @@ if os.getenv("RUN_KNOWLEDGE_EXISTING_DIAGNOSTIC") != "1":
 
 def test_published_handbook_page_anchor_by_qdrant_branch(record_property) -> None:
     """Compare non-answer query variants and bounded Qdrant branches without mutation."""
-    project = Path(__file__).resolve().parents[3]
-    values = dotenv_values(project / ".env")
+    workspace = Path(__file__).resolve().parents[3]
+    values = dotenv_values(workspace / ".env")
     source = make_url(str(values["DATABASE_URL"]))
     name = os.environ["KNOWLEDGE_DIAGNOSTIC_DB_NAME"]
     assert name.startswith("api_server_test_") and name != source.database

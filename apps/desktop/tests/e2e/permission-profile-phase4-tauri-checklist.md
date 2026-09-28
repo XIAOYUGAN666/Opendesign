@@ -38,7 +38,7 @@ and role queries both returned zero matching `api_server_test_*` resources.
 
 - The structured reviewer live test made one billable configured-provider call
   and returned one schema-valid terminal result: `1 passed in 7.41s`.
-- The offline E2B permission and Project execution live tests passed together:
+- The offline E2B permission and Workspace execution live tests passed together:
   `2 passed in 74.07s`. They use marked fixture content, keep internet access
   disabled, and kill every test-owned sandbox in `finally`.
 

@@ -333,7 +333,7 @@ def _wait_until_ready(server: TestAgentServer) -> None:
 def running_agent_server(
     application_dir: Path,
     *,
-    project_root: Path,
+    workspace_root: Path,
     config_name: str = "langgraph.json",
     extra_env: Mapping[str, str] | None = None,
 ) -> Iterator[TestAgentServer]:
@@ -345,7 +345,7 @@ def running_agent_server(
     control_token = secrets.token_urlsafe(32)
     creation_flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
     executable_name = "langgraph.exe" if os.name == "nt" else "langgraph"
-    langgraph_executable = project_root / ".venv" / (
+    langgraph_executable = workspace_root / ".venv" / (
         Path("Scripts") if os.name == "nt" else Path("bin")
     ) / executable_name
     if not langgraph_executable.is_file():

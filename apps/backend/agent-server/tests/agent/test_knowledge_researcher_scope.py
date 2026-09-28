@@ -10,10 +10,10 @@ from app.agent.params.subagents.knowledge_researcher.scope import (
 )
 
 
-def test_default_scope_is_global_even_for_a_project() -> None:
-    context = KnowledgeResearchContext(project_id=UUID(int=7))
+def test_default_scope_is_global_even_for_a_workspace() -> None:
+    context = KnowledgeResearchContext(workspace_id=UUID(int=7))
     assert context.scope == AllActiveGlobalScope()
-    assert context.project_id == UUID(int=7)
+    assert context.workspace_id == UUID(int=7)
 
 
 def test_trusted_selected_scope_is_canonical_and_explicit_empty_is_preserved() -> None:

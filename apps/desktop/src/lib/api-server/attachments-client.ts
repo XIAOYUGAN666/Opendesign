@@ -29,7 +29,7 @@ export function parseAttachmentView(value: unknown): AttachmentView {
     throw new AttachmentRequestError("contractViolation");
   assertAttachmentId(value.id);
   assertAttachmentId(value.scope.threadId);
-  assertAttachmentId(value.scope.projectId);
+  assertAttachmentId(value.scope.workspaceId);
   return value;
 }
 export async function readAttachmentResponse(

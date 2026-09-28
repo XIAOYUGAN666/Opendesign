@@ -178,7 +178,7 @@ commit private test output or proprietary documents.
 
 The new internal `/api/internal/v1/knowledge/search` code and deterministic
 contract tests are present. The production Agent graph now registers only
-`knowledge-researcher` in ordinary and Project modes; old Neo4j-specific source,
+`knowledge-researcher` in ordinary and Workspace modes; old Neo4j-specific source,
 tests and direct dependency have been removed from the development worktree.
 The Qdrant checks below are synthetic, isolated compatibility evidence, not an
 ingestion-to-answer or packaged Desktop acceptance claim.

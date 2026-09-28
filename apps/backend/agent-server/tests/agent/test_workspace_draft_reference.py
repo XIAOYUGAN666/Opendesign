@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from app.project_runtime.workspace_draft import DraftReference
+from app.workspace_runtime.workspace_draft import DraftReference
 
 
 def test_draft_reference_is_strict_and_keeps_the_overlay_identity() -> None:

@@ -178,4 +178,4 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()  # type: ignore[call-arg]  # Required values are loaded from the project .env.
+    return Settings()  # type: ignore[call-arg]  # Required values are loaded from the workspace .env.

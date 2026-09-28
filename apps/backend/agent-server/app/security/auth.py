@@ -9,14 +9,14 @@ from uuid import UUID
 from langgraph_sdk import Auth
 
 from app.permission_profile.types import PROFILE_KEY, PROFILE_NAMESPACE
-from app.project_runtime.sandbox.repository import SANDBOX_MAPPING_NAMESPACE
-from app.projects.api_client import (
+from app.workspace_runtime.sandbox.repository import SANDBOX_MAPPING_NAMESPACE
+from app.workspaces.api_client import (
     AgentThreadReadError,
-    ProjectRuntimeBindingError,
+    WorkspaceRuntimeBindingError,
     get_runtime_binding,
     get_thread_metadata,
 )
-from app.projects.thread_binding import (
+from app.workspaces.thread_binding import (
     ThreadBinding,
     ThreadBindingError,
     binding_filter,
@@ -50,7 +50,7 @@ async def authenticate(authorization: str | None = None) -> Auth.types.MinimalUs
         return {"identity": "ui", "permissions": ["threads:ui", "plugin-runtime:ui", "skill-runtime:ui"]}
     runtime_token = os.environ.get("AGENT_SERVER_RUNTIME_TOKEN", "")
     if runtime_token and compare_digest(supplied, runtime_token):
-        return {"identity": "runtime", "permissions": ["project-runtime:reconcile", "plugin-runtime:host", "skill-runtime:host"]}
+        return {"identity": "runtime", "permissions": ["workspace-runtime:reconcile", "plugin-runtime:host", "skill-runtime:host"]}
     control_token = os.environ.get("AGENT_SERVER_CONTROL_TOKEN", "")
     if control_token and compare_digest(supplied, control_token):
         return {"identity": "control", "permissions": ["permission-profile:control"]}
@@ -67,12 +67,12 @@ def _role(ctx: Auth.types.AuthContext) -> str:
 
 def _raise_thread_error(error: ThreadBindingError) -> None:
     raise Auth.exceptions.HTTPException(
-        status_code=409 if error.code == "PROJECT_BINDING_IMMUTABLE" else 422,
+        status_code=409 if error.code == "WORKSPACE_BINDING_IMMUTABLE" else 422,
         detail=error.code,
     )
 
 
-def _raise_project_error(error: ProjectRuntimeBindingError) -> None:
+def _raise_workspace_error(error: WorkspaceRuntimeBindingError) -> None:
     raise Auth.exceptions.HTTPException(
         status_code=error.status_code if error.status_code in {404, 409} else 503,
         detail=error.category,
@@ -89,13 +89,13 @@ def _raise_thread_read_error(error: AgentThreadReadError) -> None:
 async def _revalidate_binding(binding: ThreadBinding) -> None:
     try:
         runtime_binding = await get_runtime_binding(
-            binding.project_id,
+            binding.workspace_id,
             binding.workspace_binding_version,
         )
-    except ProjectRuntimeBindingError as error:
-        _raise_project_error(error)
+    except WorkspaceRuntimeBindingError as error:
+        _raise_workspace_error(error)
     if (
-        runtime_binding.project_id != binding.project_id
+        runtime_binding.workspace_id != binding.workspace_id
         or runtime_binding.workspace_binding_version
         != binding.workspace_binding_version
     ):
@@ -215,7 +215,7 @@ async def deny_store(ctx: Auth.types.AuthContext, value: Auth.types.on.store.val
 
 
 @auth.on.store(actions=("get", "search", "put"))
-async def allow_project_runtime_store(
+async def allow_workspace_runtime_store(
     ctx: Auth.types.AuthContext,
     value: Auth.types.on.store.value,
 ) -> bool:

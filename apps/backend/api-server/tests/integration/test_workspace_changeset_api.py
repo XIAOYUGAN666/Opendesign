@@ -11,14 +11,14 @@ from fastapi.testclient import TestClient
 from src.infrastructure.app_factory import create_app
 from src.infrastructure.config.settings import Settings
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 PUBLIC_TOKEN = "public-token-workspace-changeset-api-tests"
 TAURI_TOKEN = "tauri-token-workspace-changeset-api-tests"
 AGENT_TOKEN = "agent-token-workspace-changeset-api-tests"
 
 
 def _migration_config(database_url: str) -> Config:
-    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    config = Config(str(WORKSPACE_ROOT / "alembic.ini"))
     config.set_main_option("sqlalchemy.url", database_url)
     return config
 
@@ -44,18 +44,18 @@ def test_agent_stages_uploads_and_completes_a_changeset_with_exact_bytes(
     baseline = b"baseline source"
     result = b"changed source"
     with TestClient(app) as client:
-        project = client.post(
-            "/api/v1/projects",
+        workspace = client.post(
+            "/api/v1/workspaces",
             headers={"authorization": f"Bearer {PUBLIC_TOKEN}"},
-            json={"kind": "managed", "name": "Changeset API project"},
+            json={"kind": "managed", "name": "Changeset API workspace"},
         )
-        assert project.status_code == 201
-        project_id = project.json()["id"]
-        binding_version = project.json()["primaryWorkspace"]["bindingVersion"]
-        workspace = tmp_path / "projects" / project_id / "workspace"
-        (workspace / "source.txt").write_bytes(baseline)
+        assert workspace.status_code == 201
+        workspace_id = workspace.json()["id"]
+        binding_version = workspace.json()["primaryWorkspace"]["bindingVersion"]
+        workspace_root = tmp_path / "workspaces" / workspace_id / "workspace"
+        (workspace_root / "source.txt").write_bytes(baseline)
         lease = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
             json={
                 "threadId": str(uuid4()),
@@ -116,7 +116,7 @@ def test_agent_stages_uploads_and_completes_a_changeset_with_exact_bytes(
     assert uploaded.json()["state"] == "ready"
     assert applied.status_code == 200, applied.text
     assert applied.json()["state"] == "applied"
-    assert (workspace / "source.txt").read_bytes() == result
+    assert (workspace_root / "source.txt").read_bytes() == result
 
 
 def test_agent_can_stage_apply_and_materialize_an_empty_file(
@@ -126,17 +126,17 @@ def test_agent_can_stage_apply_and_materialize_an_empty_file(
     command.upgrade(_migration_config(postgres_url), "head")
     app = create_app(_settings(postgres_url, tmp_path))
     with TestClient(app) as client:
-        project = client.post(
-            "/api/v1/projects",
+        workspace = client.post(
+            "/api/v1/workspaces",
             headers={"authorization": f"Bearer {PUBLIC_TOKEN}"},
-            json={"kind": "managed", "name": "Empty changeset API project"},
+            json={"kind": "managed", "name": "Empty changeset API workspace"},
         )
-        assert project.status_code == 201
-        project_id = project.json()["id"]
-        binding_version = project.json()["primaryWorkspace"]["bindingVersion"]
-        workspace = tmp_path / "projects" / project_id / "workspace"
+        assert workspace.status_code == 201
+        workspace_id = workspace.json()["id"]
+        binding_version = workspace.json()["primaryWorkspace"]["bindingVersion"]
+        workspace_root = tmp_path / "workspaces" / workspace_id / "workspace"
         lease = client.post(
-            f"/api/internal/v1/projects/{project_id}/workspace-run-leases",
+            f"/api/internal/v1/workspaces/{workspace_id}/workspace-run-leases",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
             json={
                 "threadId": str(uuid4()),
@@ -183,4 +183,4 @@ def test_agent_can_stage_apply_and_materialize_an_empty_file(
 
     assert uploaded.status_code == 200, uploaded.text
     assert applied.status_code == 200, applied.text
-    assert (workspace / "empty.txt").read_bytes() == b""
+    assert (workspace_root / "empty.txt").read_bytes() == b""

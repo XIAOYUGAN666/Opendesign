@@ -5,7 +5,7 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from app.project_runtime.sandbox.policy import (
+from app.workspace_runtime.sandbox.policy import (
     SANDBOX_RETENTION_POLICY_ENV,
     SandboxRetentionPolicy,
 )

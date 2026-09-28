@@ -58,7 +58,7 @@ Product、target architecture 和 roadmap 描述方向；只有 code、configura
 
 ## AGENTS.md 规则
 
-Codex 从 project root 到 current working directory 连接 instruction file，默认总上限为 32 KiB。因此：
+Codex 从 workspace root 到 current working directory 连接 instruction file，默认总上限为 32 KiB。因此：
 
 - 根 AGENTS.md 只放全仓每次任务都需要的约束和路由。
 - module hard rule 放最近 AGENTS.md；Frontend 与 Tauri 分别使用 src/AGENTS.md 和 src-tauri/AGENTS.md。

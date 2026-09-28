@@ -133,7 +133,7 @@ describe("Rhino package detail", () => {
     "ready",
     "repairRequired",
   ] as const)(
-    "never exposes Rhino process, endpoint, project or instance controls in %s",
+    "never exposes Rhino process, endpoint, workspace or instance controls in %s",
     (state) => {
       renderRhino(rhinoAt(state));
 
@@ -141,7 +141,7 @@ describe("Rhino package detail", () => {
       expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
       expect(
         screen.queryByRole("button", {
-          name: /启动|停止|端口|Project|Workspace|文件|实例/u,
+          name: /启动|停止|端口|Workspace|Workspace|文件|实例/u,
         }),
       ).not.toBeInTheDocument();
       expect(screen.queryByText(/mcpstart|mcpstop/iu)).not.toBeInTheDocument();

@@ -4,8 +4,8 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { SidebarProvider } from "@/components/ui/sidebar";
 
 const mockUseAgentServerRuntime = jest.fn();
-const mockUseProjectRuntime = jest.fn();
-const mockUseProjectSelection = jest.fn();
+const mockUseWorkspaceRuntime = jest.fn();
+const mockUseWorkspaceSelection = jest.fn();
 const mockUseThreadListStatus = jest.fn();
 const mockUsePathname = jest.fn(() => "/");
 const mockPush = jest.fn();
@@ -17,12 +17,12 @@ jest.mock("next/navigation", () => ({
 
 jest.mock("@/components/MyAssistant", () => ({
   useAgentServerRuntime: () => mockUseAgentServerRuntime(),
-  useProjectRuntime: () => mockUseProjectRuntime(),
+  useWorkspaceRuntime: () => mockUseWorkspaceRuntime(),
   useThreadListStatus: () => mockUseThreadListStatus(),
 }));
 
-jest.mock("@/hooks/use-project-selection", () => ({
-  useProjectSelection: () => mockUseProjectSelection(),
+jest.mock("@/hooks/use-workspace-selection", () => ({
+  useWorkspaceSelection: () => mockUseWorkspaceSelection(),
 }));
 
 import React, { createContext, useContext } from "react";
@@ -109,19 +109,19 @@ describe("AppSidebar", () => {
   beforeEach(() => {
     window.localStorage.clear();
     mockUseAgentServerRuntime.mockReset();
-    mockUseProjectRuntime.mockReset();
-    mockUseProjectSelection.mockReset();
+    mockUseWorkspaceRuntime.mockReset();
+    mockUseWorkspaceSelection.mockReset();
     mockUseThreadListStatus.mockReset();
     mockUsePathname.mockReturnValue("/");
     mockPush.mockReset();
     retry.mockReset();
     reload.mockClear();
-    mockUseProjectRuntime.mockReturnValue({
+    mockUseWorkspaceRuntime.mockReturnValue({
       catalog: {
-        activeProjects: [],
+        activeWorkspaces: [],
       },
     });
-    mockUseProjectSelection.mockReturnValue({
+    mockUseWorkspaceSelection.mockReturnValue({
       reset: jest.fn(),
       store: { get: jest.fn(() => null) },
     });
@@ -235,7 +235,7 @@ describe("AppSidebar", () => {
   it("opens the conversation route after starting a new thread from knowledge", () => {
     const reset = jest.fn();
     mockUsePathname.mockReturnValue("/knowledge");
-    mockUseProjectSelection.mockReturnValue({
+    mockUseWorkspaceSelection.mockReturnValue({
       reset,
       store: { get: jest.fn(() => null) },
     });
@@ -247,7 +247,7 @@ describe("AppSidebar", () => {
     expect(mockPush).toHaveBeenCalledWith("/");
   });
 
-  it("uses a static projects label instead of a global history toggle", () => {
+  it("uses a static workspaces label instead of a global history toggle", () => {
     renderSidebar("ready");
 
     expect(
@@ -275,9 +275,10 @@ describe("AppSidebar", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("never renders outer load-more button and confines pagination to open project folder", () => {
-    const project = {
-      id: "project-1",
+  it("never renders outer load-more button and confines pagination to open workspace folder", () => {
+    const workspace = {
+      id: "workspace-1",
+      isListed: true,
       systemKey: null,
       name: "结构项目",
       kind: "managed" as const,
@@ -296,8 +297,8 @@ describe("AppSidebar", () => {
       createdAt: null,
       updatedAt: null,
     };
-    mockUseProjectRuntime.mockReturnValue({
-      catalog: { activeProjects: [project] },
+    mockUseWorkspaceRuntime.mockReturnValue({
+      catalog: { activeWorkspaces: [workspace] },
     });
 
     renderSidebar("ready", "ready", true);
@@ -312,9 +313,10 @@ describe("AppSidebar", () => {
     expect(expandButton).toBeInTheDocument();
   });
 
-  it("resets expanded count back to initial 20 when project folder is collapsed and reopened", () => {
-    const project = {
-      id: "project-1",
+  it("resets expanded count back to initial 20 when workspace folder is collapsed and reopened", () => {
+    const workspace = {
+      id: "workspace-1",
+      isListed: true,
       systemKey: null,
       name: "结构项目",
       kind: "managed" as const,
@@ -333,8 +335,8 @@ describe("AppSidebar", () => {
       createdAt: null,
       updatedAt: null,
     };
-    mockUseProjectRuntime.mockReturnValue({
-      catalog: { activeProjects: [project] },
+    mockUseWorkspaceRuntime.mockReturnValue({
+      catalog: { activeWorkspaces: [workspace] },
     });
 
     const threadItems = Array.from({ length: 25 }, (_, index) => ({
@@ -342,7 +344,7 @@ describe("AppSidebar", () => {
       remoteId: `thread-${index}`,
       title: `审查对话-${index}`,
       status: "regular" as const,
-      custom: { projectId: project.id },
+      custom: { workspaceId: workspace.id },
       isRunning: false,
     }));
     mockThreadsState = {
@@ -378,18 +380,19 @@ describe("AppSidebar", () => {
     expect(screen.queryByText("审查对话-20")).not.toBeInTheDocument();
   });
 
-  it("navigates to conversation route and selects project when an existing thread is clicked from knowledge", () => {
-    const selectProject = jest.fn();
+  it("navigates to conversation route and selects workspace when an existing thread is clicked from knowledge", () => {
+    const selectWorkspace = jest.fn();
     mockUsePathname.mockReturnValue("/knowledge");
-    mockUseProjectSelection.mockReturnValue({
+    mockUseWorkspaceSelection.mockReturnValue({
       reset: jest.fn(),
-      selectProject,
+      selectWorkspace,
       selection: null,
       store: { get: jest.fn(() => null) },
     });
 
-    const project = {
-      id: "project-1",
+    const workspace = {
+      id: "workspace-1",
+      isListed: true,
       systemKey: null,
       name: "结构项目",
       kind: "managed" as const,
@@ -408,8 +411,8 @@ describe("AppSidebar", () => {
       createdAt: null,
       updatedAt: null,
     };
-    mockUseProjectRuntime.mockReturnValue({
-      catalog: { activeProjects: [project] },
+    mockUseWorkspaceRuntime.mockReturnValue({
+      catalog: { activeWorkspaces: [workspace] },
     });
 
     mockThreadsState = {
@@ -419,7 +422,7 @@ describe("AppSidebar", () => {
           remoteId: "thread-1",
           title: "测试对话",
           status: "regular" as const,
-          custom: { projectId: project.id },
+          custom: { workspaceId: workspace.id },
           isRunning: false,
         },
       ],
@@ -435,8 +438,8 @@ describe("AppSidebar", () => {
     fireEvent.click(screen.getByRole("button", { name: "测试对话" }));
 
     expect(mockPush).toHaveBeenCalledWith("/");
-    expect(selectProject).toHaveBeenCalledWith({
-      projectId: "project-1",
+    expect(selectWorkspace).toHaveBeenCalledWith({
+      workspaceId: "workspace-1",
       workspaceBindingVersion: 1,
     });
   });

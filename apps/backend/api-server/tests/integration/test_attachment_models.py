@@ -5,7 +5,7 @@ from alembic.config import Config
 from sqlalchemy import create_engine, inspect
 
 
-def test_migration_preserves_existing_projects_and_knowledge(postgres_url):
+def test_migration_preserves_existing_workspaces_and_knowledge(postgres_url):
     config = Config(str(Path(__file__).resolve().parents[2] / "alembic.ini"))
     config.set_main_option("sqlalchemy.url", postgres_url)
     command.upgrade(config, "head")
@@ -17,7 +17,7 @@ def test_migration_preserves_existing_projects_and_knowledge(postgres_url):
             "chat_attachments",
             "chat_attachment_references",
             "chat_attachment_extractions",
-            "projects",
+            "workspaces",
             "knowledge_bases",
         } <= tables
         constraints = inspector.get_unique_constraints("chat_attachment_extractions")

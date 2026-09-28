@@ -10,17 +10,17 @@ import pytest
 from e2b import AsyncSandbox, SandboxNotFoundException, SandboxQuery
 from langgraph.store.memory import InMemoryStore
 
-from app.project_runtime.sandbox.lifecycle import ProjectSandboxLifecycle
-from app.project_runtime.sandbox.discovery import creation_metadata
-from app.project_runtime.sandbox.reconciler import (
+from app.workspace_runtime.sandbox.lifecycle import WorkspaceSandboxLifecycle
+from app.workspace_runtime.sandbox.discovery import creation_metadata
+from app.workspace_runtime.sandbox.reconciler import (
     TaskSandboxReconciler,
     ThreadLifecycleState,
 )
-from app.project_runtime.sandbox.repository import (
+from app.workspace_runtime.sandbox.repository import (
     SandboxStoreRepository,
 )
-from app.project_runtime.session import ProjectExecutionSession
-from tests.agent.test_project_runtime_session import FakeApi, FakeSynchronizer, result
+from app.workspace_runtime.session import WorkspaceExecutionSession
+from tests.agent.test_workspace_runtime_session import FakeApi, FakeSynchronizer, result
 from tests.agent.test_task_sandbox_reconciler import (
     FakeApi as ReconcilerFakeApi,
     FakeThreads,
@@ -68,17 +68,17 @@ async def test_online_task_finish_kill_confirms_exact_real_generation(
         created.append(remote)
         return remote
 
-    lifecycle = ProjectSandboxLifecycle(
+    lifecycle = WorkspaceSandboxLifecycle(
         repository=repository,
         has_e2b_credential=True,
         create_sandbox=create,
     )
     try:
-        session = await ProjectExecutionSession.open_task(
+        session = await WorkspaceExecutionSession.open_task(
             api=api,
             lifecycle=lifecycle,
             synchronizer=FakeSynchronizer(result()),
-            project_id=api.project_id,
+            workspace_id=api.workspace_id,
             thread_id=api.thread_id,
             run_id=uuid4(),
             workspace_binding_version=1,
@@ -93,7 +93,7 @@ async def test_online_task_finish_kill_confirms_exact_real_generation(
         async with session:
             await session.finish(has_mutations=False, keep_alive=True)
 
-        record = await repository.get(api.project_id, api.thread_id)
+        record = await repository.get(api.workspace_id, api.thread_id)
         assert record is not None and record.state == "disposed"
         assert not await remote.is_running()
         assert await _owned(correlations[0]) == []
@@ -115,10 +115,10 @@ async def test_disposing_without_policy_kills_exact_real_generation(
     monkeypatch,
 ) -> None:
     monkeypatch.delenv("TASK_SANDBOX_RETENTION_POLICY_JSON", raising=False)
-    project_id, thread_id, lease_id = uuid4(), uuid4(), uuid4()
+    workspace_id, thread_id, lease_id = uuid4(), uuid4(), uuid4()
     repository = SandboxStoreRepository(InMemoryStore())
     reservation = await repository.reserve_generation(
-        project_id=project_id,
+        workspace_id=workspace_id,
         thread_id=thread_id,
         lease_id=lease_id,
         workspace_binding_version=1,
@@ -151,7 +151,7 @@ async def test_disposing_without_policy_kills_exact_real_generation(
         reconciler = TaskSandboxReconciler(
             api=api,
             repository=repository,
-            lifecycle=ProjectSandboxLifecycle(
+            lifecycle=WorkspaceSandboxLifecycle(
                 repository=repository,
                 has_e2b_credential=True,
             ),

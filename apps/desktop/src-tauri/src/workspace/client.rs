@@ -30,6 +30,41 @@ pub(crate) struct LocalWorkspaceIntentClient {
 }
 
 impl LocalWorkspaceIntentClient {
+    pub(crate) async fn display(
+        &self,
+        endpoint: &str,
+        token: TauriInternalApiToken,
+        workspace_id: uuid::Uuid,
+    ) -> Result<super::WorkspaceDisplay, WorkspacePublicError> {
+        let failure = || WorkspacePublicError::for_category(WorkspaceErrorCategory::ApiUnavailable);
+        let mut response = self
+            .client
+            .get(format!(
+                "{endpoint}/api/internal/v1/workspaces/{workspace_id}/workspace-display"
+            ))
+            .bearer_auth(token.secret())
+            .send()
+            .await
+            .map_err(|_| failure())?;
+        if response.status() != StatusCode::OK {
+            return Err(failure());
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|_| failure())? {
+            if bytes.len() + chunk.len() > 256 * 1024 {
+                return Err(WorkspacePublicError::for_category(
+                    WorkspaceErrorCategory::ContractViolation,
+                ));
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        let display: super::WorkspaceDisplay = serde_json::from_slice(&bytes).map_err(|_| {
+            WorkspacePublicError::for_category(WorkspaceErrorCategory::ContractViolation)
+        })?;
+        display.validate(workspace_id)?;
+        Ok(display)
+    }
+
     pub(crate) fn new() -> Result<Self, WorkspacePublicError> {
         Client::builder()
             // The API server is a Tauri-owned loopback service, not external traffic.

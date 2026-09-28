@@ -51,7 +51,7 @@ async def make_graph(config: RunnableConfig, runtime: ServerRuntime):
             await admission.release(ticket)
             raise
 
-    project_id = None
+    workspace_id = None
     try:
         if thread_id:
             async with get_client(
@@ -61,14 +61,14 @@ async def make_graph(config: RunnableConfig, runtime: ServerRuntime):
                 },
             ) as client:
                 thread = await client.threads.get(str(thread_id))
-            project_id = thread.get("metadata", {}).get("project_id")
+            workspace_id = thread.get("metadata", {}).get("workspace_id")
 
         profile_item = await runtime.store.aget(PROFILE_NAMESPACE, PROFILE_KEY)
         observation = {
             "access_context": runtime.access_context,
             "has_execution_runtime": runtime.execution_runtime is not None,
             "thread_id": thread_id,
-            "project_id": project_id,
+            "workspace_id": workspace_id,
             "profile": profile_item.value if profile_item else None,
             "admission_revision": admission_revision,
         }

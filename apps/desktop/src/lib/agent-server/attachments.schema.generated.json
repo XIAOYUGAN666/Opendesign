@@ -43,11 +43,6 @@
             "title": "Principal",
             "type": "string"
           },
-          "projectId": {
-            "format": "uuid",
-            "title": "Projectid",
-            "type": "string"
-          },
           "threadId": {
             "format": "uuid",
             "title": "Threadid",
@@ -57,9 +52,14 @@
             "minimum": 1,
             "title": "Workspacebindingversion",
             "type": "integer"
+          },
+          "workspaceId": {
+            "format": "uuid",
+            "title": "Workspaceid",
+            "type": "string"
           }
         },
-        "required": ["projectId", "threadId", "workspaceBindingVersion"],
+        "required": ["threadId", "workspaceBindingVersion", "workspaceId"],
         "title": "AttachmentScope",
         "type": "object"
       },

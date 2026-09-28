@@ -2,12 +2,12 @@ import json
 from pathlib import Path
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_agent_graph_uses_the_stable_agent_id() -> None:
     config = json.loads(
-        (PROJECT_ROOT / "langgraph.json").read_text(encoding="utf-8")
+        (WORKSPACE_ROOT / "langgraph.json").read_text(encoding="utf-8")
     )
 
     assert config["graphs"] == {"agent": "./app/agent/agent.py:agent"}
@@ -37,7 +37,7 @@ def test_langgraph_config_registers_only_mainline_agent() -> None:
 
 def test_browser_development_cors_allows_only_the_local_next_origin() -> None:
     config = json.loads(
-        (PROJECT_ROOT / "langgraph.json").read_text(encoding="utf-8")
+        (WORKSPACE_ROOT / "langgraph.json").read_text(encoding="utf-8")
     )
 
     assert config["http"]["cors"] == {
