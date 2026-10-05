@@ -1,0 +1,1 @@
+{"additionalProperties":false,"properties":{"dlubal-api-key":{"format":"password","title":"Value","type":"string","writeOnly":true}},"required":["dlubal-api-key"],"type":"object"}

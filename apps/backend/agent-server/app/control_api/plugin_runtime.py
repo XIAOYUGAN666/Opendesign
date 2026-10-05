@@ -1,0 +1,308 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+
+from pydantic import ValidationError
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+from starlette.routing import Route
+
+from app.agent.plugin_runtime.composition import get_plugin_runtime_composition
+from app.agent.plugin_runtime.diagnostics import diagnose
+from app.agent.plugin_runtime.discovery import discover_connector
+from app.agent.plugin_runtime.registry import PluginRuntimeError
+from app.agent.plugin_runtime.run_scope import public_preferences
+from app.agent.plugin_runtime.types import (
+    DiagnosticResponseV1,
+    DrainResponseV1,
+    ExpectedConnectorV1,
+    HostRevisionV1,
+    HostSnapshotV1,
+    PluginToolsV1,
+    PreferenceResponseV1,
+    RegistryStatusV1,
+    RFEMDiagnosticV1,
+    ToolPreferencesUpdateV1,
+)
+from app.control_api.auth import has_expected_control_host, has_plugin_role
+
+
+def response(model, value):
+    return JSONResponse(
+        model.model_validate(value).model_dump(mode="json", by_alias=True)
+    )
+
+
+def authorize(request: Request, role: str) -> JSONResponse | None:
+    if (
+        not has_expected_control_host(request)
+        or request.url.query
+        or len(request.headers.getlist("host")) != 1
+        or len(request.headers.getlist("authorization")) != 1
+    ):
+        return JSONResponse({"error": {"category": "invalidRequest"}}, status_code=400)
+    if not has_plugin_role(request, role):
+        return JSONResponse({"error": {"category": "forbidden"}}, status_code=403)
+    return None
+
+
+def _pairs(items):
+    result = {}
+    for key, value in items:
+        if key in result:
+            raise ValueError("duplicateField")
+        result[key] = value
+    return result
+
+
+async def body(request: Request, model):
+    payload = bytearray()
+    async for chunk in request.stream():
+        if len(payload) + len(chunk) > 65536:
+            raise PluginRuntimeError("requestTooLarge")
+        payload.extend(chunk)
+    try:
+        return model.model_validate(
+            json.loads(bytes(payload).decode("utf-8"), object_pairs_hook=_pairs)
+        )
+    except (ValueError, UnicodeDecodeError, ValidationError):
+        raise PluginRuntimeError("invalidRequest") from None
+
+
+def failure(error: PluginRuntimeError) -> JSONResponse:
+    status = (
+        413
+        if error.category == "requestTooLarge"
+        else 422
+        if error.category == "invalidRequest"
+        else 409
+    )
+    return JSONResponse({"error": {"category": error.category}}, status_code=status)
+
+
+async def host_snapshot(request: Request) -> JSONResponse:
+    if (denied := authorize(request, "host")) is not None:
+        return denied
+    try:
+        snapshot = await body(request, HostSnapshotV1)
+        registry = get_plugin_runtime_composition().registry
+        await registry.replace(snapshot)
+
+        async def attach(descriptor):
+            catalog, category = None, None
+            try:
+                async with asyncio.timeout(10):
+                    async with discover_connector(
+                        descriptor, cache_mode="refresh"
+                    ) as result:
+                        catalog = result
+            except PluginRuntimeError as error:
+                category = error.category
+            except Exception:
+                category = "connectorUnavailable"
+            await registry.attached(
+                snapshot.hostGeneration,
+                snapshot.revision,
+                descriptor,
+                catalog,
+                error=category,
+            )
+
+        await asyncio.gather(
+            *(attach(descriptor) for descriptor in snapshot.connectors)
+        )
+        return response(RegistryStatusV1, await registry.status())
+    except PluginRuntimeError as error:
+        return failure(error)
+
+
+async def host_status(request: Request) -> JSONResponse:
+    if (denied := authorize(request, "host")) is not None:
+        return denied
+    return response(
+        RegistryStatusV1, await get_plugin_runtime_composition().registry.status()
+    )
+
+
+async def renew(request: Request) -> JSONResponse:
+    if (denied := authorize(request, "host")) is not None:
+        return denied
+    try:
+        value = await body(request, HostRevisionV1)
+        registry = get_plugin_runtime_composition().registry
+        await registry.renew(value.hostGeneration, value.revision)
+        return response(RegistryStatusV1, await registry.status())
+    except PluginRuntimeError as error:
+        return failure(error)
+
+
+def connector_id(request: Request) -> str:
+    value = request.path_params.get("connector_id", "")
+    if not re.fullmatch(r"ci_[0-9a-f]{32}", value):
+        raise PluginRuntimeError("invalidRequest")
+    return value
+
+
+async def drain(request: Request) -> JSONResponse:
+    if (denied := authorize(request, "host")) is not None:
+        return denied
+    try:
+        value = await body(request, ExpectedConnectorV1)
+        registry = get_plugin_runtime_composition().registry
+        # Validate the host revision and mark drain within the same registry lock.
+        count = await registry.drain(
+            connector_id(request),
+            value.expectedGeneration,
+            expected_revision=value.expectedRevision,
+        )
+        return response(
+            DrainResponseV1,
+            {"schemaVersion": 1, "inFlight": count, "status": "draining"},
+        )
+    except PluginRuntimeError as error:
+        return failure(error)
+
+
+async def connectors(request: Request) -> JSONResponse:
+    if (denied := authorize(request, "ui")) is not None:
+        return denied
+    return response(
+        RegistryStatusV1, await get_plugin_runtime_composition().registry.status()
+    )
+
+
+async def tools(request: Request) -> JSONResponse:
+    if (denied := authorize(request, "ui")) is not None:
+        return denied
+    try:
+        identity = connector_id(request)
+        (
+            descriptor,
+            discovered,
+        ) = await get_plugin_runtime_composition().registry.connection(identity)
+        native_names = {item["name"] for item in discovered.descriptors}
+        async with public_preferences() as preferences:
+            current = await preferences.read(
+                identity,
+                native_names,
+                package_id=descriptor.packageId,
+                generation=descriptor.generation,
+                tool_catalog_digest=discovered.digest,
+            )
+        result = {
+            "schemaVersion": 1,
+            "connectorInstanceId": identity,
+            "generation": descriptor.generation,
+            "revision": current.revision,
+            "toolCatalogDigest": discovered.digest,
+            "tools": [
+                {
+                    **item,
+                    "nativeToolName": item["name"],
+                    "adapterToolName": identity + "_" + item["name"],
+                    "risk": (
+                        entry.risk
+                        if (entry := discovered.catalog.tools_by_adapter_name.get(
+                            identity + "_" + item["name"]
+                        )) is not None
+                        else "unknown"
+                    ),
+                    "enabled": current.selection(item["name"]).enabled,
+                    "approval": current.selection(item["name"]).approval,
+                }
+                for item in discovered.descriptors
+            ],
+        }
+        encoded = json.dumps(result, ensure_ascii=False).encode("utf-8")
+        if len(encoded) > 4 * 1024 * 1024:
+            raise PluginRuntimeError("catalogTooLarge")
+        return response(PluginToolsV1, result)
+    except PluginRuntimeError as error:
+        return failure(error)
+    except Exception:
+        return failure(PluginRuntimeError("preferencesUnavailable"))
+
+
+async def update_preferences(request: Request) -> JSONResponse:
+    if (denied := authorize(request, "ui")) is not None:
+        return denied
+    try:
+        value = await body(request, ToolPreferencesUpdateV1)
+        identity = connector_id(request)
+        registry = get_plugin_runtime_composition().registry
+        descriptor, discovered = await registry.connection(
+            identity, generation=value.expectedGeneration
+        )
+        async with public_preferences() as preferences:
+            current = await preferences.update(
+                identity,
+                {item["name"] for item in discovered.descriptors},
+                value.expectedRevision,
+                value.tools,
+                boundary=registry.configuration(descriptor),
+                package_id=descriptor.packageId,
+                generation=descriptor.generation,
+                tool_catalog_digest=discovered.digest,
+            )
+        return response(
+            PreferenceResponseV1,
+            {
+                "schemaVersion": 1,
+                "connectorInstanceId": identity,
+                "generation": descriptor.generation,
+                **current.model_dump(
+                    exclude={"packageId", "generation", "toolCatalogDigest"}
+                ),
+            },
+        )
+    except PluginRuntimeError as error:
+        return failure(error)
+    except Exception:
+        return failure(PluginRuntimeError("preferencesUnavailable"))
+
+
+async def diagnostic(request: Request) -> JSONResponse:
+    if (denied := authorize(request, "ui")) is not None:
+        return denied
+    try:
+        rfem = request.url.path.endswith("/rfem")
+        value = await body(request, RFEMDiagnosticV1 if rfem else ExpectedConnectorV1)
+        result = await diagnose(
+            get_plugin_runtime_composition().registry,
+            connector_id(request),
+            value.expectedGeneration,
+            value.expectedRevision,
+            kind=value.kind if rfem else "mcp",
+        )
+        return response(DiagnosticResponseV1, result)
+    except PluginRuntimeError as error:
+        return failure(error)
+    except Exception:
+        return failure(PluginRuntimeError("diagnosticUnavailable"))
+
+
+routes = [
+    Route("/plugin-runtime/host-snapshot", host_snapshot, methods=["PUT"]),
+    Route("/plugin-runtime/status", host_status, methods=["GET"]),
+    Route("/plugin-runtime/renew", renew, methods=["POST"]),
+    Route("/plugin-runtime/connectors/{connector_id}/drain", drain, methods=["POST"]),
+    Route("/plugin-runtime/connectors", connectors, methods=["GET"]),
+    Route("/plugin-runtime/connectors/{connector_id}/tools", tools, methods=["GET"]),
+    Route(
+        "/plugin-runtime/connectors/{connector_id}/tool-preferences",
+        update_preferences,
+        methods=["PUT"],
+    ),
+    Route(
+        "/plugin-runtime/connectors/{connector_id}/diagnostics/mcp",
+        diagnostic,
+        methods=["POST"],
+    ),
+    Route(
+        "/plugin-runtime/connectors/{connector_id}/diagnostics/rfem",
+        diagnostic,
+        methods=["POST"],
+    ),
+]

@@ -1,0 +1,97 @@
+{
+  "schema_version": "knowledge-retrieval-baseline-v1",
+  "status": "not_selected",
+  "reason": "Two unchanged source PDFs now publish and pass a dual-document scoped search. Five branch combinations each have three local-Qdrant repeats with source-page proxy labels. A real Tauri parent/child single-question handbook answer cites the correct source PDF page, and one cold approval-state connect timeout recovered by a fresh official GET. Point-key/visual answer gold, multi-question native correctness, independent end-to-end retrieval repeats, version churn and measured provider cost remain absent. Page-proxy metrics and a single-question native result cannot authorize a release profile.",
+  "profile": null,
+  "release_floors": null,
+  "blocked_corpus_diagnostics": [
+    {
+      "kind": "historical_second_document_publication_failed_closed_before_cross_page_recovery",
+      "document_sha256": "0e1d0a78e987039262d46cc4255b3273adf34b73a6f7ee422a37853d2ca91c40",
+      "safe_stage": "terminal_failed",
+      "safe_category": "coverage_incomplete",
+      "bodyless_assetless_table_region_count": 9,
+      "cross_document_query_count": 0,
+      "reason": "The earlier MinerU ZIP had bodyless continuation table regions. The later real cloud run of the same source SHA published after strict cross-page owner linkage; this historical failure is not evidence that all extracted table cells are accurate."
+    }
+  ],
+  "observed_runs": [
+    {
+      "kind": "single_document_page_anchor_probe",
+      "document_sha256": "3c069cfaa96e00310d6efd9e22871733a5afaabf322011528c303cf22c0fc070",
+      "profile": "all_three_rrf",
+      "case_count": 16,
+      "source_anchor_count": 15,
+      "anchor_page_hit_count": 14,
+      "anchor_page_hit_rate": 0.9333,
+      "successful_query_count": 16,
+      "unavailable_query_count": 0,
+      "p95_query_latency_ms": 1881.7,
+      "repeat_count": 1,
+      "measured_cost": null,
+      "qdrant_version": "1.19.1",
+      "retrieval_models": ["text-embedding-3-small", "Qdrant/bm25", "google/gemini-embedding-2"],
+      "limitations": [
+        "Page-anchor hit is not chunk-level Recall@K or answer correctness.",
+        "The disposable PostgreSQL/Qdrant run did not include competing documents, version churn, five ablations, or Agent/real Tauri acceptance."
+      ]
+    },
+    {
+      "kind": "two_document_page_anchor_probe",
+      "run_date": "2026-09-16",
+      "document_sha256": [
+        "3c069cfaa96e00310d6efd9e22871733a5afaabf322011528c303cf22c0fc070",
+        "0e1d0a78e987039262d46cc4255b3273adf34b73a6f7ee422a37853d2ca91c40"
+      ],
+      "corpus_case_count": 27,
+      "source_anchor_count": 25,
+      "anchor_page_hit_count": 22,
+      "anchor_page_hit_rate": 0.88,
+      "successful_query_count": 27,
+      "unavailable_query_count": 0,
+      "dual_document_evidence_base_count": 2,
+      "p95_query_latency_ms": 3448.87,
+      "qdrant_version": "1.19.1",
+      "retrieval_models": ["text-embedding-3-small", "Qdrant/bm25", "google/gemini-embedding-2"],
+      "ablation": {
+        "label_kind": "source_pdf_page_proxy_not_point_key_gold",
+        "scored_answerable_case_count": 25,
+        "repeat_count": 3,
+        "query_embeddings_reused_across_qdrant_repeats": true,
+        "provider_cost_measured": false,
+        "profiles": {
+          "text_dense": [
+            {"seed": 1, "recall": 0.96, "mrr": 0.7547, "ndcg": 0.8069, "qdrant_p95_ms": 36.08, "scope_version_dedup_safe": true},
+            {"seed": 2, "recall": 0.96, "mrr": 0.7547, "ndcg": 0.8069, "qdrant_p95_ms": 33.19, "scope_version_dedup_safe": true},
+            {"seed": 3, "recall": 0.96, "mrr": 0.7547, "ndcg": 0.8069, "qdrant_p95_ms": 32.5, "scope_version_dedup_safe": true}
+          ],
+          "text_sparse": [
+            {"seed": 1, "recall": 0.32, "mrr": 0.0934, "ndcg": 0.1456, "qdrant_p95_ms": 7.86, "scope_version_dedup_safe": true},
+            {"seed": 2, "recall": 0.32, "mrr": 0.0934, "ndcg": 0.1456, "qdrant_p95_ms": 7.45, "scope_version_dedup_safe": true},
+            {"seed": 3, "recall": 0.32, "mrr": 0.0934, "ndcg": 0.1456, "qdrant_p95_ms": 8.49, "scope_version_dedup_safe": true}
+          ],
+          "multimodal_dense": [
+            {"seed": 1, "recall": 0.52, "mrr": 0.4733, "ndcg": 0.4852, "qdrant_p95_ms": 24.94, "scope_version_dedup_safe": true},
+            {"seed": 2, "recall": 0.52, "mrr": 0.4733, "ndcg": 0.4852, "qdrant_p95_ms": 12.37, "scope_version_dedup_safe": true},
+            {"seed": 3, "recall": 0.52, "mrr": 0.4733, "ndcg": 0.4852, "qdrant_p95_ms": 13.08, "scope_version_dedup_safe": true}
+          ],
+          "dense_sparse_rrf": [
+            {"seed": 1, "recall": 0.96, "mrr": 0.7027, "ndcg": 0.7661, "qdrant_p95_ms": 34.75, "scope_version_dedup_safe": true},
+            {"seed": 2, "recall": 0.96, "mrr": 0.706, "ndcg": 0.7686, "qdrant_p95_ms": 33.23, "scope_version_dedup_safe": true},
+            {"seed": 3, "recall": 0.96, "mrr": 0.6893, "ndcg": 0.7566, "qdrant_p95_ms": 31.09, "scope_version_dedup_safe": true}
+          ],
+          "all_three_rrf": [
+            {"seed": 1, "recall": 0.88, "mrr": 0.5984, "ndcg": 0.6677, "qdrant_p95_ms": 34.87, "scope_version_dedup_safe": true},
+            {"seed": 2, "recall": 0.88, "mrr": 0.6273, "ndcg": 0.6898, "qdrant_p95_ms": 33.44, "scope_version_dedup_safe": true},
+            {"seed": 3, "recall": 0.88, "mrr": 0.6147, "ndcg": 0.6794, "qdrant_p95_ms": 34.46, "scope_version_dedup_safe": true}
+          ]
+        }
+      },
+      "limitations": [
+        "The 25 page labels do not identify relevant point IDs or establish visual/table cell correctness.",
+        "Three local-Qdrant repeats reuse each query embedding and are not independent end-to-end reruns or measured provider cost.",
+        "The live test checks selected scope and current versions; it does not create superseded-version churn, score Luna answers, or exercise the native Tauri WebView."
+      ]
+    }
+  ]
+}

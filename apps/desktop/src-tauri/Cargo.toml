@@ -1,0 +1,85 @@
+[package]
+name = "desktop"
+version = "0.1.0"
+edition = "2021"
+default-run = "desktop"
+autobins = false
+
+[features]
+build-tools = []
+
+[[bin]]
+name = "desktop"
+path = "src/main.rs"
+
+[[bin]]
+name = "build_skill_catalog"
+path = "tools/build_skill_catalog.rs"
+required-features = ["build-tools"]
+
+[[bin]]
+name = "export_skill_contract"
+path = "tools/export_skill_contract.rs"
+required-features = ["build-tools"]
+
+[[bin]]
+name = "export_plugin_contract"
+path = "tools/export_plugin_contract.rs"
+required-features = ["build-tools"]
+
+[lib]
+name = "desktop_core"
+path = "src/lib.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64 = "0.22"
+ed25519-dalek = "=3.0.0"
+fs4 = "=1.1.0"
+schemars = { version = "=1.2.2", features = ["uuid1"] }
+semver = { version = "=1.0.28", features = ["serde"] }
+sha2 = "=0.11.0"
+uuid = { version = "=1.26.1", features = ["v4", "serde"] }
+zeroize = "=1.9.0"
+zip = { version = "=8.6.0", default-features = false, features = ["deflate"] }
+getrandom = "0.3"
+# `system-proxy` is explicit: the release downloader must work on hosts where GitHub is only
+# reachable through the operator-configured system proxy. The signed catalog origin allowlist and
+# the credential-free request remain the trust boundary; no proxy value is ever supplied by UI.
+reqwest = { version = "0.12", default-features = false, features = [
+  "json",
+  "rustls-tls",
+  "system-proxy",
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-mcp-bridge = "0.13"
+thiserror = "1"
+tokio = { version = "1", features = ["process", "rt-multi-thread", "macros", "time", "sync", "io-util", "fs", "net"] }
+
+[dev-dependencies]
+ed25519-dalek = "=3.0.0"
+tempfile = "3"
+
+[target.'cfg(windows)'.dependencies]
+keyring-core = { version = "=1.0.0", default-features = false }
+windows-native-keyring-store = { version = "=1.1.0", default-features = false }
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Registry",
+  "Win32_System_SystemInformation",
+  "Win32_Security_WinTrust",
+  "Win32_Security_Cryptography_Catalog",
+  "Win32_Security_Cryptography_Sip",
+  "Win32_System_JobObjects",
+  "Win32_System_Threading",
+  "Win32_System_Pipes",
+  "Win32_System_Diagnostics_ToolHelp",
+] }

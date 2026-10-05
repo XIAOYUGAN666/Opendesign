@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-workspace-display"
+description = "Enables the get_workspace_display command without any pre-configured scope."
+commands.allow = ["get_workspace_display"]
+
+[[permission]]
+identifier = "deny-get-workspace-display"
+description = "Denies the get_workspace_display command without any pre-configured scope."
+commands.deny = ["get_workspace_display"]

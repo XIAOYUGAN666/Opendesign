@@ -1,0 +1,172 @@
+# Tauri Core 工程规范
+
+状态：已接受的目标工程规范；现有代码未满足的部分属于演进约束。
+
+最后复核：2026-09-26
+
+## 作用域与职责
+
+本文适用于 <code>apps/desktop/src-tauri/**</code>。Tauri Core 当前是 Windows local host，负责 window/local permission、开发态 Agent Server 与 Phase 1–3 api-server 的固定 lifecycle、Agent startup reconcile、Rust-only native folder picker → API internal intent，以及 shared plugin Host 与各软件包的签名 artifact/credential/software detection/Provider process/Agent attachment lifecycle。Rhino package owner 还管理 Yak install/recovery 与认证 Bridge control；Tauri 不启动/停止 Rhino application、不写 Agent MCP config，也不拥有 Provider tool schema 或 engineering transaction。Agent Server 拥有版本化默认权限与 online E2B generation；Tauri 固定 profile commands 只代理 `{record}`，不再传输全局资源切换状态。
+
+它不拥有 model reasoning、tool execution、Agent orchestration、business rule、LangGraph state 或 MCP tool schema。React 不得经 Tauri 获得 general shell/process execution。
+
+## 固定技术与项目形态
+
+`skills/` 是独立于 Provider 的 Host skill owner：`resources/skills/` 内置离线签名目录和真实 RFEM 技能包；签名发布私钥只保存在受保护的用户目录，不打入仓库或应用。Tauri 校验 publisher、文件摘要、文件数量/大小与相对路径后展示目录；原生 folder picker 捕获本机私有副本。安装记录、信任确认和待卸载状态保存在 app data 的 `skills/`，版本化 state 文件与摘要 commit marker 避免 Windows 配置目录不支持 rename 时暴露半写状态。Host 在 Agent ready 前用私有 runtime token 发布技能快照，之后安装/信任/卸载重新同步；runtime token 与原始路径均不能进入 WebView。
+
+技能发布私钥为 32 字节 Ed25519 seed，由发布者在仓库外的受限用户目录保管。本机发布时从 `apps/desktop/src-tauri` 执行 `$env:SKILL_SIGNING_KEY_FILE = '<受限用户目录中的私钥文件>'; cargo run --features build-tools --bin build_skill_catalog`；只读复验执行 `cargo run --features build-tools --bin build_skill_catalog -- --check`。三个构建／契约工具位于 `tools/`，需要显式 `build-tools` feature，不能随应用 installer 打包。不要将私钥、seed 或环境变量值写入日志、文档、测试快照或发行资源。提交的 `resources/skills/` 必须经内置 production 公钥复验；仅有本机开发构建通过不等于 installer 已包含并加载该资源。
+
+- Tauri v2、Rust、Cargo。
+- Tauri async runtime/Tokio。
+- serde/serde_json 作为 IPC serialization 基础。
+- thiserror 等最小 dependency 表达 typed diagnostic error。
+- 用户可见产品、窗口和最终可执行文件统一为 `OpenDesign`；`tauri.conf.json` 保留 `productName`、`mainBinaryName` 与既有 identifier。Cargo package 与 Desktop npm package 为 `desktop`，Rust library 为 `desktop_core`；这些内部职责名不改变安装产物品牌。
+
+未经明确架构决策，不并行引入第二 Desktop runtime、IPC framework、async runtime、process-management framework 或 secret-storage system。
+
+<code>Cargo.toml</code> 是唯一 Rust dependency declaration，<code>Cargo.lock</code> 必须提交，target/ 不提交。新增 crate 必须解决明确 local-host 问题，并说明 security、binary size、maintenance 与 official Tauri plugin 的取舍。
+
+质量基础是 rustfmt、Clippy、cargo test 与 cargo check。不得为绕过 ownership、concurrency 或 error check 滥用 unwrap、expect、unsafe、allow 或 broad trait object。
+
+## 当前结构与依赖
+
+```text
+src-tauri/
+├── Cargo.toml / Cargo.lock
+├── build.rs / tauri.conf.json
+├── capabilities/
+├── icons/
+├── src/
+│   ├── main.rs
+│   ├── lib.rs
+│   ├── agent_server/
+│   ├── api_server/
+│   ├── plugins/
+│   ├── workspace/
+│   ├── loopback_port.rs
+│   └── process_tree.rs
+└── tests/
+```
+
+`src/plugins/` 下共享 `host/` 与软件包 `dlubal_rfem/`、`rhino/` 并列。Host owns 通用公钥注册表、签名验证、目录安装、process supervision、Agent attachment 和 IPC；软件包 own 自身 release/software/credential 或 Yak/Bridge policy，并各自固定 publisher key ID（RFEM `publisher-v1`；Rhino `rhino-publisher-v1`）。Host 不按 package ID 选择信任策略；软件包 owner 会拒绝另一软件的 production publisher key，避免一个签名者跨软件包授权。
+
+- main.rs 只调用 `desktop_core::run()`。
+- lib.rs 是唯一 composition root，组装 Builder、plugin、managed state、lifecycle 和全部 command registration。
+- agent_server/commands.rs 与 api_server/commands.rs 只处理窄 IPC boundary、调用各自 lifecycle、映射 safe error；不得暴露通用 shell/process API。
+- command name 全 application 唯一，并在唯一 invoke_handler 集中注册。
+- launcher.rs 只允许固定 audited Agent/API command、受校验 cwd/arguments 和 scrubbed child environment；`plugins/` 只启动 package validator 指定的固定 module（RFEM `dlubal_rfem_mcp.managed_bootstrap` 或 Rhino `rhino_mcp.managed_bootstrap`）及已验证自包含 artifact。readiness/client 只访问 exact loopback route；process_tree.rs 负责 Windows Job Object 回收。
+
+## IPC
+
+- 每个 command 使用 explicit request/response DTO；input Deserialize，success/error Serialize，跨 IPC JSON field 使用 camelCase。
+- return 使用 typed category，例如 `Result<T, AgentServerPublicError>`；只暴露 category/retryable，不压为 generic error。
+- IPC response/error 不泄露 path、raw command、environment variable、credential、control token 或 secret。
+- Frontend declaration 集中并 runtime-validate response；component 不拼 raw invoke。
+- identifier、path、endpoint、port、scope、resource owner 与 state precondition 在 Rust trusted boundary 校验。
+
+## Async、state 与 event
+
+- slow I/O、health probe、process wait 和 log consume 使用 async command 或 tauri::async_runtime::spawn；sync command 不阻塞 main thread/webview。
+- app.manage(...) 只注册有限 control-plane state；background task clone AppHandle 后重新取得 state。
+- managed state 只保存 Agent/API/Provider child handle、lifecycle snapshot、generation、in-flight completion、event sink 与退出标志；readiness probe 和日志 reader 都是有界后台工作，不向 IPC 暴露。
+- managed state 不保存 React UI、business data、LangGraph checkpoint/thread/run 或 Provider tool schema。
+- lock critical section 必须短；普通 MutexGuard 不跨 await。只有确实需跨 await 保护 I/O resource 时用 async mutex。
+- Tauri State<T> 不额外包装无必要 Arc。
+- event 只用于 small、no-return notification，不用于 critical command、permission decision 或 high-throughput log stream。
+- Agent Server lifecycle notification 的 event name 为 `agent-server-lifecycle`，Rust emitter 与 Frontend listener 必须保持一致。
+- ordered stdout/stderr 使用 Tauri Channel 或 Rust 侧 bounded buffer + query；Frontend subscription 在 unmount 注销。
+
+## Process lifecycle
+
+- Agent Server 与 api-server 都有明确 prerequisite、start transition、readiness probe、port allocation、30 秒 deadline、内部 cleanup、process-tree reaping 与 bounded exit cleanup。
+- Desktop development Agent child runs the repository `.venv` Python directly with `-m langgraph_cli dev --no-reload`: LangGraph's local persistence files must not trigger its own source watcher and restart the authority that owns the permission profile. Tauri owns that process group and, on Windows, attaches to its console if the GUI host has none before sending CTRL+BREAK. On application exit, Tauri gives the Agent child up to thirty seconds for graceful persistence shutdown; signal failure and timeout are reported after forced tree cleanup. A debug-only `TAURI_TEST_MODE=1` seam may be used for acceptance only when `AGENT_SERVER_TEST_STATE_DIR` is a validated direct `%TEMP%\\opendesign-phase6-agent-<run-id>` child and `AGENT_SERVER_TEST_CONFIG` is a file inside that directory; it uses the repository Agent Python environment while keeping the child CWD in the temporary directory. Release builds and invalid/missing paths do not enable this seam.
+- `Builder::setup` 在每个 Tauri application process lifetime 中先异步启动 API，再在 API ready 后给 Agent child 注入受限 `API_SERVER_URL` 与 agent principal；API failure 不阻止 Agent start，但 Workspace execution fail closed。Agent `/ok` ready 后，lifecycle 使用独立 memory-only runtime principal 调用固定 `/workspace-runtime/reconcile`，reconcile 成功前不发布 ready。managed lifecycle state 持有各自 child、实际 loopback URL 与 in-flight completion，直到 application exit 先清理 Agent、再清理 API。React mount/refresh 不负责启动。
+- 页面只可调用 `retry_agent_server`、`get_agent_server_status`、`retry_api_server`、`get_api_server_status` 和 `pick_workspace_folder`；retry 是各自独立的用户明确操作。没有公开 stop/restart/log command，也不自动 restart。
+- setup/retry/readiness/exit 结果未知时不 blind retry；先查询真实 process/health state。
+- 只允许启动 audited directory 中固定 program、fixed/validated cwd 和 validated argument。
+- Agent/API 的 production sidecar 仍是未来能力；插件使用独立自包含 CPython artifact，不依赖系统 Python，也不新增 shell/filesystem/http Tauri plugin。
+- process log 需 bounded、分 unit 隔离并脱敏；secret/environment 不进入 log。Agent child environment 清空后只保留运行时必需变量、受限 API connection、UI/runtime principal 与 Agent Server workspace-local configuration，并显式开启 Windows Python UTF-8 mode；API data directory、database URL、Tauri principal 与 raw path 不跨越到 Agent。
+- Agent Server/Provider/api-server 的 application state 不因 process 被 Tauri 管理而归 Tauri；folder picker 的原始路径只交给 API internal route，永不作为 IPC DTO 返回。
+
+共享插件安装 operation 由 `PluginManager` 持有：每个 package 同时只有一个 queued/running operation，后台任务拥有 cancellation token 和 JoinHandle，操作状态由 `OperationRegistry` 原子快照保存。慢 I/O 不在 Tauri command 中等待；install command 只完成校验、创建记录并返回 operation ID。进度事件最多每 250 ms 更新一次，首个 chunk、最终字节、阶段变化和终态立即发布；事件不包含 URL、路径、PID、命令行、credential 或 token。取消先发布 `cancelRequested`，只有 worker 真正退出才进入 `cancelled`；进入 publishing/activating/reconciling 后拒绝取消。退出时请求所有活动任务取消并最多等待五秒，剩余 handle 中止，下次启动由 Installer journal recovery 后将未提交 operation 恢复为 `operationInterrupted`。Agent attachment/lifecycle 事件与安装 operation 事件分离。
+
+## MCP config 与 Provider
+
+- Tauri 不写 Agent Server MCP config。它只管理 `apps/backend/plugins` 发布出来的签名自包含 artifact，并通过 Agent 固定 Host snapshot/renew/drain route 发布运行中的 connector descriptor。
+- Shared Host 的安装记录、Host install journal 与 Rhino-native journal 使用带 SHA-256 的 append-only JSONL snapshots：每条完整换行记录是一次可恢复提交，读取忽略未完成尾部、下次写入只截去该尾部；旧版单 JSON 文件仍可读。发布不可变 package 时从 staging 复制到 digest 路径并重新验证，不依赖文件/目录 rename 或 hard link；启动 recovery 只清除未被 active record 引用且未完整验证的本次 partial package。
+- Agent Server 通过标准 MCP discovery 读取 Provider capability，拥有每 run tool catalog、偏好、approval 与 execution admission；Tauri 不写 tool manifest、allowedTools/disabledTools 或 approval decision。
+- Provider visibility 是 server-level control；Agent run approval 归 Agent Server。
+- Tauri 不 import Provider code，不解释 engineering-software business error；安装前只校验签名 release、文件 manifest、配置 schema、SBOM 与签名 tool preview。
+
+Rhino 安装后，Tauri 只通过 Rhino 8 随附的 Yak 安装已验证复合 package，并把状态置为等待用户启动 Rhino 的 `activationPending`。官方 Yak 行为是在 Rhino 下次启动时加载安装/卸载变化；桌面管理器不替用户启动、关闭或重启 Rhino。Rhino 启动后，Tauri 通过当前用户受限 named pipe 先核验内核 peer PID、Rhino image/build、Bridge GUID/protocol/contract/capability identity，再接受认证 registration；随后只管理一条 Provider connection 与一个 Agent connector generation。Windows Rhino peer process handle 同时需要 `PROCESS_QUERY_LIMITED_INFORMATION` 和 `SYNCHRONIZE`，因为身份核验还会调用 `WaitForSingleObject` 判断进程是否仍存活。代码不绑定当前 Rhino 文件、OpenDesign Workspace 或多个 Rhino instance。关闭 Rhino 后撤销 attachment 并回收 Provider，但保留 Rhino 进程控制权给用户。
+
+Yak 的 `install`/`uninstall` 输出只用于诊断，不属于 Host 协议；操作是否成功由 Yak 进程退出状态决定，截断或非 UTF-8 的提示文本不得推翻成功结果。只有 `list` 的 stdout 会进入 Host 状态解析：输出必须有界、完整，包名和版本按固定 ASCII 字节解析；目录可使用本机代码页，不能要求整段 stdout 为 UTF-8。stderr 始终有界读取并丢弃。这样可避免中文用户目录或本地化安装日志被误报为 `invalidContract`。
+
+Rhino 更新/卸载会先停止新的 Agent admission、bounded-drain 已进入调用、提交移除 Rhino connector 的 Host snapshot，再停 Provider、失效 Bridge generation/token，最后才允许 Yak 修改 package。若本地 session 清理超时或已配置 Agent 的 Host snapshot 未确认，操作会在 Yak 变更前失败；Rhino 本身保持运行，UI 仍要求用户自行重启以加载/卸载 package。
+
+Agent Server 使用标准 MCP discovery 获得实际 Provider tool catalog；`run_command`、`execute_rhinoscript_python_code` 与 `execute_rhinocommon_csharp_code` 默认 disabled，启用偏好不等于授权，实际执行仍受 Agent-owned permission/approval gate。Provider dispatch 后若连接丢失，结果为 `resultUnknown` 且不自动重放。
+
+### Release download 与出网
+
+- 安装只下载 compiled catalog 固定的 HTTPS asset URL；跳转只允许一跳且目标必须是 `release-assets.githubusercontent.com` 上的 credential-free URL。URL、method、headers 与代理都不可由 WebView 提供。
+- 下载走操作系统配置的代理（reqwest `system-proxy`），因为受限网络中的主机可能只能经该代理访问 GitHub；请求本身不带任何凭据，代理值不进入 IPC、log 或 error。解压前必须同时满足签名 release 的 byte length 与 SHA-256。
+- 失败分类保持可区分：`downloadFailed` 表示从未取得可用响应（连接/代理/TLS 或读取中断），`downloadRejected` 表示来源返回了非 2xx 状态、超长响应或不可接受的跳转位置，`artifactMismatch` 表示响应长度可接受但字节与签名不一致。三者都是 safe category，不得把上游 error message、代理地址或原始 URL 暴露给 WebView 或 Agent。
+- 确定性测试使用 loopback fake origin 覆盖上述分支；真实网络下载另行以 opt-in `PLUGIN_DOWNLOAD_NETWORK_SMOKE=1` 的 ignored test 取证，不得把 fake-origin 结果表述为真实代理链路证据。
+- GitHub release 下载保留 Reqwest system proxy；只访问本机固定 loopback route 的 Agent/API/control client 用 `.no_proxy()`，不把带本机 bearer 的控制请求交给系统代理。loopback 单测也注入 no-proxy client，避免它们由开发机代理配置决定结果。
+
+### 开发态 Tauri MCP bridge
+
+- `tauri-plugin-mcp-bridge = "0.13"` 是独立的开发态诊断依赖。`lib.rs` 只在 `cfg(debug_assertions)` 下注册它，并使用 `Config::localhost_only()`；WebSocket 从 `127.0.0.1:9223` 开始选择可用端口。
+- `tauri.conf.json` 的 `app.withGlobalTauri: true` 与 `capabilities/default.json` 的 `mcp-bridge:default` 是 bridge 与应用 WebView 通信所需的静态配置。它们不改变 Agent Server 的 MCP discovery，也不让 Tauri 写 MCP config 或管理 Provider。
+- 已配置的 MCP 客户端可使用 `npx -y @hypothesi/tauri-mcp-server` 连接正在运行的 debug Tauri app；客户端、应用和端口连接属于本机开发 smoke，不是 Rust unit test 或 production capability。
+- 该插件提供的是 inspection/automation 调试面，默认权限覆盖 bridge command；因此只允许受信任的本机客户端连接，保持 localhost-only 与 debug-only，不得把它注册进 release build。
+
+## Capability、permission 与 secret
+
+- capability 按 window/webview label 和 least privilege 设计，不使用无必要 wildcard、broad default 或 overlapping grant。
+- 多 capability permission 会合并，必须按合并后的 trust boundary 审查。
+- custom command 在 permissions/ 声明最小 scope，并由 capability 显式授予；build.rs/AppManifest 维护可调用 command list。
+- capability 只授权 Webview → Rust；Rust lifecycle 仍校验固定 command、loopback address、ownership 与 state precondition。
+- remote URL 不获得 local IPC permission。
+- API credential、token、Provider environment 与 log-redaction rule 由专门 security adapter 管理，不写 source、tauri.conf.json、ordinary config、IPC error 或 log。手动 Dlubal 密钥只写 exact Windows Credential Manager target，并只通过匿名管道进入固定 Provider child；WebView 永不读回旧值。Host/UI 不发现、导入、迁移或修改 Dlubal `config.ini`。Tauri 每次 app lifetime 生成五类 API/Agent memory-only token；只有 API public 与 Agent UI token 可通过受控 connection DTO 到达 WebView，其余 token 不可序列化。
+
+## Configuration
+
+static application config 只位于 tauri.conf.json、capabilities/、必要的 permissions/ 和 build.rs。不得写入 runtime PID、allocated port、log、MCP tool schema、business data 或 secret。
+
+main window 显式设置 `dragDropEnabled: false`。锁定的 Tauri 2.11.2 会把原生 Enter/Drop 的路径直接发送到 WebView；knowledge Phase 1 因此采用 picker-only 本机入口。`knowledge_drag_drop_compatibility` 验证配置关闭，真实 OS/WebView 路径保密仍需独立 smoke。
+
+## Test
+
+- feature module 的纯 policy 使用 fast Rust unit test。
+- `tests/` 与 lifecycle unit tests 验证 command/lifecycle/launcher/readiness collaboration、显式 retry 恢复、in-flight 去重、process supervision、readiness failure、port collision、log isolation、受限 API/runtime credential injection、固定 reconcile、picker cancel 和 exit cleanup。
+- `tests/minimal_ipc_surface.rs` 还锁定 bridge 的 crate 版本、localhost-only 配置、debug-only 注册、`withGlobalTauri` 和 capability permission。
+- unit/integration test 使用 port/fake adapter 或临时受控 child process，不要求真实 Agent Server、Provider 或 engineering software。
+- 当前测试不启动完整 Tauri mock runtime；关键 lifecycle/IPC DTO 由 Rust integration tests 验证，真实 WebView 启动另行 smoke。
+- process lifecycle test 必须清理自身 child process 和 temp resource。`API_SERVER_LIVE_SMOKE=1` 的 ignored test 还会启动真实 API child、执行 internal intent；运行后必须核对并删除该 opt-in test 创建的 short-lived intent，不能把测试记录留在 operator-managed formal database。Phase 3 real Tauri acceptance 必须使用隔离 database/data dir 与 marked OS temp Workspace，记录人工 native picker boundary、两次真实 offline E2B 写回及零残留；Phase 5 real Tauri acceptance 另外记录 Full warning/Cancel、online E2B Workspace+HTTPS、eager-kill、generation rotation、restart persistence 与 Full→Ask。Rust/浏览器 fixture 不能替代这些真实证据。
+- Phase 6 real Tauri approval acceptance 使用 `apps/desktop/tests/e2e/approval-phase6-tauri-checklist.md` 记录：Ask card、当前 Thread 切换、deny/once、Thread grant 提交、跨进程 pending-card hydration 和 same-generation resume 必须分别取证。若测试需要隔离 LangGraph 文件状态，只能使用上面的 debug-only temporary-state seam；不得读取、复制、清空或覆盖仓库 `.langgraph_api`。bridge/HTTP/browser fixture 通过不等于真实 WebView 恢复通过。
+
+## 验证
+
+当前 Rust 门禁：
+
+```powershell
+cd apps\desktop\src-tauri
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo check
+```
+
+bridge 的 focused policy test：
+
+```powershell
+cd apps\desktop\src-tauri
+cargo test --test minimal_ipc_surface mcp_bridge_is_localhost_only_and_debug_only -- --nocapture
+```
+
+真实连接需在 `apps/desktop` 运行 `pnpm run tauri dev`，并让已配置的 `npx -y @hypothesi/tauri-mcp-server` 客户端探测该 debug app。2026-09-12 的 Phase 5 checklist 已用该路径验证真实 API/Agent、Full warning/Cancel、在线 E2B Workspace+HTTPS、eager-kill、同一 Workspace 的 generation rotation、restart persistence、Full→Ask 和退出清理；bridge 仍只是 debug-only 自动化通道，不是 release capability。
+
+从 Desktop 项目目录运行 `pnpm tauri build --no-bundle` 可同时验证静态导出和最终 binary 名称；当前应生成 `src-tauri/target/release/OpenDesign.exe`。2026-09-26 以命令行临时覆盖 `bundle.active=true`、`bundle.icon=["icons/icon.ico"]` 并使用 `--bundles msi --ci --no-sign` 成功生成未签名 MSI；其文件表只含主程序、两个目录 JSON 和五个技能文件，release 技能资源与仓库资源摘要相同，没有构建／契约工具。默认配置仍为 `bundle.active=false`；该打包检查不等于安装后资源加载或真实 Agent 运行。
+
+当前规范矩阵见仓库[测试](../../../docs/development/testing.md)。已删除的旧 MCP command test 不再作为验证入口；只报告实际运行的 `agent_server_*` 与 `minimal_ipc_surface` 测试结果。

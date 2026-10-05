@@ -1,0 +1,587 @@
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+const FULL_ANSWER =
+  "OpenDesign deterministic streamed answer for chat verification.";
+
+async function selectTheme(page: Page, label: string) {
+  await page.getByRole("button", { name: "切换主题" }).click();
+  await page.getByRole("menuitem", { name: label, exact: true }).click();
+}
+
+async function selectBrowserWorkspace(page: Page) {
+  await page
+    .getByRole("combobox", { name: /^(选择项目|浏览器项目)$/u })
+    .click();
+  await page
+    .locator('[role="option"]')
+    .filter({ has: page.getByText("浏览器项目", { exact: true }) })
+    .click();
+}
+
+test.describe("Next.js App Router chat", () => {
+  test("shows the official empty state with a centered responsive composer on cold start", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+
+    const appContent = page.getByRole("main", { name: "应用内容" });
+    const conversation = page.getByRole("region", { name: "对话区域" });
+    const conversationViewport = conversation.locator(
+      '[data-slot="aui_thread-viewport"]',
+    );
+    const composer = page.getByRole("textbox", { name: "消息输入框" });
+    const sendButton = page.getByRole("button", { name: "发送消息" });
+
+    await expect(
+      conversation.locator('[data-slot="empty-state"]'),
+    ).toBeVisible();
+    await expect(
+      conversation.locator('[data-slot="empty-state-greeting"]'),
+    ).toHaveText("今天我能帮你做什么？");
+    await expect(
+      conversation.locator('[data-slot="empty-state-suggestions"]'),
+    ).toHaveCount(0);
+    await expect(composer).toHaveAttribute("aria-placeholder", "请输入消息…");
+    await expect(sendButton).toBeDisabled();
+    await expect(page.getByRole("button", { name: "添加附件" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "开始语音输入" }),
+    ).toHaveCount(0);
+    await expect
+      .poll(
+        async () =>
+          (await composer.boundingBox())?.height ?? Number.POSITIVE_INFINITY,
+      )
+      .toBeLessThanOrEqual(48);
+
+    const composerBar = composer.locator("xpath=ancestor::form");
+    const wideComposerBox = await composerBar.boundingBox();
+    const wideConversationBox = await conversationViewport.boundingBox();
+
+    expect(wideComposerBox).not.toBeNull();
+    expect(wideConversationBox).not.toBeNull();
+    expect(wideComposerBox!.width).toBeGreaterThanOrEqual(700);
+    expect(wideComposerBox!.width).toBeLessThanOrEqual(768);
+    expect(
+      Math.abs(
+        wideComposerBox!.x +
+          wideComposerBox!.width / 2 -
+          (wideConversationBox!.x + wideConversationBox!.width / 2),
+      ),
+    ).toBeLessThanOrEqual(2);
+
+    await page.setViewportSize({ width: 1024, height: 768 });
+
+    await expect
+      .poll(async () => (await composerBar.boundingBox())?.width ?? 0)
+      .toBeGreaterThanOrEqual(320);
+
+    const narrowComposerBox = await composerBar.boundingBox();
+    const narrowConversationBox = await conversationViewport.boundingBox();
+    expect(narrowComposerBox).not.toBeNull();
+    expect(narrowConversationBox).not.toBeNull();
+    expect(narrowComposerBox!.width).toBeLessThan(wideComposerBox!.width);
+    expect(narrowComposerBox!.width).toBeLessThanOrEqual(
+      narrowConversationBox!.width,
+    );
+    expect(
+      Math.abs(
+        narrowComposerBox!.x +
+          narrowComposerBox!.width / 2 -
+          (narrowConversationBox!.x + narrowConversationBox!.width / 2),
+      ),
+    ).toBeLessThanOrEqual(2);
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    await expect(
+      page.getByRole("complementary", { name: "产物区域" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("separator", { name: "调整对话与产物区域宽度" }),
+    ).toHaveCount(0);
+
+    const appContentBox = await appContent.boundingBox();
+    const conversationBox = await conversation.boundingBox();
+    expect(appContentBox).not.toBeNull();
+    expect(conversationBox).not.toBeNull();
+    expect(Math.abs(conversationBox!.x - appContentBox!.x)).toBeLessThanOrEqual(
+      2,
+    );
+    expect(
+      Math.abs(conversationBox!.width - appContentBox!.width),
+    ).toBeLessThanOrEqual(2);
+  });
+
+  test("caps a long draft inside the composer and keeps the overflow scrollable", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+
+    const composer = page.getByRole("textbox", { name: "消息输入框" });
+    const longDraft = Array.from(
+      { length: 32 },
+      (_, index) => `第 ${index + 1} 行长输入内容`,
+    ).join("\n");
+
+    await composer.fill(longDraft);
+
+    await expect
+      .poll(
+        async () =>
+          (await composer.locator("..").boundingBox())?.height ?? Infinity,
+      )
+      .toBeLessThanOrEqual(300);
+    await expect
+      .poll(async () => {
+        return composer.locator("..").evaluate((textarea) => {
+          textarea.scrollTop = textarea.scrollHeight;
+          return (
+            textarea.scrollHeight > textarea.clientHeight &&
+            textarea.scrollTop > 0
+          );
+        });
+      })
+      .toBe(true);
+  });
+
+  test("places the model selector left of send and applies a changed selection to the next run", async ({
+    page,
+  }) => {
+    const commandConfigs: Array<Record<string, unknown> | undefined> = [];
+    page.on("request", (request) => {
+      if (
+        request.method() === "POST" &&
+        /\/threads\/[^/]+\/commands$/u.test(request.url())
+      ) {
+        const body = request.postDataJSON() as {
+          params?: {
+            config?: { configurable?: Record<string, unknown> };
+          };
+        };
+        commandConfigs.push(body.params?.config?.configurable);
+      }
+    });
+
+    await page.goto("/");
+    await selectBrowserWorkspace(page);
+
+    const composer = page.getByRole("textbox", { name: "消息输入框" });
+    const sendButton = page.getByRole("button", { name: "发送消息" });
+    const stopButton = page.getByRole("button", { name: "停止生成" });
+    const modelSelector = page.locator('[data-slot="model-selector-trigger"]');
+
+    await expect(modelSelector).toContainText("DeepSeek V4 Flash");
+    await expect(modelSelector).toContainText("High");
+    expect(
+      await modelSelector.evaluate((trigger) =>
+        trigger.nextElementSibling?.getAttribute("aria-label"),
+      ),
+    ).toBe("发送消息");
+
+    await modelSelector.click();
+    await expect(
+      page.locator('[data-slot="model-selector-search"]'),
+    ).toHaveCount(0);
+    await expect(page.getByText(/context window/i)).toHaveCount(0);
+    await page.getByRole("option", { name: "GPT-5.6 Luna" }).click();
+    await expect(modelSelector).toContainText("GPT-5.6 Luna");
+    await expect(modelSelector).toContainText("Med");
+
+    await composer.fill("模型配置第一条消息");
+    await sendButton.click();
+    await expect(stopButton).toBeVisible();
+    await expect.poll(() => commandConfigs).toHaveLength(1);
+    expect(commandConfigs[0]).toMatchObject({
+      model: "openai:gpt-5.6-luna",
+      reasoning_effort: "medium",
+    });
+
+    await expect(modelSelector).toBeEnabled();
+    await modelSelector.click();
+    await page.getByRole("option", { name: "DeepSeek V4 Flash" }).click();
+    await expect(modelSelector).toContainText("DeepSeek V4 Flash");
+    await expect(modelSelector).toContainText("High");
+    await expect(stopButton).toBeVisible();
+
+    await stopButton.click();
+    await composer.fill("模型配置第二条消息");
+    await sendButton.click();
+    await expect.poll(() => commandConfigs).toHaveLength(2);
+    expect(commandConfigs[1]).toMatchObject({
+      model: "deepseek:deepseek-v4-flash",
+      reasoning_effort: "high",
+    });
+  });
+
+  test("renders the shell, streams a conversation, and keeps both named slots usable", async ({
+    page,
+  }) => {
+    let runStartRequestCount = 0;
+
+    page.on("request", (request) => {
+      if (
+        request.method() === "POST" &&
+        /\/threads\/[^/]+\/commands$/u.test(request.url())
+      ) {
+        runStartRequestCount += 1;
+      }
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+
+    const appContent = page.getByRole("main", { name: "应用内容" });
+    const conversation = page.getByRole("region", { name: "对话区域" });
+    const composer = page.getByRole("textbox", { name: "消息输入框" });
+    const sendButton = page.getByRole("button", { name: "发送消息" });
+    const stopButton = page.getByRole("button", { name: "停止生成" });
+    const artifact = page.getByRole("complementary", { name: "产物区域" });
+    const separator = page.getByRole("separator", {
+      name: "调整对话与产物区域宽度",
+    });
+
+    await expect(
+      page.getByRole("banner", { name: "窗口标题栏" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "主导航" }),
+    ).toBeVisible();
+    await expect(appContent).toBeVisible();
+    await expect(conversation).toBeVisible();
+    await expect(artifact).toHaveCount(0);
+    await expect(separator).toHaveCount(0);
+    await expect(composer).toBeEnabled();
+    await expect(sendButton).toBeDisabled();
+    await selectBrowserWorkspace(page);
+
+    await composer.fill("请生成一个可以被取消的回答");
+    await composer.press("Shift+Enter");
+    await composer.pressSequentially("第二行");
+    await expect(composer).toHaveText("请生成一个可以被取消的回答\n第二行", {
+      useInnerText: true,
+    });
+    await expect(sendButton).toBeEnabled();
+    await composer.press("Enter");
+    await expect(conversation.locator('[data-slot="empty-state"]')).toHaveCount(
+      0,
+    );
+    await expect(stopButton).toBeVisible();
+    await expect(artifact).toBeVisible();
+    await expect(artifact).toContainText(
+      "对话产生的文件和可审查结果将在这里显示。",
+    );
+    await expect(separator).toBeVisible();
+
+    const widthBefore = (await artifact.boundingBox())?.width;
+    expect(widthBefore).toBeDefined();
+    await separator.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect
+      .poll(async () => (await artifact.boundingBox())?.width)
+      .not.toBe(widthBefore);
+
+    await expect
+      .poll(async () => {
+        const text = (await conversation.textContent()) ?? "";
+        return text.includes("OpenD") && !text.includes(FULL_ANSWER);
+      })
+      .toBe(true);
+    await expect(
+      conversation.locator('[data-slot="streaming-text"]'),
+    ).toHaveCount(0);
+    expect(runStartRequestCount).toBe(1);
+
+    await stopButton.click();
+    await expect(stopButton).toHaveCount(0);
+    await expect(composer).toBeEnabled();
+
+    await composer.fill("取消后再次发送");
+    await sendButton.click();
+    await expect(
+      conversation.getByText("取消后再次发送", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      conversation.getByText(FULL_ANSWER, { exact: true }),
+    ).toBeVisible();
+    await expect(composer).toHaveText("");
+    await expect.poll(() => runStartRequestCount).toBe(2);
+  });
+
+  test("persists Light, Dark, and System theme choices through the browser-visible class", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/");
+
+    await selectTheme(page, "深色");
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/u);
+    await page.reload();
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/u);
+
+    await page.emulateMedia({ colorScheme: "dark" });
+    await selectTheme(page, "跟随系统");
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/u);
+
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/u);
+
+    await selectTheme(page, "浅色");
+    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/u);
+    await page.reload();
+    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/u);
+  });
+
+  test("shows only the copy action when an assistant message is hovered or focused", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto("/");
+    await selectBrowserWorkspace(page);
+
+    const conversation = page.getByRole("region", { name: "对话区域" });
+    const composer = page.getByRole("textbox", { name: "消息输入框" });
+    const sendButton = page.getByRole("button", { name: "发送消息" });
+
+    await composer.fill("复制动作第一轮");
+    await sendButton.click();
+    await expect(
+      conversation.getByText(FULL_ANSWER, { exact: true }).last(),
+    ).toBeVisible();
+
+    await composer.fill("复制动作第二轮");
+    await sendButton.click();
+    await expect(
+      conversation.getByText(FULL_ANSWER, { exact: true }).last(),
+    ).toBeVisible();
+
+    const messages = conversation.locator(
+      '[data-slot="aui_assistant-message-root"]',
+    );
+    await expect(messages).toHaveCount(2);
+
+    for (const message of await messages.all()) {
+      const actionBar = message.locator(".aui-assistant-action-bar-root");
+      await expect(actionBar.locator("button")).toHaveCount(1);
+      await expect(actionBar).toHaveCSS("opacity", "0");
+    }
+
+    const firstMessage = messages.first();
+    const firstActionBar = firstMessage.locator(
+      ".aui-assistant-action-bar-root",
+    );
+    await firstMessage.hover();
+    await expect(firstActionBar).toHaveCSS("opacity", "1");
+    await page.mouse.move(0, 0);
+    await expect(firstActionBar).toHaveCSS("opacity", "0");
+
+    const lastMessage = messages.last();
+    const lastActionBar = lastMessage.locator(".aui-assistant-action-bar-root");
+    const copyButton = lastActionBar.getByRole("button", { name: "Copy" });
+
+    await lastMessage.hover();
+    await expect(lastActionBar).toHaveCSS("opacity", "1");
+    await expect(lastActionBar.locator("button")).toHaveCount(1);
+    await copyButton.click();
+    await expect(copyButton).toHaveAttribute("data-copied", "true");
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe(FULL_ANSWER);
+
+    await page.mouse.move(0, 0);
+    await copyButton.focus();
+    await expect(lastActionBar).toHaveCSS("opacity", "1");
+    await copyButton.press("Enter");
+    await expect(copyButton).toHaveAttribute("data-copied", "true");
+  });
+
+  test("creates a new thread and restores a history item", async ({ page }) => {
+    await page.goto("/");
+    await selectBrowserWorkspace(page);
+
+    const conversation = page.getByRole("region", { name: "对话区域" });
+    const composer = page.getByRole("textbox", { name: "消息输入框" });
+    const sendButton = page.getByRole("button", { name: "发送消息" });
+    const navigation = page.getByRole("navigation", { name: "主导航" });
+    const artifact = page.getByRole("complementary", { name: "产物区域" });
+    const separator = page.getByRole("separator", {
+      name: "调整对话与产物区域宽度",
+    });
+
+    await composer.fill("侧边栏恢复测试");
+    await sendButton.click();
+    await expect(
+      conversation
+        .locator('[data-slot="aui_user-message-root"]')
+        .getByText("侧边栏恢复测试", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      conversation.getByText(FULL_ANSWER, { exact: true }),
+    ).toBeVisible();
+
+    const historyItem = navigation.getByRole("button", {
+      name: /侧边栏恢复测试/u,
+    });
+    await expect(historyItem).toBeVisible();
+
+    await navigation.getByRole("button", { name: "新对话" }).click();
+    await expect(
+      conversation
+        .locator('[data-slot="aui_user-message-root"]')
+        .getByText("侧边栏恢复测试", { exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      conversation.locator('[data-slot="empty-state"]'),
+    ).toBeVisible();
+    await expect(artifact).toHaveCount(0);
+    await expect(separator).toHaveCount(0);
+    await expect
+      .poll(
+        async () =>
+          (await composer.boundingBox())?.height ?? Number.POSITIVE_INFINITY,
+      )
+      .toBeLessThanOrEqual(48);
+
+    await historyItem.click();
+    await expect(conversation.locator('[data-slot="empty-state"]')).toHaveCount(
+      0,
+    );
+    await expect(
+      conversation
+        .locator('[data-slot="aui_user-message-root"]')
+        .getByText("侧边栏恢复测试", { exact: true }),
+    ).toBeVisible();
+    await expect(artifact).toHaveCount(0);
+    await expect(separator).toHaveCount(0);
+
+    await page.reload();
+    await expect(
+      navigation.getByRole("button", { name: /侧边栏恢复测试/u }),
+    ).toBeVisible();
+    await historyItem.click();
+    await expect(
+      conversation
+        .locator('[data-slot="aui_user-message-root"]')
+        .getByText("侧边栏恢复测试", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      conversation.getByText(FULL_ANSWER, { exact: true }),
+    ).toBeVisible();
+  });
+
+  test("shows an unavailable history state when a titled thread has no messages", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await selectBrowserWorkspace(page);
+
+    const conversation = page.getByRole("region", { name: "对话区域" });
+    const navigation = page.getByRole("navigation", { name: "主导航" });
+    const composer = page.getByRole("textbox", { name: "消息输入框" });
+    await composer.fill("缺失状态测试");
+    await page.getByRole("button", { name: "发送消息" }).click();
+    await expect(
+      conversation.getByText(FULL_ANSWER, { exact: true }),
+    ).toBeVisible();
+    const historyItem = navigation.getByRole("button", {
+      name: /缺失状态测试/u,
+    });
+    await expect(historyItem).toBeVisible();
+    await navigation.getByRole("button", { name: "新对话" }).click();
+
+    let suppressedStates = 0;
+    await page.route("**/threads/*/state", async (route) => {
+      const response = await route.fetch();
+      const state = (await response.json()) as Record<string, unknown>;
+      suppressedStates += 1;
+      await route.fulfill({ response, json: { ...state, values: {} } });
+    });
+    await page.reload();
+    await historyItem.click();
+    await expect(
+      conversation.getByRole("alert").getByText("对话消息无法读取"),
+    ).toBeVisible();
+    expect(suppressedStates).toBeGreaterThan(0);
+    await expect(composer).toHaveCount(0);
+
+    await page.unroute("**/threads/*/state");
+    await conversation.getByRole("button", { name: "重新加载" }).click();
+    await expect(
+      conversation.getByText(FULL_ANSWER, { exact: true }),
+    ).toBeVisible();
+  });
+
+  test("shows a navigable conversation map only for a wide Thread container", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await page.goto("/");
+    await selectBrowserWorkspace(page);
+
+    const conversation = page.getByRole("region", { name: "对话区域" });
+    const threadViewport = conversation.locator(
+      '[data-slot="aui_thread-viewport"]',
+    );
+    const composer = page.getByRole("textbox", { name: "消息输入框" });
+    const sendButton = page.getByRole("button", { name: "发送消息" });
+    const firstTurnTitle = "导航地图第一轮";
+    const firstTurn = [
+      firstTurnTitle,
+      ...Array.from(
+        { length: 240 },
+        (_, index) => `地图滚动验证内容 ${index + 1}`,
+      ),
+    ].join("\n");
+    const secondTurn = "导航地图第二轮";
+
+    await composer.fill(firstTurn);
+    await sendButton.click();
+    await expect(
+      conversation.getByText(FULL_ANSWER, { exact: true }).last(),
+    ).toBeVisible();
+
+    await composer.fill(secondTurn);
+    await sendButton.click();
+    await expect(
+      conversation.getByText(FULL_ANSWER, { exact: true }).last(),
+    ).toBeVisible();
+
+    const map = conversation.getByRole("navigation", {
+      name: "Conversation map",
+    });
+    const ticks = map.getByRole("button");
+
+    await expect(map).toBeVisible();
+    await expect(ticks).toHaveCount(2);
+    await expect(ticks.first()).toHaveAccessibleName(firstTurnTitle);
+    await expect(ticks.last()).toHaveAccessibleName(secondTurn);
+
+    await expect
+      .poll(async () =>
+        threadViewport.evaluate(
+          (viewport) => viewport.scrollHeight > viewport.clientHeight,
+        ),
+      )
+      .toBe(true);
+    expect(
+      await threadViewport.evaluate((viewport) => viewport.scrollTop),
+    ).toBeGreaterThan(0);
+    await ticks.first().click();
+    await expect
+      .poll(async () =>
+        threadViewport.evaluate((viewport) => viewport.scrollTop),
+      )
+      .toBeLessThan(50);
+    await expect(ticks.first()).toHaveAttribute("aria-current", "true");
+    await ticks.first().focus();
+    await page.keyboard.press("End");
+    await expect(ticks.last()).toBeFocused();
+
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect(map).toBeHidden();
+  });
+});

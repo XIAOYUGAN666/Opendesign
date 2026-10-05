@@ -1,0 +1,450 @@
+import React from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
+
+type MessagePart = {
+  type: string;
+  text?: string;
+  status?: { type: string };
+  indices?: readonly number[];
+};
+
+let mockState = {
+  thread: {
+    isEmpty: true,
+    isLoading: false,
+    isDisabled: false,
+    isRunning: false,
+    messages: [],
+    capabilities: { attachments: false, dictation: false },
+  },
+  threads: { isLoading: false },
+  composer: { dictation: null },
+  message: {
+    role: "assistant" as const,
+    composer: { isEditing: false },
+    status: { type: "running" },
+    parts: [] as MessagePart[],
+  },
+};
+
+let mockGroupedPartsMode: "default" | "reasoning" = "default";
+const mockEditAddAttachment = jest.fn().mockResolvedValue(undefined);
+
+function MockAuiIf({
+  condition,
+  children,
+}: {
+  condition: boolean | ((state: typeof mockState) => boolean);
+  children: React.ReactNode;
+}) {
+  const visible =
+    typeof condition === "function" ? condition(mockState) : condition;
+  return visible ? <>{children}</> : null;
+}
+
+function mockPrimitive(tag: "div" | "button" | "textarea") {
+  return function Primitive({
+    children,
+    ...props
+  }: React.PropsWithChildren<Record<string, unknown>>) {
+    return React.createElement(tag, props, children);
+  };
+}
+
+function mockNull() {
+  return null;
+}
+
+function MockBranchPickerRoot({
+  children,
+  hideWhenSingleBranch,
+  ...props
+}: React.PropsWithChildren<
+  Record<string, unknown> & { hideWhenSingleBranch?: boolean }
+>) {
+  void hideWhenSingleBranch;
+  return React.createElement("div", props, children);
+}
+
+function MockMessages({
+  children,
+}: {
+  children?: (() => React.ReactNode) | React.ReactNode;
+}) {
+  if (mockGroupedPartsMode !== "reasoning") return null;
+  return typeof children === "function" ? <>{children()}</> : null;
+}
+
+function MockGroupedParts({
+  children,
+}: {
+  children: (info: { part: MessagePart; children: React.ReactNode }) => React.ReactNode;
+}) {
+  if (mockGroupedPartsMode !== "reasoning") return null;
+
+  return (
+    <>
+      {children({
+        part: {
+          type: "group-reasoning",
+          status: { type: "running" },
+          indices: [0, 1],
+        },
+        children: null,
+      })}
+    </>
+  );
+}
+
+jest.mock("@/components/assistant-ui/elements/attachment.aui", () => ({
+  ComposerAttachments: () => null,
+  UserMessageAttachments: () => null,
+}));
+jest.mock("@/components/assistant-ui/elements/conversation-map.aui", () => ({
+  ConversationMapAui: () => null,
+}));
+jest.mock("@/components/assistant-ui/elements/empty-state", () => ({
+  EmptyState: ({ children }: React.PropsWithChildren) => (
+    <div data-testid="empty-state">{children}</div>
+  ),
+  EmptyStateGreeting: ({ children }: React.PropsWithChildren) => (
+    <div>{children}</div>
+  ),
+}));
+jest.mock("@/components/assistant-ui/elements/file", () => ({ File: () => null }));
+jest.mock("@/components/assistant-ui/elements/follow-up-suggestions.aui", () => ({
+  ThreadFollowupSuggestions: () => null,
+}));
+jest.mock("@/components/assistant-ui/elements/image", () => ({ Image: () => null }));
+jest.mock("@/components/assistant-ui/elements/markdown-text", () => ({
+  MarkdownText: () => null,
+}));
+jest.mock("@/components/assistant-ui/elements/model-selector.aui", () => ({
+  ModelSelector: () => <div data-testid="model-selector" />,
+}));
+jest.mock("@/components/assistant-ui/elements/reasoning.aui", () => ({
+  Reasoning: () => null,
+  ReasoningContent: () => null,
+  ReasoningRoot: () => <div data-testid="legacy-reasoning-root" />,
+  ReasoningText: () => null,
+  ReasoningTrigger: () => null,
+}));
+jest.mock("@/components/assistant-ui/elements/reasoning-panel.aui", () => ({
+  StaticReasoningGroup: ({
+    group,
+  }: {
+    group: { indices: readonly number[]; status: { type: string } };
+  }) => (
+    <section
+      data-testid="static-reasoning-group"
+      data-slot="reasoning-panel"
+      data-status={group.status.type}
+      data-indices={group.indices.join(",")}
+    />
+  ),
+}));
+jest.mock("@/components/assistant-ui/elements/tool-fallback.aui", () => ({
+  ToolFallback: () => null,
+}));
+jest.mock("@/components/assistant-ui/elements/todo-list", () => ({
+  TodoListPopover: () => null,
+}));
+jest.mock("@/components/assistant-ui/elements/tooltip-icon-button", () => ({
+  TooltipIconButton: mockPrimitive("button"),
+}));
+jest.mock("@/components/assistant-ui/elements/typing-indicator", () => ({
+  TypingIndicator: () => null,
+}));
+jest.mock("@lobehub/icons", () => ({ ModelIcon: () => null }));
+jest.mock("@assistant-ui/react-lexical", () => ({
+  LexicalComposerInput: ({ submitMode, ...props }: Record<string, unknown>) =>
+    <textarea {...props} data-submit-mode={submitMode} />,
+}));
+jest.mock("@/components/assistant-ui/elements/composer-trigger-popover.aui", () => ({ ComposerTriggerPopover: mockNull }));
+jest.mock("@/components/assistant-ui/elements/directive-text.aui", () => ({ createDirectiveText: () => mockNull }));
+
+jest.mock("@assistant-ui/react", () => {
+  const Primitive = mockPrimitive("div");
+  const Button = mockPrimitive("button");
+  const Input = mockPrimitive("textarea");
+  return {
+    ActionBarMorePrimitive: {
+      Content: mockNull,
+      Item: mockNull,
+      Root: mockNull,
+      Trigger: mockNull,
+    },
+    ActionBarPrimitive: {
+      Copy: mockNull,
+      ExportMarkdown: mockNull,
+      Reload: mockNull,
+      Root: mockNull,
+    },
+    AuiIf: MockAuiIf,
+    BranchPickerPrimitive: {
+      Count: mockNull,
+      Next: mockNull,
+      Number: mockNull,
+      Previous: mockNull,
+      Root: MockBranchPickerRoot,
+    },
+    ComposerPrimitive: {
+      Unstable_TriggerPopoverRoot: Primitive,
+      AddAttachment: Button,
+      AttachmentDropzone: Primitive,
+      Cancel: Button,
+      Dictate: Button,
+      Input,
+      Root: Primitive,
+      Send: Button,
+      StopDictation: Button,
+    },
+    ErrorPrimitive: { Message: mockNull, Root: mockNull },
+    MessagePrimitive: {
+      Content: Primitive,
+      Error: Primitive,
+      GroupedParts: MockGroupedParts,
+      Parts: Primitive,
+      Root: Primitive,
+    },
+    ThreadPrimitive: {
+      Cancel: Button,
+      Messages: MockMessages,
+      Root: Primitive,
+      ScrollToBottom: Button,
+      Viewport: Primitive,
+      ViewportFooter: Primitive,
+    },
+    groupPartByType: () => [],
+    unstable_useMentionAdapter: () => ({}),
+    unstable_useTriggerPopoverRootContext: () => ({ subscribeAria: () => () => {}, getActiveAria: () => null }),
+    useAuiState: (selector: (state: typeof mockState) => unknown) =>
+      selector(mockState),
+    useAui: () => ({ message: () => ({ composer: () => ({ addAttachment: mockEditAddAttachment }) }) }),
+  };
+});
+
+import { Thread } from "@/components/assistant-ui/elements/thread.aui";
+
+it.each([true, false])("replaces all composer interactions through the generic wrapper (empty=%s)", (isEmpty) => {
+  mockState.thread.isEmpty = isEmpty;
+  render(<Thread components={{
+    ViewportFooterInteraction: () => <button>审批决定</button>,
+    ComposerActionBarLeading: () => <button>权限选择</button>,
+    ComposerFooter: () => <button>项目选择</button>,
+  }} />);
+  expect(screen.getByRole("button", { name: "审批决定" })).toBeInTheDocument();
+  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  expect(screen.queryByTestId("model-selector")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "权限选择" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "项目选择" })).not.toBeInTheDocument();
+});
+
+describe("Thread generic composition", () => {
+  beforeEach(() => {
+    mockGroupedPartsMode = "default";
+    mockState = {
+      thread: {
+        isEmpty: true,
+        isLoading: false,
+        isDisabled: false,
+        isRunning: false,
+        messages: [],
+        capabilities: { attachments: false, dictation: false },
+      },
+      threads: { isLoading: false },
+      composer: { dictation: null },
+      message: {
+        role: "assistant",
+        composer: { isEditing: false },
+        status: { type: "running" },
+        parts: [],
+      },
+    };
+  });
+
+  test("renders the workspace footer below the empty-thread composer only", () => {
+    const view = render(
+      <Thread
+        components={{
+          Welcome: () => <div data-testid="welcome">欢迎</div>,
+          ComposerFooter: () => (
+            <div data-testid="composer-footer">项目选择</div>
+          ),
+        }}
+      />,
+    );
+
+    const welcome = screen.getByTestId("welcome");
+    const input = screen.getByRole("textbox", { name: "消息输入框" });
+    const composerFooter = screen.getByTestId("composer-footer");
+    expect(welcome.compareDocumentPosition(input)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(input.compareDocumentPosition(composerFooter)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(composerFooter.closest(".aui-composer-root")).not.toBeInTheDocument();
+
+    mockState = {
+      ...mockState,
+      thread: { ...mockState.thread, isEmpty: false },
+    };
+    view.rerender(
+      <Thread
+        components={{
+          ComposerFooter: () => (
+            <div data-testid="composer-footer">项目选择</div>
+          ),
+        }}
+      />,
+    );
+    expect(screen.queryByTestId("composer-footer")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: "消息输入框" }),
+    ).toBeInTheDocument();
+  });
+  test("editing uses the same send gate as the main draft", () => {
+    mockGroupedPartsMode = "reasoning";
+    mockState.message.composer.isEditing = true;
+    render(<Thread sendDisabledReason="请选择项目" />);
+    expect(screen.getByLabelText("编辑消息")).toHaveAttribute("data-submit-mode", "none");
+    expect(screen.getByLabelText("消息输入框")).toHaveAttribute("data-submit-mode", "none");
+    expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "发送消息" })).toBeDisabled();
+  });
+
+  test("mixed file paste targets the editing message composer exactly once", () => {
+    mockGroupedPartsMode = "reasoning";
+    mockState.message.composer.isEditing = true;
+    mockEditAddAttachment.mockClear();
+    render(<Thread />);
+    const file = new File(["original"], "edit.txt", { type: "text/plain" });
+    fireEvent.paste(screen.getByLabelText("编辑消息"), {
+      clipboardData: { files: [file], getData: () => "keep text" },
+    });
+    expect(mockEditAddAttachment).toHaveBeenCalledTimes(1);
+    expect(mockEditAddAttachment).toHaveBeenCalledWith(file);
+  });
+
+  test("keeps the disabled send reason out of the composer layout", () => {
+    render(<Thread sendDisabledReason="发送前请选择一个项目。" />);
+
+    const input = screen.getByRole("textbox", { name: "消息输入框" });
+    const send = screen.getByRole("button", { name: "发送消息" });
+    expect(input).not.toBeDisabled();
+    expect(send).toBeDisabled();
+    expect(input).toHaveAttribute("data-submit-mode", "none");
+    expect(send).toHaveAttribute(
+      "aria-describedby",
+      "composer-send-disabled-reason",
+    );
+    const reason = screen.getByText("发送前请选择一个项目。", {
+      exact: true,
+    });
+    expect(reason).toHaveClass("sr-only");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  test("reserves the attachment slot before the leading action and model selector", () => {
+    const view = render(
+      <Thread
+        modelSelection={{
+          selection: {
+            model: "deepseek:deepseek-v4-flash",
+            reasoningEffort: "high",
+          },
+          setSelection: jest.fn(),
+        }}
+        components={{
+          ComposerActionBarLeading: () => (
+            <button type="button" data-testid="leading-action">
+              权限设置
+            </button>
+          ),
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("leading-action")).toBeInTheDocument();
+    const attachmentSlot = document.querySelector<HTMLElement>(
+      '[data-slot="aui-composer-attachment-slot"]',
+    );
+    expect(attachmentSlot).toBeInTheDocument();
+    expect(
+      attachmentSlot?.compareDocumentPosition(
+        screen.getByTestId("leading-action"),
+      ),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(
+      screen
+        .getByTestId("leading-action")
+        .compareDocumentPosition(screen.getByTestId("model-selector")),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    mockState = {
+      ...mockState,
+      thread: { ...mockState.thread, isEmpty: false },
+    };
+    view.rerender(
+      <Thread
+        components={{
+          ComposerActionBarLeading: () => (
+            <button type="button" data-testid="leading-action">
+              权限设置
+            </button>
+          ),
+        }}
+      />,
+    );
+    expect(screen.getByTestId("leading-action")).toBeInTheDocument();
+  });
+
+  test("keeps the model selector before dictation and send on the right", () => {
+    mockState.thread.capabilities = { attachments: false, dictation: true };
+
+    render(
+      <Thread
+        modelSelection={{
+          selection: {
+            model: "deepseek:deepseek-v4-flash",
+            reasoningEffort: "high",
+          },
+          setSelection: jest.fn(),
+        }}
+      />,
+    );
+
+    const model = screen.getByTestId("model-selector");
+    const dictation = screen.getByRole("button", { name: "开始语音输入" });
+    const send = screen.getByRole("button", { name: "发送消息" });
+    expect(model.compareDocumentPosition(dictation)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(dictation.compareDocumentPosition(send)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  test("routes grouped reasoning through the fixed Static panel", () => {
+    mockGroupedPartsMode = "reasoning";
+    mockState = {
+      ...mockState,
+      thread: { ...mockState.thread, isEmpty: false },
+      message: {
+        ...mockState.message,
+        parts: [
+          { type: "reasoning", text: "第一步" },
+          { type: "reasoning", text: "第二步" },
+        ],
+      },
+    };
+
+    render(<Thread autoFocus={false} />);
+
+    const panel = screen.getByTestId("static-reasoning-group");
+    expect(panel).toHaveAttribute("data-slot", "reasoning-panel");
+    expect(panel).toHaveAttribute("data-status", "running");
+    expect(panel).toHaveAttribute("data-indices", "0,1");
+    expect(screen.queryByTestId("legacy-reasoning-root")).not.toBeInTheDocument();
+  });
+});

@@ -1,0 +1,348 @@
+# 测试
+
+最后核实：2026-09-26
+
+OpenDesign 的测试按 runtime owner 分层。当前代码、配置和本次实际命令输出高于历史快照或计划。
+
+## Desktop Frontend
+
+### 项目目录编辑与 Workspace 身份
+
+Frontend 的 Workspace catalog、selection、projection、client 与编辑组件使用就近 Jest；`tests/e2e/workspace-editing.spec.ts` 与 `workspace-preflight.spec.ts` 验证真实浏览器中的菜单悬停/键盘、失败重试、移除后的未分组、刷新和已有会话继续发送。API focused 为 `tests/integration/test_workspaces_api.py`、`test_workspace_migrations.py`、`test_workspace_runtime_binding.py`、`test_workspace_snapshot_service.py` 与 `knowledge/test_knowledge_migrations.py`，使用独立临时 PostgreSQL；覆盖旧库升级、重复升级、同目录 ID、名称边界、保留文件、binding 与 Tauri-only 路径权限。
+
+2026-09-27 实测：Frontend 全量 Jest 97 套件 / 444 项、生产构建、typecheck、附件/审批生成检查及 Workspace focused lint/format 通过；浏览器专项 3 项通过。Rust 全量 test、fmt 与 Clippy 通过。Agent focused 577 项通过，full 首轮 628 passed / 16 failed / 16 errors / 49 skipped，修正第三方 LangSmith 名称后相关检查通过，复跑 8 个生命周期集成项仍在 Windows `Get-CimInstance` 五秒超时处失败。API full 首轮 532 passed / 16 failed / 16 skipped；命名相关历史 schema 与目录变量问题已修正，最后上述 PostgreSQL focused 10 项全部通过。完整 suite 仍有原有同步 fixture（relativePath、stage enum、租约假设）、共享测试库连接耗尽及 knowledge route 依赖 55432 的失败；mypy 仍报告 `service.py` 的可空 sandbox generation 类型问题。全量 Frontend lint 另有消息/时间线的 14 个错误，format 仍有其他文件未通过，不宣称全仓通过。
+
+真实 Tauri 验收与浏览器 fixture 分开：原生验证了重命名不改路径、删除保留 active/binding version、历史会话移至未分组并继续真实模型回复、恢复原目录 ID、重启可读取及浅深主题完整路径卡片。本机迁移核对 22 张表原字段/ID/关系与 2 条历史 Thread；本机附件表和当前授权 grant 为空，附件/授权范围兼容由跨层契约和确定性测试覆盖，不把空表称为真实附件或历史授权恢复验收。安装包和任意硬杀恢复未验证。
+
+### 聊天附件专项
+
+API unit 执行 `uv run --frozen pytest tests/unit/modules/attachments -q` 和 `tests/integration/test_attachment_*.py`。集成测试沿用临时 PostgreSQL fixture；受限转换测试要求先构建 `attachments-markitdown:0.1.8`。`test_attachment_cross_service_http.py` 通过真实 loopback HTTP 和 Agent 独立 uv 环境检查跨服务 generated client、hash 和官方 read_file。
+
+Agent unit 执行 `uv run python -m pytest tests/agent/test_attachment_*.py -q`，以及 `scripts/generate_attachment_contracts.py --check`、`scripts/export_attachment_control_openapi.py --check`。API 的生成检查为 `scripts/export_attachments_openapi.py --check`。这些脚本不启动业务服务。
+
+Desktop 执行 `pnpm run check:attachment-contracts`、附件 adapter/runtime 的就近 Jest，以及 `pnpm exec playwright test tests/e2e/attachments.spec.ts`。Playwright 的附件 HTTP 使用边界 double，验证真实官方 runtime/UI 与 LangGraph history；它不证明 API 原件持久性，该部分由真实数据库和跨服务 HTTP tests 验证。
+
+已配置 Agent 私有凭据后，显式设置 `RUN_CHAT_ATTACHMENTS_LIVE=1`、`LANGSMITH_TRACING=false`，运行 `uv run --env-file .env python -m pytest tests/live/test_chat_attachments.py -q`：仅发送合成 PNG/PDF，创建并回收测试自有 E2B，产生模型/E2B 费用。Windows Tauri picker、paste、drop 与安装包是单独的 native gate，不能由 Chrome 替代；已执行 TXT/DOCX/下载/正常关闭恢复及尚未通过的条目见[原生清单](../../apps/desktop/tests/e2e/chat-attachments-tauri-checklist.md)。
+
+在 `apps/desktop` 执行：
+
+```powershell
+pnpm run typecheck
+pnpm test
+pnpm run lint
+pnpm run format:check
+pnpm run build
+pnpm run test:e2e
+pnpm run test:e2e:browser
+```
+
+插件与技能目录的 focused 门禁：`pnpm test -- --runInBand src/components/plugins`、`pnpm exec playwright test tests/e2e/plugin-management.spec.ts tests/e2e/skill-catalog.spec.ts`、`pnpm run check:plugin-contracts` 与 `pnpm run check:skill-contracts`。Rust 从 `apps/desktop/src-tauri` 运行 `cargo run --features build-tools --bin build_skill_catalog -- --check`、`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test` 和 `cargo check`；Agent 从 `apps/backend/agent-server` 运行 `uv run python scripts/export_skill_runtime_openapi.py --check` 及技能 runtime 的 focused pytest。浏览器 fixture 只验证布局和交互；安装、原生 folder picker、显式信任、Host/Agent 同步、重启持久化须另在真实 Tauri WebView 验收。`pnpm tauri build --no-bundle` 只验证可执行文件构建，不代表 Windows installer 已打包或真实 Agent 在生产部署可启动。
+
+- Jest/Testing Library 测试就近放在 `src/**/__tests__/`，覆盖 Root Layout、Typography CSS contract、`(chat)` nested/parallel layouts、conversation/artifact pages、global/chat leaves、`MyAssistant`、next-themes、lifecycle client/hook 和官方组件组合。
+- `next build` 必须生成 `out/index.html`、`out/_next/` 与本地 `.woff2`；`out/` 不得保留 Google Fonts 运行时 URL。
+- `tests/e2e/chat.spec.ts` 启动 Next dev port `3000` 和 `start_chat_e2e.ps1` 管理的 deterministic LangGraph server port `8123`，验证 landmarks、named slots、键盘分隔条、对话/产物默认比例、官方 Composer 的中文可访问名称、空 draft 发送禁用、Enter/Shift+Enter、`20rem` 理想最小宽度与 `48rem` 最大宽度的居中响应式几何、ModelSelector 位于 Send/Stop 左侧、静态 model/reasoning 选择写入下一次 command configurable context、Send/Stop 切换、取消后再次发送、单次 run 和 Light/Dark/System 浏览器行为；没有 Runtime capability 时附件与听写控件不可见。
+- `tests/e2e/todo-list.spec.ts` 通过真实 LangGraph fixture 验证 Todo 状态流、悬停/点击/键盘展开、会话隔离、刷新恢复、取消/失败后的未完成计划，以及箭头左侧定位、窄窗口和长列表滚动。Todo Jest 只验证本项目的状态映射、校验、摘要和 loading/error 行为；浮窗交互及尺寸在真实浏览器验证，不依赖 jsdom 的全局布局 mock。
+- `tests/e2e/typography.spec.ts` 验证 Noto Sans SC/Geist Mono computed stack、本地 `_next/static/media` 字体请求、Light/Dark、中英文混排以及宽窄 viewport。
+- `tests/e2e/browser-development.spec.ts` 使用独立 `playwright.browser.config.ts`，以 `NEXT_PUBLIC_BROWSER_DEV=1` 和 fixture loopback URL 启动 Next，验证 browser client 的真实 `/ok`/assistant 探测、Thread List 历史加载、Composer 发送与流式回复。它不使用 Tauri IPC，也不替代真实 `pnpm run tauri dev` smoke。
+
+工具活动 focused gates：
+
+```powershell
+cd apps\backend\agent-server
+uv run python -m pytest -q tests/agent/test_params.py
+cd ..\..\..\desktop
+pnpm test -- --runInBand src/components/assistant-ui/__tests__/session-timeline.test.tsx src/components/assistant-ui/__tests__/assistant-message.test.tsx src/components/chat/__tests__/tool-call-presentation.test.tsx src/components/__tests__/thread-thinking-indicator.test.tsx
+pnpm exec playwright test tests/e2e/tool-activity.spec.ts
+pnpm exec playwright test --config playwright.browser.config.ts tests/e2e/tool-activity.spec.ts
+```
+
+fixture Playwright 只证明 part partition、刷新 hydration、单一 approval action owner 与取消展示；真实 Tauri WebView 另验 native composition，Agent checkpoint 另验 server boundary，外部 Provider 另验真实 tool contract/side effect。任一门禁都不能替代 production-like persistence 或 hard-kill durability。字体网络失败也不得被 tool focused suite 掩盖为全量通过。
+
+2026-09-15 的真实 Tauri 工具活动局部验收使用新建的空 managed Workspace、一个内部 `write_todos` 轮次和一个需 Ask 审批的离线 E2B `execute` 轮次。WebView 折叠/展开、独立审批卡及 `允许一次` 是 UI/提交证据；另从 Agent checkpoint 核对两次 tool call、两次 tool result 与两个 completed UI boundary。历史轮在下一轮后保持 Timeline 的回归由 focused Jest 先 RED 后 GREEN，并在实机重新选择 Thread 后复验。首次审批提交曾得到 422，重开 Thread 后单次重试才成功；这不是“审批始终一次成功”的证据。拒绝路径、完整 loading/live-region 时序、强制杀进程后的最新 checkpoint durability、Provider 和生产发布仍需分别验证。
+
+`apps/desktop/public/` 是可选的用户静态资源目录，不属于当前 Phase 2 E2E 门禁。deterministic fixture 只证明 wiring、stream、cancel、主题和 run cardinality，不证明真实 model、credential、Tauri WebView、Provider、RFEM 或 production installer。
+
+### Phase 2/3 Workspace、Thread 与 execution 路径
+
+`tests/e2e/workspace-preflight.spec.ts` 和对应 Jest tests 覆盖 managed/linked Workspace create、native folder intent 的安全摘要、cancel/duplicate-root/relink、empty-Thread preflight、New 清空 draft selection、当前 Thread 的不可用/冲突 Send reason，以及按 Workspace 分组的同一 Thread store。普通对话不等待 E2B readiness；readiness 请求按当前 Thread 区分。`thread-list-adapter` tests 还验证稳定 UUID、不可变 `workspace_id`/`workspace_binding_version` metadata、stable retry 的远端重读和 mismatch rejection。
+
+`tests/e2e/workspace-execution.spec.ts` 在 browser-mode 中启动 test-owned api-server/Agent stack，以唯一临时 PostgreSQL database/data dir 和 E2B factory-boundary fake 覆盖真实 HTTP snapshot/Thread task/overlay/ChangeSet/recovery wiring；fake 不能绕过 production path/hash/lease/journal validation。生产 bundle 扫描必须确认不存在 fixture readiness marker 或 runtime/credential 名称。原生 picker raw path、API private storage、lease/sandbox ID 与 runtime credential 不进入 WebView、Thread metadata 或普通日志。
+
+## Agent Server
+
+```powershell
+cd apps\backend\agent-server
+uv run python -m pytest -q tests/agent tests/test_langgraph_config.py tests/settings
+uv run python -m pytest -q
+```
+
+`tests/agent/test_todos.py` 通过真实 Deep Agents 默认 Todo middleware、应用 runtime tool selector 和确定性 model 验证 `write_todos` 的状态流、整表替换、checkpoint 与官方输入/输出 schema。`tests/integration/test_agent_server_persistence.py` 启动标准 LangGraph CLI，创建 thread、执行消息、停止并重启 server，再检查 server-owned messages 和 todos。它证明 Agent Server persistence contract；Frontend 的会话切换与刷新由对应 Playwright 用例单独验证。
+
+`tests/test_langgraph_config.py` 还锁定主 Agent Server 的 browser-development CORS：唯一允许来源是 `http://localhost:3000`，credentials 关闭，且不允许 `https://example.com` 或 `Origin: null`。
+
+Phase 3 deterministic integration 位于 `tests/integration/test_workspace_bound_run.py`、`test_workspace_runtime_recovery.py` 及相邻 contract tests。它通过 test-owned HTTP stack 验证 immutable snapshot、Thread task/overlay、不同 Thread 在同一 Workspace 下独立执行、no-op 与 add/modify/delete、冲突 export/abandon、cancel/partial transfer、Agent crash、API journal recovery、relink invalidation、credential/provider unavailable、zero secret/path exposure 和后台 exact-generation cleanup。迁移/并发/崩溃 gate 的 PostgreSQL 实测仍需独立运行，fake service 不替代数据库证据。
+
+### Thread-scoped sandbox lifecycle（2026-09-24）
+
+Agent focused control/recovery suite 验证所选 Thread 的 readiness、纯聊天零 E2B 要求、approval draft identity 和自动清理分类。`tests/agent/test_lazy_workspace_backend.py` 验证 Deep Agents 官方 backend contract 的惰性调用和并发合并；`tests/agent/test_task_sandbox_reconciler.py` 验证安全状态与后台回收策略。Desktop readiness/send gate tests 验证新 Thread 不受另一 Thread 的 E2B 状态影响，且界面不提供日常 sandbox cleanup/recovery controls。
+
+前轮实际结果：Agent lifecycle control/recovery focused 命令为 `11 passed, 15 skipped`；Agent full pytest 为 `632 passed, 44 skipped, 1 warning`；API full pytest 为 `435 passed, 87 skipped, 1 warning`；Desktop full Jest 为 `88 suites / 404 tests passed`，typecheck 与 static build 通过。Workspace execution/preflight 的 3 个 Playwright case 通过；Desktop 全量 Playwright 为 `21/31`，10 个失败位于 approval、assistant-ui、permission profile、plugin progress 与 tool timeline 流程。当前工作树的全量 lint 在 assistant-ui/session-timeline 路径报告 14 个错误，全量 format check 有 11 个文件未通过；Thread lifecycle 变更文件的定向 lint/format 检查通过。该轮未运行 live E2B、真实 PostgreSQL migration/concurrency/hard-kill、Tauri WebView；这些状态不能由确定性结果替代。当前真实 E2B 局部验收见下文。
+
+2026-09-24 后续修复验收：当前 Thread-scoped 生命周期的 2 条真实 E2B 测试通过，现有离线/联网网络姿态测试 1 条通过，三条均核查专属 marker 无残留。Agent full `uv run python -m pytest -q` 使用独立状态目录为 `644 passed, 46 skipped, 1 warning`。focused suite 首轮 `565 passed, 1 failed`，唯一失败是 Windows 0.2 秒子进程启动竞态，单独复跑 `1 passed`；全量复跑同项通过。真实 PostgreSQL、完整 profile transition 和 native Tauri 仍待验收。
+
+### Phase 6 approval resume（已完成：受控生命周期边界）
+
+从 `apps/backend/agent-server` 运行
+`pwsh -NoProfile -File tests/support/run_phase6_database_tests.ps1`，runner 创建随机命名、
+带专用 owner label 的一次性 PostgreSQL 容器；HTTP 测试另建独立数据库、临时 API data
+与 provider 代用品状态。不得指定日常数据库。默认 pytest 未提供隔离数据库时跳过这些
+跨服务测试，不可把 skip 计为通过。
+
+本轮隔离 runner 的完整 Phase 6 HTTP/Agent 矩阵为 **26 passed, 1 warning**
+（11m57s），覆盖 deny/once/thread、exact subsequent grant、ordered mixed batch、
+Agent restart、20 次 duplicate-response race 与 Workspace execution regression。
+2026-09-13 follow-up 将 lock 内 `langgraph-api` 升至 `0.14.0`，并让 Windows process
+test harness 直接启动当前环境的 `langgraph` executable，而不是把 `uv` wrapper 当作
+服务进程；正常 stop 日志必须经过 lifespan shutdown 与 persistence flush。focused
+persistence/restart group 为 **4 passed**，最终 Agent Server 全量 pytest 为
+**488 passed, 40 skipped, 1 warning**（6m40s）。Phase 6 于 2026-09-14 按受控生命周期
+边界完成；该测试证明受控 stop/restart，不证明
+任意硬杀前十秒 background file flush 已完成。
+
+`tests/live/test_e2b_approval_resume.py` 同时要求 `RUN_E2B_LIVE_TESTS=1`、
+`RUN_E2B_APPROVAL_LIVE_TESTS=1` 和 `E2B_API_KEY`，以
+`uv run --env-file .env --frozen python -m pytest -q -m live_e2b_approval tests/live/test_e2b_approval_resume.py`
+执行。默认零 hosted resource；开启后会计费，并按本次精确 correlation 清理。
+它验证生产 middleware/session/gate 与真实离线 E2B，但 API 是测试 port、本地 harness
+是重新编译，不能替代独立 HTTP 进程重启或真实 Tauri 证据。
+
+Desktop 的 `tests/e2e/approval-presentation.spec.ts` 同时进入标准与 browser-mode
+Playwright suite；`pnpm run test:compatibility:approval` 继续验证官方 hooks/wire protocol。
+最近一次完整 Desktop run 为 Jest **71 suites / 276 tests**、标准 Playwright
+**27 passed**、browser-mode **15 passed**；compatibility suite **6 passed**，production
+build、typecheck 与 lint 通过。
+真实 Tauri 验收已在隔离 debug seam 中执行。启动器正常模式仍固定使用仓库 Agent CWD，
+可能触及日常 `.langgraph_api`；因此本轮没有用该模式直接验收。仅在
+`TAURI_TEST_MODE=1`（debug build）且同时提供绝对路径
+`AGENT_SERVER_TEST_STATE_DIR=%TEMP%\\opendesign-phase6-agent-<run-id>` 和该目录内的
+`AGENT_SERVER_TEST_CONFIG` 时，Rust launcher 才接受测试路径，并使用仓库 Agent `.venv` 的 Python
+直接运行 LangGraph CLI，以临时目录作为子进程 CWD。路径必须是 `%TEMP%` 的直接子目录，
+配置必须位于该目录；release build 和缺失/越界路径都会拒绝。该 seam 不读取、复制、
+清空或覆盖仓库 `.langgraph_api`。
+
+本次真实 WebView 观察：Ask deny/once/thread、受控关闭/重启后的 pending card/transcript
+hydration、同 generation reconnect、服务端 Thread grant、第二个精确相同 action 自动允许，
+以及同 tick 重复激活只产生一次 resume/side effect 均通过。Agent checkpoint 最终为零
+interrupt/pending action，Workspace/lease/generation 计数与精确文件内容一致。清单见
+`apps/desktop/tests/e2e/approval-phase6-tauri-checklist.md`。这构成真实 Tauri 业务路径证据，
+但仍不能把受控 shutdown、bridge smoke、HTTP matrix 或 browser fixture 当作任意硬杀的
+crash-durability guarantee。
+
+### Phase 3 billable offline E2B（显式 opt-in）
+
+`tests/live/test_e2b_workspace_execution.py` 默认跳过；只有 `RUN_E2B_LIVE_TESTS=1` 与调用进程中的 `E2B_API_KEY` 同时存在时才创建真实 hosted resource。它验证 `secure=true`、creation-time internet deny、无 injected env、官方 `AsyncE2BSandbox` upload/download/execute、逐字节 hash、DNS/HTTP deny、secret absence、connect/is_running/kill 和 owner-specific finally cleanup。不要打印 key、账户信息、sandbox ID 或 Workspace 内容。
+
+```powershell
+cd apps\backend\agent-server
+$env:RUN_E2B_LIVE_TESTS = "1"
+uv run python -m pytest -q -m live_e2b tests/live/test_e2b_workspace_execution.py
+Remove-Item Env:RUN_E2B_LIVE_TESTS
+```
+
+### Phase 5 online E2B generation（显式 opt-in）
+
+当前 Thread-scoped 生命周期的真实 E2B 验收位于
+`tests/live/test_task_sandbox_lifecycle.py`：联网 task 走生产 session/lifecycle 创建、
+执行命令、正常结算与 kill-confirm；另以真实离线实例验证无 retention policy 时旧版
+`cleanup_required` 的身份核对与回收。测试用测试 API、内存 Store 和测试同步器，
+不覆盖真实 PostgreSQL、native Tauri 或 profile transition。每条测试只查询并清理自己的
+creation marker，且把测试实例的超时限制为 300 秒。
+
+```powershell
+cd apps\backend\agent-server
+$env:RUN_E2B_LIVE_TESTS = "1"
+try {
+  uv run --env-file .env --frozen python -m pytest -q -m live_e2b tests/live/test_task_sandbox_lifecycle.py
+} finally {
+  Remove-Item Env:RUN_E2B_LIVE_TESTS
+}
+```
+
+`tests/live/test_e2b_online_generation.py` 只有在 `RUN_E2B_LIVE_TESTS=1`、
+`RUN_E2B_ONLINE_LIVE_TESTS=1` 和调用进程中的 `E2B_API_KEY` 同时存在时才创建真实
+hosted resource。它分别验证 offline/online create-time posture、独立 generation、
+HTTPS reachability、精确 correlation ownership、online kill-confirm 与下一次运行的
+generation rotation；每个用例在 `finally` 中清理，只查询自己的 marker。默认收集不得
+创建资源；不要打印 key、账户信息、sandbox ID、raw path 或 Workspace 内容。
+
+```powershell
+cd apps\backend\agent-server
+$env:RUN_E2B_LIVE_TESTS = "1"
+$env:RUN_E2B_ONLINE_LIVE_TESTS = "1"
+uv run --frozen python -m pytest -q -m "live_e2b or live_e2b_online" tests/live/test_e2b_workspace_execution.py tests/live/test_e2b_permission_gate.py tests/live/test_e2b_online_generation.py
+Remove-Item Env:RUN_E2B_ONLINE_LIVE_TESTS
+Remove-Item Env:RUN_E2B_LIVE_TESTS
+```
+
+### E2B hosted compatibility（显式 opt-in）
+
+`tests/live/test_e2b_sandbox.py` 默认跳过，绝不创建远程 sandbox。它只使用调用环境中已有的 `E2B_API_KEY`；不得把 key、sandbox 内环境值或用户 Workspace 内容打印到测试输出。真实 E2B 运行会产生 hosted compute 费用，运行前应在 E2B dashboard 核对当前账户、额度、并发和最长运行时间；完成后确认本轮 `phase0-compatibility` sandbox 均已清理。
+
+```powershell
+cd apps\backend\agent-server
+uv run pytest tests\live\test_e2b_sandbox.py -q # 默认 SKIP
+
+$env:RUN_E2B_LIVE_TESTS = "1" # 仅在 E2B_API_KEY 已存在时设置
+uv run pytest tests\live\test_e2b_sandbox.py -m live_e2b -q
+Remove-Item Env:RUN_E2B_LIVE_TESTS
+```
+
+动态 network update 和 beta pause 是独立诊断：分别还需 `RUN_E2B_NETWORK_UPDATE_TESTS=1`、`RUN_E2B_BETA_PAUSE_TESTS=1`。它们的跳过或失败不能替代 create/connect/is_running/kill、文件传输和 creation-time network mode 的稳定证据。
+
+#### Phase 0B 闭环记录（2026-09-09，GO）
+
+Phase 0B 使用当前精确锁定行 `langgraph-cli 0.4.31`、`langgraph-api 0.10.0`、`langgraph-runtime-inmem 0.30.0`。运行时 E2B 证据已覆盖两个并发、`timeout=300`、显式离线创建、文件平面、generation/network 与清理：核心 opt-in 命令为 `3 passed, 2 deselected`（exit 0），动态 network update 为 `1 passed`（exit 0），beta pause 诊断为 `1 passed`（exit 0），并且按 `owner=phase0-compatibility` 元数据复查后没有 running 或 paused sandbox。所有命令都必须在只把 `.env` 加载进测试子进程的前提下运行，不能打印 key、账户标识、余额、sandbox 内容或用户 Workspace 内容。
+
+2026-09-09 UTC 的已认证 E2B dashboard 证据显示账户为 Hobby/Free、hosted compute 可用、最大 session length 为 1 小时、最大并发为 20；不得把截图中的账户标识、额度或付款信息写入仓库。Dashboard 没有单列 pause entitlement，因此又以 `REQUIRE_E2B_BETA_PAUSE=1` 严格运行 beta pause 用例，结果为 `1 passed in 7.36s`（exit 0，未跳过），证明该账户在检查日可执行 pause。结合已通过的显式 offline creation、两个并发、`timeout=300` 和零残留清理，Gate 8 为 `PASS`。这些是有日期的账户兼容性证据，不是永久 plan 承诺；v1 正确性仍采用 kill/recreate，不依赖 beta pause。
+
+`tests/e2e/compatibility/langgraph-protocol.spec.ts` 是只使用公开 JS SDK 的原始 Thread 协议表征：恰好两个 Playwright case，分别覆盖单项 `deny`/`once`/`thread` 和一次批量 parallel response。它在上述后端锁定行通过（`2 passed`，exit 0），因此否定了“升级 `langgraph-api` / `langgraph-runtime-inmem` 才能恢复协议”的原假设，后端 lock 保持不变。
+
+Gate 10 的 RED 基线来自 `@langchain/react 1.0.26` / `@langchain/langgraph-sdk 1.9.25`：原始协议 2 case 通过，但 `langchain-interrupts.spec.ts` 四个 hook case 失败，Server 已保存单项 1 个、parallel 2 个 interrupt，而 UI pending count 为 0。上游 [langgraphjs PR #2722](https://github.com/langchain-ai/langgraphjs/pull/2722) 与 [SDK 1.9.31 release](https://github.com/langchain-ai/langgraphjs/releases/tag/%40langchain%2Flanggraph-sdk%401.9.31) 修复了 submit/hydration 与快速 interrupt replay 的竞态。Desktop 因此精确锁定 `@langchain/react 1.0.32` / `@langchain/langgraph-sdk 1.9.31`，保留 `@assistant-ui/react-langchain 0.0.28` 和单一 production runtime；GREEN 复测 `pnpm run test:compatibility:approval` 为 `6 passed`（exit 0），覆盖三种单项 response 与一次 `respondAll` parallel response。不得用自定义 wire client、第二个 production runtime 或私有 LangGraph API 替代该公开兼容行。
+
+同一最终锁上的 Phase 0B 回归为：Agent Server focused `52 passed`，完整非 live suite `289 passed, 9 skipped`；Desktop typecheck、Jest（26 suites / 102 tests）、focused ESLint、全量 Prettier、static build、browser-development Playwright（1 passed）和 Gate 10（6 passed）通过。广泛 `pnpm run lint` 只复现既有 `MyAssistant.tsx:192` hook 规则错误；标准 `pnpm run test:e2e` 为 `11 passed, 2 failed`，失败仍是既有 model-selector 重复文本和缺少用户提供的 public resource。它们不属于 Phase 0B 改动，也不被误记为通过。
+
+结合 Gate 8 的同日账户/live/cleanup 证据，其余 Gate 1–7、9 的 deterministic 与真实服务回归，以及 Gate 10 的公开协议和 hook-level GREEN，十个 compatibility gate 均为 `PASS`。该 GO 只接受目标 ADR 并允许另写 Phase 1 plan；它不证明 Workspace / WorkspaceBinding、生产 E2B、application-global permission profile 或 Approval Card 已实现。
+
+## Tauri Core
+
+```powershell
+cd apps\desktop\src-tauri
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo check
+```
+
+从 `apps/desktop` 运行 `pnpm tauri build --no-bundle` 可验证静态导出与 `OpenDesign.exe` 的最终 binary 名称；它不启动真实 Tauri WebView，也不生成 installer。
+
+Rust focused/integration tests 覆盖固定 Agent/API launcher command、typed lifecycle DTO、独立 retry/status、loopback exact readiness、并发 start 的 in-flight 去重、失败后显式 retry、端口冲突、错误分类、API URL-only injection、token/path redaction、picker cancel、minimal IPC surface 与 process-tree cleanup；`cargo check` 同时验证 `Builder::setup` 的 composition 可编译。应用另外公开 14 个插件窄 command，覆盖 list/get/install operation、config/secret、start/stop/reassign/update/uninstall/diagnostics；`build.rs`、autogenerated permission、main capability 和 `generate_handler!` 必须逐项一致。它们不接受通用 URL/path/port/command/environment/tool input，也不授予 filesystem、HTTP 或 shell plugin；debug-only MCP bridge commands 仍是单独的本机诊断面。若完整 suite 受 Windows native binary 影响，必须记录精确 command、exit status 和限制，不能用 focused pass 替代。
+
+Windows EFS acceptance 使用显式 ignored tests，需将 `PLUGIN_STORAGE_TEST_PARENT` 指向现存的 EFS 加密目录后逐项运行：`appends_a_snapshot_in_the_configured_efs_journal_directory`（lib）、`copies_a_package_tree_between_the_efs_staging_and_packages_directories`（lib）、`native_journal_snapshot_persists_in_an_efs_state_directory`（lib）及 `install_publishes_and_recovers_an_artifact_in_an_efs_data_root`（`plugin_installer` integration target）。这些测试只创建唯一探针或由 `TempDir` 管理的隔离树，并清理精确目标；不更改 EFS 设置，也不复用真实安装记录。正常 `cargo test` 会跳过这些 ignored tests。
+
+## Rhino MCP cross-owner verification（2026-09-21）
+
+以下证据区分 Provider、native Bridge、Tauri Host、Agent runtime、Frontend fixture、real Tauri/Rhino 与外部发布。确定性与发布检查通过不表示 Rhino 已启动或真实 Tauri/Rhino 会话已通过。
+
+| Owner / gate | 实际验证 | 结果与边界 |
+| --- | --- | --- |
+| Provider | `apps/backend/plugins/rhino` 的 lock、full pytest、Ruff format/check、mypy | `386 passed, 14 warnings`；不证明真实 Rhino 调用 |
+| Native Bridge | `RhinoMcpBridge.sln` restore/build/test，双目标 `net48;net8.0` | build 零 warning/error；45 native deterministic tests passed；不证明在 Rhino 内载入 |
+| Release package | 两次 build + independent verifier + anonymous public refetch | 两次 archive SHA-256 一致：`6a363ffa98aeaa55645a3e1e27a07aeee09c054ae88bd75370b0b8c6ae8de494`；verifier 接受 1,960 文件、双 TFM 的 manifest capability digest 与 70/4/2 inventory；v0.1.0 由 `rhino-publisher-v1` 签名并匿名复验，catalog SHA-256 为 `b31d215b029da2cb30b148efdda587abfb88e63742db9352e3dbbb0edc415915` |
+| Agent Server | 完整 `uv run --frozen pytest -q` 与独立 Rhino release process integration | final full rerun `579 passed, 43 skipped, 1 warning`；前一轮有一个 Phase 0 profile-persistence failure，单测与随后全量复跑通过；process test 使用实际 Provider archive、BridgeTestHost 和 Agent MCPAdapter，不启动 Rhino |
+| Tauri Core | `cargo fmt --check`、Clippy、`cargo test`、`cargo check` | 全部通过；包含 package registry、Yak/lifecycle、Bridge authentication、Agent attachment 与 fail-closed command tests |
+| Frontend | contract drift、typecheck、Jest、lint、targeted Prettier、build、full Playwright | contract/typecheck/Jest `86 suites / 397 tests`/build通过；lint 0 errors、2 warnings；Rhino plugin fixture E2E 通过。完整 Playwright `22 passed / 8 failed`，失败在 approval/chat/permission-profile/tool-activity；没有独立证明其为既有基线。全项目 format check 报 9 个非 Rhino plugin 文件，本轮未改写其它 owner 文件 |
+| Real Tauri + Rhino | [`rhino-plugin-tauri-checklist.md`](../../apps/desktop/tests/e2e/rhino-plugin-tauri-checklist.md) | Case 1 仅部分只读身份盘点，Case 2–14 `OPEN / NOT RUN`；production-signed release 已就绪，但本轮未启动或控制 Rhino |
+| External publication | production signing, GitHub Release, anonymous refetch and Rust verification | 全部通过；公开 v0.1.0 asset 已匿名获取并匹配签名 archive/catalog 摘要；应用内 catalog 已加入签名条目且 RFEM 原条目字节未变 |
+
+McNeel 当前文档推荐 Rhino 8 Windows multi-target `net48;net8.0`；Rhino 9 转向 `net10.0` 是另一个 target，不在当前 Rhino 8 integration 声明的支持范围内。官方 Yak 安装/卸载在 Rhino 下次启动时生效，因此 Tauri 不代为启动或关闭 Rhino。
+
+2026-09-14 插件管理 fresh evidence：Dlubal RFEM Provider full 为 `133 passed, 2 skipped`；Agent Server full 为 `490 passed, 41 skipped`；Tauri 全量 Rust suite、Clippy、generated-contract drift、Desktop focused Jest/typecheck/lint/static build 通过。两个独立 frozen build 生成相同签名 ZIP SHA-256 `574da922bf1cde35fd719db492d375dbc6e3d141c0c6b29b4aef691b9d4691f2`，Provider build ID 为 `sha256:d0e33d8004242a10e8348fa3250ebaf5631470ed08a666be9e5b470aa882adae`，八工具 catalog digest 为 `sha256:083c48e74100c7508a34f64eb730953e4650a2f410bb8c13be6475468ef63a94`。公开 fixed HTTPS release 已由真实 Tauri WebView 安装，手动凭据经 Credential Manager 与匿名管道启动 Provider，Agent 显示八个 MCP tools；真实 RFEM `6.14.0013.249` 的八工具读写、计算、脚本、journal/result 与无保存清理均通过。审批卡、故障/重启/端口矩阵和 Windows 文件 trace 仍按 native checklist 单独记录；用户明确豁免干净 Windows 用户或 VM 重装启动，不计为通过。
+
+2026-09-13 signing/restart continuation：新的 repository-external Ed25519 `publisher-v1` 私钥具有当前用户限定 ACL，GitHub Environment secret `PLUGIN_SIGNING_KEY_V1` 已配置；Rust production trust root 与 Python `scripts.sign_catalog` 的固定公开 payload 互操作测试通过。GitHub required-reviewer protection 因当前 repository plan 返回 HTTP 422，不能表述为人工审批保护已配置。Provider 完整 suite 为 `133 passed, 2 skipped`，最终两个自包含构建字节一致，ZIP SHA-256 为 `574da922bf1cde35fd719db492d375dbc6e3d141c0c6b29b4aef691b9d4691f2`；真实 RFEM `6.14.0013.249` 八工具、无保存清理、真实 Agent `MCPAdapter`/ExecutionGate/transport loss/drain/generation replacement 均通过。Agent 完整 suite 为 `489 passed, 41 skipped`，另有双进程 authenticated FastMCP 隔离测试通过；OpenAPI `--check` 已改为真正的只读字节漂移检查。Tauri `PluginManager` 已串接内置目录选择、签名/下载/安装、精确软件复验、Credential Manager、Provider supervision、Host snapshot/renew/drain、端口重分配与保留/删除配置卸载；串行完整 Cargo suite 通过（3 个 external test ignored），Clippy `-D warnings` 通过。插件 E2E browser fixture 经 Next 16 官方 `turbopack.resolveAlias` 仅在显式 `NEXT_PUBLIC_E2E=1` 构建中替换 Host client；Playwright lifecycle 为 `1 passed`，production static build 随后通过，`out/` 对 fixture label/value、browser token、Provider probe marker 的扫描无命中。生产 catalog 仍为空，workflow/GitHub Release 与真实 Tauri WebView 安装尚未执行。
+
+`tests/minimal_ipc_surface.rs` 的 `mcp_bridge_is_localhost_only_and_debug_only` 还验证 `tauri-plugin-mcp-bridge` 的当前兼容版本、debug-only 注册、`Config::localhost_only()`、`withGlobalTauri` 和 `mcp-bridge:default`。真实 bridge 连接需另行启动 `pnpm run tauri dev`，再由已配置的 `npx -y @hypothesi/tauri-mcp-server` 客户端确认 WebSocket/app connection；本轮已通过该 smoke，并读取 plugin `0.13.0`、backend state、window 和 WebView accessibility snapshot，该证据不等同于 focused Rust test。
+
+## api-server Phase 1
+
+```powershell
+cd apps\backend\api-server
+uv run --frozen pytest tests/unit -q
+# 仅当前 shell：maintenance database，例如 .../postgres；绝不写入 .env。
+$env:API_SERVER_TEST_ADMIN_URL = '<maintenance PostgreSQL URL>'
+uv run --frozen pytest tests/integration -q
+Remove-Item Env:API_SERVER_TEST_ADMIN_URL
+uv run --frozen pytest -q
+uv run --frozen ruff format --check src tests
+uv run --frozen ruff check src tests
+uv run --frozen mypy src
+uv lock --check
+```
+
+2026-09-12 的 Knowledge Task 13 checkpoint：默认 suite 使用 disposable PostgreSQL 为 `331 passed, 7 skipped`；embedding/cache focused 为 `11 passed`，chunking/coverage 为 `7 passed`，MinerU focused unit/integration 保持 `9 passed`。除 normalization/chunk 边界外，验证 OpenAI batch/order/hash/finite vector、FastEmbed BM25 sorted sparse output、四种独立 OpenRouter visual boundary、429 安全映射、asset/cache integrity、atomic permission-restricted recovery cache、cache 命中零 provider replay 与 vector-name coverage。真实 OpenAI gate `1 passed`；系统 DNS 将 OpenRouter/Hugging Face 解析到 `198.18.0.0/15` 导致首次 live run 为 `1 passed, 5 failed`，随后以 freshly DoH-verified public IP 仅在 pytest process 内固定 resolver、保留官方 hostname/SNI/TLS，OpenRouter `5 passed, 1 deselected`。FastEmbed 本轮下载 gate 未重跑成功，沿用 Task 2 已通过的真实 `Qdrant/bm25` 证据。worker lifespan composition、Qdrant publication、Tauri native picker/WebView 不在该 checkpoint 内。
+
+2026-09-12 的 Knowledge Task 14 checkpoint：默认 suite 使用 disposable PostgreSQL 18 为 `338 passed, 8 skipped`；Qdrant/indexing focused 为 `7 passed`。`ruff format --check src tests`、`ruff check src tests`、mypy（76 source files）、`uv lock --check` 与 api-server `git diff --check` 通过。新增 live indexing test 与既有 Qdrant compatibility suite 在显式 32 MiB HTTP boundary 的 disposable Qdrant 1.19.1 上为 `4 passed`，覆盖 exact schema/index、tenant IDF、partial named vectors、deterministic idempotent upsert、64-point/two-writer envelope、base/version/vector-slot verification 和 scoped delete；随机 test collections 与确切容器均已移除，operator `knowledge` collection 未被操作。worker、PostgreSQL checkpoint/publication、embedding-cache lifecycle 与 deletion journal 仍属于后续 Task 15–16，不能由本 checkpoint 推断为已接通。
+
+2026-09-13 的 Knowledge Task 15 checkpoint：focused state/pipeline/publication set 为 `49 passed`；完整 disposable PostgreSQL 18 suite 为 `391 passed, 8 skipped`，format、Ruff、mypy（80 source files）、lock 与 diff gate 通过。fake-provider/real-PostgreSQL vertical 对 artifacts-saved、normalized、chunked、embedded、qdrant-staged、coverage-verified 六个 commit 后崩溃点逐一恢复，并以两个并发 resume 验证单 job claim；另一个 TestClient integration 证明 server-owned lifespan worker 能接收新文件并后台发布。live embedding 为 `6 passed`。MinerU 19-case recheck 在本机 fake-IP DNS 下全部 CDN 连接失败；仅在 exact-host test resolver 使用 freshly DoH-resolved public IP 后为 `18 passed, 1 failed`，该 JPG 经第二个当前公网地址单独重跑通过。保留官方 hostname/SNI/TLS 且 CDN 请求不带 token；这仍不证明未经覆盖的本机 DNS 可用于生产下载。
+
+2026-09-13 的 Knowledge Task 16 checkpoint：document/base deletion、并发重复请求、活动 ingestion 终止与 staging 清理、Qdrant acknowledgement 后 exact-zero count、partial failure 同 journal 恢复、startup deletion-before-ingestion recovery、精确 version-tree 删除与安全 DTO route 均有 focused test；纳入后的完整 suite 为 `396 passed, 8 skipped`。删除测试只操作 disposable PostgreSQL database、fake vector store 或既有随机 live Qdrant collection，不删除 operator `knowledge` collection。
+
+2026-09-13 的 Knowledge Task 17–20 checkpoint：Tauri knowledge Rust full suite、format/check/Clippy 通过；加入真实 URL 验收发现的 CORS 与 MinerU structured-web 兼容回归后，api-server full suite 为 `407 passed, 8 skipped`，focused middleware/normalize/pipeline 为 `36 passed`，Ruff format/check、mypy（81 source files）与 lock 通过；Desktop full Jest 为 71 suites / 273 tests，TypeScript、全量 lint、受影响文件 Prettier、static build 与 `out/knowledge.html` 通过，deterministic Playwright knowledge flow 为 `1 passed`。完整 `pnpm format:check` 只因未改动的 `apps/desktop/AGENTS.md` 与 `src/hooks/__tests__/use-api-server-lifecycle.test.tsx` 失败，没有为本任务改写这些用户所有文件。新增 fake-provider + 真实 disposable PostgreSQL 全管线 E2E 为 `1 passed`，覆盖完整 ZIP/解压 artifact、text/image/table/formula、三 named vectors、安全 projection、atomic publication、restart idempotency 与 verified deletion。显式 live compatibility + E2E 首轮在 fake-IP DNS 下为 `48 passed, 22 failed, 1 skipped`；使用 Google Public DNS 新解析的 official CDN 公网地址，仅在 exact-host/TLS-verifying resolver 内恢复，并声明 Qdrant 官方 32 MiB request limit 后，完整重跑为 `70 passed, 1 skipped`。唯一 skip 是应用 20 文件上限之外的可选 200 文件 vendor characterization。真实 Tauri 已验证原生 picker 取消/选择、冷启动恢复、38 block/19 chunk/21 point 发布、1001 页 PDF 的 6-segment 确认门、文档/待确认文档/知识库删除及 Qdrant 清零。另以 Mihomo `fake-ip-filter` 仅放行合成测试域名的真实 DNS、保持无关域名仍返回 fake-IP，在未放宽 SSRF gate 的条件下从 WebView 提交公开 HTTPS URL；作业发布为 2 block/3 chunk/3 point，Qdrant `text_dense=1536`、`multimodal_dense=768`，随后知识库删除 journal 完成且 live point count 为零。
+
+真实 integration 只在同一 PostgreSQL 18 instance 创建/删除唯一 `api_server_test_*` database，不能对正式 `opendesign` database 做测试迁移或测试写入。真实 Tauri-owned child smoke 是显式 opt-in：先迁移正式 database，再运行完整 test path，随后核对并删除该 smoke 创建的唯一 short-lived intent；不得按宽泛名称删除任何 user record。
+
+```powershell
+cd apps\backend\api-server
+uv run --frozen alembic upgrade head
+cd ..\..\desktop\src-tauri
+$env:API_SERVER_LIVE_SMOKE = '1'
+cargo test api_server::lifecycle::tests::real_api_server_lifecycle_creates_a_safe_workspace_intent -- --ignored --exact --nocapture
+Remove-Item Env:API_SERVER_LIVE_SMOKE
+```
+
+## 真实 smoke 与文档门禁
+
+真实 `pnpm run tauri dev`、真实 model credential、Tauri WebView 和 RFEM instance 需要单独记录，不由 deterministic E2E 替代。Phase 3 使用 `apps/desktop/tests/e2e/workspace-execution-tauri-checklist.md` 记录隔离 PostgreSQL/data dir、marked OS temp Workspace、安全 hash、测试 Workspace/Thread ID、人工 native picker 边界、两次 run/revision 与零残留；browser fixture 或截图不能替代。文档变更在仓库根执行：
+
+```powershell
+pwsh -NoProfile -File scripts/tests/check-docs.ps1
+pwsh -NoProfile -File scripts/check-docs.ps1
+git diff --check
+```
+
+只把实际运行并通过的命令写成通过；外部服务、端口、资源或凭据缺失必须标记未验证。
+
+## Phase 3 fresh verification（2026-09-11）
+
+- API Server：针对 disposable PostgreSQL 18.6 test instance 的 `uv run --frozen pytest -q` 为 `111 passed, 2 skipped`；`ruff format --check src tests`、`ruff check src tests`、mypy（42 source files）与 `uv lock --check` 通过。测试 fixture 拒绝应用数据库，正式 `opendesign` database 未被测试迁移或写入。
+- Agent Server：完整 suite 为 `378 passed, 27 skipped`；另以显式 opt-in 运行 live Phase 3 adapter smoke，为 `1 passed in 55.06s`，finally owner query 为零。项目当前未声明 Ruff/mypy 为 Agent owner gate；一次诊断 overlay 在大量既有文件发现未建立的全仓静态基线，未据此批量改写无关代码。
+- Tauri：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（library `28 passed, 1 ignored`，integration targets 全部通过）与 `cargo check` 通过。
+- Desktop：`pnpm run typecheck`、Jest（44 suites / 186 tests）、全量 lint/format、static build、标准 Playwright（15 passed）与 browser-mode Playwright（4 passed）通过；`out` 中 forbidden fixture/runtime/credential marker count 为 0。
+- Real Tauri：普通 `pnpm run tauri dev` 启动真实 API/Agent/model/E2B，使用独立 PostgreSQL database、Tauri app-local private data dir 和带 owner marker 的 OS 临时 Workspace。一次人工 Windows native picker 后，debug MCP bridge 完成两次有界运行；`output.txt` 依次为精确 `42\n`、`43\n`，revision `1 → 2 → 3`，empty/nonempty footer 条件与退出/remote/private-blob cleanup 通过。精确安全证据见 [checklist](../../apps/desktop/tests/e2e/workspace-execution-tauri-checklist.md)。该结果不覆盖 online generation、permission/approval、MCP/RFEM execution 或 installer。
+
+## Phase 4 fresh verification（2026-09-11）
+
+- Agent Server：`uv run python -m pytest -q` 为 `393 passed, 29 skipped`。显式 live structured reviewer 为 `1 passed in 7.41s`；显式 live offline E2B permission + Workspace execution 为 `2 passed in 74.07s`。这两项只在一次性 shell 中读取既有本地凭据，不输出、落盘或注入凭据；E2B fixture 在 `finally` 清理 owned sandbox。
+- api-server：对 disposable PostgreSQL database 的 `uv run --frozen pytest -q` 为 `111 passed, 2 skipped`；Ruff format/check、mypy（42 source files）和 `uv lock --check` 通过。测试创建的 database 和 temporary admin role 均在后续零匹配检查前删除。
+- Tauri：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（`33 passed, 1 ignored`）和 `cargo check` 通过。真实 debug Tauri 使用 test-only DB/data dir、真实 API/Agent child 与 localhost-only MCP bridge；Ask→Auto、restart persistence、Auto→Ask、stale revision conflict 和 disabled Full Access 已通过可见 WebView 验收，且 private test data/database/role 零残留。详见 [Phase 4 checklist](../../apps/desktop/tests/e2e/permission-profile-phase4-tauri-checklist.md)。
+- Desktop：typecheck、Jest（`48 suites / 199 tests`）、full lint/format/static build、standard Playwright（`15 passed`）、browser-mode Playwright（`4 passed`）和 approval compatibility（`6 passed`）通过。为维持 browser fail-closed 的产品契约，只有 `NEXT_PUBLIC_E2E=1` 的 deterministic fixture 使用 process-local in-memory permission profile；普通 browser development 不接入 profile control client。
+- 该验证仅证明 Phase 4 Ask/Auto 后端 gate 与 selector control path 已接通。Approval Card/user resume（Phase 6）、online generation/Full Access transition（Phase 5）和 MCP/RFEM production execution 仍未实现。
+
+## Phase 5 fresh verification（2026-09-12）
+
+- Agent Server：完整 suite 为 `422 passed, 30 skipped`；显式 live offline/online E2B 与 permission gate 为 `3 passed in 123.30s`，独立 live structured reviewer 为 `1 passed in 6.75s`。live test 使用一次性凭据开关和 test-owned resources，finally cleanup 后没有残留资源。
+- api-server：针对单独 disposable PostgreSQL test instance 的 full suite 为 `111 passed, 2 skipped, 2 warnings`；`ruff format --check src tests`、`ruff check src tests`、mypy 与 `uv lock --check` 通过，测试容器/数据库随后移除。
+- Tauri：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（`33 passed, 1 ignored`）和 `cargo check` 通过。真实 debug WebView 另通过 [Phase 5 checklist](../../apps/desktop/tests/e2e/permission-profile-phase5-tauri-checklist.md) 记录 Full warning/Cancel 零 mutation、online E2B Workspace+HTTPS、eager-kill、同一 Workspace 的第二次 generation、restart persistence 与 Full→Ask。
+- Desktop：`pnpm run typecheck`、Jest（`50 suites / 206 tests`）、`pnpm run lint`、production build、标准 Playwright（`16 passed`）、browser-mode Playwright（`5 passed`）和 approval compatibility（`6 passed`）通过。受影响的源码、测试与 Phase 5 checklist 均通过 targeted Prettier；全量 `pnpm run format:check` 只因未改动的 `apps/desktop/AGENTS.md` 失败，未改写该说明文件。
+- Real Tauri 的 busy transition 未强制，因为验收 harness 没有 production-safe lease hook；deterministic integration tests 覆盖该边界。没有注入 production bypass，online generation 在 run 完成与退出 Full Access 后均由 lifecycle kill-confirm，最终 test-owned E2B/database/temp workspace/port/child/app-private residue 为零。Approval Card/user resume、MCP/RFEM production execution、Windows host execution 与 installer 仍未验证或未实现。
+
+## Phase 2 fresh verification（2026-09-10）
+
+- PostgreSQL：operator-managed container `postgres_opendesign` 在 `127.0.0.1:5432` 运行；`alembic upgrade head` 成功，服务器版本为 PostgreSQL 18.6；自动化测试未创建业务 smoke Workspace。
+- API Server：`uv run --frozen pytest tests/integration -q` 为 `11 passed`；`uv run --frozen pytest -q` 为 `55 passed`；Ruff format/check、mypy（36 source files）和 `uv lock --check` 均通过。
+- Agent Server：完整 `uv run python -m pytest -q` 为 `296 passed, 12 skipped`；Windows process-tree focused regression 为 `4 passed`。此前父进程提前退出的收集竞态已修复；没有把 skipped live E2B 当成通过。
+- Tauri：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（Rust library `28 passed, 1 ignored`，integration targets 通过）和 `cargo check` 均通过；`pnpm tauri build --no-bundle` 生成 `src-tauri/target/release/OpenDesign.exe`。Windows child environment 显式启用 Python UTF-8 mode，以消除中文 locale 下读取 Agent UTF-8 resource 的启动失败。
+- Desktop：`pnpm run typecheck`、`pnpm test`（`42 suites, 159 tests passed`）、全量 `pnpm run lint`、`pnpm run format:check`、`pnpm run build` 与 `pnpm run test:e2e:browser`（`3 passed`）通过。移除暂不考虑的 public-resource 用例后，标准 `pnpm run test:e2e` 共运行 14 条，为 `13 passed, 1 failed`；唯一失败是未被 Phase 2 修改的既有 model-selector 重复文本断言。
+- 真实 Tauri dev 已观察到 Next、API child、Agent child 按顺序 ready，且 Agent custom auth 加载。Gate 12 的原生 picker secrecy、可见 create/link/New/sidebar/relink/disabled-Send 操作、直接 forged run 和重启幂等性尚未取得 operator 的可见交互结果，因此标记 `UNVERIFIED`，不宣称 Phase 2 全量 `GO`。
+- 后续 Tauri MCP 可见性复核确认 `WorkspacePreflightBar` 只嵌入初始空 Thread 的白色 Composer 下方，作为不带边框和阴影的低强调承托层；对话开始后不再显示该 footer。选择 linked Workspace `新建文件夹` 后显示“本地关联”，不可操作状态不再输出可见文字，Send 仍通过无障碍说明提供当前执行环境不可发送的原因。linked create 不再要求额外项目名称，managed create 仍要求项目名称。全量 `pnpm run format:check` 仅因未改动的 `src/AGENTS.md` 报格式问题，受影响文件的 Prettier 检查通过。该复核不替代 Gate 12 对 native picker secrecy、完整 create/link/relink 持久化、重启幂等、直接 forged run 和真实 send 的验证。
+- Workspace Combobox 与一次性 Thread Workspace 迁移清理复核：Desktop `pnpm run typecheck`、`pnpm run build`、全量 Jest（41 suites / 156 tests）及受影响文件 ESLint/Prettier 通过；全量 ESLint 两分多钟无输出后中断，未取得结论。Agent full 为 `296 passed, 11 skipped`；API full 为 `44 passed, 10 skipped`，PostgreSQL integration 因本轮未提供 shell-only `API_SERVER_TEST_ADMIN_URL` 而跳过；Tauri fmt、Clippy、test（library `24 passed, 1 ignored`，integration targets 通过）与 check 通过。真实浏览器验证弹层等待 3 秒仍展开，滚动区 `clientHeight=144`、`scrollHeight=196`、`overflow-y=auto`，选中第 4 项后仍保持 index 3，Escape 关闭且无页面错误。
+
+## Phase 0–6 final audit（2026-09-14）
+
+- Agent Server：`uv run --frozen python -m pytest -q` 为 `490 passed, 41 skipped, 1 warning`。
+- api-server：`pwsh -NoProfile -File tests/support/run_phase6_database_tests.ps1 -ApiServer` 在唯一 disposable PostgreSQL test container/database 上为 `407 passed, 8 skipped, 2 warnings`；测试资源清理后仅 operator 原有容器继续运行。
+- Tauri：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test` 与 `cargo check` 通过。
+- Desktop：typecheck、Jest `71 suites / 276 tests`、lint、static build、standard Playwright `27/27`、browser-mode Playwright `15/15` 与 approval compatibility `6/6` 通过。
+- Phase 2 Gate 12 使用 2026-09-11 Phase 3 real Tauri checklist 的 native picker、linked Workspace、preflight 与 real send 证据完成收口；不改写 2026-09-10 当时未观察到这些交互的事实。
+- Phase 5 使用 2026-09-12 live offline+online E2B/reviewer 与 real Tauri checklist 完成外部收口；本轮不重复创建 billable resource。真实 busy transition 因没有 production-safe lease hook，按原计划由 deterministic integration 覆盖且未注入 production bypass。
+
+该审计证明原 Spec Phase 0–6 的开发环境完成状态；它不替代 production packaging/installer、clean-machine、任意硬杀 durability 或各 Provider 的独立发布验收。

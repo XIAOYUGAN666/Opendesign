@@ -1,0 +1,1120 @@
+{
+  "components": {
+    "schemas": {
+      "ConnectorDescriptorV1": {
+        "additionalProperties": false,
+        "properties": {
+          "artifactVariantId": {
+            "pattern": "^[a-z0-9][a-z0-9_.-]{0,127}$",
+            "title": "Artifactvariantid",
+            "type": "string"
+          },
+          "bearerToken": {
+            "format": "password",
+            "title": "Bearertoken",
+            "type": "string",
+            "writeOnly": true
+          },
+          "connectorInstanceId": {
+            "pattern": "^ci_[0-9a-f]{32}$",
+            "title": "Connectorinstanceid",
+            "type": "string"
+          },
+          "generation": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Generation",
+            "type": "integer"
+          },
+          "packageId": {
+            "pattern": "^[a-z][a-z0-9-]{0,63}$",
+            "title": "Packageid",
+            "type": "string"
+          },
+          "pluginVersion": {
+            "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+            "title": "Pluginversion",
+            "type": "string"
+          },
+          "providerBuildId": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Providerbuildid",
+            "type": "string"
+          },
+          "softwareIdentity": {
+            "pattern": "^si_[0-9a-f]{32}$",
+            "title": "Softwareidentity",
+            "type": "string"
+          },
+          "toolCatalogDigest": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Toolcatalogdigest",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "connectorInstanceId",
+          "packageId",
+          "pluginVersion",
+          "artifactVariantId",
+          "providerBuildId",
+          "generation",
+          "url",
+          "bearerToken",
+          "toolCatalogDigest",
+          "softwareIdentity"
+        ],
+        "title": "ConnectorDescriptorV1",
+        "type": "object"
+      },
+      "ConnectorStatusV1": {
+        "additionalProperties": false,
+        "properties": {
+          "connectorInstanceId": {
+            "pattern": "^ci_[0-9a-f]{32}$",
+            "title": "Connectorinstanceid",
+            "type": "string"
+          },
+          "generation": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Generation",
+            "type": "integer"
+          },
+          "inFlight": {
+            "minimum": 0,
+            "title": "Inflight",
+            "type": "integer"
+          },
+          "status": {
+            "pattern": "^[A-Za-z]{1,64}$",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "connectorInstanceId",
+          "generation",
+          "status",
+          "inFlight"
+        ],
+        "title": "ConnectorStatusV1",
+        "type": "object"
+      },
+      "DiagnosticResponseV1": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "mcp",
+              "health",
+              "applicationInfo"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "schemaVersion": {
+            "const": 1,
+            "default": 1,
+            "title": "Schemaversion",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "connected"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "toolCatalogDigest": {
+            "anyOf": [
+              {
+                "pattern": "^sha256:[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Toolcatalogdigest"
+          }
+        },
+        "required": [
+          "kind",
+          "status"
+        ],
+        "title": "DiagnosticResponseV1",
+        "type": "object"
+      },
+      "DrainResponseV1": {
+        "additionalProperties": false,
+        "properties": {
+          "inFlight": {
+            "minimum": 0,
+            "title": "Inflight",
+            "type": "integer"
+          },
+          "schemaVersion": {
+            "const": 1,
+            "default": 1,
+            "title": "Schemaversion",
+            "type": "integer"
+          },
+          "status": {
+            "const": "draining",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "inFlight",
+          "status"
+        ],
+        "title": "DrainResponseV1",
+        "type": "object"
+      },
+      "ExpectedConnectorV1": {
+        "additionalProperties": false,
+        "properties": {
+          "expectedGeneration": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Expectedgeneration",
+            "type": "integer"
+          },
+          "expectedRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Expectedrevision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expectedGeneration",
+          "expectedRevision"
+        ],
+        "title": "ExpectedConnectorV1",
+        "type": "object"
+      },
+      "HostRevisionV1": {
+        "additionalProperties": false,
+        "properties": {
+          "hostGeneration": {
+            "title": "Hostgeneration",
+            "type": "string"
+          },
+          "revision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "schemaVersion": {
+            "const": 1,
+            "title": "Schemaversion",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "hostGeneration",
+          "revision"
+        ],
+        "title": "HostRevisionV1",
+        "type": "object"
+      },
+      "HostSnapshotV1": {
+        "additionalProperties": false,
+        "properties": {
+          "connectors": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectorDescriptorV1"
+            },
+            "maxItems": 64,
+            "title": "Connectors",
+            "type": "array"
+          },
+          "hostGeneration": {
+            "title": "Hostgeneration",
+            "type": "string"
+          },
+          "leaseTtlSeconds": {
+            "const": 30,
+            "title": "Leasettlseconds",
+            "type": "integer"
+          },
+          "revision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "schemaVersion": {
+            "const": 1,
+            "title": "Schemaversion",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "hostGeneration",
+          "revision",
+          "leaseTtlSeconds",
+          "connectors"
+        ],
+        "title": "HostSnapshotV1",
+        "type": "object"
+      },
+      "Icon": {
+        "description": "An optionally-sized icon for display in a user interface (2025-11-25+).",
+        "properties": {
+          "mimeType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Mimetype"
+          },
+          "sizes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sizes"
+          },
+          "src": {
+            "title": "Src",
+            "type": "string"
+          },
+          "theme": {
+            "anyOf": [
+              {
+                "enum": [
+                  "light",
+                  "dark"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Theme"
+          }
+        },
+        "required": [
+          "src"
+        ],
+        "title": "Icon",
+        "type": "object"
+      },
+      "PluginToolView": {
+        "properties": {
+          "_meta": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Meta"
+          },
+          "adapterToolName": {
+            "title": "Adaptertoolname",
+            "type": "string"
+          },
+          "annotations": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolAnnotations"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "approval": {
+            "enum": [
+              "ask",
+              "always_allow",
+              "block"
+            ],
+            "title": "Approval",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Description"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "execution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolExecution"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "icons": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Icon"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Icons"
+          },
+          "inputSchema": {
+            "additionalProperties": true,
+            "title": "Inputschema",
+            "type": "object"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "nativeToolName": {
+            "pattern": "^[A-Za-z0-9_.-]{1,128}$",
+            "title": "Nativetoolname",
+            "type": "string"
+          },
+          "outputSchema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Outputschema"
+          },
+          "risk": {
+            "enum": [
+              "read_only",
+              "write",
+              "destructive",
+              "unknown"
+            ],
+            "title": "Risk",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          }
+        },
+        "required": [
+          "name",
+          "inputSchema",
+          "nativeToolName",
+          "adapterToolName",
+          "risk",
+          "enabled",
+          "approval"
+        ],
+        "title": "PluginToolView",
+        "type": "object"
+      },
+      "PluginToolsV1": {
+        "additionalProperties": false,
+        "properties": {
+          "connectorInstanceId": {
+            "pattern": "^ci_[0-9a-f]{32}$",
+            "title": "Connectorinstanceid",
+            "type": "string"
+          },
+          "generation": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Generation",
+            "type": "integer"
+          },
+          "revision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "schemaVersion": {
+            "const": 1,
+            "default": 1,
+            "title": "Schemaversion",
+            "type": "integer"
+          },
+          "toolCatalogDigest": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Toolcatalogdigest",
+            "type": "string"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/PluginToolView"
+            },
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "connectorInstanceId",
+          "generation",
+          "revision",
+          "toolCatalogDigest",
+          "tools"
+        ],
+        "title": "PluginToolsV1",
+        "type": "object"
+      },
+      "PreferenceResponseV1": {
+        "additionalProperties": false,
+        "properties": {
+          "connectorInstanceId": {
+            "pattern": "^ci_[0-9a-f]{32}$",
+            "title": "Connectorinstanceid",
+            "type": "string"
+          },
+          "generation": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Generation",
+            "type": "integer"
+          },
+          "revision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "schemaVersion": {
+            "const": 1,
+            "default": 1,
+            "title": "Schemaversion",
+            "type": "integer"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/ToolPreferenceV1"
+            },
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "connectorInstanceId",
+          "generation",
+          "revision",
+          "tools"
+        ],
+        "title": "PreferenceResponseV1",
+        "type": "object"
+      },
+      "RFEMDiagnosticV1": {
+        "additionalProperties": false,
+        "properties": {
+          "expectedGeneration": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Expectedgeneration",
+            "type": "integer"
+          },
+          "expectedRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Expectedrevision",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "health",
+              "applicationInfo"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expectedGeneration",
+          "expectedRevision",
+          "kind"
+        ],
+        "title": "RFEMDiagnosticV1",
+        "type": "object"
+      },
+      "RegistryStatusV1": {
+        "additionalProperties": false,
+        "properties": {
+          "connectors": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectorStatusV1"
+            },
+            "title": "Connectors",
+            "type": "array"
+          },
+          "hostGeneration": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hostgeneration"
+          },
+          "leaseActive": {
+            "title": "Leaseactive",
+            "type": "boolean"
+          },
+          "revision": {
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "schemaVersion": {
+            "const": 1,
+            "default": 1,
+            "title": "Schemaversion",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hostGeneration",
+          "revision",
+          "leaseActive",
+          "connectors"
+        ],
+        "title": "RegistryStatusV1",
+        "type": "object"
+      },
+      "ToolAnnotations": {
+        "description": "Additional properties describing a Tool to clients.\n\nNOTE: all properties in ToolAnnotations are **hints**.\nThey are not guaranteed to provide a faithful description of\ntool behavior (including descriptive properties like `title`).\n\nClients should never make tool use decisions based on ToolAnnotations\nreceived from untrusted servers.",
+        "properties": {
+          "destructiveHint": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Destructivehint"
+          },
+          "idempotentHint": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Idempotenthint"
+          },
+          "openWorldHint": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Openworldhint"
+          },
+          "readOnlyHint": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Readonlyhint"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          }
+        },
+        "title": "ToolAnnotations",
+        "type": "object"
+      },
+      "ToolExecution": {
+        "description": "Execution-related properties for a tool (2025-11-25 only).",
+        "properties": {
+          "taskSupport": {
+            "anyOf": [
+              {
+                "enum": [
+                  "forbidden",
+                  "optional",
+                  "required"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tasksupport"
+          }
+        },
+        "title": "ToolExecution",
+        "type": "object"
+      },
+      "ToolPreferenceV1": {
+        "additionalProperties": false,
+        "properties": {
+          "approval": {
+            "enum": [
+              "ask",
+              "always_allow",
+              "block"
+            ],
+            "title": "Approval",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "nativeToolName": {
+            "pattern": "^[A-Za-z0-9_.-]{1,128}$",
+            "title": "Nativetoolname",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nativeToolName",
+          "enabled",
+          "approval"
+        ],
+        "title": "ToolPreferenceV1",
+        "type": "object"
+      },
+      "ToolPreferencesUpdateV1": {
+        "additionalProperties": false,
+        "properties": {
+          "expectedGeneration": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Expectedgeneration",
+            "type": "integer"
+          },
+          "expectedRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Expectedrevision",
+            "type": "integer"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/ToolPreferenceV1"
+            },
+            "maxItems": 1024,
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "expectedGeneration",
+          "expectedRevision",
+          "tools"
+        ],
+        "title": "ToolPreferencesUpdateV1",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "hostBearer": {
+        "scheme": "bearer",
+        "type": "http"
+      },
+      "uiBearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "Plugin Runtime",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/plugin-runtime/connectors": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryStatusV1"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "uiBearer": []
+          }
+        ]
+      }
+    },
+    "/plugin-runtime/connectors/{connector_id}/diagnostics/mcp": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connector_id",
+            "required": true,
+            "schema": {
+              "pattern": "^ci_[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectedConnectorV1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticResponseV1"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "uiBearer": []
+          }
+        ]
+      }
+    },
+    "/plugin-runtime/connectors/{connector_id}/diagnostics/rfem": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connector_id",
+            "required": true,
+            "schema": {
+              "pattern": "^ci_[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RFEMDiagnosticV1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticResponseV1"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "uiBearer": []
+          }
+        ]
+      }
+    },
+    "/plugin-runtime/connectors/{connector_id}/drain": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connector_id",
+            "required": true,
+            "schema": {
+              "pattern": "^ci_[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectedConnectorV1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrainResponseV1"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "hostBearer": []
+          }
+        ]
+      }
+    },
+    "/plugin-runtime/connectors/{connector_id}/tool-preferences": {
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connector_id",
+            "required": true,
+            "schema": {
+              "pattern": "^ci_[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolPreferencesUpdateV1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferenceResponseV1"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "uiBearer": []
+          }
+        ]
+      }
+    },
+    "/plugin-runtime/connectors/{connector_id}/tools": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connector_id",
+            "required": true,
+            "schema": {
+              "pattern": "^ci_[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginToolsV1"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "uiBearer": []
+          }
+        ]
+      }
+    },
+    "/plugin-runtime/host-snapshot": {
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HostSnapshotV1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryStatusV1"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "hostBearer": []
+          }
+        ]
+      }
+    },
+    "/plugin-runtime/renew": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HostRevisionV1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryStatusV1"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "hostBearer": []
+          }
+        ]
+      }
+    },
+    "/plugin-runtime/status": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryStatusV1"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "hostBearer": []
+          }
+        ]
+      }
+    }
+  }
+}

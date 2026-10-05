@@ -1,83 +1,124 @@
-# OpenDesign 文档中心
+# 文档地图
 
-Owner: OpenDesign Team
-Status: Active
-Last Updated: 2026-06-05
-Review Due: 2026-06-15
-Scope: cross-cutting
+本页将问题路由到长期事实源。当前行为只能由代码、配置和测试证明；路线图和历史记录不能证明某项能力已经存在。
 
-本目录是项目文档单一入口。当前文档以实际代码为准：前端主链路是 React + `@langchain/react` `useStream`，后端主链路是 LangGraph Agent Server + 显式 `StateGraph`，辅助管理接口通过 `langgraph.json` 的 `http.app` 挂载到同一个 Agent Server。
+## 按问题查找事实源
 
-## 1. 先读什么
+| 问题                                               | 事实源                                                                                                                                          |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 产品是什么、服务谁、明确不做什么？                 | [产品](product.md)                                                                                                                              |
+| 现在能做什么、成熟度如何、限制是什么？             | [当前状态](status.md)，并追溯其中链接的代码、配置和测试                                                                                         |
+| 运行单元如何通信、状态归谁？                       | [当前架构](architecture/overview.md) 和最近的模块架构文档                                                                                       |
+| 最终系统希望演进成什么结构？                       | [目标架构](architecture/target-architecture.md)，不得把 target 当作当前实现                                                                     |
+| 当前 Business API 如何使用、边界和后续目标是什么？ | [当前状态](status.md)、[api-server 架构](../apps/backend/api-server/docs/architecture.md)、[目标 API Server](architecture/target-api-server.md) |
+| 为什么保留一项长期架构边界？                       | [ADR](architecture/adr/README.md)                                                                                                               |
+| 如何安装、运行、验证和排障？                       | [开发环境](development/setup.md)、[测试](development/testing.md)、[故障排查](development/troubleshooting.md)                                    |
+| 接下来要解决什么结果？                             | [路线图](roadmap.md)                                                                                                                            |
+| 哪些面向用户的变化尚未发布？                       | [Changelog](CHANGELOG.md)                                                                                                                       |
+| 旧任务或提交做了什么？                             | Git 历史，而不是长期实现流水账                                                                                                                  |
+| 修改前应遵循什么规则？                             | 根目录 [AGENTS.md](../AGENTS.md)，再阅读最近的作用域说明                                                                                        |
+| 文档应该放在哪里、何时更新或删除？                 | [文档治理](governance.md)                                                                                                                       |
 
-- 新同学上手：`tutorials/local-web-agent-quickstart.md`
-- 当前系统架构：`architecture/overview.md`
-- 后端 graph / 工具 / RAG：`architecture/backend.md`
-- Web 与管理端：`architecture/frontend-web.md`
-- 桌面壳层：`architecture/frontend-tauri.md`
-- 技术栈：`architecture/tech-stack.md`
-- 项目目录结构：`architecture/project-structure.md`
-- 技术决策历史：`decisions/`
-- 文档治理规则：`DOCS_GOVERNANCE.md`
-- 文档更新清单：`DOCS_UPDATE_PLAYBOOK.md`
+## 长期仓库文档
 
-高优先级参考：
+| 区域       | 文档                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 仓库入口   | [README.md](../README.md)、[AGENTS.md](../AGENTS.md)、[文档地图](README.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| 产品与交付 | [产品](product.md)、[当前状态](status.md)、[路线图](roadmap.md)、[Changelog](CHANGELOG.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| 当前架构   | [架构总览](architecture/overview.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 目标架构   | [目标架构](architecture/target-architecture.md)、[目标 API Server](architecture/target-api-server.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| 决策       | [ADR 索引](architecture/adr/README.md)、[ADR 0001](architecture/adr/0001-separate-desktop-agent-and-provider-runtime-boundaries.md)、[ADR 0002](architecture/adr/0002-use-runtime-mcp-discovery-and-provider-owned-schemas.md)、[ADR 0003](architecture/adr/0003-project-workspace-api-ownership.md)、[ADR 0004](architecture/adr/0004-use-project-scoped-e2b-sandboxes.md)、[ADR 0005](architecture/adr/0005-use-workspace-snapshots-and-changesets.md)、[ADR 0006](architecture/adr/0006-use-an-application-global-permission-profile.md)、[ADR 0007](architecture/adr/0007-use-scoped-local-api-principals.md)、[ADR 0008](architecture/adr/0008-use-operator-managed-postgresql-for-phase-1.md)、[ADR 0009](architecture/adr/0009-enforce-project-bound-thread-metadata.md)、[ADR 0010](architecture/adr/0010-use-bounded-workspace-sync-and-offline-e2b-runs.md)、[ADR 0011](architecture/adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md)、[ADR 0012](architecture/adr/0012-gate-model-tools-with-action-bound-permits.md)、[ADR 0013](architecture/adr/0013-use-tauri-hosted-plugin-runtime.md)、[ADR 0014](architecture/adr/0014-use-managed-rhino-bridge-and-yak-lifecycle.md) |
+| 开发       | [开发环境](development/setup.md)、[测试](development/testing.md)、[故障排查](development/troubleshooting.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| 治理       | [文档治理](governance.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
-- API 与辅助管理接口：`reference/api-chat-runtime.md`
-- 配置参考：`reference/configuration.md`
-- AI / 模型 / 工具策略：`reference/ai-strategy.md`
-- 评测标准：`reference/evaluation-standard.md`
-- 本地排障：`runbooks/local-runtime-troubleshooting.md`
-- 发布前检查：`runbooks/deploy-local-production-checklist.md`
-- Provider 故障处置：`runbooks/incident-provider-unavailable.md`
+## 长期模块文档
 
-## 2. 当前运行态速览
+| 模块          | 入口与架构                                                                                                                                                                                                                                                                                                                                    |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Desktop Host  | [Desktop README](../apps/desktop/README.md)、[Desktop 文档入口](../apps/desktop/docs/README.md)、[Desktop 架构](../apps/desktop/docs/architecture.md)、[Frontend 工程规范](../apps/desktop/docs/frontend-engineering.md)、[Tauri 工程规范](../apps/desktop/docs/tauri-engineering.md)、[Design System](../apps/desktop/docs/design-system.md) |
+| Agent Server  | [Agent Server 入口](../apps/backend/agent-server/docs/README.md)、[Agent Server 架构](../apps/backend/agent-server/docs/architecture.md)、[参数适配说明](../apps/backend/agent-server/app/agent/params/README.md)                                                                                                                             |
+| Business API  | [api-server 架构](../apps/backend/api-server/docs/architecture.md)、[api-server 范围规则](../apps/backend/api-server/AGENTS.md)                                                                                                                                                                                                               |
+| MCP Providers | [Provider 入口](../apps/backend/plugins/docs/README.md)、[Provider 架构](../apps/backend/plugins/docs/architecture.md)、[RFEM Provider](../apps/backend/plugins/dlubal-rfem/README.md)                                                                                                                                                           |
 
-```text
-React/Vite Web UI
-  ├─ /                  ChatLayout + useStream(SSE)
-  ├─ /admin             本机管理入口
-  └─ /admin/knowledge   Dlubal 知识来源与索引任务
-        │
-        ▼
-LangGraph Agent Server 127.0.0.1:2024
-  ├─ graph id: agent -> backend/app/agent/graph.py:make_graph
-  ├─ v2 event streaming -> /threads/{thread_id}/commands + /stream/events
-  └─ auxiliary FastAPI -> backend/main.py:app
-        │
-        ▼
-Explicit StateGraph
-  ├─ 普通 agent/tool loop
-  ├─ Dlubal 专用 agentic RAG 分支
-  ├─ Tool Registry + state/intent selector
-  ├─ 通用 MCP 动态工具发现 + 高风险工具 interrupt 审批
-  ├─ SQLite checkpoint / Store 长期记忆
-  └─ Chroma Dlubal 知识索引
+模块编辑规则位于对应目录：[Desktop](../apps/desktop/AGENTS.md)、[Frontend](../apps/desktop/src/AGENTS.md)、[Tauri](../apps/desktop/src-tauri/AGENTS.md)、[Agent Server](../apps/backend/agent-server/AGENTS.md)、[api-server](../apps/backend/api-server/AGENTS.md) 和 [Plugin Providers](../apps/backend/plugins/AGENTS.md)。
+
+## 文件路径索引
+
+以下完整路径同时是自动文档门禁的登记表：
+
+- [docs/product.md](product.md)
+- [docs/status.md](status.md)
+- [docs/roadmap.md](roadmap.md)
+- [docs/CHANGELOG.md](CHANGELOG.md)
+- [docs/governance.md](governance.md)
+- [docs/architecture/overview.md](architecture/overview.md)
+- [docs/architecture/target-architecture.md](architecture/target-architecture.md)
+- [docs/architecture/target-api-server.md](architecture/target-api-server.md)
+- [docs/architecture/adr/README.md](architecture/adr/README.md)
+- [docs/architecture/adr/0001-separate-desktop-agent-and-provider-runtime-boundaries.md](architecture/adr/0001-separate-desktop-agent-and-provider-runtime-boundaries.md)
+- [docs/architecture/adr/0002-use-runtime-mcp-discovery-and-provider-owned-schemas.md](architecture/adr/0002-use-runtime-mcp-discovery-and-provider-owned-schemas.md)
+- [docs/architecture/adr/0003-project-workspace-api-ownership.md](architecture/adr/0003-project-workspace-api-ownership.md)
+- [docs/architecture/adr/0004-use-project-scoped-e2b-sandboxes.md](architecture/adr/0004-use-project-scoped-e2b-sandboxes.md)
+- [docs/architecture/adr/0005-use-workspace-snapshots-and-changesets.md](architecture/adr/0005-use-workspace-snapshots-and-changesets.md)
+- [docs/architecture/adr/0006-use-an-application-global-permission-profile.md](architecture/adr/0006-use-an-application-global-permission-profile.md)
+- [docs/architecture/adr/0007-use-scoped-local-api-principals.md](architecture/adr/0007-use-scoped-local-api-principals.md)
+- [docs/architecture/adr/0008-use-operator-managed-postgresql-for-phase-1.md](architecture/adr/0008-use-operator-managed-postgresql-for-phase-1.md)
+- [docs/architecture/adr/0009-enforce-project-bound-thread-metadata.md](architecture/adr/0009-enforce-project-bound-thread-metadata.md)
+- [docs/architecture/adr/0010-use-bounded-workspace-sync-and-offline-e2b-runs.md](architecture/adr/0010-use-bounded-workspace-sync-and-offline-e2b-runs.md)
+- [docs/architecture/adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md](architecture/adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md)
+- [docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md](architecture/adr/0012-gate-model-tools-with-action-bound-permits.md)
+- [docs/architecture/adr/0013-use-tauri-hosted-plugin-runtime.md](architecture/adr/0013-use-tauri-hosted-plugin-runtime.md)
+- [docs/architecture/adr/0014-use-managed-rhino-bridge-and-yak-lifecycle.md](architecture/adr/0014-use-managed-rhino-bridge-and-yak-lifecycle.md)
+- [docs/architecture/adr/0015-use-thread-scoped-execution-environments.md](architecture/adr/0015-use-thread-scoped-execution-environments.md)
+- [apps/backend/plugins/docs/README.md](../apps/backend/plugins/docs/README.md)
+- [apps/backend/plugins/docs/architecture.md](../apps/backend/plugins/docs/architecture.md)
+- [docs/development/setup.md](development/setup.md)
+- [docs/development/testing.md](development/testing.md)
+- [docs/development/troubleshooting.md](development/troubleshooting.md)
+- [apps/desktop/README.md](../apps/desktop/README.md)
+- [apps/desktop/docs/README.md](../apps/desktop/docs/README.md)
+- [apps/desktop/docs/architecture.md](../apps/desktop/docs/architecture.md)
+- [apps/desktop/docs/design-system.md](../apps/desktop/docs/design-system.md)
+- [apps/desktop/docs/frontend-engineering.md](../apps/desktop/docs/frontend-engineering.md)
+- [apps/desktop/docs/tauri-engineering.md](../apps/desktop/docs/tauri-engineering.md)
+- [apps/backend/api-server/docs/architecture.md](../apps/backend/api-server/docs/architecture.md)
+
+- [docs/architecture/adr/0016-use-local-chat-attachments.md](architecture/adr/0016-use-local-chat-attachments.md)
+
+## 状态用语
+
+只使用以下标签描述实现成熟度：
+
+| 标签           | 使用条件                                       |
+| -------------- | ---------------------------------------------- |
+| 已实现并接通   | 代码存在，位于当前产品路径中，且有可执行验证。 |
+| 已实现但未接通 | 组件代码和测试存在，但当前用户路径尚未使用。   |
+| 部分实现       | 已有重要部分，但仍存在实质性限制。             |
+| 未实现         | 没有可验证的实现，只有缺口或预期结果。         |
+
+不得用路线图条目、建议目录或旧设计记录作为实现证据。
+
+## 更新触发条件
+
+| 变化                                       | 更新最近的事实源                    |
+| ------------------------------------------ | ----------------------------------- |
+| 用户、问题、价值、原则或产品边界变化       | 产品；若预期结果也变化则同步路线图  |
+| 能力成熟度或验证证据变化                   | 当前状态                            |
+| 运行时职责、协议、状态所有权或失败边界变化 | 系统/模块架构；仅长期决策才新增 ADR |
+| 前置条件、配置、启动、验证或可重复诊断变化 | 开发指南及所属模块 README           |
+| 新增、改变、修复、移除或加固面向用户的行为 | Changelog                           |
+| 不改变边界、行为和操作方式的内部重构       | 通常无需更新长期文档                |
+
+## 文档工作流
+
+1. 将变化归类为产品、状态、架构、操作、决策、发布或内部实现。
+2. 用所属代码、配置和测试核实当前主张。
+3. 只更新最近的长期事实源；必要时补充其入口导航。
+4. 保持当前事实、缺口和预期结果相互分离。
+5. 在仓库根目录运行：
+
+```powershell
+pwsh -NoProfile -File scripts/check-docs.ps1
 ```
 
-## 3. 文档分类（Diataxis）
-
-采用 Diataxis 四分法，减少“文档写了但找不到”的问题：
-
-- Tutorial（教程）：面向第一次做某件事的人
-- How-to（操作指南）：完成具体任务的步骤
-- Reference（参考）：API、配置、错误码等可查表信息
-- Explanation（解释）：设计原理与取舍
-
-## 4. OpenDesign 目录约定
-
-- `architecture/`：Explanation（架构原理、模块边界）
-- `decisions/`：Explanation（ADR 决策与权衡）
-- `runbooks/`：How-to（运维、排障、发布流程）
-- `reference/`：Reference（接口、配置、模型/工具策略）
-- `tutorials/`：Tutorial（新人学习路径）
-- `templates/`：文档模板
-- `superpowers/`：任务计划与设计记录，保留为过程文档，不作为当前运行态唯一事实来源
-
-## 5. 维护原则
-
-- 代码与文档同 PR 提交。
-- 影响行为的改动必须同步更新至少一份当前态文档。
-- 每篇核心文档需包含 Owner、Status、Last Updated、Review Due、Scope。
-- ADR 用于记录“为什么这么做”，不要把历史 ADR 改写成当前实现说明。
-- 当前态以代码为准：`langgraph.json`、`backend/app/agent/*`、`backend/main.py`、`src/components/ChatLayout.tsx` 和 `src/features/admin/*` 是优先校验入口。
+Git 保存历史。应从工作树删除过时、重复和已完成的任务文档，而不是建立 archive 目录；确有历史调查需要时再从 Git 取回。活动 Spec 和 Plan 是临时工作记录，已接受的决策与操作事实进入长期文档后即应移除。

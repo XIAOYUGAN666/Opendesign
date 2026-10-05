@@ -1,0 +1,887 @@
+"use client";
+
+import NextImage from "next/image";
+import { LexicalComposerInput } from "@assistant-ui/react-lexical";
+import { useCaptureAttachmentInput, usePasteAttachmentInput } from "@/hooks/use-chat-attachment-adapter";
+import { useAttachmentResource } from "@/hooks/use-attachment-resource";
+import { ComposerTriggerPopover } from "./composer-trigger-popover.aui";
+import { createDirectiveText } from "./directive-text.aui";
+
+import {
+  ComposerAttachments,
+  UserMessageAttachments,
+} from "@/components/assistant-ui/elements/attachment.aui";
+import { ConversationMapAui } from "@/components/assistant-ui/elements/conversation-map.aui";
+import { ModelSelector } from "@/components/assistant-ui/elements/model-selector.aui";
+import {
+  EmptyState,
+  EmptyStateGreeting,
+} from "@/components/assistant-ui/elements/empty-state";
+import { File } from "@/components/assistant-ui/elements/file";
+import { ThreadFollowupSuggestions } from "@/components/assistant-ui/elements/follow-up-suggestions.aui";
+import { Image } from "@/components/assistant-ui/elements/image";
+import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
+import { MessageActions } from "@/components/assistant-ui/elements/message-actions";
+import { StaticReasoningGroup } from "@/components/assistant-ui/elements/reasoning-panel.aui";
+import { Reasoning } from "@/components/assistant-ui/elements/reasoning.aui";
+import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
+import { TodoListPopover } from "@/components/assistant-ui/elements/todo-list";
+import {
+  ToolGroupContent,
+  ToolGroupRoot,
+  ToolGroupTrigger,
+} from "@/components/assistant-ui/elements/tool-group.aui";
+import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
+import { TypingIndicator } from "@/components/assistant-ui/elements/typing-indicator";
+import {
+  ghostButton,
+  inkButton,
+  paper,
+} from "@/components/assistant-ui/elements/surfaces";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+import { ModelIcon } from "@lobehub/icons";
+import {
+  ActionBarPrimitive,
+  AuiIf,
+  type AssistantState,
+  BranchPickerPrimitive,
+  ComposerPrimitive,
+  ErrorPrimitive,
+  groupPartByType,
+  MessagePrimitive,
+  ThreadPrimitive,
+  type FileMessagePartComponent,
+  type ImageMessagePartComponent,
+  type ToolCallMessagePartComponent,
+  useAuiState,
+  useAui,
+  unstable_defaultDirectiveFormatter,
+  unstable_useMentionAdapter,
+  unstable_useTriggerPopoverRootContext,
+  type Unstable_Mention,
+} from "@assistant-ui/react";
+import {
+  Boxes,
+  ArrowDownIcon,
+  ArrowUpIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  MicIcon,
+  PencilIcon,
+  PlusIcon,
+  SquareIcon,
+} from "lucide-react";
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useSyncExternalStore,
+  type ComponentType,
+  type FC,
+  type PropsWithChildren,
+  type ReactNode,
+} from "react";
+
+export type ThreadGroupPart = MessagePrimitive.GroupedParts.GroupPart;
+
+/**
+ * Optional component overrides for the thread. `AssistantMessage` and
+ * `Welcome` replace whole sections; the remaining slots override how the
+ * assistant message renders tool calls and part groups. Tool UIs registered
+ * by name (toolkit `render`, `useAssistantDataUI`) take precedence over
+ * `ToolFallback`.
+ */
+export type ThreadComponents = {
+  AssistantMessage?: ComponentType | undefined;
+  Welcome?: ComponentType | undefined;
+  ComposerFooter?: ComponentType | undefined;
+  ComposerActionBarLeading?: ComponentType | undefined;
+  ViewportFooterInteraction?: ComponentType<PropsWithChildren> | undefined;
+  ToolFallback?: ToolCallMessagePartComponent | undefined;
+  ToolGroup?:
+    | ComponentType<PropsWithChildren<{ group: ThreadGroupPart }>>
+    | undefined;
+};
+
+type ReferenceProps = {
+  skillItems?: readonly Unstable_Mention[];
+  pluginItems?: readonly Unstable_Mention[];
+  skillsLoading?: boolean;
+  pluginsLoading?: boolean;
+  skillsError?: string;
+  pluginsError?: string;
+  onRefreshReferences?: () => Promise<void>;
+};
+
+export type ThreadProps = ReferenceProps & {
+  components?: ThreadComponents | undefined;
+  autoFocus?: boolean | undefined;
+  modelSelection?: ComposerModelSelectionState | undefined;
+  sendDisabledReason?: string | undefined;
+};
+
+type AgentModelId =
+  | "deepseek:deepseek-v4-flash"
+  | "deepseek:deepseek-v4-pro"
+  | "openai:gpt-5.6-luna"
+  | "openai:gpt-5.4-nano";
+type AgentReasoningEffort = "low" | "medium" | "high" | "xhigh" | "max";
+type ComposerModelSelection = {
+  readonly model: AgentModelId;
+  readonly reasoningEffort: AgentReasoningEffort;
+};
+type ComposerModelSelectionState = {
+  readonly selection: ComposerModelSelection;
+  readonly setSelection: (selection: ComposerModelSelection) => void;
+};
+
+const MODEL_OPTIONS: readonly {
+  readonly id: AgentModelId;
+  readonly name: string;
+  readonly efforts: readonly {
+    readonly id: AgentReasoningEffort;
+    readonly name: string;
+  }[];
+  readonly defaultEffort: AgentReasoningEffort;
+}[] = [
+  {
+    id: "deepseek:deepseek-v4-flash",
+    name: "DeepSeek V4 Flash",
+    efforts: [
+      { id: "low", name: "Low" },
+      { id: "high", name: "High" },
+      { id: "max", name: "Max" },
+    ],
+    defaultEffort: "high",
+  },
+  {
+    id: "deepseek:deepseek-v4-pro",
+    name: "DeepSeek V4 Pro",
+    efforts: [
+      { id: "high", name: "High" },
+      { id: "max", name: "Max" },
+    ],
+    defaultEffort: "high",
+  },
+  {
+    id: "openai:gpt-5.6-luna",
+    name: "GPT-5.6 Luna",
+    efforts: [
+      { id: "low", name: "Low" },
+      { id: "medium", name: "Med" },
+      { id: "high", name: "High" },
+      { id: "xhigh", name: "XHigh" },
+    ],
+    defaultEffort: "medium",
+  },
+  {
+    id: "openai:gpt-5.4-nano",
+    name: "GPT-5.4 Nano",
+    efforts: [
+      { id: "low", name: "Low" },
+      { id: "medium", name: "Med" },
+      { id: "high", name: "High" },
+      { id: "xhigh", name: "XHigh" },
+    ],
+    defaultEffort: "medium",
+  },
+];
+
+const EMPTY_COMPONENTS: ThreadComponents = {};
+
+const ThreadComponentsContext =
+  createContext<ThreadComponents>(EMPTY_COMPONENTS);
+
+// A switched thread that is still fetching its history: skeleton, not welcome.
+const isHistoryLoadingView = (s: AssistantState) =>
+  s.thread.messages.length === 0 &&
+  s.thread.isLoading &&
+  !s.thread.isDisabled &&
+  !s.threads.isLoading;
+
+const ThreadHistorySkeleton: FC = () => (
+  <div
+    data-slot="aui_thread-history-skeleton"
+    role="status"
+    className="animate-in fade-in fill-mode-both flex flex-col gap-y-6 [animation-delay:150ms] [animation-duration:200ms]"
+  >
+    <span className="sr-only">Loading conversation</span>
+    <Skeleton className="ml-auto h-9 w-2/5 rounded-xl motion-reduce:animate-none" />
+    <div className="flex flex-col gap-y-2">
+      <Skeleton className="h-4 w-11/12 motion-reduce:animate-none" />
+      <Skeleton className="h-4 w-4/5 motion-reduce:animate-none" />
+      <Skeleton className="h-4 w-3/5 motion-reduce:animate-none" />
+    </div>
+    <Skeleton className="ml-auto h-9 w-1/3 rounded-xl motion-reduce:animate-none" />
+    <div className="flex flex-col gap-y-2">
+      <Skeleton className="h-4 w-10/12 motion-reduce:animate-none" />
+      <Skeleton className="h-4 w-2/3 motion-reduce:animate-none" />
+    </div>
+  </div>
+);
+
+export const Thread: FC<ThreadProps> = ({
+  components = EMPTY_COMPONENTS,
+  autoFocus = true,
+  modelSelection,
+  sendDisabledReason,
+  ...references
+}) => {
+  const isEmpty = useAuiState((s) => s.thread.isEmpty);
+
+  return (
+    <ThreadComponentsContext.Provider value={components}>
+      <ThreadRoot
+        {...references}
+        isEmpty={isEmpty}
+        autoFocus={autoFocus}
+        modelSelection={modelSelection}
+        sendDisabledReason={sendDisabledReason}
+      />
+    </ThreadComponentsContext.Provider>
+  );
+};
+
+const ThreadRoot: FC<ReferenceProps & {
+  isEmpty: boolean;
+  autoFocus: boolean;
+  modelSelection?: ComposerModelSelectionState;
+  sendDisabledReason?: string;
+}> = ({
+  isEmpty,
+  autoFocus,
+  modelSelection,
+  sendDisabledReason,
+  ...references
+}) => {
+  const {
+    Welcome = ThreadWelcome,
+    ComposerFooter: ComposerFooterComponent,
+    ComposerActionBarLeading,
+    ViewportFooterInteraction = Fragment,
+  } = useContext(ThreadComponentsContext);
+
+  return (
+    <ThreadPrimitive.Root
+      className="aui-root aui-thread-root bg-background @container flex h-full flex-col"
+      style={{
+        ["--thread-min-width" as string]: "min(100%, 22rem)",
+        ["--thread-max-width" as string]: "50rem",
+        ["--composer-min-width" as string]: "min(100%, 20rem)",
+        ["--composer-max-width" as string]: "48rem",
+        ["--composer-bg" as string]: "var(--color-card)",
+        ["--composer-radius" as string]: "1.5rem",
+        ["--composer-padding" as string]: "8px",
+      }}
+    >
+      <ThreadPrimitive.Viewport
+        turnAnchor="top"
+        data-slot="aui_thread-viewport"
+        className="relative flex flex-1 flex-col overflow-x-auto overflow-y-scroll scroll-smooth"
+      >
+        <ConversationMapAui side="left" className="hidden @4xl:block" />
+        <div
+          className={cn(
+            "mx-auto flex w-full min-w-(--thread-min-width) max-w-(--thread-max-width) flex-1 flex-col px-4 pt-4",
+            isEmpty && "justify-center",
+          )}
+        >
+          <AuiIf condition={isHistoryLoadingView}>
+            <ThreadHistorySkeleton />
+          </AuiIf>
+
+          <div
+            data-slot="aui_message-group"
+            className="mb-14 flex flex-col gap-y-6 empty:hidden"
+          >
+            <ThreadPrimitive.Messages>
+              {() => <ThreadMessage {...references} sendDisabledReason={sendDisabledReason} />}
+            </ThreadPrimitive.Messages>
+          </div>
+
+          <ThreadPrimitive.ViewportFooter
+            className={cn(
+              "aui-thread-viewport-footer bg-background flex flex-col gap-4 overflow-visible pb-4 md:pb-6",
+              !isEmpty &&
+                "sticky bottom-0 mt-auto rounded-t-(--composer-radius)",
+            )}
+          >
+            <AuiIf condition={(s) => s.thread.isEmpty}>
+              <EmptyState className="mx-auto w-full min-w-(--composer-min-width) max-w-(--composer-max-width)">
+                <Welcome />
+                <ViewportFooterInteraction>
+                  <Composer
+                  {...references}
+                  autoFocus={autoFocus}
+                  modelSelection={modelSelection}
+                  sendDisabledReason={sendDisabledReason}
+                  actionBarLeading={ComposerActionBarLeading}
+                  footer={ComposerFooterComponent}
+                  />
+                </ViewportFooterInteraction>
+              </EmptyState>
+            </AuiIf>
+            <AuiIf condition={(s) => !s.thread.isEmpty}>
+              <>
+                <ThreadViewportControl />
+                <ViewportFooterInteraction>
+                <ThreadFollowupSuggestions />
+                <Composer
+                  {...references}
+                  autoFocus={autoFocus}
+                  modelSelection={modelSelection}
+                  sendDisabledReason={sendDisabledReason}
+                  actionBarLeading={ComposerActionBarLeading}
+                />
+                </ViewportFooterInteraction>
+              </>
+            </AuiIf>
+          </ThreadPrimitive.ViewportFooter>
+        </div>
+      </ThreadPrimitive.Viewport>
+    </ThreadPrimitive.Root>
+  );
+};
+
+const ThreadMessage: FC<ReferenceProps & Pick<ThreadProps, "sendDisabledReason">> = (props) => {
+  const { AssistantMessage: AssistantMessageComponent = DefaultAssistantMessage } =
+    useContext(ThreadComponentsContext);
+  const role = useAuiState((s) => s.message.role);
+  const isEditing = useAuiState((s) => s.message.composer.isEditing);
+
+  if (isEditing) return <EditComposer {...props} />;
+  if (role === "user") return <UserMessage />;
+  return <AssistantMessageComponent />;
+};
+
+const ThreadViewportControl: FC = () => {
+  return (
+    <div className="pointer-events-none absolute inset-x-0 -top-12 z-10 h-9">
+      <div className="absolute inset-y-0 right-[calc(50%+1.5rem)] left-0 flex items-center justify-end [&>*]:pointer-events-auto">
+        <TodoListPopover />
+      </div>
+      <div className="pointer-events-auto absolute left-1/2 -translate-x-1/2">
+        <ThreadScrollToBottom />
+      </div>
+    </div>
+  );
+};
+
+const ThreadScrollToBottom: FC = () => {
+  const isRunning = useAuiState((s) => s.thread.isRunning);
+
+  return (
+    <ThreadPrimitive.ScrollToBottom
+      render={
+        isRunning ? (
+          <button
+            type="button"
+            className="aui-thread-typing-indicator bg-background border-border hover:bg-accent flex items-center justify-center rounded-full border shadow-sm transition-opacity disabled:invisible cursor-pointer px-3 py-1.5"
+            aria-label="回到底部"
+          />
+        ) : (
+          <TooltipIconButton
+            tooltip="Scroll to bottom"
+            variant="outline"
+            className="aui-thread-scroll-to-bottom dark:border-border dark:bg-background dark:hover:bg-accent rounded-full p-4 disabled:invisible"
+          />
+        )
+      }
+    >
+      {isRunning ? (
+        <TypingIndicator className="aui-thread-typing-indicator" announce={false} />
+      ) : (
+        <ArrowDownIcon />
+      )}
+    </ThreadPrimitive.ScrollToBottom>
+  );
+};
+
+const ThreadWelcome: FC = () => {
+  return (
+    <EmptyStateGreeting>今天我能帮你做什么？</EmptyStateGreeting>
+  );
+};
+
+const LEXICAL_INPUT_CLASS = "aui-composer-input relative min-h-11 max-h-72 w-full bg-transparent px-3 text-[15px] leading-6 [&_.aui-lexical-input]:min-h-11 [&_.aui-lexical-input]:outline-none [&_.aui-lexical-placeholder]:pointer-events-none [&_.aui-lexical-placeholder]:absolute [&_.aui-lexical-placeholder]:top-0 [&_.aui-lexical-placeholder]:text-muted-foreground";
+const EMPTY_MENTIONS: readonly Unstable_Mention[] = [];
+const REFERENCE_ICONS = {
+  skill: Boxes,
+  rhino: ({ className }: { className?: string }) => <NextImage src="/plugin-icons/rhino.svg" alt="" width={16} height={16} className={cn("object-contain", className)} />,
+  dlubalRfem: ({ className }: { className?: string }) => <NextImage src="/plugin-icons/dlubal-rfem.svg" alt="" width={16} height={16} className={cn("object-contain", className)} />,
+};
+const UserDirectiveText = createDirectiveText(unstable_defaultDirectiveFormatter, { iconMap: { skill: Boxes } });
+
+function ReferenceTriggers({ skillItems = EMPTY_MENTIONS, pluginItems = EMPTY_MENTIONS, skillsLoading, pluginsLoading, skillsError, pluginsError, onRefreshReferences }: ReferenceProps) {
+  const skills = unstable_useMentionAdapter({ items: skillItems, includeModelContextTools: false });
+  const plugins = unstable_useMentionAdapter({ items: pluginItems, includeModelContextTools: false });
+  const root = unstable_useTriggerPopoverRootContext();
+  const active = useSyncExternalStore(root.subscribeAria, root.getActiveAria, () => null);
+  const popoverId = active?.popoverId;
+  const refresh = useEffectEvent(() => { void onRefreshReferences?.(); });
+  useEffect(() => { if (popoverId) refresh(); }, [popoverId]);
+  return <>
+    <ComposerTriggerPopover char="/" aria-label="技能" {...skills} iconMap={REFERENCE_ICONS} isLoading={skillsLoading} emptyItemsLabel={skillsError ?? "没有可用的匹配技能"} loadingLabel="正在读取技能…" />
+    <ComposerTriggerPopover char="@" aria-label="插件" {...plugins} iconMap={REFERENCE_ICONS} isLoading={pluginsLoading} emptyItemsLabel={pluginsError ?? "没有可用的匹配插件"} loadingLabel="正在读取插件…" />
+  </>;
+}
+
+const Composer: FC<ReferenceProps & {
+  autoFocus: boolean;
+  modelSelection?: ComposerModelSelectionState;
+  sendDisabledReason?: string;
+  actionBarLeading?: ComponentType;
+  footer?: ComponentType;
+}> = ({
+  autoFocus,
+  modelSelection,
+  sendDisabledReason,
+  actionBarLeading,
+  footer: Footer,
+  ...references
+}) => {
+  const captureAttachmentInput = useCaptureAttachmentInput();
+  const pasteAttachmentInput = usePasteAttachmentInput();
+  return (
+    <div
+      data-slot="aui-composer-shell"
+      className="relative mx-auto w-full min-w-(--composer-min-width) max-w-(--composer-max-width)"
+    >
+      <ComposerPrimitive.Unstable_TriggerPopoverRoot>
+      <ReferenceTriggers {...references} />
+      <ComposerPrimitive.Root
+        onSubmit={(event) => { if (sendDisabledReason) event.preventDefault(); }}
+        className={cn(
+          paper,
+          "aui-composer-root relative z-10 flex w-full flex-col gap-0 rounded-[24px] p-2.5",
+        )}
+      >
+        <ComposerPrimitive.AttachmentDropzone className="flex w-full flex-col gap-2"
+          onDropCapture={captureAttachmentInput}
+          onPasteCapture={(event) => {
+            const files = Array.from(event.clipboardData.files);
+            if (!files.length || !pasteAttachmentInput) return;
+            pasteAttachmentInput(files);
+            if (!event.clipboardData.getData("text/plain")) event.preventDefault();
+          }}>
+          <AuiIf condition={(s) => s.thread.capabilities.attachments}>
+            <ComposerAttachments />
+          </AuiIf>
+          <LexicalComposerInput
+            placeholder="请输入消息…"
+            className={LEXICAL_INPUT_CLASS}
+            submitMode={sendDisabledReason ? "none" : "enter"}
+            autoFocus={autoFocus}
+            enterKeyHint="send"
+            aria-label="消息输入框"
+          />
+          <ComposerAction
+            modelSelection={modelSelection}
+            sendDisabledReason={sendDisabledReason}
+            actionBarLeading={actionBarLeading}
+          />
+        </ComposerPrimitive.AttachmentDropzone>
+      </ComposerPrimitive.Root>
+      </ComposerPrimitive.Unstable_TriggerPopoverRoot>
+      {Footer ? <Footer /> : null}
+    </div>
+  );
+};
+
+const ComposerAction: FC<{
+  modelSelection?: ComposerModelSelectionState;
+  sendDisabledReason?: string;
+  actionBarLeading?: ComponentType;
+}> = ({ modelSelection, sendDisabledReason, actionBarLeading: ActionBarLeading }) => {
+  const captureAttachmentInput = useCaptureAttachmentInput();
+  return (
+    <div className="aui-composer-action-wrapper relative flex min-w-0 items-center gap-2">
+      <div
+        data-slot="aui-composer-left-actions"
+        className="flex min-w-0 items-center gap-1.5"
+      >
+        <div
+          data-slot="aui-composer-attachment-slot"
+          className="flex size-8 shrink-0 items-center justify-center"
+        >
+          <AuiIf condition={(s) => s.thread.capabilities.attachments}>
+            <ComposerPrimitive.AddAttachment
+              onClickCapture={captureAttachmentInput}
+              aria-label="添加附件"
+              className={cn(
+                ghostButton,
+                "size-8 disabled:pointer-events-none disabled:opacity-30",
+              )}
+            >
+              <PlusIcon className="size-4" />
+            </ComposerPrimitive.AddAttachment>
+          </AuiIf>
+        </div>
+        {ActionBarLeading ? <ActionBarLeading /> : null}
+      </div>
+      <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        {modelSelection ? (
+          <ComposerModelSelector modelSelection={modelSelection} />
+        ) : null}
+        <AuiIf condition={(s) => s.thread.capabilities.dictation}>
+          <AuiIf condition={(s) => s.composer.dictation == null}>
+            <ComposerPrimitive.Dictate
+              aria-label="开始语音输入"
+              className={cn(ghostButton, "size-8")}
+            >
+              <MicIcon className="size-4" />
+            </ComposerPrimitive.Dictate>
+          </AuiIf>
+          <AuiIf condition={(s) => s.composer.dictation != null}>
+            <ComposerPrimitive.StopDictation
+              aria-label="停止语音输入"
+              className={cn(ghostButton, "size-8")}
+            >
+              <SquareIcon className="size-3 fill-current" />
+            </ComposerPrimitive.StopDictation>
+          </AuiIf>
+        </AuiIf>
+        <AuiIf condition={(s) => !s.thread.isRunning}>
+          <ComposerPrimitive.Send
+            aria-label="发送消息"
+            aria-describedby={
+              sendDisabledReason ? "composer-send-disabled-reason" : undefined
+            }
+            disabled={Boolean(sendDisabledReason)}
+            className={cn(
+              inkButton,
+              "grid size-8 place-items-center rounded-full",
+            )}
+          >
+            <ArrowUpIcon className="size-4" />
+          </ComposerPrimitive.Send>
+        </AuiIf>
+        <AuiIf condition={(s) => s.thread.isRunning}>
+          <ComposerPrimitive.Cancel
+            aria-label="停止生成"
+            className={cn(
+              inkButton,
+              "grid size-8 place-items-center rounded-full",
+            )}
+          >
+            <SquareIcon className="size-3 fill-current" />
+          </ComposerPrimitive.Cancel>
+        </AuiIf>
+      </div>
+      {sendDisabledReason ? (
+        <span
+          id="composer-send-disabled-reason"
+          className="sr-only"
+        >
+          {sendDisabledReason}
+        </span>
+      ) : null}
+    </div>
+  );
+};
+
+const ComposerModelSelector: FC<{
+  modelSelection: ComposerModelSelectionState;
+}> = ({ modelSelection }) => {
+  const { selection, setSelection } = modelSelection;
+  const models = MODEL_OPTIONS.map((model) => ({
+    ...model,
+    icon: (
+      <span aria-hidden="true" className="flex size-4 shrink-0">
+        <ModelIcon
+          model={model.id}
+          type="color"
+          size={16}
+          className="!size-4"
+        />
+      </span>
+    ),
+  }));
+
+  return (
+    <ModelSelector
+      models={models}
+      value={selection.model}
+      effort={selection.reasoningEffort}
+      onValueChange={(modelId) => {
+        const model = MODEL_OPTIONS.find((option) => option.id === modelId);
+        if (!model) return;
+        setSelection({
+          model: model.id,
+          reasoningEffort: model.defaultEffort,
+        });
+      }}
+      onEffortChange={(reasoningEffort) => {
+        const isSupported = MODEL_OPTIONS.some(
+          (model) =>
+            model.id === selection.model &&
+            model.efforts.some((effort) => effort.id === reasoningEffort),
+        );
+        if (!isSupported) return;
+        setSelection({
+          model: selection.model,
+          reasoningEffort: reasoningEffort as AgentReasoningEffort,
+        });
+      }}
+      searchable={false}
+      variant="ghost"
+      size="sm"
+      align="end"
+      side="top"
+      className="h-8 max-w-[15.5rem] rounded-lg px-2 text-[13px]"
+      contentClassName="w-72"
+    />
+  );
+};
+
+const MessageError: FC = () => {
+  return (
+    <MessagePrimitive.Error>
+      <ErrorPrimitive.Root className="aui-message-error-root border-destructive bg-destructive/10 text-destructive dark:bg-destructive/5 mt-2 rounded-md border p-3 text-sm dark:text-red-200">
+        <ErrorPrimitive.Message className="aui-message-error-message line-clamp-2" />
+      </ErrorPrimitive.Root>
+    </MessagePrimitive.Error>
+  );
+};
+
+export function AssistantMessageShell({
+  children,
+  afterContent,
+}: PropsWithChildren<{ afterContent?: ReactNode }>) {
+  const ACTION_BAR_PT = "pt-1.5";
+  const ACTION_BAR_HEIGHT = `min-h-7.5 ${ACTION_BAR_PT}`;
+  return (
+    <MessagePrimitive.Root
+      data-slot="aui_assistant-message-root"
+      data-role="assistant"
+      className="group/assistant-message fade-in slide-in-from-bottom-1 animate-in relative -mb-7.5 pb-7.5 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
+    >
+      <div
+        data-slot="aui_assistant-message-content"
+        className="text-foreground px-2 leading-relaxed wrap-break-word"
+      >
+        {children}
+        <MessageError />
+      </div>
+      {afterContent}
+      <div
+        data-slot="aui_assistant-message-footer"
+        className={cn("ms-2 flex items-center", ACTION_BAR_HEIGHT)}
+      >
+        <BranchPicker />
+        <MessageActions />
+      </div>
+    </MessagePrimitive.Root>
+  );
+}
+
+export const DefaultAssistantMessage: FC = () => {
+  const {
+    ToolFallback: ToolFallbackComponent = ToolFallback,
+    ToolGroup,
+  } = useContext(ThreadComponentsContext);
+
+  return (
+    <AssistantMessageShell>
+        <MessagePrimitive.GroupedParts
+          groupBy={groupPartByType({
+            reasoning: ["group-chainOfThought", "group-reasoning"],
+            "tool-call": ["group-chainOfThought", "group-tool"],
+            "standalone-tool-call": [],
+          })}
+        >
+          {({ part, children }) => {
+            switch (part.type) {
+              case "group-chainOfThought":
+                return <div data-slot="aui_chain-of-thought">{children}</div>;
+              case "group-tool":
+                if (ToolGroup) {
+                  return <ToolGroup group={part}>{children}</ToolGroup>;
+                }
+                return (
+                  <ToolGroupRoot variant="ghost">
+                    <ToolGroupTrigger
+                      count={part.indices.length}
+                      active={part.status.type === "running"}
+                    />
+                    <ToolGroupContent>{children}</ToolGroupContent>
+                  </ToolGroupRoot>
+                );
+              case "group-reasoning": {
+                return <StaticReasoningGroup group={part} />;
+              }
+              case "text":
+                return <MarkdownText />;
+              case "reasoning":
+                return <Reasoning {...part} />;
+              case "tool-call":
+                return part.toolUI ?? <ToolFallbackComponent {...part} />;
+              case "data":
+                return part.dataRendererUI;
+              case "file":
+                return (
+                  <div data-slot="aui_assistant-message-file" className="py-1">
+                    <File {...part} />
+                  </div>
+                );
+              case "image":
+                return (
+                  <div data-slot="aui_assistant-message-image" className="py-1">
+                    <Image {...part} />
+                  </div>
+                );
+              case "indicator":
+                return null;
+              default:
+                return null;
+            }
+          }}
+        </MessagePrimitive.GroupedParts>
+    </AssistantMessageShell>
+  );
+};
+
+const AuthenticatedUserFilePart: FC<{ id: string; filename?: string }> = ({ id, filename }) => {
+  const resource = useAttachmentResource(id);
+  return <div data-slot="aui_user-message-file" className="py-1">
+    {resource?.url && resource.view?.mimeType.startsWith("image/") ?
+      <Image type="image" image={resource.url} filename={resource.view.filename} status={{ type: "complete" }} /> :
+      <File.Root><File.Icon mimeType={resource?.view?.mimeType} /><File.Name>{resource?.view?.filename ?? filename ?? "附件"}</File.Name>
+        {resource?.view && <File.Size bytes={resource.view.sizeBytes} />}
+        {resource?.view && <File.Download data={resource.url ?? "blob:pending"} sourceType="url" mimeType={resource.view.mimeType} filename={resource.view.filename}
+          aria-label={`下载 ${resource.view.filename}`}
+          onClick={async (event) => {
+            const anchor = event.currentTarget;
+            if (anchor.href !== "blob:pending") return;
+            event.preventDefault();
+            const url = await resource.download?.();
+            if (url && anchor.isConnected) {
+              anchor.href = url;
+              anchor.click();
+            }
+          }} />}
+      </File.Root>}
+    {(!resource?.view || resource.failed) && <span role="status" className="text-muted-foreground text-xs">{resource?.failed ? "附件暂不可用，请重试下载。" : "正在读取附件…"}</span>}
+  </div>;
+};
+
+const UserFilePart: FileMessagePartComponent = (part) => part.sourceType === "id" && /^[0-9a-f-]{36}$/i.test(part.data) ? <AuthenticatedUserFilePart id={part.data} filename={part.filename} /> : (
+  <div data-slot="aui_user-message-file" className="py-1">
+    <File {...part} />
+  </div>
+);
+
+const UserImagePart: ImageMessagePartComponent = (part) => (
+  <div data-slot="aui_user-message-image" className="py-1">
+    <Image {...part} />
+  </div>
+);
+
+const UserMessage: FC = () => {
+  return (
+    <MessagePrimitive.Root
+      data-slot="aui_user-message-root"
+      className="group/user-message fade-in slide-in-from-bottom-1 animate-in grid auto-rows-auto grid-cols-[minmax(72px,1fr)_auto] content-start gap-y-2 px-2 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto] [&:where(>*)]:col-start-2"
+      data-role="user"
+    >
+      <UserMessageAttachments />
+
+      <div className="aui-user-message-content-wrapper relative col-start-2 min-w-0 pb-6">
+        <div className="aui-user-message-content whitespace-pre-wrap peer bg-muted text-foreground rounded-xl px-4 py-2 wrap-break-word empty:hidden">
+          <MessagePrimitive.Parts
+            components={{ Text: UserDirectiveText, File: UserFilePart, Image: UserImagePart }}
+          />
+        </div>
+        <div className="aui-user-action-bar-wrapper absolute end-0 bottom-0 peer-empty:hidden pointer-events-none opacity-0 transition-opacity duration-150 group-hover/user-message:pointer-events-auto group-hover/user-message:opacity-100 group-focus-within/user-message:pointer-events-auto group-focus-within/user-message:opacity-100">
+          <UserActionBar />
+        </div>
+      </div>
+
+      <BranchPicker
+        data-slot="aui_user-branch-picker"
+        className="col-span-full col-start-1 row-start-3 -me-1 justify-end"
+      />
+    </MessagePrimitive.Root>
+  );
+};
+
+const UserActionBar: FC = () => {
+  return (
+    <ActionBarPrimitive.Root
+      hideWhenRunning
+      className="aui-user-action-bar-root flex flex-col items-end"
+    >
+      <ActionBarPrimitive.Edit render={<TooltipIconButton tooltip="Edit" className="aui-user-action-edit" />}><PencilIcon /></ActionBarPrimitive.Edit>
+    </ActionBarPrimitive.Root>
+  );
+};
+
+const EditComposer: FC<ReferenceProps & Pick<ThreadProps, "sendDisabledReason">> = ({ sendDisabledReason, ...references }) => {
+  const aui = useAui();
+  const captureAttachmentInput = useCaptureAttachmentInput();
+  return (
+    <MessagePrimitive.Root
+      data-slot="aui_edit-composer-wrapper"
+      className="flex flex-col px-2 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
+    >
+      <div className="relative ms-auto w-full max-w-[85%]" data-slot="aui-edit-composer-shell">
+      <ComposerPrimitive.Unstable_TriggerPopoverRoot>
+      <ReferenceTriggers {...references} />
+      <ComposerPrimitive.Root onSubmit={(event) => { if (sendDisabledReason) event.preventDefault(); }} className="aui-edit-composer-root border-border/60 dark:border-muted-foreground/15 flex w-full cursor-text flex-col rounded-(--composer-radius) border bg-(--composer-bg)">
+        <ComposerPrimitive.AttachmentDropzone className="flex w-full flex-col gap-2"
+          onDropCapture={captureAttachmentInput}
+          onPasteCapture={(event) => {
+            const files = Array.from(event.clipboardData.files);
+            if (!files.length) return;
+            captureAttachmentInput?.();
+            const composer = aui.message().composer();
+            for (const file of files) void composer.addAttachment(file).catch(() => {});
+            if (!event.clipboardData.getData("text/plain")) event.preventDefault();
+          }}>
+        <ComposerAttachments />
+        <LexicalComposerInput
+          className={LEXICAL_INPUT_CLASS}
+          aria-label="编辑消息"
+          submitMode={sendDisabledReason ? "none" : "enter"}
+          autoFocus
+        />
+        </ComposerPrimitive.AttachmentDropzone>
+        <div className="aui-edit-composer-footer mx-2.5 mb-2.5 flex items-center gap-1.5 self-end">
+          <ComposerPrimitive.AddAttachment onClickCapture={captureAttachmentInput} aria-label="添加附件到编辑消息" render={<Button variant="ghost" size="sm" />}><PlusIcon className="size-4" /></ComposerPrimitive.AddAttachment>
+          <ComposerPrimitive.Cancel render={<Button variant="ghost" size="sm" className="h-8 rounded-full px-3.5" />}>Cancel
+                              </ComposerPrimitive.Cancel>
+          <ComposerPrimitive.Send disabled={Boolean(sendDisabledReason)} render={<Button size="sm" className="h-8 rounded-full px-3.5" />}>Update
+                              </ComposerPrimitive.Send>
+        </div>
+      </ComposerPrimitive.Root>
+      </ComposerPrimitive.Unstable_TriggerPopoverRoot>
+      </div>
+    </MessagePrimitive.Root>
+  );
+};
+
+const BranchPicker: FC<BranchPickerPrimitive.Root.Props> = ({
+  className,
+  ...rest
+}) => {
+  return (
+    <BranchPickerPrimitive.Root
+      hideWhenSingleBranch
+      className={cn(
+        "aui-branch-picker-root text-muted-foreground -ms-2 me-2 inline-flex items-center text-xs",
+        className,
+      )}
+      {...rest}
+    >
+      <BranchPickerPrimitive.Previous render={<TooltipIconButton tooltip="Previous" />}><ChevronLeftIcon /></BranchPickerPrimitive.Previous>
+      <span className="aui-branch-picker-state font-medium">
+        <BranchPickerPrimitive.Number /> / <BranchPickerPrimitive.Count />
+      </span>
+      <BranchPickerPrimitive.Next render={<TooltipIconButton tooltip="Next" />}><ChevronRightIcon /></BranchPickerPrimitive.Next>
+    </BranchPickerPrimitive.Root>
+  );
+};

@@ -1,0 +1,16 @@
+[
+  {"type":"title","text":"Section A","page_idx":0,"bbox":[0,0,100,20]},
+  {"type":"text","text":"Primary paragraph","page_idx":0},
+  {"type":"image","img_path":"assets/image.png","caption":["Image caption"],"footnote":["Image note"],"page_idx":0},
+  {"type":"chart","img_path":"assets/chart.png","text":"Chart OCR","page_idx":0},
+  {"type":"table","table_body":"|A|B|\n|-|-|\n|1|2|","table_caption":["Table caption"],"img_path":"assets/table.png","page_idx":1},
+  {"type":"equation","latex":"E=mc^2","img_path":"assets/formula.png","page_idx":1},
+  {"type":"code","code":"print('safe')","page_idx":1},
+  {"type":"list","text":"- first\n- second","page_idx":1},
+  {"type":"header","text":"Header","page_idx":1},
+  {"type":"footer","text":"Footer","page_idx":1},
+  {"type":"page_number","text":"2","page_idx":1},
+  {"type":"aside","text":"Aside","page_idx":1},
+  {"type":"reference","text":"Reference","page_idx":1},
+  {"type":"future_shape","content":"Unknown searchable content","custom":{"preserved":true},"page_idx":1}
+]

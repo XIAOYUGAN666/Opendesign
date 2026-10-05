@@ -2,30 +2,38 @@
 node_modules/
 dist/
 build/
+.next/
+out/
+next-env.d.ts
 *.log
 
 # Build artifacts
 *.tsbuildinfo
-vite.config.js
-vite.config.d.ts
 
 # Local runtime data
 .worktrees/
-backend/*.sqlite
-backend/**/*.sqlite
 .langgraph_api/
 .run/
+.uv-cache/
+output/
 mcp.json
-backend/mcp.json
+.mcp.json
 .env*
 !.env.example
-!backend/.env.example
+!**/.env.example
 coverage/
+playwright-report/
+storybook-static/
+test-results/
 
 # Python
 __pycache__/
 *.pyc
+.pytest_cache/
+.pytest-tmp/
+.ruff_cache/
 .venv/
+.venvs/
 venv/
 *.egg-info/
 
@@ -41,3 +49,6 @@ Thumbs.db
 *.swp
 .vscode/
 .idea/
+
+# Generated knowledge graph cache
+graphify-out/

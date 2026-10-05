@@ -1,0 +1,8 @@
+{
+  "mixed_engineering": "钢梁 beam G1 uses Q355 steel. 设计弯矩 design moment is 128 kN·m.",
+  "markdown": "# Loads\n\nDead load is 5 kN/m.\n\n## Combination\n\nUse 1.2G + 1.4Q.",
+  "table": "| Member | Length |\n| --- | --- |\n| G1 | 6 m |\n| G2 | 8 m |\n| G3 | 10 m |",
+  "formula": "M = qL^2 / 8",
+  "python": "def design_moment(load: float, span: float) -> float:\n    return load * span**2 / 8",
+  "list": "- verify supports\n- verify load combinations\n- verify resistance"
+}

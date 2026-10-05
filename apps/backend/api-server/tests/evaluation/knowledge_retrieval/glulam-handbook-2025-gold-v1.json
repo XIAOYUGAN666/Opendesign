@@ -1,0 +1,32 @@
+{
+  "schema_version": "knowledge-retrieval-document-gold-v1",
+  "status": "source_anchors_verified_not_indexed",
+  "document": {
+    "display_name": "胶合木设计手册（2025版）.pdf",
+    "sha256": "0e1d0a78e987039262d46cc4255b3273adf34b73a6f7ee422a37853d2ca91c40",
+    "pdf_page_count": 61,
+    "printed_page_offset_for_normative_body": 0,
+    "source_kind": "industry_handbook",
+    "publisher": "加拿大林产创新研究院和加拿大木业协会",
+    "edition_date": "2025-03"
+  },
+  "limitations": [
+    "The handbook is industry guidance, not a substitute for GB 55001-2021 or the referenced Chinese design standards.",
+    "Gold anchors were checked against local rendered PDF pages 4, 18, 24, 41, 51 and 56; source page equals printed page.",
+    "PDF-page labels are not yet mapped to published point IDs or child/parent answer citations.",
+    "Formula, figure and OCR-sensitive cases require separate visual and point-level review before a release-quality score."
+  ],
+  "examples": [
+    {"inputs":{"case_id":"glulam_definition","question":"这本《胶合木设计手册》如何定义胶合木，常用作哪些承重构件？"},"outputs":{"answer":"沿顺纹方向将组坯层板胶合在一起的工程木产品，常用作承重梁和柱。","source":{"section":"1","pdf_page":4,"printed_page":4},"answerable":true}},
+    {"inputs":{"case_id":"lamination_thickness","question":"手册给出的直线形和曲线形胶合木组坯层板通常厚度范围各是多少？"},"outputs":{"answer":"直线形通常为 35–50 mm，曲线形通常为 20–30 mm。","source":{"section":"1","pdf_page":4,"printed_page":4},"answerable":true}},
+    {"inputs":{"case_id":"adhesive_environment","question":"手册 2.3 节建议按哪些使用环境因素选取结构用胶粘剂？"},"outputs":{"answer":"考虑气候、温度、湿度、木材种类、防腐剂及其种类和制造方法。","source":{"section":"2.3","pdf_page":18,"printed_page":18},"answerable":true}},
+    {"inputs":{"case_id":"adhesive_table","question":"不同使用环境允许的胶粘剂列在哪张表？"},"outputs":{"answer":"表 2.12。","source":{"table":"2.12","pdf_page":18,"printed_page":18},"answerable":true}},
+    {"inputs":{"case_id":"design_standard_reference","question":"手册 3.2 节说受力构件计算应依据哪项规范？"},"outputs":{"answer":"《胶合木结构技术规范》GB/T 50708-2012。手册对其设计方法作介绍，不能替代规范。","source":{"section":"3.2","pdf_page":24,"printed_page":24},"answerable":true}},
+    {"inputs":{"case_id":"connection_masonry_gap","question":"图 3.4 梁与支座正确连接中，木构件与砖石之间至少留多大的空隙？"},"outputs":{"answer":"至少 1/2 英寸（13 mm）空隙。","source":{"figure":"3.4","pdf_page":41,"printed_page":41},"answerable":true}},
+    {"inputs":{"case_id":"connection_avoid_tension","question":"手册的连接节点构造建议避免哪种横纹受力和哪种材料的直接接触？"},"outputs":{"answer":"避免构件产生横纹受拉，避免胶合木与砖石或混凝土直接接触。","source":{"section":"3.4","pdf_page":41,"printed_page":41},"answerable":true}},
+    {"inputs":{"case_id":"crack_humidity","question":"手册 5.1 节描述湿度和温度变化为何可能引发胶合木干裂？"},"outputs":{"answer":"含水率变化造成木材胀缩；内部与表面含水率差过大时，尺寸变化引起横纹拉应力并产生干裂。","source":{"section":"5.1","pdf_page":51,"printed_page":51},"answerable":true}},
+    {"inputs":{"case_id":"field_drilling_limit","question":"未经工程师或设计师专门设计，现场钻孔在手册中只可用于什么？"},"outputs":{"answer":"只可用于管线，不可用作承重五金件或其他连接件的连接点。","source":{"section":"5.2","pdf_page":56,"printed_page":56},"answerable":true}},
+    {"inputs":{"case_id":"hole_spacing","question":"手册图 5.8 所在页建议孔洞之间的间距至少多少？"},"outputs":{"answer":"不小于 600 mm（2 英尺）。","source":{"figure":"5.8","pdf_page":56,"printed_page":56},"answerable":true}},
+    {"inputs":{"case_id":"gb_working_life_not_in_handbook","question":"《胶合木设计手册》是否可取代 GB 55001-2021 表 2.2.2-1 对普通房屋设计工作年限的规定？"},"outputs":{"answer":"不可。50 年的规范性出处是 GB 55001-2021 表 2.2.2-1，而不是本手册。","source":null,"answerable":false}}
+  ]
+}

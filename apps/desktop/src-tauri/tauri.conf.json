@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "OpenDesign",
+  "mainBinaryName": "OpenDesign",
+  "version": "0.1.0",
+  "identifier": "ai.opendesign.desktop",
+  "build": {
+    "beforeDevCommand": "pnpm run dev",
+    "devUrl": "http://localhost:3000",
+    "beforeBuildCommand": "pnpm run build",
+    "frontendDist": "../out"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "OpenDesign",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 820,
+        "minHeight": 620,
+        "decorations": false,
+        "dragDropEnabled": false
+      }
+    ]
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["icons/icon.ico"],
+    "resources": ["resources/plugins/catalog.v1.json", "resources/skills"]
+  }
+}

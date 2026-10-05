@@ -1,0 +1,242 @@
+name: Build Rhino plugin
+
+on:
+  push:
+    paths:
+      - .github/workflows/build-rhino-plugin.yml
+      - apps/backend/plugins/rhino/**
+      - apps/backend/agent-server/app/agent/plugin_runtime/**
+      - apps/backend/agent-server/tests/integration/test_rhino_release_process.py
+      - apps/desktop/src-tauri/src/plugins/host/catalog.rs
+      - apps/desktop/src-tauri/src/plugins/host/trust.rs
+      - apps/desktop/src-tauri/tests/plugin_catalog_trust.rs
+      - apps/desktop/src-tauri/tests/plugin_rhino_command_e2e.rs
+  pull_request:
+    paths:
+      - .github/workflows/build-rhino-plugin.yml
+      - apps/backend/plugins/rhino/**
+      - apps/backend/agent-server/app/agent/plugin_runtime/**
+      - apps/backend/agent-server/tests/integration/test_rhino_release_process.py
+      - apps/desktop/src-tauri/src/plugins/host/catalog.rs
+      - apps/desktop/src-tauri/src/plugins/host/trust.rs
+      - apps/desktop/src-tauri/tests/plugin_catalog_trust.rs
+      - apps/desktop/src-tauri/tests/plugin_rhino_command_e2e.rs
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Sign the verified Rhino release; publish automatically when a scoped release token is configured
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rhino-plugin-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-verify:
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: 3.12.10
+
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          version: 0.9.21
+          enable-cache: true
+          cache-dependency-glob: apps/backend/plugins/rhino/uv.lock
+
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Install frozen Provider dependencies
+        working-directory: apps/backend/plugins/rhino
+        run: |
+          uv lock --check
+          uv sync --frozen --extra test
+
+      - name: Run Provider tests and static checks
+        working-directory: apps/backend/plugins/rhino
+        run: |
+          uv run --frozen --extra test pytest -q --ignore=tests/integration/test_provider_bridge_process.py
+          uv run --frozen --extra test ruff format --check rhino_mcp tests
+          uv run --frozen --extra test ruff check rhino_mcp tests
+          uv run --frozen --extra test mypy rhino_mcp
+
+      - name: Restore and test both native target frameworks
+        working-directory: apps/backend/plugins/rhino
+        run: |
+          dotnet restore native/RhinoMcpBridge.sln --locked-mode
+          dotnet build native/RhinoMcpBridge.sln -c Release --no-restore
+          dotnet test native/RhinoMcpBridge.sln -c Release --no-build --no-restore -m:1 /nr:false
+
+      - name: Verify Provider to native Bridge process interoperability
+        working-directory: apps/backend/plugins/rhino
+        run: uv run --frozen --extra test pytest tests/integration/test_provider_bridge_process.py -q
+
+      - name: Build release twice, verify the package and signer/Rust interoperability
+        run: |
+          $buildA = Join-Path $env:RUNNER_TEMP 'rhino-build-a'
+          $buildB = Join-Path $env:RUNNER_TEMP 'rhino-build-b'
+          New-Item -ItemType Directory -Path $buildA, $buildB -Force | Out-Null
+          $archiveName = 'rhino-0.1.2-windows-x86_64.zip'
+          $archiveA = Join-Path $buildA $archiveName
+          $archiveB = Join-Path $buildB $archiveName
+          $pluginRoot = Join-Path $env:GITHUB_WORKSPACE 'apps/backend/plugins/rhino'
+          $dotnet = (Get-Command dotnet).Source
+          $uv = (Get-Command uv).Source
+          & (Join-Path $pluginRoot 'scripts/build-release.ps1') -OutputPath $archiveA -DotnetExe $dotnet -UvExe $uv
+          & (Join-Path $pluginRoot 'scripts/build-release.ps1') -OutputPath $archiveB -DotnetExe $dotnet -UvExe $uv
+          $hashA = (Get-FileHash -LiteralPath $archiveA -Algorithm SHA256).Hash
+          $hashB = (Get-FileHash -LiteralPath $archiveB -Algorithm SHA256).Hash
+          if ($hashA -ne $hashB) { throw 'rhinoReleaseNotDeterministic' }
+          & (Join-Path $pluginRoot 'scripts/verify-release.ps1') -ArchivePath $archiveA -DotnetExe $dotnet -UvExe $uv
+          "RHINO_REVIEW_ARCHIVE=$archiveA" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "RHINO_REVIEW_ARCHIVE_SHA256=$hashA" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "RHINO_PLUGIN_ROOT=$pluginRoot" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Run Python signer interoperability tests
+        working-directory: apps/backend/plugins/rhino
+        run: uv run --frozen --extra test pytest tests/acceptance/test_catalog_signing.py -q
+
+      - name: Run the private release through the Agent MCPAdapter
+        working-directory: apps/backend/agent-server
+        run: |
+          $env:RHINO_RELEASE_ARCHIVE = Join-Path $env:RUNNER_TEMP 'rhino-build-a/rhino-0.1.2-windows-x86_64.zip'
+          $env:RHINO_DOTNET_EXE = (Get-Command dotnet).Source
+          $env:RHINO_BRIDGE_TEST_HOST = Join-Path $env:GITHUB_WORKSPACE 'apps/backend/plugins/rhino/native/tests/BridgeTestHost/bin/Release/net8.0/BridgeTestHost.dll'
+          uv run --frozen pytest -q tests/integration/test_rhino_release_process.py
+
+      - name: Verify the signer contract and manager fail-closed E2E with the Rust Host
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --test plugin_catalog_trust --test plugin_rhino_command_e2e
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rhino-review-${{ github.sha }}
+          path: ${{ runner.temp }}/rhino-build-a/rhino-0.1.2-windows-x86_64.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+    needs: build-and-verify
+    runs-on: windows-2025
+    environment: rhino-release
+    env:
+      RELEASE_TOKEN_AVAILABLE: ${{ secrets.PLUGIN_RELEASE_TOKEN != '' }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: 3.12.10
+
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          version: 0.9.21
+
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 8.0.x
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: rhino-review-${{ github.sha }}
+          path: ${{ runner.temp }}/rhino-publish
+
+      - name: Validate review artifact
+        run: |
+          $assets = @(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP 'rhino-publish') -File)
+          if ($assets.Count -ne 1 -or $assets[0].Name -ne 'rhino-0.1.2-windows-x86_64.zip') { throw 'unexpectedRhinoReviewArtifact' }
+          $archive = $assets[0].FullName
+          $pluginRoot = Join-Path $env:GITHUB_WORKSPACE 'apps/backend/plugins/rhino'
+          & (Join-Path $pluginRoot 'scripts/verify-release.ps1') -ArchivePath $archive -DotnetExe (Get-Command dotnet).Source -UvExe (Get-Command uv).Source
+          if ($LASTEXITCODE -ne 0) { throw 'rhinoReleaseVerificationFailed' }
+          "RHINO_RELEASE_ARCHIVE=$archive" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "RHINO_PLUGIN_ROOT=$pluginRoot" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Sign and verify against the production Host key
+        env:
+          RHINO_CATALOG_PRIVATE_KEY_BASE64: ${{ secrets.RHINO_CATALOG_PRIVATE_KEY_BASE64 }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:RHINO_CATALOG_PRIVATE_KEY_BASE64)) { throw 'missingRhinoCatalogSigningKey' }
+          $keyPath = Join-Path $env:RUNNER_TEMP 'rhino-catalog-private-key.pem'
+          $catalogPath = Join-Path $env:RUNNER_TEMP 'catalog.v1.json'
+          try {
+            [IO.File]::WriteAllBytes($keyPath, [Convert]::FromBase64String($env:RHINO_CATALOG_PRIVATE_KEY_BASE64))
+            $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+            $expires = $now + 31536000
+            Push-Location $env:RHINO_PLUGIN_ROOT
+            try {
+              uv sync --frozen --extra test
+              uv run --frozen --extra test python scripts/sign_catalog.py $env:RHINO_RELEASE_ARCHIVE --private-key $keyPath --not-before $now --expires-at $expires --output $catalogPath
+            }
+            finally { Pop-Location }
+            $env:RHINO_SIGNED_CATALOG_PATH = $catalogPath
+            $env:RHINO_SIGNED_ARCHIVE_PATH = $env:RHINO_RELEASE_ARCHIVE
+            cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --test plugin_catalog_trust production_publisher_key_verifies_external_rhino_publication_assets -- --ignored
+          }
+          finally {
+            if (Test-Path -LiteralPath $keyPath) { Remove-Item -LiteralPath $keyPath -Force }
+          }
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rhino-signed-catalog-${{ github.sha }}
+          path: ${{ runner.temp }}/catalog.v1.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Report manual publication handoff
+        if: env.RELEASE_TOKEN_AVAILABLE != 'true'
+        run: Write-Output 'Signed catalog is staged as a workflow artifact; the release must be published separately.'
+
+      - name: Create a draft release in the fixed release repository
+        if: env.RELEASE_TOKEN_AVAILABLE == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.PLUGIN_RELEASE_TOKEN }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN)) { throw 'missingRhinoReleaseToken' }
+          $catalogPath = Join-Path $env:RUNNER_TEMP 'catalog.v1.json'
+          gh release create plugin-rhino-v0.1.2 $env:RHINO_RELEASE_ARCHIVE $catalogPath --repo XIAOYUGAN666/rhino-mcp-releases --title 'Rhino MCP plugin v0.1.2' --notes 'Fix native capability discovery so Provider calls can reach Rhino. Deterministic packaging and signature gates passed; real Rhino tool verification follows installation.' --draft
+
+      - name: Verify draft assets before publication
+        if: env.RELEASE_TOKEN_AVAILABLE == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.PLUGIN_RELEASE_TOKEN }}
+        run: |
+          $draftRoot = Join-Path $env:RUNNER_TEMP 'rhino-draft-assets'
+          New-Item -ItemType Directory -Path $draftRoot | Out-Null
+          gh release download plugin-rhino-v0.1.2 --repo XIAOYUGAN666/rhino-mcp-releases --pattern 'rhino-0.1.2-windows-x86_64.zip' --pattern 'catalog.v1.json' --dir $draftRoot
+          $env:RHINO_SIGNED_ARCHIVE_PATH = Join-Path $draftRoot 'rhino-0.1.2-windows-x86_64.zip'
+          $env:RHINO_SIGNED_CATALOG_PATH = Join-Path $draftRoot 'catalog.v1.json'
+          cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --test plugin_catalog_trust production_publisher_key_verifies_external_rhino_publication_assets -- --ignored
+
+      - name: Publish and anonymously verify the fixed release assets
+        if: env.RELEASE_TOKEN_AVAILABLE == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.PLUGIN_RELEASE_TOKEN }}
+        run: |
+          gh release edit plugin-rhino-v0.1.2 --repo XIAOYUGAN666/rhino-mcp-releases --draft=false
+          $publishedRoot = Join-Path $env:RUNNER_TEMP 'rhino-published-assets'
+          New-Item -ItemType Directory -Path $publishedRoot | Out-Null
+          $origin = 'https://github.com/XIAOYUGAN666/rhino-mcp-releases/releases/download/plugin-rhino-v0.1.2'
+          Invoke-WebRequest -Uri "$origin/rhino-0.1.2-windows-x86_64.zip" -OutFile (Join-Path $publishedRoot 'rhino-0.1.2-windows-x86_64.zip')
+          Invoke-WebRequest -Uri "$origin/catalog.v1.json" -OutFile (Join-Path $publishedRoot 'catalog.v1.json')
+          $env:RHINO_SIGNED_ARCHIVE_PATH = Join-Path $publishedRoot 'rhino-0.1.2-windows-x86_64.zip'
+          $env:RHINO_SIGNED_CATALOG_PATH = Join-Path $publishedRoot 'catalog.v1.json'
+          cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --test plugin_catalog_trust production_publisher_key_verifies_external_rhino_publication_assets -- --ignored
+          & (Join-Path $env:GITHUB_WORKSPACE 'apps/backend/plugins/rhino/scripts/verify-release.ps1') -ArchivePath $env:RHINO_SIGNED_ARCHIVE_PATH -DotnetExe (Get-Command dotnet).Source -UvExe (Get-Command uv).Source

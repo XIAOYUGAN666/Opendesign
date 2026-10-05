@@ -1,1 +1,0 @@
-"""OpenDesign MCP runtime package."""

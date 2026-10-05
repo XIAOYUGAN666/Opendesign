@@ -1,0 +1,407 @@
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
+from sqlalchemy.orm import Mapped, mapped_column
+
+from src.infrastructure.database.base import Base
+from src.modules.knowledge.enums import (
+    DeletionState,
+    DeletionTargetKind,
+    DocumentState,
+    IngestionStage,
+    KnowledgeBaseState,
+    KnowledgeErrorCategory,
+    SourceKind,
+    VersionPublishState,
+)
+
+_KNOWLEDGE_ERROR_SQL = ", ".join(f"'{item.value}'" for item in KnowledgeErrorCategory)
+
+
+class KnowledgeBase(Base):
+    __tablename__ = "knowledge_bases"
+    __table_args__ = (
+        CheckConstraint("char_length(name) BETWEEN 1 AND 120", name="knowledge_bases_name_length"),
+        CheckConstraint(
+            "description IS NULL OR char_length(description) <= 1000",
+            name="knowledge_bases_description_length",
+        ),
+        CheckConstraint("sort_order >= 0", name="knowledge_bases_sort_order_nonnegative"),
+        CheckConstraint(
+            "state IN ('active', 'deleting', 'delete_failed', 'deleted')",
+            name="knowledge_bases_state_check",
+        ),
+        Index("knowledge_bases_sort_created_idx", "sort_order", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    description: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    state: Mapped[KnowledgeBaseState] = mapped_column(
+        String(20), nullable=False, server_default="active"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class KnowledgeDocument(Base):
+    __tablename__ = "knowledge_documents"
+    __table_args__ = (
+        CheckConstraint(
+            "source_kind IN ('local_file', 'direct_file_url', 'web_page')",
+            name="knowledge_documents_source_kind_check",
+        ),
+        CheckConstraint(
+            "char_length(source_identity_sha256) = 64", name="knowledge_documents_identity_sha256"
+        ),
+        CheckConstraint(
+            "char_length(display_name) BETWEEN 1 AND 255",
+            name="knowledge_documents_display_name_length",
+        ),
+        CheckConstraint(
+            "state IN ('processing', 'active', 'failed', 'deleting', 'delete_failed', 'deleted')",
+            name="knowledge_documents_state_check",
+        ),
+        UniqueConstraint("id", "knowledge_base_id", name="knowledge_documents_id_base_unique"),
+        ForeignKeyConstraint(
+            ["knowledge_base_id"],
+            ["knowledge_bases.id"],
+            name="knowledge_documents_base_fk",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["current_version_id", "id"],
+            ["knowledge_document_versions.id", "knowledge_document_versions.document_id"],
+            name="knowledge_documents_current_version_fk",
+            ondelete="RESTRICT",
+            deferrable=True,
+            initially="DEFERRED",
+            use_alter=True,
+        ),
+        Index("knowledge_documents_base_state_idx", "knowledge_base_id", "state"),
+        Index(
+            "knowledge_documents_one_live_identity_unique",
+            "knowledge_base_id",
+            "source_identity_sha256",
+            unique=True,
+            postgresql_where=text("state <> 'deleted'"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
+    knowledge_base_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    source_kind: Mapped[SourceKind] = mapped_column(String(20), nullable=False)
+    source_identity_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    display_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    current_version_id: Mapped[UUID | None] = mapped_column(
+        PostgresUUID(as_uuid=True), nullable=True
+    )
+    state: Mapped[DocumentState] = mapped_column(
+        String(20), nullable=False, server_default="processing"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class KnowledgeDocumentVersion(Base):
+    __tablename__ = "knowledge_document_versions"
+    __table_args__ = (
+        CheckConstraint("version_number > 0", name="knowledge_document_versions_number_positive"),
+        CheckConstraint(
+            "source_size_bytes >= 0", name="knowledge_document_versions_source_size_nonnegative"
+        ),
+        CheckConstraint(
+            "segment_count >= 0", name="knowledge_document_versions_segment_count_nonnegative"
+        ),
+        CheckConstraint(
+            "block_count >= 0 AND chunk_count >= 0 AND point_count >= 0",
+            name="knowledge_document_versions_counts_nonnegative",
+        ),
+        CheckConstraint(
+            "char_length(source_sha256) = 64", name="knowledge_document_versions_source_sha256"
+        ),
+        CheckConstraint(
+            "char_length(content_fingerprint_sha256) = 64",
+            name="knowledge_document_versions_content_sha256",
+        ),
+        CheckConstraint(
+            "char_length(artifact_manifest_sha256) = 64",
+            name="knowledge_document_versions_manifest_sha256",
+        ),
+        CheckConstraint(
+            "publish_state IN ('pending', 'published', 'superseded', 'failed')",
+            name="knowledge_document_versions_publish_state_check",
+        ),
+        CheckConstraint(
+            "publish_state <> 'published' OR published_at IS NOT NULL",
+            name="knowledge_document_versions_published_at_required",
+        ),
+        ForeignKeyConstraint(
+            ["document_id"],
+            ["knowledge_documents.id"],
+            name="knowledge_document_versions_document_fk",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint(
+            "id", "document_id", name="knowledge_document_versions_id_document_unique"
+        ),
+        UniqueConstraint(
+            "document_id",
+            "version_number",
+            name="knowledge_document_versions_document_version_unique",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
+    document_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    version_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    content_fingerprint_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_mime_type: Mapped[str] = mapped_column(String(255), nullable=False)
+    source_size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    segmented: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    segment_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    mineru_model: Mapped[str] = mapped_column(String(100), nullable=False)
+    mineru_output_version: Mapped[str] = mapped_column(String(100), nullable=False)
+    artifact_manifest_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    block_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    chunk_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    point_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    publish_state: Mapped[VersionPublishState] = mapped_column(
+        String(16), nullable=False, server_default="pending"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class KnowledgeIngestionJob(Base):
+    __tablename__ = "knowledge_ingestion_jobs"
+    __table_args__ = (
+        CheckConstraint(
+            "source_kind IN ('local_file', 'direct_file_url', 'web_page')",
+            name="knowledge_ingestion_jobs_source_kind_check",
+        ),
+        CheckConstraint(
+            "progress BETWEEN 0 AND 100", name="knowledge_ingestion_jobs_progress_range"
+        ),
+        CheckConstraint("attempt > 0", name="knowledge_ingestion_jobs_attempt_positive"),
+        CheckConstraint(
+            "stage IN ('accepted', 'staged', 'awaiting_confirmation', 'source_prepared', 'mineru_submitted', 'mineru_processing', 'artifacts_saved', 'normalized', 'chunked', 'embedded', 'qdrant_staged', 'coverage_verified', 'published', 'duplicate', 'action_required', 'retryable_failed', 'terminal_failed')",
+            name="knowledge_ingestion_jobs_stage_check",
+        ),
+        CheckConstraint(
+            f"safe_error_category IS NULL OR safe_error_category IN ({_KNOWLEDGE_ERROR_SQL})",
+            name="knowledge_ingestion_jobs_error_category_check",
+        ),
+        CheckConstraint(
+            "source_url_sha256 IS NULL OR char_length(source_url_sha256) = 64",
+            name="knowledge_ingestion_jobs_source_url_sha256",
+        ),
+        CheckConstraint(
+            "terminal_at IS NULL OR full_source_url_private IS NULL",
+            name="knowledge_ingestion_jobs_terminal_url_cleared",
+        ),
+        CheckConstraint(
+            "jsonb_typeof(checkpoint_json) = 'object' AND "
+            "jsonb_typeof(provider_request_ids_json) = 'object' AND "
+            "jsonb_typeof(provider_models_json) = 'object' AND "
+            "jsonb_typeof(expected_counts_json) = 'object'",
+            name="knowledge_ingestion_jobs_json_objects",
+        ),
+        ForeignKeyConstraint(
+            ["knowledge_base_id"],
+            ["knowledge_bases.id"],
+            name="knowledge_ingestion_jobs_base_fk",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["document_id"],
+            ["knowledge_documents.id"],
+            name="knowledge_ingestion_jobs_document_fk",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["version_id"],
+            ["knowledge_document_versions.id"],
+            name="knowledge_ingestion_jobs_version_fk",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint(
+            "knowledge_base_id",
+            "idempotency_key",
+            name="knowledge_ingestion_jobs_base_idempotency_unique",
+        ),
+        Index("knowledge_ingestion_jobs_base_updated_idx", "knowledge_base_id", "updated_at"),
+        Index(
+            "knowledge_ingestion_jobs_one_nonterminal_stage",
+            "stage",
+            postgresql_where=text(
+                "stage NOT IN ('published', 'duplicate', 'action_required', 'retryable_failed', 'terminal_failed')"
+            ),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
+    knowledge_base_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    document_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True), nullable=True)
+    version_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True), nullable=True)
+    source_kind: Mapped[SourceKind] = mapped_column(String(20), nullable=False)
+    idempotency_key: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    stage: Mapped[IngestionStage] = mapped_column(
+        String(32), nullable=False, server_default="accepted"
+    )
+    progress: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
+    checkpoint_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    full_source_url_private: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_url_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    provider_request_ids_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    provider_models_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    expected_counts_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    safe_error_category: Mapped[KnowledgeErrorCategory | None] = mapped_column(
+        String(40), nullable=True
+    )
+    confirmation_required: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false"
+    )
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+    terminal_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class KnowledgeDeletionJob(Base):
+    __tablename__ = "knowledge_deletion_jobs"
+    __table_args__ = (
+        CheckConstraint(
+            "target_kind IN ('knowledge_base', 'document')",
+            name="knowledge_deletion_jobs_target_kind_check",
+        ),
+        CheckConstraint(
+            "state IN ('deleting', 'delete_failed', 'deleted')",
+            name="knowledge_deletion_jobs_state_check",
+        ),
+        CheckConstraint("attempt > 0", name="knowledge_deletion_jobs_attempt_positive"),
+        CheckConstraint(
+            "(target_kind = 'knowledge_base' AND document_id IS NULL) OR (target_kind = 'document' AND document_id IS NOT NULL)",
+            name="knowledge_deletion_jobs_target_shape",
+        ),
+        CheckConstraint(
+            f"safe_error_category IS NULL OR safe_error_category IN ({_KNOWLEDGE_ERROR_SQL})",
+            name="knowledge_deletion_jobs_error_category_check",
+        ),
+        CheckConstraint(
+            "jsonb_typeof(target_version_ids_json) = 'array' AND "
+            "jsonb_typeof(artifact_roots_json) = 'array' AND "
+            "jsonb_typeof(checkpoint_json) = 'object'",
+            name="knowledge_deletion_jobs_json_shapes",
+        ),
+        ForeignKeyConstraint(
+            ["knowledge_base_id"],
+            ["knowledge_bases.id"],
+            name="knowledge_deletion_jobs_base_fk",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["document_id"],
+            ["knowledge_documents.id"],
+            name="knowledge_deletion_jobs_document_fk",
+            ondelete="RESTRICT",
+        ),
+        Index(
+            "knowledge_deletion_jobs_state_idx",
+            "state",
+            postgresql_where=text("state <> 'deleted'"),
+        ),
+        Index(
+            "knowledge_deletion_jobs_one_nonterminal_base_unique",
+            "knowledge_base_id",
+            unique=True,
+            postgresql_where=text("target_kind = 'knowledge_base' AND state <> 'deleted'"),
+        ),
+        Index(
+            "knowledge_deletion_jobs_one_nonterminal_document_unique",
+            "knowledge_base_id",
+            "document_id",
+            unique=True,
+            postgresql_where=text("target_kind = 'document' AND state <> 'deleted'"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
+    knowledge_base_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    document_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True), nullable=True)
+    target_kind: Mapped[DeletionTargetKind] = mapped_column(String(20), nullable=False)
+    state: Mapped[DeletionState] = mapped_column(
+        String(20), nullable=False, server_default="deleting"
+    )
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
+    target_version_ids_json: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    artifact_roots_json: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    checkpoint_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    writes_blocked: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    qdrant_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    artifacts_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    metadata_finalized: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false"
+    )
+    safe_error_category: Mapped[KnowledgeErrorCategory | None] = mapped_column(
+        String(40), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+    terminal_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
