@@ -21,6 +21,8 @@
 
 ### Fixed
 
+- 助手消息改用官方 Chain of thought 的 GroupedParts：说明文字随后续思考／工具及时归入过程；处理时外层锁定展开，回复时收起一次，手动展开选择不被后续 token 重置。知识引用、附件和独立审批保留。
+
 - 插件安装的 release 下载改为遵循操作系统代理，并把失败区分为"无法连接"（`downloadFailed`）、"来源返回不可用响应"（`downloadRejected`）与"字节与签名不符"（`artifactMismatch`）；插件页对每个公开错误类别给出可行动的中文原因，不再只显示错误码。
 - 文档明确区分已接通的 Desktop/Tauri/Chat 路径、deterministic E2E 与尚未验证的真实 model/Tauri smoke。
 - 文档已校正为当前事实：ArtifactPane 仍为空框架，Settings/Plugins/Projects、完整 tool/approval UI、真实 model/Tauri smoke 和 production packaging 仍未完成。

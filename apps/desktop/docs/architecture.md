@@ -2,24 +2,26 @@
 
 最后核实：2026-09-26
 
+前端文档复核：2026-10-07（核对 source/config/test 入口；未重新执行 runtime 验收）。前端改进顺序见[路线图](../../../docs/roadmap.md#desktop-前端设计与工程改进)，视觉与验收目标见 [Design System](design-system.md)。
+
 本文只记录 `apps/desktop` 当前代码、配置和可执行验证。跨 deployable unit 的职责见仓库 [架构总览](../../../docs/architecture/overview.md)，长期演进方向见 [目标架构](../../../docs/architecture/target-architecture.md)。
 
 ## 项目目录与编辑
 
 UI 中“项目”对应唯一业务实体 `Workspace`；`WorkspaceBinding` 仅表示本地目录绑定。前端完整目录 `byId` 服务于已有会话，`listedWorkspaces` 服务于侧边栏及新草稿选择。隐藏入口只更新 `isListed`，不清除远端 Thread 绑定；未列出的项目会话投影至“未分组”，重新添加同一目录恢复原分组。
 
-| 代码路径（相对 `apps/desktop/src`） | 职责 |
-| --- | --- |
-| `components/chat/workspace-thread-tree.tsx` | 项目与未分组会话、线程操作和分页 |
-| `components/chat/workspace-group-header.tsx` | 项目行、悬停菜单、重命名/删除弹窗和三行悬浮卡片 |
-| `components/chat/workspace-picker.tsx`、`workspace-preflight-bar.tsx` | 草稿选择及状态，不显示目录来源标签 |
-| `components/chat/create-workspace-dialog.tsx`、`workspace-recovery-action.tsx` | 新建、同目录恢复及失效目录重连 |
-| `hooks/use-workspace-catalog.ts`、`use-workspace-actions.ts` | 完整目录、可见目录及服务器确认后的编辑同步 |
-| `hooks/use-workspace-selection.ts`、`use-workspace-execution-readiness.ts` | 草稿选择、不可变会话绑定和运行就绪 |
-| `lib/workspaces/workspace-selection-store.ts`、`workspace-thread-projection.ts`、`workspace-send-gate.ts` | 选择状态、分组投影和发送门禁 |
-| `lib/api-server/workspace-contract.ts`、`workspaces-client.ts` | `/api/v1/workspaces` DTO、校验与 HTTP |
-| `lib/agent-server/workspace-runtime-contract.ts`、`workspace-runtime-client.ts` | `/workspace-runtime` 运行契约与 HTTP |
-| `lib/desktop/workspace.ts` | 原生目录选择及完整路径展示的 typed IPC |
+| 代码路径（相对 `apps/desktop/src`）                                                                       | 职责                                            |
+| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `components/chat/workspace-thread-tree.tsx`                                                               | 项目与未分组会话、线程操作和分页                |
+| `components/chat/workspace-group-header.tsx`                                                              | 项目行、悬停菜单、重命名/删除弹窗和三行悬浮卡片 |
+| `components/chat/workspace-picker.tsx`、`workspace-preflight-bar.tsx`                                     | 草稿选择及状态，不显示目录来源标签              |
+| `components/chat/create-workspace-dialog.tsx`、`workspace-recovery-action.tsx`                            | 新建、同目录恢复及失效目录重连                  |
+| `hooks/use-workspace-catalog.ts`、`use-workspace-actions.ts`                                              | 完整目录、可见目录及服务器确认后的编辑同步      |
+| `hooks/use-workspace-selection.ts`、`use-workspace-execution-readiness.ts`                                | 草稿选择、不可变会话绑定和运行就绪              |
+| `lib/workspaces/workspace-selection-store.ts`、`workspace-thread-projection.ts`、`workspace-send-gate.ts` | 选择状态、分组投影和发送门禁                    |
+| `lib/api-server/workspace-contract.ts`、`workspaces-client.ts`                                            | `/api/v1/workspaces` DTO、校验与 HTTP           |
+| `lib/agent-server/workspace-runtime-contract.ts`、`workspace-runtime-client.ts`                           | `/workspace-runtime` 运行契约与 HTTP            |
+| `lib/desktop/workspace.ts`                                                                                | 原生目录选择及完整路径展示的 typed IPC          |
 
 `app-sidebar.tsx` 组合目录和 Thread store；`MyAssistant.tsx` 拥有唯一聊天 runtime；`thread-list-adapter.ts` 读写 `workspace_id` metadata。名称去首尾空白并限制 1–120 个字符，重命名不操作目录。悬浮卡片使用 `createdAt` 的本机时区和只存在于组件内存中的完整路径；路径只经 `get_workspace_display` IPC 读取，不进入普通目录 DTO、模型上下文或持久化存储。
 
@@ -39,20 +41,24 @@ Tauri v2
       └─ src/app/layout.tsx (Root Layout)
           ├─ ThemeProvider (next-themes)
           ├─ TitleBar (2.5rem)
-          └─ MyAssistantProvider
-              └─ SidebarProvider
-                  ├─ AppSidebar (fixed below TitleBar, 16rem/3rem icon collapse)
-                  └─ SidebarInset
-                      ├─ (chat)/layout.tsx
-                          ├─ (conversation)/layout.tsx → (conversation)/page.tsx
-                          │   └─ MyAssistant → assistant-ui Thread
-                          └─ @artifact/layout.tsx → @artifact/page.tsx
-                              └─ ArtifactHeader + ArtifactEmpty
-                      └─ plugins/layout.tsx → CatalogNav
-                          ├─ page.tsx → PluginsPage
-                          └─ skills/page.tsx → SkillsPage
+          └─ ApiServerProvider (Workspace/Knowledge/attachment)
+              └─ PluginRuntimeProvider (Host snapshot/operation projection)
+                  └─ MyAssistantProvider
+                      └─ SidebarProvider
+                          ├─ AppSidebar (fixed below TitleBar, 16rem/3rem icon collapse)
+                          └─ SidebarInset
+                              ├─ (chat)/layout.tsx
+                              │   ├─ (conversation)/layout.tsx → page.tsx
+                              │   │   └─ MyAssistant → assistant-ui Thread
+                              │   └─ @artifact/layout.tsx → page.tsx
+                              │       └─ ArtifactHeader + ArtifactEmpty
+                              ├─ (knowledge)/knowledge/page.tsx → KnowledgePage
+                              └─ plugins/layout.tsx → CatalogNav
+                                  ├─ page.tsx → PluginsPage
+                                  └─ skills/page.tsx → SkillsPage
 
 MyAssistantProvider ── useStreamRuntime + RemoteThreadListAdapter ──> Agent Server
+Workspace/Knowledge/attachment clients ── authenticated public HTTP ──> API Server
 Tauri Builder::setup ──> local development API Server child ── validated URL only ──> Agent Server child
 React lifecycle client/hook ── status subscription/query + explicit retry IPC ──> Tauri
 React Workspace readiness hook ── authenticated safe control HTTP ──> Agent Server
@@ -96,7 +102,7 @@ Tauri application setup 在每个 Desktop process lifetime 中初始化唯一 `P
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Next/React Frontend | 用户输入、页面组合、assistant-ui presentation、线程列表、Knowledge catalog/job 呈现、插件配置意图与安全 readiness/recovery submission                                        | model/tool/E2B 执行、LangGraph/Workspace 权威 state、Provider process、Qdrant                                |
 | Tauri Core          | window permission、开发态 Agent/API lifecycle、插件信任/安装/credential/software detection/Provider process、Rhino Yak/Bridge lifecycle、native folder/file picker、退出清理 | Agent orchestration、checkpoint、tool schema、engineering business transaction、Rhino application start/stop |
-| api-server          | Workspace / WorkspaceBinding identity、Knowledge ingestion/artifact/Qdrant、snapshot、lease、ChangeSet、apply journal、本机 mutation、PostgreSQL                                        | Tauri state、Agent thread/run/checkpoint、E2B lifecycle、Frontend composition                                |
+| api-server          | Workspace / WorkspaceBinding identity、Knowledge ingestion/artifact/Qdrant、snapshot、lease、ChangeSet、apply journal、本机 mutation、PostgreSQL                             | Tauri state、Agent thread/run/checkpoint、E2B lifecycle、Frontend composition                                |
 | Agent Server        | graph/model run、thread/checkpoint、offline/online E2B session/mapping、版本化默认权限、middleware                                                                           | 本机路径/mutation、Provider package/process lifecycle、Desktop UI                                            |
 | MCP Provider        | 工程软件 API adapter、typed tool contract、validation、session、risk annotation、外部软件 error                                                                              | Agent orchestration、Desktop state、应用 lifecycle                                                           |
 
@@ -125,20 +131,23 @@ persistence/lifecycle 验收，不由 Phase 6 的受控重启证据代替。
 再次提交不依赖已被清空的隐式 target；服务器仍对当前 checkpoint 做完整校验。
 请求完成不是动作执行成功，只有 runtime 清除 interrupt 才恢复 Composer。
 
-## Assistant 工具活动展示（已实现，确定性浏览器已验证）
+## Assistant 过程与回复展示（已实现并接通）
 
-Agent Server 的 `TurnActivityMiddleware` 创建并 checkpoint v1 activity，通过官方 `ui`
-reducer 发送稳定 boundary data message；现有 LangGraph SDK、`useStreamRuntime` 和
-assistant-ui data part/state hook 将其交给 `WorkspaceAssistantMessage`。该组件按原 part index
-分区：一个 `ToolTimeline` 只包住属于 activity 的 `ToolCall`，最终答案和未知 part 仍在外部，
-专用 tool renderer 优先于只读的 workspace fallback。消息内 `ThinkingIndicator` 位于内容之后、
-action bar 之前并随消息滚动；消息状态和 viewport dots 共存时只有一个 live status。
-审批决定仍完全由独立 `ApprovalPresentation` 拥有，tool fallback 不提供批准或 resume action。
+唯一 `useStreamRuntime` 提供权威消息与状态；`MyAssistant.tsx` 使用 `thread.aui.tsx`
+默认消息和官方 `MessagePrimitive.GroupedParts`。`groupPartByType` 将 reasoning／工具归组，
+前端 `chain-of-thought.aui.tsx` 补充过程文字归组与外层受控 Collapsible，内层使用官方
+Reasoning 与 ToolGroup。普通文字在最后一个过程 part 之前属于过程；无活动过程或待审批时，
+所有尾部文字作为外部流式回复候选。新过程事件到达后及时归回，不能提前预测未来事件。
+处理阶段外层展开锁定，回复开始收起一次并允许用户展开，后续 token 保留用户选择；
+停止、错误和审批暂停保留实际状态。该判断只改变展示，不写回 checkpoint。
 
-严格前端 parser 对 malformed/unknown activity fail open，不接收或回写 activity identity、
-时间和 terminal state。完成耗时只显示服务端 `elapsedMs`；运行态仅以 `startedAt` 做本地显示插值。
-deterministic Playwright 已覆盖完成、刷新恢复、审批单一 action owner 与取消不伪造完成时间；
-真实 Tauri WebView、production-like persistence 和外部 Provider 本轮尚未作为该展示链证据。
+通用 `ThreadComponents.Text` 采用官方 `TextMessagePartComponent`；MyAssistant 注入知识引用
+renderer，同消息 task／data 校验与回答门禁位于 `KnowledgeCitationTextPart`。过程文字使用
+普通 Markdown；工具 fallback、data、图片、文件和消息操作保留。审批决定仍完全由独立
+`ApprovalPresentation` 拥有，tool fallback 不提供批准或 resume action。
+验证入口为 `chain-of-thought.aui.test.tsx` 与 `tests/e2e/tool-activity.spec.ts`；
+浏览器夹具使用真实 LangGraph streaming 和官方 runtime。Windows Tauri、真实 Provider 与
+production persistence 的验收不能由浏览器夹具代替，实际执行范围见仓库当前状态。
 
 ## Phase 4–5 profile control（已接通）
 
@@ -204,13 +213,13 @@ export function MyAssistant() {
 
 Jest 覆盖 Root Layout、nested layouts/pages、global/chat leaves、主题、lifecycle client/hook、Workspace catalog/selection/preflight、execution readiness/recovery、AppSidebar、RemoteThreadListAdapter 和 `MyAssistantProvider` 的单一 runtime composition；browser lifecycle tests 覆盖严格 loopback URL、`/ok`、assistant query、三秒超时、错误 responder、retry、Tauri 优先级与错误类别。Rust tests 覆盖 retry、并发 in-flight、API-then-Agent setup、runtime reconcile、token/path redaction、picker cancel 和退出清理。标准 Playwright 使用确定性 LangGraph fixture 验证 UI/thread 行为；browser-mode `workspace-execution.spec.ts` 以独立 api-server temporary database/data dir 和 Agent fixture 覆盖真实 HTTP snapshot/lease/ChangeSet/recovery wiring。Composer footer 的空/非空条件及最终产品写回另由 real Tauri checklist 验证。`apps/desktop/public/` 只作为可选静态资源目录，不属于当前 Phase 3 E2E 门禁。
 
-这些验证不证明通用 model 质量、真实 RFEM/Rhino 软件行为、完整 Approval Card/user resume、生产 MCP tool execution 或 production installer。Rhino 的确定性插件管理用例不证明真实 Tauri WebView、Yak 安装、Bridge 在 Rhino 内载入或 Grasshopper 操作；其真实系统边界以 Rhino checklist 和当前 status 为准。Phase 3 仍接通固定离线、有界 Workspace execution，Phase 5 Full Access 只接通 profile-bound online E2B generation。
+自动化与 fixture 验证不证明通用 model 质量、真实 RFEM/Rhino 软件行为、生产 MCP tool execution 或 production installer。Approval Card/user resume 已接通，并有独立的 Phase 6 受控生命周期证据；不能据此外推任意硬杀恢复。Rhino 的确定性插件管理用例不证明真实 Tauri WebView、Yak 安装、Bridge 在 Rhino 内载入或 Grasshopper 操作；其真实系统边界以 Rhino checklist 和当前 status 为准。Workspace execution 已演进为 Thread-scoped lifecycle，当前成熟度和真实验收限制以[当前状态](../../../docs/status.md#对话级执行环境与自动生命周期部分实现)为准，历史 Phase 3/5 记录不证明新边界已完整复验。
 
 ## 任务计划浮窗
 
 `components/assistant-ui/elements/todo-list.tsx` 在同一个文件保留官方 `TodoList` 与本地 `TodoListPopover` 组合。后者通过现有 `useStreamRuntime` 下的 `useLangChainState("todos")` 订阅当前线程的 graph state，校验官方 `content/status` 输出并将 `pending/in_progress/completed` 转为列表的 `pending/active/done`。文本与重复项序号只用于稳定 React row key，不形成后端任务 ID；前端不保存 Todo 副本，不注册第二个写计划工具。
 
-`thread.aui.tsx` 的 `ThreadViewportControl` 将 Todo 摘要放在原居中箭头/等待指示器左侧。复用现有 Base UI Popover 的点击、悬停、键盘与 portal 定位；线程切换关闭浮窗，history hydration 期间隐藏旧值，空计划不显示入口。全部完成的计划仍可查看；取消、失败与 interrupt 不改写完成状态，错误只显示安全状态文本。完整 tool/approval UI 仍是独立缺口。
+`thread.aui.tsx` 的 `ThreadViewportControl` 将 Todo 摘要放在原居中箭头/等待指示器左侧。复用现有 Base UI Popover 的点击、悬停、键盘与 portal 定位；线程切换关闭浮窗，history hydration 期间隐藏旧值，空计划不显示入口。全部完成的计划仍可查看；取消、失败与 interrupt 不改写完成状态，错误只显示安全状态文本。工具活动与审批已有各自产品 owner；Todo 不接管决定或恢复操作。
 
 ## 相关文档
 

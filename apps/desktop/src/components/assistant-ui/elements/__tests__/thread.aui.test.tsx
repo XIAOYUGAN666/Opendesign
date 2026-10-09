@@ -125,7 +125,7 @@ jest.mock("@/components/assistant-ui/elements/model-selector.aui", () => ({
 jest.mock("@/components/assistant-ui/elements/reasoning.aui", () => ({
   Reasoning: () => null,
   ReasoningContent: () => null,
-  ReasoningRoot: () => <div data-testid="legacy-reasoning-root" />,
+  ReasoningRoot: ({ children }: React.PropsWithChildren) => <div data-testid="official-reasoning-root">{children}</div>,
   ReasoningText: () => null,
   ReasoningTrigger: () => null,
 }));
@@ -215,7 +215,7 @@ jest.mock("@assistant-ui/react", () => {
       Viewport: Primitive,
       ViewportFooter: Primitive,
     },
-    groupPartByType: () => [],
+    groupPartByType: () => () => [],
     unstable_useMentionAdapter: () => ({}),
     unstable_useTriggerPopoverRootContext: () => ({ subscribeAria: () => () => {}, getActiveAria: () => null }),
     useAuiState: (selector: (state: typeof mockState) => unknown) =>
@@ -425,7 +425,7 @@ describe("Thread generic composition", () => {
     );
   });
 
-  test("routes grouped reasoning through the fixed Static panel", () => {
+  test("routes grouped reasoning through official Reasoning composition", () => {
     mockGroupedPartsMode = "reasoning";
     mockState = {
       ...mockState,
@@ -433,18 +433,15 @@ describe("Thread generic composition", () => {
       message: {
         ...mockState.message,
         parts: [
-          { type: "reasoning", text: "第一步" },
-          { type: "reasoning", text: "第二步" },
+          { type: "reasoning", text: "第一步", status: { type: "complete" } },
+          { type: "reasoning", text: "第二步", status: { type: "running" } },
         ],
       },
     };
 
     render(<Thread autoFocus={false} />);
 
-    const panel = screen.getByTestId("static-reasoning-group");
-    expect(panel).toHaveAttribute("data-slot", "reasoning-panel");
-    expect(panel).toHaveAttribute("data-status", "running");
-    expect(panel).toHaveAttribute("data-indices", "0,1");
-    expect(screen.queryByTestId("legacy-reasoning-root")).not.toBeInTheDocument();
+    expect(screen.getByTestId("official-reasoning-root")).toBeInTheDocument();
+    expect(screen.queryByTestId("static-reasoning-group")).not.toBeInTheDocument();
   });
 });

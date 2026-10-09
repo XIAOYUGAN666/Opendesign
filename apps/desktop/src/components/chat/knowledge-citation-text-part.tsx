@@ -7,16 +7,38 @@ import {
 } from "@assistant-ui/react";
 
 import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
+import { KnowledgeCitationTextNodes } from "@/components/chat/knowledge-citation-text";
 import {
-  KnowledgeCitationTextNodes,
-  useKnowledgeAnswerGate,
-  useKnowledgeCitations,
-} from "@/components/chat/knowledge-citation-text";
+  parseKnowledgeCitations,
+  parseKnowledgeTaskArgs,
+  knowledgeAnswerGate,
+} from "@/lib/agent-server/knowledge-research-contract";
 
 /** Settled final text links only citations validated in this AI message. */
 export const KnowledgeCitationTextPart: TextMessagePartComponent = (part) => {
-  const data = useKnowledgeCitations();
-  const answerGate = useKnowledgeAnswerGate();
+  const parts = useAuiState((state) => state.message.parts);
+  const citationPart = parts.find(
+    (p) => p.type === "data" && p.name === "knowledge_citations",
+  );
+  const parsed =
+    citationPart?.type === "data"
+      ? parseKnowledgeCitations(citationPart.data)
+      : null;
+  const tasks = parts.filter(
+    (p): p is Extract<typeof p, { type: "tool-call" }> =>
+      p.type === "tool-call" &&
+      p.toolName === "task" &&
+      parseKnowledgeTaskArgs(p.args) !== null,
+  );
+  const data = tasks.some((task) => task.toolCallId === parsed?.taskToolCallId)
+    ? parsed
+    : null;
+  const answerGate =
+    tasks.length === 0
+      ? null
+      : tasks.length !== 1
+        ? "failed"
+        : knowledgeAnswerGate(tasks[0].toolCallId, tasks[0].result, data);
   const messageId = useAuiState((state) => state.message.id);
   const components = useMemo(() => {
     if (!data) return undefined;

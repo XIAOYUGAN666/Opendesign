@@ -5,6 +5,7 @@ import { LexicalComposerInput } from "@assistant-ui/react-lexical";
 import { useCaptureAttachmentInput, usePasteAttachmentInput } from "@/hooks/use-chat-attachment-adapter";
 import { useAttachmentResource } from "@/hooks/use-attachment-resource";
 import { ComposerTriggerPopover } from "./composer-trigger-popover.aui";
+import { ComposerSend } from "./composer";
 import { createDirectiveText } from "./directive-text.aui";
 
 import {
@@ -22,8 +23,8 @@ import { ThreadFollowupSuggestions } from "@/components/assistant-ui/elements/fo
 import { Image } from "@/components/assistant-ui/elements/image";
 import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
 import { MessageActions } from "@/components/assistant-ui/elements/message-actions";
-import { StaticReasoningGroup } from "@/components/assistant-ui/elements/reasoning-panel.aui";
-import { Reasoning } from "@/components/assistant-ui/elements/reasoning.aui";
+import { ChainOfThought, chainOfThoughtPresentation } from "./chain-of-thought.aui";
+import { Reasoning, ReasoningRoot, ReasoningTrigger, ReasoningContent, ReasoningText } from "@/components/assistant-ui/elements/reasoning.aui";
 import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
 import { TodoListPopover } from "@/components/assistant-ui/elements/todo-list";
 import {
@@ -49,12 +50,12 @@ import {
   BranchPickerPrimitive,
   ComposerPrimitive,
   ErrorPrimitive,
-  groupPartByType,
   MessagePrimitive,
   ThreadPrimitive,
   type FileMessagePartComponent,
   type ImageMessagePartComponent,
   type ToolCallMessagePartComponent,
+  type TextMessagePartComponent,
   useAuiState,
   useAui,
   unstable_defaultDirectiveFormatter,
@@ -65,7 +66,6 @@ import {
 import {
   Boxes,
   ArrowDownIcon,
-  ArrowUpIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   MicIcon,
@@ -102,6 +102,7 @@ export type ThreadComponents = {
   ComposerActionBarLeading?: ComponentType | undefined;
   ViewportFooterInteraction?: ComponentType<PropsWithChildren> | undefined;
   ToolFallback?: ToolCallMessagePartComponent | undefined;
+  Text?: TextMessagePartComponent | undefined;
   ToolGroup?:
     | ComponentType<PropsWithChildren<{ group: ThreadGroupPart }>>
     | undefined;
@@ -498,6 +499,7 @@ const ComposerAction: FC<{
   actionBarLeading?: ComponentType;
 }> = ({ modelSelection, sendDisabledReason, actionBarLeading: ActionBarLeading }) => {
   const captureAttachmentInput = useCaptureAttachmentInput();
+  const canSend = useAuiState((s) => s.composer.canSend);
   return (
     <div className="aui-composer-action-wrapper relative flex min-w-0 items-center gap-2">
       <div
@@ -552,13 +554,13 @@ const ComposerAction: FC<{
               sendDisabledReason ? "composer-send-disabled-reason" : undefined
             }
             disabled={Boolean(sendDisabledReason)}
-            className={cn(
-              inkButton,
-              "grid size-8 place-items-center rounded-full",
-            )}
-          >
-            <ArrowUpIcon className="size-4" />
-          </ComposerPrimitive.Send>
+            render={
+              <ComposerSend
+                streaming={false}
+                idle={!canSend || Boolean(sendDisabledReason)}
+              />
+            }
+          />
         </AuiIf>
         <AuiIf condition={(s) => s.thread.isRunning}>
           <ComposerPrimitive.Cancel
@@ -683,21 +685,21 @@ export const DefaultAssistantMessage: FC = () => {
   const {
     ToolFallback: ToolFallbackComponent = ToolFallback,
     ToolGroup,
+    Text: TextComponent = MarkdownText,
   } = useContext(ThreadComponentsContext);
+  const parts = useAuiState((s) => s.message.parts);
+  const status = useAuiState((s) => s.message.status);
+  const presentation = chainOfThoughtPresentation(parts, status);
 
   return (
     <AssistantMessageShell>
         <MessagePrimitive.GroupedParts
-          groupBy={groupPartByType({
-            reasoning: ["group-chainOfThought", "group-reasoning"],
-            "tool-call": ["group-chainOfThought", "group-tool"],
-            "standalone-tool-call": [],
-          })}
+          groupBy={presentation.groupBy}
         >
           {({ part, children }) => {
             switch (part.type) {
               case "group-chainOfThought":
-                return <div data-slot="aui_chain-of-thought">{children}</div>;
+                return <ChainOfThought phase={presentation.phase} status={status}>{children}</ChainOfThought>;
               case "group-tool":
                 if (ToolGroup) {
                   return <ToolGroup group={part}>{children}</ToolGroup>;
@@ -712,10 +714,14 @@ export const DefaultAssistantMessage: FC = () => {
                   </ToolGroupRoot>
                 );
               case "group-reasoning": {
-                return <StaticReasoningGroup group={part} />;
+                const active = part.status.type === "running";
+                return <ReasoningRoot streaming={active}>
+                  <ReasoningTrigger active={active} />
+                  <ReasoningContent aria-busy={active}><ReasoningText>{children}</ReasoningText></ReasoningContent>
+                </ReasoningRoot>;
               }
               case "text":
-                return <MarkdownText />;
+                return presentation.processText.has(part) ? <MarkdownText /> : <TextComponent {...part} />;
               case "reasoning":
                 return <Reasoning {...part} />;
               case "tool-call":

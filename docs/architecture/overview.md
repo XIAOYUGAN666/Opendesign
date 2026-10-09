@@ -8,13 +8,13 @@ OpenDesign 是由 Desktop Host、api-server、Agent Server 与 MCP Providers 协
 
 聊天附件遵循 [ADR 0016](adr/0016-use-local-chat-attachments.md)：API 拥有原件、引用和受限 MarkItDown 提取，Agent 拥有 Thread scope、临时模型输入和官方文件挂载，Frontend 通过 AttachmentAdapter 和 File/Image 呈现。原件处理与 Knowledge 摄取独立，Tauri lifecycle 不新增另一条通道。
 
-| 单元                     | 拥有                                                                                                                                                                       | 不拥有                                                                                        |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Next.js Desktop Frontend | 用户意图、App Router/UI composition、assistant-ui presentation、知识库目录/摄取状态呈现、主题与安全 submission                                                             | model/tool 执行、LangGraph state、Provider process、工程软件 state、Qdrant                    |
-| Tauri Core               | Windows/webview permission、开发态 Agent/API child lifecycle、签名插件安装与 Provider lifecycle、loopback readiness、runtime reconcile、退出清理、原生 picker → API intent | MCP config、Agent orchestration、checkpoint、tool schema、business transaction、工程 workflow |
+| 单元                     | 拥有                                                                                                                                                                                                                     | 不拥有                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| Next.js Desktop Frontend | 用户意图、App Router/UI composition、assistant-ui presentation、知识库目录/摄取状态呈现、主题与安全 submission                                                                                                           | model/tool 执行、LangGraph state、Provider process、工程软件 state、Qdrant                    |
+| Tauri Core               | Windows/webview permission、开发态 Agent/API child lifecycle、签名插件安装与 Provider lifecycle、loopback readiness、runtime reconcile、退出清理、原生 picker → API intent                                               | MCP config、Agent orchestration、checkpoint、tool schema、business transaction、工程 workflow |
 | api-server               | Workspace / WorkspaceBinding aggregate、Knowledge catalog/ingestion/artifact/Qdrant、Thread workspace task/overlay、snapshot、短期 lease、ChangeSet/apply journal、本机 mutation、PostgreSQL transaction、私有路径/bytes | Agent thread/run/checkpoint、Tauri state、Provider/E2B lifecycle                              |
-| Agent Server             | LangGraph graph/run、thread/checkpoint、middleware、Thread-scoped offline/online E2B lifecycle、generation mapping/reconciliation、profile transition/recovery | 本机路径/mutation、Provider package/process lifecycle、Desktop UI                             |
-| MCP Provider             | 单个工程软件 API 的 typed tool contract、validation、session、risk annotation 与外部软件 error                                                                             | Agent orchestration、业务数据、Desktop state、应用 lifecycle                                  |
+| Agent Server             | LangGraph graph/run、thread/checkpoint、middleware、Thread-scoped offline/online E2B lifecycle、generation mapping/reconciliation、profile transition/recovery                                                           | 本机路径/mutation、Provider package/process lifecycle、Desktop UI                             |
+| MCP Provider             | 单个工程软件 API 的 typed tool contract、validation、session、risk annotation 与外部软件 error                                                                                                                           | Agent orchestration、业务数据、Desktop state、应用 lifecycle                                  |
 
 跨单元只使用 runtime-validated Tauri IPC、LangGraph SDK/HTTP 与标准 MCP。禁止跨项目 import、私有文件通信、重复 schema 或复制权威 state。
 
@@ -102,8 +102,8 @@ Phase 6 的真实 Tauri 验收另使用 debug-only temporary Agent state seam：
 
 ## 已知缺口
 
-- Settings 尚未实现；Frontend Workspace 与 Knowledge catalog、picker/URL intake、progress/retry/delete 和 Workspace-thread sidebar projection 已实现。Knowledge 真实 Tauri WebView acceptance 仍受本机锁屏阻断。
-- Thread List 已接入 LangGraph thread API，并使用 `metadata.title` 持久化标题；Approval Card/user resume 已接通官方 hooks 与 Agent-owned sync resume boundary，归档/重命名 UI、私有前端恢复桥接与真实 Artifact data/preview 尚未实现。
+- Settings 尚未实现；Frontend Workspace 与 Knowledge catalog、picker/URL intake、progress/retry/delete 和 Workspace-thread sidebar projection 已实现。Knowledge 原生验收已有后续证据，各项成熟度以[当前状态](../status.md)为准。
+- Thread List 已接入 LangGraph thread API，并使用 `metadata.title` 持久化标题；会话重命名/删除已有 UI 接线。Approval Card/user resume 已接通官方 hooks 与 Agent-owned sync resume boundary；完整归档/恢复操作路径与真实 Artifact data/preview 仍缺失。Frontend 不建立私有恢复协议或第二份会话 state。
 - Rhino v0.1.0 production signing/publication/anonymous refetch 已验证；仍未验证真实 Tauri WebView 安装、Rhino/Grasshopper 操作与进程/文件/网络 trace。本轮真实 model 仅证明一个有界 Phase 3 文件任务，不构成通用模型质量证据。RFEM 的既有生产与实时证据单独记载，不由 Rhino deterministic integration 替代。
 - Phase 3 offline Workspace read/write、Phase 4–5 application-global profile/permit gate/online generation rotation 与 Phase 6 Approval Card/user resume 已接通；Phase 6 于 2026-09-14 按受控生命周期边界完成，real Tauri 验证 Ask deny/once/thread、受控重启 hydration/same-generation reconnect 与快速重复提交，real reviewer 和 offline+online E2B gate 保留各自证据。任意硬杀、断电或主机崩溃下的最新 checkpoint 保证属于独立 production-persistence 范围，需要 PostgreSQL-backed、production-like Agent Server persistence/lifecycle 验收。MCP/RFEM production execution、Windows host execution 与后台 task worker 仍未实现。真实 busy transition 未在 WebView 强制，deterministic integration tests 覆盖该边界。
 

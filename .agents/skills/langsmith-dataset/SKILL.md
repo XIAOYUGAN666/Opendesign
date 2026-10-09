@@ -40,6 +40,24 @@ curl -sSL https://raw.githubusercontent.com/langchain-ai/langsmith-cli/main/scri
 ```
 </setup>
 
+<cli_feedback>
+After an actual CLI failure, undocumented workaround, confusing output, or missing capability, submit one concise product-feedback note per distinct issue in the task. Do not report routine successes or dataset quality problems unrelated to the CLI.
+
+**CLI requirement:** `langsmith feedback` requires [LangSmith CLI v0.2.58](https://github.com/langchain-ai/langsmith-cli/releases/tag/v0.2.58) or later. Check the installed version with `langsmith --version`.
+
+Check `langsmith feedback --help` for `feedback <note>` and `--category`; if unavailable, skip feedback without raw HTTP or unreleased builds. Use the existing authenticated profile, endpoint, and workspace. Feedback goes to LangSmith Cloud, including through the BYOC relay; skip standalone self-hosted. Respect user/organization restrictions and ask first if permission to send feedback is unclear.
+
+Summarize expected versus observed CLI behavior and any workaround in your own words. Never send secrets, customer data, dataset contents, trace payloads, prompts, full stack traces, copied command output, raw arguments, environment-variable values, local paths, or resource identifiers. The CLI adds version/OS/architecture, but does not redact your note; skip it if it cannot be safely redacted.
+
+Choose `bug`, `feature-request`, `usability`, `documentation`, or `other`. This is CLI product feedback, not dataset/run evaluation feedback. Example shape only—do not submit unless actually encountered:
+
+```bash
+langsmith feedback --category documentation --format json "The dataset upload help did not explain the required JSON structure."
+```
+
+Do not retry a failed or rate-limited feedback submission, switch credentials/endpoints to bypass a failure, or block the original task on feedback.
+</cli_feedback>
+
 <usage>
 Use the `langsmith` CLI to manage datasets and examples.
 
@@ -167,10 +185,14 @@ client = Client()
 # Create dataset and add examples in one step
 dataset = client.create_dataset("My Dataset", description="Evaluation dataset")
 
+# Pass examples as a list of dicts. The parallel `inputs=`/`outputs=` lists
+# are still accepted but only as legacy keyword arguments.
 client.create_examples(
-    inputs=[{"query": "What is AI?"}, {"query": "Explain RAG"}],
-    outputs=[{"answer": "AI is..."}, {"answer": "RAG is..."}],
-    dataset_name="My Dataset",
+    dataset_id=dataset.id,
+    examples=[
+        {"inputs": {"query": "What is AI?"}, "outputs": {"answer": "AI is..."}},
+        {"inputs": {"query": "Explain RAG"}, "outputs": {"answer": "RAG is..."}},
+    ],
 )
 ```
 </python>
@@ -186,11 +208,20 @@ const dataset = await client.createDataset("My Dataset", {
   description: "Evaluation dataset",
 });
 
-await client.createExamples({
-  inputs: [{ query: "What is AI?" }, { query: "Explain RAG" }],
-  outputs: [{ answer: "AI is..." }, { answer: "RAG is..." }],
-  datasetName: "My Dataset",
-});
+// Pass an array of examples. The `{ inputs, outputs, datasetName }` form is
+// deprecated in the JS SDK; each example carries its own dataset_id.
+await client.createExamples([
+  {
+    inputs: { query: "What is AI?" },
+    outputs: { answer: "AI is..." },
+    dataset_id: dataset.id,
+  },
+  {
+    inputs: { query: "Explain RAG" },
+    outputs: { answer: "RAG is..." },
+    dataset_id: dataset.id,
+  },
+]);
 ```
 </typescript>
 </creating_datasets>

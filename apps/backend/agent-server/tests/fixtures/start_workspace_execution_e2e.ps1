@@ -33,6 +33,9 @@ try {
     -LiteralPath (Join-Path $PSScriptRoot "workspace_preflight.langgraph.json") `
     -Raw | ConvertFrom-Json
   $config.dependencies = @($agentWorkspaceRoot)
+  if ($env:E2E_FRONTEND_PORT) {
+    $config.http.cors.allow_origins += "http://127.0.0.1:$($env:E2E_FRONTEND_PORT)"
+  }
   $config | ConvertTo-Json -Depth 10 | Set-Content `
     -LiteralPath (Join-Path $applicationRoot "workspace_execution.langgraph.json") `
     -Encoding utf8NoBOM

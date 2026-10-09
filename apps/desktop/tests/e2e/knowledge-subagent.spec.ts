@@ -10,17 +10,25 @@ async function ask(page: import("@playwright/test").Page, prompt: string) {
   await page.getByRole("button", { name: "发送消息" }).click();
 }
 
+async function expandTask(page: import("@playwright/test").Page) {
+  const process = page.locator('[data-slot="aui_chain-of-thought"]').first();
+  const outer = process.locator('[data-slot="aui_chain-of-thought-trigger"]');
+  await expect(outer).toBeVisible({ timeout: 30_000 });
+  if ((await outer.getAttribute("aria-expanded")) === "false")
+    await outer.click();
+  await process.locator('[data-slot="tool-group-trigger"]').click();
+  return process;
+}
+
 test("real task-child stream shows a subagent card and grounded parent citation", async ({
   page,
 }) => {
   await ask(page, "知识库成功");
 
-  const timeline = page.locator('[data-slot="tool-timeline"]');
-  await expect(timeline).toHaveCount(1);
-  await expect(timeline.getByRole("button", { name: /用时/u })).toBeVisible({
+  await expect(page.getByRole("button", { name: /查看引用 E1/u })).toBeVisible({
     timeout: 30_000,
   });
-  await timeline.getByRole("button").first().click();
+  const timeline = await expandTask(page);
   const child = timeline.locator(
     'section[aria-label="知识库研究员子代理活动"]',
   );
@@ -36,7 +44,7 @@ test("real task-child stream shows a subagent card and grounded parent citation"
   await expect(page.locator('article[aria-label^="E1 ·"]')).toBeFocused();
   expect(
     await citation.evaluate((node) =>
-      node.closest('[data-slot="tool-timeline"]'),
+      node.closest('[data-slot="aui_chain-of-thought"]'),
     ),
   ).toBeNull();
   await expect(
@@ -51,7 +59,7 @@ test("real task-child stream shows a subagent card and grounded parent citation"
   await expect(
     page.getByRole("button", { name: /查看引用 E1/u }),
   ).toBeVisible();
-  await timeline.getByRole("button").first().click();
+  await expandTask(page);
   await expect(timeline.getByText("知识库研究员 · 子代理")).toBeVisible();
   await expect(timeline.getByText("已完成", { exact: true })).toBeVisible();
 });
@@ -81,8 +89,7 @@ test("no-evidence task cannot turn an unsupported answer into a citation", async
   await expect(page.getByRole("button", { name: /查看引用 E1/u })).toHaveCount(
     0,
   );
-  const timeline = page.locator('[data-slot="tool-timeline"]');
-  await timeline.getByRole("button").first().click();
+  const timeline = await expandTask(page);
   await expect(timeline.getByText("知识库研究员 · 子代理")).toBeVisible();
   await expect(timeline.getByText("已完成", { exact: true })).toBeVisible();
 });
@@ -91,7 +98,7 @@ test("stop leaves the child stopped and never invents a terminal citation", asyn
   page,
 }) => {
   await ask(page, "知识库取消");
-  const timeline = page.locator('[data-slot="tool-timeline"]');
+  const timeline = await expandTask(page);
   const child = timeline.locator(
     'section[aria-label="知识库研究员子代理活动"]',
   );
@@ -121,8 +128,7 @@ test("failed research is not presented as a successful completed child", async (
   await expect(
     page.getByText("无法验证知识库引用，暂不提供结论。", { exact: true }),
   ).toBeVisible({ timeout: 30_000 });
-  const timeline = page.locator('[data-slot="tool-timeline"]');
-  await timeline.getByRole("button").first().click();
+  const timeline = await expandTask(page);
   const child = timeline.locator(
     'section[aria-label="知识库研究员子代理活动"]',
   );
@@ -180,11 +186,10 @@ test("320px CJK query keeps the child disclosure and citation keyboard-accessibl
 }) => {
   await page.setViewportSize({ width: 320, height: 760 });
   await ask(page, "知识库成功 " + "很长的工程问题ABC-123。".repeat(28));
-  const timeline = page.locator('[data-slot="tool-timeline"]');
-  await expect(timeline.getByRole("button", { name: /用时/u })).toBeVisible({
+  await expect(page.getByRole("button", { name: /查看引用 E1/u })).toBeVisible({
     timeout: 30_000,
   });
-  await timeline.getByRole("button").first().click();
+  const timeline = await expandTask(page);
   const child = timeline.locator(
     'section[aria-label="知识库研究员子代理活动"]',
   );
