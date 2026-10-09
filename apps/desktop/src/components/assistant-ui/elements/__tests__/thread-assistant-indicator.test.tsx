@@ -201,7 +201,7 @@ jest.mock("@assistant-ui/react", () => ({
   },
   unstable_useMentionAdapter: () => ({}),
   unstable_useTriggerPopoverRootContext: () => ({ subscribeAria: () => () => {}, getActiveAria: () => null }),
-  groupPartByType: () => [],
+  groupPartByType: () => () => [],
   useAuiState: (selector: (state: typeof mockState) => unknown) =>
     selector(mockState),
 }));

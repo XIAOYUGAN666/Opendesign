@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  Children,
-  cloneElement,
-  createContext,
-  isValidElement,
-  useContext,
-  type ReactNode,
-} from "react";
+import { Children, cloneElement, isValidElement, type ReactNode } from "react";
 import {
   makeAssistantDataUI,
   useAuiState,
@@ -16,7 +9,6 @@ import {
 
 import {
   parseKnowledgeCitations,
-  type KnowledgeAnswerGate,
   type KnowledgeCitationsV1,
 } from "@/lib/agent-server/knowledge-research-contract";
 
@@ -26,20 +18,6 @@ export function knowledgeCitationDomId(
   evidenceId: string,
 ): string {
   return `knowledge-citation-${encodeURIComponent(messageId)}-${encodeURIComponent(taskToolCallId)}-${evidenceId}`;
-}
-
-export const KnowledgeCitationContext =
-  createContext<KnowledgeCitationsV1 | null>(null);
-
-export const KnowledgeAnswerGateContext =
-  createContext<KnowledgeAnswerGate | null>(null);
-
-export function useKnowledgeAnswerGate(): KnowledgeAnswerGate | null {
-  return useContext(KnowledgeAnswerGateContext);
-}
-
-export function useKnowledgeCitations(): KnowledgeCitationsV1 | null {
-  return useContext(KnowledgeCitationContext);
 }
 
 function linkedNodes(

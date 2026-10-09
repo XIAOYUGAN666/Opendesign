@@ -20,7 +20,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ApprovalPresentation } from "@/components/chat/approval-presentation";
 import { WorkspaceToolCallPresentation } from "@/components/chat/tool-call-presentation";
-import { AssistantMessage } from "@/components/assistant-ui/assistant-message";
+import { KnowledgeCitationTextPart } from "@/components/chat/knowledge-citation-text-part";
 import { KnowledgeCitationsDataUI } from "@/components/chat/knowledge-citation-text";
 import {
   createContext,
@@ -187,7 +187,7 @@ function PermissionProfileComposerAction() {
 }
 
 const WORKSPACE_THREAD_COMPONENTS: ThreadComponents = {
-  AssistantMessage,
+  Text: KnowledgeCitationTextPart,
   ToolFallback: WorkspaceToolCallPresentation,
   ViewportFooterInteraction: ApprovalPresentation,
   ComposerActionBarLeading: PermissionProfileComposerAction,

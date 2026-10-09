@@ -6,6 +6,28 @@ OpenDesign 的测试按 runtime owner 分层。当前代码、配置和本次实
 
 ## Desktop Frontend
 
+### 前端视觉与交互验收
+
+本节是 2026-10-07 更新的验收方法，不是本轮产品测试结果。适用于后续前端变更；视觉/状态标准见 [Design System](../../apps/desktop/docs/design-system.md#布局与可访问性验收)，工程与性能标准见[Frontend 工程规范](../../apps/desktop/docs/frontend-engineering.md#性能改进顺序)。
+
+先用一句话确定目标流程：入口页面 → 操作/状态 → 预期渲染与权威结果。例如 `/` → 会话重命名失败 → Dialog 保留输入、显示安全错误并可重试。先执行 owning component/hook/client 的 focused Jest 与相关既有 E2E，再执行 Desktop 作用域要求的全量命令；本节不新增 script、依赖或 fixture 能力。
+
+| 证据                                      | 检查内容                                                                | 能证明什么                                         |
+| ----------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------- |
+| source/contract 与 focused tests          | owner、异步 identity、错误、安全 gate、状态映射                         | 具体边界和行为；不证明视觉几何                     |
+| 全量 typecheck/Jest/lint/format/build/E2E | 既有作用域命令与实际退出码                                              | 类型、构建与自动化回归；历史结果不能替代本次执行   |
+| 真实浏览器探索                            | 页面 URL/title、有效内容、无框架 error overlay、console、目标交互后状态 | 页面确实渲染且动作生效                             |
+| 同状态截图比对                            | 固定尺寸、主题、数据、设计基准与实际渲染                                | 文案、布局、字体、颜色、间距/容器、图标与响应式    |
+| Windows Tauri WebView                     | picker/clipboard/IME、焦点、缩放、Host lifecycle 和适用的原生流程       | 对应 native 边界；不外推未执行的工程软件/installer |
+
+探索渲染界面时，按当前会话 Browser skill 的可用性和工作流优先使用 Browser；不可用时按 skill 记录原因并使用仓库 Playwright，调用失败后的 fallback 遵循该 skill 的许可规则。Browser 探索不能替代版本控制中的 `pnpm run test:e2e`。已有 Playwright 固定串行和 fixture 隔离配置，不能为加速共享有全局 marker 的 fixture 或复用日常 Agent state。
+
+视口按 Design System 覆盖标准/窄/宽桌面和一个浏览器响应式尺寸；同时检查浅色/深色、空/密集/长文本、错误、加载与目标流程的重要状态。浏览器测试不代表移动产品支持。涉及 native 输入或 Host 行为时，另运行适用的现有 Tauri checklist，不以 Chrome 结果替代。
+
+主要 redesign 保留已明确的设计基准和最新渲染截图，直接查看二者，至少比较文案、布局、字体、配色、间距/容器五项，并记录图标与重要状态差异。截图尽量同尺寸；无法做到时明确限制。无设计稿的小修以既有页面和 Design System 为基准。临时截图、trace、QA 脚本默认置于仓库外；不新增永久 QA 报告或以设计示例冒充真实结果。
+
+报告最少包含：改了什么、测试环境/数据、实际命令与结果、目标交互观察、截图/差异修复、未执行的 native/external checks。性能另记录 production build、设备/数据规模与前后测量；不能用 dev build 数字声明生产优化。失败和 skip 分开说明，不把一次点击、build 成功或 mock 成功写成完整产品验收。
+
 ### 项目目录编辑与 Workspace 身份
 
 Frontend 的 Workspace catalog、selection、projection、client 与编辑组件使用就近 Jest；`tests/e2e/workspace-editing.spec.ts` 与 `workspace-preflight.spec.ts` 验证真实浏览器中的菜单悬停/键盘、失败重试、移除后的未分组、刷新和已有会话继续发送。API focused 为 `tests/integration/test_workspaces_api.py`、`test_workspace_migrations.py`、`test_workspace_runtime_binding.py`、`test_workspace_snapshot_service.py` 与 `knowledge/test_knowledge_migrations.py`，使用独立临时 PostgreSQL；覆盖旧库升级、重复升级、同目录 ID、名称边界、保留文件、binding 与 Tauri-only 路径权限。
@@ -45,16 +67,18 @@ pnpm run test:e2e:browser
 - `tests/e2e/typography.spec.ts` 验证 Noto Sans SC/Geist Mono computed stack、本地 `_next/static/media` 字体请求、Light/Dark、中英文混排以及宽窄 viewport。
 - `tests/e2e/browser-development.spec.ts` 使用独立 `playwright.browser.config.ts`，以 `NEXT_PUBLIC_BROWSER_DEV=1` 和 fixture loopback URL 启动 Next，验证 browser client 的真实 `/ok`/assistant 探测、Thread List 历史加载、Composer 发送与流式回复。它不使用 Tauri IPC，也不替代真实 `pnpm run tauri dev` smoke。
 
-工具活动 focused gates：
+Chain of thought focused gates：
 
 ```powershell
 cd apps\backend\agent-server
-uv run python -m pytest -q tests/agent/test_params.py
-cd ..\..\..\desktop
-pnpm test -- --runInBand src/components/assistant-ui/__tests__/session-timeline.test.tsx src/components/assistant-ui/__tests__/assistant-message.test.tsx src/components/chat/__tests__/tool-call-presentation.test.tsx src/components/__tests__/thread-thinking-indicator.test.tsx
+uv run python -m pytest -q tests/agent/test_chain_of_thought_fixture.py
+cd ..\..\desktop
+pnpm test -- --runInBand src/components/assistant-ui/elements/__tests__/chain-of-thought.aui.test.tsx src/components/assistant-ui/elements/__tests__/thread.aui.test.tsx src/components/chat/__tests__/knowledge-citation-text-part.test.tsx src/components/chat/__tests__/tool-call-presentation.test.tsx
 pnpm exec playwright test tests/e2e/tool-activity.spec.ts
 pnpm exec playwright test --config playwright.browser.config.ts tests/e2e/tool-activity.spec.ts
 ```
+
+标准与 browser-mode 配置均支持 `$env:E2E_FRONTEND_PORT="3137"`，并使用独立 Next 构建目录，避免占用正在运行的 Tauri dev port `3000`。两套夹具仍共用测试端口 `8123/8124`，必须顺序运行。Agent full pytest 如与原生服务的默认状态目录锁冲突，设置独立的绝对 `AGENT_SERVER_STATE_DIR` 后重跑，不停止用户服务。
 
 fixture Playwright 只证明 part partition、刷新 hydration、单一 approval action owner 与取消展示；真实 Tauri WebView 另验 native composition，Agent checkpoint 另验 server boundary，外部 Provider 另验真实 tool contract/side effect。任一门禁都不能替代 production-like persistence 或 hard-kill durability。字体网络失败也不得被 tool focused suite 掩盖为全量通过。
 
@@ -233,16 +257,16 @@ Windows EFS acceptance 使用显式 ignored tests，需将 `PLUGIN_STORAGE_TEST_
 
 以下证据区分 Provider、native Bridge、Tauri Host、Agent runtime、Frontend fixture、real Tauri/Rhino 与外部发布。确定性与发布检查通过不表示 Rhino 已启动或真实 Tauri/Rhino 会话已通过。
 
-| Owner / gate | 实际验证 | 结果与边界 |
-| --- | --- | --- |
-| Provider | `apps/backend/plugins/rhino` 的 lock、full pytest、Ruff format/check、mypy | `386 passed, 14 warnings`；不证明真实 Rhino 调用 |
-| Native Bridge | `RhinoMcpBridge.sln` restore/build/test，双目标 `net48;net8.0` | build 零 warning/error；45 native deterministic tests passed；不证明在 Rhino 内载入 |
-| Release package | 两次 build + independent verifier + anonymous public refetch | 两次 archive SHA-256 一致：`6a363ffa98aeaa55645a3e1e27a07aeee09c054ae88bd75370b0b8c6ae8de494`；verifier 接受 1,960 文件、双 TFM 的 manifest capability digest 与 70/4/2 inventory；v0.1.0 由 `rhino-publisher-v1` 签名并匿名复验，catalog SHA-256 为 `b31d215b029da2cb30b148efdda587abfb88e63742db9352e3dbbb0edc415915` |
-| Agent Server | 完整 `uv run --frozen pytest -q` 与独立 Rhino release process integration | final full rerun `579 passed, 43 skipped, 1 warning`；前一轮有一个 Phase 0 profile-persistence failure，单测与随后全量复跑通过；process test 使用实际 Provider archive、BridgeTestHost 和 Agent MCPAdapter，不启动 Rhino |
-| Tauri Core | `cargo fmt --check`、Clippy、`cargo test`、`cargo check` | 全部通过；包含 package registry、Yak/lifecycle、Bridge authentication、Agent attachment 与 fail-closed command tests |
-| Frontend | contract drift、typecheck、Jest、lint、targeted Prettier、build、full Playwright | contract/typecheck/Jest `86 suites / 397 tests`/build通过；lint 0 errors、2 warnings；Rhino plugin fixture E2E 通过。完整 Playwright `22 passed / 8 failed`，失败在 approval/chat/permission-profile/tool-activity；没有独立证明其为既有基线。全项目 format check 报 9 个非 Rhino plugin 文件，本轮未改写其它 owner 文件 |
-| Real Tauri + Rhino | [`rhino-plugin-tauri-checklist.md`](../../apps/desktop/tests/e2e/rhino-plugin-tauri-checklist.md) | Case 1 仅部分只读身份盘点，Case 2–14 `OPEN / NOT RUN`；production-signed release 已就绪，但本轮未启动或控制 Rhino |
-| External publication | production signing, GitHub Release, anonymous refetch and Rust verification | 全部通过；公开 v0.1.0 asset 已匿名获取并匹配签名 archive/catalog 摘要；应用内 catalog 已加入签名条目且 RFEM 原条目字节未变 |
+| Owner / gate         | 实际验证                                                                                          | 结果与边界                                                                                                                                                                                                                                                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Provider             | `apps/backend/plugins/rhino` 的 lock、full pytest、Ruff format/check、mypy                        | `386 passed, 14 warnings`；不证明真实 Rhino 调用                                                                                                                                                                                                                                                                         |
+| Native Bridge        | `RhinoMcpBridge.sln` restore/build/test，双目标 `net48;net8.0`                                    | build 零 warning/error；45 native deterministic tests passed；不证明在 Rhino 内载入                                                                                                                                                                                                                                      |
+| Release package      | 两次 build + independent verifier + anonymous public refetch                                      | 两次 archive SHA-256 一致：`6a363ffa98aeaa55645a3e1e27a07aeee09c054ae88bd75370b0b8c6ae8de494`；verifier 接受 1,960 文件、双 TFM 的 manifest capability digest 与 70/4/2 inventory；v0.1.0 由 `rhino-publisher-v1` 签名并匿名复验，catalog SHA-256 为 `b31d215b029da2cb30b148efdda587abfb88e63742db9352e3dbbb0edc415915`  |
+| Agent Server         | 完整 `uv run --frozen pytest -q` 与独立 Rhino release process integration                         | final full rerun `579 passed, 43 skipped, 1 warning`；前一轮有一个 Phase 0 profile-persistence failure，单测与随后全量复跑通过；process test 使用实际 Provider archive、BridgeTestHost 和 Agent MCPAdapter，不启动 Rhino                                                                                                 |
+| Tauri Core           | `cargo fmt --check`、Clippy、`cargo test`、`cargo check`                                          | 全部通过；包含 package registry、Yak/lifecycle、Bridge authentication、Agent attachment 与 fail-closed command tests                                                                                                                                                                                                     |
+| Frontend             | contract drift、typecheck、Jest、lint、targeted Prettier、build、full Playwright                  | contract/typecheck/Jest `86 suites / 397 tests`/build通过；lint 0 errors、2 warnings；Rhino plugin fixture E2E 通过。完整 Playwright `22 passed / 8 failed`，失败在 approval/chat/permission-profile/tool-activity；没有独立证明其为既有基线。全项目 format check 报 9 个非 Rhino plugin 文件，本轮未改写其它 owner 文件 |
+| Real Tauri + Rhino   | [`rhino-plugin-tauri-checklist.md`](../../apps/desktop/tests/e2e/rhino-plugin-tauri-checklist.md) | Case 1 仅部分只读身份盘点，Case 2–14 `OPEN / NOT RUN`；production-signed release 已就绪，但本轮未启动或控制 Rhino                                                                                                                                                                                                        |
+| External publication | production signing, GitHub Release, anonymous refetch and Rust verification                       | 全部通过；公开 v0.1.0 asset 已匿名获取并匹配签名 archive/catalog 摘要；应用内 catalog 已加入签名条目且 RFEM 原条目字节未变                                                                                                                                                                                               |
 
 McNeel 当前文档推荐 Rhino 8 Windows multi-target `net48;net8.0`；Rhino 9 转向 `net10.0` 是另一个 target，不在当前 Rhino 8 integration 声明的支持范围内。官方 Yak 安装/卸载在 Rhino 下次启动时生效，因此 Tauri 不代为启动或关闭 Rhino。
 

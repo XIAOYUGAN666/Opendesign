@@ -1,5 +1,9 @@
 # 当前状态
 
+2026-10-07，助手过程展示已实现并接通官方 Chain of thought：生产入口为 [默认 Thread 消息](../apps/desktop/src/components/assistant-ui/elements/thread.aui.tsx)，通过官方 GroupedParts 管理 part scope，并用[展示组合](../apps/desktop/src/components/assistant-ui/elements/chain-of-thought.aui.tsx) 补充文字归组与外层锁定；旧 assistant-message/session-timeline 已移除。过程文字随新思考／工具立即归位，回复开始收起一次，后续 token 保留手动展开选择；未来事件未到达时，尾部文字仍只能是回复候选。知识引用门禁保留在同消息文本 renderer。
+
+本轮 typecheck、static build、全量 Jest（97 suites / 437 tests）、lint（0 errors / 3 warnings）、文档检查与 diff 检查通过；过程专项标准/browser 两套各 4 项通过。Agent focused 为 578 passed，最终 full pytest 使用独立状态目录为 662 passed / 49 skipped，新增夹具 2 项验证真实消息 chunk 与普通聊天路径隔离。标准 E2E 为 38/44，browser 为 23/24，知识引用为 8/9；剩余失败涉及产物区、复制按钮、旧同名定位与已不存在的 Refresh 预期，不能声称全量 E2E 通过。全量 format check 的未改动文件问题仍开放。Windows Tauri 已实测历史渲染、内层详情和真实运行的处理锁定、回复自动收起及展开保持；该运行仅执行只读目录／技能查询，当前未挂载 Rhino 工具，不能作为真实 Rhino 读取或 Provider 验收证据。验证入口见 [测试](development/testing.md) 与 [过程 E2E](../apps/desktop/tests/e2e/tool-activity.spec.ts)。
+
 项目编辑与 Workspace 统一身份已实现：UI 统一称“项目”，业务代码、路由、metadata、附件/审批 scope 和数据库统一为 Workspace。侧边栏提供悬停/聚焦菜单、重命名与删除弹窗；删除仅隐藏列表入口，原会话进入未分组并保留目录绑定。创建/重加同一目录复用原 ID。完整路径通过 Tauri 专用 IPC 展示。职责和结构见 [Desktop 架构](../apps/desktop/docs/architecture.md#项目目录与编辑)。
 
 本机正式数据库已升级至 `0008_unify_workspace_identity`，原 22 张表的数据字段和关系一致；2 个空闲历史会话完成 owner 内迁移，旧消息字节不变，真实 Tauri 已验证历史读取、继续回复、重命名、移除/恢复、浅深主题悬浮卡片及完整路径。临时迁移脚本和编译缓存已删除，仅保留正式 Alembic 链；不提供常驻旧契约兼容。确定性测试和全量门禁限制见[项目目录验证](development/testing.md#项目目录编辑与-workspace-身份)。

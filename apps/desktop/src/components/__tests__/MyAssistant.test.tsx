@@ -89,8 +89,8 @@ jest.mock("@/components/chat/tool-call-presentation", () => ({
   WorkspaceToolCallPresentation: () => null,
 }));
 
-jest.mock("@/components/assistant-ui/assistant-message", () => ({
-  AssistantMessage: () => null,
+jest.mock("@/components/chat/knowledge-citation-text-part", () => ({
+  KnowledgeCitationTextPart: () => null,
 }));
 
 jest.mock("@/components/chat/workspace-preflight-bar", () => {

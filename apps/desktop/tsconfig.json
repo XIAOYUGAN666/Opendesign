@@ -1,11 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": [
-      "DOM",
-      "DOM.Iterable",
-      "ES2022"
-    ],
+    "lib": ["DOM", "DOM.Iterable", "ES2022"],
     "allowJs": false,
     "skipLibCheck": true,
     "strict": true,
@@ -23,18 +19,10 @@
       }
     ],
     "paths": {
-      "@/*": [
-        "./src/*"
-      ],
-      "plugin-host-client": [
-        "./src/lib/plugins/client.ts"
-      ]
+      "@/*": ["./src/*"],
+      "plugin-host-client": ["./src/lib/plugins/client.ts"]
     },
-    "types": [
-      "node",
-      "jest",
-      "@testing-library/jest-dom"
-    ]
+    "types": ["node", "jest", "@testing-library/jest-dom"]
   },
   "include": [
     "next-env.d.ts",
@@ -43,10 +31,9 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
     ".next/e2e/types/**/*.ts",
-    ".next/e2e/dev/types/**/*.ts"
+    ".next/e2e/dev/types/**/*.ts",
+    ".next/browser-e2e/types/**/*.ts",
+    ".next/browser-e2e/dev/types/**/*.ts"
   ],
-  "exclude": [
-    "node_modules",
-    "tests/fixtures/phase0-interrupt-ui/.next/**"
-  ]
+  "exclude": ["node_modules", "tests/fixtures/phase0-interrupt-ui/.next/**"]
 }
