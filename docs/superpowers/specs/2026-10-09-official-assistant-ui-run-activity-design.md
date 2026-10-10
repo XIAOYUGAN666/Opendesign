@@ -12,6 +12,8 @@
 
 核心目标是删除重复链路。替代顺序为：官方现成功能 → 官方配置 → 官方公开扩展点的最小通用组合 → 确无替代的最小业务实现。专用发现、任务识别、阶段推断、进度表示、重复状态、专用展示及仅服务于这些功能的契约/接线，均随官方替代删除；调用官方 hooks 不能成为保留上层专用流程的理由。
 
+目标代码还须高内聚、低耦合、职责明确、依赖单向、命名准确，便于测试与维护。按职责和变化原因组织：一起变化的投影与渲染就近，独立变化的运行接线、任务 UI 和业务来源保持边界。简洁指减少重复、无效封装和理解成本，不压缩语句或省略必要校验；不规定文件数/行数。单一消费者的小 helper、类型和局部 hook 就近，只有明确职责边界、独立测试价值或真实复用才拆分。第 9 节确定本次目标位置，不按执行步骤拆成大量文件，也不继续把业务解析和渲染堆入 MyAssistant。
+
 鉴权、实际检索、来源校验、审批恢复和私有数据保护保留的是必要职责，现有文件、wrapper、整套流程仍须逐项替换或缩减。已采用的 create_deep_agent、create_agent、CompiledSubAgent、ToolStrategy、@tool、ToolRuntime 正常复用。删除专用 Tool Call 展示，不删除标准 tool-call 数据、toolCallId、task 或 MCP contract。
 
 不引入另一套完整 Chain of Thought。允许 MessagePrimitive.GroupedParts、groupPartByType、公开 custom groupBy；不修改官方内部 group-chainOfThought 命名。保留唯一根 useStreamRuntime / AssistantRuntimeProvider 与现有 LangGraph 兼容 Agent Server，不为 child 开 stream、连接或可写 Runtime，不由前端拼接 child transcript 回父模型。
@@ -174,6 +176,8 @@ messages===undefined 代表 attachment 未提供，保留 fallback/明确缺失�
 
 内容验收只覆盖当前实际公开输出：根/普通 child 已有的 reasoning、工具、文本，以及真实返回的来源/文件/图片不能静默丢失；知识 child 已被后端过滤的 reasoning、私有图像不要求前端制造。内部数据隐藏，实际来源安全展示遵守第 7 节。未出现的未来消息类型不扩大本次门槛。类型编译、PartByIndex scope、嵌套 renderer、原始 part 挂载唯一性与动作省略仍需实施验证；这是已选定设计的验证事项，不再等待组合授权。
 
+此通用组合由第 9 节的 task-presentation.tsx 承载，只消费官方 part/group/messages 和公开组件接口。来源 Text/data 等可选 renderer 在 MyAssistant 装配层注册，并通过公开 components/children 组合传入；task 模块不反向 import 来源业务实现、MyAssistant 的业务 hooks 或 API client。移除可选来源增强后，官方任务状态、普通工具和原生子会话仍可呈现；不为补齐详情查询 FastAPI、Tauri 或另一份任务数据。
+
 ### 5.4 同一根运行最大同时执行 3
 
 **参数与范围：** 顶层 RunnableConfig.max_concurrency=3，不放在 configurable。约束同一主逻辑运行当前执行尝试中根图直接委派的活动子智能体，按不同父 task toolCallId 计数；并行普通工具也占该根图执行器的名额。该值不是累计委派预算、任务卡数量、子类型数量或跨 Thread 配额。取消/interrupt 暂停后退出的执行区间不计活动；恢复后的实际重新进入另计区间，仍归属同一 logical run/task。
@@ -285,14 +289,14 @@ attention 与现有 footer 指定唯一挂载，同一 approval 不出现两次�
 
 | 现有路径／职责 | 官方替代能力 | 必要业务差异 | 最终唯一负责位置 | 删除／保留依据 |
 | --- | --- | --- | --- | --- |
-| chat/tool-call-presentation、knowledge-subagent-presentation、knowledge-subagent-discovery | adapter native attachment、thread.tasks、TaskGroup/Card/Tray | 无知识专用任务展示差异 | 官方根 Runtime＋通用组件槽 | 删除名称/parentId 发现、阶段/耗时/消息数量推断、childSteps/专用卡及注册；不能改名 generic 保留。 |
-| MyAssistant、Thread/AssistantMessage | useStreamRuntime、公开 Thread slots/GroupedParts | 根运行/答案最小注释、既有审批 | MyAssistant 单一 provider；消息组合只读投影 | 保留根 owner，移除 WorkspaceToolCallPresentation；TaskCard 不另发现或转换一次。 |
+| chat/tool-call-presentation、knowledge-subagent-presentation、knowledge-subagent-discovery | adapter native attachment、thread.tasks、TaskGroup/Card/Tray | 无知识专用任务展示差异 | 官方根 Runtime；chat/task-presentation 的公开组合；官方 TaskTray | 删除名称/parentId 发现、阶段/耗时/消息数量推断、childSteps/专用卡及注册；不能改名 generic 保留。 |
+| MyAssistant、Thread/AssistantMessage | useStreamRuntime、公开 Thread slots/GroupedParts | 根运行/答案最小注释、既有审批 | MyAssistant 单一 provider；chat/run-activity-presentation 只读消息组合 | 保留根 owner，移除 WorkspaceToolCallPresentation；TaskCard 不另发现或转换一次。 |
 | agent/composition、subagents/factory、knowledge definition | create_deep_agent/create_agent/CompiledSubAgent/ToolStrategy | 知识检索职责、模型选择 | Agent graph 装配及知识 child 定义 | 正常官方装配复用；不重写 framework。definition 不再强制保留 PrivateVisualRunnable。 |
 | knowledge tools/client | @tool/ToolRuntime、content_and_artifact、标准 Document；retriever 可封装既有 API | scoped HTTP、snapshot 和安全错误；不是聊天传输 | Agent 只保留单一窄检索 tool/client 接入 | client 保留最小业务请求职责，不永久保留 wrapper；无实际复用不叠加自制 BaseRetriever/适配层。 |
 | API internal_routes / retrieval/coordinator / integrations/qdrant | 官方 Qdrant client；LangChain vector store/retriever/Document | 当前三向量 RRF、IDF scope、PG 当前版本 snapshot、manifest/asset 校验 | Business API 检索 owner | 这些责任不能由 Task UI 替代；见下文逐项比较，能替代的检索算法/投影实现才替换，不迁移数据库权限。 |
-| knowledge registry / schemas / evidence validation | ToolMessage.artifact、Document.id/metadata、ToolStrategy | 真实证据身份、snapshot、一致性、页/视觉声明 | child 后端的来源验证边界 | 删除 E<n> 编号 registry 和为 UI 携带的 attempts/elapsed/阶段；缩为必要 artifact 索引及来源验证，不保留旧全套 ResearchResult。 |
+| knowledge registry / schemas / evidence validation | ToolMessage.artifact、Document.id/metadata、ToolStrategy | 真实证据身份、snapshot、一致性、页/视觉声明 | child schemas/tools/middleware 的业务边界，具体归属见 9.3 | 删除 registry.py 的 E<n> 注册表；必要 artifact 类型/稳定来源键归 schemas，证据查验归 middleware。不保留旧全套 ResearchResult 或 UI attempts/elapsed/阶段。 |
 | middleware/knowledge_citations | 官方 task ToolMessage / 结构化输出 / ui reducer | 主答案中的跨任务引用/页声明需验证 | Agent 根最终答案校验 | 替换 len(tasks)!=1、按名称扫描、单结果配对与首份 data；不重复 child 全结果判定，不复制 transcript。 |
-| knowledge-citation-text-part / knowledge-research-contract / citation-text | Markdown/Source/文件等公开呈现，安全业务 source slot | 私有文档无公共 URL，仍需真实授权打开及 wire validation | 前端来源安全展示；最终判定由后端 | 删除 task 数量 gate、task outcome 推导/完整研究验证；保留最小 payload/link 校验和真实来源访问。 |
+| knowledge-citation-text-part / knowledge-research-contract / citation-text | Markdown/Source/文件等公开呈现，安全业务 source slot | 私有文档无公共 URL，wire/link 验证仍必要；现有点击只定位来源卡 | chat/source-presentation＋lib/agent-server/source-contract；最终判定由后端 | 删除旧文件与专属名称、task 数量 gate、task outcome 推导/完整研究验证；必要来源展示合并为可选模块，不用它判 task 状态。 |
 | knowledge middleware/visuals/cache | 官方 context、ModelRequest.override、multimodal、tracing 扩展 | 私有图像不可入 checkpoint/traces/公开 stream，取消须清理 | 仅知识视觉调用的后端 scope | 替换或缩减现有调用 wrapper/过滤；不扩展为全部 child 流程，见 7.4。 |
 | middleware/factory、prompt、security/approval_resume | RunnableConfig.max_concurrency、官方 run/resume | 上限 3 的服务端规范与现有权限 | Agent Server 边界/根图 config | 删除单次累计限制与 once prompt；补恢复 config，保留模型预算和审批校验，不增加调度器。 |
 
@@ -363,31 +367,141 @@ Runtime TaskCard/ToolFallback 的通用 Approval 动作不天然适配既有业�
 
 单/多 child 同时 interrupt、批准/拒绝、失败重试、取消、恢复、Thread 切换与旧 checkpoint 均须验证；同一决定仅一个有效 resume，提交成功不等于执行成功。保持原权限/grant 边界，恢复 config 同样受第 5.4 节约束；child 只读会话不新增发送/重试/取消入口。
 
-## 9. 清理清单与迁移原则
+## 9. 目标组织、迁移映射与完整退役
 
-本表是后续处理，**本轮未删除运行代码**。
+以下是后续目标，**本轮仅修订 spec，未创建、移动或删除这些生产文件**。路径基于本地目录及引用核查，不改变无关 Workspace、附件、权限、知识管理页面或其他业务目录。
 
-| 当前入口/职责 | 删除、替换或保留 |
-| --- | --- |
-| elements/chain-of-thought.aui.tsx 与 Thread phase/推断/锁定 | RunActivity 接通后删除自研功能与专属 tests/mocks；不删官方内部 group 名。 |
-| elements/tool-call.tsx、chat/tool-call-presentation.tsx | 删除 ToolCall、WorkspaceToolCallPresentation、知识分支、格式化/异常披露；先审查安全 owner。 |
-| MyAssistant 的旧 ToolFallback 覆盖 | 移除 import/覆盖，官方 fallback；唯一 runtime、typed approval/data/Text 接线保留。 |
-| chat/knowledge-subagent-presentation.tsx、lib/agent-server/knowledge-subagent-discovery.ts | 删除名称/parentId 过滤、phase/child-step/outcome 展示与专属 exports/tests；不改名保留。 |
-| elements/tool-timeline.tsx、reasoning-panel.aui.tsx、reasoning-panel.tsx | 删除旧 timeline/Static panel、专属 tests/mocks/styles；保留 Runtime Reasoning。 |
-| namespace/订阅/轮询/SSE/WebSocket/累计器 | 当前未发现应用专属实现，复核后只删实际重复者；保留 SDK/root HTTP/无关 timer。 |
-| knowledge-research-contract.ts | 删除旧进度、task outcome/单任务 gate 和前端重复研究判定；缩为来源 wire/link 验证，typed source 按 owner 生成。 |
-| knowledge-citation-text-part.tsx、knowledge-citation-text.tsx | 移除 tasks.length gate/首份 data 假设，替换最终来源关联；只保留必要安全来源展示，不做 task 判定。 |
-| elements/thread.aui.tsx | 移除过程自研层，接 RunActivity/真实 TaskGroup；保留无关 Composer、附件、action bar/分支。 |
-| Runtime fallback/group/reasoning 与新官方组件 | 同源可核验导入与完整依赖，核对 exports/版本并解决 transcript seam。 |
-| Agent root 标记 | 官方 middleware/state/reducer＋既有 identity，不新增 child schema/状态机/runtime。 |
-| middleware/factory、system_prompt/prompt.py、knowledge_researcher/prompts.py | 删除 task run_limit=1 和 once 策略、父/child 的 E<n> 全局引用及单结果数组配对假设；改用已验证 source_id。官方 max_concurrency=3 由服务端统一规范，其他真实预算保留。 |
-| knowledge registry/schema/citations middleware | 用标准 artifact/Document 身份及简洁结构化结果替代 E 编号和完整结果重判；唯一后端最终引用校验，不只删数量判断。 |
-| API retrieval/client 接入 | 保留最小 authenticated HTTP/检索差异，官方配置等价证明后替换可替代算法/投影；不转移 DB owner 或重建存储。 |
-| knowledge_researcher 后端 | 保留必要检索/来源/视觉保护职责；替换 E 编号 registry、重复 ResearchResult/预算展示；按 7.4 删除或缩为唯一视觉 guard，不预先保留整目录。 |
-| ApprovalPresentation/contract/backend policy/resume | 保留唯一 submit/安全校验，先验标准父 resume；有实际 scope 缺口才最小接线，统一执行 config。 |
-| tests/e2e、样式、导出和长期文档 | 替换旧 UI 断言与专属 mocks，保留流/审批/知识证据，不改写旧通过记录。 |
+### 9.1 本次目标目录与模块入口
 
-后续顺序：官方来源/依赖/API 门禁 → 唯一根 Runtime/实际 Agent 的替代数据路线、task grouping、恢复验证 → 最小 root 标记及业务/审批组合 → 主过程/child 行为验证 → 删除已证明被替代的 source/注册/tests/styles/exports → owner 回归及长期文档。不留并行新旧入口、空 renderer 层或改名旧协议。本段是原则，不是本轮进入实施计划。
+树中无标注的文件当前已存在；**拟新增**表示目标文件，不能当作现有能力。官方依赖文件仍按第 3 节的 registry/import closure 落入现有承载目录；下树列出本次关键入口，不另建官方组件副本。
+
+```text
+apps/desktop/
+  src/components/
+    MyAssistant.tsx                          # 唯一 Runtime；注册、配置、少量组合
+    assistant-ui/
+      elements/
+        thread.aui.tsx                       # Thread 布局/公开槽，保留 Shell/动作/Composer
+        run-activity.tsx                     # 拟新增：官方 props RunActivity
+        task-card.tsx                       # 拟新增：官方基础 Card/Group
+        task-card.aui.tsx                   # 拟新增：官方 Runtime Card/Group
+        agent-status.tsx                    # 拟新增：官方基础状态组件
+        agent-status.aui.tsx                # 拟新增：官方 Runtime TaskTray
+        reasoning.aui.tsx                    # 官方 Runtime Reasoning
+        tool-group.aui.tsx                   # 官方 Runtime ToolGroup
+        tool-fallback.aui.tsx                # 官方 Runtime ToolFallback
+      utils/task.ts                         # 拟新增：官方 task utility
+    chat/
+      run-activity-presentation.tsx          # 拟新增：RootAssistantMessage、RunActivityHost
+      task-presentation.tsx                 # 拟新增：TaskGroupPresentation、TaskCardPresentation
+      source-presentation.tsx               # 拟新增：可选 SourceTextPart、SourceDataUI
+      approval-presentation.tsx              # 原有唯一审批提交 owner
+  src/lib/agent-server/
+    run-activity-contract.ts                 # 拟新增：根注释 wire 验证，不定义 task DTO
+    source-contract.ts                       # 拟新增：来源 wire/关联验证，窄历史只读解释
+    generated/presentation-contract.ts      # 拟新增：权威 Python schema 生成类型
+    approval-contract.ts                     # 保留既有审批 contract
+  scripts/generate-presentation-contracts.mjs # 拟新增：生成/check 上述类型
+
+apps/backend/agent-server/
+  app/agent/
+    agent.py                                 # 既有 graph factory/open_workspace_execution 作用域
+    composition.py                           # 既有 create_deep_agent 装配
+    run_context.py                           # 既有运行身份/context
+    run_config.py                            # 拟新增：根配置规范及执行 schema 版本规则
+    params/
+      assembly.py                            # 保留参数装配，不承载执行流程
+      middleware/
+        factory.py                           # 注册通用标记和实际业务 middleware
+        run_activity.py                      # 拟新增：根注释 typed source/公开 hook
+        runtime/model.py                     # 保留动态模型绑定边界
+        knowledge_citations/
+          contract.py                        # 替换为最小安全来源 wire，不依赖 child 研究草稿
+          middleware.py                      # 根知识答案发布前校验/来源关联
+      subagents/
+        factory.py                           # 仅注册官方 subagent 定义
+        knowledge_researcher/
+          definition.py                      # 知识业务定义，复用官方装配
+          tools.py                           # 实际检索 tool/content/artifact
+          client.py                          # 唯一窄 authenticated 知识服务 HTTP 接入
+          schemas.py                         # 简洁业务结果/artifact/稳定来源身份
+          middleware.py                      # child 调用前后保护与证据校验
+          scope.py                           # 必要检索/context 作用域
+          page_claims.py                     # 真实页/视觉声明验证
+          visuals.py                         # 仅保留 7.4 证明确需的最小私有视觉 scope
+          config.py / prompts.py / observability.py # 必要预算、业务提示与安全观测，删旧假设
+  app/security/
+    auth.py                                  # 权限及受保护 Thread.metadata 写入
+    approval_resume.py                       # 原有审批 claim/恢复语义
+    run_requests.py                          # 拟新增：公开运行请求 config/mode/版本边界
+  app/control_api/app.py                      # 既有 HTTP app；挂接请求边界
+  scripts/export_presentation_contracts.py   # 拟新增：导出实际权威 schema
+
+apps/backend/api-server/src/modules/knowledge/
+  internal_routes.py                         # 既有受保护检索入口
+  retrieval/{coordinator,contracts,snapshot,evidence}.py # 既有检索/安全投影职责
+  integrations/qdrant.py                      # 既有唯一向量库 owner，不迁移到前端
+```
+
+run-activity-presentation 将原消息成员投影、GroupedParts 过滤、根内容组合及局部展开选择就近组织；RootAssistantMessage 复用 Thread 已公开导出的 AssistantMessageShell，RunActivityHost 承载首 AI 前同一运行提示与折叠外官方 TaskTray。它不拥有模型、task lifecycle、来源业务解析或网络请求。Thread 不反向导入该应用模块，由 MyAssistant 的现有 AssistantMessage/ViewportFooterInteraction 槽注册；后者就近组合 Host 与原 ApprovalPresentation，仍只有一个审批提交 owner，不新增第二个 Runtime 或应用 provider。
+
+task-presentation 的通用只读 transcript renderer 与公开 Card/Group 组合放在同一文件；小 helper/局部 hook 不再另拆工具管理器。它不持有子会话副本，不发现 child、不推断阶段、不做知识来源/结果判定。source-presentation 合并原两个 citation UI 文件中仍有效的安全文本链接、来源卡与焦点行为，依赖 source-contract，不依赖 task lifecycle；真实授权打开若尚无实现，不制造入口。MyAssistant 只注册这些入口与可选内容 renderer，不接管其大段 JSX 或业务判定。
+
+run-activity-contract/source-contract 只校验应用确需的根注释与安全来源 wire，引用 generated 类型；不包装官方 Message、ToolCallMessagePart、GroupPart、ThreadTask 或 RunnableConfig 为等价 DTO。Python exporter 和 Desktop generator 复用现有 approval contract 的 Pydantic → JSON Schema → json-schema-to-typescript/Prettier/--check 模式，批量输出两种既有展示职责的类型；不安装依赖、不新增 schema 平台或运行通道，也不改原审批生成入口。局部验证只服务真实消费字段，不能复制后端完整研究判定。
+
+backend run_config 是无网络的配置/版本策略，不是执行器；composition/既有 graph 入口与 HTTP 边界复用同一规则。run_requests 位于现有 security/HTTP 接收边界，规范实际公开 run 请求的顶层 config、对外 stream mode 与版本准入；approval_resume 继续拥有 claim、响应权限和恢复改写，改写后的有效请求须经相同规范，不能双份实现上限。auth 沿既有 metadata 权限边界写入/保护版本键，control_api/app 仅注册。run_activity 利用官方 middleware/state/ui reducer 和 agent.py/run_context 的既有身份/收尾事实提供第 6 节标记；不建任务状态机或通用调度器。
+
+### 9.2 依赖方向与业务隔离
+
+前端依赖方向为 MyAssistant 装配 → 三个 chat 展示入口 → 官方组件/primitives 与各自最小 wire 验证；官方组件不导入 chat、业务解析、clients 或运行状态副本。run-activity-presentation 可组合 task-presentation；两者均不导入 source-presentation/source-contract。可选来源 renderer 由装配层经现有公开插槽注入，包括真实子会话的内容组合，不能借统一 renderer 再调用知识工具或业务 API。三种展示职责之间不引入可写共享 store、事件总线、注册管理器或参数转发层。必要 open/focus 等局部 UI 状态与运行事实分开。
+
+任务状态和详情的唯一输入是官方 root runtime 的原消息、task 与原生子会话；generic task 模块的直接及间接 imports 不触达 KnowledgeClient、知识研究 schema、knowledge-researcher 名称判断或 Tauri command。既有知识页面 client/hooks、附件资源 owner 与权限 store 留在原目录及实际业务消费者处，不因本次迁移搬家；不将其作为查补任务状态或 transcript 的旁路。
+
+后端依赖方向为装配 → 官方 factory/公开 middleware/业务定义；通用 run_config/run_activity 不导入 knowledge_researcher。知识定义 → 实际工具/client、业务 schemas、必要校验与私有 context；client 经 authenticated HTTP 访问 Business API，API 内保持 interfaces → modules → infrastructure，不跨 Python deployable import。根知识引用 middleware 是可选业务能力，使用真实委派边界确认的安全来源，不能成为所有任务的结果解析器。knowledge_citations/contract 移除对 child 全研究 schema 的耦合；child artifact/result 类型归自身 schemas，最终展示 wire 归此业务 contract，二者不互相 import。
+
+### 9.3 现有入口到目标位置的迁移映射
+
+表中 F=apps/desktop/src/，B=apps/backend/agent-server/，A=apps/backend/api-server/；沿此前缀的路径均为仓库相对路径。拟新增入口已经在 9.1 标明。删除意味着相应应用实现及活跃引用一起退出；标准协议和仍有效行为验收不会删除。
+
+| 现有相对路径／关键符号 | 处理 | 目标相对路径／对外入口 | 最终职责与主要调用方 | 对应验证 |
+| --- | --- | --- | --- | --- |
+| F/components/MyAssistant.tsx：useStreamRuntime、WORKSPACE_THREAD_COMPONENTS、KnowledgeCitationsDataUI 注册 | 保留 Runtime，替换旧展示注册 | 原文件；注册 RootAssistantMessage/TaskGroupPresentation、SourceTextPart/SourceDataUI，组合 RunActivityHost/ApprovalPresentation | 唯一装配 owner；不移入消息投影/业务判定 | components/__tests__/MyAssistant.test.tsx：一个 Runtime、可选 renderer 注入、无旧 mock |
+| F/components/assistant-ui/elements/thread.aui.tsx：DefaultAssistantMessage、ThreadComponents、AssistantMessageShell | 替换过程接线，保留无关布局与公开 Shell | 原文件公开槽；应用根内容转 chat/run-activity-presentation.tsx | Thread 管布局/原消息 scope/动作；MyAssistant 注入应用组合 | thread.aui.test.tsx、thread-assistant-indicator.test.tsx；过滤/indicator/审批动作唯一 |
+| F/components/assistant-ui/elements/chain-of-thought.aui.tsx：ChainOfThought、ChainOfThoughtPhase、chainOfThoughtPresentation | 删除旧外壳/推断/强制锁定；必要注释投影重新按 6 节实现 | 官方 elements/run-activity.tsx＋chat/run-activity-presentation.tsx；旧 phase 算法不迁移 | RunActivity 接管外壳；应用只读关联/成员投影 | 新 run-activity-presentation.test.tsx（拟新增）及 tool-activity.spec.ts：attention/分支/展开/每叶一次 |
+| F/components/assistant-ui/elements/tool-call.tsx；F/components/chat/tool-call-presentation.tsx：ToolCall、WorkspaceToolCallPresentation、KnowledgeTaskPart、ScopedKnowledgeTaskPart | 删除整条专用展示链 | 普通工具官方 tool-group.aui/tool-fallback.aui；task-presentation 的必要公开组合；旧识别/阶段/状态实现不再保留 | 官方原状态决定分派；无知识名称分支 | 新 task-presentation.test.tsx（拟新增）；普通工具/原生 task/审批/错误；旧 Tool Call mocks 退役 |
+| F/components/chat/knowledge-subagent-presentation.tsx：KnowledgeSubagentPresentation；F/lib/agent-server/knowledge-subagent-discovery.ts：findKnowledgeSubagent | 删除文件、exports/消费者与专用发现测试 | 官方 adapter/core 接管发现/存储/状态，不再保留应用实现；TaskCard/TaskTray 读官方数据 | 没有 GenericDiscovery、独立 stream 或旧名称转发壳 | 原 compatibility 测试中有效 native attachment/history 断言转通用 task 测试；同名/非知识 child 验收 |
+| F/components/assistant-ui/elements/tool-timeline.tsx、reasoning-panel.aui.tsx、reasoning-panel.tsx：ToolTimeline、StaticReasoningGroup、ReasoningPanel | 删除旧 Timeline/Static panel 及专属配套 | 官方 Runtime Reasoning/ToolGroup/RunActivity；不新建对应应用模块 | 官方原始 reasoning/工具展示 | reasoning.test.tsx/通用过程验收；移除 panel/timeline 专属 mocks/selectors |
+| F/components/chat/knowledge-citation-text-part.tsx、knowledge-citation-text.tsx：KnowledgeCitationTextPart、KnowledgeCitationsDataUI 等 | 替换并合并；删除旧文件/专属 UI 名称 | F/components/chat/source-presentation.tsx：SourceTextPart/SourceDataUI | 可选安全来源链接/卡片；调用方 MyAssistant，不判断 task | 新 source-presentation.test.tsx（拟新增）：safe excerpt、code/pre 不改写、定位/焦点、多 source、禁用增强仍可看 task |
+| F/lib/agent-server/knowledge-research-contract.ts：parseKnowledgeTaskArgs/Outcome、knowledgeAnswerGate、parseKnowledgeCitations | 删除旧文件；删除任务推导，最小来源校验替换 | F/lib/agent-server/source-contract.ts；类型由 generated/presentation-contract.ts 生成 | 只验证来源形状/真实关联；无研究结果重判 | 新 source-contract.test.ts（拟新增）：无证据/不同 snapshot/错关联/窄旧历史解释 |
+| B/app/agent/agent.py、run_context.py、composition.py、params/assembly.py | 保留官方装配/身份；补根 config 与标记事实 | 原 owner＋B/app/agent/run_config.py、params/middleware/run_activity.py；F/lib/agent-server/run-activity-contract.ts 验证 wire | 根运行配置与第 6 节注释；不重写 create_deep_agent/open_workspace_execution | 新 test_run_config.py/test_run_activity.py、前端 run-activity-contract.test.ts（均拟新增）＋现有 config/stream 测试；terminal、恢复、首 AI 前 |
+| B/app/agent/params/middleware/factory.py；params/system_prompt/prompt.py、subagents/knowledge_researcher/prompts.py 的单次委派策略 | 移除 task run_limit=1/once 与局部 E<n> 全局假设；保留必要模型/成本预算 | 原文件注册/业务提示；并发唯一规则在 run_config | 直接同时上限 3 与累计预算分开；不在知识模块放通用调度 | 原 limits/definition 测试更新；真实标准 task ≥4 的执行区间/峰值/后续波次 |
+| B/app/agent/params/subagents/factory.py、knowledge_researcher/definition.py | 保留官方定义/编译，缩减私有 wrapper | 原文件，正常复用 create_agent/CompiledSubAgent/ToolStrategy | factory 注册业务，definition 只负责该业务 | 现有 definition/compatibility/subagent stream 测试；增加非知识 child 不动前端 |
+| B/app/agent/params/subagents/knowledge_researcher/tools.py、client.py | 保留实际检索职责，替换来源字段和可替代包装 | 原文件；@tool content/artifact 与窄 HTTP client | tool → authenticated 知识服务；不是聊天传输 | 原 tool/client/scope 测试＋真实知识服务；不新增 BaseRetriever 转发层 |
+| B/app/agent/params/subagents/knowledge_researcher/registry.py：EvidenceRegistry、build_registry、KnowledgeToolArtifact | 删除 E<n> 注册表文件/类/索引；合并必要业务内容 | artifact 类型/稳定 source_id 归原 schemas.py；证据读取/冲突校验归原 middleware.py | 工具与校验共享业务类型，不另建证据注册平台；预算计数仍归实际预算 owner | 原 evidence/result/limits 测试：同名并发、碰撞、snapshot、真实 structured_response；删除旧编号断言 |
+| B/app/agent/params/subagents/knowledge_researcher/middleware.py、schemas.py、scope.py、page_claims.py | 替换重复 ResearchResult/UI 预算表示，保留必要保护/校验 | 原业务边界；发布前 awrap_model_call 及简洁结果 | child 唯一证据验证；真实失败与框架控制流按 5.5/7.3 分开 | 原 result/evidence/prompt_security/scope/limits；全公开渠道探针/失败恢复 |
+| B/app/agent/params/subagents/knowledge_researcher/visuals.py、config.py、observability.py | 按 7.4 替换或缩减，不预先永久保留 wrapper/cache | 官方 context/middleware 可替代部分直接删除；必需私有视觉 guard 仍在原 visuals.py，不新增平行路径 | 私有图像单调用保护/取消清理、必要预算/安全观测；不成为通用阶段 UI | 原 visuals/observability 测试＋真实三任务隔离、取消、checkpoint/traces/公开流检查 |
+| B/app/agent/params/middleware/knowledge_citations/{contract,middleware}.py：KnowledgeCitationsMiddleware、单任务契约 | 替换为最小业务来源 wire/根发布前校验；移除按名称/单任务/full child schema 耦合 | 原 business owner；wire 导出到 generated 类型；标准 task 边界建立可信来源关联 | 根最终知识答案唯一校验；不重复 child 研究判定或复制 lifecycle | 原 citations contract/middleware 测试：多 task、可信处理、父正式返回与源 AI 关联 |
+| F/components/chat/approval-presentation.tsx、F/lib/agent-server/approval-contract.ts；B/app/security/approval_resume.py、auth.py、app/control_api/app.py | 保留审批 authority/submit；补全入口 config、mode、版本准入 | 原审批/HTTP owner＋B/app/security/run_requests.py；共同调用 run_config | HTTP 接收规范与实际审批职责分离；无新 resume 协议/权限副本 | 原 approval_resume_boundary/workspace_approval_resume 测试＋新 test_run_requests.py（拟新增）；初始/恢复/旧版本入口 |
+| A/src/modules/knowledge/internal_routes.py、retrieval/{coordinator,contracts,snapshot,evidence}.py、integrations/qdrant.py | 保留业务 owner；等价证明后仅替换适用检索实现 | 原 API 模块，不移库、不把 DB/Qdrant 权限交前端 | snapshot/tenant/manifest/asset 与真实检索，不提供任务 UI 状态接口 | API 原 retrieval unit/integration/live gates；7.2 的官方适用性比较 |
+| 现有 B/scripts/export_approval_contract.py、apps/desktop/scripts/generate-approval-contracts.mjs 模式 | 保留审批入口；复用生成方式，不扩成框架 | 拟新增 export_presentation_contracts.py / generate-presentation-contracts.mjs，输出 generated/presentation-contract.ts | build-time 单一 typed source→TS/check，仅导出必要根注释/来源业务字段 | 新生成 --check 与 typecheck；原审批生成结果不变 |
+
+新前端展示测试就近位于 components/chat/__tests__/，wire 测试位于 lib/agent-server/__tests__/；上述拟新增后端测试位于 tests/agent/。不把所有 helper 单独设测试文件，也不创建通用扫描/测试框架。
+
+### 9.4 名称、消费者和关联配套的退役范围
+
+退役不是停止调用：9.3 删除项同时移除文件、组件/函数/类型名、imports/exports、注册项、硬编码分支、旧状态/文案和专属样式。实际已发现的旧链路标识包括 WorkspaceToolCallPresentation、KnowledgeTaskPart、ScopedKnowledgeTaskPart、KnowledgeSubagentPresentation、findKnowledgeSubagent，以及 tool-call-presentation、knowledge-subagent-presentation、knowledge-subagent-discovery。toDisplayText、exceptionalLabel、WorkspaceToolStateDisclosure 等只服务旧 renderer 的 helper 一并退出；不以 KnowledgeXxx→GenericXxx 改名保存算法。
+
+旧契约中的 KnowledgeTaskArgs、KnowledgeTaskOutcome、KnowledgeAnswerGate 及 parseKnowledgeTaskArgs/parseKnowledgeTaskOutcome/knowledgeAnswerGate 不迁入 source-contract；前端手写 KnowledgeCitationV1/KnowledgeCitationsV1 声明与 parseKnowledgeCitations 导出随旧文件退出，新来源类型从权威 schema 生成，历史解释保持私有。旧 citation UI 的 KnowledgeCitationTextPart、KnowledgeCitationTextNodes、KnowledgeCitationCards、KnowledgeCitationsDataPart、KnowledgeCitationsDataUI、knowledgeCitationDomId 等应用导出随文件退役。必要安全链接/卡片行为重新按实际 source_id/message 关联实现，局部 helper 留在 source-presentation，不为保留旧导出而创建转发壳。ChainOfThoughtPhase/chainOfThoughtPresentation、ToolTimeline/专属 step 类型、StaticReasoningGroup/ReasoningPanel 的旧调用与 phase/childSteps/消息数量推断一起删除；官方内部 group-chainOfThought 与标准 tool-call/toolCallId 不属于删除对象。
+
+已定位的消费者需同步处理：MyAssistant.tsx 及 components/__tests__/MyAssistant.test.tsx；chat/__tests__/tool-call-presentation.test.tsx、knowledge-subagent-presentation.test.tsx、knowledge-citation-text-part.test.tsx、knowledge-citation-text.test.tsx；lib/agent-server/__tests__/knowledge-subagent-compatibility.test.tsx、knowledge-research-contract.test.ts；elements/__tests__/chain-of-thought.aui.test.tsx、tool-timeline.test.tsx、reasoning-panel.aui.test.tsx、reasoning-panel.test.tsx 及 thread.aui.test.tsx 中旧 mocks。独占旧实现的测试删除，仍有效的 scope/history、公开内容、安全引用、审批和失败行为转到对应新 owner 测试，不能连同 UI 实现一起放弃验收。本地没有发现 knowledge-subagent-discovery.test.ts，不列虚构文件删除项。
+
+tests/e2e/tool-activity.spec.ts、approval-presentation.spec.ts、knowledge-subagent.spec.ts 中旧专用 Card/过程外壳断言及 aui_chain-of-thought 等专属 selector 要更新；后端 tests/fixtures/knowledge_subagent_agent.py 与 tests/agent/test_knowledge_subagent_fixture.py 保留真实知识业务和标准 task fixture 职责，移除旧阶段/单任务/E<n> 展示假设。并发与非知识任务验收通过标准委派路径补入现有 fixture/测试体系，不以静态数组造任务。
+
+必要保留的名称逐项归类：后端 knowledge_researcher 目录/注册名称、search_knowledge、KnowledgeSearchClient、知识业务/隐私测试与知识管理页 client 是真实业务名称；knowledge_citations 的后端校验职责仍是知识答案业务，不据名称判 task lifecycle。它们不是允许前端通用模块写名称分支的例外。旧 knowledge_citations/E<n> 消息的只读解释仅限 source-contract 内的私有 legacy 解析，经 source-presentation 安全呈现；不能导出旧 task outcome/renderer 或继续旧执行。历史 spec/plan、旧测试通过记录、Git 历史、原消息与 checkpoint 不机械改写；当前架构不得以历史引用宣称旧链仍有效。
+
+后续同步当前 docs/status.md、docs/development/testing.md、apps/desktop/docs/{architecture,frontend-engineering,design-system}.md、apps/backend/agent-server/docs/architecture.md 的旧入口/运行能力描述及实际变更 changelog；现有 StaticReasoningGroup、旧 ChainOfThought/Workspace fallback、TurnActivity 已实现等陈述须按真实新 owner 修正。只为旧链服务的配置、fixture、样式选择器和导出移除，业务仍需者保留并说明消费者；不保留永远关闭的入口、注释代码、新旧状态并行、无消费者导出或 new/v2/temp 名称。
+
+完成替代数据/组件与 owner 验证后再退役 source/注册/tests/styles/配置，并检查当前文档与残留。应用没有专属 namespace parser、child SSE/WebSocket/轮询/累计器的现有证据仍有效，不编造删除项；SDK/root HTTP 和无关 UI timer 保留。这是迁移收口规则，本轮不进入实施计划。
 
 ## 10. 前置门禁与验收矩阵
 
@@ -404,7 +518,12 @@ Runtime TaskCard/ToolFallback 的通用 Approval 动作不天然适配既有业�
 | 临时未分类 | 外部→权威 commentary 后移入，无 latch/复制；真实 attention 持续，final 外部，公开过程不受 blanket gate；受保护 final candidate 延迟至后端校验。 |
 | 多 source/empty/重复文字/多 final/reasoning merge/UI 重放 | 无下标持久身份、跨 source 串组、丢叶子，live/state 去重。 |
 | Runtime complete，terminal 缺失 | managed incomplete；child 完成不等根完成，error/cancel/disconnect 真实，未知时长省略。 |
-| 两种业务 child | 无新 name 分支/进度协议/专用卡；native 结果回父，知识 schema 只用于知识业务。 |
+| 新增非知识标准 child | 在已完成通用接线后，只改后端定义/工具及官方 subagent 注册，不改前端通信、任务识别、状态 UI。两种业务均由 native messages/thread.tasks 显示和回父；前端无需解析知识研究 schema，也不要求给新业务加专用卡。 |
+| 通用任务依赖边界 | 从 task-presentation 的实际直接/间接 imports、注册和调用逐项核对：无知识 client/专属结果解析/执行者名称分支，无 MyAssistant 业务 hook 引入、FastAPI 补查或 Tauri command 绕路。移除可选来源增强仍可呈现原生任务/子会话；来源只使用 runtime 已有安全数据。 |
+| 目标组织与定位 | 改任务内容/组合定位到 task-presentation；改根运行投影定位到 run-activity-presentation；改 Runtime/公开槽注册定位到 MyAssistant；改后端通用 config/注释定位到 run_config/run_activity；改某个业务定位到其 subagents 目录。无需跨无关目录追同一职责，官方组件没有业务代码。 |
+| 退役符号/名称/配套 | 9.3/9.4 删除项不存在活跃 imports/exports/注册、旧名称转发壳、专属分支/文案/selector 或关闭入口；rg 结合 TS/Python 实际引用及测试核对。每个剩余业务名称/只读 legacy 引用说明消费者和保留理由，不要求历史记录/Git/checkpoint 全仓零 knowledge。 |
+| 单一职责与依赖 | 检查实际 module imports 与 authority：无循环、新旧并行状态/发现/执行、官方类型等价 DTO、无消费者导出或参数转发层；小 helper 就近且可选 renderer 由装配注入。不新增架构扫描/治理平台，以现有引用检索、typecheck 和 owner 测试验证。 |
+| 行为验收延续 | 旧 UI 专属断言删除前，9.4 中仍有效的安全引用、公开内容、native scope/history、失败与审批行为已有新 owner 的有效验收；更新 fixture/selectors/当前架构描述，不删断言来制造成功。 |
 | 同名并发/乱序/已处理业务失败 | IDs 分开，B先完成不标错A；无证据是正常结果，已处理服务失败不阻断其他正常任务，不伪造 task 状态。真实标准直接委派 ≥4，执行测量达到 3 且峰值不超 3；第 4 个延后不丢弃，后续波次继续；覆盖生产 stream/resume config。 |
 | 未处理图异常 / 控制流 | 程序异常按框架传播并观察实际父失败；同版本 checkpoint 恢复复用已保存成功分支的 pending writes，记录真实业务调用以检查副作用不重复。interrupt/取消不进入业务 catch/retry，原权限审批和本次资源清理生效；不承诺任意异常局部隔离或任意外部操作 exactly-once。 |
 | child 输出 / 并发 state | 采样真实返回键和父 Command.update：只有正式 task ToolMessage 进入父 messages，child structured_response 不覆盖父同名字段；private deadline/count/jump_to 不回父。无意外 ui/权限/workspace/files 输出；已需共享的原字段使用正确官方 reducer，不用 last-write-wins 掩盖冲突。 |
@@ -447,7 +566,7 @@ uv run python -m pytest -q
 
 API owner 如仅改内部证据投影/检索接入，仍按其 AGENTS 执行 focused/unit/integration、ruff、mypy 与 lock 检查；真实数据库/知识服务验收另报，本轮不碰存储。
 
-新 contract 采用既有 typed source→frontend 生成一致性检查，不新增 schema framework。四层证据分别报告：deterministic fixture、浏览器渲染/console/交互、真实 Agent Server 流式/checkpoint/provider、Windows Tauri WebView。build、一次 invocation、browser fixture 不外推原生或真实知识/工程正确性。
+新 contract 采用 9.1 指定的 typed source→frontend 生成/check 入口，实施后从 apps/desktop 运行 `node scripts/generate-presentation-contracts.mjs --check`，生成类型与局部 wire 验证分工；不新增 schema framework。四层证据分别报告：deterministic fixture、浏览器渲染/console/交互、真实 Agent Server 流式/checkpoint/provider、Windows Tauri WebView。build、一次 invocation、browser fixture 不外推原生或真实知识/工程正确性。
 
 ## 11. 文档、剩余验证门禁与完成定义
 
@@ -461,8 +580,9 @@ API owner 如仅改内部证据投影/检索接入，仍按其 AGENTS 执行 foc
 4. child interrupt 先验官方父响应，当前拒绝非空 namespace 不构成扩协议结论；既有权限/action source 的实际不足才补最小接线。
 5. 第 7.3 节已经补齐调用前判定、awrap_model_call 发布前校验及 content/artifact/structured_response/父 task/来源字段流向；第 5.5 节已经补齐错误类别与 state 边界。这些不再作为未定设计，剩余的是具体类型/绑定、全公开渠道无提前泄漏、真实返回字段及并发失败恢复的实施前验证。私有视觉 context/清理替代与并发隔离尚未验收；真实扩展点缺口只保留相应最小业务实现。
 6. root 的首 AI 前 start、source association、logical/transport 身份、权威 terminal、异常/取消、branch/checkpoint/resume 仍需真实测试，Runtime 自动 complete 不代替 terminal。
+7. 第 9 节的目标模块/入口、单向依赖、旧文件/符号及配套退役属于已补齐设计规则；不再以“实施时放合适位置”搁置。目标文件均未创建，模块类型/公开槽注入、无循环与旁路、非知识 child 复用、残留检索及原行为验收延续留给后续实施验证，不据目录图宣称解耦完成。
 
-迁移完成须有：可核验官方组件/依赖、唯一 runtime 下原生 task 与 root 标记、真实最大并发 3 的生产路径证据、多结果来源与保护、适用 owner 回归、旧专用 source/注册/推断/契约实际删除且无并行入口、长期文档一致。官方路径若实测有缺口，明确最小差异和阻碍，不扩大为调度/证据/通信框架。
+迁移完成须有：可核验官方组件/依赖、唯一 runtime 下原生 task 与 root 标记、真实最大并发 3 的生产路径证据、多结果来源与保护、适用 owner 回归、9.1 的可定位模块/单向依赖、非知识 child 无前端改造的复用证据、旧专用文件/符号/注册/推断/契约及关联配套实际退役且无并行入口、长期文档一致。官方路径若实测有缺口，明确最小差异和阻碍，不扩大为调度/证据/通信框架。
 
 ### 11.1 旧历史与旧 checkpoint 的版本切换
 
@@ -476,9 +596,11 @@ API owner 如仅改内部证据投影/检索接入，仍按其 AGENTS 执行 foc
 
 ## 12. 本轮审查与文档验证记录
 
-2026-10-10 上轮已完成 local/remote tree 核对、实际引用/调用链、官方页面/registry、published npm/Python 源码与本地 lock/source 的静态审查，下载只在仓库外临时目录。本轮定向审查开始时 branch 为 `005-desktop-agent-product`、HEAD 为 `c14dddbad2fade6d630d381ec690c9f70e055944`，工作区干净；只重新核对上述五项的本地 model factory/ModelResponse、消息/状态/最终返回渠道、标准 task、child 输出/错误和官方 middleware/streaming 资料。不重新选组件或扩大迁移范围；没有安装产品依赖、改生产代码、启动 prototype、取消运行或改 checkpoint。读取 tests 不算测试通过，源码分析不算生产 runtime 验收。
+2026-10-10 全链审查已完成 local/remote tree 核对、实际引用/调用链、官方页面/registry、published npm/Python 源码与本地 lock/source 的静态审查，下载只在仓库外临时目录。随后发布/错误/版本切换定向审查的基线是 `c14dddbad2fade6d630d381ec690c9f70e055944`。本轮代码组织审查开始时 branch 为 `005-desktop-agent-product`、HEAD 为 `f885483159561c2de134fbb496bf0cd247b505ad`，git status --short 为空，最新正文已包含前次修订；不以远程 master 覆盖它。只修改本 spec，不重组选项或扩大业务范围；没有安装产品依赖、改生产代码、启动 prototype、取消运行或改 checkpoint。读取 tests 不算测试通过，源码分析不算生产 runtime 验收。
 
-本轮具体源码依据：安装的 langchain/agents/factory.py 在模型 handler 完成后才由 model node 提交 ModelResponse；middleware/types.py 定义结构化输出/私有字段与附加 Command 语义；deepagents/middleware/subagents.py 的 _return_command_with_state_update 读取 structured_response 并过滤 child state；langgraph/pregel/_messages.py 与 langgraph-api stream.py / api/runs.py 决定消息、状态和最终结果的公开路径。应用 knowledge_researcher/middleware.py 的现有 after_agent 返回、宽泛 catch，以及 runtime/model.py 的动态绑定，是对应后续调整位置。版本标记与拒绝旧执行是第 11.1 节的新设计规则，当前代码尚未提供，不能称为已接通。
+前次定向审查保留的源码依据：安装的 langchain/agents/factory.py 在模型 handler 完成后才由 model node 提交 ModelResponse；middleware/types.py 定义结构化输出/私有字段与附加 Command 语义；deepagents/middleware/subagents.py 的 _return_command_with_state_update 读取 structured_response 并过滤 child state；langgraph/pregel/_messages.py 与 langgraph-api stream.py / api/runs.py 决定消息、状态和最终结果的公开路径。应用 knowledge_researcher/middleware.py 的现有 after_agent 返回、宽泛 catch，以及 runtime/model.py 的动态绑定，是对应后续调整位置。版本标记与拒绝旧执行是第 11.1 节的新设计规则，当前代码尚未提供，不能称为已接通。
+
+本轮新增核查：读取适用 Desktop/Frontend/Agent/API AGENTS，graphify scoped query 后按实际 imports 追踪 MyAssistant → Thread/旧 Tool Call → 知识发现/呈现/引用消费者，以及后端 factory → knowledge tool/client/registry 与 HTTP 审批入口；核对本地 package/lock、当前官方 llms.txt、LangChain/Multi-Agent 文档和固定 registry 源码。官方 Runtime TaskCard/Tray 文件与 utils/task.ts 路径由 registry 定义确认；现有 Thread 已导出 AssistantMessageShell，MyAssistant 已有 AssistantMessage/ViewportFooterInteraction 槽，无需复制布局。当前没有 src/stores、lib/assistant-ui 或 app/http 目录；既有 store 在 lib/workspaces，实际 HTTP app 在 app/control_api，API 检索在 src/modules/knowledge，目标不据旧文档虚构现有目录。9.1/9.3 拟新增的契约、公开组合和接收边界都仍待实施验证。
 
 本轮执行 `pwsh -NoProfile -File scripts/check-docs.ps1` 通过，仅有现有 status/testing 长文档提醒；受影响 spec 的 `git diff --check` 通过。第 10 节的 typecheck、unit/build/E2E、生产等价委派峰值/恢复、真实知识服务/模型、原生 Tauri 均未执行，不能外推为通过。
 
