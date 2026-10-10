@@ -22,7 +22,7 @@
 
 ### 2.1 本地与远程基线
 
-2026-10-10 审查开始时：branch `005-desktop-agent-product`；HEAD `dab235cf3d50508567919d677d5e3419cb5c8a54`；git status --short 为空。origin 为 [XIAOYUGAN666/Opendesign](https://github.com/XIAOYUGAN666/Opendesign.git)，ls-remote 的 master 为 `ddac7ff20194f9a5c5133546e3678786410e1f24`，与外部审查提交相同。
+2026-10-10 上轮全链审查开始时：branch `005-desktop-agent-product`；HEAD `dab235cf3d50508567919d677d5e3419cb5c8a54`；git status --short 为空。origin 为 [XIAOYUGAN666/Opendesign](https://github.com/XIAOYUGAN666/Opendesign.git)，ls-remote 的 master 为 `ddac7ff20194f9a5c5133546e3678786410e1f24`，与外部审查提交相同。本轮定向审查基线见第 12 节，不用远程覆盖本地。
 
 只读取远程对象（fetch --no-tags --no-write-fetch-head），没有 reset、切分支或覆盖文件。两端相对共同祖先分别有远程 1、本地 2 个提交：远程为 PR #5 merge；本地为 c4ca5cc8 初稿及 dab235cf 修订。**两棵树的唯一文件差异是本 spec**，本地生产代码与此次远程审查树一致。实施设计依据仍是本地代码和当前正文；远程指出的问题已逐项以本地引用复核。
 
@@ -168,11 +168,11 @@ RunActivityProps 为 `status/statusLabel/durationLabel?/entries/open/onOpenChang
 1. components.TaskGroup 接收官方 GroupPart，使用其原 group.indices 在原 message scope 通过 MessagePrimitive.PartByIndex 的 index/components 建立各 task 的 part scope；其公开 API 没有 children callback，components.tools.Fallback 接同一个通用 TaskCard renderer。不重新发现/转换 child，不复制 TaskLane 的分页/分组算法，不再同时输出 group.children。
 2. Task Card 基础组件使用官方 taskLabel、taskMeta、taskStateOf、useTaskElapsed/formatElapsed，读取当前官方 part 的 args/status/isError/timing。传官方公开 label/meta/state/elapsed/result/children/open/onOpenChange/actions，保留基础组件原样；缺业务动作时省略 actions，不创建 lifecycle state。
 3. 在对应 tool part scope 内，`<MessagePartPrimitive.Messages components={...} />` 或其公开 children callback 渲染 child 原消息。primitive 自己建立官方 ReadonlyThreadProvider；用一个通用消息 renderer 的 Parts/GroupedParts 显式接 Text/Reasoning/tools/实际 Source/File/Image renderer，递归 task 仍用同一通用组合。不得复制私有 NestedMessage、converter 或另存消息。
-4. 不给每个名称建分支、连接或完整 transcript 副本。若同一 child 终结消息已经承载委派 summary，TaskCard 的 result 区不再输出一份相同完整回答；只有 transcript 未承载的真实返回摘要/错误才使用 result。依据消息/输出关联判断，禁止字符串相等猜测或制造关联。
+4. 不给每个名称建分支、连接或完整 transcript 副本。去重仅要求同一原始 part 不经多条路径重复挂载、同一次委派不同时挂完整 ToolFallback 与 TaskCard、不复制第二份完整 transcript。child 原始记录与父 task 正式返回是不同来源，正式返回还可能经过后端校验和来源补充；允许在同一官方 Card 的 transcript/result 折叠布局中分别保留。没有官方明确关联时，不按最后一条消息、字符串相等或语义相似隐藏正式结果，也不新增摘要对应协议。
 
 messages===undefined 代表 attachment 未提供，保留 fallback/明确缺失，不造 child；messages:[] 是原生 task 当前空会话，可有卡片。TaskTray 只重复必要短摘要，不重复完整过程/结果，不强制实现无公开 API 的点击定位。
 
-内容验收只覆盖当前实际公开输出：根/普通 child 已有的 reasoning、工具、文本，以及真实返回的来源/文件/图片不能静默丢失；知识 child 已被后端过滤的 reasoning、私有图像不要求前端制造。内部数据隐藏，实际来源安全展示遵守第 7 节。未出现的未来消息类型不扩大本次门槛。类型编译、PartByIndex scope、嵌套 renderer、结果唯一性与动作省略仍需实施验证；这是已选定设计的验证事项，不再等待组合授权。
+内容验收只覆盖当前实际公开输出：根/普通 child 已有的 reasoning、工具、文本，以及真实返回的来源/文件/图片不能静默丢失；知识 child 已被后端过滤的 reasoning、私有图像不要求前端制造。内部数据隐藏，实际来源安全展示遵守第 7 节。未出现的未来消息类型不扩大本次门槛。类型编译、PartByIndex scope、嵌套 renderer、原始 part 挂载唯一性与动作省略仍需实施验证；这是已选定设计的验证事项，不再等待组合授权。
 
 ### 5.4 同一根运行最大同时执行 3
 
@@ -194,7 +194,26 @@ HTTP/SDK 契约还需分层：本地 Server OpenAPI/SDK Config 类型只声明 t
 
 **后续真实验收：** 使用生产等价 create_deep_agent → 标准 task → 同名知识 CompiledSubAgent / private scope → create_agent 的路径，确定性模型只负责发出至少 4 个独立委派，检索服务用可控延迟替身；同一装配再覆盖真实 Server 异步流入口及 resume。记录 child 实际进入/退出、父 task ID、transport/logical run 和 monotonic 时间，仅作为测试测量，不引入产品 lifecycle contract。证据应达到：足够可运行时峰值=3、所有活动区间峰值≤3；第 4 个官方延后且最终执行，未被累计超限丢弃；后续模型波次仍能委派。
 
-同名、乱序、局部失败、取消、interrupt/审批和 resume 均按实际区间检查，不串缓存/来源或重复已完成副作用；框架 pending writes 的成功分支不应重跑，发生重新进入时分清 task 重入与实际业务调用。审批等待不记作活动检索，但等待中未完成的 task 可保持官方 waiting。三张卡片、总耗时、简单图或 fixture-only UI 均不能证明生产上限。若该标准路径实测不满足，先定位参数丢失、Send 路径或执行范围；在官方公开 config/middleware 扩展点比较最小修补，再报告设计缺口，禁止预先添加应用 semaphore、队列、全局锁或调度框架。
+同名、乱序、局部业务失败、取消、interrupt/审批和 resume 均按实际区间检查，不串缓存/来源或重复已完成副作用；错误传播与 pending writes 的恢复边界按第 5.5 节验收，不承诺任意异常均局部隔离。审批等待不记作活动检索，但等待中未完成的 task 可保持官方 waiting。三张卡片、总耗时、简单图或 fixture-only UI 均不能证明生产上限。若该标准路径实测不满足，先定位参数丢失、Send 路径或执行范围；在官方公开 config/middleware 扩展点比较最小修补，再报告设计缺口，禁止预先添加应用 semaphore、队列、全局锁或调度框架。
+
+### 5.5 业务失败、框架控制流与 child state 返回边界
+
+无证据、有限证据和可用结果伴随限制是正常业务结果，沿 child 已校验 structured_response → 标准 task 返回，不将它们伪装成图异常或由前端推导 task failed。KnowledgeSearchClient 已定义的服务错误、既有有限重试耗尽及明确业务超时，继续在知识工具边界处理：公开 awrap_tool_call 返回匹配真实 search tool_call_id 的安全 ToolMessage(status="error")，child 可汇总为失败/部分结果；确需在父 task 边界处理已知业务异常时，使用官方 awrap_tool_call，保留该次真实委派 ID。只有这些已处理失败才要求其他正常任务继续，不对任意 Exception 给此保证。
+
+未处理程序异常及未知异常按官方图错误语义传播，可能使父 superstep/run 失败；保留安全 error 表示，不把原始 prompts/私有 bytes 写到公开错误。GraphBubbleUp/GraphInterrupt（含 NodeInterrupt）、asyncio.CancelledError 和其他框架控制流不得转成业务 ToolMessage、重试或成功。现有知识 awrap_model_call 的 except Exception、awrap_tool_call 的宽泛 ValueError 必须按已知 provider/业务/契约错误缩窄，控制流先原样传播，未知程序错误不吞；finally 仍只清理本次私有资源。现有 root retry 的显式网络/provider 条件可复用，不增加 task 的通用 catch。
+
+本地 create_agent 的 output_schema 与 Deep Agents 标准 task 返回过滤共同决定边界；不能把 child 整份 state 直接并回父图。当前知识 child 实际声明的输出/私有字段如下，验收检查其真实 ainvoke 返回键，而非假设未来所有 state：
+
+| 实际字段 | child / 父图边界与并发规则 |
+| --- | --- |
+| messages | child transcript 留在原子会话；标准 task 不把整份 child messages 合并回父图，只新增该 task 的正式 ToolMessage。父 messages 使用官方 add_messages，按原 message ID 处理，不按完成顺序覆盖。 |
+| structured_response | child 的已校验业务结果；标准 task 序列化为正式 ToolMessage.content，不直接写父 structured_response。该字段在官方 task 排除集合中，无需给多个 child 加 last-write-wins reducer。 |
+| knowledge_deadline、run_model_call_count、thread_model_call_count、run_tool_call_count、thread_tool_call_count、jump_to | 当前知识 middleware / 官方 AgentState 的 PrivateStateAttr 字段，output_schema 排除；deadline/run counts 还使用 UntrackedValue，jump_to 使用 EphemeralValue。只属 child，不回写根预算/截止时间；检查运行时 annotation 能被官方解析，不以名字视为私有。 |
+| ui、根 permission/workspace 字段、files/todos | 当前知识 child 未声明这些输出；不得因输入继承或临时视觉包装而意外返回。todos 属官方 task 排除项；根 ui 继续由根 source 发布使用官方 ui_message_reducer，权限/workspace state 仍由既有根 owner 写，不新增 child 写入。 |
+
+标准 task 会转发未被排除的额外 child 输出；若实际返回出现表外字段，先定位拥有它的现有 schema/output boundary，只为确需父更新的字段使用匹配职责的官方 reducer，其余设为私有或排除输出。不得用任意 last-write-wins 掩盖并发冲突，也不另建状态聚合器。本次知识方案不要求 child 回写新的共享 state。
+
+未处理图异常的验收与业务失败分开：故意让一个 child 抛程序异常，观察真实父失败及已完成分支的 checkpoint pending writes；在同版本、同 checkpoint 恢复时证明已保存成功分支被复用。未完成的分支可以重新进入，外部副作用是否已完成仍按现有业务记录/幂等边界核验，不将 pending writes 外推为任意外部操作 exactly-once。interrupt/取消另验传播和清理，不套用业务失败继续规则。
 
 ## 6. 最小 Run Activity 标记、身份与恢复
 
@@ -233,7 +252,7 @@ useStreamRuntime 默认 uiStateKey="ui"，reconcile live custom 与 checkpoint u
 
 ### 6.3 分类顺序、terminal 与时间
 
-真实公开 commentary channel 可直接用；现有 Agent 无独立提前分类，未分类先外部。官方模型/Agent 生命周期在响应完成、将进入下一 model step 时明确标记已消费的过程 source，前端不猜后续工具或最后文字。根正常完成、适用知识校验/修正与必要业务收尾后才标 final；验证 middleware 与 Workspace finalization 的真实顺序。
+真实公开 commentary channel 可直接用；非受保护的未分类内容先外部，再由后端依据完成响应/实际图路由将已消费 source 标为过程。**内容分类在响应后完成，与发布暂缓的判定分开。** 第 7.3 节的 awrap_model_call 在调用 handler 前，依据后端注册的知识 child / 结构化输出配置，或根当前轮真实来源型委派事实，决定本次模型调用是否可能产生受校验答案；适用调用先暂缓公开，再根据完整 ModelResponse 的普通工具调用、结构化输出和引用校验分类，前端不猜。根正常完成、校验后的真实 AI source 及来源 data 发布、必要业务收尾后才标 final；terminal 仍须根收尾证据，校验通过不等于运行 complete。非受保护路径保持原分类规则，实际 middleware 与 Workspace finalization 顺序留给实施验证。
 
 暂停是 requires-action，不是成功 terminal；interrupt/resume 保留 logical identity。正常根收尾写 complete；owner 可确认的 cancellation/error 写对应终态。after_agent 不保证覆盖异常、进程崩溃或外部取消；官方 wrap hooks/既有 graph scope finally 能观察什么、能否正常 state/checkpoint 持久化，须真实 backend 测试。未完成 checkpoint 的记录不能当可靠 terminal，不新建第二 run tracker。
 
@@ -287,19 +306,38 @@ attention 与现有 footer 指定唯一挂载，同一 approval 不出现两次�
 
 每个必要关联明确区分：父 task ToolMessage.tool_call_id；child search ToolRuntime.tool_call_id；原 source AI message ID；snapshot_id；真实文档/version/point/evidence_key。当前 SafeCorrelation.task_tool_call_id 的错名应修正或移除；child 的父关联在标准 task 返回边界由官方父 toolCallId 建立，不借消息数量/显示名或裸 child ID 推断。相同来源可去重呈现，但保留必要的 task/search provenance；不同 snapshot 或不同版本不能覆盖。
 
-具体简化：
+最小字段流向如下。官方 ToolMessage.artifact 不发送给模型；不能只在 artifact 保存 source_id，却要求模型准确引用未看见的键。
 
-1. search 工具返回安全文本＋官方 artifact，artifact 仅含 snapshot、安全来源对象/ID、必要检索限制与 child search 调用关联。私有视觉仍在临时 scope。标准 Document 的 metadata 可承载业务身份，但不得承载完整 transcript、task 生命周期或 image bytes。
-2. child ToolStrategy 的模型草稿收敛为 summary、cited_source_ids、必要 limitations；来源对象来自工具 artifact，不让模型复制 evidence、snapshot、attempts、elapsed 再由前后端三处重判。child 后端校验来源确实取回、内容/页/视觉声明匹配，生成简洁已验证的结果及所引用安全 source records；业务无证据/部分失败是结果内容，不推导 UI task 状态。
-3. Deep Agents 自动把结构化结果序列化为父 task ToolMessage。根最终答案 owner 按实际来源型返回结果及父 toolCallId 收集必要已验证 source records；处理多个匹配结果/后续波次，不限制单个名称/数量。它只校验最终答案引用存在、关联、snapshot/version 与页声明；不再执行 child 的完整研究预算/结果判断。
-4. 最终引用发布以真实 final source AI message 关联一份完整、幂等替换的已验证 source 集合，或按明确记录 identity 的分片协议读取全部记录；本次选**一份完整 replacement**，沿官方 ui reducer，不采用 parts.find 第一份碰巧匹配。为避免依赖 converter 尚未支持的 source 变换，必要安全业务 metadata 可继续走官方 ui/data，缩减旧 knowledge_citations 契约；标准 source part 已可用时复用，不复制 converter。
-5. 前端仅验证 wire 形状、当前 message/branch/source identity、实际 source 目标并安全渲染；不检查 tasks.length、不解析 child 研究 outcome、不判断 task 成败。Document/artifact 不保证自动成为 assistant-ui Source part；没有真实 URL 的私有文档继续显示已授权安全摘录/来源卡。当前 citation 点击只定位来源卡，不能宣称已有文档打开能力，不新增假链接或 raw path。工具过程可显示安全检索观察，来源展示不绑定 TaskTray 的生命周期。
+| 边界 / 权威写入者 | 必要字段与消费者 |
+| --- | --- |
+| search 工具 content / 检索工具 | 每条结果的 source_id、对应安全摘录及理解摘录所必需的安全标题/页信息、检索限制；模型据此生成引用键。无证据也明确返回安全业务说明。不得含私有 image bytes、raw path 或 credential。 |
+| search 工具 artifact / 检索工具 | 完整安全 source records：source_id、snapshot_id、evidence_key、真实文档/version/point 身份、安全摘录/来源信息及 child search tool_call_id；保留必要检索限制/后端预算事实。供程序校验，必要时以官方 Document.id/metadata 表达同一身份，不另编号。父 task ID 在真实委派返回边界补关联，不冒用 child search ID。 |
+| 模型 structured draft / child ToolStrategy | summary、cited_source_ids、必要 limitations；键来自上述 content。草稿不复制完整 evidence/snapshot/attempts/elapsed，不把模型自报来源或预算作为事实。 |
+| child 最终 structured_response / 知识后端校验 | 写入校验后的安全 summary、实际 cited_source_ids、匹配的安全 sources、limitations 及必要业务结果（有证据/无证据/失败）。来源与页/视觉声明来自真实 artifact 和调用内查看事实。该值替换原草稿，供 Deep Agents 实际读取；不保留原草稿另存一份 validated_result。 |
+| 官方父 task ToolMessage / Deep Agents＋后端工具 hook | 标准 task 将上述最终 structured_response JSON 序列化为 content，保留真实 tool_call_id；根模型从 content 获得安全摘要和可引用键。后端在该真实返回的 artifact 补完整已验证来源及父 task / child search 业务关联，供根引用校验；不手工另发结果消息或把 child transcript 拼回父 prompt。 |
+| 最终答案来源展示 / 根引用校验 | 真实 final AI message ID 对应的一份完整 replacement：该答案实际引用的安全 sources、各 source_id/snapshot/version 与必要委派出处。沿现有官方 ui/data、ui_message_reducer 幂等替换；不取首个 data，不包含完整研究结果或任务生命周期。 |
+
+本地 KnowledgeEvidenceValidationMiddleware.after_agent **已经返回 {"structured_response": validated}**；这个正确字段流向继续保留，调整的是校验的发布时机与结果内容。安装的 Deep Agents 标准 task 优先读取 result["structured_response"]，仅缺失时才退回最后一条非空 AI 文本；所以只修改最后 AIMessage、来源 artifact 或旁置校验结果均不能完成替换。
+
+父级信任来自实际执行边界：服务端注册了具备知识校验职责的 compiled child，官方 awrap_tool_call 的 request.tool_call 指向本次真实委派，handler 返回匹配 ID 的正式 ToolMessage；该后端 hook 才解析这一已校验结果、验证 wire 形状并补来源 artifact。任意其他 task 的 JSON 长得相似、名字相同或自报 validated 不取得此信任；客户端输入不得注入服务端已验证来源事实，持久历史以服务器保存的真实返回为准。使用既有注册、消息与接收边界，不新增签名服务、来源总线或任务状态字段。根汇总多个可信结果/后续波次，只校验最终引用存在、关联、snapshot/version 与页声明，不重复 child 的完整研究判定。
+
+前端仅验证 wire 形状、当前 message/branch/source identity、实际 source 目标并安全渲染；不检查 tasks.length、不解析 child 研究 outcome、不判断 task 成败。Document/artifact 不保证自动成为 assistant-ui Source part；标准 source part 已可用时复用，没有真实 URL 的私有文档继续显示已授权安全摘录/来源卡。当前 citation 点击只定位来源卡，不能宣称已有文档打开能力，不新增假链接或 raw path，不复制 converter。工具过程可显示安全检索观察，来源展示不绑定 TaskTray 的生命周期。
 
 多结果/无证据/部分失败规则：可用结果支持其实际引用的结论，失败任务的错误和限制单独说明；所有任务无证据则提供明确无证据回答，不借模型记忆补作知识事实。相同局部 E1 的旧历史仅在原单任务作用域解释，不混入新多任务键；无法确定归属则拒绝相关引用，不能数组拼接碰撞。不同任务可以各有不同 snapshot，引用保留具体 snapshot/version 并声明差异，不假装同一快照；同一检索一致性 scope 混入多个 snapshot 仍由检索 owner 拒绝。未知来源、冲突记录、错页号和部分无效引用不得变为已验证结论；安全修正限受影响最终答案，不阻塞公开检索过程或其他正常 task。
 
-权限/私有数据保护、最终引用校验、可公开检索过程是三个不同职责。API 的鉴权/scope/manifest/asset 校验与视觉输出保护持续生效；最终知识答案在后端引用校验完成前不公开为已验证答案。根模型产生受校验 final candidate 时，必须在首 token 前由输出 owner 延迟该候选的公开发布，优先官方模型 streaming 控制/公开 middleware；发布验证后的真实 AI source 与 source data，再标 answer/terminal。不能指望 after_agent 撤回已流出 token。
+权限/私有数据保护、最终引用校验、可公开检索过程是三个不同职责。API 的鉴权/scope/manifest/asset 校验与视觉输出保护持续生效；发布暂缓按**一次可能生成受校验答案的模型调用**决定，采用现有模型调用与官方 middleware，不另增专门的答案模型调用或输出协议。
 
-公开 commentary、检索工具安全文本、非受保护的中间观察不受“整轮含知识 task” blanket gate。未分类内容仅在有明确受保护候选关联时暂缓，分类后可移动；不因 citation data 尚未出现就阻塞全部 child/根文字。UI 可以根据后端 authoritative pending/validated 注释显示最小待验证状态，但不建立第二套研究判定。实际 root/child stream 的来源分类与安全发布仍须 focused 验证。
+**调用前的可信事实和 hook：** 知识 child 的注册配置已安装知识校验 middleware 与 ToolStrategy 草稿 schema，因此其中每次可能生成草稿的模型调用都进入公开 AgentMiddleware.awrap_model_call 的发布前边界；普通搜索工具执行和它的安全观察仍正常公开。根调用则在 handler 前读取当前轮服务端真实来源型 task 的执行/返回关联（包括无证据/已处理失败），据此暂缓该次可能汇总知识答案的调用；不依据用户文字、前端猜测、任务显示名或任意 JSON 判断。尚无这种委派事实的普通根调用沿原路径，不因具备知识工具就阻塞整轮。await handler(request) 前落实调用级模型 streaming 控制；根动态模型选择之后再绑定，重试继承同一保护，不得被后续 request.override 丢失。
+
+**调用完成、入图之前：** child 的 KnowledgeEvidenceValidationMiddleware 改用 awrap_model_call 处理完整 ModelResponse.result / structured_response，复用现有证据校验职责，将所需最终检查放在发布前，不等 after_agent 撤回；校验预算包含本次真实模型调用，不误用尚未由 after_model 更新的计数。结构化输出及其生成失败路径视为候选；仅包含真实普通工具调用、未含结构化候选的响应才可分类为过程。根 KnowledgeCitationsMiddleware 同样在 awrap_model_call 内：响应继续发普通工具调用时按实际调用分类为过程，无继续工具的知识答案按当前可信来源集合校验，正常公开过程不附加最终引用门禁。受保护调用中的过程文字会等该次响应完成后释放，其他模型/工具的公开过程继续流式；私有内容始终受既有保护。
+
+校验成功返回**原模型生成的真实 AIMessage**（保留其 id、实际 child namespace / 父委派关联），以及替换后的 ModelResponse.structured_response；不是前端另造回答。若 ID 缺失，在后端入图前一次性分配，来源 data 与根分类标记引用同一 ID。拒绝候选时，在返回 ModelResponse 前替换受影响文本为现有安全失败/限制内容，并清除该候选在结构化 tool_call.args、ToolStrategy 回执及 structured_response 中的残留；保留真实消息/调用身份，正式 task 返回也只能包含已校验安全结果。不能仅以 ExtendedModelResponse 的附加 Command 放一条安全消息，却仍将原始草稿留在 model_response；官方命令会额外合并 state，并不替代原响应。after_agent 可做根收尾/标记，不再作为首次拦截已公开候选的边界。
+
+**实际渠道与发布保证：** 当前 MyAssistant 未覆写 stream mode；安装的 SDK orchestrator 基础订阅 values、updates，读取 messages 时再跟踪 messages-tuple，adapter 从 ui state / 官方 custom UI 渠道合并数据。Server 会将 messages-tuple 映射到图 messages，按请求转发 state 渠道；wait/final 读取最终 values/存储结果。因此本次在实际模型选择/绑定边界用公开 disable_streaming / stream=False 与**模型调用级** nostream 控制原始模型输出，经 ModelRequest.override 保留原配置；不给整张图打 nostream，不修改共享模型实例。官方 [nostream](https://docs.langchain.com/oss/python/langgraph/streaming#omit-messages-from-the-stream) 只说明 messages 不发 token，安装源码还会在 model end 及 node output 发送消息，故必须同时保证模型回调不先公开原草稿，以及 model node 首次提交的 ModelResponse 已被替换。
+
+updates、values、child snapshot、最终返回和可读取 checkpoint 只接收发布前处理过的 messages/structured_response；custom/UI 不携带候选文字。现有客户端未使用的原始模型 events 或未过滤 debug payload 不开放为绕过该边界的公开渠道，Server 内部持久化所需 debug 不受此展示规则删改；沿现有 HTTP 接收边界限制对外模式，不重建流协议。实施需捕获根/child 实际消息、状态和返回渠道，证明被拒绝候选从未提前出现，包含结构化工具参数和 model-end 消息。模型 binding 类型、当前/目标包的 callback 与 protocol 行为均是后续前置验证，不能以 nostream、关闭 token streaming 或前端隐藏宣布安全验收。
+
+分类/校验完成后，发布上述真实 AI source 和对应安全来源 replacement，再写 answer 标记；terminal 仍按第 6.3 节。非受保护未分类内容可先显示、后按权威分类进入历史；不因 citation data 暂缺阻塞全部 child/根文字。UI 可读取既有 authoritative 标记显示必要状态，不新增前端研究判定。
 
 ### 7.4 私有视觉：必要保护与实现替代分开
 
@@ -361,12 +399,15 @@ Runtime TaskCard/ToolFallback 的通用 Approval 动作不天然适配既有业�
 | 实际标准 task | production 等价 compiled child/fixture 在唯一根得到 native messages；root call、snapshot/child、标记稳定关联，不按名称。 |
 | custom AssistantMessage | TaskGroup 实际分派，ordinary/task 分离，无旧 toolUI/null renderer/专用卡抢占。 |
 | Reasoning→Commentary→连续普通工具→审批→子任务→Reasoning→final | 一个整轮外壳，原顺序，每叶一次，reasoning 不算 tool。 |
+| TaskCard 原始 part 去重 | 同一 part 不重复挂载，同一委派不同时有完整 fallback/Card，无第二份 transcript；child 原记录与校验后的父正式返回可分别折叠显示，即使文字相似也不猜测隐藏。 |
 | 纯文本/无 reasoning/空运行/首 token 前失败/legacy | 无空 panel/假消息/假成功；无 AI start 可呈现，内部标记无卡片。 |
 | 临时未分类 | 外部→权威 commentary 后移入，无 latch/复制；真实 attention 持续，final 外部，公开过程不受 blanket gate；受保护 final candidate 延迟至后端校验。 |
 | 多 source/empty/重复文字/多 final/reasoning merge/UI 重放 | 无下标持久身份、跨 source 串组、丢叶子，live/state 去重。 |
 | Runtime complete，terminal 缺失 | managed incomplete；child 完成不等根完成，error/cancel/disconnect 真实，未知时长省略。 |
 | 两种业务 child | 无新 name 分支/进度协议/专用卡；native 结果回父，知识 schema 只用于知识业务。 |
-| 同名并发/乱序 | IDs 分开，B先完成不标错A；一失败其他继续，waiting/cancelled/done 区分。真实标准直接委派 ≥4，执行测量达到 3 且峰值不超 3；第 4 个延后不丢弃，后续波次继续；覆盖生产 stream/resume config。 |
+| 同名并发/乱序/已处理业务失败 | IDs 分开，B先完成不标错A；无证据是正常结果，已处理服务失败不阻断其他正常任务，不伪造 task 状态。真实标准直接委派 ≥4，执行测量达到 3 且峰值不超 3；第 4 个延后不丢弃，后续波次继续；覆盖生产 stream/resume config。 |
+| 未处理图异常 / 控制流 | 程序异常按框架传播并观察实际父失败；同版本 checkpoint 恢复复用已保存成功分支的 pending writes，记录真实业务调用以检查副作用不重复。interrupt/取消不进入业务 catch/retry，原权限审批和本次资源清理生效；不承诺任意异常局部隔离或任意外部操作 exactly-once。 |
+| child 输出 / 并发 state | 采样真实返回键和父 Command.update：只有正式 task ToolMessage 进入父 messages，child structured_response 不覆盖父同名字段；private deadline/count/jump_to 不回父。无意外 ui/权限/workspace/files 输出；已需共享的原字段使用正确官方 reducer，不用 last-write-wins 掩盖冲突。 |
 | 实际原生嵌套消息/计数 | 验证实际输出及通用只读 fixture 的父子层次、document order、重复 ID scope；不为此新增生产嵌套委派，不扩大为未来全部深度能力门槛。 |
 | 概览真实性 | 折叠外 Runtime TaskTray 按钮/弹出列表；无假 model/百分比/时间；settled≠全成功，不叫跨 Thread 全部后台。 |
 | transcript 类型/业务 | 当前实际公开 text/reasoning/tools/来源/文件/图片不丢失；protected/未输出不制造，内部 data 隐藏；公开 slot 编译/scope 正确。 |
@@ -376,9 +417,12 @@ Runtime TaskCard/ToolFallback 的通用 Approval 动作不天然适配既有业�
 | hydrate/switch/disconnect/resume/edit branch | identity、来源、时间正确，无旧任务/选择残留，不串分支。 |
 | 展开/主题/窗口 | stream/完成不覆盖用户选择；键盘/焦点/滚动、长 args/result、窄宽和浅深主题正常。 |
 | 知识引用边界 | 多任务/同名/旧 E1 碰撞、乱序、多结果/后续波次、无证据/部分失败、不同 snapshot/version、未知 ID/错页号；后端唯一校验，前端不重判 task。 |
+| 来源字段贯通 / 父级信任 | 模型仅依据 content 即能生成实际 source_id；artifact 与草稿关联正确。拒绝草稿后真实 child 返回的 structured_response 已替换，官方父 task content 不残留原草稿；任意同形 JSON/客户端伪造来源不获可信资格。final AI ID 与完整来源 replacement 相同，稳定重放。 |
+| 发布前拦截 / 全公开渠道 | 在受保护调用开始前观察真实注册/委派事实及 hook 生效；正常搜索/其他公开过程不整轮阻塞。给被拒绝候选设置唯一探针文字，逐项捕获实际根/child messages（含 model end、结构化 tool args/回执）、updates、values、custom/UI、snapshot/checkpoint 读取及 wait/final，证明探针从未提前公开；原始 events/debug 无旁路。再验证通过/安全替换的真实 AI message 和来源正常发布。 |
 | 私有视觉/并发隔离 | 三个同名任务的缓存、证据、context 独立；取消一个不影响其他；checkpoint/traces/公开 stream 无 bytes，清 callbacks 的流式影响明确；不靠 ContextVar 推定。 |
 | 服务端上限入口 | initial runs/stream/wait、protocol start、direct/协议 resume、可用其他 run 入口均生效 3；客户超额 config 不能绕过；普通工具占根图名额，非树级/跨 Thread 保证。 |
 | 保留执行职责 | 实际工具、权限、标准回传、private visual 清理、root cancel/recovery 不退化，UI 成功不当工程正确。 |
+| 旧版本切换 | 已完成旧历史只读显示与未完成 checkpoint 续跑分别验收；旧运行由原版本完成/取消并确认资源清理，取消后残留 checkpoint 仍不可在新代码续跑。未验证兼容时新运行用新 Thread/checkpoint lineage，旧 resume/approval/retry/branch 入口不能静默执行新 graph；不删历史或改旧 checkpoint。 |
 
 复用更新 tests/e2e/tool-activity.spec.ts、approval-presentation.spec.ts、knowledge-subagent.spec.ts，补 generic concurrent fixtures；嵌套仅验证真实当前输出，生产未装配的嵌套能力不冒充已实现；删除旧专用卡断言。backend standard task 并发/stream/resume、知识业务、approval/root marker 各测 owner。fixture 产生真实标准委派/ui reducer/checkpoint/公开 runtime，不只填 UI 数组。
 
@@ -412,19 +456,29 @@ API owner 如仅改内部证据投影/检索接入，仍按其 AGENTS 执行 foc
 已确认的产品决定：Runtime TaskTray；TaskGroup/Card 的最小公开通用组合；服务端直接委派同时上限 3。这些不再进入待确认列表。剩余事项是设计的执行验证：
 
 1. registry 已可下载，安装依赖闭包、目标包兼容、单实例、Windows 实际落盘和 typecheck 未执行；历史 404 不再是当前阻碍。
-2. 公开 TaskGroup/Card/Messages 路线已经存在，不再要求等待未发布 renderer prop；其实际 scope、公开内容与结果/动作唯一性待验证。
+2. 公开 TaskGroup/Card/Messages 路线已经存在，不再要求等待未发布 renderer prop；其实际 scope、公开内容、原始 part 挂载唯一性与动作唯一性待验证，不做结果语义去重。
 3. 标准 task 的 Send/异步执行器静态链支持 config 方案；Server 全入口/恢复规范、实际达到峰值 3、取消/审批/恢复不重执行待测，不能宣称生产并发已实现。
 4. child interrupt 先验官方父响应，当前拒绝非空 namespace 不构成扩协议结论；既有权限/action source 的实际不足才补最小接线。
-5. 多任务稳定来源键、后端最终引用校验/首 token 发布边界、私有视觉 context/清理替代与并发隔离尚未验收；官方能力的具体传递/退出缺口若仍存在，只留相应最小业务实现。
+5. 第 7.3 节已经补齐调用前判定、awrap_model_call 发布前校验及 content/artifact/structured_response/父 task/来源字段流向；第 5.5 节已经补齐错误类别与 state 边界。这些不再作为未定设计，剩余的是具体类型/绑定、全公开渠道无提前泄漏、真实返回字段及并发失败恢复的实施前验证。私有视觉 context/清理替代与并发隔离尚未验收；真实扩展点缺口只保留相应最小业务实现。
 6. root 的首 AI 前 start、source association、logical/transport 身份、权威 terminal、异常/取消、branch/checkpoint/resume 仍需真实测试，Runtime 自动 complete 不代替 terminal。
 
 迁移完成须有：可核验官方组件/依赖、唯一 runtime 下原生 task 与 root 标记、真实最大并发 3 的生产路径证据、多结果来源与保护、适用 owner 回归、旧专用 source/注册/推断/契约实际删除且无并行入口、长期文档一致。官方路径若实测有缺口，明确最小差异和阻碍，不扩大为调度/证据/通信框架。
+
+### 11.1 旧历史与旧 checkpoint 的版本切换
+
+本次改变知识结果 schema、发布/state 边界及临时资源管理，选择**原版本结束/取消旧运行后切换**，不默认承诺兼容恢复。后续切换前，使用现有 Server 的 run/thread/checkpoint 查询核对旧 active、待审批、失败待恢复运行；由原版本及原权限 owner 完成、批准/拒绝或取消，确认业务收尾和私有资源清理。取消并不证明 checkpoint 已无 pending task，残留旧 checkpoint 继续保留为只读历史，不据 run status 偷换成可恢复。
+
+已完成旧会话保留官方原消息与安全来源的只读投影；legacy 局部引用仍限原作用域。能显示历史只证明读取，不能证明新 graph 可执行其旧 state。没有兼容证据时，新版本执行使用新 Thread / 新 checkpoint lineage，不向旧 checkpoint 提交 resume、旧审批、retry 或编辑分支后继续执行；沿已有 Server 接收边界和 UI 动作入口落实同一限制，提示使用新对话，不新增版本调度服务或重建旧 transcript。最小版本依据复用官方 Thread.metadata 的服务端 graph_schema_version：后续新 Thread 创建时由服务器写当前部署的 schema 版本，客户端不能写入/改写该键；run 接收边界读取它再允许执行。缺失、旧值或未知值一律不能据历史可读静默续跑，不回填旧 checkpoint 来假装兼容。该标记只用于此次执行兼容边界，不记录任务状态或新增返回通道。
+
+将来确需跨版本继续旧 Thread（含从已完成 checkpoint 开始新一轮）或恢复旧 interrupt，先提供真实旧 schema/state、审批/权限目标、来源关联和临时资源重取/清理的兼容恢复证据，再解除对应限制；不能靠历史渲染、类型转换或单次 resume 成功替代验证。不为兼容永久保留两套通信/执行链。本轮不取消运行、不删除历史、不修改 checkpoint；这里只确定后续切换规则。
 
 本轮只交付本 spec 修订，等待审阅；不安装、改生产代码、执行迁移或自动进入实施计划。
 
 ## 12. 本轮审查与文档验证记录
 
-2026-10-10 已完成 local/remote tree 核对、实际引用/调用链、官方页面/registry、published npm/Python 源码与本地 lock/source 的静态审查。下载只在仓库外临时目录；没有安装产品依赖、改生产代码、启动 prototype 或执行应用测试。读取 tests 不算测试通过，源码分析不算生产 runtime 验收。
+2026-10-10 上轮已完成 local/remote tree 核对、实际引用/调用链、官方页面/registry、published npm/Python 源码与本地 lock/source 的静态审查，下载只在仓库外临时目录。本轮定向审查开始时 branch 为 `005-desktop-agent-product`、HEAD 为 `c14dddbad2fade6d630d381ec690c9f70e055944`，工作区干净；只重新核对上述五项的本地 model factory/ModelResponse、消息/状态/最终返回渠道、标准 task、child 输出/错误和官方 middleware/streaming 资料。不重新选组件或扩大迁移范围；没有安装产品依赖、改生产代码、启动 prototype、取消运行或改 checkpoint。读取 tests 不算测试通过，源码分析不算生产 runtime 验收。
+
+本轮具体源码依据：安装的 langchain/agents/factory.py 在模型 handler 完成后才由 model node 提交 ModelResponse；middleware/types.py 定义结构化输出/私有字段与附加 Command 语义；deepagents/middleware/subagents.py 的 _return_command_with_state_update 读取 structured_response 并过滤 child state；langgraph/pregel/_messages.py 与 langgraph-api stream.py / api/runs.py 决定消息、状态和最终结果的公开路径。应用 knowledge_researcher/middleware.py 的现有 after_agent 返回、宽泛 catch，以及 runtime/model.py 的动态绑定，是对应后续调整位置。版本标记与拒绝旧执行是第 11.1 节的新设计规则，当前代码尚未提供，不能称为已接通。
 
 本轮执行 `pwsh -NoProfile -File scripts/check-docs.ps1` 通过，仅有现有 status/testing 长文档提醒；受影响 spec 的 `git diff --check` 通过。第 10 节的 typecheck、unit/build/E2E、生产等价委派峰值/恢复、真实知识服务/模型、原生 Tauri 均未执行，不能外推为通过。
 
