@@ -24,6 +24,7 @@ from app.control_api.permission_profile import (
     set_application_permission_profile,
 )
 from app.security.approval_resume import ApprovalResumeMiddleware
+from app.security.run_requests import RunRequestMiddleware
 from app.control_api.plugin_runtime import routes as plugin_runtime_routes
 from app.control_api.skill_runtime import routes as skill_runtime_routes
 from app.agent.params.skills.registry import get_skill_runtime_registry
@@ -180,3 +181,4 @@ app = Starlette(
     lifespan=_lifespan,
 )
 app.add_middleware(ApprovalResumeMiddleware)
+app.add_middleware(RunRequestMiddleware)

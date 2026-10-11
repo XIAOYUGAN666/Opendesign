@@ -30,7 +30,7 @@ from app.agent.params.subagents.knowledge_researcher.visuals import private_visu
 from langchain.agents import create_agent
 from langchain.agents.structured_output import ToolStrategy
 from langchain.agents.middleware.types import ModelResponse
-from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeResearchResult
+from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeResearchDraft
 from tests.fixtures.knowledge_subagent_agent import DeterministicChildModel
 from langgraph.checkpoint.memory import InMemorySaver
 
@@ -107,7 +107,7 @@ async def test_actual_child_model_sees_image_once_but_returned_state_stays_text_
                     seen_images.append(str(message.content))
             response = super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
             tool_calls = response.generations[0].message.tool_calls
-            if seen_images and tool_calls and tool_calls[0]["name"] == "KnowledgeResearchResult":
+            if seen_images and tool_calls and tool_calls[0]["name"] == "KnowledgeResearchDraft":
                 tool_calls[0]["args"]["answer"] = "合成图片的标记已被看见 [E1]。"
             return response
 
@@ -117,7 +117,7 @@ async def test_actual_child_model_sees_image_once_but_returned_state_stays_text_
     saver = InMemorySaver()
     child_graph = create_agent(
         model=SpyModel(), tools=[tool], middleware=create_knowledge_middleware(cache),
-        response_format=ToolStrategy(KnowledgeResearchResult),
+        response_format=ToolStrategy(KnowledgeResearchDraft),
         checkpointer=saver,
     )
     wrapper = private_visual_invocation(child_graph, cache)
@@ -222,7 +222,7 @@ async def test_next_model_request_gets_private_image_copy_without_checkpoint_mut
         return SimpleNamespace(messages=kwargs["messages"])
 
     request = SimpleNamespace(
-        state={"knowledge_deadline": time.monotonic() + 180},
+        state={"knowledge_deadline": time.time() + 180},
         messages=original, override=override,
     )
     seen = []
@@ -262,7 +262,7 @@ async def test_model_exception_and_cancellation_clear_queued_images(caplog) -> N
         artifact=KnowledgeToolArtifact(snapshot_id="a" * 64, evidence=(evidence,)).model_dump(mode="json"),
     )]
     request = SimpleNamespace(
-        state={"knowledge_deadline": time.monotonic() + 180}, messages=messages,
+        state={"knowledge_deadline": time.time() + 180}, messages=messages,
         override=lambda **kwargs: SimpleNamespace(messages=kwargs["messages"]),
     )
 
@@ -294,7 +294,7 @@ async def test_model_exception_and_cancellation_clear_queued_images(caplog) -> N
 async def test_child_model_response_drops_reasoning_and_encrypted_blocks_before_state() -> None:
     middleware = KnowledgeDeadlineMiddleware()
     request = SimpleNamespace(
-        state={"knowledge_deadline": time.monotonic() + 180},
+        state={"knowledge_deadline": time.time() + 180},
         messages=[HumanMessage(content="question")],
     )
 

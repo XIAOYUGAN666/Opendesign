@@ -12,6 +12,7 @@ from app.agent.params import assemble_agent_params
 from app.agent.params.middleware.workspace_session import create_workspace_session_middleware
 from app.agent.params.model import ModelEnvironment, load_model_environment
 from app.agent.run_context import EffectiveRunContext
+from app.agent.run_config import normalize_run_config
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
 
 
@@ -49,4 +50,4 @@ def build_agent_graph(
             *params["middleware"],
             create_workspace_session_middleware(workspace_session, effective_run_context),
         ]
-    return create_deep_agent(**params)
+    return create_deep_agent(**params).with_config(normalize_run_config(None))

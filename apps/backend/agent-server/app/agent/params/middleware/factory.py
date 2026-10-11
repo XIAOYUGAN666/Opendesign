@@ -11,7 +11,6 @@ from langchain.agents.middleware import (
     wrap_model_call,
     ModelCallLimitMiddleware,
     TodoListMiddleware,
-    ToolCallLimitMiddleware,
 )
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 
@@ -35,7 +34,6 @@ from app.agent.plugin_runtime.catalog import PluginToolCatalog
 from app.agent.plugin_runtime.composition import get_plugin_runtime_composition
 
 _MAX_MODEL_CALLS_PER_RUN = 24
-_MAX_SUBAGENT_DELEGATIONS_PER_RUN = 1
 
 
 def _parse_composer_references(text: str) -> list[tuple[str, str]]:
@@ -134,14 +132,6 @@ def create_middleware_param(
     middleware = [
         TodoListMiddleware(),
         create_runtime_tool_selection_middleware(),
-        # A task tool invokes a Deep Agents subagent. One delegation is enough for
-        # the current single-researcher setup; additional attempts return a
-        # ToolMessage so the parent can produce a response instead of looping.
-        ToolCallLimitMiddleware(
-            tool_name="task",
-            run_limit=_MAX_SUBAGENT_DELEGATIONS_PER_RUN,
-            exit_behavior="continue",
-        ),
         create_tool_retry_middleware(),
         approval,
         KnowledgeCitationsMiddleware(),

@@ -17,7 +17,7 @@ class ToolCallingFakeModel(FakeMessagesListChatModel):
         return self
 
 
-def test_agent_limits_repeated_subagent_delegation_and_model_calls() -> None:
+def test_agent_preserves_model_budget_without_cumulative_task_limit() -> None:
     middleware = create_middleware_param(
         model_environment=ModelEnvironment(
             openai_api_key="openai-test",
@@ -26,13 +26,8 @@ def test_agent_limits_repeated_subagent_delegation_and_model_calls() -> None:
         logger=logging.getLogger(__name__),
     )
 
-    task_limit = next(
-        item
-        for item in middleware
-        if isinstance(item, ToolCallLimitMiddleware) and item.tool_name == "task"
-    )
-    assert task_limit.run_limit == 1
-    assert task_limit.exit_behavior == "continue"
+    assert not any(isinstance(item, ToolCallLimitMiddleware) and item.tool_name == "task"
+                   for item in middleware)
 
     model_limit = next(
         item for item in middleware if isinstance(item, ModelCallLimitMiddleware)
@@ -41,7 +36,7 @@ def test_agent_limits_repeated_subagent_delegation_and_model_calls() -> None:
     assert model_limit.exit_behavior == "end"
 
 
-async def test_task_limit_returns_control_to_parent_after_one_delegation() -> None:
+async def test_later_standard_delegation_is_not_discarded_as_cumulative_excess() -> None:
     main_model = ToolCallingFakeModel(
         responses=[
             AIMessage(
@@ -76,7 +71,6 @@ async def test_task_limit_returns_control_to_parent_after_one_delegation() -> No
     subagent_model = ToolCallingFakeModel(responses=[AIMessage(content="No evidence")])
     agent = create_deep_agent(
         model=main_model,
-        middleware=[ToolCallLimitMiddleware(tool_name="task", run_limit=1)],
         subagents=[
             {
                 "name": "researcher",
@@ -96,5 +90,6 @@ async def test_task_limit_returns_control_to_parent_after_one_delegation() -> No
     ]
 
     assert len(task_messages) == 2
-    assert "limit exceeded" in str(task_messages[-1].content).lower()
+    assert all("limit exceeded" not in str(message.content).lower() for message in task_messages)
+    assert all(str(message.content) == "No evidence" for message in task_messages)
     assert result["messages"][-1].content == "The graph service was unavailable, so I stopped."

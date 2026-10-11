@@ -31,7 +31,7 @@ def test_system_prompt_defines_product_boundaries() -> None:
         "before and after changes",
         "interruption, failure,\nretry, or resumed run",
         "acquire relevant context before asking the user",
-        "at most one task tool call per run",
+        "server bounds simultaneous execution",
         "knowledge-researcher",
         "do not run commands or inspect local files",
         "pair cited_evidence_ids[i] with evidence[i]",

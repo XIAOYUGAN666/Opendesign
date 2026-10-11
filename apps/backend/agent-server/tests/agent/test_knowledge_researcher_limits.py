@@ -116,13 +116,13 @@ async def test_transient_exhaustion_is_bounded_to_two_physical_calls() -> None:
     assert client.calls == 2
 
 
-def test_deadline_is_new_per_invocation_and_private_untracked_state() -> None:
+def test_deadline_is_new_per_invocation_and_private_state() -> None:
     middleware = KnowledgeDeadlineMiddleware()
     first = middleware.before_agent({}, None)
     second = middleware.before_agent({}, None)
     assert first is not None and second is not None
     assert (
-        time.monotonic() + 179 <= first["knowledge_deadline"] <= time.monotonic() + 181
+        time.time() + 179 <= first["knowledge_deadline"] <= time.time() + 181
     )
     assert second["knowledge_deadline"] >= first["knowledge_deadline"]
     assert "knowledge_deadline" in middleware.state_schema.__annotations__
@@ -143,12 +143,12 @@ async def test_expired_deadline_yields_only_safe_terminal_messages() -> None:
     async def should_not_run(request: object) -> None:
         raise AssertionError("expired deadline must not invoke the model or tool")
 
-    request = SimpleNamespace(state={"knowledge_deadline": time.monotonic() - 1})
+    request = SimpleNamespace(state={"knowledge_deadline": time.time() - 1})
     model_result = await middleware.awrap_model_call(request, should_not_run)
     assert isinstance(model_result, AIMessage)
     assert "暂不提供结论" in str(model_result.content)
     tool_request = SimpleNamespace(
-        state={"knowledge_deadline": time.monotonic() - 1},
+        state={"knowledge_deadline": time.time() - 1},
         tool_call={"id": "call-1"},
     )
     tool_result = await middleware.awrap_tool_call(tool_request, should_not_run)
@@ -163,7 +163,7 @@ async def test_exhausted_typed_retrieval_error_is_a_safe_tool_message(
 ) -> None:
     middleware = KnowledgeDeadlineMiddleware()
     request = SimpleNamespace(
-        state={"knowledge_deadline": time.monotonic() + 180},
+        state={"knowledge_deadline": time.time() + 180},
         tool_call={"id": "call-1"},
     )
 

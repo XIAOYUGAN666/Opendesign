@@ -348,8 +348,10 @@ async def test_state_client_reads_only_a_task_bound_draft_reference() -> None:
     assert snapshot.workspace_draft == reference
 
 
+@pytest.mark.parametrize("config", [None, {"max_concurrency": 99, "tags": ["protocol-resume"]}])
 def test_auth_first_middleware_rejects_normal_send_and_forwards_one_valid_resume_with_sync_durability(
     monkeypatch: pytest.MonkeyPatch,
+    config,
 ) -> None:
     thread_id = uuid4()
     state = FakeStateClient(
@@ -391,6 +393,8 @@ def test_auth_first_middleware_rejects_normal_send_and_forwards_one_valid_resume
             "response": response().official_response(),
         },
     }
+    if config is not None:
+        valid["params"]["config"] = config
     with TestClient(app) as client:
         blocked = client.post(
             f"/threads/{thread_id}/commands",
@@ -421,6 +425,7 @@ def test_auth_first_middleware_rejects_normal_send_and_forwards_one_valid_resume
                     "update": {"thread_approval_grants": []},
                 },
                 "durability": "sync",
+                "config": {"max_concurrency": 3, **({"tags": ["protocol-resume"]} if config else {})},
             },
         }
     ]
@@ -527,6 +532,7 @@ def test_official_runs_cannot_bypass_pending_validation(monkeypatch, suffix) -> 
         "assistant_id": "agent",
         "command": {"resume": {"real-interrupt": response().official_response()}},
         "durability": "sync",
+        "config": {"max_concurrency": 99, "tags": ["resume"], "recursion_limit": 41},
     }
     with TestClient(app, headers={"Authorization": "Bearer ui-token"}) as http:
         assert (
@@ -560,11 +566,14 @@ def test_official_runs_cannot_bypass_pending_validation(monkeypatch, suffix) -> 
             == 422
         )
         assert http.post(url, json=valid).status_code == 200
+        assert accepted[-1]["config"] == {
+            "max_concurrency": 3, "tags": ["resume"], "recursion_limit": 41}
         assert http.post(url, json=valid).status_code == 409
     assert accepted == [
         {
             **valid,
             "command": {**valid["command"], "update": {"thread_approval_grants": []}},
+            "config": {**valid["config"], "max_concurrency": 3},
         }
     ]
 

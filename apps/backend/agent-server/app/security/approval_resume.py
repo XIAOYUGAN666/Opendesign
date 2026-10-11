@@ -13,6 +13,9 @@ from starlette.datastructures import Headers
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+from langchain_core.runnables import RunnableConfig
+
+from app.agent.run_config import normalize_run_config
 
 from app.agent.approval_state import (
     ApprovalStateClient,
@@ -243,6 +246,14 @@ class ApprovalResumeMiddleware(BaseHTTPMiddleware):
         if body is None:
             return _error("APPROVAL_RESPONSE_INVALID", 422)
         is_protocol_command = match.group(2) == "commands"
+        protocol_params = body.get("params")
+        try:
+            resume_config = normalize_run_config(
+                protocol_params.get("config") if is_protocol_command and isinstance(protocol_params, dict)
+                else body.get("config") if not is_protocol_command else None
+            )
+        except ValueError:
+            return _error("INVALID_RUN_CONFIG", 422)
         run_body = (
             body.get("params")
             if is_protocol_command and body.get("method") == "run.start"
@@ -297,7 +308,7 @@ class ApprovalResumeMiddleware(BaseHTTPMiddleware):
         except ValueError:
             return _error("APPROVAL_RESPONSE_INVALID", 422)
         command_id = body["id"] if is_protocol_command else None
-        _rewrite_resume_as_sync_run(request, claim)
+        _rewrite_resume_as_sync_run(request, claim, resume_config)
         response = await call_next(request)
         if response.status_code >= 400:
             await self._coordinator.release_rejected(claim)
@@ -350,6 +361,9 @@ def _responses_from_command(
     params = body.get("params")
     if not isinstance(params, dict):
         raise ValueError("invalid command")
+    # config is an optional official InputRespondParams field; the caller
+    # validates it separately and carries it to the durable resume request.
+    params = {key: value for key, value in params.items() if key != "config"}
     if set(params) == {"namespace", "interrupt_id", "response"}:
         return _one_response(params)
     if set(params) != {"responses"} or not isinstance(params["responses"], list):
@@ -380,7 +394,9 @@ def _one_response(value: Mapping[str, object]) -> dict[str, ApprovalInterruptRes
     return {interrupt_id: response}
 
 
-def _rewrite_resume_as_sync_run(request: Request, claim: ApprovalResumeClaim) -> None:
+def _rewrite_resume_as_sync_run(
+    request: Request, claim: ApprovalResumeClaim, config: RunnableConfig
+) -> None:
     """Route validated protocol resumes through the durable run-create contract."""
     path = request.url.path
     if path.endswith("/commands"):
@@ -396,6 +412,7 @@ def _rewrite_resume_as_sync_run(request: Request, claim: ApprovalResumeClaim) ->
                 "update": {"thread_approval_grants": list(claim.grants)},
             },
             "durability": "sync",
+            "config": normalize_run_config(config),
         },
         separators=(",", ":"),
     ).encode("utf-8")
@@ -422,7 +439,7 @@ def _status_for(category: str) -> int:
 
 
 def _official_resume_command(body: Mapping[str, object]) -> dict[str, object]:
-    if set(body) - {"assistant_id", "command", "durability", "stream_mode"}:
+    if set(body) - {"assistant_id", "command", "durability", "stream_mode", "config"}:
         raise ValueError("invalid resume")
     if body.get("assistant_id") != "agent" or body.get("durability", "sync") != "sync":
         raise ValueError("invalid resume")

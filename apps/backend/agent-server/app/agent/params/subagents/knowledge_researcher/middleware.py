@@ -19,7 +19,6 @@ from langchain.agents.middleware.types import (
 )
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.runnables.config import ensure_config, set_config_context
-from langgraph.channels.untracked_value import UntrackedValue
 from langsmith.run_helpers import tracing_context
 
 from app.agent.params.subagents.knowledge_researcher.client import (
@@ -119,11 +118,11 @@ def _sanitize_child_model_response(response, visual_parts=()):
 
 
 class KnowledgeDeadlineState(AgentState):
-    knowledge_deadline: NotRequired[Annotated[float, UntrackedValue, PrivateStateAttr]]
+    knowledge_deadline: NotRequired[Annotated[float, PrivateStateAttr]]
 
 
 class KnowledgeDeadlineMiddleware(AgentMiddleware):
-    """One invocation-local clock, following pinned LangChain's run-limit state pattern."""
+    """A private persisted cutoff; approval resume must not reset the budget."""
 
     state_schema = KnowledgeDeadlineState
 
@@ -134,12 +133,12 @@ class KnowledgeDeadlineMiddleware(AgentMiddleware):
         self, state: Mapping[str, object], runtime: object
     ) -> dict[str, float]:
         del state, runtime
-        return {"knowledge_deadline": time.monotonic() + 180.0}
+        return {"knowledge_deadline": time.time() + 180.0}
 
     async def awrap_model_call(self, request, handler):
         state = request.state if isinstance(request.state, Mapping) else {}
         deadline = state.get("knowledge_deadline")
-        if not isinstance(deadline, float) or deadline <= time.monotonic():
+        if not isinstance(deadline, float) or deadline <= time.time():
             if self.visual_cache is not None:
                 self.visual_cache.clear()
             return AIMessage(content=_SAFE_FAILURE)
@@ -216,7 +215,7 @@ class KnowledgeDeadlineMiddleware(AgentMiddleware):
         visual_started = time.monotonic() if parts else None
         visual_ok = False
         try:
-            async with asyncio.timeout_at(deadline):
+            async with asyncio.timeout(max(0.0, deadline - time.time())):
                 if parts:
                     with tracing_context(enabled=False):
                         # The pinned task wrapper also forwards explicit parent
@@ -262,7 +261,7 @@ class KnowledgeDeadlineMiddleware(AgentMiddleware):
     async def awrap_tool_call(self, request, handler):
         state = request.state if isinstance(request.state, Mapping) else {}
         deadline = state.get("knowledge_deadline")
-        if not isinstance(deadline, float) or deadline <= time.monotonic():
+        if not isinstance(deadline, float) or deadline <= time.time():
             if self.visual_cache is not None:
                 self.visual_cache.clear()
             return ToolMessage(
@@ -272,7 +271,7 @@ class KnowledgeDeadlineMiddleware(AgentMiddleware):
                 status="error",
             )
         try:
-            async with asyncio.timeout_at(deadline):
+            async with asyncio.timeout(max(0.0, deadline - time.time())):
                 return await handler(request)
         except (TimeoutError, KnowledgeSearchClientError, ValueError) as error:
             category = (
@@ -447,7 +446,7 @@ class KnowledgeEvidenceValidationMiddleware(AgentMiddleware):
         model_count = state.get("run_model_call_count", 0)
         deadline = state.get("knowledge_deadline")
         elapsed = (
-            round((time.monotonic() - (deadline - 180.0)) * 1000)
+            round((time.time() - (deadline - 180.0)) * 1000)
             if isinstance(deadline, float)
             else 0
         )

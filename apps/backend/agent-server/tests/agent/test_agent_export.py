@@ -18,9 +18,12 @@ def _import_agent_module(monkeypatch: pytest.MonkeyPatch):
         calls.append(("assemble", kwargs))
         return {"model": "fake"}
 
-    def fake_create_deep_agent(**params: object) -> dict[str, object]:
+    def fake_create_deep_agent(**params: object):
         calls.append(("compile", params))
-        return {"compiled_params": params}
+        def with_config(config):
+            calls.append(("config", config))
+            return {"compiled_params": params, "config": config}
+        return SimpleNamespace(with_config=with_config)
 
     monkeypatch.setattr(params, "assemble_agent_params", fake_assemble_agent_params)
     monkeypatch.setattr(
@@ -53,9 +56,9 @@ async def test_agent_factory_compiles_the_introspection_graph_only_when_entered(
     module, calls = _import_agent_module(monkeypatch)
 
     async with module.agent({"configurable": {}}, SimpleNamespace(execution_runtime=None)) as graph:
-        assert graph == {"compiled_params": {"model": "fake"}}
+        assert graph == {"compiled_params": {"model": "fake"}, "config": {"max_concurrency": 3}}
 
-    assert [name for name, _ in calls] == ["assemble", "compile"]
+    assert [name for name, _ in calls] == ["assemble", "compile", "config"]
     assert calls[0][1]["model_environment"] == ModelEnvironment(
         openai_api_key="openai",
         deepseek_api_key="deepseek",

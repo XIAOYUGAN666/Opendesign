@@ -212,7 +212,7 @@ HTTP/SDK 契约还需分层：本地 Server OpenAPI/SDK Config 类型只声明 t
 | --- | --- |
 | messages | child transcript 留在原子会话；标准 task 不把整份 child messages 合并回父图，只新增该 task 的正式 ToolMessage。父 messages 使用官方 add_messages，按原 message ID 处理，不按完成顺序覆盖。 |
 | structured_response | child 的已校验业务结果；标准 task 序列化为正式 ToolMessage.content，不直接写父 structured_response。该字段在官方 task 排除集合中，无需给多个 child 加 last-write-wins reducer。 |
-| knowledge_deadline、run_model_call_count、thread_model_call_count、run_tool_call_count、thread_tool_call_count、jump_to | 当前知识 middleware / 官方 AgentState 的 PrivateStateAttr 字段，output_schema 排除；deadline/run counts 还使用 UntrackedValue，jump_to 使用 EphemeralValue。只属 child，不回写根预算/截止时间；检查运行时 annotation 能被官方解析，不以名字视为私有。 |
+| knowledge_deadline、run_model_call_count、thread_model_call_count、run_tool_call_count、thread_tool_call_count、jump_to | 知识 middleware / 官方 AgentState 的 PrivateStateAttr 字段，output_schema 排除；run counts 使用 UntrackedValue，jump_to 使用 EphemeralValue。执行测试已证明 UntrackedValue deadline 会在审批恢复时丢失，因此 knowledge_deadline 改为 child 私有、可持久化的绝对时间截止值；恢复不重置 180 秒预算，执行时换算剩余时长。只属 child，不回写根预算/截止时间；检查运行时 annotation 能被官方解析，不以名字视为私有。 |
 | ui、根 permission/workspace 字段、files/todos | 当前知识 child 未声明这些输出；不得因输入继承或临时视觉包装而意外返回。todos 属官方 task 排除项；根 ui 继续由根 source 发布使用官方 ui_message_reducer，权限/workspace state 仍由既有根 owner 写，不新增 child 写入。 |
 
 标准 task 会转发未被排除的额外 child 输出；若实际返回出现表外字段，先定位拥有它的现有 schema/output boundary，只为确需父更新的字段使用匹配职责的官方 reducer，其余设为私有或排除输出。不得用任意 last-write-wins 掩盖并发冲突，也不另建状态聚合器。本次知识方案不要求 child 回写新的共享 state。

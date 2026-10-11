@@ -9,24 +9,23 @@ from uuid import UUID, uuid4
 
 from deepagents import create_deep_agent
 from deepagents.middleware.subagents import CompiledSubAgent
-from langchain.agents import create_agent
-from langchain.agents.structured_output import ToolStrategy
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 from app.agent.params.middleware.knowledge_citations.middleware import KnowledgeCitationsMiddleware
-from app.agent.params.subagents.knowledge_researcher.middleware import create_knowledge_middleware
+from app.agent.params.subagents.knowledge_researcher.definition import create_knowledge_researcher
+from app.agent.params.model.environment import ModelEnvironment
+from app.agent.run_config import normalize_run_config
 from app.agent.params.subagents.knowledge_researcher.client import KnowledgeSearchClientError
-from app.agent.params.subagents.knowledge_researcher.prompts import SYSTEM_PROMPT
 from app.agent.params.subagents.knowledge_researcher.registry import KnowledgeToolArtifact
 from app.agent.params.subagents.knowledge_researcher.schemas import (
     KnowledgeResearchResult,
+    KnowledgeResearchDraft,
     KnowledgeSearchResponse,
     SafeEvidence,
 )
 from app.agent.params.subagents.knowledge_researcher.scope import KnowledgeResearchContext
-from app.agent.params.subagents.knowledge_researcher.tools import create_search_knowledge_tool
 
 
 SNAPSHOT = "a" * 64
@@ -133,8 +132,9 @@ class DeterministicChildModel(BaseChatModel):
                 )
             answer = AIMessage(
                 content="", id=str(uuid4()), tool_calls=[{
-                    "id": str(uuid4()), "name": "KnowledgeResearchResult",
-                    "args": result.model_dump(mode="json"),
+                    "id": str(uuid4()), "name": "KnowledgeResearchDraft",
+                    "args": KnowledgeResearchDraft.model_validate(result.model_dump(
+                        include=set(KnowledgeResearchDraft.model_fields))).model_dump(mode="json"),
                 }],
             )
         return ChatResult(generations=[ChatGeneration(message=answer)])
@@ -183,20 +183,12 @@ class DeterministicParentModel(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=answer)])
 
 
-search_tool, _disabled_visual_cache = create_search_knowledge_tool(
-    client=SyntheticSearchClient(), context=KnowledgeResearchContext()
+child: CompiledSubAgent = create_knowledge_researcher(
+    model_environment=ModelEnvironment(openai_api_key="fixture", deepseek_api_key="fixture"),
+    context=KnowledgeResearchContext(), model=DeterministicChildModel(), client=SyntheticSearchClient(),
 )
-child: CompiledSubAgent = {
-    "name": "knowledge-researcher",
-    "description": "确定性合成知识库 fixture：只调用 search_knowledge。",
-    "runnable": create_agent(
-        model=DeterministicChildModel(), tools=[search_tool],
-        system_prompt=SYSTEM_PROMPT, middleware=create_knowledge_middleware(),
-        response_format=ToolStrategy(KnowledgeResearchResult),
-    ),
-}
 agent = create_deep_agent(
     model=DeterministicParentModel(), subagents=[child],
     middleware=[KnowledgeCitationsMiddleware()],
-    system_prompt="确定性合成 fixture：每轮只委托 knowledge-researcher 一次。",
-)
+    system_prompt="确定性合成 fixture：委托 knowledge-researcher 并汇总正式结果。",
+).with_config(normalize_run_config(None))

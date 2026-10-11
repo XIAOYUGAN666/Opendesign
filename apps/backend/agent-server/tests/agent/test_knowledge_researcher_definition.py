@@ -74,7 +74,7 @@ def test_fixed_luna_model_uses_official_responses_transport() -> None:
     assert model.reasoning_effort == "low"
 
 
-async def test_child_run_deadline_is_not_persisted_or_returned(monkeypatch) -> None:
+async def test_child_run_deadline_is_private_but_persisted_for_resume(monkeypatch) -> None:
     model = ToolCallingFakeModel(responses=[AIMessage(content="no evidence")])
     monkeypatch.setattr(definition, "create_luna_research_model", lambda *_: model)
     saver = InMemorySaver()
@@ -93,4 +93,4 @@ async def test_child_run_deadline_is_not_persisted_or_returned(monkeypatch) -> N
     assert "knowledge_deadline" not in result
     checkpoint = saver.get_tuple(config)
     assert checkpoint is not None
-    assert "knowledge_deadline" not in checkpoint.checkpoint["channel_values"]
+    assert isinstance(checkpoint.checkpoint["channel_values"]["knowledge_deadline"], float)

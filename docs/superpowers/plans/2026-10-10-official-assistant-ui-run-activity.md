@@ -83,15 +83,15 @@
 
 **Files:**
 - Create: B/app/agent/run_config.py、B/app/security/run_requests.py。
-- Modify: B/app/agent/composition.py、params/middleware/factory.py、params/system_prompt/prompt.py；B/app/security/auth.py、approval_resume.py；B/app/control_api/app.py。
+- Modify: B/app/agent/composition.py、params/middleware/factory.py、params/system_prompt/prompt.py；B/app/security/auth.py、approval_resume.py；B/app/control_api/app.py；当前 Agent 架构文档。
 - Modify（fixture依赖注入确有需要时）: B/app/agent/params/subagents/knowledge_researcher/definition.py；仍走同一生产定义。
 - Modify: B/tests/fixtures/knowledge_subagent_agent.py、tests/agent/test_knowledge_subagent_fixture.py、test_approval_resume_boundary.py、test_workspace_approval_resume.py；保持真实标准 task/CompiledSubAgent 路线。
-- Create/Test: B/tests/agent/test_run_config.py、test_run_requests.py、test_subagent_concurrency.py。
+- Create/Test: B/tests/agent/test_run_config.py、test_run_requests.py、test_subagent_concurrency.py；tests/fixtures/subagent_concurrency_server.py（真实 Server 测量）。
 
-**Interfaces:** run_config 提供 `ROOT_MAX_CONCURRENCY = 3`、`GRAPH_SCHEMA_VERSION = "agent-sources-20261010"`、`normalize_run_config(config: RunnableConfig | None) -> RunnableConfig`、`require_graph_schema_version(metadata: Mapping[str, object]) -> None`。run_requests 提供 `RunRequestMiddleware`（标准 ASGI middleware）；拒绝不兼容执行用安全 category `GRAPH_SCHEMA_VERSION_UNSUPPORTED`，沿既有 HTTP 错误表示，不新增响应协议。编译图 default 与接收请求复用同一规范函数。
+**Interfaces:** run_config 提供 `ROOT_MAX_CONCURRENCY = 3`、`GRAPH_SCHEMA_VERSION = "agent-sources-20261010"`、`normalize_run_config(config: RunnableConfig | None) -> RunnableConfig`、`require_graph_schema_version(metadata: Mapping[str, object]) -> None`。run_requests 提供 `RunRequestMiddleware`（标准 ASGI middleware）；拒绝不兼容执行用安全 category `GRAPH_SCHEMA_VERSION_UNSUPPORTED`，沿既有 HTTP 错误表示，不新增响应协议。编译图 default、HTTP 接收与官方 Auth create_run 的持久化 kwargs 复用同一规范函数；Auth 在同一 config 对象上原地规范，因为官方 Runs.put 在调用 hook 前已经取得该对象引用。
 
-- [ ] **Step 1: 写配置/准入失败测试。** `test_config_is_top_level_three_and_preserves_other_official_fields`：输入 max_concurrency=99 得到 3，tags/recursion_limit/configurable 保留，configurable 不新增该键；畸形 config 按原边界拒绝。`test_missing_old_unknown_schema_cannot_execute`：缺失/旧/未知 metadata 拒绝 run/resume/retry/fork；新 Thread 版本由服务器写入，客户端不能写/改版本键。覆盖已有 metadata/title/binding 操作不退化。
-- [ ] **Step 2: 写生产等价并发/恢复失败测试。** fixture 通过生产 child 定义及现有 middleware 装配构造 compiled child；若需注入确定性模型/client，在原 definition 的 keyword 参数加可选 `model: BaseChatModel | None` / `client: SearchClient | None`，默认生产行为不变，不建替代 factory。根一次发四个同名标准 task，后一波再发两个。测试唯一测量 wrapper 用公开 Runnable 包裹真实 child.ainvoke，finally 记出入区间，绝不调度/吞错；检索服务替身用 Event 控制完成顺序。断言：
+- [x] **Step 1: 写配置/准入失败测试。** `test_config_is_top_level_three_and_preserves_other_official_fields`：输入 max_concurrency=99 得到 3，tags/recursion_limit/configurable 保留，configurable 不新增该键；畸形 config 按原边界拒绝。`test_missing_old_unknown_schema_cannot_execute`：缺失/旧/未知 metadata 拒绝 run/resume/retry/fork；新 Thread 版本由服务器写入，客户端不能写/改版本键。覆盖已有 metadata/title/binding 操作不退化。
+- [x] **Step 2: 写生产等价并发/恢复失败测试。** fixture 通过生产 child 定义及现有 middleware 装配构造 compiled child；若需注入确定性模型/client，在原 definition 的 keyword 参数加可选 `model: BaseChatModel | None` / `client: SearchClient | None`，默认生产行为不变，不建替代 factory。真实标准 child interrupt 已揭示 UntrackedValue 截止时间在恢复时丢失：仅该 PrivateStateAttr 截止值改为可持久化绝对时间，恢复沿原 180 秒截止值执行；私有视觉包装不重复转发完整继承 config，沿官方 ambient config 保留 callback、名称和 checkpoint。根一次发四个同名标准 task，后一波再发两个。测试唯一测量 wrapper 用公开 Runnable 包裹真实 child.ainvoke，finally 记出入区间，绝不调度/吞错；检索服务替身用 Event 控制完成顺序。断言：
 
   ```python
   assert probe.peak_active == 3
@@ -101,10 +101,10 @@
   ```
 
   `test_parent_resume_preserves_successful_pending_writes` 用同版本真实 checkpointer 和标准 child interrupt；父 Command(resume=...) 继续，已完成分支调用计数不增。执行区间/活动测量按 task ID＋logical/transport 身份，不能用总耗时、卡片数或简单图代替。测试 helper/Probe 都只在 fixture/测试中。
-- [ ] **Step 3: 运行 red。** 从 Agent workspace 运行 `uv run python -m pytest -q tests/agent/test_run_config.py tests/agent/test_run_requests.py tests/agent/test_subagent_concurrency.py tests/agent/test_approval_resume_boundary.py tests/agent/test_workspace_approval_resume.py`，记录缺规范/单次限制/恢复丢 config 的实际失败。
-- [ ] **Step 4: 实现根参数与入口边界。** 删除 `_MAX_SUBAGENT_DELEGATIONS_PER_RUN=1` 与 task ToolCallLimitMiddleware，不改为 3；保持 24 次模型保护。去掉根/知识 once 文案。RunRequestMiddleware 放进现有 app，规范实际允许的 thread runs/wait/stream、protocol run.start/恢复最终 body；审批 rewrite 显式携带规范 config 并保持 durability=sync。枚举安装 Server 的 /runs、batch/stateless 等路径与 auth：允许的同图入口规范，现有拒绝者保持拒绝，不能仅测 thread 路径。HTTP 保存→worker→graph.astream/实际 child 的生效 config 都为 3；compiled graph.with_config 只是默认值。auth 新 Thread 创建在原 binding 校验后服务端写版本，更新拒绝该键；create_run在既有_bound_thread_metadata读取的真实metadata上调用版本准入，复用此权限读取而非另外查询/镜像一份；旧历史读取仍允许。版本/config检查不能省略审批claim或凭客户端metadata取信。
-- [ ] **Step 5: 运行 green 与真实流入口验证。** 重跑 Step 3，另让同装配经 Agent Server 异步 stream/wait、协议 start、direct/协议 resume 走真实 worker（测试临时 Thread/checkpoint）。运行区间峰值必须实际达到 3，第四个延后且完成，后续可继续；同名/乱序/普通工具影响/审批恢复值不串。中间更改只留未部署分支，不据单图测试声称服务端上限已落实。
-- [ ] **Step 6: 提交。** 定向检查官方 config 顶层、HTTP middleware 顺序与原审批权限；只 add 本任务文件，`feat: enforce direct subagent concurrency and execution version`。
+- [x] **Step 3: 运行 red。** 从 Agent workspace 运行 `uv run python -m pytest -q tests/agent/test_run_config.py tests/agent/test_run_requests.py tests/agent/test_subagent_concurrency.py tests/agent/test_approval_resume_boundary.py tests/agent/test_workspace_approval_resume.py`，记录缺规范/单次限制/恢复丢 config 的实际失败。
+- [x] **Step 4: 实现根参数与入口边界。** 删除 `_MAX_SUBAGENT_DELEGATIONS_PER_RUN=1` 与 task ToolCallLimitMiddleware，不改为 3；保持 24 次模型保护。去掉根/知识 once 文案。RunRequestMiddleware 放进现有 app，规范实际允许的 thread runs/wait/stream、api/event_streaming.py 提供的原生 protocol run.start/恢复最终 body；审批 rewrite 显式携带规范 config 并保持 durability=sync。枚举安装 Server 的 /runs、batch/stateless 等路径与 auth：允许的同图入口规范，现有拒绝者保持拒绝，不能仅测 thread 路径。HTTP 保存→worker→graph.astream/实际 child 的生效 config 都为 3；compiled graph.with_config 只是默认值。auth 新 Thread 创建在原 binding 校验后服务端写版本，metadata 更新拒绝该键，checkpoint update/bulk 沿已有 update hook 做相同版本准入；create_run在既有_bound_thread_metadata读取的真实metadata上调用版本准入，复用此权限读取而非另外查询/镜像一份；旧历史读取仍允许。版本/config检查不能省略审批claim或凭客户端metadata取信。
+- [x] **Step 5: 运行 green 与真实流入口验证。** 重跑 Step 3，另让同装配经 Agent Server 异步 stream/wait、协议 start、direct/协议 resume 走真实 worker（测试临时 Thread/checkpoint）。运行区间峰值必须实际达到 3，第四个延后且完成，后续可继续；同名/乱序/普通工具影响/审批恢复值不串。中间更改只留未部署分支，不据单图测试声称服务端上限已落实。
+- [x] **Step 6: 提交。** 定向检查官方 config 顶层、HTTP middleware 顺序与原审批权限；只 add 本任务文件及对应旧测试替身/期望与必要架构事实更新，`feat: enforce direct subagent concurrency and execution version`。
 
 ## Task 3: 最小知识结果、稳定来源与失败/state 边界
 

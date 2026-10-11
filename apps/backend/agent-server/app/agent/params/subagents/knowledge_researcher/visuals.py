@@ -18,17 +18,17 @@ def private_visual_invocation(
 ) -> PrivateVisualRunnable:
     """Preserve the child subgraph while clearing cache on every exit path."""
 
-    def invoke(state: dict, config: dict) -> dict:
+    def invoke(state: dict) -> dict:
         token = cache.activate()
         try:
-            return graph.invoke(state, config)
+            return graph.invoke(state)
         finally:
             cache.deactivate(token)
 
-    async def ainvoke(state: dict, config: dict) -> dict:
+    async def ainvoke(state: dict) -> dict:
         token = cache.activate()
         try:
-            return await graph.ainvoke(state, config)
+            return await graph.ainvoke(state)
         finally:
             cache.deactivate(token)
 

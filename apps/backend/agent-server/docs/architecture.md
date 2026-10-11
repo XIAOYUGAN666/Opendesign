@@ -84,6 +84,12 @@ boundary；真实 Tauri、production persistence 与外部 Provider 是独立验
 
 ## Thread、checkpoint 与持久化
 
+`app/agent/run_config.py` 统一根图执行配置：顶层 `max_concurrency=3`，约束当前主图直接委派与同一执行器的普通工具，不是累计 task 调用预算，也不是跨 Thread 或嵌套执行树的总上限。`RunRequestMiddleware` 在官方 thread runs/wait/stream 和原生 `run.start` 保存请求前规范配置；Auth 的 create_run hook 在官方持久化 kwargs 上落实同一规则，覆盖其他允许的传输入口。审批恢复改写复用此规则，保留其他 config 字段及 `durability=sync`。根图提供同值默认配置，24 次模型调用熔断继续保留。
+
+新 Thread 的 `graph_schema_version` 由 Auth 创建 hook 写入并由官方 metadata 保存；客户端不能提交或修改它。run/resume/retry 和 checkpoint 写入在既有绑定权限读取中拒绝缺失、旧值和未知值，返回 `GRAPH_SCHEMA_VERSION_UNSUPPORTED`；历史读取及 title/archive metadata 操作仍允许，不回填旧 checkpoint。当前锁定 `langgraph-api 0.14.0` 的 `api/event_streaming.py` 提供原生 `/commands` 和 `/stream/events`，由默认启用的 `FF_V2_EVENT_STREAMING` 控制；完整来源/UI 迁移尚在进行，中间提交不能独立部署。
+
+知识子智能体的 180 秒截止时间属于 child 私有 state，可持久化以支持标准 interrupt/resume，不进入 child output 或父图。使用绝对时间保存，调用时计算剩余时间；恢复不重新分配整段预算。真实标准 task 并发、pending writes 恢复以及 Server worker 的配置证据见 `tests/agent/test_subagent_concurrency.py`；这不证明真实模型、检索服务或原生 UI 已验收。
+
 thread、message、run、checkpoint 的权威 state 由 LangGraph Agent Server runtime 管理，Frontend 只经 `@langchain/langgraph-sdk`/HTTP 和 assistant-ui runtime 访问。集成测试实际启动标准 LangGraph CLI，在进程停止后用相同工作目录重新启动，并验证原 thread、user message 和 deterministic answer 仍存在；持久化目录是 server-owned `.langgraph_api`。Frontend 不复制该 state，也不将 message store 写进浏览器 storage。
 
 Runtime conversation boundary 采用官方 `@assistant-ui/react-langchain` 的 `useStreamRuntime`，由 assistant-ui 负责 thread/message/run presentation；Retry 后由 authoritative Agent Server state hydration 恢复，不自动重新提交用户消息。deterministic multi-chunk/fault/release 流程仅属于 E2E fixture，不是生产 graph 的 streaming protocol 改造。

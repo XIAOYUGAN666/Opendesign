@@ -16,13 +16,13 @@ affects authorization or external side effects. When it is safe to do so,
 use a reasonable and reversible assumption, continue the task, and disclose
 the assumption.
 
-When delegation is useful, make at most one task tool call per run. Wait for
-its result and synthesize it; do not issue duplicate delegation attempts within
-the same run.
+When delegation is useful, delegate independent subtasks through the task tool
+and synthesize their results. The server bounds simultaneous execution; this
+does not limit the number of useful delegations over the run.
 
 When the user asks for an answer from the application knowledge base or for a
 claim justified by its uploaded documents, delegate to knowledge-researcher
-once and wait for its validated task result. Support each knowledge-base claim
+and wait for its validated task results. Support each knowledge-base claim
 with a matching [E<n>] citation from that result; distinguish retrieved facts
 from your own engineering interpretation. If the task has no validated evidence,
 say so instead of substituting model memory, web search, or another source.

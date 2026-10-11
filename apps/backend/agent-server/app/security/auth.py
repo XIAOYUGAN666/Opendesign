@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from langgraph_sdk import Auth
+from app.agent.run_config import GRAPH_SCHEMA_VERSION, normalize_run_config, require_graph_schema_version
 
 from app.permission_profile.types import PROFILE_KEY, PROFILE_NAMESPACE
 from app.workspace_runtime.sandbox.repository import SANDBOX_MAPPING_NAMESPACE
@@ -119,6 +120,13 @@ async def _bound_thread_metadata(
     return metadata, binding
 
 
+def _require_execution_version(metadata: dict[str, Any]) -> None:
+    try:
+        require_graph_schema_version(metadata)
+    except ValueError as error:
+        raise Auth.exceptions.HTTPException(status_code=409, detail=str(error)) from error
+
+
 @auth.on
 async def deny_all(ctx: Auth.types.AuthContext, value: Any) -> bool:
     del ctx, value
@@ -156,6 +164,9 @@ async def allow_thread_create(
     except ThreadBindingError as error:
         _raise_thread_error(error)
     await _revalidate_binding(binding)
+    # The official Threads.put contract keeps this metadata object through auth
+    # and persists it afterwards. Clients cannot submit this key themselves.
+    value["metadata"]["graph_schema_version"] = GRAPH_SCHEMA_VERSION
     return binding_filter(binding)
 
 
@@ -173,7 +184,11 @@ async def allow_thread_update(
         validate_ui_patch(patch)
     except ThreadBindingError as error:
         _raise_thread_error(error)
-    _, binding = await _bound_thread_metadata(thread_id)
+    metadata, binding = await _bound_thread_metadata(thread_id)
+    # Official state update/bulk hooks pass only thread_id, whereas metadata
+    # patches explicitly pass metadata. Old checkpoints must remain read-only.
+    if "metadata" not in value:
+        _require_execution_version(metadata)
     return binding_filter(binding)
 
 
@@ -199,8 +214,23 @@ async def deny_thread_run(
     thread_id = value.get("thread_id")
     if not isinstance(thread_id, UUID):
         raise Auth.exceptions.HTTPException(status_code=422, detail="INVALID_THREAD_ID")
-    _, binding = await _bound_thread_metadata(thread_id)
+    metadata, binding = await _bound_thread_metadata(thread_id)
+    _require_execution_version(metadata)
     await _revalidate_binding(binding)
+    kwargs = value.get("kwargs")
+    if not isinstance(kwargs, dict):
+        raise Auth.exceptions.HTTPException(status_code=422, detail="INVALID_RUN_CONFIG")
+    config = kwargs.setdefault("config", {})
+    try:
+        normalized = normalize_run_config(config)
+    except ValueError as error:
+        raise Auth.exceptions.HTTPException(status_code=422, detail=str(error)) from error
+    # Runs.put retains this reference before calling auth; replacing only the
+    # kwargs field would leave its earlier config reference unsanitized.
+    if isinstance(config, dict):
+        config.update(normalized)
+    else:
+        kwargs["config"] = normalized
     if not os.environ.get("E2B_API_KEY", ""):
         raise Auth.exceptions.HTTPException(
             status_code=503, detail="E2B_CREDENTIAL_MISSING"
