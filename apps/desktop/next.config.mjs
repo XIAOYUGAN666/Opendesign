@@ -9,6 +9,16 @@ const pluginHostClient =
 const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   output: "export",
+  transpilePackages: [
+    "@assistant-ui/react",
+    "@assistant-ui/core",
+    "@assistant-ui/store",
+    "@assistant-ui/tap",
+    "assistant-stream",
+    "assistant-cloud",
+    "safe-content-frame",
+    "nanoid",
+  ],
   images: {
     unoptimized: true,
   },

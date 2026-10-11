@@ -5,3 +5,9 @@ allowBuilds:
   core-js-pure: false
   esbuild: true
   unrs-resolver: true
+
+minimumReleaseAgeExclude:
+  - "@assistant-ui/core@0.3.26"
+  - "@assistant-ui/react@0.15.27"
+  - "@assistant-ui/store@0.3.19"
+  - assistant-cloud@0.2.7
