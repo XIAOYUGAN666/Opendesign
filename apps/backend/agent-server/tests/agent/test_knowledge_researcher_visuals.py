@@ -23,7 +23,7 @@ from app.agent.params.subagents.knowledge_researcher.tools import create_search_
 from app.agent.params.subagents.knowledge_researcher.middleware import KnowledgeDeadlineMiddleware
 from app.agent.params.subagents.knowledge_researcher.middleware import create_knowledge_middleware
 from app.agent.params.subagents.knowledge_researcher.schemas import VisualPart
-from app.agent.params.subagents.knowledge_researcher.registry import KnowledgeToolArtifact
+from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeSearchArtifact, KnowledgeSource, source_id_for
 from langchain.tools import ToolRuntime
 from langsmith.run_helpers import get_tracing_context
 from app.agent.params.subagents.knowledge_researcher.visuals import private_visual_invocation
@@ -108,7 +108,7 @@ async def test_actual_child_model_sees_image_once_but_returned_state_stays_text_
             response = super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
             tool_calls = response.generations[0].message.tool_calls
             if seen_images and tool_calls and tool_calls[0]["name"] == "KnowledgeResearchDraft":
-                tool_calls[0]["args"]["answer"] = "合成图片的标记已被看见 [E1]。"
+                tool_calls[0]["args"]["summary"] = "合成图片的标记已被看见 [" + tool_calls[0]["args"]["cited_source_ids"][0] + "]。"
             return response
 
     tool, cache = create_search_knowledge_tool(
@@ -136,8 +136,8 @@ async def test_actual_child_model_sees_image_once_but_returned_state_stays_text_
     )
     assert len(seen_images) == 1
     assert encoded in seen_images[0]
-    assert result["structured_response"].status == "success"
-    assert "图片" in result["structured_response"].answer
+    assert result["structured_response"].outcome == "answered"
+    assert "图片" in result["structured_response"].summary
     assert encoded not in str(result)
     assert encoded not in "\n".join(spans)
     checkpoint = saver.get_tuple({"configurable": {"thread_id": "visual-child-test"}})
@@ -215,7 +215,7 @@ async def test_next_model_request_gets_private_image_copy_without_checkpoint_mut
     )
     original = [HumanMessage(content="question"), ToolMessage(
         content="[E1] safe caption", name="search_knowledge", tool_call_id="visual-call",
-        artifact=KnowledgeToolArtifact(snapshot_id="a" * 64, evidence=(evidence,)).model_dump(mode="json"),
+        artifact=KnowledgeSearchArtifact(snapshot_id="a" * 64, sources=(KnowledgeSource(**evidence.model_dump(), source_id=source_id_for("a" * 64, evidence.evidence_key), snapshot_id="a" * 64, search_tool_call_id="visual-call"),)).model_dump(mode="json"),
     )]
 
     def override(**kwargs):
@@ -259,7 +259,7 @@ async def test_model_exception_and_cancellation_clear_queued_images(caplog) -> N
     )
     messages = [HumanMessage(content="question"), ToolMessage(
         content="safe", name="search_knowledge", tool_call_id="visual-fail",
-        artifact=KnowledgeToolArtifact(snapshot_id="a" * 64, evidence=(evidence,)).model_dump(mode="json"),
+        artifact=KnowledgeSearchArtifact(snapshot_id="a" * 64, sources=(KnowledgeSource(**evidence.model_dump(), source_id=source_id_for("a" * 64, evidence.evidence_key), snapshot_id="a" * 64, search_tool_call_id="visual-fail"),)).model_dump(mode="json"),
     )]
     request = SimpleNamespace(
         state={"knowledge_deadline": time.time() + 180}, messages=messages,
@@ -280,14 +280,13 @@ async def test_model_exception_and_cancellation_clear_queued_images(caplog) -> N
                 with pytest.raises(asyncio.CancelledError):
                     await KnowledgeDeadlineMiddleware(cache).awrap_model_call(request, handler)
             else:
-                response = await KnowledgeDeadlineMiddleware(cache).awrap_model_call(request, handler)
-                assert "PRIVATE_FAILURE" not in str(response.content)
+                with pytest.raises(ValueError):
+                    await KnowledgeDeadlineMiddleware(cache).awrap_model_call(request, handler)
             assert not cache.peek("visual-fail")
             assert not cache.consumed_keys
         finally:
             cache.deactivate(token)
     assert "PRIVATE_FAILURE" not in caplog.text
-    assert "model_contract_error" in caplog.text
 
 
 @pytest.mark.asyncio

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
 from uuid import UUID, uuid4
 
 from deepagents import create_deep_agent
@@ -18,7 +19,6 @@ from app.agent.params.subagents.knowledge_researcher.definition import create_kn
 from app.agent.params.model.environment import ModelEnvironment
 from app.agent.run_config import normalize_run_config
 from app.agent.params.subagents.knowledge_researcher.client import KnowledgeSearchClientError
-from app.agent.params.subagents.knowledge_researcher.registry import KnowledgeToolArtifact
 from app.agent.params.subagents.knowledge_researcher.schemas import (
     KnowledgeResearchResult,
     KnowledgeResearchDraft,
@@ -41,7 +41,7 @@ EVIDENCE = SafeEvidence(
 class SyntheticSearchClient:
     async def search(self, **kwargs: object) -> KnowledgeSearchResponse:
         query = str(kwargs["query"])
-        tool_call_id = getattr(kwargs.get("correlation"), "task_tool_call_id", None)
+        tool_call_id = getattr(kwargs.get("correlation"), "search_tool_call_id", None)
         snapshot = (
             hashlib.sha256(tool_call_id.encode("ascii")).hexdigest()
             if isinstance(tool_call_id, str) else SNAPSHOT
@@ -105,36 +105,18 @@ class DeterministicChildModel(BaseChatModel):
                 }],
             )
         else:
-            if tool_result.status == "error":
-                result = KnowledgeResearchResult(
-                    status="failed", answer="无法验证知识库证据，暂不提供结论。",
-                    cited_evidence_ids=(), evidence=(), limitations=("检索未完成。",),
-                    termination_reason="retrieval_failed", snapshot_id=None,
-                    attempts={"logical_searches": 1, "physical_searches": 2, "model_calls": 2},
-                    elapsed_ms=1,
-                )
-            else:
-                artifact = KnowledgeToolArtifact.model_validate(tool_result.artifact)
-                no_evidence = not artifact.evidence
-                partial = bool(artifact.limitations)
-                cited = tuple(f"E{index}" for index in range(1, len(artifact.evidence) + 1))
-                result = KnowledgeResearchResult(
-                    status="no_evidence" if no_evidence else "partial" if partial else "success",
-                    answer=("知识库中未找到可引用的证据，无法给出可靠结论。"
-                            if no_evidence else "合成跨度为 12 米 " + " ".join(f"[{item}]" for item in cited) + "。"),
-                    cited_evidence_ids=cited,
-                    evidence=artifact.evidence,
-                    limitations=artifact.limitations if partial else ("没有可引用证据。",) if no_evidence else (),
-                    termination_reason="no_evidence" if no_evidence else "completed",
-                    snapshot_id=artifact.snapshot_id,
-                    attempts={"logical_searches": 1, "physical_searches": 1, "model_calls": 2},
-                    elapsed_ms=1,
-                )
+            # Model output is derived only from the tool content it actually sees.
+            cited = tuple(dict.fromkeys(re.findall(r"\[([0-9a-f]{64}:[A-Za-z0-9_-]+)\]", str(tool_result.content))))
+            result = KnowledgeResearchDraft(
+                summary=("合成跨度为 12 米 " + " ".join(f"[{item}]" for item in cited) + "。"
+                         if cited else "知识库中未找到可引用的证据，无法给出可靠结论。"),
+                cited_source_ids=cited,
+                limitations=tuple(line[3:] for line in str(tool_result.content).splitlines() if line.startswith("限制：")),
+            )
             answer = AIMessage(
                 content="", id=str(uuid4()), tool_calls=[{
                     "id": str(uuid4()), "name": "KnowledgeResearchDraft",
-                    "args": KnowledgeResearchDraft.model_validate(result.model_dump(
-                        include=set(KnowledgeResearchDraft.model_fields))).model_dump(mode="json"),
+                    "args": result.model_dump(mode="json"),
                 }],
             )
         return ChatResult(generations=[ChatGeneration(message=answer)])
@@ -169,16 +151,14 @@ class DeterministicParentModel(BaseChatModel):
                 task = KnowledgeResearchResult.model_validate(json.loads(str(task_result.content)))
             except Exception:
                 task = None
-            if task is not None and task.status == "partial":
-                content = "合成跨度为 12 米 [E1]。限制：合成图片证据缺失。"
-            elif task is not None and task.status == "no_evidence":
-                content = "知识库中未找到可引用的证据，无法给出可靠结论。"
-            elif "错误引用" in _last_human(messages):
-                content = "合成跨度为 12 米 [E2]。"
-            elif "多证据" in _last_human(messages):
-                content = "合成跨度为 12 米 " + " ".join(f"[E{index}]" for index in range(1, 13)) + "。"
+            if "错误引用" in _last_human(messages):
+                content = "合成跨度为 12 米 [" + "b" * 64 + ":invented]。"
+            elif task is not None:
+                content = task.summary
+                if task.limitations:
+                    content += "限制：" + "；".join(task.limitations)
             else:
-                content = "合成跨度为 12 米 [E1]。"
+                content = "无法验证知识库证据，暂不提供结论。"
             answer = AIMessage(content=content, id=str(uuid4()))
         return ChatResult(generations=[ChatGeneration(message=answer)])
 
@@ -189,6 +169,6 @@ child: CompiledSubAgent = create_knowledge_researcher(
 )
 agent = create_deep_agent(
     model=DeterministicParentModel(), subagents=[child],
-    middleware=[KnowledgeCitationsMiddleware()],
+    middleware=[KnowledgeCitationsMiddleware(knowledge_subagent_name=child["name"])],
     system_prompt="确定性合成 fixture：委托 knowledge-researcher 并汇总正式结果。",
 ).with_config(normalize_run_config(None))

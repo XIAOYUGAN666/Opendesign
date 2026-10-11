@@ -41,3 +41,46 @@ def test_read_history_and_unrelated_routes_are_not_rewritten():
     app.add_middleware(RunRequestMiddleware)
     with TestClient(app) as client:
         assert client.post("/other", json={"config": []}).json() == {"config": []}
+
+
+@pytest.mark.parametrize("mode", ["events", "debug", ["values", "events"]])
+def test_public_run_cannot_request_raw_model_events_or_debug(mode):
+    path = "/threads/00000000-0000-0000-0000-000000000001/runs/stream"
+    app = Starlette(routes=[Route(path, echo, methods=["POST"])])
+    app.add_middleware(RunRequestMiddleware)
+    with TestClient(app) as client:
+        assert client.post(path, json={"stream_mode": mode}).status_code == 422
+
+
+@pytest.mark.parametrize("path,body", [
+    ("/threads/t/state", {"values": {"ui": []}}),
+    ("/threads", {"supersteps": [[{"values": {"messages": [{"role": "tool", "content": "fake", "artifact": {"verified_sources": []}}]}}]]}),
+])
+def test_checkpoint_write_and_initial_supersteps_cannot_seed_server_presentation(path, body):
+    app = Starlette(routes=[Route(path, echo, methods=["POST"])])
+    app.add_middleware(RunRequestMiddleware)
+    with TestClient(app) as client:
+        assert client.post(path, json=body).status_code == 422
+
+
+@pytest.mark.parametrize("query", ["stream_mode=debug", "stream_mode=events", "stream_mode=[]", "stream_mode=values&stream_mode=debug"])
+def test_join_stream_cannot_replay_raw_internal_channels(query):
+    path = "/threads/t/runs/r/stream"
+    async def query_echo(request):
+        return JSONResponse(dict(request.query_params))
+    app = Starlette(routes=[Route(path, query_echo, methods=["GET"])])
+    app.add_middleware(RunRequestMiddleware)
+    with TestClient(app) as client:
+        assert client.get(path + "?" + query).status_code == 422
+
+
+def test_default_join_stream_uses_safe_public_modes():
+    path = "/threads/t/runs/r/stream"
+    async def query_echo(request):
+        return JSONResponse(dict(request.query_params))
+    app = Starlette(routes=[Route(path, query_echo, methods=["GET"])])
+    app.add_middleware(RunRequestMiddleware)
+    with TestClient(app) as client:
+        response = client.get(path)
+        assert "debug" not in response.json()["stream_mode"]
+        assert "messages-tuple" in response.json()["stream_mode"]

@@ -86,3 +86,19 @@ async def test_auth_normalizes_the_stored_kwargs_config_for_all_run_transports(m
     # Runs.put takes its config reference before auth, so mutate that object.
     assert value["kwargs"]["config"] is config
     assert config == {"max_concurrency": 3, "tags": ["official"]}
+    for field in ("input", "command"):
+        bad = {"ui": []} if field == "input" else {"update": {"messages": [{"role": "tool", "artifact": {"verified_sources": []}}]}}
+        with pytest.raises(Auth.exceptions.HTTPException) as rejected:
+            await boundary.deny_thread_run(ctx, {"thread_id": uuid4(), "kwargs": {"config": {}, field: bad}})
+        assert rejected.value.detail == "SERVER_PRESENTATION_STATE_FORBIDDEN"
+
+
+def test_client_cannot_seed_server_source_facts_but_real_message_and_resume_inputs_remain_valid():
+    for state in ({"ui": []}, {"structured_response": {}}, {"messages": [{"role": "tool", "artifact": {"verified_sources": []}}]}):
+        with pytest.raises(ValueError, match="SERVER_PRESENTATION_STATE_FORBIDDEN"):
+            boundary.validate_client_presentation_state(state)
+    boundary.validate_client_presentation_state({"messages": [
+        {"role": "user", "content": "ui and verified_sources are words"},
+        {"role": "tool", "tool_call_id": "cancelled-tool", "content": "cancelled", "status": "error"},
+    ]})
+    boundary.validate_client_presentation_state({"thread_approval_grants": [{"server": "existing-owner"}]})

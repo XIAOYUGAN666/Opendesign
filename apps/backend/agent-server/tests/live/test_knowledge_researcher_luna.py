@@ -78,7 +78,7 @@ async def test_real_luna_child_streams_through_parent_task_and_grounding(
     )
     parent = create_deep_agent(
         model=DeterministicParentModel(), subagents=[child],
-        middleware=[KnowledgeCitationsMiddleware()],
+        middleware=[KnowledgeCitationsMiddleware(knowledge_subagent_name=child["name"])],
         system_prompt="合成测试：委托 knowledge-researcher 一次，然后用真实 task 证据回答。",
     )
     updates = [
@@ -93,9 +93,10 @@ async def test_real_luna_child_streams_through_parent_task_and_grounding(
         message for message in result["messages"]
         if isinstance(message, ToolMessage) and message.name == "task"
     )
-    assert "knowledge-researcher" in str(task.content) or "[E1]" in str(task.content)
-    assert "[E1]" in str(result["messages"][-1].content)
-    assert any(item.get("name") == "knowledge_citations" for item in result.get("ui", ()))
+    task_body = json.loads(str(task.content))
+    assert task_body["outcome"] == "answered"
+    assert all(key in result["messages"][-1].text for key in task_body["cited_source_ids"])
+    assert any(item.get("name") == "source_presentation" for item in result.get("ui", ()))
 
 
 @pytest.mark.asyncio
@@ -119,7 +120,7 @@ async def test_real_luna_parent_routes_knowledge_base_question_to_real_luna_chil
         model=definition.create_luna_research_model(environment),
         subagents=[child], middleware=[
             ToolCallLimitMiddleware(tool_name="task", run_limit=1, exit_behavior="continue"),
-            KnowledgeCitationsMiddleware(),
+            KnowledgeCitationsMiddleware(knowledge_subagent_name=child["name"]),
             ModelRetryMiddleware(max_retries=2, on_failure="continue"),
             ModelCallLimitMiddleware(run_limit=8, exit_behavior="end"),
         ],
@@ -143,17 +144,10 @@ async def test_real_luna_parent_routes_knowledge_base_question_to_real_luna_chil
         if isinstance(message, ToolMessage) and message.name == "task"
     )
     task_body = json.loads(str(task.content))
-    assert task_body["status"] == "success", (
-        f"task_status={task_body.get('status')} "
-        f"reason={task_body.get('termination_reason')} "
-        f"attempts={task_body.get('attempts')}"
-    )
-    assert task_body["cited_evidence_ids"] == ["E1"]
-    assert "[E1]" in result["messages"][-1].text, (
-        f"task_status={task_body.get('status')} "
-        f"final_has_citation={'[E1]' in result['messages'][-1].text}"
-    )
-    assert any(item.get("name") == "knowledge_citations" for item in result.get("ui", ()))
+    assert task_body["outcome"] == "answered", f"outcome={task_body.get('outcome')}"
+    assert task_body["cited_source_ids"] == [item["source_id"] for item in task_body["sources"]]
+    assert all(key in result["messages"][-1].text for key in task_body["cited_source_ids"])
+    assert any(item.get("name") == "source_presentation" for item in result.get("ui", ()))
 
 
 def _synthetic_png() -> bytes:
@@ -302,18 +296,10 @@ async def test_luna_child_receives_ephemeral_retrieved_image_without_trace_bytes
     assert checkpoint is not None
     assert encoded not in str(checkpoint.checkpoint)
     assert encoded not in str(saver.storage)
-    assert result["structured_response"].status == "success", (
-        result["structured_response"].termination_reason,
-        result["structured_response"].attempts.model_dump(),
-        [(message.name, message.status) for message in result["messages"] if isinstance(message, ToolMessage)],
-        [{
-            "status": call.get("status"), "reason": call.get("termination_reason"),
-            "cited": call.get("cited_evidence_ids"), "limitations": call.get("limitations"),
-        } for call in raw_result_calls],
-        [record.args[0] for record in caplog.records if record.msg == "knowledge model call failed category=%s"],
-        ai_shapes,
+    assert result["structured_response"].outcome == "answered", (
+        result["structured_response"].limitations, ai_shapes,
     )
-    assert "蓝" in result["structured_response"].answer
-    assert "[E1]" in result["structured_response"].answer
+    assert "蓝" in result["structured_response"].summary
+    assert all(key in result["structured_response"].summary for key in result["structured_response"].cited_source_ids)
     assert encoded not in str(result)
     assert encoded not in "\n".join(spans)

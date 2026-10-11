@@ -122,6 +122,7 @@ def create_middleware_param(
     logger: logging.Logger,
     plugin_catalog: PluginToolCatalog | None = None,
     workspace_scope: object | None = None,
+    knowledge_subagent_name: str | None = None,
 ) -> list:
     approval = create_approval_middleware(
         registry_service=plugin_catalog,
@@ -134,8 +135,8 @@ def create_middleware_param(
         create_runtime_tool_selection_middleware(),
         create_tool_retry_middleware(),
         approval,
-        KnowledgeCitationsMiddleware(),
         create_runtime_model_middleware(model_environment, logger),
+        KnowledgeCitationsMiddleware(knowledge_subagent_name=knowledge_subagent_name),
         create_model_retry_middleware(),
         # Final circuit breaker: ending emits an AI message and lets the LangGraph
         # stream complete when provider failures would otherwise cause a loop.

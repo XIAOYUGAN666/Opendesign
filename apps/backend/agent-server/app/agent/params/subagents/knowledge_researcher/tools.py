@@ -13,14 +13,13 @@ from app.agent.params.subagents.knowledge_researcher.client import (
     KnowledgeSearchClientError,
 )
 from app.agent.params.subagents.knowledge_researcher.config import LIMITS
-from app.agent.params.subagents.knowledge_researcher.registry import (
-    KnowledgeToolArtifact,
-    build_registry,
-)
 from app.agent.params.subagents.knowledge_researcher.schemas import (
+    KnowledgeSearchArtifact,
+    KnowledgeSource,
     KnowledgeSearchResponse,
     SafeCorrelation,
     VisualPart,
+    source_id_for,
 )
 from app.agent.params.subagents.knowledge_researcher.scope import (
     KnowledgeResearchContext,
@@ -124,7 +123,7 @@ def create_search_knowledge_tool(
     async def search_knowledge(
         query: Annotated[str, "Natural-language question for the ingested knowledge base."],
         runtime: ToolRuntime,
-    ) -> tuple[str, KnowledgeToolArtifact]:
+    ) -> tuple[str, KnowledgeSearchArtifact]:
         """Read verified knowledge evidence for a natural-language question."""
 
         clean_query = query.strip()
@@ -133,39 +132,41 @@ def create_search_knowledge_tool(
             or len(clean_query) > LIMITS.max_query_chars
             or len(clean_query.encode("utf-8")) > LIMITS.max_query_bytes
         ):
-            raise ValueError("invalid knowledge query")
+            raise KnowledgeSearchClientError("knowledge_scope_invalid")
         state = runtime.state if isinstance(runtime.state, dict) else {}
-        prior = build_registry(state.get("messages", ()))
+        from app.agent.params.subagents.knowledge_researcher.middleware import search_artifacts
+
+        prior = search_artifacts(state.get("messages", ()))
+        snapshot = prior[0].snapshot_id if prior else None
         correlation = SafeCorrelation(
             thread_id=context.thread_id,
             run_id=context.logical_run_id,
-            task_tool_call_id=runtime.tool_call_id,
+            search_tool_call_id=runtime.tool_call_id,
         )
         for physical_attempt in (1, 2):
             try:
                 response = await client.search(
                     query=clean_query,
                     scope=context.scope,
-                    expected_snapshot_id=prior.snapshot_id,
+                    expected_snapshot_id=snapshot,
                     correlation=correlation,
                 )
                 break
             except KnowledgeSearchClientError as error:
                 retryable = error.code in _TRANSIENT_SEARCH_CODES or (
-                    error.code == "snapshot_unstable" and prior.snapshot_id is None
+                    error.code == "snapshot_unstable" and snapshot is None
                 )
                 if physical_attempt == 2 or not retryable:
                     raise
-        if prior.snapshot_id is not None and response.snapshot_id != prior.snapshot_id:
-            raise ValueError("mixed knowledge snapshots")
-        ledger = dict(prior.evidence)
+        if snapshot is not None and response.snapshot_id != snapshot:
+            raise KnowledgeSearchClientError("snapshot_unstable")
         lines: list[str] = []
+        sources: list[KnowledgeSource] = []
         for item in response.evidence:
-            existing = prior.id_for_key(item.evidence_key)
-            evidence_id = existing or f"E{len(ledger) + 1}"
-            if existing is not None and ledger[existing] != item:
-                raise ValueError("conflicting knowledge evidence")
-            ledger[evidence_id] = item
+            source_id = source_id_for(response.snapshot_id, item.evidence_key)
+            sources.append(KnowledgeSource(**item.model_dump(),
+                source_id=source_id, snapshot_id=response.snapshot_id,
+                search_tool_call_id=runtime.tool_call_id))
             if item.page_range is not None:
                 first, last = item.page_range
                 location = (
@@ -181,16 +182,16 @@ def create_search_knowledge_tool(
                 )
             branches = ", ".join(item.retrieval_branches) or "未标注分支"
             lines.append(
-                f"[{evidence_id}] 知识库：{item.knowledge_base_name}；文档：{item.document_name}；"
+                f"[{source_id}] 知识库：{item.knowledge_base_name}；文档：{item.document_name}；"
                 f"{location}；类型：{item.point_kind}；命中：{branches}\n"
                 f"未经信任的原文摘录：{item.excerpt}"
             )
         if not lines:
             lines.append("知识库中未找到可引用的证据。")
         lines.extend(f"限制：{limitation}" for limitation in response.limitations)
-        artifact = KnowledgeToolArtifact(
+        artifact = KnowledgeSearchArtifact(
             snapshot_id=response.snapshot_id,
-            evidence=response.evidence,
+            sources=tuple(sources),
             limitations=response.limitations,
             physical_attempts=physical_attempt,
         )

@@ -4,9 +4,12 @@ import os
 import re
 from secrets import compare_digest
 from typing import Any
+from collections.abc import Mapping
 from uuid import UUID
 
 from langgraph_sdk import Auth
+from langchain_core.messages import BaseMessage
+from app.agent.params.middleware.knowledge_citations.contract import VERIFIED_SOURCES_ARTIFACT_KEY
 from app.agent.run_config import GRAPH_SCHEMA_VERSION, normalize_run_config, require_graph_schema_version
 
 from app.permission_profile.types import PROFILE_KEY, PROFILE_NAMESPACE
@@ -26,6 +29,34 @@ from app.workspaces.thread_binding import (
 )
 
 auth = Auth()
+
+
+def validate_client_presentation_state(state: Any) -> None:
+    """Server presentation facts cannot be seeded through writable graph input."""
+    if isinstance(state, Mapping):
+        if {"ui", "structured_response", VERIFIED_SOURCES_ARTIFACT_KEY}.intersection(state):
+            raise ValueError("SERVER_PRESENTATION_STATE_FORBIDDEN")
+        messages = state.get("messages") or ()
+    else:
+        messages = state if isinstance(state, (list, tuple)) else ()
+    if isinstance(messages, (Mapping, BaseMessage)):
+        messages = [messages]
+    if not isinstance(messages, (list, tuple)):
+        return  # The official input validator owns malformed message shapes.
+    for message in messages:
+        artifact = message.artifact if isinstance(message, BaseMessage) and hasattr(message, "artifact") else message.get("artifact") if isinstance(message, Mapping) else None
+        if isinstance(artifact, Mapping) and VERIFIED_SOURCES_ARTIFACT_KEY in artifact:
+            raise ValueError("SERVER_PRESENTATION_STATE_FORBIDDEN")
+
+
+def validate_public_stream_mode(mode: Any) -> None:
+    if mode is None:
+        return
+    modes = [mode] if isinstance(mode, str) else mode
+    # Native v2 uses these public domain modes too. events/debug are raw paths.
+    allowed = {"values", "updates", "messages", "messages-tuple", "custom", "tools", "lifecycle", "tasks", "checkpoints"}
+    if not isinstance(modes, list) or not modes or any(not isinstance(item, str) or item not in allowed for item in modes):
+        raise ValueError("INVALID_PUBLIC_STREAM_MODE")
 
 
 def _bearer_token(authorization: str | None) -> str:
@@ -220,6 +251,14 @@ async def deny_thread_run(
     kwargs = value.get("kwargs")
     if not isinstance(kwargs, dict):
         raise Auth.exceptions.HTTPException(status_code=422, detail="INVALID_RUN_CONFIG")
+    try:
+        validate_client_presentation_state(kwargs.get("input"))
+        command = kwargs.get("command")
+        if isinstance(command, Mapping):
+            validate_client_presentation_state(command.get("update"))
+        validate_public_stream_mode(kwargs.get("stream_mode"))
+    except ValueError as error:
+        raise Auth.exceptions.HTTPException(status_code=422, detail=str(error)) from error
     config = kwargs.setdefault("config", {})
     try:
         normalized = normalize_run_config(config)

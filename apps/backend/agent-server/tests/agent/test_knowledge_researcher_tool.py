@@ -5,7 +5,7 @@ import pytest
 from langchain.tools import ToolRuntime
 from langchain_core.messages import ToolMessage
 
-from app.agent.params.subagents.knowledge_researcher.registry import KnowledgeToolArtifact
+from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeSearchArtifact
 from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeSearchResponse, SafeEvidence
 from app.agent.params.subagents.knowledge_researcher.scope import KnowledgeResearchContext
 from app.agent.params.subagents.knowledge_researcher.tools import create_search_knowledge_tool
@@ -41,9 +41,9 @@ async def test_only_query_is_model_visible_and_artifact_is_safe() -> None:
     result = await tool.coroutine(query=" question ", runtime=runtime)
     assert isinstance(result, tuple)
     content, artifact = result
-    assert "[E1]" in content
+    assert "[" + "a" * 64 + ":key1]" in content
     assert "known" in content
-    assert isinstance(artifact, KnowledgeToolArtifact)
+    assert isinstance(artifact, KnowledgeSearchArtifact)
     assert "dataBase64" not in artifact.model_dump_json(by_alias=True)
     assert client.expected_snapshot_id is None
 
@@ -78,7 +78,7 @@ async def test_next_search_pins_snapshot_from_toolmessage_artifact() -> None:
     tool, _cache = create_search_knowledge_tool(client=client, context=KnowledgeResearchContext())
     prior = ToolMessage(
         content="safe", name="search_knowledge", tool_call_id="call-1",
-        artifact=KnowledgeToolArtifact(snapshot_id="a" * 64, evidence=()).model_dump(mode="json"),
+        artifact=KnowledgeSearchArtifact(snapshot_id="a" * 64, sources=()).model_dump(mode="json"),
     )
     runtime = ToolRuntime(state={"messages": [prior]}, context=None, config={}, stream_writer=lambda _: None, tool_call_id="call-2", store=None)
     await tool.ainvoke({"query": "second", "runtime": runtime})
@@ -96,8 +96,8 @@ async def test_content_and_artifact_tool_call_keeps_the_artifact_out_of_content(
         "id": "call-1", "type": "tool_call",
     })
     assert isinstance(result, ToolMessage)
-    assert "[E1]" in str(result.content)
-    assert isinstance(result.artifact, KnowledgeToolArtifact)
+    assert "[" + "a" * 64 + ":key1]" in str(result.content)
+    assert isinstance(result.artifact, KnowledgeSearchArtifact)
     assert "dataBase64" not in str(result.content)
 
 

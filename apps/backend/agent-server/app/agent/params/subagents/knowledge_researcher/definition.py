@@ -18,6 +18,8 @@ from app.agent.params.subagents.knowledge_researcher.scope import KnowledgeResea
 from app.agent.params.subagents.knowledge_researcher.tools import SearchClient, create_search_knowledge_tool
 from app.agent.params.subagents.knowledge_researcher.visuals import private_visual_invocation
 
+KNOWLEDGE_SUBAGENT_NAME = "knowledge-researcher"
+
 
 def create_luna_research_model(model_environment: ModelEnvironment) -> ChatOpenAI:
     """Use the official Responses transport required for Luna reasoning + tools."""
@@ -41,7 +43,7 @@ def create_knowledge_researcher(
     model = model if model is not None else create_luna_research_model(model_environment)
     client = client if client is not None else KnowledgeSearchClient()
     search_tool, visual_cache = create_search_knowledge_tool(client=client, context=context)
-    name = "knowledge-researcher"
+    name = KNOWLEDGE_SUBAGENT_NAME
     runnable = create_agent(
         name=name,
         model=model,

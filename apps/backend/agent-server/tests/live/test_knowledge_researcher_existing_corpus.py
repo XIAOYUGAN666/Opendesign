@@ -153,12 +153,8 @@ def test_published_handbook_answer_has_matching_source_and_pdf_page(
             )
             result = state.get("structured_response")
             assert isinstance(result, KnowledgeResearchResult)
-            assert result.status in {"success", "partial"}, (
-                f"status={result.status} reason={result.termination_reason} "
-                f"searches={result.attempts.logical_searches} "
-                f"model_calls={result.attempts.model_calls}"
-            )
-            assert re.search(r"50708\s*[-–]\s*2012", result.answer)
+            assert result.outcome == "answered", f"outcome={result.outcome}"
+            assert re.search(r"50708\s*[-–]\s*2012", result.summary)
             assert any(
                 item.document_id == handbook_id
                 and (
@@ -166,7 +162,7 @@ def test_published_handbook_answer_has_matching_source_and_pdf_page(
                     or item.page_range is not None
                     and item.page_range[0] <= 23 <= item.page_range[1]
                 )
-                for item in result.evidence
+                for item in result.sources
             )
         finally:
             process.terminate()

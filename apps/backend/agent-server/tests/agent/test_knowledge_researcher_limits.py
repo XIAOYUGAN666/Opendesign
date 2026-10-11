@@ -1,4 +1,5 @@
 import time
+import asyncio
 from types import SimpleNamespace
 from uuid import UUID
 
@@ -13,8 +14,8 @@ from app.agent.params.subagents.knowledge_researcher.middleware import (
     KnowledgeDeadlineMiddleware,
     create_knowledge_middleware,
 )
-from app.agent.params.subagents.knowledge_researcher.registry import (
-    KnowledgeToolArtifact,
+from app.agent.params.subagents.knowledge_researcher.schemas import (
+    KnowledgeSearchArtifact,
 )
 from app.agent.params.subagents.knowledge_researcher.schemas import (
     KnowledgeSearchResponse,
@@ -132,8 +133,8 @@ def test_official_call_limits_terminate_into_safe_validator_instead_of_propagati
     None
 ):
     limits = create_knowledge_middleware()
-    assert limits[1].run_limit == 4 and limits[1].exit_behavior == "end"
-    assert limits[2].run_limit == 3 and limits[2].exit_behavior == "end"
+    assert limits[2].run_limit == 4 and limits[2].exit_behavior == "end"
+    assert limits[3].run_limit == 3 and limits[3].exit_behavior == "end"
 
 
 @pytest.mark.asyncio
@@ -201,7 +202,7 @@ async def test_pinned_snapshot_instability_never_retries() -> None:
         content="safe",
         name="search_knowledge",
         tool_call_id="prior",
-        artifact=KnowledgeToolArtifact(snapshot_id="a" * 64, evidence=()).model_dump(
+        artifact=KnowledgeSearchArtifact(snapshot_id="a" * 64, sources=()).model_dump(
             mode="json"
         ),
     )
@@ -211,3 +212,19 @@ async def test_pinned_snapshot_instability_never_retries() -> None:
         await tool.coroutine(query="question", runtime=pinned)
     assert caught.value.code == "snapshot_unstable"
     assert client.calls == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [RuntimeError("program defect"), ValueError("program defect"), asyncio.CancelledError()])
+async def test_program_errors_and_cancellation_are_not_business_failures(error):
+    middleware = KnowledgeDeadlineMiddleware()
+    tool_request = SimpleNamespace(state={"knowledge_deadline": time.time() + 180}, tool_call={"id": "call-1"})
+    model_request = SimpleNamespace(state={"knowledge_deadline": time.time() + 180}, messages=[])
+
+    async def failing(_):
+        raise error
+
+    with pytest.raises(type(error)):
+        await middleware.awrap_tool_call(tool_request, failing)
+    with pytest.raises(type(error)):
+        await middleware.awrap_model_call(model_request, failing)

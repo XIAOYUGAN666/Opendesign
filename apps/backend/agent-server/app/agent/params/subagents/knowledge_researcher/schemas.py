@@ -5,7 +5,7 @@ import binascii
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 from app.agent.params.subagents.knowledge_researcher.config import LIMITS
@@ -26,7 +26,9 @@ VisualMime = Literal["image/png", "image/jpeg", "image/webp"]
 class SafeCorrelation(SearchWireModel):
     thread_id: UUID | None = None
     run_id: UUID | None = None
-    task_tool_call_id: SafeId | None = None
+    # The existing Business API wire field names the search call incorrectly.
+    # Keep that service contract at this boundary, never treat it as a parent ID.
+    search_tool_call_id: SafeId | None = Field(default=None, alias="taskToolCallId")
 
 
 class SafeEvidence(SearchWireModel):
@@ -134,12 +136,37 @@ class KnowledgeSearchResponse(SearchWireModel):
         return self
 
 
-class ResearchAttempts(BaseModel):
+def source_id_for(snapshot_id: str, evidence_key: str) -> str:
+    return snapshot_id + ":" + evidence_key
+
+
+class KnowledgeSource(SafeEvidence):
+    source_id: str = Field(min_length=66, max_length=193, pattern=r"^[0-9a-f]{64}:[A-Za-z0-9_-]+$")
+    snapshot_id: SnapshotId
+    search_tool_call_id: str = Field(min_length=1, max_length=512)
+
+    @model_validator(mode="after")
+    def matching_identity(self) -> KnowledgeSource:
+        if self.source_id != source_id_for(self.snapshot_id, self.evidence_key):
+            raise ValueError("source identity mismatch")
+        return self
+
+
+class KnowledgeSearchArtifact(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    logical_searches: int = Field(ge=0, le=3)
-    physical_searches: int = Field(ge=0, le=6)
-    model_calls: int = Field(ge=0, le=4)
+    snapshot_id: SnapshotId
+    sources: tuple[KnowledgeSource, ...]
+    limitations: tuple[str, ...] = ()
+    physical_attempts: int = Field(default=1, ge=1, le=2)
+
+    @model_validator(mode="after")
+    def matching_sources(self) -> KnowledgeSearchArtifact:
+        if any(item.snapshot_id != self.snapshot_id for item in self.sources):
+            raise ValueError("artifact snapshot mismatch")
+        if len({item.source_id for item in self.sources}) != len(self.sources):
+            raise ValueError("duplicate source")
+        return self
 
 
 class KnowledgeResearchDraft(BaseModel):
@@ -147,26 +174,16 @@ class KnowledgeResearchDraft(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    status: Literal["success", "partial", "no_evidence", "failed", "stopped"]
-    answer: str = Field(max_length=12_000, repr=False)
-    cited_evidence_ids: tuple[str, ...]
+    summary: str = Field(max_length=12_000, repr=False)
+    cited_source_ids: tuple[str, ...]
     limitations: tuple[str, ...]
-    termination_reason: str = Field(min_length=1, max_length=80)
 
 
 class KnowledgeResearchResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    status: Literal["success", "partial", "no_evidence", "failed", "stopped"]
-    answer: str = Field(max_length=12_000, repr=False)
-    cited_evidence_ids: tuple[str, ...]
-    # The model cannot see ToolMessage.artifact. These four authority fields
-    # are optional in ToolStrategy and reconstructed after the run.
-    evidence: tuple[SafeEvidence, ...] = ()
+    outcome: Literal["answered", "no_evidence", "failed"]
+    summary: str = Field(max_length=12_000, repr=False)
+    cited_source_ids: tuple[str, ...]
+    sources: tuple[KnowledgeSource, ...]
     limitations: tuple[str, ...]
-    termination_reason: str = Field(min_length=1, max_length=80)
-    snapshot_id: SnapshotId | None = None
-    attempts: ResearchAttempts = Field(default_factory=lambda: ResearchAttempts(
-        logical_searches=0, physical_searches=0, model_calls=0
-    ))
-    elapsed_ms: int = Field(default=0, ge=0, le=180_000)

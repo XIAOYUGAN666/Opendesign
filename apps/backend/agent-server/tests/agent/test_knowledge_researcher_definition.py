@@ -49,9 +49,8 @@ async def test_compiled_child_rejects_model_result_without_tool_evidence(monkeyp
     model = ToolCallingFakeModel(responses=[AIMessage(content="", tool_calls=[{
         "id": "research-result", "name": "KnowledgeResearchDraft",
         "args": {
-            "status": "success", "answer": "Invented [E1]",
-            "cited_evidence_ids": ["E1"], "limitations": [],
-            "termination_reason": "completed",
+            "summary": "Invented [" + "a" * 64 + ":invented]",
+            "cited_source_ids": ["a" * 64 + ":invented"], "limitations": [],
         },
     }])])
     monkeypatch.setattr(definition, "create_luna_research_model", lambda *_: model)
@@ -60,9 +59,8 @@ async def test_compiled_child_rejects_model_result_without_tool_evidence(monkeyp
         context=KnowledgeResearchContext(),
     )
     result = await child["runnable"].ainvoke({"messages": [HumanMessage(content="go")]})
-    assert result["structured_response"].status == "failed"
-    assert result["structured_response"].termination_reason == "invalid_evidence_result"
-    assert result["structured_response"].attempts.model_calls == 1
+    assert result["structured_response"].outcome == "failed"
+    assert "attempts" not in result["structured_response"].model_dump()
 
 
 def test_fixed_luna_model_uses_official_responses_transport() -> None:

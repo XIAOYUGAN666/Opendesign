@@ -21,6 +21,7 @@ from app.agent.params.model.environment import ModelEnvironment
 from app.agent.params.subagents.knowledge_researcher.definition import create_knowledge_researcher
 from app.agent.params.subagents.knowledge_researcher.scope import KnowledgeResearchContext
 from app.agent.run_config import GRAPH_SCHEMA_VERSION, normalize_run_config
+from app.agent.params.subagents.knowledge_researcher.client import KnowledgeSearchClientError
 from tests.fixtures.knowledge_subagent_agent import DeterministicChildModel, SyntheticSearchClient
 from tests.support.agent_server_process import running_agent_server
 from langgraph_sdk import get_sync_client
@@ -93,6 +94,58 @@ def graph(client, probe, *, responses, checkpointer=None):
         model=ParentModel(responses=responses), subagents=[child],
         middleware=[TaskIdentityProbe()], checkpointer=checkpointer,
     ).with_config(normalize_run_config(None))
+
+
+@pytest.mark.asyncio
+async def test_recoverable_business_failure_keeps_the_other_real_branch_result():
+    class Service(SyntheticSearchClient):
+        async def search(self, **kwargs):
+            if kwargs["query"] == "failed":
+                raise KnowledgeSearchClientError("qdrant_unavailable")
+            return await super().search(**kwargs)
+
+    agent = graph(Service(), InvocationProbe(), responses=[wave(["success", "failed"]), AIMessage(content="done")])
+    state = await agent.ainvoke({"messages": [HumanMessage(content="go")]})
+    results = {m.tool_call_id: json.loads(m.content) for m in state["messages"] if isinstance(m, ToolMessage)}
+    assert results["success"]["outcome"] == "answered"
+    assert results["failed"]["outcome"] == "failed"
+    assert "structured_response" not in state and "knowledge_deadline" not in state
+    assert not any(key in state for key in ("jump_to", "run_model_call_count", "run_tool_call_count", "ui", "thread_approval_grants"))
+
+
+@pytest.mark.asyncio
+async def test_unhandled_graph_error_resume_reuses_successful_pending_write():
+    class Service(SyntheticSearchClient):
+        def __init__(self):
+            self.calls = Counter()
+            self.success_started = asyncio.Event()
+            self.fail_once = True
+
+        async def search(self, **kwargs):
+            query = kwargs["query"]
+            self.calls[query] += 1
+            if query == "success":
+                self.success_started.set()
+            else:
+                await self.success_started.wait()
+                await asyncio.sleep(0.1)
+                if self.fail_once:
+                    self.fail_once = False
+                    raise RuntimeError("unhandled program defect")
+            return await super().search(**kwargs)
+
+    service = Service()
+    agent = graph(service, InvocationProbe(), responses=[wave(["success", "failed"]), AIMessage(content="done")], checkpointer=InMemorySaver())
+    config = {"configurable": {"thread_id": str(uuid4())}}
+    with pytest.raises(RuntimeError, match="unhandled program defect"):
+        await agent.ainvoke({"messages": [HumanMessage(content="go")]}, config)
+    snapshot = await agent.aget_state(config)
+    assert any(task.result for task in snapshot.tasks)
+    state = await agent.ainvoke(None, config)
+    assert service.calls == {"success": 1, "failed": 2}
+    results = [m for m in state["messages"] if isinstance(m, ToolMessage)]
+    assert {m.tool_call_id for m in results} == {"success", "failed"}
+    assert all(json.loads(m.content)["outcome"] == "answered" for m in results)
 
 
 async def test_standard_compiled_child_reaches_three_defers_fourth_and_allows_later_wave():
