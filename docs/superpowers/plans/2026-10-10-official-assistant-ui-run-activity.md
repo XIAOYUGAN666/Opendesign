@@ -207,7 +207,7 @@ source-contract 提供唯一窄历史入口 `readLegacySourceDisplay(value: unkn
 
 **Interfaces:** 用官方类型推导 `PartComponents = NonNullable<ComponentProps<typeof MessagePrimitive.Parts>["components"]>`；`TaskGroupPresentation(props: { group: MessagePrimitive.GroupedParts.GroupPart; contentComponents?: PartComponents }): ReactElement`；`TaskCardPresentation` 接收 `ComponentProps<ToolCallMessagePartComponent>` 加可选 contentComponents。不包装消息/任务 DTO。通用 child message renderer为本文件私有，递归只走同一公开组合；MyAssistant注入可选 Text/Source/File/Image/data renderer，模块不 import 它们的业务实现。
 
-- [ ] **Step 1: 写分派/内容/scope red tests。** 普通工具不走任务卡；tool-call且 messages!==undefined、无注册toolUI/无ui://应用才按官方task条件分派。undefined与[]分开；同名/乱序/重复局部ID不串。reasoning/工具/真实source/file/image和原result可见；readonly child无编辑/发送/审批动作；相同文字的child原记录与校验后父正式结果都保留。断言：
+- [x] **Step 1: 写分派/内容/scope red tests。** 普通工具不走任务卡；tool-call且 messages!==undefined、无注册toolUI/无ui://应用才按官方task条件分派。undefined与[]分开；同名/乱序/重复局部ID不串。reasoning/工具/真实source/file/image和原result可见；readonly child无编辑/发送/审批动作；相同文字的child原记录与校验后父正式结果都保留。断言：
 
   ```tsx
   expect(screen.getAllByTestId("original-part-call-a")).toHaveLength(1);
@@ -216,10 +216,10 @@ source-contract 提供唯一窄历史入口 `readLegacySourceDisplay(value: unkn
   ```
 
   test IDs只在测试 renderer中测挂载，不给生产附加任务状态标记。`without_source_enhancement_still_renders_native_transcript` 是模块隔离测试。
-- [ ] **Step 2: 运行 red。** `pnpm test -- --runTestsByPath src/components/chat/__tests__/task-presentation.test.tsx src/components/chat/__tests__/official-assistant-ui-compatibility.test.tsx`。
-- [ ] **Step 3: 实现唯一通用公开组合。** 完整Runtime组件能满足内容/动作时直接使用；当前固定封装缺renderer时按spec 5.3：原group.indices→PartByIndex的index/components→同一 TaskCardPresentation。基础TaskCard使用官方taskLabel/taskMeta/taskStateOf/useTaskElapsed/formatElapsed，读原part的状态/args/result/timing；子会话MessagePartPrimitive.Messages自行创建readonly scope，Parts/GroupedParts显式提供真实叶子renderer。group派发后不再渲染group.children第二次，不复制TaskLane分页/分组、私有NestedMessage或converter。原子会话和正式task返回分别折叠，不能比较末尾/字符串猜测隐藏。
-- [ ] **Step 4: 运行 green 并做依赖审查。** 重跑Step 2、typecheck；从本文件实际import/call查到叶子：只允许官方UI/公开接口/无业务的局部helper，不触达MyAssistant业务hooks、source-contract、KnowledgeClient/结果schema、Tauri/FastAPI。不新增task存储、phase、queue或discovery。TaskTray仍用官方Runtime版本，不为它建空壳模块。
-- [ ] **Step 5: 提交。** `feat: compose generic native task presentation`；旧发现/专用卡没有被改名搬入本文件。
+- [x] **Step 2: 运行 red。** `pnpm test -- --runTestsByPath src/components/chat/__tests__/task-presentation.test.tsx src/components/chat/__tests__/official-assistant-ui-compatibility.test.tsx`。
+- [x] **Step 3: 实现唯一通用公开组合。** 完整Runtime组件能满足内容/动作时直接使用；当前固定封装缺renderer时按spec 5.3：原group.indices→PartByIndex的index/components→同一 TaskCardPresentation。基础TaskCard使用官方taskLabel/taskMeta/taskStateOf/useTaskElapsed/formatElapsed，读原part的状态/args/result/timing；子会话MessagePartPrimitive.Messages自行创建readonly scope，Parts/GroupedParts显式提供真实叶子renderer。group派发后不再渲染group.children第二次，不复制TaskLane分页/分组、私有NestedMessage或converter。原子会话和正式task返回分别折叠，不能比较末尾/字符串猜测隐藏。
+- [x] **Step 4: 运行 green 并做依赖审查。** 重跑Step 2、typecheck；从本文件实际import/call查到叶子：只允许官方UI/公开接口/无业务的局部helper，不触达MyAssistant业务hooks、source-contract、KnowledgeClient/结果schema、Tauri/FastAPI。不新增task存储、phase、queue或discovery。TaskTray仍用官方Runtime版本，不为它建空壳模块。
+- [x] **Step 5: 提交。** `feat: compose generic native task presentation`；旧发现/专用卡没有被改名搬入本文件。
 
 ## Task 9: 根 Run Activity、唯一装配和审批动作收口
 
