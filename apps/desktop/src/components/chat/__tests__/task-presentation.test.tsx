@@ -211,6 +211,45 @@ describe("generic native task presentation", () => {
       .click(screen.getByRole("button", { name: /1 tool call/ }));
     expect(screen.getByTestId("full-fallback-same-child-tool")).toBeVisible();
   });
+  it("renders the assistant after the original child user message", async () => {
+    const userMessage = fromThreadMessageLike(
+      { id: "child-user", role: "user", content: "delegated input" },
+      "child-user",
+      complete,
+    );
+    render(
+      <Scope
+        messages={[
+          parent([task("call-a", [userMessage, child("child after user")])]),
+        ]}
+        enhanced={false}
+      />,
+    );
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: /call-a/ }));
+    expect(screen.getByText("delegated input")).toBeVisible();
+    expect(screen.getByText("child after user")).toBeVisible();
+    expect(screen.getByRole("button", { name: /1 tool call/ })).toBeVisible();
+  });
+  it("passes only public approval props to the official approval slot", () => {
+    const pending = {
+      ...task("call-a", []),
+      result: undefined,
+      approval: { id: "approval", prompt: "approval prompt" },
+    };
+    render(
+      <Scope
+        messages={[
+          parent([pending], { type: "requires-action", reason: "tool-calls" }),
+        ]}
+      />,
+    );
+    expect(screen.getByText("approval prompt")).toBeVisible();
+    expect(
+      document.querySelector("[toolcallid], [toolname], [argstext]"),
+    ).toBeNull();
+  });
   it("treats an attached empty transcript as a task, not an ordinary tool", () => {
     render(<Scope messages={[parent([task("call-a", [])])]} />);
     expect(document.querySelectorAll('[data-slot="task-card"]')).toHaveLength(

@@ -162,7 +162,7 @@ def test_actual_server_public_channels_wait_and_history_do_not_leak_rejected_can
         "PYTHONPATH": str(workspace), "E2B_API_KEY": "fixture-only",
     }) as server:
         client = get_sync_client(url=server.url, headers={"Authorization": "Bearer " + server.ui_token})
-        for prompt in ("reject-root", "reject-child", "safe-result"):
+        for prompt in ("reject-root", "reject-child", "safe-result", "private-result"):
             thread = client.threads.create(metadata={"graph_id": "agent", "workspace_id": str(uuid4()), "workspace_binding_version": 1})
             tid = thread["thread_id"]
             input_ = {"messages": [{"role": "user", "content": prompt}]}
@@ -208,6 +208,11 @@ def test_actual_server_public_channels_wait_and_history_do_not_leak_rejected_can
             observations.extend([state, client.threads.get_history(tid, limit=50)])
             public = json.dumps(observations, ensure_ascii=False, default=str)
             assert PROBE not in public
+            import base64
+            assert base64.b64encode(b"\x89PNG\r\n\x1a\nPRIVATE_SERVER_VISUAL").decode() not in public
+            assert "dataBase64" not in public
+            if prompt == "private-result":
+                assert "已验证私有视觉输入" in str(state["messages"][-1]["content"])
             source_ui = next(item for item in state["ui"] if item["name"] == "sources")
             task = next(message for message in state["messages"] if message.get("type") == "tool" and message.get("name") == "task")
             assert json.loads(task["content"])["outcome"] == ("failed" if prompt == "reject-child" else "answered")
@@ -221,4 +226,4 @@ def test_actual_server_public_channels_wait_and_history_do_not_leak_rejected_can
             assert {item["props"]["sourceMessageId"] for item in classifications} == ai_ids
             assert all(item["metadata"]["message_id"] == item["props"]["sourceMessageId"] for item in classifications)
             assert classifications[-1]["props"]["classification"] == "answer"
-            assert bool(source_ui["props"]["sources"]) is (prompt == "safe-result")
+            assert bool(source_ui["props"]["sources"]) is (prompt in {"safe-result", "private-result"})

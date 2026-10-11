@@ -69,6 +69,8 @@ pnpm run test:e2e:browser
 
 官方 Run Activity／原生任务 focused gates：
 
+2026-10-11 实施验收：Frontend 全量 Jest 93 套件 / 449 项、类型与生成检查通过；实际 Server 私有图像/候选发布门禁已执行。官方 scoped SSE 重放仍有可复现失败，单独运行 `node tests/e2e/compatibility/scoped-values-replay.mjs` 应保持失败直到官方兼容缺口关闭。浏览器、原生、真实模型与旧运行切换结果见[联合验收清单](../../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md)。不能以 focused Jest 代替此网络门禁。
+
 ```powershell
 cd apps\backend\agent-server
 uv run python -m pytest -q tests/agent/test_chain_of_thought_fixture.py

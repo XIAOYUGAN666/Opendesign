@@ -1,5 +1,7 @@
 """Production hooks and standard task path; only model/retrieval I/O is synthetic."""
 from contextlib import asynccontextmanager
+import base64
+from app.agent.params.subagents.knowledge_researcher.schemas import VisualPart
 from langchain_core.runnables import RunnableConfig
 from langgraph_sdk.runtime import ServerRuntime
 from starlette.applications import Starlette
@@ -30,10 +32,23 @@ app = Starlette()
 app.add_middleware(RunRequestMiddleware)
 
 
+PRIVATE_BYTES = base64.b64encode(b"\x89PNG\r\n\x1a\nPRIVATE_SERVER_VISUAL").decode()
+class Service(SyntheticSearchClient):
+    async def search(self, **kwargs):
+        result = await super().search(**kwargs)
+        if "private-result" in str(kwargs["query"]):
+            evidence = result.evidence[0].model_copy(update={"point_kind": "image", "has_visual": True, "mime_type": "image/png"})
+            return result.model_copy(update={"evidence": (evidence,), "visual_parts": (VisualPart(evidence_key=evidence.evidence_key, mime_type="image/png", data_base64=PRIVATE_BYTES),)})
+        return result
+
 class Child(DeterministicChildModel):
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
         result = super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
         output = result.generations[0].message
+        if PRIVATE_BYTES in str(messages):
+            for call in output.tool_calls:
+                if call["name"] == "KnowledgeResearchDraft":
+                    call["args"]["summary"] = "已验证私有视觉输入 " + " ".join(f"[{key}]" for key in call["args"]["cited_source_ids"])
         if "reject-child" in _last_human(messages):
             for call in output.tool_calls:
                 if call["name"] == "KnowledgeResearchDraft":
@@ -60,7 +75,7 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
         _, binding = await authorization._bound_thread_metadata(thread_id)
         effective = EffectiveRunContext(thread_id=thread_id, logical_run_id=run_id, workspace_id=binding.workspace_id, workspace_binding_version=binding.workspace_binding_version, permission_profile="ask_user", permission_profile_revision=1, reviewer_route="human")
     child = create_knowledge_researcher(model_environment=ModelEnvironment("fixture", "fixture"),
-        context=KnowledgeResearchContext(), model=Child(), client=SyntheticSearchClient())
+        context=KnowledgeResearchContext(), model=Child(), client=Service())
     yield create_deep_agent(model=Parent(), subagents=[child],
         middleware=[RunActivityMiddleware(effective_run_context=effective), KnowledgeCitationsMiddleware(knowledge_subagent_name=child["name"])],
     ).with_config(normalize_run_config(None))

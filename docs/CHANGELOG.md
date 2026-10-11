@@ -4,7 +4,7 @@
 
 - 保留唯一根 Runtime，采用官方 Run Activity、Reasoning、Tool Group / Fallback、Task Card / Group 和 TaskTray；退役旧专属阶段推断、知识发现、过程外壳和重复展示。
 - 标准直接委派并发限制为 3；来源通过稳定业务身份和后端唯一校验发布，私有视觉缓存按调用隔离；旧 checkpoint 不静默跨版本恢复。
-- 真实 Runtime focused Jest 与实际 Agent Server 验证已执行；本轮浏览器、原生和真实 Provider 联合门禁尚待完成，详见当前状态与测试文档。
+- 真实 Runtime focused Jest 与实际 Agent Server 验证已执行；Task 11 暴露官方 SDK 子会话 SSE 重放竞争，保留公开 API 复现与失败验收；原生和真实 Provider 联合门禁未执行，当前不放行迁移，详见当前状态与联合验收清单。
 
 
 本文件仅记录尚未发布、会影响用户使用或运维判断的显著变化。历史实现过程、内部重构和已过期计划应留在 Git 历史中。

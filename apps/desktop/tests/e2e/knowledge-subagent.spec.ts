@@ -33,6 +33,10 @@ test("native task transcript, formal return and parent sources survive reload", 
   const card = await expandTask(page);
   await expect(page.locator('[data-slot="task-card"]')).toHaveCount(1);
   await card.getByRole("button").first().click();
+  await card
+    .getByRole("button", { name: /1 tool call/u })
+    .first()
+    .click();
   await expect(
     card.getByText("search_knowledge", { exact: true }),
   ).toBeVisible();
@@ -93,9 +97,10 @@ test("handled service failure remains a safe business return", async ({
 }) => {
   await ask(page, "知识库失败");
   await expect(
-    page.getByText("无法验证知识库证据，暂不提供结论。", { exact: true }),
+    page.getByText("无法验证知识库引用，暂不提供结论。", { exact: true }),
   ).toBeVisible({ timeout: 30_000 });
-  await expandTask(page);
+  const card = await expandTask(page);
+  await expect(card.getByText(/"outcome":"failed"/u)).toBeVisible();
   await expect(citation(page)).toHaveCount(0);
   await expect(
     page.getByText(/qdrant_unavailable|physical_searches|dataBase64/u),
@@ -128,4 +133,20 @@ test("320px source cards remain keyboard accessible without overflow", async ({
       () => document.documentElement.scrollWidth <= window.innerWidth + 2,
     ),
   ).toBe(true);
+});
+
+test("a nonknowledge standard child needs no frontend discovery or renderer change", async ({
+  page,
+}) => {
+  await ask(page, "通用检查任务");
+  await expect(page.getByText("通用检查已完成", { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  const card = await expandTask(page);
+  await card.getByRole("button").first().click();
+  await card.getByRole("button", { name: /Reasoning/u }).click();
+  await expect(card.getByText("公开检查过程", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /1 task done/u }),
+  ).toBeVisible();
 });

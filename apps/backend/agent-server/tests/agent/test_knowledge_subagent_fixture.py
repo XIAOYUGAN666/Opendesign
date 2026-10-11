@@ -74,3 +74,10 @@ async def test_fixture_twelve_evidence_records_are_all_resolvable() -> None:
     assert body["cited_source_ids"] == [item["source_id"] for item in body["sources"]]
     ui = next(item for item in result["ui"] if item["name"] == "sources")
     assert len(ui["props"]["sources"]) == 12
+
+async def test_fixture_nonknowledge_child_uses_the_same_standard_task_route():
+    result = await agent.ainvoke({"messages": [HumanMessage(content="通用检查任务")]})
+    parent = next(m for m in result["messages"] if getattr(m, "tool_calls", None))
+    assert parent.tool_calls[0]["args"]["subagent_type"] == "inspector"
+    task = next(m for m in result["messages"] if isinstance(m, ToolMessage))
+    assert "通用检查已完成" in str(task.content)

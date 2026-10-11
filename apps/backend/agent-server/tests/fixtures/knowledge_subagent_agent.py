@@ -9,6 +9,8 @@ import re
 from uuid import UUID, uuid4
 
 from deepagents import create_deep_agent
+from langchain.agents import create_agent
+from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from deepagents.middleware.subagents import CompiledSubAgent
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
@@ -142,7 +144,7 @@ class DeterministicParentModel(BaseChatModel):
                 content="", id=str(uuid4()), tool_calls=[{
                     "id": str(uuid4()), "name": "task", "args": {
                         "description": _last_human(messages) or "研究合成知识库",
-                        "subagent_type": "knowledge-researcher",
+                        "subagent_type": "inspector" if "通用检查" in _last_human(messages) else "knowledge-researcher",
                     },
                 }],
             )
@@ -151,7 +153,9 @@ class DeterministicParentModel(BaseChatModel):
                 task = KnowledgeResearchResult.model_validate(json.loads(str(task_result.content)))
             except Exception:
                 task = None
-            if "错误引用" in _last_human(messages):
+            if "通用检查" in _last_human(messages):
+                content = str(task_result.content)
+            elif "错误引用" in _last_human(messages):
                 content = "合成跨度为 12 米 [" + "b" * 64 + ":invented]。"
             elif task is not None:
                 content = task.summary
@@ -167,8 +171,25 @@ child: CompiledSubAgent = create_knowledge_researcher(
     model_environment=ModelEnvironment(openai_api_key="fixture", deepseek_api_key="fixture"),
     context=KnowledgeResearchContext(), model=DeterministicChildModel(), client=SyntheticSearchClient(),
 )
+inspector = CompiledSubAgent(name="inspector", description="合成通用检查任务", runnable=create_agent(model=FakeMessagesListChatModel(responses=[AIMessage(content=[{"type": "reasoning", "reasoning": "公开检查过程"}, {"type": "text", "text": "通用检查已完成"}])]), tools=[]))
 agent = create_deep_agent(
-    model=DeterministicParentModel(), subagents=[child],
+    model=DeterministicParentModel(), subagents=[child, inspector],
     middleware=[KnowledgeCitationsMiddleware(knowledge_subagent_name=child["name"])],
     system_prompt="确定性合成 fixture：委托 knowledge-researcher 并汇总正式结果。",
 ).with_config(normalize_run_config(None))
+
+
+# Browser Server factory adds the production root annotation middleware, without a frontend branch.
+from contextlib import asynccontextmanager
+from langchain_core.runnables import RunnableConfig
+from langgraph_sdk.runtime import ServerRuntime
+from app.agent.run_context import EffectiveRunContext
+from app.agent.params.middleware.run_activity import RunActivityMiddleware
+
+@asynccontextmanager
+async def server_agent(config: RunnableConfig, runtime: ServerRuntime):
+    effective = None
+    if runtime.execution_runtime is not None:
+        cfg = config.get("configurable", {})
+        effective = EffectiveRunContext(thread_id=UUID(str(cfg["thread_id"])), logical_run_id=UUID(str(cfg["run_id"])), workspace_id=UUID(int=1), workspace_binding_version=1, permission_profile="ask_user", permission_profile_revision=1, reviewer_route="human")
+    yield create_deep_agent(model=DeterministicParentModel(), subagents=[child, inspector], middleware=[RunActivityMiddleware(effective_run_context=effective), KnowledgeCitationsMiddleware(knowledge_subagent_name=child["name"])], system_prompt="合成标准委派测试").with_config(normalize_run_config(None))

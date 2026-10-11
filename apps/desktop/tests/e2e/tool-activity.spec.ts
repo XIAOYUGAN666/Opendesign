@@ -70,14 +70,15 @@ test("uses only the standalone approval card and resumes the same grouped proces
 
 test("does not fabricate completion after cancellation", async ({ page }) => {
   await start(page, "验证工具活动 取消");
+  await expect(chain(page)).toHaveAttribute("data-status", "running");
   await page.getByRole("button", { name: "停止生成" }).click();
-  await expect(trigger(page)).not.toContainText("已完成");
+  await expect(chain(page)).not.toHaveAttribute("data-status", "complete");
   await page.reload();
   await page
     .getByRole("navigation", { name: "主导航" })
     .getByRole("button", { name: /验证工具活动 取消/u })
     .click();
-  await expect(trigger(page)).not.toContainText("已完成");
+  await expect(chain(page)).not.toHaveAttribute("data-status", "complete");
 });
 
 test("keeps user disclosure choices during stream growth and final completion", async ({

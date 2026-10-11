@@ -261,6 +261,8 @@ source-contract 提供唯一窄历史入口 `readLegacySourceDisplay(value: unkn
 
 ## Task 11: 生产等价联合验收、回归与切换准备
 
+**执行状态（2026-10-11）：Task 1–10 已提交；Task 11 的官方 scoped SSE 重放挂接门禁未通过，原生/真实模型环境门禁未执行。保留失败复现与审阅证据，当前不标记本任务完成、不部署。**
+
 **Files:**
 - Modify/Test: B/tests/fixtures/knowledge_subagent_agent.py、tests/agent/test_knowledge_subagent_fixture.py、test_subagent_concurrency.py、test_knowledge_publication.py、test_run_requests.py、test_run_activity.py；D/tests/e2e/{tool-activity,approval-presentation,knowledge-subagent}.spec.ts。
 - Modify: D/playwright.knowledge.config.ts/playwright.config.ts仅为同一标准fixture的实际接入；原知识fixture启动脚本仅必要参数，不创建通用服务管理器。
@@ -269,7 +271,7 @@ source-contract 提供唯一窄历史入口 `readLegacySourceDisplay(value: unkn
 
 **Interfaces:** 标准真实root/CompiledSubAgent/task/Server stream/checkpoint；测试Probe只记录真实区间。新增非知识标准child只在原fixture/后端subagents定义和工具，不改frontend通信/识别/状态UI；可选source renderer卸下也可用。结果按fixture、浏览器、真实模型/Server、Windows Tauri四层分别报告。
 
-- [ ] **Step 1: 补齐联合 red 场景。** Server≥4同名直接委派实测峰值=3且从不>3；第4延后、后续波次继续。同名乱序/no_evidence/已处理失败/未处理图异常、取消、单/多interrupt父恢复、成功pending writes、source snapshot/ID隔离及私有清理一起走真实链。新增非知识child frontend零修改即有Card/Tray/transcript；真实公开reasoning/tools/source/file/image不丢，不要求制造保护内容或未来所有消息类型。浏览器折叠/焦点/主题/窄宽、final/attention、indicator/按钮唯一与旧只读入口覆盖。fixture不静态塞三张卡冒充并发。
+- [x] **Step 1: 补齐联合 red 场景。** Server≥4同名直接委派实测峰值=3且从不>3；第4延后、后续波次继续。同名乱序/no_evidence/已处理失败/未处理图异常、取消、单/多interrupt父恢复、成功pending writes、source snapshot/ID隔离及私有清理一起走真实链。新增非知识child frontend零修改即有Card/Tray/transcript；真实公开reasoning/tools/source/file/image不丢，不要求制造保护内容或未来所有消息类型。浏览器折叠/焦点/主题/窄宽、final/attention、indicator/按钮唯一与旧只读入口覆盖。fixture不静态塞三张卡冒充并发。
 - [ ] **Step 2: 运行联合focused与green。** Agent：`uv run python -m pytest -q tests/agent/test_subagent_concurrency.py tests/agent/test_knowledge_publication.py tests/agent/test_run_requests.py tests/agent/test_run_activity.py tests/agent/test_knowledge_subagent_fixture.py`。Desktop：`pnpm exec playwright test --config playwright.browser.config.ts tool-activity.spec.ts approval-presentation.spec.ts`；知识真实Server fixture：`pnpm run test:e2e:knowledge`（现有脚本 KNOWLEDGE_E2E_FIXTURE=1→主config），必要单独dedicated config用 `pnpm exec playwright test --config playwright.knowledge.config.ts`；不并行抢同一端口，不重用用户服务，不伪称真实provider。
 - [ ] **Step 3: 完成owner回归。** Desktop依次运行 `node scripts/generate-presentation-contracts.mjs --check`、`pnpm run typecheck`、`pnpm test`、`pnpm run lint`、`pnpm run format:check`、`pnpm run build`、`pnpm run test:e2e`、`pnpm run test:e2e:browser`。Agent运行 `uv run python -m pytest -q tests/agent tests/test_langgraph_config.py tests/settings` 与 `uv run python -m pytest -q`。API本次若仅只读比较则无生产改动；如实际改了必要证据投影/检索接口，再按其AGENTS运行 unit/integration/full/ruff/mypy/uv lock --check，PG只用受控临时测试库，不写日常数据库。只重复新改动/失败所需测试。
 - [ ] **Step 4: 做真实知识与原生验收。** 按现有live opt-in门禁、已有授权测试环境验证真实知识检索/Luna、私有图像及模型候选不泄漏；缺 credential/服务就报告未执行，不伪装通过。Windows `pnpm run tauri dev` 验证WebView真实渲染、console、折叠/keyboard/approval、切换/恢复、文件图片已有输出与根错误；测试合成数据与临时Thread，不改真实工程模型。build/browser不能替代该层。

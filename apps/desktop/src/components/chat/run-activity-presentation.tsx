@@ -121,8 +121,7 @@ function useRunFacts() {
       const raw = item as { name?: unknown; props?: unknown };
       if (raw.name !== "run_activity") continue;
       const record = parseRunActivityRecord(raw.props);
-      if (!record || (threadId && record.threadId !== threadId))
-        continue;
+      if (!record || (threadId && record.threadId !== threadId)) continue;
       if (record.recordKind === "run") runs.set(record.logicalRunId, record);
       else if (record.recordKind === "source")
         sources.set(record.sourceMessageId, record);

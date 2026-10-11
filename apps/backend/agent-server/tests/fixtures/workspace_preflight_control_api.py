@@ -5,6 +5,9 @@ import json
 from uuid import UUID
 from zipfile import ZIP_STORED, ZipFile
 
+from langgraph_sdk import Auth
+from app.agent.run_config import GRAPH_SCHEMA_VERSION
+
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -19,6 +22,24 @@ _ACTIONABLE_REASONS = frozenset(
 )
 _state_by_workspace: dict[UUID, str | None] = {}
 
+
+# Official auth seam for test-owned Threads; production authorization has its own Server tests.
+auth = Auth()
+
+@auth.authenticate
+async def authenticate(authorization: str | None):
+    if authorization not in {f"Bearer {token}" for token in _UI_TOKENS}:
+        raise Auth.exceptions.HTTPException(status_code=401, detail="Unauthorized")
+    return {"identity": "browser-fixture"}
+
+@auth.on
+async def allow_fixture(ctx, value):
+    return True
+
+@auth.on.threads.create
+async def create_fixture_thread(ctx, value):
+    value.setdefault("metadata", {})["graph_schema_version"] = GRAPH_SCHEMA_VERSION
+    return True
 
 def _authorized(request: Request) -> bool:
     authorization = request.headers.get("authorization", "")

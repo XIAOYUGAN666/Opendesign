@@ -29,7 +29,7 @@ if ($env:E2E_FRONTEND_PORT) {
   $config.http.cors.allow_origins += "http://127.0.0.1:$($env:E2E_FRONTEND_PORT)"
 }
 if ($KnowledgeFixture) {
-  $config.graphs.agent = "./knowledge_subagent_agent.py:agent"
+  $config.graphs.agent = "./knowledge_subagent_agent.py:server_agent"
 }
 $config | ConvertTo-Json -Depth 10 | Set-Content `
   -LiteralPath (Join-Path $applicationRoot "workspace_preflight.langgraph.json") `

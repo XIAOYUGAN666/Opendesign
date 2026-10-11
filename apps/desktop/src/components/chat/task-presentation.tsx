@@ -188,7 +188,14 @@ export function TaskCardPresentation({
     pending &&
     offersInterruptAction(part.status, part.approval, part.interrupt) &&
     (canAnswer || part.approval?.prompt) ? (
-      <ToolFallbackApproval {...part} />
+      <ToolFallbackApproval
+        addResult={part.addResult}
+        resume={part.resume}
+        respondToApproval={part.respondToApproval}
+        status={part.status}
+        interrupt={part.interrupt}
+        approval={part.approval}
+      />
     ) : undefined;
   const result =
     showError || part.result !== undefined ? (

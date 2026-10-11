@@ -33,5 +33,5 @@ async def test_chain_fixture_does_not_change_existing_chat_steps() -> None:
         stream_mode="updates",
     )]
     assert [next(iter(update)) for update in updates] == [
-        "activity", "approval", "answer", "complete", "fault",
+        "fixture_start", "activity", "approval", "answer", "complete", "fault",
     ]
