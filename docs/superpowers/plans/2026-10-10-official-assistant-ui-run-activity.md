@@ -186,16 +186,17 @@ Python用snake_case、沿既有wire model的to_camel alias；UI序列化与schem
 **Files:**
 - Create: F/components/chat/source-presentation.tsx；__tests__/source-presentation.test.tsx。
 - Modify: F/lib/agent-server/source-contract.ts 及其测试（仅真实 wire/link/legacy 差异）。
+- Modify: apps/desktop/jest.config.ts（仅测试，允许现有 Next/SWC 转换官方 Markdown 的已发布 ESM 依赖，不改产品依赖）。
 - 旧 knowledge-citation-text-part.tsx、knowledge-citation-text.tsx 暂不做转发；在 Task 9 切换消费者后 Task 10 删除。
 
 **Interfaces:** `SourceTextPart(props: TextMessagePartProps & { historyReadOnly?: boolean }): ReactElement`、`SourceDataUI(props: { historyReadOnly?: boolean }): ReactElement`，historyReadOnly 默认 false；TextMessagePartProps 直接使用官方导出。MyAssistant 通过稳定的公开 renderer 注册传入该局部显示选项；只消费 Task 6 的 SourcePresentation 和当前官方 message/branch/source scope。来源 UI注册名 sources；SourceDataUI 仅在明确旧历史只读时注册 knowledge_citations 的安全展示 renderer。没有任务名/任务数或 KnowledgeResearchResult 输入。合并原安全节点链接/卡片/焦点 helper为本文件私有实现。
 
 source-contract 提供唯一窄历史入口 `readLegacySourceDisplay(value: unknown, context: { historyReadOnly: boolean; sourceMessageId: string }): LegacySourceDisplay | undefined`，解析 helper 留在该文件私有范围。LegacySourceDisplay 只含 sourceMessageId、旧 taskToolCallId/snapshotId 和 citations 的 evidenceId、knowledgeBaseName、documentName、pageIndex、可选 pageRange、excerpt；沿原安全字段约束验证，historyReadOnly=false 必须返回 undefined。它只返回安全展示字段/原作用域锚点，不伪造旧记录缺少的evidence_key或已验证source_id，不混入新来源结果或父模型。新parseSourcePresentation只接受canonical wire，历史显示是独立的窄读取分支，不恢复旧task解析/执行链。
 
-- [ ] **Step 1: 写来源 UI red tests。** `source_links_use_stable_source_and_message_identity`：两 task 同局部 E1/不同snapshot不会互覆盖，完成顺序不改变含义；多 replacement不用parts.find取首份。`code_pre_and_existing_links_are_not_rewritten`、`citation_focus_targets_the_real_card`、`unknown_source_and_unsafe_url_are_not_actionable`。断言内部 data不作卡片、safe excerpt可见、无 raw path/虚构打开。旧无标记历史可读，但没有复活 task成败gate。
-- [ ] **Step 2: 运行 red。** `pnpm test -- --runTestsByPath src/components/chat/__tests__/source-presentation.test.tsx src/lib/agent-server/__tests__/source-contract.test.ts`。
-- [ ] **Step 3: 实现可选 renderer。** 只对当前 message 来源 replacement 的有效键做安全链接/卡片，文本引用使用 Task 4 的稳定键；显示短编号可以局部派生，不能作为真实身份。标准 Source/File/Image part存在时沿官方 renderer，不把 Document/artifact自动假定为Source part，不转换第二份消息。来源缺失时显示真实文本/安全缺失说明，不能判 task failed；完整后端最终研究判定不移前端。无知识业务 client或请求。
-- [ ] **Step 4: 运行 green 并提交。** Step 2及 `pnpm run typecheck`；测试卸下 SourceTextPart/SourceDataUI 后默认 Markdown/native任务仍可呈现。旧 frontend knowledge schema 不作为新模块依赖。提交 `refactor: isolate optional source presentation`。
+- [x] **Step 1: 写来源 UI red tests。** `source_links_use_stable_source_and_message_identity`：两 task 同局部 E1/不同snapshot不会互覆盖，完成顺序不改变含义；多 replacement不用parts.find取首份。`code_pre_and_existing_links_are_not_rewritten`、`citation_focus_targets_the_real_card`、`unknown_source_and_unsafe_url_are_not_actionable`。断言内部 data不作卡片、safe excerpt可见、无 raw path/虚构打开。旧无标记历史可读，但没有复活 task成败gate。
+- [x] **Step 2: 运行 red。** `pnpm test -- --runTestsByPath src/components/chat/__tests__/source-presentation.test.tsx src/lib/agent-server/__tests__/source-contract.test.ts`。
+- [x] **Step 3: 实现可选 renderer。** 只对当前 message 来源 replacement 的有效键做安全链接/卡片，文本引用使用 Task 4 的稳定键；显示短编号可以局部派生，不能作为真实身份。标准 Source/File/Image part存在时沿官方 renderer，不把 Document/artifact自动假定为Source part，不转换第二份消息。来源缺失时显示真实文本/安全缺失说明，不能判 task failed；完整后端最终研究判定不移前端。无知识业务 client或请求。
+- [x] **Step 4: 运行 green 并提交。** Step 2及 `pnpm run typecheck`；测试卸下 SourceTextPart/SourceDataUI 后默认 Markdown/native任务仍可呈现。旧 frontend knowledge schema 不作为新模块依赖。提交 `refactor: isolate optional source presentation`。
 
 ## Task 8: 通用 Task Group/Card 与原生只读子会话
 
