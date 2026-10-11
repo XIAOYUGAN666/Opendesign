@@ -129,20 +129,6 @@ jest.mock("@/components/assistant-ui/elements/reasoning.aui", () => ({
   ReasoningText: () => null,
   ReasoningTrigger: () => null,
 }));
-jest.mock("@/components/assistant-ui/elements/reasoning-panel.aui", () => ({
-  StaticReasoningGroup: ({
-    group,
-  }: {
-    group: { indices: readonly number[]; status: { type: string } };
-  }) => (
-    <section
-      data-testid="static-reasoning-group"
-      data-slot="reasoning-panel"
-      data-status={group.status.type}
-      data-indices={group.indices.join(",")}
-    />
-  ),
-}));
 jest.mock("@/components/assistant-ui/elements/tool-fallback.aui", () => ({
   ToolFallback: () => null,
 }));
@@ -442,7 +428,6 @@ describe("Thread generic composition", () => {
     render(<Thread autoFocus={false} />);
 
     expect(screen.getByTestId("official-reasoning-root")).toBeInTheDocument();
-    expect(screen.queryByTestId("static-reasoning-group")).not.toBeInTheDocument();
   });
 });
 

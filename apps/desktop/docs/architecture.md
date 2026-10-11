@@ -131,23 +131,28 @@ persistence/lifecycle 验收，不由 Phase 6 的受控重启证据代替。
 再次提交不依赖已被清空的隐式 target；服务器仍对当前 checkpoint 做完整校验。
 请求完成不是动作执行成功，只有 runtime 清除 interrupt 才恢复 Composer。
 
-## Assistant 过程与回复展示（已实现并接通）
+## Assistant 过程与回复展示（代码已接通，联合验收待执行）
 
-唯一 `useStreamRuntime` 提供权威消息与状态；`MyAssistant.tsx` 使用 `thread.aui.tsx`
-默认消息和官方 `MessagePrimitive.GroupedParts`。`groupPartByType` 将 reasoning／工具归组，
-前端 `chain-of-thought.aui.tsx` 补充过程文字归组与外层受控 Collapsible，内层使用官方
-Reasoning 与 ToolGroup。普通文字在最后一个过程 part 之前属于过程；无活动过程或待审批时，
-所有尾部文字作为外部流式回复候选。新过程事件到达后及时归回，不能提前预测未来事件。
-处理阶段外层展开锁定，回复开始收起一次并允许用户展开，后续 token 保留用户选择；
-停止、错误和审批暂停保留实际状态。该判断只改变展示，不写回 checkpoint。
+`MyAssistant.tsx` 保留唯一 `useStreamRuntime` / `AssistantRuntimeProvider`，在原 Thread 插槽装配
+`chat/run-activity-presentation.tsx`、`chat/task-presentation.tsx` 与可选 `chat/source-presentation.tsx`。
+官方 Run Activity、Reasoning、Tool Group / Tool Fallback 展示主过程；官方 Task Card 基础组件和
+公开 `MessagePartPrimitive.Messages` 展示原生委派，TaskTray 位于折叠区外，仅概览当前对话／分支
+官方 runtime 提供的任务。通用任务组件不依赖子智能体名称、知识 schema 或业务 API。
 
-通用 `ThreadComponents.Text` 采用官方 `TextMessagePartComponent`；MyAssistant 注入知识引用
-renderer，同消息 task／data 校验与回答门禁位于 `KnowledgeCitationTextPart`。过程文字使用
-普通 Markdown；工具 fallback、data、图片、文件和消息操作保留。审批决定仍完全由独立
-`ApprovalPresentation` 拥有，tool fallback 不提供批准或 resume action。
-验证入口为 `chain-of-thought.aui.test.tsx` 与 `tests/e2e/tool-activity.spec.ts`；
-浏览器夹具使用真实 LangGraph streaming 和官方 runtime。Windows Tauri、真实 Provider 与
-production persistence 的验收不能由浏览器夹具代替，实际执行范围见仓库当前状态。
+根标记由 Agent Server 的 `run_activity.py` 提供。前端以真实 source message 身份和原消息作用域
+投影内容，不按文字位置或消息数量推断阶段；未分类内容暂留外部，权威分类后可进入历史。
+最终答案与真实待审批事项保持可见。分段 GroupedParts 使用 `indicator="never"`，唯一整轮提示仍在
+viewport control；用户折叠选择按 Thread／branch／logical run 保存于局部 UI 状态。
+Runtime 停止不能代替根 terminal，缺失终态显示中断，不伪造完成或耗时。
+
+审批只有 `ApprovalPresentation` 提交；对应根工具／task 通过公开组件省略重复动作，原生子会话
+沿官方只读作用域。来源增强在装配层注册，仅展示后端已校验的真实 sources，不推导任务成败。
+旧来源安全只读兼容集中在 `source-contract.ts`；缺失或旧 `graph_schema_version` 的旧 Thread
+不能在新版发送、编辑或恢复，metadata 读取失败同样暂停写动作，服务端是最终准入 owner。
+不取消现有用户运行、不删除历史、不静默跨版本续跑。
+
+真实 Runtime 组件、合并来源、原生子会话、TaskTray、唯一审批和旧只读门禁已由 focused Jest 验证；
+真实 Server / 浏览器联合验证、Windows Tauri、真实模型／知识服务仍需分别记录，不能互相代替。
 
 ## Phase 4–5 profile control（已接通）
 

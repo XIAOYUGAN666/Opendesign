@@ -138,21 +138,21 @@ function RootLayoutShell() {
 
 `TypingIndicator` 使用同一 assistant-ui runtime 的 `thread.isRunning` 与最新 message parts：仅在 run 已开始且最新 assistant message 还没有 content 时，显示在 Composer 正上方的 viewport footer control slot；首个 content 到达后立即消失，并把该位置还给 `ThreadPrimitive.ScrollToBottom`。它不创建第二份 loading state。
 
-`MyAssistant.tsx` 使用 `thread.aui.tsx` 的默认助手消息；不再覆盖整个消息组件。默认消息按官方 [Chain of thought](https://www.assistant-ui.com/docs/guides/chain-of-thought) 组合 `MessagePrimitive.GroupedParts`、`groupPartByType`、Reasoning 与 ToolGroup。分组树、part scope 和工具／data UI 由官方 primitive 管理。专用 tool renderer 优先，只读 `WorkspaceToolCallPresentation` fallback 不含 approval callback、按钮、`addResult` 或 resume；审批仍由独立 `ApprovalPresentation` 提交。
+`MyAssistant.tsx` 在原 Thread 插槽中装配唯一根过程、通用原生任务和可选来源 renderer。
+官方组件保持在 `components/assistant-ui/elements/`，来源与版本记录见
+[设计记录](../../../docs/superpowers/specs/2026-10-09-official-assistant-ui-run-activity-design.md)。
+`chat/run-activity-presentation.tsx` 负责后端根标记到原消息作用域的只读投影和局部折叠选择；
+`chat/task-presentation.tsx` 只消费官方 parts/messages/tasks，不读取知识业务或补查 Business API；
+`chat/source-presentation.tsx` 是可卸下的业务内容增强，移除后 Task Card / TaskTray 仍展示任务。
 
-本地展示扩展位于 `elements/chain-of-thought.aui.tsx`：最后一个 reasoning／tool-call 之前的 text 按原序归入过程，活动中的思考／工具或待审批状态阻止尾部文字成为回复。否则所有非空尾部 text 都是外部流式回复候选；后续过程事件到达后立即重分组。该契约不能预测未来事件，不宣称候选必然是最终回答。处理阶段外层 Base UI Collapsible 强制展开并禁用触发器；内部详情独立可操作。进入回复阶段自动收起一次，后续 token 保留用户选择；新过程活动重新展开锁定，停止／错误／审批暂停保留 runtime 状态与内容。
+依赖从应用装配指向通用组合／可选业务内容，再指向官方组件和公开 runtime API；Thread 不反向
+导入 chat 或 MyAssistant。一个职责只有一个 owner，单消费者 helper 就近放置，不加转发 wrapper、
+任务状态副本、私有 converter 或来源总线。原始 part 只渲染一次；子会话与正式返回是不同来源，
+允许在官方布局分别保留，不按相似文字隐藏结果。审批动作由独立 owner 提交，正常根详情不强套
+只读 provider；旧运行的准入由后端 metadata/version guard 最终判定，前端只做失败关闭的 UI 镜像。
 
-助手消息的 `MessageActions` 独立位于 `elements/message-actions.tsx`，使用官方 `ActionBarPrimitive.Copy` 连接当前消息 runtime。动作栏只包含复制，默认透明且不接收指针；悬停整条助手消息或键盘聚焦按钮时显示，生成中沿用 `hideWhenRunning`。复制成功态由 assistant-ui runtime 管理；分支导航与用户消息编辑仍由各自 primitive 提供。每条用户消息的 `ActionBarPrimitive.Edit` 放在消息右下方固定预留的操作区，按钮与消息气泡的右边缘对齐；默认透明且不接收指针，悬停该条消息或键盘聚焦时显示，显隐不会改变消息间距。
-
-`ThreadComponents.Text?: TextMessagePartComponent` 是经批准的通用文本组合 seam，默认使用官方 `MarkdownText`。`MyAssistant.tsx` 配置 `KnowledgeCitationTextPart`，该业务 renderer 从同消息的知识 task 与 data part 校验引用和回答门禁；过程文字始终使用普通 Markdown。保留 data、图片、文件和消息操作，不创建 Text adapter、第二 runtime、流式词动画或 caret。无内容等待沿用 viewport TypingIndicator。
-
-内层 reasoning 直接组合官方 `ReasoningRoot/Trigger/Content/Text`；旧 Static 面板和 ToolTimeline 已安装组件不再是生产消息入口。`assistant-message.tsx` 与 `session-timeline.tsx` 已移除。折叠选择只存在于组件实例，不写入 Thread/checkpoint，也不与 Composer 的 `reasoning_effort` 选择混用。
-
-Agent/API Server 的正常启动属于 Tauri application setup 和 Tauri process lifetime。Frontend mount/refresh 只订阅 lifecycle event 并查询当前 snapshot；用户点击失败界面的“重试”时，hook 才经 typed client 调用相应 retry command。`components/app-title-bar.tsx` 只负责标题栏 UI，`lib/desktop/window.ts` 与 `lib/desktop/workspace.ts` 是跨组件复用的 Tauri 能力适配层；组件不得直接导入 Tauri Window API。Frontend 不调用 raw Tauri command、不复制 thread/run/checkpoint、也不监督 process。
-
-已有标题的远端 Thread 若完成 hydration 后仍为空，`MyAssistant` 显示消息不可读取状态并停止该 Thread 的输入；用户重试经 assistant-ui `threads.reloadMainThread()` 重新向 Agent Server 读取。初始新对话保留官方 EmptyState。这个判断只消费官方 Thread store，不把 Thread List 中的缓存 `values` 当作消息权威源。
-
-所有外部 response/event 必须 runtime validation。错误保留 owner/category，只向用户暴露安全 message，不泄露 secret、credential、raw command、environment、control token 或不必要 local path。
+验证入口是 `run-activity-presentation.test.tsx`、`task-presentation.test.tsx`、
+`source-presentation.test.tsx` 与装配／审批／Thread 测试。Browser、Tauri 和真实 Provider 证据分别报告。
 
 ## Plugin management
 

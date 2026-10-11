@@ -109,7 +109,7 @@ function partSource(
 }
 function useRunFacts() {
   const ui = useLangChainState<readonly unknown[]>("ui", EMPTY_UI);
-  const stream = useLangChainStream();
+  const threadId = useLangChainStream()?.threadId;
   const messages = useAuiState((state) => state.thread.messages);
   const isRunning = useAuiState((state) => state.thread.isRunning);
   const pending = useLangChainInterrupts().length > 0;
@@ -121,7 +121,7 @@ function useRunFacts() {
       const raw = item as { name?: unknown; props?: unknown };
       if (raw.name !== "run_activity") continue;
       const record = parseRunActivityRecord(raw.props);
-      if (!record || (stream?.threadId && record.threadId !== stream.threadId))
+      if (!record || (threadId && record.threadId !== threadId))
         continue;
       if (record.recordKind === "run") runs.set(record.logicalRunId, record);
       else if (record.recordKind === "source")
@@ -137,7 +137,7 @@ function useRunFacts() {
         sources.delete(id);
     }
     return { runs, sources };
-  }, [ui, stream?.threadId]);
+  }, [ui, threadId]);
   const anchors = new Map<string, number>();
   messages.forEach((message, index) => {
     if (message.role !== "assistant") return;

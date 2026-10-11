@@ -67,13 +67,13 @@ pnpm run test:e2e:browser
 - `tests/e2e/typography.spec.ts` 验证 Noto Sans SC/Geist Mono computed stack、本地 `_next/static/media` 字体请求、Light/Dark、中英文混排以及宽窄 viewport。
 - `tests/e2e/browser-development.spec.ts` 使用独立 `playwright.browser.config.ts`，以 `NEXT_PUBLIC_BROWSER_DEV=1` 和 fixture loopback URL 启动 Next，验证 browser client 的真实 `/ok`/assistant 探测、Thread List 历史加载、Composer 发送与流式回复。它不使用 Tauri IPC，也不替代真实 `pnpm run tauri dev` smoke。
 
-Chain of thought focused gates：
+官方 Run Activity／原生任务 focused gates：
 
 ```powershell
 cd apps\backend\agent-server
 uv run python -m pytest -q tests/agent/test_chain_of_thought_fixture.py
 cd ..\..\desktop
-pnpm test -- --runInBand src/components/assistant-ui/elements/__tests__/chain-of-thought.aui.test.tsx src/components/assistant-ui/elements/__tests__/thread.aui.test.tsx src/components/chat/__tests__/knowledge-citation-text-part.test.tsx src/components/chat/__tests__/tool-call-presentation.test.tsx
+pnpm exec jest --runInBand --runTestsByPath src/components/chat/__tests__/run-activity-presentation.test.tsx src/components/chat/__tests__/task-presentation.test.tsx src/components/chat/__tests__/source-presentation.test.tsx src/components/chat/__tests__/approval-presentation.test.tsx
 pnpm exec playwright test tests/e2e/tool-activity.spec.ts
 pnpm exec playwright test --config playwright.browser.config.ts tests/e2e/tool-activity.spec.ts
 ```

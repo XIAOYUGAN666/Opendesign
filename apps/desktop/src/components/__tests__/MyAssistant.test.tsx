@@ -104,14 +104,6 @@ jest.mock("@/components/chat/source-presentation", () => ({
   SourceTextPart: () => null,
   SourceDataUI: () => null,
 }));
-jest.mock("@/components/chat/tool-call-presentation", () => ({
-  WorkspaceToolCallPresentation: () => null,
-}));
-
-jest.mock("@/components/chat/knowledge-citation-text-part", () => ({
-  KnowledgeCitationTextPart: () => null,
-}));
-
 jest.mock("@/components/chat/workspace-preflight-bar", () => {
   const React = jest.requireActual<typeof import("react")>("react");
   return {

@@ -9,10 +9,9 @@ async function start(page: Page, prompt: string) {
   await page.getByRole("textbox", { name: "消息输入框" }).fill(prompt);
   await page.getByRole("button", { name: "发送消息" }).click();
 }
-const chain = (page: Page) =>
-  page.locator('[data-slot="aui_chain-of-thought"]');
+const chain = (page: Page) => page.locator('[data-slot="run-activity"]');
 const trigger = (page: Page) =>
-  page.locator('[data-slot="aui_chain-of-thought-trigger"]');
+  page.locator('[data-slot="run-activity"]').getByRole("button").first();
 const finalAnswer =
   "OpenDesign deterministic streamed answer for chat verification.";
 
@@ -21,7 +20,6 @@ test("persists official grouped tools and keeps the answer outside", async ({
 }) => {
   await start(page, "验证工具活动");
   await expect(chain(page)).toHaveCount(1);
-  await expect(trigger(page)).toHaveAttribute("aria-disabled", "true");
   await expect(page.getByText(finalAnswer, { exact: true })).toBeVisible({
     timeout: 15_000,
   });
@@ -33,7 +31,7 @@ test("persists official grouped tools and keeps the answer outside", async ({
   expect(
     await page
       .getByText(finalAnswer, { exact: true })
-      .evaluate((node) => node.closest('[data-slot="aui_chain-of-thought"]')),
+      .evaluate((node) => node.closest('[data-slot="run-activity"]')),
   ).toBeNull();
   await page.reload();
   await page
@@ -72,7 +70,6 @@ test("uses only the standalone approval card and resumes the same grouped proces
 
 test("does not fabricate completion after cancellation", async ({ page }) => {
   await start(page, "验证工具活动 取消");
-  await expect(trigger(page)).toHaveAttribute("aria-disabled", "true");
   await page.getByRole("button", { name: "停止生成" }).click();
   await expect(trigger(page)).not.toContainText("已完成");
   await page.reload();
@@ -83,54 +80,30 @@ test("does not fabricate completion after cancellation", async ({ page }) => {
   await expect(trigger(page)).not.toContainText("已完成");
 });
 
-test("regroups live commentary, locks only the outer panel, and preserves reply disclosure across growth", async ({
+test("keeps user disclosure choices during stream growth and final completion", async ({
   page,
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await start(page, "验证思维链");
-  const commentary = "I'll check the current Rhino document state.";
-  await expect(
-    chain(page).getByText(commentary, { exact: true }),
-  ).toBeVisible();
-  await expect(trigger(page)).toHaveAttribute("aria-expanded", "true");
-  await expect(trigger(page)).toHaveAttribute("aria-disabled", "true");
-  await trigger(page).click({ force: true });
-  await trigger(page).focus();
-  await page.keyboard.press("Enter");
-  await page.keyboard.press("Space");
-  await expect(trigger(page)).toHaveAttribute("aria-expanded", "true");
-  await chain(page).locator('[data-slot="tool-group-trigger"]').first().click();
-  await expect(chain(page).getByText("fixture_tool_1")).toBeVisible();
-  await expect(
-    page.getByText("候选回复正在生成", { exact: true }),
-  ).toBeVisible();
   await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
   await trigger(page).click();
-  await expect(page.getByText("，继续增长。", { exact: true })).toBeVisible();
-  await expect(trigger(page)).toHaveAttribute("aria-expanded", "true");
-  await expect(trigger(page)).toHaveAttribute("aria-disabled", "true");
   await expect(
-    chain(page).getByText("候选回复正在生成", { exact: true }),
+    chain(page).getByText("I'll check the current Rhino document state.", {
+      exact: true,
+    }),
   ).toBeVisible();
-  await expect(
-    page.getByText("最终回复第一段。", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("最终回复第二段。", { exact: true }),
-  ).toBeVisible();
-  await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
-  await trigger(page).click();
-  await expect(page.getByText("完整结论。", { exact: true })).toBeVisible();
+  await expect(page.getByText("最终回复第一段。", { exact: true })).toBeVisible(
+    { timeout: 30_000 },
+  );
   await expect(trigger(page)).toHaveAttribute("aria-expanded", "true");
   expect(
     await page
       .getByText("最终回复第一段。", { exact: true })
-      .evaluate((node) => node.closest('[data-slot="aui_chain-of-thought"]')),
+      .evaluate((node) => node.closest('[data-slot="run-activity"]')),
   ).toBeNull();
-  await expect(page.getByText(commentary, { exact: true })).toHaveCount(1);
-  await expect(page.getByText("候选回复正在生成", { exact: true })).toHaveCount(
-    1,
-  );
+  await trigger(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
   expect(errors).toEqual([]);
 });
