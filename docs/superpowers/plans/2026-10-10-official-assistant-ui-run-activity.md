@@ -261,7 +261,7 @@ source-contract 提供唯一窄历史入口 `readLegacySourceDisplay(value: unkn
 
 ## Task 11: 生产等价联合验收、回归与切换准备
 
-**执行状态（2026-10-11）：Task 1–10 已提交；Task 11 的官方 scoped SSE 重放挂接门禁未通过，原生/真实模型环境门禁未执行。保留失败复现与审阅证据，当前不标记本任务完成、不部署。**
+**执行状态（2026-10-11）：Task 1–10 已提交；Task 11 续验已修复普通浏览器回归（标准 46 项、browser 24 项），后端最终 729 passed / 49 skipped；知识全量 7 passed / 1 failed，最新发布 SDK 1.12.3 的隔离公开 API 复现仍失败，原生/真实模型门禁未执行。保留失败复现与审阅证据，当前不标记本任务完成、不部署。**
 
 **Files:**
 - Modify/Test: B/tests/fixtures/knowledge_subagent_agent.py、tests/agent/test_knowledge_subagent_fixture.py、test_subagent_concurrency.py、test_knowledge_publication.py、test_run_requests.py、test_run_activity.py；D/tests/e2e/{tool-activity,approval-presentation,knowledge-subagent}.spec.ts。

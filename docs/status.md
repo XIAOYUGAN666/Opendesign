@@ -1,6 +1,6 @@
 # 当前状态
 
-2026-10-11，assistant-ui 官方迁移代码已接通：唯一根 Runtime、Run Activity、原生 Task Card / Task Group、折叠区外 TaskTray 和可选来源展示已由真实 Runtime focused Jest 验证；直接委派最大并发 3、候选答案发布校验、私有视觉隔离和旧版本运行准入已通过标准 Deep Agents / 实际 Agent Server 测试。旧专属展示／发现链已退役。Task 11 联合验收未通过：官方 SDK 的 scoped SSE 重放竞争可能使子会话只剩输入记录，已有不经过应用 UI 的公开 API 复现；Windows Tauri 因隔离 PostgreSQL 未就绪未执行，真实模型／知识服务 opt-in 与凭据未就绪。详见[联合验收清单](../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md)，当前不放行生产迁移。
+2026-10-11，assistant-ui 官方迁移代码已接通：唯一根 Runtime、Run Activity、原生 Task Card / Task Group、折叠区外 TaskTray 和可选来源展示已由真实 Runtime focused Jest 验证；直接委派最大并发 3、候选答案发布校验、私有视觉隔离和旧版本运行准入已通过标准 Deep Agents / 实际 Agent Server 测试。旧专属展示／发现链已退役。Task 11 联合验收未通过：官方 SDK 的 scoped SSE 重放竞争可能使子会话只剩输入记录，最新发布 1.12.3 的隔离公开 API 复现仍失败，未引入替代消息链路。后端本轮最终全量 729 passed / 49 skipped；Windows Tauri 与真实模型／知识服务门禁仍未执行，Docker 已恢复可连接，但真实模型 opt-in 与凭据仍未就绪。详见[联合验收清单](../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md)，当前不放行生产迁移。
 
 此前旧过程界面的验证记录（不作为此次官方迁移证据）：typecheck、static build、全量 Jest（97 suites / 437 tests）、lint（0 errors / 3 warnings）、文档检查与 diff 检查通过；过程专项标准/browser 两套各 4 项通过。Agent focused 为 578 passed，最终 full pytest 使用独立状态目录为 662 passed / 49 skipped，新增夹具 2 项验证真实消息 chunk 与普通聊天路径隔离。标准 E2E 为 38/44，browser 为 23/24，知识引用为 8/9；剩余失败涉及产物区、复制按钮、旧同名定位与已不存在的 Refresh 预期，不能声称全量 E2E 通过。全量 format check 的未改动文件问题仍开放。Windows Tauri 已实测历史渲染、内层详情和真实运行的处理锁定、回复自动收起及展开保持；该运行仅执行只读目录／技能查询，当前未挂载 Rhino 工具，不能作为真实 Rhino 读取或 Provider 验收证据。验证入口见 [测试](development/testing.md) 与 [过程 E2E](../apps/desktop/tests/e2e/tool-activity.spec.ts)。
 

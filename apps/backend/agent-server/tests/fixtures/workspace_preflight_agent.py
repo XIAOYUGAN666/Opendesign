@@ -71,6 +71,11 @@ def _prompt(state: ChatState) -> str:
     )
 
 
+def _answer_id(state: ChatState, suffix: str) -> str:
+    user = next(message for message in reversed(state["messages"]) if message.type == "human")
+    return f"{user.id}:{suffix}"
+
+
 def chain_prelude_node(state: ChatState) -> dict[str, object]:
     if "验证思维链" not in _prompt(state):
         return {}
@@ -179,7 +184,7 @@ async def answer_node(state: ChatState) -> dict[str, object]:
 
     await asyncio.sleep(0.08)
     update: dict[str, object] = {
-        "messages": [AIMessage(id="workbench-answer", content=FULL_ANSWER[:5])],
+        "messages": [AIMessage(id=_answer_id(state, "workbench-answer"), content=FULL_ANSWER[:5])],
         "fault_pending": fault_pending,
     }
     if "验证任务列表" in user_text:
@@ -209,14 +214,14 @@ async def complete_node(state: ChatState) -> dict[str, object]:
     if "验证工具活动" in user_text or "phase6 工具审批" in user_text:
         await asyncio.sleep(0.4)
         return {
-            "messages": [AIMessage(id="workbench-answer-final", content=FULL_ANSWER)],
+            "messages": [AIMessage(id=_answer_id(state, "workbench-answer-final"), content=FULL_ANSWER)],
         }
     await asyncio.sleep(5 if state.get("todos") else 1.5)
     answer = PARTIAL_ANSWER if state.get("fault_pending", False) else FULL_ANSWER
     update: dict[str, object] = {
         "messages": [
-            RemoveMessage(id="workbench-answer"),
-            AIMessage(id="workbench-answer-final", content=answer),
+            RemoveMessage(id=_answer_id(state, "workbench-answer")),
+            AIMessage(id=_answer_id(state, "workbench-answer-final"), content=answer),
         ],
     }
     if state.get("todos") and not state.get("fault_pending", False):
@@ -285,7 +290,7 @@ def _fixture_run(state: ChatState, *, create=False):
     except (KeyError, ValueError):
         return None
     prior = next((item for item in reversed(state.get("ui", [])) if item.get("name") == "run_activity" and item["props"].get("recordKind") == "run" and not item["props"].get("terminal")), None)
-    if prior:
+    if prior and not create:
         return RunSummaryRecord.model_validate(prior["props"]).model_copy(update={"transport_run_id": transport_id})
     return RunSummaryRecord(thread_id=thread_id, logical_run_id=transport_id, transport_run_id=transport_id, started_at=datetime.now(timezone.utc)) if create else None
 

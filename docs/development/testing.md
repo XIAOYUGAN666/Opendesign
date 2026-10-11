@@ -69,7 +69,7 @@ pnpm run test:e2e:browser
 
 官方 Run Activity／原生任务 focused gates：
 
-2026-10-11 实施验收：Frontend 全量 Jest 93 套件 / 449 项、类型与生成检查通过；实际 Server 私有图像/候选发布门禁已执行。官方 scoped SSE 重放仍有可复现失败，单独运行 `node tests/e2e/compatibility/scoped-values-replay.mjs` 应保持失败直到官方兼容缺口关闭。浏览器、原生、真实模型与旧运行切换结果见[联合验收清单](../../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md)。不能以 focused Jest 代替此网络门禁。
+2026-10-11 实施验收：Frontend 全量 Jest 93 套件 / 449 项、类型与生成检查通过；实际 Server 私有图像/候选发布门禁已执行，续验最终后端全量 729 passed / 49 skipped。官方 scoped SSE 重放在当前 1.9.31 及隔离运行的最新发布 1.12.3 均可复现失败；单独运行 `node tests/e2e/compatibility/scoped-values-replay.mjs`，保留“完整消息数应为 2”的 assertion，不能因尚无官方修复改为通过。浏览器、原生、真实模型与旧运行切换结果见[联合验收清单](../../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md)。不能以 focused Jest 代替此网络门禁。
 
 ```powershell
 cd apps\backend\agent-server
