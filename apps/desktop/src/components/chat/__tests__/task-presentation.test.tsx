@@ -20,6 +20,7 @@ import {
   type PartComponents,
 } from "@/components/chat/task-presentation";
 import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
+import { TaskTray } from "@/components/assistant-ui/elements/agent-status.aui";
 
 const complete = { type: "complete", reason: "stop" } as const;
 const child = (label: string) =>
@@ -158,6 +159,25 @@ function CapabilityProbe() {
 }
 
 describe("generic native task presentation", () => {
+  it("official_task_tray_opens_its_native_summary_without_an_activity_projection", async () => {
+    function TrayScope() {
+      const runtime = useExternalStoreRuntime({
+        messages: [parent([task("call-a", [])])],
+        isRunning: false,
+        onNew: async () => {},
+      });
+      return (
+        <AssistantRuntimeProvider runtime={runtime}>
+          <TaskTray />
+        </AssistantRuntimeProvider>
+      );
+    }
+    render(<TrayScope />);
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: /1 task done/ }));
+    expect(screen.getByRole("list", { name: "Tasks" })).toBeVisible();
+  });
   it("dispatches nested calls once, keeping ordinary tools in fallback", async () => {
     render(
       <Scope

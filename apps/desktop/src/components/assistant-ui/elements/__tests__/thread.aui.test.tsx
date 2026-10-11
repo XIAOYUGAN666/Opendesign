@@ -445,3 +445,12 @@ describe("Thread generic composition", () => {
     expect(screen.queryByTestId("static-reasoning-group")).not.toBeInTheDocument();
   });
 });
+
+it("readonly history does not mount composer or editing even if an edit was open", () => {
+  mockState.thread.isEmpty = false;
+  mockGroupedPartsMode = "reasoning";
+  mockState.message.composer.isEditing = true;
+  render(<Thread historyReadOnly components={{AssistantMessage: () => <p>只读答案</p>}} />);
+  expect(screen.queryAllByRole("textbox")).toHaveLength(0);
+  expect(screen.getByText("只读答案")).toBeInTheDocument();
+});

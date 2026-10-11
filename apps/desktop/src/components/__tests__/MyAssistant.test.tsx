@@ -13,6 +13,7 @@ import {
   MyAssistantProvider,
   useAgentServerRuntime,
   useThreadListStatus,
+  useThreadExecutionCompatibility,
 } from "@/components/MyAssistant";
 
 const connection = {
@@ -32,6 +33,9 @@ const runtime = {
 };
 const threadListAdapter = { adapter: "remote-thread-list" };
 const setRunConfig = jest.fn();
+const mockGetThread = jest.fn();
+const mockThreadProps = jest.fn();
+const mockStreamClient = { threads: { get: mockGetThread } };
 let mockAuiState: Record<string, unknown>;
 const mockUseAuiState = jest.fn(
   (selector: (state: Record<string, unknown>) => unknown) =>
@@ -72,9 +76,12 @@ const mockCreateRemoteThreadListAdapter = jest.fn((options?: unknown) => {
 jest.mock("@/components/assistant-ui/elements/thread.aui", () => ({
   Thread: ({
     components,
+    historyReadOnly,
   }: {
+    historyReadOnly?: boolean;
     components?: { ComposerFooter?: React.ComponentType };
   }) => {
+    mockThreadProps({ components, historyReadOnly });
     const ComposerFooter = components?.ComposerFooter;
     return (
       <>
@@ -85,6 +92,18 @@ jest.mock("@/components/assistant-ui/elements/thread.aui", () => ({
   },
 }));
 
+jest.mock("@/components/chat/run-activity-presentation", () => ({
+  RootAssistantMessage: () => null,
+  RunActivityHost: ({ children }: React.PropsWithChildren) => children,
+  useRunActivityDisclosure: () => ({ isOpen: () => false, setOpen: jest.fn() }),
+}));
+jest.mock("@/components/chat/task-presentation", () => ({
+  TaskGroupPresentation: () => null,
+}));
+jest.mock("@/components/chat/source-presentation", () => ({
+  SourceTextPart: () => null,
+  SourceDataUI: () => null,
+}));
 jest.mock("@/components/chat/tool-call-presentation", () => ({
   WorkspaceToolCallPresentation: () => null,
 }));
@@ -128,6 +147,8 @@ jest.mock("@/lib/agent-server/thread-list-adapter", () => ({
 
 jest.mock("@assistant-ui/react-langchain", () => ({
   useStreamRuntime: (options: unknown) => mockUseStreamRuntime(options),
+  useLangChainStream: () => ({ client: mockStreamClient }),
+  useLangChainInterrupts: () => [],
 }));
 
 jest.mock("@assistant-ui/react", () => ({
@@ -156,7 +177,7 @@ function RuntimeConsumer() {
 
 describe("MyAssistant", () => {
   const newThreadAuiState = {
-    thread: { isEmpty: true, isLoading: false },
+    thread: { isEmpty: true, isLoading: false, messages: [] },
     threads: {
       hasMore: false,
       isLoading: false,
@@ -186,6 +207,9 @@ describe("MyAssistant", () => {
     generateTitle.mockClear();
     setRunConfig.mockClear();
     mockAuiState = newThreadAuiState;
+    mockGetThread.mockResolvedValue({
+      metadata: { graph_schema_version: "agent-sources-20261010" },
+    });
   });
 
   it("owns the single official runtime and initializes Flash/High for a new thread", async () => {
@@ -225,6 +249,34 @@ describe("MyAssistant", () => {
         },
       }),
     );
+  });
+
+  it("blocks legacy thread execution at the assembled Thread while preserving history", async () => {
+    mockAuiState = {
+      ...newThreadAuiState,
+      thread: { ...newThreadAuiState.thread, isEmpty: false },
+      threads: {
+        ...newThreadAuiState.threads,
+        mainThreadId: "old",
+        threadItems: [
+          { id: "old", remoteId: "old", status: "regular", title: "历史" },
+        ],
+      },
+    };
+    mockGetThread.mockResolvedValue({ metadata: {} });
+    render(
+      <MyAssistantProvider>
+        <MyAssistant />
+      </MyAssistantProvider>,
+    );
+    await waitFor(() => expect(mockGetThread).toHaveBeenCalledWith("old"));
+    await act(async () => {});
+    expect(screen.getByText("Official Thread")).toBeInTheDocument();
+    expect(mockThreadProps.mock.lastCall?.[0].historyReadOnly).toBe(true);
+    expect(
+      mockThreadProps.mock.lastCall?.[0].components.AssistantMessageProps
+        .historyReadOnly,
+    ).toBe(true);
   });
 
   it("keeps the workspace picker mounted across background status refreshes", () => {
@@ -340,6 +392,9 @@ describe("MyAssistant", () => {
     expect(generateTitle).toHaveBeenCalledTimes(1);
 
     mockAuiState = newThreadAuiState;
+    mockGetThread.mockResolvedValue({
+      metadata: { graph_schema_version: "agent-sources-20261010" },
+    });
     view.rerender(
       <MyAssistantProvider>
         <MyAssistant />
@@ -494,5 +549,49 @@ describe("composer catalog projection", () => {
       "rhino",
     ]);
     expect(result.current.pluginsError).toContain("部分插件目录暂不可用");
+  });
+});
+
+describe("execution compatibility mirror", () => {
+  const selected = (remoteId?: string) => ({
+    threads: {
+      mainThreadId: "local",
+      threadItems: [
+        { id: "local", remoteId, status: remoteId ? "regular" : "new" },
+      ],
+    },
+  });
+  it("allows new threads and reads old metadata fail closed", async () => {
+    mockAuiState = selected();
+    const hook = renderHook(useThreadExecutionCompatibility);
+    expect(hook.result.current).toBe("new");
+    mockAuiState = selected("old");
+    mockGetThread.mockResolvedValueOnce({ metadata: {} });
+    hook.rerender();
+    expect(hook.result.current).toBe("loading");
+    await waitFor(() => expect(hook.result.current).toBe("readonly"));
+    mockAuiState = selected("failure");
+    mockGetThread.mockRejectedValueOnce(new Error("private"));
+    hook.rerender();
+    await waitFor(() => expect(hook.result.current).toBe("error"));
+  });
+  it("discards late metadata when a different thread becomes active", async () => {
+    let resolve!: (value: unknown) => void;
+    mockGetThread.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          resolve = r;
+        }),
+    );
+    mockAuiState = selected("old");
+    const hook = renderHook(useThreadExecutionCompatibility);
+    mockAuiState = selected("current");
+    mockGetThread.mockResolvedValueOnce({
+      metadata: { graph_schema_version: "agent-sources-20261010" },
+    });
+    hook.rerender();
+    await waitFor(() => expect(hook.result.current).toBe("compatible"));
+    await act(async () => resolve({ metadata: {} }));
+    expect(hook.result.current).toBe("compatible");
   });
 });

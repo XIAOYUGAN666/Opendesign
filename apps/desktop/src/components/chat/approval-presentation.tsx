@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type PropsWithChildren } from "react";
-import { useAuiState } from "@assistant-ui/react";
+import { useAuiState, type ThreadMessage } from "@assistant-ui/react";
 import {
   useLangChainInterrupts,
   useLangChainRespond,
@@ -16,12 +16,9 @@ import {
   type ApprovalOptionId,
 } from "@/lib/agent-server/approval-contract";
 
-export function ApprovalPresentation({ children }: PropsWithChildren) {
-  const raw = useLangChainInterrupts();
-  const threadId = useAuiState((s) => s.threadListItem.id);
-  const loading = useAuiState((s) => s.thread.isLoading);
-  if (raw.length === 0) return children;
-  if (loading) return <p role="status">正在加载对话…</p>;
+function parseCurrentInterrupts(
+  raw: readonly { readonly id?: string; readonly value?: unknown }[],
+): ApprovalInterrupt[] | null {
   const interrupts: ApprovalInterrupt[] = [];
   for (const item of raw) {
     const parsed = parseApprovalInterrupt(item);
@@ -30,11 +27,56 @@ export function ApprovalPresentation({ children }: PropsWithChildren) {
       interrupts.some(
         (entry) => entry.interruptId === parsed.interrupt.interruptId,
       )
-    ) {
-      return <p role="status">当前审批信息不可用，请重新打开此对话。</p>;
-    }
+    )
+      return null;
     interrupts.push(parsed.interrupt);
   }
+  return interrupts;
+}
+
+// UI action ownership only: identities come from actual interrupts and native parts.
+export function getOwnedApprovalToolCallIds(
+  raw: readonly { readonly id?: string; readonly value?: unknown }[],
+  messages: readonly ThreadMessage[],
+): ReadonlySet<string> {
+  const parsed = parseCurrentInterrupts(raw);
+  const owned = new Set(
+    parsed?.flatMap((item) =>
+      item.payload.actions.map((action) => action.tool_call_id),
+    ) ?? [],
+  );
+  if (owned.size === 0) return owned;
+  function visit(messages: readonly ThreadMessage[]): boolean {
+    let containsOwner = false;
+    for (const message of messages)
+      for (const part of message.content) {
+        if (part.type !== "tool-call") continue;
+        const childOwned = part.messages ? visit(part.messages) : false;
+        if (childOwned) owned.add(part.toolCallId);
+        containsOwner ||= childOwned || owned.has(part.toolCallId);
+      }
+    return containsOwner;
+  }
+  visit(messages);
+  return owned;
+}
+
+export function ApprovalPresentation({
+  children,
+  historyReadOnly = false,
+}: PropsWithChildren<{ historyReadOnly?: boolean }>) {
+  const raw = useLangChainInterrupts();
+  const threadId = useAuiState((s) => s.threadListItem.id);
+  const loading = useAuiState((s) => s.thread.isLoading);
+  if (raw.length === 0) return children;
+  if (loading) return <p role="status">正在加载对话…</p>;
+  if (historyReadOnly)
+    return (
+      <p role="status">此对话仅供查看，待审批的旧运行不能在当前版本继续。</p>
+    );
+  const interrupts = parseCurrentInterrupts(raw);
+  if (!interrupts)
+    return <p role="status">当前审批信息不可用，请重新打开此对话。</p>;
   // A remount discards presentation-only choices when the authoritative set changes.
   return (
     <ApprovalChoices

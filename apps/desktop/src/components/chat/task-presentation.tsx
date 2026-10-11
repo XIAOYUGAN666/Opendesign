@@ -63,6 +63,11 @@ export const taskPresentationGroupBy: GroupBy = (part, context) => {
   return ordinaryGroups(part, context);
 };
 const ContentComponents = createContext<PartComponents | undefined>(undefined);
+const EMPTY_ACTION_POLICY = {
+  historyReadOnly: false,
+  ownedToolCallIds: new Set<string>() as ReadonlySet<string>,
+};
+const ActionPolicy = createContext(EMPTY_ACTION_POLICY);
 const Source: SourceMessagePartComponent = ({ title, url }) => (
   <a href={url && /^https?:\/\//i.test(url) ? url : undefined} rel="noreferrer">
     {title ?? url}
@@ -130,6 +135,7 @@ function NestedMessage() {
 }
 function NativeTool(props: ComponentProps<ToolCallMessagePartComponent>) {
   const components = useContext(ContentComponents);
+  const policy = useContext(ActionPolicy);
   const registered = useAuiState(
     (state) => state.tools.toolUIs[props.toolName]?.length ?? 0,
   );
@@ -138,7 +144,16 @@ function NativeTool(props: ComponentProps<ToolCallMessagePartComponent>) {
     !registered &&
     !isMcpAppUri(props.mcp?.app?.resourceUri)
   )
-    return <TaskCardPresentation {...props} contentComponents={components} />;
+    return (
+      <TaskCardPresentation
+        {...props}
+        contentComponents={components}
+        hideActions={
+          policy.historyReadOnly ||
+          policy.ownedToolCallIds.has(props.toolCallId)
+        }
+      />
+    );
   const tools = components?.tools;
   const Fallback =
     tools && "Override" in tools
@@ -149,9 +164,11 @@ function NativeTool(props: ComponentProps<ToolCallMessagePartComponent>) {
 
 export function TaskCardPresentation({
   contentComponents,
+  hideActions = false,
   ...part
 }: ComponentProps<ToolCallMessagePartComponent> & {
   contentComponents?: PartComponents;
+  hideActions?: boolean;
 }) {
   const elapsed = useTaskElapsed(
     part.timing,
@@ -194,13 +211,15 @@ export function TaskCardPresentation({
         meta={taskMeta(part.args)}
         state={taskStateOf(part.status, part.isError)}
         elapsed={elapsed === undefined ? undefined : formatElapsed(elapsed)}
-        actions={actions}
+        actions={hideActions ? undefined : actions}
         result={result}
       >
         {part.messages?.length ? (
-          <MessagePartPrimitive.Messages
-            components={{ Message: NestedMessage }}
-          />
+          <ActionPolicy.Provider value={EMPTY_ACTION_POLICY}>
+            <MessagePartPrimitive.Messages
+              components={{ Message: NestedMessage }}
+            />
+          </ActionPolicy.Provider>
         ) : undefined}
       </TaskCard>
     </ContentComponents.Provider>
@@ -211,9 +230,13 @@ export function TaskCardPresentation({
 export function TaskGroupPresentation({
   group,
   contentComponents,
+  historyReadOnly = false,
+  externallyOwnedToolCallIds = EMPTY_ACTION_POLICY.ownedToolCallIds,
 }: {
   group: MessagePrimitive.GroupedParts.GroupPart;
   contentComponents?: PartComponents;
+  historyReadOnly?: boolean;
+  externallyOwnedToolCallIds?: ReadonlySet<string>;
 }) {
   const keys = useAuiState((state) =>
     group.indices
@@ -232,16 +255,20 @@ export function TaskGroupPresentation({
     [contentComponents],
   );
   return (
-    <ContentComponents.Provider value={contentComponents}>
-      <div className="flex min-w-0 flex-col gap-2">
-        {group.indices.map((index, position) => (
-          <MessagePrimitive.PartByIndex
-            key={keys[position]}
-            index={index}
-            components={components}
-          />
-        ))}
-      </div>
-    </ContentComponents.Provider>
+    <ActionPolicy.Provider
+      value={{ historyReadOnly, ownedToolCallIds: externallyOwnedToolCallIds }}
+    >
+      <ContentComponents.Provider value={contentComponents}>
+        <div className="flex min-w-0 flex-col gap-2">
+          {group.indices.map((index, position) => (
+            <MessagePrimitive.PartByIndex
+              key={keys[position]}
+              index={index}
+              components={components}
+            />
+          ))}
+        </div>
+      </ContentComponents.Provider>
+    </ActionPolicy.Provider>
   );
 }

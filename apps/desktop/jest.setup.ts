@@ -55,6 +55,18 @@ afterEach(() => {
   cleanup();
 });
 
+// nwsapi 2.2.27 delegates these browser-only pseudo-classes back to jsdom's
+// own matches(), recursing during the real popover focusability scan.
+// jsdom has neither fullscreen nor native modal-dialog execution.
+const nativeMatches = Element.prototype.matches;
+Element.prototype.matches = function (this: Element, selector: string) {
+  if (selector === ":fullscreen")
+    return this.ownerDocument.fullscreenElement === this;
+  if (selector === ":modal")
+    return this.ownerDocument.fullscreenElement === this;
+  return nativeMatches.call(this, selector);
+} as typeof Element.prototype.matches;
+
 class TestResizeObserver implements ResizeObserver {
   private readonly callback: ResizeObserverCallback;
 

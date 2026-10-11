@@ -5,7 +5,10 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { ApprovalPresentation } from "@/components/chat/approval-presentation";
+import {
+  ApprovalPresentation,
+  getOwnedApprovalToolCallIds,
+} from "@/components/chat/approval-presentation";
 
 let mockInterrupts: { id: string; value: unknown }[] = [];
 let mockThreadId = "thread-a";
@@ -187,4 +190,60 @@ it("ignores a failed response from a Thread that has been left", async () => {
   await act(async () => reject(new Error("old Thread failure")));
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "拒绝" })).toBeEnabled();
+});
+
+it("never mounts resume submission for a readonly legacy checkpoint", () => {
+  mockInterrupts = [pending("legacy")];
+  render(
+    <ApprovalPresentation historyReadOnly>
+      <p>历史消息</p>
+    </ApprovalPresentation>,
+  );
+  expect(screen.queryAllByRole("button")).toHaveLength(0);
+  expect(screen.getByRole("status")).toHaveTextContent("仅供查看");
+  expect(mockRespond).not.toHaveBeenCalled();
+});
+
+it("assigns the action owner to the real ancestor task, not other same-name tasks", () => {
+  const child = {
+    id: "child",
+    role: "assistant",
+    content: [
+      {
+        type: "tool-call",
+        toolCallId: "call-1",
+        toolName: "execute",
+        args: {},
+      },
+    ],
+  };
+  const root = {
+    id: "root",
+    role: "assistant",
+    content: [
+      {
+        type: "tool-call",
+        toolCallId: "parent",
+        toolName: "task",
+        args: {},
+        messages: [child],
+      },
+      {
+        type: "tool-call",
+        toolCallId: "other",
+        toolName: "task",
+        args: {},
+        messages: [],
+      },
+    ],
+  };
+  const owned = getOwnedApprovalToolCallIds([pending("i1")], [
+    root,
+  ] as unknown as Parameters<typeof getOwnedApprovalToolCallIds>[1]);
+  expect([...owned].sort()).toEqual(["call-1", "parent"]);
+  expect(
+    getOwnedApprovalToolCallIds([{ id: "bad", value: {} }], [
+      root,
+    ] as unknown as Parameters<typeof getOwnedApprovalToolCallIds>[1]).size,
+  ).toBe(0);
 });

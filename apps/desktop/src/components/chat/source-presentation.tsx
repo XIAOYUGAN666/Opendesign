@@ -8,7 +8,6 @@ import {
   type ReactNode,
 } from "react";
 import {
-  getExternalStoreMessages,
   makeAssistantDataUI,
   useAuiState,
   type DataMessagePartProps,
@@ -22,21 +21,7 @@ import {
   type SourcePresentation,
   type LegacySourceDisplay,
 } from "@/lib/agent-server/source-contract";
-
-function sourceIds(
-  input: ThreadMessage | ThreadMessage["content"][number],
-): string[] {
-  // The public helper caches its result. Store snapshots are immutable;
-  // retain their original symbol bindings on a writable shallow copy.
-  return getExternalStoreMessages<unknown>({ ...input }).flatMap((raw) => {
-    if (!raw || typeof raw !== "object") return [];
-    const item = raw as { id?: unknown; role?: unknown; type?: unknown };
-    return typeof item.id === "string" &&
-      (item.role === "assistant" || item.type === "ai")
-      ? [item.id]
-      : [];
-  });
-}
+import { getSourceMessageIds as sourceIds } from "@/lib/agent-server/run-activity-contract";
 
 function currentSources(
   message: Pick<ThreadMessage, "id" | "content">,

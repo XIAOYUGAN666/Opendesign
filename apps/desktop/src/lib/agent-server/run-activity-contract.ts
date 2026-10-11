@@ -1,5 +1,23 @@
 import type { RunActivityRecord } from "./generated/presentation-contract";
+import {
+  getExternalStoreMessages,
+  type ThreadMessage,
+} from "@assistant-ui/react";
 export type { RunActivityRecord } from "./generated/presentation-contract";
+
+/** Read original AI identities without mutating the official immutable snapshot. */
+export function getSourceMessageIds(
+  input: ThreadMessage | ThreadMessage["content"][number],
+): string[] {
+  return getExternalStoreMessages<unknown>({ ...input }).flatMap((raw) => {
+    if (!raw || typeof raw !== "object") return [];
+    const item = raw as { id?: unknown; role?: unknown; type?: unknown };
+    return typeof item.id === "string" &&
+      (item.role === "assistant" || item.type === "ai")
+      ? [item.id]
+      : [];
+  });
+}
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const dated =
