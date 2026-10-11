@@ -96,7 +96,7 @@ async def test_real_luna_child_streams_through_parent_task_and_grounding(
     task_body = json.loads(str(task.content))
     assert task_body["outcome"] == "answered"
     assert all(key in result["messages"][-1].text for key in task_body["cited_source_ids"])
-    assert any(item.get("name") == "source_presentation" for item in result.get("ui", ()))
+    assert any(item.get("name") == "sources" for item in result.get("ui", ()))
 
 
 @pytest.mark.asyncio
@@ -147,7 +147,7 @@ async def test_real_luna_parent_routes_knowledge_base_question_to_real_luna_chil
     assert task_body["outcome"] == "answered", f"outcome={task_body.get('outcome')}"
     assert task_body["cited_source_ids"] == [item["source_id"] for item in task_body["sources"]]
     assert all(key in result["messages"][-1].text for key in task_body["cited_source_ids"])
-    assert any(item.get("name") == "source_presentation" for item in result.get("ui", ()))
+    assert any(item.get("name") == "sources" for item in result.get("ui", ()))
 
 
 def _synthetic_png() -> bytes:

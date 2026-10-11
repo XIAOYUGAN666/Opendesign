@@ -122,7 +122,7 @@ class KnowledgeCitationsMiddleware(AgentMiddleware[KnowledgeCitationsState, obje
                     else "知识库中未找到可引用的证据，无法给出可靠结论。", "additional_kwargs": {}})
             payload = SourcePresentation(source_message_id=final.id,
                 sources=tuple(item for item in entries if item.source_id in cited))
-            push_ui_message("source_presentation", payload.model_dump(by_alias=True, mode="json"),
+            push_ui_message("sources", payload.model_dump(by_alias=True, mode="json"),
                 id=f"sources:{final.id}", message=final, state_key="ui")
             result.append(final)
         return ModelResponse(result=result, structured_response=response.structured_response)

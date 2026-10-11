@@ -14,6 +14,9 @@ from langchain.agents.middleware import (
 )
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 
+from app.agent.run_context import EffectiveRunContext
+from app.agent.params.middleware.run_activity import RunActivityMiddleware
+
 from app.agent.params.middleware.retry import (
     create_model_retry_middleware,
     create_tool_retry_middleware,
@@ -123,6 +126,7 @@ def create_middleware_param(
     plugin_catalog: PluginToolCatalog | None = None,
     workspace_scope: object | None = None,
     knowledge_subagent_name: str | None = None,
+    effective_run_context: EffectiveRunContext | None = None,
 ) -> list:
     approval = create_approval_middleware(
         registry_service=plugin_catalog,
@@ -131,6 +135,7 @@ def create_middleware_param(
         workspace_scope=workspace_scope,
     )
     middleware = [
+        RunActivityMiddleware(effective_run_context=effective_run_context),
         TodoListMiddleware(),
         create_runtime_tool_selection_middleware(),
         create_tool_retry_middleware(),

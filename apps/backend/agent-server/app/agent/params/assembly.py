@@ -7,6 +7,7 @@ from e2b import AsyncSandbox
 from deepagents.middleware.filesystem import FilesystemMiddleware
 from deepagents.backends.protocol import BackendProtocol, SandboxBackendProtocol
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
+from app.agent.run_context import EffectiveRunContext
 from app.agent.params.backend import create_backend_param
 from app.agent.params.context_schema import create_context_schema_param
 from app.agent.params.coverage import validate_assembled_params
@@ -40,6 +41,7 @@ def assemble_agent_params(
     skills_root: Path | None = None,
     attachment_backend: BackendProtocol | None = None,
     attachment_middleware: object | None = None,
+    effective_run_context: EffectiveRunContext | None = None,
 ) -> dict[str, Any]:
     plugin_catalog = plugin_catalog if plugin_catalog is not None else PluginToolCatalog()
     tools = [] if workspace_execution else create_tools_param()
@@ -65,6 +67,7 @@ def assemble_agent_params(
             model_environment=model_environment,
             logger=logger,
             workspace_scope=workspace_scope,
+            effective_run_context=effective_run_context,
             plugin_catalog=plugin_catalog,
             knowledge_subagent_name=next((child["name"] for child in subagents
                 if child["name"] == KNOWLEDGE_SUBAGENT_NAME), None),

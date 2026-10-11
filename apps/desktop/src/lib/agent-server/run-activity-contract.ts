@@ -1,0 +1,71 @@
+import type { RunActivityRecord } from "./generated/presentation-contract";
+export type { RunActivityRecord } from "./generated/presentation-contract";
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const dated =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+const base = [
+  "schemaVersion",
+  "recordKind",
+  "threadId",
+  "logicalRunId",
+  "transportRunId",
+  "branchCheckpointId",
+];
+function timestamp(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    dated.test(value) &&
+    Number.isFinite(Date.parse(value))
+  );
+}
+export function parseRunActivityRecord(
+  value: unknown,
+): RunActivityRecord | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return undefined;
+  const item = value as Record<string, unknown>;
+  if (
+    item.schemaVersion !== 1 ||
+    ![item.threadId, item.logicalRunId, item.transportRunId].every(
+      (id) => typeof id === "string" && uuid.test(id),
+    )
+  )
+    return undefined;
+  if (
+    item.branchCheckpointId != null &&
+    (typeof item.branchCheckpointId !== "string" ||
+      !item.branchCheckpointId ||
+      item.branchCheckpointId.length > 128)
+  )
+    return undefined;
+  const allowed = [
+    ...base,
+    ...(item.recordKind === "run"
+      ? ["startedAt", "terminal", "terminalAt"]
+      : ["sourceMessageId", "classification"]),
+  ];
+  if (Object.keys(item).some((key) => !allowed.includes(key))) return undefined;
+  if (item.recordKind === "run") {
+    if (!timestamp(item.startedAt)) return undefined;
+    if (item.terminal != null) {
+      if (
+        !["complete", "error", "cancelled"].includes(String(item.terminal)) ||
+        !timestamp(item.terminalAt) ||
+        Date.parse(item.terminalAt) < Date.parse(item.startedAt)
+      )
+        return undefined;
+    } else if (item.terminalAt != null) return undefined;
+  } else if (item.recordKind === "source") {
+    if (
+      typeof item.sourceMessageId !== "string" ||
+      !item.sourceMessageId ||
+      item.sourceMessageId.length > 512 ||
+      !["commentary", "answer", "attention"].includes(
+        String(item.classification),
+      )
+    )
+      return undefined;
+  } else return undefined;
+  return item as unknown as RunActivityRecord;
+}

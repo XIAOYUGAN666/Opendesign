@@ -19,7 +19,7 @@ def extract_observed_agent_output(state: dict[str, Any]) -> dict[str, Any]:
              for message in state.get("messages", ())
              if isinstance(message, ToolMessage) and isinstance(message.artifact, dict)
              and VERIFIED_SOURCES_ARTIFACT_KEY in message.artifact}
-    data = [item for item in state.get("ui", ()) if item.get("name") == "source_presentation"
+    data = [item for item in state.get("ui", ()) if item.get("name") == "sources"
             and item.get("props", {}).get("sourceMessageId") == final.id]
     return {"tasks": tasks, "answer": final.text, "source_message_id": final.id,
             "sources": data[-1]["props"] if data else None}

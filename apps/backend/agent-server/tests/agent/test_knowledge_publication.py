@@ -109,7 +109,7 @@ async def test_real_parent_task_and_dynamic_root_model_release_only_validated_ou
     task = next(m for m in snapshot.values["messages"] if getattr(m, "tool_call_id", None) == "task-1")
     assert json.loads(task.content)["outcome"] == "answered"
     assert task.artifact["verified_sources"][0]["task_tool_call_id"] == "task-1"
-    ui = next(item for item in snapshot.values["ui"] if item["name"] == "source_presentation")
+    ui = next(item for item in snapshot.values["ui"] if item["name"] == "sources")
     assert ui["props"]["sourceMessageId"] == "real-final"
     assert bool(ui["props"]["sources"]) is valid
 
@@ -185,7 +185,7 @@ def test_actual_server_public_channels_wait_and_history_do_not_leak_rejected_can
                                 async for line in response.aiter_lines():
                                     if line.startswith("data:"):
                                         observations.append(line)
-                                        if "source_presentation" in line:
+                                        if "sources" in line:
                                             sources_seen.set()
                         listener = asyncio.create_task(listen())
                         try:
@@ -208,8 +208,17 @@ def test_actual_server_public_channels_wait_and_history_do_not_leak_rejected_can
             observations.extend([state, client.threads.get_history(tid, limit=50)])
             public = json.dumps(observations, ensure_ascii=False, default=str)
             assert PROBE not in public
-            source_ui = next(item for item in state["ui"] if item["name"] == "source_presentation")
+            source_ui = next(item for item in state["ui"] if item["name"] == "sources")
             task = next(message for message in state["messages"] if message.get("type") == "tool" and message.get("name") == "task")
             assert json.loads(task["content"])["outcome"] == ("failed" if prompt == "reject-child" else "answered")
             assert source_ui["props"]["sourceMessageId"] == state["messages"][-1]["id"]
+            run = next(item for item in state["ui"] if item["name"] == "run_activity" and item["props"]["recordKind"] == "run")
+            assert run["props"]["threadId"] == tid
+            assert run["props"]["terminal"] == "complete"
+            assert "message_id" not in run["metadata"]
+            ai_ids = {message["id"] for message in state["messages"] if message.get("type") == "ai"}
+            classifications = [item for item in state["ui"] if item["name"] == "run_activity" and item["props"]["recordKind"] == "source"]
+            assert {item["props"]["sourceMessageId"] for item in classifications} == ai_ids
+            assert all(item["metadata"]["message_id"] == item["props"]["sourceMessageId"] for item in classifications)
+            assert classifications[-1]["props"]["classification"] == "answer"
             assert bool(source_ui["props"]["sources"]) is (prompt == "safe-result")

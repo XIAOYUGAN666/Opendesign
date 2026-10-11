@@ -63,20 +63,15 @@ protocol-v2 `input.respond` 在 Agent boundary 内转成官方 runs contract 并
 
 本地 LangGraph dev runtime 的受控 checkpoint/restart 与生产崩溃持久性分开验证。同步 durability 不能证明断电时文件已落盘；生产 PostgreSQL persistence、多 worker CAS 和未知外部软件结果的恢复仍是独立门禁。
 
-## Turn activity presentation state（已实现）
+## 根运行展示注释（后端已接线，UI 迁移中）
 
-`TurnActivityMiddleware` 是每个 user turn 的 activity identity、时间和 terminal state owner。
-它在 approval middleware 之后运行，使用 middleware state channel 和官方 `ui` reducer 保存
-运行态，并把稳定 boundary UI message 绑定到精确的最后一个 tool-calling `AIMessage`。审批
-interrupt 前 checkpoint 已包含 activity；匹配的 resume 延续同一 activity，不接受 Frontend
-提供 identity、时间或完成状态。tool observation 更新 server-owned call 状态，正常 graph
-boundary 才产生 terminal `elapsedMs`；异常、取消、硬杀、stale 或 ambiguous slice 不伪造完成。
+`params/middleware/run_activity.py` 的 RunActivityMiddleware 只发布根运行展示事实，复用 EffectiveRunContext 的 Thread/logical identity 与实际 transport run ID，不拥有子任务生命周期。官方 before_agent step 在首 AI 前持久化无 parent 的开始记录；每条真实模型响应完成且经过内层发布校验后，以原 AI ID 关联 commentary/answer。实际待审批事项由既有 ApprovalPresentation/官方 interrupt state 展示，不从模型包装的附加 Command 猜测。官方组合器保留该附加状态更新，根标记不替代它。
 
-展示链为：Agent middleware state/checkpoint → 官方 ui reducer/boundary message → LangGraph
-SDK/`useStreamRuntime` → assistant-ui data part/state hook → Desktop message partition → Timeline、
-Tool Call 与 Thinking Indicator。审批 decision 仍由既有 `ApprovalPresentation` 和 Phase 6
-resume contract 独占。当前 pytest 覆盖 contract、middleware 顺序、tool 状态和 terminal
-boundary；真实 Tauri、production persistence 与外部 Provider 是独立验收门禁。
+每个逻辑运行一个 summary UI ID、每个原 AI 一个 source UI ID，经官方 ui_message_reducer 完整替换，不复制文字/工具/任务状态。分支引用采用首次 admitted step 的公开 Runtime.execution_info.checkpoint_id，是实际存在的执行 checkpoint，不冒充调用方选定的 fork ancestor；恢复保留该引用和开始时间、更新 transport ID。新 fork 有自己的 logical identity 和 admission checkpoint。
+
+RunActivityMiddleware 排在应用 middleware 首位，LangChain 的逆序 after_agent 链确保 Workspace finish/finalize 成功后才写 complete 与确认时间。审批暂停不写终态；异常、取消、收尾失败和无法可靠持久化的 teardown 保留未确认记录，以真实 transport error/recovery 展示，不把 Runtime 自动 complete 当根终态，也不另建 tracker。耗时使用确认的 admission/terminal 墙钟时间。
+
+Python 是根注释及 `sources` 来源展示的唯一 typed source，`scripts/export_presentation_contracts.py` 与 Desktop 生成入口导出 schema/GRAPH_SCHEMA_VERSION；source UI 关联真实最终 AI。确定性 graph 测试已覆盖首 AI 前失败、取消、正常/失败收尾、恢复与 fork；开发态 Server 的实际 stream/wait/native SSE/state/history 已核验 source association 和完整根标记。原生 UI、生产 persistence 与真实 Provider 仍是独立门禁，当前后端提交不能单独部署。
 
 ## Runtime Context 与 model
 

@@ -12,7 +12,7 @@ async def test_fixture_uses_real_deepagents_task_and_child_namespace() -> None:
     )
     assert any(isinstance(message, ToolMessage) and message.name == "task" for message in result["messages"])
     assert json.loads(next(m.content for m in result["messages"] if isinstance(m, ToolMessage)))["cited_source_ids"][0] in str(result["messages"][-1].content)
-    assert any(item.get("name") == "source_presentation" for item in result.get("ui", ()))
+    assert any(item.get("name") == "sources" for item in result.get("ui", ()))
 
 
 async def test_fixture_stream_exposes_real_child_namespace_and_search_tool() -> None:
@@ -72,5 +72,5 @@ async def test_fixture_twelve_evidence_records_are_all_resolvable() -> None:
     body = json.loads(str(task.content))
     assert len(body["sources"]) == 12
     assert body["cited_source_ids"] == [item["source_id"] for item in body["sources"]]
-    ui = next(item for item in result["ui"] if item["name"] == "source_presentation")
+    ui = next(item for item in result["ui"] if item["name"] == "sources")
     assert len(ui["props"]["sources"]) == 12

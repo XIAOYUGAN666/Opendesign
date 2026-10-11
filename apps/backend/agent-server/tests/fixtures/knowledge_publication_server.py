@@ -8,6 +8,9 @@ from deepagents import create_deep_agent
 from app.security import auth as authorization
 from app.security.run_requests import RunRequestMiddleware
 from app.agent.run_config import normalize_run_config
+from app.agent.agent import _run_identifiers
+from app.agent.run_context import EffectiveRunContext
+from app.agent.params.middleware.run_activity import RunActivityMiddleware
 from app.agent.params.model.environment import ModelEnvironment
 from app.agent.params.subagents.knowledge_researcher.definition import create_knowledge_researcher
 from app.agent.params.subagents.knowledge_researcher.scope import KnowledgeResearchContext
@@ -51,8 +54,13 @@ class Parent(DeterministicParentModel):
 
 @asynccontextmanager
 async def agent(config: RunnableConfig, runtime: ServerRuntime):
+    effective = None
+    if runtime.execution_runtime is not None:
+        thread_id, run_id = _run_identifiers(config)
+        _, binding = await authorization._bound_thread_metadata(thread_id)
+        effective = EffectiveRunContext(thread_id=thread_id, logical_run_id=run_id, workspace_id=binding.workspace_id, workspace_binding_version=binding.workspace_binding_version, permission_profile="ask_user", permission_profile_revision=1, reviewer_route="human")
     child = create_knowledge_researcher(model_environment=ModelEnvironment("fixture", "fixture"),
         context=KnowledgeResearchContext(), model=Child(), client=SyntheticSearchClient())
     yield create_deep_agent(model=Parent(), subagents=[child],
-        middleware=[KnowledgeCitationsMiddleware(knowledge_subagent_name=child["name"])],
+        middleware=[RunActivityMiddleware(effective_run_context=effective), KnowledgeCitationsMiddleware(knowledge_subagent_name=child["name"])],
     ).with_config(normalize_run_config(None))

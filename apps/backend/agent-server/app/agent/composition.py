@@ -40,6 +40,7 @@ def build_agent_graph(
         backend=backend,
         workspace_execution=workspace_session is not None,
         workspace_scope=workspace_session,
+        effective_run_context=effective_run_context,
         plugin_catalog=plugin_catalog,
         skills_root=skills_root,
         attachment_backend=attachment_backend,
