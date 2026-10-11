@@ -138,7 +138,7 @@ skills 和 memories 是只读 instruction resources，不是 Python callable too
 
 根 `KnowledgeCitationsMiddleware` 在真实注册的标准 task handler 返回边界补 verified_sources artifact，并保留原 ToolMessage/Command 身份。其他工具不能自报该保留字段。父模型只校验当前答案的真实来源引用、页信息与跨任务一致性，不重做 child 研究判定；`source_presentation` 经官方 ui reducer 关联实际 final AI ID，同一来源保留必要的 task/search provenance。动态模型选择先于发布 guard，调用级 nostream 在实际执行 Context 生效，重试继承该边界。Auth 禁止运行输入注入来源/ui 事实，既有 HTTP 边界保护 checkpoint 写入和初始 supersteps，并拒绝公开原始 events/debug 与未过滤的内部重放；保留官方原生 domain event stream 和内部 debug 存储。
 
-私有图像仍只属于调用内缓存与模型请求副本，不进入公开工具结果、checkpoint 或 tracing；临时视觉调用使用官方 multimodal/context/tracing 扩展，并在调用退出 finally 清理。并发与取消隔离仍须独立验证，不能仅凭 ContextVar 存在认定通过。此前 Luna/API/Tauri 的 E 引用证据属于旧链路；本次来源与发布接线的确定性 graph 和实际开发态 Server 测试不替代真实 Provider 或原生 UI 复验。完整 UI 迁移尚未结束，中间后端提交不能独立部署。
+私有图像资源集中在 `knowledge_researcher/visuals.py` 的单次调用容器与退出 guard；检索工具只写入该调用的资源，middleware 通过官方 ModelRequest.override、multimodal、context/tracing 扩展消费副本，不写入图消息或 state。官方 Runtime context 是调用输入，不提供覆盖整个子图异常/中断/取消退出的资源清理 hook，因此保留这一最小 guard。三个同名标准 task 的图像各自消费、stream/trace/checkpoint 无字节，以及独立调用取消/异常/中断后清理已有确定性测试；该资源隔离证明不代表父图可单独取消任意分支，真实 Provider 与 Server 私有视觉恢复仍须联合复验。此前 Luna/API/Tauri 的 E 引用证据属于旧链路；本次来源与发布接线的确定性 graph 和实际开发态 Server 测试不替代真实 Provider 或原生 UI 复验。完整 UI 迁移尚未结束，中间后端提交不能独立部署。
 
 ## 验证
 

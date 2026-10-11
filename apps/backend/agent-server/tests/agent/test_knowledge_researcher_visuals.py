@@ -336,3 +336,134 @@ async def test_invocation_wrapper_preserves_child_namespace_and_task_contract() 
     ]
     assert any(ns and ns[0].startswith("tools:") and "model" in update for ns, update in updates)
     assert any("search_knowledge" in str(update) for _, update in updates)
+
+
+@pytest.mark.asyncio
+async def test_three_same_child_invocations_cancel_only_their_own_private_resources():
+    _, cache = create_search_knowledge_tool(client=object(), context=KnowledgeResearchContext())
+    started = {name: asyncio.Event() for name in ("A", "B", "C")}
+    release = asyncio.Event()
+    sessions = {}
+    encoded = {name: base64.b64encode(b"\x89PNG\r\n\x1a\n" + name.encode()).decode() for name in started}
+
+    async def invocation(state):
+        name = state["name"]
+        cache.put("same-search-id", (VisualPart(evidence_key=name, mime_type="image/png", data_base64=encoded[name]),))
+        sessions[name] = cache._current.get()
+        started[name].set()
+        await release.wait()
+        assert cache.peek("same-search-id")[0].data_base64 == encoded[name]
+        assert cache.take("same-search-id")[0].evidence_key == name
+        assert cache.consumed_keys == frozenset({name})
+        return state
+
+    guarded = private_visual_invocation(RunnableLambda(invocation), cache)
+    tasks = {name: asyncio.create_task(guarded.ainvoke({"name": name})) for name in started}
+    try:
+        await asyncio.wait_for(asyncio.gather(*(event.wait() for event in started.values())), 3)
+        assert len({id(session) for session in sessions.values()}) == 3
+        tasks["B"].cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await tasks["B"]
+        assert not sessions["B"].by_tool_call and not sessions["B"].consumed_keys
+        assert all(sessions[name].by_tool_call for name in ("A", "C"))
+        release.set()
+        await asyncio.gather(tasks["A"], tasks["C"])
+        assert all(not session.by_tool_call and not session.consumed_keys for session in sessions.values())
+        assert cache._current.get() is None
+    finally:
+        for task in tasks.values():
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks.values(), return_exceptions=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("exit_kind", ["error", "interrupt"])
+async def test_private_invocation_control_flow_releases_the_actual_session(exit_kind):
+    from langgraph.errors import GraphInterrupt
+    _, cache = create_search_knowledge_tool(client=object(), context=KnowledgeResearchContext())
+    sessions = []
+
+    async def invocation(_state):
+        cache.put("private", (VisualPart(evidence_key="key", mime_type="image/png", data_base64=base64.b64encode(b"\x89PNG\r\n\x1a\nPRIVATE_EXIT").decode()),))
+        sessions.append(cache._current.get())
+        if exit_kind == "interrupt":
+            raise GraphInterrupt(())
+        raise RuntimeError("program defect")
+
+    expected = GraphInterrupt if exit_kind == "interrupt" else RuntimeError
+    with pytest.raises(expected):
+        await private_visual_invocation(RunnableLambda(invocation), cache).ainvoke({})
+    assert sessions and not sessions[0].by_tool_call
+    assert cache._current.get() is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("resume_search", [False, True])
+async def test_standard_same_name_tasks_keep_images_out_of_stream_trace_and_checkpoint(monkeypatch, resume_search):
+    from tests.fixtures.knowledge_subagent_agent import SyntheticSearchClient
+    from tests.agent.test_subagent_concurrency import ParentModel, wave
+    from app.agent.params.subagents.knowledge_researcher.definition import create_knowledge_researcher
+    from app.agent.params.model.environment import ModelEnvironment
+    from app.agent.run_config import normalize_run_config
+    from uuid import uuid4
+    encoded = {name: base64.b64encode(b"\x89PNG\r\n\x1a\nPRIVATE_" + name.encode()).decode() for name in ("A", "B", "C")}
+    observed = []
+    sessions = []
+    spans = []
+    calls = {name: 0 for name in encoded}
+    from langgraph.types import interrupt, Command
+
+    class Client(SyntheticSearchClient):
+        async def search(self, **kwargs):
+            name = kwargs["query"]
+            calls[name] += 1
+            if resume_search and name == "B" and calls[name] == 1:
+                interrupt("permit synthetic visual retrieval")
+            await asyncio.sleep(0.05)
+            response = await super().search(**kwargs)
+            evidence = response.evidence[0].model_copy(update={"has_visual": True, "mime_type": "image/png", "point_kind": "image"})
+            return response.model_copy(update={"evidence": (evidence,), "visual_parts": (VisualPart(evidence_key=evidence.evidence_key, mime_type="image/png", data_base64=encoded[name]),)})
+
+    class Model(DeterministicChildModel):
+        def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+            for message in messages:
+                if isinstance(message, HumanMessage) and isinstance(message.content, list):
+                    name = message.content[0]["text"]
+                    images = [block["base64"] for block in message.content if block["type"] == "image"]
+                    assert images == [encoded[name]]
+                    observed.append(name)
+                    sessions.append(cache._current.get())
+            return super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+
+    class Capture(BaseCallbackHandler):
+        def on_chat_model_start(self, serialized, messages, **kwargs):
+            spans.append(str(messages))
+        def on_chain_end(self, outputs, **kwargs):
+            spans.append(str(outputs))
+
+    captured = []
+    def capture_resources(**kwargs):
+        pair = create_search_knowledge_tool(**kwargs)
+        captured.append(pair[1])
+        return pair
+    monkeypatch.setattr("app.agent.params.subagents.knowledge_researcher.definition.create_search_knowledge_tool", capture_resources)
+    delegate = create_knowledge_researcher(model_environment=ModelEnvironment("fixture", "fixture"), context=KnowledgeResearchContext(), model=Model(), client=Client())
+    cache = captured[0]
+    saver = InMemorySaver()
+    parent = create_deep_agent(model=ParentModel(responses=[wave(["A", "B", "C"]), AIMessage(content="done")]), subagents=[delegate], checkpointer=saver).with_config(normalize_run_config(None))
+    config = {"configurable": {"thread_id": str(uuid4())}, "callbacks": [Capture()]}
+    observations = [event async for event in parent.astream({"messages": [HumanMessage(content="go")]}, config, stream_mode=["messages", "updates", "values", "custom"], subgraphs=True)]
+    if resume_search:
+        paused = await parent.aget_state(config)
+        assert any(task.interrupts for task in paused.tasks)
+        observations += [event async for event in parent.astream(Command(resume=True), config, stream_mode=["messages", "updates", "values", "custom"], subgraphs=True)]
+    assert calls == {"A": 1, "B": 2 if resume_search else 1, "C": 1}
+    assert sorted(observed) == ["A", "B", "C"]
+    assert len({id(session) for session in sessions}) == 3
+    assert all(not session.by_tool_call and not session.consumed_keys for session in sessions)
+    assert cache._current.get() is None
+    public = str(observations) + str(spans) + str(saver.storage)
+    assert all(image not in public for image in encoded.values())
+    assert "search_knowledge" in str(observations)

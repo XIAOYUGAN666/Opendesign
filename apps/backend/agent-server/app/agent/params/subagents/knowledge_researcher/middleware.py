@@ -40,7 +40,7 @@ from app.agent.params.subagents.knowledge_researcher.schemas import (
     KnowledgeSource,
     source_id_for,
 )
-from app.agent.params.subagents.knowledge_researcher.tools import EphemeralVisualCache
+from app.agent.params.subagents.knowledge_researcher.visuals import EphemeralVisualCache
 from app.agent.params.middleware.runtime.model import invoke_without_streaming
 
 _CITATION_RE = re.compile(r"\[([0-9a-f]{64}:[A-Za-z0-9_-]+)\]")

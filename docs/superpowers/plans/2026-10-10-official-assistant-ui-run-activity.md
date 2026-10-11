@@ -151,15 +151,15 @@
 
 **Files:**
 - Modify or Delete（按验证结果缩减）: B/app/agent/params/subagents/knowledge_researcher/visuals.py。
-- Modify: 原 definition.py、middleware.py、scope.py、config.py、observability.py 中实际视觉消费者；保留页声明在 page_claims.py。
+- Modify: 原 tools.py、definition.py、middleware.py、scope.py、config.py、observability.py 中实际视觉消费者；保留页声明在 page_claims.py。
 - Modify/Test: B/tests/agent/test_knowledge_researcher_visuals.py、test_knowledge_researcher_observability.py、test_knowledge_researcher_scope.py；test_subagent_concurrency.py 的私有视觉场景。
 
 **Interfaces:** 先用官方 context、ModelRequest.override、multimodal 与 tracing 配置完成调用内保护；确需保留的视觉 scope 仍在原 visuals.py，只拥有单次调用资源，不公开它、不当通用子智能体协议。保留原调用入口 private_visual_invocation 仅在必要职责仍存在时；能整体替代则删除 PrivateVisualRunnable/EphemeralVisualCache 及旧入口，无兼容 re-export。
 
-- [ ] **Step 1: 写隐私/并发失败测试。** 三个同名任务使用不同合成图像 sentinel 和证据；取消 B 不影响 A/C。断言 B finally 清理、A/C仍可取自己的上下文；完成/失败/interrupt/取消后无悬挂资源。实际 checkpoint、traces、公开 stream 无 bytes；可公开文本/工具内容保持，未输出 reasoning不归咎于 renderer。测试 ContextVar 的实际内容/生命周期，不以存在 ContextVar 通过。
-- [ ] **Step 2: 运行 red。** `uv run python -m pytest -q tests/agent/test_knowledge_researcher_visuals.py tests/agent/test_knowledge_researcher_observability.py tests/agent/test_knowledge_researcher_scope.py tests/agent/test_subagent_concurrency.py`，记录现有保护、callbacks/tracing 清空导致的内容限制及实际隔离缺口。
-- [ ] **Step 3: 用官方边界替代可替代层。** 原安全 artifact只含安全记录，视觉 bytes仅在该模型调用的 override/context 中注入，不能写进 messages/state。官方 context保证隔离、middleware finally保证取消清理并通过测试时移除 wrapper/cache；如果官方能力不能覆盖实际私有资源生命周期，留唯一最小 guard并写明具体差异，不留第二条视觉链。不能为 reasoning显示重新打开私有 callbacks/tracing；过滤只作用知识视觉边界，不推广所有子类型。
-- [ ] **Step 4: 运行 green 并提交。** 重跑 Step 2，沿标准 CompiledSubAgent/Server流与恢复再验资源重取/释放、同名隔离和安全观察。删除被替代类/调用/专属配置与仅为它服务的测试断言；必要隐私/页声明测试仍在。提交 `refactor: minimize private visual invocation scope`。
+- [x] **Step 1: 写隐私/并发失败测试。** 三个同名任务使用不同合成图像 sentinel 和证据；取消 B 不影响 A/C。断言 B finally 清理、A/C仍可取自己的上下文；完成/失败/interrupt/取消后无悬挂资源。实际 checkpoint、traces、公开 stream 无 bytes；可公开文本/工具内容保持，未输出 reasoning不归咎于 renderer。测试 ContextVar 的实际内容/生命周期，不以存在 ContextVar 通过。
+- [x] **Step 2: 运行资源基线及差异测试。** `uv run python -m pytest -q tests/agent/test_knowledge_researcher_visuals.py tests/agent/test_knowledge_researcher_observability.py tests/agent/test_knowledge_researcher_scope.py tests/agent/test_subagent_concurrency.py`，先记录现有保护、callbacks/tracing 清空导致的内容限制和实际隔离行为；已有正确行为不制造失败，新增缺口才执行 RED→GREEN。
+- [x] **Step 3: 用官方边界替代可替代层。** 原安全 artifact只含安全记录，视觉 bytes仅在该模型调用的 override/context 中注入，不能写进 messages/state。官方 context保证隔离、middleware finally保证取消清理并通过测试时移除 wrapper/cache；如果官方能力不能覆盖实际私有资源生命周期，留唯一最小 guard并写明具体差异，不留第二条视觉链。不能为 reasoning显示重新打开私有 callbacks/tracing；过滤只作用知识视觉边界，不推广所有子类型。
+- [x] **Step 4: 运行 green 并提交。** 重跑 Step 2，沿标准 CompiledSubAgent/Server流与恢复再验资源重取/释放、同名隔离和安全观察。删除被替代类/调用/专属配置与仅为它服务的测试断言；必要隐私/页声明测试仍在。提交 `refactor: minimize private visual invocation scope`。
 
 ## Task 6: 根运行注释、权威终态与生成契约
 
