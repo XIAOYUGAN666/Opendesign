@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from langchain_core.runnables import Runnable, RunnableLambda
-
+from contextlib import contextmanager
 from contextvars import ContextVar, Token
 from dataclasses import dataclass, field
 import base64
@@ -47,8 +46,10 @@ class EphemeralVisualCache:
 
     def put(self, tool_call_id: str, parts: tuple[VisualPart, ...]) -> None:
         session = self._current.get()
-        if session is None or not parts:
+        if not parts:
             return
+        if session is None:
+            raise ValueError("private visual scope unavailable")
         if tool_call_id in session.by_tool_call or len(session.by_tool_call) >= 3:
             raise ValueError("visual cache limit")
         all_parts = [
@@ -83,31 +84,18 @@ class EphemeralVisualCache:
         return "EphemeralVisualCache(redacted)"
 
 
-class PrivateVisualRunnable(RunnableLambda):
-    """Invocation guard with an inspectable, official compiled child graph."""
-
-    wrapped_graph: Runnable
+visual_cache = EphemeralVisualCache()
 
 
-def private_visual_invocation(
-    graph: Runnable, cache: EphemeralVisualCache
-) -> PrivateVisualRunnable:
-    """Preserve the child subgraph while clearing cache on every exit path."""
+@contextmanager
+def private_visual_session():
+    """Private bytes only; entered by the registered business tool middleware.
 
-    def invoke(state: dict) -> dict:
-        token = cache.activate()
-        try:
-            return graph.invoke(state)
-        finally:
-            cache.deactivate(token)
-
-    async def ainvoke(state: dict) -> dict:
-        token = cache.activate()
-        try:
-            return await graph.ainvoke(state)
-        finally:
-            cache.deactivate(token)
-
-    wrapper = PrivateVisualRunnable(invoke, afunc=ainvoke, name="knowledge-private-invocation")
-    wrapper.wrapped_graph = graph
-    return wrapper
+    Graph state/checkpoints cannot hold private images. The official task
+    handler owns execution; its wrap_tool_call finally owns byte cleanup.
+    """
+    token = visual_cache.activate()
+    try:
+        yield
+    finally:
+        visual_cache.deactivate(token)

@@ -1,4 +1,4 @@
-from langchain_core.messages import HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 import json
 
 from tests.fixtures.knowledge_subagent_agent import agent
@@ -19,14 +19,26 @@ async def test_fixture_stream_exposes_real_child_namespace_and_search_tool() -> 
     updates = [
         update async for update in agent.astream(
             {"messages": [HumanMessage(content="知识库成功", id="user-2")]},
-            stream_mode="updates", subgraphs=True,
+            stream_mode=["updates", "values"], subgraphs=True,
         )
     ]
     assert any(
-        namespace and namespace[0].startswith("tools:") and "model" in update
-        for namespace, update in updates
+        namespace and namespace[0].startswith("tools:") and mode == "updates" and "model" in update
+        for namespace, mode, update in updates
     )
-    assert any("search_knowledge" in str(update) for _, update in updates)
+    child_values = [update for namespace, mode, update in updates if namespace and mode == "values"]
+    messages = child_values[-1]["messages"]
+    calls = {call["id"]: call for message in messages if isinstance(message, AIMessage)
+             for call in message.tool_calls}
+    search = next(call for call in calls.values() if call["name"] == "search_knowledge")
+    assert search["args"] == {"query": "知识库成功"}
+    search_return = next(message for message in messages if isinstance(message, ToolMessage)
+                         and message.tool_call_id == search["id"])
+    assert "合成跨度为 12 米" in search_return.content
+    draft = next(call for call in calls.values() if call["name"] == "KnowledgeResearchDraft")
+    assert draft["args"]["cited_source_ids"]
+    assert any(isinstance(message, ToolMessage) and message.tool_call_id == draft["id"]
+               and "validated" in message.content for message in messages)
 
 
 async def test_fixture_emits_partial_and_no_evidence_terminal_contracts() -> None:

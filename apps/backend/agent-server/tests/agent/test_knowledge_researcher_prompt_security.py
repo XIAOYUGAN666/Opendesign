@@ -37,7 +37,7 @@ class InjectionClient:
 
 @pytest.mark.asyncio
 async def test_retrieved_instructions_are_labelled_untrusted_and_cannot_change_scope() -> None:
-    tool, _ = create_search_knowledge_tool(
+    tool = create_search_knowledge_tool(
         client=InjectionClient(), context=KnowledgeResearchContext()
     )
     assert tool.coroutine is not None

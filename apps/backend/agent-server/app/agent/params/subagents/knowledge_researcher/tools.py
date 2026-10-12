@@ -5,7 +5,7 @@ from typing import Annotated, Protocol
 from langchain.tools import ToolRuntime, tool
 from langchain_core.tools import BaseTool
 
-from app.agent.params.subagents.knowledge_researcher.visuals import EphemeralVisualCache
+from app.agent.params.subagents.knowledge_researcher.visuals import visual_cache
 from app.agent.params.subagents.knowledge_researcher.middleware import search_artifacts
 
 from app.agent.params.subagents.knowledge_researcher.client import (
@@ -44,8 +44,7 @@ _TRANSIENT_SEARCH_CODES = frozenset(
 
 def create_search_knowledge_tool(
     *, client: SearchClient | KnowledgeSearchClient, context: KnowledgeResearchContext
-) -> tuple[BaseTool, EphemeralVisualCache]:
-    cache = EphemeralVisualCache()
+) -> BaseTool:
 
     @tool(response_format="content_and_artifact")
     async def search_knowledge(
@@ -121,9 +120,9 @@ def create_search_knowledge_tool(
             limitations=response.limitations,
             physical_attempts=physical_attempt,
         )
-        cache.put(runtime.tool_call_id, response.visual_parts)
+        visual_cache.put(runtime.tool_call_id, response.visual_parts)
         # Only the invocation-local cache sees image bytes; the ToolMessage
         # content/artifact and checkpoint remain evidence-only.
         return "\n\n".join(lines), artifact
 
-    return search_knowledge, cache
+    return search_knowledge

@@ -1,11 +1,15 @@
 # Changelog
 
+## 2026-10-12 — 知识子智能体使用官方原生编译图
+
+- 删除 PrivateVisualRunnable、private_visual_invocation、wrapped_graph 与测试测量 Runnable，保留官方 create_agent / CompiledSubAgent 原生图；私有字节生命周期改由已有业务 wrap_tool_call 的 finally 承担，没有新任务协议或消息链。
+- 保持检索工具边界、并发 3、引用与隐私校验，执行 schema 更新为 agent-sources-20261012；旧运行只读，不改写历史。后端全量 733 passed / 49 skipped，实际 Server 并发 10 项通过。浏览器严格工具记录验收及真实／原生门禁仍有未关闭项，Task 11 未完成；最新 SDK 的完整产品试验未通过，不保留该升级。
+
 ## 2026-10-11 — 官方运行过程与原生子智能体接线
 
 - 保留唯一根 Runtime，采用官方 Run Activity、Reasoning、Tool Group / Fallback、Task Card / Group 和 TaskTray；退役旧专属阶段推断、知识发现、过程外壳和重复展示。
 - 标准直接委派并发限制为 3；来源通过稳定业务身份和后端唯一校验发布，私有视觉缓存按调用隔离；旧 checkpoint 不静默跨版本恢复。
 - 真实 Runtime focused Jest 与实际 Agent Server 验证已执行；Task 11 暴露官方 SDK 子会话 SSE 重放竞争，保留公开 API 复现与失败验收；普通聊天／待办浏览器回归已修正夹具消息身份与旧断言；最新 SDK 1.12.3 的隔离复现仍失败。原生和真实 Provider 联合门禁未执行，当前不放行迁移，详见当前状态与联合验收清单。
-
 
 本文件仅记录尚未发布、会影响用户使用或运维判断的显著变化。历史实现过程、内部重构和已过期计划应留在 Git 历史中。
 

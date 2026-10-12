@@ -69,7 +69,7 @@ pnpm run test:e2e:browser
 
 官方 Run Activity／原生任务 focused gates：
 
-2026-10-11 实施验收：Frontend 全量 Jest 93 套件 / 449 项、类型与生成检查通过；实际 Server 私有图像/候选发布门禁已执行，续验最终后端全量 729 passed / 49 skipped。官方 scoped SSE 重放在当前 1.9.31 及隔离运行的最新发布 1.12.3 均可复现失败；单独运行 `node tests/e2e/compatibility/scoped-values-replay.mjs`，保留“完整消息数应为 2”的 assertion，不能因尚无官方修复改为通过。浏览器、原生、真实模型与旧运行切换结果见[联合验收清单](../../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md)。不能以 focused Jest 代替此网络门禁。
+2026-10-12 实施验收：Frontend 全量 Jest 93 套件 / 449 项、类型、生成检查与构建通过；实际 Server 私有图像/候选发布门禁已执行，原生 CompiledSubAgent 后端全量 733 passed / 49 skipped，并发 Server 10 项通过。公开 SDK 低层复现仍保留“消息数应为 2”的 assertion，但它不是产品根因证明；先核查原生 SubAgent/CompiledSubAgent、真实 discovery/selectors、官方 part.messages、原版与应用 TaskGroup 以及 DOM。浏览器按真实工具名称检查 args/result/error 与刷新记录，不硬编码 1 tool call；运行中验收由测试驱动控制合成 HTTP 业务响应，不能放慢 SSE 掩盖消息回退。新版 graph schema 为 agent-sources-20261012，生成常量与旧版本禁续跑一起验证。实际浏览器、原生、真实模型与旧运行切换结果见[联合验收清单](../../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md)，失败门禁不能被 focused Jest 替代。
 
 ```powershell
 cd apps\backend\agent-server

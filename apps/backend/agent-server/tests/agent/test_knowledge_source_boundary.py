@@ -60,7 +60,7 @@ def test_only_minimal_draft_is_model_owned():
 @pytest.mark.asyncio
 async def test_model_content_contains_every_reference_key_and_safe_excerpt():
     client = FakeClient()
-    tool, _ = create_search_knowledge_tool(client=client, context=KnowledgeResearchContext())
+    tool = create_search_knowledge_tool(client=client, context=KnowledgeResearchContext())
     runtime = ToolRuntime(state={"messages": []}, context=None, config={},
         stream_writer=lambda _: None, tool_call_id="search-1", store=None)
     content, artifact = await tool.coroutine(query="question", runtime=runtime)

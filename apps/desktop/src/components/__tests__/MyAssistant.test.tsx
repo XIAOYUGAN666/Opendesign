@@ -15,6 +15,7 @@ import {
   useThreadListStatus,
   useThreadExecutionCompatibility,
 } from "@/components/MyAssistant";
+import { GRAPH_SCHEMA_VERSION } from "@/lib/agent-server/generated/presentation-contract";
 
 const connection = {
   agentServerUrl: "http://127.0.0.1:8123",
@@ -200,7 +201,7 @@ describe("MyAssistant", () => {
     setRunConfig.mockClear();
     mockAuiState = newThreadAuiState;
     mockGetThread.mockResolvedValue({
-      metadata: { graph_schema_version: "agent-sources-20261010" },
+      metadata: { graph_schema_version: GRAPH_SCHEMA_VERSION },
     });
   });
 
@@ -385,7 +386,7 @@ describe("MyAssistant", () => {
 
     mockAuiState = newThreadAuiState;
     mockGetThread.mockResolvedValue({
-      metadata: { graph_schema_version: "agent-sources-20261010" },
+      metadata: { graph_schema_version: GRAPH_SCHEMA_VERSION },
     });
     view.rerender(
       <MyAssistantProvider>
@@ -579,7 +580,7 @@ describe("execution compatibility mirror", () => {
     const hook = renderHook(useThreadExecutionCompatibility);
     mockAuiState = selected("current");
     mockGetThread.mockResolvedValueOnce({
-      metadata: { graph_schema_version: "agent-sources-20261010" },
+      metadata: { graph_schema_version: GRAPH_SCHEMA_VERSION },
     });
     hook.rerender();
     await waitFor(() => expect(hook.result.current).toBe("compatible"));

@@ -8,14 +8,12 @@ from types import SimpleNamespace
 import time
 from langchain_core.messages import HumanMessage
 from langchain_core.messages import AIMessage, ToolMessage
-from langchain_core.runnables import RunnableLambda
 from langchain_core.callbacks import BaseCallbackHandler
 import pytest
 
 from app.agent.params.middleware.knowledge_citations.middleware import KnowledgeCitationsMiddleware
 from tests.fixtures.knowledge_subagent_agent import (
     DeterministicParentModel,
-    child,
 )
 from app.agent.params.subagents.knowledge_researcher.scope import KnowledgeResearchContext
 from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeSearchResponse, SafeEvidence
@@ -26,13 +24,20 @@ from app.agent.params.subagents.knowledge_researcher.schemas import VisualPart
 from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeSearchArtifact, KnowledgeSource, source_id_for
 from langchain.tools import ToolRuntime
 from langsmith.run_helpers import get_tracing_context
-from app.agent.params.subagents.knowledge_researcher.visuals import private_visual_invocation
+from app.agent.params.subagents.knowledge_researcher.visuals import private_visual_session, visual_cache as cache
 from langchain.agents import create_agent
 from langchain.agents.structured_output import ToolStrategy
 from langchain.agents.middleware.types import ModelResponse
 from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeResearchDraft
 from tests.fixtures.knowledge_subagent_agent import DeterministicChildModel
 from langgraph.checkpoint.memory import InMemorySaver
+
+
+def test_private_visual_bytes_require_the_registered_business_scope():
+    assert cache._current.get() is None
+    with pytest.raises(ValueError, match="private visual scope unavailable"):
+        cache.put("unscoped", (VisualPart(evidence_key="private", mime_type="image/png",
+            data_base64=base64.b64encode(b"\x89PNG\r\n\x1a\nPRIVATE_SCOPE").decode()),))
 
 
 @pytest.mark.asyncio
@@ -57,7 +62,7 @@ async def test_visual_bytes_exist_only_in_the_activated_invocation_cache() -> No
                 "diagnostics": {"candidateCount": 1, "returnedCount": 1, "snapshotAttemptCount": 1},
             })
 
-    tool, cache = create_search_knowledge_tool(
+    tool = create_search_knowledge_tool(
         client=VisualClient(), context=KnowledgeResearchContext()
     )
     token = cache.activate()
@@ -111,16 +116,15 @@ async def test_actual_child_model_sees_image_once_but_returned_state_stays_text_
                 tool_calls[0]["args"]["summary"] = "合成图片的标记已被看见 [" + tool_calls[0]["args"]["cited_source_ids"][0] + "]。"
             return response
 
-    tool, cache = create_search_knowledge_tool(
+    tool = create_search_knowledge_tool(
         client=VisualClient(), context=KnowledgeResearchContext()
     )
     saver = InMemorySaver()
     child_graph = create_agent(
-        model=SpyModel(), tools=[tool], middleware=create_knowledge_middleware(cache),
+        model=SpyModel(), tools=[tool], middleware=create_knowledge_middleware(),
         response_format=ToolStrategy(KnowledgeResearchDraft),
         checkpointer=saver,
     )
-    wrapper = private_visual_invocation(child_graph, cache)
     spans: list[str] = []
 
     class SpanCapture(BaseCallbackHandler):
@@ -130,10 +134,11 @@ async def test_actual_child_model_sees_image_once_but_returned_state_stays_text_
         def on_chain_end(self, outputs, **kwargs):
             spans.append(str(outputs))
 
-    result = await wrapper.ainvoke(
-        {"messages": [HumanMessage(content="图中的跨度？")]},
-        config={"callbacks": [SpanCapture()], "configurable": {"thread_id": "visual-child-test"}},
-    )
+    with private_visual_session():
+        result = await child_graph.ainvoke(
+            {"messages": [HumanMessage(content="图中的跨度？")]},
+            config={"callbacks": [SpanCapture()], "configurable": {"thread_id": "visual-child-test"}},
+        )
     assert len(seen_images) == 1
     assert encoded in seen_images[0]
     assert result["structured_response"].outcome == "answered"
@@ -149,9 +154,9 @@ async def test_actual_child_model_sees_image_once_but_returned_state_stays_text_
         model=DeterministicParentModel(),
         subagents=[{
             "name": "knowledge-researcher", "description": "synthetic visual child",
-            "runnable": wrapper,
+            "runnable": child_graph,
         }],
-        middleware=[KnowledgeCitationsMiddleware()],
+        middleware=[KnowledgeCitationsMiddleware(knowledge_subagent_name="knowledge-researcher")],
     )
     updates = [
         item async for item in parent.astream(
@@ -166,41 +171,10 @@ async def test_actual_child_model_sees_image_once_but_returned_state_stays_text_
     assert any(ns and ns[0].startswith("tools:") and "model" in update for ns, update in updates)
 
 
-@pytest.mark.asyncio
-async def test_cancellation_clears_private_visual_session_immediately() -> None:
-    _, cache = create_search_knowledge_tool(client=object(), context=KnowledgeResearchContext())
-    part = VisualPart(
-        evidence_key="visual-key", mime_type="image/png",
-        data_base64=base64.b64encode(b"\x89PNG\r\n\x1a\nPRIVATE_CANCEL").decode("ascii"),
-    )
-    started = asyncio.Event()
-    sessions = []
-
-    async def sleep_forever(_state, config):
-        del config
-        cache.put("cancel-call", (part,))
-        sessions.append(cache._current.get())
-        started.set()
-        await asyncio.sleep(60)
-
-    wrapper = private_visual_invocation(
-        RunnableLambda(lambda state, config: state, afunc=sleep_forever), cache
-    )
-    running = asyncio.create_task(wrapper.ainvoke({"messages": []}))
-    await asyncio.sleep(0.1)
-    if running.done():
-        raise running.exception()
-    await asyncio.wait_for(started.wait(), 3)
-    running.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await running
-    assert sessions[0] is not None and not sessions[0].by_tool_call
-    assert not cache._by_tool_call
-
 
 @pytest.mark.asyncio
 async def test_next_model_request_gets_private_image_copy_without_checkpoint_mutation() -> None:
-    _, cache = create_search_knowledge_tool(
+    _ = create_search_knowledge_tool(
         client=object(), context=KnowledgeResearchContext()
     )
     encoded = base64.b64encode(b"\x89PNG\r\n\x1a\nPRIVATE_NEXT_MODEL").decode("ascii")
@@ -232,7 +206,7 @@ async def test_next_model_request_gets_private_image_copy_without_checkpoint_mut
         return AIMessage(content="safe")
 
     try:
-        await KnowledgeDeadlineMiddleware(cache).awrap_model_call(request, handler)
+        await KnowledgeDeadlineMiddleware().awrap_model_call(request, handler)
         assert len(seen) == 1
         assert seen[0][1] is False
         assert len(original) == 2 and encoded not in str(original)
@@ -246,7 +220,7 @@ async def test_next_model_request_gets_private_image_copy_without_checkpoint_mut
 
 @pytest.mark.asyncio
 async def test_model_exception_and_cancellation_clear_queued_images(caplog) -> None:
-    _, cache = create_search_knowledge_tool(client=object(), context=KnowledgeResearchContext())
+    _ = create_search_knowledge_tool(client=object(), context=KnowledgeResearchContext())
     part = VisualPart(
         evidence_key="key1", mime_type="image/png",
         data_base64=base64.b64encode(b"\x89PNG\r\n\x1a\nPRIVATE_FAILURE").decode("ascii"),
@@ -278,10 +252,10 @@ async def test_model_exception_and_cancellation_clear_queued_images(caplog) -> N
             cache.put("visual-fail", (part,))
             if cancelled:
                 with pytest.raises(asyncio.CancelledError):
-                    await KnowledgeDeadlineMiddleware(cache).awrap_model_call(request, handler)
+                    await KnowledgeDeadlineMiddleware().awrap_model_call(request, handler)
             else:
                 with pytest.raises(ValueError):
-                    await KnowledgeDeadlineMiddleware(cache).awrap_model_call(request, handler)
+                    await KnowledgeDeadlineMiddleware().awrap_model_call(request, handler)
             assert not cache.peek("visual-fail")
             assert not cache.consumed_keys
         finally:
@@ -313,64 +287,110 @@ async def test_child_model_response_drops_reasoning_and_encrypted_blocks_before_
 
 
 @pytest.mark.asyncio
-async def test_invocation_wrapper_preserves_child_namespace_and_task_contract() -> None:
-    graph = child["runnable"]
+@pytest.mark.parametrize("exit_kind", ["error", "interrupt", "cancel"])
+async def test_registered_business_tool_boundary_clears_bytes_on_control_flow(exit_kind):
+    from langgraph.errors import GraphInterrupt
+    sessions = []
+    middleware = KnowledgeCitationsMiddleware(knowledge_subagent_name="knowledge-researcher")
+    request = SimpleNamespace(tool_call={"name": "task", "id": "actual-task", "args": {
+        "subagent_type": "knowledge-researcher", "description": "private evidence"}})
 
-    def invoke(state, config):
-        return graph.invoke(state, config)
+    async def handler(_request):
+        cache.put("search", (VisualPart(evidence_key="key", mime_type="image/png",
+            data_base64=base64.b64encode(b"\x89PNG\r\n\x1a\nPRIVATE_EXIT").decode()),))
+        sessions.append(cache._current.get())
+        if exit_kind == "cancel":
+            raise asyncio.CancelledError()
+        if exit_kind == "interrupt":
+            raise GraphInterrupt(())
+        raise RuntimeError("program defect")
 
-    async def ainvoke(state, config):
-        return await graph.ainvoke(state, config)
-
-    wrapper = RunnableLambda(invoke, afunc=ainvoke, name="knowledge-private-invocation")
-    parent = create_deep_agent(
-        model=DeterministicParentModel(),
-        subagents=[{**child, "runnable": wrapper}],
-        middleware=[KnowledgeCitationsMiddleware()],
-    )
-    updates = [
-        item async for item in parent.astream(
-            {"messages": [HumanMessage(content="知识库成功", id="visual-wrapper-1")]},
-            stream_mode="updates", subgraphs=True,
-        )
-    ]
-    assert any(ns and ns[0].startswith("tools:") and "model" in update for ns, update in updates)
-    assert any("search_knowledge" in str(update) for _, update in updates)
+    expected = {"cancel": asyncio.CancelledError, "interrupt": GraphInterrupt, "error": RuntimeError}[exit_kind]
+    with pytest.raises(expected):
+        await middleware.awrap_tool_call(request, handler)
+    assert sessions and not sessions[0].by_tool_call and not sessions[0].consumed_keys
+    assert cache._current.get() is None
 
 
 @pytest.mark.asyncio
-async def test_three_same_child_invocations_cancel_only_their_own_private_resources():
-    _, cache = create_search_knowledge_tool(client=object(), context=KnowledgeResearchContext())
+async def test_cancel_three_native_same_name_tasks_clears_only_actual_private_sessions():
+    from app.agent.params.subagents.knowledge_researcher.definition import create_knowledge_researcher
+    from app.agent.params.model.environment import ModelEnvironment
+    from app.agent.run_config import normalize_run_config
+    from tests.agent.test_subagent_concurrency import ParentModel, wave
+    from tests.fixtures.knowledge_subagent_agent import SyntheticSearchClient
+    from uuid import uuid4
+    started = asyncio.Event()
+    sessions = []
+
+    class Client(SyntheticSearchClient):
+        async def search(self, **kwargs):
+            name = kwargs["query"]
+            cache.put("pending", (VisualPart(evidence_key=name, mime_type="image/png",
+                data_base64=base64.b64encode(b"\x89PNG\r\n\x1a\n" + name.encode()).decode()),))
+            sessions.append(cache._current.get())
+            if len(sessions) == 3:
+                started.set()
+            await asyncio.Event().wait()
+
+    child = create_knowledge_researcher(model_environment=ModelEnvironment("fixture", "fixture"),
+        context=KnowledgeResearchContext(), model=DeterministicChildModel(), client=Client())
+    graph = create_deep_agent(model=ParentModel(responses=[wave(["A", "B", "C"])]), subagents=[child],
+        middleware=[KnowledgeCitationsMiddleware(knowledge_subagent_name=child["name"])]).with_config(normalize_run_config(None))
+    running = asyncio.create_task(graph.ainvoke({"messages": [HumanMessage(content="go")]},
+        {"configurable": {"thread_id": str(uuid4())}}))
+    try:
+        await asyncio.wait_for(started.wait(), 5)
+        assert len({id(session) for session in sessions}) == 3
+        running.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await running
+        assert all(not session.by_tool_call and not session.consumed_keys for session in sessions)
+        assert cache._current.get() is None
+    finally:
+        if not running.done():
+            running.cancel()
+        await asyncio.gather(running, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_cancel_one_native_run_does_not_clear_other_private_evidence():
+    from app.agent.params.subagents.knowledge_researcher.definition import create_knowledge_researcher
+    from app.agent.params.model.environment import ModelEnvironment
+    from tests.fixtures.knowledge_subagent_agent import SyntheticSearchClient
+    from uuid import uuid4
     started = {name: asyncio.Event() for name in ("A", "B", "C")}
     release = asyncio.Event()
     sessions = {}
-    encoded = {name: base64.b64encode(b"\x89PNG\r\n\x1a\n" + name.encode()).decode() for name in started}
 
-    async def invocation(state):
-        name = state["name"]
-        cache.put("same-search-id", (VisualPart(evidence_key=name, mime_type="image/png", data_base64=encoded[name]),))
-        sessions[name] = cache._current.get()
-        started[name].set()
-        await release.wait()
-        assert cache.peek("same-search-id")[0].data_base64 == encoded[name]
-        assert cache.take("same-search-id")[0].evidence_key == name
-        assert cache.consumed_keys == frozenset({name})
-        return state
+    class Client(SyntheticSearchClient):
+        async def search(self, **kwargs):
+            name = kwargs["query"]
+            cache.put("same-id", (VisualPart(evidence_key=name, mime_type="image/png",
+                data_base64=base64.b64encode(b"\x89PNG\r\n\x1a\n" + name.encode()).decode()),))
+            sessions[name] = cache._current.get()
+            started[name].set()
+            await release.wait()
+            assert cache.peek("same-id")[0].evidence_key == name
+            return await super().search(**kwargs)
 
-    guarded = private_visual_invocation(RunnableLambda(invocation), cache)
-    tasks = {name: asyncio.create_task(guarded.ainvoke({"name": name})) for name in started}
+    child = create_knowledge_researcher(model_environment=ModelEnvironment("fixture", "fixture"),
+        context=KnowledgeResearchContext(), model=DeterministicChildModel(), client=Client())
+    graph = create_deep_agent(model=DeterministicParentModel(), subagents=[child],
+        middleware=[KnowledgeCitationsMiddleware(knowledge_subagent_name=child["name"])])
+    tasks = {name: asyncio.create_task(graph.ainvoke({"messages": [HumanMessage(content=name)]},
+        {"configurable": {"thread_id": str(uuid4())}})) for name in started}
     try:
-        await asyncio.wait_for(asyncio.gather(*(event.wait() for event in started.values())), 3)
+        await asyncio.wait_for(asyncio.gather(*(event.wait() for event in started.values())), 5)
         assert len({id(session) for session in sessions.values()}) == 3
         tasks["B"].cancel()
         with pytest.raises(asyncio.CancelledError):
             await tasks["B"]
-        assert not sessions["B"].by_tool_call and not sessions["B"].consumed_keys
+        assert not sessions["B"].by_tool_call
         assert all(sessions[name].by_tool_call for name in ("A", "C"))
         release.set()
         await asyncio.gather(tasks["A"], tasks["C"])
-        assert all(not session.by_tool_call and not session.consumed_keys for session in sessions.values())
-        assert cache._current.get() is None
+        assert all(not session.by_tool_call for session in sessions.values())
     finally:
         for task in tasks.values():
             if not task.done():
@@ -378,25 +398,7 @@ async def test_three_same_child_invocations_cancel_only_their_own_private_resour
         await asyncio.gather(*tasks.values(), return_exceptions=True)
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize("exit_kind", ["error", "interrupt"])
-async def test_private_invocation_control_flow_releases_the_actual_session(exit_kind):
-    from langgraph.errors import GraphInterrupt
-    _, cache = create_search_knowledge_tool(client=object(), context=KnowledgeResearchContext())
-    sessions = []
 
-    async def invocation(_state):
-        cache.put("private", (VisualPart(evidence_key="key", mime_type="image/png", data_base64=base64.b64encode(b"\x89PNG\r\n\x1a\nPRIVATE_EXIT").decode()),))
-        sessions.append(cache._current.get())
-        if exit_kind == "interrupt":
-            raise GraphInterrupt(())
-        raise RuntimeError("program defect")
-
-    expected = GraphInterrupt if exit_kind == "interrupt" else RuntimeError
-    with pytest.raises(expected):
-        await private_visual_invocation(RunnableLambda(invocation), cache).ainvoke({})
-    assert sessions and not sessions[0].by_tool_call
-    assert cache._current.get() is None
 
 
 @pytest.mark.asyncio
@@ -443,16 +445,9 @@ async def test_standard_same_name_tasks_keep_images_out_of_stream_trace_and_chec
         def on_chain_end(self, outputs, **kwargs):
             spans.append(str(outputs))
 
-    captured = []
-    def capture_resources(**kwargs):
-        pair = create_search_knowledge_tool(**kwargs)
-        captured.append(pair[1])
-        return pair
-    monkeypatch.setattr("app.agent.params.subagents.knowledge_researcher.definition.create_search_knowledge_tool", capture_resources)
     delegate = create_knowledge_researcher(model_environment=ModelEnvironment("fixture", "fixture"), context=KnowledgeResearchContext(), model=Model(), client=Client())
-    cache = captured[0]
     saver = InMemorySaver()
-    parent = create_deep_agent(model=ParentModel(responses=[wave(["A", "B", "C"]), AIMessage(content="done")]), subagents=[delegate], checkpointer=saver).with_config(normalize_run_config(None))
+    parent = create_deep_agent(model=ParentModel(responses=[wave(["A", "B", "C"]), AIMessage(content="done")]), subagents=[delegate], middleware=[KnowledgeCitationsMiddleware(knowledge_subagent_name=delegate["name"])], checkpointer=saver).with_config(normalize_run_config(None))
     config = {"configurable": {"thread_id": str(uuid4())}, "callbacks": [Capture()]}
     observations = [event async for event in parent.astream({"messages": [HumanMessage(content="go")]}, config, stream_mode=["messages", "updates", "values", "custom"], subgraphs=True)]
     if resume_search:

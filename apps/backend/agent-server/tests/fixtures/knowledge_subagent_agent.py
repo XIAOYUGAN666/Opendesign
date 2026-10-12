@@ -6,12 +6,12 @@ import asyncio
 import hashlib
 import json
 import re
+import httpx
 from uuid import UUID, uuid4
 
 from deepagents import create_deep_agent
-from langchain.agents import create_agent
-from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
-from deepagents.middleware.subagents import CompiledSubAgent
+from langchain.tools import tool
+from deepagents.middleware.subagents import SubAgent, CompiledSubAgent
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
@@ -51,6 +51,13 @@ class SyntheticSearchClient:
         if "取消" in query:
             # A cancellable fixture window, analogous to the existing Tool Activity fixture.
             await asyncio.sleep(3)
+        elif "执行过程" in query:
+            # Hold the synthetic business response until the browser driver
+            # has inspected the running native tool. No SSE timing shim.
+            async with httpx.AsyncClient(timeout=25) as http:
+                response = await http.get("http://127.0.0.1:8124/__fixture__/knowledge-response",
+                    headers={"Authorization": "Bearer " + "e" * 64})
+                response.raise_for_status()
         if "失败" in query:
             raise KnowledgeSearchClientError("qdrant_unavailable")
         no_evidence = "无证据" in query
@@ -140,20 +147,30 @@ class DeterministicParentModel(BaseChatModel):
             None,
         )
         if task_result is None:
-            answer = AIMessage(
-                content="", id=str(uuid4()), tool_calls=[{
+            if "知识库并发" in _last_human(messages):
+                answer = AIMessage(content="", id=str(uuid4()), tool_calls=[{
                     "id": str(uuid4()), "name": "task", "args": {
-                        "description": _last_human(messages) or "研究合成知识库",
-                        "subagent_type": "inspector" if "通用检查" in _last_human(messages) else "knowledge-researcher",
+                        "description": f"知识库并发 {index}", "subagent_type": "knowledge-researcher",
                     },
-                }],
-            )
+                } for index in range(3)])
+            else:
+                answer = AIMessage(
+                    content="", id=str(uuid4()), tool_calls=[{
+                        "id": str(uuid4()), "name": "task", "args": {
+                            "description": _last_human(messages) or "研究合成知识库",
+                            "subagent_type": "inspector" if "通用检查" in _last_human(messages) else "knowledge-researcher",
+                        },
+                    }],
+                )
         else:
             try:
                 task = KnowledgeResearchResult.model_validate(json.loads(str(task_result.content)))
             except Exception:
                 task = None
-            if "通用检查" in _last_human(messages):
+            if "知识库并发" in _last_human(messages):
+                content = "\n".join(KnowledgeResearchResult.model_validate_json(message.content).summary
+                    for message in messages if isinstance(message, ToolMessage) and message.name == "task")
+            elif "通用检查" in _last_human(messages):
                 content = str(task_result.content)
             elif "错误引用" in _last_human(messages):
                 content = "合成跨度为 12 米 [" + "b" * 64 + ":invented]。"
@@ -171,7 +188,24 @@ child: CompiledSubAgent = create_knowledge_researcher(
     model_environment=ModelEnvironment(openai_api_key="fixture", deepseek_api_key="fixture"),
     context=KnowledgeResearchContext(), model=DeterministicChildModel(), client=SyntheticSearchClient(),
 )
-inspector = CompiledSubAgent(name="inspector", description="合成通用检查任务", runnable=create_agent(model=FakeMessagesListChatModel(responses=[AIMessage(content=[{"type": "reasoning", "reasoning": "公开检查过程"}, {"type": "text", "text": "通用检查已完成"}])]), tools=[]))
+@tool
+def inspect_material(material: str) -> str:
+    """Inspect a synthetic material without a knowledge service."""
+    return f"检查返回：{material}；状态正常。"
+
+
+class InspectorModel(DeterministicChildModel):
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        if any(isinstance(message, ToolMessage) for message in messages):
+            answer = AIMessage(content="通用检查已完成")
+        else:
+            answer = AIMessage(content=[{"type": "reasoning", "reasoning": "公开检查过程"}],
+                tool_calls=[{"id": str(uuid4()), "name": "inspect_material", "args": {"material": "合成木材"}}])
+        return ChatResult(generations=[ChatGeneration(message=answer)])
+
+
+inspector = SubAgent(name="inspector", description="合成通用检查任务",
+    system_prompt="执行真实合成检查工具并报告结果。", model=InspectorModel(), tools=[inspect_material])
 agent = create_deep_agent(
     model=DeterministicParentModel(), subagents=[child, inspector],
     middleware=[KnowledgeCitationsMiddleware(knowledge_subagent_name=child["name"])],

@@ -17,6 +17,7 @@ from uuid import UUID
 import pytest
 from dotenv import dotenv_values
 from langchain_core.messages import HumanMessage
+from app.agent.params.subagents.knowledge_researcher.visuals import private_visual_session
 
 from app.agent.params.model.environment import ModelEnvironment
 from app.agent.params.subagents.knowledge_researcher.definition import (
@@ -140,17 +141,18 @@ def test_published_handbook_answer_has_matching_source_and_pdf_page(
                     scope=SelectedScope(kind="selected", knowledge_base_ids=(base_id,))
                 ),
             )
-            state = asyncio.run(
-                child["runnable"].ainvoke(
-                    {
-                        "messages": [
-                            HumanMessage(
-                                content="《胶合木设计手册（2025版）》中，胶合木构件在各种受力情况下，计算应根据哪项规范？请引用手册对应的 PDF 页码。"
-                            )
-                        ]
-                    }
+            with private_visual_session():
+                state = asyncio.run(
+                    child["runnable"].ainvoke(
+                        {
+                            "messages": [
+                                HumanMessage(
+                                    content="《胶合木设计手册（2025版）》中，胶合木构件在各种受力情况下，计算应根据哪项规范？请引用手册对应的 PDF 页码。"
+                                )
+                            ]
+                        }
+                    )
                 )
-            )
             result = state.get("structured_response")
             assert isinstance(result, KnowledgeResearchResult)
             assert result.outcome == "answered", f"outcome={result.outcome}"

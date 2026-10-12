@@ -25,21 +25,59 @@ const citation = (page: import("@playwright/test").Page) =>
 const sources = (page: import("@playwright/test").Page) =>
   page.locator('section[aria-label="来源"] article');
 
+async function toolDetails(
+  card: import("@playwright/test").Locator,
+  name: string,
+) {
+  const trigger = card.getByRole("button").first();
+  if ((await trigger.getAttribute("aria-expanded")) === "false")
+    await trigger.click();
+  const groups = card.getByRole("button", { name: /\d+ tool calls?/u });
+  await expect(groups.first()).toBeVisible();
+  for (const group of await groups.all()) {
+    if ((await group.getAttribute("aria-expanded")) === "false")
+      await group.click();
+  }
+  const entry = card.locator('[data-slot="tool-fallback-root"]').filter({
+    has: card.page().getByText(name, { exact: true }),
+  });
+  await expect(entry).toBeVisible();
+  const toolTrigger = entry.locator('[data-slot="tool-fallback-trigger"]');
+  if ((await toolTrigger.getAttribute("aria-expanded")) === "false")
+    await toolTrigger.click();
+  return entry;
+}
+
 test("native task transcript, formal return and parent sources survive reload", async ({
   page,
 }) => {
-  await ask(page, "知识库成功");
-  await expect(citation(page)).toBeVisible({ timeout: 30_000 });
+  await ask(page, "知识库成功 执行过程");
   const card = await expandTask(page);
   await expect(page.locator('[data-slot="task-card"]')).toHaveCount(1);
-  await card.getByRole("button").first().click();
-  await card
-    .getByRole("button", { name: /1 tool call/u })
-    .first()
-    .click();
+  const search = await toolDetails(card, "search_knowledge");
   await expect(
-    card.getByText("search_knowledge", { exact: true }),
-  ).toBeVisible();
+    search.locator('[data-slot="tool-fallback-args"]'),
+  ).toContainText("知识库成功 执行过程");
+  await expect(page.getByRole("button", { name: "停止生成" })).toBeVisible();
+  const release = await page.request.post(
+    "http://127.0.0.1:8124/__fixture__/knowledge-response",
+    {
+      headers: { Authorization: `Bearer ${"e".repeat(64)}` },
+    },
+  );
+  expect(release.ok()).toBe(true);
+  await expect(citation(page)).toBeVisible({ timeout: 30_000 });
+  await expect(
+    search.locator('[data-slot="tool-fallback-result"]'),
+  ).toContainText("合成跨度为 12 米");
+  const draft = await toolDetails(card, "KnowledgeResearchDraft");
+  await expect(draft.locator('[data-slot="tool-fallback-args"]')).toContainText(
+    "cited_source_ids",
+  );
+  await expect(
+    draft.locator('[data-slot="tool-fallback-result"]'),
+  ).toContainText("validated");
+  await expect(card).toContainText('"outcome":"answered"');
   await citation(page).click();
   await expect(sources(page).first()).toBeFocused();
   expect(
@@ -51,10 +89,18 @@ test("native task transcript, formal return and parent sources survive reload", 
   await page.reload();
   await page
     .getByRole("navigation", { name: "主导航" })
-    .getByRole("button", { name: /知识库成功/u })
+    .getByRole("button", { name: "知识库成功 执行过程", exact: true })
     .click();
   await expect(citation(page)).toBeVisible();
-  await expandTask(page);
+  const restored = await expandTask(page);
+  const restoredSearch = await toolDetails(restored, "search_knowledge");
+  await expect(
+    restoredSearch.locator('[data-slot="tool-fallback-args"]'),
+  ).toContainText("知识库成功 执行过程");
+  await expect(
+    restoredSearch.locator('[data-slot="tool-fallback-result"]'),
+  ).toContainText("合成跨度为 12 米");
+  await toolDetails(restored, "KnowledgeResearchDraft");
 });
 
 test("partial evidence retains its limitation and source", async ({ page }) => {
@@ -65,6 +111,40 @@ test("partial evidence retains its limitation and source", async ({ page }) => {
   await expect(citation(page)).toBeVisible();
   await expect(sources(page)).toHaveCount(1);
 });
+
+for (const restored of [false, true]) {
+  test(`knowledge tool arguments and returns ${restored ? "after history hydration" : "after completion"}`, async ({
+    page,
+  }) => {
+    const prompt = restored ? "知识库成功 历史恢复" : "知识库成功 完成记录";
+    await ask(page, prompt);
+    await expect(citation(page)).toBeVisible({ timeout: 30_000 });
+    if (restored) {
+      await page.reload();
+      await page
+        .getByRole("navigation", { name: "主导航" })
+        .getByRole("button", { name: prompt, exact: true })
+        .click();
+      await expect(citation(page)).toBeVisible();
+    }
+    const card = await expandTask(page);
+    const search = await toolDetails(card, "search_knowledge");
+    await expect(
+      search.locator('[data-slot="tool-fallback-args"]'),
+    ).toContainText(JSON.stringify({ query: prompt }));
+    await expect(
+      search.locator('[data-slot="tool-fallback-result"]'),
+    ).toContainText("合成跨度为 12 米");
+    const draft = await toolDetails(card, "KnowledgeResearchDraft");
+    await expect(
+      draft.locator('[data-slot="tool-fallback-args"]'),
+    ).toContainText("cited_source_ids");
+    await expect(
+      draft.locator('[data-slot="tool-fallback-result"]'),
+    ).toContainText("validated");
+    await expect(card).toContainText('"outcome":"answered"');
+  });
+}
 
 test("no evidence is a business result with no invented sources", async ({
   page,
@@ -100,6 +180,10 @@ test("handled service failure remains a safe business return", async ({
     page.getByText("无法验证知识库引用，暂不提供结论。", { exact: true }),
   ).toBeVisible({ timeout: 30_000 });
   const card = await expandTask(page);
+  const search = await toolDetails(card, "search_knowledge");
+  await expect(
+    search.locator('[data-slot="tool-fallback-result"]'),
+  ).toContainText("暂不提供结论");
   await expect(card.getByText(/"outcome":"failed"/u)).toBeVisible();
   await expect(citation(page)).toHaveCount(0);
   await expect(
@@ -146,7 +230,37 @@ test("a nonknowledge standard child needs no frontend discovery or renderer chan
   await card.getByRole("button").first().click();
   await card.getByRole("button", { name: /Reasoning/u }).click();
   await expect(card.getByText("公开检查过程", { exact: true })).toBeVisible();
+  const inspection = await toolDetails(card, "inspect_material");
+  await expect(
+    inspection.locator('[data-slot="tool-fallback-args"]'),
+  ).toContainText("合成木材");
+  await expect(
+    inspection.locator('[data-slot="tool-fallback-result"]'),
+  ).toContainText("状态正常");
   await expect(
     page.getByRole("button", { name: /1 task done/u }),
+  ).toBeVisible();
+});
+
+test("three same-name native tasks keep their actual tool records isolated", async ({
+  page,
+}) => {
+  await ask(page, "知识库并发");
+  await expect(citation(page)).toHaveCount(3, { timeout: 30_000 });
+  await expandTask(page);
+  const cards = page.locator('[data-slot="task-card"]');
+  await expect(cards).toHaveCount(3);
+  for (let index = 0; index < 3; index++) {
+    const entry = await toolDetails(cards.nth(index), "search_knowledge");
+    await expect(
+      entry.locator('[data-slot="tool-fallback-args"]'),
+    ).toContainText(`知识库并发 ${index}`);
+    await expect(
+      entry.locator('[data-slot="tool-fallback-result"]'),
+    ).toContainText("合成跨度为 12 米");
+    await toolDetails(cards.nth(index), "KnowledgeResearchDraft");
+  }
+  await expect(
+    page.getByRole("button", { name: /3 tasks done/u }),
   ).toBeVisible();
 });

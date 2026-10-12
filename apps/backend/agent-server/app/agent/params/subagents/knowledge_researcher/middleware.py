@@ -40,7 +40,7 @@ from app.agent.params.subagents.knowledge_researcher.schemas import (
     KnowledgeSource,
     source_id_for,
 )
-from app.agent.params.subagents.knowledge_researcher.visuals import EphemeralVisualCache
+from app.agent.params.subagents.knowledge_researcher.visuals import visual_cache
 from app.agent.params.middleware.runtime.model import invoke_without_streaming
 
 _CITATION_RE = re.compile(r"\[([0-9a-f]{64}:[A-Za-z0-9_-]+)\]")
@@ -127,7 +127,7 @@ class KnowledgeDeadlineMiddleware(AgentMiddleware):
 
     state_schema = KnowledgeDeadlineState
 
-    def __init__(self, visual_cache: EphemeralVisualCache | None = None) -> None:
+    def __init__(self) -> None:
         self.visual_cache = visual_cache
 
     def before_agent(
@@ -380,7 +380,7 @@ def validate_research_result(
 
 
 class KnowledgeEvidenceValidationMiddleware(AgentMiddleware):
-    def __init__(self, visual_cache: EphemeralVisualCache | None = None) -> None:
+    def __init__(self) -> None:
         self.visual_cache = visual_cache
 
     async def awrap_model_call(self, request, handler) -> ModelResponse:
@@ -450,13 +450,11 @@ class KnowledgeEvidenceValidationMiddleware(AgentMiddleware):
         return {"structured_response": result}
 
 
-def create_knowledge_middleware(
-    visual_cache: EphemeralVisualCache | None = None,
-) -> list[object]:
+def create_knowledge_middleware() -> list[object]:
     """Official call limits and private persisted deadline; visuals remain gated."""
     return [
-        KnowledgeEvidenceValidationMiddleware(visual_cache),
-        KnowledgeDeadlineMiddleware(visual_cache),
+        KnowledgeEvidenceValidationMiddleware(),
+        KnowledgeDeadlineMiddleware(),
         ModelCallLimitMiddleware(run_limit=4, exit_behavior="end"),
         ToolCallLimitMiddleware(run_limit=3, exit_behavior="end"),
     ]

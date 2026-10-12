@@ -18,6 +18,7 @@ from app.agent.params.middleware.knowledge_citations.contract import (
 from app.agent.params.middleware.runtime.model import invoke_without_streaming
 from app.agent.params.subagents.knowledge_researcher.page_claims import citation_page_claims_match
 from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeResearchResult
+from app.agent.params.subagents.knowledge_researcher.visuals import private_visual_session
 
 
 class KnowledgeCitationsState(AgentState):
@@ -48,7 +49,11 @@ class KnowledgeCitationsMiddleware(AgentMiddleware[KnowledgeCitationsState, obje
 
     async def awrap_tool_call(self, request, handler):
         # Trust comes from this registered handler invocation, not JSON shape.
-        returned = await handler(request)
+        if self._is_knowledge_call(request.tool_call):
+            with private_visual_session():
+                returned = await handler(request)
+        else:
+            returned = await handler(request)
         update = returned.update if isinstance(returned, Command) else None
         messages = update.get("messages", ()) if isinstance(update, Mapping) else [returned]
         if not self._is_knowledge_call(request.tool_call):

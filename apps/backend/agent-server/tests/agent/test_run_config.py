@@ -29,7 +29,7 @@ def test_malformed_config_is_rejected(config):
         normalize_run_config(config)
 
 
-@pytest.mark.parametrize("version", [None, "previous", "unknown"])
+@pytest.mark.parametrize("version", [None, "previous", "unknown", "agent-sources-20261010"])
 def test_missing_old_unknown_schema_cannot_execute(version):
     with pytest.raises(ValueError, match="GRAPH_SCHEMA_VERSION_UNSUPPORTED"):
         require_graph_schema_version({"graph_schema_version": version})

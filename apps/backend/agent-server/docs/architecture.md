@@ -26,7 +26,6 @@ Frontend 通过现有 LangGraph SDK 原消息正文发送默认 directive，例�
 
 追加提示保留已有 SystemMessage content blocks，只覆盖当次模型请求；原消息、checkpoint schema、Runtime Context 均不增加选择字段。工具循环及官方 interrupt/resume 在源 HumanMessage 仍在有效上下文时继续解析；源消息经裁剪／compaction 移除后，不臆造旧选择。默认格式不是完整 Markdown 解析器，也不能隔离失去来源信息的文本附件。确定性 graph 测试证明读取、请求提示与恢复定位，不证明真实模型必然执行所选技能／插件。
 
-
 ## 责任与组装
 
 Agent Server 拥有 LangGraph graph、model run、Runtime Context、thread、checkpoint、middleware、tool selection、interrupt/resume，以及 Phase 3–5 Thread-scoped offline/online E2B lifecycle、默认权限与后台 reconciliation。`langgraph.json` 从 `app/agent/agent.py:agent` 导出 graph；`app/agent/params/assembly.py` 是 `create_deep_agent(...)` 参数的唯一聚合入口。参数 package 按官方 extension point 组装 model、tools、system prompt、middleware、skills、memory、permissions、backend、context schema 和 subagents。
@@ -133,7 +132,11 @@ skills 和 memories 是只读 instruction resources，不是 Python callable too
 
 根 `KnowledgeCitationsMiddleware` 在真实注册的标准 task handler 返回边界补 verified_sources artifact，并保留原 ToolMessage/Command 身份。其他工具不能自报该保留字段。父模型只校验当前答案的真实来源引用、页信息与跨任务一致性，不重做 child 研究判定；`source_presentation` 经官方 ui reducer 关联实际 final AI ID，同一来源保留必要的 task/search provenance。动态模型选择先于发布 guard，调用级 nostream 在实际执行 Context 生效，重试继承该边界。Auth 禁止运行输入注入来源/ui 事实，既有 HTTP 边界保护 checkpoint 写入和初始 supersteps，并拒绝公开原始 events/debug 与未过滤的内部重放；保留官方原生 domain event stream 和内部 debug 存储。
 
-私有图像资源集中在 `knowledge_researcher/visuals.py` 的单次调用容器与退出 guard；检索工具只写入该调用的资源，middleware 通过官方 ModelRequest.override、multimodal、context/tracing 扩展消费副本，不写入图消息或 state。官方 Runtime context 是调用输入，不提供覆盖整个子图异常/中断/取消退出的资源清理 hook，因此保留这一最小 guard。三个同名标准 task 的图像各自消费、stream/trace/checkpoint 无字节，以及独立调用取消/异常/中断后清理已有确定性测试；该资源隔离证明不代表父图可单独取消任意分支，真实 Provider 与 Server 私有视觉恢复仍须联合复验。此前 Luna/API/Tauri 的 E 引用证据属于旧链路；本次来源与发布接线的确定性 graph 和实际开发态 Server 测试不替代真实 Provider 或原生 UI 复验。完整 UI 迁移尚未结束，中间后端提交不能独立部署。
+知识子智能体使用官方 `create_agent(...) → CompiledSubAgent(runnable=原生编译图)`。锁定 Deep Agents 0.7.18 的 SubAgent 字典支持所需配置项，但 create_deep_agent 会给它加入 FilesystemMiddleware；该公开工具白名单至少保留 read_file，不能满足知识研究员仅调用 search_knowledge 的业务范围。实际 bind_tools 测试确认了额外 filesystem 工具；独立原生图保持唯一检索工具与 ToolStrategy 结构化输出，不新增能力过滤器或自定义 harness。应用不再包装子图 Runnable，也不维护 wrapped_graph 入口。知识工具仍通过 authenticated HTTP 调用 Business API；引用验证、预算和私有模型请求使用官方 AgentMiddleware。
+
+私有图像资源集中在 `knowledge_researcher/visuals.py` 的 ContextVar 字节容器；唯一 session 入口是根 `KnowledgeCitationsMiddleware.awrap_tool_call` 中已注册知识委派的业务边界，调用官方 handler，并在 finally 清除该 session，异常、interrupt 和取消按框架传播。容器不存任务状态或 transcript，不编译、调用或恢复子图。Runtime context、ToolMessage artifact 和 checkpoint 不能承担私有原始字节的存储职责，因此仅保留必要的非持久字节隔离；没有资源 scope 时拒绝视觉输入，不静默丢弃。child middleware 通过公开 ModelRequest.override、multimodal、config/context/tracing 扩展消费请求副本，不写入图消息或 state。三个同名原生 task 的图像隔离、stream/trace/checkpoint 无字节，以及真实并发取消和业务边界异常/中断后的清理已有确定性测试；该证明不代表父图可单独取消任意分支。真实 Provider 与原生 UI 仍须复验，完整迁移未放行。
+
+本次移除子图外层包装，把执行 schema 更新为 `agent-sources-20261012`，前端常量由后端生成。旧 `agent-sources-20261010` 与其他旧版本只读，沿已有 Auth/运行准入拒绝续跑；不改写用户历史或 checkpoint，不保留旧 Runnable 执行链。
 
 ## 验证
 

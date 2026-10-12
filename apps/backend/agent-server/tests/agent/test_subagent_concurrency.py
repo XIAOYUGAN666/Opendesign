@@ -1,6 +1,5 @@
 import asyncio
 from collections import Counter
-from contextvars import ContextVar
 from dataclasses import dataclass, field
 from time import monotonic
 from pathlib import Path
@@ -13,7 +12,7 @@ from deepagents import create_deep_agent
 from langchain.agents.middleware import AgentMiddleware
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
-from langchain_core.runnables import RunnableLambda
+from langchain_core.runnables.config import ensure_config
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command, interrupt
 
@@ -25,18 +24,6 @@ from app.agent.params.subagents.knowledge_researcher.client import KnowledgeSear
 from tests.fixtures.knowledge_subagent_agent import DeterministicChildModel, SyntheticSearchClient
 from tests.support.agent_server_process import running_agent_server
 from langgraph_sdk import get_sync_client
-
-
-_parent_task = ContextVar("probe_parent_task", default=None)
-
-
-class TaskIdentityProbe(AgentMiddleware):
-    async def awrap_tool_call(self, request, handler):
-        token = _parent_task.set(request.tool_call["id"])
-        try:
-            return await handler(request)
-        finally:
-            _parent_task.reset(token)
 
 
 class ParentModel(FakeMessagesListChatModel):
@@ -52,24 +39,23 @@ def wave(ids):
 
 
 @dataclass
-class InvocationProbe:
+class InvocationProbe(AgentMiddleware):
     active: int = 0
     samples: list[tuple[str, str, float, int]] = field(default_factory=list)
     configs: list[dict] = field(default_factory=list)
 
-    def wrap(self, runnable):
-        async def measured(state, config):
-            task_id = _parent_task.get()
-            assert task_id is not None
-            self.configs.append(config)
-            self.active += 1
-            self.samples.append((task_id, "enter", monotonic(), self.active))
-            try:
-                return await runnable.ainvoke(state, config)
-            finally:
-                self.active -= 1
-                self.samples.append((task_id, "exit", monotonic(), self.active))
-        return RunnableLambda(measured)
+    async def awrap_tool_call(self, request, handler):
+        if request.tool_call["name"] != "task":
+            return await handler(request)
+        task_id = request.tool_call["id"]
+        self.configs.append(ensure_config())
+        self.active += 1
+        self.samples.append((task_id, "enter", monotonic(), self.active))
+        try:
+            return await handler(request)
+        finally:
+            self.active -= 1
+            self.samples.append((task_id, "exit", monotonic(), self.active))
 
 
 class ControlledSearch(SyntheticSearchClient):
@@ -89,10 +75,9 @@ def graph(client, probe, *, responses, checkpointer=None):
         model_environment=ModelEnvironment("fixture", "fixture"),
         context=KnowledgeResearchContext(), model=DeterministicChildModel(), client=client,
     )
-    child["runnable"] = probe.wrap(child["runnable"])
     return create_deep_agent(
         model=ParentModel(responses=responses), subagents=[child],
-        middleware=[TaskIdentityProbe()], checkpointer=checkpointer,
+        middleware=[probe], checkpointer=checkpointer,
     ).with_config(normalize_run_config(None))
 
 
@@ -287,9 +272,9 @@ def test_actual_agent_server_worker_and_compiled_task_apply_concurrency_three(tm
         report = json.loads(result["messages"][-1]["content"])
         assert report["worker_limit"] == 3
         if "resume" in mode:
-            assert report["child_limits"] == [3]
+            assert report["task_limits"] == [3]
             assert report["business_calls"] == {"completed": 1, "approval": 1}
         else:
-            assert report["child_limits"] == [3] * 6
+            assert report["task_limits"] == [3] * 6
             assert max(sample[3] for sample in report["samples"]) == 3
             assert len([sample for sample in report["samples"] if sample[1] == "exit"]) == 6

@@ -79,7 +79,7 @@ def runtime() -> ToolRuntime:
 @pytest.mark.asyncio
 async def test_only_allowlisted_transient_failure_gets_one_physical_retry() -> None:
     client = FlakyClient(("qdrant_unavailable",))
-    tool, _ = create_search_knowledge_tool(
+    tool = create_search_knowledge_tool(
         client=client, context=KnowledgeResearchContext()
     )
     assert tool.coroutine is not None
@@ -94,7 +94,7 @@ async def test_only_allowlisted_transient_failure_gets_one_physical_retry() -> N
 )
 async def test_non_transient_failure_never_retries(code: str) -> None:
     client = FlakyClient((code,))
-    tool, _ = create_search_knowledge_tool(
+    tool = create_search_knowledge_tool(
         client=client, context=KnowledgeResearchContext()
     )
     assert tool.coroutine is not None
@@ -107,7 +107,7 @@ async def test_non_transient_failure_never_retries(code: str) -> None:
 @pytest.mark.asyncio
 async def test_transient_exhaustion_is_bounded_to_two_physical_calls() -> None:
     client = FlakyClient(("embedding_unavailable", "embedding_unavailable"))
-    tool, _ = create_search_knowledge_tool(
+    tool = create_search_knowledge_tool(
         client=client, context=KnowledgeResearchContext()
     )
     assert tool.coroutine is not None
@@ -183,7 +183,7 @@ async def test_exhausted_typed_retrieval_error_is_a_safe_tool_message(
 @pytest.mark.asyncio
 async def test_initial_unpinned_snapshot_instability_gets_one_retry() -> None:
     client = FlakyClient(("snapshot_unstable",))
-    tool, _ = create_search_knowledge_tool(
+    tool = create_search_knowledge_tool(
         client=client, context=KnowledgeResearchContext()
     )
     assert tool.coroutine is not None
@@ -194,7 +194,7 @@ async def test_initial_unpinned_snapshot_instability_gets_one_retry() -> None:
 @pytest.mark.asyncio
 async def test_pinned_snapshot_instability_never_retries() -> None:
     client = FlakyClient(("snapshot_unstable",))
-    tool, _ = create_search_knowledge_tool(
+    tool = create_search_knowledge_tool(
         client=client, context=KnowledgeResearchContext()
     )
     assert tool.coroutine is not None

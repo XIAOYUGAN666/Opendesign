@@ -27,7 +27,8 @@ async def test_dictionary_subagent_emits_root_task_and_namespaced_messages(monke
         )
     )
     assert [item["name"] for item in children] == ["knowledge-researcher"]
-    assert children[0]["runnable"] is not None
+    from langgraph.graph.state import CompiledStateGraph
+    assert isinstance(children[0]["runnable"], CompiledStateGraph)
 
     main_model = ToolCallingFakeModel(responses=[
         AIMessage(content="", tool_calls=[{"id": "call-task", "name": "task", "args": {"description": "Research timber constraints", "subagent_type": "researcher"}}]),

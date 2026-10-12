@@ -5,7 +5,7 @@ import inspect
 import deepagents
 import pytest
 from deepagents import create_deep_agent
-from deepagents.middleware.subagents import CompiledSubAgent
+from deepagents.middleware.subagents import SubAgent
 from langchain.agents import create_agent
 from langchain.agents.middleware import ModelRequest
 from langchain.agents.structured_output import ToolStrategy
@@ -20,7 +20,8 @@ class ResearchResult(BaseModel):
 
 def test_pinned_child_construction_contract() -> None:
     assert deepagents.__version__ == "0.7.18"
-    assert CompiledSubAgent.__required_keys__ == {"name", "description", "runnable"}
+    assert {"name", "description", "system_prompt", "model", "tools", "middleware",
+            "response_format", "interrupt_on"} <= SubAgent.__annotations__.keys()
     assert "response_format" in inspect.signature(create_agent).parameters
     assert "subgraphs" in inspect.signature(
         create_deep_agent(model=FakeListChatModel(responses=["done"]), tools=[]).astream

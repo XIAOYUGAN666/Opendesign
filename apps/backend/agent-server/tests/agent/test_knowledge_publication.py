@@ -62,10 +62,11 @@ async def test_child_rejected_candidate_never_appears_in_public_messages_updates
     child = definition.create_knowledge_researcher(model_environment=ModelEnvironment("fixture", "fixture"),
         context=KnowledgeResearchContext(), model=model, client=FakeClient())
     config = {"configurable": {"thread_id": str(uuid4())}}
-    observations = [event async for event in child["runnable"].wrapped_graph.astream(
+    graph = child["runnable"]
+    observations = [event async for event in graph.astream(
         {"messages": [HumanMessage(content="question")]}, config,
         stream_mode=["messages", "updates", "values", "custom"], subgraphs=True)]
-    snapshot = await child["runnable"].wrapped_graph.aget_state(config)
+    snapshot = await graph.aget_state(config)
     public = json.dumps(serialized([observations, snapshot.values]), ensure_ascii=False, default=str)
     assert "公开检索观察" in public
     assert model.cursor[0] == 2  # The rejected candidate actually ran.

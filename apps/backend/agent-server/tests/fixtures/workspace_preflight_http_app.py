@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import asyncio
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -41,6 +42,7 @@ _workspaces: dict[UUID, dict[str, Any]] = {
     }
 }
 _linked_intents: dict[UUID, UUID] = {}
+_knowledge_released = asyncio.Event()
 
 
 def _authorized(request: Request) -> bool:
@@ -178,8 +180,20 @@ async def relink_workspace(request: Request) -> JSONResponse:
     return JSONResponse(_workspace_summary(workspace))
 
 
+async def knowledge_window(request: Request) -> JSONResponse:
+    """Test driver controls a synthetic service response, never Agent state."""
+    if not _authorized(request):
+        return _error("UNAUTHORIZED", 401)
+    if request.method == "POST":
+        _knowledge_released.set()
+    else:
+        await _knowledge_released.wait()
+    return JSONResponse({"released": True})
+
+
 app = Starlette(
     routes=[
+        Route("/__fixture__/knowledge-response", knowledge_window, methods=["GET", "POST"]),
         Route("/ok", health, methods=["GET"]),
         Route("/api/v1/workspaces", list_workspaces, methods=["GET"]),
         Route("/api/v1/workspaces", create_workspace, methods=["POST"]),

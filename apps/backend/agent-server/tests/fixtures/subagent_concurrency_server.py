@@ -48,7 +48,7 @@ class MeasuredParent(ParentModel):
             p = self.probe
             return ChatResult(generations=[ChatGeneration(message=AIMessage(content=json.dumps({
                 "worker_limit": self.worker_limit,
-                "child_limits": [c.get("max_concurrency") for c in p.configs],
+                "task_limits": [c.get("max_concurrency") for c in p.configs],
                 "samples": p.samples,
                 "business_calls": dict(business_calls),
             })))])
@@ -62,10 +62,8 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
     from app.agent.params.model.environment import ModelEnvironment
     from app.agent.params.subagents.knowledge_researcher.scope import KnowledgeResearchContext
     from tests.fixtures.knowledge_subagent_agent import DeterministicChildModel
-    from tests.agent.test_subagent_concurrency import TaskIdentityProbe
     child = create_knowledge_researcher(model_environment=ModelEnvironment("fixture", "fixture"),
         context=KnowledgeResearchContext(), model=DeterministicChildModel(), client=Service())
-    child["runnable"] = probe.wrap(child["runnable"])
     yield create_deep_agent(model=MeasuredParent(probe=probe, worker_limit=config.get("max_concurrency"),
         responses=[wave([f"task-{i}" for i in range(4)]),wave(["task-4", "task-5"])]),
-        subagents=[child], middleware=[TaskIdentityProbe()])
+        subagents=[child], middleware=[probe])

@@ -88,7 +88,7 @@
 - Modify: B/tests/fixtures/knowledge_subagent_agent.py、tests/agent/test_knowledge_subagent_fixture.py、test_approval_resume_boundary.py、test_workspace_approval_resume.py；保持真实标准 task/CompiledSubAgent 路线。
 - Create/Test: B/tests/agent/test_run_config.py、test_run_requests.py、test_subagent_concurrency.py；tests/fixtures/subagent_concurrency_server.py（真实 Server 测量）。
 
-**Interfaces:** run_config 提供 `ROOT_MAX_CONCURRENCY = 3`、`GRAPH_SCHEMA_VERSION = "agent-sources-20261010"`、`normalize_run_config(config: RunnableConfig | None) -> RunnableConfig`、`require_graph_schema_version(metadata: Mapping[str, object]) -> None`。run_requests 提供 `RunRequestMiddleware`（标准 ASGI middleware）；拒绝不兼容执行用安全 category `GRAPH_SCHEMA_VERSION_UNSUPPORTED`，沿既有 HTTP 错误表示，不新增响应协议。编译图 default、HTTP 接收与官方 Auth create_run 的持久化 kwargs 复用同一规范函数；Auth 在同一 config 对象上原地规范，因为官方 Runs.put 在调用 hook 前已经取得该对象引用。
+**Interfaces:** run_config 提供 `ROOT_MAX_CONCURRENCY = 3`、`GRAPH_SCHEMA_VERSION = "agent-sources-20261012"`、`normalize_run_config(config: RunnableConfig | None) -> RunnableConfig`、`require_graph_schema_version(metadata: Mapping[str, object]) -> None`。2026-10-12 原生 SubAgent 装配替换后更新版本，旧 20261010 checkpoint 只读，不静默跨版本续跑。run_requests 提供 `RunRequestMiddleware`（标准 ASGI middleware）；拒绝不兼容执行用安全 category `GRAPH_SCHEMA_VERSION_UNSUPPORTED`，沿既有 HTTP 错误表示，不新增响应协议。编译图 default、HTTP 接收与官方 Auth create_run 的持久化 kwargs 复用同一规范函数；Auth 在同一 config 对象上原地规范，因为官方 Runs.put 在调用 hook 前已经取得该对象引用。
 
 - [x] **Step 1: 写配置/准入失败测试。** `test_config_is_top_level_three_and_preserves_other_official_fields`：输入 max_concurrency=99 得到 3，tags/recursion_limit/configurable 保留，configurable 不新增该键；畸形 config 按原边界拒绝。`test_missing_old_unknown_schema_cannot_execute`：缺失/旧/未知 metadata 拒绝 run/resume/retry/fork；新 Thread 版本由服务器写入，客户端不能写/改版本键。覆盖已有 metadata/title/binding 操作不退化。
 - [x] **Step 2: 写生产等价并发/恢复失败测试。** fixture 通过生产 child 定义及现有 middleware 装配构造 compiled child；若需注入确定性模型/client，在原 definition 的 keyword 参数加可选 `model: BaseChatModel | None` / `client: SearchClient | None`，默认生产行为不变，不建替代 factory。真实标准 child interrupt 已揭示 UntrackedValue 截止时间在恢复时丢失：仅该 PrivateStateAttr 截止值改为可持久化绝对时间，恢复沿原 180 秒截止值执行；私有视觉包装不重复转发完整继承 config，沿官方 ambient config 保留 callback、名称和 checkpoint。根一次发四个同名标准 task，后一波再发两个。测试唯一测量 wrapper 用公开 Runnable 包裹真实 child.ainvoke，finally 记出入区间，绝不调度/吞错；检索服务替身用 Event 控制完成顺序。断言：
@@ -154,7 +154,7 @@
 - Modify: 原 tools.py、definition.py、middleware.py、scope.py、config.py、observability.py 中实际视觉消费者；保留页声明在 page_claims.py。
 - Modify/Test: B/tests/agent/test_knowledge_researcher_visuals.py、test_knowledge_researcher_observability.py、test_knowledge_researcher_scope.py；test_subagent_concurrency.py 的私有视觉场景。
 
-**Interfaces:** 先用官方 context、ModelRequest.override、multimodal 与 tracing 配置完成调用内保护；确需保留的视觉 scope 仍在原 visuals.py，只拥有单次调用资源，不公开它、不当通用子智能体协议。保留原调用入口 private_visual_invocation 仅在必要职责仍存在时；能整体替代则删除 PrivateVisualRunnable/EphemeralVisualCache 及旧入口，无兼容 re-export。
+**Interfaces:** 使用官方 create_agent → CompiledSubAgent(native graph)，不在原生图外包 Runnable。2026-10-12 已验证锁定 SubAgent 字典会增加 filesystem 工具，而知识业务只允许 search_knowledge；故选择独立原生图，不另加工具过滤框架或保留字典知识链路。context、ModelRequest.override、multimodal 与 tracing 承担调用内保护；根已注册知识业务的 awrap_tool_call 进入 visuals.py 的字节 session 并 finally 清理，调用标准 handler，不管理子图执行或恢复。删除 private_visual_invocation、PrivateVisualRunnable、wrapped_graph、每定义 cache 注入和测试测量 Runnable；保留 EphemeralVisualCache 仅作 ContextVar 私有字节容器，不作为生命周期或消息框架，没有兼容 re-export。普通任务与前端展示不依赖该业务容器。
 
 - [x] **Step 1: 写隐私/并发失败测试。** 三个同名任务使用不同合成图像 sentinel 和证据；取消 B 不影响 A/C。断言 B finally 清理、A/C仍可取自己的上下文；完成/失败/interrupt/取消后无悬挂资源。实际 checkpoint、traces、公开 stream 无 bytes；可公开文本/工具内容保持，未输出 reasoning不归咎于 renderer。测试 ContextVar 的实际内容/生命周期，不以存在 ContextVar 通过。
 - [x] **Step 2: 运行资源基线及差异测试。** `uv run python -m pytest -q tests/agent/test_knowledge_researcher_visuals.py tests/agent/test_knowledge_researcher_observability.py tests/agent/test_knowledge_researcher_scope.py tests/agent/test_subagent_concurrency.py`，先记录现有保护、callbacks/tracing 清空导致的内容限制和实际隔离行为；已有正确行为不制造失败，新增缺口才执行 RED→GREEN。
@@ -261,7 +261,7 @@ source-contract 提供唯一窄历史入口 `readLegacySourceDisplay(value: unkn
 
 ## Task 11: 生产等价联合验收、回归与切换准备
 
-**执行状态（2026-10-11）：Task 1–10 已提交；Task 11 续验已修复普通浏览器回归（标准 46 项、browser 24 项），后端最终 729 passed / 49 skipped；知识全量 7 passed / 1 failed，最新发布 SDK 1.12.3 的隔离公开 API 复现仍失败，原生/真实模型门禁未执行。保留失败复现与审阅证据，当前不标记本任务完成、不部署。**
+**执行状态（2026-10-12）：Task 1–10 已提交；Task 11 已纠正为官方 create_agent → CompiledSubAgent(native graph)，删除整个子图执行包装，私有资源在既有 wrap_tool_call 中清理。SubAgent 字典的默认 filesystem 工具不符合只检索的业务边界，实际模型工具绑定先 RED 后 GREEN。后端全量 733 passed / 49 skipped，实际 Server 并发 10 项通过；标准浏览器 46 项与 Frontend 449 项已通过。原生编译图使用最新 SDK/React 的严格知识浏览器试验为 9 passed / 2 failed，未保留该升级；快速子任务的挂接缺口尚未关闭，不能只用低层 SSE 复现下结论。原生/真实模型与用户旧运行盘点未执行，当前不标记 Task 11 完成、不部署。**
 
 **Files:**
 - Modify/Test: B/tests/fixtures/knowledge_subagent_agent.py、tests/agent/test_knowledge_subagent_fixture.py、test_subagent_concurrency.py、test_knowledge_publication.py、test_run_requests.py、test_run_activity.py；D/tests/e2e/{tool-activity,approval-presentation,knowledge-subagent}.spec.ts。

@@ -351,7 +351,7 @@ updates、values、child snapshot、最终返回和可读取 checkpoint 只接�
 
 首选缩减方案：保留官方 compiled create_agent 直接供 Deep Agents 检查，通过官方 invocation context / ToolRuntime / ModelRequest middleware 引用调用内的临时视觉资源；按父 task/child search identity 隔离，runtime/context 不写入持久 state。沿既有 graph execution scope 提供 try/finally 生命周期，含取消/异常；before_agent/after_agent 只覆盖正常路径，不能单独替代取消清理。模型调用使用标准 multimodal block、tracing 公开扩展；按真实公开回调过滤安全输出，不重建流协议。
 
-若官方 invocation context 与现有 task 的 context 传递、取消清理经过验证能够完成保护，则删除 PrivateVisualRunnable/visuals.py 的调用包装及 EphemeralVisualCache 的 ContextVar wrapper；仅留最小调用内资源容器。若不能证明官方传递/退出 hook 覆盖取消，则暂时保留一个窄 finally guard＋隔离容器，它唯一负责非持久 image bytes 的生命周期，不负责发现、任务状态或消息转换；不得永久保留整个知识 middleware 或为了省事清所有 child callbacks。
+2026-10-12 在锁定 Deep Agents 0.7.18 上优先验证 SubAgent 字典，但其默认 FilesystemMiddleware 会加入 filesystem 工具，公开白名单至少需要 read_file；实际模型绑定工具测试确认它不满足知识研究员仅 search_knowledge 的业务范围。因此最终采用官方 create_agent → CompiledSubAgent(runnable=原生编译图)，删除 PrivateVisualRunnable、private_visual_invocation 和 wrapped_graph，不另加工具过滤器，也不保留字典知识执行链。视觉资源的唯一入口移至现有根知识业务 awrap_tool_call：进入 ContextVar 字节 session、await 官方 handler、finally 清理，异常/interrupt/取消照常传播。保留 EphemeralVisualCache 仅承载不能进入 state/artifact/checkpoint 的私有 image bytes 及本次消费证明，不存任务生命周期、消息或连接。ModelRequest.override/config/tracing 继续保护当次请求副本；不把知识特殊过滤推广到通用任务，不为取消资源新建执行包装器。
 
 后续验证必须在同名知识子任务并发 3 的真实路径中分别生成不同视觉/证据与上下文；取消/失败一个只清自己的缓存；其他仍能消费匹配证据，任务结束均无残留；审批恢复只重取授权图像，不从 checkpoint 复活 bytes。ContextVar 名称相同、已写 finally 或单任务测试通过都不是并发隔离证据。若安全回调筛选仍有缺口，仅延迟对应私有视觉模型输出并保留工具/安全终结消息，不放宽保护、不新增通用隐私框架。
 

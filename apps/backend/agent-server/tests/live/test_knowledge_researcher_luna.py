@@ -25,6 +25,7 @@ from app.agent.params.subagents.knowledge_researcher.definition import (
 from app.agent.params.subagents.knowledge_researcher import definition
 from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeSearchResponse
 from app.agent.params.subagents.knowledge_researcher.scope import KnowledgeResearchContext
+from app.agent.params.subagents.knowledge_researcher.visuals import private_visual_session
 from app.agent.params.middleware.knowledge_citations.middleware import KnowledgeCitationsMiddleware
 from app.agent.params.system_prompt import create_system_prompt_param
 from tests.fixtures.knowledge_subagent_agent import DeterministicParentModel, SyntheticSearchClient
@@ -243,10 +244,7 @@ async def test_luna_child_receives_ephemeral_retrieved_image_without_trace_bytes
 
     monkeypatch.setattr(definition, "KnowledgeSearchClient", SyntheticVisualClient)
     saver = InMemorySaver()
-    monkeypatch.setattr(
-        definition, "create_agent",
-        lambda **kwargs: create_agent(**kwargs, checkpointer=saver),
-    )
+    monkeypatch.setattr(definition, "create_agent", lambda **kwargs: create_agent(**kwargs, checkpointer=saver))
     # Explicit parent callbacks simulate the pinned task tracing inheritance.
     spans: list[str] = []
 
@@ -269,13 +267,15 @@ async def test_luna_child_receives_ephemeral_retrieved_image_without_trace_bytes
         ),
         context=KnowledgeResearchContext(),
     )
-    result = await child["runnable"].ainvoke(
-        {"messages": [HumanMessage(content="只查知识库：合成图片是什么颜色？请引用证据。")]},
-        config={
-            "callbacks": [SpanCapture()],
-            "configurable": {"thread_id": "luna-visual-synthetic-live"},
-        },
-    )
+    graph = child["runnable"]
+    with private_visual_session():
+        result = await graph.ainvoke(
+            {"messages": [HumanMessage(content="只查知识库：合成图片是什么颜色？请引用证据。")]},
+            config={
+                "callbacks": [SpanCapture()],
+                "configurable": {"thread_id": "luna-visual-synthetic-live"},
+            },
+        )
     raw_result_calls = [
         call["args"] for message in result["messages"] if isinstance(message, AIMessage)
         for call in message.tool_calls if call["name"] == "KnowledgeResearchDraft"
