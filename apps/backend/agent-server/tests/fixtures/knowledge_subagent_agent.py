@@ -13,8 +13,8 @@ from deepagents import create_deep_agent
 from langchain.tools import tool
 from deepagents.middleware.subagents import SubAgent, CompiledSubAgent
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
-from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, HumanMessage, ToolMessage
+from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 
 from app.agent.params.middleware.knowledge_citations.middleware import KnowledgeCitationsMiddleware
 from app.agent.params.subagents.knowledge_researcher.definition import create_knowledge_researcher
@@ -91,13 +91,24 @@ def _last_human(messages: list[BaseMessage]) -> str:
     )
 
 
-class DeterministicChildModel(BaseChatModel):
-    @property
-    def _llm_type(self) -> str:
-        return "knowledge-subagent-fixture-child"
+class DeterministicModel(BaseChatModel):
+    """Synthetic model I/O that exercises the native provider streaming contract."""
 
     def bind_tools(self, tools, *, tool_choice=None, **kwargs):
         return self
+
+    def _stream(self, messages, stop=None, run_manager=None, **kwargs):
+        result = self._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+        message = result.generations[0].message
+        yield ChatGenerationChunk(
+            message=AIMessageChunk(**message.model_dump(exclude={"type"})),
+        )
+
+
+class DeterministicChildModel(DeterministicModel):
+    @property
+    def _llm_type(self) -> str:
+        return "knowledge-subagent-fixture-child"
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:
         del stop, run_manager, kwargs
@@ -131,13 +142,10 @@ class DeterministicChildModel(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=answer)])
 
 
-class DeterministicParentModel(BaseChatModel):
+class DeterministicParentModel(DeterministicModel):
     @property
     def _llm_type(self) -> str:
         return "knowledge-subagent-fixture-parent"
-
-    def bind_tools(self, tools, *, tool_choice=None, **kwargs):
-        return self
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:
         del stop, run_manager, kwargs

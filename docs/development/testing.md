@@ -69,6 +69,10 @@ pnpm run test:e2e:browser
 
 官方 Run Activity／原生任务 focused gates：
 
+2026-10-13 修复验证：已用同一消费者交付记录证明快速任务的自动附加订阅可在首次读取前暂停，或完整values被旧replay覆盖；开发态10秒写盘不是发布门槛。官方ChatOpenAI/标准SubAgent、无应用接线与观测的对照仍可复现，改用官方scoped详情20次通过。生产等价完整11例各5次，串行两轮均55 passed，后一轮覆盖最终代码；真实child tool ID/结果关联与错误状态均有断言。详情仅展开时挂载同一stream的官方useMessages/useValues，转换/只读渲染全部调用公开库接口，没有应用消息链路。Agent owner654、full737 passed/49 skipped；Desktop full93套件/450项、typecheck/build通过、标准E2E 46 passed、browser E2E 24 passed；未完成门槛见联合验收清单。Jest对官方LangChain ESM使用既有Next/SWC transform，不用模块全mock冒充生产证明。
+
+任务详情断言真实tool identity、args、对应返回、status与公开reasoning，不以工具计数按钮、父回答或task complete代替记录就绪。Card/工具的data-tool-call-id只暴露原ID；成功结果中的search_tool_call_id需对应该记录，刷新前后parent task ID保持。普通错误从canonical ToolMessage.status读取，不从业务文字猜。调试可临时观察公开ThreadStream.subscribe/iterator的同一消费者，不能比较不同订阅数量就声称顺序；全部观测移除后各关键例至少5次。专用knowledge Playwright配置必须同时设置E2E模式的Agent/API URL和token，Next按独立distDir运行；不要和同一workspace的next build并行，类型生成仍可能清理dev缓存。合成HTTP响应的hold/release每次消费后复位，重复历史用例用唯一合成标题和真实task ID校验，不增加生产队列或查询。
+
 2026-10-12 实施验收：Frontend 全量 Jest 93 套件 / 449 项、类型、生成检查与构建通过；实际 Server 私有图像/候选发布门禁已执行，原生 CompiledSubAgent 后端全量 733 passed / 49 skipped，并发 Server 10 项通过。公开 SDK 低层复现仍保留“消息数应为 2”的 assertion，但它不是产品根因证明；先核查原生 SubAgent/CompiledSubAgent、真实 discovery/selectors、官方 part.messages、原版与应用 TaskGroup 以及 DOM。浏览器按真实工具名称检查 args/result/error 与刷新记录，不硬编码 1 tool call；运行中验收由测试驱动控制合成 HTTP 业务响应，不能放慢 SSE 掩盖消息回退。新版 graph schema 为 agent-sources-20261012，生成常量与旧版本禁续跑一起验证。实际浏览器、原生、真实模型与旧运行切换结果见[联合验收清单](../../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md)，失败门禁不能被 focused Jest 替代。
 
 ```powershell

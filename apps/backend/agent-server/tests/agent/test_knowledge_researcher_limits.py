@@ -162,19 +162,18 @@ async def test_expired_deadline_yields_only_safe_terminal_messages() -> None:
 async def test_exhausted_typed_retrieval_error_is_a_safe_tool_message(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    middleware = KnowledgeDeadlineMiddleware()
-    request = SimpleNamespace(
-        state={"knowledge_deadline": time.time() + 180},
-        tool_call={"id": "call-1"},
+    tool = create_search_knowledge_tool(
+        client=FlakyClient(("qdrant_unavailable", "qdrant_unavailable")),
+        context=KnowledgeResearchContext(),
     )
-
-    async def failed_search(_: object) -> None:
-        raise KnowledgeSearchClientError("qdrant_unavailable")
-
-    message = await middleware.awrap_tool_call(request, failed_search)
+    message = await tool.ainvoke({
+        "name": "search_knowledge", "args": {"query": "question", "runtime": runtime()},
+        "id": "call-1", "type": "tool_call",
+    })
     assert isinstance(message, ToolMessage)
     assert message.status == "error"
     assert message.artifact is None
+    assert message.tool_call_id == "call-1"
     assert "qdrant_unavailable" not in str(message.content)
     assert "knowledge search call failed category=qdrant_unavailable" in caplog.text
     assert "call-1" not in caplog.text

@@ -35,10 +35,6 @@ import {
   SourceTextPart,
   SourceDataUI,
 } from "@/components/chat/source-presentation";
-import {
-  TaskGroupPresentation,
-  taskPresentationGroupBy,
-} from "@/components/chat/task-presentation";
 import { GRAPH_SCHEMA_VERSION } from "@/lib/agent-server/generated/presentation-contract";
 import {
   createContext,
@@ -223,8 +219,6 @@ function ActivityFooter({
 const WORKSPACE_THREAD_COMPONENTS: ThreadComponents = {
   AssistantMessage: RootAssistantMessage,
   Text: SourceTextPart,
-  TaskGroup: TaskGroupPresentation,
-  groupBy: taskPresentationGroupBy,
   ViewportFooterInteraction: ActivityFooter,
   ComposerActionBarLeading: PermissionProfileComposerAction,
   ComposerFooter: WorkspaceComposerFooter,

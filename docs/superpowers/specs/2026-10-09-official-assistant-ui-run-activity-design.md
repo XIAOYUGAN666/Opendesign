@@ -109,7 +109,7 @@ TaskTray bound 只有 className，没有 task filter 或选择／跳转 props。
 | 后端配置的类型 | factory 的可调用定义，不是实际执行列表。 |
 | 当前逻辑运行 | logicalRunId 所属 root source/toolCallId 及递归 child；RunActivity 详情按此归属。 |
 | 当前 Thread／所选分支 | thread.tasks 从当前 runtime 消息里所有带 messages 的调用派生，含历史、空数组及嵌套，按文档顺序；TaskTray 用此范围。 |
-| 官方 discovery | 当前 stream 的 cheap snapshot maps，key 为 namespace；历史可由 checkpoint seed 恢复。不是 transcript，也不是跨 Thread 服务。 |
+| 官方 discovery | 当前 stream 的 cheap snapshot maps；subagent key 为真实 task call ID，snapshot 提供 execution namespace；subgraph map 以 namespace 标识。历史可由 checkpoint seed 恢复。不是 transcript，也不是跨 Thread 服务。 |
 | 跨 Thread 全部后台执行 | 当前数据不能保证覆盖，不在本次范围，不建全局聚合、独立连接或轮询。 |
 
 同类型并发按不同 toolCallId 区分。嵌套 payload 可能重复 tool ID，官方 `aui.thread.task({id})` 取文档顺序首个匹配；关联还需 thread/branch、所属 message 和父委派链／官方 scope，不能用全局裸 ID 或显示名。namespace 交给官方处理，不自行解析；下标仅作当前渲染／官方 index selector，不作持久身份。
@@ -134,7 +134,7 @@ Agent Server：create_deep_agent → 标准 task → child graph
         children：明确 final，经适用业务校验
 ```
 
-useLangChainSubagents/useLangChainSubgraphs 用于发现；额外只读检查可用同一 useLangChainStream 的 `useMessages(stream, target)` / `useToolCalls(stream, target)`，target 为真实 snapshot。TaskCard 消费已转换 part.messages，不再重复拉取、转换或累计。provider 外 stream 可 undefined，须在正确 scope 使用。
+useLangChainSubagents/useLangChainSubgraphs 提供官方发现，按真实 task call ID 读取 snapshot，namespace 不由应用解析。Runtime 自动附加 part.messages 与派生 thread.tasks 保留。Task 11 已用相同消费者证明快速、暂缓模型输出的任务可能在附加订阅开始前被 terminal 暂停，或完整 values 后收到旧 replay；不能把该附加数组作为打开详情的唯一前置条件。必要的通用详情采用官网公开 scoped view：同一 useLangChainStream 的 useMessages(stream, target) 展示内容，useValues(stream, target) 提供真实 ToolMessage.status，官方 convertLangChainBaseMessage / useExternalMessageConverter 与 ReadonlyThreadProvider 负责只读渲染。仅展开时挂载这一官方视图，不实现 converter、累计器、namespace parser 或另一份应用消息存储；同一次委派只呈现一个完整详情。其他 adapter／只有既有附加记录的只读内容仍可使用 MessagePartPrimitive.Messages，两个入口不同时渲染同一记录。provider 外 stream 可 undefined，须在正确 scope 使用。
 
 安装 adapter 已有 toolCallId 关联、递归与历史 seed；transcript 上限 16 层，core task walk 上限 32。必须用实际 backend/config 证明 subgraph 流可见、compiled child 可检查、snapshot/root call 匹配、checkpoint/history 恢复，不能仅改 import。子结果返给父模型仍由 Deep Agents 负责，前端不拼 prompt。
 
@@ -169,10 +169,10 @@ RunActivityProps 为 `status/statusLabel/durationLabel?/entries/open/onOpenChang
 
 1. components.TaskGroup 接收官方 GroupPart，使用其原 group.indices 在原 message scope 通过 MessagePrimitive.PartByIndex 的 index/components 建立各 task 的 part scope；其公开 API 没有 children callback，components.tools.Fallback 接同一个通用 TaskCard renderer。不重新发现/转换 child，不复制 TaskLane 的分页/分组算法，不再同时输出 group.children。
 2. Task Card 基础组件使用官方 taskLabel、taskMeta、taskStateOf、useTaskElapsed/formatElapsed，读取当前官方 part 的 args/status/isError/timing。传官方公开 label/meta/state/elapsed/result/children/open/onOpenChange/actions，保留基础组件原样；缺业务动作时省略 actions，不创建 lifecycle state。
-3. 在对应 tool part scope 内，`<MessagePartPrimitive.Messages components={...} />` 或其公开 children callback 渲染 child 原消息。primitive 自己建立官方 ReadonlyThreadProvider；用一个通用消息 renderer 的 Parts/GroupedParts 显式接 Text/Reasoning/tools/实际 Source/File/Image renderer，递归 task 仍用同一通用组合。不得复制私有 NestedMessage、converter 或另存消息。
+3. 在对应 task part 的官方身份下建立第 5.1 节的 scoped 详情视图，或在适用的其他 adapter／既有只读记录中用 MessagePartPrimitive.Messages。官方基础 Card 按用户展开挂载内容；真正的内容就绪仍由实际参数／返回到达判断。所有消息转换调用官方公开函数，ReadonlyThreadProvider / ThreadPrimitive.Messages 或 Messages primitive 建立只读作用域；同一个通用 Parts renderer 显式接 Text/Reasoning/tools/实际 Source/File/Image。公开消息流重建的 ToolMessage 可能缺 status，工具错误展示按同一 scoped values 中真实 tool call ID 对应的 ToolMessage.status，不根据安全回答文字或知识 schema 推断。不得复制私有 NestedMessage、converter、去重／重放算法或另存消息。
 4. 不给每个名称建分支、连接或完整 transcript 副本。去重仅要求同一原始 part 不经多条路径重复挂载、同一次委派不同时挂完整 ToolFallback 与 TaskCard、不复制第二份完整 transcript。child 原始记录与父 task 正式返回是不同来源，正式返回还可能经过后端校验和来源补充；允许在同一官方 Card 的 transcript/result 折叠布局中分别保留。没有官方明确关联时，不按最后一条消息、字符串相等或语义相似隐藏正式结果，也不新增摘要对应协议。
 
-messages===undefined 代表 attachment 未提供，保留 fallback/明确缺失，不造 child；messages:[] 是原生 task 当前空会话，可有卡片。TaskTray 只重复必要短摘要，不重复完整过程/结果，不强制实现无公开 API 的点击定位。
+messages===undefined 且官方 discovery 没有对应真实任务时，保留 fallback/明确缺失，不造 child；messages:[] 不代表任务没有可读取的官方记录。原生任务已被官方发现即可打开 scoped 详情，参数、返回和错误仍等待真实记录。TaskTray 只重复必要短摘要，不重复完整过程/结果，不强制实现无公开 API 的点击定位。
 
 内容验收只覆盖当前实际公开输出：根/普通 child 已有的 reasoning、工具、文本，以及真实返回的来源/文件/图片不能静默丢失；知识 child 已被后端过滤的 reasoning、私有图像不要求前端制造。内部数据隐藏，实际来源安全展示遵守第 7 节。未出现的未来消息类型不扩大本次门槛。类型编译、PartByIndex scope、嵌套 renderer、原始 part 挂载唯一性与动作省略仍需实施验证；这是已选定设计的验证事项，不再等待组合授权。
 

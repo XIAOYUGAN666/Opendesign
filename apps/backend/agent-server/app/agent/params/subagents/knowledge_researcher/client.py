@@ -4,6 +4,7 @@ import os
 from collections.abc import Mapping
 
 import httpx
+from langchain_core.tools import ToolException
 from pydantic import ValidationError
 
 from app.agent.params.subagents.knowledge_researcher.config import LIMITS
@@ -22,7 +23,7 @@ from app.workspace_runtime.environment import (
 )
 
 
-class KnowledgeSearchClientError(RuntimeError):
+class KnowledgeSearchClientError(ToolException):
     def __init__(self, code: str) -> None:
         self.code = code
         super().__init__(code)

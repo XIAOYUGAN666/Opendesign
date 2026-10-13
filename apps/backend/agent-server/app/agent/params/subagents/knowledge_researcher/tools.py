@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from typing import Annotated, Protocol
 
 from langchain.tools import ToolRuntime, tool
@@ -40,6 +41,19 @@ class SearchClient(Protocol):
 _TRANSIENT_SEARCH_CODES = frozenset(
     {"embedding_unavailable", "qdrant_unavailable", "artifact_unavailable", "request_timeout"}
 )
+_LOGGER = logging.getLogger(__name__)
+
+
+def _safe_search_error(error: KnowledgeSearchClientError) -> str:
+    # BaseTool owns the real error ToolMessage and on_tool_end event. Only
+    # allowlisted business categories may enter logs; never the exception body.
+    category = error.code if error.code in {
+        "knowledge_scope_invalid", "knowledge_scope_empty", "snapshot_unstable",
+        "embedding_unavailable", "qdrant_unavailable", "qdrant_schema_mismatch",
+        "artifact_unavailable", "invalid_visual_asset", "request_timeout", "internal_failure",
+    } else "tool_contract_error"
+    _LOGGER.warning("knowledge search call failed category=%s", category)
+    return "无法验证知识库证据，暂不提供结论。"
 
 
 def create_search_knowledge_tool(
@@ -125,4 +139,5 @@ def create_search_knowledge_tool(
         # content/artifact and checkpoint remain evidence-only.
         return "\n\n".join(lines), artifact
 
+    search_knowledge.handle_tool_error = _safe_search_error
     return search_knowledge

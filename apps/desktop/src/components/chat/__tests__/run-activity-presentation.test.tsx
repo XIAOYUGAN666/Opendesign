@@ -44,6 +44,7 @@ let mockUI: unknown[] = [];
 let mockError: unknown;
 const MockUIContext = createContext<unknown[]>([]);
 jest.mock("@assistant-ui/react-langchain", () => ({
+  ...jest.requireActual("@assistant-ui/react-langchain"),
   useLangChainState: () => useContext(MockUIContext),
   useLangChainError: () => mockError,
   useLangChainStream: () => ({ threadId }),
@@ -178,7 +179,7 @@ describe("authoritative root activity composition", () => {
         {
           type: "tool-call",
           toolCallId: "delegated",
-          toolName: "delegate",
+          toolName: "task",
           args: { description: "independent task" },
           argsText: "{}",
           messages: [message("child", ["original child"])],

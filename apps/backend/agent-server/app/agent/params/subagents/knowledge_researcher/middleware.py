@@ -276,28 +276,8 @@ class KnowledgeDeadlineMiddleware(AgentMiddleware):
         try:
             async with asyncio.timeout(max(0.0, deadline - time.time())):
                 return await handler(request)
-        except (TimeoutError, KnowledgeSearchClientError) as error:
-            category = (
-                error.code
-                if isinstance(error, KnowledgeSearchClientError)
-                and error.code
-                in {
-                    "knowledge_scope_invalid",
-                    "knowledge_scope_empty",
-                    "snapshot_unstable",
-                    "embedding_unavailable",
-                    "qdrant_unavailable",
-                    "qdrant_schema_mismatch",
-                    "artifact_unavailable",
-                    "invalid_visual_asset",
-                    "request_timeout",
-                    "internal_failure",
-                }
-                else "request_timeout"
-                if isinstance(error, TimeoutError)
-                else "tool_contract_error"
-            )
-            _LOGGER.warning("knowledge search call failed category=%s", category)
+        except TimeoutError:
+            _LOGGER.warning("knowledge search call failed category=request_timeout")
             if self.visual_cache is not None:
                 self.visual_cache.clear()
             return ToolMessage(

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import {
   AssistantRuntimeProvider,
   MessagePrimitive,
+  groupPartByType,
   MessagePartPrimitive,
   ThreadPrimitive,
   fromThreadMessageLike,
@@ -15,12 +16,17 @@ import {
   type ToolCallMessagePartComponent,
 } from "@assistant-ui/react";
 import {
-  TaskGroupPresentation,
-  taskPresentationGroupBy,
+  TaskGroupContent,
   type PartComponents,
 } from "@/components/chat/task-presentation";
 import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
 import { TaskTray } from "@/components/assistant-ui/elements/agent-status.aui";
+import { TaskCard as RuntimeTaskCard } from "@/components/assistant-ui/elements/task-card.aui";
+
+const taskGroups = groupPartByType({
+  "tool-call:task": ["group-task"],
+  "tool-call": ["group-tool"],
+});
 
 const complete = { type: "complete", reason: "stop" } as const;
 const child = (label: string) =>
@@ -75,7 +81,7 @@ const task = (
 ) => ({
   type: "tool-call" as const,
   toolCallId: id,
-  toolName: "delegate",
+  toolName: "task",
   args: { description: id, subagent_type: "same-agent" },
   argsText: "{}",
   messages,
@@ -99,22 +105,15 @@ function RootMessage() {
   const components = useContext(Components);
   return (
     <MessagePrimitive.Root>
-      <MessagePrimitive.GroupedParts
-        groupBy={taskPresentationGroupBy}
-        indicator="never"
-      >
+      <MessagePrimitive.GroupedParts groupBy={taskGroups} indicator="never">
         {({ part, children }) => {
           if (part.type === "group-task")
             return (
               <div data-testid="original-part-call-a">
-                <TaskGroupPresentation
-                  group={part}
-                  contentComponents={components}
-                />
+                <TaskGroupContent group={part} contentComponents={components} />
               </div>
             );
-          if (part.type === "group-tool" || part.type === "group-reasoning")
-            return children;
+          if (part.type === "group-tool") return children;
           if (part.type === "tool-call")
             return part.toolUI ? null : <Fallback {...part} />;
           if (part.type === "text") return <p>{part.text}</p>;
@@ -125,7 +124,7 @@ function RootMessage() {
   );
 }
 const Registered = makeAssistantToolUI({
-  toolName: "delegate",
+  toolName: "task",
   render: () => <p>registered tool UI</p>,
 });
 function Scope({
@@ -159,6 +158,45 @@ function CapabilityProbe() {
 }
 
 describe("generic native task presentation", () => {
+  it("uses public composition for content unavailable in the bound card's renderer", async () => {
+    const messages = [parent([task("call-a", [child("original child")])])];
+    function BoundCardScope() {
+      const runtime = useExternalStoreRuntime({
+        messages,
+        isRunning: false,
+        onNew: async () => {},
+      });
+      const Message = () => (
+        <MessagePrimitive.Root>
+          <MessagePrimitive.Parts
+            components={{
+              tools: { Fallback: (part) => <RuntimeTaskCard part={part} /> },
+            }}
+          />
+        </MessagePrimitive.Root>
+      );
+      return (
+        <AssistantRuntimeProvider runtime={runtime}>
+          <ThreadPrimitive.Messages components={{ Message }} />
+        </AssistantRuntimeProvider>
+      );
+    }
+    const bound = render(<BoundCardScope />);
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: /call-a/ }));
+    expect(screen.getByText("original child")).toBeVisible();
+    expect(screen.queryByText("public reasoning")).not.toBeInTheDocument();
+    bound.unmount();
+    render(<Scope messages={messages} />);
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: /call-a/ }));
+    expect(screen.getByText("public reasoning")).toBeVisible();
+    expect(screen.getByRole("link", { name: "real source" })).toBeVisible();
+    expect(screen.getByText("real file")).toBeVisible();
+    expect(screen.getByRole("img", { name: "real image" })).toBeVisible();
+  });
   it("official_task_tray_opens_its_native_summary_without_an_activity_projection", async () => {
     function TrayScope() {
       const runtime = useExternalStoreRuntime({
@@ -199,16 +237,10 @@ describe("generic native task presentation", () => {
       .setup()
       .click(screen.getByRole("button", { name: /call-a/ }));
     expect(screen.getByText("child A")).toBeVisible();
-    await userEvent
-      .setup()
-      .click(screen.getByRole("button", { name: /Reasoning/ }));
     expect(screen.getByText("public reasoning")).toBeVisible();
     expect(screen.getByRole("link", { name: "real source" })).toBeVisible();
     expect(screen.getByText("real file")).toBeVisible();
     expect(screen.getByRole("img", { name: "real image" })).toBeVisible();
-    await userEvent
-      .setup()
-      .click(screen.getByRole("button", { name: /1 tool call/ }));
     expect(screen.getByTestId("full-fallback-same-child-tool")).toBeVisible();
   });
   it("renders the assistant after the original child user message", async () => {
@@ -230,7 +262,7 @@ describe("generic native task presentation", () => {
       .click(screen.getByRole("button", { name: /call-a/ }));
     expect(screen.getByText("delegated input")).toBeVisible();
     expect(screen.getByText("child after user")).toBeVisible();
-    expect(screen.getByRole("button", { name: /1 tool call/ })).toBeVisible();
+    expect(screen.getByText("inspect", { exact: false })).toBeVisible();
   });
   it("passes only public approval props to the official approval slot", () => {
     const pending = {
@@ -413,9 +445,6 @@ describe("generic native task presentation", () => {
     expect(screen.getByLabelText("child capability")).toHaveTextContent(
       "false",
     );
-    await userEvent
-      .setup()
-      .click(screen.getByRole("button", { name: /1 tool call/ }));
     const fallback = screen.getByTestId("full-fallback-pending");
     expect(
       within(fallback).getByText("Read-only approval prompt"),

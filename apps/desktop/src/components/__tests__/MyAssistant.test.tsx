@@ -98,9 +98,6 @@ jest.mock("@/components/chat/run-activity-presentation", () => ({
   RunActivityHost: ({ children }: React.PropsWithChildren) => children,
   useRunActivityDisclosure: () => ({ isOpen: () => false, setOpen: jest.fn() }),
 }));
-jest.mock("@/components/chat/task-presentation", () => ({
-  TaskGroupPresentation: () => null,
-}));
 jest.mock("@/components/chat/source-presentation", () => ({
   SourceTextPart: () => null,
   SourceDataUI: () => null,
@@ -218,6 +215,9 @@ describe("MyAssistant", () => {
     expect(screen.getByText("ready")).toBeInTheDocument();
     expect(screen.getByText("idle")).toBeInTheDocument();
     expect(mockUseStreamRuntime).toHaveBeenCalledTimes(1);
+    const threadComponents = mockThreadProps.mock.calls.at(-1)![0].components;
+    expect(threadComponents.AssistantMessage).toBeDefined();
+    expect(threadComponents.TaskGroup).toBeUndefined();
     expect(mockUseStreamRuntime).toHaveBeenCalledWith({
       apiUrl: connection.agentServerUrl,
       assistantId: connection.assistantId,

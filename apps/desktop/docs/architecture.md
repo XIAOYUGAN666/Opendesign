@@ -136,8 +136,12 @@ persistence/lifecycle 验收，不由 Phase 6 的受控重启证据代替。
 `MyAssistant.tsx` 保留唯一 `useStreamRuntime` / `AssistantRuntimeProvider`，在原 Thread 插槽装配
 `chat/run-activity-presentation.tsx`、`chat/task-presentation.tsx` 与可选 `chat/source-presentation.tsx`。
 官方 Run Activity、Reasoning、Tool Group / Tool Fallback 展示主过程；官方 Task Card 基础组件和
-公开 `MessagePartPrimitive.Messages` 展示原生委派，TaskTray 位于折叠区外，仅概览当前对话／分支
+公开 scoped view／只读 primitives 展示原生委派，TaskTray 位于折叠区外，仅概览当前对话／分支
 官方 runtime 提供的任务。通用任务组件不依赖子智能体名称、知识 schema 或业务 API。
+
+实际消费者是 `MyAssistant.tsx` 的 `components.AssistantMessage: RootAssistantMessage` → `Segment` → `TaskGroupContent` → 官方 TaskCard 基础组件 → `TaskTranscript/ScopedTaskMessages`。`ThreadMessage` 优先选择该消息组件，不进入 `DefaultAssistantMessage` 的 TaskGroup 插槽；死注册与错误 mock 已删除。registry 高层 TaskGroup / bound TaskCard 仅暴露 group/part、className，私有 NestedMessage 缺少 reasoning／可选内容与动作插槽，因此保留公开最小组合：官方分组的原索引经 PartByIndex 维持原作用域；同一根 useLangChainStream 与 useLangChainSubagents 按真实 task call ID 提供详情 target；展开时才挂载官方 useMessages。转换调用公开 convertLangChainBaseMessage / useExternalMessageConverter，渲染由 ReadonlyThreadProvider / ThreadPrimitive.Messages / Parts 完成，原内容 renderer 与审批 owner 保持。useValues 的真实 ToolMessage.status 补充消息通道没有携带的工具错误字段，按同一 child call ID 读取，不推断业务成败。Context 只传官方 stream、snapshot map 与状态消息引用；没有应用 converter、消息累计器、任务状态或业务查询。其他 adapter／既有只读附加记录保留 Messages primitive 的单一渲染入口。TaskTray 继续读取 thread.tasks，RunActivity 接收最小权威标记投影。
+
+2026-10-13 已证明触发边界：快速任务的自动 transcript 订阅可能在首次读取前被 terminal 暂停，或先收到完整快照后收到旧 replay。官方 ChatOpenAI＋HTTP I/O double、标准 dictionary SubAgent、纯公开 primitives、无应用装配／观测的对照仍可复现；同依赖改用官方 scoped 详情后连续 20 次通过。生产页面去除观测后的完整 11 例各重复 5 次，55 passed；知识成功、安全错误、inspector 的真实参数／返回与历史关联均覆盖。其余 owner 门禁见[联合验收清单](../tests/e2e/official-assistant-ui-tauri-checklist.md)。10 秒写盘不是该丢失的发布门槛；SDK、后端保护与并发配置均未为展示而修改。原生 Tauri、真实 Provider／知识服务及版本切换是独立未完成门槛。
 
 根标记由 Agent Server 的 `run_activity.py` 提供。前端以真实 source message 身份和原消息作用域
 投影内容，不按文字位置或消息数量推断阶段；未分类内容暂留外部，权威分类后可进入历史。

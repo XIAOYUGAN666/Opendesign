@@ -188,6 +188,7 @@ async def knowledge_window(request: Request) -> JSONResponse:
         _knowledge_released.set()
     else:
         await _knowledge_released.wait()
+        _knowledge_released.clear()
     return JSONResponse({"released": True})
 
 

@@ -16,9 +16,15 @@ const config: Config = {
   testPathIgnorePatterns: ["<rootDir>/Legacy-src/"],
 };
 
-// Exercise the real Markdown renderer in jsdom. These published ESM modules
-// need the existing Next/SWC transform rather than Jest's CJS loader.
-const markdownModules = [
+// Exercise the real Markdown and official LangChain view modules in jsdom.
+// Published ESM uses the existing Next/SWC transform rather than the CJS loader.
+const esmModules = [
+  "@assistant-ui[+/]react-langchain",
+  "@langchain[+/][^/]+",
+  "langsmith",
+  "p-queue",
+  "p-retry",
+  "p-timeout",
   "@assistant-ui[+/]react-markdown",
   "react-markdown",
   "remark-[^/]+",
@@ -47,16 +53,14 @@ const markdownModules = [
   "html-url-attributes",
   "web-namespaces",
 ].join("|");
-const markdownPath = `/node_modules/(?:\\.pnpm/)?(?:${markdownModules})(?:[/@])`;
+const esmPath = `/node_modules/(?:\\.pnpm/)?(?:${esmModules})(?:[/@])`;
 const resolveJestConfig = createJestConfig(config);
 const resolveConfig = async () => {
   const resolved = await resolveJestConfig();
   return {
     ...resolved,
     transformIgnorePatterns: resolved.transformIgnorePatterns?.map((pattern) =>
-      pattern.includes("node_modules")
-        ? `(?!.*${markdownPath})${pattern}`
-        : pattern,
+      pattern.includes("node_modules") ? `(?!.*${esmPath})${pattern}` : pattern,
     ),
   };
 };

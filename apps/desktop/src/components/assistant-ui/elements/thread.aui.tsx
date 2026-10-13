@@ -105,7 +105,6 @@ export type ThreadComponents = {
   ViewportFooterInteraction?: ElementType | undefined;
   ViewportFooterInteractionProps?: object;
   TaskGroup?: ComponentType<{group: ThreadGroupPart}>;
-  groupBy?: React.ComponentProps<typeof MessagePrimitive.GroupedParts>["groupBy"];
   ToolFallback?: ToolCallMessagePartComponent | undefined;
   Text?: TextMessagePartComponent | undefined;
   ToolGroup?:
@@ -198,7 +197,35 @@ const MODEL_OPTIONS: readonly {
   },
 ];
 
-const DEFAULT_GROUPS = groupPartByType({reasoning: ["group-reasoning"], "tool-call": ["group-tool"]});
+const messageGroupBy = groupPartByType({
+  reasoning: ["group-chainOfThought", "group-reasoning"],
+  "tool-call": ["group-chainOfThought", "group-tool"],
+  "standalone-tool-call": [],
+});
+
+type ThreadGroupKey =
+  | "group-chainOfThought"
+  | "group-reasoning"
+  | "group-tool"
+  | "group-task";
+
+const TASK_GROUP_PATH: readonly ThreadGroupKey[] = [
+  "group-chainOfThought",
+  "group-task",
+];
+
+const taskAwareGroupBy = (
+  part: Parameters<typeof messageGroupBy>[0],
+  context?: Parameters<typeof messageGroupBy>[1],
+): readonly ThreadGroupKey[] => {
+  const path = messageGroupBy(part, context);
+  return part.type === "tool-call" &&
+    part.messages !== undefined &&
+    path.length > 0 &&
+    !context?.toolUIs?.[part.toolName]?.length
+    ? TASK_GROUP_PATH
+    : path;
+};
 const EMPTY_COMPONENTS: ThreadComponents = {};
 
 const ThreadComponentsContext =
@@ -700,9 +727,9 @@ export const DefaultAssistantMessage: FC = () => {
     ToolFallback: ToolFallbackComponent = ToolFallback,
     ToolGroup,
     TaskGroup,
-    groupBy = DEFAULT_GROUPS,
     Text: TextComponent = MarkdownText,
   } = useContext(ThreadComponentsContext);
+  const groupBy = TaskGroup ? taskAwareGroupBy : messageGroupBy;
 
 
   return (
@@ -713,6 +740,8 @@ export const DefaultAssistantMessage: FC = () => {
         >
           {({ part, children }) => {
             switch (part.type) {
+              case "group-chainOfThought":
+                return <>{children}</>;
               case "group-task":
                 return TaskGroup ? <TaskGroup group={part} /> : <>{children}</>;
               case "group-tool":

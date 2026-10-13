@@ -13,6 +13,7 @@ import {
   MessagePrimitive,
   ThreadPrimitive,
   useAuiState,
+  groupPartByType,
   type ThreadMessage,
   type ToolCallMessagePartComponent,
 } from "@assistant-ui/react";
@@ -47,11 +48,7 @@ import {
   formatElapsed,
   useTaskElapsed,
 } from "@/components/assistant-ui/utils/task";
-import {
-  TaskGroupPresentation,
-  taskPresentationGroupBy,
-  type PartComponents,
-} from "./task-presentation";
+import { TaskGroupContent, type PartComponents } from "./task-presentation";
 import {
   getSourceMessageIds,
   parseRunActivityRecord,
@@ -170,6 +167,12 @@ type SegmentScope = {
   historyReadOnly?: boolean;
 };
 const SegmentContext = createContext<SegmentScope | undefined>(undefined);
+const activityGroups = groupPartByType({
+  reasoning: ["group-reasoning"],
+  "tool-call:task": ["group-task"],
+  "tool-call": ["group-tool"],
+  "standalone-tool-call": [],
+});
 const RootToolFallback: ToolCallMessagePartComponent = (part) => {
   const scope = useContext(SegmentContext)!;
   if (!scope.historyReadOnly && !scope.ownedToolCallIds.has(part.toolCallId))
@@ -225,9 +228,7 @@ function Segment() {
       : activity &&
         source?.logicalRunId === scope.logicalRunId &&
         source.sourceMessageId === scope.sourceId;
-    return !member || internal
-      ? ["group-omit"]
-      : taskPresentationGroupBy(part, context);
+    return !member || internal ? ["group-omit"] : activityGroups(part, context);
   };
   return (
     <MessagePrimitive.GroupedParts groupBy={groupBy} indicator="never">
@@ -236,7 +237,7 @@ function Segment() {
           return <></>;
         if (part.type === "group-task")
           return (
-            <TaskGroupPresentation
+            <TaskGroupContent
               group={part}
               contentComponents={components}
               historyReadOnly={scope.historyReadOnly}

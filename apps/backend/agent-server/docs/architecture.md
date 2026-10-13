@@ -130,6 +130,8 @@ skills 和 memories 是只读 instruction resources，不是 Python callable too
 
 工具 content 明示 `snapshot_id:evidence_key` 来源键和安全摘录；artifact 保存安全来源、真实 child search tool ID 与后端请求预算。模型只生成 summary/cited_source_ids/limitations。`KnowledgeEvidenceValidationMiddleware` 在公开模型调用边界按本次调用暂缓，核验后同时替换真实 AI/tool args/回执与实际 `structured_response`；普通检索观察在该次响应后正常公开，不封锁整个研究过程。旧 E 编号 registry 和完整研究结果状态副本已移除。无证据、已处理服务错误分别返回最小业务结果；程序异常、interrupt 与取消按框架传播。
 
+检索服务的已知失败使用 `KnowledgeSearchClientError(ToolException)`，由 `search_knowledge.handle_tool_error` 返回安全内容；官方 BaseTool 生成带真实 call ID、`status="error"` 的 ToolMessage 并发出 `on_tool_end`。不在工具已经发出异常事件后再由外层 middleware 补服务失败返回。原物理重试预算保留，日志仅记录允许的业务类别；Deadline middleware 只负责其期限边界。未处理 RuntimeError、interrupt 和取消继续传播。该边界不保证浏览器 scoped transcript 的所有快照均已就绪；联合验收仍检查真实工具参数和返回。
+
 根 `KnowledgeCitationsMiddleware` 在真实注册的标准 task handler 返回边界补 verified_sources artifact，并保留原 ToolMessage/Command 身份。其他工具不能自报该保留字段。父模型只校验当前答案的真实来源引用、页信息与跨任务一致性，不重做 child 研究判定；`source_presentation` 经官方 ui reducer 关联实际 final AI ID，同一来源保留必要的 task/search provenance。动态模型选择先于发布 guard，调用级 nostream 在实际执行 Context 生效，重试继承该边界。Auth 禁止运行输入注入来源/ui 事实，既有 HTTP 边界保护 checkpoint 写入和初始 supersteps，并拒绝公开原始 events/debug 与未过滤的内部重放；保留官方原生 domain event stream 和内部 debug 存储。
 
 知识子智能体使用官方 `create_agent(...) → CompiledSubAgent(runnable=原生编译图)`。锁定 Deep Agents 0.7.18 的 SubAgent 字典支持所需配置项，但 create_deep_agent 会给它加入 FilesystemMiddleware；该公开工具白名单至少保留 read_file，不能满足知识研究员仅调用 search_knowledge 的业务范围。实际 bind_tools 测试确认了额外 filesystem 工具；独立原生图保持唯一检索工具与 ToolStrategy 结构化输出，不新增能力过滤器或自定义 harness。应用不再包装子图 Runnable，也不维护 wrapped_graph 入口。知识工具仍通过 authenticated HTTP 调用 Business API；引用验证、预算和私有模型请求使用官方 AgentMiddleware。

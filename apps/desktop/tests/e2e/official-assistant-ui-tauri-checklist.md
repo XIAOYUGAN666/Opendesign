@@ -1,11 +1,20 @@
 # 官方运行过程迁移联合验收
 
-核对日期：2026-10-12。当前分支 `005-desktop-agent-product`，本轮在原会话逐项执行，没有子智能体、分支切换或部署。
+核对日期：2026-10-13。当前分支 `005-desktop-agent-product`，本轮在原会话逐项执行，没有子智能体、分支切换或部署。
 
-## 当前结论
+当前结果：知识浏览器回归已修复，Task 11 尚未完成。无观测的完整 11 例各重复 5 次，串行两轮均 **55 passed**，后一轮覆盖最终小修订；运行中、完成、刷新后真实工具参数/返回、safe error、公开 reasoning、三同名任务、来源与取消均覆盖。Agent focused **69 passed**、owner **654 passed**、full **737 passed / 49 skipped / 2 beta warnings**；Desktop focused **33 passed**、full **93 suites / 450 passed**、typecheck、static build通过，lint **0 errors / 4既有warnings**；标准 E2E **46 passed**、browser E2E **24 passed**。标准 E2E 首轮因 fonts.gstatic.com 超时未启动测试，未改配置的重跑通过。真实Tauri/Provider/知识服务、子审批UI、长期checkpoint与旧运行切换未由fixture证明，不能勾选迁移完成。
 
-Task 1–10 已实施；Task 11 尚未完成，禁止将本记录作为迁移放行。最终知识定义使用官方 create_agent → CompiledSubAgent(native graph)，没有整个子图的自定义 Runnable。SubAgent 字典已实际试验，但默认 filesystem 工具扩大了只检索的业务范围；原生图的实际模型绑定仅 search_knowledge 与结构化输出工具。原有低层 SSE 复现不能单独判定产品根因，最终依据严格的真实工具、参数、返回、历史与 DOM 验收。唯一 Runtime、通用 UI、并发 3 与业务保护不退回旧链路。
+第一处丢失已经按同一消费者证明。纯对照 task `44d03741-86f7-4b60-b409-5995b4673a07`、namespace `tools:24cc0db9-ba43-33d6-c86f-c537b78a1b21` 的自动 transcript 消费者实际读取 values seq **12/20/21 → 10 → done**；child tool `9da321a1-a100-4d6a-8df8-43a170bba241` 与真实 ToolMessage `d16d2362-3b5d-45cb-94c9-4177618cd264` 已在完整状态出现，随后旧快照只剩 human。生产 knowledge task `b0c5bb47-6c0d-4675-ae87-dfbc6d8caa92`、namespace `tools:11b48abc-d5b9-fbe7-0993-16ad7db07aaf` 的订阅首次读取即 done，附加数组为空。触发是暂缓模型输出的快速任务在订阅 ready 前 terminal 暂停，以及订阅扩展重放与已有 live 快照交错；消息不是后端未产生，10秒写盘不是发布门槛。观察只包装公开 subscribe/iterator，未新增订阅，随后移除；原始安全合成 JSON 保存在忽略的 `.superpowers/sdd/2026-10-10-official-assistant-ui-run-activity/`。
 
+纯官方对照已重新审计：官方 ChatOpenAI（只有HTTP模型I/O double）、标准 Deep Agents dictionary SubAgent、锁定 Runtime、公开 primitives，无应用 imports/Provider/Thread adapter/auth/业务middleware/测试观测；child disable_streaming 时 **4 passed / 1 failed / 15未运行**（maxFailures=1）。只改官网支持的 scoped 详情入口，同依赖、相同后端 **20 passed**。这证明不应继续把自动附加数组当唯一详情打开门槛；没有修改 SDK、加 seq过滤/transport/cache 或取消答案保护。
+
+生产实际消费者：MyAssistant.AssistantMessage → RootAssistantMessage → Segment → TaskGroupContent → 官方 TaskCard 基础组件 → TaskTranscript/ScopedTaskMessages。最高层 TaskGroup 注册被 override 绕过的错误主张已撤回。Card 已被官方发现即可打开，真正记录仍等待真实工具到达；展开时按原 task call ID 查官方 snapshot，useMessages/useValues 读取同一根 useLangChainStream。转换使用公开 convertLangChainBaseMessage/useExternalMessageConverter，ReadonlyThreadProvider/ThreadPrimitive.Messages/Parts 保留现有 renderer。消息通道的 ToolMessage 重建没有 status，工具样式按同一 scoped values 中对应 tool call ID 的真实 ToolMessage.status；不从安全回答或知识 schema 推断。Context只传官方引用，不存储或累计消息。其他adapter／既有附加记录的Messages入口与scoped详情互斥；每次委派一个完整详情，父正式结果另行保留。
+
+额外修正：专用 knowledge Playwright 以 E2E 模式却只填 Browser URL，曾错误连2024；现显式填 E2E Agent/API URL。模型fixture补公开 `_stream`，原生task/inspector chunks测试先RED后GREEN；生产发布guard不变。合成 HTTP hold/release 每次消费后复位，重复历史用唯一标题并核验原task ID。全部诊断入口与配置已移除。一次并行 next build 清理测试dev缓存导致42条后中断，已重启串行跑出的55 green替代该无效结果。
+
+限制：全量 format 最终仍有 **273 文件**不符合格式，未批量改写无关/官方源；本次详情源码、knowledge E2E、Jest 与 dedicated config 的定向 Prettier 检查通过。presentation 生成检查通过，approval/attachments/plugins/skills 的原始 check 因 CRLF 比较报 stale；只读重新生成比较确认 LF 规范化后相同，未改写这些无关契约或弱化 check。fixture 日志仍出现官方 ToolInvocationTracker 的 argsText 过渡告警，未屏蔽；真实参数与返回断言通过，不宣称零 console 告警。最终代码 full Jest 450 passed、原始 Next 配置下 typecheck、static build、lint、文档与 diff 检查通过；graphify AST 更新完成，未调用 LLM。Next 自动改动的两个类型配置文件已恢复到原内容。未执行真实 Provider/知识服务、Windows WebView、长期 checkpoint 与旧运行盘点/切换。Task 1–10 已实施，Task 11 保留未完成。
+
+以下 2026-10-11/12 记录为历史证据，不覆盖上面的本轮结果。
 下表为 2026-10-11 的基线记录；2026-10-12 的当前结果见后面的架构与逐层证据。
 
 | 层次                      | 实际证据                                                                                                                              | 结论与限制                                                                                                                                            |
@@ -16,7 +25,7 @@ Task 1–10 已实施；Task 11 尚未完成，禁止将本记录作为迁移放
 | Windows Tauri             | 只检查了隔离启动条件                                                                                                                  | 未运行 WebView：初轮 Docker 不可连接，续验 Docker 29.6.1 已可连接；本轮未建立 test-mode 自有 PostgreSQL 或执行原生验收，没有使用日常数据库            |
 | 真实知识 / Luna           | 检查 opt-in 与凭据可用性                                                                                                              | 当前进程 `OPENAI_API_KEY` 与 `RUN_KNOWLEDGE_RESEARCHER_LUNA_LIVE_TESTS` 未设置；未读取/输出秘密，未执行付费测试。已有 live 门禁继续有效               |
 
-## 本轮架构替换与逐层证据
+## 2026-10-12 架构替换与逐层证据（历史）
 
 | 旧职责                          | 官方接口／最终位置                                                         | 实际删除／必要保留                                                                                         |
 | ------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
