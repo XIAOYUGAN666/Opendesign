@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -334,3 +335,401 @@ async def run_snapshot_probe(case: str) -> dict[str, object]:
                         )[-10000:]
                     )
                     raise
+
+
+async def run_approval_probe(case: str) -> dict[str, object]:
+    """Run root-agent P02 against an isolated real local HTTP Server."""
+    if case not in {
+        "approve",
+        "reject",
+        "stop-running",
+        "abandon-pending",
+        "parallel",
+        "stop-respond-race",
+        "partial-end",
+        "auth-write",
+        "workspace-draft",
+    }:
+        raise ValueError("Unknown P02 case")
+    with TemporaryDirectory(prefix="plugin-approval-probe-") as directory:
+        application = stage_fixture_application(
+            Path(directory),
+            fixture_root=AGENT_ROOT / "tests/fixtures",
+            fixture_names=("unified_plugin_probe.py",),
+            config_name="langgraph.json",
+        )
+        (application / "langgraph.json").write_text(
+            json.dumps(
+                {
+                    "dependencies": ["."],
+                    "graphs": {"agent": "unified_plugin_probe:p02_make_graph"},
+                    "env": {},
+                    "auth": {
+                        "path": "unified_plugin_probe:p02_auth",
+                        "disable_studio_auth": True,
+                    },
+                    "http": {
+                        "app": "unified_plugin_probe:p02_app",
+                        "middleware_order": "auth_first",
+                        "enable_custom_route_auth": True,
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        with running_agent_server(
+            application,
+            workspace_root=AGENT_ROOT,
+            extra_env={
+                "AGENT_SERVER_STATE_DIR": str(application / "private-state"),
+                "PYTHONPATH": str(AGENT_ROOT),
+                "P02_AGENT_ROOT": str(AGENT_ROOT),
+                "E2B_API_KEY": "",
+                "LANGSMITH_TRACING": "false",
+            },
+        ) as server:
+            headers = {"authorization": "Bearer " + server.ui_token}
+            async with (
+                get_client(url=server.url, headers=headers) as client,
+                httpx.AsyncClient(
+                    base_url=server.url, headers=headers, timeout=30
+                ) as http,
+            ):
+                try:
+                    observed = await _approval_exercise(client, http, server, case)
+                    if report_dir := os.environ.get("P02_REPORT_DIR"):
+                        Path(report_dir, f"task-2-observation-{case}.json").write_text(
+                            json.dumps(observed, indent=2), encoding="utf-8"
+                        )
+                    return observed
+                except Exception as error:
+                    error.add_note(
+                        server.output_path.read_text(
+                            encoding="utf-8", errors="replace"
+                        )[-8000:]
+                    )
+                    raise
+
+
+def _interrupt_ids(state):
+    return [
+        interrupt["id"]
+        for task in state["tasks"]
+        for interrupt in task.get("interrupts", [])
+    ]
+
+
+async def _approval_exercise(client, http, server, case):
+    thread = (await client.threads.create())["thread_id"]
+    run = await client.runs.create(
+        thread,
+        "agent",
+        input={
+            "messages": [
+                {
+                    "role": "user",
+                    "content": "workspace-draft"
+                    if case == "workspace-draft"
+                    else "probe",
+                }
+            ]
+        },
+    )
+    await client.runs.join(thread, run["run_id"])
+    current = await client.threads.get_state(thread)
+    assert _interrupt_ids(current), current
+    before = (await http.get("/probe/state")).json()
+    result = {
+        "paused_run_status": (await client.runs.get(thread, run["run_id"]))["status"],
+        "interrupt_ids_before": _interrupt_ids(current),
+        "model_calls_before": before["model_calls"],
+        "checkpoint_before": current["checkpoint"],
+        "tool_call_ids": [
+            call["id"]
+            for message in current["values"]["messages"]
+            for call in message.get("tool_calls", [])
+            if call["id"].startswith("pending-")
+        ],
+    }
+    if case == "abandon-pending":
+        protected_thread = (await client.threads.create())["thread_id"]
+        protected_run = await client.runs.create(
+            protected_thread,
+            "agent",
+            input={"messages": [{"role": "user", "content": "probe"}]},
+        )
+        await client.runs.join(protected_thread, protected_run["run_id"])
+        protected_state = await client.threads.get_state(protected_thread)
+        assert protected_state["values"]["thread_approval_grants"]
+    if case == "stop-running":
+        response = await http.post(
+            f"/threads/{thread}/runs/{run['run_id']}/cancel",
+            params={"wait": "true", "action": "interrupt"},
+        )
+        result["cancel_status"] = response.status_code
+        result["cancel_error"] = response.json()
+    elif case in {"approve", "reject"}:
+        resume = {
+            interrupt["id"]: {
+                "decisions": [
+                    {"type": case} for _ in interrupt["value"]["action_requests"]
+                ]
+            }
+            for task in current["tasks"]
+            for interrupt in task["interrupts"]
+        }
+        response = await http.post(
+            f"/threads/{thread}/runs",
+            json={
+                "assistant_id": "agent",
+                "command": {"resume": resume},
+                "durability": "sync",
+            },
+        )
+        response.raise_for_status()
+        resumed = response.json()
+        await client.runs.join(thread, resumed["run_id"])
+    else:
+        if case == "auth-write":
+            payload = {"values": {"messages": []}, "as_node": "model"}
+            response = await http.post(
+                f"/threads/{thread}/state",
+                json=payload,
+                headers={"authorization": "Bearer " + server.internal_token},
+            )
+            result["unrestricted_runtime_update_status"] = response.status_code
+            result["guarded_ui_update_status"] = (
+                await http.post(f"/threads/{thread}/state", json=payload)
+            ).status_code
+            result["guarded_ui_bulk_initialization_status"] = (
+                await http.post(
+                    "/threads",
+                    json={
+                        "graph_id": "agent",
+                        "supersteps": [
+                            {
+                                "updates": [
+                                    {
+                                        "values": {"messages": []},
+                                        "as_node": current["tasks"][0]["name"],
+                                    }
+                                ]
+                            }
+                        ],
+                    },
+                )
+            ).status_code
+            result["forged_internal_update_status"] = (
+                await http.post(
+                    f"/threads/{thread}/state",
+                    json=payload,
+                    headers={
+                        "authorization": "Bearer " + server.internal_token,
+                        "x-probe-internal-intent": "forged",
+                    },
+                )
+            ).status_code
+            result.update((await http.get(f"/probe/production-auth/{thread}")).json())
+        if case == "stop-respond-race":
+            # One official interrupt covers both tool calls. A partial decision
+            # group must be rejected by the current real coordinator.
+            response = await http.post(
+                f"/threads/{thread}/runs",
+                json={
+                    "assistant_id": "agent",
+                    "command": {
+                        "resume": {
+                            result["interrupt_ids_before"][0]: {
+                                "decisions": [{"type": "approve"}]
+                            }
+                        }
+                    },
+                },
+            )
+            result["partial_respond_status"] = response.status_code
+            end_task = asyncio.create_task(
+                http.post(f"/probe/end/{thread}", json={"hold": True})
+            )
+            await http.get(f"/probe/between/{thread}")
+            result["respond_while_ending_status"] = (
+                await http.post(
+                    f"/threads/{thread}/runs",
+                    json={
+                        "assistant_id": "agent",
+                        "command": {
+                            "resume": {
+                                result["interrupt_ids_before"][0]: {
+                                    "decisions": [
+                                        {"type": "approve"},
+                                        {"type": "approve"},
+                                    ]
+                                }
+                            }
+                        },
+                    },
+                )
+            ).status_code
+            await http.post(f"/probe/between/{thread}")
+            response = await end_task
+        else:
+            response = await http.post(
+                f"/probe/end/{thread}", json={"fail_second": case == "partial-end"}
+            )
+        if case == "workspace-draft":
+            assert response.status_code == 409, response.text
+            result.update(response.json())
+        elif case == "partial-end":
+            assert response.status_code == 503, response.text
+            state = (await http.get("/probe/state")).json()
+            result["scope_phase"] = state["scopes"][thread]["phase"]
+            attempt = await http.post(
+                f"/threads/{thread}/runs",
+                json={
+                    "assistant_id": "agent",
+                    "input": {
+                        "messages": [{"role": "user", "content": "must be blocked"}]
+                    },
+                },
+            )
+            result["new_message_accepted"] = attempt.status_code < 400
+            retry = await http.post(f"/probe/end/{thread}", json={})
+            retry.raise_for_status()
+            result["retry_next"] = (await client.threads.get_state(thread))["next"]
+        else:
+            response.raise_for_status()
+            result.update(response.json())
+            final_checkpoint = (await client.threads.get_state(thread))["checkpoint"]
+            repeated = await http.post(f"/probe/end/{thread}", json={})
+            repeated.raise_for_status()
+            result["repeat_end_checkpoint_unchanged"] = (
+                repeated.json()["checkpoint"] == final_checkpoint
+            )
+            if case == "stop-respond-race":
+                other = (await client.threads.create())["thread_id"]
+                first = await client.runs.create(
+                    other,
+                    "agent",
+                    input={"messages": [{"role": "user", "content": "respond-first"}]},
+                )
+                await client.runs.join(other, first["run_id"])
+                pending = await client.threads.get_state(other)
+                resume = {
+                    interrupt["id"]: {
+                        "decisions": [
+                            {"type": "approve"}
+                            for _ in interrupt["value"]["action_requests"]
+                        ]
+                    }
+                    for task in pending["tasks"]
+                    for interrupt in task["interrupts"]
+                }
+                accepted = await http.post(
+                    f"/threads/{other}/runs",
+                    json={
+                        "assistant_id": "agent",
+                        "command": {"resume": resume},
+                        "durability": "sync",
+                    },
+                )
+                accepted.raise_for_status()
+                await http.get(f"/probe/execution/{other}")
+                result["end_after_respond_claim_status"] = (
+                    await http.post(f"/probe/end/{other}", json={})
+                ).status_code
+                await http.post(f"/probe/execution/{other}")
+                await client.runs.join(other, accepted.json()["run_id"])
+                result["respond_winner_dispatch_count"] = sum(
+                    item["thread"] == other
+                    for item in (await http.get("/probe/state")).json()["dispatches"]
+                )
+    final = await client.threads.get_state(thread)
+    observation = (await http.get("/probe/state")).json()
+    all_calls = {
+        call["id"]
+        for message in final["values"]["messages"]
+        for call in message.get("tool_calls", [])
+    }
+    paired = {
+        message["tool_call_id"]
+        for message in final["values"]["messages"]
+        if message["type"] == "tool"
+    }
+    result.update(
+        next=final["next"],
+        tasks=final["tasks"],
+        interrupt_ids_after=_interrupt_ids(final),
+        dispatch_count=sum(
+            item["thread"] == thread for item in observation["dispatches"]
+        ),
+        model_calls_after=observation["model_calls"],
+        unpaired_tool_call_ids=sorted(all_calls - paired),
+        execution_claims_deleted=len(
+            set(observation["scopes"][thread].get("claims_before", {}))
+            - set(observation["scopes"][thread].get("claims_after", {}))
+        ),
+        workspace_draft_retained=bool(final["values"].get("workspace_draft")),
+        observation=observation,
+    )
+    result.setdefault("scope_phase", observation["scopes"][thread]["phase"])
+    scope = observation["scopes"][thread]
+    result.update(
+        retained_claim_count=len(scope.get("claims_after", {})),
+        unrelated_grant_count=len(scope.get("grants_before", [])),
+        completed_claim_replay_blocked=scope.get("replay_blocked", False),
+    )
+    if case == "abandon-pending":
+        result["other_thread_state_unchanged"] = (
+            await client.threads.get_state(protected_thread)
+        ) == protected_state
+        subsequent = await client.runs.create(
+            thread,
+            "agent",
+            input={"messages": [{"role": "user", "content": "after-ended-answer"}]},
+        )
+        await client.runs.join(thread, subsequent["run_id"])
+        subsequent_state = await client.threads.get_state(thread)
+        result["next_message_new_logical_run"] = (
+            subsequent_state["values"]["effective_run_context"]["logicalRunId"]
+            != final["values"]["effective_run_context"]["logicalRunId"]
+        )
+        result["next_message_run_status"] = (
+            await client.runs.get(thread, subsequent["run_id"])
+        )["status"]
+    if case == "approve":
+        subsequent = await client.runs.create(
+            thread,
+            "agent",
+            input={"messages": [{"role": "user", "content": "next approval task"}]},
+        )
+        await client.runs.join(thread, subsequent["run_id"])
+        response = await http.post(f"/probe/end/{thread}", json={})
+        result["next_task_end_status"] = response.status_code
+        response.raise_for_status()
+        ended_state = await client.threads.get_state(thread)
+        messages = ended_state["values"]["messages"]
+        anchor = max(
+            index for index, message in enumerate(messages) if message.get("tool_calls")
+        )
+        latest_calls = messages[anchor]["tool_calls"]
+        latest_ids = {call["id"] for call in latest_calls}
+        result["next_task_tool_call_ids_reused"] = bool(
+            latest_ids.intersection(result["tool_call_ids"])
+        )
+        result["next_task_cancel_receipt_count"] = sum(
+            message.get("tool_call_id") in latest_ids
+            and message.get("status") == "error"
+            for message in messages[anchor + 1 :]
+        )
+        result["next_task_unpaired_tool_call_ids"] = sorted(
+            latest_ids
+            - {
+                message["tool_call_id"]
+                for message in messages[anchor + 1 :]
+                if message["type"] == "tool"
+            }
+        )
+        result["next_task_total_dispatch_count"] = sum(
+            item["thread"] == thread
+            for item in (await http.get("/probe/state")).json()["dispatches"]
+        )
+    return result

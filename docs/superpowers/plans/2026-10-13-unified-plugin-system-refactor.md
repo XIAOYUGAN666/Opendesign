@@ -12,7 +12,7 @@
 
 **Status / Authorization:** 用户已正式批准并授权完整 T01–T36 实施；按当前 DAG、Superpowers 实施／TDD／验证及逐任务审查推进。每任务完成验收后独立 Commit、普通 fast-forward Push 并核实远程 SHA，不夹带无关修改或既有未经授权历史。T06 公开仓库创建、必要源码同步和 Actions 验证已授权；正式 Stable Release／市场收录必须等待最后确认。当前阶段任务证据见下表；历史文档轮次的未执行记录不作为当前进度。
 
-### 实施记录（2026-10-13）
+### 实施记录（2026-10-13—14）
 
 执行基线：`D:/AI/Opendesign`，分支 `005-desktop-agent-product`，HEAD `97d238637b6ae71054ee2c1c285092aadcebd33d`；工作区／index 干净，`origin/005-desktop-agent-product` 实际远程 SHA 相同。两份批准文档及五角色配置已经存在于该基线；没有新 worktree／分支。当前显式依赖表核对为 36 任务、95 条直接依赖、无环；历史文档检查计数不替代当前 DAG。
 
@@ -20,15 +20,16 @@
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | T01 / P01 | P01 探针 Gate 已通过；11 项真实 HTTP 探针及 specified focused31 passed；final full749 passed/49 skipped/2既有beta warnings；准入别名负向控制真实失败并恢复，Sol High复审通过                              | Commit `4e4ce172` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实 |
 | T03 / P03 | 已通过组件可行性 Gate 和 Sol High 复审；RFEM focused13/full142+2skip，Rhino focused7/full393+14既有warning；Host stop及Windows树回收各1pass。固定只读验证全链仍须T14/T18/T20/T29接线，真实软件仍归T32/T33 | Commit `38afbb2d` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实 |
-| T02 / P02 | 进行中：真实 Root 图审批结束、受限 state 写入及 Workspace owner 结算探针；尚未通过 Gate                                                                                                                   | 无任务 Commit／Push                                                                      |
-| T04       | 静态契约验收通过；Manifest18/focused40 pass+1ignore/fullCargo215 pass+11ignore；fmt/Clippy/check/export及原签名Skills复验通过；Sol High两轮修复后Spec/qualityPASS                                         | 正在创建本任务Commit／Push；尚未核实远程                                                 |
+| T02 / P02 | 接口可行性验收及Sol High审查通过；full757 passed/49 skipped/2既有beta warnings。Workspace草稿放弃接点仍缺失，负向探针保留busy；T22必须补齐生产接线和owner结算，不能据此宣称产品终结路径已完成             | 验收完成，正在创建任务Commit／Push                                                       |
+| T04       | 静态契约验收通过；Manifest18/focused40 pass+1ignore/fullCargo215 pass+11ignore；fmt/Clippy/check/export及原签名Skills复验通过；Sol High两轮修复后Spec/qualityPASS                                         | Commit `710540f8` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实 |
+| T05       | 已完成只读预检，开始跨语言生成契约的TDD；当前V1入口与Host默认V2导出保留                                                                                                                                   | 无任务 Commit／Push                                                                      |
 | 其他任务  | 尚未执行                                                                                                                                                                                                  | 无任务 Commit／Push                                                                      |
 
 当前子智能体接口没有 `agent_type` 选择参数，显式读取已批准角色指令并按角色写明模型／强度派发，不静默继承。新派发曾因既有 pending_init 名额耗尽被拒绝；主智能体继续 T01，空位释放后已派发 Sol High 逐任务审查。最多 3 子智能体，不含主智能体。
 
 ## 已定稿的执行方式与可执行拓扑
 
-M固定 `D:/AI/Opendesign`、执行时已有分支；P固定 `D:/AI/opendesign-plugins`、独立Public仓库 `XIAOYUGAN666/opendesign-plugins` 的 `main`。不新增／切换功能分支，不创建额外Git worktree。本轮只改两文档；用户最终确认后直接进入正式实施，适当文件边界可并行，不再重开设计／计划。
+M固定 `D:/AI/Opendesign`、执行时已有分支；P固定 `D:/AI/opendesign-plugins`、独立Public仓库 `XIAOYUGAN666/opendesign-plugins` 的 `main`。不新增／切换功能分支，不创建额外Git worktree。用户已批准两文档并授权正式实施；按以下DAG及文件owner推进，不再重开设计／计划。
 
 **任务编号只是身份标识，实际按DAG执行。** 以下是一份可直接采用的串行拓扑（允许在满足同样依赖且不同文件owner时并行）：
 
@@ -334,7 +335,7 @@ assert observed["old_resource_stopped"] is False
 
 **必要回归范围：** `M/apps/backend/agent-server/tests/agent/test_knowledge_subagent_fixture.py` 的既有协议测试仅修正流监听完成条件：等待同一 tool call 的 native finished 和 child values 回执，保持所有原有身份／结果／计数断言；不修改知识库或子智能体实现。当前生产 UI ordinary state hook 的允许行为须作为负向现状记录；受限 ASGI fixture 的 UI 拒绝不冒充产品已修复。Workspace Task draft 缺少放弃接点时保持 ending/busy 和草稿，后续 T22 必须在真实 owner 补齐并验收，不能用 commit 代替放弃。
 
-- [ ] **Step 1：新增 test_cancel_does_not_consume_hitl、test_reject_can_continue_model、test_abandon_pairs_only_undispatched_tool_calls、test_parallel_stop_respond_is_serial、test_partial_end_blocks_new_message、test_runtime_cannot_write_arbitrary_state、test_end_preserves_workspace_draft_owner。** 先读当前 auth/请求边界，按 Root build_agent_graph 的真实 topology 做确定性 fixture；只读模拟 API，避免 E2B/模型费用。断言：
+- [x] **Step 1：新增 test_cancel_does_not_consume_hitl、test_reject_can_continue_model、test_abandon_pairs_only_undispatched_tool_calls、test_parallel_stop_respond_is_serial、test_partial_end_blocks_new_message、test_runtime_cannot_write_arbitrary_state、test_end_preserves_workspace_draft_owner。** 先读当前 auth/请求边界，按 Root build_agent_graph 的真实 topology 做确定性 fixture；只读模拟 API，避免 E2B/模型费用。断言：
 
 ```python
 assert observed["unrestricted_runtime_update_status"] == 403
@@ -343,10 +344,10 @@ assert partial["scope_phase"] == "ending" and not partial["new_message_accepted"
 assert observed["execution_claims_deleted"] == 0
 ```
 
-- [ ] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/integration/test_plugin_end_feasibility.py`。红灯必须指向消息未配对、pending 未消除、越权写或结束竞争；记录 HITL success/interrupt 状态，不能假定 cancel 支持它。
-- [ ] **Step 3：只在 fixture 实现官方受限结束实验。** 先 server-held cancel ToolMessage/status=error 更新，再 update_state(values=None,as_node=END)；用已有 coordinator 的 Thread 串行点保存 ending intent。探针验证 loopback request 的精确 Thread/checkpoint/阶段/patch digest 可经现有 ASGI boundary 标记、官方 Auth hook 放行该唯一内部写；普通 runtime／UI state update 仍拒绝，不能开放通用 runtime 写、worker 私有 API或客户端 goto。生产桥接归 T22。
-- [ ] **Step 4：同命令绿灯＋既有 test_approval_resume_boundary.py、test_workspace_approval_resume.py、test_approval_gate.py。** 断言两次 update 中间失败、重复 end、partial Respond 都不重复 dispatch；已完成 ToolMessage/claim/其他 Thread grants 不修改。END 绕过 after_agent 时，确认现有 Workspace draft/执行环境 owner 的安全结算接点；不能只清 plugin ref。 Run（本任务Agent cwd）：`./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/integration/test_plugin_end_feasibility.py tests/agent/test_approval_resume_boundary.py tests/agent/test_workspace_approval_resume.py tests/agent/test_approval_gate.py`，预期PASS。
-- [ ] **Step 5：关闭 P02 的接口／权限可行性 gate。** 真实 App 停止分支尚属 T22，必要时保留明确受限失败；任何无法安全结算的外部动作继续 busy/unknown。若所需 public hook 不可行，停在该路径验证，不私改 framework，不阻独立市场工作。
+- [x] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/integration/test_plugin_end_feasibility.py`。红灯必须指向消息未配对、pending 未消除、越权写或结束竞争；记录 HITL success/interrupt 状态，不能假定 cancel 支持它。
+- [x] **Step 3：只在 fixture 实现官方受限结束实验。** 先 server-held cancel ToolMessage/status=error 更新，再 update_state(values=None,as_node=END)；用已有 coordinator 的 Thread 串行点保存 ending intent。探针验证 loopback request 的精确 Thread/checkpoint/阶段/patch digest 可经现有 ASGI boundary 标记、官方 Auth hook 放行该唯一内部写；普通 runtime／UI state update 仍拒绝，不能开放通用 runtime 写、worker 私有 API或客户端 goto。生产桥接归 T22。
+- [x] **Step 4：同命令绿灯＋既有 test_approval_resume_boundary.py、test_workspace_approval_resume.py、test_approval_gate.py。** 断言两次 update 中间失败、重复 end、partial Respond 都不重复 dispatch；已完成 ToolMessage/claim/其他 Thread grants 不修改。END 绕过 after_agent 时，确认现有 Workspace draft/执行环境 owner 的安全结算接点；不能只清 plugin ref。 Run（本任务Agent cwd）：`./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/integration/test_plugin_end_feasibility.py tests/agent/test_approval_resume_boundary.py tests/agent/test_workspace_approval_resume.py tests/agent/test_approval_gate.py`，预期PASS。
+- [x] **Step 5：关闭 P02 的接口／权限可行性 gate。** 实际证据（2026-10-14）：真实Root图和公开SDK验证整群批准／拒绝、pending END、Stop/Respond竞争、partial end安全保留及Thread创建supersteps越权拒绝；当前success-HITL物理Run的官方cancel返回404，pending interrupt保留。工具ID复用的负向回归先发现0条新取消回执，按当前AI group配对后恢复2条且零额外dispatch；最终full `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q` 为757 passed/49 skipped/2既有beta warnings，指定focused47 passed、原协议回归1 passed、Ruff通过，Sol High审查通过。生产UI普通state写目前仍允许，与guarded fixture拒绝分开记录；Workspace真实seal_pending_draft后缺少公开Task草稿放弃接点，保持409 busy/ending/draft，未执行commit或END。T22必须补受限生产桥接及真实owner结算并再次验收；本Gate不把该缺口写成成功。审查Minor：cancel负向断言仍接受非403的其他错误码，T22应收紧为404/completed类别并纳入最终审查。真实App停止分支尚属T22；不可结算的外部动作继续busy/unknown，不私改framework，不阻独立市场工作。
 
 ### Task 3 / T03：P03 两 Provider 的 metadata 与 execution 观察探针
 

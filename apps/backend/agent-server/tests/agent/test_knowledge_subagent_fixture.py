@@ -51,6 +51,7 @@ def test_server_child_tool_returns_are_real_protocol_messages(tmp_path):
 
             async def collect():
                 events, ready, returned = [], asyncio.Event(), asyncio.Event()
+                paired_calls, finished_calls = set(), set()
                 async with httpx.AsyncClient(base_url=server.url, headers={"Authorization": "Bearer " + server.ui_token}, timeout=15) as http:
                     async def listen():
                         async with http.stream("POST", f"/threads/{tid}/stream/events", json={
@@ -62,7 +63,20 @@ def test_server_child_tool_returns_are_real_protocol_messages(tmp_path):
                                 if line.startswith("data:"):
                                     event = json.loads(line[5:])
                                     events.append(event)
-                                    if text in line:
+                                    params = event.get("params", {})
+                                    data = params.get("data", {})
+                                    if event.get("method") == "values" and params.get("namespace"):
+                                        messages = data.get("messages", [])
+                                        calls = {call["id"] for message in messages
+                                                 for call in message.get("tool_calls", [])
+                                                 if call["name"] == name}
+                                        paired_calls.update(message["tool_call_id"] for message in messages
+                                                            if message.get("tool_call_id") in calls)
+                                    if event.get("method") == "tools" and data.get("event") == "tool-finished":
+                                        finished_calls.add(data["tool_call_id"])
+                                    # A tool event may precede its child values snapshot.
+                                    # Keep listening until both actual protocol records arrive.
+                                    if paired_calls & finished_calls:
                                         returned.set()
                     listener = asyncio.create_task(listen())
                     try:
