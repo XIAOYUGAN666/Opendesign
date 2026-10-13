@@ -287,6 +287,8 @@ Host 自动刷新批准的 Stable 目录，在用户打开市场时可显式刷�
 
 同一 Host typed source 导出的 envelope.views 还绑定每个 `published/<id>/` 的规范化相对路径／逐文件摘要（包括根、Skills 和静态配置／预览）；这些记录由批准的制品 inventory 派生，并交叉核对 receipt 的根字节／发行身份。视图、官方发现文件和签名 snapshot 在同一个 `main` Git tree 提交；Host 以该提交标识读取文件，不能混读刷新前后的 raw/main。视图内容、根版本或 binding 失配拒绝刷新；安装下载仍唯一使用已签名 Windows Release binding。Stable 视图是生成的发布投影，不是第二手工插件清单或第二 Marketplace。
 
+校验归属须准确：发行生成端先用 receipt.filesDigest 验证完整制品 files.json 及其中的根原字节，再产生 signed envelope.views。Host 刷新时独立核对视图原字节与签名 views inventory、根／native 的发行字段及预览与 receipt.toolCatalogDigest；receipt 没有另一个 inventory 或独立根摘要字段，完整 files.json 不属于 portable 视图。实际安装时仍从签名资产验证完整 inventory，并核对已验证视图的根原字节与资产中的根一致；不能把市场签名者的投影证明描述为 Host 已取得完整制品逐字节证明。
+
 验证通过后保存完整 signed bytes、序号和验证结果；遇到下载、签名、来源、回退或解析失败，继续最近已验证快照并展示无法刷新，不覆盖良好缓存。没有良好缓存时如实显示市场不可用，仍展示本机可信安装。
 
 第一阶段的确定选择是：签名 release/market 的有效期限定新的安装和更新授权；已安装包保留安装时完整签名证据及受信接受记录，离线启动不因目录或该安装授权到期而自动失效。启动仍验证内容、安装身份、当前宿主兼容范围及本机已知撤销。签名数学验证与“安装当时是否获授权”分别核实，不能把到期当作内容摘要失效。

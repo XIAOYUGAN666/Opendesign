@@ -56,6 +56,58 @@ fn signature_covers_manifest_archive_and_validity() {
 }
 
 #[test]
+fn scoped_host_release_trust_rejects_a_valid_signature_for_another_package() {
+    use desktop_core::plugins::host::trust::PublisherScope;
+    use std::collections::BTreeSet;
+    let (_, release) = signed();
+    let signing = SigningKey::from_bytes(&[7; 32]);
+    let trust = PublisherTrust::with_scopes(
+        [("test-key".into(), signing.verifying_key().to_bytes())],
+        [(
+            "test-key".into(),
+            PublisherScope {
+                repository_identity: "github:XIAOYUGAN666/opendesign-plugins".into(),
+                release_packages: BTreeSet::from(["rhino".into()]),
+                marketplace_packages: BTreeSet::new(),
+            },
+        )],
+    );
+    assert_eq!(
+        trust.verify(&release, 150, None).err(),
+        Some(PluginError::UntrustedRelease)
+    );
+}
+
+#[test]
+fn compiled_publisher_policy_is_typed_closed_and_contains_both_existing_roots() {
+    let raw = include_bytes!("../resources/plugins/publisher-trust.v1.json");
+    assert!(PublisherTrust::from_protected_policy(raw).is_ok());
+    let base: serde_json::Value = serde_json::from_slice(raw).unwrap();
+    for kind in 0..5 {
+        let mut bad = base.clone();
+        match kind {
+            0 => bad["publishers"]
+                .as_object_mut()
+                .unwrap()
+                .remove("publisher-v1")
+                .map(|_| ())
+                .unwrap(),
+            1 => {
+                bad["publishers"]["publisher-v1"]["scope"]["repositoryIdentity"] =
+                    serde_json::json!("github:attacker/repo")
+            }
+            2 => bad["publishers"]["publisher-v1"]["publicKey"] = serde_json::json!("invalid"),
+            3 => bad["publishers"]["publisher-v1"]["scope"]["unexpected"] = serde_json::json!(true),
+            _ => bad["schemaVersion"] = serde_json::json!(2),
+        };
+        assert!(
+            PublisherTrust::from_protected_policy(&serde_json::to_vec(&bad).unwrap()).is_err(),
+            "policy mutation {kind} must fail closed"
+        );
+    }
+}
+
+#[test]
 fn signature_covers_optional_rhino_native_identity_and_digests() {
     let signing = SigningKey::from_bytes(&[7; 32]);
     let trust =

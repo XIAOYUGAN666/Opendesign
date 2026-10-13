@@ -124,6 +124,13 @@ Agent Server 使用标准 MCP discovery 获得实际 Provider tool catalog；`ru
 - 确定性测试使用 loopback fake origin 覆盖上述分支；真实网络下载另行以 opt-in `PLUGIN_DOWNLOAD_NETWORK_SMOKE=1` 的 ignored test 取证，不得把 fake-origin 结果表述为真实代理链路证据。
 - GitHub release 下载保留 Reqwest system proxy；只访问本机固定 loopback route 的 Agent/API/control client 用 `.no_proxy()`，不把带本机 bearer 的控制请求交给系统代理。loopback 单测也注入 no-proxy client，避免它们由开发机代理配置决定结果。
 
+### 官方插件市场的验证与接线边界
+
+- `plugins/host/marketplace.rs` 提供固定官方仓库的签名市场验证／缓存基础能力。刷新只解析一次 `main` 提交，再从该不可变提交读取标准市场、签名 snapshot 和完整 `published/` portable 视图；开发中的插件根不能替代 Stable 视图。当前这些接口尚未接入正常 manager／WebView 安装路径，接线和原安装事务记录仍分别归后续 Host 任务。
+- `resources/plugins/publisher-trust.v1.json` 是编译进 Host 的单一受保护签名策略：公钥、发行插件范围与市场签名用途在同一 typed policy 中校验。它不注册 Provider、软件 routine 或插件身份，不接受下载内容提供的新信任根。测试签名根不进入 production 策略。
+- 市场 cache 与已认证信任 checkpoint 复用既有 snapshot journal，职责分别是展示已验证字节与保留已知授权版本／撤销。已知新版本的视图刷新失败，不能让旧 cache 继续授权新安装／更新；原字节可保留供展示。仅 cache 损坏不丢弃已经认证的撤销，trust 自身不可验证则拒绝授权。撤销仅匹配已认证插件身份与制品摘要；旧安装授权 TTL 到期不抹掉真实撤销。
+- 市场签名证明 portable 视图字节及根发行字段／工具预览绑定；它不代替安装制品的完整 `files.json` 验证。后续安装事务必须验证全部制品文件，再将资产 `plugin.json` 与市场已验证根的原字节核对。离线已安装信任需要 Host 原接受记录、原签名、实际目录完整性与当前兼容检查；cache 中存在条目不能表述为已安装或已连接。
+
 ### 开发态 Tauri MCP bridge
 
 - `tauri-plugin-mcp-bridge = "0.13"` 是独立的开发态诊断依赖。`lib.rs` 只在 `cfg(debug_assertions)` 下注册它，并使用 `Config::localhost_only()`；WebSocket 从 `127.0.0.1:9223` 开始选择可用端口。

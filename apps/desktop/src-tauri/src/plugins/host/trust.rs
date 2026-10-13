@@ -1,27 +1,19 @@
 //! Shared publisher verification and canonical serialization.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ed25519_dalek::{Signature, VerifyingKey};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use super::{
     catalog::SignedReleaseV1,
-    types::{valid_digest, PluginError, ReleaseManifestV1},
+    types::{valid_digest, valid_domain_id, PluginError, ReleaseManifestV1},
 };
 
 pub const PUBLISHER_V1_KEY_ID: &str = "publisher-v1";
-const PUBLISHER_V1_PUBLIC_KEY: [u8; 32] = [
-    0xcc, 0x4d, 0x65, 0xe3, 0x21, 0x41, 0xf8, 0xda, 0x8d, 0xae, 0x87, 0x7d, 0xdd, 0x85, 0x5e, 0x2e,
-    0xf2, 0x12, 0xde, 0x85, 0x9b, 0xc7, 0x83, 0x8e, 0x81, 0xe9, 0x5b, 0x0d, 0x83, 0xef, 0x3a, 0xc0,
-];
 pub const PUBLISHER_RHINO_V1_KEY_ID: &str = "rhino-publisher-v1";
-const PUBLISHER_RHINO_V1_PUBLIC_KEY: [u8; 32] = [
-    0x21, 0xe3, 0xd6, 0x26, 0xff, 0x79, 0x53, 0x30, 0x43, 0x37, 0xe8, 0xb1, 0xe2, 0x1b, 0xca, 0xec,
-    0x86, 0xbd, 0xf7, 0xb7, 0xaa, 0x36, 0x9c, 0x11, 0x46, 0xf2, 0x5c, 0xd0, 0x36, 0x24, 0x51, 0x3b,
-];
 
 pub fn canonical_bytes(value: &impl Serialize) -> Result<Vec<u8>, PluginError> {
     fn ordered(value: Value) -> Value {
@@ -55,8 +47,47 @@ pub(crate) fn encode_digest(digest: &[u8]) -> String {
     encoded
 }
 
+pub(crate) type RevokedArchives = BTreeMap<String, BTreeSet<String>>;
+
+pub(crate) fn merge_revocations(target: &mut RevokedArchives, source: &RevokedArchives) {
+    for (package, archives) in source {
+        target
+            .entry(package.clone())
+            .or_default()
+            .extend(archives.iter().cloned());
+    }
+}
+
+pub(crate) fn archive_is_revoked(archives: &RevokedArchives, package: &str, digest: &str) -> bool {
+    archives
+        .get(package)
+        .is_some_and(|digests| digests.contains(digest))
+}
+
 pub struct PublisherTrust {
     keys: BTreeMap<String, [u8; 32]>,
+    scopes: Option<BTreeMap<String, PublisherScope>>,
+    revoked_archives: RevokedArchives,
+}
+
+/// Protected Host policy, never learned from downloaded publication metadata.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PublisherScope {
+    pub repository_identity: String,
+    pub release_packages: BTreeSet<String>,
+    pub marketplace_packages: BTreeSet<String>,
+}
+
+/// Reuse common V1 structural checks while retaining the actual signed startup V2 bytes.
+/// This is not a startup decoder; V2 root/receipt equality is checked by manifest::verify_receipt.
+pub(crate) fn validate_release_structure(release: &ReleaseManifestV1) -> Result<(), PluginError> {
+    if !matches!(release.startup_envelope_version, 1 | 2) {
+        return Err(PluginError::InvalidContract);
+    }
+    let mut common = release.clone();
+    common.startup_envelope_version = 1;
+    common.validate()
 }
 
 #[derive(Clone)]
@@ -87,44 +118,170 @@ impl VerifiedRelease {
 }
 
 impl PublisherTrust {
-    pub fn production() -> Self {
-        Self {
-            keys: BTreeMap::from([
-                (PUBLISHER_V1_KEY_ID.to_string(), PUBLISHER_V1_PUBLIC_KEY),
-                (
-                    PUBLISHER_RHINO_V1_KEY_ID.to_string(),
-                    PUBLISHER_RHINO_V1_PUBLIC_KEY,
-                ),
-            ]),
+    /// Only protected Host configuration may call this; never downloaded key or plugin metadata.
+    /// Production embeds its single reviewed policy resource and cannot select another file/URL.
+    pub fn from_protected_policy(bytes: &[u8]) -> Result<Self, PluginError> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase", deny_unknown_fields)]
+        struct Policy {
+            schema_version: u32,
+            publishers: BTreeMap<String, Publisher>,
         }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase", deny_unknown_fields)]
+        struct Publisher {
+            public_key: String,
+            scope: PublisherScope,
+        }
+        if bytes.len() > 65536 {
+            return Err(PluginError::InvalidContract);
+        }
+        let policy: Policy =
+            serde_json::from_slice(bytes).map_err(|_| PluginError::InvalidContract)?;
+        if policy.schema_version != 1
+            || policy.publishers.len() != 2
+            || !policy.publishers.contains_key(PUBLISHER_V1_KEY_ID)
+            || !policy.publishers.contains_key(PUBLISHER_RHINO_V1_KEY_ID)
+        {
+            return Err(PluginError::InvalidContract);
+        }
+        let mut keys = BTreeMap::new();
+        let mut scopes = BTreeMap::new();
+        for (id, publisher) in policy.publishers {
+            let scope = publisher.scope;
+            if scope.repository_identity != super::marketplace::OFFICIAL_REPOSITORY
+                || scope.release_packages.is_empty()
+                || scope.release_packages.len() > 64
+                || scope.marketplace_packages.len() > 64
+                || scope
+                    .release_packages
+                    .iter()
+                    .chain(&scope.marketplace_packages)
+                    .any(|p| !valid_domain_id(p) || !super::marketplace::safe_view_path(p))
+            {
+                return Err(PluginError::InvalidContract);
+            }
+            let encoded = publisher.public_key.as_bytes();
+            if encoded.len() != 64
+                || !encoded
+                    .iter()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b))
+            {
+                return Err(PluginError::InvalidContract);
+            }
+            let mut key = [0_u8; 32];
+            for (index, pair) in encoded.chunks_exact(2).enumerate() {
+                let hex = std::str::from_utf8(pair).map_err(|_| PluginError::InvalidContract)?;
+                key[index] =
+                    u8::from_str_radix(hex, 16).map_err(|_| PluginError::InvalidContract)?;
+            }
+            VerifyingKey::from_bytes(&key).map_err(|_| PluginError::InvalidContract)?;
+            keys.insert(id.clone(), key);
+            scopes.insert(id, scope);
+        }
+        let released: BTreeSet<_> = scopes
+            .values()
+            .flat_map(|scope| scope.release_packages.iter())
+            .cloned()
+            .collect();
+        if scopes
+            .values()
+            .any(|scope| !scope.marketplace_packages.is_subset(&released))
+        {
+            return Err(PluginError::InvalidContract);
+        }
+        Ok(Self {
+            keys,
+            scopes: Some(scopes),
+            revoked_archives: BTreeMap::new(),
+        })
+    }
+    pub fn production() -> Self {
+        Self::from_protected_policy(include_bytes!(
+            "../../../resources/plugins/publisher-trust.v1.json"
+        ))
+        .expect("bundled reviewed publisher policy")
     }
 
     pub fn new(keys: impl IntoIterator<Item = (String, [u8; 32])>) -> Self {
         Self {
             keys: keys.into_iter().collect(),
+            scopes: None,
+            revoked_archives: BTreeMap::new(),
         }
     }
 
-    pub fn verify(
+    pub fn with_scopes(
+        keys: impl IntoIterator<Item = (String, [u8; 32])>,
+        scopes: impl IntoIterator<Item = (String, PublisherScope)>,
+    ) -> Self {
+        Self {
+            keys: keys.into_iter().collect(),
+            scopes: Some(scopes.into_iter().collect()),
+            revoked_archives: BTreeMap::new(),
+        }
+    }
+
+    pub(crate) fn retain_revocations(&mut self, archives: &RevokedArchives) {
+        merge_revocations(&mut self.revoked_archives, archives);
+    }
+
+    pub(crate) fn verify_market_signature(
         &self,
-        signed: &SignedReleaseV1,
-        now: u64,
-        previous: Option<(u64, &str)>,
-    ) -> Result<VerifiedRelease, PluginError> {
-        signed.release.validate()?;
+        key_id: &str,
+        repository: &str,
+        packages: &BTreeSet<String>,
+        bytes: &[u8],
+        signature: &str,
+    ) -> Result<(), PluginError> {
+        let scope = self
+            .scopes
+            .as_ref()
+            .and_then(|scopes| scopes.get(key_id))
+            .ok_or(PluginError::UntrustedRelease)?;
+        if scope.repository_identity != repository
+            || scope.marketplace_packages.is_empty()
+            || !packages.is_subset(&scope.marketplace_packages)
+        {
+            return Err(PluginError::UntrustedRelease);
+        }
+        self.verify_signature(key_id, bytes, signature)
+    }
+
+    pub(crate) fn authenticate_receipt(&self, signed: &SignedReleaseV1) -> Result<(), PluginError> {
+        validate_release_structure(&signed.release)?;
+        if let Some(scopes) = &self.scopes {
+            let scope = scopes
+                .get(&signed.publisher_key_id)
+                .ok_or(PluginError::UntrustedRelease)?;
+            if !scope.release_packages.contains(&signed.release.package_id) {
+                return Err(PluginError::UntrustedRelease);
+            }
+        }
         if !valid_signed_asset_url(&signed.archive.url)
             || !valid_digest(&signed.archive.sha256)
             || signed.archive.byte_length == 0
             || signed.archive.byte_length > 1024 * 1024 * 1024
+            || signed.expires_at <= signed.not_before
         {
             return Err(PluginError::InvalidContract);
         }
-        let key = self
-            .keys
-            .get(&signed.publisher_key_id)
-            .ok_or(PluginError::UntrustedRelease)?;
+        self.verify_signature(
+            &signed.publisher_key_id,
+            &signed.signing_bytes()?,
+            &signed.signature,
+        )
+    }
+
+    fn verify_signature(
+        &self,
+        key_id: &str,
+        payload: &[u8],
+        signature: &str,
+    ) -> Result<(), PluginError> {
+        let key = self.keys.get(key_id).ok_or(PluginError::UntrustedRelease)?;
         let key = VerifyingKey::from_bytes(key).map_err(|_| PluginError::UntrustedRelease)?;
-        let encoded = signed.signature.as_bytes();
+        let encoded = signature.as_bytes();
         if encoded.len() != 128
             || !encoded
                 .iter()
@@ -138,9 +295,45 @@ impl PublisherTrust {
             bytes[index] =
                 u8::from_str_radix(hex, 16).map_err(|_| PluginError::UntrustedRelease)?;
         }
-        key.verify_strict(&signed.signing_bytes()?, &Signature::from_bytes(&bytes))
-            .map_err(|_| PluginError::UntrustedRelease)?;
-        if signed.revoked {
+        key.verify_strict(payload, &Signature::from_bytes(&bytes))
+            .map_err(|_| PluginError::UntrustedRelease)
+    }
+
+    pub fn verify_installed(
+        &self,
+        receipt: &SignedReleaseV1,
+        acceptance: &super::marketplace::InstallationAcceptanceV1,
+    ) -> Result<VerifiedRelease, PluginError> {
+        self.authenticate_receipt(receipt)?;
+        if receipt.revoked
+            || archive_is_revoked(
+                &self.revoked_archives,
+                &receipt.release.package_id,
+                &receipt.archive.sha256,
+            )
+        {
+            return Err(PluginError::ReleaseRevoked);
+        }
+        acceptance.verify_binding(receipt)?;
+        Ok(VerifiedRelease {
+            signed: receipt.clone(),
+        })
+    }
+
+    pub fn verify(
+        &self,
+        signed: &SignedReleaseV1,
+        now: u64,
+        previous: Option<(u64, &str)>,
+    ) -> Result<VerifiedRelease, PluginError> {
+        self.authenticate_receipt(signed)?;
+        if signed.revoked
+            || archive_is_revoked(
+                &self.revoked_archives,
+                &signed.release.package_id,
+                &signed.archive.sha256,
+            )
+        {
             return Err(PluginError::ReleaseRevoked);
         }
         if signed.not_before > now

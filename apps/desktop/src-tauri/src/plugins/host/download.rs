@@ -55,7 +55,7 @@ pub fn validated_release_redirect(location: &str) -> Result<reqwest::Url, Plugin
 ///
 /// Deterministic tests inject a no-proxy client for their loopback fake origin; the opt-in network
 /// smoke is the separate proof for the production system-proxy policy.
-fn client() -> Result<reqwest::Client, PluginError> {
+pub(crate) fn client() -> Result<reqwest::Client, PluginError> {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         // Large signed artifacts may be transferred through a slow but healthy operator proxy.

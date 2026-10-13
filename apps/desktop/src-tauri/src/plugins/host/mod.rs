@@ -8,6 +8,7 @@ pub(crate) mod diagnostics;
 pub mod download;
 pub mod installer;
 pub mod manifest;
+pub mod marketplace;
 pub mod process;
 pub mod secrets;
 pub(crate) mod snapshot;

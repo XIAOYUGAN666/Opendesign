@@ -28,7 +28,8 @@
 | T07       | 最终P root19 passed，526.912s；9源码冻结、Producer同源schema1 passed、真实重复build字节一致；Sol High fix1 Spec／quality通过；fixture-only候选，不代表真实Provider／Stable                                                  | P Commit `eceed3d7` 已Push到origin/main并核实远程SHA；M Commit `1006dc15` 已Push到既有005分支并核实远程SHA                 |
 | T08       | 最终本地完整49 passed／575.475s，13hash／Sol High fix1／YAML／actionlint通过；对应SHA远端Actions根49项、Windows fixture4项通过；真实Provider明确notPresent                                                                  | P Commit `ce629fd5` 已Push origin/main并核实；Actions `38472222506` completed/success；M进度Commit `f64cd7ca` 已Push并核实 |
 | T17       | 最终95 focused／完整817 passed49 skipped2既有beta warnings、677.68s；真实SDK Store／Auth、生成及12hash通过；Sol High fix1通过，Ruff新增0／既有17保留                                                                        | M Commit `e6f48e8c` 已Push到既有005分支并核实远程SHA                                                                       |
-| T18       | 最终59 focused／完整854 passed49 skipped2既有beta warnings，676.22s；11hash与Sol High fix1通过，Ruff新增0／既有13；中间4个CIM失败保留，原例4 passed                                                                         | 已验收；本任务Git交付随后核实                                                                                              |
+| T18       | 最终59 focused／完整854 passed49 skipped2既有beta warnings，676.22s；11hash与Sol High fix1通过，Ruff新增0／既有13；中间4个CIM失败保留，原例4 passed                                                                         | M Commit `3ebf3ff2` 已Push到既有005分支并核实远程SHA                                                                       |
+| T10       | 最终Rust258 passed/11既有ignored，marketplace31、catalog14+1ignored、download2；fmt/Clippy/check、冻结10hash、Sol High fix1通过；正常接线／完整安装与实机仍待后续任务                                                       | 本任务验收完成；本地Commit、Push及远程SHA核实待交付窗口执行                                                                |
 | 其他任务  | 尚未验收                                                                                                                                                                                                                    | 无任务 Commit／Push                                                                                                        |
 
 当前子智能体接口没有 `agent_type` 选择参数，显式读取已批准角色指令并按角色写明模型／强度派发，不静默继承。新派发曾因既有 pending_init 名额耗尽被拒绝；主智能体继续 T01，空位释放后已派发 Sol High 逐任务审查。最多 3 子智能体，不含主智能体。
@@ -647,12 +648,13 @@ assert not fixture_signer_authorizes_stable
 
 - Create `M/apps/desktop/src-tauri/src/plugins/host/marketplace.rs`
 - Modify `M/apps/desktop/src-tauri/src/plugins/host/{catalog.rs,trust.rs,download.rs,mod.rs}`
+- Create `M/apps/desktop/src-tauri/resources/plugins/publisher-trust.v1.json`（Host typed scope加载的单一受保护编译数据；保留既有公钥／签名目的与来源／插件授权范围，不把软件身份写入Host执行代码，也不是第二插件清单）
 - Create `M/apps/desktop/src-tauri/tests/plugin_marketplace.rs`
 - Modify `M/apps/desktop/src-tauri/tests/{plugin_catalog_trust.rs,plugin_download.rs}`
 
 **官方接点／Interfaces:** `MarketplaceClient.refresh(source: &OfficialSourceV1) -> Result<VerifiedMarketSnapshot,PluginError>`；`PublisherTrust.verify_installed(receipt: &SignedReleaseV1, acceptance: &InstallationAcceptanceV1) -> Result<VerifiedRelease,PluginError>`。T10 定义 OfficialSourceV1/VerifiedMarketSnapshot/InstallationAcceptanceV1，source 仅 Host 受保护配置；复用 Ed25519/canonical bytes/reqwest 与当前 origin/redirect/proxy 规则。
 
-- [ ] **Step 1：test_bad_market_keeps_verified_cache、test_known_revocation_survives_bad_refresh、test_expired_install_authorization_does_not_expire_accepted_package、test_expired_market_cannot_authorize_new_install、test_development_main_version_never_replaces_stable、test_mixed_market_tree_or_view_receipt_mismatch_rejected。** 目录回退、signer范围错、外域 asset、首次无cache、已知撤销分别断言；不是把expiry整体忽略。
+- [x] **Step 1：test_bad_market_keeps_verified_cache、test_known_revocation_survives_bad_refresh、test_expired_install_authorization_does_not_expire_accepted_package、test_expired_market_cannot_authorize_new_install、test_development_main_version_never_replaces_stable、test_mixed_market_tree_or_view_receipt_mismatch_rejected。** 目录回退、signer范围错、外域 asset、首次无cache、已知撤销分别断言；不是把expiry整体忽略。
 
 ```rust
 assert_eq!(after_bad_refresh.digest, last_verified.digest);
@@ -662,12 +664,18 @@ assert!(view_manifest_bytes_match_signed_release && candidate_main_is_ignored);
 assert!(mixed_commit_or_modified_published_view_rejected);
 ```
 
-- [ ] **Step 2：Run（Tauri）** `cargo test --test plugin_marketplace`；预期在 whole-market binding／离线接受记录缺失时 FAIL。
-- [ ] **Step 3：实现 refresh/verify_installed。** 先解析一次 main 提交标识，再以该标识读取 market／snapshot／published 文件，防止混读。market raw digest＋receipt bindings＋Stable 视图 inventory＋sequence/有效期验签，视图根与 receipt.inventory 逐字节核对后写既有 snapshot；known trust revision/revokes 先单调保存。安装／更新检查当前授权期，已接受安装验证原签名字节、acceptance身份、inventory/当前兼容／本机撤销；不使用最新网络成功作为离线启动条件，也不以目录自带新根扩 trust。
-- [ ] **Step 4：运行 marketplace、catalog_trust、download 三个 integration targets（各单独命令）。** 预期 PASS；cache 标记如实，root/source未配置时市场不可用而已安装可用，不能使用虚构 GitHub URL fallback。
-- [ ] **Step 5：出口／失败：** 下载/解析/验签失败只保留良好缓存，初次失败不报空市场成功；执行信任被撤销则 hard block。T06远程身份已固定；T35才启用经最终确认的正式Stable条目及公开资产网络证据。
+- [x] **Step 2：Run（Tauri）** `cargo test --test plugin_marketplace`；预期在 whole-market binding／离线接受记录缺失时 FAIL。
+- [x] **Step 3：实现 refresh/verify_installed。** 先解析一次 main 提交标识，再以该标识读取 market／snapshot／published 文件，防止混读。验签market raw digest、原receipt bindings、Stable视图inventory及sequence/有效期，逐字节核已签名views与取得的portable文件，并核根发行字段／preview摘要后写既有snapshot；known trust revision/revokes先单调保存。T12下载完整资产后再核files.json与全部文件，并将资产根原字节与本快照根核对。安装／更新检查当前授权期和未被替代的cache，已接受安装验证原签名字节／acceptance身份／已知撤销；实际安装目录inventory和当前兼容由其运行owner重验。不使用最新网络成功作为离线启动条件，也不以目录自带新根扩trust。
+- [x] **Step 4：运行 marketplace、catalog_trust、download 三个 integration targets（各单独命令）。** 预期 PASS；cache 标记如实，root/source未配置时市场不可用而已安装可用，不能使用虚构 GitHub URL fallback。
+- [x] **Step 5：出口／失败：** 下载/解析/验签失败只保留良好缓存，初次失败不报空市场成功；执行信任被撤销则 hard block。T06远程身份已固定；T35才启用经最终确认的正式Stable条目及公开资产网络证据。
 
 **当前owner接线边界：** 正常install／update目录选择实际在manager.rs，通用map接线归T11；既有安装记录的接受事实持久化归T12。T10先完成本节列出的真实验证／缓存接口及负向验收，T11再接入正常路径并移除编译目录的更新fallback，T12把InstallationAcceptanceV1接入原安装事务记录；这些交接不能被表述为T10已切换UI或真实安装链。不可为缓存或接受事实增设任务状态系统／数据库，也不可因分任务而在最终正常路径保留旧编译目录授信。
+
+**完整性证明交接：** receipt只绑定filesDigest，没有单独inventory或根摘要字段。T08生成端已核该摘要及全部制品原字节；T10刷新独立验市场签名／views原字节／根发行字段／preview摘要。T12下载后须核完整files.json和每个制品文件，再比资产根与已验证Stable视图根的原字节，拒绝同身份却不同根的制品；离线启动仍由原接受记录和实际目录重验。没有完整制品inventory输入时，不虚报市场刷新取得独立完整资产证明，不新增第二清单。
+
+**复审要求：** 已认证新序号已推进trust checkpoint但视图刷新失败时，旧缓存仍可展示、原接受安装仍可独立核验，却不能授权新的安装／更新。旧的已认证撤销回执不因其安装授权到期失去负向效力；有效签名／scope／时间来源先核，再单调保留撤销，后续目录回退或活动发行失败不清除。撤销匹配限定到已认证插件身份及制品摘要，不能由一个插件的签名者撤销另一个插件。仅市场cache损坏时保留已经独立认证的trust owner和明确市场错误，不回退到丢失已知撤销的裸production根；trust资料自身不可验证则安全拒绝。以上沿同一Host owner／原snapshot helper处理，不增加数据库或运行体系。
+
+**实际验收与限制（T10）：** 原review两项Important及实际跨插件撤销问题已修复，Sol High scoped复审全部通过。最终冻结10个源码／测试／受保护policy文件，完整`cargo test -j1`为258 passed/0 failed/11既有ignored；marketplace31、catalog14+1ignored、download2及fmt/Clippy/check通过。原有两枚公钥逐字节不变，Host中立边界测试未经放宽。初次链接LNK1104和之后Host policy literal边界失败均保留，最终完整回归exit0；没有修改依赖、工具链或断言掩盖失败。真实GitHub刷新／Stable资产／WebView／Provider／软件未执行，正常manager接线与完整安装接受仍分别归T11/T12；不得将本任务的验证基础能力视为产品安装链已完成。
 
 ### Task 11 / T11：通用身份、presentation 与 typed IPC
 
@@ -681,6 +689,9 @@ assert!(mixed_commit_or_modified_published_view_rejected);
 - Modify `M/apps/desktop/src-tauri/src/plugins/mod.rs`
 - Modify `M/apps/desktop/src-tauri/tests/{plugin_manager.rs,plugin_contracts.rs}`
 - Modify `M/apps/desktop/src-tauri/tools/export_plugin_contract.rs`
+- Modify `M/apps/desktop/src-tauri/{src/lib.rs,build.rs,capabilities/default.json,tests/minimal_ipc_surface.rs}`（仅新增已批准窄配置查询／连接验证command的composition、生成permission和精确测试清单；不扩大通用shell／process权限）
+- Modify `M/apps/desktop/src-tauri/resources/plugins/schemas/host-contract.v3.schema.json`；`M/apps/desktop/src/lib/plugins/generated/{host-contract.v3.ts,host-contract.v3.schema.json}`（同一Rust owner导出及既有generator生成，保留无关V2生成文件的原有修改）
+- Modify `P/schemas/{host-contract.v3.schema.json,owner-contracts.json}`（M的新Host导出验收后，经既有import_contracts复制原字节／生成摘要并验收；先推送并核实M owner，再独立提交推送P消费者，不手工维护契约）
 
 **官方接点／Interfaces:** `PluginManager.get(package_id: &str) -> Result<PluginViewV2,PluginError>`、`presentation_for_manifest(manifest: &VerifiedPluginManifest) -> PluginPresentationV2`；generic InstallPluginRequestV3/SetPluginEnabledRequestV1/SetPluginConfigurationRequestV1/PurgePluginRequestV1 和 PluginOperationV3 由同一 Rust owner 定义，request 仅 ID/expectedRevision/requestId/经声明配置值。T11 新方法与 T24 客户端一起切换，旧 facade 清理在 T36。 还在同一Host owner定义SetPluginSecretRequestV1/DeletePluginSecretRequestV1、VerifyPluginConnectionRequestV1（packageId/expectedRevision/requestId，仅验证意图）及窄 verify_plugin_connection IPC、UpdatePluginRequestV1/UninstallPluginRequestV2、RetryPluginRequestV2/PluginLifecycleHintV2，身份字段使用validated String，不复用固定enum的旧request。保留现有set_plugin_config IPC名称承接新的SetPluginConfigurationRequestV1，新增只读get_plugin_configuration；其他command严格由本owner生成注册。
 
@@ -714,7 +725,7 @@ assert!(secret_status_contains_no_value);
 
 **官方接点／Interfaces:** `Installer.install_package(verified: &VerifiedRelease, bytes: &[u8], operation: &InstallOperationContext) -> Result<InstallationRecordV2,PluginError>`；record 分开 package receipt、optional实际software_identity、native activation（notRequired/pendingSoftware/pendingStart/active/repair）；支持条件仍在发行声明。复用现有 safe_member_path/extract/verify_directory/copy/journal。
 
-- [ ] **Step 1：test_no_rfem_or_rhino_still_commits_package、test_native_failure_does_not_undo_trusted_package、test_cancel_after_commit_keeps_installed_fact、test_half_install_readback_never_invents_success、test_missing_key_does_not_rollback_successful_install、test_retained_secret_is_reconciled_without_plaintext。** exact软件目标仍检查在激活，不能伪 software identity；只有无资产变化才 cancelled。
+- [ ] **Step 1：test_no_rfem_or_rhino_still_commits_package、test_native_failure_does_not_undo_trusted_package、test_cancel_after_commit_keeps_installed_fact、test_half_install_readback_never_invents_success、test_missing_key_does_not_rollback_successful_install、test_retained_secret_is_reconciled_without_plaintext、test_signed_asset_root_matches_verified_stable_view、test_same_identity_modified_asset_root_is_rejected。** exact软件目标仍检查在激活，不能伪 software identity；只有无资产变化才 cancelled。
 
 ```rust
 assert!(package_installed && enabled);
@@ -724,7 +735,7 @@ assert!(missing_key_keeps_install_success_and_enabled && signed_preview_availabl
 ```
 
 - [ ] **Step 2：Run（Tauri）** `cargo test --test plugin_installer`；预期当前 mandatory software/native callback约束 FAIL。
-- [ ] **Step 3：复用 install() 的纯包路径拆分提交。** 去掉前置实际软件选择；从批准目录按平台/Host/native契约选正式 supportedBuilds 包，存完整 runtime/Skills/preview/Yak。record commit即 installed＋enabled默认true；其后投影必需 secret 存在状态，缺 Key 为需要配置，不 rollback，不读回明文。重装用保留 secret 的同一稳定归属安全核实，不能仅看 secret_revision 或旧缓存假称已配置／有效；native待办另记并调用现有 routine，不忽略 finish错误。旧半安装 journal先 observed再处理，不迁移旧插件配置成为新 authority。
+- [ ] **Step 3：复用 install() 的纯包路径拆分提交。** 去掉前置实际软件选择；从批准目录按平台/Host/native契约选正式 supportedBuilds 包，存完整 runtime/Skills/preview/Yak。提交前用receipt.filesDigest核完整制品inventory及每个文件，再通过T10已验证快照的只读root-bytes接点核资产plugin.json原字节一致；同身份／版本但不同根仍拒绝，不以字段相同替代原字节校验。record commit即 installed＋enabled默认true；其后投影必需 secret 存在状态，缺 Key 为需要配置，不 rollback，不读回明文。重装用保留 secret 的同一稳定归属安全核实，不能仅看 secret_revision 或旧缓存假称已配置／有效；native待办另记并调用现有 routine，不忽略 finish错误。旧半安装 journal先 observed再处理，不迁移旧插件配置成为新 authority。
 - [ ] **Step 4：installer＋manager＋rhino_manager tests PASS。** 安全解压、EFScopy、超过大小/库存/路径失败和导航/中断保留；误装software不兼容时包已装、连接不兼容分别显示。
 - [ ] **Step 5：出口／失败：** 已验证包不被 native失败误删，真正包提交失败repair；未知apply先核实。此处仅资产事务，不加退出Run恢复。
 
