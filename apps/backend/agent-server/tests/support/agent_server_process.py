@@ -336,6 +336,7 @@ def running_agent_server(
     workspace_root: Path,
     config_name: str = "langgraph.json",
     extra_env: Mapping[str, str] | None = None,
+    jobs_per_worker: int | None = None,
 ) -> Iterator[TestAgentServer]:
     port = _reserve_loopback_port()
     output_path = application_dir / f"agent-server-{port}.log"
@@ -376,6 +377,7 @@ def running_agent_server(
             "127.0.0.1",
             "--port",
             str(port),
+            *(["--n-jobs-per-worker", str(jobs_per_worker)] if jobs_per_worker is not None else []),
         ],
         cwd=application_dir,
         env=environment,

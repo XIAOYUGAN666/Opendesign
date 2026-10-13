@@ -16,11 +16,11 @@
 
 执行基线：`D:/AI/Opendesign`，分支 `005-desktop-agent-product`，HEAD `97d238637b6ae71054ee2c1c285092aadcebd33d`；工作区／index 干净，`origin/005-desktop-agent-product` 实际远程 SHA 相同。两份批准文档及五角色配置已经存在于该基线；没有新 worktree／分支。当前显式依赖表核对为 36 任务、95 条直接依赖、无环；历史文档检查计数不替代当前 DAG。
 
-| 任务      | 验收／审查状态                                                                                                                                                                                            | Git 交付状态                           |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| T01 / P01 | 8 项行为 RED→真实本地 HTTP GREEN；指定 focused 28 passed，1 项既有 MCP beta warning；full／审查进行中，尚未关闭 Gate                                                                                      | 未提交／未推送                         |
-| T03 / P03 | 已通过组件可行性 Gate 和 Sol High 复审；RFEM focused13/full142+2skip，Rhino focused7/full393+14既有warning；Host stop及Windows树回收各1pass。固定只读验证全链仍须T14/T18/T20/T29接线，真实软件仍归T32/T33 | 验收完成；本任务 Commit／Push 正在核实 |
-| 其他任务  | 尚未执行                                                                                                                                                                                                  | 无任务 Commit／Push                    |
+| 任务      | 验收／审查状态                                                                                                                                                                                            | Git 交付状态                                                                             |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| T01 / P01 | P01 探针 Gate 已通过；11 项真实 HTTP 探针及 specified focused31 passed；final full749 passed/49 skipped/2既有beta warnings；准入别名负向控制真实失败并恢复，Sol High复审通过                              | 本任务验收完成，Commit／Push 待核实                                                      |
+| T03 / P03 | 已通过组件可行性 Gate 和 Sol High 复审；RFEM focused13/full142+2skip，Rhino focused7/full393+14既有warning；Host stop及Windows树回收各1pass。固定只读验证全链仍须T14/T18/T20/T29接线，真实软件仍归T32/T33 | Commit `38afbb2d` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实 |
+| 其他任务  | 尚未执行                                                                                                                                                                                                  | 无任务 Commit／Push                                                                      |
 
 当前子智能体接口没有 `agent_type` 选择参数，显式读取已批准角色指令并按角色写明模型／强度派发，不静默继承。新派发曾因既有 pending_init 名额耗尽被拒绝；主智能体继续 T01，空位释放后已派发 Sol High 逐任务审查。最多 3 子智能体，不含主智能体。
 
@@ -299,7 +299,7 @@ Host 紧凑 snapshot 保持现有 64 KiB request 上界，安装资料按插件�
 
 **官方接点／Interfaces:** probe 只用 running_agent_server、官方 create_agent/AgentMiddleware、ServerRuntime、SDK runs.create/stream、Command(resume)、独立 InMemory state 与 MCP fixture。T01 在 support 定义 `async run_snapshot_probe(case: str) -> dict[str, object]`，case 限 A/B/C/reject/ordinary-config/pending-resource/maintenance-race/terminal-state；返回 admission/factory/checkpoint 的逻辑 ID、配置值/revision、工具选择、资源计数与 dispatch 观察，供 T02 与后续回归使用。test-only scope 是接口实验，不替代产品 Runtime。
 
-- [ ] **Step 1：编写 test_same_thread_next_message、test_hitl_resume_keeps_scope、test_concurrent_disable_retains_old_resource、test_nested_ordinary_configuration_is_frozen、test_resource_configuration_does_not_restart_active_provider、test_rejected_admission_releases_only_its_reference、test_terminal_success_error_cancel_and_hitl_release_correctly。** 采用事件 barrier 固定时序，不用 sleep 猜竞争；普通配置仅 synthetic `units=mm/m`，不是虚构真实 Provider 字段。核心断言：
+- [x] **Step 1：编写 test_same_thread_next_message、test_hitl_resume_keeps_scope、test_concurrent_disable_retains_old_resource、test_nested_ordinary_configuration_is_frozen、test_resource_configuration_does_not_restart_active_provider、test_rejected_admission_releases_only_its_reference、test_terminal_success_error_cancel_and_hitl_release_correctly。** 采用事件 barrier 固定时序，不用 sleep 猜竞争；普通配置仅 synthetic `units=mm/m`，不是虚构真实 Provider 字段。核心断言：
 
 ```python
 assert a["ordinary_configuration"] == {"units": "mm"}
@@ -308,10 +308,10 @@ assert b["configuration_revision"] == 2 and not b["has_disabled_plugin"]
 assert observed["old_resource_stopped"] is False
 ```
 
-- [ ] **Step 2：Run（M/apps/backend/agent-server）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/integration/test_plugin_snapshot_feasibility.py`。先保证probe可导入，初始应因上述冻结／引用行为断言失败；原产品 live-reload 行为不能记作符合目标。
-- [ ] **Step 3：实现 test-only run_snapshot_probe。** 用官方 Auth 原位 config.configurable reference→factory→middleware checkpoint；测试排队后保存、resume 新物理 run_id、descriptor disable、拒绝请求、缺资源；原位 dict 不用可变别名。先证明接口承载／受控互斥，再把需要落地的行为交给 T19/T20，零正式 runtime 模块或真实软件动作。
-- [ ] **Step 4：重复同命令并运行既有 test_run_requests.py、test_graph_factory_access_context.py、test_effective_run_context.py。** 预期目标断言 PASS、无外部动作／日常 state；所有允许入口与 reserved-field 注入都有记录。 Run（本任务Agent cwd）：`./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/integration/test_plugin_snapshot_feasibility.py tests/agent/test_run_requests.py tests/agent/test_graph_factory_access_context.py tests/agent/test_effective_run_context.py`，预期PASS。
-- [ ] **Step 5：审阅证据并关闭 P01。** 写入测试结果的真实命令/锁定版本／case 观察；若官方排队拒绝无法判定接纳，保持引用并查询的方案须可证，不按超时释放。T19/T20 只能在该 gate 的接点可行后实施，probe 不宣称产品已实现。
+- [x] **Step 2：Run（M/apps/backend/agent-server）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/integration/test_plugin_snapshot_feasibility.py`。先保证probe可导入，初始应因上述冻结／引用行为断言失败；原产品 live-reload 行为不能记作符合目标。
+- [x] **Step 3：实现 test-only run_snapshot_probe。** 用官方 Auth 原位 config.configurable reference→factory→middleware checkpoint；测试排队后保存、resume 新物理 run_id、descriptor disable、拒绝请求、缺资源；原位 dict 不用可变别名。先证明接口承载／受控互斥，再把需要落地的行为交给 T19/T20，零正式 runtime 模块或真实软件动作。
+- [x] **Step 4：重复同命令并运行既有 test_run_requests.py、test_graph_factory_access_context.py、test_effective_run_context.py。** 预期目标断言 PASS、无外部动作／日常 state；所有允许入口与 reserved-field 注入都有记录。 Run（本任务Agent cwd）：`./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/integration/test_plugin_snapshot_feasibility.py tests/agent/test_run_requests.py tests/agent/test_graph_factory_access_context.py tests/agent/test_effective_run_context.py`，预期PASS。
+- [x] **Step 5：审阅证据并关闭 P01。** 实际证据（2026-10-13）：11项真实本地Server HTTP探针覆盖A/B/C、ordinary nested HITL resume、新消息、双job阻塞后的queued admission、schema/state/update无新引用或MCP连接、四允许HTTP入口及保留字段注入、确定409拒绝对账、维护互斥与success/error/cancel/HITL引用。指定focused命令31 passed/1既有MCP beta warning；最终Agent full `uv run --frozen python -B -m pytest -p no:cacheprovider -q` 为749 passed/49 skipped/2既有beta warnings（隔离临时state，live付费开关关闭）。删除准入deepcopy的负向控制真实触发nested9与冻结3不符，恢复后通过；Sol High复审通过。默认dev单job会阻塞跨Thread探针，因此已有test启动器仅新增可选jobs_per_worker，使用官方CLI2jobs参数，不改产品配置。此Gate仅证明框架接点，不证明T19/T20产品路径已实现；未知请求结果不得按分页空结果或超时释放。 写入测试结果的真实命令/锁定版本／case 观察；若官方排队拒绝无法判定接纳，保持引用并查询的方案须可证，不按超时释放。T19/T20 只能在该 gate 的接点可行后实施，probe 不宣称产品已实现。
 
 ### Task 2 / T02：P02 当前审批终结、Auth 与 Workspace 结算可行性
 
