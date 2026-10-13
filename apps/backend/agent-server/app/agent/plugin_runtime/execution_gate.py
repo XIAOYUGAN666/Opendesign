@@ -4,24 +4,64 @@ from contextlib import AsyncExitStack
 from typing import Any
 
 from langchain_core.tools import BaseTool, StructuredTool, ToolException
+from langgraph.errors import GraphInterrupt
 
 from app.agent.plugin_runtime.preferences import PluginPreferences
 from app.agent.plugin_runtime.registry import PluginRegistry, PluginRuntimeError
-from app.agent.plugin_runtime.types import ConnectorDescriptorV1
+from app.agent.plugin_runtime.types import (
+    ConnectorDescriptorV1,
+    ConnectorDescriptorV2,
+    ToolPreferenceV2,
+)
 
 
 def wrap_plugin_tool(
     tool: BaseTool,
     *,
-    descriptor: ConnectorDescriptorV1,
+    descriptor: ConnectorDescriptorV1 | ConnectorDescriptorV2,
     native_name: str,
-    preference_revision: int,
+    preference_revision: int | None = None,
     registry: PluginRegistry,
-    preferences: PluginPreferences,
+    preferences: PluginPreferences | None = None,
+    frozen_selection: ToolPreferenceV2 | None = None,
+    scope_ref: str | None = None,
 ) -> BaseTool:
     if not isinstance(tool, StructuredTool) or tool.coroutine is None:
         raise PluginRuntimeError("unsupportedAdapterTool")
     invoke = tool.coroutine
+
+    if isinstance(descriptor, ConnectorDescriptorV2):
+        if frozen_selection is None or not scope_ref:
+            raise PluginRuntimeError("missingFrozenSelection")
+        choice = ToolPreferenceV2.model_validate(frozen_selection.model_dump())
+        if choice.nativeToolName != native_name:
+            raise PluginRuntimeError("toolIdentityMismatch")
+
+        async def guarded_frozen(**arguments: Any):
+            if choice.permission == "disabled":
+                raise PluginRuntimeError("toolBlocked")
+            if descriptor.connectionState != "connected":
+                raise PluginRuntimeError("engineeringConnectionUnavailable")
+            admit_scope = getattr(registry, "admit_scope", None)
+            if admit_scope is None:
+                # T20 owns real retained-scope membership and live safety admission.
+                # Never weaken this into the V1 ordinary attachment gate.
+                raise PluginRuntimeError("unsupportedScopeAdmission")
+            async with admit_scope(descriptor, scope_ref=scope_ref):
+                try:
+                    return await invoke(**arguments)
+                except (GraphInterrupt, ToolException, PluginRuntimeError):
+                    raise
+                except Exception:  # noqa: BLE001 - any post-dispatch failure must preserve unknown outcome.
+                    raise PluginRuntimeError("resultUnknown") from None
+
+        # The official adapter otherwise turns isError into an ordinary error
+        # ToolMessage and loses structured unknown-result evidence. Preserve the
+        # exception so the existing durable ExecutionGate records unknown/no replay.
+        return tool.model_copy(update={"coroutine": guarded_frozen, "handle_tool_error": False})
+
+    if preferences is None or preference_revision is None:
+        raise PluginRuntimeError("missingPreferences")
 
     async def guarded(**arguments: Any):
         async with AsyncExitStack() as stack:
@@ -43,7 +83,7 @@ def wrap_plugin_tool(
                 await stack.enter_async_context(registry.admit(descriptor))
             try:
                 return await invoke(**arguments)
-            except (ToolException, PluginRuntimeError):
+            except (GraphInterrupt, ToolException, PluginRuntimeError):
                 raise
             except Exception:
                 # Once the MCP coroutine starts, a transport failure cannot prove whether

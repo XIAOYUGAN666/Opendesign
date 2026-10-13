@@ -6,7 +6,7 @@ import httpx2
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
-from app.agent.plugin_runtime.types import ConnectorDescriptorV1
+from app.agent.plugin_runtime.types import ConnectorDescriptorV1, ConnectorDescriptorV2
 
 
 def safe_http_client(**kwargs: Any) -> httpx2.AsyncClient:
@@ -17,7 +17,7 @@ def safe_http_client(**kwargs: Any) -> httpx2.AsyncClient:
     return httpx2.AsyncClient(**kwargs)
 
 
-def create_plugin_client(descriptor: ConnectorDescriptorV1) -> Client:
+def create_plugin_client(descriptor: ConnectorDescriptorV1 | ConnectorDescriptorV2) -> Client:
     transport = StreamableHttpTransport(
         descriptor.url,
         auth=descriptor.bearerToken.get_secret_value(),

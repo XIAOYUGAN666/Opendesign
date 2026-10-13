@@ -86,3 +86,135 @@ async def test_health_reads_fastmcp_string_structured_result():
         kind="health",
         discover=discover,
     ) == {"schemaVersion": 1, "kind": "health", "status": "ready"}
+
+
+def diagnostic_request():
+    from app.agent.plugin_runtime.types import RFEMDiagnosticV2
+
+    return RFEMDiagnosticV2(operationId="00000000-0000-0000-0000-000000000018",
+        expectedGeneration=1, expectedRevision=1, expectedSecretRevision=1,
+        expectedResourceRevision=1, kind="applicationInfo")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ready", [True, False])
+async def test_read_only_diagnostic_validates_actual_public_mcp_response_without_writes(ready):
+    from fastmcp import Client, FastMCP
+
+    from app.agent.plugin_runtime import diagnostics
+    from app.agent.plugin_runtime.discovery import (
+        canonical_digest,
+        discover_connector,
+        normalize_tools,
+    )
+    from tests.agent.test_plugin_discovery import v2_descriptor
+
+    primitive = getattr(diagnostics, "diagnose_application_info", None)
+    assert callable(primitive), "fixed read-only V2 diagnostic primitive missing"
+    server = FastMCP("diagnostic")
+    calls = []
+
+    @server.tool(annotations={"readOnlyHint": True})
+    def get_rfem_application_info() -> dict:
+        """Read safe application version through the authenticated fixture."""
+        calls.append("read")
+        if not ready:
+            raise RuntimeError("opaque authentication or quota or build detail")
+        return {"status": "ok", "version": "6.14.0013"}
+
+    @server.tool
+    def write_rfem_model() -> str:
+        """A write must never be dispatched by diagnostics."""
+        pytest.fail("diagnostic attempted an engineering write")
+
+    async with Client(server) as client:
+        digest = canonical_digest({"normalizationVersion": 1, "tools": normalize_tools(await client.list_tools())})
+    descriptor = v2_descriptor(connectionState="storedUnverified", toolCatalogDigest=digest)
+
+    class RestrictedDiagnosticAdmission:
+        @asynccontextmanager
+        async def admit_diagnostic(self, actual, *, operation_id, secret_revision, resource_revision):
+            assert actual == descriptor and operation_id == diagnostic_request().operationId
+            assert secret_revision == resource_revision == 1
+            yield
+
+    @asynccontextmanager
+    async def discover(actual, **kwargs):
+        async with discover_connector(actual, client_factory=lambda _: Client(server), **kwargs) as result:
+            yield result
+
+    result = await primitive(RestrictedDiagnosticAdmission(), descriptor, diagnostic_request(), revision=1, discover=discover)
+    assert result.status == ("connected" if ready else "storedUnverified")
+    assert result.failureCategory == (None if ready else "resultUnknown")
+    assert result.secretRevision == result.resourceRevision == 1
+    assert calls == ["read"]
+    assert "opaque" not in result.model_dump_json()
+
+
+@pytest.mark.asyncio
+async def test_diagnostic_without_host_operation_admission_is_unverifiable_and_zero_dispatch():
+    from app.agent.plugin_runtime import diagnostics
+    from tests.agent.test_plugin_discovery import v2_descriptor
+
+    primitive = getattr(diagnostics, "diagnose_application_info", None)
+    assert callable(primitive), "fixed read-only V2 diagnostic primitive missing"
+
+    def forbidden(*_args, **_kwargs):
+        pytest.fail("unsupported Host role must not reach MCP")
+
+    result = await primitive(PluginRegistry(), v2_descriptor(connectionState="storedUnverified"), diagnostic_request(), revision=1, discover=forbidden)
+    assert result.status == "storedUnverified" and result.failureCategory == "resultUnknown"
+
+
+@pytest.mark.parametrize("category,status", [
+    ("authenticationFailed", "authenticationFailed"),
+    ("quotaRestricted", "quotaRestricted"),
+    ("authorizationRestricted", "authorizationRestricted"),
+    ("apiAccessRestricted", "apiAccessRestricted"),
+    ("unsupportedSoftwareVersion", "unsupportedSoftwareVersion"),
+    ("authentication or quota", "storedUnverified"),
+])
+def test_auth_and_quota_error_categories_remain_distinct_or_ambiguous(category, status):
+    from app.agent.plugin_runtime import diagnostics
+
+    classify = getattr(diagnostics, "classify_diagnostic_failure", None)
+    assert callable(classify), "safe typed classification missing"
+    state, failure = classify(PluginRuntimeError(category))
+    assert state == status
+    assert failure == (category if status != "storedUnverified" else "resultUnknown")
+
+
+@pytest.mark.asyncio
+async def test_v2_host_diagnostic_handler_is_unregistered_ui_denied_and_unsupported_fail_closed(monkeypatch):
+    import httpx
+    from starlette.applications import Starlette
+    from starlette.routing import Route
+
+    from app.control_api import plugin_runtime as api
+    from tests.agent.test_plugin_discovery import v2_descriptor
+
+    handler = getattr(api, "diagnostic_v2", None)
+    assert callable(handler), "unregistered generated V2 Host diagnostic wiring missing"
+    assert handler not in {route.endpoint for route in api.routes}
+    descriptor = v2_descriptor(connectionState="storedUnverified")
+
+    class ConnectionFixture:
+        revision = 1
+
+        async def connection(self, connector_id, *, generation, revision):
+            assert connector_id == descriptor.connectorInstanceId and generation == revision == 1
+            return descriptor, None
+
+    monkeypatch.setenv("AGENT_SERVER_URL", "http://127.0.0.1:8199")
+    monkeypatch.setenv("AGENT_SERVER_RUNTIME_TOKEN", "synthetic-host")
+    monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "synthetic-ui")
+    monkeypatch.setattr(api, "get_plugin_runtime_composition", lambda: SimpleNamespace(registry=ConnectionFixture()))
+    app = Starlette(routes=[Route("/future-diagnostic/{connector_id}", handler, methods=["POST"])])
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://127.0.0.1:8199") as client:
+        path = "/future-diagnostic/" + descriptor.connectorInstanceId
+        denied = await client.post(path, json=diagnostic_request().model_dump(), headers={"authorization": "Bearer synthetic-ui"})
+        assert denied.status_code == 403
+        result = await client.post(path, json=diagnostic_request().model_dump(), headers={"authorization": "Bearer synthetic-host"})
+        assert result.status_code == 200
+        assert result.json()["status"] == "storedUnverified"
+        assert result.json()["failureCategory"] == "resultUnknown"

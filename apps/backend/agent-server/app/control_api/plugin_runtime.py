@@ -11,13 +11,15 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from app.agent.plugin_runtime.composition import get_plugin_runtime_composition
-from app.agent.plugin_runtime.diagnostics import diagnose
+from app.agent.plugin_runtime.diagnostics import diagnose, diagnose_application_info
 from app.agent.plugin_runtime.discovery import discover_connector
 from app.agent.plugin_runtime.registry import PluginRuntimeError
 from app.agent.plugin_runtime.run_scope import public_preferences
 from app.agent.plugin_runtime.types import (
     SOURCE_IDENTITY,
+    ConnectorDescriptorV2,
     DiagnosticResponseV1,
+    DiagnosticResponseV2,
     DrainResponseV1,
     ExpectedConnectorV1,
     HostRevisionV1,
@@ -30,6 +32,7 @@ from app.agent.plugin_runtime.types import (
     PreferenceResponseV2,
     RegistryStatusV1,
     RFEMDiagnosticV1,
+    RFEMDiagnosticV2,
     ToolPreferencesUpdateV1,
     ToolPreferencesUpdateV2,
 )
@@ -304,6 +307,27 @@ async def diagnostic(request: Request) -> JSONResponse:
         return failure(error)
     except Exception:
         return failure(PluginRuntimeError("diagnosticUnavailable"))
+
+
+async def diagnostic_v2(request: Request) -> JSONResponse:
+    """Fixed Host-only future handler; T20 owns registration and operation borrow."""
+    if (denied := authorize(request, "host")) is not None:
+        return denied
+    try:
+        value = await body(request, RFEMDiagnosticV2)
+        registry = get_plugin_runtime_composition().registry
+        descriptor, _ = await registry.connection(
+            connector_id(request), generation=value.expectedGeneration,
+            revision=value.expectedRevision,
+        )
+        if not isinstance(descriptor, ConnectorDescriptorV2):
+            raise PluginRuntimeError("diagnosticUnavailable")
+        result = await diagnose_application_info(
+            registry, descriptor, value, revision=registry.revision,
+        )
+        return response(DiagnosticResponseV2, result)
+    except PluginRuntimeError as error:
+        return failure(error)
 
 
 def package_identity(request: Request) -> PluginIdentityV2:

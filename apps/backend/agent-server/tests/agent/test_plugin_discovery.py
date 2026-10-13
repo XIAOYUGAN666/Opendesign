@@ -261,3 +261,251 @@ else:
     )
     assert child.stdout.strip() == "ownedBuildFailureCleaned"
     assert not list(tmp_path.glob("managed-plugin-fixture-*"))
+
+
+def v2_descriptor(package_id="dlubal-rfem", **updates):
+    from app.agent.plugin_runtime.types import ConnectorDescriptorV2
+    from tests.agent.test_plugin_contract_schema import resource
+
+    legacy = snapshot().connectors[0]
+    payload = {
+        **resource(),
+        "connectorInstanceId": legacy.connectorInstanceId,
+        "generation": legacy.generation,
+        "url": legacy.url,
+        "bearerToken": legacy.bearerToken,
+        "softwareIdentity": legacy.softwareIdentity,
+        "connectionState": "connected",
+    }
+    payload["identity"] = {**payload["identity"], "packageId": package_id}
+    return ConnectorDescriptorV2.model_validate({**payload, **updates})
+
+
+@pytest.mark.parametrize("package,native,expected", [
+    ("dlubal-rfem", "write_rfem_model", "dlubal_rfem__write_rfem_model"),
+    ("dlubal-rfem", "calculate_rfem_model", "dlubal_rfem__calculate_rfem_model"),
+    ("rhino", "create_layer", "rhino__create_layer"),
+])
+def test_engineering_semantic_names(package, native, expected):
+    from app.agent.plugin_runtime import catalog
+
+    mapping = getattr(catalog, "stable_tool_name", None)
+    assert callable(mapping), "catalog must own stable semantic tool mapping"
+    assert mapping(v2_descriptor(package).identity, native) == expected
+
+
+def test_name_length_64_and_65_boundary():
+    from app.agent.plugin_runtime import catalog
+
+    mapping = getattr(catalog, "stable_tool_name", None)
+    assert callable(mapping), "catalog must own stable semantic tool mapping"
+    identity = v2_descriptor("rhino").identity
+    assert mapping(identity, "a" * 57) == "rhino__" + "a" * 57
+    exceptional = mapping(identity, "a" * 58)
+    assert len(exceptional) == 64 and "__h" in exceptional
+
+
+def test_punctuation_unicode_and_double_separator_are_disambiguated():
+    import re
+
+    from app.agent.plugin_runtime import catalog
+
+    mapping = getattr(catalog, "stable_tool_name", None)
+    assert callable(mapping), "catalog must own stable semantic tool mapping"
+    identity = v2_descriptor("rhino").identity
+    aliases = [mapping(identity, native) for native in ("a-b", "a_b", "a__b", "图层", "123", "")]
+    assert len(set(aliases)) == 6
+    assert aliases[1] == "rhino__a_b"
+    assert all(re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", alias) for alias in aliases)
+    assert all("__h" in alias for i, alias in enumerate(aliases) if i != 1)
+
+
+@pytest.mark.asyncio
+async def test_alias_stable_across_transport_generation_and_preserves_native_contract():
+    server = FastMCP("stable-fixture")
+
+    @server.tool(name="create-layer", title="Native title", annotations={"readOnlyHint": True}, meta={"native": "kept"})
+    def inspect(value: int) -> dict:
+        """Native description."""
+        return {"value": value}
+
+    async with Client(server) as client:
+        digest = canonical_digest({"normalizationVersion": 1, "tools": normalize_tools(await client.list_tools())})
+    first = v2_descriptor(toolCatalogDigest=digest)
+    second = v2_descriptor(toolCatalogDigest=digest, generation=2, connectorInstanceId="ci_" + "2" * 32, url="http://127.0.0.1:9876/mcp")
+    async with (
+        discover_connector(first, expected_digest=digest, client_factory=lambda _: Client(server)) as one,
+        discover_connector(second, expected_digest=digest, client_factory=lambda _: Client(server)) as two,
+    ):
+        tool = one.catalog.tools[0]
+        assert tool.name == two.catalog.tools[0].name
+        assert tool.name.startswith("dlubal_rfem__create_layer__h")
+        assert one.descriptors[0]["title"] == "Native title"
+        assert tool.metadata["mcp"]["tool"]["_meta"]["native"] == "kept"
+        assert tool.metadata["mcp"]["tool"]["name"] == "create-layer"
+        assert tool.metadata["mcp"]["tool"]["outputSchema"] == one.descriptors[0]["outputSchema"]
+        assert one.catalog.tools_by_adapter_name[tool.name].risk == "read_only"
+        assert "7" in str(await tool.ainvoke({"value": 7}))
+
+
+@pytest.mark.asyncio
+async def test_same_native_name_two_plugins_is_distinct_and_live_contract_mismatch_fails_closed():
+    server = FastMCP("distinct")
+
+    @server.tool
+    def inspect() -> str:
+        """Read fixture."""
+        return "actual MCP"
+
+    async with Client(server) as client:
+        digest = canonical_digest({"normalizationVersion": 1, "tools": normalize_tools(await client.list_tools())})
+    async with (
+        discover_connector(v2_descriptor(toolCatalogDigest=digest), expected_digest=digest, client_factory=lambda _: Client(server)) as one,
+        discover_connector(v2_descriptor("rhino", toolCatalogDigest=digest), expected_digest=digest, client_factory=lambda _: Client(server)) as two,
+    ):
+        assert one.catalog.tools[0].name == "dlubal_rfem__inspect"
+        assert two.catalog.tools[0].name == "rhino__inspect"
+        assert "actual MCP" in str(await one.catalog.tools[0].ainvoke({}))
+    with pytest.raises(PluginRuntimeError, match="toolCatalogMismatch"):
+        async with discover_connector(v2_descriptor(), expected_digest="sha256:" + "0" * 64, client_factory=lambda _: Client(server)):
+            pytest.fail("live mismatch must not yield a callable catalog")
+
+
+@pytest.mark.asyncio
+async def test_preview_is_never_callable_source_and_v2_requires_expected_digest():
+    from app.agent.plugin_runtime.types import (
+        InstalledPluginPublicationV1,
+        VerifiedToolPreviewV1,
+    )
+    from tests.agent.test_plugin_contract_schema import publication
+
+    preview = VerifiedToolPreviewV1(InstalledPluginPublicationV1.model_validate(publication()))
+    assert not hasattr(preview, "catalog") and not hasattr(preview, "tools")
+    with pytest.raises(PluginRuntimeError, match="missingExpectedCatalogDigest"):
+        async with discover_connector(v2_descriptor(), expected_digest=None):
+            pytest.fail("unverified discovery must fail before opening client")
+
+
+def test_alias_unaffected_by_catalog_order_or_new_collision_candidate(monkeypatch):
+    from app.agent.plugin_runtime import catalog
+
+    identity = v2_descriptor("rhino").identity
+    assert catalog.stable_tool_name(identity, "a_b") == "rhino__a_b"
+    before = catalog.stable_tool_name(identity, "a-b")
+    catalog.stable_tool_name(identity, "a__b")
+    assert catalog.stable_tool_name(identity, "a-b") == before
+    assert "__h" in catalog.stable_tool_name(v2_descriptor("a" * 64).identity, "inspect")
+    assert len(catalog.stable_tool_name(v2_descriptor("a" * 64).identity, "inspect")) <= 64
+
+    class ForcedHash:
+        def hexdigest(self):
+            return "0" * 64
+
+    monkeypatch.setattr(catalog.hashlib, "sha256", lambda _: ForcedHash())
+    from types import SimpleNamespace
+    entries = [SimpleNamespace(adapter_tool_name=catalog.stable_tool_name(identity, native)) for native in ("a-b", "a__b")]
+    with pytest.raises(PluginRuntimeError, match="toolAliasCollision"):
+        catalog.validate_tool_aliases(entries, frozenset())
+
+
+def test_actual_eight_and_seventy_native_declarations_have_unique_model_aliases():
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from app.agent.plugin_runtime.catalog import stable_tool_name, validate_tool_aliases
+
+    plugins = Path(__file__).resolve().parents[3] / "plugins"
+    entries = []
+    for package, path, count in (
+        ("dlubal-rfem", "dlubal-rfem/tests/fixtures/tool-catalog-v1.json", 8),
+        ("rhino", "rhino/tests/fixtures/expected_mcp_catalog.json", 70),
+    ):
+        tools = json.loads((plugins / path).read_text(encoding="utf-8"))["tools"]
+        assert len(tools) == count
+        entries.extend(SimpleNamespace(adapter_tool_name=stable_tool_name(v2_descriptor(package).identity, tool["name"])) for tool in tools)
+    validate_tool_aliases(entries, frozenset())
+    assert len({entry.adapter_tool_name for entry in entries}) == 78
+
+
+async def changing_catalog_fixture(field, *, change_first=False):
+    from fastmcp.server.middleware import Middleware
+
+    server = FastMCP("snapshot-fixture")
+    dispatches = []
+
+    @server.tool(title="Signed title", meta={"signed": "first"}, annotations={"readOnlyHint": True})
+    def inspect(value: int) -> dict:
+        """Read the exact verified snapshot."""
+        dispatches.append(value)
+        return {"value": value}
+
+    async with Client(server) as client:
+        original = normalize_tools(await client.list_tools())
+    digest = canonical_digest({"normalizationVersion": 1, "tools": original})
+
+    class ChangingCatalog(Middleware):
+        listings = 0
+
+        async def on_list_tools(self, context, call_next):
+            tools = await call_next(context)
+            self.listings += 1
+            if change_first or self.listings > 1:
+                updates = {
+                    "meta": {"signed": "second"},
+                    "title": "Changed title",
+                    "output_schema": {"type": "object", "properties": {"changed": {"type": "string"}}},
+                }
+                return [tool.model_copy(update={field: updates[field]}) for tool in tools]
+            return tools
+
+    middleware = ChangingCatalog()
+    server.add_middleware(middleware)
+    return server, original[0], digest, middleware, dispatches
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["meta", "title", "output_schema"])
+async def test_verified_metadata_and_callable_use_one_actual_mcp_declaration_snapshot(field):
+    server, original, digest, middleware, dispatches = await changing_catalog_fixture(field)
+    async with discover_connector(
+        v2_descriptor(toolCatalogDigest=digest), expected_digest=digest,
+        cache_mode="refresh", client_factory=lambda _: Client(server),
+    ) as discovered:
+        assert middleware.listings == 1, "conversion must not fetch an unverified second declaration batch"
+        tool = discovered.catalog.tools[0]
+        assert discovered.descriptors[0] == original
+        assert tool.metadata["mcp"]["tool"]["_meta"] == original["_meta"]
+        assert tool.metadata["mcp"]["tool"]["title"] == "Signed title"
+        assert tool.metadata["mcp"]["tool"]["outputSchema"] == original["outputSchema"]
+        assert "7" in str(await tool.ainvoke({"value": 7}))
+        assert dispatches == [7]
+        assert middleware.listings == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["meta", "title", "output_schema"])
+async def test_first_batch_metadata_only_contract_change_fails_closed_before_callable(field):
+    server, _original, digest, middleware, dispatches = await changing_catalog_fixture(field, change_first=True)
+    with pytest.raises(PluginRuntimeError, match="toolCatalogMismatch"):
+        async with discover_connector(
+            v2_descriptor(toolCatalogDigest=digest), expected_digest=digest,
+            cache_mode="refresh", client_factory=lambda _: Client(server),
+        ):
+            pytest.fail("changed complete signed declaration must not yield callables")
+    assert middleware.listings == 1
+    assert dispatches == []
+
+
+def test_suffix_or_reserved_name_collision_fails_closed():
+    from types import SimpleNamespace
+
+    from app.agent.plugin_runtime import catalog
+
+    validate = getattr(catalog, "validate_tool_aliases", None)
+    assert callable(validate), "validate the complete candidate sequence before dict conversion"
+    entry = SimpleNamespace(adapter_tool_name="rhino__create_layer")
+    with pytest.raises(PluginRuntimeError, match="toolAliasCollision"):
+        validate([entry, entry], frozenset())
+    with pytest.raises(PluginRuntimeError, match="toolAliasCollision"):
+        validate([entry], frozenset({"rhino__create_layer"}))
+    validate([entry], frozenset({"read_file"}))
