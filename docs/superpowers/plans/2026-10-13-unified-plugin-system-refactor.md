@@ -22,7 +22,8 @@
 | T03 / P03 | 已通过组件可行性 Gate 和 Sol High 复审；RFEM focused13/full142+2skip，Rhino focused7/full393+14既有warning；Host stop及Windows树回收各1pass。固定只读验证全链仍须T14/T18/T20/T29接线，真实软件仍归T32/T33 | Commit `38afbb2d` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实 |
 | T02 / P02 | 接口可行性验收及Sol High审查通过；full757 passed/49 skipped/2既有beta warnings。Workspace草稿放弃接点仍缺失，负向探针保留busy；T22必须补齐生产接线和owner结算，不能据此宣称产品终结路径已完成             | Commit `910122e7` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实 |
 | T04       | 静态契约验收通过；Manifest18/focused40 pass+1ignore/fullCargo215 pass+11ignore；fmt/Clippy/check/export及原签名Skills复验通过；Sol High两轮修复后Spec/qualityPASS                                         | Commit `710540f8` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实 |
-| T05       | 第一轮修复及Sol High复审通过；最终Agent779 passed/49 skipped，Rust221 passed/11 ignored；focused23/14、fmt/Clippy/check/生成/typecheck/lint通过。旧V1及Host默认V2保留，运行接线仍属后续任务               | 已验收；待本任务独立Commit／Push及远程核实                                               |
+| T05       | 第一轮修复及Sol High复审通过；最终Agent779 passed/49 skipped，Rust221 passed/11 ignored；focused23/14、fmt/Clippy/check/生成/typecheck/lint通过。旧V1及Host默认V2保留，运行接线仍属后续任务               | Commit `3f34466d` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实 |
+| T06       | 本地16文件／5项RED→GREEN及4份schema验证、5owner byte对账通过，Sol High审查通过；Public/main独立仓库已创建，无Stable／Provider迁移／CI主张                                                                 | P Commit `cbd34995` 已Push到origin/main，metadata与远程SHA核实；M进度Commit待独立交付    |
 | 其他任务  | 尚未执行                                                                                                                                                                                                  | 无任务 Commit／Push                                                                      |
 
 当前子智能体接口没有 `agent_type` 选择参数，显式读取已批准角色指令并按角色写明模型／强度派发，不静默继承。新派发曾因既有 pending_init 名额耗尽被拒绝；主智能体继续 T01，空位释放后已派发 Sol High 逐任务审查。最多 3 子智能体，不含主智能体。
@@ -86,7 +87,7 @@ P01/P02/P03分别在T01/T02/T03，未通过对应probe不修改其关键路径�
 ## Global Constraints
 
 - 首批工程软件只支持 RFEM `6.14.0013.249` 与 Rhino 8 `8.26.25349.19001`；两包独立版本、锁、环境、构建与验收。
-- 一个团队维护的公开 GitHub 插件仓库、一个官方 Stable 市场；P固定为 `D:/AI/opendesign-plugins` → `https://github.com/XIAOYUGAN666/opendesign-plugins`（Public、main、独立历史）。身份与后续创建权限已确定；本轮未创建，不虚构实际远程／版本／发布结果。
+- 一个团队维护的公开 GitHub 插件仓库、一个官方 Stable 市场；P固定为 `D:/AI/opendesign-plugins` → `https://github.com/XIAOYUGAN666/opendesign-plugins`（Public、main、独立历史）。身份与创建权限已确定；T06已创建并核实Public/main源码仓库，不虚构插件发行／Stable结果。
 - 正式Stable的source.path固定为同一main中生成的 `./published/<id>`；从批准制品生成完整根/Skills及静态资源，视图和market/snapshot同一Git tree发布、按提交标识读取。开发plugins根的新候选不更新正式视图，Host仍使用签名WindowsRelease；无第二人工身份、无新分支。
 - 唯一人工插件身份来自根 `plugin.json`；native 协议第一版为 1，派生 release、市场、Provider build 和 Yak 信息由生成器验证；官方与项目字段不能混写。
 - `com.openai` 可选；基础 name/version/author/description 来自标准根。分类按工程设计软件定位生成，不写死 Developer Tools，不重复维护展示事实。
@@ -120,7 +121,7 @@ P01/P02/P03分别在T01/T02/T03，未通过对应probe不修改其关键路径�
 
 当前 Rhino pyproject 为 0.1.2；[Provider 架构](../../../apps/backend/plugins/docs/architecture.md)与其他长期文档对历次实机证据有不同时间截面，迁移以当前代码／lock／构建输入和新验收为准，不引用旧计数证明新功能。
 
-**路径前缀：** `M/` = 当前主仓库 `D:/AI/Opendesign/`；`P/` = `D:/AI/opendesign-plugins/`，本轮只读核查目录尚不存在，所有文件均为未来目标。远程目标为 `https://github.com/XIAOYUGAN666/opendesign-plugins`，Public／main／独立Git历史，不是M的worktree。以下 `P/` 一律为**目标路径**；`Create M/` 为主仓库拟新增文件，不能当已存在接口。主仓库源码、远程仓库和本机已安装插件目录互不等同。
+**路径前缀：** `M/` = 当前主仓库 `D:/AI/Opendesign/`；`P/` = `D:/AI/opendesign-plugins/`，T06已创建16文件源码骨架与契约副本。远程 `https://github.com/XIAOYUGAN666/opendesign-plugins` 已核实Public／main／独立Git历史，不是M的worktree。各Task的Create为该任务新增目标，是否已存在以实施记录和实际文件为准；Provider、构建器、市场和CI仍须各自任务实现，不能把路径列举当已实现接口。主仓库源码、远程仓库和本机已安装插件目录互不等同。
 
 | 责任／当前已存在路径                                                                                                                         | 本轮核查的职责／计划新增位置                                                                                                   |
 | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -473,22 +474,26 @@ assert publication_limit == 4 * 1024 * 1024 and snapshot_limit == 64 * 1024
 
 ### Task 6 / T06：独立插件源码仓库结构、契约导入与早期建库
 
-**Command cwd:** `P/（D:/AI/opendesign-plugins，未来目录）`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+**Command cwd:** `P/（D:/AI/opendesign-plugins）`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
 
-**目标／依赖：** T04/T05；先通过P可公开结构／安全检查，再在本任务创建已获授权公开仓库。当前文档阶段不实际创建；整个P不是共享Python project。
+**目标／依赖：** T04/T05；先通过P可公开结构／安全检查，再在本任务创建已获授权公开仓库。T05已验收并核实远程推送后开始；整个P不是共享Python project。
 
-**Files（均为目标 Create P/，当前不存在）:**
+**Files（本任务新建，已存在于独立P仓库）:**
 
 - Create `P/AGENTS.md`；`P/README.md`；`P/.gitignore`
+- Create `P/.gitattributes`（仅固定导入契约的原字节，避免Windows checkout改变摘要）
 - Create `P/plugins/dlubal-rfem/plugin.json`；`P/plugins/rhino/plugin.json`
 - Create `P/plugins/dlubal-rfem/README.md`；`P/plugins/rhino/README.md`
 - Create `P/schemas/host-native.schema.json`；`P/schemas/agent-control.schema.json`
+- Create `P/schemas/{host-contract.v3.schema.json,plugin-configuration.schema.json,agent-plugins-1.0.0.schema.json}`
 - Create `P/schemas/owner-contracts.json`
 - Create `P/scripts/import_contracts.py`；`P/tests/test_contract_import.py`
 
 **官方接点／Interfaces:** `import_contracts(host_schema: Path, agent_schema: Path, destination: Path) -> dict[str, str]` 只导入已导出的 bytes＋owner version/hash；P root 无 pyproject/uv.lock/.venv。插件 name/现有版本/作者从已核实根输入，未来 Stable 号由发布者实际确定，remote目标已定稿，版本仍以实际根和未来验收确定。两个 provider/ 的 pyproject/lock/venv 在 T29/T30 各自迁入。
 
-- [ ] **Step 1：test_contract_import_is_byte_exact、test_no_root_python_environment、test_plugin_identity_has_one_human_source、test_public_tree_excludes_credentials_runtime_data_and_models、test_published_is_generated_and_not_development_source。** assertions 为导入 bytes digest=owner digest、root 无共享 Python 项目、不得另建人工 catalog/name-version 列表。
+**实际owner映射：** `host-native.schema.json`只复制Host的`native-extension-v1.schema.json`；V3、配置及固定官方1.0.0 schema各自原字节复制，不能拼接或重序列化。`agent-control.schema.json`只复制Agent的`plugin-runtime.schema.json`，核对现有Tauri mirror相同摘要。导入函数保留两个原参数，为另外三个owner输入增加可选命名参数；`owner-contracts.json`自动生成owner／版本／文件摘要inventory，仅记录契约，不包含第二份手工插件身份。测试核对全部已导入字节，T07/T08消费这些同owner副本。
+
+- [x] **Step 1：test_contract_import_is_byte_exact、test_no_root_python_environment、test_plugin_identity_has_one_human_source、test_public_tree_excludes_credentials_runtime_data_and_models、test_published_is_generated_and_not_development_source。** assertions 为导入 bytes digest=owner digest、root 无共享 Python 项目、不得另建人工 catalog/name-version 列表。
 
 ```python
 assert imported_bytes == owner_schema_bytes
@@ -497,10 +502,12 @@ assert generated_identity == root_identity
 assert not public_tree_contains_credentials_models_or_runtime_data
 ```
 
-- [ ] **Step 2：Run（P，Python 3.12 CLI工具）** `python -B -m unittest discover -s tests -p test_contract_import.py -v`；预期未实现 import/hash 核验 FAIL。P根tests使用unittest.TestCase、标准库；sign/verify需要包工具时以subprocess调用该包独立环境，不在P根创建Python项目/venv，CI由setup-python提供CLI工具。无 import M private runtime。
-- [ ] **Step 3：创建 local P skeleton，执行 import_contracts。** AGENTS 写 Provider/Host/Agent owner 与独立环境边界；.gitignore 排除 credentials/.venv/runtime/cache/dist/model data；标准根与 native extension 经 T04 schema。根展示可以完全不含 com.openai。README/AGENTS 固定开发 roots 在 plugins/、正式源在自动生成 published/；required Key 属于工程连接，不阻包安装，非 native 客户端只能加载其支持的标准部分。published 尚无批准 Stable 时不填虚假包；生成器归 T08、首次正式视图归 T35，不新建分支或手工身份文件。
-- [ ] **Step 4：上述测试 PASS；按 T04 schema 验证两根，比较 T05 API consumer hashes。** P/schemas 为固定版本副本，不能在其内独立改字段。同时核对git将提交的明确路径：无.env／Credential Manager资料／签名私钥／业务模型／运行数据／缓存／二进制；没有远程成功主张。
-- [ ] **Step 5：安全检查通过后完成已预授权建库、首次Commit／Push并只读核实。** 后续正式实施时在P创建独立Git：仅当该目录不是已有别的仓库时 `git -C D:/AI/opendesign-plugins init -b main`；按本任务已验证文件逐项stage、检查 `git diff --cached --check`／staged diff，再创建必要初始Commit。Run（M，仅执行时）：`gh repo create XIAOYUGAN666/opendesign-plugins --public --source D:/AI/opendesign-plugins --remote origin --push`。随后Run（P）`gh repo view XIAOYUGAN666/opendesign-plugins --json nameWithOwner,isPrivate,defaultBranchRef,url` 与 `git ls-remote origin refs/heads/main`，确认Public、main、远端HEAD等于本地、独立.git和正确origin。若目标目录／远端已存在，先核身份／历史再安全接续，禁止覆盖或Force Push；认证／权限失败记录实际阻塞，不重新问已确定owner/name。T08在这个真实仓库尽早Push并验证Actions，T35不再创建仓库。此步不授权Stable公开发布。
+- [x] **Step 2：Run（P，Python 3.12 CLI工具）** `python -B -m unittest discover -s tests -p test_contract_import.py -v`；预期未实现 import/hash 核验 FAIL。P根tests使用unittest.TestCase、标准库；sign/verify需要包工具时以subprocess调用该包独立环境，不在P根创建Python项目/venv，CI由setup-python提供CLI工具。无 import M private runtime。
+- [x] **Step 3：创建 local P skeleton，执行 import_contracts。** AGENTS 写 Provider/Host/Agent owner 与独立环境边界；.gitignore 排除 credentials/.venv/runtime/cache/dist/model data；标准根与 native extension 经 T04 schema。根展示可以完全不含 com.openai。README/AGENTS 固定开发 roots 在 plugins/、正式源在自动生成 published/；required Key 属于工程连接，不阻包安装，非 native 客户端只能加载其支持的标准部分。published 尚无批准 Stable 时不填虚假包；生成器归 T08、首次正式视图归 T35，不新建分支或手工身份文件。
+- [x] **Step 4：上述测试 PASS；按 T04 schema 验证两根，比较 T05 API consumer hashes。** P/schemas 为固定版本副本，不能在其内独立改字段。同时核对git将提交的明确路径：无.env／Credential Manager资料／签名私钥／业务模型／运行数据／缓存／二进制；没有远程成功主张。
+- [x] **Step 5：安全检查通过后完成已预授权建库、首次Commit／Push并只读核实。** 后续正式实施时在P创建独立Git：仅当该目录不是已有别的仓库时 `git -C D:/AI/opendesign-plugins init -b main`；按本任务已验证文件逐项stage、检查 `git diff --cached --check`／staged diff，再创建必要初始Commit。Run（M，仅执行时）：`gh repo create XIAOYUGAN666/opendesign-plugins --public --source D:/AI/opendesign-plugins --remote origin --push`。随后Run（P）`gh repo view XIAOYUGAN666/opendesign-plugins --json nameWithOwner,isPrivate,defaultBranchRef,url` 与 `git ls-remote origin refs/heads/main`，确认Public、main、远端HEAD等于本地、独立.git和正确origin。若目标目录／远端已存在，先核身份／历史再安全接续，禁止覆盖或Force Push；认证／权限失败记录实际阻塞，不重新问已确定owner/name。T08在这个真实仓库尽早Push并验证Actions，T35不再创建仓库。此步不授权Stable公开发布。
+
+**实际验收／交付（2026-10-14）：** 16个公开文件，原始日志5项collectable assertion RED→完整unittest5 PASS；两标准根／两native声明经官方jsonschema_rs校验，五schema原字节与fresh owner摘要、Agent mirror及T05 config consumer一致；无根共享Python环境／Provider迁移／密钥或业务数据。Sol High Spec PASS／Quality Approved，root复验5 PASS。创建独立Git main及已授权Public仓库，P初始Commit `cbd349950b26a3b9d3fbb0a0d2d7f79c9d471004` 已Push，GitHub metadata核实owner/name/Public/main，origin/main远程SHA精确相同。未发布Stable或市场，未声称CI通过（真实Actions归T08）。主仓库仅本Plan进度及跨任务test移交，独立提交／推送；不把两仓库Push当原子操作。
 
 ### Task 7 / T07：同源制品、preview、inventory 与 receipt 生成
 
@@ -545,6 +552,7 @@ assert not accepts_swapped_root_or_preview and not inventory_self_digest_cycle
 - Create `P/tests/test_marketplace_generation.py`
 - Create `P/.github/workflows/verify.yml`；`P/.github/workflows/release-plugin.yml`
 - Create `P/docs/releasing.md`
+- Modify `P/.gitattributes`；`P/tests/test_contract_import.py`（T06结构测试收敛到合法市场／批准制品视图，保留公开安全断言）
 
 **官方接点／Interfaces:** `generate_stable_view(artifact_root: Path, receipt: dict, output_root: Path) -> Path` 从 T07 已验证发行输入生成完整标准根／Skills及闭合资源、同源配置／预览／README；大型 runtime/Yak 仅属于 Release 安装资产。`generate_marketplace(bindings: list[dict], output: Path, *, view_root: Path) -> Path` 仅从与 bindings 匹配的生成 Stable 视图产生 `./published/<id>` discovery，`sign_marketplace(raw: bytes, bindings: list[dict], sequence: int, signer: Ed25519PrivateKey, *, views: list[dict]) -> bytes` 生成T04导出的 SignedMarketplaceV1 签名 envelope（views使用同一StableViewInventoryV1，consume T07的sign_envelope，CLI在内部fixture／实际包的既有独立工具环境运行；key只读匿名stdin、发行secret由CI受控注入，不作args/env日志或插件运行依赖）。正式 roots 只从已批准 binding 对应视图读取，不扫描 main 开发 roots；manifest 字节、静态 inventory 和发行身份逐项一致，不维护另一人工插件名单；Artifact 下载位置只有实际已确认 Release 才填写。
 
@@ -564,6 +572,8 @@ assert native_entrypoint_only_resolves_in_signed_windows_asset
 - [ ] **Step 4：纯生成／负向签名测试 PASS；在T06已创建的固定远端Push本任务已验证路径，并运行verify.yml；不再等待创建许可或T35。** 本地 workflow 语法／命令 dry review 与真正 GitHub job 成功分开；Run（P）`gh workflow run verify.yml --ref main`，再 `gh run list --workflow verify.yml --branch main --limit 1 --json databaseId,status,conclusion,headSha`／`gh run view <实际databaseId> --exit-status`；核headSha匹配本次Push且所有适用jobs成功，不把queued/skipped作通过。两真实Provider未迁入时各项目job明确notPresent，标准根／内部fixture的实际验证job必须成功；T29/T30再纳入真实项目。
 - [ ] **Step 5：发布顺序和失败保留已证。** 控制 signer/repository/plugin scope、序号、授权有效期和已知撤销；不开展许可证调查或正式 installer 签名工程。
 
+**T06审查移交：** 原无Stable skeleton测试不可要求未来`published`字节永远等于当前开发根；T08须改为批准的不可变制品／receipt原字节，显式覆盖开发候选升级但旧Stable不变。只允许生成的官方marketplace结构，不把其`plugins`字段误认作第二人工身份；原“市场文件不存在”断言在本任务转为合法空Stable市场及未批准候选不收录。`published/**`须固定原字节checkout，避免Windows文本转换破坏已签名视图摘要，不能靠重签掩盖Git字节变化。
+
 ### Task 9 / T09：通用内部插件 fixture
 
 **Command cwd:** `Tauri=M/apps/desktop/src-tauri；Agent=M/apps/backend/agent-server；内部builder=P/tests/fixtures/fixture-engineering/provider（未来）`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
@@ -577,6 +587,7 @@ assert native_entrypoint_only_resolves_in_signed_windows_asset
 - Create `M/apps/backend/agent-server/tests/fixtures/managed_plugin_fixture.py`
 - Modify `M/apps/backend/agent-server/tests/agent/test_plugin_discovery.py`
 - Modify `M/apps/desktop/src-tauri/tests/plugin_manifest.rs`（T04计划新增）
+- Modify `P/tests/test_contract_import.py`（公开内容检查面向tracked／明确公开候选，不禁止合法ignored的独立Provider环境或dist）
 - Create `P/tests/fixtures/fixture-engineering/plugin.json`（目标）
 - Create `P/tests/fixtures/fixture-engineering/skills/fixture-workflow/SKILL.md`（目标）
 - Create `P/tests/fixtures/fixture-engineering/provider/{pyproject.toml,uv.lock,fixture_engineering/managed_bootstrap.py,scripts/build_fixture.py}`（内部目标、独立test环境，永不发布Stable）
