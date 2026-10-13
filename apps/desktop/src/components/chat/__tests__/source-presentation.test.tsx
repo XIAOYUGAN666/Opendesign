@@ -55,7 +55,6 @@ function message(
   text: string,
   data: unknown[] = [payload],
   id = "actual-AI",
-  name = "sources",
 ) {
   const result = fromThreadMessageLike(
     {
@@ -63,7 +62,7 @@ function message(
       role: "assistant",
       content: [
         { type: "text", text },
-        ...data.map((item) => ({ type: "data" as const, name, data: item })),
+        ...data.map((item) => ({ type: "data" as const, name: "sources", data: item })),
       ],
     },
     id,
@@ -71,11 +70,11 @@ function message(
   );
   return result;
 }
-const DisplayOptions = createContext({ enabled: true, historyReadOnly: false });
+const DisplayOptions = createContext({ enabled: true });
 function Text(props: React.ComponentProps<typeof SourceTextPart>) {
   const options = useContext(DisplayOptions);
   return options.enabled ? (
-    <SourceTextPart {...props} historyReadOnly={options.historyReadOnly} />
+    <SourceTextPart {...props} />
   ) : (
     <MarkdownText {...props} />
   );
@@ -90,11 +89,9 @@ function Message() {
 function Scope({
   messages,
   enabled = true,
-  historyReadOnly = false,
 }: {
   messages: ThreadMessage[];
   enabled?: boolean;
-  historyReadOnly?: boolean;
 }) {
   const runtime = useExternalStoreRuntime({
     messages,
@@ -102,9 +99,9 @@ function Scope({
     onNew: async () => {},
   });
   return (
-    <DisplayOptions.Provider value={{ enabled, historyReadOnly }}>
+    <DisplayOptions.Provider value={{ enabled }}>
       <AssistantRuntimeProvider runtime={runtime}>
-        {enabled && <SourceDataUI historyReadOnly={historyReadOnly} />}
+        {enabled && <SourceDataUI />}
         <ThreadPrimitive.Messages components={{ Message }} />
       </AssistantRuntimeProvider>
     </DisplayOptions.Provider>
@@ -210,45 +207,6 @@ describe("optional source presentation in official message scope", () => {
     );
     expect(await screen.findByText(new RegExp(first.sourceId))).toBeVisible();
     expect(screen.queryByRole("article")).not.toBeInTheDocument();
-  });
-  it("old citations are safe display only in explicitly read-only history", async () => {
-    const safe = {
-      knowledgeBaseId: first.knowledgeBaseId,
-      knowledgeBaseName: first.knowledgeBaseName,
-      documentId: first.documentId,
-      documentName: first.documentName,
-      versionId: first.versionId,
-      pointId: first.pointId,
-      pointKind: first.pointKind,
-      pageIndex: first.pageIndex,
-      pageRange: first.pageRange,
-      excerpt: first.excerpt,
-      hasVisual: first.hasVisual,
-      retrievalBranches: first.retrievalBranches,
-    };
-    const legacy = {
-      schemaVersion: 1,
-      taskToolCallId: "old-task",
-      snapshotId: first.snapshotId,
-      citations: [{ ...safe, evidenceId: "E1" }],
-    };
-    const old = message(
-      "historic answer [E1]",
-      [legacy],
-      "old-AI",
-      "knowledge_citations",
-    );
-    const view = render(<Scope messages={[old]} />);
-    expect(await screen.findByText("historic answer [E1]")).toBeVisible();
-    expect(screen.queryByRole("article")).not.toBeInTheDocument();
-    view.rerender(<Scope messages={[old]} historyReadOnly />);
-    expect(
-      await screen.findByRole("button", { name: /查看来源.*Doc A/ }),
-    ).toBeVisible();
-    expect(screen.getByRole("article", { name: "Doc A" })).toBeVisible();
-    expect(
-      screen.queryByText(/无法验证|正在验证|研究已停止/),
-    ).not.toBeInTheDocument();
   });
   it("optional enhancement can be removed without hiding original answer or task", async () => {
     const original = message(`original [${first.sourceId}]`);

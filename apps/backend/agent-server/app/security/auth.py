@@ -217,7 +217,7 @@ async def allow_thread_update(
         _raise_thread_error(error)
     metadata, binding = await _bound_thread_metadata(thread_id)
     # Official state update/bulk hooks pass only thread_id, whereas metadata
-    # patches explicitly pass metadata. Old checkpoints must remain read-only.
+    # patches explicitly pass metadata. State writes require the current graph schema.
     if "metadata" not in value:
         _require_execution_version(metadata)
     return binding_filter(binding)

@@ -92,7 +92,7 @@ Tauri application setup 在每个 Desktop process lifetime 中初始化唯一 `P
 - `plugins/layout.tsx` 以静态 Link 提供“插件／技能”二级导航；`plugins/page.tsx` 与 `plugins/skills/page.tsx` 分别形成 `/plugins`、`/plugins/skills`。两页继续使用 Root Layout 的唯一 `MyAssistantProvider` 与 SidebarProvider，不创建第二 assistant runtime。详情分别由插件与技能专属 Dialog 组合，目录均默认两列，窄屏一列。
 - `(knowledge)/knowledge/page.tsx` 在静态 `Suspense` 边界内组合 `KnowledgePage` 并形成 `/knowledge`；可恢复选择只使用已校验的 `?base=<uuid>`。`ApiServerProvider` 是 Workspace 与 Knowledge 共用的唯一 API lifecycle owner，Knowledge route 不创建 assistant runtime、API state 副本或 Qdrant client。
 
-知识库引用仍位于父 AI 消息内，由既有 citation data part 和引用卡片呈现；严格 parser 兼容旧单页消息，并只接受经校验的可选 `pageRange`，跨页证据显示完整 1-based 页范围。Frontend 不查询 Qdrant 或推断页码，未知字段和不一致页范围不会成为可点击引用。
+知识库引用位于父 AI 消息的当前 sources data part，按 SourcePresentation / sourceId 呈现；严格 parser 只接受经校验的 pageIndex/pageRange，跨页证据显示完整 1-based 页范围。Frontend 不查询 Qdrant 或推断页码，未知字段和不一致页范围不会成为可点击引用。
 
 子代理使用 assistant-ui LangChain runtime 的 subagent/subgraph discovery 和 view，在同一父 AI 消息活动区显示“知识库研究员 · 子代理”卡片；它与工具步骤相邻，但语义仍是独立子代理，不以通用 handoff 元素替代真实 graph 状态。2026-09-16 原生隔离手册单题观察到该卡片完成及父 AI 最终答案，[E3] 引用卡来自手册 PDF 第 24 页；Frontend 不自行映射 E 编号或构造页码。开发态权威 activity 完成边界缺失而 assistant-ui 消息流停止时，展示停止无期限计时并标注“状态未确认”，不将没有 completion 的运行显示为已结束；首次审批状态自读超时及重启后会话回放仍需另行验证。
 
@@ -141,7 +141,7 @@ persistence/lifecycle 验收，不由 Phase 6 的受控重启证据代替。
 
 实际消费者是 `MyAssistant.tsx` 的 `components.AssistantMessage: RootAssistantMessage` → `Segment` → `TaskGroupContent` → 官方 TaskCard 基础组件 → `TaskTranscript/ScopedTaskMessages`。`ThreadMessage` 优先选择该消息组件，不进入 `DefaultAssistantMessage` 的 TaskGroup 插槽；死注册与错误 mock 已删除。registry 高层 TaskGroup / bound TaskCard 仅暴露 group/part、className，私有 NestedMessage 缺少 reasoning／可选内容与动作插槽，因此保留公开最小组合：官方分组的原索引经 PartByIndex 维持原作用域；同一根 useLangChainStream 与 useLangChainSubagents 按真实 task call ID 提供详情 target；展开时才挂载官方 useMessages。转换调用公开 convertLangChainBaseMessage / useExternalMessageConverter，渲染由 ReadonlyThreadProvider / ThreadPrimitive.Messages / Parts 完成，原内容 renderer 与审批 owner 保持。useValues 的真实 ToolMessage.status 补充消息通道没有携带的工具错误字段，按同一 child call ID 读取，不推断业务成败。Context 只传官方 stream、snapshot map 与状态消息引用；没有应用 converter、消息累计器、任务状态或业务查询。其他 adapter／既有只读附加记录保留 Messages primitive 的单一渲染入口。TaskTray 继续读取 thread.tasks，RunActivity 接收最小权威标记投影。
 
-2026-10-13 已证明触发边界：快速任务的自动 transcript 订阅可能在首次读取前被 terminal 暂停，或先收到完整快照后收到旧 replay。官方 ChatOpenAI＋HTTP I/O double、标准 dictionary SubAgent、纯公开 primitives、无应用装配／观测的对照仍可复现；同依赖改用官方 scoped 详情后连续 20 次通过。生产页面去除观测后的完整 11 例各重复 5 次，55 passed；知识成功、安全错误、inspector 的真实参数／返回与历史关联均覆盖。其余 owner 门禁见[联合验收清单](../tests/e2e/official-assistant-ui-tauri-checklist.md)。10 秒写盘不是该丢失的发布门槛；SDK、后端保护与并发配置均未为展示而修改。原生 Tauri、真实 Provider／知识服务及版本切换是独立未完成门槛。
+2026-10-13 已证明触发边界：快速任务的自动 transcript 订阅可能在首次读取前被 terminal 暂停，或先收到完整快照后收到旧 replay。官方 ChatOpenAI＋HTTP I/O double、标准 dictionary SubAgent、纯公开 primitives、无应用装配／观测的对照仍可复现；同依赖改用官方 scoped 详情后连续 20 次通过。生产页面去除观测后的完整 11 例各重复 5 次，55 passed；知识成功、安全错误、inspector 的真实参数／返回与历史关联均覆盖。其余 owner 门禁见[联合验收清单](../tests/e2e/official-assistant-ui-tauri-checklist.md)。10 秒写盘不是该丢失的发布门槛；SDK、后端保护与并发配置均未为展示而修改。原生 Tauri、真实 Provider／知识服务仍是独立未完成门槛；旧运行兼容／切换验收开发阶段明确不适用。
 
 根标记由 Agent Server 的 `run_activity.py` 提供。前端以真实 source message 身份和原消息作用域
 投影内容，不按文字位置或消息数量推断阶段；未分类内容暂留外部，权威分类后可进入历史。
@@ -151,9 +151,7 @@ Runtime 停止不能代替根 terminal，缺失终态显示中断，不伪造完
 
 审批只有 `ApprovalPresentation` 提交；对应根工具／task 通过公开组件省略重复动作，原生子会话
 沿官方只读作用域。来源增强在装配层注册，仅展示后端已校验的真实 sources，不推导任务成败。
-旧来源安全只读兼容集中在 `source-contract.ts`；缺失或旧 `graph_schema_version` 的旧 Thread
-不能在新版发送、编辑或恢复，metadata 读取失败同样暂停写动作，服务端是最终准入 owner。
-不取消现有用户运行、不删除历史、不静默跨版本续跑。
+开发阶段仅维护当前 sources / SourcePresentation / sourceId；旧引用 reader/renderer、版本 metadata 镜像和 historyReadOnly props/提示/操作分支已删除。正常历史加载、失败提示、真实权限和审批继续由官方 Runtime 与现有 owner 处理。原生子会话 ReadonlyThreadProvider 保留。服务器独立校验当前 graph_schema_version，Frontend 不为旧版本建立只读 UI；不改写或删除真实用户记录。旧运行兼容／切换验收明确不适用。
 
 真实 Runtime 组件、合并来源、原生子会话、TaskTray、唯一审批和旧只读门禁已由 focused Jest 验证；
 真实 Server / 浏览器联合验证、Windows Tauri、真实模型／知识服务仍需分别记录，不能互相代替。

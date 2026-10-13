@@ -29,14 +29,14 @@ def test_malformed_config_is_rejected(config):
         normalize_run_config(config)
 
 
-@pytest.mark.parametrize("version", [None, "previous", "unknown", "agent-sources-20261010"])
-def test_missing_old_unknown_schema_cannot_execute(version):
+@pytest.mark.parametrize("version", [None, "unsupported", 1, True, {}])
+def test_missing_or_invalid_schema_cannot_execute(version):
     with pytest.raises(ValueError, match="GRAPH_SCHEMA_VERSION_UNSUPPORTED"):
         require_graph_schema_version({"graph_schema_version": version})
     require_graph_schema_version({"graph_schema_version": GRAPH_SCHEMA_VERSION})
 
 
-async def test_server_stamps_version_and_rejects_client_version_and_old_execution(monkeypatch):
+async def test_server_stamps_version_and_rejects_client_version_and_unversioned_execution(monkeypatch):
     ctx = SimpleNamespace(user=SimpleNamespace(identity="ui"))
     metadata = {"graph_id": "agent", "workspace_id": str(uuid4()),
                 "workspace_binding_version": 1}
@@ -60,9 +60,9 @@ async def test_server_stamps_version_and_rejects_client_version_and_old_executio
     with pytest.raises(Auth.exceptions.HTTPException) as rejected_state:
         await boundary.allow_thread_update(ctx, {"thread_id": uuid4()})
     assert rejected_state.value.detail == "GRAPH_SCHEMA_VERSION_UNSUPPORTED"
-    # Title/archive metadata operations do not execute or rewrite checkpoints.
+    # Metadata edits do not mutate execution state or grant schema authority.
     assert await boundary.allow_thread_update(ctx, {
-        "thread_id": uuid4(), "metadata": {"title": "readable history"}})
+        "thread_id": uuid4(), "metadata": {"title": "thread title"}})
     assert await boundary.allow_thread_read(ctx, {}) == {"graph_id": "agent"}
     with pytest.raises(Auth.exceptions.HTTPException):
         await boundary.allow_thread_update(ctx, {

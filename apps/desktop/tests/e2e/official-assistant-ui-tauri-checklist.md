@@ -2,7 +2,7 @@
 
 核对日期：2026-10-13。当前分支 `005-desktop-agent-product`，本轮在原会话逐项执行，没有子智能体、分支切换或部署。
 
-当前结果：知识浏览器回归已修复，Task 11 尚未完成。无观测的完整 11 例各重复 5 次，串行两轮均 **55 passed**，后一轮覆盖最终小修订；运行中、完成、刷新后真实工具参数/返回、safe error、公开 reasoning、三同名任务、来源与取消均覆盖。Agent focused **69 passed**、owner **654 passed**、full **737 passed / 49 skipped / 2 beta warnings**；Desktop focused **33 passed**、full **93 suites / 450 passed**、typecheck、static build通过，lint **0 errors / 4既有warnings**；标准 E2E **46 passed**、browser E2E **24 passed**。标准 E2E 首轮因 fonts.gstatic.com 超时未启动测试，未改配置的重跑通过。真实Tauri/Provider/知识服务、子审批UI、长期checkpoint与旧运行切换未由fixture证明，不能勾选迁移完成。
+当前结果（2026-10-13 单版本清理）：旧知识引用、版本 metadata 镜像、旧 Thread 只读 UI/props 与专属测试已删除；旧运行兼容／切换验收开发阶段明确不适用。Frontend focused **65 passed**、full **93 suites / 444 passed**；Agent 配置/运行准入/权限 unit **32 passed**；typecheck、受影响 ESLint、presentation 生成检查、Python 语法、文档和 diff 检查通过。聊天/审批/运行过程合成浏览器 **22 passed**，知识标准任务 **11 passed**。dedicated knowledge 的两轮冷启动在字体下载超时处未开始测试；相同代码与夹具使用已有 canonical test:e2e:knowledge 入口通过，未修改 SDK、字体或安全配置。此前浏览器修复的两轮 55 passed 是清理前证据，不能替代本轮结果。
 
 第一处丢失已经按同一消费者证明。纯对照 task `44d03741-86f7-4b60-b409-5995b4673a07`、namespace `tools:24cc0db9-ba43-33d6-c86f-c537b78a1b21` 的自动 transcript 消费者实际读取 values seq **12/20/21 → 10 → done**；child tool `9da321a1-a100-4d6a-8df8-43a170bba241` 与真实 ToolMessage `d16d2362-3b5d-45cb-94c9-4177618cd264` 已在完整状态出现，随后旧快照只剩 human。生产 knowledge task `b0c5bb47-6c0d-4675-ae87-dfbc6d8caa92`、namespace `tools:11b48abc-d5b9-fbe7-0993-16ad7db07aaf` 的订阅首次读取即 done，附加数组为空。触发是暂缓模型输出的快速任务在订阅 ready 前 terminal 暂停，以及订阅扩展重放与已有 live 快照交错；消息不是后端未产生，10秒写盘不是发布门槛。观察只包装公开 subscribe/iterator，未新增订阅，随后移除；原始安全合成 JSON 保存在忽略的 `.superpowers/sdd/2026-10-10-official-assistant-ui-run-activity/`。
 
@@ -12,7 +12,7 @@
 
 额外修正：专用 knowledge Playwright 以 E2E 模式却只填 Browser URL，曾错误连2024；现显式填 E2E Agent/API URL。模型fixture补公开 `_stream`，原生task/inspector chunks测试先RED后GREEN；生产发布guard不变。合成 HTTP hold/release 每次消费后复位，重复历史用唯一标题并核验原task ID。全部诊断入口与配置已移除。一次并行 next build 清理测试dev缓存导致42条后中断，已重启串行跑出的55 green替代该无效结果。
 
-限制：全量 format 最终仍有 **273 文件**不符合格式，未批量改写无关/官方源；本次详情源码、knowledge E2E、Jest 与 dedicated config 的定向 Prettier 检查通过。presentation 生成检查通过，approval/attachments/plugins/skills 的原始 check 因 CRLF 比较报 stale；只读重新生成比较确认 LF 规范化后相同，未改写这些无关契约或弱化 check。fixture 日志仍出现官方 ToolInvocationTracker 的 argsText 过渡告警，未屏蔽；真实参数与返回断言通过，不宣称零 console 告警。最终代码 full Jest 450 passed、原始 Next 配置下 typecheck、static build、lint、文档与 diff 检查通过；graphify AST 更新完成，未调用 LLM。Next 自动改动的两个类型配置文件已恢复到原内容。未执行真实 Provider/知识服务、Windows WebView、长期 checkpoint 与旧运行盘点/切换。Task 1–10 已实施，Task 11 保留未完成。
+本轮按用户范围只执行受影响静态/类型、单元与现有合成浏览器，不运行 build、真实 Windows Tauri、Provider、知识服务、长期 checkpoint 或版本切换。此前全量 format / 非 presentation 生成检查的限制是历史结果，本轮未扩大清理范围或弱化门禁。现有 ToolInvocationTracker argsText 过渡告警仍未屏蔽，真实参数/返回断言通过。原生子会话 ReadonlyThreadProvider、唯一审批 owner 与服务器当前 schema 权限准入保留；不改真实用户记录。旧运行兼容／切换已从 Task 11 必需门槛中移除，其他延期验收不据本轮合成测试冒充完成。
 
 以下 2026-10-11/12 记录为历史证据，不覆盖上面的本轮结果。
 下表为 2026-10-11 的基线记录；2026-10-12 的当前结果见后面的架构与逐层证据。
@@ -78,12 +78,10 @@ node tests/e2e/compatibility/scoped-values-replay.mjs
 - [ ] 依据现有 live opt-in，在已授权环境验真实知识服务/Luna、私有图片和拒绝候选的全部公开渠道；禁止把合成模型结果表述为真实模型验收。
 - [ ] 关闭 SDK scoped replay 门禁及知识浏览器子会话失败；标准 46 项与 browser 24 项全量已通过，非知识原生过程也已在知识全量通过。
 
-## 旧运行切换
+## 旧运行兼容／切换：开发阶段明确不适用
 
-新版 schema 为 `agent-sources-20261012`。旧 20261010、缺失、未知版本只读；Server 在真实 run/resume/state write owner 拒绝，Frontend 常量由后端生成，镜像禁用发送、编辑与审批，保留历史和复制。旧版本拒绝测试先 RED 后 GREEN，不以旧历史可显示推断旧 checkpoint 可执行。
+2026-10-13 用户确认 OpenDesign 未发布，只维护当前官方架构、当前 sources 与当前 Thread/checkpoint 执行格式。旧 reader、引用 renderer、版本 metadata 镜像、旧 Thread 只读 props/提示/动作分支及专属测试删除，不保留兼容壳。
 
-本轮没有可用的日常 Server 连接来盘点用户的 active/待审批/失败待恢复 Thread；该盘点未执行，也没有取消、删除或改写任何用户运行、历史和 checkpoint。切换前由原版本及原权限 owner 逐项结束或取消旧执行并确认临时资源清理；无兼容恢复证据时不跨版本续跑。只读旧来源解释集中于 `source-contract.ts` 的私有 reader，不保留旧发现、执行和展示体系。
+当前 GRAPH_SCHEMA_VERSION 和服务器严格准入保留：客户端不能伪造标记，缺失/不匹配不能 run/resume/state write。正常读取、加载失败、Workspace 权限、审批以及原生子会话 ReadonlyThreadProvider 保留。不得为此清空数据库、取消任务、删除 Workspace/知识库/真实记录或改写 checkpoint。
 
-## 整体自审
-
-当前执行者按 spec/plan 对依赖方向、生产准入、并发、来源归属、模型发布、私有资源和展示/审批 owner 做单独自审；用户明确禁止子智能体，没有独立 reviewer 证据。SDK 挂接为 Important 未关闭项；普通聊天／待办／审批等浏览器回归已定向修复并复验，原生/真实 Provider 为未执行门禁。审批槽误传工具属性到 DOM 的本轮问题已以 RED→GREEN 修正，12 项任务展示测试与最终 449 项 Frontend 测试通过。架构事实与测试记录必须维持这些限制，当前结果不可部署放行。
+本轮仅执行静态/类型、单元及现有合成浏览器验收；不执行真实 Windows Tauri、Provider、知识服务、长期 checkpoint 或版本切换验收。以下历史记录不再构成旧版本兼容的现行要求。

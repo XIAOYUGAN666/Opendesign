@@ -11,7 +11,6 @@ import { usePluginRuntime } from "@/components/plugins/plugins/plugin-runtime-pr
 import { createPluginAgentClient } from "@/lib/plugins/agent-client";
 import {
   useStreamRuntime,
-  useLangChainStream,
   useLangChainInterrupts,
 } from "@assistant-ui/react-langchain";
 import {
@@ -35,7 +34,6 @@ import {
   SourceTextPart,
   SourceDataUI,
 } from "@/components/chat/source-presentation";
-import { GRAPH_SCHEMA_VERSION } from "@/lib/agent-server/generated/presentation-contract";
 import {
   createContext,
   useCallback,
@@ -201,21 +199,16 @@ function PermissionProfileComposerAction() {
   );
 }
 
-function LegacySourceText(props: ComponentProps<typeof SourceTextPart>) {
-  return <SourceTextPart {...props} historyReadOnly />;
-}
-function ActivityFooter({
-  historyReadOnly,
-  ...props
-}: ComponentProps<typeof RunActivityHost> & { historyReadOnly?: boolean }) {
+function ActivityFooter(props: ComponentProps<typeof RunActivityHost>) {
   return (
     <RunActivityHost {...props}>
-      <ApprovalPresentation historyReadOnly={historyReadOnly}>
+      <ApprovalPresentation>
         {props.children}
       </ApprovalPresentation>
     </RunActivityHost>
   );
 }
+const WORKSPACE_CONTENT_COMPONENTS = { Text: SourceTextPart };
 const WORKSPACE_THREAD_COMPONENTS: ThreadComponents = {
   AssistantMessage: RootAssistantMessage,
   Text: SourceTextPart,
@@ -673,54 +666,9 @@ function AssistantThreadListStatusProvider({
   );
 }
 
-type ExecutionCompatibility =
-  "new" | "loading" | "compatible" | "readonly" | "error";
-export function useThreadExecutionCompatibility(): ExecutionCompatibility {
-  const stream = useLangChainStream();
-  const active = useAuiState((state) =>
-    state.threads.threadItems.find(
-      (item) => item.id === state.threads.mainThreadId,
-    ),
-  );
-  const remoteId = active?.remoteId;
-  const [result, setResult] = useState<{
-    id: string;
-    status: ExecutionCompatibility;
-  } | null>(null);
-  const client = stream?.client;
-  useEffect(() => {
-    if (!remoteId || !client) return;
-    let current = true;
-    void client.threads.get(remoteId).then(
-      (thread) => {
-        if (current)
-          setResult({
-            id: remoteId,
-            status:
-              thread.metadata?.graph_schema_version === GRAPH_SCHEMA_VERSION
-                ? "compatible"
-                : "readonly",
-          });
-      },
-      () => {
-        if (current) setResult({ id: remoteId, status: "error" });
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [remoteId, client]);
-  if (!remoteId) return active?.status === "new" ? "new" : "loading";
-  if (!client) return "error";
-  return result?.id === remoteId ? result.status : "loading";
-}
-
 export function MyAssistant() {
   const aui = useAui();
   const modelSelection = useAgentModelSelection();
-  const compatibility = useThreadExecutionCompatibility();
-  const historyReadOnly =
-    compatibility !== "new" && compatibility !== "compatible";
   const disclosure = useRunActivityDisclosure();
   const rawInterrupts = useLangChainInterrupts();
   const messages = useAuiState((state) => state.thread.messages);
@@ -728,23 +676,15 @@ export function MyAssistant() {
     () => getOwnedApprovalToolCallIds(rawInterrupts, messages),
     [rawInterrupts, messages],
   );
-  const contentComponents = useMemo(
-    () => ({
-      Text: compatibility === "readonly" ? LegacySourceText : SourceTextPart,
-    }),
-    [compatibility],
-  );
   const components: ThreadComponents = {
     ...WORKSPACE_THREAD_COMPONENTS,
     AssistantMessageProps: {
       disclosure,
-      historyReadOnly,
-      contentComponents,
+      contentComponents: WORKSPACE_CONTENT_COMPONENTS,
       externallyOwnedToolCallIds: ownedToolCallIds,
     } satisfies ComponentProps<typeof RootAssistantMessage>,
     ViewportFooterInteractionProps: {
       disclosure,
-      historyReadOnly,
     } satisfies Omit<ComponentProps<typeof ActivityFooter>, "children">,
   };
   const [reloadingHistory, setReloadingHistory] = useState(false);
@@ -883,7 +823,7 @@ export function MyAssistant() {
 
   return (
     <>
-      <SourceDataUI historyReadOnly={compatibility === "readonly"} />
+      <SourceDataUI />
       <WorkspaceComposerFooterContext.Provider value={workspaceComposerFooter}>
         {historyUnavailable ? (
           <div className="grid h-full place-items-center p-6">
@@ -914,7 +854,6 @@ export function MyAssistant() {
             {...references}
             modelSelection={modelSelection}
             components={components}
-            historyReadOnly={historyReadOnly}
             sendDisabledReason={sendGate.allowed ? undefined : sendGate.reason}
           />
         )}

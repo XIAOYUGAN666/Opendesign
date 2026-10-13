@@ -164,7 +164,6 @@ type SegmentScope = {
   components?: PartComponents;
   outside?: boolean;
   ownedToolCallIds: ReadonlySet<string>;
-  historyReadOnly?: boolean;
 };
 const SegmentContext = createContext<SegmentScope | undefined>(undefined);
 const activityGroups = groupPartByType({
@@ -175,7 +174,7 @@ const activityGroups = groupPartByType({
 });
 const RootToolFallback: ToolCallMessagePartComponent = (part) => {
   const scope = useContext(SegmentContext)!;
-  if (!scope.historyReadOnly && !scope.ownedToolCallIds.has(part.toolCallId))
+  if (!scope.ownedToolCallIds.has(part.toolCallId))
     return <ToolFallback {...part} />;
   return (
     <ToolFallback.Root defaultOpen={part.status.type === "requires-action"}>
@@ -183,9 +182,6 @@ const RootToolFallback: ToolCallMessagePartComponent = (part) => {
       <ToolFallback.Content>
         <ToolFallback.Error status={part.status} />
         <ToolFallback.Args argsText={part.argsText} />
-        {scope.historyReadOnly && typeof part.approval?.prompt === "string" && (
-          <p>{part.approval.prompt}</p>
-        )}
         <ToolFallback.Result result={part.result} />
       </ToolFallback.Content>
     </ToolFallback.Root>
@@ -240,7 +236,6 @@ function Segment() {
             <TaskGroupContent
               group={part}
               contentComponents={components}
-              historyReadOnly={scope.historyReadOnly}
               externallyOwnedToolCallIds={scope.ownedToolCallIds}
             />
           );
@@ -312,14 +307,12 @@ function ActivityFrame({
   disclosure,
   contentComponents,
   ownedToolCallIds = EMPTY_OWNERS,
-  historyReadOnly = false,
 }: {
   run: RunSummaryRecord;
   facts: Facts;
   disclosure: RunActivityDisclosure;
   contentComponents?: PartComponents;
   ownedToolCallIds?: ReadonlySet<string>;
-  historyReadOnly?: boolean;
 }) {
   const status = statusOf(run, facts);
   const timing = {
@@ -360,7 +353,6 @@ function ActivityFrame({
               logicalRunId: run.logicalRunId,
               components: contentComponents,
               ownedToolCallIds,
-              historyReadOnly,
             }}
           />
         ),
@@ -382,12 +374,10 @@ function ActivityFrame({
 export function RootAssistantMessage({
   contentComponents,
   disclosure,
-  historyReadOnly = false,
   externallyOwnedToolCallIds = EMPTY_OWNERS,
 }: {
   contentComponents?: PartComponents;
   disclosure: RunActivityDisclosure;
-  historyReadOnly?: boolean;
   externallyOwnedToolCallIds?: ReadonlySet<string>;
 }) {
   const facts = useRunFacts();
@@ -405,7 +395,6 @@ export function RootAssistantMessage({
           disclosure={disclosure}
           contentComponents={contentComponents}
           ownedToolCallIds={externallyOwnedToolCallIds}
-          historyReadOnly={historyReadOnly}
         />
       ))}
       <SegmentContext.Provider
@@ -414,7 +403,6 @@ export function RootAssistantMessage({
           components: contentComponents,
           outside: true,
           ownedToolCallIds: externallyOwnedToolCallIds,
-          historyReadOnly,
         }}
       >
         <Segment />

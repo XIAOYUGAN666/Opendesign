@@ -138,7 +138,7 @@ skills 和 memories 是只读 instruction resources，不是 Python callable too
 
 私有图像资源集中在 `knowledge_researcher/visuals.py` 的 ContextVar 字节容器；唯一 session 入口是根 `KnowledgeCitationsMiddleware.awrap_tool_call` 中已注册知识委派的业务边界，调用官方 handler，并在 finally 清除该 session，异常、interrupt 和取消按框架传播。容器不存任务状态或 transcript，不编译、调用或恢复子图。Runtime context、ToolMessage artifact 和 checkpoint 不能承担私有原始字节的存储职责，因此仅保留必要的非持久字节隔离；没有资源 scope 时拒绝视觉输入，不静默丢弃。child middleware 通过公开 ModelRequest.override、multimodal、config/context/tracing 扩展消费请求副本，不写入图消息或 state。三个同名原生 task 的图像隔离、stream/trace/checkpoint 无字节，以及真实并发取消和业务边界异常/中断后的清理已有确定性测试；该证明不代表父图可单独取消任意分支。真实 Provider 与原生 UI 仍须复验，完整迁移未放行。
 
-本次移除子图外层包装，把执行 schema 更新为 `agent-sources-20261012`，前端常量由后端生成。旧 `agent-sources-20261010` 与其他旧版本只读，沿已有 Auth/运行准入拒绝续跑；不改写用户历史或 checkpoint，不保留旧 Runnable 执行链。
+执行只维护当前 `agent-sources-20261012`：新 Thread 由 Auth 写标记，客户端不得设置或修改；run/resume/state write 不匹配当前 schema 时拒绝。没有旧版恢复或数据迁移分支，普通 metadata 编辑不更新执行状态。展示契约 exporter 仅输出当前来源和运行事实 schemas；前端不再生成版本镜像常量。开发阶段旧运行兼容／切换验收明确不适用，不修改真实用户历史或 checkpoint。
 
 ## 验证
 

@@ -61,19 +61,12 @@ export function getOwnedApprovalToolCallIds(
   return owned;
 }
 
-export function ApprovalPresentation({
-  children,
-  historyReadOnly = false,
-}: PropsWithChildren<{ historyReadOnly?: boolean }>) {
+export function ApprovalPresentation({ children }: PropsWithChildren) {
   const raw = useLangChainInterrupts();
   const threadId = useAuiState((s) => s.threadListItem.id);
   const loading = useAuiState((s) => s.thread.isLoading);
   if (raw.length === 0) return children;
   if (loading) return <p role="status">正在加载对话…</p>;
-  if (historyReadOnly)
-    return (
-      <p role="status">此对话仅供查看，待审批的旧运行不能在当前版本继续。</p>
-    );
   const interrupts = parseCurrentInterrupts(raw);
   if (!interrupts)
     return <p role="status">当前审批信息不可用，请重新打开此对话。</p>;

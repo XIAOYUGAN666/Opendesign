@@ -93,7 +93,6 @@ const contentComponents: PartComponents = {
 };
 const Disclosure = createContext<RunActivityDisclosure | undefined>(undefined);
 const Options = createContext({
-  historyReadOnly: false,
   owners: new Set<string>() as ReadonlySet<string>,
 });
 function Root() {
@@ -102,7 +101,6 @@ function Root() {
     <RootAssistantMessage
       disclosure={useContext(Disclosure)!}
       contentComponents={contentComponents}
-      historyReadOnly={options.historyReadOnly}
       externallyOwnedToolCallIds={options.owners}
     />
   );
@@ -111,13 +109,11 @@ function Scope({
   messages = [],
   running = false,
   openControl = false,
-  historyReadOnly = false,
   owners = new Set<string>(),
 }: {
   messages?: ThreadMessage[];
   running?: boolean;
   openControl?: boolean;
-  historyReadOnly?: boolean;
   owners?: ReadonlySet<string>;
 }) {
   const runtime = useExternalStoreRuntime({
@@ -128,7 +124,7 @@ function Scope({
   });
   const disclosure = useRunActivityDisclosure();
   return (
-    <Options.Provider value={{ historyReadOnly, owners }}>
+    <Options.Provider value={{ owners }}>
       <MockUIContext.Provider value={mockUI}>
         <Disclosure.Provider value={disclosure}>
           <AssistantRuntimeProvider runtime={runtime}>
@@ -363,10 +359,6 @@ describe("authoritative root activity composition", () => {
     view.rerender(
       <Scope messages={[pending]} owners={new Set(["pending-call"])} />,
     );
-    expect(
-      screen.queryByRole("button", { name: /Allow|Approve|Accept|Continue/i }),
-    ).not.toBeInTheDocument();
-    view.rerender(<Scope messages={[pending]} historyReadOnly />);
     expect(
       screen.queryByRole("button", { name: /Allow|Approve|Accept|Continue/i }),
     ).not.toBeInTheDocument();

@@ -59,11 +59,8 @@ function useTaskView() {
     [inherited, stream, subagents],
   );
 }
-const EMPTY_ACTION_POLICY = {
-  historyReadOnly: false,
-  ownedToolCallIds: new Set<string>() as ReadonlySet<string>,
-};
-const ActionPolicy = createContext(EMPTY_ACTION_POLICY);
+const EMPTY_ACTION_OWNERS: ReadonlySet<string> = new Set();
+const ActionOwners = createContext(EMPTY_ACTION_OWNERS);
 const Source: SourceMessagePartComponent = ({ title, url }) => (
   <a href={url && /^https?:\/\//i.test(url) ? url : undefined} rel="noreferrer">
     {title ?? url}
@@ -95,7 +92,7 @@ function TaskMessage() {
 }
 function TaskTool(props: ComponentProps<ToolCallMessagePartComponent>) {
   const content = useContext(ContentComponents);
-  const policy = useContext(ActionPolicy);
+  const ownedToolCallIds = useContext(ActionOwners);
   const view = useTaskView();
   // Streaming ToolMessage envelopes omit status. The canonical child state
   // carries the actual outcome; correlate by the native tool-call id.
@@ -114,10 +111,7 @@ function TaskTool(props: ComponentProps<ToolCallMessagePartComponent>) {
         {...props}
         isError={isError}
         contentComponents={content}
-        hideActions={
-          policy.historyReadOnly ||
-          policy.ownedToolCallIds.has(props.toolCallId)
-        }
+        hideActions={ownedToolCallIds.has(props.toolCallId)}
       />
     );
   const tools = content?.tools;
@@ -244,9 +238,9 @@ export function TaskCardContent({
         result={result}
       >
         {view?.subagents.has(part.toolCallId) || part.messages?.length ? (
-          <ActionPolicy.Provider value={EMPTY_ACTION_POLICY}>
+          <ActionOwners.Provider value={EMPTY_ACTION_OWNERS}>
             <TaskTranscript view={view} toolCallId={part.toolCallId} />
-          </ActionPolicy.Provider>
+          </ActionOwners.Provider>
         ) : undefined}
       </TaskCard>
     </ContentComponents.Provider>
@@ -257,12 +251,10 @@ export function TaskCardContent({
 export function TaskGroupContent({
   group,
   contentComponents,
-  historyReadOnly = false,
-  externallyOwnedToolCallIds = EMPTY_ACTION_POLICY.ownedToolCallIds,
+  externallyOwnedToolCallIds = EMPTY_ACTION_OWNERS,
 }: {
   group: MessagePrimitive.GroupedParts.GroupPart;
   contentComponents?: PartComponents;
-  historyReadOnly?: boolean;
   externallyOwnedToolCallIds?: ReadonlySet<string>;
 }) {
   const components = useMemo(
@@ -274,9 +266,7 @@ export function TaskGroupContent({
     [contentComponents],
   );
   return (
-    <ActionPolicy.Provider
-      value={{ historyReadOnly, ownedToolCallIds: externallyOwnedToolCallIds }}
-    >
+    <ActionOwners.Provider value={externallyOwnedToolCallIds}>
       <ContentComponents.Provider value={contentComponents}>
         <div className="flex min-w-0 flex-col gap-2">
           {group.indices.map((index) => (
@@ -288,6 +278,6 @@ export function TaskGroupContent({
           ))}
         </div>
       </ContentComponents.Provider>
-    </ActionPolicy.Provider>
+    </ActionOwners.Provider>
   );
 }

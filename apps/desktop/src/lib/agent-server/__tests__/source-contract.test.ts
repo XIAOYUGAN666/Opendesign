@@ -1,6 +1,5 @@
 import {
   parseSourcePresentation,
-  readLegacySourceDisplay,
 } from "@/lib/agent-server/source-contract";
 
 const uuid = "00000000-0000-0000-0000-000000000001";
@@ -58,45 +57,4 @@ describe("optional source wire", () => {
   ])("rejects wrong wire associations %p", (value) =>
     expect(parseSourcePresentation(value)).toBeUndefined(),
   );
-  it("never turns old references into new execution evidence", () => {
-    const safe = Object.fromEntries(
-      Object.entries(source).filter(
-        ([key]) =>
-          ![
-            "sourceId",
-            "snapshotId",
-            "evidenceKey",
-            "searchToolCallId",
-            "taskToolCallId",
-            "mimeType",
-          ].includes(key),
-      ),
-    );
-    const legacy = {
-      schemaVersion: 1,
-      taskToolCallId: "old-task",
-      snapshotId: source.snapshotId,
-      citations: [{ ...safe, evidenceId: "E1" }],
-    };
-    expect(
-      readLegacySourceDisplay(legacy, {
-        historyReadOnly: false,
-        sourceMessageId: "old-AI",
-      }),
-    ).toBeUndefined();
-    const result = readLegacySourceDisplay(legacy, {
-      historyReadOnly: true,
-      sourceMessageId: "old-AI",
-    });
-    expect(result?.citations[0].evidenceId).toBe("E1");
-    expect(result).not.toHaveProperty("sources");
-    expect(result).not.toHaveProperty("outcome");
-    expect(parseSourcePresentation(legacy)).toBeUndefined();
-    expect(
-      readLegacySourceDisplay(
-        { ...legacy, citations: [{ ...legacy.citations[0], excerpt: 12 }] },
-        { historyReadOnly: true, sourceMessageId: "old-AI" },
-      ),
-    ).toBeUndefined();
-  });
 });

@@ -25,7 +25,7 @@
 - interrupt/GraphBubbleUp/取消按框架传播；已知业务失败与未知程序异常分开，不承诺任意 child 异常局部隔离或外部操作 exactly-once。
 - 子会话用官方只读作用域；外部 ApprovalPresentation 保持唯一有效提交 owner。先验父官方 resume，不预先扩任意 namespace，不把所有根详情包成只读。
 - 私有视觉保护、鉴权、tenant/snapshot/manifest/asset 校验持续生效。Frontend 不为任务状态/详情查询 FastAPI/Tauri，数据库/Qdrant owner 不迁移。
-- 旧历史只读与旧 checkpoint 执行分开。无兼容证据时旧运行由原版本结束/取消后切换，新执行使用新 Thread/lineage；不删历史、不回填旧 checkpoint、不保留双执行链。
+- 开发阶段只维护当前官方架构：不保留迁移前消息、引用、旧 Thread 只读 UI 或跨版本 checkpoint 恢复。服务器当前 schema 准入继续严格执行；不改真实用户历史或 checkpoint。
 - 不重组无关 Workspace、Composer、附件、Todo、权限或知识管理页；不改品牌/identifier，不升级 Python 框架，不修改第三方包源码。
 - 每项任务只 stage 自己的实际文件；无关改动属于用户。执行时才按选定方式决定隔离 worktree；本轮不建分支/worktree、不 push。
 - 长期文档随 owning code 的实际变化更新；改文档的任务在提交前运行根文档检查与受影响 diff check。中间提交未部署，未切换消费者的新模块不得成为最终残留入口。
@@ -36,7 +36,7 @@
 2. 动态模型切换、重试或结构化输出失败可能泄露被拒绝候选：保护绑定不能被 request.override 丢掉，含 tool args/回执、model end 和最终 values；Task 4 测试。
 3. 同名 child 同时 interrupt，另一个已完成：父恢复只能匹配本次 pending identity，成功 pending writes 不重复执行，取消只清自己的资源；Task 2/5/11 测试。
 4. 合并消息/分支存在重复文字或重复局部 part ID：原 source/part scope 决定成员，不能按文本相等去重或串组；Task 8/9 测试。
-5. 已完成旧会话也可能被编辑/重试触发执行：只读显示不是兼容恢复证明，缺失/旧版本 metadata 的所有续跑入口都要拒绝；Task 2/7/11 测试。
+5. 当前 schema 必须由服务器写入且客户端不能改写；缺失或非法版本拒绝 run/resume/state write。旧版兼容和切换验收开发阶段明确不适用，正常权限/审批测试保留。
 
 ## 基线、任务依赖与文件职责
 
@@ -52,7 +52,7 @@
 | F/components/chat/run-activity-presentation.tsx | RootAssistantMessage、RunActivityHost；原 scope 过滤与 open 选择 | task lifecycle、来源业务、网络 |
 | F/components/chat/task-presentation.tsx | TaskGroupPresentation、TaskCardPresentation；公开只读子会话组合 | 知识名称/结果、discovery/store、HTTP |
 | F/components/chat/source-presentation.tsx | SourceTextPart、SourceDataUI；可选来源安全展示 | task 成败、后端最终判定、业务查询 |
-| F/lib/agent-server/{run-activity,source}-contract.ts | 最小 wire 校验/关联，source 的私有 legacy reader | 官方消息 DTO、研究结果重判 |
+| F/lib/agent-server/{run-activity,source}-contract.ts | 最小 wire 校验/关联，仅当前 SourcePresentation 校验 | 官方消息 DTO、研究结果重判 |
 | F/lib/agent-server/generated/presentation-contract.ts | 后端权威 schema 的生成类型 | 手写重复 schema、运行状态 |
 | B/app/agent/run_config.py | 根 config 3、schema 版本规则 | HTTP、调度、知识业务 |
 | B/app/agent/params/middleware/run_activity.py | run/source 注释 typed source、官方 hooks | child 状态、证据/审批副本 |
@@ -88,7 +88,7 @@
 - Modify: B/tests/fixtures/knowledge_subagent_agent.py、tests/agent/test_knowledge_subagent_fixture.py、test_approval_resume_boundary.py、test_workspace_approval_resume.py；保持真实标准 task/CompiledSubAgent 路线。
 - Create/Test: B/tests/agent/test_run_config.py、test_run_requests.py、test_subagent_concurrency.py；tests/fixtures/subagent_concurrency_server.py（真实 Server 测量）。
 
-**Interfaces:** run_config 提供 `ROOT_MAX_CONCURRENCY = 3`、`GRAPH_SCHEMA_VERSION = "agent-sources-20261012"`、`normalize_run_config(config: RunnableConfig | None) -> RunnableConfig`、`require_graph_schema_version(metadata: Mapping[str, object]) -> None`。2026-10-12 原生 SubAgent 装配替换后更新版本，旧 20261010 checkpoint 只读，不静默跨版本续跑。run_requests 提供 `RunRequestMiddleware`（标准 ASGI middleware）；拒绝不兼容执行用安全 category `GRAPH_SCHEMA_VERSION_UNSUPPORTED`，沿既有 HTTP 错误表示，不新增响应协议。编译图 default、HTTP 接收与官方 Auth create_run 的持久化 kwargs 复用同一规范函数；Auth 在同一 config 对象上原地规范，因为官方 Runs.put 在调用 hook 前已经取得该对象引用。
+**Interfaces:** run_config 提供 `ROOT_MAX_CONCURRENCY = 3`、`GRAPH_SCHEMA_VERSION = "agent-sources-20261012"`、`normalize_run_config(config: RunnableConfig | None) -> RunnableConfig`、`require_graph_schema_version(metadata: Mapping[str, object]) -> None`。当前版本标记仅在服务器保留；不匹配不能执行，不提供旧版本恢复或只读兼容 UI。run_requests 提供 `RunRequestMiddleware`（标准 ASGI middleware）；拒绝不兼容执行用安全 category `GRAPH_SCHEMA_VERSION_UNSUPPORTED`，沿既有 HTTP 错误表示，不新增响应协议。编译图 default、HTTP 接收与官方 Auth create_run 的持久化 kwargs 复用同一规范函数；Auth 在同一 config 对象上原地规范，因为官方 Runs.put 在调用 hook 前已经取得该对象引用。
 
 - [x] **Step 1: 写配置/准入失败测试。** `test_config_is_top_level_three_and_preserves_other_official_fields`：输入 max_concurrency=99 得到 3，tags/recursion_limit/configurable 保留，configurable 不新增该键；畸形 config 按原边界拒绝。`test_missing_old_unknown_schema_cannot_execute`：缺失/旧/未知 metadata 拒绝 run/resume/retry/fork；新 Thread 版本由服务器写入，客户端不能写/改版本键。覆盖已有 metadata/title/binding 操作不退化。
 - [x] **Step 2: 写生产等价并发/恢复失败测试。** fixture 通过生产 child 定义及现有 middleware 装配构造 compiled child；若需注入确定性模型/client，在原 definition 的 keyword 参数加可选 `model: BaseChatModel | None` / `client: SearchClient | None`，默认生产行为不变，不建替代 factory。真实标准 child interrupt 已揭示 UntrackedValue 截止时间在恢复时丢失：仅该 PrivateStateAttr 截止值改为可持久化绝对时间，恢复沿原 180 秒截止值执行；私有视觉包装不重复转发完整继承 config，沿官方 ambient config 保留 callback、名称和 checkpoint。根一次发四个同名标准 task，后一波再发两个。测试唯一测量 wrapper 用公开 Runnable 包裹真实 child.ainvoke，finally 记出入区间，绝不调度/吞错；检索服务替身用 Event 控制完成顺序。断言：
@@ -102,7 +102,7 @@
 
   `test_parent_resume_preserves_successful_pending_writes` 用同版本真实 checkpointer 和标准 child interrupt；父 Command(resume=...) 继续，已完成分支调用计数不增。执行区间/活动测量按 task ID＋logical/transport 身份，不能用总耗时、卡片数或简单图代替。测试 helper/Probe 都只在 fixture/测试中。
 - [x] **Step 3: 运行 red。** 从 Agent workspace 运行 `uv run python -m pytest -q tests/agent/test_run_config.py tests/agent/test_run_requests.py tests/agent/test_subagent_concurrency.py tests/agent/test_approval_resume_boundary.py tests/agent/test_workspace_approval_resume.py`，记录缺规范/单次限制/恢复丢 config 的实际失败。
-- [x] **Step 4: 实现根参数与入口边界。** 删除 `_MAX_SUBAGENT_DELEGATIONS_PER_RUN=1` 与 task ToolCallLimitMiddleware，不改为 3；保持 24 次模型保护。去掉根/知识 once 文案。RunRequestMiddleware 放进现有 app，规范实际允许的 thread runs/wait/stream、api/event_streaming.py 提供的原生 protocol run.start/恢复最终 body；审批 rewrite 显式携带规范 config 并保持 durability=sync。枚举安装 Server 的 /runs、batch/stateless 等路径与 auth：允许的同图入口规范，现有拒绝者保持拒绝，不能仅测 thread 路径。HTTP 保存→worker→graph.astream/实际 child 的生效 config 都为 3；compiled graph.with_config 只是默认值。auth 新 Thread 创建在原 binding 校验后服务端写版本，metadata 更新拒绝该键，checkpoint update/bulk 沿已有 update hook 做相同版本准入；create_run在既有_bound_thread_metadata读取的真实metadata上调用版本准入，复用此权限读取而非另外查询/镜像一份；旧历史读取仍允许。版本/config检查不能省略审批claim或凭客户端metadata取信。
+- [x] **Step 4: 实现根参数与入口边界。** 删除 `_MAX_SUBAGENT_DELEGATIONS_PER_RUN=1` 与 task ToolCallLimitMiddleware，不改为 3；保持 24 次模型保护。去掉根/知识 once 文案。RunRequestMiddleware 放进现有 app，规范实际允许的 thread runs/wait/stream、api/event_streaming.py 提供的原生 protocol run.start/恢复最终 body；审批 rewrite 显式携带规范 config 并保持 durability=sync。枚举安装 Server 的 /runs、batch/stateless 等路径与 auth：允许的同图入口规范，现有拒绝者保持拒绝，不能仅测 thread 路径。HTTP 保存→worker→graph.astream/实际 child 的生效 config 都为 3；compiled graph.with_config 只是默认值。auth 新 Thread 创建在原 binding 校验后服务端写版本，metadata 更新拒绝该键，checkpoint update/bulk 沿已有 update hook 做相同版本准入；create_run在既有_bound_thread_metadata读取的真实metadata上调用版本准入，复用此权限读取而非另外查询/镜像一份；正常 Thread 读取与 metadata 编辑保留，不为旧格式添加专属处理。版本/config检查不能省略审批claim或凭客户端metadata取信。
 - [x] **Step 5: 运行 green 与真实流入口验证。** 重跑 Step 3，另让同装配经 Agent Server 异步 stream/wait、协议 start、direct/协议 resume 走真实 worker（测试临时 Thread/checkpoint）。运行区间峰值必须实际达到 3，第四个延后且完成，后续可继续；同名/乱序/普通工具影响/审批恢复值不串。中间更改只留未部署分支，不据单图测试声称服务端上限已落实。
 - [x] **Step 6: 提交。** 定向检查官方 config 顶层、HTTP middleware 顺序与原审批权限；只 add 本任务文件及对应旧测试替身/期望与必要架构事实更新，`feat: enforce direct subagent concurrency and execution version`。
 
@@ -175,23 +175,23 @@
 Python用snake_case、沿既有wire model的to_camel alias；UI序列化与schema导出均by_alias=True，前端使用schemaVersion/recordKind/threadId/logicalRunId/transportRunId/branchCheckpointId/sourceMessageId。run记录的startedAt/terminalAt为有时区时间，terminal只允许complete/error/cancelled或缺失。`RunActivityMiddleware(*, effective_run_context: EffectiveRunContext | None)`从既有装配参数获得身份；无可信身份不能伪造标记。assembly/composition/factory明确传递该同一参数。
 
 - [x] **Step 1: 写源关联/终态 red tests。** `test_start_persists_before_first_ai`、`test_resume_keeps_logical_start_and_changes_transport_id`、`test_classification_follows_real_model_response`、`test_terminal_follows_workspace_finalization`、`test_runtime_complete_without_terminal_is_unconfirmed`。一个 run UI ID 与每 AI source 独立 ID，重放同 ID完整替换，不合并旧字段；首 token 前失败无假 AI、暂停不 complete、graph teardown/取消无法持久确认时不伪造 terminal。确认最终校验、来源发布、Workspace finish/finalize 与 terminal 的真实顺序。
-- [x] **Step 2: 运行 red。** Agent：`uv run python -m pytest -q tests/agent/test_run_activity.py tests/agent/test_workspace_session_middleware.py`。Desktop 先写 wire 测试：错误版本/身份、未知 key/分类、source与snapshot错关联拒绝，legacy `[E1]` 只能原只读作用域解释；运行 `pnpm test -- --runTestsByPath src/lib/agent-server/__tests__/run-activity-contract.test.ts src/lib/agent-server/__tests__/source-contract.test.ts`。
+- [x] **Step 2: 运行 red。** Agent：`uv run python -m pytest -q tests/agent/test_run_activity.py tests/agent/test_workspace_session_middleware.py`。Desktop 先写 wire 测试：错误版本/身份、未知 key/分类、source与snapshot错关联拒绝，不保留旧引用解释；运行 `pnpm test -- --runTestsByPath src/lib/agent-server/__tests__/run-activity-contract.test.ts src/lib/agent-server/__tests__/source-contract.test.ts`。
 - [x] **Step 3: 实现根注释与顺序。** 复用 EffectiveRunContext/logical ID，在模型开始前已完成的 abefore_agent step 写无 parent start。source 分类依据 Task 4 完成的真实 ModelResponse/图路由，answer 等发布校验完成并引用同一 AI ID。after_agent hooks 在安装 LangChain 中按列表逆序执行：RunActivityMiddleware 的收尾 hook 放在应用 middleware 的首位，使 WorkspaceSessionMiddleware、知识收尾先执行，加入顺序测试；不能仅看到模型结束就 terminal。对只有 finally 能观察的异常/取消，沿既有 root scope 使用官方持久化能力且验证 checkpoint/身份；不能安全写则保持未确认并显示真实 transport error，不另建 tracker或后台任务。记录何种结束已确认、何种只能 recovery。
-- [x] **Step 4: 实现 canonical 生成/check 与最小解析。** Python exporter 导出实际 RunActivityRecord/SourcePresentation schemas 和 GRAPH_SCHEMA_VERSION；Node generator 复用现有 approval 的 json-schema-to-typescript/Prettier 模式，输出一个 generated 文件，支持 --check，不改审批生成。前端两个 contract 引用生成类型，只验证实际消费字段/身份/link。source-contract 内私有 legacy 解释不得导出 task outcome/parser，也不得允许旧执行。
+- [x] **Step 4: 实现 canonical 生成/check 与最小解析。** Python exporter 只导出实际 RunActivityRecord/SourcePresentation schemas，版本标记留在后端准入 owner；Node generator 复用现有 approval 的 json-schema-to-typescript/Prettier 模式，输出一个 generated 文件，支持 --check，不改审批生成。前端两个 contract 引用生成类型，只验证实际消费字段/身份/link。source-contract 只校验当前来源格式，不导出研究 outcome/parser 或兼容 reader。
 - [x] **Step 5: 运行 green。** 执行 Step 2、`uv run python -m scripts.export_presentation_contracts`、从 Desktop 运行 `node scripts/generate-presentation-contracts.mjs` 后 `node scripts/generate-presentation-contracts.mjs --check`、`pnpm run typecheck`、既有 `pnpm run check:approval-contracts`。验证实际 live custom/state/hydrate converter 按 metadata.message_id 绑定；无 parent从同一公开 useLangChainState("ui")读取，UI数据不成为假卡片。Root普通错误、取消、恢复及 branch 不串 identity；首次 admitted node 的公开 ExecutionInfo.checkpoint_id 是稳定分支引用，不冒充调用方选定的 fork ancestor。官方 fork 继承 middleware 时，按真实公开执行 namespace 排除子图写根标记。
 - [x] **Step 6: 提交。** 只 add 本任务实际变更/生成文件，`feat: add authoritative root activity annotations`。不能把类型生成成功当完整终态/发布验证。
 
-## Task 7: 可选来源展示与窄旧历史解释
+## Task 7: 可选当前来源展示
 
 **Files:**
 - Create: F/components/chat/source-presentation.tsx；__tests__/source-presentation.test.tsx。
-- Modify: F/lib/agent-server/source-contract.ts 及其测试（仅真实 wire/link/legacy 差异）。
+- Modify: F/lib/agent-server/source-contract.ts 及其测试（仅当前 wire/link、安全校验）。
 - Modify: apps/desktop/jest.config.ts（仅测试，允许现有 Next/SWC 转换官方 Markdown 的已发布 ESM 依赖，不改产品依赖）。
 - 旧 knowledge-citation-text-part.tsx、knowledge-citation-text.tsx 暂不做转发；在 Task 9 切换消费者后 Task 10 删除。
 
-**Interfaces:** `SourceTextPart(props: TextMessagePartProps & { historyReadOnly?: boolean }): ReactElement`、`SourceDataUI(props: { historyReadOnly?: boolean }): ReactElement`，historyReadOnly 默认 false；TextMessagePartProps 直接使用官方导出。MyAssistant 通过稳定的公开 renderer 注册传入该局部显示选项；只消费 Task 6 的 SourcePresentation 和当前官方 message/branch/source scope。来源 UI注册名 sources；SourceDataUI 仅在明确旧历史只读时注册 knowledge_citations 的安全展示 renderer。没有任务名/任务数或 KnowledgeResearchResult 输入。合并原安全节点链接/卡片/焦点 helper为本文件私有实现。
+**Interfaces:** SourceTextPart 使用官方 TextMessagePartComponent 类型；SourceDataUI 直接注册官方 sources data renderer。只显示当前 SourcePresentation / sourceId，无 historyReadOnly prop 或 E<n> 匹配。MyAssistant 在稳定公开 renderer 插槽注册增强；通用任务 UI 不导入业务 schema/client。
 
-source-contract 提供唯一窄历史入口 `readLegacySourceDisplay(value: unknown, context: { historyReadOnly: boolean; sourceMessageId: string }): LegacySourceDisplay | undefined`，解析 helper 留在该文件私有范围。LegacySourceDisplay 只含 sourceMessageId、旧 taskToolCallId/snapshotId 和 citations 的 evidenceId、knowledgeBaseName、documentName、pageIndex、可选 pageRange、excerpt；沿原安全字段约束验证，historyReadOnly=false 必须返回 undefined。它只返回安全展示字段/原作用域锚点，不伪造旧记录缺少的evidence_key或已验证source_id，不混入新来源结果或父模型。新parseSourcePresentation只接受canonical wire，历史显示是独立的窄读取分支，不恢复旧task解析/执行链。
+source-contract 只保留 parseSourcePresentation，验证当前来源形状和安全关联；类型来自后端生成。旧 reader、展示类型和专属测试完整删除，无继任兼容壳。
 
 - [x] **Step 1: 写来源 UI red tests。** `source_links_use_stable_source_and_message_identity`：两 task 同局部 E1/不同snapshot不会互覆盖，完成顺序不改变含义；多 replacement不用parts.find取首份。`code_pre_and_existing_links_are_not_rewritten`、`citation_focus_targets_the_real_card`、`unknown_source_and_unsafe_url_are_not_actionable`。断言内部 data不作卡片、safe excerpt可见、无 raw path/虚构打开。旧无标记历史可读，但没有复活 task成败gate。
 - [x] **Step 2: 运行 red。** `pnpm test -- --runTestsByPath src/components/chat/__tests__/source-presentation.test.tsx src/lib/agent-server/__tests__/source-contract.test.ts`。
@@ -230,14 +230,14 @@ source-contract 提供唯一窄历史入口 `readLegacySourceDisplay(value: unkn
 
 **Interfaces:** Task 8 的 PartComponents经装配传给两种组合；`RootAssistantMessage` 复用现有AssistantMessageShell；`RunActivityHost`接PropsWithChildren，放首AI前RunActivity/折叠外TaskTray与既有footer内容。`useRunActivityDisclosure()`在本文件拥有仅UI open选择，返回按Thread/branch/logicalRun键的读取/更新函数；由MyAssistant调用并经props传给Host/根renderer，不新增provider/store。原消息源由公开getExternalStoreMessages、ThreadPrimitive.MessageByIndex、PartByIndex/GroupedParts读取，不自造source converter。
 
-具体UI接口：`RunActivityDisclosure`仅有`isOpen(identity: string): boolean`与`setOpen(identity: string, open: boolean): void`，初始false，key来自已验证Thread/branch/logicalRun身份；`RootAssistantMessage(props: {contentComponents?: PartComponents; disclosure: RunActivityDisclosure; historyReadOnly?: boolean}): ReactElement | null`；`RunActivityHost(props: PropsWithChildren<{disclosure: RunActivityDisclosure}>): ReactElement`。MyAssistant的稳定binding组件就近读取既有provider中的UI选择并传props，不在流式更新时重建槽component type、不让chat模块反importMyAssistant。新增ThreadProps.historyReadOnly与Shell可选actions节点只控制展示/动作，版本判断仍在装配层；正常根详情不包额外只读provider。
+具体UI接口：`RunActivityDisclosure`仅有`isOpen(identity: string): boolean`与`setOpen(identity: string, open: boolean): void`，初始false，key来自已验证Thread/branch/logicalRun身份；`RootAssistantMessage(props: {contentComponents?: PartComponents; disclosure: RunActivityDisclosure}): ReactElement | null`；`RunActivityHost(props: PropsWithChildren<{disclosure: RunActivityDisclosure}>): ReactElement`。MyAssistant的稳定binding组件就近读取既有provider中的UI选择并传props，不在流式更新时重建槽component type、不让chat模块反importMyAssistant。不保留前端版本镜像或旧版只读 props；公开 actions 节点只处理真正的审批 owner，正常根详情不包额外只读 provider。
 
 - [x] **Step 1: 写根投影/整轮提示 red tests。** `reasoning_commentary_tools_tasks_final_render_each_original_leaf_once`、`merged_sources_never_classify_by_equal_text`、`unclassified_can_move_to_history_after_authoritative_classification`、`first_ai_failure_has_no_fake_message`、`managed_missing_terminal_is_incomplete`。分段indicator=never；内部run/source data被omit；final/真实attention外部；移入不复制。用户open选择经过stream/terminal和host转移仍保持；历史无start/terminal不补耗时。
-- [x] **Step 2: 写装配/审批/旧执行 red tests。** 单一Runtime/Provider；可选内容renderer显式注入；TaskTray按钮＋弹出列表在折叠外。`root_and_child_interrupt_have_one_submit_owner`先通过标准父官方resume，只读child不出现重复Allow/Deny/Continue，根工具不强套ReadonlyThreadProvider。`legacy_thread_actions_cannot_send_retry_edit_or_resume`覆盖旧已完成会话与审批会话；新Thread不误禁发，读取失败fail closed，切换后stale metadata不改变新会话。
+- [x] **Step 2: 写装配/审批测试。** 单一 Runtime/Provider、可选 renderer、TaskTray 折叠外；标准父官方 resume、只读 child 和唯一提交 owner 保持。2026-10-13 删除旧版专属测试，新增正常选中 Thread 不触发第二份版本 metadata 查询的 RED→GREEN 验收；当前加载失败和真实权限拒绝继续覆盖。
 - [x] **Step 3: 运行 red。** `pnpm test -- --runTestsByPath src/components/chat/__tests__/run-activity-presentation.test.tsx src/components/__tests__/MyAssistant.test.tsx src/components/chat/__tests__/approval-presentation.test.tsx src/components/assistant-ui/elements/__tests__/thread.aui.test.tsx src/components/assistant-ui/elements/__tests__/thread-assistant-indicator.test.tsx`。
 - [x] **Step 4: 实现原 scope 根组合。** 成员只读投影就近，活动、answer/attention、未分类/内部data分开；GroupPart每个组在原message作用域过滤，非成员group-omit空fragment，不能用null触发fallback。同logicalRun仅一个RunActivity：首AI前Host承载，出现可关联AI后由最早关联的root message承载（该UI ID按当前原消息映射）；跨消息entry通过公开MessageByIndex的index/components建立原scope，它没有children回调。每entry以稳定source ID和稳定renderer配置memo化ScopedActivityEntry组件，组件内读取当次原parts/ui计算成员，不捕获旧indices/member数组或随token重建component type。其他root message不重新输出已入entry的叶子，final/attention保持原位置。合并用source集合，身份不确定内容保持外部；分段GroupedParts无slice API、无私有分组树。open存UI选择，不复制运行状态；真实根start/terminal映射官方elapsed utility，未知时间省略。TaskGroup接Task 8，普通工具接官方ToolGroup/Fallback。
 - [x] **Step 5: 切换唯一装配/来源与执行门禁。** 移除MyAssistant旧WorkspaceToolCallPresentation/KnowledgeCitationTextPart/DataUI注册；配置RootAssistantMessage、TaskGroupPresentation和Task 7的可选SourceTextPart/SourceDataUI。现有ViewportFooterInteraction只做Host＋ApprovalPresentation的小组合；保留Composer/Workspace/附件/权限/分支功能位置。Root普通工具若有外部审批owner，使用公开fallback基础Root/Trigger/Args/Result/Error组合省略重复Approval；其他真实无外部owner的动作不误隐藏。不预扩namespace，实际缺口沿原approval owner最小接线。
-- [x] **Step 6: 让旧执行兼容性在真实owner生效。** MyAssistant中就近的 `useThreadExecutionCompatibility(): "new" | "loading" | "compatible" | "readonly" | "error"`在根Runtime作用域读取同一公开LangChain stream.client的官方threads.get metadata，以Task 6生成GRAPH_SCHEMA_VERSION判断；不为此新开stream/业务API客户端。metadata读请求绑定真实external Thread ID并拒绝stale结果，作为server权限镜像，不持久化权威字段。装配把historyReadOnly传给Thread/Root/source增强，Thread只用通用props省略或禁用Composer、用户编辑/根retry/edit等写动作，Shell通过公开actions组合保留Copy/只读分支导航，ApprovalPresentation同样不能提交旧resume。来源旧reader只在该明确只读范围启用；正常根工具不强套ReadonlyThreadProvider。服务器Task 2仍最终拒绝，不能仅靠disabled UI。Root默认组件/槽保留现有无关布局，避免Thread→chat→Thread循环；Thread不反向导入应用组合。
+- [x] **Step 6: 开发阶段仅当前版本。** 2026-10-13 用户决定已替换旧兼容要求：删除 useThreadExecutionCompatibility / ExecutionCompatibility、historyReadOnly 传递、旧提示/禁用/引用展示和前端版本常量。保留服务器当前 schema 标记/严格准入、真实 Workspace 权限、审批和原生子会话 ReadonlyThreadProvider。
 - [x] **Step 7: 运行 green 并提交。** 重跑Step 3、Task 7/8 tests、typecheck；按真实part scope测唯一叶子/动作、源合并/branch、用户选择与整轮indicator。`feat: wire official activity and task presentation`。此时旧链已无新执行入口，Task 10必须马上完整退役，不留关闭flag或兼容export。
 
 ## Task 10: 旧文件/符号/配套完整退役与当前文档
@@ -255,13 +255,13 @@ source-contract 提供唯一窄历史入口 `readLegacySourceDisplay(value: unkn
 
 - [x] **Step 1: 核对旧行为验收已移交。** 按spec 9.4对应scope/history/安全引用/公开内容/失败/审批逐项指向Task 4–9的新测试。缺失者先补有效行为断言并验证当前替代链，再删独占旧UI测试；不删测试制造通过。
 - [x] **Step 2: 删除完整旧应用链。** 清除WorkspaceToolCallPresentation、KnowledgeTaskPart、ScopedKnowledgeTaskPart、KnowledgeSubagentPresentation、findKnowledgeSubagent、旧KnowledgeTaskArgs/Outcome/AnswerGate、parseKnowledgeTaskArgs/Outcome、knowledgeAnswerGate、旧citation UI导出，以及ChainOfThoughtPhase/chainOfThoughtPresentation、ToolTimeline/StaticReasoningGroup/ReasoningPanel。toDisplayText/exceptionalLabel/WorkspaceToolStateDisclosure等只服务旧renderer者一起移除。没有GenericXxx改名、旧文件re-export、注释代码、new/v2/temp或关闭入口。
-- [x] **Step 3: 做实际残留与依赖核对。** `rg -n 'WorkspaceToolCallPresentation|KnowledgeTaskPart|ScopedKnowledgeTaskPart|KnowledgeSubagentPresentation|findKnowledgeSubagent|chainOfThoughtPresentation|knowledgeAnswerGate' apps/desktop/src apps/desktop/tests apps/backend/agent-server/app`；应用活跃引用必须为零。另按旧文件名、imports/exports、aui_chain-of-thought及旧phase文案检查当前source/tests/styles/config；不能全仓删所有knowledge。逐项列出真实业务名称、私有legacy解析及历史文档引用理由，核查新通用模块的间接imports和调用，无KnowledgeClient/schema/name/Tauri绕路。typecheck/pytest确认无消费者导出/循环，手工引用检索足够，不加扫描平台。
-- [x] **Step 4: 更新当前事实源。** 在上述长期文档准确写唯一Runtime、通用UI、TaskTray scope、Root标记/未确认终态、并发3范围、来源/审批唯一owner、版本切换；纠正旧ChainOfThought/Workspace fallback、StaticReasoningGroup、不存在TurnActivity已实现主张。官方文件来源记录actual registry文件/hash和固定revision对照，不能给变化的下载内容贴错revision。新plan/spec不替代当前已验证状态；历史spec/plan/Git/通过记录/消息/checkpoint不改写。
+- [x] **Step 3: 做实际残留与依赖核对。** `rg -n 'WorkspaceToolCallPresentation|KnowledgeTaskPart|ScopedKnowledgeTaskPart|KnowledgeSubagentPresentation|findKnowledgeSubagent|chainOfThoughtPresentation|knowledgeAnswerGate' apps/desktop/src apps/desktop/tests apps/backend/agent-server/app`；应用活跃引用必须为零。另按旧文件名、imports/exports、aui_chain-of-thought及旧phase文案检查当前source/tests/styles/config；不能全仓删所有knowledge。逐项列出真实业务名称与历史文档引用理由；旧引用解析无消费者且已删除，核查新通用模块的间接imports和调用，无KnowledgeClient/schema/name/Tauri绕路。typecheck/pytest确认无消费者导出/循环，手工引用检索足够，不加扫描平台。
+- [x] **Step 4: 更新当前事实源。** 在上述长期文档准确写唯一Runtime、通用UI、TaskTray scope、Root标记/未确认终态、并发3范围、来源/审批唯一owner、当前版本准入；纠正旧ChainOfThought/Workspace fallback、StaticReasoningGroup、不存在TurnActivity已实现主张。官方文件来源记录actual registry文件/hash和固定revision对照，不能给变化的下载内容贴错revision。新plan/spec不替代当前已验证状态；历史spec/plan/Git/通过记录/消息/checkpoint不改写。
 - [x] **Step 5: 运行验证与提交。** Desktop所有新/受影响focused tests与typecheck；Agent focused tests；根 `pwsh -NoProfile -File scripts/check-docs.ps1`、`git diff --check`。代码改变后执行 `graphify update .`（AST-only）；遵循ignored graph缓存策略不顺手提交它。只add实际退役/文档/测试文件，`refactor: retire specialized activity and knowledge task UI`。
 
 ## Task 11: 生产等价联合验收、回归与切换准备
 
-**执行状态（2026-10-13 定向修复）：Task 11 未完成；浏览器问题已通过受支持的官方接口修复。原详情入口把自动附加的 part.messages 当唯一数据与打开门槛；同一消费者实测完整 values 后旧 replay 覆盖，以及快任务在首次读取前被 terminal 暂停。实际 UI 由 RootAssistantMessage/Segment 消费 TaskGroupContent，Card 展开后按官方 discovery 的真实 task ID 读取同一根 stream 的 useMessages/useValues，公开转换函数与只读 primitives 负责详情。官方 TaskTray/RunActivity、唯一 Runtime、原生 CompiledSubAgent、并发 3 和业务保护保留。无应用装配/观测的官方 ChatOpenAI + 标准 SubAgent 对照为 4 passed / 1 failed / 15 未运行；仅改官方 scoped 视图为 20 passed。无观测的生产等价完整 11 例各重复 5 次，串行两轮均 55 passed，后一轮覆盖最终小修订；标准 Desktop E2E 46 passed，browser E2E 24 passed。Agent focused 69、owner 654、full 737 passed / 49 skipped；Desktop focused 33、full 450 / 93 suites、typecheck/build 通过，lint 0 errors / 4 既有 warnings。无 SDK 改动、无消息补造；原生/live/旧运行切换及 format/无关生成检查限制见联合清单，不能用局部 green 替代。**
+**执行状态（2026-10-13 定向修复）：Task 11 未完成；浏览器问题已通过受支持的官方接口修复。原详情入口把自动附加的 part.messages 当唯一数据与打开门槛；同一消费者实测完整 values 后旧 replay 覆盖，以及快任务在首次读取前被 terminal 暂停。实际 UI 由 RootAssistantMessage/Segment 消费 TaskGroupContent，Card 展开后按官方 discovery 的真实 task ID 读取同一根 stream 的 useMessages/useValues，公开转换函数与只读 primitives 负责详情。官方 TaskTray/RunActivity、唯一 Runtime、原生 CompiledSubAgent、并发 3 和业务保护保留。无应用装配/观测的官方 ChatOpenAI + 标准 SubAgent 对照为 4 passed / 1 failed / 15 未运行；仅改官方 scoped 视图为 20 passed。无观测的生产等价完整 11 例各重复 5 次，串行两轮均 55 passed，后一轮覆盖最终小修订；标准 Desktop E2E 46 passed，browser E2E 24 passed。Agent focused 69、owner 654、full 737 passed / 49 skipped；Desktop focused 33、full 450 / 93 suites、typecheck/build 通过，lint 0 errors / 4 既有 warnings。无 SDK 改动、无消息补造；原生/live 及 format/无关生成检查限制；旧运行兼容／切换验收开发阶段明确不适用见联合清单，不能用局部 green 替代。**
 
 **Files:**
 - Modify/Test: B/tests/fixtures/knowledge_subagent_agent.py、workspace_preflight_http_app.py、tests/agent/test_knowledge_subagent_fixture.py、test_subagent_concurrency.py、test_knowledge_publication.py、test_run_requests.py、test_run_activity.py；D/tests/e2e/{tool-activity,approval-presentation,knowledge-subagent}.spec.ts、jest.config.ts 的官方 ESM 测试接入。
@@ -275,8 +275,8 @@ source-contract 提供唯一窄历史入口 `readLegacySourceDisplay(value: unkn
 - [x] **Step 2: 运行联合focused与green。** Agent：`uv run python -m pytest -q tests/agent/test_subagent_concurrency.py tests/agent/test_knowledge_publication.py tests/agent/test_run_requests.py tests/agent/test_run_activity.py tests/agent/test_knowledge_subagent_fixture.py`。Desktop：`pnpm exec playwright test --config playwright.browser.config.ts tool-activity.spec.ts approval-presentation.spec.ts`；知识真实Server fixture：`pnpm run test:e2e:knowledge`（现有脚本 KNOWLEDGE_E2E_FIXTURE=1→主config），必要单独dedicated config用 `pnpm exec playwright test --config playwright.knowledge.config.ts`；不并行抢同一端口，不重用用户服务，不伪称真实provider。2026-10-13：Agent 联合 focused 69 passed（另含 limits）；browser 全集 24 passed 覆盖本步两组；dedicated knowledge 最终 `--repeat-each=5 --max-failures=1` 为 55 passed。
 - [ ] **Step 3: 完成owner回归。** Desktop依次运行 `node scripts/generate-presentation-contracts.mjs --check`、`pnpm run typecheck`、`pnpm test`、`pnpm run lint`、`pnpm run format:check`、`pnpm run build`、`pnpm run test:e2e`、`pnpm run test:e2e:browser`。Agent运行 `uv run python -m pytest -q tests/agent tests/test_langgraph_config.py tests/settings` 与 `uv run python -m pytest -q`。API本次若仅只读比较则无生产改动；如实际改了必要证据投影/检索接口，再按其AGENTS运行 unit/integration/full/ruff/mypy/uv lock --check，PG只用受控临时测试库，不写日常数据库。只重复新改动/失败所需测试。
 - [ ] **Step 4: 做真实知识与原生验收。** 按现有live opt-in门禁、已有授权测试环境验证真实知识检索/Luna、私有图像及模型候选不泄漏；缺 credential/服务就报告未执行，不伪装通过。Windows `pnpm run tauri dev` 验证WebView真实渲染、console、折叠/keyboard/approval、切换/恢复、文件图片已有输出与根错误；测试合成数据与临时Thread，不改真实工程模型。build/browser不能替代该层。
-- [ ] **Step 5: 准备可审查的版本切换。** 用现有Server查询列出旧active/待审批/失败待恢复及已完成Thread的schema/兼容状态，记录原版本结束/取消和私有资源清理方式。先在临时旧schema样本证明新版所有旧resume/approval/retry/edit入口阻断、旧历史可读、新Thread运行正常。实际旧运行处理与部署只在用户批准具体切换结果后执行：由原版本/原权限owner完成或取消，不在此计划的自动测试中取消用户任务。保留旧checkpoint为只读；没有证据时不静默跨版本续跑，不长期保留双链。版本代码/config切换与数据取消是不同操作。
-- [ ] **Step 6: 文档/残留复查并提交验收。** 执行根doc checks与affected diff check，复核Task 10残留、全部新旧测试和current docs。真实通过/已知失败/跳过门禁分别记入现有status/testing与原生清单，`test: verify official activity and subagent migration`。存在发布安全、生产并发、原生task attachment、审批权限或旧版本准入缺口时不得称迁移完成；不给半成品放行部署。
+- **Step 5: 开发阶段明确不适用。** 不维护迁移前消息/引用、旧 Thread 只读展示或跨版本 checkpoint 恢复；不要求旧运行盘点、原版本结束/取消或兼容迁移验证。服务器仍拒绝不匹配当前 schema 的执行和状态写入，不放宽权限；不修改真实用户数据。
+- [ ] **Step 6: 文档/残留复查并提交验收。** 执行根doc checks与affected diff check，复核Task 10残留、全部新旧测试和current docs。真实通过/已知失败/跳过门禁分别记入现有status/testing与原生清单，`test: verify official activity and subagent migration`。存在发布安全、生产并发、原生task attachment、审批权限或当前版本准入缺口时不得称迁移完成；不给半成品放行部署。
 
 ## 完成判定、停止点与本轮验证
 
@@ -289,7 +289,7 @@ source-contract 提供唯一窄历史入口 `readLegacySourceDisplay(value: unkn
 | §7多来源/字段/发布、§7.4视觉保护 | Task 3/4/5/7 |
 | §8审批owner与父官方恢复 | Task 2/9/11 |
 | §9目录/依赖/旧名称和完整退役 | 全部Files/Interfaces，Task 10残留门禁 |
-| §10/11验收/当前文档/旧版本切换 | Task 10/11 |
+| §10/11验收/当前文档/版本准入 | Task 10/11；旧运行兼容／切换开发阶段明确不适用 |
 
 执行时真实门禁失败只停止依赖该能力的任务，保留可审查结果，指出公开API/权限/环境的具体缺口；不得自行改成新协议、scheduler、证据平台或平行Runtime。安装/类型、Server运行、fixture UI、真实provider和原生证据分别记载。无关已有失败不能用删断言/扩大重构解决。
 

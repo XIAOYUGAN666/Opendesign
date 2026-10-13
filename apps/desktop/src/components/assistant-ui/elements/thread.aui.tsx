@@ -125,7 +125,6 @@ type ReferenceProps = {
 export type ThreadProps = ReferenceProps & {
   components?: ThreadComponents | undefined;
   autoFocus?: boolean | undefined;
-  historyReadOnly?: boolean;
   modelSelection?: ComposerModelSelectionState | undefined;
   sendDisabledReason?: string | undefined;
 };
@@ -229,9 +228,7 @@ const taskAwareGroupBy = (
 const EMPTY_COMPONENTS: ThreadComponents = {};
 
 const ThreadComponentsContext =
-  createContext<ThreadComponents & {historyReadOnly?: boolean}>(EMPTY_COMPONENTS);
-
-export const useThreadHistoryReadOnly = () => useContext(ThreadComponentsContext).historyReadOnly ?? false;
+  createContext<ThreadComponents>(EMPTY_COMPONENTS);
 
 // A switched thread that is still fetching its history: skeleton, not welcome.
 const isHistoryLoadingView = (s: AssistantState) =>
@@ -264,7 +261,6 @@ const ThreadHistorySkeleton: FC = () => (
 export const Thread: FC<ThreadProps> = ({
   components = EMPTY_COMPONENTS,
   autoFocus = true,
-  historyReadOnly = false,
   modelSelection,
   sendDisabledReason,
   ...references
@@ -272,7 +268,7 @@ export const Thread: FC<ThreadProps> = ({
   const isEmpty = useAuiState((s) => s.thread.isEmpty);
 
   return (
-    <ThreadComponentsContext.Provider value={{...components, historyReadOnly}}>
+    <ThreadComponentsContext.Provider value={components}>
       <ThreadRoot
         {...references}
         isEmpty={isEmpty}
@@ -302,7 +298,6 @@ const ThreadRoot: FC<ReferenceProps & {
     ComposerActionBarLeading,
     ViewportFooterInteraction = Fragment,
     ViewportFooterInteractionProps,
-    historyReadOnly,
   } = useContext(ThreadComponentsContext);
 
   return (
@@ -354,14 +349,14 @@ const ThreadRoot: FC<ReferenceProps & {
               <EmptyState className="mx-auto w-full min-w-(--composer-min-width) max-w-(--composer-max-width)">
                 <Welcome />
                 <ViewportFooterInteraction {...ViewportFooterInteractionProps}>
-                  {!historyReadOnly && <Composer
+                  <Composer
                   {...references}
                   autoFocus={autoFocus}
                   modelSelection={modelSelection}
                   sendDisabledReason={sendDisabledReason}
                   actionBarLeading={ComposerActionBarLeading}
                   footer={ComposerFooterComponent}
-                  />}
+                  />
                 </ViewportFooterInteraction>
               </EmptyState>
             </AuiIf>
@@ -369,7 +364,7 @@ const ThreadRoot: FC<ReferenceProps & {
               <>
                 <ThreadViewportControl />
                 <ViewportFooterInteraction {...ViewportFooterInteractionProps}>
-                {!historyReadOnly && <>
+                <>
                 <ThreadFollowupSuggestions />
                 <Composer
                   {...references}
@@ -377,7 +372,7 @@ const ThreadRoot: FC<ReferenceProps & {
                   modelSelection={modelSelection}
                   sendDisabledReason={sendDisabledReason}
                   actionBarLeading={ComposerActionBarLeading}
-                /></>}
+                /></>
                 </ViewportFooterInteraction>
               </>
             </AuiIf>
@@ -389,12 +384,12 @@ const ThreadRoot: FC<ReferenceProps & {
 };
 
 const ThreadMessage: FC<ReferenceProps & Pick<ThreadProps, "sendDisabledReason">> = (props) => {
-  const { AssistantMessage: AssistantMessageComponent = DefaultAssistantMessage, AssistantMessageProps, historyReadOnly } =
+  const { AssistantMessage: AssistantMessageComponent = DefaultAssistantMessage, AssistantMessageProps } =
     useContext(ThreadComponentsContext);
   const role = useAuiState((s) => s.message.role);
   const isEditing = useAuiState((s) => s.message.composer.isEditing);
 
-  if (isEditing && !historyReadOnly) return <EditComposer {...props} />;
+  if (isEditing) return <EditComposer {...props} />;
   if (role === "user") return <UserMessage />;
   return <AssistantMessageComponent {...AssistantMessageProps} />;
 };
@@ -860,7 +855,6 @@ const UserMessage: FC = () => {
 };
 
 const UserActionBar: FC = () => {
-  if (useThreadHistoryReadOnly()) return null;
   return (
     <ActionBarPrimitive.Root
       hideWhenRunning

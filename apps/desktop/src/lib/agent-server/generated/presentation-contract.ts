@@ -94,4 +94,3 @@ export interface ValidatedSource {
 }
 
 export type RunActivityRecord = PresentationContract["runActivity"];
-export const GRAPH_SCHEMA_VERSION = "agent-sources-20261012" as const;

@@ -192,18 +192,6 @@ it("ignores a failed response from a Thread that has been left", async () => {
   expect(screen.getByRole("button", { name: "拒绝" })).toBeEnabled();
 });
 
-it("never mounts resume submission for a readonly legacy checkpoint", () => {
-  mockInterrupts = [pending("legacy")];
-  render(
-    <ApprovalPresentation historyReadOnly>
-      <p>历史消息</p>
-    </ApprovalPresentation>,
-  );
-  expect(screen.queryAllByRole("button")).toHaveLength(0);
-  expect(screen.getByRole("status")).toHaveTextContent("仅供查看");
-  expect(mockRespond).not.toHaveBeenCalled();
-});
-
 it("assigns the action owner to the real ancestor task, not other same-name tasks", () => {
   const child = {
     id: "child",

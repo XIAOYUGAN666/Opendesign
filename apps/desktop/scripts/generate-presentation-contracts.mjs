@@ -25,7 +25,7 @@ const source = await format(
     additionalProperties: false,
     ignoreMinAndMaxItems: true,
   })) +
-    `\nexport type RunActivityRecord = PresentationContract["runActivity"];\nexport const GRAPH_SCHEMA_VERSION = ${JSON.stringify(exported.graphSchemaVersion)} as const;\n`,
+    `\nexport type RunActivityRecord = PresentationContract["runActivity"];\n`,
   { parser: "typescript" },
 );
 if (process.argv.includes("--check")) {

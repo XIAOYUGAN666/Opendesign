@@ -36,6 +36,8 @@ Frontend 的 Workspace catalog、selection、projection、client 与编辑组件
 
 真实 Tauri 验收与浏览器 fixture 分开：原生验证了重命名不改路径、删除保留 active/binding version、历史会话移至未分组并继续真实模型回复、恢复原目录 ID、重启可读取及浅深主题完整路径卡片。本机迁移核对 22 张表原字段/ID/关系与 2 条历史 Thread；本机附件表和当前授权 grant 为空，附件/授权范围兼容由跨层契约和确定性测试覆盖，不把空表称为真实附件或历史授权恢复验收。安装包和任意硬杀恢复未验证。
 
+2026-10-13 开发阶段单版本决定：旧 Agent 消息/引用、旧 Thread 只读 UI、跨版本 checkpoint 兼容与切换验收明确不适用。当前 schema、非法输入、真实权限拒绝和审批测试继续保留；原生子会话 ReadonlyThreadProvider 继续使用。清理只跑受影响静态/类型、单元及现有合成浏览器，不运行真实 Tauri/Provider/知识服务、长期 checkpoint 或切换，不改真实用户记录。当前结果见[联合验收清单](../../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md)。
+
 ### 聊天附件专项
 
 API unit 执行 `uv run --frozen pytest tests/unit/modules/attachments -q` 和 `tests/integration/test_attachment_*.py`。集成测试沿用临时 PostgreSQL fixture；受限转换测试要求先构建 `attachments-markitdown:0.1.8`。`test_attachment_cross_service_http.py` 通过真实 loopback HTTP 和 Agent 独立 uv 环境检查跨服务 generated client、hash 和官方 read_file。
@@ -73,7 +75,7 @@ pnpm run test:e2e:browser
 
 任务详情断言真实tool identity、args、对应返回、status与公开reasoning，不以工具计数按钮、父回答或task complete代替记录就绪。Card/工具的data-tool-call-id只暴露原ID；成功结果中的search_tool_call_id需对应该记录，刷新前后parent task ID保持。普通错误从canonical ToolMessage.status读取，不从业务文字猜。调试可临时观察公开ThreadStream.subscribe/iterator的同一消费者，不能比较不同订阅数量就声称顺序；全部观测移除后各关键例至少5次。专用knowledge Playwright配置必须同时设置E2E模式的Agent/API URL和token，Next按独立distDir运行；不要和同一workspace的next build并行，类型生成仍可能清理dev缓存。合成HTTP响应的hold/release每次消费后复位，重复历史用例用唯一合成标题和真实task ID校验，不增加生产队列或查询。
 
-2026-10-12 实施验收：Frontend 全量 Jest 93 套件 / 449 项、类型、生成检查与构建通过；实际 Server 私有图像/候选发布门禁已执行，原生 CompiledSubAgent 后端全量 733 passed / 49 skipped，并发 Server 10 项通过。公开 SDK 低层复现仍保留“消息数应为 2”的 assertion，但它不是产品根因证明；先核查原生 SubAgent/CompiledSubAgent、真实 discovery/selectors、官方 part.messages、原版与应用 TaskGroup 以及 DOM。浏览器按真实工具名称检查 args/result/error 与刷新记录，不硬编码 1 tool call；运行中验收由测试驱动控制合成 HTTP 业务响应，不能放慢 SSE 掩盖消息回退。新版 graph schema 为 agent-sources-20261012，生成常量与旧版本禁续跑一起验证。实际浏览器、原生、真实模型与旧运行切换结果见[联合验收清单](../../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md)，失败门禁不能被 focused Jest 替代。
+2026-10-12 实施验收：Frontend 全量 Jest 93 套件 / 449 项、类型、生成检查与构建通过；实际 Server 私有图像/候选发布门禁已执行，原生 CompiledSubAgent 后端全量 733 passed / 49 skipped，并发 Server 10 项通过。公开 SDK 低层复现仍保留“消息数应为 2”的 assertion，但它不是产品根因证明；先核查原生 SubAgent/CompiledSubAgent、真实 discovery/selectors、官方 part.messages、原版与应用 TaskGroup 以及 DOM。浏览器按真实工具名称检查 args/result/error 与刷新记录，不硬编码 1 tool call；运行中验收由测试驱动控制合成 HTTP 业务响应，不能放慢 SSE 掩盖消息回退。当前 graph schema 为 agent-sources-20261012，服务器严格准入保留；前端版本常量及旧版只读 UI 于 2026-10-13 退役。实际浏览器、原生、真实模型结果见[联合验收清单](../../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md)，失败门禁不能被 focused Jest 替代。
 
 ```powershell
 cd apps\backend\agent-server

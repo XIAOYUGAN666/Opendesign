@@ -11,15 +11,13 @@ import {
   makeAssistantDataUI,
   useAuiState,
   type DataMessagePartProps,
-  type TextMessagePartProps,
+  type TextMessagePartComponent,
   type ThreadMessage,
 } from "@assistant-ui/react";
 import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
 import {
   parseSourcePresentation,
-  readLegacySourceDisplay,
   type SourcePresentation,
-  type LegacySourceDisplay,
 } from "@/lib/agent-server/source-contract";
 import { getSourceMessageIds as sourceIds } from "@/lib/agent-server/run-activity-contract";
 
@@ -47,22 +45,13 @@ type DisplaySource = {
   pageIndex?: number | null;
   pageRange?: readonly unknown[] | null;
 };
-function displaySources(
-  data: SourcePresentation | LegacySourceDisplay,
-): DisplaySource[] {
-  if ("sources" in data) {
-    return [
-      ...new Map(data.sources.map((item) => [item.sourceId, item])).values(),
-    ].map((item) => ({
-      ...item,
-      key: item.sourceId,
-      domId: `source-${encodeURIComponent(data.sourceMessageId)}-${encodeURIComponent(item.sourceId)}`,
-    }));
-  }
-  return data.citations.map((item) => ({
+function displaySources(data: SourcePresentation): DisplaySource[] {
+  return [
+    ...new Map(data.sources.map((item) => [item.sourceId, item])).values(),
+  ].map((item) => ({
     ...item,
-    key: item.evidenceId,
-    domId: `source-${encodeURIComponent(data.sourceMessageId)}-${encodeURIComponent(data.taskToolCallId)}-${item.evidenceId}`,
+    key: item.sourceId,
+    domId: `source-${encodeURIComponent(data.sourceMessageId)}-${encodeURIComponent(item.sourceId)}`,
   }));
 }
 function pageLabel(item: DisplaySource) {
@@ -85,7 +74,7 @@ function linkedNodes(
 ): ReactNode {
   if (typeof node === "string") {
     return node
-      .split(/(\[(?:[0-9a-f]{64}:[A-Za-z0-9_-]+|E[1-9][0-9]*)\])/g)
+      .split(/(\[[0-9a-f]{64}:[A-Za-z0-9_-]+\])/g)
       .map((segment, index) => {
         const key = segment.slice(1, -1);
         const source = sources.get(key);
@@ -123,11 +112,7 @@ function linkedNodes(
     return node.map((child) => linkedNodes(child, sources));
   return node;
 }
-function SourceCards({
-  data,
-}: {
-  data: SourcePresentation | LegacySourceDisplay;
-}) {
+function SourceCards({ data }: { data: SourcePresentation }) {
   const sources = displaySources(data);
   if (!sources.length) return null;
   return (
@@ -165,45 +150,13 @@ function SourceDataPart({ data }: DataMessagePartProps) {
     return null;
   return <SourceCards data={parsed} />;
 }
-function LegacySourceDataPart({ data }: DataMessagePartProps) {
-  const message = useAuiState((state) => state.message);
-  const parsed = readLegacySourceDisplay(data, {
-    historyReadOnly: true,
-    sourceMessageId: message.id,
-  });
-  const latest = message.content
-    .filter(
-      (part) => part.type === "data" && part.name === "knowledge_citations",
-    )
-    .at(-1);
-  if (!parsed || latest?.type !== "data" || latest.data !== data) return null;
-  return <SourceCards data={parsed} />;
-}
-const CurrentSourcesUI = makeAssistantDataUI({
+export const SourceDataUI = makeAssistantDataUI({
   name: "sources",
   render: SourceDataPart,
 });
-const LegacySourcesUI = makeAssistantDataUI({
-  name: "knowledge_citations",
-  render: LegacySourceDataPart,
-});
-export function SourceDataUI({
-  historyReadOnly = false,
-}: {
-  historyReadOnly?: boolean;
-}) {
-  return (
-    <>
-      <CurrentSourcesUI />
-      {historyReadOnly && <LegacySourcesUI />}
-    </>
-  );
-}
 
 /** Optional content enhancement; it never decides task or answer validity. */
-export function SourceTextPart({
-  historyReadOnly = false,
-}: TextMessagePartProps & { historyReadOnly?: boolean }) {
+export const SourceTextPart: TextMessagePartComponent = () => {
   const message = useAuiState((state) => state.message);
   const part = useAuiState((state) => state.part);
   const messageIds = sourceIds(message).join("\n");
@@ -218,21 +171,6 @@ export function SourceTextPart({
       ).values(),
     ].filter((data) => !ids.length || ids.includes(data.sourceMessageId));
     const displayed = current.flatMap(displaySources);
-    if (historyReadOnly) {
-      const legacy = content
-        .filter(
-          (item) => item.type === "data" && item.name === "knowledge_citations",
-        )
-        .at(-1);
-      const data =
-        legacy?.type === "data"
-          ? readLegacySourceDisplay(legacy.data, {
-              historyReadOnly,
-              sourceMessageId: id,
-            })
-          : undefined;
-      if (data) displayed.push(...displaySources(data));
-    }
     if (!displayed.length) return undefined;
     const sources = new Map(displayed.map((item) => [item.key, item]));
     return {
@@ -255,7 +193,7 @@ export function SourceTextPart({
       ),
     };
     // Hover/copy changes must not replace Markdown component types mid-click.
-    // Only content, source scope and the local read-only option affect links.
-  }, [content, id, messageIds, partIds, historyReadOnly]);
+    // Only content and source scope affect links.
+  }, [content, id, messageIds, partIds]);
   return <MarkdownText components={components} />;
-}
+};
