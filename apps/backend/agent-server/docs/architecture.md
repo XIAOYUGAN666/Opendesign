@@ -118,6 +118,12 @@ Desktop 通过现有 LangChain Runtime 的 `useLangChainState("todos")` 读取�
 
 工具偏好使用官方 SDK Store namespace `("plugin-runtime", "tool-preferences")`，只有 runtime principal 可访问精确 connector key，UI 经固定 custom routes 使用它。generation、目录摘要、参数和偏好 revision 进入 action digest；已有审批通过后才进入 Plugin gate。drain 拒绝新调用，撤销中的在途成功结果降为 `resultUnknown`，不自动重放。`always_allow` 是偏好值，不绕过现有全局 action-bound policy/permit；`block` 优先拒绝。诊断仅提供 MCP fresh discovery、RFEM health 与 application-info 固定读操作，不暴露 raw Provider 结果。请求/响应使用 Pydantic authority，契约由 `scripts/export_plugin_runtime_openapi.py` 生成。
 
+统一插件的新增 control 类型由 `plugin_runtime/types.py` 定义；安装 publication 与 compact Host snapshot 分开，前者包含可信工具声明和配置，后者只携带运行资源及安全配置引用。配置模型由既有 datamodel-code-generator 从 Host 的 `plugin-configuration.schema.json` 导入，普通值使用同源 ordinary Schema 校验；非空 snapshot 配置须有已验证 publication，同一资源及配置 revision 的有效值必须一致，空对象也不能覆盖已保存的非空值。generation bearer 仅由明确的私有传输序列化入口输出，默认 dump/repr 隐藏，业务 API Key 不进入 Agent。生成的 JSON Schema bundle 供 typify Rust consumer 使用；针对锁定生成器的 literal/title 限制，单一 exporter 自动将 const 转为等价 singleton enum 并移除 property Schema 的泛 title，原 Pydantic/OpenAPI 约束保留。Rust 与 Desktop 消费者不能手工维护第二套字段。
+
+typify 的原始 Deserialize 不保证 owner 的全部数值边界。Tauri 的 `agent_contract_validation.rs` 用既有官方 JSON Schema validator 在私有 encode/decode 两侧校验同源 bundle，拒绝外部 schema 读取；模型与 Schema 名称由 exporter 生成的 sealed trait 绑定，调用者不能另选 Schema。请求大小来自 Python authority 导出的 `x-body-limit`，按实际 UTF-8 字节计算。Host 配置及 secret slot revision 的 JS 安全整数上界来自 Host typed source，生成到 Python、Rust 与 TypeScript；这种结构校验仍不能替代 Agent 的 publication 上下文及真实连接校验。
+
+这些新增版本目前是可验证的类型与生成契约；活动 HTTP handlers、registry 和默认客户端仍使用既有版本，新增 maintenance/end/publication 与只读诊断的生产接线尚未完成。生成成功不表示任意 state 写入、审批终结或插件维护已开放；普通配置的 Run 冻结、保留资源及 Workspace 草稿结算仍须由对应运行路径实现与验证。
+
 当前新插件测试包含真实 in-process FastMCP 与 loopback Provider process discovery、审批前零 dispatch、generation/selection/drain 边界；签名安装包、Tauri Host、真实 RFEM 工程操作及完整 Desktop UI 验收仍缺失。
 
 `ApprovalPolicyMiddleware` 对 Deep Agents built-in file/execute、application internal action 以及启用时的 runtime MCP tool 使用同一 normalizer。`("application", "permission-profile")/current` 是唯一 profile record；旧 `("approval", "settings")` 和 tool-wide policy/grant namespace 不被 runtime 读取。human decision 只接受 server-held action batch 的 官方 `approve/reject` 和独立 `grant_requests`，而 automatic reviewer 的 denied/failed/timed-out/aborted outcome 不会降级为人工批准。旧设置迁移脚本已删除；缺失记录由权限服务初始化 Ask，不再读取旧 namespace 或迁移旧 mode/tool-wide grant。

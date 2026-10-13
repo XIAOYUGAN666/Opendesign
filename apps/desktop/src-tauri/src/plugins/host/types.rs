@@ -75,6 +75,7 @@ pub struct SecretSlotStatusV1 {
     pub component_id: String,
     pub required_for_engineering: bool,
     pub configured: bool,
+    #[schemars(range(max = MAX_REVISION))]
     pub revision: u64,
     pub status: PluginConnectionStateV1,
 }
@@ -92,6 +93,7 @@ pub struct PluginConnectionSettingsV1 {
 pub struct PluginConfigurationV1 {
     pub schema_version: u32,
     pub package_id: String,
+    #[schemars(range(max = MAX_REVISION))]
     pub revision: u64,
     pub configuration_schema: serde_json::Value,
     pub ordinary_schema: serde_json::Value,

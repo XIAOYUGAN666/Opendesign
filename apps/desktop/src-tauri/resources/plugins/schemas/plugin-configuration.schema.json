@@ -12,6 +12,7 @@
     "revision": {
       "type": "integer",
       "format": "uint64",
+      "maximum": 9007199254740991,
       "minimum": 0
     },
     "schemaVersion": {
@@ -72,6 +73,7 @@
         "revision": {
           "type": "integer",
           "format": "uint64",
+          "maximum": 9007199254740991,
           "minimum": 0
         },
         "status": {

@@ -14,15 +14,15 @@
 
 ### 实施记录（2026-10-13—14）
 
-执行基线：`D:/AI/Opendesign`，分支 `005-desktop-agent-product`，HEAD `97d238637b6ae71054ee2c1c285092aadcebd33d`；工作区／index 干净，`origin/005-desktop-agent-product` 实际远程 SHA 相同。两份批准文档及五角色配置已经存在于该基线；没有新 worktree／分支。当前显式依赖表核对为 36 任务、95 条直接依赖、无环；历史文档检查计数不替代当前 DAG。
+执行基线：`D:/AI/Opendesign`，分支 `005-desktop-agent-product`，HEAD `97d238637b6ae71054ee2c1c285092aadcebd33d`；工作区／index 干净，`origin/005-desktop-agent-product` 实际远程 SHA 相同。两份批准文档及五角色配置已经存在于该基线；没有新 worktree／分支。当前显式依赖表核对为 36 任务、113 条直接依赖、无环；此前实施记录的 95 是计数错误，依赖边未变，历史文档检查计数不替代当前 DAG。
 
 | 任务      | 验收／审查状态                                                                                                                                                                                            | Git 交付状态                                                                             |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | T01 / P01 | P01 探针 Gate 已通过；11 项真实 HTTP 探针及 specified focused31 passed；final full749 passed/49 skipped/2既有beta warnings；准入别名负向控制真实失败并恢复，Sol High复审通过                              | Commit `4e4ce172` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实 |
 | T03 / P03 | 已通过组件可行性 Gate 和 Sol High 复审；RFEM focused13/full142+2skip，Rhino focused7/full393+14既有warning；Host stop及Windows树回收各1pass。固定只读验证全链仍须T14/T18/T20/T29接线，真实软件仍归T32/T33 | Commit `38afbb2d` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实 |
-| T02 / P02 | 接口可行性验收及Sol High审查通过；full757 passed/49 skipped/2既有beta warnings。Workspace草稿放弃接点仍缺失，负向探针保留busy；T22必须补齐生产接线和owner结算，不能据此宣称产品终结路径已完成             | 验收完成，正在创建任务Commit／Push                                                       |
+| T02 / P02 | 接口可行性验收及Sol High审查通过；full757 passed/49 skipped/2既有beta warnings。Workspace草稿放弃接点仍缺失，负向探针保留busy；T22必须补齐生产接线和owner结算，不能据此宣称产品终结路径已完成             | Commit `910122e7` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实 |
 | T04       | 静态契约验收通过；Manifest18/focused40 pass+1ignore/fullCargo215 pass+11ignore；fmt/Clippy/check/export及原签名Skills复验通过；Sol High两轮修复后Spec/qualityPASS                                         | Commit `710540f8` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实 |
-| T05       | 已完成只读预检，开始跨语言生成契约的TDD；当前V1入口与Host默认V2导出保留                                                                                                                                   | 无任务 Commit／Push                                                                      |
+| T05       | 第一轮修复及Sol High复审通过；最终Agent779 passed/49 skipped，Rust221 passed/11 ignored；focused23/14、fmt/Clippy/check/生成/typecheck/lint通过。旧V1及Host默认V2保留，运行接线仍属后续任务               | 已验收；待本任务独立Commit／Push及远程核实                                               |
 | 其他任务  | 尚未执行                                                                                                                                                                                                  | 无任务 Commit／Push                                                                      |
 
 当前子智能体接口没有 `agent_type` 选择参数，显式读取已批准角色指令并按角色写明模型／强度派发，不静默继承。新派发曾因既有 pending_init 名额耗尽被拒绝；主智能体继续 T01，空位释放后已派发 Sol High 逐任务审查。最多 3 子智能体，不含主智能体。
@@ -442,12 +442,18 @@ assert!(missing_secret_blocks_engineering && !missing_secret_blocks_package_vali
 - Modify `M/apps/desktop/src-tauri/src/plugins/host/mod.rs`
 - Create `M/apps/desktop/src-tauri/src/plugins/host/agent_contract_generated.rs`
 - Create `M/apps/desktop/src-tauri/src/plugins/host/secrets.rs`
+- Create `M/apps/desktop/src-tauri/src/plugins/host/agent_contract_validation.rs`
 - Create `M/apps/desktop/src-tauri/resources/plugins/schemas/agent-control.schema.json`
+- Modify `M/apps/desktop/src-tauri/src/plugins/host/types.rs`（仅配置／secret-slot revision 的同源安全整数上界）
+- Modify `M/apps/desktop/src-tauri/resources/plugins/schemas/{plugin-configuration.schema.json,host-contract.v3.schema.json}`（typed exporter 重生成）
+- Modify `M/apps/desktop/src-tauri/tests/{plugin_contracts.rs,minimal_ipc_surface.rs}`（消费者边界与实际源码 inventory）
+- Modify `M/apps/backend/agent-server/{pyproject.toml,uv.lock}`（锁定既有 jsonschema-rs 的显式直接依赖，不更新已有包）
+- Create `M/apps/desktop/src/lib/plugins/generated/{agent-contract.schema.json,host-contract.v3.ts,host-contract.v3.schema.json}`；Modify `M/apps/desktop/src/lib/plugins/generated/agent-contract.ts`（全部由官方生成链派生）
 - Modify `M/apps/desktop/src-tauri/Cargo.toml`；`M/apps/desktop/src-tauri/Cargo.lock`
 
 **官方接点／Interfaces:** consume T04 schema，当前 datamodel-code-generator 导入 config subset 为 Pydantic consumer；produce 前文 InstalledPluginPublicationV1/HostSnapshotV2/PluginToolsV2/ToolPreferenceV2/ToolPreferencesUpdateV2、RFEMDiagnosticV2（operationId/expectedGeneration/expectedRevision/expectedSecretRevision/kind=applicationInfo）和 DiagnosticResponseV2（安全status/failureCategory、匹配resource/secret revision，不含上游明文），固定既有 diagnostics/rfem 路径可接受Host认证的新只读意图；旧UI诊断facade在切换前保留，新字段来自同owner生成而非手写客户端；MaintenanceRequestV1/MaintenanceCompletionV1/MaintenanceDecisionV1、EndTaskRequestV1/ResultV1。fixed routes：host PUT /plugin-runtime/host-snapshot、PUT /plugin-runtime/installations/{package_id}、POST /plugin-runtime/packages/{package_id}/maintenance（begin）、PUT 同路径（finish，MaintenanceCompletionV1）；UI GET /plugin-runtime/packages/{package_id}/tools、PUT 相邻 tool-preferences、POST /plugin-runtime/threads/{thread_id}/end。续期、status 和鉴权沿当前入口；ConnectorDescriptorV2只提供安全secretRevision/工程状态引用，无secret值，新诊断role不是普通UI工具执行权限。publish body 4 MiB；compact snapshot 64 KiB；字段版本由 typed source 导出；本任务还定义PreferenceResponseV2（revision＋ToolPreferenceV2列表），消费者不手写另一选择类型。publication/schema/body边界测试在T05先验证模型/生成层；真实HTTP handler/角色/上界的绿灯归T17，不能把未实现route的404当T05失败。
 
-- [ ] **Step 1：test_generated_controls_preserve_owner、test_publication_over_limit_fails_closed、test_configuration_snapshot_contains_no_secret、test_control_consumer_matches_python_schema、test_required_secret_status_is_generated_without_plaintext、test_saved_secret_does_not_imply_engineering_ready。** 校验 package/source/release/config revision 必须一致，重复 ID／不安全 endpoint／用户注入 authority 拒绝；只声明 endpoint 本身不开放未实现调用。
+- [x] **Step 1：test_generated_controls_preserve_owner、test_publication_over_limit_fails_closed、test_configuration_snapshot_contains_no_secret、test_control_consumer_matches_python_schema、test_required_secret_status_is_generated_without_plaintext、test_saved_secret_does_not_imply_engineering_ready。** 校验 package/source/release/config revision 必须一致，重复 ID／不安全 endpoint／用户注入 authority 拒绝；只声明 endpoint 本身不开放未实现调用。
 
 ```python
 assert host_contract_digest == imported_contract_digest
@@ -456,10 +462,14 @@ assert generated_required_slot == "dlubal-api-key" and stored_unverified_is_not_
 assert publication_limit == 4 * 1024 * 1024 and snapshot_limit == 64 * 1024
 ```
 
-- [ ] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/agent/test_plugin_contract_schema.py`；红灯应是新增 owner schema／边界不符合。生成漂移不能靠手修 generated/ 变绿。
-- [ ] **Step 3：扩展 export_plugin_runtime_openapi.build_openapi()，同时导出独立 JSON Schema bundle。** Host 的安全 ordinary/config/secret-status contract→Python import 模型→Agent API→Rust/TS 顺序生成，不使用 runtime cross-import。Rust consumer 用计划新增 `typify = "=0.8.0"` 的公开 schema import；用公开import_types! convert将type=string/format=password匹配到本任务定义 `SecretValue(Zeroizing<String>)`，Debug 脱敏，明文仅经专用写入 IPC 请求和受控启动管道传递，不进入 IPC 响应／日志；其存储服务归 T13。Host schema 导出不引用 Agent consumer，避免生成环。本任务以增量导出保留当前活动消费者仍引用的同owner旧类型；新接口先独立可测，默认客户端/入口在T24/T31联验后切换，T36再退役旧facade。不得靠新生成文件破坏未切换客户端、另写重复权威schema或增加持久旧数据兼容读取。
-- [ ] **Step 4：Run（Agent）** `uv run --frozen python scripts/export_plugin_runtime_openapi.py --check`；Run（Desktop）`pnpm run generate:plugin-contracts`、`pnpm run check:plugin-contracts`；Run（Tauri）`cargo test --test plugin_contracts`。预期生成可复现、Rust/Python/TS Round-trip 和 boundary validation 通过。
-- [ ] **Step 5：锁定 consumer snapshot 与 schema 摘要。** 明确 internal bearer 序列化仅供固定认证 HTTP／匿名管道，不可 Debug/log/public DTO。共享 schema/lock 的任务串行；业务 handlers 保留 unsupported，待各 owner 实现后再开放。
+- [x] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/agent/test_plugin_contract_schema.py`；红灯应是新增 owner schema／边界不符合。生成漂移不能靠手修 generated/ 变绿。
+- [x] **Step 3：扩展 export_plugin_runtime_openapi.build_openapi()，同时导出独立 JSON Schema bundle。** Host 的安全 ordinary/config/secret-status contract→Python import 模型→Agent API→Rust/TS 顺序生成，不使用 runtime cross-import。Rust consumer 用计划新增 `typify = "=0.8.0"` 的公开 schema import；用公开import_types! convert将type=string/format=password匹配到本任务定义 `SecretValue(Zeroizing<String>)`，Debug 脱敏，明文仅经专用写入 IPC 请求和受控启动管道传递，不进入 IPC 响应／日志；其存储服务归 T13。Host schema 导出不引用 Agent consumer，避免生成环。本任务以增量导出保留当前活动消费者仍引用的同owner旧类型；新接口先独立可测，默认客户端/入口在T24/T31联验后切换，T36再退役旧facade。不得靠新生成文件破坏未切换客户端、另写重复权威schema或增加持久旧数据兼容读取。
+- [x] **Step 4：Run（Agent）** `uv run --frozen python scripts/export_plugin_runtime_openapi.py --check`；Run（Desktop）`pnpm run generate:plugin-contracts`、`pnpm run check:plugin-contracts`；Run（Tauri）`cargo test --test plugin_contracts`。预期生成可复现、Rust/Python/TS Round-trip 和 boundary validation 通过。
+- [x] **Step 5：锁定 consumer snapshot 与 schema 摘要。** 明确 internal bearer 序列化仅供固定认证 HTTP／匿名管道，不可 Debug/log/public DTO。共享 schema/lock 的任务串行；业务 handlers 保留 unsupported，待各 owner 实现后再开放。
+
+**已验证的生成器约束与最小适配：** typify 0.8.0 原始 serde 不完整执行 owner 的数值边界，必须使用同一 bundle 的官方 JSON Schema validator 校验私有 encode/decode；sealed model→Schema 名称和 `x-body-limit` 均由 exporter 派生，不能手工维护列表。const→等价 singleton enum、property Schema 泛 title 移除只在同源 consumer bundle 机械执行，原 Pydantic/OpenAPI 保留。普通 snapshot 配置与已验证 publication 的同 revision 有效值须按规范 JSON 比较，不能以空对象覆盖非空值；大小按实际 UTF-8 字节计算。测试覆盖负数／超过 JS 安全整数／错误类型、零与上界、64 KiB／4 MiB及非 ASCII边界。真实 publication context、HTTP body reader／codec 接线及旧资源保留仍归 T14/T17/T20，静态生成不证明这些生产路径已完成。
+
+**实际验收（2026-10-14）：** TDD负向日志确认配置值／revision漂移、Rust整数边界和UTF-8计数问题，第一轮修复后Sol High复审Spec PASS／Quality Approved。最终冻结源码Agent focused23、full779 passed/49 skipped/2既有beta warnings（641.78s）；Rust focused14、full44组221 passed/11 ignored，fmt/Clippy/check全退出0。Desktop生成对账／typecheck及全量lint退出0（4既有warnings），前轮Jest444及静态build通过，后续只有未接线类型／生成契约变化，无fixture E2E或实机验收主张。全量format:check的265个既有路径仍失败，与任务owned/实际内容diff无交集，未格式化无关文件。最终bundle与Rust原字节mirror SHA256 `88e84148eba1d26688c8ed540253923c13557c1cf9d4947c739d51d9edde1f6e`。现有V1 handlers及Host默认V2导出保留；生产HTTP／publication context／codec接线、Run冻结、资源保留和真实软件仍待对应任务。
 
 ### Task 6 / T06：独立插件源码仓库结构、契约导入与早期建库
 

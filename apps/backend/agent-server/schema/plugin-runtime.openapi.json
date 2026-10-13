@@ -71,6 +71,117 @@
         "title": "ConnectorDescriptorV1",
         "type": "object"
       },
+      "ConnectorDescriptorV2": {
+        "additionalProperties": false,
+        "properties": {
+          "artifactVariantId": {
+            "pattern": "^[a-z0-9][a-z0-9_.-]{0,127}$",
+            "title": "Artifactvariantid",
+            "type": "string"
+          },
+          "bearerToken": {
+            "format": "password",
+            "title": "Bearertoken",
+            "type": "string",
+            "writeOnly": true
+          },
+          "configurationRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Configurationrevision",
+            "type": "integer"
+          },
+          "connectionState": {
+            "enum": [
+              "missingSecret",
+              "storedUnverified",
+              "softwareUnavailable",
+              "unsupportedSoftwareVersion",
+              "verifying",
+              "authenticationFailed",
+              "authorizationRestricted",
+              "quotaRestricted",
+              "apiAccessRestricted",
+              "connected"
+            ],
+            "title": "Connectionstate",
+            "type": "string"
+          },
+          "connectorInstanceId": {
+            "pattern": "^ci_[0-9a-f]{32}$",
+            "title": "Connectorinstanceid",
+            "type": "string"
+          },
+          "generation": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Generation",
+            "type": "integer"
+          },
+          "identity": {
+            "$ref": "#/components/schemas/PluginIdentityV2"
+          },
+          "ordinaryConfiguration": {
+            "additionalProperties": true,
+            "title": "Ordinaryconfiguration",
+            "type": "object"
+          },
+          "pluginVersion": {
+            "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+            "title": "Pluginversion",
+            "type": "string"
+          },
+          "providerBuildId": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Providerbuildid",
+            "type": "string"
+          },
+          "resourceRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Resourcerevision",
+            "type": "integer"
+          },
+          "secretRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "title": "Secretrevision",
+            "type": "integer"
+          },
+          "softwareIdentity": {
+            "pattern": "^si_[0-9a-f]{32}$",
+            "title": "Softwareidentity",
+            "type": "string"
+          },
+          "toolCatalogDigest": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Toolcatalogdigest",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "identity",
+          "pluginVersion",
+          "artifactVariantId",
+          "providerBuildId",
+          "toolCatalogDigest",
+          "configurationRevision",
+          "resourceRevision",
+          "secretRevision",
+          "connectorInstanceId",
+          "generation",
+          "url",
+          "bearerToken",
+          "softwareIdentity",
+          "connectionState"
+        ],
+        "title": "ConnectorDescriptorV2",
+        "type": "object"
+      },
       "ConnectorStatusV1": {
         "additionalProperties": false,
         "properties": {
@@ -152,6 +263,100 @@
         "title": "DiagnosticResponseV1",
         "type": "object"
       },
+      "DiagnosticResponseV2": {
+        "additionalProperties": false,
+        "properties": {
+          "failureCategory": {
+            "anyOf": [
+              {
+                "enum": [
+                  "authenticationFailed",
+                  "authorizationRestricted",
+                  "quotaRestricted",
+                  "apiAccessRestricted",
+                  "softwareUnavailable",
+                  "unsupportedSoftwareVersion",
+                  "transportUnavailable",
+                  "resultUnknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Failurecategory"
+          },
+          "generation": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Generation",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "applicationInfo",
+            "title": "Kind",
+            "type": "string"
+          },
+          "operationId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Operationid",
+            "type": "string"
+          },
+          "resourceRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Resourcerevision",
+            "type": "integer"
+          },
+          "revision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "schemaVersion": {
+            "const": 2,
+            "default": 2,
+            "title": "Schemaversion",
+            "type": "integer"
+          },
+          "secretRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Secretrevision",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "missingSecret",
+              "storedUnverified",
+              "softwareUnavailable",
+              "unsupportedSoftwareVersion",
+              "verifying",
+              "authenticationFailed",
+              "authorizationRestricted",
+              "quotaRestricted",
+              "apiAccessRestricted",
+              "connected"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operationId",
+          "generation",
+          "revision",
+          "secretRevision",
+          "resourceRevision",
+          "kind",
+          "status"
+        ],
+        "title": "DiagnosticResponseV2",
+        "type": "object"
+      },
       "DrainResponseV1": {
         "additionalProperties": false,
         "properties": {
@@ -177,6 +382,77 @@
           "status"
         ],
         "title": "DrainResponseV1",
+        "type": "object"
+      },
+      "EndTaskRequestV1": {
+        "additionalProperties": false,
+        "properties": {
+          "checkpointId": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Checkpointid",
+            "type": "string"
+          },
+          "interruptIds": {
+            "items": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Interruptids",
+            "type": "array"
+          },
+          "requestId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Requestid",
+            "type": "string"
+          },
+          "threadId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Threadid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "threadId",
+          "checkpointId",
+          "interruptIds",
+          "requestId"
+        ],
+        "title": "EndTaskRequestV1",
+        "type": "object"
+      },
+      "EndTaskResultV1": {
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Requestid",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ending",
+              "ended",
+              "externalResultUnknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "threadId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Threadid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "threadId",
+          "requestId",
+          "status"
+        ],
+        "title": "EndTaskResultV1",
         "type": "object"
       },
       "ExpectedConnectorV1": {
@@ -271,6 +547,50 @@
         "title": "HostSnapshotV1",
         "type": "object"
       },
+      "HostSnapshotV2": {
+        "additionalProperties": false,
+        "properties": {
+          "connectors": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectorDescriptorV2"
+            },
+            "maxItems": 64,
+            "title": "Connectors",
+            "type": "array"
+          },
+          "hostGeneration": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Hostgeneration",
+            "type": "string"
+          },
+          "leaseTtlSeconds": {
+            "const": 30,
+            "title": "Leasettlseconds",
+            "type": "integer"
+          },
+          "revision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "schemaVersion": {
+            "const": 2,
+            "title": "Schemaversion",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "hostGeneration",
+          "revision",
+          "leaseTtlSeconds",
+          "connectors"
+        ],
+        "title": "HostSnapshotV2",
+        "type": "object",
+        "x-body-limit": 65536
+      },
       "Icon": {
         "description": "An optionally-sized icon for display in a user interface (2025-11-25+).",
         "properties": {
@@ -326,6 +646,459 @@
           "src"
         ],
         "title": "Icon",
+        "type": "object"
+      },
+      "InstalledPluginPublicationV1": {
+        "additionalProperties": false,
+        "properties": {
+          "artifactVariantId": {
+            "pattern": "^[a-z0-9][a-z0-9_.-]{0,127}$",
+            "title": "Artifactvariantid",
+            "type": "string"
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/PluginConfigurationV1"
+          },
+          "configurationRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Configurationrevision",
+            "type": "integer"
+          },
+          "identity": {
+            "$ref": "#/components/schemas/PluginIdentityV2"
+          },
+          "pluginVersion": {
+            "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+            "title": "Pluginversion",
+            "type": "string"
+          },
+          "providerBuildId": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Providerbuildid",
+            "type": "string"
+          },
+          "resourceRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Resourcerevision",
+            "type": "integer"
+          },
+          "schemaVersion": {
+            "const": 1,
+            "title": "Schemaversion",
+            "type": "integer"
+          },
+          "secretRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "title": "Secretrevision",
+            "type": "integer"
+          },
+          "toolCatalogDigest": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Toolcatalogdigest",
+            "type": "string"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/PluginDeclarationV1"
+            },
+            "maxItems": 1024,
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "identity",
+          "pluginVersion",
+          "artifactVariantId",
+          "providerBuildId",
+          "toolCatalogDigest",
+          "configurationRevision",
+          "resourceRevision",
+          "secretRevision",
+          "schemaVersion",
+          "configuration",
+          "tools"
+        ],
+        "title": "InstalledPluginPublicationV1",
+        "type": "object",
+        "x-body-limit": 4194304
+      },
+      "MaintenanceCompletionV1": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "update",
+              "uninstall",
+              "purge",
+              "configure",
+              "verify",
+              "activate"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "expectedRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Expectedrevision",
+            "type": "integer"
+          },
+          "observed": {
+            "enum": [
+              "completed",
+              "compensated",
+              "repairRequired",
+              "pendingActivation"
+            ],
+            "title": "Observed",
+            "type": "string"
+          },
+          "operationId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Operationid",
+            "type": "string"
+          },
+          "resource": {
+            "$ref": "#/components/schemas/PluginResourceReferenceV2"
+          }
+        },
+        "required": [
+          "operationId",
+          "resource",
+          "expectedRevision",
+          "action",
+          "observed"
+        ],
+        "title": "MaintenanceCompletionV1",
+        "type": "object"
+      },
+      "MaintenanceDecisionV1": {
+        "additionalProperties": false,
+        "properties": {
+          "operationId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Operationid",
+            "type": "string"
+          },
+          "resource": {
+            "$ref": "#/components/schemas/PluginResourceReferenceV2"
+          },
+          "revision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "granted",
+              "busy",
+              "unverifiable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "threadIds": {
+            "items": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            "maxItems": 64,
+            "title": "Threadids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "operationId",
+          "resource",
+          "revision",
+          "status",
+          "threadIds"
+        ],
+        "title": "MaintenanceDecisionV1",
+        "type": "object"
+      },
+      "MaintenanceRequestV1": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "update",
+              "uninstall",
+              "purge",
+              "configure",
+              "verify",
+              "activate"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "expectedRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Expectedrevision",
+            "type": "integer"
+          },
+          "operationId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Operationid",
+            "type": "string"
+          },
+          "resource": {
+            "$ref": "#/components/schemas/PluginResourceReferenceV2"
+          }
+        },
+        "required": [
+          "operationId",
+          "resource",
+          "expectedRevision",
+          "action"
+        ],
+        "title": "MaintenanceRequestV1",
+        "type": "object"
+      },
+      "PluginConfigurationV1": {
+        "additionalProperties": false,
+        "properties": {
+          "configurationSchema": {
+            "title": "Configurationschema"
+          },
+          "ordinarySchema": {
+            "title": "Ordinaryschema"
+          },
+          "packageId": {
+            "title": "Packageid",
+            "type": "string"
+          },
+          "revision": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "schemaVersion": {
+            "minimum": 0,
+            "title": "Schemaversion",
+            "type": "integer"
+          },
+          "secretSlots": {
+            "items": {
+              "$ref": "#/components/schemas/SecretSlotStatusV1"
+            },
+            "title": "Secretslots",
+            "type": "array"
+          },
+          "values": {
+            "title": "Values"
+          }
+        },
+        "required": [
+          "configurationSchema",
+          "ordinarySchema",
+          "packageId",
+          "revision",
+          "schemaVersion",
+          "secretSlots",
+          "values"
+        ],
+        "title": "PluginConfigurationV1",
+        "type": "object"
+      },
+      "PluginDeclarationV1": {
+        "additionalProperties": false,
+        "properties": {
+          "_meta": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Meta"
+          },
+          "annotations": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolAnnotations"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Description"
+          },
+          "execution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolExecution"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "icons": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Icon"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Icons"
+          },
+          "inputSchema": {
+            "additionalProperties": true,
+            "title": "Inputschema",
+            "type": "object"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "outputSchema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Outputschema"
+          },
+          "semanticFingerprint": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Semanticfingerprint",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          }
+        },
+        "required": [
+          "name",
+          "inputSchema",
+          "semanticFingerprint"
+        ],
+        "title": "PluginDeclarationV1",
+        "type": "object"
+      },
+      "PluginIdentityV2": {
+        "additionalProperties": false,
+        "properties": {
+          "packageId": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+            "title": "Packageid",
+            "type": "string"
+          },
+          "sourceIdentity": {
+            "const": "github:XIAOYUGAN666/opendesign-plugins",
+            "title": "Sourceidentity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceIdentity",
+          "packageId"
+        ],
+        "title": "PluginIdentityV2",
+        "type": "object"
+      },
+      "PluginResourceReferenceV2": {
+        "additionalProperties": false,
+        "properties": {
+          "artifactVariantId": {
+            "pattern": "^[a-z0-9][a-z0-9_.-]{0,127}$",
+            "title": "Artifactvariantid",
+            "type": "string"
+          },
+          "configurationRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Configurationrevision",
+            "type": "integer"
+          },
+          "identity": {
+            "$ref": "#/components/schemas/PluginIdentityV2"
+          },
+          "pluginVersion": {
+            "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+            "title": "Pluginversion",
+            "type": "string"
+          },
+          "providerBuildId": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Providerbuildid",
+            "type": "string"
+          },
+          "resourceRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Resourcerevision",
+            "type": "integer"
+          },
+          "secretRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "title": "Secretrevision",
+            "type": "integer"
+          },
+          "toolCatalogDigest": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Toolcatalogdigest",
+            "type": "string"
+          }
+        },
+        "required": [
+          "identity",
+          "pluginVersion",
+          "artifactVariantId",
+          "providerBuildId",
+          "toolCatalogDigest",
+          "configurationRevision",
+          "resourceRevision",
+          "secretRevision"
+        ],
+        "title": "PluginResourceReferenceV2",
         "type": "object"
       },
       "PluginToolView": {
@@ -520,6 +1293,47 @@
         "title": "PluginToolsV1",
         "type": "object"
       },
+      "PluginToolsV2": {
+        "additionalProperties": false,
+        "properties": {
+          "identity": {
+            "$ref": "#/components/schemas/PluginIdentityV2"
+          },
+          "revision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "schemaVersion": {
+            "const": 2,
+            "default": 2,
+            "title": "Schemaversion",
+            "type": "integer"
+          },
+          "toolCatalogDigest": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Toolcatalogdigest",
+            "type": "string"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/PluginDeclarationV1"
+            },
+            "maxItems": 1024,
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "identity",
+          "revision",
+          "toolCatalogDigest",
+          "tools"
+        ],
+        "title": "PluginToolsV2",
+        "type": "object"
+      },
       "PreferenceResponseV1": {
         "additionalProperties": false,
         "properties": {
@@ -563,6 +1377,41 @@
         "title": "PreferenceResponseV1",
         "type": "object"
       },
+      "PreferenceResponseV2": {
+        "additionalProperties": false,
+        "properties": {
+          "identity": {
+            "$ref": "#/components/schemas/PluginIdentityV2"
+          },
+          "revision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "schemaVersion": {
+            "const": 2,
+            "default": 2,
+            "title": "Schemaversion",
+            "type": "integer"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/ToolPreferenceV2"
+            },
+            "maxItems": 1024,
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "identity",
+          "revision",
+          "tools"
+        ],
+        "title": "PreferenceResponseV2",
+        "type": "object"
+      },
       "RFEMDiagnosticV1": {
         "additionalProperties": false,
         "properties": {
@@ -593,6 +1442,55 @@
           "kind"
         ],
         "title": "RFEMDiagnosticV1",
+        "type": "object"
+      },
+      "RFEMDiagnosticV2": {
+        "additionalProperties": false,
+        "properties": {
+          "expectedGeneration": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Expectedgeneration",
+            "type": "integer"
+          },
+          "expectedResourceRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Expectedresourcerevision",
+            "type": "integer"
+          },
+          "expectedRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Expectedrevision",
+            "type": "integer"
+          },
+          "expectedSecretRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Expectedsecretrevision",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "applicationInfo",
+            "title": "Kind",
+            "type": "string"
+          },
+          "operationId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Operationid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expectedGeneration",
+          "expectedRevision",
+          "operationId",
+          "expectedSecretRevision",
+          "expectedResourceRevision",
+          "kind"
+        ],
+        "title": "RFEMDiagnosticV2",
         "type": "object"
       },
       "RegistryStatusV1": {
@@ -639,6 +1537,59 @@
           "connectors"
         ],
         "title": "RegistryStatusV1",
+        "type": "object"
+      },
+      "SecretSlotStatusV1": {
+        "additionalProperties": false,
+        "properties": {
+          "componentId": {
+            "title": "Componentid",
+            "type": "string"
+          },
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "fieldId": {
+            "title": "Fieldid",
+            "type": "string"
+          },
+          "requiredForEngineering": {
+            "title": "Requiredforengineering",
+            "type": "boolean"
+          },
+          "revision": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "missingSecret",
+              "storedUnverified",
+              "softwareUnavailable",
+              "unsupportedSoftwareVersion",
+              "verifying",
+              "authenticationFailed",
+              "authorizationRestricted",
+              "quotaRestricted",
+              "apiAccessRestricted",
+              "connected"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "componentId",
+          "configured",
+          "fieldId",
+          "requiredForEngineering",
+          "revision",
+          "status"
+        ],
+        "title": "SecretSlotStatusV1",
         "type": "object"
       },
       "ToolAnnotations": {
@@ -762,6 +1713,37 @@
         "title": "ToolPreferenceV1",
         "type": "object"
       },
+      "ToolPreferenceV2": {
+        "additionalProperties": false,
+        "properties": {
+          "nativeToolName": {
+            "pattern": "^[A-Za-z0-9_.-]{1,128}$",
+            "title": "Nativetoolname",
+            "type": "string"
+          },
+          "permission": {
+            "enum": [
+              "disabled",
+              "ask",
+              "allow"
+            ],
+            "title": "Permission",
+            "type": "string"
+          },
+          "semanticFingerprint": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Semanticfingerprint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nativeToolName",
+          "permission",
+          "semanticFingerprint"
+        ],
+        "title": "ToolPreferenceV2",
+        "type": "object"
+      },
       "ToolPreferencesUpdateV1": {
         "additionalProperties": false,
         "properties": {
@@ -792,6 +1774,35 @@
           "tools"
         ],
         "title": "ToolPreferencesUpdateV1",
+        "type": "object"
+      },
+      "ToolPreferencesUpdateV2": {
+        "additionalProperties": false,
+        "properties": {
+          "expectedRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Expectedrevision",
+            "type": "integer"
+          },
+          "identity": {
+            "$ref": "#/components/schemas/PluginIdentityV2"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/ToolPreferenceV2"
+            },
+            "maxItems": 1024,
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "identity",
+          "expectedRevision",
+          "tools"
+        ],
+        "title": "ToolPreferencesUpdateV2",
         "type": "object"
       }
     },
@@ -892,7 +1903,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RFEMDiagnosticV1"
+                "$ref": "#/components/schemas/RFEMDiagnosticV2"
               }
             }
           },
@@ -903,7 +1914,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DiagnosticResponseV1"
+                  "$ref": "#/components/schemas/DiagnosticResponseV2"
                 }
               }
             },
@@ -912,7 +1923,7 @@
         },
         "security": [
           {
-            "uiBearer": []
+            "hostBearer": []
           }
         ]
       }
@@ -1039,7 +2050,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/HostSnapshotV1"
+                "$ref": "#/components/schemas/HostSnapshotV2"
               }
             }
           },
@@ -1060,6 +2071,204 @@
         "security": [
           {
             "hostBearer": []
+          }
+        ]
+      }
+    },
+    "/plugin-runtime/installations/{package_id}": {
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "package_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstalledPluginPublicationV1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryStatusV1"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "hostBearer": []
+          }
+        ]
+      }
+    },
+    "/plugin-runtime/packages/{package_id}/maintenance": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "package_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaintenanceRequestV1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceDecisionV1"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "hostBearer": []
+          }
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "package_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaintenanceCompletionV1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceDecisionV1"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "hostBearer": []
+          }
+        ]
+      }
+    },
+    "/plugin-runtime/packages/{package_id}/tool-preferences": {
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "package_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolPreferencesUpdateV2"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferenceResponseV2"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "uiBearer": []
+          }
+        ]
+      }
+    },
+    "/plugin-runtime/packages/{package_id}/tools": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "package_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginToolsV2"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "uiBearer": []
           }
         ]
       }
@@ -1112,6 +2321,48 @@
         "security": [
           {
             "hostBearer": []
+          }
+        ]
+      }
+    },
+    "/plugin-runtime/threads/{thread_id}/end": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f-]{36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndTaskRequestV1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndTaskResultV1"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "uiBearer": []
           }
         ]
       }

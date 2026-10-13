@@ -43,6 +43,22 @@ const hostSchemaText =
         },
       );
 const hostSchema = JSON.parse(hostSchemaText);
+const hostV3SchemaPath = path.join(
+  desktopRoot,
+  "src-tauri/resources/plugins/schemas/host-contract.v3.schema.json",
+);
+const hostV3Schema = JSON.parse(await readFile(hostV3SchemaPath, "utf8"));
+const hostV3Types = await format(
+  banner +
+    (await compile(hostV3Schema, "HostContractV3", {
+      bannerComment: "",
+      // JSON Schema allows arbitrary keys unless its owner explicitly denies
+      // them. Official opaque manifest extension objects follow that default.
+      additionalProperties: true,
+      style: { singleQuote: false, semi: true, tabWidth: 2 },
+    })),
+  { parser: "typescript" },
+);
 const hostTypes = await format(
   banner +
     (await compile(hostSchema, "HostContractV2", {
@@ -67,11 +83,29 @@ const agentTypes = await format(banner + astToString(agentAst), {
 const hostSchemaJson = await format(JSON.stringify(hostSchema), {
   parser: "json",
 });
+const agentSchema = JSON.parse(
+  await readFile(
+    path.join(
+      repositoryRoot,
+      "apps/backend/agent-server/schema/plugin-runtime.schema.json",
+    ),
+    "utf8",
+  ),
+);
 
 const outputs = new Map([
   [path.join(generatedRoot, "host-contract.schema.json"), hostSchemaJson],
   [path.join(generatedRoot, "host-contract.ts"), hostTypes],
+  [
+    path.join(generatedRoot, "host-contract.v3.schema.json"),
+    await format(JSON.stringify(hostV3Schema), { parser: "json" }),
+  ],
+  [path.join(generatedRoot, "host-contract.v3.ts"), hostV3Types],
   [path.join(generatedRoot, "agent-contract.ts"), agentTypes],
+  [
+    path.join(generatedRoot, "agent-contract.schema.json"),
+    await format(JSON.stringify(agentSchema), { parser: "json" }),
+  ],
 ]);
 
 await mkdir(generatedRoot, { recursive: true });

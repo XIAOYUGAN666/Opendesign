@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import re
-from typing import Annotated, Literal
+import json
+from typing import Annotated, ClassVar, Literal
 from uuid import UUID
 
 from mcp.types import Tool as MCPTool
+from jsonschema_rs import validator_for
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -12,6 +14,11 @@ from pydantic import (
     SecretStr,
     field_validator,
     model_validator,
+    ValidationInfo,
+)
+from app.agent.plugin_runtime.host_contract_generated import (
+    PluginConfigurationV1,
+    SecretSlotStatusV1,
 )
 
 ConnectorId = Annotated[str, Field(pattern=r"^ci_[0-9a-f]{32}$")]
@@ -167,3 +174,365 @@ class DrainResponseV1(ExactModel):
     schemaVersion: Literal[1] = 1
     inFlight: Annotated[int, Field(ge=0)]
     status: Literal["draining"]
+
+
+# New declarations are independently generated; active V1 handlers retain their
+# existing models until the corresponding owner implements the new operations.
+SOURCE_IDENTITY = "github:XIAOYUGAN666/opendesign-plugins"
+PackageId = Annotated[
+    str, Field(pattern=r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", max_length=64)
+]
+OperationId = Annotated[
+    str,
+    Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"),
+]
+SafeReference = Annotated[str, Field(min_length=1, max_length=256)]
+PluginVersion = Annotated[
+    str, Field(pattern=r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
+]
+SafeRevision = Annotated[int, Field(strict=True, ge=0, le=9007199254740991)]
+ConnectionState = SecretSlotStatusV1.model_fields["status"].annotation
+
+
+class BoundedControlModel(ExactModel):
+    body_limit: ClassVar[int] = 64 * 1024
+    model_config = ConfigDict(
+        json_schema_extra=lambda schema, model: schema.update(
+            {"x-body-limit": model.body_limit}
+        )
+    )
+
+    @field_validator("schemaVersion", mode="before", check_fields=False)
+    @classmethod
+    def exact_version(cls, value):
+        if type(value) is not int:
+            raise ValueError("invalidContractVersion")
+        return value
+
+    @classmethod
+    def model_validate_json(
+        cls,
+        json_data,
+        *,
+        strict=None,
+        extra=None,
+        context=None,
+        by_alias=None,
+        by_name=None,
+    ):
+        size = (
+            len(json_data.encode("utf-8"))
+            if isinstance(json_data, str)
+            else len(json_data)
+        )
+        if size > cls.body_limit:
+            raise ValueError("controlBodyTooLarge")
+        return super().model_validate_json(
+            json_data,
+            strict=strict,
+            extra=extra,
+            context=context,
+            by_alias=by_alias,
+            by_name=by_name,
+        )
+
+
+class PluginIdentityV2(ExactModel):
+    sourceIdentity: Literal[SOURCE_IDENTITY]
+    packageId: PackageId
+
+
+class PluginResourceReferenceV2(ExactModel):
+    identity: PluginIdentityV2
+    pluginVersion: PluginVersion
+    artifactVariantId: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9_.-]{0,127}$")]
+    providerBuildId: Digest
+    toolCatalogDigest: Digest
+    configurationRevision: Revision
+    resourceRevision: Revision
+    secretRevision: SafeRevision
+
+
+def _deny_schema_retrieval(_uri):
+    raise ValueError("externalSchemaRejected")
+
+
+def _reject_secret_metadata(value, secret_fields, depth=0):
+    if depth > 64:
+        raise ValueError("invalidConfiguration")
+    if isinstance(value, dict):
+        if secret_fields.intersection(value):
+            raise ValueError("secretConfigurationRejected")
+        for child in value.values():
+            _reject_secret_metadata(child, secret_fields, depth + 1)
+    elif isinstance(value, list):
+        for child in value:
+            _reject_secret_metadata(child, secret_fields, depth + 1)
+
+
+class PluginDeclarationV1(MCPTool):
+    model_config = ExactModel.model_config
+    semanticFingerprint: Digest
+
+
+class InstalledPluginPublicationV1(PluginResourceReferenceV2, BoundedControlModel):
+    body_limit: ClassVar[int] = 4 * 1024 * 1024
+    schemaVersion: Literal[1]
+    configuration: PluginConfigurationV1
+    tools: list[PluginDeclarationV1] = Field(max_length=1024)
+
+    @model_validator(mode="after")
+    def safe_publication(self):
+        config = self.configuration
+        if (
+            config.packageId != self.identity.packageId
+            or config.revision != self.configurationRevision
+            or config.schemaVersion != 1
+        ):
+            raise ValueError("configurationIdentityMismatch")
+        fields = {slot.fieldId for slot in config.secretSlots}
+        if len(fields) != len(config.secretSlots):
+            raise ValueError("duplicateSecretSlot")
+        for slot in config.secretSlots:
+            if slot.componentId != self.identity.packageId:
+                raise ValueError("invalidSecretStatus")
+        for value in (config.configurationSchema, config.ordinarySchema, config.values):
+            _reject_secret_metadata(value, fields)
+        if not isinstance(config.ordinarySchema, dict) or not isinstance(
+            config.values, dict
+        ):
+            raise ValueError("invalidConfiguration")
+        if (
+            config.ordinarySchema.get("type") != "object"
+            or config.ordinarySchema.get("additionalProperties") is not False
+        ):
+            raise ValueError("invalidOrdinarySchema")
+        try:
+            valid = validator_for(
+                config.ordinarySchema, retriever=_deny_schema_retrieval
+            ).is_valid(config.values)
+        except Exception:
+            raise ValueError("invalidOrdinarySchema") from None
+        if not valid:
+            raise ValueError("invalidOrdinaryConfiguration")
+        if len({tool.name for tool in self.tools}) != len(self.tools):
+            raise ValueError("duplicateToolDeclaration")
+        # Reuse the actual MCP discovery normalization authority; a publication
+        # remains a declaration and does not create a callable client/tool.
+        from app.agent.plugin_runtime.discovery import canonical_digest, normalize_tools
+
+        if (
+            canonical_digest(
+                {"normalizationVersion": 1, "tools": normalize_tools(self.tools)}
+            )
+            != self.toolCatalogDigest
+        ):
+            raise ValueError("toolCatalogDigestMismatch")
+        if len(self.model_dump_json().encode("utf-8")) > self.body_limit:
+            raise ValueError("controlBodyTooLarge")
+        return self
+
+
+class ConnectorDescriptorV2(PluginResourceReferenceV2):
+    connectorInstanceId: ConnectorId
+    generation: Revision
+    url: str = Field(repr=False)
+    bearerToken: SecretStr = Field(exclude=True, repr=False)
+    softwareIdentity: Annotated[str, Field(pattern=r"^si_[0-9a-f]{32}$")]
+    connectionState: ConnectionState
+    ordinaryConfiguration: dict = Field(default_factory=dict)
+
+    endpoint = field_validator("url")(
+        classmethod(ConnectorDescriptorV1.endpoint.__func__)
+    )
+    token = field_validator("bearerToken")(
+        classmethod(ConnectorDescriptorV1.token.__func__)
+    )
+
+    @model_validator(mode="after")
+    def safe_ordinary_values(self, info: ValidationInfo):
+        publications = (
+            info.context.get("publications", {})
+            if isinstance(info.context, dict)
+            else {}
+        )
+        publication = publications.get(self.identity.packageId)
+        if not isinstance(publication, InstalledPluginPublicationV1):
+            if not self.ordinaryConfiguration:
+                return self
+            raise ValueError("missingValidatedPublication")
+        expected = PluginResourceReferenceV2.model_validate(
+            publication.model_dump(include=set(PluginResourceReferenceV2.model_fields))
+        )
+        actual = PluginResourceReferenceV2.model_validate(
+            self.model_dump(include=set(PluginResourceReferenceV2.model_fields))
+        )
+        if actual != expected:
+            raise ValueError("publicationResourceMismatch")
+
+        def canonical(value):
+            return json.dumps(
+                value,
+                sort_keys=True,
+                ensure_ascii=False,
+                separators=(",", ":"),
+                allow_nan=False,
+            )
+
+        if canonical(self.ordinaryConfiguration) != canonical(
+            publication.configuration.values
+        ):
+            raise ValueError("publicationConfigurationMismatch")
+        fields = {slot.fieldId for slot in publication.configuration.secretSlots}
+        _reject_secret_metadata(self.ordinaryConfiguration, fields)
+        if not validator_for(
+            publication.configuration.ordinarySchema, retriever=_deny_schema_retrieval
+        ).is_valid(self.ordinaryConfiguration):
+            raise ValueError("invalidOrdinaryConfiguration")
+        return self
+
+
+class HostSnapshotV2(BoundedControlModel):
+    schemaVersion: Literal[2]
+    hostGeneration: OperationId
+    revision: Revision
+    leaseTtlSeconds: Literal[30]
+    connectors: list[ConnectorDescriptorV2] = Field(max_length=64)
+
+    @model_validator(mode="after")
+    def unique_connectors(self):
+        for values in (
+            [item.connectorInstanceId for item in self.connectors],
+            [item.url for item in self.connectors],
+            [
+                (item.identity.sourceIdentity, item.identity.packageId)
+                for item in self.connectors
+            ],
+        ):
+            if len(set(values)) != len(values):
+                raise ValueError("duplicateConnectorIdentity")
+        if (
+            len(
+                json.dumps(
+                    to_private_host_snapshot_payload(self),
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                    allow_nan=False,
+                ).encode("utf-8")
+            )
+            > self.body_limit
+        ):
+            raise ValueError("controlBodyTooLarge")
+        return self
+
+
+def to_private_host_snapshot_payload(snapshot: HostSnapshotV2) -> dict:
+    """Fixed Host→Agent transport only; never UI, repr, log or checkpoint data."""
+    result = snapshot.model_dump(mode="json")
+    for descriptor, payload in zip(
+        snapshot.connectors, result["connectors"], strict=True
+    ):
+        payload["bearerToken"] = descriptor.bearerToken.get_secret_value()
+    return result
+
+
+class ToolPreferenceV2(ExactModel):
+    nativeToolName: NativeToolName
+    permission: Literal["disabled", "ask", "allow"]
+    semanticFingerprint: Digest
+
+
+class ToolPreferencesUpdateV2(ExactModel):
+    identity: PluginIdentityV2
+    expectedRevision: Revision
+    tools: list[ToolPreferenceV2] = Field(max_length=1024)
+
+    @model_validator(mode="after")
+    def unique_tools(self):
+        if len({item.nativeToolName for item in self.tools}) != len(self.tools):
+            raise ValueError("duplicateToolPreference")
+        return self
+
+
+class PluginToolsV2(ExactModel):
+    schemaVersion: Literal[2] = 2
+    identity: PluginIdentityV2
+    revision: Revision
+    toolCatalogDigest: Digest
+    tools: list[PluginDeclarationV1] = Field(max_length=1024)
+
+
+class PreferenceResponseV2(ExactModel):
+    schemaVersion: Literal[2] = 2
+    identity: PluginIdentityV2
+    revision: Revision
+    tools: list[ToolPreferenceV2] = Field(max_length=1024)
+
+
+class RFEMDiagnosticV2(ExpectedConnectorV1):
+    operationId: OperationId
+    expectedSecretRevision: Revision
+    expectedResourceRevision: Revision
+    kind: Literal["applicationInfo"]
+
+
+class DiagnosticResponseV2(ExactModel):
+    schemaVersion: Literal[2] = 2
+    operationId: OperationId
+    generation: Revision
+    revision: Revision
+    secretRevision: Revision
+    resourceRevision: Revision
+    kind: Literal["applicationInfo"]
+    status: ConnectionState
+    failureCategory: (
+        Literal[
+            "authenticationFailed",
+            "authorizationRestricted",
+            "quotaRestricted",
+            "apiAccessRestricted",
+            "softwareUnavailable",
+            "unsupportedSoftwareVersion",
+            "transportUnavailable",
+            "resultUnknown",
+        ]
+        | None
+    ) = None
+
+
+class MaintenanceRequestV1(ExactModel):
+    operationId: OperationId
+    resource: PluginResourceReferenceV2
+    expectedRevision: Revision
+    action: Literal["update", "uninstall", "purge", "configure", "verify", "activate"]
+
+
+class MaintenanceCompletionV1(MaintenanceRequestV1):
+    observed: Literal["completed", "compensated", "repairRequired", "pendingActivation"]
+
+
+class MaintenanceDecisionV1(ExactModel):
+    operationId: OperationId
+    resource: PluginResourceReferenceV2
+    revision: Revision
+    status: Literal["granted", "busy", "unverifiable"]
+    threadIds: list[OperationId] = Field(max_length=64)
+
+
+class EndTaskRequestV1(ExactModel):
+    threadId: OperationId
+    checkpointId: SafeReference
+    interruptIds: list[SafeReference] = Field(min_length=1, max_length=64)
+    requestId: OperationId
+
+    @model_validator(mode="after")
+    def unique_interrupts(self):
+        if len(set(self.interruptIds)) != len(self.interruptIds):
+            raise ValueError("duplicateInterrupt")
+        return self
+
+
+class EndTaskResultV1(ExactModel):
+    threadId: OperationId
+    requestId: OperationId
+    status: Literal["ending", "ended", "externalResultUnknown"]

@@ -7,6 +7,250 @@ use desktop_core::plugins::{
 };
 use serde_json::json;
 
+#[test]
+fn private_control_boundary_rejects_owner_integer_bounds() {
+    use desktop_core::plugins::host::agent_contract_generated::{
+        HostSnapshotV2, PluginResourceReferenceV2,
+    };
+    use desktop_core::plugins::host::agent_contract_validation::{
+        decode_private_control, encode_private_control,
+    };
+    let invalid = json!({"schemaVersion":2, "hostGeneration":"00000000-0000-0000-0000-000000000001", "revision":9007199254740992_u64, "leaseTtlSeconds":30, "connectors":[]});
+    assert!(
+        decode_private_control::<HostSnapshotV2>(&serde_json::to_vec(&invalid).unwrap()).is_err()
+    );
+    let raw: HostSnapshotV2 = serde_json::from_value(invalid).unwrap();
+    assert!(encode_private_control(&raw).is_err());
+    let invalid = json!({"identity":{"sourceIdentity":"github:XIAOYUGAN666/opendesign-plugins","packageId":"dlubal-rfem"}, "pluginVersion":"0.1.0", "artifactVariantId":"windows-x86_64", "providerBuildId":format!("sha256:{}", "a".repeat(64)), "toolCatalogDigest":format!("sha256:{}", "b".repeat(64)), "configurationRevision":1, "resourceRevision":1, "secretRevision":-1});
+    assert!(decode_private_control::<PluginResourceReferenceV2>(
+        &serde_json::to_vec(&invalid).unwrap()
+    )
+    .is_err());
+    let raw: PluginResourceReferenceV2 = serde_json::from_value(invalid.clone()).unwrap();
+    assert!(encode_private_control(&raw).is_err());
+    let mut valid = invalid;
+    valid["secretRevision"] = json!(0);
+    for field in [
+        "configurationRevision",
+        "resourceRevision",
+        "secretRevision",
+    ] {
+        for bad in [
+            json!(-1),
+            json!(9007199254740992_u64),
+            json!(true),
+            json!("1"),
+            json!(1.5),
+        ] {
+            let mut value = valid.clone();
+            value[field] = bad;
+            assert!(
+                decode_private_control::<PluginResourceReferenceV2>(
+                    &serde_json::to_vec(&value).unwrap()
+                )
+                .is_err(),
+                "{field}"
+            );
+        }
+        let mut maximum = valid.clone();
+        maximum[field] = json!(9007199254740991_u64);
+        assert!(
+            decode_private_control::<PluginResourceReferenceV2>(
+                &serde_json::to_vec(&maximum).unwrap()
+            )
+            .is_ok(),
+            "{field}"
+        );
+    }
+    let error = decode_private_control::<PluginResourceReferenceV2>(
+        b"{\"secretRevision\":\"PRIVATE_MARKER\"}",
+    )
+    .err()
+    .unwrap();
+    assert!(!format!("{error:?} {error}").contains("PRIVATE_MARKER"));
+}
+
+#[test]
+fn private_control_codec_uses_owner_byte_limits_and_preserves_utf8() {
+    use desktop_core::plugins::host::agent_contract_generated::{
+        HostSnapshotV2, InstalledPluginPublicationV1,
+    };
+    use desktop_core::plugins::host::agent_contract_validation::{
+        decode_private_control, encode_private_control,
+    };
+    let input = json!({"schemaVersion":2,"hostGeneration":"00000000-0000-0000-0000-000000000001","revision":1,"leaseTtlSeconds":30,"connectors":[]});
+    let mut bytes = serde_json::to_vec(&input).unwrap();
+    let owner: serde_json::Value = serde_json::from_slice(include_bytes!(
+        "../resources/plugins/schemas/agent-control.schema.json"
+    ))
+    .unwrap();
+    let limit = owner["$defs"]["HostSnapshotV2"]["x-body-limit"]
+        .as_u64()
+        .unwrap() as usize;
+    assert_eq!(limit, 64 * 1024);
+    bytes.resize(limit, b' ');
+    let value = decode_private_control::<HostSnapshotV2>(&bytes).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&encode_private_control(&value).unwrap())
+            .unwrap(),
+        input
+    );
+    bytes.push(b' ');
+    assert!(decode_private_control::<HostSnapshotV2>(&bytes).is_err());
+    assert_eq!(
+        owner["$defs"]["InstalledPluginPublicationV1"]["x-body-limit"],
+        json!(4 * 1024 * 1024)
+    );
+    let resource = json!({"identity":{"sourceIdentity":"github:XIAOYUGAN666/opendesign-plugins","packageId":"dlubal-rfem"},"pluginVersion":"0.1.0","artifactVariantId":"windows-x86_64","providerBuildId":format!("sha256:{}","a".repeat(64)),"toolCatalogDigest":format!("sha256:{}","b".repeat(64)),"configurationRevision":1,"resourceRevision":1,"secretRevision":0});
+    let mut publication = resource.clone();
+    publication["schemaVersion"] = json!(1);
+    publication["configuration"] = json!({"schemaVersion":1,"packageId":"dlubal-rfem","revision":1,"configurationSchema":{},"ordinarySchema":{},"values":{},"secretSlots":[]});
+    publication["tools"] = json!([]);
+    let publication_limit = owner["$defs"]["InstalledPluginPublicationV1"]["x-body-limit"]
+        .as_u64()
+        .unwrap() as usize;
+    let mut publication_bytes = serde_json::to_vec(&publication).unwrap();
+    publication_bytes.resize(publication_limit, b' ');
+    assert!(decode_private_control::<InstalledPluginPublicationV1>(&publication_bytes).is_ok());
+    publication_bytes.push(b' ');
+    assert!(decode_private_control::<InstalledPluginPublicationV1>(&publication_bytes).is_err());
+    publication["configuration"]["configurationSchema"] =
+        json!({"description":"x".repeat(publication_limit)});
+    let unchecked: InstalledPluginPublicationV1 = serde_json::from_value(publication).unwrap();
+    assert!(encode_private_control(&unchecked).is_err());
+    let mut connector = resource;
+    connector["connectorInstanceId"] = json!(format!("ci_{}", "c".repeat(32)));
+    connector["generation"] = json!(1);
+    connector["url"] = json!("http://127.0.0.1:45823/mcp");
+    connector["bearerToken"] = json!("z".repeat(64));
+    connector["softwareIdentity"] = json!(format!("si_{}", "d".repeat(32)));
+    connector["connectionState"] = json!("storedUnverified");
+    for (characters, accepted) in [(11000, true), (22000, false)] {
+        connector["ordinaryConfiguration"] = json!({"label":"汉".repeat(characters)});
+        let mut unicode = input.clone();
+        unicode["connectors"] = json!([connector.clone()]);
+        let bytes = serde_json::to_vec(&unicode).unwrap();
+        assert_eq!(bytes.len() <= limit, accepted);
+        assert_eq!(
+            decode_private_control::<HostSnapshotV2>(&bytes).is_ok(),
+            accepted
+        );
+        let unchecked: HostSnapshotV2 = serde_json::from_value(unicode.clone()).unwrap();
+        let encoded = encode_private_control(&unchecked);
+        assert_eq!(encoded.is_ok(), accepted);
+        if accepted {
+            assert_eq!(
+                serde_json::from_slice::<serde_json::Value>(&encoded.unwrap()).unwrap(),
+                unicode
+            );
+        }
+    }
+}
+
+#[test]
+fn generated_agent_password_type_redacts_debug_and_round_trips_private_transport() {
+    use desktop_core::plugins::host::agent_contract_generated::ConnectorDescriptorV2;
+    let input = json!({
+        "identity": {"sourceIdentity":"github:XIAOYUGAN666/opendesign-plugins", "packageId":"dlubal-rfem"},
+        "pluginVersion":"0.1.0", "artifactVariantId":"windows-x86_64",
+        "providerBuildId":format!("sha256:{}", "a".repeat(64)),
+        "toolCatalogDigest":format!("sha256:{}", "b".repeat(64)),
+        "configurationRevision":1, "resourceRevision":1, "secretRevision":1,
+        "connectorInstanceId":format!("ci_{}", "c".repeat(32)), "generation":1,
+        "url":"http://127.0.0.1:45823/mcp", "bearerToken":"PRIVATE_MARKER_GENERATION_BEARER_ONLY_123456789",
+        "softwareIdentity":format!("si_{}", "d".repeat(32)),
+        "connectionState":"storedUnverified", "ordinaryConfiguration":{"units":"mm"}
+    });
+    let parsed: ConnectorDescriptorV2 = serde_json::from_value(input.clone()).unwrap();
+    assert!(!format!("{parsed:?}").contains("PRIVATE_MARKER"));
+    assert_eq!(serde_json::to_value(parsed).unwrap(), input);
+    let mut empty = input.clone();
+    empty["ordinaryConfiguration"] = json!({});
+    let parsed: ConnectorDescriptorV2 = serde_json::from_value(empty).unwrap();
+    let serialized = serde_json::to_value(parsed).unwrap();
+    let parsed_again: ConnectorDescriptorV2 = serde_json::from_value(serialized).unwrap();
+    assert!(parsed_again.ordinary_configuration.is_empty());
+    let mut invalid = input;
+    invalid["authority"] = json!("host");
+    assert!(serde_json::from_value::<ConnectorDescriptorV2>(invalid).is_err());
+}
+
+#[test]
+fn generated_literals_reject_other_versions_and_sources() {
+    use desktop_core::plugins::host::agent_contract_generated::{HostSnapshotV2, PluginIdentityV2};
+    let snapshot = json!({"schemaVersion":2, "hostGeneration":"00000000-0000-0000-0000-000000000001", "revision":1, "leaseTtlSeconds":30, "connectors":[]});
+    assert!(serde_json::from_value::<HostSnapshotV2>(snapshot.clone()).is_ok());
+    for version in [json!(1), json!(3), json!(true), json!("2")] {
+        let mut invalid = snapshot.clone();
+        invalid["schemaVersion"] = version;
+        assert!(serde_json::from_value::<HostSnapshotV2>(invalid).is_err());
+    }
+    assert!(serde_json::from_value::<PluginIdentityV2>(
+        json!({"sourceIdentity":"github:attacker/repo", "packageId":"dlubal-rfem"})
+    )
+    .is_err());
+}
+
+#[test]
+fn agent_consumer_schema_preserves_exact_owner_revisions_and_readonly_intent() {
+    use desktop_core::plugins::host::agent_contract_generated::RfemDiagnosticV2;
+    let input = json!({"operationId":"00000000-0000-0000-0000-000000000001", "expectedGeneration":1, "expectedRevision":1, "expectedSecretRevision":1, "expectedResourceRevision":1, "kind":"applicationInfo"});
+    let parsed: RfemDiagnosticV2 = serde_json::from_value(input.clone()).unwrap();
+    assert_eq!(serde_json::to_value(parsed).unwrap(), input);
+    let mut invalid = input;
+    invalid["kind"] = json!("health");
+    assert!(serde_json::from_value::<RfemDiagnosticV2>(invalid).is_err());
+}
+
+#[test]
+fn private_codec_enforces_host_generated_revision_bounds() {
+    use desktop_core::plugins::host::agent_contract_generated::{
+        PluginConfigurationV1, SecretSlotStatusV1,
+    };
+    use desktop_core::plugins::host::agent_contract_validation::{
+        decode_private_control, encode_private_control,
+    };
+    let config = json!({"schemaVersion":1,"packageId":"dlubal-rfem","revision":0,"configurationSchema":{},"ordinarySchema":{},"values":{},"secretSlots":[]});
+    let slot = json!({"componentId":"dlubal-rfem","configured":false,"fieldId":"dlubal-api-key","requiredForEngineering":true,"revision":0,"status":"missingSecret"});
+    for revision in [json!(0), json!(9007199254740991_u64)] {
+        let mut value = config.clone();
+        value["revision"] = revision.clone();
+        assert!(decode_private_control::<PluginConfigurationV1>(
+            &serde_json::to_vec(&value).unwrap()
+        )
+        .is_ok());
+        let mut value = slot.clone();
+        value["revision"] = revision;
+        assert!(
+            decode_private_control::<SecretSlotStatusV1>(&serde_json::to_vec(&value).unwrap())
+                .is_ok()
+        );
+    }
+    for revision in [
+        json!(-1),
+        json!(9007199254740992_u64),
+        json!(true),
+        json!("1"),
+    ] {
+        let mut value = config.clone();
+        value["revision"] = revision.clone();
+        assert!(decode_private_control::<PluginConfigurationV1>(
+            &serde_json::to_vec(&value).unwrap()
+        )
+        .is_err());
+        let mut value = slot.clone();
+        value["revision"] = revision;
+        assert!(
+            decode_private_control::<SecretSlotStatusV1>(&serde_json::to_vec(&value).unwrap())
+                .is_err()
+        );
+    }
+    let mut unchecked = slot;
+    unchecked["revision"] = json!(9007199254740992_u64);
+    let raw: SecretSlotStatusV1 = serde_json::from_value(unchecked).unwrap();
+    assert!(encode_private_control(&raw).is_err());
+}
+
 #[path = "fixtures/plugins/mod.rs"]
 mod fixtures;
 use fixtures::release;
