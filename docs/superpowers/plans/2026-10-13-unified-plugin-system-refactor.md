@@ -8,9 +8,21 @@
 
 **Tech Stack:** Windows x86_64；Tauri Rust 2.11.2／JS 2.11.0；Next 16.3.3／React 19.2.8；assistant-ui react 0.15.27／react-langchain 0.0.36；JS LangGraph SDK 1.9.31、LangChain React 1.0.32；Python 3.12.10、LangChain[mcp] 1.4.2、Deep Agents 0.7.18、LangGraph 1.2.11、Python SDK 0.4.4、Agent API 0.14.0／inmem 0.34.0；RFEM FastMCP 4.0.3／MCP 2.2.0／dlubal.api 2.14.13。Rhino 当前仍是 MCP SDK Provider，不为统一而改写成另一 harness。
 
-**Spec:** [设计文档](../specs/2026-10-12-unified-plugin-system-design.md)，2026-10-13 总体架构批准有效，既有writing-plans已完成；本轮API Key／Stable契约补充与本计划定向修订待审。
+**Spec:** [设计文档](../specs/2026-10-12-unified-plugin-system-design.md)，2026-10-13 最终版本（含 API Key／Stable 契约）已正式批准；既有 writing-plans 已完成，直接实施。
 
-**Status / Authorization:** 计划待用户审阅；全部任务尚未执行。页首技能说明供未来获授权的执行者使用，本轮不调用执行技能。当前仅 Spec 与此计划可写，不运行重构、不迁移、不更新依赖、不创建仓库／Commit／PR／Release。本次修订待最终审阅；用户确认后直接在当前工作区按本计划实施，不重开设计／计划。后续 T06 仓库创建、必要 Commit／Push／Actions 验证许可已确定，当前不操作；正式 Stable Release／市场收录必须等待最后确认。
+**Status / Authorization:** 用户已正式批准并授权完整 T01–T36 实施；按当前 DAG、Superpowers 实施／TDD／验证及逐任务审查推进。每任务完成验收后独立 Commit、普通 fast-forward Push 并核实远程 SHA，不夹带无关修改或既有未经授权历史。T06 公开仓库创建、必要源码同步和 Actions 验证已授权；正式 Stable Release／市场收录必须等待最后确认。当前阶段任务证据见下表；历史文档轮次的未执行记录不作为当前进度。
+
+### 实施记录（2026-10-13）
+
+执行基线：`D:/AI/Opendesign`，分支 `005-desktop-agent-product`，HEAD `97d238637b6ae71054ee2c1c285092aadcebd33d`；工作区／index 干净，`origin/005-desktop-agent-product` 实际远程 SHA 相同。两份批准文档及五角色配置已经存在于该基线；没有新 worktree／分支。当前显式依赖表核对为 36 任务、95 条直接依赖、无环；历史文档检查计数不替代当前 DAG。
+
+| 任务      | 验收／审查状态                                                                                                                                                                                            | Git 交付状态                           |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| T01 / P01 | 8 项行为 RED→真实本地 HTTP GREEN；指定 focused 28 passed，1 项既有 MCP beta warning；full／审查进行中，尚未关闭 Gate                                                                                      | 未提交／未推送                         |
+| T03 / P03 | 已通过组件可行性 Gate 和 Sol High 复审；RFEM focused13/full142+2skip，Rhino focused7/full393+14既有warning；Host stop及Windows树回收各1pass。固定只读验证全链仍须T14/T18/T20/T29接线，真实软件仍归T32/T33 | 验收完成；本任务 Commit／Push 正在核实 |
+| 其他任务  | 尚未执行                                                                                                                                                                                                  | 无任务 Commit／Push                    |
+
+当前子智能体接口没有 `agent_type` 选择参数，显式读取已批准角色指令并按角色写明模型／强度派发，不静默继承。新派发曾因既有 pending_init 名额耗尽被拒绝；主智能体继续 T01，空位释放后已派发 Sol High 逐任务审查。最多 3 子智能体，不含主智能体。
 
 ## 已定稿的执行方式与可执行拓扑
 
@@ -349,7 +361,7 @@ assert observed["execution_claims_deleted"] == 0
 
 **官方接点／Interfaces:** consume 当前 typed registrations、MCP Client/FastMCP、RFEM ExecutionManager.unfinished/status 与 Rhino BridgeResultUnknown；produce 每包的真实 Tool census/digest、Application/Bridge dispatch 次数、startup 缺条件失败与 running/unknown 事实。不 import sibling Provider；两包 test-only lazy registration fixture 保持真实 tool declaration。
 
-- [ ] **Step 1：test_tool_declarations_need_no_engineering_connection、test_missing_business_key_does_not_become_mcp_bearer、test_background_execution_is_busy_after_call_returns、test_unknown_write_is_not_settled、test_sdk_constructor_rpc_count_and_verification_timeout、test_vendor_access_restriction_is_not_invalid_key。** 声明 fixture 断言 SDK Application／Bridge 实际连接 spy 为零；独立认证 fixture 则用合成 gRPC 结果核锁定 SDK 构造请求计数、无显式 timeout 的同步 RPC、15秒响应预算与底层未取消时保留 busy；RFEM names=现有八工具、Rhino census=70/4/2（resource 与 template 分开统计），未结 execution 即使 MCP call 结束仍 busy；包含stdout ready后状态帧、重复/迟到sequence、reader EOF不可当idle的可行性实验。
+- [x] **Step 1：test_tool_declarations_need_no_engineering_connection、test_missing_business_key_does_not_become_mcp_bearer、test_background_execution_is_busy_after_call_returns、test_unknown_write_is_not_settled、test_sdk_constructor_rpc_count_and_verification_timeout、test_vendor_access_restriction_is_not_invalid_key。** 声明 fixture 断言 SDK Application／Bridge 实际连接 spy 为零；独立认证 fixture 则用合成 gRPC 结果核锁定 SDK 构造请求计数、无显式 timeout 的同步 RPC、15秒响应预算与底层未取消时保留 busy；RFEM names=现有八工具、Rhino census=70/4/2（resource 与 template 分开统计），未结 execution 即使 MCP call 结束仍 busy；包含stdout ready后状态帧、重复/迟到sequence、reader EOF不可当idle的可行性实验。
 
 ```python
 assert (rfem_tool_count, rhino_tool_count, rhino_resource_count, rhino_prompt_count) == (8, 70, 4, 2)
@@ -359,10 +371,10 @@ assert no_key_engineering_dispatches == 0 and verification_uses_no_mutating_tool
 assert verification_timeout_keeps_busy and ambiguous_vendor_restriction_is_preserved
 ```
 
-- [ ] **Step 2：Run 各自 cwd：** RFEM `uv run --frozen --extra test python -m pytest -q tests/test_metadata_feasibility.py tests/test_operation_control.py`；Rhino `uv run --frozen --extra test python -m pytest -q tests/provider/test_metadata_feasibility.py tests/provider/test_result_unknown.py`。当前 strict envelope 拒绝缺 key/Bridge 是必须记录的负向现状，不改为假的通过。
-- [ ] **Step 3：在两包 test fixture 中验证 lazy engineering session＋真实 registrations。** list_tools/list_resources/list_prompts 不建 Application，不读 INI/default key；缺 Key 的 engineering 分发在调用前失败，SDK 构造及业务 API 请求为零；MCP bearer 不替代业务 Key。另用现有 SDK／诊断／process-tree 的 fixture 核只读验证清理，不把 asyncio.timeout 当底层 RPC 已停止，不新增正式验证 worker。用现有 journal/control/client 的 running/unknown 实验确定可查询、可结算事实；不增加脚本 worker／任务调度。
-- [ ] **Step 4：上述 probe 及既有 managed_bootstrap/MCP auth/catalog tests PASS。** 记录声明层可行与当前启动层缺口；测试替身 discovery 不算正式包 metadata 启动验收，T29/T30 必须再用实际 self-contained 制品验证构建声明模式无 Key／无软件；普通 UI 使用签名预览，不要求缺 Key 时启动工程服务；RFEM 工程 bootstrap 仍要求手动 Key。
-- [ ] **Step 5：关闭 P03 框架／适配可行性 gate。** 若 Rhino 无独立持久 execution status，明确以当前 Bridge in-flight/unknown 和 Agent attempt 为依据，补的最小 lifecycle expression 归 Provider owner；禁止 inFlight=0 冒充未知结果已结算。未闭合结算不放维护。
+- [x] **Step 2：Run 各自 cwd：** RFEM `uv run --frozen --extra test python -m pytest -q tests/test_metadata_feasibility.py tests/test_operation_control.py`；Rhino `uv run --frozen --extra test python -m pytest -q tests/provider/test_metadata_feasibility.py tests/provider/test_result_unknown.py`。当前 strict envelope 拒绝缺 key/Bridge 是必须记录的负向现状，不改为假的通过。
+- [x] **Step 3：在两包 test fixture 中验证 lazy engineering session＋真实 registrations。** list_tools/list_resources/list_prompts 不建 Application，不读 INI/default key；缺 Key 的 engineering 分发在调用前失败，SDK 构造及业务 API 请求为零；MCP bearer 不替代业务 Key。另用现有 SDK／诊断／process-tree 的 fixture 核只读验证清理，不把 asyncio.timeout 当底层 RPC 已停止，不新增正式验证 worker。用现有 journal/control/client 的 running/unknown 实验确定可查询、可结算事实；不增加脚本 worker／任务调度。
+- [x] **Step 4：上述 probe 及既有 managed_bootstrap/MCP auth/catalog tests PASS。** 记录声明层可行与当前启动层缺口；测试替身 discovery 不算正式包 metadata 启动验收，T29/T30 必须再用实际 self-contained 制品验证构建声明模式无 Key／无软件；普通 UI 使用签名预览，不要求缺 Key 时启动工程服务；RFEM 工程 bootstrap 仍要求手动 Key。
+- [x] **Step 5：关闭 P03 框架／适配可行性 gate。** 实际证据：2026-10-13 两包声明/执行/SDK/状态序列探针通过；RFEM 142 passed / 2 skipped，Rhino 393 passed / 14 既有 warnings。首轮 Rhino 原生测试宿主因陈旧 build 认证失败，重建自有测试产物后原例及 full 通过。另从 Tauri cwd 实际运行 `cargo test --locked --test plugin_lifecycle real_provider_bootstrap_is_idempotent_and_stops_owned_process -- --exact` 和 `cargo test --locked --lib process_tree::tests::closing_the_job_reaps_a_windows_descendant_tree -- --exact`，各1 passed。Sol High 复审通过；组件可行性不证明 fixed read-only 验证→超时→Host安全清理已经接线，后续 T14/T18/T20/T29 保留该完整验收。 若 Rhino 无独立持久 execution status，明确以当前 Bridge in-flight/unknown 和 Agent attempt 为依据，补的最小 lifecycle expression 归 Provider owner；禁止 inFlight=0 冒充未知结果已结算。未闭合结算不放维护。
 
 ## 阶段 B：统一格式与官方源码仓库准备
 
