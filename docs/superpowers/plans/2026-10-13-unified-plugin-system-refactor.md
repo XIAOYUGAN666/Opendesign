@@ -1,0 +1,1622 @@
+# OpenDesign Unified Plugin System Refactor Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** 在当前 Windows 本地开发环境中，把 RFEM／Rhino 收敛为单一官方市场与统一插件契约，保留真实 MCP、审批安全和不可变逻辑 Run 配置。
+
+**Architecture:** 采用 Agent Plugins 1.0.0 根 Manifest、官方 Skills 和最小 Windows native extension，复用 Tauri 的可信制品／安装／进程／凭据 owner。Agent 用官方 MCPAdapter、Graph Factory、middleware/checkpoint 和现有 ExecutionGate；同一 logical scope 冻结插件、工具、权限、普通非敏感配置及 revision、Skills，审批恢复保持引用。Frontend 保留唯一 assistant-ui Runtime；Provider 独立迁到官方插件仓库。
+
+**Tech Stack:** Windows x86_64；Tauri Rust 2.11.2／JS 2.11.0；Next 16.3.3／React 19.2.8；assistant-ui react 0.15.27／react-langchain 0.0.36；JS LangGraph SDK 1.9.31、LangChain React 1.0.32；Python 3.12.10、LangChain[mcp] 1.4.2、Deep Agents 0.7.18、LangGraph 1.2.11、Python SDK 0.4.4、Agent API 0.14.0／inmem 0.34.0；RFEM FastMCP 4.0.3／MCP 2.2.0／dlubal.api 2.14.13。Rhino 当前仍是 MCP SDK Provider，不为统一而改写成另一 harness。
+
+**Spec:** [设计文档](../specs/2026-10-12-unified-plugin-system-design.md)，2026-10-13 总体架构批准有效，既有writing-plans已完成；本轮API Key／Stable契约补充与本计划定向修订待审。
+
+**Status / Authorization:** 计划待用户审阅；全部任务尚未执行。页首技能说明供未来获授权的执行者使用，本轮不调用执行技能。当前仅 Spec 与此计划可写，不运行重构、不迁移、不更新依赖、不创建仓库／Commit／PR／Release。本次修订待最终审阅；用户确认后直接在当前工作区按本计划实施，不重开设计／计划。后续 T06 仓库创建、必要 Commit／Push／Actions 验证许可已确定，当前不操作；正式 Stable Release／市场收录必须等待最后确认。
+
+## 已定稿的执行方式与可执行拓扑
+
+M固定 `D:/AI/Opendesign`、执行时已有分支；P固定 `D:/AI/opendesign-plugins`、独立Public仓库 `XIAOYUGAN666/opendesign-plugins` 的 `main`。不新增／切换功能分支，不创建额外Git worktree。本轮只改两文档；用户最终确认后直接进入正式实施，适当文件边界可并行，不再重开设计／计划。
+
+**任务编号只是身份标识，实际按DAG执行。** 以下是一份可直接采用的串行拓扑（允许在满足同样依赖且不同文件owner时并行）：
+
+```text
+T01 → T02 → T03 → T04 → T05 → T06 → T09 → T07 → T08
+T10 → T11 → T12 → T13 → T14 → T17 → T18 → T19 → T20
+T15 → T21 → T22 → T16 → T23 → T24 → T25 → T26 → T27
+T28 → T29 → T30 → T31 → T32 → T33 → T34 → T35 → T36
+```
+
+每行承接上一行。T04→T05→T06（公开源码仓库建成）→T09（内部builder）→T07（通用制品）→T08（早期Actions）为明确串行链；T29/T30仅后续接入真实builder，无反向前置。T20先于T15/T16，T24真实client联验先等待T16/T22 handlers，生成schema成功不等于HTTP/IPC业务已经支持。
+
+| 任务 | 必须先完成的任务                            |
+| ---- | ------------------------------------------- |
+| T01  | 无任务前置；先读当前规则／基线              |
+| T02  | T01                                         |
+| T03  | 无任务前置；先读当前规则／基线              |
+| T04  | 无任务前置；先读当前规则／基线              |
+| T05  | T04                                         |
+| T06  | T04、T05                                    |
+| T07  | T06、T09                                    |
+| T08  | T06、T07                                    |
+| T09  | T04、T05、T06                               |
+| T10  | T04、T08、T09                               |
+| T11  | T04、T05、T09、T10                          |
+| T12  | T11                                         |
+| T13  | T01、T04、T05、T12                          |
+| T14  | T03、T11、T12、T13                          |
+| T15  | T12、T14、T20                               |
+| T16  | T12、T13、T14、T15、T20、T22                |
+| T17  | T05、T07、T09                               |
+| T18  | T03、T17                                    |
+| T19  | T01、T13、T17、T18                          |
+| T20  | T01、T03、T05、T14、T19                     |
+| T21  | T02、T18、T19、T20                          |
+| T22  | T02、T19、T20、T21                          |
+| T23  | T19、T20                                    |
+| T24  | T11、T13、T16、T17、T20、T22、T23           |
+| T25  | T24                                         |
+| T26  | T13、T17、T24、T25                          |
+| T27  | T22、T24                                    |
+| T28  | T24、T25、T26、T27                          |
+| T29  | T06、T07、T14、T18、T19、T20、T21、T22、T23 |
+| T30  | T15、T29                                    |
+| T31  | T16、T24、T25、T26、T27、T28、T29、T30      |
+| T32  | T31                                         |
+| T33  | T31                                         |
+| T34  | T28、T32、T33                               |
+| T35  | T06、T08、T31、T32、T33、T34                |
+| T36  | T31、T32、T33、T34、T35                     |
+
+P01/P02/P03分别在T01/T02/T03，未通过对应probe不修改其关键路径；其余独立模块按表推进。T06早期创建及Push许可已定，T08即验证CI，不等T35。T35公开Stable／正式市场版本收录须用户最后确认；若仅候选通过，停在该确认点并保留相关旧链，T36待正式替代证据后执行，不能为完成清理绕过发布确认。各任务的Goal／接口说明细化行为，依赖表为唯一执行顺序权威。
+
+## Global Constraints
+
+- 首批工程软件只支持 RFEM `6.14.0013.249` 与 Rhino 8 `8.26.25349.19001`；两包独立版本、锁、环境、构建与验收。
+- 一个团队维护的公开 GitHub 插件仓库、一个官方 Stable 市场；P固定为 `D:/AI/opendesign-plugins` → `https://github.com/XIAOYUGAN666/opendesign-plugins`（Public、main、独立历史）。身份与后续创建权限已确定；本轮未创建，不虚构实际远程／版本／发布结果。
+- 正式Stable的source.path固定为同一main中生成的 `./published/<id>`；从批准制品生成完整根/Skills及静态资源，视图和market/snapshot同一Git tree发布、按提交标识读取。开发plugins根的新候选不更新正式视图，Host仍使用签名WindowsRelease；无第二人工身份、无新分支。
+- 唯一人工插件身份来自根 `plugin.json`；native 协议第一版为 1，派生 release、市场、Provider build 和 Yak 信息由生成器验证；官方与项目字段不能混写。
+- `com.openai` 可选；基础 name/version/author/description 来自标准根。分类按工程设计软件定位生成，不写死 Developer Tools，不重复维护展示事实。
+- 包可信提交、原生激活和工程连接分开；安装后默认开启。软件缺失／未启动或缺业务Key不拒绝包安装；RFEM工程连接及八工具需要有效Key。必需secret来源于单一signedschema，普通配置用派生投影；secret只通过独立Host写接口。
+- 显式安装成功且同详情仍可交互、缺必需secret才一次自动引导；稍后保持installed/enabled，Rhino无该必需slot不弹。保存Key不等于连接通过，只读验证真实分类、无工程副作用、无付费API高频轮询；busy更换/删除Key拒绝且零副作用。Host 不启动、关闭或重启用户工程软件。
+- 所有影响 Agent 行为的普通非敏感配置及 revision 在新逻辑 Run 捕获；当前任务和 HITL 沿原值。凭据失效、断连、hard deny、真实失败仍按现状处理。
+- 需要替换资源的普通配置只在旧资源引用结清后 apply。新配置资源尚未就绪时新任务明确准备失败，不套旧值、不进入等待队列、不为此开多个配置运行时。
+- 更新／卸载有任务依赖即拒绝、用户结束任务后重试；逻辑引用、调用间隙、HITL、后台 execution 和未知写结果均计入；不自动排队。
+- Host 管资产／secret／process；Agent 管 graph、快照、权限／审批；Provider 管声明／工程 API／执行结果；Frontend 管意图／投影。只用窄 typed IPC、认证固定 HTTP、标准 MCP；不跨项目 import。
+- 业务密钥只手动输入到 Credential Manager／匿名启动管道；bearer、secret、原始路径／命令／environment 不进入模型、日志、普通 DTO 或 checkpoint。SDK 已获用户认可的直接传值行为保持。
+- 独立本机 Skills 导入、Workspace／知识库／附件／子智能体和现有安全账本不退役；不修改知识库子智能体独立实现。
+- 当前仅一个本地 Agent 进程的活动引用／短互斥；不新增任务数据库、持久依赖索引、reservation、tombstone、长期 fence 或自研 Runtime／审批／调度。
+- 不包含正式生产部署、Docker／PostgreSQL／Redis 生产方案、多 worker、桌面退出后的 Run 恢复、第三方市场、子智能体插件化；许可证调查不是开发 Gate，团队已确认授权。
+- 安装 journal、签名／哈希／来源／文件库存、已知撤销、工程 claim／journal 保留。模拟通过、工具成功和工程正确性分别取证。
+- 写代码前按适用 AGENTS、当前官方 skill 与锁定源码复核。本计划不升级已选框架；任务 4／5 的小范围 Rust 验证／生成依赖是未来实施提案，批准后确有需要才添加。
+- 当前 dirty work 属于用户。M固定当前工作区／当前已有分支，不创建或切换功能分支／额外worktree，不自动搬运、stash/reset/clean／恢复其他文件。任务完成后仅提交已验证的本任务差异；共享文件保留原修改、按hunk stage并审阅staged diff，不用git add -A、不Force Push／改历史。P/main必要Commit／Push和CI已预授权；M不能推送含无关提交的当前分支。本轮不Commit／Push／PR。
+
+## Review Focus
+
+- **配置别名与资源变更**：保存 R2 后 A 的嵌套非敏感值仍为 R1；重启配置不能杀旧服务，B 不调用错配置；更换/删除Key在busy时零副作用、旧Key真实失效不能被快照掩盖。归属 T01／T13／T19／T20。
+- **并行待审批与结束半成功**：Stop／Respond／新消息竞争；第一次 state update 后不能越过“结束中”，第二次失败保留引用和安全账本。归属 T02／T22／T27。
+- **安装后前置未满足**：缺Rhino/Key均先安装；一次配置引导与稍后正确、空普通配置不受required Key拒绝；未知native apply不虚报完成，保存或getTools不能证明工程认证。归属 T04／T12–T16／T18／T25／T26／T28／T29。
+- **无 Codex 展示字段、分类和元数据冲突**：仅标准根仍能展示、安装；错误 client 扩展不篡改根身份、同名工具／Skills 不覆盖；语义工具别名的长名／规范化消歧不随目录成员变化。归属 T04／T11／T18／T23／T25。
+- **Stable漂移、大预览与离线信任**：开发main下一候选不改变正式published，混合提交/签名失配拒绝；70工具不挤爆snapshot，预览不可执行、坏缓存不恢复撤销、generation不重复dispatch。归属 T05／T08／T10／T17／T21／T35。
+
+---
+
+## 当前基线、文件地图与命令约定
+
+本计划编写日 2026-10-13，基于本轮实际读取的工作区，而非旧 GitHub checkout。HEAD `603e88ccc7a75a977db477289c55a659cd209979`、分支 `005-desktop-agent-product`；执行前重新查状态／代码，不盲用行号。现有源码确认：`set_plugin_config` 当前返回 InvalidContract；manager/InstallRequest/operation/presentation 仍有固定插件分支；installer 的 native callback 在包 commit 前；registry.replace 撤销旧 descriptor、drain 只看 inFlight；偏好以 connector/generation 绑定；factory/技能目录按物理生命周期重建。这些是目标任务，不是已完成能力。
+
+当前 Rhino pyproject 为 0.1.2；[Provider 架构](../../../apps/backend/plugins/docs/architecture.md)与其他长期文档对历次实机证据有不同时间截面，迁移以当前代码／lock／构建输入和新验收为准，不引用旧计数证明新功能。
+
+**路径前缀：** `M/` = 当前主仓库 `D:/AI/Opendesign/`；`P/` = `D:/AI/opendesign-plugins/`，本轮只读核查目录尚不存在，所有文件均为未来目标。远程目标为 `https://github.com/XIAOYUGAN666/opendesign-plugins`，Public／main／独立Git历史，不是M的worktree。以下 `P/` 一律为**目标路径**；`Create M/` 为主仓库拟新增文件，不能当已存在接口。主仓库源码、远程仓库和本机已安装插件目录互不等同。
+
+| 责任／当前已存在路径                                                                                                                         | 本轮核查的职责／计划新增位置                                                                                                   |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| M/apps/desktop/src-tauri/src/plugins/{manager.rs,commands.rs,operation.rs,presentation.rs}                                                   | 包编排／IPC／操作／展示；T11–T16 通用化，保留 operation owner                                                                  |
+| M/apps/desktop/src-tauri/src/plugins/host/{types.rs,catalog.rs,trust.rs,download.rs,installer.rs,snapshot.rs,process.rs,agent_connection.rs} | 复用验证／安装／process/HTTP；新增 manifest.rs、marketplace.rs、configuration.rs、secrets.rs、runtime.rs、routines.rs 各司一职 |
+| M/apps/desktop/src-tauri/src/plugins/{dlubal_rfem,rhino}/                                                                                    | 当前软件识别、credential／Bridge/Yak；安全原生适配保留，通用职责迁入 Host                                                      |
+| M/apps/backend/agent-server/app/agent/plugin_runtime/                                                                                        | types/composition/registry/discovery/catalog/preferences/run_scope/execution_gate；扩展现有模块，不开新 Runtime                |
+| M/apps/backend/agent-server/app/security/{auth.py,run_requests.py,approval_resume.py}；app/agent/{agent.py,run_context.py,approval_state.py} | 服务端准入／恢复，冻结引用／结束 intent 接线；不改变 KB 子智能体                                                               |
+| M/apps/backend/agent-server/app/agent/params/middleware/approval/；params/skills/                                                            | normalizer/permit/claim/HITL 与官方 Skills 挂载；保留现有安全路径                                                              |
+| M/apps/desktop/src/lib/plugins/、src/hooks/use-plugin-lifecycle.ts、src/components/plugins/plugins/                                          | 既有 clients、根级投影、详情／工具页面；沿现有布局通用化                                                                       |
+| M/apps/desktop/src/components/{MyAssistant.tsx,chat/approval-presentation.tsx}                                                               | 唯一 Runtime 和审批 owner；属于 dirty work，T27 只编辑已核实的本任务区域，无法区分冲突时停该文件操作                           |
+| M/apps/backend/plugins/dlubal-rfem/、rhino/                                                                                                  | 实际独立 Provider、locks、tests、脚本、Rhino native/contracts；T29/T30 先复制验证再退役                                        |
+| P/plugins/{dlubal-rfem,rhino}/{plugin.json,skills/,provider/}；P/plugins/rhino/{native/,contracts/}                                          | 目标源码包；Python import root 保持 dlubal_rfem_mcp／rhino_mcp，provider/ 只是 project 层，不是共享 Python 包                  |
+| P/.agents/plugins/marketplace.json、P/published/、P/schemas/、P/scripts/、P/.github/workflows/                                               | 目标生成发现、固定 owner 契约副本、编排／CI；无第二人工名单或运行数据库                                                        |
+
+**命令约定：** 每个 Run 明写 cwd，单条命令不串接。Agent 用自己的 `.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider` 或现有 `uv run --frozen`；各 Provider 在自己的 project 根 `uv run --frozen --extra test`。cargo 一次只传一个过滤器／integration target。Jest 使用 `pnpm test --runTestsByPath <files>`，标准 E2E 用现有 Playwright 配置。future tests 的文件由所属任务先创建；Step 1先使新增test/fixture可收集；必要时仅在本任务Files准备最小可导入／可编译签名stub，保留现有unsupported结果，不能用缺模块或缺函数编译错误取代目标断言。初始FAIL必须是指定缺失行为，collect／导入／编译、凭据、端口或依赖故障不算有效红灯。各Step 1代码只列关键断言；其变量是本任务test fixture采集的局部观察值，不是新增DTO字段／工具契约，也不是已经执行的结果。
+
+未来coding固定在M及执行时已有分支；HEAD只记录基线，不checkout旧快照，不为干净状态改变用户文件。执行前与每任务前查status及目标diff；在共享dirty文件只编辑本任务必要区域，保留原内容，无法安全区分时停该冲突操作。其他独立任务可继续；同文件同一时间一个写者。必要Commit只含已验证path/hunk，若既有index含无关内容且无法安全隔离就不提交，不清理他人index。安装/native/live只隔离app data、Thread、工程模型与临时build输出，不隔离Git工作区、不删除日常资源。
+
+## 阶段、依赖与并行边界
+
+| 阶段                 | 任务    | 可验证出口／必要顺序                                                                   |
+| -------------------- | ------- | -------------------------------------------------------------------------------------- |
+| A 最小验证           | T01–T03 | P01/P02/P03 框架与当前约束证据；分别放行对应运行路径，其他独立模块不用等待全部 A       |
+| B 契约与源码仓库准备 | T04–T09 | Host→Agent→消费者的生成链、标准根／独立P与早期建库、内部制品／测试包和CI               |
+| C Tauri Host         | T10–T16 | 动态发现、可信包先安装、普通配置／凭据、自动连接、native、维护结算                     |
+| D Agent/MCP          | T17–T23 | 未连接配置、真实 discovery、不可变 scope、HITL／Stop／并发／Skills；由相应 A gate 放行 |
+| E Frontend           | T24–T28 | typed 客户端与既有单 Runtime／通用界面，确定性 browser 证据                            |
+| F 两插件迁移         | T29–T31 | 先 RFEM 独立闭环，再 Rhino native 闭环，主程序脱离源码路径；旧源尚不删除               |
+| G 真实验收／清理     | T32–T36 | 精确软件＋新全链、Stable 源切换、替代清理与各 owner 全量回归                           |
+
+```mermaid
+flowchart TD
+ T01["T01 P01"]
+ T02["T02 P02"]
+ T03["T03 P03"]
+ T04["T04 Host schema"]
+ T05["T05 Agent→consumers"]
+ T06["T06 公开P仓库/main"]
+ T07["T07 通用制品"]
+ T08["T08 早期CI"]
+ T09["T09 内部builder"]
+ T10["T10"]
+ T11["T11"]
+ T12["T12"]
+ T13["T13"]
+ T14["T14"]
+ T15["T15 Yak"]
+ T16["T16 更新/卸载"]
+ T17["T17"]
+ T18["T18"]
+ T19["T19"]
+ T20["T20 引用/维护"]
+ T21["T21"]
+ T22["T22"]
+ T23["T23"]
+ T24["T24 真实clients"]
+ T25["T25"]
+ T26["T26"]
+ T27["T27"]
+ T28["T28"]
+ T29["T29 RFEM"]
+ T30["T30 Rhino"]
+ T31["T31"]
+ T32["T32"]
+ T33["T33"]
+ T34["T34"]
+ T35["T35 候选/最后确认/Stable"]
+ T36["T36 替代退役"]
+ T01 --> T02
+ T04 --> T05
+ T05 --> T06
+ T09 --> T07
+ T07 --> T08
+ T06 --> T09
+ T08 --> T10
+ T10 --> T11
+ T11 --> T12
+ T01 --> T13
+ T12 --> T13
+ T03 --> T14
+ T13 --> T14
+ T20 --> T15
+ T15 --> T16
+ T22 --> T16
+ T07 --> T17
+ T03 --> T18
+ T17 --> T18
+ T13 --> T19
+ T18 --> T19
+ T14 --> T20
+ T19 --> T20
+ T02 --> T21
+ T20 --> T21
+ T21 --> T22
+ T20 --> T23
+ T16 --> T24
+ T23 --> T24
+ T24 --> T25
+ T25 --> T26
+ T24 --> T27
+ T26 --> T28
+ T27 --> T28
+ T22 --> T29
+ T23 --> T29
+ T15 --> T30
+ T29 --> T30
+ T28 --> T31
+ T30 --> T31
+ T31 --> T32
+ T31 --> T33
+ T32 --> T34
+ T33 --> T34
+ T34 --> T35
+ T35 --> T36
+```
+
+T01/T02 共用probe helper/fixture，写这些文件时串行；只在各自独立testcase文件可并行，T03 两 Provider 的纯声明审查也可独立。T04→T05→生成消费者及T06必须串行；T06先建已授权公开仓库→T09源fixture→T07自包含构建→T08早期CI/目录生成必须串行，正式Stable发布仍在T35确认。T10 下载/市场与 T17 preview 可在共享契约固定后独立；T11–T16 共享 manager/commands/operation 必须按任务串行，T19–T23 共享 registry/run_scope/approval state 按 owner 串行。UI 与 Provider 独立编码可依据执行时进度并行，但 MyAssistant、schema/generated、同一个 lock 或包版本同一时间只有一个写者。T29→T30→T31 是迁移顺序；两软件最终验收可在隔离环境独立，T35/T36 等相关证据齐备。没有固定子智能体数量或分工。
+
+## 跨仓库契约与失败边界
+
+1. 主仓库先导出 Host/native/config schema（T04），Agent 只导入 Host 配置 consumer，导出自己的 control/API（T05）。Rust consumer 从 Agent schema 生成，Frontend 从两 owner 生成 TS；P/schemas 只接收带摘要／owner 版本的发行副本（T06），不是手写权威或 runtime 跨 import。
+2. P 的根身份与 Provider typed tool/config/startup 声明共同生成 release/inventory/preview（T07）；生成值与根交叉校验，不让两处人工维护版本。兼容版本区分 native extension、Host IPC、Agent control、Provider startup；现有 V1/V2 是当前类型，新增 typed DTO 命名见各任务，Spec 7.6 数值是设计示例，出货由当前 owner schema 严格匹配，不能默默借旧协议接受新字段。
+3. P 的独立 build/verify、真实软件证据、receipt 签名和匿名复验完成后才能生成市场（T08/T35）；M 下载与安装只引用该可信 binding。无需 P 源码存在才能启动已安装制品（T31）。
+4. 在当前分支及隔离测试数据目录上逐项接线，失败保留原完整安装、旧 UI 路径和未结证据；正常开发入口仅在新链验证后切换。临时开发接线不形成长期双市场、双人工 Manifest 或旧数据 fallback。
+5. 未通过 P01/P02 时不换对应 Agent 行为；未通过真实构建声明模式／Key门槛验证时不开放对应连接与工程分发；native 不确定则 pending/repair，不提交虚假 ready；未知工程结果不释放保护。
+6. 实机验收失败就不发布该包、不删其旧源。外部市场发布失败保留最近可信目录；配置／secret 清理失败读回逐项结果，不能把不可逆操作描述成已回滚。
+
+## 验证命令与文件核对约定
+
+本轮只读核对以下命令／路径，不执行T01–T36。未来fixture端口／用户进程冲突须保留用户进程，使用现有可配置测试端口或等条件满足；不杀用户进程、不把启动失败算红灯。各Task Command cwd和Step 2／4给出focused目标；多Cargo integration target分别执行，不拼接多个filter。新增test先在Files指定owner创建可收集的测试，引用前序Create的Modify均是未来修改，不是假称当前已存在；P下Modify必须有T06–T09生成或T29/T30复制来源。
+
+| Owner与cwd                                           | 已核实命令／约束                                                                                                                                                                                                                                                                                                  |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Desktop `M/apps/desktop`                             | `pnpm test --runTestsByPath <该任务列出的真实__tests__文件>`；pnpm直接传script参数，不额外插入`--`。Jest30/Next配置testMatch为src下__tests__；错误path／collect不算有效红灯                                                                                                                                       |
+| Desktop browser `M/apps/desktop`                     | `pnpm exec playwright test tests/e2e/plugin-management.spec.ts tests/e2e/skill-catalog.spec.ts`；审批专项 `pnpm exec playwright test tests/e2e/approval-presentation.spec.ts`。当前playwright.config.ts workers=1/fullyParallel=false，并启动现有Agent/API fixture；不套knowledge专用配置                         |
+| Agent `M/apps/backend/agent-server`                  | 每Task的`.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q <files>`；full=`uv run --frozen python -m pytest -q`。T34重复测试的三个integration文件分别由T19/T20/T22创建；T36源码独立性断言归现有test_plugin_graph_factory.py                                                                            |
+| Tauri `M/apps/desktop/src-tauri`                     | `cargo test --test <该任务.rs去扩展名>`；owner full依次`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`、`cargo check`。共享dirty文件的fmt失败只定位，不全目录write格式化                                                                                                           |
+| P根 `D:/AI/opendesign-plugins`（未来）               | stdlib unittest的-s tests／-p参数对应T06/T07/T08 Files；无根Python项目／共享venv。crypto验证通过T09独立fixture环境的工具CLI，后续真实Provider仍独立                                                                                                                                                               |
+| RFEM Python `P/plugins/dlubal-rfem/provider`（未来） | `uv lock --check`；`uv run --frozen --extra test python -m pytest -q`；`uv run --frozen --extra test ruff format --check dlubal_rfem_mcp tests scripts`；`uv run --frozen --extra test ruff check dlubal_rfem_mcp tests scripts`；`uv run --frozen --extra test mypy dlubal_rfem_mcp`。T03此前在M当前RFEM项目验证 |
+| Rhino Python `P/plugins/rhino/provider`（未来）      | `uv lock --check`；`uv run --frozen --extra test python -m pytest -q`；`uv run --frozen --extra test ruff format --check rhino_mcp scripts tests`；`uv run --frozen --extra test ruff check rhino_mcp scripts tests`；`uv run --frozen --extra test mypy rhino_mcp scripts`。T03此前在M当前Rhino项目验证          |
+| Rhino native `P/plugins/rhino`（未来）               | `dotnet test native/tests/RhinoMcpBridge.Tests.csproj`；`dotnet build native/RhinoMcpBridge.csproj -c Release --locked-mode`。global.json与native/contracts同级，保持当前锁定SDK8.0.100/latestFeature和两TFM；不要错误放到provider/导致dotnet根找不到它                                                           |
+| Contract owners                                      | Tauri export→Agent已有datamodel-code-generator生成Host consumer→Agent OpenAPI/JSON Schema export→Rust/TS消费者→P固定发行副本，按T04/T05/T06串行。T11或T23扩展owner后重生成/检查对应contract；不得手修generated                                                                                                    |
+| 文档 `M/`                                            | `pwsh -NoProfile -File scripts/check-docs.ps1`、`pwsh -NoProfile -File scripts/tests/check-docs.ps1`，受影响path `git diff --check`；当前两文档untracked要另用NUL/no-index whitespace check。历史checker自测fixture问题不归插件任务修复                                                                           |
+
+T24除了Jest还复用T17的authenticated control API测试、T16的Host IPC/operation tests及T22的task-end集成，确认client与真实handlers同contract；fixture/mock通过不冒充真实HTTP／IPC。T34的Agent focused命令为 `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/integration/test_plugin_logical_scope.py tests/integration/test_plugin_maintenance_race.py tests/integration/test_plugin_task_end.py`（Agent cwd），native/live按T32/T33已验新制品执行。T36两项源码／第三名字断言分别归`M/apps/backend/agent-server/tests/integration/test_plugin_graph_factory.py`、`M/apps/desktop/src-tauri/tests/plugin_manager.rs`，命令沿上表，不能声称测试已存在或已执行。
+
+## 公共接口命名与权威
+
+下列是**本计划拟新增／替换接口**，不是当前存在声明。每个接口在标注任务定义；下游只使用同一生成／导入结果。
+
+| 定义任务 | 权威文件与下游名称                                                                                                                                                                                                                                                                               |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| T04      | Host manifest.rs/types.rs：PluginManifestV1、NativeExtensionV1、VerifiedPluginManifest、PluginConfigurationV1、PluginViewV2／HostContractV3；主身份 String 经 valid_domain_id 校验                                                                                                               |
+| T05      | Agent types.py：InstalledPluginPublicationV1、HostSnapshotV2/ConnectorDescriptorV2、PluginToolsV2、ToolPreferenceV2/ToolPreferencesUpdateV2、MaintenanceRequestV1/MaintenanceCompletionV1/MaintenanceDecisionV1、EndTaskRequestV1/ResultV1；PluginIdentityV2 包含稳定 source identity＋packageId |
+| T05      | Agent 输出 schema/plugin-runtime.openapi.json 与新增 schema/plugin-runtime.schema.json；Host 的新 agent_contract_generated.rs 由 typify 导入该快照；Frontend 延用 generated/agent-contract.ts                                                                                                    |
+| T13      | Host configuration.rs：get_configuration／save_configuration；PluginConfigurationV1 含 values、revision、effectiveResourceRevision、pendingApply；secret slots 独立且不返回值                                                                                                                    |
+| T19      | Agent run_scope.py：FrozenPluginConfiguration、LogicalPluginScope、capture_logical_scope／resolve_logical_scope；FrozenPluginConfiguration 持有安全 ordinary_configuration/configuration_revision、工具／偏好与 release/Skills 引用                                                              |
+| T20      | registry.py：acquire_scope／release_scope／begin_maintenance／finish_maintenance；release scope 删除活动引用，未结工程状态由已有 owner 提供                                                                                                                                                      |
+| T22      | approval_resume.py：ApprovalResumeCoordinator.end_task；ApprovalStateClient 使用官方 SDK 受限更新／读回；客户端仅 Thread＋checkpoint＋interrupt IDs＋requestId，不传消息／goto                                                                                                                   |
+
+Host 紧凑 snapshot 保持现有 64 KiB request 上界，安装资料按插件通过固定 host-only publication route 独立提交，单份 preview/config/签名身份资料上界 4 MiB、完整 canonical digest 校验。不把 Rhino 70 工具塞入 descriptor，也不传完整 tool schema 作为启动消息。UI 无发布 authority。Skills 内容沿现有 skill-runtime 的有界传输，不增加共享私有文件通信。T05/T17 包含边界测试，过量明确拒绝而非截断。
+
+## 阶段 A：必要的最小技术验证
+
+### Task 1 / T01：P01 官方准入、配置冻结与引用竞争探针
+
+**Command cwd:** `M/apps/backend/agent-server`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** 无前置产品改动；证明锁定 Server/GraphFactory 能支持 A/B/C、普通配置深冻结、同 Thread reject 和维护竞争，产物只在 tests 中。
+
+**Files:**
+
+- Create `M/apps/backend/agent-server/tests/support/plugin_system_probe.py`
+- Create `M/apps/backend/agent-server/tests/fixtures/unified_plugin_probe.py`
+- Create `M/apps/backend/agent-server/tests/integration/test_plugin_snapshot_feasibility.py`
+- Read `M/apps/backend/agent-server/app/{security/auth.py,security/run_requests.py,agent/agent.py,agent/run_context.py,agent/plugin_runtime/run_scope.py}`
+- Reuse `M/apps/backend/agent-server/tests/support/agent_server_process.py`
+
+**官方接点／Interfaces:** probe 只用 running_agent_server、官方 create_agent/AgentMiddleware、ServerRuntime、SDK runs.create/stream、Command(resume)、独立 InMemory state 与 MCP fixture。T01 在 support 定义 `async run_snapshot_probe(case: str) -> dict[str, object]`，case 限 A/B/C/reject/ordinary-config/pending-resource/maintenance-race/terminal-state；返回 admission/factory/checkpoint 的逻辑 ID、配置值/revision、工具选择、资源计数与 dispatch 观察，供 T02 与后续回归使用。test-only scope 是接口实验，不替代产品 Runtime。
+
+- [ ] **Step 1：编写 test_same_thread_next_message、test_hitl_resume_keeps_scope、test_concurrent_disable_retains_old_resource、test_nested_ordinary_configuration_is_frozen、test_resource_configuration_does_not_restart_active_provider、test_rejected_admission_releases_only_its_reference、test_terminal_success_error_cancel_and_hitl_release_correctly。** 采用事件 barrier 固定时序，不用 sleep 猜竞争；普通配置仅 synthetic `units=mm/m`，不是虚构真实 Provider 字段。核心断言：
+
+```python
+assert a["ordinary_configuration"] == {"units": "mm"}
+assert resumed["logical_run_id"] == a["logical_run_id"]
+assert b["configuration_revision"] == 2 and not b["has_disabled_plugin"]
+assert observed["old_resource_stopped"] is False
+```
+
+- [ ] **Step 2：Run（M/apps/backend/agent-server）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/integration/test_plugin_snapshot_feasibility.py`。先保证probe可导入，初始应因上述冻结／引用行为断言失败；原产品 live-reload 行为不能记作符合目标。
+- [ ] **Step 3：实现 test-only run_snapshot_probe。** 用官方 Auth 原位 config.configurable reference→factory→middleware checkpoint；测试排队后保存、resume 新物理 run_id、descriptor disable、拒绝请求、缺资源；原位 dict 不用可变别名。先证明接口承载／受控互斥，再把需要落地的行为交给 T19/T20，零正式 runtime 模块或真实软件动作。
+- [ ] **Step 4：重复同命令并运行既有 test_run_requests.py、test_graph_factory_access_context.py、test_effective_run_context.py。** 预期目标断言 PASS、无外部动作／日常 state；所有允许入口与 reserved-field 注入都有记录。 Run（本任务Agent cwd）：`./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/integration/test_plugin_snapshot_feasibility.py tests/agent/test_run_requests.py tests/agent/test_graph_factory_access_context.py tests/agent/test_effective_run_context.py`，预期PASS。
+- [ ] **Step 5：审阅证据并关闭 P01。** 写入测试结果的真实命令/锁定版本／case 观察；若官方排队拒绝无法判定接纳，保持引用并查询的方案须可证，不按超时释放。T19/T20 只能在该 gate 的接点可行后实施，probe 不宣称产品已实现。
+
+### Task 2 / T02：P02 当前审批终结、Auth 与 Workspace 结算可行性
+
+**Command cwd:** `M/apps/backend/agent-server`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T01 support；在真实本地 Server HTTP 上证明 approve/reject/cancel/END、并行审批及受限内部 state-write。当前 auth 的 runtime principal 只可读 Thread，不能直接调用普通 update_state；这是本任务必须覆盖的真实约束。
+
+**Files:**
+
+- Modify `M/apps/backend/agent-server/tests/support/plugin_system_probe.py`（T01计划新增）
+- Modify `M/apps/backend/agent-server/tests/fixtures/unified_plugin_probe.py`（T01计划新增）
+- Create `M/apps/backend/agent-server/tests/integration/test_plugin_end_feasibility.py`
+- Read `M/apps/backend/agent-server/app/security/{auth.py,run_requests.py,approval_resume.py}`
+- Read `M/apps/backend/agent-server/app/agent/approval_state.py`
+- Read `M/apps/backend/agent-server/app/workspace_runtime/{session.py,approval_resume.py,workspace_draft.py}`
+
+**官方接点／Interfaces:** support 定义 `async run_approval_probe(case: str) -> dict[str, object]`，case 为 approve/reject/stop-running/abandon-pending/parallel/stop-respond-race/partial-end/auth-write/workspace-draft。consume T01 隔离 fixture；produce 当前 writer node、checkpoint ID、完整 interrupt/tool-call 群、消息配对、scope ending、claim 保留及资源结算观察。as_node 由当前官方 graph inspection 确认，不猜 middleware node 名。
+
+- [ ] **Step 1：新增 test_cancel_does_not_consume_hitl、test_reject_can_continue_model、test_abandon_pairs_only_undispatched_tool_calls、test_parallel_stop_respond_is_serial、test_partial_end_blocks_new_message、test_runtime_cannot_write_arbitrary_state、test_end_preserves_workspace_draft_owner。** 先读当前 auth/请求边界，按 Root build_agent_graph 的真实 topology 做确定性 fixture；只读模拟 API，避免 E2B/模型费用。断言：
+
+```python
+assert observed["unrestricted_runtime_update_status"] == 403
+assert abandoned["dispatch_count"] == 0 and abandoned["next"] == []
+assert partial["scope_phase"] == "ending" and not partial["new_message_accepted"]
+assert observed["execution_claims_deleted"] == 0
+```
+
+- [ ] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/integration/test_plugin_end_feasibility.py`。红灯必须指向消息未配对、pending 未消除、越权写或结束竞争；记录 HITL success/interrupt 状态，不能假定 cancel 支持它。
+- [ ] **Step 3：只在 fixture 实现官方受限结束实验。** 先 server-held cancel ToolMessage/status=error 更新，再 update_state(values=None,as_node=END)；用已有 coordinator 的 Thread 串行点保存 ending intent。探针验证 loopback request 的精确 Thread/checkpoint/阶段/patch digest 可经现有 ASGI boundary 标记、官方 Auth hook 放行该唯一内部写；普通 runtime／UI state update 仍拒绝，不能开放通用 runtime 写、worker 私有 API或客户端 goto。生产桥接归 T22。
+- [ ] **Step 4：同命令绿灯＋既有 test_approval_resume_boundary.py、test_workspace_approval_resume.py、test_approval_gate.py。** 断言两次 update 中间失败、重复 end、partial Respond 都不重复 dispatch；已完成 ToolMessage/claim/其他 Thread grants 不修改。END 绕过 after_agent 时，确认现有 Workspace draft/执行环境 owner 的安全结算接点；不能只清 plugin ref。 Run（本任务Agent cwd）：`./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/integration/test_plugin_end_feasibility.py tests/agent/test_approval_resume_boundary.py tests/agent/test_workspace_approval_resume.py tests/agent/test_approval_gate.py`，预期PASS。
+- [ ] **Step 5：关闭 P02 的接口／权限可行性 gate。** 真实 App 停止分支尚属 T22，必要时保留明确受限失败；任何无法安全结算的外部动作继续 busy/unknown。若所需 public hook 不可行，停在该路径验证，不私改 framework，不阻独立市场工作。
+
+### Task 3 / T03：P03 两 Provider 的 metadata 与 execution 观察探针
+
+**Command cwd:** `RFEM=M/apps/backend/plugins/dlubal-rfem；Rhino=M/apps/backend/plugins/rhino；分别执行，不共享环境`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** 两包当前独立环境；分开证明声明注册能力、当前 managed bootstrap 的缺密钥／Bridge 约束和后台执行结算来源。
+
+**Files:**
+
+- Create `M/apps/backend/plugins/dlubal-rfem/tests/test_metadata_feasibility.py`
+- Create `M/apps/backend/plugins/rhino/tests/provider/test_metadata_feasibility.py`
+- Read `M/apps/backend/plugins/dlubal-rfem/dlubal_rfem_mcp/{core/config.py,core/server.py,core/operation_control.py,rfem/session.py,rfem/execution.py,managed_bootstrap.py}`
+- Read `M/apps/backend/plugins/rhino/rhino_mcp/{server.py,bridge.py,managed_bootstrap.py,__init__.py}`
+- Reuse `M/apps/backend/plugins/dlubal-rfem/tests/test_operation_control.py`
+- Reuse `M/apps/backend/plugins/rhino/tests/provider/test_result_unknown.py`
+
+**官方接点／Interfaces:** consume 当前 typed registrations、MCP Client/FastMCP、RFEM ExecutionManager.unfinished/status 与 Rhino BridgeResultUnknown；produce 每包的真实 Tool census/digest、Application/Bridge dispatch 次数、startup 缺条件失败与 running/unknown 事实。不 import sibling Provider；两包 test-only lazy registration fixture 保持真实 tool declaration。
+
+- [ ] **Step 1：test_tool_declarations_need_no_engineering_connection、test_missing_business_key_does_not_become_mcp_bearer、test_background_execution_is_busy_after_call_returns、test_unknown_write_is_not_settled、test_sdk_constructor_rpc_count_and_verification_timeout、test_vendor_access_restriction_is_not_invalid_key。** 声明 fixture 断言 SDK Application／Bridge 实际连接 spy 为零；独立认证 fixture 则用合成 gRPC 结果核锁定 SDK 构造请求计数、无显式 timeout 的同步 RPC、15秒响应预算与底层未取消时保留 busy；RFEM names=现有八工具、Rhino census=70/4/2（resource 与 template 分开统计），未结 execution 即使 MCP call 结束仍 busy；包含stdout ready后状态帧、重复/迟到sequence、reader EOF不可当idle的可行性实验。
+
+```python
+assert (rfem_tool_count, rhino_tool_count, rhino_resource_count, rhino_prompt_count) == (8, 70, 4, 2)
+assert application_constructions == bridge_dispatches == 0
+assert background_running_after_reply and unknown_blocks_maintenance
+assert no_key_engineering_dispatches == 0 and verification_uses_no_mutating_tool
+assert verification_timeout_keeps_busy and ambiguous_vendor_restriction_is_preserved
+```
+
+- [ ] **Step 2：Run 各自 cwd：** RFEM `uv run --frozen --extra test python -m pytest -q tests/test_metadata_feasibility.py tests/test_operation_control.py`；Rhino `uv run --frozen --extra test python -m pytest -q tests/provider/test_metadata_feasibility.py tests/provider/test_result_unknown.py`。当前 strict envelope 拒绝缺 key/Bridge 是必须记录的负向现状，不改为假的通过。
+- [ ] **Step 3：在两包 test fixture 中验证 lazy engineering session＋真实 registrations。** list_tools/list_resources/list_prompts 不建 Application，不读 INI/default key；缺 Key 的 engineering 分发在调用前失败，SDK 构造及业务 API 请求为零；MCP bearer 不替代业务 Key。另用现有 SDK／诊断／process-tree 的 fixture 核只读验证清理，不把 asyncio.timeout 当底层 RPC 已停止，不新增正式验证 worker。用现有 journal/control/client 的 running/unknown 实验确定可查询、可结算事实；不增加脚本 worker／任务调度。
+- [ ] **Step 4：上述 probe 及既有 managed_bootstrap/MCP auth/catalog tests PASS。** 记录声明层可行与当前启动层缺口；测试替身 discovery 不算正式包 metadata 启动验收，T29/T30 必须再用实际 self-contained 制品验证构建声明模式无 Key／无软件；普通 UI 使用签名预览，不要求缺 Key 时启动工程服务；RFEM 工程 bootstrap 仍要求手动 Key。
+- [ ] **Step 5：关闭 P03 框架／适配可行性 gate。** 若 Rhino 无独立持久 execution status，明确以当前 Bridge in-flight/unknown 和 Agent attempt 为依据，补的最小 lifecycle expression 归 Provider owner；禁止 inFlight=0 冒充未知结果已结算。未闭合结算不放维护。
+
+## 阶段 B：统一格式与官方源码仓库准备
+
+### Task 4 / T04：标准 Manifest、Host native/config typed authority
+
+**Command cwd:** `M/apps/desktop/src-tauri`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** 批准 Spec；可以与 A 的独立 probes 并行。使最小标准根和 native extension 可独立验证、导出；com.openai 不成为必需依赖。
+
+**Files:**
+
+- Create `M/apps/desktop/src-tauri/src/plugins/host/manifest.rs`
+- Modify `M/apps/desktop/src-tauri/src/plugins/host/{types.rs,mod.rs}`
+- Modify `M/apps/desktop/src-tauri/src/plugins/commands.rs`
+- Modify `M/apps/desktop/src-tauri/tools/export_plugin_contract.rs`
+- Modify `M/apps/desktop/src-tauri/Cargo.toml`；`M/apps/desktop/src-tauri/Cargo.lock`
+- Create `M/apps/desktop/src-tauri/tests/plugin_manifest.rs`
+- Create `M/apps/desktop/src-tauri/resources/plugins/schemas/agent-plugins-1.0.0.schema.json`
+- Create `M/apps/desktop/src-tauri/resources/plugins/schemas/native-extension-v1.schema.json`
+- Create `M/apps/desktop/src-tauri/resources/plugins/schemas/plugin-configuration.schema.json`
+
+**官方接点／Interfaces:** produce `parse_plugin_manifest(bytes: &[u8]) -> Result<VerifiedPluginManifest, PluginError>`、`validate_configuration(schema: &Value, values: &Value) -> Result<Value, PluginError>` 、`derive_configuration_rules(schema: &Value, slots: &[SecretSlotV1]) -> Result<ConfigurationRules, PluginError>` 和 NativeExtensionV1／PluginConfigurationV1；ConfigurationRules 的 ordinary_schema／required_secret_fields 从单一 Provider schema 派生，不是第二人工 schema。Host typed 定义 SecretSlotV1（fieldId/componentId）、SecretSlotStatusV1（关联字段、派生 requiredForEngineering、configured、revision、status）和 PluginConnectionStateV1；PluginViewV2.connectionSettings 只含这些安全投影，不含值；Rust typed source→schemars 输出 native/config/IPC及既有市场envelope扩展：StableViewInventoryV1（packageId/sourcePath、规范相对file path/length/sha256）和 SignedMarketplaceV1 的 views 列表；inventory从批准制品派生，不是第二身份清单。VerifyPluginConnectionRequestV1在此HostContractV3先声明，handler归T11/T14；P与T10均消费同一导出schema，不能在T08手写另一envelope模型。标准 schema 固定官方 1.0.0 原始字节及摘要；不把 extension 内字段说成官方支持。
+
+- [ ] **Step 1：test_standard_root_without_codex_extension、test_unknown_required_native_protocol_rejected、test_manifest_receipt_identity_must_match、test_schema_external_refs_rejected、test_required_secret_applies_only_to_engineering_phase、test_secret_requirement_matches_signed_schema、test_unsupported_cross_secret_condition_rejected。** 对比带／不带 com.openai 的 identity 一样；标准 extra root `skills` 拒绝，未知客户端扩展不授 native 权；根版本／inventory 对齐。
+
+```rust
+assert_eq!(with_codex.identity, without_codex.identity);
+assert!(unknown_required_protocol.is_err());
+assert!(external_reference_configuration.is_err());
+assert!(ordinary_empty_object_valid && required_secret_fields == ["dlubal-api-key"]);
+assert!(missing_secret_blocks_engineering && !missing_secret_blocks_package_validation);
+```
+
+- [ ] **Step 2：Run（M/apps/desktop/src-tauri）** `cargo test --test plugin_manifest`。预期先因 parser/目标规范约束未实现 FAIL；不能用手写 fixture validator 宣称正式 native 已支持。
+- [ ] **Step 3：实现上述 signatures、NativeExtensionV1 与 HostContractV3 的 declared request/view types。** 将 Cargo 增量限定为未来必要的 `jsonschema = "=0.58.6"`（关闭默认 HTTP/file resolver），官方 validator 编译受信 bundled schema、拒绝外部 $ref／schema 网络 I/O，错误只传安全 category。复用平台／版本／入口／digest 类型，native routine kinds 仅 managed-provider/rhino-yak-bridge，未知要求准确不兼容。Provider configuration schema 仍是 Provider typed authority，Host 只验证／存储。保留 full required Key；derive 的普通投影移除 secret 及其 required、保留普通字段约束，拒绝 secret 输入普通接口；secret 类型/required 与 native slot 关联严格一致。不支持的跨 secret 条件在构建拒绝，不能临时忽略。密码注解不是安全存储实现；native 入口路径只在签名安装资产内解析，Stable 源码视图不作为启动根。
+- [ ] **Step 4：同 test PASS；** `cargo run --features build-tools --bin export_plugin_contract` 输出 HostContractV3 并包含标准根 fallback／配置请求。执行前核对 rustc/MSRV/lock，新增库不兼容时只暂停本任务依赖选择，不批量升级 Tauri／Agent 框架；校验者不打印输入 credential。
+- [ ] **Step 5：独立审阅导出文件和 lock diff。** native schema 与 typed source 一致，原 release/signature chain 未重定义；宏／生成契约的新文件纳入本任务验证，无第二插件规范。
+
+### Task 5 / T05：Agent control authority 与生成消费者
+
+**Command cwd:** `Agent=M/apps/backend/agent-server；Tauri=M/apps/desktop/src-tauri；Desktop=M/apps/desktop；各Run按owner切cwd`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T04 的 Host/config schema；固定安装预览、普通配置引用、maintenance 与 end intent 的跨 owner typed 边界，不先实现业务路径。
+
+**Files:**
+
+- Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/types.py`
+- Modify `M/apps/backend/agent-server/scripts/export_plugin_runtime_openapi.py`
+- Modify `M/apps/backend/agent-server/schema/plugin-runtime.openapi.json`
+- Create `M/apps/backend/agent-server/schema/plugin-runtime.schema.json`
+- Create `M/apps/backend/agent-server/app/agent/plugin_runtime/host_contract_generated.py`
+- Modify `M/apps/backend/agent-server/tests/agent/test_plugin_contract_schema.py`
+- Modify `M/apps/desktop/scripts/generate-plugin-contracts.mjs`
+- Modify `M/apps/desktop/src-tauri/src/plugins/host/mod.rs`
+- Create `M/apps/desktop/src-tauri/src/plugins/host/agent_contract_generated.rs`
+- Create `M/apps/desktop/src-tauri/src/plugins/host/secrets.rs`
+- Create `M/apps/desktop/src-tauri/resources/plugins/schemas/agent-control.schema.json`
+- Modify `M/apps/desktop/src-tauri/Cargo.toml`；`M/apps/desktop/src-tauri/Cargo.lock`
+
+**官方接点／Interfaces:** consume T04 schema，当前 datamodel-code-generator 导入 config subset 为 Pydantic consumer；produce 前文 InstalledPluginPublicationV1/HostSnapshotV2/PluginToolsV2/ToolPreferenceV2/ToolPreferencesUpdateV2、RFEMDiagnosticV2（operationId/expectedGeneration/expectedRevision/expectedSecretRevision/kind=applicationInfo）和 DiagnosticResponseV2（安全status/failureCategory、匹配resource/secret revision，不含上游明文），固定既有 diagnostics/rfem 路径可接受Host认证的新只读意图；旧UI诊断facade在切换前保留，新字段来自同owner生成而非手写客户端；MaintenanceRequestV1/MaintenanceCompletionV1/MaintenanceDecisionV1、EndTaskRequestV1/ResultV1。fixed routes：host PUT /plugin-runtime/host-snapshot、PUT /plugin-runtime/installations/{package_id}、POST /plugin-runtime/packages/{package_id}/maintenance（begin）、PUT 同路径（finish，MaintenanceCompletionV1）；UI GET /plugin-runtime/packages/{package_id}/tools、PUT 相邻 tool-preferences、POST /plugin-runtime/threads/{thread_id}/end。续期、status 和鉴权沿当前入口；ConnectorDescriptorV2只提供安全secretRevision/工程状态引用，无secret值，新诊断role不是普通UI工具执行权限。publish body 4 MiB；compact snapshot 64 KiB；字段版本由 typed source 导出；本任务还定义PreferenceResponseV2（revision＋ToolPreferenceV2列表），消费者不手写另一选择类型。publication/schema/body边界测试在T05先验证模型/生成层；真实HTTP handler/角色/上界的绿灯归T17，不能把未实现route的404当T05失败。
+
+- [ ] **Step 1：test_generated_controls_preserve_owner、test_publication_over_limit_fails_closed、test_configuration_snapshot_contains_no_secret、test_control_consumer_matches_python_schema、test_required_secret_status_is_generated_without_plaintext、test_saved_secret_does_not_imply_engineering_ready。** 校验 package/source/release/config revision 必须一致，重复 ID／不安全 endpoint／用户注入 authority 拒绝；只声明 endpoint 本身不开放未实现调用。
+
+```python
+assert host_contract_digest == imported_contract_digest
+assert not secret_values_in_publication_or_checkpoint
+assert generated_required_slot == "dlubal-api-key" and stored_unverified_is_not_connected
+assert publication_limit == 4 * 1024 * 1024 and snapshot_limit == 64 * 1024
+```
+
+- [ ] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/agent/test_plugin_contract_schema.py`；红灯应是新增 owner schema／边界不符合。生成漂移不能靠手修 generated/ 变绿。
+- [ ] **Step 3：扩展 export_plugin_runtime_openapi.build_openapi()，同时导出独立 JSON Schema bundle。** Host 的安全 ordinary/config/secret-status contract→Python import 模型→Agent API→Rust/TS 顺序生成，不使用 runtime cross-import。Rust consumer 用计划新增 `typify = "=0.8.0"` 的公开 schema import；用公开import_types! convert将type=string/format=password匹配到本任务定义 `SecretValue(Zeroizing<String>)`，Debug 脱敏，明文仅经专用写入 IPC 请求和受控启动管道传递，不进入 IPC 响应／日志；其存储服务归 T13。Host schema 导出不引用 Agent consumer，避免生成环。本任务以增量导出保留当前活动消费者仍引用的同owner旧类型；新接口先独立可测，默认客户端/入口在T24/T31联验后切换，T36再退役旧facade。不得靠新生成文件破坏未切换客户端、另写重复权威schema或增加持久旧数据兼容读取。
+- [ ] **Step 4：Run（Agent）** `uv run --frozen python scripts/export_plugin_runtime_openapi.py --check`；Run（Desktop）`pnpm run generate:plugin-contracts`、`pnpm run check:plugin-contracts`；Run（Tauri）`cargo test --test plugin_contracts`。预期生成可复现、Rust/Python/TS Round-trip 和 boundary validation 通过。
+- [ ] **Step 5：锁定 consumer snapshot 与 schema 摘要。** 明确 internal bearer 序列化仅供固定认证 HTTP／匿名管道，不可 Debug/log/public DTO。共享 schema/lock 的任务串行；业务 handlers 保留 unsupported，待各 owner 实现后再开放。
+
+### Task 6 / T06：独立插件源码仓库结构、契约导入与早期建库
+
+**Command cwd:** `P/（D:/AI/opendesign-plugins，未来目录）`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T04/T05；先通过P可公开结构／安全检查，再在本任务创建已获授权公开仓库。当前文档阶段不实际创建；整个P不是共享Python project。
+
+**Files（均为目标 Create P/，当前不存在）:**
+
+- Create `P/AGENTS.md`；`P/README.md`；`P/.gitignore`
+- Create `P/plugins/dlubal-rfem/plugin.json`；`P/plugins/rhino/plugin.json`
+- Create `P/plugins/dlubal-rfem/README.md`；`P/plugins/rhino/README.md`
+- Create `P/schemas/host-native.schema.json`；`P/schemas/agent-control.schema.json`
+- Create `P/schemas/owner-contracts.json`
+- Create `P/scripts/import_contracts.py`；`P/tests/test_contract_import.py`
+
+**官方接点／Interfaces:** `import_contracts(host_schema: Path, agent_schema: Path, destination: Path) -> dict[str, str]` 只导入已导出的 bytes＋owner version/hash；P root 无 pyproject/uv.lock/.venv。插件 name/现有版本/作者从已核实根输入，未来 Stable 号由发布者实际确定，remote目标已定稿，版本仍以实际根和未来验收确定。两个 provider/ 的 pyproject/lock/venv 在 T29/T30 各自迁入。
+
+- [ ] **Step 1：test_contract_import_is_byte_exact、test_no_root_python_environment、test_plugin_identity_has_one_human_source、test_public_tree_excludes_credentials_runtime_data_and_models、test_published_is_generated_and_not_development_source。** assertions 为导入 bytes digest=owner digest、root 无共享 Python 项目、不得另建人工 catalog/name-version 列表。
+
+```python
+assert imported_bytes == owner_schema_bytes
+assert not (repository / "pyproject.toml").exists()
+assert generated_identity == root_identity
+assert not public_tree_contains_credentials_models_or_runtime_data
+```
+
+- [ ] **Step 2：Run（P，Python 3.12 CLI工具）** `python -B -m unittest discover -s tests -p test_contract_import.py -v`；预期未实现 import/hash 核验 FAIL。P根tests使用unittest.TestCase、标准库；sign/verify需要包工具时以subprocess调用该包独立环境，不在P根创建Python项目/venv，CI由setup-python提供CLI工具。无 import M private runtime。
+- [ ] **Step 3：创建 local P skeleton，执行 import_contracts。** AGENTS 写 Provider/Host/Agent owner 与独立环境边界；.gitignore 排除 credentials/.venv/runtime/cache/dist/model data；标准根与 native extension 经 T04 schema。根展示可以完全不含 com.openai。README/AGENTS 固定开发 roots 在 plugins/、正式源在自动生成 published/；required Key 属于工程连接，不阻包安装，非 native 客户端只能加载其支持的标准部分。published 尚无批准 Stable 时不填虚假包；生成器归 T08、首次正式视图归 T35，不新建分支或手工身份文件。
+- [ ] **Step 4：上述测试 PASS；按 T04 schema 验证两根，比较 T05 API consumer hashes。** P/schemas 为固定版本副本，不能在其内独立改字段。同时核对git将提交的明确路径：无.env／Credential Manager资料／签名私钥／业务模型／运行数据／缓存／二进制；没有远程成功主张。
+- [ ] **Step 5：安全检查通过后完成已预授权建库、首次Commit／Push并只读核实。** 后续正式实施时在P创建独立Git：仅当该目录不是已有别的仓库时 `git -C D:/AI/opendesign-plugins init -b main`；按本任务已验证文件逐项stage、检查 `git diff --cached --check`／staged diff，再创建必要初始Commit。Run（M，仅执行时）：`gh repo create XIAOYUGAN666/opendesign-plugins --public --source D:/AI/opendesign-plugins --remote origin --push`。随后Run（P）`gh repo view XIAOYUGAN666/opendesign-plugins --json nameWithOwner,isPrivate,defaultBranchRef,url` 与 `git ls-remote origin refs/heads/main`，确认Public、main、远端HEAD等于本地、独立.git和正确origin。若目标目录／远端已存在，先核身份／历史再安全接续，禁止覆盖或Force Push；认证／权限失败记录实际阻塞，不重新问已确定owner/name。T08在这个真实仓库尽早Push并验证Actions，T35不再创建仓库。此步不授权Stable公开发布。
+
+### Task 7 / T07：同源制品、preview、inventory 与 receipt 生成
+
+**Command cwd:** `P/（D:/AI/opendesign-plugins，未来目录）`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T06/T09 契约与内部源fixture；当前两包 build/probe/verifier 源码经本轮核实，抽出小的发行编排，不把 Provider 共用成 Python runtime。
+
+**Files（Create P/目标）:**
+
+- Create `P/scripts/build_artifact.py`；`P/scripts/verify_artifact.py`；`P/scripts/sign_envelope.py`
+- Create `P/tests/test_artifact_binding.py`
+- Create `P/plugins/dlubal-rfem/packaging/release-input.json`
+- Create `P/plugins/rhino/packaging/release-input.json`
+- Read `M/apps/backend/plugins/dlubal-rfem/scripts/{build_plugin.py,verify_plugin.py,sign_catalog.py}`
+- Read `M/apps/backend/plugins/rhino/scripts/{build_release.py,release_probe.py,verify_release.py,sign_catalog.py}`
+
+**官方接点／Interfaces:** `build_artifact(plugin_root: Path, output_dir: Path) -> Path` 首先调用T09的build_fixture验证通用发行；真实包builder由T29/T30后续接入，不是本任务的前置，`verify_artifact(archive: Path, receipt: Path, schema_bundle: Path) -> dict[str,str]` 从实际 bytes 独立验证。同任务sign_envelope.py定义 `sign_envelope(payload: dict[str,object], signer: Ed25519PrivateKey) -> dict[str,object]`，使用现有cryptography 50.0.1官方Ed25519与canonical bytes算法，只有发行工具调用；标准库tests以subprocess在内部fixture独立环境调用签名/复验CLI，不在P根建venv或import Provider运行包。规范化 preview 版本由 generated contract 锁定；分页 Tool 的 name/title/description/input/output/annotations/_meta 保留。
+
+- [ ] **Step 1：test_root_identity_drives_release、test_tool_preview_is_exported_from_staged_provider、test_inventory_has_no_self_digest_cycle、test_archive_receipt_cannot_be_rebound。** 先由T09的独立fixture builder生成staged tree，T07产出同格式 test artifact 驱动 verifier；交换根/ZIP/preview 一项即拒绝。
+
+```python
+assert receipt_release == extracted_release
+assert archive_digest == receipt_archive_digest
+assert not accepts_swapped_root_or_preview and not inventory_self_digest_cycle
+```
+
+- [ ] **Step 2：Run（P，stdlib unittest）** `python -B -m unittest discover -s tests -p test_artifact_binding.py -v`，预期绑定／独立 extracted 验证未实现 FAIL。
+- [ ] **Step 3：实现两函数。** Provider typed configuration/startup/lifecycle/tool source 生成configuration.schema.json/startup.schema.json/lifecycle.schema.json/preview/风险审核绑定；根身份是唯一人工来源；批准的根、完整Skills及相对资源、README兼容说明、配置/预览等静态内容全部进入同一files inventory，以供T08派生Stable视图，不从后续main开发目录补文件。files.json 索引根／preview/Skills/runtime，排除自身/release.json；release.filesDigest 与 toolCatalogDigest 生成，receipt.release 比较包内 release，archive length/hash 来自最终 ZIP；沿现有 Ed25519 canonical signing，不加第二手工清单。原核实脚本算法复用，runtime 构建独立。
+- [ ] **Step 4：同测试 PASS；同一当前Git工作区下仓库外不同临时输出目录的两次 build 比较 inventory/规范化声明与实际 archive 字节。** 双 Bridge TFM/capability 一致性与 full package verifier 留给 T30，不用假空 runtime 宣称 Windows制品通过。
+- [ ] **Step 5：审阅 unsigned candidate 及 independently extracted 证据。** 未形成真实资产的 hash／版本不预填；签名用内部测试 signer 时明确不得授权 Stable。
+
+### Task 8 / T08：唯一市场生成与按插件独立 CI
+
+**Command cwd:** `P/（D:/AI/opendesign-plugins，未来目录）`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T06建库及T07内部制品binding后生成测试目录；正式条目只纳入已获最终许可的Stable；CI／Releases 配置与运行数据分开，无本轮外部发布。
+
+**Files（Create P/目标）:**
+
+- Create `P/scripts/generate_marketplace.py`；`P/scripts/sign_marketplace.py`；`P/scripts/generate_stable_view.py`
+- Create `P/.agents/plugins/marketplace.json`
+- Create `P/tests/test_marketplace_generation.py`
+- Create `P/.github/workflows/verify.yml`；`P/.github/workflows/release-plugin.yml`
+- Create `P/docs/releasing.md`
+
+**官方接点／Interfaces:** `generate_stable_view(artifact_root: Path, receipt: dict, output_root: Path) -> Path` 从 T07 已验证发行输入生成完整标准根／Skills及闭合资源、同源配置／预览／README；大型 runtime/Yak 仅属于 Release 安装资产。`generate_marketplace(bindings: list[dict], output: Path, *, view_root: Path) -> Path` 仅从与 bindings 匹配的生成 Stable 视图产生 `./published/<id>` discovery，`sign_marketplace(raw: bytes, bindings: list[dict], sequence: int, signer: Ed25519PrivateKey, *, views: list[dict]) -> bytes` 生成T04导出的 SignedMarketplaceV1 签名 envelope（views使用同一StableViewInventoryV1，consume T07的sign_envelope，CLI在内部fixture／实际包的既有独立工具环境运行；key只读匿名stdin、发行secret由CI受控注入，不作args/env日志或插件运行依赖）。正式 roots 只从已批准 binding 对应视图读取，不扫描 main 开发 roots；manifest 字节、静态 inventory 和发行身份逐项一致，不维护另一人工插件名单；Artifact 下载位置只有实际已确认 Release 才填写。
+
+- [ ] **Step 1：test_only_complete_stable_releases_are_discovered、test_plugin_versions_are_independent、test_engineering_category_is_not_fixed_to_developer_tools、test_failed_publish_keeps_previous_market、test_main_candidate_does_not_change_stable_view、test_published_paths_are_relative_to_repository_root、test_stable_view_has_complete_skills_and_native_boundary。** assertions：entry.version 不人工复制；未齐备资产不出现，两个包 release jobs/locks 各自执行。
+
+```python
+assert discovered_ids == complete_verified_stable_ids
+assert root_versions == generated_entry_versions
+assert failed_publish_keeps_previous_market and not category_is_fixed_developer_tools
+assert development_version_changed and stable_manifest_bytes == approved_manifest_bytes
+assert source_path == "./published/dlubal-rfem" and no_broken_portable_resource
+assert native_entrypoint_only_resolves_in_signed_windows_asset
+```
+
+- [ ] **Step 2：Run（P，stdlib unittest）** `python -B -m unittest discover -s tests -p test_marketplace_generation.py -v`，预期未完成版本被暴露／身份重复之类断言 FAIL。
+- [ ] **Step 3：实现生成／签名与 GitHub Actions。** tag/版本参数来自根真实版本，job 按 plugin path 选其 project，不启共享 venv；固定 action SHA，最小权限，test build先独立验证；release workflow 用环境审批和签名授权，workflow默认仅验证／build／draft候选，禁止tag/push自动公开Stable；审批后公开资产匿名复验通过才发布市场。正式marketplace路径首次仅提交合法空Stable目录；候选视图／目录／签名输出到 git 忽略 dist，不改变已存在正式条目或 published。正式 snapshot 绑定 market 原字节、receipt 和逐文件 Stable 视图摘要，从批准 inventory 生成；T35 最后确认、公开资产匿名复验之后才同一 main Git tree 发布视图及两市场文件。CI 检查开发根升级不改 Stable，published 不可手改或指向开发树；无额外分支／第二市场。category 示例 Engineering Design 可按实际包细分，不做新的全局分类框架。
+- [ ] **Step 4：纯生成／负向签名测试 PASS；在T06已创建的固定远端Push本任务已验证路径，并运行verify.yml；不再等待创建许可或T35。** 本地 workflow 语法／命令 dry review 与真正 GitHub job 成功分开；Run（P）`gh workflow run verify.yml --ref main`，再 `gh run list --workflow verify.yml --branch main --limit 1 --json databaseId,status,conclusion,headSha`／`gh run view <实际databaseId> --exit-status`；核headSha匹配本次Push且所有适用jobs成功，不把queued/skipped作通过。两真实Provider未迁入时各项目job明确notPresent，标准根／内部fixture的实际验证job必须成功；T29/T30再纳入真实项目。
+- [ ] **Step 5：发布顺序和失败保留已证。** 控制 signer/repository/plugin scope、序号、授权有效期和已知撤销；不开展许可证调查或正式 installer 签名工程。
+
+### Task 9 / T09：通用内部插件 fixture
+
+**Command cwd:** `Tauri=M/apps/desktop/src-tauri；Agent=M/apps/backend/agent-server；内部builder=P/tests/fixtures/fixture-engineering/provider（未来）`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T04/T05/T06；先交可用源码fixture与标准根，T07随后构建自包含资产。证明已有 managed-provider routine 能接入新名字，而非只把两个 enum 合成更大 enum。
+
+**Files:**
+
+- Create `M/apps/desktop/src-tauri/tests/fixtures/plugins/unified.rs`
+- Modify `M/apps/desktop/src-tauri/tests/fixtures/plugins/mod.rs`
+- Create `M/apps/backend/agent-server/tests/fixtures/managed_plugin_fixture.py`
+- Modify `M/apps/backend/agent-server/tests/agent/test_plugin_discovery.py`
+- Modify `M/apps/desktop/src-tauri/tests/plugin_manifest.rs`（T04计划新增）
+- Create `P/tests/fixtures/fixture-engineering/plugin.json`（目标）
+- Create `P/tests/fixtures/fixture-engineering/skills/fixture-workflow/SKILL.md`（目标）
+- Create `P/tests/fixtures/fixture-engineering/provider/{pyproject.toml,uv.lock,fixture_engineering/managed_bootstrap.py,scripts/build_fixture.py}`（内部目标、独立test环境，永不发布Stable）
+
+**官方接点／Interfaces:** Rust fixture `prepare_unified_fixture(package_id: &str, directory: &Path) -> PathBuf` 准备同标准根／受控入口测试布局；真实自包含ZIP/签名由T07生成，格式负向测试可用现有synthetic archive但不得记为运行证据；Python Mfixture仅启动/观察已构建fixture；真实typed tool source在P内部独立fixture project，使用现有官方 MCP/FastMCP：typed read-only echo＋受批准的 synthetic write，工程软件产品 requirement 沿已支持 routine。本 fixture 仅测试流程，不模拟真实工程正确性或放开用户导入；自己的provider项目固定FastMCP4.0.3/MCP2.2.0，test/build extra沿现有包固定cryptography50.0.1，独立lock/venv，不建立P根环境。fixture项目的 `build_fixture(plugin_root: Path, output_dir: Path) -> Path` 在其scripts/build_fixture.py复用当前已核实Windows embedded CPython 3.12.10＋frozen wheel inventory构建算法，输出临时staged tree；T07打包签名，不import RFEM运行模块或构建一个空runtime。
+
+- [ ] **Step 1：test_new_package_identity_uses_existing_routine、test_fixture_signature_never_authorizes_stable、test_fixture_tools_are_real_mcp_declared。** 稳定 package_id 为 fixture-engineering；本任务先验证Manifest解析、fixture metadata和已有routine kind，不改PackageRef/InstallRequest/presentation；真实manager接受新名字的绿灯归T11/T31。
+
+```python
+assert parsed_package_id == "fixture-engineering"
+assert discovered_tools == typed_fixture_declarations
+assert not fixture_signer_authorizes_stable
+```
+
+- [ ] **Step 2：Run（Tauri）** `cargo test --test plugin_manifest`；Run（Agent）`./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/agent/test_plugin_discovery.py`。初始通用 identity 断言应失败，框架连接错误单独修 fixture。
+- [ ] **Step 3：实现fixture source/layout helper。** 使用真实独立 managed loopback MCP、同一标准声明、受控入口和 existing routine，不加入 runtime“本地包导入”command、测试根或测试 token 到正式 trust root。将T07 tests输入切到本fixture source，其archive在T07完成后生成。
+- [ ] **Step 4：T04 Manifest测试＋Agent真实fixture discovery通过，记录两插件同名echo的区分。** source/schema负向试验生效；asset/签名tamper在T07闭合；production bundle没有fixture根/凭据/入口。
+- [ ] **Step 5：锁定 fixture 的职责。** 后续 Host/UI/维护测试使用其同一结构，真实 RFEM/Rhino 验收依然独立；不维护测试专属第二工具 schema。
+
+## 阶段 C：Tauri Host 通用化
+
+### Task 10 / T10：动态可信市场与已安装离线信任
+
+**Command cwd:** `M/apps/desktop/src-tauri`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T04/T08/T09；替换编译目录作为正常更新权威，保留签名验证和单一批准源。
+
+**Files:**
+
+- Create `M/apps/desktop/src-tauri/src/plugins/host/marketplace.rs`
+- Modify `M/apps/desktop/src-tauri/src/plugins/host/{catalog.rs,trust.rs,download.rs,mod.rs}`
+- Create `M/apps/desktop/src-tauri/tests/plugin_marketplace.rs`
+- Modify `M/apps/desktop/src-tauri/tests/{plugin_catalog_trust.rs,plugin_download.rs}`
+
+**官方接点／Interfaces:** `MarketplaceClient.refresh(source: &OfficialSourceV1) -> Result<VerifiedMarketSnapshot,PluginError>`；`PublisherTrust.verify_installed(receipt: &SignedReleaseV1, acceptance: &InstallationAcceptanceV1) -> Result<VerifiedRelease,PluginError>`。T10 定义 OfficialSourceV1/VerifiedMarketSnapshot/InstallationAcceptanceV1，source 仅 Host 受保护配置；复用 Ed25519/canonical bytes/reqwest 与当前 origin/redirect/proxy 规则。
+
+- [ ] **Step 1：test_bad_market_keeps_verified_cache、test_known_revocation_survives_bad_refresh、test_expired_install_authorization_does_not_expire_accepted_package、test_expired_market_cannot_authorize_new_install、test_development_main_version_never_replaces_stable、test_mixed_market_tree_or_view_receipt_mismatch_rejected。** 目录回退、signer范围错、外域 asset、首次无cache、已知撤销分别断言；不是把expiry整体忽略。
+
+```rust
+assert_eq!(after_bad_refresh.digest, last_verified.digest);
+assert!(known_revocation_still_blocks_execution);
+assert!(accepted_install_can_start_offline && expired_market_cannot_install);
+assert!(view_manifest_bytes_match_signed_release && candidate_main_is_ignored);
+assert!(mixed_commit_or_modified_published_view_rejected);
+```
+
+- [ ] **Step 2：Run（Tauri）** `cargo test --test plugin_marketplace`；预期在 whole-market binding／离线接受记录缺失时 FAIL。
+- [ ] **Step 3：实现 refresh/verify_installed。** 先解析一次 main 提交标识，再以该标识读取 market／snapshot／published 文件，防止混读。market raw digest＋receipt bindings＋Stable 视图 inventory＋sequence/有效期验签，视图根与 receipt.inventory 逐字节核对后写既有 snapshot；known trust revision/revokes 先单调保存。安装／更新检查当前授权期，已接受安装验证原签名字节、acceptance身份、inventory/当前兼容／本机撤销；不使用最新网络成功作为离线启动条件，也不以目录自带新根扩 trust。
+- [ ] **Step 4：运行 marketplace、catalog_trust、download 三个 integration targets（各单独命令）。** 预期 PASS；cache 标记如实，root/source未配置时市场不可用而已安装可用，不能使用虚构 GitHub URL fallback。
+- [ ] **Step 5：出口／失败：** 下载/解析/验签失败只保留良好缓存，初次失败不报空市场成功；执行信任被撤销则 hard block。T06远程身份已固定；T35才启用经最终确认的正式Stable条目及公开资产网络证据。
+
+### Task 11 / T11：通用身份、presentation 与 typed IPC
+
+**Command cwd:** `M/apps/desktop/src-tauri`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T04/T05/T09/T10；新增名字走数据，保留必要软件 routine，旧入口在替代验证前不批量删除。
+
+**Files:**
+
+- Modify `M/apps/desktop/src-tauri/src/plugins/{manager.rs,commands.rs,operation.rs,presentation.rs}`
+- Modify `M/apps/desktop/src-tauri/src/plugins/mod.rs`
+- Modify `M/apps/desktop/src-tauri/tests/{plugin_manager.rs,plugin_contracts.rs}`
+- Modify `M/apps/desktop/src-tauri/tools/export_plugin_contract.rs`
+
+**官方接点／Interfaces:** `PluginManager.get(package_id: &str) -> Result<PluginViewV2,PluginError>`、`presentation_for_manifest(manifest: &VerifiedPluginManifest) -> PluginPresentationV2`；generic InstallPluginRequestV3/SetPluginEnabledRequestV1/SetPluginConfigurationRequestV1/PurgePluginRequestV1 和 PluginOperationV3 由同一 Rust owner 定义，request 仅 ID/expectedRevision/requestId/经声明配置值。T11 新方法与 T24 客户端一起切换，旧 facade 清理在 T36。 还在同一Host owner定义SetPluginSecretRequestV1/DeletePluginSecretRequestV1、VerifyPluginConnectionRequestV1（packageId/expectedRevision/requestId，仅验证意图）及窄 verify_plugin_connection IPC、UpdatePluginRequestV1/UninstallPluginRequestV2、RetryPluginRequestV2/PluginLifecycleHintV2，身份字段使用validated String，不复用固定enum的旧request。保留现有set_plugin_config IPC名称承接新的SetPluginConfigurationRequestV1，新增只读get_plugin_configuration；其他command严格由本owner生成注册。
+
+- [ ] **Step 1：test_unknown_name_with_supported_routine_is_installable、test_standard_manifest_is_sufficient_for_presentation、test_no_client_url_command_or_software_path、test_operation_revision_and_identity_are_generic、test_installed_enabled_missing_secret_is_not_failed、test_secret_status_is_write_only_and_not_ready。** fixture-engineering 可以列出／获取；版本作者描述来自根；可选 Codex字段不替代根facts，category非固定Developer Tools。
+
+```rust
+assert_eq!(view.package_id, "fixture-engineering");
+assert_eq!(presentation.name, root_name);
+assert!(client_cannot_supply_download_url_command_or_path);
+assert!(installed_enabled && missing_required_secret && !engineering_ready);
+assert!(secret_status_contains_no_value);
+```
+
+- [ ] **Step 2：Run（Tauri）** `cargo test --test plugin_manager`、`cargo test --test plugin_contracts`，先因 name enum/固定展示分支 FAIL。
+- [ ] **Step 3：用 verified market/installation map 替换目标 PackageRef/PackageRegistry 名称分支；实现 presentation_for_manifest。** 受控 routine 与软件探测按已支持 kind/requirement 调用，不按 plugin ID 注册新分支。connectionSettings 使用 T04 生成的必需 slot 安全状态与 8.3.1 分类，saved/mcpReady/engineeringReady 分开；验证 request 不接受任意工具／SDK 参数，实际连接实现归 T14/T18。operation ID/revision、journal 和 event owner保留；所有外部字段严格校验。图标用受信静态资产安全投影或现有通用图标，不加载插件 JSX/脚本。
+- [ ] **Step 4：上述 tests 与 export/check contract 通过。** 生成功能先可在 isolated module tests 使用；变更 active IPC/TS消费者按 T24/T31 联合验，不把中间分支视为可交付版本，日常用户 workspace/安装保持。
+- [ ] **Step 5：出口／失败：** 第三个名字没有新增安装请求枚举／详情／工具注册；暂不删除仍供旧用户运行的 facade，替代证据闭合后 T36 去除，禁止永久双名单。
+
+### Task 12 / T12：可信包先提交与安装状态分层
+
+**Command cwd:** `M/apps/desktop/src-tauri`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T11；复用 Installer 而非重写安装器，软件缺失不阻包提交。
+
+**Files:**
+
+- Modify `M/apps/desktop/src-tauri/src/plugins/host/installer.rs`
+- Modify `M/apps/desktop/src-tauri/src/plugins/{manager.rs,operation.rs}`
+- Modify `M/apps/desktop/src-tauri/src/plugins/rhino/state.rs`
+- Modify `M/apps/desktop/src-tauri/tests/{plugin_installer.rs,plugin_manager.rs,plugin_rhino_manager.rs}`
+
+**官方接点／Interfaces:** `Installer.install_package(verified: &VerifiedRelease, bytes: &[u8], operation: &InstallOperationContext) -> Result<InstallationRecordV2,PluginError>`；record 分开 package receipt、optional实际software_identity、native activation（notRequired/pendingSoftware/pendingStart/active/repair）；支持条件仍在发行声明。复用现有 safe_member_path/extract/verify_directory/copy/journal。
+
+- [ ] **Step 1：test_no_rfem_or_rhino_still_commits_package、test_native_failure_does_not_undo_trusted_package、test_cancel_after_commit_keeps_installed_fact、test_half_install_readback_never_invents_success、test_missing_key_does_not_rollback_successful_install、test_retained_secret_is_reconciled_without_plaintext。** exact软件目标仍检查在激活，不能伪 software identity；只有无资产变化才 cancelled。
+
+```rust
+assert!(package_installed && enabled);
+assert!(software_identity.is_none());
+assert!(native_pending && !engineering_connected);
+assert!(missing_key_keeps_install_success_and_enabled && signed_preview_available);
+```
+
+- [ ] **Step 2：Run（Tauri）** `cargo test --test plugin_installer`；预期当前 mandatory software/native callback约束 FAIL。
+- [ ] **Step 3：复用 install() 的纯包路径拆分提交。** 去掉前置实际软件选择；从批准目录按平台/Host/native契约选正式 supportedBuilds 包，存完整 runtime/Skills/preview/Yak。record commit即 installed＋enabled默认true；其后投影必需 secret 存在状态，缺 Key 为需要配置，不 rollback，不读回明文。重装用保留 secret 的同一稳定归属安全核实，不能仅看 secret_revision 或旧缓存假称已配置／有效；native待办另记并调用现有 routine，不忽略 finish错误。旧半安装 journal先 observed再处理，不迁移旧插件配置成为新 authority。
+- [ ] **Step 4：installer＋manager＋rhino_manager tests PASS。** 安全解压、EFScopy、超过大小/库存/路径失败和导航/中断保留；误装software不兼容时包已装、连接不兼容分别显示。
+- [ ] **Step 5：出口／失败：** 已验证包不被 native失败误删，真正包提交失败repair；未知apply先核实。此处仅资产事务，不加退出Run恢复。
+
+### Task 13 / T13：普通配置 revision 与通用 credential slots
+
+**Command cwd:** `M/apps/desktop/src-tauri`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T04/T05/T12、P01配置资源实验；接通目前无效的 set_plugin_config，并去RFEM专属secret保存路径。
+
+**Files:**
+
+- Create `M/apps/desktop/src-tauri/src/plugins/host/configuration.rs`
+- Modify `M/apps/desktop/src-tauri/src/plugins/host/secrets.rs`（T05新增）
+- Modify `M/apps/desktop/src-tauri/src/plugins/dlubal_rfem/secrets.rs`
+- Modify `M/apps/desktop/src-tauri/src/plugins/{manager.rs,commands.rs}`
+- Create `M/apps/desktop/src-tauri/tests/plugin_configuration.rs`
+- Modify `M/apps/desktop/src-tauri/tests/plugin_secrets.rs`
+
+**官方接点／Interfaces:** `get_configuration(package_id: &str) -> Result<PluginConfigurationV1,PluginError>`；`save_configuration(package_id: &str, expected_revision: u64, values: Value) -> Result<PluginConfigurationV1,PluginError>`；`SecretStore.set_slot(package_id: &str, field_id: &str, expected_revision: u64, value: SecretValue) -> Result<SecretStatus,PluginError>`。values只有已验证Providerschema声明的普通非敏感字段；Host沿现有本地record/journal储存，无新配置DB。secret status不给值。Credential target／opaque reference按稳定source/package/field归属确定，在已有Host record中保留，不随generation/卸装变化；当前已归属record的引用安全沿用，重装读取同一slot，不扫描凭据库、猜旧target或import INI。增加同 owner `SecretStore.delete_slot(package_id: &str, field_id: &str, expected_revision: u64) -> Result<SecretStatus,PluginError>`；连接验证意图沿 T11 request，实际 Provider/Agent 只读调用在 T14/T18实现，secret存储本身不认证。
+
+- [ ] **Step 1：test_nested_values_are_copied_and_revisions_cas、test_schema_rejects_unknown_or_secret_fields、test_restart_config_waits_for_old_resource、test_manual_key_has_no_ini_import_or_environment_fallback、test_required_secret_does_not_reject_empty_ordinary_config、test_save_returns_stored_unverified、test_active_or_unknown_resource_rejects_key_replace_and_delete、test_late_verification_cannot_validate_new_secret_revision。** R2保存后desired revision2/effectiveResourceRevision1/pendingApply=true；旧A服务／配置不变。
+
+```rust
+assert_eq!((desired_revision, effective_resource_revision), (2, 1));
+assert!(pending_apply && old_resource_still_running);
+assert!(unknown_fields_and_secret_in_ordinary_values_rejected);
+assert!(empty_ordinary_config_saved_without_key && stored_unverified_not_connected);
+assert!(busy_replace_and_delete_leave_key_and_old_resource_unchanged);
+```
+
+- [ ] **Step 2：Run（Tauri）** `cargo test --test plugin_configuration`、`cargo test --test plugin_secrets`；红灯应是set_config无效／硬编码slot或错误早重启。
+- [ ] **Step 3：实现 signatures。** 调用 T04 derive_configuration_rules；普通保存仅对 ordinary_schema 验证，full required Key 保留；secret仅对原字段约束验值，required slots与native关联交叉一致，普通输出不夹值。复用 Credential Manager／SecretService revision和pending journal；没有运行资源的首次保存可完成，有资源的更换／删除必须先调用 T05/T20 既有维护契约，busy/unknown拒绝且零secret副作用；T20 handler尚未实现就安全拒绝，不能提前替换，真实联验归T20/T24。字段需要改变已冻结运行资源时仅持久desired值，直到 T20授权无旧资源引用再apply；不用当前R2覆盖旧Resource配置。配置同步Agent引用确认前UI不报完成，unknown写回只read-back；SecretValue/Windows keyring继续零值泄露；安全替换后清除验证 revision、标 storedUnverified，禁止旧任务切新 Key；删除后 missingSecret，验证迟到结果必须匹配当前secret/resource revision。
+- [ ] **Step 4：上述测试PASS并验超长/控制字符/错误schema、secret删除不可逆与revision冲突。** 无业务字段的包合法空配置；不凭空给真实Provider增加synthetic units，fixture字段仅测泛化。凭据实际失效仍真实失败而非冻结旧密钥为有效。
+- [ ] **Step 5：出口／失败：** 保存与resource apply状态可分别读回；Agent不可达保留未确认，不强行重启/拆旧通道。供T19冻结values/revision、T26显示等待生效。
+
+### Task 14 / T14：共同托管 process、必需凭据与自动连接
+
+**Command cwd:** `M/apps/desktop/src-tauri`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T11–T13、P03；共享固定启动/端口/generation/匿名管道/恢复，保留工程连接owner与常规连接重建。
+
+**Files:**
+
+- Create `M/apps/desktop/src-tauri/src/plugins/host/runtime.rs`
+- Create `M/apps/desktop/src-tauri/src/plugins/host/routines.rs`
+- Modify `M/apps/desktop/src-tauri/src/plugins/host/{mod.rs,process.rs,agent_connection.rs}`
+- Modify `M/apps/desktop/src-tauri/src/plugins/dlubal_rfem/lifecycle.rs`
+- Modify `M/apps/desktop/src-tauri/src/plugins/rhino/lifecycle.rs`
+- Modify `M/apps/desktop/src-tauri/src/plugins/manager.rs`
+- Modify `M/apps/desktop/src-tauri/tests/{plugin_lifecycle.rs,plugin_host_boundaries.rs}`
+
+**官方接点／Interfaces:** `ensure_provider(package_id: &str, configuration: &PluginConfigurationV1) -> Result<ConnectorDescriptorV2,PluginError>`；`reconcile_provider(package_id: &str) -> Result<PluginViewV2,PluginError>`。现有 owned process_tree、IPv4 loopback、safe generation bearer、bounded ready仍同一Host；receipt入口只能是受信包内固定python/module，不通用shell；T14在runtime定义 `observe_provider_status(package_id: &str) -> Result<ProviderExecutionViewV1,PluginError>`，仅解析已签名Provider lifecycle schema的有界状态帧（每帧≤16KiB，generation/递增sequence校验）；直到fresh状态被确认才把idle视为结清，丢帧/EOF/stale为unverifiable，不从错误字符串推断idle。native routines table按kind/version，实现已支持Windows适配；AgentPluginClient.consume T05 RFEMDiagnosticV2/DiagnosticResponseV2，经既有固定connector diagnostics/rfem URL提交Host只读验证意图，业务handler/新认证role的真实联验待T18完成。
+
+- [ ] **Step 1：test_install_default_enable_without_key_keeps_signed_preview、test_missing_required_secret_does_not_start_engineering_provider、test_read_only_verification_is_bounded_and_non_billable_probe_is_separate、test_unreachable_is_not_authentication_failure、test_disabled_plugin_keeps_retained_scope_transport、test_matching_transport_reconnect_does_not_change_configuration、test_recovery_is_bounded_and_never_replays_action。** 无依赖关闭才停服务，软件断连返回连接状态；metadata→软件就绪不更普通配置；错误bearer/endpoint拒绝。
+
+```rust
+assert!(installed_enabled_without_key && signed_preview_visible);
+assert!(engineering_provider_starts_without_required_key == 0 && api_requests_without_key == 0);
+assert!(disabled_but_retained_transport_alive);
+assert!(reader_eof_is_unverifiable && dispatch_count <= 1);
+```
+
+- [ ] **Step 2：Run（Tauri）** `cargo test --test plugin_lifecycle`、`cargo test --test plugin_host_boundaries`；先因手动start/attach及早停旧资源断言 FAIL。
+- [ ] **Step 3：实现共同runtime/routines并从两lifecycle收敛通用过程。** 5秒退避至30秒±20%jitter仅本机软件/端口/transport检测，零Dlubal业务RPC；crash恢复10分钟最多5次、1/2/4/8/30秒jitter。启动工程模式前校验 required slots 和实际软件条件，无Key只发布安装/预览状态；保存不认证，工程session仍由Provider连接。新Key／显式验证／软件首次可达可触发一次只读验证，按既有operation/requestId与secret/resource revision合并；认证/授权/配额/不兼容停止自动RPC重试。consume T11 verify请求，在现有operation／维护保护下经固定Agent诊断／实际Provider验证，禁止任意工具代理；T18真诊断接线未完成时保持unverified/unsupported，不以list_tools充当认证。验证15秒预算、同步RPC尚未结束保留busy，确认纯只读且无其他依赖时才允许已有owned process-tree清理，不能杀RFEM或新增worker。把现有一次ready stdout reader续为单一bounded状态reader，ready/status schema来自Provider typed发行资料，Host不解释tool业务结果；RFEM从OperationControl真实摘要输出，Rhino不确定dispatch保持unknown。构建用 metadata-only 不作为正常缺Key启动策略，也不标工程ready；声明→真实连接采用P03确认的bootstrap/连接接点，状态区分storedUnverified/softwareUnavailable/verifying/authenticationFailed/authorizationRestricted/quotaRestricted/apiAccessRestricted/connected；同artifact/build/catalog/普通config可安全重建transport，先确认无未结调用／后台写，保留logical引用，T21重绑定；重启型普通R2不可借此绕过R1引用。
+- [ ] **Step 4：lifecycle/boundary tests PASS＋agent_connection目标测试。** 构造端口冲突/错误ready/owned tree失败；标准tool error与Hostprocess error区别，token不经proxy、不写MCP config，无软件无需全局Python。
+- [ ] **Step 5：出口／失败：** 共享process机制可用现有routine服务第三名字；无真实metadata包时只fixture验，T29/T30绿灯前不声称RFEM/Rhino无软件已接通。用户软件从不被停/重启。
+
+### Task 15 / T15：Rhino 延迟 Yak 安装、加载与 retry
+
+**Command cwd:** `M/apps/desktop/src-tauri`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T12/T14、T20的维护接口（可先用typedfixture）；原生操作复用bundled Yak与既有peer验证。
+
+**Files:**
+
+- Modify `M/apps/desktop/src-tauri/src/plugins/rhino/{mod.rs,state.rs,yak.rs,software.rs,bridge_control.rs}`
+- Modify `M/apps/desktop/src-tauri/src/plugins/host/routines.rs`（T14计划新增）
+- Modify `M/apps/desktop/src-tauri/src/plugins/manager.rs`
+- Modify `M/apps/desktop/src-tauri/tests/{plugin_rhino_yak.rs,plugin_rhino_manager.rs,plugin_rhino_stale_bridge.rs}`
+
+**官方接点／Interfaces:** `reconcile_native(package_id: &str) -> Result<PluginViewV2,PluginError>` 在Host routines路由，consume exact SoftwareRequirementV1／owned pending operation／MaintenanceDecisionV1；produce磁盘native receipt与loaded Bridge的独立状态。Yak安装本地包/list/uninstall，加载等待用户正常启动/重启。
+
+- [ ] **Step 1：test_later_installed_rhino_advances_pending_native、test_yak_apply_needs_no_running_rhino、test_loaded_old_bridge_is_not_ready_for_new_provider、test_no_native_apply_uninstall_needs_no_yak。** apply未知/软件消失/归属冲突fixture不可reportactive；same发行正常handshake不被metadata scope阻止，二进制apply需无refs。
+
+```rust
+assert!(package_installed_before_software_exists);
+assert!(disk_applied && waiting_for_normal_rhino_start);
+assert!(!old_loaded_bridge_is_new_engineering_ready);
+```
+
+- [ ] **Step 2：Run（Tauri）** `cargo test --test plugin_rhino_yak`、`cargo test --test plugin_rhino_manager`；预期先因安装前must-have软件/取消语义 FAIL。
+- [ ] **Step 3：沿既有background reconcile/software probes自动推进。** 指定8.26.25349.19001存在且可信bundled Yak、无冲突operation/活动资源保护后apply/list/observe；没有软件为正常pending，不需修复包。磁盘已apply后等正常startup，package/version/ABI/capability/software handshake全核实才active；归属冲突／已知tamper不盲apply，重试先observe。
+- [ ] **Step 4：上两target＋`cargo test --test plugin_rhino_stale_bridge` PASS。** 首次安装、更新待重启、partialapply补提交/repair、软件移除和卸载各自结算；不新增standalone Yak下载或prepared-session框架。
+- [ ] **Step 5：出口／失败：** 包已装事实保持，native错误持续可见且可修复；不自动重启Rhino，不把存在旧receipt当新工程ready，真实Yak/Bridge证据在T33。
+
+### Task 16 / T16：维护、更新、卸载与彻底清理
+
+**Command cwd:** `M/apps/desktop/src-tauri`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T12–T15、T20/T22保护接线；有任务就拒绝，资产操作不抢引用。
+
+**Files:**
+
+- Modify `M/apps/desktop/src-tauri/src/plugins/{manager.rs,commands.rs,operation.rs}`
+- Modify `M/apps/desktop/src-tauri/src/plugins/host/{installer.rs,agent_connection.rs}`
+- Modify `M/apps/desktop/src-tauri/src/plugins/host/configuration.rs`（T13计划新增）
+- Modify `M/apps/desktop/src-tauri/src/plugins/rhino/mod.rs`
+- Create `M/apps/desktop/src-tauri/tests/plugin_maintenance.rs`
+- Modify `M/apps/desktop/src-tauri/tests/{plugin_installer.rs,plugin_secrets.rs}`
+
+**官方接点／Interfaces:** `update_package(package_id: &str, expected_revision: u64, request_id: Uuid) -> Result<PluginOperationV3,PluginError>`；`uninstall_package(package_id: &str, expected_revision: u64, request_id: Uuid, purge: bool) -> Result<PluginOperationV3,PluginError>`。consume AgentPluginClient.begin_maintenance/finish_maintenance T20/生成Decision；Host operation锁与安装/nativejournal是唯一资产事实。
+
+- [ ] **Step 1：test_paused_or_between_tools_is_busy、test_maintenance_and_new_capture_are_atomic、test_unknown_background_blocks_purge、test_reinstalled_revision_not_deleted_by_old_purge。** 拒绝时无队列、无secret删除；runtime/Data/native各项归属明确，未安装native直接跳过。
+
+```rust
+assert!(paused_scope_denies_maintenance && !operation_queued);
+assert!(capture_wins ^ maintenance_wins);
+assert!(unknown_execution_preserves_credentials_and_evidence);
+```
+
+- [ ] **Step 2：Run（Tauri）** `cargo test --test plugin_maintenance`；预期当前只drain inFlight/先删除key等行为 FAIL。
+- [ ] **Step 3：实现verify/stage→受限维护→drain／背景结算→资产变更→observe/commit→owner确认。** 暂停/busy立即拒绝；permission绑定安装revision/operation/currentAgent身份。默认卸载保留configuration+credential；purge是独立intent按expectedrevision逐项结算，先移组件核实再删除secret，unknown证据保留。每次finish/drain错误处理，HTTP未知结果不假定解除。
+- [ ] **Step 4：上述target＋installer/secrets/agent_connection分别PASS。** 文件／Yakapply每个提交窗故障注入有补提交/补偿或repair；不承诺跨secret/filesystem原子rollback，不添加持久Agentmaintenance索引。
+- [ ] **Step 5：出口／失败：** 安全busy附当前会话引用，任务结束后用户重试才执行；等待native激活用Host现有状态，不长期占Agent维护锁；不删模型/软件/用户独立Skills。
+
+## 阶段 D：Agent Server 与 MCP
+
+### Task 17 / T17：已安装未连接的真实预览、稳定偏好与安全默认
+
+**Command cwd:** `M/apps/backend/agent-server`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T05/T07/T09；Store只保存普通工具偏好，安装预览源于Host可信publication，实际工具仍真实MCP。
+
+**Files:**
+
+- Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/{types.py,preferences.py,registry.py,composition.py}`
+- Modify `M/apps/backend/agent-server/app/control_api/plugin_runtime.py`
+- Modify `M/apps/backend/agent-server/app/security/auth.py`
+- Modify `M/apps/backend/agent-server/tests/agent/{test_plugin_preferences.py,test_plugin_authorization.py}`
+- Modify `M/apps/backend/agent-server/tests/integration/test_plugin_runtime_control_api.py`
+
+**官方接点／Interfaces:** `async PluginPreferences.read(identity: PluginIdentityV2, catalog: VerifiedToolPreviewV1) -> PreferenceSnapshot`；`async update(identity: PluginIdentityV2, catalog: VerifiedToolPreviewV1, expected_revision: int, changes: list[ToolPreferenceV2]) -> PreferenceSnapshot`。T17在types定义内部已验证视图VerifiedToolPreviewV1，consume T05的ToolPreferenceV2（三档disabled/ask/allow＋semantic fingerprint）；publication登记非执行清单，GET packages/<id>/tools无liveconnector也能工作。
+
+- [ ] **Step 1：test_offline_preview_configurable_without_connector、test_stable_preference_survives_generation_and_unrelated_tool_change、test_changed_semantics_resets_only_changed_tool、test_large_signed_preview_separate_from_snapshot、test_missing_key_preview_has_no_callable_or_provider_start。** 当前Rhino危险泛命令默认disabled，明确审核只读allow，write/unknown ask；MCPreadOnlyHint不能自己授allow。
+
+```python
+assert tools_visible_without_live_connector
+assert missing_key_does_not_hide_preview and preview_creates_zero_callable
+assert stable_tool_preference == previous_preference
+assert changed_tool_preference == safe_default and large_preview_not_in_compact_snapshot
+```
+
+- [ ] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/agent/test_plugin_preferences.py tests/agent/test_plugin_authorization.py tests/integration/test_plugin_runtime_control_api.py`；预期connector-bound reset／未连接tools不可用 FAIL。
+- [ ] **Step 3：实现稳定 source/package/tool键、CAS/read-back和逐工具语义对账。** 已有Store adapter改验证稳定key；auth store namespace只允许生成规范的key、role原界线，不能放开任意Store。preview从host-only4MiBbody验证digest/identity，公开安全risk视图；required secret 缺项与工程ready状态只按Host安全投影展示，不能因可列工具认定工程已连接；新Snapshot引用该publication，不能从UI制造execution authority。
+- [ ] **Step 4：同测试PASS，错误source/digest/重复工具名/超量请求negativecontrol被拒。** 重连不清设置、移除工具不进入新任务；旧逻辑任务冻结旧prefs，卸载保留设置按新发行对账，不迁移旧connector记录为新真相。
+- [ ] **Step 5：出口／失败：** 普通配置revision仍Hostowner、此Store不存第二份配置；缺publication或过量失败不退回伪工具清单，preference写结果unknown只读回。
+
+### Task 18 / T18：真实 MCPAdapter、稳定工具身份与冻结 wrapper
+
+**Command cwd:** `M/apps/backend/agent-server`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T17、P03；复用当前discovery/canonical catalog/BaseTool，不用preview生成callable。
+
+**Files:**
+
+- Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/{discovery.py,catalog.py,connections.py,execution_gate.py,diagnostics.py}`
+- Modify `M/apps/backend/agent-server/tests/agent/{test_plugin_discovery.py,test_plugin_execution_gate.py,test_plugin_connections.py,test_plugin_diagnostics.py}`
+- Modify `M/apps/backend/agent-server/tests/integration/test_plugin_mcp_process.py`
+- Modify `M/apps/backend/agent-server/app/control_api/plugin_runtime.py`（固定只读diagnostic的Host角色与生成V2类型接线；旧facade切换后T36退役）
+
+**官方接点／Interfaces:** `stable_tool_name(identity: PluginIdentityV2, native_name: str) -> str` 在catalog.py，按Spec9.2映射版本1生成 `namespace__native_name`，普通名称无哈希；当前根产生dlubal_rfem__write_rfem_model／dlubal_rfem__calculate_rfem_model／rhino__create_layer。上限64、异常规范化／连续分隔／超长采用≤45字符语义词干＋__h＋canonical身份SHA256前16hex，词干namespace≤16、工具词干预算45-len(namespace)-2。规则完全在Spec9.2定义。新增同owner `validate_tool_aliases(entries: Sequence[PluginToolEntry], reserved_names: frozenset[str]) -> None`：在转dict前核唯一性，冲突抛toolAliasCollision；consume已有BaseTool集合／公开middleware.tools名称，不维护另一framework工具名单。原始native title/name/schema与实际client绑定保留在metadata/UI。 `discover_connector(descriptor: ConnectorDescriptorV2, *, expected_digest: str, cache_mode: str = "use", client_factory: Callable[[ConnectorDescriptorV2], Client] = create_plugin_client) -> AsyncIterator[DiscoveredConnector]` 保留现有asynccontextmanager/MCPAdapter/ClientGroup；固定只读 diagnose 继续经同一 adapter/canonical native identity 查询 applicationInfo，不能以旧generation前缀反找工具或把getTools当认证；T05导出的DiagnosticResponseV2只返回安全分类、当前secret/resource revision；`wrap_plugin_tool(tool: BaseTool, *, descriptor: ConnectorDescriptorV2, native_name: str, frozen_selection: ToolPreferenceV2, scope_ref: str, registry: PluginRegistry) -> BaseTool` 使用冻结选择＋实时registry安全准入，不再接latest preferences。DiscoveredConnector为discovery.py当前已有类型，替换descriptor consumer。
+
+- [ ] **Step 1：test_same_native_name_two_plugins_is_distinct、test_alias_stable_across_transport_generation、test_preview_is_never_callable_source、test_live_contract_mismatch_fails_closed、test_current_settings_do_not_change_old_wrapper、test_engineering_semantic_names、test_name_length_64_and_65_boundary、test_punctuation_unicode_and_double_separator_are_disambiguated、test_alias_unaffected_by_catalog_order_or_new_collision_candidate、test_suffix_or_reserved_name_collision_fails_closed、test_missing_key_or_metadata_mode_has_zero_engineering_dispatch、test_read_only_diagnostic_validates_actual_key_and_build、test_auth_and_quota_error_categories_remain_distinct_or_ambiguous。** 真实in-process/processMCP，output/annotations/_meta/input完整保留，UIpref变化旧callable不读latest拒绝。
+
+```python
+assert aliases["dlubal-rfem/write_rfem_model"] == "dlubal_rfem__write_rfem_model"
+assert aliases["rhino/create_layer"] == "rhino__create_layer"
+assert name_at_64_is_plain and len(name_at_65) <= 64 and "__h" in name_at_65
+assert punctuation_alias != underscore_alias and not collision_overwrites_entry
+assert alias_before_reconnect == alias_after_reconnect
+assert adapter_discovery_called and preview_never_constructs_callable
+assert no_key_application_constructions == no_key_engineering_dispatches == 0
+assert saved_only_is_not_connected and unreachable_is_not_invalid_key
+assert combined_auth_or_quota_reason_is_not_guessed and verification_has_zero_writes
+```
+
+- [ ] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/agent/test_plugin_discovery.py tests/agent/test_plugin_execution_gate.py tests/agent/test_plugin_connections.py tests/agent/test_plugin_diagnostics.py tests/integration/test_plugin_mcp_process.py`；预期旧generation前缀/每call读latest等目标FAIL。
+- [ ] **Step 3：按官方adapter得到BaseTool，在公开tool扩展点做稳定name/安全窄包装。** callable仍来自真实Tool和Client：在MCPAdapter原转换后通过BaseTool.model_copy更新name/安全metadata，保留原coroutine和native call绑定，再比原始signed声明canonical digest。即使原始工具名包含非法模型字符，也在模型注册前规范化，不能先把它发给模型。T19组合最终工具集合时调用同一validate_tool_aliases，已有base/公开middleware.tools名称直接采集，不按别名反解析native身份。scope内新连接可重新绑定相同契约callable，不能变集合/普通配置。普通工具调用在 MCP 分发前检查必需 slot／当前验证和软件条件，缺Key/declaration-only为零dispatch；已失效credential、断连、hard revoke每call校验。连接验证是固定只读意图的例外入口，要求已有Key/精确软件/API可达并有安全操作保护，通过实际Provider SDK获取认证及构建结果，不能调用写/计算/脚本；复用当前diagnostics/rfem路径及生成request/response；本任务先验证正常只读primitive和安全分类，Host operationId专用借用尚由T20接线前保持unverifiable/unsupported。T20在同一registry核准后才启用Host新role，不绕过维护禁用去用普通admit；本任务测试可注入现有fixture的受限admission，真正Host链归T20/T24，不新增工具协议／任意工具代理。同步RPC timeout仍busy，由T14已有Host安全清理核结算；Provider真实认证／访问限制类别完整安全投影，合并原因不猜。GraphInterrupt/取消正常传播，不把控制异常包装unknown；真实Provider resultUnknown类别/受验证标记必须传递给现有ExecutionGate，不能降成普通tool_error即释放。
+- [ ] **Step 4：上tests PASS并验证8/70真实工具声明的别名唯一性、64字符边界、Unicode／a-b与a_b／双下划线／长namespace、人工强制hash碰撞的fail-closed及final候选集合保留工具冲突；再验证freshdescriptor/lease、remote/stdio/query/header拒绝不变。** 不加自制MCPschema或工具HTTP代理，live discovery失败明确准备失败，不静默删冻结工具。
+- [ ] **Step 5：出口／失败：** 两插件工具身份相互独立且不随port变化；actualMCP未发现不执行。风险审核单独证据绑定release，不能仅hint允许工程写。
+
+### Task 19 / T19：准入捕获 ordinary configuration 的 logical scope
+
+**Command cwd:** `M/apps/backend/agent-server`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** P01、T13/T17/T18；替换物理factory重读配置，覆盖全部当前准入入口，不扩大public Runtime Context。
+
+**Files:**
+
+- Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/{run_scope.py,composition.py,catalog.py}`
+- Modify `M/apps/backend/agent-server/app/security/{auth.py,run_requests.py}`
+- Modify `M/apps/backend/agent-server/app/agent/{agent.py,run_context.py}`
+- Modify `M/apps/backend/agent-server/app/agent/params/middleware/workspace_session/middleware.py`
+- Modify `M/apps/backend/agent-server/app/agent/params/middleware/factory.py`
+- Modify `M/apps/backend/agent-server/tests/agent/test_composer_references.py`
+- Create `M/apps/backend/agent-server/tests/agent/test_plugin_logical_scope.py`
+- Modify `M/apps/backend/agent-server/tests/agent/{test_run_requests.py,test_effective_run_context.py,test_graph_factory_access_context.py}`
+- Create `M/apps/backend/agent-server/tests/integration/test_plugin_logical_scope.py`
+
+**官方接点／Interfaces:** 在run_scope定义FrozenPluginConfiguration（深冻结values/revision/selection/release/Skills）和LogicalPluginScope（reference/Thread/logicalID、生命周期与实际资源引用）。`async capture_logical_scope(thread_id: UUID, logical_run_id: UUID) -> LogicalPluginScope`、`resolve_logical_scope(scope_ref: str, thread_id: UUID) -> LogicalPluginScope`；config.configurable仅server-onlyopaque reference，EffectiveRunContext增加安全optional引用，middleware checkpoint保存；Store不复制全部快照。
+
+- [ ] **Step 1：将T01的快照/HITL/ordinary-config与拒绝准入断言接到真实productionfactory；跨Thread retained资源和维护barrier的完整产品接线在T20验，本任务资源adapter可用T01的fixture，不提前复制registry维护实现。** test_factory_finally_keeps_hitl_scope、test_next_message_captures_latest_configuration、test_all_public_inputs_reject_scope_injection、test_pending_new_resource_is_explicit_preparation_failure、test_composer_reference_survives_disable_in_old_scope。只加兼容server-state字段，不随意改现有source schema版本或KB/child实现。
+
+```python
+assert a.configuration_revision == resumed.configuration_revision == 1
+assert b.configuration_revision == 2 and scope_injection_rejected
+assert old_composer_reference_available and pending_resource_is_explicit_failure
+```
+
+- [ ] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/agent/test_plugin_logical_scope.py tests/integration/test_plugin_logical_scope.py tests/agent/test_run_requests.py tests/agent/test_effective_run_context.py tests/agent/test_graph_factory_access_context.py tests/agent/test_composer_references.py`。红灯应为真实App config漂移／scope缺失，不是prototype假通过。
+- [ ] **Step 3：Auth原位注入，existingfactory解析并保持logicalID。** 首次ID由server产生，Workspace lazy session用同一context.logical_run_id；HITL旧checkpoint引用原scope。现有 `create_composer_reference_middleware(plugin_catalog=...)` 不再读全局registry.eligible反向否定旧任务，而从本轮冻结catalog确认引用；实际配置消费者读取scope或匹配的旧Provider配置，不自动把全部配置文本注入模型。ordinaryvalues必须deepcopy/freeze，构建graph用scope.catalog/Skills；read/schema/update factory无捕获/Provider启动且topology一致。需要R2资源而现有只R1时不获取R1 resource，准备失败后根据官方接纳事实释放本次scope，R1旧Run继续；不因R2逻辑intent阻住后续安全apply。
+- [ ] **Step 4：上述tests＋已有skills/access-context tests PASS。** 排队之后保存、resume不同物理run_id、其他Thread的快照隔离、注入config/context/command.update/初始state均验证；T20再核跨Thread真实资源保留；reject cleanup与unknown接纳读回。existingWorkspace/permission/attachment/auth行为无越界变化。
+- [ ] **Step 5：出口／失败：** reference缺失/已释放resume安全拒绝；不重新捕获latest顶旧任务。scope仅当前进程，重启恢复非目标；旧Thread历史可读，新消息保持当前合法业务绑定。
+
+### Task 20 / T20：活动引用、retained connector 与短维护互斥
+
+**Command cwd:** `M/apps/backend/agent-server`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** P01/P03、T19、T05/T14；给C的关闭/重启配置/维护及Key变更提供权威结论，保留logical scope而非只inFlight。
+
+**Files:**
+
+- Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/{registry.py,run_scope.py}`
+- Modify `M/apps/backend/agent-server/app/control_api/plugin_runtime.py`
+- Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/diagnostics.py`（T18已有只读primitive的维护operation借用接线）
+- Modify `M/apps/desktop/src-tauri/src/plugins/host/agent_connection.rs`
+- Modify `M/apps/backend/agent-server/tests/agent/test_plugin_registry.py`
+- Modify `M/apps/backend/agent-server/app/agent/approval_state.py`（复用官方SDK读回）
+- Create `M/apps/backend/agent-server/tests/integration/test_plugin_maintenance_race.py`
+- Modify `M/apps/desktop/src-tauri/tests/plugin_agent_connection.rs`
+
+**官方接点／Interfaces:** `PluginRegistry.acquire_scope(scope: LogicalPluginScope) -> None`、`release_scope(scope_ref: str) -> None`；`begin_maintenance(request: MaintenanceRequestV1) -> MaintenanceDecisionV1`；`finish_maintenance(completion: MaintenanceCompletionV1) -> None`。Host同名固定HTTPclient消费T05生成types，Decision含granted/busy/unverifiable、safeThreadrefs、operation/revision；Completion绑定同一request并将observed限定为completed/compensated/repairRequired/pendingActivation。新增同owner `admit_verification(descriptor: ConnectorDescriptorV2, operation_id: UUID) -> AsyncIterator[None]`：仅Host角色、当前已授予且未finish的维护operation及固定applicationInfo验证，核发行/config/secret/generation/revision一致，借用同一inFlight计数；普通工具和新scope仍禁止。逻辑引用及后台工程写非零时不授此保护，未匹配operation拒绝，不开通用工具例外。logical scopes仍位于existingrun_scope，registry只维护引用/transport。run_scope定义 `async settle_logical_scope(scope_ref: str) -> Literal["retained","released","unverifiable"]`，消费官方runs.get／threads.get_state和Provider已验证状态；无未结图／队列／interrupt／attempt／后台写才release。
+
+- [ ] **Step 1：test_disable_does_not_revoke_retained_descriptor、test_two_threads_release_independently、test_capture_and_maintenance_never_both_win、test_background_unknown_stays_busy、test_r2_pending_capture_does_not_hold_r1_resource、test_key_replace_delete_and_verify_use_same_resource_protection。** 事件barrier模拟prefsave/disable/CAS/maintenance，inFlight=0/HITL仍busy；正常完成、工具错误、取消分别断言旧scope正确释放，after_agent/factory finally不能单独替代官方终结事实。
+
+```python
+assert old_scope_transport_retained and new_scope_has_no_disabled_plugin
+assert released_scope_a_does_not_release_scope_b
+assert not (capture_granted and maintenance_granted)
+assert busy_key_mutation_has_zero_secret_changes and verify_timeout_keeps_protection
+assert owner_verification_borrow_allowed and ordinary_tool_during_maintenance_rejected
+```
+
+- [ ] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/agent/test_plugin_registry.py tests/integration/test_plugin_maintenance_race.py`，红灯应当前replace撤旧或drain误准入。
+- [ ] **Step 3：在现有lock加入new候选／retained按release+config resource key区分和活动引用计数。** disable停止新scope获取、旧scope认证仍合法；maintenance短锁关闭newcapture并核logicalrefs，再经Host已验证generation/sequence的ProviderExecutionViewV1核inFlight/background/unknown；状态失联或不新鲜为unverifiable，不能以MCPcall已回复推断工程执行终结。未知不授许可；相同resource normal handshake/reconnect不需零scope。after_agent只标完成候选，factory finally只归还物理借用；在现有status/read-back/新消息准入/维护intent处调用settle_logical_scope，以官方runs.get和threads.get_state确认本逻辑任务无queued/running物理run、next/tasks为空且无interrupt，再核attempt/Provider后台结清后释放。checkpoint尚未提交或读回失败保留引用；Provider状态更新沿既有Host→Agent同步触发同一核实，不开新轮询服务。新配置apply只看需要替换的旧实际资源引用，不为无法准备的R2任务保留假旧资源。将T13更换/删除Key与T14/T18固定只读验证接入同一维护保护；diagnostic用operationId的专用只读借用，不能走维护期间被禁止的普通registry.admit形成死锁。Host guarded诊断实际role/handler在此启用，真正Agent/Host联验：活动或未知写时busy且零secret修改；验证timeout未清理不finish；首次无运行资源保存不受未来handler缺口阻塞。
+- [ ] **Step 4：Agent tests PASS；Run（Tauri）** `cargo test --test plugin_agent_connection`；结合T16 fixture维护成功/忙碌/失联/过期operation都准确。任何终结只释放本任务，HTTPunknown不误解除其他operation。
+- [ ] **Step 5：出口／失败：** 无持续reservation/fence/持久索引；Host ownoperation/pendingnative仍可阻不一致发行，Agent进程变动旧许可失效。活资源全部核实才允许更新卸载，不因error/success物理状态猜结清。
+
+### Task 21 / T21：HITL 原 scope 与稳定 action/claim 身份
+
+**Command cwd:** `M/apps/backend/agent-server`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** P02、T18–T20；审批恢复保留普通配置，transportgeneration不制造新attempt。
+
+**Files:**
+
+- Modify `M/apps/backend/agent-server/app/agent/params/middleware/approval/{normalizer.py,gate.py,types.py,middleware.py}`
+- Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/{catalog.py,execution_gate.py}`
+- Modify `M/apps/backend/agent-server/tests/agent/{test_approval_action_normalizer.py,test_approval_gate.py,test_plugin_execution_gate.py}`
+- Modify `M/apps/backend/agent-server/tests/integration/test_plugin_approval_execution.py`
+
+**官方接点／Interfaces:** 保留当前 `ActionNormalizer.normalize(tool_call: Mapping[str,object], *, mcp_registry: MCPRegistry | None = None, network_mode: Literal["offline","online"] = "offline") -> NormalizedAction`，内部新增 `plugin_action_binding(scope: LogicalPluginScope, native_tool_name: str) -> dict[str,object]` 产生稳定release/config/catalog/tool binding；ExecutionGate继续当前 `ExecutionAttemptRepository.claim` 与 `ExecutionGate.dispatch(*, action, identity, permit, handler)` owner。不换logicalID、toolCallID、grant/permit/claim事实；连接校验单独live descriptor。
+
+- [ ] **Step 1：test_preference_and_configuration_edits_do_not_change_pending_action、test_matching_generation_reconnect_preserves_action_hash、test_prior_claim_never_dispatches_twice、test_contract_or_hard_deny_still_rejects。** 断言同一logical/toolcall/action旧claim存在时dispatch总数1，permit上下文不符安全失败。
+
+```python
+assert pending_action_hash == resumed_action_hash
+assert claim_key_before == claim_key_after
+assert engineering_dispatch_count == 1 and hard_deny_still_enforced
+```
+
+- [ ] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/agent/test_approval_action_normalizer.py tests/agent/test_approval_gate.py tests/agent/test_plugin_execution_gate.py tests/integration/test_plugin_approval_execution.py`；预期当前generation/livepreference参与action使目标FAIL。
+- [ ] **Step 3：用plugin_action_binding替换livegeneration参与普通动作身份的部分。** canonical args/hardpolicy/permit/attempt原机制保持；mcp transport重新discovery且artifact/build/catalog/冻结普通config完全匹配才可重新绑定；身份漂移拒绝，已dispatch从不通过改hash/key恢复。软件busy、断连、credential真实性仍即时生效。
+- [ ] **Step 4：tests PASS＋approve/reject各自官方Command恢复与旧scope断言。** metadata notready故障不吞interrupt/取消，已claim unknown不重发，即使newphysicalrun。
+- [ ] **Step 5：出口／失败：** 新插件仍走原安全pipeline，首批无新elicitation审批系统；真实工程操作防重放证据T32/T33/T34补，fixture绿灯不称exactly-once。
+
+### Task 22 / T22：Stop／放弃整群审批与安全结算接线
+
+**Command cwd:** `M/apps/backend/agent-server`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** P02、T19–T21；将接口实验落到既有coordinator/SDK/ExecutionGate，避免paused任务永久锁插件。
+
+**Files:**
+
+- Modify `M/apps/backend/agent-server/app/security/{approval_resume.py,run_requests.py,auth.py}`
+- Modify `M/apps/backend/agent-server/app/agent/approval_state.py`
+- Modify `M/apps/backend/agent-server/app/control_api/plugin_runtime.py`
+- Modify `M/apps/backend/agent-server/tests/agent/{test_approval_resume_boundary.py,test_run_requests.py}`
+- Create `M/apps/backend/agent-server/tests/integration/test_plugin_task_end.py`
+- Modify `M/apps/backend/agent-server/app/workspace_runtime/session.py`（仅复用／暴露当前draft结算入口，禁止重构Workspace）
+
+**官方接点／Interfaces:** `async ApprovalResumeCoordinator.end_task(request: EndTaskRequestV1) -> EndTaskResultV1`；`async ApprovalStateClient.update_for_end(thread_id: UUID, checkpoint_id: str, patch: dict[str,object] | None, as_node: str) -> dict[str,object]` 调官方SDK threads.update_state/get_state，角色沿runtime principal；end请求仅UIintent经当前Thread/binding授权。produce ending/ended/externalResultUnknown，非第二Runstatus。
+
+- [ ] **Step 1：将T02换为真实App boundary，新增 test_end_rejects_stale_or_partial_interrupt_group、test_two_updates_hold_ending_guard、test_runtime_state_write_requires_exact_server_end_intent、test_completed_results_and_claims_survive_abandon、test_workspace_draft_is_settled_by_its_owner。** Role/runtime直接任意state仍403，repeat点击不发生第二工程写，未知result不能取消成未执行。
+
+```python
+assert arbitrary_runtime_state_write_status == 403
+assert partial_end_keeps_ending_guard_and_resource_refs
+assert final_next == () and final_tasks == () and undispatched_calls_are_paired
+```
+
+- [ ] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/integration/test_plugin_task_end.py tests/agent/test_approval_resume_boundary.py tests/agent/test_run_requests.py`。预期App当前missing结束path／Auth拒绝导致目标FAIL，不能用syntheticprobe替代。
+- [ ] **Step 3：沿现有Thread coordinator串行claim结束intent，与new消息/Respond共享guard。** running用官方cancel并读回；paused先核精确checkpoint/全群/attempt，写只有未dispatch的status=error取消回执（稳定ToolMessageID），保留安全账本，再官方END。runtime写只在run_requests验证server-held ending intent的Thread/checkpoint/阶段/精确patch摘要后用请求Context标记让Auth允许该唯一state-write；不存在intent、其他字段/goto／客户端调用均拒绝，marker在finally清除。不从私有worker拿checkpointer。
+- [ ] **Step 4：两次update＋read-back成功才释放；中途失败ending保持、限制重试/消息。** 复用当前draft/执行环境owner结算；Provider后台/unknown查现有execution事实，未结则仅停止图、不放维护、不deletecredential。同命令绿灯＋workspace_approval_resume/gate原测试。 Run（本任务Agent cwd）：`./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/integration/test_plugin_task_end.py tests/agent/test_approval_resume_boundary.py tests/agent/test_run_requests.py tests/agent/test_workspace_approval_resume.py tests/agent/test_approval_gate.py`，预期PASS。
+- [ ] **Step 5：出口／失败：** 已停止与工程结果待核实准确区分，UI可继续同Thread新消息仅在结清后；不要删除checkpoints或改写未知结果，不开放通用“任务管理”路由，状态刷新仍官方Runtime。
+
+### Task 23 / T23：插件 Skills 来源与逻辑生命周期
+
+**Command cwd:** `M/apps/backend/agent-server`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T19/T20；插件与独立导入同一officialSkills挂载，关闭只撤新任务来源。
+
+**Files:**
+
+- Modify `M/apps/backend/agent-server/app/agent/params/skills/{registry.py,reload.py}`
+- Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/run_scope.py`
+- Modify `M/apps/backend/agent-server/app/control_api/skill_runtime.py`
+- Modify `M/apps/desktop/src-tauri/src/skills/agent_connection.rs`
+- Modify `M/apps/backend/agent-server/tests/agent/test_skill_run_reload.py`
+- Create `M/apps/backend/agent-server/tests/agent/test_plugin_skill_scope.py`
+
+**官方接点／Interfaces:** `SkillRuntimeRegistry.make_run_snapshot(sources: tuple[SkillSourceV2,...] | None = None) -> SkillRunSnapshot`；SkillSourceV2 在registry定义kind=imported/plugin、稳定source/package/version/skill/contentdigest；source及bytes经existing有界skill-runtime传输，冻结root归logical scope、factory onlyborrow。官方SkillsMiddleware、read_file只读backend/reload沿旧接点。
+
+- [ ] **Step 1：test_paused_scope_keeps_same_skill_content、test_plugin_disable_preserves_independent_import、test_same_name_skills_use_source_identity、test_read_factory_does_not_allocate_new_run_root。** 原始用户frontmatter内容不修改，重名不按加载顺序覆盖；composer名称与实际metadata/root来源一致。
+
+```python
+assert paused_skill_content_digest == resumed_skill_content_digest
+assert imported_source_survives_plugin_disable
+assert skill_roots_created_by_read_factory == 0
+```
+
+- [ ] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/agent/test_plugin_skill_scope.py tests/agent/test_skill_run_reload.py`；红灯应为factorycleanup丢root/重名覆盖。
+- [ ] **Step 3：实现来源元数据与borrow/release。** 由来源生成稳定mount identity并使用当前官方Skills discovery进行冲突验证，不重写用户已导入包；插件skills内容只在scope引用归零后清理，普通imports独立enabled/state。Host仍只发送可信静态资源，scripts不是本机执行权限；不修改knowledge-researcher的skills/graph/harness。
+- [ ] **Step 4：tests PASS；Run（Tauri）** `cargo test --test skill_agent_connection`；Run（Desktop）`pnpm run check:skill-contracts`。若来源字段扩展，应同owner导出/消费再检测，不能手修schema；标准Skills名称/path解析实测，不只mock数组。
+- [ ] **Step 5：出口／失败：** 不同Thread互不早删root；插件卸载不删用户独立Skills。RFEM工程skill是否附带按T29来源清单决定，不因内容相同批量迁移／删除。
+
+## 阶段 E：统一前端 UI
+
+### Task 24 / T24：生成 typed clients 与单一操作投影
+
+**Command cwd:** `M/apps/desktop`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T11/T13/T16/T17/T20/T22/T23契约与真实handlers；T05的生成消费者已有，所有install/update/uninstall/end入口owner先通过 focusedHTTP/IPC验证；只改插件clients/hooks，不新开authority store或Runtime。
+
+**Files:**
+
+- Modify `M/apps/desktop/src/lib/plugins/{client.ts,agent-client.ts,browser-fixture.ts,e2e-client.ts}`
+- Modify `M/apps/desktop/scripts/generate-plugin-contracts.mjs`
+- Modify `M/apps/desktop/src/lib/plugins/generated/{host-contract.ts,host-contract.schema.json,agent-contract.ts}`
+- Modify `M/apps/desktop/src/hooks/use-plugin-lifecycle.ts`
+- Modify `M/apps/desktop/src/components/plugins/plugins/plugin-runtime-provider.tsx`
+- Modify `M/apps/desktop/src/lib/plugins/__tests__/{client.test.ts,agent-client.test.ts}`
+- Modify `M/apps/desktop/src/hooks/__tests__/use-plugin-lifecycle.test.tsx`
+
+**官方接点／Interfaces:** PluginHostClient提供list/get/install/setEnabled/getConfiguration/setConfiguration/update/uninstall/purge/retry/getOperation/cancelOperation；输入T11生成request、输出PluginViewV2/PluginOperationV3。PluginAgentClient提供tools(packageId)/preferences(packageId)/updatePreferences/ endTask(EndTaskRequestV1)。端点仅已有validatedconnection＋T05固定paths，AJV验证Host/Agent生成schema，不传URL/path/goto。state owner仍PluginRuntimeProvider→usePluginLifecycle。
+
+T24切换后的客户端签名如下，所有request/response来自T04/T05/T11生成；仅普通客户端接口，无UI任意URL或进程参数：
+
+```typescript
+interface PluginHostClient {
+  list(): Promise<readonly PluginViewV2[]>;
+  get(packageId: string): Promise<PluginViewV2>;
+  install(request: InstallPluginRequestV3): Promise<PluginOperationV3>;
+  setEnabled(request: SetPluginEnabledRequestV1): Promise<PluginViewV2>;
+  getConfiguration(packageId: string): Promise<PluginConfigurationV1>;
+  setConfiguration(
+    request: SetPluginConfigurationRequestV1,
+  ): Promise<PluginConfigurationV1>;
+  setSecret(request: SetPluginSecretRequestV1): Promise<PluginViewV2>;
+  deleteSecret(request: DeletePluginSecretRequestV1): Promise<PluginViewV2>;
+  verifyConnection(
+    request: VerifyPluginConnectionRequestV1,
+  ): Promise<PluginViewV2>;
+  update(request: UpdatePluginRequestV1): Promise<PluginOperationV3>;
+  uninstall(request: UninstallPluginRequestV2): Promise<PluginOperationV3>;
+  purge(request: PurgePluginRequestV1): Promise<PluginOperationV3>;
+  retry(request: RetryPluginRequestV2): Promise<PluginViewV2>;
+  getOperation(operationId: string): Promise<PluginOperationV3>;
+  cancelOperation(operationId: string): Promise<PluginOperationV3>;
+  subscribe(
+    listener: (hint: PluginLifecycleHintV2) => void,
+  ): Promise<UnlistenFn>;
+  subscribeOperations(
+    listener: (operation: PluginOperationV3) => void,
+  ): Promise<UnlistenFn>;
+}
+interface PluginAgentClient {
+  tools(packageId: string): Promise<PluginToolsV2>;
+  preferences(packageId: string): Promise<PreferenceResponseV2>;
+  updatePreferences(
+    packageId: string,
+    request: ToolPreferencesUpdateV2,
+  ): Promise<PreferenceResponseV2>;
+  endTask(request: EndTaskRequestV1): Promise<EndTaskResultV1>;
+}
+```
+
+- [ ] **Step 1：test_generated_client_supports_generic_id、test_agent_preview_without_live_connector、test_late_response_revision_does_not_overwrite_current、test_page_navigation_preserves_owner_operation、test_configuration_unknown_write_reads_back、test_secret_save_then_verify_are_distinct_typed_requests、test_stale_verification_does_not_change_current_secret_status。** callback必须匹配connection/package/operation/revision，secret写后清表单。
+
+```typescript
+expect(lateResponseChangedCurrentRevision).toBe(false);
+expect(navigatingCancelledOwnerOperation).toBe(false);
+expect(unknownConfigurationWriteTriggeredReadback).toBe(true);
+expect(savedKeyAloneShownConnected).toBe(false);
+expect(secretPlaintextReadbackOrPersistence).toBe(false);
+```
+
+- [ ] **Step 2：Run（Desktop）** `pnpm test --runTestsByPath src/lib/plugins/__tests__/client.test.ts src/lib/plugins/__tests__/agent-client.test.ts src/hooks/__tests__/use-plugin-lifecycle.test.tsx`；预期旧固定union/attached-only等FAIL。
+- [ ] **Step 3：从owner重新生成并切换clients/hook。** 固定typedIPC与SDK HTTP，schema验证role-safe投影；event是提示，root query/read-back归事实，导航不cancel安装。配置UI显示desired/effective revision和pendingApply，不把保存/包提交当工程ready。setSecret 成功先读回 configured/storedUnverified 和最新revision，再提交 verifyConnection；save失败零verify，verify失败保留已保存事实。首次引导仅消费由详情发起的install operation，不从全局rehydrate/event制造自动弹窗；connection/package/secret/resource revision校验迟到结果。
+- [ ] **Step 4：Jest PASS；** `pnpm run check:plugin-contracts`、`pnpm run check:skill-contracts`、`pnpm run typecheck`。不同未授权fixture状态不能进入普通浏览器production/Tauri默认client。
+- [ ] **Step 5：出口／失败：** 请求失败可安全重试或read-back，旧响应不改变新页面；无另一个安装/消息store。activeconsumer与T11公共IPC联验，不手写修generated。
+
+### Task 25 / T25：市场、通用详情与一个总开关
+
+**Command cwd:** `M/apps/desktop`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T24；保持现有Perplexity风格目录一行两项／左概览右工具／详情对话框，不重设计框架。
+
+**Files:**
+
+- Modify `M/apps/desktop/src/components/plugins/plugins/{plugins-page.tsx,plugin-item.tsx,plugin-detail.tsx,plugin-detail-dialog.tsx,plugin-actions.tsx,plugin-status.tsx}`
+- Modify `M/apps/desktop/src/components/plugins/__tests__/{plugins-page.test.tsx,plugin-detail.test.tsx}`
+- Read `M/apps/desktop/docs/{design-system.md,frontend-engineering.md}`
+
+**官方接点／Interfaces:** `PluginDetail({plugin,onClose}: {plugin:PluginViewV2,onClose:()=>void})` 沿现有组件；`PluginStatus({plugin}: {plugin:PluginViewV2})` 组合installation/native/connection/enabled/resourceBusy；复用已安装shadcn/Base UI/Dialog/Switch/现有tokens，不接收插件JSX或新runtime。在plugin-detail-dialog.tsx导出仅供type-only引用的 InitialConfigurationIntent（readonly packageId/installOperationId/requestId，三者为string），详情内存持有该意图及consume回调；详情从自身发起的成功install且仍可交互、必需slot未配置时只产生一次意图，T26的通用panel实际消费和渲染，T25不提前import未实现面板或依赖T26。
+
+- [ ] **Step 1：test_plain_standard_manifest_displays_correct_identity、test_installed_without_software_is_not_install_failure、test_disabled_with_active_task_is_explained、test_update_busy_opens_existing_thread、test_market_offline_cache_remains_visible、test_explicit_install_missing_secret_requests_configuration_once、test_navigation_rehydrate_update_and_reconnect_never_prompt、test_retained_secret_reinstall_and_rhino_do_not_prompt。** root-onlyfixture第三名字可正常显示category Engineering Design，title/version/author/description不被矛盾客户端ext覆盖。
+
+```typescript
+expect(displayedName).toBe(rootManifest.name);
+expect(displayedCategory).toBe("Engineering Design");
+expect(installedWithoutSoftwareShownAsFailure).toBe(false);
+expect(promptIntentsForSameInstallOperation).toHaveLength(1);
+expect(promptIntentsAfterNavigationRehydrateOrRetainedKey).toHaveLength(0);
+```
+
+- [ ] **Step 2：Run（Desktop）** `pnpm test --runTestsByPath src/components/plugins/__tests__/plugins-page.test.tsx src/components/plugins/__tests__/plugin-detail.test.tsx`；初始因packageIdFor/专属detail和多开关FAIL。
+- [ ] **Step 3：移除目标渲染分支，descriptor/data驱动通用界面。** 单总开关已确认后才显示状态；安装/更新/native待激活与错误持续可见。在原 PluginDetailDialog 接入该临时意图和consume回调，离页／关详情／另一弹窗不可交互时丢弃、不后补。按operation/requestId去重，只对明确install成功，不在startup/rehydrate/update/reconnect产生；已保留必需slot或Rhino无该slot不提示。具体配置表单T26接线，不新增永久页面／凭据Store。现有线程导航用于busy处理，没有任务中心；市场/连接/工程重试分别对应意图，unknown写没有“一键重复”。
+- [ ] **Step 4：Jest PASS＋target lint/Prettier/typecheck。** 首版基本呈现不用com.openai也可工作；不另维护前端插件名单、不改路由布局/聊天风格。
+- [ ] **Step 5：出口／失败：** 保留专属旧leaf源码直到T36替代证据；E2E视觉/键盘/窄窗口T28验证，mock渲染不冒充native安装。
+
+### Task 26 / T26：通用连接配置、首次引导与三档工具权限
+
+**Command cwd:** `M/apps/desktop`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T13/T17/T24/T25；一个Agent偏好owner、一个Host配置owner，真实无软件也可配置。
+
+**Files:**
+
+- Create `M/apps/desktop/src/components/plugins/plugins/plugin-configuration-panel.tsx`
+- Modify `M/apps/desktop/src/components/plugins/plugins/{plugin-detail.tsx,plugin-detail-dialog.tsx,plugin-tools-panel.tsx}`
+- Modify `M/apps/desktop/src/components/plugins/__tests__/{plugin-tools.test.tsx,plugin-preference-conflict.test.tsx}`
+- Create `M/apps/desktop/src/components/plugins/__tests__/plugin-configuration.test.tsx`
+- Modify `M/apps/desktop/src/lib/plugins/plugin-error-guidance.ts`
+
+**官方接点／Interfaces:** `PluginConfigurationPanel({plugin,client,initialIntent,onInitialIntentConsumed}: {plugin:PluginViewV2,client:PluginHostClient,initialIntent:InitialConfigurationIntent|null,onInitialIntentConsumed:()=>void})` 消费T25临时意图，依据T04安全slot/ordinary投影和signedschema呈现；secret输入走独立setSecret，普通字段走setConfiguration。工具Select三值disabled/ask/allow映射T17；官方组件语义/validation/read-back，不建schema权威。
+
+- [ ] **Step 1：test_preview_configurable_before_connection、test_permission_control_has_exact_three_values、test_ordinary_config_saved_for_next_run、test_secret_is_write_only_and_cleared、test_conflict_reads_current_authority、test_first_install_dialog_copy_and_later_keeps_enabled、test_save_and_read_only_verify_report_distinct_states、test_replace_delete_busy_and_safe_retry、test_reinstall_or_rhino_requires_no_key_dialog。** 需要重启的配置显示等待现有任务，失联状态不能假设成功；nofield/schema不支持则准确提示，不猜表单含义。
+
+```typescript
+expect(permissionValues).toEqual(["disabled", "ask", "allow"]);
+expect(ordinaryConfigurationSavedToHost).toBe(true);
+expect(secretInputAfterSave).toBe("");
+expect(dialogTitle).toBe("配置 Dlubal RFEM");
+expect(dialogDescription).toBe(
+  "RFEM 插件已安装。使用建模、计算和结果读取功能前，需要配置 Dlubal API Key。",
+);
+expect(laterKeepsInstalledEnabledAndPreview).toBe(true);
+expect(plainConfigurationWithoutKeySaved).toBe(true);
+expect(saveOnlyOrUnavailableShownConnected).toBe(false);
+```
+
+- [ ] **Step 2：Run（Desktop）** `pnpm test --runTestsByPath src/components/plugins/__tests__/plugin-configuration.test.tsx src/components/plugins/__tests__/plugin-tools.test.tsx src/components/plugins/__tests__/plugin-preference-conflict.test.tsx`；预期attached-only／双权限歧义FAIL。
+- [ ] **Step 3：复用现有Input（type=password）/Select/Form/Button与Base UI Dialog，接T24clients及T25受控意图；不假定存在独立Password组件。配置标题/说明及指南从Provider typed schema的标准title/description注解投影，指南只呈现已验证HTTPS链接、无HTML脚本，不另维护RFEM页面文案表；首次标题/说明用Step1精确文案，按钮“保存并验证连接”“稍后设置”，指南固定 https://apidocs.dlubal.com/access_control.html；打开后消费意图，关闭/提交/失败清输入，不回显旧值。稍后保持installed/enabled/missingSecret及预览，不开放工程操作。连接设置共用同一面板，显示configured安全状态、提供更换/删除/验证；依次提交save、读新revision、verify。Key未保存不验证、不可达不标invalid；明确8.3.1所有真实分类和合并原因，busy保留旧任务与Key、结束后重试。不增RFEM永久leaf/Store。普通表单用ordinary投影，禁止full required Key拒绝空普通配置。** 版本/风险变化逐工具提示重判，稳定工具不清偏好；allow旁文案明确硬限制仍有效。snapshot值不从UIrunConfig传，配置保存在Host、偏好在AgentStore；表单只有临时值，保存结果owner read-back。
+- [ ] **Step 4：上述Jest＋typecheck PASS；失败路径验证过长/未知字段/schema冲突/部分secret清理。** 首次安装事件重复、离页／关闭／启动rehydrate／重连不弹，T25+T26联合组件验证；认证/版本/访问限制/SDKtimeout持续展示，保存成功不连接成功。clipboard/IME/焦点真实native另验；不把密码placeholder当现有密钥值。
+- [ ] **Step 5：出口／失败：** 配置/权限来源与生效时机清楚，旧Run冻结不被前端本地state替代。配置panel不新增业务API或通用JSON编辑器。
+
+### Task 27 / T27：唯一 Runtime 的暂停结束入口
+
+**Command cwd:** `M/apps/desktop`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T22/T24、MyAssistant与审批文件dirty区域保护；只增结束intent和权威刷新，不改知识子智能体展示实现。
+
+**Files:**
+
+- Modify `M/apps/desktop/src/components/chat/approval-presentation.tsx`
+- Modify `M/apps/desktop/src/components/MyAssistant.tsx`（仅已有Runtime seam）
+- Modify `M/apps/desktop/src/lib/plugins/agent-client.ts`
+- Modify `M/apps/desktop/src/components/__tests__/MyAssistant.test.tsx`
+- Modify `M/apps/desktop/src/components/chat/__tests__/approval-presentation.test.tsx`
+- Modify `M/apps/desktop/tests/e2e/approval-presentation.spec.ts`
+
+**官方接点／Interfaces:** `PluginAgentClient.endTask(request: EndTaskRequestV1): Promise<EndTaskResultV1>` 在T24client；审批卡按钮复用Button，批准/拒绝仍useLangChainRespond/respondAll；running Stop仍官方thread.cancelRun/useStreamRuntime取消。end后使用当前锁定core的公开 `runtime.threads.reloadMainThread(): Promise<void>`，在ReadyAssistantRuntime已有context暴露仅委派的refresh回调；当前LangChain adapter无in-place refetch hook时，官方runtime内部负责重建/hydration。测试同Thread、composer/attachment及late-response行为，不调用内部restart方法，不自行setMessages/伪造ToolMessage。
+
+- [ ] **Step 1：test_paused_task_has_end_action、test_end_does_not_submit_reject_as_cancel、test_ending_disables_respond_and_new_message、test_native_parts_remain_single_approval_owner、test_switched_thread_ignores_late_end_result。** mock publicRuntime +真实adapter对照；ending状态仅从服务端response/interrupt读回投影，按钮点击不立即清空审批。
+
+```typescript
+expect(endRequest.interruptIds).toEqual(fullInterruptGroup);
+expect(newMessageAllowedDuringEnding).toBe(false);
+expect(lateEndResultAppliedToAnotherThread).toBe(false);
+```
+
+- [ ] **Step 2：Run（Desktop）** `pnpm test --runTestsByPath src/components/chat/__tests__/approval-presentation.test.tsx src/components/__tests__/MyAssistant.test.tsx`；先因paused时Stop不可见/无endintentFAIL。
+- [ ] **Step 3：在同审批卡显示“结束任务”，传当前Thread/checkpoint/整群ID/requestId。** 已有批准/拒绝接线不换；EndTaskResult externalResultUnknown 显示真实核实提示，保持busy。刷新沿唯一Runtime，不增加fetch轮询、第二state store或官方生成元素手工改造；MyAssistant保留用户已修改的run activity/task/source composition。
+- [ ] **Step 4：Jest PASS；** `pnpm exec playwright test tests/e2e/approval-presentation.spec.ts`。验证runtime state/interrupt真的消失、新消息真实HTTP被接纳；网络unknown/read-back和repeat按钮安全，不能用UI mock完成代替P02App接线。
+- [ ] **Step 5：出口／失败：** 用户能结束长期待审批任务，再回插件详情重试卸载；跨Thread资源由server判定。官方Runtime未公开所需refresh接点时停该接线验证，禁止自研消息转换/运行轮询。
+
+### Task 28 / T28：插件／Skills 通用流程 browser 回归
+
+**Command cwd:** `M/apps/desktop`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T24–T27；真浏览器的官方Runtime/typedclients流程，software仍fixture。
+
+**Files:**
+
+- Modify `M/apps/desktop/tests/e2e/plugin-management.spec.ts`
+- Modify `M/apps/desktop/tests/e2e/skill-catalog.spec.ts`
+- Modify `M/apps/desktop/src/lib/plugins/browser-fixture.ts`
+- Modify `M/apps/desktop/src/components/plugins/__tests__/plugin-operation-progress.test.tsx`
+- Reuse `M/apps/desktop/playwright.config.ts`（不改全局并发/marker）
+
+**官方接点／Interfaces:** consumeT09真实shape fixture和现有串行Playwright isolation；produce market/detail/install/navigation/config/三档/nativepending/Stop/busy/更新卸载/独立导入Skills的UI行为证据，不生成另一operation authority。
+
+- [ ] **Step 1：在E2E加入 test无软件先安装、同名native工具、关闭待审批旧任务、结束再卸载、乱序事件、配置冲突、缓存断网、同名独立Skills、无Key一次引导/稍后/后续更换、重装保留Key/Rhino不弹、已保存未启动与真实分类fixture。** assert持续状态和下一实际请求，不是只toast截图。
+
+```typescript
+expect(requestsAfterPausedUninstall).toHaveLength(0);
+expect(endedTaskAllowsRetryUninstall).toBe(true);
+expect(independentSkillStillListed).toBe(true);
+expect(firstInstallConfigurationDialogCount).toBe(1);
+expect(laterKeptInstalledEnabledAndPreview).toBe(true);
+expect(noPromptAfterRehydrateOrRhinoInstall).toBe(true);
+expect(savedKeyWithUnavailableSoftwareShownConnected).toBe(false);
+```
+
+- [ ] **Step 2：Run（Desktop）** `pnpm exec playwright test tests/e2e/plugin-management.spec.ts tests/e2e/skill-catalog.spec.ts`；初始目标断言FAIL，启动/fixture错误单列。
+- [ ] **Step 3：只修目标组件/client/fixture的真实缺口。** 使用现有PluginRuntimeProvider操作投影，保持fixture显式启动/隔离、无生产test权限；用官方Browser skill进行当前页面/console/交互观察，截图放仓库外。
+- [ ] **Step 4：E2E绿灯＋1440×900/1024×768/1920×1080/390×844，light/dark/system，键盘搜索、Dialog focus、权限、密钥输入、取消、卸载。** 每状态对照DesignSystem/现有页面，不改风格；100/125/150%Windows缩放在T34native验证。
+- [ ] **Step 5：出口／失败：** 记录URL/title/console/交互及截图限度，fixture不得声称Yak或工程软件通过。计划发布前production bundle不包含fixturecredential/入口。
+
+## 阶段 F：两个 Provider 迁移
+
+### Task 29 / T29：RFEM 首个迁移闭环与构建声明模式与真实 Key 连接
+
+**Command cwd:** `P/plugins/dlubal-rfem/provider（未来复制的独立project）`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T06/T07/T14/T18–T23；先RFEM形成独立包，旧主仓库Provider暂只读保留，新增模式仍在本包owner。
+
+**Files:**
+
+- Copy `M/apps/backend/plugins/dlubal-rfem/{dlubal_rfem_mcp/,tests/,scripts/,pyproject.toml,uv.lock,README.md,packaging/}` → `P/plugins/dlubal-rfem/provider/`（目标；排除.venv/.env/dist/cache/model/journal；同时按git tracked清单保留ORIGIN/NOTICES/身份数据，禁止漏文件或复制secret）
+- Modify目标 `P/plugins/dlubal-rfem/provider/dlubal_rfem_mcp/{core/config.py,core/server.py,core/operation_control.py,rfem/config.py,rfem/session.py,rfem/tools.py,managed_bootstrap.py,__init__.py}`
+- Modify目标 `P/plugins/dlubal-rfem/provider/scripts/{build_plugin.py,verify_plugin.py,build-plugin.ps1,verify-plugin.ps1}`
+- Modify目标 `P/plugins/dlubal-rfem/provider/tests/{test_managed_bootstrap.py,test_packaging_contract.py,test_operation_control.py}`
+- Create `P/plugins/dlubal-rfem/provider/tests/test_metadata_startup.py`（目标）
+- Create `P/plugins/dlubal-rfem/skills/rfem-workflow/SKILL.md`（目标）
+- Read `M/apps/backend/agent-server/skills/rfem-timber-engineering/` 与 tests/agent/test_rfem_timber_skill.py（独立来源保留，不擅改内容）
+
+**官方接点／Interfaces:** 现有build_mcp/create_asgi_app、typed registrations、RFEMSession.connection/ExecutionManager/OperationControl。拟在core/config定义StartupEnvelopeV2和ProviderLifecycleStatusV1，构建／测试metadata mode可缺业务Key/softwarebinding，但MCPbearer/build/port仍必需且所有工程工具不可分发；工程mode始终要求Host手动Key及软件条件，metadata不是正常无Key工程服务；StartupEnvelopeV2的schemaVersion及生成native.startupEnvelopeVersion均为2，不把现有V1decoder当已支持；状态帧只给Hostprocess安全事实generation/sequence/idle/running/unknown/inFlight，schema由本Provider导出，Host验证签名契约。`RFEMSession.connection()` 保留api_key_value直接传值、精确build检查；按P03核去掉对认证/授权/配额的构造重复尝试。8个工具（含health_check/get_rfem_execution）业务入口统一检查缺Key/已知失效/软件就绪；本地status不用新增API验证，后台安全结算另用同一OperationControl/journal owner路径；不读INI默认fallback。
+
+- [ ] **Step 1：复制后先原suite基线，再test_build_metadata_declarations_without_business_key_or_rfem、test_engineering_mode_requires_host_key、test_all_eight_tools_deny_missing_key_before_dispatch、test_official_sdk_uses_api_key_value_only、test_read_only_verify_counts_constructor_rpc_and_preserves_restriction_category、test_status_tracks_background_and_unknown、test_build_does_not_depend_on_main_repo。** Eight-toolnames/input/output与风险不删减；原skill静态内容若不能证明是附带来源，继续独立导入。
+
+```python
+assert metadata_tool_count == 8 and application_constructions == 0
+assert missing_key_engineering_dispatches == 0 and engineering_bootstrap_without_key_rejected
+assert api_key_value_from_host_pipe and not key_fallback_from_ini_env_or_workspace
+assert verification_mutations == 0 and auth_or_quota_failure_not_automatically_retried
+assert engineering_call_reports_actual_missing_precondition
+assert emitted_background_state == actual_operation_control_state
+```
+
+- [ ] **Step 2：Run（P/plugins/dlubal-rfem/provider）** `uv run --frozen --extra test python -m pytest -q tests/test_metadata_startup.py tests/test_managed_bootstrap.py tests/test_packaging_contract.py tests/test_operation_control.py`。应先因原strictkey／sourcepath绑定FAIL，不能用P03lazy fixture替代本次真实bootstrap。
+- [ ] **Step 3：实现typed 构建声明模式、Key门槛、工程session及有界lifecycle状态输出。** 标准MCP declarations来自原注册；build_mcp的声明路径不要求构造有Key的RFEMSession，metadata全部工具call拒绝而list可用，不造假callable。工程模式Key由StartupEnvelope.Credential→RFEMConfig→RFEMSession→Application(api_key_value=...)，Host-only匿名管道仍唯一输入。安全错误分类保留供应商实际gRPC／明确原因（检查SDK包裹异常链）；不能仅UNAUTHENTICATED判Key错，合并授权/配额则apiAccessRestricted。真实验证只读app-info，构造已有RPC需计数，15秒超时底层未结束保留busy并由现有Host安全清理；不加worker或SDKpatch。背景摘要来自同一个OperationControl.snapshot/journal，stdout ready/status连续有界读取由T14消费，不承载工具schema/工程结果或自研tool协议。状态事件由同一execution owner生成，不新建worker或execution数据库；错误写回/帧失联保持unverifiable，未知事件保持unknown；startup/type schemas/根声明/receipt生成对齐，密钥仍匿名管道。configuration.schema.json 从同一typed Credential字段/配置类型派生，required保留dlubal-api-key，schema title/description和字段指南注解使用Spec7.6准确文案；不人工另写展示清单或普通schema。根name/version生成pyproject/module版本副本并由CI拒绝失配；不再人工维护多个版本。build入口增加已定义 `--plugin-root` 读取P/plugins/dlubal-rfem的根／Skills，packaging仍从已复制的P/plugins/dlubal-rfem/provider/packaging读取；不从M源目录读取。
+- [ ] **Step 4：完整包checks：** `uv lock --check`、`uv run --frozen --extra test python -m pytest -q`、`uv run --frozen --extra test ruff check dlubal_rfem_mcp tests scripts`、`uv run --frozen --extra test mypy dlubal_rfem_mcp`；build wrapper保持OutputDirectory/CacheDirectory参数，临时绝对输出目录生成ZIP，独立verify-plugin.ps1 -Artifact实际产物。真实制品的构建声明模式无Key/软件list_tools=8、工程分发全拒绝；工程模式缺Key bootstrap拒绝、SDK请求为零，普通已安装UI仅签名预览；Application/INI无元数据前置副作用。
+- [ ] **Step 5：出口／失败：** P root/Provider/runtime独立通过，M源不动；构建声明模式／缺Key零工程分发／手动Key契约／safe状态全部验；不把元数据模式当RFEM工程连接或软件正确。RFEM附带Skill为上述新workflow，既有rfem-timber独立来源不强制迁走；新模型功能验T32。
+
+### Task 30 / T30：Rhino Provider／Bridge／contracts 迁移闭环
+
+**Command cwd:** `Python／PS包脚本=P/plugins/rhino/provider；dotnet=P/plugins/rhino（未来，根global.json由本任务复制）`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T29通用链已证、T15；保留真实70工具与NativeAPI，先目标路径成功，不先删旧树。
+
+**Files:**
+
+- Copy `M/apps/backend/plugins/rhino/{rhino_mcp/,tests/,scripts/,pyproject.toml,uv.lock,packaging/}` → `P/plugins/rhino/provider/`（目标；排除环境/产物/用户数据）
+- Copy `M/apps/backend/plugins/rhino/global.json` → `P/plugins/rhino/global.json`（目标；保持native命令从此project根解析锁定SDK）
+- Copy `M/apps/backend/plugins/rhino/native/` → `P/plugins/rhino/native/`（目标；排除bin/obj）
+- Copy `M/apps/backend/plugins/rhino/contracts/` → `P/plugins/rhino/contracts/`（目标）
+- Modify目标 `P/plugins/rhino/provider/rhino_mcp/{server.py,bridge.py,managed_bootstrap.py,__init__.py}`
+- Modify目标 `P/plugins/rhino/provider/scripts/{build_release.py,release_probe.py,verify_release.py,build-release.ps1,verify-release.ps1}`
+- Modify目标 `P/plugins/rhino/native/RhinoMcpBridge.csproj`
+- Modify目标 `P/plugins/rhino/provider/tests/provider/{test_managed_bootstrap.py,test_result_unknown.py,test_mcp_census.py}`
+- Create `P/plugins/rhino/provider/tests/provider/test_metadata_startup.py`（目标）
+- Create `P/plugins/rhino/skills/rhino-workflow/SKILL.md`（目标）
+- Create `P/plugins/rhino/provider/README.md`（目标；当前`M/rhino`没有该README，不假称复制）
+
+**官方接点／Interfaces:** create_mcp_server/RhinoConnection/BridgeClient使用当前MCP SDK，不因统一迁入FastMCP重写；StartupEnvelopeV2的schemaVersion及生成native.startupEnvelopeVersion为2，可metadata-start、optional尚未就绪Bridge但分离MCP／Bridgecredentials，ProviderLifecycleStatusV1由该包typed导出。新Provider build增加 `--plugin-root`，native/contracts按该Root读取；supportedBuilds仅8.26.25349.19001，保持net48;net8.0与签名GUID/ABI/capability。
+
+- [ ] **Step 1：基线原suite后test_no_rhino_or_bridge_metadata_is_discoverable、test_late_bridge_connection_preserves_frozen_contract、test_result_unknown_is_not_completed、test_extracted_yak_and_provider_match、test_no_main_repo_import_or_path。** 实际tool census70/resource4（含templates）/prompt2保持，泛命令默认deny/ask风险不放开。
+
+```python
+assert (tool_count, resource_count, prompt_count) == (70, 4, 2)
+assert bridge_connections_during_metadata == 0
+assert unknown_write_blocks_release and extracted_native_matches_provider
+```
+
+- [ ] **Step 2：Run（P/plugins/rhino/provider）** `uv run --frozen --extra test python -m pytest -q tests/provider/test_metadata_startup.py tests/provider/test_mcp_census.py tests/provider/test_managed_bootstrap.py tests/provider/test_result_unknown.py`；缺Bridge原启动路径应目标FAIL。
+- [ ] **Step 3：实现metadata/lifecycle与新布局参数。** 真实registrations/rawTool目录不伪造；工程调用在Bridge未就绪时现有safe错误。lateBridge用P03已证接点，若需相同artifact/config的安全transport重建必须T14/T21匹配且无未结调用，不变普通配置；Nativeapply仍受logicalrefs约束。Bridge未知dispatch状态向Host/Agent保守保留；T18/T21保留MCP安全unknown类别/标记并让ExecutionAttemptRepository.mark_unknown，不能仅ToolMessage.status=error当完成。根版本生成pyproject/RELEASE_VERSION/Bridge/Yak副本并交叉核验；构建输入只收敛指定软件build，不删除SDK适配。两包原sign_catalog.py在新发行路径仅转为调用T07统一release-tool signing的薄CLI或在T36退役，不保留第二份人工发行数据。
+- [ ] **Step 4：Run包完整pytest/Ruff/mypy/uv lock check；Run（P/plugins/rhino）** `dotnet test native/tests/RhinoMcpBridge.Tests.csproj`、`dotnet build native/RhinoMcpBridge.csproj -c Release --locked-mode`。provider/scripts/build-release.ps1仍接受OutputPath/PythonRuntimeArchive/DotnetExe/UvExe，目标仅加PluginRoot；两次build＋verify-release.ps1 -ArchivePath真实产物验证两个TFM与capability一致，构建不打包软件自带RhinoCommon/Eto等程序集。
+- [ ] **Step 5：出口／失败：** 目标构建／无软件metadata/工具contract通过；不沿旧v0.1.1/0.1.2的历史实机结论声称本轮工具已验。失败保留M旧源/原可信版本，真实Yak/软件T33。
+
+### Task 31 / T31：两仓库接线与主程序源码独立性
+
+**Command cwd:** `Agent=M/apps/backend/agent-server；Tauri=M/apps/desktop/src-tauri；Desktop=M/apps/desktop；P根工具=P/`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T29/T30、T16/T24–T28；在隔离测试安装目录对新路线联合切换，源码尚不删除。
+
+**Files:**
+
+- Modify `M/apps/desktop/src-tauri/src/plugins/{manager.rs,mod.rs}`
+- Modify `M/apps/desktop/src-tauri/src/lib.rs`（仅插件command/composition注册）
+- Modify `M/apps/desktop/src-tauri/build.rs`（仅插件capability contracts）
+- Modify `M/apps/desktop/src/lib/plugins/{client.ts,agent-client.ts}`
+- Modify `M/apps/backend/agent-server/tests/integration/{test_plugin_graph_factory.py,test_plugin_approval_execution.py,test_rhino_plugin_runtime.py}`
+- Modify `P/tests/test_artifact_binding.py`（目标T07已有）
+- Modify `P/.github/workflows/verify.yml`（目标T08已有）
+
+**官方接点／Interfaces:** consume生成typedHost/Agent契约与两真实ZIP；安装只走same Installer/sourcebinding，Agent官方MCP、Frontend唯一Runtime；不把P代码路径作为运行依赖。旧fixedstart/attach/reassign control从normalUI撤出，必要原生routines仍在M。
+
+- [ ] **Step 1：test_installed_artifact_runs_with_source_tree_unavailable、test_both_plugins_share_contract_and_ui、test_new_fixture_name_requires_no_core_enum_change。** 在仓库外临时构建输入快照／隔离安装目录运行；该目录只是测试输入，不是Git工作区或分支，测试不移动/隐藏用户真实M源码；test-onlyfilesystem view不包含provider源码即可验证。
+
+```python
+assert installed_artifact_starts_without_main_repo_provider_sources
+assert third_fixture_needs_no_new_core_plugin_name_case
+assert no_cross_repository_runtime_import
+```
+
+- [ ] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/integration/test_plugin_graph_factory.py tests/integration/test_plugin_approval_execution.py tests/integration/test_rhino_plugin_runtime.py`；红灯应真实source依赖/固定分支，新包验证失败不旁路trust。
+- [ ] **Step 3：统一切换PluginManager的genericcomposition、command注册与T24activeclients。** 切默认入口前先按现有owner核清旧未结Run/审批/unknown与native journal，无法安全结清则保留相关旧链和证据；不清Thread/history或强杀软件。M只保留安装/软件探测/Yak/secret/process/Agent组件；P独立CI调用project，不M跨import。编译内置目录仅明确可信cache种子、T35切正式single来源；不增加第二长期更新市场或普通UI任意asset导入。
+- [ ] **Step 4：合同检查、Agent集成、Tauriowner focused、Desktop完整typecheck/Jest/build通过。** 目标P full suites已通过；安装后的所有依赖来自自包含artifact，当前源目录仅开发／测试目标。独立Skills原流程回归。
+- [ ] **Step 5：出口／失败：** 隔离候选路径完整可测试，但主仓库旧Provider/专属leaf直到T32–T35证据闭合后T36退役；任何失败不覆盖日常用户完整安装/Thread或未结journal。
+
+## 阶段 G：真实软件验收、唯一发行切换与清理
+
+### Task 32 / T32：RFEM 精确构建与八工具实机验收
+
+**Command cwd:** `包live脚本=P/plugins/dlubal-rfem/provider；真实UI=M/apps/desktop；工程模型使用隔离测试数据`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T31；用户已具备真实RFEM6.14.0013.249；实施核实际身份/API可用条件、用户手动密钥、独立Windows测试用户/隔离模型与当前开发态API/Agent。不部署新基础设施。
+
+**Files:**
+
+- Modify `P/plugins/dlubal-rfem/provider/tests/live/test_rfem_complete_contract.py`（目标T29复制）
+- Modify `P/plugins/dlubal-rfem/provider/scripts/run-live-contract.ps1`（目标T29复制）
+- Modify `M/apps/desktop/tests/e2e/dlubal-rfem-plugin-tauri-checklist.md`
+- Create `P/plugins/dlubal-rfem/provider/tests/live/test_unified_plugin_lifecycle.py`（目标）
+
+**官方接点／Interfaces:** existing secure interactive script＋真实Provider/MCPAdapter／Tauri IPC＋官方审批；`run-live-contract.ps1 -ArtifactRoot $verifiedRfemArtifactRoot` 参数是已验证解压目录，不是源码或秘密。live新增test用真实模型GUID、version和executionID核实际后条件。
+
+- [ ] **Step 1：列实机前置与隔离标记，按八工具逐项写后条件。** health/application/exactversion、typed inspect、写模型、计算、脚本、get_execution、结果读取；审批拒绝zero effect、批准exactone dispatch，临时模型留出baseline/readback，never覆盖用户模型。Key案例包括无Key安装默认开启/一次引导/稍后、八工具零分发、普通空配置保存、手动保存待验证、软件停止/API未开不报Key错误、只读验证无写/计算/脚本、Key更换不卸载及busy保护。错误分类实机仅用合法隔离凭据和真实可得响应，不能为配额场景耗尽团队额度；未触发明确未执行，用deterministic分类作为补充，不能代替真实工程验收。
+
+```python
+assert actual_software_build == "6.14.0013.249"
+assert rejected_write_effects == 0 and approved_write_dispatches == 1
+assert actual_model_postconditions_verified and background_execution_settled
+assert saved_key_then_software_unavailable_is_not_invalid_key
+assert read_only_verification_has_zero_engineering_effects and no_paid_api_polling
+```
+
+- [ ] **Step 2：先运行T29所有deterministic package gates与T31集成PASS。** 未满足精确软件/手动key/隔离环境则本live gate未执行，不把skip计通过。
+- [ ] **Step 3：用真实新制品在测试用户运行当前Tauri dev并手动供key；** Run（P/provider）`pwsh -NoProfile -File scripts/run-live-contract.ps1 -ArtifactRoot $verifiedRfemArtifactRoot`，不在命令/日志传key。通过真实UI开启／关闭／普通配置／权限／批准／拒绝／Stop／更新卸载；模型/计算结果独立读取验证。
+- [ ] **Step 4：逐工具、实际软件、实际后条件、permit/claim/后台settlement记录通过/失败/未执行。** running返回不等完成，get_execution确认后release；unknown保守核实，不换callID重发。版本不符不能临时扩大supportedBuilds。
+- [ ] **Step 5：出口／失败：** RFEM新完整链PASS才可退役/Stable；failed保留旧源与安装。真实模型/工程正确性限度分开记录，不让RFEM通过替Rhino签字。
+
+### Task 33 / T33：Rhino 精确构建、Yak／Bridge 与全部能力实机验收
+
+**Command cwd:** `包live脚本=P/plugins/rhino/provider；native=P/plugins/rhino；真实UI=M/apps/desktop；隔离Rhino测试文档`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T31；用户已具备真实Rhino8.26.25349.19001；实施核实际身份，用户正常启动/重启测试Rhino、独立未保存测试document与Windows隔离安装。不程序化关闭用户Rhino。
+
+**Files:**
+
+- Modify `M/apps/desktop/tests/e2e/rhino-plugin-tauri-checklist.md`
+- Create `P/plugins/rhino/provider/tests/live/test_unified_rhino_contract.py`（目标）
+- Create `P/plugins/rhino/provider/scripts/run-live-contract.ps1`（目标）
+- Modify `P/plugins/rhino/provider/tests/fixtures/expected_mcp_catalog.json`（目标T30复制；仅真实声明变化时更新并绑定风险）
+
+**官方接点／Interfaces:** live脚本 `run-live-contract.ps1 -ArtifactRoot $verifiedRhinoArtifactRoot` 调实际installedMCP/nativeBridge；新test用MCPdeclaredschemas构造每工具合法参数与几何/对象/layer等真实后条件，不fakeBridge。Guid/ABI/capability/两TFM/software验证保持。
+
+- [ ] **Step 1：准备无Rhino环境／有Rhino未启动／已启动旧Bridge的三条真实生命周期清单。** 先包安装/preview，后兼容软件→Yak本地安装→用户正常启动/重启→真实连接；每tool执行或明确限制，70/4/2发现不是70项工程功能通过。
+
+```python
+assert actual_software_build == "8.26.25349.19001"
+assert installed_before_rhino and native_loaded_only_after_normal_start
+assert actual_geometry_readback_matches_write and unknown_write_not_replayed
+```
+
+- [ ] **Step 2：T30 native dotnet/Provider full checks、T31全链先绿灯。** 精确构建缺失则live未执行；版本或旧response/capability不匹配不得据历史新版发布推断已修复。
+- [ ] **Step 3：Run（P/rhino/provider）** `pwsh -NoProfile -File scripts/run-live-contract.ps1 -ArtifactRoot $verifiedRhinoArtifactRoot`；从真实UI/mcp调用读写geometry/layer/attributes/resources/prompts；危险泛命令先验证默认禁用，确需受控测试时审批且仅测试doc。
+- [ ] **Step 4：验证对象ID/几何/计数/属性真实readback、批准/拒绝/Stop、副作用unknown不重放、更新待重启与uninstall磁盘/loaded分离。** NativeYakuninstall后下次用户正常启动生效；只删自有components与测试doc对象，用户应用/文件/独立包不删除。
+- [ ] **Step 5：出口／失败：** 每项支持范围有实证，失败包不Stable、不删旧源；unsafe/软件暂忙显式限制，不能修改fixtureexpected来覆盖实机错误。
+
+### Task 34 / T34：A/B/C、配置资源、离线与失败的联合native验收
+
+**Command cwd:** `Agent=M/apps/backend/agent-server；Desktop=M/apps/desktop；两Provider各自己的P/project；只隔离测试数据`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T32/T33（可在各自测试机分批）；真实Tauri/Provider与官方Runtime，不添加退出Run恢复测试。
+
+**Files:**
+
+- Modify `M/apps/desktop/tests/e2e/{dlubal-rfem-plugin-tauri-checklist.md,rhino-plugin-tauri-checklist.md}`
+- Modify `M/apps/backend/agent-server/tests/integration/{test_plugin_logical_scope.py,test_plugin_maintenance_race.py,test_plugin_task_end.py}`（T19/T20/T22计划新增）
+- Modify `M/apps/desktop/tests/e2e/plugin-management.spec.ts`
+
+**官方接点／Interfaces:** 复用T01/T02case顺序，live打真实工具／Bridge；测试只能故障注入自有Provider/安装worker／受控transport，不杀用户软件或修改日常Agent。结果证据包含logicalID/configrevision/artifact/Thread/claim与操作次数，不泄漏路径/token。
+
+- [ ] **Step 1：按SpecA01–A24写验收勾选映射。** 必含同Thread新消息、HITL改普通配置/权限、并发Thread关闭、调用间隙busy、pendingR2不早杀R1、结束待审批再卸载、背景返回running仍busy；包含A04/A06/A11/A21的新凭据子场景、一次弹窗与Rhino不弹、HITL/busy更换/删除零副作用，secret迟到验证不改变当前revision。
+
+```python
+assert a_revision == resumed_a_revision and b_revision == saved_latest_revision
+assert old_thread_keeps_rhino and new_thread_has_no_disabled_rhino
+assert paused_or_background_execution_blocks_uninstall
+```
+
+- [ ] **Step 2：对应deterministic tests和T28浏览器先PASS。** live不具备软件或当前owner不能核结算时标未执行／待核实，不自动放资源。
+- [ ] **Step 3：真实场景执行：** A保持旧revision，B用最新；B关闭无能力、A仍可用；parallel结束不再dispatch；providercrash同发行可重建且旧action不重发；离线坏市场保留已验cache/已安装；无软件先装→激活；资产commit/Yak失败observed修复。只验当前运行和安装事务，不验桌面退出后继续Run。
+- [ ] **Step 4：native100/125/150%缩放、light/dark、中文IME、Dialog焦点、“保存并验证连接”/“稍后设置”/后续更换与删除、密钥清理、busy会话导航与真实错误持续状态核查。** 记录真正通过与mock/native/live层次，已知撤销/损坏文件不能靠cache绕过。
+- [ ] **Step 5：出口／失败：** Spec本期六Gate闭合或明确未支持范围；unknown写次数受控、无静默重放，owned测试资源结算读回。任何核心A/B/C失败则不切Stable/删旧代码，不重复整个测试直到有新改动／未解疑点。
+
+### Task 35 / T35：正式发行候选、签名资产／Actions验收与Stable最后确认
+
+**Command cwd:** `Git／gh／发行编排=P/；Host配置验证=M/apps/desktop/src-tauri；各Provider构建仍用各自P/project`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T31–T34、localP内容/制品全部审阅；远端在T06已创建，CI在T08开始验证；本任务核实际Release候选／签名／资产／Actions与完整真实验收报告，只在公开StableRelease／加入正式市场前等待用户最后确认。此前阶段不因此停建库／CI。
+
+**Files:**
+
+- Modify `P/.github/workflows/{verify.yml,release-plugin.yml}`（目标T08创建）
+- Modify `P/scripts/{generate_marketplace.py,sign_marketplace.py,generate_stable_view.py}`（目标T08创建）
+- Modify `P/.agents/plugins/marketplace.json`（目标T08创建）
+- Create `P/.agents/plugins/marketplace.snapshot.json`（目标，生成签名资料）
+- Create `P/published/dlubal-rfem/`；`P/published/rhino/`（目标：批准制品生成的完整根／Skills及引用资源、configuration.schema.json/tool-preview.json/README；不是人工源码或runtime二进制目录）
+- Modify `M/apps/desktop/src-tauri/src/plugins/host/marketplace.rs`（T10计划新增）
+- Create `M/apps/desktop/src-tauri/resources/plugins/official-source.json`
+- Modify `M/apps/desktop/src-tauri/resources/plugins/catalog.v1.json`（仅经验证seed/切换，旧更新出口T36删）
+
+**官方接点／Interfaces:** GitHubActions/Releases/API与既有Ed25519信任；OfficialSourceV1来自**实际获批仓库身份**，签名批准plugin/source范围。Stable市场更新使用固定repo的main中完整published视图及两市场文件原子Git tree（官方discovery＋signedsnapshot），不要用混合插件tag仓库的releases/latest来猜市场最新asset。下载源区分批准的GitHub/raw origin和固定assetCDN，仍只一个来源。
+
+- [ ] **Step 1：准备具体审阅包。** localP源码/NOTICES/排除敏感扫描、两包确切版本/tag/构建hash/真实验收、signer公共身份与scope、市场序号/digest；没有新版本授权不复用旧immutabletag改bytes，不能填假值。
+
+```python
+assert anonymous_download_digest == signed_release_digest
+assert configured_source == actually_approved_repository_source
+assert stable_market_only_lists_anonymously_reverified_complete_releases
+assert published_root_and_static_files_match_approved_artifact_inventory
+assert unpublished_main_candidate_never_changes_stable_source_view
+```
+
+- [ ] **Step 2：提交完整Stable候选与验收报告，等待最后确认。** 已确定XIAOYUGAN666/opendesign-plugins身份和建库/普通Commit/Push许可，不再申请。先运行实际verify/release candidate workflow（仅draft）、签名与安全检查、认证下载draft资产复验，并从实际已验制品预生成完整Stable视图与两market文件、签名视图inventory（全部只放忽略的候选输出，不提交正式published）；检查标准包相对资源闭合、无假mcp endpoint，native入口仍只在Windows安装资产内执行。报告视图逐文件hash、根与receipt一致、候选main不影响正式路径；批准后只公开这些字节；两软件及G01–G06逐项状态报告（G06退役子项待T36，不假称全部完成，不把它反向设成T35前置）；明确哪些公开下载检查只能在发布后完成。报告精确版本/tag、commit、签名身份、全部asset hash/length、拟市场sequence/digest及发布后验证方案。未确认前保持draft，不公开Stable，不把候选版本提交正式marketplace；CI环境批准只有在与用户本次具体候选确认绑定时才是发布许可。
+- [ ] **Step 3：取得候选最终确认后，公开同一StableRelease并核匿名资产，再提交正式市场。** 使用T06已创建远端、既有团队批准signer和candidate assets；不重复创建仓库、不重新生成不同bytes覆盖获批hash。匿名HTTPS复验通过后，核对预生成marketplace候选仍绑定同一制品根/receipt/有效签名，公开同一published视图及两市场文件、在P/main单commit正常Push；main上其他候选源码不自动进入Stable。M保护source只固定已批准仓库和正式main市场，tag只标独立发行、不新增开发分支。公开资产复验失败则不更新市场并报告真实状态，不伪称已回滚公开Release。
+- [ ] **Step 4：Run localP生成/签名/完整archive verifier；实际同一main提交下视图/market/snapshot读取与来源绑定、匿名HTTPS安装、独立更新、市场离线cache和Roottrust验证PASS；再修改开发根为未发布候选的隔离生成fixture，正式路径/内容保持已批准Stable，不能在正式发布中改动批准制品。** 包版本互相独立，signer变更沿已有受信链／必要宿主升级，不接受目录自带的新根。
+- [ ] **Step 5：出口／失败：** 目录最后发布，失败保留旧可信快照；report明确远程操作实际结果。早期建库／CI与Stable发布结果分别报告；用户最后确认未到则本任务停在已验证draft候选、T36相关旧链退役等待实际替代证据。旧远程repos仅退出正常更新来源，归档/删除需另行具体授权，本任务不删除历史Releases。
+
+### Task 36 / T36：替代验证后退役旧源码／固定注册与长期文档
+
+**Command cwd:** `M根文档；Desktop=M/apps/desktop；Tauri=M/apps/desktop/src-tauri；Agent=M/apps/backend/agent-server；P两个Provider各project及P/plugins/rhino native根`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+
+**目标／依赖：** T31–T35全部相关替代证据（T35正式Stable最后确认／公开复验未完成则保留相关旧链，不假称完整迁移完成）；先核旧未结执行／审批／nativejournal，后删已替代实现。
+
+**Files:**
+
+- Retire `M/apps/backend/plugins/dlubal-rfem/`、`M/apps/backend/plugins/rhino/` 的Provider/native/contracts/build/test源码（准确副本已在P且独立通过；不是只按目录名删除）
+- Modify `M/apps/backend/plugins/{AGENTS.md,docs/architecture.md,docs/README.md}` 为迁出后owner/契约发行边界（不可声称仍有本地Provider运行源码）
+- Remove被替代 `M/apps/desktop/src/components/plugins/plugins/{dlubal-rfem/detail.tsx,dlubal-rfem/credential-panel.tsx,rhino/detail.tsx,rhino/connection-panel.tsx}`
+- Modify `M/apps/desktop/src-tauri/src/plugins/{manager.rs,commands.rs,operation.rs,presentation.rs}`（清固定名单/专属产品编排与旧控制，保留安全adapter）
+- Modify `M/apps/backend/agent-server/tests/integration/test_plugin_graph_factory.py`（源码独立性替代测试）
+- Modify `M/apps/desktop/src-tauri/tests/plugin_manager.rs`（第三稳定名字的真实通用接入）
+- Modify `M/apps/desktop/src/components/plugins/__tests__/{plugin-detail.test.tsx,rhino-detail.test.tsx}`（替换旧入口断言，保留安全与回归case）
+- Modify `M/docs/{status.md,development/setup.md,development/testing.md,architecture/overview.md,architecture/target-architecture.md,CHANGELOG.md,README.md}`
+- Modify `M/apps/desktop/docs/architecture.md`；`M/apps/backend/agent-server/docs/architecture.md`（只编辑本任务区域并保护dirty改动）
+- Modify `P/docs/releasing.md`、`P/plugins/dlubal-rfem/README.md`、`P/plugins/dlubal-rfem/provider/README.md`、`P/plugins/rhino/README.md`、`P/plugins/rhino/provider/README.md`（目标，来自T06/T29/T30）
+
+**官方接点／Interfaces:** 没有新增运行API。删除前referencegraph/rg确认：M无Provider跨import/源码路径依赖、P不导入Mruntime；Native Windows软件检测/Yak/pipe/JobObject、Host trust/secret/installationjournal、Agent approval/claim/Skills/唯一Runtime全部仍被保留。当前RFEM-timber独立Skill与对应验证不按内容相同删除。
+
+- [ ] **Step 1：写 test_main_repo_has_no_provider_source_dependency、test_core_has_no_plugin_name_registration，并将固定leaf回归case迁成genericcase。** 未结oldexecution/unknown/审批先由现有owner结束并核实，用户数据/Thread/checkpoints/独立Skills不删；不能迁旧数据为新权威或删除未知证据。
+
+```python
+assert no_main_repo_provider_source_dependency
+assert no_new_plugin_name_requires_core_registration
+assert safety_and_independent_skill_regressions_pass
+```
+
+- [ ] **Step 2：先运行T31源码不可见／T09第三名字／T32–T35替代证据。** 未通过相关软件不能删其旧树；旧Schema/currentdocumentation不一致先确认owner，而非批量format用户改动。
+- [ ] **Step 3：只删除已列且引用为零的旧源码/专属注册，更新最近长期文档与测试入口。** Windows递归删除前核实际绝对路径在已批准workspace内，用同一PowerShell LiteralPath处理；不删除apps/backend整体、用户安装数据、旧远程资源或运行进程。稳定长期决定若需ADR，按现有最大编号新增，不预占用户正在编辑编号，内容仅本期owner／singleformat与范围。
+- [ ] **Step 4：运行各owner要求的完整checks。** M/Desktop：check:plugin-contracts、check:skill-contracts、typecheck、pnpm test、lint、format:check、build、test:e2e；M/Tauri：cargo fmt --check、cargo clippy --all-targets -- -D warnings、cargo test、cargo check；M/Agent：uv run --frozen python -m pytest -q；P两个project各uv lock --check、fullpytest/Ruffformat/Ruffcheck/mypy、nativebuild/verifier；M根文档checker/selftests/diff-check和code修改后的graphify update .。环境/旧失败/skip逐项报告，不为“全绿”动无关模块。
+- [ ] **Step 5：整体review与停止。** SpecR01–R21（R19延后）/G01–G06/A01–A24有真实出口；新Provider源码只在P、单一市场、无固定名字新增分支，KB/child/Workspace业务无改。完成可审diff／验证后仅Commit本任务已验证hunks并核staged diff；P/main必要Push沿已定许可，无Force Push／历史改写／无关改动。PR不属本任务必要交付。不自动扩到生产部署、退出恢复或商业许可。
+
+## 需求、Gate 与验收映射
+
+下表指向负责实施及最终取证的任务。R19为本期非目标，没有实现任务。
+
+| Spec需求                          | 实施／取证任务                    |
+| --------------------------------- | --------------------------------- |
+| R01 单一官方Stable市场            | T06–T10、T35                      |
+| R02 独立版本／兼容更新            | T04、T07、T08、T10、T16、T35      |
+| R03 独立官方源码仓库              | T06–T08、T29–T31、T35             |
+| R04 精确工程软件                  | T04、T15、T29、T30、T32–T34       |
+| R05 自包含组件／自动接入          | T07、T12、T14、T15、T29、T30      |
+| R06 先安装、默认开启              | T12、T14、T15、T25、T32–T34       |
+| R07 总开关／新旧任务              | T11、T14、T19、T20、T25、T34      |
+| R08 合理自动重试                  | T14、T15、T21、T34                |
+| R09 三档权限                      | T17、T18、T21、T26、T32、T33      |
+| R10 持久偏好／语义对账            | T17、T21、T26                     |
+| R11 未连接真实预览                | T03、T07、T17、T18、T26、T29、T30 |
+| R12 下一逻辑Run／普通配置         | T01、T13、T18–T20、T26、T34       |
+| R13 审批／并发引用                | T01、T02、T19–T23、T27、T34       |
+| R14 安全更新／卸载                | T14–T16、T20、T22、T25、T34、T35  |
+| R15 事务／取消／中断              | T07、T12、T15、T16、T24、T28、T34 |
+| R16 保留／彻底清理                | T13、T16、T26、T34                |
+| R17 既有UI／单Runtime／独立Skills | T23–T28、T31、T36                 |
+| R18 离线市场／已安装              | T10、T25、T28、T34、T35           |
+| R19 桌面退出后Run恢复             | 明确延后；无当前任务、Gate或阻断  |
+| R20 迁移／替代清理                | T29–T36                           |
+| R21 分层真实证据                  | T01–T03、T28、T32–T36             |
+
+| Spec Gate                     | 负责任务／真实出口                     |
+| ----------------------------- | -------------------------------------- |
+| G01 根／native／发行信任      | T04–T11、T29–T31、T35                  |
+| G02 不可变配置／资源捕获      | T01、T13、T18–T20、T23、T34            |
+| G03 审批／Stop／结算          | T02、T03、T21、T22、T27、T32–T34       |
+| G04 包／软件／native分离      | T12–T16、T29、T30、T33、T34            |
+| G05 真预览／MCP／权限／Skills | T03、T07、T17、T18、T23、T26、T29、T30 |
+| G06 精确软件／UI／清理        | T28–T36，T32／T33不能由fixture替代     |
+
+| Spec场景                        | 负责任务                                            |
+| ------------------------------- | --------------------------------------------------- |
+| A01 市场／Stable视图／缓存      | T06、T08、T10、T25、T28、T35                        |
+| A02 第三名字内部包              | T04、T09、T11、T25、T31、T36                        |
+| A03 篡改／撤销                  | T04、T07、T10、T21、T35                             |
+| A04 无软件／Key先装及引导       | T03、T11–T14、T24–T26、T28、T29、T30、T32、T34      |
+| A05 迟装Rhino                   | T15、T30、T33、T34                                  |
+| A06 分阶段配置／认证真实状态    | T03–T05、T13、T14、T18、T24、T26、T28、T29、T32–T34 |
+| A07 取消／乱序／资产中断        | T12、T16、T24、T28、T34                             |
+| A08 延迟native失败／无apply卸载 | T12、T15、T16、T33、T34                             |
+| A09 待重启旧Bridge              | T15、T30、T33                                       |
+| A10 同源声明／真实分页          | T07、T18、T29、T30                                  |
+| A11 构建声明／签名预览／Key门槛 | T03、T07、T14、T17、T18、T29、T30                   |
+| A12 权限对账                    | T17、T26、T28                                       |
+| A13 安全默认／硬限制            | T17、T18、T21、T32、T33                             |
+| A14 下一消息A／B与普通配置      | T01、T13、T19、T20、T26、T34                        |
+| A15 HITL保留scope               | T01、T02、T19、T21、T23、T27、T34                   |
+| A16 多Thread关闭                | T01、T14、T19、T20、T34                             |
+| A17 捕获／维护竞争              | T01、T16、T20、T34                                  |
+| A18 Stop／后台／未知            | T02、T03、T20–T22、T27、T32–T34                     |
+| A19 整群放弃／Respond竞争       | T02、T22、T27、T34                                  |
+| A20 generation重连防重放        | T14、T18、T21、T30、T34                             |
+| A21 凭据替换保护／purge归属     | T13、T16、T20、T24、T26、T28、T32、T34              |
+| A22 插件／独立Skills            | T23、T28、T29、T31、T36                             |
+| A23 只读factory／保留字段注入   | T01、T05、T19、T22                                  |
+| A24 新路径／旧退役              | T31–T36                                             |
+
+## P01／P02／P03的放行点与剩余技术问题
+
+| 最小验证 | 必须先确认的真实行为                                                                                                                                                                            | 对应实施前置                                                                                       |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| P01／T01 | 当前Auth config承载、queued准入与factory、逻辑引用跨物理run、A/B/C和普通配置深冻结、正常/错误/cancel/HITL终结、捕获与维护互斥                                                                   | T13重启型资源apply、T19/T20运行路径；T04–T08不因此等待                                             |
+| P02／T02 | runtime写Thread当前受限；受限server-held结束intent可通过官方Auth边界；两次update_state＋END、并行interrupt、Stop/Respond/new消息竞争、Workspace既有draft owner结算                              | T21/T22安全路径、T27真实App结束接线；失败保留既有批准／拒绝／Stop，不开放泛写入                    |
+| P03／T03 | 两包真实构建declarations无Application/Bridge；RFEM工程仍必需Key。SDK构造RPC计数、15秒验证与同步RPC未取消时安全清理/分类；后台running/unknown由同一journal/status、无Key不启动工程Provider供预览 | T14运行状态/metadata接线、T18发现、T29/T30具体bootstrap；源码fixture只证可行，实际自包含包仍需再验 |
+
+这些是应用接线与Provider缺口，尚未在本轮执行；官方Graph Factory／ServerRuntime／MCPAdapter／HITL方向保持，不意味着组合场景已通过。某一probe失败只停止依赖它的关键路径，先保存实际失败原因并在同一官方接点缩小验证；不转换成自研Runtime或新增基础设施。正式部署、应用退出后恢复及许可证调查不进入本表。
+
+## 未来执行需要的授权与环境
+
+- 当前授权止于此文档。执行任何T01–T36前，需要用户明确批准实施计划；执行方式与并行分工届时按文件owner／依赖确定，不自动触发页首技能。
+- 已获明确实施授权后，常规可逆本地编码、现有tests和自有fixture按授权推进，不再逐项询问。同文件存在其他dirty工作时先按基线／diff保护其区域，只改本任务必要部分；无法安全区分就停该文件操作，不丢弃／搬运／格式化他人改动，不以干净workspace作前置。
+- 仓库身份和后续T06创建、必要Commit／P/main普通Push／Actions验证许可已确定；本轮不执行，用户最终确认文档并授权实施后无需重复申请这些许可。T35只在完整候选之后等待正式StableRelease／市场收录最后确认，签名沿既有团队批准trust/signer，不虚构或擅自扩大签名权限。旧远程资源删除及PR不在必要交付。
+- 用户已确认两精确软件构建具备，T32–T34不再询问拥有情况；执行时核软件身份/API、人工输入凭据和隔离模型／Rhino测试文档。用户正常启动／重启Rhino按真实待办进行，Host不代为关软件；不得写日常模型。缺条件标未执行，先完成可用的独立验证。
+- 确需付费模型／E2B、用户软件升级或修改日常安装时，先说明具体对象／成本与必要性并取得对应授权。P01/P02优先确定性模型，包安装/fixture无需这些操作。
+
+## 官方接口与本地证据索引
+
+Spec第3／4／17节保存已审计证据；本计划重新读取当前source/config/test，历史源码只用于格式对照。执行时先读相应当前官方skill和锁定源码。
+
+- [Graph Factory与ServerRuntime](https://docs.langchain.com/langsmith/graph-rebuild)、[LangGraph interrupt／Command](https://docs.langchain.com/oss/python/langgraph/interrupts)、[官方state更新](https://docs.langchain.com/oss/python/langgraph/persistence)：T01/T02的运行期原型和T19/T22接线；不增加桌面退出恢复目标。
+- [LangChain官方MCPAdapter与连接](https://docs.langchain.com/oss/python/langchain/mcp/connections)、[Deep Agents HITL](https://docs.langchain.com/oss/python/deepagents/human-in-the-loop)：T03/T18/T21保留真实发现、官方middleware和审批。
+- [assistant-ui LangChain Runtime](https://www.assistant-ui.com/docs/runtimes/langchain)：T27。本轮另读安装版本core的ThreadListRuntime／RemoteThreadListThreadListRuntimeCore和react-langchain useStreamRuntime，确认公开reloadMainThread；仍需P02/真实App验证hydration与结束中行为。
+- [Agent Plugins标准布局／扩展边界](https://agent-plugins.org/specification)、[官方Marketplace路径约定](https://developers.openai.com/plugins/build/plugins)：T04/T06–T08/T10/T35；source.path相对仓库根，published为生成的完整标准部分/静态视图、native仍仅由Host签名安装资产执行；com.openai可选。
+- Dlubal：[认证／API访问限制](https://apidocs.dlubal.com/access_control.html)、[vendor MCP安装](https://apidocs.dlubal.com/installation_mcp.html)、[RFEM Application](https://apidocs.dlubal.com/source/rst_methods/rfem_methods.html)、[请求计费](https://apidocs.dlubal.com/pricing.html)：T03/T14/T18/T29/T32。项目自有Provider与vendor dlubal-mcp、SDK三者不同；本轮只读核本地SDK2.14.13的构造app-info RPC与无timeout签名，未请求业务API。
+- [jsonschema官方文档](https://docs.rs/jsonschema/latest/jsonschema/)（本轮显示0.58.6）、[typify公开转换／替换接点](https://docs.rs/typify/latest/typify/)（本轮显示0.8.0）：T04/T05仅未来新增验证/生成依赖提案，版本、MSRV、schema能力需本任务编译/round-trip确认；当前未安装或改lock。精确版本文档URL本轮web工具不能读取，不把该错误当包不存在或已构建成功。
+- [GitHub仓库创建CLI](https://cli.github.com/manual/gh_repo_create)、[GitHub draft／publish流程](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)、[pnpm script参数](https://pnpm.io/cli/run)：支持T06早期建库、T08实际Actions和T35最后确认；本轮只查文档，未调用远端创建／发布。工具名限制另核本地安装的OpenAI FunctionDefinition源和Spec9.2所链Claude官方约束。
+- 主仓库真实验证入口：[测试文档](../../development/testing.md)、[Agent边界](../../../apps/backend/agent-server/AGENTS.md)、[Host边界](../../../apps/desktop/src-tauri/AGENTS.md)、[Frontend边界](../../../apps/desktop/src/AGENTS.md)、[Provider边界](../../../apps/backend/plugins/AGENTS.md)。这些路径已存在；P的所有文档／源码均为未来目标。
+
+## Writing-plans自审与停止点
+
+由本轮主代理按实际writing-plans的五项自审检查，未派发自审子代理，未调用executing-plans／subagent-driven-development。36任务各有5个未勾选步骤，共180；stage出口、跨仓库顺序、red/green命令、失败保留旧链及外部授权已写明。
+
+1. **Spec覆盖：** R01–R21、G01–G06、A01–A24均已映射；R19明确非本期。补充的普通配置revision与可选Codex展示分别落实T01/T13/T19/T26及T04/T11/T25。
+2. **步骤：** 每task有目标／依赖／Files／Interfaces、测试名称与核心代码断言、有效红灯、最小改动、验证出口。格式与fixture断言不冒充软件实测；测试代码仅观察断言，不预写整段产品实现。
+3. **类型／接口：** 修正当前ActionNormalizer.normalize／ExecutionAttemptRepository.claim／ExecutionGate.dispatch的真实名称；Host→Agent→Rust/TS/P单向生成。T18接口列完整签名，ordinary/secret隔离、compact snapshot／preview上界分开，Provider status不变第二工具协议。
+4. **Review Focus：** 五类均在所属test step有断言，包括嵌套配置、结束半成功、native未apply、无Codex根、70工具大publication／离线撤销／重连防重放；Composer旧任务eligibility与正常终结释放也纳入T01/T19/T20。
+5. **比例与依赖：** 不按代码逐行转录；T09源fixture→T07制品→T08市场消除了构建环，完整DAG明确T20→T15/T16、T16/T22→T24实际接线跨阶段串行，未受阻模块可并行。P根不建立共享Python环境，两个Provider原独立环境保留；源文件只有真实现有或清晰标注拟新建/复制目标。
+
+上一轮writing-plans实际检查（2026-10-13），保留历史记录，不作为本次最终修订的新通过主张；当时路径审计未正确捕获被Markdown破坏的测试目录完整token，本轮下方重审更正：
+
+| 检查                                                        | 实际结果                                                                                                                                             |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 根 `pwsh -NoProfile -File scripts/check-docs.ps1`           | PASS；既有status/testing长文提示保留，未修改两文档                                                                                                   |
+| `pwsh -NoProfile -File scripts/tests/check-docs.ps1`        | FAIL：首个Valid fixture预期0、实际1；源码对照确认fixture清单缺主checker要求的ADR0014/0015/0016。本轮仅允许两任务文档，未修改checker或fixture         |
+| 两目标文档Prettier                                          | PASS                                                                                                                                                 |
+| 旧结构／路径／依赖审计                                      | 旧36/180结构检查有效；路径通过结论撤销：审计截断了错误测试目录token。旧结果不证明完整路径正确；本轮重新核完整Files、Create/Copy来源、命令与DAG       |
+| Markdown本地链接／JSON                                      | PASS：100个本地链接存在、3个Spec JSON块可解析                                                                                                        |
+| RFEM标准根示例                                              | PASS：本地已缓存canonical与发布tag1.0.0两schema，带／不带com.openai均合法；非法根skills字段被拒。没有验证尚未生成的native schema、签名发行或软件执行 |
+| 两文档 `git diff --check` ＋untracked新文件NUL/no-index检查 | PASS；不能仅凭普通diff对未跟踪文件宣称完整检查                                                                                                       |
+| 产品tests／构建／P01–P03／native／真实软件／远程操作        | 本轮未执行；计划待审，不以此前Spec65个focused tests或旧软件验收替代本轮                                                                              |
+
+所有实施、构建、runtime probe、native与真实软件验收步骤仍未执行。最终交付后停止等待用户审阅，不启动任何计划任务。
+
+### 上一轮最终修订自审与实际检查（2026-10-13；历史记录）
+
+这是既有Spec／Plan的精修，未重新开展brainstorming／writing-plans，未调用执行技能或运行T01–T36。主代理按已读取writing-plans的覆盖、步骤、类型、Review Focus、比例五项自审：当前工作区与P/main边界一致；早期建库和最后Stable确认分开；正常语义名／异常消歧定义一处；完整DAG和图可达关系一致；生成与活动消费者切换有先后，T35不反向要求T36先清理；旧安全／独立Skills／知识库子智能体范围保留。没有发现未安排的关键架构矛盾；P01/P02/P03仍是未来关键路径前置，不是本轮已通过结果。
+
+| 本次检查             | 实际结果／边界                                                                                                                                                                                                                                              |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 根文档治理           | PASS：`pwsh -NoProfile -File scripts/check-docs.ps1`；status/testing既有长文提示保留                                                                                                                                                                        |
+| Checker自测          | FAIL：`pwsh -NoProfile -File scripts/tests/check-docs.ps1`的首个Valid fixture预期0、实际1；重新对照源码确认缺ADR0014/0015/0016。未改脚本，不声称全绿，不作为插件开发Gate                                                                                    |
+| 结构／DAG            | PASS：7阶段、36任务、180未执行步骤、36条cwd；113条直接依赖；图的46条约简边与完整表可达关系一致，给出的串行拓扑无环                                                                                                                                          |
+| 完整文件来源         | PASS：256个M现有路径引用、10个M前序Create引用；34个M Create／40个P Create当前均待创建；31个P Modify复制来源存在、11个P Modify前序目标可追溯，无虚构现有路径。整token检查替代上一版的截断检查                                                                |
+| 命令静态核对         | PASS：48条task测试命令引用与cwd／Files／前序Create/Copy对应，另核package.json、Jest、Playwright、pyproject与csproj/global.json；pnpm参数统一直传，Cargo单target，native根保留global.json。命令未实际执行                                                    |
+| 工具名文档算例       | PASS：语义例、64/65边界、标点／下划线／连续分隔／Unicode／长namespace；当前冻结Rhino目录70条静态原名投影唯一且长度合规。这仅核对文档规则，不是T18正式test或MCP discovery证据                                                                                |
+| 目标格式／链接／JSON | PASS：两文档Prettier、100个本地链接、3个Spec JSON块；canonical与发布tag1.0.0的标准根schema均通过，com.openai可删除，非法根skills被拒；不声称native schema／签名发行已验                                                                                     |
+| 空白检查             | PASS：受影响path的git diff --check，并对两untracked文档独立NUL/no-index检查                                                                                                                                                                                 |
+| 工具环境只读核对     | gh／pnpm／uv／cargo／dotnet／pwsh／Python命令可找到；dotnet SDK8.0.425存在，与当前global.json latestFeature范围相容；未更新依赖或构建产品                                                                                                                   |
+| Git／其他工作保护    | 本轮开始记录23个非目标dirty文件摘要；后续核查20个相同、3个在会话中发生其他变动，另有新dirty文件。所有本轮写入只针对这两文档，不回退/覆盖/提交这些并行变化。主分支仍005-desktop-agent-product，HEAD仍603e88ccc7a75a977db477289c55a659cd209979；P目录尚未创建 |
+| 产品／软件／远端     | T01–T36、产品tests、build、真实MCP／两软件／Actions／插件仓库创建／Commit／Push／公开Stable全部未执行。用户已确认软件具备，真正功能证据仍由未来Gate产生                                                                                                     |
+
+文档层面已具备最终确认后直接实施的条件；当前授权仍只到审阅。最终确认后在当前工作区执行，复用已定仓库许可，按DAG／P01–P03／G01–G06逐项验收；Stable最后确认保留，未满足或未执行不得写成通过。交付后停止，不自动开始任何任务。
+
+### 本轮 API Key 与 Stable 契约精修、自审和检查（2026-10-13）
+
+本轮仅修改这两份现有文档，按已读取 Superpowers writing-plans 的覆盖／步骤／类型／Review Focus／比例要求自审，并按 verification-before-completion 重新验证；未重开设计或计划、未调用执行技能。修订 T03–T08、T10–T14、T17/T18/T20、T24–T26、T28–T30、T32/T34/T35；7阶段36任务、编号、113条依赖和原拓扑均不变。新增行为落实既有任务，无T37。
+
+- **已澄清的契约：** 包安装／普通配置保存／独立secret写入／工程readiness分阶段，保留full required Key；显式安装后一次通用引导、稍后与后续更换/删除；缺Key签名预览可见但零工程分发；保存不是认证；真实认证/授权/配额及合并原因分别投影，transport探测不变付费API轮询。更换/删除busy零副作用，普通Run快照不掩盖真实失效。
+- **Stable一致性：** main中的published完整标准部分／静态视图由批准制品生成，根原字节与receipt一致；Host typed views契约先由T04导出，T06导入，T08生成/签名，T10验证，T35最终确认后同一Git tree发布视图和两市场文件。候选开发根不会升级正式Stable，native运行资产继续只从签名Release安装。
+- **自审补齐的接线：** 固定只读验证不能被自己的维护规则阻断；T18只读primitive先测，T20在同一registry按operationId提供受限验证借用并启用Host角色，普通工具/newscope仍禁止、无新计数系统，T24后联验完整链。T25只产生首次引导意图，T26消费真实表单，避免前向依赖；Provider包装材料归复制后的provider/packaging，Rhino contracts/global.json与native同级。
+- **仍需实施取证：** P01/P02组合场景、P03无Key真实构建声明／后台settlement、SDK构造RPC计数和同步RPC超时后的现有process-tree清理，T29/T32真实手动Key认证与工程结果、T34真实UI；Stable生成／签名／原子视图发布仍需T08/T10/T35实现。当前没有这些产品新行为的通过主张，不把未来部署／退出Run恢复／许可证调查加入阻断。
+
+| 本轮实际检查         | 结果与限制                                                                                                                                                                                                                                       |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 根文档治理           | PASS：根目录运行 `pwsh -NoProfile -File scripts/check-docs.ps1`；status/testing原有长文提示保留                                                                                                                                                  |
+| Checker自测          | FAIL：`pwsh -NoProfile -File scripts/tests/check-docs.ps1` 首个Valid fixture预期0、实际1；源码确认fixture缺主checker要求ADR0014/0015/0016，未改脚本，不是插件开发Gate                                                                            |
+| 两文档Prettier／空白 | PASS：仅目标两文件format/check；根目标git diff --check及两untracked文档NUL/no-index检查无诊断                                                                                                                                                    |
+| 完整路径／命令／DAG  | PASS：36任务、180未勾步骤、36 cwd；113依赖无环、46图边与表的传递闭包一致。261个M现有引用、10个前序Create引用、34个M Create/43个P Create待创建（含生成目录）、32个P复制来源与12个前序目标可追溯；48条测试命令引用静态核对无缺路径，未运行这些命令 |
+| 链接／JSON／官方根   | PASS：107个本地链接、3个JSON块；缓存canonical/tag1.0.0两官方根schema、带/不带Codex扩展及负向控制；新native/market typed schema尚未生成，不声称已通过                                                                                             |
+| 配置Schema阶段／覆盖 | PASS：Draft2020-12检查示例；full schema拒绝缺Key，按声明派生ordinary投影接受空对象且拒secret/未知字段，required保持；18项凭据/Stable覆盖断言及章节编号唯一检查通过。仅文档规则算例，不是T04正式实现test                                          |
+| 当前源码只读证据     | 验证UI的当前getTools不代表Dlubal认证；SDK2.14.13构造已有app-info RPC且方法无timeout参数；已核Key→Credential Manager→stdin→RFEMConfig→RFEMSession→api_key_value路径。未访问Credential Manager明文或调用业务API                                    |
+| 工作区保护           | 起始24个非目标dirty文件摘要全部保持；会话中其他工作提交了7530453fececb39bc2d2b96f3a804947100b6496，当前仍005-desktop-agent-product，仅两目标文档untracked。本轮未创建Commit／切分支／stage／清理；不回退外部HEAD变化。P目录仍未创建              |
+| 未执行               | T01–T36、产品tests/build、P01–P03运行probe、真实MCP/软件/原生安装、Actions、远程创建/Push/Stable发布均未执行                                                                                                                                     |
+
+本轮文档行为与任务映射已闭合；实际实现必须通过所列probe/Gate，不能把文档检查替代技术验证。停止供用户审阅，未获得正式实施授权前不执行任务。
