@@ -437,3 +437,71 @@ fn test_draft4_secret_only_required_projects_to_a_valid_ordinary_schema() {
     assert!(validate_configuration(&rules.ordinary_schema, &json!({})).is_err());
     assert!(validate_configuration(&rules.ordinary_schema, &json!({"port":1024})).is_ok());
 }
+
+#[path = "fixtures/plugins/mod.rs"]
+#[allow(dead_code)]
+mod fixtures;
+
+#[test]
+fn test_new_package_identity_uses_existing_routine() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = fixtures::unified::prepare_unified_fixture("fixture-engineering", directory.path());
+    let parsed = parse_plugin_manifest(&std::fs::read(root).unwrap()).unwrap();
+    assert_eq!(parsed.identity.package_id, "fixture-engineering");
+    let native = parsed.native.unwrap();
+    assert_eq!(
+        serde_json::to_value(native.routine).unwrap(),
+        json!({"kind":"managed-provider","version":1})
+    );
+    assert_eq!(native.startup_envelope_version, 2);
+}
+
+#[test]
+fn test_fixture_signature_never_authorizes_stable() {
+    use desktop_core::plugins::host::trust::PublisherTrust;
+    use ed25519_dalek::SigningKey;
+    let signed = fixtures::unified::fixture_signed_release();
+    assert_eq!(signed.release.package_id, "fixture-engineering");
+    let fixture_trust = PublisherTrust::new([(
+        "internal-fixture-only".into(),
+        SigningKey::from_bytes(&[9; 32]).verifying_key().to_bytes(),
+    )]);
+    assert!(fixture_trust.verify(&signed, 10, None).is_ok());
+    assert!(matches!(
+        PublisherTrust::production().verify(&signed, 10, None),
+        Err(PluginError::UntrustedRelease)
+    ));
+    let mut mislabelled = signed;
+    mislabelled.publisher_key_id = "publisher-v1".into();
+    assert!(matches!(
+        PublisherTrust::production().verify(&mislabelled, 10, None),
+        Err(PluginError::UntrustedRelease)
+    ));
+}
+
+#[test]
+fn test_fixture_source_negative_contracts_and_receipt_v2() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = fixtures::unified::prepare_unified_fixture("fixture-engineering", directory.path());
+    let bytes = std::fs::read(path).unwrap();
+    let parsed = parse_plugin_manifest(&bytes).unwrap();
+    let native = parsed.native.clone().unwrap();
+    let mut release = fixtures::unified::fixture_signed_release().release;
+    release.startup_envelope_version = native.startup_envelope_version;
+    release.platform = native.platform.clone();
+    release.software = native.software.clone();
+    release.adapter = native.adapter.clone();
+    assert!(parsed.verify_receipt(&release).is_ok());
+    assert!(ReleaseManifestV1::decode(&serde_json::to_vec(&release).unwrap()).is_err());
+    let mut value: Value = serde_json::from_slice(&bytes).unwrap();
+    value["extensions"]["io.github.xiaoyugan666.native"]["entrypoint"] = json!("../python.exe");
+    assert!(parse(&value).is_err());
+    value = serde_json::from_slice(&bytes).unwrap();
+    value["extensions"]["io.github.xiaoyugan666.native"]["routine"]["kind"] = json!("shell");
+    assert!(parse(&value).is_err());
+    let schema: Value = serde_json::from_slice(
+        &std::fs::read(directory.path().join("configuration.schema.json")).unwrap(),
+    )
+    .unwrap();
+    assert!(validate_configuration(&schema, &json!({"privateKey":"untrusted"})).is_err());
+}

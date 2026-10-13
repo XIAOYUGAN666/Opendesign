@@ -1,3 +1,5 @@
+#[allow(dead_code)]
+pub mod unified;
 use serde_json::{json, Value};
 
 pub fn release() -> Value {

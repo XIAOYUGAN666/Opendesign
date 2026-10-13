@@ -102,6 +102,10 @@ fixture Playwright 只证明 part partition、刷新 hydration、单一 approval
 
 ## Agent Server
 
+统一插件的确定性 discovery 测试使用独立插件源码仓库的内部 fixture。默认源码位于同级 `opendesign-plugins/tests/fixtures/fixture-engineering`；先在其中的 `provider/` 运行 `uv sync --frozen --extra test --extra build`，再执行下列 Agent 命令。fixture 自己维护环境与锁；Agent 测试只通过受控 subprocess 和标准 MCP 观察自包含 staged 制品，不 import Provider 包。`MANAGED_PLUGIN_FIXTURE_SOURCE` 可指定测试源码根，`MANAGED_PLUGIN_FIXTURE_STAGED` 可指定已构建的测试制品。缺少源码或独立环境属于测试准备失败，不能作为行为红灯。
+
+该 fixture 使用真实 MCP 声明和 Windows embedded CPython；首次构建需要下载并校验锁定的 runtime／Windows wheels。metadata 模式拒绝全部调用，execution 只操作隔离的合成文件。它不连接 RFEM／Rhino、不产生模型或 E2B 调用，也不替代真实工程后条件验收；已安装主程序不依赖这个测试源码路径。
+
 ```powershell
 cd apps\backend\agent-server
 uv run python -m pytest -q tests/agent tests/test_langgraph_config.py tests/settings

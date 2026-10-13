@@ -16,15 +16,16 @@
 
 执行基线：`D:/AI/Opendesign`，分支 `005-desktop-agent-product`，HEAD `97d238637b6ae71054ee2c1c285092aadcebd33d`；工作区／index 干净，`origin/005-desktop-agent-product` 实际远程 SHA 相同。两份批准文档及五角色配置已经存在于该基线；没有新 worktree／分支。当前显式依赖表核对为 36 任务、113 条直接依赖、无环；此前实施记录的 95 是计数错误，依赖边未变，历史文档检查计数不替代当前 DAG。
 
-| 任务      | 验收／审查状态                                                                                                                                                                                            | Git 交付状态                                                                             |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| T01 / P01 | P01 探针 Gate 已通过；11 项真实 HTTP 探针及 specified focused31 passed；final full749 passed/49 skipped/2既有beta warnings；准入别名负向控制真实失败并恢复，Sol High复审通过                              | Commit `4e4ce172` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实 |
-| T03 / P03 | 已通过组件可行性 Gate 和 Sol High 复审；RFEM focused13/full142+2skip，Rhino focused7/full393+14既有warning；Host stop及Windows树回收各1pass。固定只读验证全链仍须T14/T18/T20/T29接线，真实软件仍归T32/T33 | Commit `38afbb2d` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实 |
-| T02 / P02 | 接口可行性验收及Sol High审查通过；full757 passed/49 skipped/2既有beta warnings。Workspace草稿放弃接点仍缺失，负向探针保留busy；T22必须补齐生产接线和owner结算，不能据此宣称产品终结路径已完成             | Commit `910122e7` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实 |
-| T04       | 静态契约验收通过；Manifest18/focused40 pass+1ignore/fullCargo215 pass+11ignore；fmt/Clippy/check/export及原签名Skills复验通过；Sol High两轮修复后Spec/qualityPASS                                         | Commit `710540f8` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实 |
-| T05       | 第一轮修复及Sol High复审通过；最终Agent779 passed/49 skipped，Rust221 passed/11 ignored；focused23/14、fmt/Clippy/check/生成/typecheck/lint通过。旧V1及Host默认V2保留，运行接线仍属后续任务               | Commit `3f34466d` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实 |
-| T06       | 本地16文件／5项RED→GREEN及4份schema验证、5owner byte对账通过，Sol High审查通过；Public/main独立仓库已创建，无Stable／Provider迁移／CI主张                                                                 | P Commit `cbd34995` 已Push到origin/main，metadata与远程SHA核实；M进度Commit待独立交付    |
-| 其他任务  | 尚未执行                                                                                                                                                                                                  | 无任务 Commit／Push                                                                      |
+| 任务      | 验收／审查状态                                                                                                                                                                                                              | Git 交付状态                                                                                                         |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| T01 / P01 | P01 探针 Gate 已通过；11 项真实 HTTP 探针及 specified focused31 passed；final full749 passed/49 skipped/2既有beta warnings；准入别名负向控制真实失败并恢复，Sol High复审通过                                                | Commit `4e4ce172` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实                             |
+| T03 / P03 | 已通过组件可行性 Gate 和 Sol High 复审；RFEM focused13/full142+2skip，Rhino focused7/full393+14既有warning；Host stop及Windows树回收各1pass。固定只读验证全链仍须T14/T18/T20/T29接线，真实软件仍归T32/T33                   | Commit `38afbb2d` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实                             |
+| T02 / P02 | 接口可行性验收及Sol High审查通过；full757 passed/49 skipped/2既有beta warnings。Workspace草稿放弃接点仍缺失，负向探针保留busy；T22必须补齐生产接线和owner结算，不能据此宣称产品终结路径已完成                               | Commit `910122e7` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实                             |
+| T04       | 静态契约验收通过；Manifest18/focused40 pass+1ignore/fullCargo215 pass+11ignore；fmt/Clippy/check/export及原签名Skills复验通过；Sol High两轮修复后Spec/qualityPASS                                                           | Commit `710540f8` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实                             |
+| T05       | 第一轮修复及Sol High复审通过；最终Agent779 passed/49 skipped，Rust221 passed/11 ignored；focused23/14、fmt/Clippy/check/生成/typecheck/lint通过。旧V1及Host默认V2保留，运行接线仍属后续任务                                 | Commit `3f34466d` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实                             |
+| T06       | 本地16文件／5项RED→GREEN及4份schema验证、5owner byte对账通过，Sol High审查通过；Public/main独立仓库已创建，无Stable／Provider迁移／CI主张                                                                                   | P Commit `cbd34995` 已Push到origin/main，metadata与远程SHA核实；M Commit `bb574eec` 已Push到既有005分支，远程SHA核实 |
+| T09       | 内部fixture验收及Sol High审查通过；最终Agent785 passed/49 skipped/2既有beta warnings，Rust224 passed/11 ignored，P fixture4/root6；真实embedded startup2、MCP声明和隔离合成写入通过，正式Host接线／实机／Stable仍属后续任务 | P Commit `7bf26379` 已Push到origin/main并核实远程SHA；M任务Commit待独立交付                                          |
+| 其他任务  | 尚未执行                                                                                                                                                                                                                    | 无任务 Commit／Push                                                                                                  |
 
 当前子智能体接口没有 `agent_type` 选择参数，显式读取已批准角色指令并按角色写明模型／强度派发，不静默继承。新派发曾因既有 pending_init 名额耗尽被拒绝；主智能体继续 T01，空位释放后已派发 Sol High 逐任务审查。最多 3 子智能体，不含主智能体。
 
@@ -588,13 +589,17 @@ assert native_entrypoint_only_resolves_in_signed_windows_asset
 - Modify `M/apps/backend/agent-server/tests/agent/test_plugin_discovery.py`
 - Modify `M/apps/desktop/src-tauri/tests/plugin_manifest.rs`（T04计划新增）
 - Modify `P/tests/test_contract_import.py`（公开内容检查面向tracked／明确公开候选，不禁止合法ignored的独立Provider环境或dist）
+- Modify `M/docs/development/testing.md`；`P/README.md`（仅内部fixture的独立准备命令和证据边界）
 - Create `P/tests/fixtures/fixture-engineering/plugin.json`（目标）
 - Create `P/tests/fixtures/fixture-engineering/skills/fixture-workflow/SKILL.md`（目标）
 - Create `P/tests/fixtures/fixture-engineering/provider/{pyproject.toml,uv.lock,fixture_engineering/managed_bootstrap.py,scripts/build_fixture.py}`（内部目标、独立test环境，永不发布Stable）
+- Create `P/tests/fixtures/fixture-engineering/provider/{fixture_engineering/__init__.py,tests/test_fixture.py,tests/test_builder.py}`（同一独立项目的最小包与真实声明／构建检查）
 
 **官方接点／Interfaces:** Rust fixture `prepare_unified_fixture(package_id: &str, directory: &Path) -> PathBuf` 准备同标准根／受控入口测试布局；真实自包含ZIP/签名由T07生成，格式负向测试可用现有synthetic archive但不得记为运行证据；Python Mfixture仅启动/观察已构建fixture；真实typed tool source在P内部独立fixture project，使用现有官方 MCP/FastMCP：typed read-only echo＋受批准的 synthetic write，工程软件产品 requirement 沿已支持 routine。本 fixture 仅测试流程，不模拟真实工程正确性或放开用户导入；自己的provider项目固定FastMCP4.0.3/MCP2.2.0，test/build extra沿现有包固定cryptography50.0.1，独立lock/venv，不建立P根环境。fixture项目的 `build_fixture(plugin_root: Path, output_dir: Path) -> Path` 在其scripts/build_fixture.py复用当前已核实Windows embedded CPython 3.12.10＋frozen wheel inventory构建算法，输出临时staged tree；T07打包签名，不import RFEM运行模块或构建一个空runtime。
 
-- [ ] **Step 1：test_new_package_identity_uses_existing_routine、test_fixture_signature_never_authorizes_stable、test_fixture_tools_are_real_mcp_declared。** 稳定 package_id 为 fixture-engineering；本任务先验证Manifest解析、fixture metadata和已有routine kind，不改PackageRef/InstallRequest/presentation；真实manager接受新名字的绿灯归T11/T31。
+**fixture启动一致性：** 最终staged native声明startup 2时，fixture自身唯一typed decoder也须真正接受2；V1启动只可记录为基线实验。内部`StartupEnvelopeV2`沿既有受控stdin、loopback、generation/bearer/build与FastMCP接点，明确metadata／execution模式；metadata可缺data/software、不建文件或软件会话、拒绝全部工具分发，execution只允许隔离的合成操作。`startup-envelope.schema.json`从同一fixture模型导出并进入staged inventory，ready frame同源且不含bearer。软件标识／build必须明确为fixture自身合成声明并与根一致，不以此声称RFEM/Rhino已连接；正式Host的新decoder接线仍属T14。不得用“Manifest写2、运行decoder只有1”冒充自包含可执行制品。
+
+- [x] **Step 1：test_new_package_identity_uses_existing_routine、test_fixture_signature_never_authorizes_stable、test_fixture_tools_are_real_mcp_declared。** 稳定 package_id 为 fixture-engineering；本任务先验证Manifest解析、fixture metadata和已有routine kind，不改PackageRef/InstallRequest/presentation；真实manager接受新名字的绿灯归T11/T31。
 
 ```python
 assert parsed_package_id == "fixture-engineering"
@@ -602,10 +607,12 @@ assert discovered_tools == typed_fixture_declarations
 assert not fixture_signer_authorizes_stable
 ```
 
-- [ ] **Step 2：Run（Tauri）** `cargo test --test plugin_manifest`；Run（Agent）`./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/agent/test_plugin_discovery.py`。初始通用 identity 断言应失败，框架连接错误单独修 fixture。
-- [ ] **Step 3：实现fixture source/layout helper。** 使用真实独立 managed loopback MCP、同一标准声明、受控入口和 existing routine，不加入 runtime“本地包导入”command、测试根或测试 token 到正式 trust root。将T07 tests输入切到本fixture source，其archive在T07完成后生成。
-- [ ] **Step 4：T04 Manifest测试＋Agent真实fixture discovery通过，记录两插件同名echo的区分。** source/schema负向试验生效；asset/签名tamper在T07闭合；production bundle没有fixture根/凭据/入口。
-- [ ] **Step 5：锁定 fixture 的职责。** 后续 Host/UI/维护测试使用其同一结构，真实 RFEM/Rhino 验收依然独立；不维护测试专属第二工具 schema。
+- [x] **Step 2：Run（Tauri）** `cargo test --test plugin_manifest`；Run（Agent）`./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/agent/test_plugin_discovery.py`。初始通用 identity 断言应失败，框架连接错误单独修 fixture。
+- [x] **Step 3：实现fixture source/layout helper。** 使用真实独立 managed loopback MCP、同一标准声明、受控入口和 existing routine，不加入 runtime“本地包导入”command、测试根或测试 token 到正式 trust root。将T07 tests输入切到本fixture source，其archive在T07完成后生成。
+- [x] **Step 4：T04 Manifest测试＋Agent真实fixture discovery通过，记录两插件同名echo的区分。** source/schema负向试验生效；asset/签名tamper在T07闭合；production bundle没有fixture根/凭据/入口。
+- [x] **Step 5：锁定 fixture 的职责。** 后续 Host/UI/维护测试使用其同一结构，真实 RFEM/Rhino 验收依然独立；不维护测试专属第二工具 schema。
+
+**实际验收与限制（T09）：** 源码／测试15文件（M5/P10）及必要文档3文件；Agent最终全量785 passed/49 skipped/2既有beta warnings，654.42s，exit0；focused14 passed，Rust全量224 passed/11 ignored及fmt/Clippy/check通过，P独立fixture4项、根测试6项通过。真实embedded runtime的ready2、标准MCP metadata错误回执／零写入和隔离execution后条件已核实；默认临时staged目录在退出／构建失败时释放，显式外部staged目录保留。两connector的同名echo身份区分来自同一真实声明源，不代表两个独立安装包已被新manager接纳。曾有一次既有knowledge-publication协议用例退出清理TimeoutError：保留781 passed/1 failed记录，原用例复验1 passed，随后上述最终全量通过；未修改知识库／停进程代码、放宽断言或超时。签名负向测试仅现有synthetic legacy envelope，实际v2资产签名闭合仍归T07；没有真实RFEM/Rhino、正式Host新decoder、WebView或Stable验收主张。独立fixture环境准备及测试边界同步到长期测试文档和P README。
 
 ## 阶段 C：Tauri Host 通用化
 
