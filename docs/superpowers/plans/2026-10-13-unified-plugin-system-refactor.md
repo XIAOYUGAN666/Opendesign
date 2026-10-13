@@ -18,8 +18,10 @@
 
 | 任务      | 验收／审查状态                                                                                                                                                                                            | Git 交付状态                                                                             |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| T01 / P01 | P01 探针 Gate 已通过；11 项真实 HTTP 探针及 specified focused31 passed；final full749 passed/49 skipped/2既有beta warnings；准入别名负向控制真实失败并恢复，Sol High复审通过                              | 本任务验收完成，Commit／Push 待核实                                                      |
+| T01 / P01 | P01 探针 Gate 已通过；11 项真实 HTTP 探针及 specified focused31 passed；final full749 passed/49 skipped/2既有beta warnings；准入别名负向控制真实失败并恢复，Sol High复审通过                              | Commit `4e4ce172` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实 |
 | T03 / P03 | 已通过组件可行性 Gate 和 Sol High 复审；RFEM focused13/full142+2skip，Rhino focused7/full393+14既有warning；Host stop及Windows树回收各1pass。固定只读验证全链仍须T14/T18/T20/T29接线，真实软件仍归T32/T33 | Commit `38afbb2d` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实 |
+| T02 / P02 | 进行中：真实 Root 图审批结束、受限 state 写入及 Workspace owner 结算探针；尚未通过 Gate                                                                                                                   | 无任务 Commit／Push                                                                      |
+| T04       | 静态契约验收通过；Manifest18/focused40 pass+1ignore/fullCargo215 pass+11ignore；fmt/Clippy/check/export及原签名Skills复验通过；Sol High两轮修复后Spec/qualityPASS                                         | 正在创建本任务Commit／Push；尚未核实远程                                                 |
 | 其他任务  | 尚未执行                                                                                                                                                                                                  | 无任务 Commit／Push                                                                      |
 
 当前子智能体接口没有 `agent_type` 选择参数，显式读取已批准角色指令并按角色写明模型／强度派发，不静默继承。新派发曾因既有 pending_init 名额耗尽被拒绝；主智能体继续 T01，空位释放后已派发 Sol High 逐任务审查。最多 3 子智能体，不含主智能体。
@@ -330,6 +332,8 @@ assert observed["old_resource_stopped"] is False
 
 **官方接点／Interfaces:** support 定义 `async run_approval_probe(case: str) -> dict[str, object]`，case 为 approve/reject/stop-running/abandon-pending/parallel/stop-respond-race/partial-end/auth-write/workspace-draft。consume T01 隔离 fixture；produce 当前 writer node、checkpoint ID、完整 interrupt/tool-call 群、消息配对、scope ending、claim 保留及资源结算观察。as_node 由当前官方 graph inspection 确认，不猜 middleware node 名。
 
+**必要回归范围：** `M/apps/backend/agent-server/tests/agent/test_knowledge_subagent_fixture.py` 的既有协议测试仅修正流监听完成条件：等待同一 tool call 的 native finished 和 child values 回执，保持所有原有身份／结果／计数断言；不修改知识库或子智能体实现。当前生产 UI ordinary state hook 的允许行为须作为负向现状记录；受限 ASGI fixture 的 UI 拒绝不冒充产品已修复。Workspace Task draft 缺少放弃接点时保持 ending/busy 和草稿，后续 T22 必须在真实 owner 补齐并验收，不能用 commit 代替放弃。
+
 - [ ] **Step 1：新增 test_cancel_does_not_consume_hitl、test_reject_can_continue_model、test_abandon_pairs_only_undispatched_tool_calls、test_parallel_stop_respond_is_serial、test_partial_end_blocks_new_message、test_runtime_cannot_write_arbitrary_state、test_end_preserves_workspace_draft_owner。** 先读当前 auth/请求边界，按 Root build_agent_graph 的真实 topology 做确定性 fixture；只读模拟 API，避免 E2B/模型费用。断言：
 
 ```python
@@ -392,13 +396,19 @@ assert verification_timeout_keeps_busy and ambiguous_vendor_restriction_is_prese
 - Modify `M/apps/desktop/src-tauri/tools/export_plugin_contract.rs`
 - Modify `M/apps/desktop/src-tauri/Cargo.toml`；`M/apps/desktop/src-tauri/Cargo.lock`
 - Create `M/apps/desktop/src-tauri/tests/plugin_manifest.rs`
+- Modify `M/apps/desktop/src-tauri/tests/minimal_ipc_surface.rs`（仅新 Host 源文件的 reviewed inventory，不放宽 IPC 命令）
+- Create `M/.gitattributes`（本任务新 schema 的逐文件字节保留规则；现有签名 Skills 资源仅保留原签名字节，已有文件则合并）
+- Modify `M/apps/desktop/src-tauri/resources/skills/rfem-timber-engineering/{SKILL.md,references/rfem-execution.md,references/task-routing.md}`（既有签名资源的换行字节纠正；文本、catalog、签名与 Skills 实现不变）
+- Modify `M/apps/backend/agent-server/skills/rfem-timber-engineering/{SKILL.md,references/rfem-execution.md,references/task-routing.md}`（对应 source 保留相同原签名字节，不改指令内容或独立导入能力）
+- Modify `M/apps/desktop/docs/tauri-engineering.md`（静态 owner 契约、导出方式与未接线边界）
 - Create `M/apps/desktop/src-tauri/resources/plugins/schemas/agent-plugins-1.0.0.schema.json`
+- Create `M/apps/desktop/src-tauri/resources/plugins/schemas/host-contract.v3.schema.json`（typed exporter 生成）
 - Create `M/apps/desktop/src-tauri/resources/plugins/schemas/native-extension-v1.schema.json`
 - Create `M/apps/desktop/src-tauri/resources/plugins/schemas/plugin-configuration.schema.json`
 
 **官方接点／Interfaces:** produce `parse_plugin_manifest(bytes: &[u8]) -> Result<VerifiedPluginManifest, PluginError>`、`validate_configuration(schema: &Value, values: &Value) -> Result<Value, PluginError>` 、`derive_configuration_rules(schema: &Value, slots: &[SecretSlotV1]) -> Result<ConfigurationRules, PluginError>` 和 NativeExtensionV1／PluginConfigurationV1；ConfigurationRules 的 ordinary_schema／required_secret_fields 从单一 Provider schema 派生，不是第二人工 schema。Host typed 定义 SecretSlotV1（fieldId/componentId）、SecretSlotStatusV1（关联字段、派生 requiredForEngineering、configured、revision、status）和 PluginConnectionStateV1；PluginViewV2.connectionSettings 只含这些安全投影，不含值；Rust typed source→schemars 输出 native/config/IPC及既有市场envelope扩展：StableViewInventoryV1（packageId/sourcePath、规范相对file path/length/sha256）和 SignedMarketplaceV1 的 views 列表；inventory从批准制品派生，不是第二身份清单。VerifyPluginConnectionRequestV1在此HostContractV3先声明，handler归T11/T14；P与T10均消费同一导出schema，不能在T08手写另一envelope模型。标准 schema 固定官方 1.0.0 原始字节及摘要；不把 extension 内字段说成官方支持。
 
-- [ ] **Step 1：test_standard_root_without_codex_extension、test_unknown_required_native_protocol_rejected、test_manifest_receipt_identity_must_match、test_schema_external_refs_rejected、test_required_secret_applies_only_to_engineering_phase、test_secret_requirement_matches_signed_schema、test_unsupported_cross_secret_condition_rejected。** 对比带／不带 com.openai 的 identity 一样；标准 extra root `skills` 拒绝，未知客户端扩展不授 native 权；根版本／inventory 对齐。
+- [x] **Step 1：test_standard_root_without_codex_extension、test_unknown_required_native_protocol_rejected、test_manifest_receipt_identity_must_match、test_schema_external_refs_rejected、test_required_secret_applies_only_to_engineering_phase、test_secret_requirement_matches_signed_schema、test_unsupported_cross_secret_condition_rejected。** 对比带／不带 com.openai 的 identity 一样；portable parser 按官方 1.0.0 正文报告并忽略未知根字段／非对象 extensions，不校验未实现 namespace 的值，未知扩展不授 native 权，根 `skills` 不获得发现语义。团队 Stable 构建／receipt 校验严格拒绝这些非规范原根；两种边界分别测试，原根仍保留供签名绑定，不修改官方 schema。根版本／inventory 对齐。
 
 ```rust
 assert_eq!(with_codex.identity, without_codex.identity);
@@ -408,10 +418,10 @@ assert!(ordinary_empty_object_valid && required_secret_fields == ["dlubal-api-ke
 assert!(missing_secret_blocks_engineering && !missing_secret_blocks_package_validation);
 ```
 
-- [ ] **Step 2：Run（M/apps/desktop/src-tauri）** `cargo test --test plugin_manifest`。预期先因 parser/目标规范约束未实现 FAIL；不能用手写 fixture validator 宣称正式 native 已支持。
-- [ ] **Step 3：实现上述 signatures、NativeExtensionV1 与 HostContractV3 的 declared request/view types。** 将 Cargo 增量限定为未来必要的 `jsonschema = "=0.58.6"`（关闭默认 HTTP/file resolver），官方 validator 编译受信 bundled schema、拒绝外部 $ref／schema 网络 I/O，错误只传安全 category。复用平台／版本／入口／digest 类型，native routine kinds 仅 managed-provider/rhino-yak-bridge，未知要求准确不兼容。Provider configuration schema 仍是 Provider typed authority，Host 只验证／存储。保留 full required Key；derive 的普通投影移除 secret 及其 required、保留普通字段约束，拒绝 secret 输入普通接口；secret 类型/required 与 native slot 关联严格一致。不支持的跨 secret 条件在构建拒绝，不能临时忽略。密码注解不是安全存储实现；native 入口路径只在签名安装资产内解析，Stable 源码视图不作为启动根。
-- [ ] **Step 4：同 test PASS；** `cargo run --features build-tools --bin export_plugin_contract` 输出 HostContractV3 并包含标准根 fallback／配置请求。执行前核对 rustc/MSRV/lock，新增库不兼容时只暂停本任务依赖选择，不批量升级 Tauri／Agent 框架；校验者不打印输入 credential。
-- [ ] **Step 5：独立审阅导出文件和 lock diff。** native schema 与 typed source 一致，原 release/signature chain 未重定义；宏／生成契约的新文件纳入本任务验证，无第二插件规范。
+- [x] **Step 2：Run（M/apps/desktop/src-tauri）** `cargo test --test plugin_manifest`。预期先因 parser/目标规范约束未实现 FAIL；不能用手写 fixture validator 宣称正式 native 已支持。
+- [x] **Step 3：实现上述 signatures、NativeExtensionV1 与 HostContractV3 的 declared request/view types。** 将 Cargo 增量限定为未来必要的 `jsonschema = "=0.58.6"`（关闭默认 HTTP/file resolver），官方 validator 编译受信 bundled schema、拒绝外部 $ref／schema 网络 I/O，错误只传安全 category。复用平台／版本／入口／digest 类型，native routine kinds 仅 managed-provider/rhino-yak-bridge，未知要求准确不兼容。Provider configuration schema 仍是 Provider typed authority，Host 只验证／存储。保留 full required Key；derive 的普通投影移除 secret 及其 required、保留普通字段约束，拒绝 secret 输入普通接口；secret 类型/required 与 native slot 关联严格一致。不支持的跨 secret 条件在构建拒绝，不能临时忽略。密码注解不是安全存储实现；native 入口路径只在签名安装资产内解析，Stable 源码视图不作为启动根。
+- [x] **Step 4：同 test PASS；** `cargo run --features build-tools --bin export_plugin_contract -- --v3` 输出 HostContractV3 并包含标准根 fallback／配置请求。默认无参数导出保留现有 HostContractV2，T05 显式消费 V3；既有客户端在 T24/T31 联验前继续工作。执行前核对 rustc/MSRV/lock，新增库不兼容时只暂停本任务依赖选择，不批量升级 Tauri／Agent 框架；校验者不打印输入 credential。
+- [x] **Step 5：独立审阅导出文件和 lock diff。** native schema 与 typed source 一致，原 release/signature chain 未重定义；宏／生成契约的新文件纳入本任务验证，无第二插件规范。
 
 ### Task 5 / T05：Agent control authority 与生成消费者
 
@@ -1561,7 +1571,7 @@ Spec第3／4／17节保存已审计证据；本计划重新读取当前source/co
 - [assistant-ui LangChain Runtime](https://www.assistant-ui.com/docs/runtimes/langchain)：T27。本轮另读安装版本core的ThreadListRuntime／RemoteThreadListThreadListRuntimeCore和react-langchain useStreamRuntime，确认公开reloadMainThread；仍需P02/真实App验证hydration与结束中行为。
 - [Agent Plugins标准布局／扩展边界](https://agent-plugins.org/specification)、[官方Marketplace路径约定](https://developers.openai.com/plugins/build/plugins)：T04/T06–T08/T10/T35；source.path相对仓库根，published为生成的完整标准部分/静态视图、native仍仅由Host签名安装资产执行；com.openai可选。
 - Dlubal：[认证／API访问限制](https://apidocs.dlubal.com/access_control.html)、[vendor MCP安装](https://apidocs.dlubal.com/installation_mcp.html)、[RFEM Application](https://apidocs.dlubal.com/source/rst_methods/rfem_methods.html)、[请求计费](https://apidocs.dlubal.com/pricing.html)：T03/T14/T18/T29/T32。项目自有Provider与vendor dlubal-mcp、SDK三者不同；本轮只读核本地SDK2.14.13的构造app-info RPC与无timeout签名，未请求业务API。
-- [jsonschema官方文档](https://docs.rs/jsonschema/latest/jsonschema/)（本轮显示0.58.6）、[typify公开转换／替换接点](https://docs.rs/typify/latest/typify/)（本轮显示0.8.0）：T04/T05仅未来新增验证/生成依赖提案，版本、MSRV、schema能力需本任务编译/round-trip确认；当前未安装或改lock。精确版本文档URL本轮web工具不能读取，不把该错误当包不存在或已构建成功。
+- [jsonschema官方文档](https://docs.rs/jsonschema/latest/jsonschema/)（本轮显示0.58.6）、[typify公开转换／替换接点](https://docs.rs/typify/latest/typify/)（本轮显示0.8.0）：jsonschema 0.58.6 已在 T04 通过当前 Rust/MSRV 编译、离线校验及全量回归；typify 0.8.0 仍待 T05 安装与 round-trip，不能由本任务结果推断其可用。精确版本文档URL本轮web工具不能读取，不把该错误当包不存在或已构建成功。
 - [GitHub仓库创建CLI](https://cli.github.com/manual/gh_repo_create)、[GitHub draft／publish流程](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)、[pnpm script参数](https://pnpm.io/cli/run)：支持T06早期建库、T08实际Actions和T35最后确认；本轮只查文档，未调用远端创建／发布。工具名限制另核本地安装的OpenAI FunctionDefinition源和Spec9.2所链Claude官方约束。
 - 主仓库真实验证入口：[测试文档](../../development/testing.md)、[Agent边界](../../../apps/backend/agent-server/AGENTS.md)、[Host边界](../../../apps/desktop/src-tauri/AGENTS.md)、[Frontend边界](../../../apps/desktop/src/AGENTS.md)、[Provider边界](../../../apps/backend/plugins/AGENTS.md)。这些路径已存在；P的所有文档／源码均为未来目标。
 

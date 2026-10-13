@@ -5,6 +5,7 @@ pub mod catalog;
 pub(crate) mod diagnostics;
 pub mod download;
 pub mod installer;
+pub mod manifest;
 pub mod process;
 pub(crate) mod snapshot;
 pub mod trust;

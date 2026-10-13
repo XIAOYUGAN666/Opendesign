@@ -5,6 +5,149 @@ use serde::{Deserialize, Serialize};
 
 pub const MAX_REVISION: u64 = 9_007_199_254_740_991;
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SecretSlotV1 {
+    pub field_id: String,
+    pub component_id: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NativeRoutineV1 {
+    pub kind: NativeRoutineKindV1,
+    #[schemars(range(min = 1, max = 1))]
+    pub version: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum NativeRoutineKindV1 {
+    ManagedProvider,
+    RhinoYakBridge,
+}
+
+/// Host extension, never an Agent Plugins standard root field.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NativeExtensionV1 {
+    #[schemars(range(min = 1, max = 1))]
+    pub protocol_version: u32,
+    pub platform: PlatformV1,
+    pub host_contract: ContractRange,
+    pub agent_contract: ContractRange,
+    #[schemars(range(min = 2, max = 2))]
+    pub startup_envelope_version: u32,
+    pub routine: NativeRoutineV1,
+    pub entrypoint: String,
+    pub module: String,
+    pub components: Vec<ComponentV1>,
+    pub mcp: McpTransportV1,
+    pub software: SoftwareRequirementV1,
+    pub adapter: AdapterV1,
+    pub configuration_schema_version: u32,
+    pub configuration_schema_path: String,
+    pub secret_slots: Vec<SecretSlotV1>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native: Option<NativePackageV1>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PluginConnectionStateV1 {
+    MissingSecret,
+    StoredUnverified,
+    SoftwareUnavailable,
+    UnsupportedSoftwareVersion,
+    Verifying,
+    AuthenticationFailed,
+    AuthorizationRestricted,
+    QuotaRestricted,
+    ApiAccessRestricted,
+    Connected,
+}
+
+/// Safe state only. This DTO has no credential value or opaque secret reference.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SecretSlotStatusV1 {
+    pub field_id: String,
+    pub component_id: String,
+    pub required_for_engineering: bool,
+    pub configured: bool,
+    pub revision: u64,
+    pub status: PluginConnectionStateV1,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PluginConnectionSettingsV1 {
+    pub state: PluginConnectionStateV1,
+    pub secret_slots: Vec<SecretSlotStatusV1>,
+}
+
+/// Ordinary values are accepted only after validation against the derived schema.
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PluginConfigurationV1 {
+    pub schema_version: u32,
+    pub package_id: String,
+    pub revision: u64,
+    pub configuration_schema: serde_json::Value,
+    pub ordinary_schema: serde_json::Value,
+    pub values: serde_json::Value,
+    pub secret_slots: Vec<SecretSlotStatusV1>,
+}
+
+/// New generic declared view; existing runtime continues to return PluginViewV1.
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PluginViewV2 {
+    pub schema_version: u32,
+    pub package_id: String,
+    pub display_name: String,
+    pub description: Option<String>,
+    pub plugin_version: Option<String>,
+    pub revision: u64,
+    pub enabled: bool,
+    pub installation_state: crate::plugins::manager::PluginInstallationStateV1,
+    pub connection_settings: PluginConnectionSettingsV1,
+    pub error: Option<PluginError>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StableViewFileV1 {
+    pub path: String,
+    pub byte_length: u64,
+    pub sha256: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StableViewInventoryV1 {
+    pub package_id: String,
+    pub source_path: String,
+    pub files: Vec<StableViewFileV1>,
+}
+
+/// One signed binding for the official discovery file and its generated views.
+/// Runtime verification and origin policy are owned by the later marketplace task.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SignedMarketplaceV1 {
+    pub marketplace_schema_version: u32,
+    pub repository_identity: String,
+    pub sequence: u64,
+    pub marketplace_sha256: String,
+    pub releases: Vec<super::catalog::SignedReleaseV1>,
+    pub views: Vec<StableViewInventoryV1>,
+    pub publisher_key_id: String,
+    pub not_before: u64,
+    pub expires_at: u64,
+    pub signature: String,
+}
+
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema, thiserror::Error,
 )]

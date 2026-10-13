@@ -1,7 +1,19 @@
-use desktop_core::plugins::commands::HostContractV2;
+use desktop_core::plugins::{
+    commands::{HostContractV2, HostContractV3},
+    host::types::{NativeExtensionV1, PluginConfigurationV1},
+};
 
 fn main() {
-    let schema = schemars::schema_for!(HostContractV2);
+    // The default remains the currently active V2 contract for existing codegen.
+    // New consumers request the V3 declaration explicitly until runtime cutover.
+    let argument = std::env::args().nth(1);
+    let schema = match argument.as_deref() {
+        Some("--v3") => schemars::schema_for!(HostContractV3),
+        Some("--native") => schemars::schema_for!(NativeExtensionV1),
+        Some("--configuration") => schemars::schema_for!(PluginConfigurationV1),
+        None => schemars::schema_for!(HostContractV2),
+        _ => panic!("unsupported contract export"),
+    };
     println!(
         "{}",
         serde_json::to_string_pretty(&schema).expect("serialize plugin Host schema")

@@ -449,7 +449,7 @@ receipt.signature → 签名上述 release/archive、signer 和授权时间／�
 
 无软件或无 Key 时，UI 优先读取受签名约束的 `tool-preview.json`，不为展示启动不可用的完整工程 Provider。现有 [RFEM staged MCP 导出](../../../apps/backend/plugins/dlubal-rfem/scripts/build_plugin.py)已有真实声明来源；本期补齐受控构建／测试用的无 Key、无软件 metadata-only 声明模式。该模式不构造 Dlubal Application，不验证业务 Key，也不标记工程 ready；所有工程工具分发均被拒绝。它不替代用户所需 Key。实际 callable 仍由 [Agent discovery](../../../apps/backend/agent-server/app/agent/plugin_runtime/discovery.py) 的 MCPAdapter／ClientGroup 从实际 Provider 发现并核对摘要；签名预览不生成可执行工具。
 
-本轮对相同根示例运行 canonical 与发布 tag `v1.0.0` 的 Draft 2020-12 schema 校验，均为零错误；两份 schema 语义一致。负向验证确认根 `skills` 字段及非对象 extension 被拒绝。尚未验证 native extension schema、市场签名、实际 ZIP 或工程执行；这些是本期实现验证，不是新插件规范。
+设计轮对相同根示例运行 canonical 与发布 tag `v1.0.0` 的 Draft 2020-12 schema 校验，均为零错误；两份 schema 语义一致。负向算例确认严格 schema 校验拒绝根 `skills` 字段及非对象 extensions；这属于团队发行输入校验，不代表 portable 客户端的加载失败规则。官方 1.0.0 正文 §5.2／§8.1 要求客户端报告并忽略未知根字段和非对象 extensions，忽略未实现 namespace 而不校验其值；parser 必须遵守，且不得给根 `skills` 或未知扩展赋予执行语义。团队 Stable 构建／receipt 仍要求原根严格符合标准 schema；签名绑定原根，不绑定忽略字段后的投影。此处历史算例未验证 native extension schema、市场签名、实际 ZIP 或工程执行；实现进度以 Plan 的实际证据为准。
 
 ## 8. 安装、开关、连接、更新与卸载
 

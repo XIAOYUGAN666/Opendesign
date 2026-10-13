@@ -28,6 +28,16 @@
 
 质量基础是 rustfmt、Clippy、cargo test 与 cargo check。不得为绕过 ownership、concurrency 或 error check 滥用 unwrap、expect、unsafe、allow 或 broad trait object。
 
+### 统一插件的静态契约
+
+`src/plugins/host/manifest.rs` 使用本地固定的 Agent Plugins 1.0.0 官方 schema 校验标准根；portable 加载遵守规范正文的未知字段／扩展忽略规则，团队发行 receipt 则要求原根严格符合 schema。标准字段是唯一人工身份来源，`io.github.xiaoyugan666.native` 只定义本宿主支持的 Windows 原生 routine，不赋予未知扩展执行权限。native/config/安全 secret 状态及 Stable 视图 inventory 由 `host/types.rs` 导出；发行输入、执行资源和 Agent state 仍归各自 owner。
+
+配置校验采用固定 `jsonschema = "=0.58.6"`，关闭默认 HTTP/file resolver，额外拒绝外部引用并使用拒绝 I/O 的 retriever；这解决 Provider-owned JSON Schema 的离线校验，Tauri plugin 未提供相同的 schema 验证接点。增加的 validator 及必要传递依赖有维护和编译体积成本，不引入网络服务或新 runtime。普通配置 schema 与必需 secret 信息从同一签名 Provider schema 派生；完整 schema 保留工程连接所需 Key，普通配置投影校验拒绝 secret 值，secret 状态不读回明文。密码注解本身不提供安全存储。
+
+从 `apps/desktop/src-tauri` 运行 `cargo run --features build-tools --bin export_plugin_contract -- --v3` 导出新 HostContractV3 声明，`--native`／`--configuration` 分别导出对应 owner schema；默认无参数继续导出当前消费者使用的 HostContractV2。新类型声明不表示新的安装、配置、验证连接或 Agent 控制 handler 已接线；客户端切换须经过相应 owner 联验，当前活动入口继续保留。
+
+固定摘要的官方 schema、owner 导出文件、已签名 Skills 资源及其 Agent source 使用 `.gitattributes` 逐文件 `-text` 保留原始字节；签名文件中的 CRLF／混合换行也是文件身份，不能用格式化或自动换行转换改写。2026-10-13 的回归发现既有 Skills source／资源换行漂移，已按原签名 inventory 的长度及 SHA-256 纠正，仅变换换行字节，规范化文本与 HEAD 一致；catalog、签名、publisher 和 Skills 逻辑均未改变。
+
 ## 当前结构与依赖
 
 ```text

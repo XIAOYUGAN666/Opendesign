@@ -133,6 +133,38 @@ pub struct HostContractV2 {
     pub lifecycle_hint: PluginLifecycleHintV1,
 }
 
+/// New contract declarations only; runtime handlers are migrated by their owners.
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VerifyPluginConnectionRequestV1 {
+    pub package_id: String,
+    pub expected_revision: u64,
+    pub request_id: Uuid,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetPluginConfigurationRequestV1 {
+    pub package_id: String,
+    pub expected_revision: u64,
+    pub request_id: Uuid,
+    pub values: serde_json::Value,
+}
+
+/// Aggregate used only to export the new authoritative Host contract.
+/// Existing V2 consumers and registered commands remain supported unchanged.
+#[derive(JsonSchema)]
+pub struct HostContractV3 {
+    pub previous: HostContractV2,
+    pub standard_manifest: super::host::manifest::StandardPluginManifest,
+    pub native_extension: super::host::types::NativeExtensionV1,
+    pub plugin_configuration: super::host::types::PluginConfigurationV1,
+    pub plugin: super::host::types::PluginViewV2,
+    pub verify_plugin_connection_request: VerifyPluginConnectionRequestV1,
+    pub set_plugin_configuration_request: SetPluginConfigurationRequestV1,
+    pub signed_marketplace: super::host::types::SignedMarketplaceV1,
+}
+
 fn emit(app: &tauri::AppHandle, plugin: &PluginViewV1) {
     let _ = app.emit("plugin-lifecycle", PluginLifecycleHintV1::from(plugin));
 }
