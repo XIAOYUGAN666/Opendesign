@@ -24,7 +24,8 @@
 | T04       | 静态契约验收通过；Manifest18/focused40 pass+1ignore/fullCargo215 pass+11ignore；fmt/Clippy/check/export及原签名Skills复验通过；Sol High两轮修复后Spec/qualityPASS                                                           | Commit `710540f8` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实                             |
 | T05       | 第一轮修复及Sol High复审通过；最终Agent779 passed/49 skipped，Rust221 passed/11 ignored；focused23/14、fmt/Clippy/check/生成/typecheck/lint通过。旧V1及Host默认V2保留，运行接线仍属后续任务                                 | Commit `3f34466d` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实                             |
 | T06       | 本地16文件／5项RED→GREEN及4份schema验证、5owner byte对账通过，Sol High审查通过；Public/main独立仓库已创建，无Stable／Provider迁移／CI主张                                                                                   | P Commit `cbd34995` 已Push到origin/main，metadata与远程SHA核实；M Commit `bb574eec` 已Push到既有005分支，远程SHA核实 |
-| T09       | 内部fixture验收及Sol High审查通过；最终Agent785 passed/49 skipped/2既有beta warnings，Rust224 passed/11 ignored，P fixture4/root6；真实embedded startup2、MCP声明和隔离合成写入通过，正式Host接线／实机／Stable仍属后续任务 | P Commit `7bf26379` 已Push到origin/main并核实远程SHA；M任务Commit待独立交付                                          |
+| T09       | 内部fixture验收及Sol High审查通过；最终Agent785 passed/49 skipped/2既有beta warnings，Rust224 passed/11 ignored，P fixture4/root6；真实embedded startup2、MCP声明和隔离合成写入通过，正式Host接线／实机／Stable仍属后续任务 | P Commit `7bf26379` 已Push到origin/main并核实远程SHA；M Commit `b66124f1` 已Push到既有005分支并核实远程SHA           |
+| T07       | 最终P root19 passed，526.912s；9源码冻结、Producer同源schema1 passed、真实重复build字节一致；Sol High fix1 Spec／quality通过；fixture-only候选，不代表真实Provider／Stable                                                  | P Commit `eceed3d7` 已Push到origin/main并核实远程SHA；M仅Plan，Git交付待完成                                         |
 | 其他任务  | 尚未执行                                                                                                                                                                                                                    | 无任务 Commit／Push                                                                                                  |
 
 当前子智能体接口没有 `agent_type` 选择参数，显式读取已批准角色指令并按角色写明模型／强度派发，不静默继承。新派发曾因既有 pending_init 名额耗尽被拒绝；主智能体继续 T01，空位释放后已派发 Sol High 逐任务审查。最多 3 子智能体，不含主智能体。
@@ -512,7 +513,7 @@ assert not public_tree_contains_credentials_models_or_runtime_data
 
 ### Task 7 / T07：同源制品、preview、inventory 与 receipt 生成
 
-**Command cwd:** `P/（D:/AI/opendesign-plugins，未来目录）`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+**Command cwd:** `P/（D:/AI/opendesign-plugins，T06已创建）`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
 
 **目标／依赖：** T06/T09 契约与内部源fixture；当前两包 build/probe/verifier 源码经本轮核实，抽出小的发行编排，不把 Provider 共用成 Python runtime。
 
@@ -520,6 +521,7 @@ assert not public_tree_contains_credentials_models_or_runtime_data
 
 - Create `P/scripts/build_artifact.py`；`P/scripts/verify_artifact.py`；`P/scripts/sign_envelope.py`
 - Create `P/tests/test_artifact_binding.py`
+- Modify `P/tests/fixtures/fixture-engineering/provider/fixture_engineering/managed_bootstrap.py`、`scripts/build_fixture.py`、`tests/test_builder.py`，必要时`tests/test_fixture.py`（T09现有；真实typed配置／ready／官方MCP Tool预览及staged schema导出；原metadata／execution工具测试保持）
 - Create `P/plugins/dlubal-rfem/packaging/release-input.json`
 - Create `P/plugins/rhino/packaging/release-input.json`
 - Read `M/apps/backend/plugins/dlubal-rfem/scripts/{build_plugin.py,verify_plugin.py,sign_catalog.py}`
@@ -527,7 +529,7 @@ assert not public_tree_contains_credentials_models_or_runtime_data
 
 **官方接点／Interfaces:** `build_artifact(plugin_root: Path, output_dir: Path) -> Path` 首先调用T09的build_fixture验证通用发行；真实包builder由T29/T30后续接入，不是本任务的前置，`verify_artifact(archive: Path, receipt: Path, schema_bundle: Path) -> dict[str,str]` 从实际 bytes 独立验证。同任务sign_envelope.py定义 `sign_envelope(payload: dict[str,object], signer: Ed25519PrivateKey) -> dict[str,object]`，使用现有cryptography 50.0.1官方Ed25519与canonical bytes算法，只有发行工具调用；标准库tests以subprocess在内部fixture独立环境调用签名/复验CLI，不在P根建venv或import Provider运行包。规范化 preview 版本由 generated contract 锁定；分页 Tool 的 name/title/description/input/output/annotations/_meta 保留。
 
-- [ ] **Step 1：test_root_identity_drives_release、test_tool_preview_is_exported_from_staged_provider、test_inventory_has_no_self_digest_cycle、test_archive_receipt_cannot_be_rebound。** 先由T09的独立fixture builder生成staged tree，T07产出同格式 test artifact 驱动 verifier；交换根/ZIP/preview 一项即拒绝。
+- [x] **Step 1：test_root_identity_drives_release、test_tool_preview_is_exported_from_staged_provider、test_inventory_has_no_self_digest_cycle、test_archive_receipt_cannot_be_rebound。** 先由T09的独立fixture builder生成staged tree，T07产出同格式 test artifact 驱动 verifier；交换根/ZIP/preview 一项即拒绝。
 
 ```python
 assert receipt_release == extracted_release
@@ -535,14 +537,22 @@ assert archive_digest == receipt_archive_digest
 assert not accepts_swapped_root_or_preview and not inventory_self_digest_cycle
 ```
 
-- [ ] **Step 2：Run（P，stdlib unittest）** `python -B -m unittest discover -s tests -p test_artifact_binding.py -v`，预期绑定／独立 extracted 验证未实现 FAIL。
-- [ ] **Step 3：实现两函数。** Provider typed configuration/startup/lifecycle/tool source 生成configuration.schema.json/startup.schema.json/lifecycle.schema.json/preview/风险审核绑定；根身份是唯一人工来源；批准的根、完整Skills及相对资源、README兼容说明、配置/预览等静态内容全部进入同一files inventory，以供T08派生Stable视图，不从后续main开发目录补文件。files.json 索引根／preview/Skills/runtime，排除自身/release.json；release.filesDigest 与 toolCatalogDigest 生成，receipt.release 比较包内 release，archive length/hash 来自最终 ZIP；沿现有 Ed25519 canonical signing，不加第二手工清单。原核实脚本算法复用，runtime 构建独立。
-- [ ] **Step 4：同测试 PASS；同一当前Git工作区下仓库外不同临时输出目录的两次 build 比较 inventory/规范化声明与实际 archive 字节。** 双 Bridge TFM/capability 一致性与 full package verifier 留给 T30，不用假空 runtime 宣称 Windows制品通过。
-- [ ] **Step 5：审阅 unsigned candidate 及 independently extracted 证据。** 未形成真实资产的 hash／版本不预填；签名用内部测试 signer 时明确不得授权 Stable。
+- [x] **Step 2：Run（P，stdlib unittest）** `python -B -m unittest discover -s tests -p test_artifact_binding.py -v`，预期绑定／独立 extracted 验证未实现 FAIL。
+- [x] **Step 3：实现两函数。** Provider typed configuration/startup/lifecycle/tool source 生成configuration.schema.json/startup-envelope.schema.json/lifecycle.schema.json/tool-preview.schema.json/preview/风险审核绑定；根身份是唯一人工来源；批准的根、完整Skills及相对资源、README兼容说明、配置/预览等静态内容全部进入同一files inventory，以供T08派生Stable视图，不从后续main开发目录补文件。files.json 索引根／preview/Skills/runtime，排除自身/release.json；release.filesDigest 与 toolCatalogDigest 生成，receipt.release 比较包内 release，archive length/hash 来自最终 ZIP；沿现有 Ed25519 canonical signing，不加第二手工清单。原核实脚本算法复用，runtime 构建独立。
+- [x] **Step 4：同测试 PASS；同一当前Git工作区下仓库外不同临时输出目录的两次 build 比较 inventory/规范化声明与实际 archive 字节。** 双 Bridge TFM/capability 一致性与 full package verifier 留给 T30，不用假空 runtime 宣称 Windows制品通过。
+- [x] **Step 5：审阅 unsigned candidate 及 independently extracted 证据。** 未形成真实资产的 hash／版本不预填；签名用内部测试 signer 时明确不得授权 Stable。
+
+**既有契约对齐：** 保持T09实际startup2及现有SignedReleaseV1形状；T04的VerifiedPluginManifest.verify_receipt已对实际native/release启动版本比对，再仅以内部clone沿旧common字段验证，不改签名字节。当前活跃Host legacy decoder尚未接新路径仍属T11/T14，不能降级artifact到1或新增另一receipt协议以掩盖。T07仅生成真实内部fixture资产、独立验签／提取及候选；不更新production trust或公开Stable。
+
+**声明生成移交：** 内部fixture的配置、真实readyframe与完整preview由同一Provider typed源的ExactModel及官方MCP Tool生成；normalizationVersion为现有一致版本1。lifecycle schema此时仅描述fixture真实ready，不伪称正式后台execution状态已实现；后台协议接线归T14/T29/T30。真实包typed导出归迁移任务，Agent consumer以标准MCP及实际归一化authority复核，不能为静态验证新造Agent运行时或手工MCP schema。
+
+**内部候选风险证据：** risk-review.json及同源schema仅绑定确切staged Provider源码摘要、build与完整preview；T07内部候选标pending-review/internal-fixture-only及无真实工程软件验收，不自动授工具allow或虚构人工审核。文件进入同一inventory、独立verify核关联；正式安全审核及实机证据归T29/T30/T35，候选结构验证不可作为Stable批准。
+
+**实际验收／交付（2026-10-14）：** 通用工具先验证内部fixture；原4项有效assertion RED及后续schema/SBOM/路径负向RED均保留。Sol High首审四项Important（Windows设备名上标别名、可变ZIP重复打开、startup schema／真实envelope验证、必需secret声明误作空用户配置）经本任务fix1及定向复审全部解决，未放宽签名或required Key。最终P根 `python -B -m unittest discover -s tests -v`：19 passed、526.912s、exit0；Producer同源完整schema characterization：1 passed、6.58s；当前9源码hash复核一致。真实两次独立embedded build ZIP字节一致，33,767,988 bytes、SHA256 `feeb27b802313b982748d9d9911bb6ac1d0a6202ff2e457cc7ef99e7055a2cb3`；完整inventory4202项／SBOM70包、default签名复验及隔离metadata／execution合成后条件通过。原15项full及fixture4项仍为修正前历史结果；fix1未修改runtime源码或重用历史full作本轮验收。签名使用调用者受控内部测试key，无生产trust／Stable／真实工程软件主张。P仅9个源码／测试／generated release-input文件，M仅本Plan；P Commit `eceed3d7a684bd5c0bf7baa93379160386c4d4ae` 已普通Push并精确核对origin/main；M仅本Plan的独立提交／推送。
 
 ### Task 8 / T08：唯一市场生成与按插件独立 CI
 
-**Command cwd:** `P/（D:/AI/opendesign-plugins，未来目录）`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+**Command cwd:** `P/（D:/AI/opendesign-plugins，T06已创建）`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
 
 **目标／依赖：** T06建库及T07内部制品binding后生成测试目录；正式条目只纳入已获最终许可的Stable；CI／Releases 配置与运行数据分开，无本轮外部发布。
 
@@ -553,6 +563,7 @@ assert not accepts_swapped_root_or_preview and not inventory_self_digest_cycle
 - Create `P/tests/test_marketplace_generation.py`
 - Create `P/.github/workflows/verify.yml`；`P/.github/workflows/release-plugin.yml`
 - Create `P/docs/releasing.md`
+- Modify `P/README.md`、`P/AGENTS.md`（准确记录合法空发现目录、无已批准Stable／snapshot及独立CI准备）
 - Modify `P/.gitattributes`；`P/tests/test_contract_import.py`（T06结构测试收敛到合法市场／批准制品视图，保留公开安全断言）
 
 **官方接点／Interfaces:** `generate_stable_view(artifact_root: Path, receipt: dict, output_root: Path) -> Path` 从 T07 已验证发行输入生成完整标准根／Skills及闭合资源、同源配置／预览／README；大型 runtime/Yak 仅属于 Release 安装资产。`generate_marketplace(bindings: list[dict], output: Path, *, view_root: Path) -> Path` 仅从与 bindings 匹配的生成 Stable 视图产生 `./published/<id>` discovery，`sign_marketplace(raw: bytes, bindings: list[dict], sequence: int, signer: Ed25519PrivateKey, *, views: list[dict]) -> bytes` 生成T04导出的 SignedMarketplaceV1 签名 envelope（views使用同一StableViewInventoryV1，consume T07的sign_envelope，CLI在内部fixture／实际包的既有独立工具环境运行；key只读匿名stdin、发行secret由CI受控注入，不作args/env日志或插件运行依赖）。正式 roots 只从已批准 binding 对应视图读取，不扫描 main 开发 roots；manifest 字节、静态 inventory 和发行身份逐项一致，不维护另一人工插件名单；Artifact 下载位置只有实际已确认 Release 才填写。
@@ -574,6 +585,8 @@ assert native_entrypoint_only_resolves_in_signed_windows_asset
 - [ ] **Step 5：发布顺序和失败保留已证。** 控制 signer/repository/plugin scope、序号、授权有效期和已知撤销；不开展许可证调查或正式 installer 签名工程。
 
 **T06审查移交：** 原无Stable skeleton测试不可要求未来`published`字节永远等于当前开发根；T08须改为批准的不可变制品／receipt原字节，显式覆盖开发候选升级但旧Stable不变。只允许生成的官方marketplace结构，不把其`plugins`字段误认作第二人工身份；原“市场文件不存在”断言在本任务转为合法空Stable市场及未批准候选不收录。`published/**`须固定原字节checkout，避免Windows文本转换破坏已签名视图摘要，不能靠重签掩盖Git字节变化。
+
+**CI／候选边界预检移交：** verify使用独立Windows fixture环境及标准库根检查，真实Provider尚无项目时显式notPresent；action full SHA经官方实际ref核实，不复制旧浮动tag。公开仓库Actions artifacts不能作为私有渠道，默认仅允许无密钥／业务数据的内部合成fixture证据；真实Provider预发行候选不经公开artifact自动分发。release workflow默认只校验／构建候选，不自动创建tag或GitHub Release、公开Stable／市场；T35核确切根版本、已批准发行输入和显式候选操作后才创建所需draft。签名secret仅保护配置确证后才进入受控job，environment名称本身不是审批保护；没有现成签名环境不伪称已配置。T08合法空market只是发现结构，无已签名Stable snapshot／视图或客户端空列表UI验收主张；正式信任与首次批准发布仍T10/T35。
 
 ### Task 9 / T09：通用内部插件 fixture
 
@@ -843,9 +856,9 @@ assert!(unknown_execution_preserves_credentials_and_evidence);
 - Modify `M/apps/backend/agent-server/tests/agent/{test_plugin_preferences.py,test_plugin_authorization.py}`
 - Modify `M/apps/backend/agent-server/tests/integration/test_plugin_runtime_control_api.py`
 
-**官方接点／Interfaces:** `async PluginPreferences.read(identity: PluginIdentityV2, catalog: VerifiedToolPreviewV1) -> PreferenceSnapshot`；`async update(identity: PluginIdentityV2, catalog: VerifiedToolPreviewV1, expected_revision: int, changes: list[ToolPreferenceV2]) -> PreferenceSnapshot`。T17在types定义内部已验证视图VerifiedToolPreviewV1，consume T05的ToolPreferenceV2（三档disabled/ask/allow＋semantic fingerprint）；publication登记非执行清单，GET packages/<id>/tools无liveconnector也能工作。
+**官方接点／Interfaces:** `async PluginPreferences.read(identity: PluginIdentityV2, catalog: VerifiedToolPreviewV1) -> PreferenceSnapshot`；`async update(identity: PluginIdentityV2, catalog: VerifiedToolPreviewV1, expected_revision: int, changes: list[ToolPreferenceV2]) -> PreferenceSnapshot`。T17在types定义内部已验证视图VerifiedToolPreviewV1，consume T05的ToolPreferenceV2（三档disabled/ask/allow＋semantic fingerprint）；publication登记非执行清单，GET packages/<id>/tools无liveconnector也能工作。沿同一typed PreferenceResponseV2补GET /plugin-runtime/packages/{package_id}/tool-preferences并与PUT共享Agent权威偏好，不建第二Store或手工Frontend形状；T24消费同源生成client。
 
-- [ ] **Step 1：test_offline_preview_configurable_without_connector、test_stable_preference_survives_generation_and_unrelated_tool_change、test_changed_semantics_resets_only_changed_tool、test_large_signed_preview_separate_from_snapshot、test_missing_key_preview_has_no_callable_or_provider_start。** 当前Rhino危险泛命令默认disabled，明确审核只读allow，write/unknown ask；MCPreadOnlyHint不能自己授allow。
+- [ ] **Step 1：test_offline_preview_configurable_without_connector、test_stable_preference_survives_generation_and_unrelated_tool_change、test_changed_semantics_resets_only_changed_tool、test_large_signed_preview_separate_from_snapshot、test_missing_key_preview_has_no_callable_or_provider_start、test_required_secret_schema_metadata_is_not_secret_value。** 当前Rhino危险泛命令默认disabled，明确审核只读allow，write/unknown ask；MCPreadOnlyHint不能自己授allow。
 
 ```python
 assert tools_visible_without_live_connector
@@ -858,6 +871,8 @@ assert changed_tool_preference == safe_default and large_preview_not_in_compact_
 - [ ] **Step 3：实现稳定 source/package/tool键、CAS/read-back和逐工具语义对账。** 已有Store adapter改验证稳定key；auth store namespace只允许生成规范的key、role原界线，不能放开任意Store。preview从host-only4MiBbody验证digest/identity，公开安全risk视图；required secret 缺项与工程ready状态只按Host安全投影展示，不能因可列工具认定工程已连接；新Snapshot引用该publication，不能从UI制造execution authority。
 - [ ] **Step 4：同测试PASS，错误source/digest/重复工具名/超量请求negativecontrol被拒。** 重连不清设置、移除工具不进入新任务；旧逻辑任务冻结旧prefs，卸载保留设置按新发行对账，不迁移旧connector记录为新真相。
 - [ ] **Step 5：出口／失败：** 普通配置revision仍Hostowner、此Store不存第二份配置；缺publication或过量失败不退回伪工具清单，preference写结果unknown只读回。
+
+**完整配置schema接线注意：** 当前InstalledPluginPublicationV1.safe_publication的递归secret-key扫描同时覆盖configurationSchema，合法properties中的必需secret字段名会被误当明文值。T17接线前以真实required/writeOnly/password schema＋匹配secretSlots／ordinarySchema／无Key值验证有效RED并修正：配置schema是已验证元数据，不是secret值对象；仍拒普通values、普通schema和工具元数据中的实际secret注入，secret节点default/examples/const/enum等危险内容沿Host单一规则拒绝，不能通过删掉必需Key字段规避。
 
 ### Task 18 / T18：真实 MCPAdapter、稳定工具身份与冻结 wrapper
 
@@ -990,7 +1005,7 @@ assert engineering_dispatch_count == 1 and hard_deny_still_enforced
 
 ### Task 22 / T22：Stop／放弃整群审批与安全结算接线
 
-**Command cwd:** `M/apps/backend/agent-server`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
+**Command cwd:** `Agent=M/apps/backend/agent-server；API=M/apps/backend/api-server`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
 
 **目标／依赖：** P02、T19–T21；将接口实验落到既有coordinator/SDK/ExecutionGate，避免paused任务永久锁插件。
 
@@ -1002,6 +1017,12 @@ assert engineering_dispatch_count == 1 and hard_deny_still_enforced
 - Modify `M/apps/backend/agent-server/tests/agent/{test_approval_resume_boundary.py,test_run_requests.py}`
 - Create `M/apps/backend/agent-server/tests/integration/test_plugin_task_end.py`
 - Modify `M/apps/backend/agent-server/app/workspace_runtime/session.py`（仅复用／暴露当前draft结算入口，禁止重构Workspace）
+- Modify `M/apps/backend/agent-server/app/workspace_runtime/{api_server_client.py,types.py}`（现有typed HTTP边界，只增加精确draft放弃接点）
+- Modify `M/apps/backend/agent-server/tests/agent/{test_workspace_runtime_session.py,test_workspace_runtime_clients.py}`
+- Modify `M/apps/backend/api-server/src/modules/workspaces/{service.py,internal_routes.py,sync_schemas.py,models.py,enums.py}`（已有业务owner；不改知识库或通用Workspace语义）
+- Create `M/apps/backend/api-server/migrations/versions/0009_allow_workspace_task_draft_abandon.py`（当前migration head为0008；实施时若其他工作占用序号，先核最新head，仅为本任务新增前向revision，禁止改历史migration）
+- Modify `M/apps/backend/api-server/tests/unit/modules/workspaces/test_workspace_service.py`；`M/apps/backend/api-server/tests/integration/{test_workspaces_api.py,test_workspace_migrations.py}`
+- Modify `M/apps/backend/api-server/docs/architecture.md`、`M/apps/backend/agent-server/docs/architecture.md`、`M/docs/status.md`（只更新真实owner接线和证据；未验证不报可用）
 
 **官方接点／Interfaces:** `async ApprovalResumeCoordinator.end_task(request: EndTaskRequestV1) -> EndTaskResultV1`；`async ApprovalStateClient.update_for_end(thread_id: UUID, checkpoint_id: str, patch: dict[str,object] | None, as_node: str) -> dict[str,object]` 调官方SDK threads.update_state/get_state，角色沿runtime principal；end请求仅UIintent经当前Thread/binding授权。produce ending/ended/externalResultUnknown，非第二Runstatus。
 
@@ -1017,6 +1038,10 @@ assert final_next == () and final_tasks == () and undispatched_calls_are_paired
 - [ ] **Step 3：沿现有Thread coordinator串行claim结束intent，与new消息/Respond共享guard。** running用官方cancel并读回；paused先核精确checkpoint/全群/attempt，写只有未dispatch的status=error取消回执（稳定ToolMessageID），保留安全账本，再官方END。runtime写只在run_requests验证server-held ending intent的Thread/checkpoint/阶段/精确patch摘要后用请求Context标记让Auth允许该唯一state-write；不存在intent、其他字段/goto／客户端调用均拒绝，marker在finally清除。不从私有worker拿checkpointer。
 - [ ] **Step 4：两次update＋read-back成功才释放；中途失败ending保持、限制重试/消息。** 复用当前draft/执行环境owner结算；Provider后台/unknown查现有execution事实，未结则仅停止图、不放维护、不deletecredential。同命令绿灯＋workspace_approval_resume/gate原测试。 Run（本任务Agent cwd）：`./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/integration/test_plugin_task_end.py tests/agent/test_approval_resume_boundary.py tests/agent/test_run_requests.py tests/agent/test_workspace_approval_resume.py tests/agent/test_approval_gate.py`，预期PASS。
 - [ ] **Step 5：出口／失败：** 已停止与工程结果待核实准确区分，UI可继续同Thread新消息仅在结清后；不要删除checkpoints或改写未知结果，不开放通用“任务管理”路由，状态刷新仍官方Runtime。
+
+**P02实际缺口的最小接线：** 当前seal_pending_draft只stage／seal并保留草稿，commit_pending_draft会实际apply，不可拿来结束；API现无精确Task draft abandon。T22在已有Agent-principal internal Workspace模块增加精确task/logical_run/interrupt/expected_overlay_version的abandon操作，API owner锁定task和stage、拒绝stale/unsealed/active lease/commit/apply/recovery/unknown，清理本Thread当前未提交的累计overlay，不改已应用工程文件或另一个Thread。沿既有stage状态新增abandoned及前向constraint migration，保留受现有Task expiry限制的精确重试事实；只删除锁定旧版本拥有的blob keys，禁止锁外cleanup_prefix误删新任务。重复请求及清理失败安全重试，不复活旧草稿；旧stage-create遇abandoned明确冲突。Agent采用已有strict HTTP/typed边界，END与read-back、owner草稿ACK和自有执行环境结算全部成功前维持ending/资源引用；unknown工程结果继续待核实。无新任务系统、数据库或插件持久化索引。
+
+**API验收：** 从API cwd运行 `uv run --frozen pytest tests/unit/modules/workspaces/test_workspace_service.py tests/integration/test_workspaces_api.py tests/integration/test_workspace_migrations.py -q`，以及适用API全量、Ruff/mypy/lock检查。必须通过已有shell-only API_SERVER_TEST_ADMIN_URL fixture创建唯一一次性PostgreSQL数据库，验证row-lock与commit竞争、旧引用重放、新overlay保留、blob cleanup失败重试及principal边界；不得迁移或写应用opendesign数据库，不以全部skip／SQLite替代通过。Agent上述focused并加入session/client测试，精确结束请求不开放任意runtime state更新。
 
 ### Task 23 / T23：插件 Skills 来源与逻辑生命周期
 
@@ -1262,6 +1287,8 @@ expect(savedKeyWithUnavailableSoftwareShownConnected).toBe(false);
 
 **Files:**
 
+- Modify `P/scripts/{build_artifact.py,verify_artifact.py}`（T07真实fixture路径已验证；本任务接入各真实Provider的独立public builder／标准MCP probe及风险／源码／SBOM闭合，保持同一发行工具）
+
 - Copy `M/apps/backend/plugins/dlubal-rfem/{dlubal_rfem_mcp/,tests/,scripts/,pyproject.toml,uv.lock,README.md,packaging/}` → `P/plugins/dlubal-rfem/provider/`（目标；排除.venv/.env/dist/cache/model/journal；同时按git tracked清单保留ORIGIN/NOTICES/身份数据，禁止漏文件或复制secret）
 - Modify目标 `P/plugins/dlubal-rfem/provider/dlubal_rfem_mcp/{core/config.py,core/server.py,core/operation_control.py,rfem/config.py,rfem/session.py,rfem/tools.py,managed_bootstrap.py,__init__.py}`
 - Modify目标 `P/plugins/dlubal-rfem/provider/scripts/{build_plugin.py,verify_plugin.py,build-plugin.ps1,verify-plugin.ps1}`
@@ -1288,6 +1315,8 @@ assert emitted_background_state == actual_operation_control_state
 - [ ] **Step 4：完整包checks：** `uv lock --check`、`uv run --frozen --extra test python -m pytest -q`、`uv run --frozen --extra test ruff check dlubal_rfem_mcp tests scripts`、`uv run --frozen --extra test mypy dlubal_rfem_mcp`；build wrapper保持OutputDirectory/CacheDirectory参数，临时绝对输出目录生成ZIP，独立verify-plugin.ps1 -Artifact实际产物。真实制品的构建声明模式无Key/软件list_tools=8、工程分发全拒绝；工程模式缺Key bootstrap拒绝、SDK请求为零，普通已安装UI仅签名预览；Application/INI无元数据前置副作用。
 - [ ] **Step 5：出口／失败：** P root/Provider/runtime独立通过，M源不动；构建声明模式／缺Key零工程分发／手动Key契约／safe状态全部验；不把元数据模式当RFEM工程连接或软件正确。RFEM附带Skill为上述新workflow，既有rfem-timber独立来源不强制迁走；新模型功能验T32。
 
+**通用发行接线前置：** T07的实际验收对象仅内部fixture，verifier当前FastMCP版本断言及pending内部risk样式不能被当作两个真实Provider已支持。本任务以本Provider锁定运行依赖、官方MCP ClientSession/public bootstrap及真实typed schema接入同一verifier；Rhino继续现有MCP SDK，不为共享probe强加FastMCP harness或Provider共享环境。声明校验不要求用户提供必需业务Key；实际工程连接仍按其凭据／Bridge门槛。正式安全审核及实机证据必须真实绑定，不能把内部pending记录换文字冒称通过。
+
 ### Task 30 / T30：Rhino Provider／Bridge／contracts 迁移闭环
 
 **Command cwd:** `Python／PS包脚本=P/plugins/rhino/provider；dotnet=P/plugins/rhino（未来，根global.json由本任务复制）`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
@@ -1295,6 +1324,8 @@ assert emitted_background_state == actual_operation_control_state
 **目标／依赖：** T29通用链已证、T15；保留真实70工具与NativeAPI，先目标路径成功，不先删旧树。
 
 **Files:**
+
+- Modify `P/scripts/{build_artifact.py,verify_artifact.py}`（T07真实fixture路径已验证；本任务接入各真实Provider的独立public builder／标准MCP probe及风险／源码／SBOM闭合，保持同一发行工具）
 
 - Copy `M/apps/backend/plugins/rhino/{rhino_mcp/,tests/,scripts/,pyproject.toml,uv.lock,packaging/}` → `P/plugins/rhino/provider/`（目标；排除环境/产物/用户数据）
 - Copy `M/apps/backend/plugins/rhino/global.json` → `P/plugins/rhino/global.json`（目标；保持native命令从此project根解析锁定SDK）
@@ -1322,6 +1353,8 @@ assert unknown_write_blocks_release and extracted_native_matches_provider
 - [ ] **Step 3：实现metadata/lifecycle与新布局参数。** 真实registrations/rawTool目录不伪造；工程调用在Bridge未就绪时现有safe错误。lateBridge用P03已证接点，若需相同artifact/config的安全transport重建必须T14/T21匹配且无未结调用，不变普通配置；Nativeapply仍受logicalrefs约束。Bridge未知dispatch状态向Host/Agent保守保留；T18/T21保留MCP安全unknown类别/标记并让ExecutionAttemptRepository.mark_unknown，不能仅ToolMessage.status=error当完成。根版本生成pyproject/RELEASE_VERSION/Bridge/Yak副本并交叉核验；构建输入只收敛指定软件build，不删除SDK适配。两包原sign_catalog.py在新发行路径仅转为调用T07统一release-tool signing的薄CLI或在T36退役，不保留第二份人工发行数据。
 - [ ] **Step 4：Run包完整pytest/Ruff/mypy/uv lock check；Run（P/plugins/rhino）** `dotnet test native/tests/RhinoMcpBridge.Tests.csproj`、`dotnet build native/RhinoMcpBridge.csproj -c Release --locked-mode`。provider/scripts/build-release.ps1仍接受OutputPath/PythonRuntimeArchive/DotnetExe/UvExe，目标仅加PluginRoot；两次build＋verify-release.ps1 -ArchivePath真实产物验证两个TFM与capability一致，构建不打包软件自带RhinoCommon/Eto等程序集。
 - [ ] **Step 5：出口／失败：** 目标构建／无软件metadata/工具contract通过；不沿旧v0.1.1/0.1.2的历史实机结论声称本轮工具已验。失败保留M旧源/原可信版本，真实Yak/软件T33。
+
+**通用发行接线前置：** T07的实际验收对象仅内部fixture，verifier当前FastMCP版本断言及pending内部risk样式不能被当作两个真实Provider已支持。本任务以本Provider锁定运行依赖、官方MCP ClientSession/public bootstrap及真实typed schema接入同一verifier；Rhino继续现有MCP SDK，不为共享probe强加FastMCP harness或Provider共享环境。声明校验不要求用户提供必需业务Key；实际工程连接仍按其凭据／Bridge门槛。正式安全审核及实机证据必须真实绑定，不能把内部pending记录换文字冒称通过。
 
 ### Task 31 / T31：两仓库接线与主程序源码独立性
 
