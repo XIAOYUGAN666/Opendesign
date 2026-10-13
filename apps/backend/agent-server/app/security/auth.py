@@ -296,9 +296,12 @@ async def allow_workspace_runtime_store(
     if tuple(namespace or ()) == SANDBOX_MAPPING_NAMESPACE:
         return True
     if tuple(namespace or ()) == ("plugin-runtime", "tool-preferences"):
+        from app.agent.plugin_runtime.preferences import is_stable_preference_key
+
         key = value.get("key")
-        return isinstance(key, str) and re.fullmatch(r"ci_[0-9a-f]{32}", key) is not None
+        return is_stable_preference_key(key) or (
+            isinstance(key, str) and re.fullmatch(r"ci_[0-9a-f]{32}", key) is not None
+        )
     return (
-        tuple(namespace or ()) == PROFILE_NAMESPACE
-        and value.get("key") == PROFILE_KEY
+        tuple(namespace or ()) == PROFILE_NAMESPACE and value.get("key") == PROFILE_KEY
     )

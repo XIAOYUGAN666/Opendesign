@@ -2200,6 +2200,36 @@
       }
     },
     "/plugin-runtime/packages/{package_id}/tool-preferences": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "package_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferenceResponseV2"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "uiBearer": []
+          }
+        ]
+      },
       "put": {
         "parameters": [
           {

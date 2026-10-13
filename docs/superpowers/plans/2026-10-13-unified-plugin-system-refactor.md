@@ -25,7 +25,9 @@
 | T05       | 第一轮修复及Sol High复审通过；最终Agent779 passed/49 skipped，Rust221 passed/11 ignored；focused23/14、fmt/Clippy/check/生成/typecheck/lint通过。旧V1及Host默认V2保留，运行接线仍属后续任务                                 | Commit `3f34466d` 已普通 Push 到 `origin/005-desktop-agent-product`；实际远程 SHA 已核实                             |
 | T06       | 本地16文件／5项RED→GREEN及4份schema验证、5owner byte对账通过，Sol High审查通过；Public/main独立仓库已创建，无Stable／Provider迁移／CI主张                                                                                   | P Commit `cbd34995` 已Push到origin/main，metadata与远程SHA核实；M Commit `bb574eec` 已Push到既有005分支，远程SHA核实 |
 | T09       | 内部fixture验收及Sol High审查通过；最终Agent785 passed/49 skipped/2既有beta warnings，Rust224 passed/11 ignored，P fixture4/root6；真实embedded startup2、MCP声明和隔离合成写入通过，正式Host接线／实机／Stable仍属后续任务 | P Commit `7bf26379` 已Push到origin/main并核实远程SHA；M Commit `b66124f1` 已Push到既有005分支并核实远程SHA           |
-| T07       | 最终P root19 passed，526.912s；9源码冻结、Producer同源schema1 passed、真实重复build字节一致；Sol High fix1 Spec／quality通过；fixture-only候选，不代表真实Provider／Stable                                                  | P Commit `eceed3d7` 已Push到origin/main并核实远程SHA；M仅Plan，Git交付待完成                                         |
+| T07       | 最终P root19 passed，526.912s；9源码冻结、Producer同源schema1 passed、真实重复build字节一致；Sol High fix1 Spec／quality通过；fixture-only候选，不代表真实Provider／Stable                                                  | P Commit `eceed3d7` 已Push到origin/main并核实远程SHA；M Commit `1006dc15` 已Push到既有005分支并核实远程SHA           |
+| T08       | 初轮P完整40 passed／581.775s；生成／签名21项和actionlint／YAML通过；Sol High发现撤销binding、整数及大小边界需修复，fix1进行中                                                                                               | 未验收、未Commit／Push、未运行远端Actions                                                                            |
+| T17       | 最终95 focused／完整817 passed49 skipped2既有beta warnings、677.68s；真实SDK Store／Auth、生成及12hash通过；Sol High fix1通过，Ruff新增0／既有17保留                                                                        | 已验收，M Git交付待完成                                                                                              |
 | 其他任务  | 尚未执行                                                                                                                                                                                                                    | 无任务 Commit／Push                                                                                                  |
 
 当前子智能体接口没有 `agent_type` 选择参数，显式读取已批准角色指令并按角色写明模型／强度派发，不静默继承。新派发曾因既有 pending_init 名额耗尽被拒绝；主智能体继续 T01，空位释放后已派发 Sol High 逐任务审查。最多 3 子智能体，不含主智能体。
@@ -559,6 +561,7 @@ assert not accepts_swapped_root_or_preview and not inventory_self_digest_cycle
 **Files（Create P/目标）:**
 
 - Create `P/scripts/generate_marketplace.py`；`P/scripts/sign_marketplace.py`；`P/scripts/generate_stable_view.py`
+- Modify `P/scripts/verify_artifact.py`（复用官方FormatChecker验证导出整数宽度格式，统一当前压缩／展开／单文件界限供view生成复用；不复制字段schema）
 - Create `P/.agents/plugins/marketplace.json`
 - Create `P/tests/test_marketplace_generation.py`
 - Create `P/.github/workflows/verify.yml`；`P/.github/workflows/release-plugin.yml`
@@ -587,6 +590,8 @@ assert native_entrypoint_only_resolves_in_signed_windows_asset
 **T06审查移交：** 原无Stable skeleton测试不可要求未来`published`字节永远等于当前开发根；T08须改为批准的不可变制品／receipt原字节，显式覆盖开发候选升级但旧Stable不变。只允许生成的官方marketplace结构，不把其`plugins`字段误认作第二人工身份；原“市场文件不存在”断言在本任务转为合法空Stable市场及未批准候选不收录。`published/**`须固定原字节checkout，避免Windows文本转换破坏已签名视图摘要，不能靠重签掩盖Git字节变化。
 
 **CI／候选边界预检移交：** verify使用独立Windows fixture环境及标准库根检查，真实Provider尚无项目时显式notPresent；action full SHA经官方实际ref核实，不复制旧浮动tag。公开仓库Actions artifacts不能作为私有渠道，默认仅允许无密钥／业务数据的内部合成fixture证据；真实Provider预发行候选不经公开artifact自动分发。release workflow默认只校验／构建候选，不自动创建tag或GitHub Release、公开Stable／市场；T35核确切根版本、已批准发行输入和显式候选操作后才创建所需draft。签名secret仅保护配置确证后才进入受控job，environment名称本身不是审批保护；没有现成签名环境不伪称已配置。T08合法空market只是发现结构，无已签名Stable snapshot／视图或客户端空列表UI验收主张；正式信任与首次批准发布仍T10/T35。
+
+**安全复审接点：** 签名snapshot的releases必须可以携带经原publisher／来源／历史发行binding验证的revoked-only回执；正式发现及views只纳入活动Stable，支持同一插件旧发行撤销与新发行活动并存，不能通过清空releases遗失真实撤销证据。不新增撤销清单／schema，T10沿同一签名资料单调接受撤销。生成端整数宽度／发行及展开大小必须与同一T07 verifier及Host接受范围一致；caller verified_context是读回摘要，不是豁免验证的授权证明。
 
 ### Task 9 / T09：通用内部插件 fixture
 
@@ -633,7 +638,7 @@ assert not fixture_signer_authorizes_stable
 
 **Command cwd:** `M/apps/desktop/src-tauri`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
 
-**目标／依赖：** T04/T08/T09；替换编译目录作为正常更新权威，保留签名验证和单一批准源。
+**目标／依赖：** T04/T08/T09；建立动态市场验签／缓存及离线接受验证，提供替换编译目录正常更新权威的唯一接点，保留签名验证和单一批准源。
 
 **Files:**
 
@@ -658,6 +663,8 @@ assert!(mixed_commit_or_modified_published_view_rejected);
 - [ ] **Step 3：实现 refresh/verify_installed。** 先解析一次 main 提交标识，再以该标识读取 market／snapshot／published 文件，防止混读。market raw digest＋receipt bindings＋Stable 视图 inventory＋sequence/有效期验签，视图根与 receipt.inventory 逐字节核对后写既有 snapshot；known trust revision/revokes 先单调保存。安装／更新检查当前授权期，已接受安装验证原签名字节、acceptance身份、inventory/当前兼容／本机撤销；不使用最新网络成功作为离线启动条件，也不以目录自带新根扩 trust。
 - [ ] **Step 4：运行 marketplace、catalog_trust、download 三个 integration targets（各单独命令）。** 预期 PASS；cache 标记如实，root/source未配置时市场不可用而已安装可用，不能使用虚构 GitHub URL fallback。
 - [ ] **Step 5：出口／失败：** 下载/解析/验签失败只保留良好缓存，初次失败不报空市场成功；执行信任被撤销则 hard block。T06远程身份已固定；T35才启用经最终确认的正式Stable条目及公开资产网络证据。
+
+**当前owner接线边界：** 正常install／update目录选择实际在manager.rs，通用map接线归T11；既有安装记录的接受事实持久化归T12。T10先完成本节列出的真实验证／缓存接口及负向验收，T11再接入正常路径并移除编译目录的更新fallback，T12把InstallationAcceptanceV1接入原安装事务记录；这些交接不能被表述为T10已切换UI或真实安装链。不可为缓存或接受事实增设任务状态系统／数据库，也不可因分任务而在最终正常路径保留旧编译目录授信。
 
 ### Task 11 / T11：通用身份、presentation 与 typed IPC
 
@@ -855,10 +862,13 @@ assert!(unknown_execution_preserves_credentials_and_evidence);
 - Modify `M/apps/backend/agent-server/app/security/auth.py`
 - Modify `M/apps/backend/agent-server/tests/agent/{test_plugin_preferences.py,test_plugin_authorization.py}`
 - Modify `M/apps/backend/agent-server/tests/integration/test_plugin_runtime_control_api.py`
+- Modify `M/apps/backend/agent-server/tests/agent/{test_plugin_runtime_types.py,test_plugin_contract_schema.py}`（完整必需secret schema元数据验证／新增GET的同源生成对账）
+- Modify `M/apps/backend/agent-server/scripts/export_plugin_runtime_openapi.py`；重新生成 `M/apps/backend/agent-server/schema/plugin-runtime.openapi.json`（仅新GET路由；不手工编辑生成文件）
+- Modify `M/apps/backend/agent-server/docs/architecture.md`（仅已验证publication／稳定偏好及实际安全默认，Root单写者）
 
 **官方接点／Interfaces:** `async PluginPreferences.read(identity: PluginIdentityV2, catalog: VerifiedToolPreviewV1) -> PreferenceSnapshot`；`async update(identity: PluginIdentityV2, catalog: VerifiedToolPreviewV1, expected_revision: int, changes: list[ToolPreferenceV2]) -> PreferenceSnapshot`。T17在types定义内部已验证视图VerifiedToolPreviewV1，consume T05的ToolPreferenceV2（三档disabled/ask/allow＋semantic fingerprint）；publication登记非执行清单，GET packages/<id>/tools无liveconnector也能工作。沿同一typed PreferenceResponseV2补GET /plugin-runtime/packages/{package_id}/tool-preferences并与PUT共享Agent权威偏好，不建第二Store或手工Frontend形状；T24消费同源生成client。
 
-- [ ] **Step 1：test_offline_preview_configurable_without_connector、test_stable_preference_survives_generation_and_unrelated_tool_change、test_changed_semantics_resets_only_changed_tool、test_large_signed_preview_separate_from_snapshot、test_missing_key_preview_has_no_callable_or_provider_start、test_required_secret_schema_metadata_is_not_secret_value。** 当前Rhino危险泛命令默认disabled，明确审核只读allow，write/unknown ask；MCPreadOnlyHint不能自己授allow。
+- [x] **Step 1：test_offline_preview_configurable_without_connector、test_stable_preference_survives_generation_and_unrelated_tool_change、test_changed_semantics_resets_only_changed_tool、test_large_signed_preview_separate_from_snapshot、test_missing_key_preview_has_no_callable_or_provider_start、test_required_secret_schema_metadata_is_not_secret_value。** 当前Rhino危险泛命令默认disabled，明确审核只读allow，write/unknown ask；MCPreadOnlyHint不能自己授allow。
 
 ```python
 assert tools_visible_without_live_connector
@@ -867,12 +877,16 @@ assert stable_tool_preference == previous_preference
 assert changed_tool_preference == safe_default and large_preview_not_in_compact_snapshot
 ```
 
-- [ ] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/agent/test_plugin_preferences.py tests/agent/test_plugin_authorization.py tests/integration/test_plugin_runtime_control_api.py`；预期connector-bound reset／未连接tools不可用 FAIL。
-- [ ] **Step 3：实现稳定 source/package/tool键、CAS/read-back和逐工具语义对账。** 已有Store adapter改验证稳定key；auth store namespace只允许生成规范的key、role原界线，不能放开任意Store。preview从host-only4MiBbody验证digest/identity，公开安全risk视图；required secret 缺项与工程ready状态只按Host安全投影展示，不能因可列工具认定工程已连接；新Snapshot引用该publication，不能从UI制造execution authority。
-- [ ] **Step 4：同测试PASS，错误source/digest/重复工具名/超量请求negativecontrol被拒。** 重连不清设置、移除工具不进入新任务；旧逻辑任务冻结旧prefs，卸载保留设置按新发行对账，不迁移旧connector记录为新真相。
-- [ ] **Step 5：出口／失败：** 普通配置revision仍Hostowner、此Store不存第二份配置；缺publication或过量失败不退回伪工具清单，preference写结果unknown只读回。
+- [x] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/agent/test_plugin_preferences.py tests/agent/test_plugin_authorization.py tests/integration/test_plugin_runtime_control_api.py`；预期connector-bound reset／未连接tools不可用 FAIL。
+- [x] **Step 3：实现稳定 source/package/tool键、CAS/read-back和逐工具语义对账。** 已有Store adapter改验证稳定key；auth store namespace只允许生成规范的key、role原界线，不能放开任意Store。preview从host-only4MiBbody验证digest/identity，公开安全risk视图；required secret 缺项与工程ready状态只按Host安全投影展示，不能因可列工具认定工程已连接；新Snapshot引用该publication，不能从UI制造execution authority。
+- [x] **Step 4：同测试PASS，错误source/digest/重复工具名/超量请求negativecontrol被拒。** 重连不清设置、移除工具不进入新任务；旧逻辑任务冻结旧prefs，卸载保留设置按新发行对账，不迁移旧connector记录为新真相。
+- [x] **Step 5：出口／失败：** 普通配置revision仍Hostowner、此Store不存第二份配置；缺publication或过量失败不退回伪工具清单，preference写结果unknown只读回。
 
 **完整配置schema接线注意：** 当前InstalledPluginPublicationV1.safe_publication的递归secret-key扫描同时覆盖configurationSchema，合法properties中的必需secret字段名会被误当明文值。T17接线前以真实required/writeOnly/password schema＋匹配secretSlots／ordinarySchema／无Key值验证有效RED并修正：配置schema是已验证元数据，不是secret值对象；仍拒普通values、普通schema和工具元数据中的实际secret注入，secret节点default/examples/const/enum等危险内容沿Host单一规则拒绝，不能通过删掉必需Key字段规避。
+
+**风险证据的阶段边界：** T07目前只有pending内部fixture证据，没有已完成工程安全审核；此时即使声明readOnlyHint也默认ask，Rhino三个危险泛工具保持disabled。用户仍可选allow，不能越过ExecutionGate硬限制；内部安全默认函数只接受由后续真实发行验证接线确认的审核结果，不从MCP注解、UI或未验证额外元数据自己授信。T29／T30／T35必须以真实源码／声明／软件审核绑定验证已确认只读默认allow，进入G06前闭合；T17不得虚构审核清单或将暂时保守默认表述为最终全部默认已完成。
+
+**实际验收／交付（2026-10-14）：** 初轮809 passed的证据及首审源码保留；secret schema／slot覆盖、raw JSON溢出数及15项新增lint经有效RED→最小修复与Sol High定向复审解决。最终冻结完整Agent命令 `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q --basetemp <本计划忽略临时目录>`：817 passed／49 skipped／2既有beta warnings、677.68s、exit0；focused95 passed、8.99s，包含真实官方SDK HTTP Store及生产Auth／控制接口。生成契约check、12源码hash及diff检查通过；Ruff完整命令仍exit1，当前17项与HEAD基线逐path/code一致，新增0，不宣称全量lint通过。当前V2登记与离线三档偏好不启动Provider或创造callable；V1执行保持原链，新Run／保留资源接线仍T19／T20，已审核只读默认allow仍待真实发行证据。M仅本任务12源码／测试／生成OpenAPI及直接对应架构／Plan进度文件；Git交付完成后记录实际SHA。
 
 ### Task 18 / T18：真实 MCPAdapter、稳定工具身份与冻结 wrapper
 
@@ -1315,7 +1329,7 @@ assert emitted_background_state == actual_operation_control_state
 - [ ] **Step 4：完整包checks：** `uv lock --check`、`uv run --frozen --extra test python -m pytest -q`、`uv run --frozen --extra test ruff check dlubal_rfem_mcp tests scripts`、`uv run --frozen --extra test mypy dlubal_rfem_mcp`；build wrapper保持OutputDirectory/CacheDirectory参数，临时绝对输出目录生成ZIP，独立verify-plugin.ps1 -Artifact实际产物。真实制品的构建声明模式无Key/软件list_tools=8、工程分发全拒绝；工程模式缺Key bootstrap拒绝、SDK请求为零，普通已安装UI仅签名预览；Application/INI无元数据前置副作用。
 - [ ] **Step 5：出口／失败：** P root/Provider/runtime独立通过，M源不动；构建声明模式／缺Key零工程分发／手动Key契约／safe状态全部验；不把元数据模式当RFEM工程连接或软件正确。RFEM附带Skill为上述新workflow，既有rfem-timber独立来源不强制迁走；新模型功能验T32。
 
-**通用发行接线前置：** T07的实际验收对象仅内部fixture，verifier当前FastMCP版本断言及pending内部risk样式不能被当作两个真实Provider已支持。本任务以本Provider锁定运行依赖、官方MCP ClientSession/public bootstrap及真实typed schema接入同一verifier；Rhino继续现有MCP SDK，不为共享probe强加FastMCP harness或Provider共享环境。声明校验不要求用户提供必需业务Key；实际工程连接仍按其凭据／Bridge门槛。正式安全审核及实机证据必须真实绑定，不能把内部pending记录换文字冒称通过。
+**通用发行接线前置：** T07的实际验收对象仅内部fixture，verifier当前FastMCP版本断言及pending内部risk样式不能被当作两个真实Provider已支持。本任务以本Provider锁定运行依赖、官方MCP ClientSession/public bootstrap及真实typed schema接入同一verifier；Rhino继续现有MCP SDK，不为共享probe强加FastMCP harness或Provider共享环境。声明校验不要求用户提供必需业务Key；实际工程连接仍按其凭据／Bridge门槛。正式安全审核及实机证据必须真实绑定，不能把内部pending记录换文字冒称通过。 应在既有Agent安全默认接点以已验证风险绑定确认只读allow／写入与未知ask／危险泛工具disabled；缺失或矛盾审核不能用readOnlyHint独自授信，T17的保守阶段默认须在G06前完成此验收。
 
 ### Task 30 / T30：Rhino Provider／Bridge／contracts 迁移闭环
 
@@ -1354,7 +1368,7 @@ assert unknown_write_blocks_release and extracted_native_matches_provider
 - [ ] **Step 4：Run包完整pytest/Ruff/mypy/uv lock check；Run（P/plugins/rhino）** `dotnet test native/tests/RhinoMcpBridge.Tests.csproj`、`dotnet build native/RhinoMcpBridge.csproj -c Release --locked-mode`。provider/scripts/build-release.ps1仍接受OutputPath/PythonRuntimeArchive/DotnetExe/UvExe，目标仅加PluginRoot；两次build＋verify-release.ps1 -ArchivePath真实产物验证两个TFM与capability一致，构建不打包软件自带RhinoCommon/Eto等程序集。
 - [ ] **Step 5：出口／失败：** 目标构建／无软件metadata/工具contract通过；不沿旧v0.1.1/0.1.2的历史实机结论声称本轮工具已验。失败保留M旧源/原可信版本，真实Yak/软件T33。
 
-**通用发行接线前置：** T07的实际验收对象仅内部fixture，verifier当前FastMCP版本断言及pending内部risk样式不能被当作两个真实Provider已支持。本任务以本Provider锁定运行依赖、官方MCP ClientSession/public bootstrap及真实typed schema接入同一verifier；Rhino继续现有MCP SDK，不为共享probe强加FastMCP harness或Provider共享环境。声明校验不要求用户提供必需业务Key；实际工程连接仍按其凭据／Bridge门槛。正式安全审核及实机证据必须真实绑定，不能把内部pending记录换文字冒称通过。
+**通用发行接线前置：** T07的实际验收对象仅内部fixture，verifier当前FastMCP版本断言及pending内部risk样式不能被当作两个真实Provider已支持。本任务以本Provider锁定运行依赖、官方MCP ClientSession/public bootstrap及真实typed schema接入同一verifier；Rhino继续现有MCP SDK，不为共享probe强加FastMCP harness或Provider共享环境。声明校验不要求用户提供必需业务Key；实际工程连接仍按其凭据／Bridge门槛。正式安全审核及实机证据必须真实绑定，不能把内部pending记录换文字冒称通过。 应在既有Agent安全默认接点以已验证风险绑定确认只读allow／写入与未知ask／危险泛工具disabled；缺失或矛盾审核不能用readOnlyHint独自授信，T17的保守阶段默认须在G06前完成此验收。
 
 ### Task 31 / T31：两仓库接线与主程序源码独立性
 

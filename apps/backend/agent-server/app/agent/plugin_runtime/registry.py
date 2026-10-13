@@ -7,7 +7,12 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
 
-from app.agent.plugin_runtime.types import ConnectorDescriptorV1, HostSnapshotV1
+from app.agent.plugin_runtime.types import (
+    ConnectorDescriptorV1,
+    HostSnapshotV1,
+    InstalledPluginPublicationV1,
+    VerifiedToolPreviewV1,
+)
 
 
 class PluginRuntimeError(RuntimeError):
@@ -38,6 +43,29 @@ class PluginRegistry:
         self._retired_hosts: set[str] = set()
         self._highest_generation: dict[str, int] = {}
         self._attachments: dict[str, Attachment] = {}
+        self._publications: dict[str, VerifiedToolPreviewV1] = {}
+
+    async def publish(self, publication: InstalledPluginPublicationV1):
+        preview = VerifiedToolPreviewV1(publication)
+        async with self.lock:
+            self._publications[publication.identity.packageId] = preview
+
+    async def preview(self, package_id: str) -> VerifiedToolPreviewV1:
+        async with self.lock:
+            preview = self._publications.get(package_id)
+            if preview is None:
+                raise PluginRuntimeError("missingValidatedPublication")
+            return VerifiedToolPreviewV1(preview.publication)
+
+    @asynccontextmanager
+    async def publication_boundary(self, preview: VerifiedToolPreviewV1):
+        async with self.lock:
+            if (
+                self._publications.get(preview.publication.identity.packageId)
+                != preview
+            ):
+                raise PluginRuntimeError("publicationChanged")
+            yield
 
     def _live(self):
         if self.clock() >= self.expires_at:

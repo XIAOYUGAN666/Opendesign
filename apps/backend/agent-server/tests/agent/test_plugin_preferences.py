@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.agent.plugin_runtime.preferences import PublicPluginPreferenceStoreAdapter, PluginPreferences
+from app.agent.plugin_runtime.preferences import PublicPluginPreferenceStoreAdapter, PluginPreferences, RHINO_DEFAULT_DISABLED_TOOLS
 from app.agent.plugin_runtime.registry import PluginRuntimeError
 from app.agent.plugin_runtime.types import ToolPreferenceV1
 
@@ -120,3 +120,299 @@ async def test_rhino_high_risk_defaults_are_package_and_catalog_scoped():
         "execute_rhinoscript_python_code",
         "execute_rhinocommon_csharp_code",
     }
+
+
+def verified_preview(*, changed=False, extra=False, package="dlubal-rfem", hint=False):
+    from app.agent.plugin_runtime.discovery import canonical_digest, normalize_tools
+    from app.agent.plugin_runtime.types import (
+        InstalledPluginPublicationV1,
+        PluginDeclarationV1,
+        VerifiedToolPreviewV1,
+    )
+    from tests.agent.test_plugin_contract_schema import publication
+
+    payload = publication()
+    payload["identity"]["packageId"] = package
+    payload["configuration"]["packageId"] = package
+    payload["configuration"]["secretSlots"][0]["componentId"] = package
+    payload["tools"] = [
+        {
+            "name": "read",
+            "inputSchema": {"type": "object"},
+            "semanticFingerprint": "sha256:" + ("d" if changed else "c") * 64,
+        },
+        {
+            "name": "write",
+            "inputSchema": {"type": "object"},
+            "semanticFingerprint": "sha256:" + "e" * 64,
+        },
+    ]
+    if hint:
+        payload["tools"][0]["annotations"] = {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+        }
+    if changed:
+        payload["tools"][0]["inputSchema"] = {
+            "type": "object",
+            "properties": {"mode": {"type": "string"}},
+        }
+        payload["tools"][0]["annotations"] = {
+            "readOnlyHint": False,
+            "destructiveHint": True,
+        }
+    if extra:
+        payload["tools"].append(
+            {
+                "name": "new",
+                "inputSchema": {"type": "object"},
+                "semanticFingerprint": "sha256:" + "f" * 64,
+            }
+        )
+    payload["toolCatalogDigest"] = canonical_digest(
+        {
+            "normalizationVersion": 1,
+            "tools": normalize_tools(
+                [PluginDeclarationV1.model_validate(tool) for tool in payload["tools"]]
+            ),
+        }
+    )
+    return VerifiedToolPreviewV1(InstalledPluginPublicationV1.model_validate(payload))
+
+
+@pytest.mark.asyncio
+async def test_stable_preference_survives_generation_and_unrelated_tool_change():
+    from app.agent.plugin_runtime.types import ToolPreferenceV2
+
+    store = Store()
+    preferences = PluginPreferences(
+        PublicPluginPreferenceStoreAdapter(SimpleNamespace(store=store)), asyncio.Lock()
+    )
+    preview = verified_preview()
+    identity = preview.publication.identity
+    current = await preferences.read(identity, preview)
+    change = ToolPreferenceV2(
+        nativeToolName="read",
+        semanticFingerprint=current.selection("read").semanticFingerprint,
+        permission="allow",
+    )
+    saved = await preferences.update(identity, preview, 1, [change])
+    # New resources/generations never participate in stable preference identity.
+    from app.agent.plugin_runtime.types import (
+        InstalledPluginPublicationV1,
+        VerifiedToolPreviewV1,
+    )
+
+    refreshed_payload = verified_preview(extra=True).publication.model_dump(
+        mode="json", by_alias=True
+    )
+    refreshed_payload.update(
+        pluginVersion="0.2.0", resourceRevision=2, providerBuildId="sha256:" + "b" * 64
+    )
+    refreshed = VerifiedToolPreviewV1(
+        InstalledPluginPublicationV1.model_validate(refreshed_payload)
+    )
+    result = await preferences.read(identity, refreshed)
+    assert result.selection("read") == saved.selection("read")
+    assert result.selection("new").permission == "ask"
+    assert list(store.items) == [identity.sourceIdentity + ":" + identity.packageId]
+
+
+@pytest.mark.asyncio
+async def test_changed_semantics_resets_only_changed_tool():
+    from app.agent.plugin_runtime.types import ToolPreferenceV2
+
+    preferences = PluginPreferences(
+        PublicPluginPreferenceStoreAdapter(SimpleNamespace(store=Store())),
+        asyncio.Lock(),
+    )
+    preview = verified_preview()
+    identity = preview.publication.identity
+    initial = await preferences.read(identity, preview)
+    saved = await preferences.update(
+        identity,
+        preview,
+        1,
+        [
+            ToolPreferenceV2(
+                nativeToolName=tool.nativeToolName,
+                semanticFingerprint=tool.semanticFingerprint,
+                permission="disabled",
+            )
+            for tool in initial.tools
+        ],
+    )
+    result = await preferences.read(identity, verified_preview(changed=True))
+    assert result.selection("read").permission == "ask"
+    assert result.selection("write") == saved.selection("write")
+    assert saved.selection("read").permission == "disabled"  # frozen prior result
+
+
+@pytest.mark.asyncio
+async def test_hint_does_not_grant_allow_and_legacy_record_is_never_migrated():
+    store = Store()
+    store.items[CID] = {"value": PreferenceSnapshotForTest()}
+    preferences = PluginPreferences(
+        PublicPluginPreferenceStoreAdapter(SimpleNamespace(store=store)), asyncio.Lock()
+    )
+    preview = verified_preview(hint=True)
+    result = await preferences.read(preview.publication.identity, preview)
+    assert result.selection("read").permission == "ask"
+    assert result.revision == 1
+
+
+def PreferenceSnapshotForTest():
+    return {
+        "schemaVersion": 1,
+        "revision": 99,
+        "tools": [
+            {"nativeToolName": "read", "enabled": True, "approval": "always_allow"}
+        ],
+    }
+
+
+@pytest.mark.asyncio
+async def test_stable_cas_and_fingerprint_changes_are_atomic():
+    from app.agent.plugin_runtime.types import ToolPreferenceV2
+
+    preferences = PluginPreferences(
+        PublicPluginPreferenceStoreAdapter(SimpleNamespace(store=Store())),
+        asyncio.Lock(),
+    )
+    preview = verified_preview()
+    identity = preview.publication.identity
+    good = ToolPreferenceV2(
+        nativeToolName="read",
+        semanticFingerprint="sha256:" + "c" * 64,
+        permission="disabled",
+    )
+    bad = ToolPreferenceV2(
+        nativeToolName="write",
+        semanticFingerprint="sha256:" + "0" * 64,
+        permission="allow",
+    )
+    with pytest.raises(PluginRuntimeError, match="semanticFingerprintMismatch"):
+        await preferences.update(identity, preview, 1, [good, bad])
+    assert (await preferences.read(identity, preview)).selection(
+        "read"
+    ).permission == "ask"
+    results = await asyncio.gather(
+        *(preferences.update(identity, preview, 1, [good]) for _ in range(2)),
+        return_exceptions=True
+    )
+    assert (
+        sum(
+            isinstance(result, PluginRuntimeError)
+            and result.category == "preferenceConflict"
+            for result in results
+        )
+        == 1
+    )
+    assert (await preferences.read(identity, preview)).revision == 2
+
+
+@pytest.mark.asyncio
+async def test_uncertain_write_requires_readback_without_retry():
+    from app.agent.plugin_runtime.types import ToolPreferenceV2
+
+    class UncertainStore(Store):
+        writes = 0
+
+        async def put_item(self, *args, **kwargs):
+            self.writes += 1
+            await super().put_item(*args, **kwargs)
+            raise RuntimeError("PRIVATE-MARKER")
+
+    store = UncertainStore()
+    preferences = PluginPreferences(
+        PublicPluginPreferenceStoreAdapter(SimpleNamespace(store=store)), asyncio.Lock()
+    )
+    preview = verified_preview()
+    identity = preview.publication.identity
+    change = ToolPreferenceV2(
+        nativeToolName="read",
+        semanticFingerprint="sha256:" + "c" * 64,
+        permission="allow",
+    )
+    with pytest.raises(PluginRuntimeError, match="preferencesUnavailable"):
+        await preferences.update(identity, preview, 1, [change])
+    assert store.writes == 1
+    observed = await preferences.read(identity, preview)
+    assert observed.revision == 2 and observed.selection("read").permission == "allow"
+
+
+def test_verified_preview_is_immutable_even_through_nested_schema():
+    preview = verified_preview()
+    original = preview.publication.tools[0].input_schema.copy()
+    preview.publication.tools[0].input_schema["PRIVATE-MARKER"] = True
+    assert preview.publication.tools[0].input_schema == original
+
+
+@pytest.mark.asyncio
+async def test_removed_tools_omitted_and_rhino_dangerous_defaults_disabled():
+    from app.agent.plugin_runtime.discovery import canonical_digest, normalize_tools
+    from app.agent.plugin_runtime.types import (
+        InstalledPluginPublicationV1,
+        PluginDeclarationV1,
+        VerifiedToolPreviewV1,
+    )
+
+    preferences = PluginPreferences(
+        PublicPluginPreferenceStoreAdapter(SimpleNamespace(store=Store())),
+        asyncio.Lock(),
+    )
+    payload = verified_preview(package="rhino").publication.model_dump(
+        mode="json", by_alias=True
+    )
+    payload["tools"] = [
+        {
+            "name": name,
+            "inputSchema": {"type": "object"},
+            "semanticFingerprint": "sha256:" + "c" * 64,
+        }
+        for name in RHINO_DEFAULT_DISABLED_TOOLS
+    ]
+    payload["toolCatalogDigest"] = canonical_digest(
+        {
+            "normalizationVersion": 1,
+            "tools": normalize_tools(
+                [PluginDeclarationV1.model_validate(tool) for tool in payload["tools"]]
+            ),
+        }
+    )
+    preview = VerifiedToolPreviewV1(
+        InstalledPluginPublicationV1.model_validate(payload)
+    )
+    initial = await preferences.read(preview.publication.identity, preview)
+    assert {tool.permission for tool in initial.tools} == {"disabled"}
+    payload["tools"] = []
+    payload["toolCatalogDigest"] = canonical_digest(
+        {"normalizationVersion": 1, "tools": []}
+    )
+    removed = VerifiedToolPreviewV1(
+        InstalledPluginPublicationV1.model_validate(payload)
+    )
+    assert (await preferences.read(removed.publication.identity, removed)).tools == []
+    assert len(initial.tools) == 3
+
+
+@pytest.mark.asyncio
+async def test_readback_mismatch_is_not_reported_as_saved():
+    from app.agent.plugin_runtime.types import ToolPreferenceV2
+
+    class LostWriteStore(Store):
+        async def put_item(self, *args, **kwargs):
+            pass
+
+    prefs = PluginPreferences(
+        PublicPluginPreferenceStoreAdapter(SimpleNamespace(store=LostWriteStore())),
+        asyncio.Lock(),
+    )
+    preview = verified_preview()
+    change = ToolPreferenceV2(
+        nativeToolName="read",
+        semanticFingerprint="sha256:" + "c" * 64,
+        permission="allow",
+    )
+    with pytest.raises(PluginRuntimeError, match="preferencesUnavailable"):
+        await prefs.update(preview.publication.identity, preview, 1, [change])

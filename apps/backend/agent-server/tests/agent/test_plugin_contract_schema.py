@@ -25,6 +25,13 @@ def test_generated_contract_has_no_drift_and_uses_request_authority():
     }
 
 
+def test_get_and_put_preferences_share_authority_response():
+    routes = build_openapi()["paths"]["/plugin-runtime/packages/{package_id}/tool-preferences"]
+    assert "get" in routes
+    assert routes["get"]["responses"] == routes["put"]["responses"]
+    assert routes["get"]["security"] == [{"uiBearer": []}]
+
+
 def contract(name):
     model = getattr(types, name, None)
     assert model is not None, f"missing authority model {name}"
@@ -52,7 +59,19 @@ def configuration():
         "schemaVersion": 1,
         "packageId": "dlubal-rfem",
         "revision": 1,
-        "configurationSchema": {"title": "Dlubal RFEM"},
+        "configurationSchema": {
+            "title": "Dlubal RFEM",
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "dlubal-api-key": {
+                    "type": "string",
+                    "writeOnly": True,
+                    "format": "password",
+                },
+            },
+            "required": ["dlubal-api-key"],
+        },
         "ordinarySchema": {
             "type": "object",
             "properties": {},

@@ -14,6 +14,366 @@ from tests.agent.test_plugin_preferences import Store
 from tests.agent.test_plugin_registry import snapshot
 
 
+@pytest.mark.asyncio
+async def test_offline_preview_configurable_without_connector(application, monkeypatch):
+    from tests.agent.test_plugin_contract_schema import publication
+
+    prefs = PluginPreferences(
+        PublicPluginPreferenceStoreAdapter(SimpleNamespace(store=Store())),
+        asyncio.Lock(),
+    )
+
+    @asynccontextmanager
+    async def public_store():
+        yield prefs
+
+    monkeypatch.setattr(api, "public_preferences", public_store)
+    value = publication()
+    value["configuration"]["secretSlots"][0].update(
+        configured=False, status="missingSecret"
+    )
+    package = "/plugin-runtime/packages/dlubal-rfem"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(application), base_url="http://127.0.0.1:8199"
+    ) as client:
+        published = await client.put(
+            "/plugin-runtime/installations/dlubal-rfem",
+            json=value,
+            headers={"authorization": "Bearer runtime-test"},
+        )
+        assert published.status_code == 200
+        tools = await client.get(
+            package + "/tools", headers={"authorization": "Bearer ui-test"}
+        )
+        assert tools.status_code == 200
+        assert tools.json()["tools"][0]["name"] == value["tools"][0]["name"]
+        initial = await client.get(
+            package + "/tool-preferences", headers={"authorization": "Bearer ui-test"}
+        )
+        assert initial.status_code == 200
+        update = {
+            "identity": value["identity"],
+            "expectedRevision": 1,
+            "tools": [
+                {
+                    "nativeToolName": value["tools"][0]["name"],
+                    "semanticFingerprint": value["tools"][0]["semanticFingerprint"],
+                    "permission": "disabled",
+                }
+            ],
+        }
+        saved = await client.put(
+            package + "/tool-preferences",
+            json=update,
+            headers={"authorization": "Bearer ui-test"},
+        )
+        assert saved.status_code == 200 and saved.json()["revision"] == 2
+        assert saved.json()["tools"][0]["permission"] == "disabled"
+        status = await client.get(
+            "/plugin-runtime/connectors", headers={"authorization": "Bearer ui-test"}
+        )
+        assert status.json()["connectors"] == []
+
+
+@pytest.mark.parametrize(
+    "method,path,token",
+    [
+        ("PUT", "/plugin-runtime/installations/dlubal-rfem", "ui-test"),
+        ("GET", "/plugin-runtime/packages/dlubal-rfem/tools", "runtime-test"),
+        (
+            "GET",
+            "/plugin-runtime/packages/dlubal-rfem/tool-preferences",
+            "runtime-test",
+        ),
+        (
+            "PUT",
+            "/plugin-runtime/packages/dlubal-rfem/tool-preferences",
+            "runtime-test",
+        ),
+    ],
+)
+@pytest.mark.asyncio
+async def test_publication_and_preferences_role_negatives(
+    application, method, path, token
+):
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(application), base_url="http://127.0.0.1:8199"
+    ) as client:
+        result = await client.request(
+            method, path, json={}, headers={"authorization": "Bearer " + token}
+        )
+        assert result.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_large_signed_preview_separate_from_snapshot(application, monkeypatch):
+    from app.agent.plugin_runtime.discovery import canonical_digest, normalize_tools
+    from app.agent.plugin_runtime.types import PluginDeclarationV1
+    from tests.agent.test_plugin_contract_schema import publication
+
+    value = publication()
+    value["tools"][0]["description"] = "真实预览" * 18000
+    value["toolCatalogDigest"] = canonical_digest(
+        {
+            "normalizationVersion": 1,
+            "tools": normalize_tools(
+                [PluginDeclarationV1.model_validate(value["tools"][0])]
+            ),
+        }
+    )
+
+    async def forbid_connection(*args, **kwargs):
+        pytest.fail("offline preview cannot connect to MCP")
+
+    monkeypatch.setattr(
+        api.get_plugin_runtime_composition().registry, "connection", forbid_connection
+    )
+    prefs = PluginPreferences(
+        PublicPluginPreferenceStoreAdapter(SimpleNamespace(store=Store())),
+        asyncio.Lock(),
+    )
+
+    @asynccontextmanager
+    async def public_store():
+        yield prefs
+
+    monkeypatch.setattr(api, "public_preferences", public_store)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(application), base_url="http://127.0.0.1:8199"
+    ) as client:
+        assert (
+            await client.put(
+                "/plugin-runtime/installations/dlubal-rfem",
+                json=value,
+                headers={"authorization": "Bearer runtime-test"},
+            )
+        ).status_code == 200
+        result = await client.get(
+            "/plugin-runtime/packages/dlubal-rfem/tools",
+            headers={"authorization": "Bearer ui-test"},
+        )
+        assert result.status_code == 200
+        assert (
+            result.json()["tools"][0]["description"] == value["tools"][0]["description"]
+        )
+        result = await client.get(
+            "/plugin-runtime/status", headers={"authorization": "Bearer runtime-test"}
+        )
+        assert "真实预览" not in result.text
+        assert result.json()["connectors"] == []
+    assert not await api.get_plugin_runtime_composition().registry.eligible()
+
+
+@pytest.mark.asyncio
+async def test_publication_raw_utf8_duplicate_source_digest_and_limits(application):
+    import json
+    from copy import deepcopy
+
+    from tests.agent.test_plugin_contract_schema import publication
+
+    path = "/plugin-runtime/installations/dlubal-rfem"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(application),
+        base_url="http://127.0.0.1:8199",
+        headers={"authorization": "Bearer runtime-test"},
+    ) as client:
+        valid = json.dumps(publication(), ensure_ascii=False).encode("utf-8")
+        assert (
+            await client.put(
+                path, content=valid + b" " * (4 * 1024 * 1024 - len(valid))
+            )
+        ).status_code == 200
+        assert (
+            await client.put(
+                path, content=valid + b" " * (4 * 1024 * 1024 + 1 - len(valid))
+            )
+        ).status_code == 413
+        assert (await client.put(path, content=b"\xff")).status_code == 422
+        assert (
+            await client.put(path, content='{"schemaVersion":1,"schemaVersion":1}')
+        ).status_code == 422
+        non_json = valid.decode("utf-8").replace('"title": "Dlubal RFEM"', '"title": NaN')
+        assert (await client.put(path, content=non_json)).status_code == 422
+        overflow = valid.decode("utf-8").replace(
+            '"title": "Dlubal RFEM"', '"title": 1e999'
+        )
+        assert (await client.put(path, content=overflow)).status_code == 422
+        finite = valid.decode("utf-8").replace(
+            '"title": "Dlubal RFEM"', '"title": 1.25'
+        )
+        assert (await client.put(path, content=finite)).status_code == 200
+        normal_string = valid.decode("utf-8").replace(
+            '"title": "Dlubal RFEM"', '"title": "1e999"'
+        )
+        assert (await client.put(path, content=normal_string)).status_code == 200
+        for mutation in (
+            "source",
+            "digest",
+            "duplicate",
+            "identity",
+            "tool-secret",
+            "configuration",
+        ):
+            value = deepcopy(publication())
+            if mutation == "source":
+                value["identity"]["sourceIdentity"] = "github:evil/opendesign-plugins"
+            elif mutation == "digest":
+                value["toolCatalogDigest"] = "sha256:" + "0" * 64
+            elif mutation == "duplicate":
+                value["tools"].append(value["tools"][0])
+            elif mutation == "identity":
+                value["identity"]["packageId"] = "rhino"
+            elif mutation == "tool-secret":
+                value["tools"][0]["_meta"] = {"dlubal-api-key": "PRIVATE-MARKER"}
+            else:
+                value["configuration"]["values"]["dlubal-api-key"] = "PRIVATE-MARKER"
+            result = await client.put(path, json=value)
+            assert result.status_code == 422
+            assert "PRIVATE-MARKER" not in result.text
+        assert (
+            await client.put(path + "?debug=true", json=publication())
+        ).status_code == 400
+        assert (
+            await client.put(
+                path, json=publication(), headers={"host": "localhost:8199"}
+            )
+        ).status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_missing_publication_and_stale_publication_fail_closed(
+    application, monkeypatch
+):
+    from app.agent.plugin_runtime.types import InstalledPluginPublicationV1
+    from tests.agent.test_plugin_contract_schema import publication
+
+    registry = api.get_plugin_runtime_composition().registry
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(application),
+        base_url="http://127.0.0.1:8199",
+        headers={"authorization": "Bearer ui-test"},
+    ) as client:
+        assert (
+            await client.get("/plugin-runtime/packages/dlubal-rfem/tools")
+        ).status_code == 409
+    initial = InstalledPluginPublicationV1.model_validate(publication())
+    await registry.publish(initial)
+    stale = await registry.preview("dlubal-rfem")
+    payload = publication()
+    payload["resourceRevision"] = 2
+    await registry.publish(InstalledPluginPublicationV1.model_validate(payload))
+    with pytest.raises(PluginRuntimeError, match="publicationChanged"):
+        async with registry.publication_boundary(stale):
+            pytest.fail("stale publication must not authorize preference update")
+
+
+def test_official_sdk_store_stable_key_and_production_auth(tmp_path):
+    import json
+    import shutil
+    from pathlib import Path
+
+    from langgraph_sdk import get_sync_client
+
+    from tests.agent.test_plugin_contract_schema import publication
+    from tests.support.agent_server_process import (
+        running_agent_server,
+        stage_fixture_application,
+    )
+
+    root = Path(__file__).resolve().parents[2]
+    application = stage_fixture_application(
+        tmp_path / "application",
+        fixture_root=root / "tests/fixtures",
+        fixture_names=("deterministic_chat_agent.py",),
+        config_name="plugin-preferences.langgraph.json",
+    )
+    shutil.copytree(root / "app", application / "app")
+    (application / "plugin-preferences.langgraph.json").write_text(
+        json.dumps(
+            {
+                "dependencies": ["."],
+                "graphs": {"agent": "./deterministic_chat_agent.py:agent"},
+                "env": {},
+                "auth": {
+                    "path": "./app/security/auth.py:auth",
+                    "disable_studio_auth": True,
+                },
+                "http": {
+                    "app": "./app/control_api/app.py:app",
+                    "middleware_order": "auth_first",
+                    "enable_custom_route_auth": True,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    runtime_token = "runtime-token-for-stable-preference-test"
+    with running_agent_server(
+        application,
+        workspace_root=root,
+        config_name="plugin-preferences.langgraph.json",
+        extra_env={
+            "AGENT_SERVER_STATE_DIR": str(application / ".langgraph_api"),
+            "AGENT_SERVER_RUNTIME_TOKEN": runtime_token,
+        },
+    ) as server:
+        runtime_headers = {"authorization": "Bearer " + runtime_token}
+        sdk = get_sync_client(url=server.url, headers=runtime_headers)
+        key = "github:XIAOYUGAN666/opendesign-plugins:dlubal-rfem"
+        namespace = ("plugin-runtime", "tool-preferences")
+        assert sdk.store.get_item(namespace, key) is None
+        record = {
+            "schemaVersion": 2,
+            "identity": publication()["identity"],
+            "revision": 1,
+            "tools": [],
+        }
+        sdk.store.put_item(namespace, key, record, index=False)
+        assert sdk.store.get_item(namespace, key)["value"] == record
+        with httpx.Client(base_url=server.url) as client:
+            assert (
+                client.put(
+                    "/plugin-runtime/installations/dlubal-rfem",
+                    json=publication(),
+                    headers=runtime_headers,
+                ).status_code
+                == 200
+            )
+            path = "/plugin-runtime/packages/dlubal-rfem/tool-preferences"
+            ui_headers = {"authorization": "Bearer " + server.ui_token}
+            initial = client.get(path, headers=ui_headers)
+            assert initial.status_code == 200
+            changes = initial.json()["tools"]
+            changes[0]["permission"] = "disabled"
+            updated = client.put(
+                path,
+                json={
+                    "identity": record["identity"],
+                    "expectedRevision": 1,
+                    "tools": changes,
+                },
+                headers=ui_headers,
+            )
+            assert updated.status_code == 200 and updated.json()["revision"] == 2
+            assert sdk.store.get_item(namespace, key)["value"] == updated.json()
+            assert client.get(path, headers=runtime_headers).status_code == 403
+            for denied_key, headers in (
+                (key, ui_headers),
+                (key + "/extra", runtime_headers),
+                ("github:evil/opendesign-plugins:dlubal-rfem", runtime_headers),
+            ):
+                denied = client.put(
+                    "/store/items",
+                    json={
+                        "namespace": list(namespace),
+                        "key": denied_key,
+                        "value": record,
+                    },
+                    headers=headers,
+                )
+                assert denied.status_code == 403
+
+
 @pytest.fixture
 def application(monkeypatch):
     monkeypatch.setenv("AGENT_SERVER_URL", "http://127.0.0.1:8199")
@@ -37,12 +397,20 @@ async def test_host_snapshot_safe_failure_is_visible_to_ui_without_secret(applic
     payload = descriptor.model_dump()
     token = descriptor.connectors[0].bearerToken.get_secret_value()
     payload["connectors"][0]["bearerToken"] = token
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(application), base_url="http://127.0.0.1:8199") as client:
-        response = await client.put("/plugin-runtime/host-snapshot", json=payload, headers={"authorization": "Bearer runtime-test"})
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(application), base_url="http://127.0.0.1:8199"
+    ) as client:
+        response = await client.put(
+            "/plugin-runtime/host-snapshot",
+            json=payload,
+            headers={"authorization": "Bearer runtime-test"},
+        )
         assert response.status_code == 200
         assert response.json()["connectors"][0]["status"] == "capabilityDrift"
         assert token not in response.text and "bearerToken" not in response.text
-        visible = await client.get("/plugin-runtime/connectors", headers={"authorization": "Bearer ui-test"})
+        visible = await client.get(
+            "/plugin-runtime/connectors", headers={"authorization": "Bearer ui-test"}
+        )
         assert visible.status_code == 200
         assert token not in visible.text
 

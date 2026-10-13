@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import re
 
 from pydantic import ValidationError
@@ -15,16 +16,22 @@ from app.agent.plugin_runtime.discovery import discover_connector
 from app.agent.plugin_runtime.registry import PluginRuntimeError
 from app.agent.plugin_runtime.run_scope import public_preferences
 from app.agent.plugin_runtime.types import (
+    SOURCE_IDENTITY,
     DiagnosticResponseV1,
     DrainResponseV1,
     ExpectedConnectorV1,
     HostRevisionV1,
     HostSnapshotV1,
+    InstalledPluginPublicationV1,
+    PluginIdentityV2,
     PluginToolsV1,
+    PluginToolsV2,
     PreferenceResponseV1,
+    PreferenceResponseV2,
     RegistryStatusV1,
     RFEMDiagnosticV1,
     ToolPreferencesUpdateV1,
+    ToolPreferencesUpdateV2,
 )
 from app.control_api.auth import has_expected_control_host, has_plugin_role
 
@@ -57,17 +64,33 @@ def _pairs(items):
     return result
 
 
+def _reject_nonfinite(_value):
+    raise ValueError("invalidJsonConstant")
+
+
+def _finite_float(value):
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("invalidJsonNumber")
+    return number
+
+
 async def body(request: Request, model):
     payload = bytearray()
     async for chunk in request.stream():
-        if len(payload) + len(chunk) > 65536:
+        if len(payload) + len(chunk) > getattr(model, "body_limit", 65536):
             raise PluginRuntimeError("requestTooLarge")
         payload.extend(chunk)
     try:
         return model.model_validate(
-            json.loads(bytes(payload).decode("utf-8"), object_pairs_hook=_pairs)
+            json.loads(
+                bytes(payload).decode("utf-8"),
+                object_pairs_hook=_pairs,
+                parse_constant=_reject_nonfinite,
+                parse_float=_finite_float,
+            )
         )
-    except (ValueError, UnicodeDecodeError, ValidationError):
+    except (ValueError, UnicodeDecodeError, ValidationError, RecursionError):
         raise PluginRuntimeError("invalidRequest") from None
 
 
@@ -283,7 +306,94 @@ async def diagnostic(request: Request) -> JSONResponse:
         return failure(PluginRuntimeError("diagnosticUnavailable"))
 
 
+def package_identity(request: Request) -> PluginIdentityV2:
+    try:
+        return PluginIdentityV2(
+            sourceIdentity=SOURCE_IDENTITY,
+            packageId=request.path_params.get("package_id", ""),
+        )
+    except ValidationError:
+        raise PluginRuntimeError("invalidRequest") from None
+
+
+async def installation(request: Request) -> JSONResponse:
+    if (denied := authorize(request, "host")) is not None:
+        return denied
+    try:
+        identity = package_identity(request)
+        publication = await body(request, InstalledPluginPublicationV1)
+        if publication.identity != identity:
+            raise PluginRuntimeError("invalidRequest")
+        registry = get_plugin_runtime_composition().registry
+        await registry.publish(publication)
+        return response(RegistryStatusV1, await registry.status())
+    except PluginRuntimeError as error:
+        return failure(error)
+
+
+async def package_tools(request: Request) -> JSONResponse:
+    if (denied := authorize(request, "ui")) is not None:
+        return denied
+    try:
+        identity = package_identity(request)
+        preview = await get_plugin_runtime_composition().registry.preview(
+            identity.packageId
+        )
+        async with public_preferences() as preferences:
+            current = await preferences.read(identity, preview)
+        return response(
+            PluginToolsV2,
+            {
+                "identity": identity,
+                "revision": current.revision,
+                "toolCatalogDigest": preview.publication.toolCatalogDigest,
+                "tools": preview.publication.tools,
+            },
+        )
+    except PluginRuntimeError as error:
+        return failure(error)
+    except Exception:  # noqa: BLE001 - Only safe SDK/validation categories reach UI.
+        return failure(PluginRuntimeError("preferencesUnavailable"))
+
+
+async def package_preferences(request: Request) -> JSONResponse:
+    if (denied := authorize(request, "ui")) is not None:
+        return denied
+    try:
+        identity = package_identity(request)
+        registry = get_plugin_runtime_composition().registry
+        preview = await registry.preview(identity.packageId)
+        async with public_preferences() as preferences:
+            if request.method == "GET":
+                current = await preferences.read(identity, preview)
+            else:
+                value = await body(request, ToolPreferencesUpdateV2)
+                if value.identity != identity:
+                    raise PluginRuntimeError("invalidRequest")
+                current = await preferences.update(
+                    identity,
+                    preview,
+                    value.expectedRevision,
+                    value.tools,
+                    boundary=registry.publication_boundary(preview),
+                )
+        return response(PreferenceResponseV2, current.model_dump())
+    except PluginRuntimeError as error:
+        return failure(error)
+    except Exception:  # noqa: BLE001 - Only safe SDK/validation categories reach UI.
+        return failure(PluginRuntimeError("preferencesUnavailable"))
+
+
 routes = [
+    Route("/plugin-runtime/installations/{package_id}", installation, methods=["PUT"]),
+    Route(
+        "/plugin-runtime/packages/{package_id}/tools", package_tools, methods=["GET"]
+    ),
+    Route(
+        "/plugin-runtime/packages/{package_id}/tool-preferences",
+        package_preferences,
+        methods=["GET", "PUT"],
+    ),
     Route("/plugin-runtime/host-snapshot", host_snapshot, methods=["PUT"]),
     Route("/plugin-runtime/status", host_status, methods=["GET"]),
     Route("/plugin-runtime/renew", renew, methods=["POST"]),

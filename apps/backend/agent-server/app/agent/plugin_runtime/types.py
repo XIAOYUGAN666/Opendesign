@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import json
+from dataclasses import dataclass, field as dataclass_field
 from typing import Annotated, ClassVar, Literal
 from uuid import UUID
 
@@ -270,6 +271,56 @@ def _reject_secret_metadata(value, secret_fields, depth=0):
             _reject_secret_metadata(child, secret_fields, depth + 1)
 
 
+def _validate_configuration_metadata(schema, secret_fields):
+    # Host owns schema derivation. Consume its full metadata without interpreting
+    # a properties key as a supplied secret value; only that position is exempt.
+    if not isinstance(schema, dict):
+        # ValueError is the Pydantic validation contract; TypeError escapes it.
+        raise ValueError("invalidConfiguration")  # noqa: TRY004
+    properties = schema.get("properties", {})
+    if not isinstance(properties, dict):
+        raise ValueError("invalidConfiguration")  # noqa: TRY004
+    if not secret_fields.issubset(properties):
+        raise ValueError("secretConfigurationRejected")
+    for field, node in properties.items():
+        marker = isinstance(node, dict) and (
+            node.get("writeOnly") is True or node.get("format") == "password"
+        )
+        if marker != (field in secret_fields):
+            raise ValueError("secretConfigurationRejected")
+        if field in secret_fields and (
+            not isinstance(node, dict)
+            or node.get("type") != "string"
+            or node.get("writeOnly") is not True
+            or node.get("format") != "password"
+            or set(node).intersection(
+                {
+                    "default",
+                    "example",
+                    "examples",
+                    "const",
+                    "enum",
+                    "$ref",
+                    "$dynamicRef",
+                    "$recursiveRef",
+                    "if",
+                    "then",
+                    "else",
+                    "allOf",
+                    "anyOf",
+                    "oneOf",
+                    "not",
+                }
+            )
+        ):
+            raise ValueError("secretConfigurationRejected")
+        _reject_secret_metadata(node, secret_fields)
+    _reject_secret_metadata(
+        {key: value for key, value in schema.items() if key != "properties"},
+        secret_fields,
+    )
+
+
 class PluginDeclarationV1(MCPTool):
     model_config = ExactModel.model_config
     semanticFingerprint: Digest
@@ -296,8 +347,11 @@ class InstalledPluginPublicationV1(PluginResourceReferenceV2, BoundedControlMode
         for slot in config.secretSlots:
             if slot.componentId != self.identity.packageId:
                 raise ValueError("invalidSecretStatus")
-        for value in (config.configurationSchema, config.ordinarySchema, config.values):
+        _validate_configuration_metadata(config.configurationSchema, fields)
+        for value in (config.ordinarySchema, config.values):
             _reject_secret_metadata(value, fields)
+        for tool in self.tools:
+            _reject_secret_metadata(tool.model_dump(mode="json", by_alias=True), fields)
         if not isinstance(config.ordinarySchema, dict) or not isinstance(
             config.values, dict
         ):
@@ -331,6 +385,27 @@ class InstalledPluginPublicationV1(PluginResourceReferenceV2, BoundedControlMode
         if len(self.model_dump_json().encode("utf-8")) > self.body_limit:
             raise ValueError("controlBodyTooLarge")
         return self
+
+
+@dataclass(frozen=True, slots=True, init=False)
+class VerifiedToolPreviewV1:
+    """Internal validated publication, never a tool schema or callable catalog."""
+
+    _payload: bytes = dataclass_field(repr=False)
+
+    def __init__(self, publication: InstalledPluginPublicationV1):
+        # Revalidate even when a caller used model_construct/model_copy. Detach
+        # mutable nested MCP/schema collections from the supplied object.
+        validated = InstalledPluginPublicationV1.model_validate_json(
+            publication.model_dump_json()
+        )
+        object.__setattr__(
+            self, "_payload", validated.model_dump_json().encode("utf-8")
+        )
+
+    @property
+    def publication(self) -> InstalledPluginPublicationV1:
+        return InstalledPluginPublicationV1.model_validate_json(self._payload)
 
 
 class ConnectorDescriptorV2(PluginResourceReferenceV2):

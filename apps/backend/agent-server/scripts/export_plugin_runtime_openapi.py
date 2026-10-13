@@ -179,6 +179,13 @@ def build_openapi() -> dict:
                 "ui",
             ),
             (
+                "get",
+                "/plugin-runtime/packages/{package_id}/tool-preferences",
+                None,
+                types.PreferenceResponseV2,
+                "ui",
+            ),
+            (
                 "put",
                 "/plugin-runtime/packages/{package_id}/tool-preferences",
                 types.ToolPreferencesUpdateV2,
