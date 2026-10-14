@@ -27,6 +27,38 @@ from app.agent.plugin_runtime.types import (
 from app.agent.plugin_runtime.preferences import StablePreferenceSnapshot
 
 PLUGIN_SCOPE_KEY = "plugin_scope_ref"
+PLUGIN_ADMISSION_KEY = "plugin_admission_ref"
+
+
+@asynccontextmanager
+async def capture_registry_inputs(composition, thread_id, logical_run_id, *, scope_ref):
+    """Read official preferences, then atomically pin exactly that validated view."""
+    registry = composition.registry
+    plugins = []
+    async with composition.writer_lock:
+        host, revision, previews = await registry.capture_candidates()
+        if previews:
+            for preview in previews:
+                publication = preview.publication
+                resource = registry.resource(publication)
+                if publication.configuration.effectiveResourceRevision != resource.resourceRevision or publication.configuration.pendingApply:
+                    raise PluginRuntimeError("resourceNotReady")
+            async with public_preferences() as preferences:
+                for preview in previews:
+                    publication = preview.publication
+                    resource = registry.resource(publication)
+                    selection = await preferences.read(publication.identity, preview)
+                    if not any(tool.permission != "disabled" for tool in selection.tools):
+                        continue
+                    if any(slot.requiredForEngineering and not slot.configured for slot in publication.configuration.secretSlots):
+                        continue
+                    descriptor = await registry.resource_connection(resource)
+                    plugins.append(CapturedPluginInput(preview, descriptor, selection))
+        await registry.pin_inputs(thread_id, scope_ref, host, revision, plugins, expected_previews=previews)
+    try:
+        yield CapturedScopeInputs(tuple(plugins))
+    finally:
+        await _finish_cleanup(asyncio.create_task(registry.release_scope(scope_ref)))
 
 
 def _freeze(value):
@@ -183,6 +215,35 @@ async def release_logical_scope(scope_ref: str, thread_id: UUID):
     await scope._resources.aclose()
 
 
+async def settle_logical_scope(scope_ref: str):
+    from app.agent.approval_state import ApprovalStateClient
+    composition = get_plugin_runtime_composition()
+    scope = composition.logical_scopes.get(scope_ref)
+    if scope is None:
+        return "unverifiable"
+    try:
+        epoch, admissions = await composition.registry.settlement_boundary(scope_ref)
+        environment = load_permission_profile_control_environment(os.environ)
+        async with asyncio.timeout(10):
+            status, confirmed = await ApprovalStateClient(environment).read_scope_terminal(scope, admissions)
+        if status != "terminal":
+            return status
+        if not await composition.registry.settle_scope(scope_ref, epoch, confirmed):
+            return "unverifiable"
+    except Exception:  # noqa: BLE001 - Unverified SDK/read-back outcomes retain references without leaking peer details.
+        return "unverifiable"
+    composition.logical_scopes.pop(scope_ref, None)
+    await _finish_cleanup(asyncio.create_task(scope._resources.aclose()))
+    return "released"
+
+
+async def settle_existing_scopes(thread_id=None):
+    composition = get_plugin_runtime_composition()
+    for reference, scope in tuple(composition.logical_scopes.items()):
+        if thread_id is None or scope.thread_id == thread_id:
+            await settle_logical_scope(reference)
+
+
 @asynccontextmanager
 async def borrow_logical_catalog(scope: LogicalPluginScope):
     """Physical MCP lifespan, using only captured identities and selections.
@@ -193,7 +254,7 @@ async def borrow_logical_catalog(scope: LogicalPluginScope):
     entries = {}
     async with AsyncExitStack() as clients:
         for plugin, configuration in zip(scope._plugins, scope.configurations, strict=True):
-            descriptor = plugin.descriptor
+            descriptor = await get_plugin_runtime_composition().registry.resource_connection(configuration.resource)
             try:
                 async with asyncio.timeout(10):
                     discovered = await clients.enter_async_context(discover_connector(

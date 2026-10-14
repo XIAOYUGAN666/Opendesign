@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -20,7 +20,7 @@ use super::presentation::{presentation_for, PluginPresentationV1};
 use super::{
     dlubal_rfem::{self, secrets::SecretValue},
     host::{
-        agent_connection::{AgentPluginClient, ConnectorDescriptor, HostSnapshot},
+        agent_connection::AgentPluginClient,
         catalog::CatalogV1,
         download,
         installer::{InstallOperationContext, Installer},
@@ -171,7 +171,7 @@ pub struct PluginManager {
     root: PathBuf,
     installer: Arc<Installer>,
     catalog: CatalogV1,
-    market: super::host::marketplace::MarketplaceClient,
+    market: Arc<super::host::marketplace::MarketplaceClient>,
     trust: PublisherTrust,
     packages: PackageRegistry,
     mutation: Mutex<()>,
@@ -180,6 +180,8 @@ pub struct PluginManager {
     operations: OperationRegistry,
     operation_tasks: StdMutex<BTreeMap<String, tauri::async_runtime::JoinHandle<()>>>,
     runtime: StdMutex<BTreeMap<String, RuntimeState>>,
+    owned_managed: StdMutex<BTreeMap<String, Arc<OwnedManagedResource>>>,
+    failed_preparations: StdMutex<BTreeMap<String, Arc<Mutex<FailedPreparation>>>>,
     agent: tokio::sync::RwLock<Option<Arc<AgentPluginClient>>>,
     host_generation: String,
     agent_revision: AtomicU64,
@@ -202,6 +204,71 @@ pub struct PluginManager {
 
 type LifecycleEventSink = Arc<dyn Fn(PluginLifecycleHintV1) + Send + Sync>;
 pub type OperationEventSink = Arc<dyn Fn(PluginOperationV3) + Send + Sync>;
+
+#[derive(Clone)]
+struct ResourceMaintenance {
+    agent: Arc<AgentPluginClient>,
+    request: super::host::agent_contract_generated::MaintenanceRequestV1,
+    decision: super::host::agent_contract_generated::MaintenanceDecisionV1,
+}
+
+struct FailedPreparation {
+    maintenance: ResourceMaintenance,
+    candidate: Option<super::host::runtime::ManagedProviderProcess>,
+    original_generation: u64,
+    spawn_attempted: bool,
+}
+
+struct OwnedManagedResource {
+    process: Mutex<Option<super::host::runtime::ManagedProviderProcess>>,
+    descriptor: super::host::agent_contract_generated::ConnectorDescriptorV2,
+    verified: StdMutex<Option<VerifiedConnection>>,
+    terminal: StdMutex<Option<TerminalResource>>,
+    retired: StdMutex<Vec<TerminalResource>>,
+}
+
+#[derive(Clone)]
+struct TerminalResource {
+    descriptor: super::host::agent_contract_generated::ConnectorDescriptorV2,
+    view: super::host::runtime::ProviderExecutionViewV1,
+    operation_id: uuid::Uuid,
+}
+
+struct VerifiedConnection {
+    generation: u64,
+    configuration_revision: u64,
+    resource_revision: u64,
+    secret_revision: u64,
+}
+
+fn clear_bootstrap_strings(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::String(value) => value.zeroize(),
+        serde_json::Value::Array(values) => values.iter_mut().for_each(clear_bootstrap_strings),
+        serde_json::Value::Object(values) => values.values_mut().for_each(clear_bootstrap_strings),
+        _ => {}
+    }
+}
+
+impl ResourceMaintenance {
+    fn completion(
+        &self,
+        observed: &str,
+    ) -> Result<super::host::agent_contract_generated::MaintenanceCompletionV1, PluginError> {
+        let mut value =
+            serde_json::to_value(&self.request).map_err(|_| PluginError::InvalidContract)?;
+        value["observed"] = serde_json::json!(observed);
+        super::host::agent_contract_validation::decode_private_control(
+            &serde_json::to_vec(&value).map_err(|_| PluginError::InvalidContract)?,
+        )
+    }
+    async fn finish(&self, observed: &str) -> Result<(), PluginError> {
+        let completion = self.completion(observed)?;
+        let decision = self.agent.complete_maintenance(&completion).await?;
+        super::host::secrets::checked_maintenance(&self.request, &decision)?;
+        Ok(())
+    }
+}
 
 const REQUEST_RESULT_LIMIT: usize = 256;
 
@@ -515,7 +582,21 @@ struct RuntimeState {
     process_state: String,
     attachment_state: String,
     generation: u64,
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "Legacy transport retained until verified provider migration"
+        )
+    )]
     port: u16,
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "Legacy transport retained until verified provider migration"
+        )
+    )]
     bearer_token: Zeroizing<String>,
 }
 
@@ -812,7 +893,7 @@ impl PluginManager {
             root: root.to_path_buf(),
             installer,
             catalog,
-            market,
+            market: Arc::new(market),
             trust: PublisherTrust::production(),
             packages,
             mutation: Mutex::new(()),
@@ -821,6 +902,8 @@ impl PluginManager {
             operations,
             operation_tasks: StdMutex::new(BTreeMap::new()),
             runtime: StdMutex::new(BTreeMap::new()),
+            owned_managed: StdMutex::new(BTreeMap::new()),
+            failed_preparations: StdMutex::new(BTreeMap::new()),
             agent: tokio::sync::RwLock::new(None),
             host_generation: uuid::Uuid::new_v4().hyphenated().to_string(),
             agent_revision: AtomicU64::new(1),
@@ -858,23 +941,29 @@ impl PluginManager {
         &self,
         package_id: &str,
     ) -> Result<super::host::manifest::VerifiedPluginManifest, PluginError> {
+        Self::manifest_from(&self.installer, &self.market, package_id)
+    }
+
+    fn manifest_from(
+        installer: &Installer,
+        market: &super::host::marketplace::MarketplaceClient,
+        package_id: &str,
+    ) -> Result<super::host::manifest::VerifiedPluginManifest, PluginError> {
         if !super::host::types::valid_domain_id(package_id) {
             return Err(PluginError::InvalidContract);
         }
-        if let Some(record) = self
-            .installer
+        if let Some(record) = installer
             .package_records()?
             .into_iter()
             .find(|r| r.release.package_id == package_id)
         {
-            self.installer
-                .verify_package_record(&record, self.market.trust())?;
+            installer.verify_package_record(&record, market.trust())?;
             return super::host::manifest::parse_plugin_manifest(
                 record.trusted_plugin_root.as_bytes(),
             );
         }
-        let snapshot = self.market.cached().ok_or_else(|| {
-            self.market
+        let snapshot = market.cached().ok_or_else(|| {
+            market
                 .cache_error()
                 .unwrap_or(PluginError::CatalogUnavailable)
         })?;
@@ -965,7 +1054,7 @@ impl PluginManager {
             }
         };
         let enabled = package_record.as_ref().is_some_and(|record| record.enabled);
-        let state = if configuration
+        let mut state = if configuration
             .secret_slots
             .iter()
             .any(|slot| slot.required_for_engineering && !slot.configured)
@@ -993,6 +1082,55 @@ impl PluginManager {
         } else {
             PluginConnectionStateV1::Unverified
         };
+        if package_id == super::dlubal_rfem::Package::ID
+            && state == PluginConnectionStateV1::StoredUnverified
+        {
+            if let Some(record) = &package_record {
+                let owned = self
+                    .owned_managed
+                    .lock()
+                    .map_err(|_| PluginError::StorageUnavailable)?
+                    .get(&record.connector_instance_id)
+                    .cloned();
+                if let Some(owned) = owned {
+                    let current = self.installer.configuration(package_id)?;
+                    let mut verified = owned
+                        .verified
+                        .lock()
+                        .map_err(|_| PluginError::StorageUnavailable)?;
+                    if let Ok(mut process) = owned.process.try_lock() {
+                        let alive = process
+                            .as_mut()
+                            .is_some_and(|process| process.is_running().unwrap_or(false));
+                        let matches = verified.as_ref().is_some_and(|proof| {
+                            proof.generation == record.generation
+                                && proof.configuration_revision == current.revision
+                                && proof.resource_revision == current.effective_resource_revision
+                                && current.credential_bundle_revision().ok()
+                                    == Some(proof.secret_revision)
+                                && record.software_identity.as_ref().is_some_and(|software| {
+                                    software.compatibility
+                                        == super::host::types::Compatibility::Compatible
+                                })
+                                && current
+                                    .slots
+                                    .iter()
+                                    .filter(|slot| slot.observed_presence == Some(true))
+                                    .all(|slot| {
+                                        slot.verified_revision == Some(slot.revision)
+                                            && slot.verified_resource_revision
+                                                == Some(proof.resource_revision)
+                                    })
+                        });
+                        if alive && matches {
+                            state = PluginConnectionStateV1::Connected;
+                        } else {
+                            *verified = None;
+                        }
+                    }
+                }
+            }
+        }
         Ok(PluginViewV2 {
             schema_version: 2,
             package_id: manifest.identity.package_id,
@@ -1016,37 +1154,52 @@ impl PluginManager {
         })
     }
 
-    fn configuration_rules(
-        &self,
+    fn configuration_inputs_from(
+        installer: &Installer,
+        market: &super::host::marketplace::MarketplaceClient,
         package_id: &str,
+    ) -> Result<
+        (
+            super::host::manifest::VerifiedPluginManifest,
+            super::host::manifest::ConfigurationRules,
+        ),
+        PluginError,
+    > {
+        let installed = installer
+            .package_records()?
+            .into_iter()
+            .find(|r| r.release.package_id == package_id);
+        let manifest = if let Some(record) = &installed {
+            installer.verify_package_record(record, market.trust())?;
+            super::host::manifest::parse_plugin_manifest(record.trusted_plugin_root.as_bytes())?
+        } else {
+            Self::manifest_from(installer, market, package_id)?
+        };
+        let rules = Self::configuration_rules_for_verified_manifest(
+            installer,
+            market,
+            package_id,
+            &manifest,
+            installed.as_ref(),
+        )?;
+        Ok((manifest, rules))
+    }
+
+    fn configuration_rules_for_verified_manifest(
+        installer: &Installer,
+        market: &super::host::marketplace::MarketplaceClient,
+        package_id: &str,
+        manifest: &super::host::manifest::VerifiedPluginManifest,
+        installed: Option<&super::host::installer::InstallationRecordV2>,
     ) -> Result<super::host::manifest::ConfigurationRules, PluginError> {
-        let manifest = self.manifest(package_id)?;
         let native = manifest
             .native
             .as_ref()
             .ok_or(PluginError::UnsupportedOperation)?;
-        let installed = self
-            .installer
-            .package_records()?
-            .into_iter()
-            .find(|r| r.release.package_id == package_id);
-        let bytes = if let Some(record) = &installed {
-            self.installer
-                .verify_package_record(record, self.market.trust())?;
-            let path = self
-                .installer
-                .package_path(&record.release)?
-                .join(&native.configuration_schema_path);
-            if std::fs::metadata(&path)
-                .map_err(|_| PluginError::StorageUnavailable)?
-                .len()
-                > 65536
-            {
-                return Err(PluginError::InvalidContract);
-            }
-            std::fs::read(path).map_err(|_| PluginError::StorageUnavailable)?
+        let bytes = if let Some(record) = installed {
+            installer.package_file(record, &native.configuration_schema_path, 65536)?
         } else {
-            self.market
+            market
                 .cached()
                 .ok_or(PluginError::CatalogUnavailable)?
                 .portable_file_bytes(package_id, &native.configuration_schema_path)
@@ -1063,9 +1216,24 @@ impl PluginManager {
         &self,
         package_id: &str,
     ) -> Result<super::host::types::PluginConfigurationV1, PluginError> {
+        let (manifest, rules) =
+            Self::configuration_inputs_from(&self.installer, &self.market, package_id)?;
+        self.configuration_with_verified_inputs(
+            package_id,
+            &manifest,
+            rules,
+            self.installer.configuration(package_id)?,
+        )
+    }
+
+    fn configuration_with_verified_inputs(
+        &self,
+        package_id: &str,
+        manifest: &super::host::manifest::VerifiedPluginManifest,
+        rules: super::host::manifest::ConfigurationRules,
+        stored: super::host::configuration::ConfigurationRecord,
+    ) -> Result<super::host::types::PluginConfigurationV1, PluginError> {
         use super::host::types::PluginConfigurationV1;
-        let rules = self.configuration_rules(package_id)?;
-        let manifest = self.manifest(package_id)?;
         let native = manifest
             .native
             .as_ref()
@@ -1098,7 +1266,6 @@ impl PluginManager {
                 )
             })
             .collect::<Result<Vec<_>, PluginError>>()?;
-        let stored = self.installer.configuration(package_id)?;
         if stored.revision > 0 {
             super::host::manifest::validate_configuration(&rules.ordinary_schema, &stored.values)?;
         }
@@ -1649,17 +1816,18 @@ impl PluginManager {
         expected_revision: u64,
         values: serde_json::Value,
     ) -> Result<super::host::types::PluginConfigurationV1, PluginError> {
-        let rules = self.configuration_rules(package_id)?;
+        let (manifest, rules) =
+            Self::configuration_inputs_from(&self.installer, &self.market, package_id)?;
         let configuration = self.installer.configuration(package_id)?;
         super::host::manifest::validate_configuration(&rules.ordinary_schema, &values)?;
-        self.installer.save_configuration(
+        let saved = self.installer.save_configuration(
             package_id,
             expected_revision,
             configuration.revision,
             &rules.ordinary_schema,
             values,
         )?;
-        self.get_configuration(package_id)
+        self.configuration_with_verified_inputs(package_id, &manifest, rules, saved)
     }
 
     /// Generic entrypoints stay closed until a trusted native bootstrap and resource
@@ -1669,7 +1837,43 @@ impl PluginManager {
         package_id: &str,
         configuration: &super::host::types::PluginConfigurationV1,
     ) -> Result<super::host::agent_contract_generated::ConnectorDescriptorV2, PluginError> {
-        let current = self.get_configuration(package_id)?;
+        #[cfg(test)]
+        let preparation_started = std::time::Instant::now();
+        let _guard = self.mutation.lock().await;
+        let installed = self
+            .installer
+            .package_records()?
+            .into_iter()
+            .find(|record| record.release.package_id == package_id)
+            .ok_or(PluginError::InvalidContract)?;
+        self.check_preparation_capacity(&installed.connector_instance_id)?;
+        let installer = self.installer.clone();
+        let market = self.market.clone();
+        let checked_installation = installed.clone();
+        let (directory, startup_schema, lifecycle_schema, rules) =
+            tokio::task::spawn_blocking(move || {
+                installer.verify_package_record(&checked_installation, market.trust())?;
+                let manifest = super::host::manifest::parse_plugin_manifest(
+                    checked_installation.trusted_plugin_root.as_bytes(),
+                )?;
+                let rules = Self::configuration_rules_for_verified_manifest(
+                    &installer,
+                    &market,
+                    &checked_installation.release.package_id,
+                    &manifest,
+                    Some(&checked_installation),
+                )?;
+                Ok::<_, PluginError>((
+                    installer.package_path(&checked_installation.release)?,
+                    installer
+                        .package_schema(&checked_installation, "startup-envelope.schema.json")?,
+                    installer.package_schema(&checked_installation, "lifecycle.schema.json")?,
+                    rules,
+                ))
+            })
+            .await
+            .map_err(|_| PluginError::StorageUnavailable)??;
+        let current = self.installer.configuration(package_id)?;
         if configuration.package_id != package_id
             || configuration.schema_version != 1
             || configuration.revision != current.revision
@@ -1678,23 +1882,432 @@ impl PluginManager {
         {
             return Err(PluginError::RevisionConflict);
         }
-        let record = self.installer.configuration(package_id)?;
-        let _bundle_revision = record.credential_bundle_revision()?;
-        if current
-            .secret_slots
-            .iter()
-            .any(|slot| slot.required_for_engineering && !slot.configured)
-        {
-            return Err(PluginError::MissingSecret);
+        let existing = self
+            .owned_managed
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .get(&installed.connector_instance_id)
+            .cloned();
+        if let Some(existing) = existing.as_ref() {
+            let descriptor = serde_json::to_value(&existing.descriptor)
+                .map_err(|_| PluginError::InvalidContract)?;
+            if descriptor["configurationRevision"].as_u64() == Some(current.revision)
+                && descriptor["secretRevision"].as_u64()
+                    == Some(current.credential_bundle_revision()?)
+                && descriptor["ordinaryConfiguration"] == current.values
+            {
+                let mut process = existing.process.lock().await;
+                if process
+                    .as_mut()
+                    .is_some_and(|process| process.is_running().unwrap_or(false))
+                {
+                    return Ok(existing.descriptor.clone());
+                }
+                return Err(PluginError::ProviderExited);
+            }
         }
-        // Legacy startup uses a distinct envelope. Do not misrepresent it as V2 startup.
-        Err(PluginError::UnsupportedOperation)
+        let software = installed
+            .software_identity
+            .clone()
+            .or_else(|| {
+                self.packages
+                    .resolve(package_id)
+                    .ok()
+                    .and_then(|package| package.detect().ok())
+                    .and_then(|software| {
+                        software.into_iter().find(|software| {
+                            software.compatibility == Compatibility::Compatible
+                                && software.product == installed.release.software.product
+                                && installed
+                                    .release
+                                    .software
+                                    .supported_builds
+                                    .contains(&software.exact_build)
+                        })
+                    })
+            })
+            .ok_or(PluginError::InvalidContract)?;
+        if software.compatibility != Compatibility::Compatible
+            || software.product != installed.release.software.product
+            || software.architecture != installed.release.platform.architecture
+            || !installed
+                .release
+                .software
+                .supported_builds
+                .contains(&software.exact_build)
+        {
+            return Err(PluginError::InvalidContract);
+        }
+        let mut desired = current;
+        if desired.revision == 0 {
+            let defaults = rules
+                .ordinary_schema
+                .get("properties")
+                .and_then(serde_json::Value::as_object)
+                .map(|properties| {
+                    properties
+                        .iter()
+                        .filter_map(|(name, property)| {
+                            property
+                                .get("default")
+                                .map(|value| (name.clone(), value.clone()))
+                        })
+                        .collect::<serde_json::Map<String, serde_json::Value>>()
+                })
+                .unwrap_or_default();
+            let values = serde_json::Value::Object(defaults);
+            super::host::manifest::validate_configuration(&rules.ordinary_schema, &values)?;
+            desired = self.installer.save_configuration(
+                package_id,
+                self.installer.records()?.revision,
+                0,
+                &rules.ordinary_schema,
+                values,
+            )?;
+        }
+        #[cfg(test)]
+        eprintln!(
+            "control resource preflight elapsedMs={}",
+            preparation_started.elapsed().as_millis()
+        );
+        let maintenance = self
+            .acquire_resource_maintenance(package_id, uuid::Uuid::new_v4(), "configure")
+            .await?;
+        let preparation =
+            self.reserve_preparation(&installed.connector_instance_id, maintenance.clone())?;
+        let mut preparation = preparation.lock().await;
+        let result = async {
+        let store_revision = self.installer.records()?.revision;
+        let secret_store = super::host::secrets::SecretStore::new(self.installer.clone(),
+            self.packages.dlubal_rfem.native_secret_store());
+        let secrets = if existing.is_some() {
+            secret_store.read_for_prepared_target(package_id, store_revision, &desired,
+                &maintenance.request, &maintenance.decision)?
+        } else {
+            secret_store.read_for_start(package_id,
+                (store_revision, desired.revision, desired.credential_bundle_revision()?),
+                &maintenance.request, &maintenance.decision)?
+        };
+        let generation = installed.generation.checked_add(1).filter(|generation| *generation <= super::host::types::MAX_REVISION)
+            .ok_or(PluginError::RevisionConflict)?;
+        let reservation = std::net::TcpListener::bind("127.0.0.1:0").map_err(|_| PluginError::PortInUse)?;
+        let port = reservation.local_addr().map_err(|_| PluginError::PortInUse)?.port();
+        let bearer = super::host::process::generation_bearer()?;
+        let checked_data = self.installer.prepare_resource_data_directory(&installed.connector_instance_id)?;
+        let data = self.root.join("runtime-state").join(&installed.connector_instance_id);
+        if data.canonicalize().map_err(|_| PluginError::InvalidContract)? != checked_data {
+            return Err(PluginError::InvalidContract);
+        }
+        let mut envelope = serde_json::json!({"schemaVersion":installed.release.startup_envelope_version,
+            "mode":"execution","connectorInstanceId":installed.connector_instance_id,"generation":generation,
+            "bind":{"host":"127.0.0.1","port":port,"path":"/mcp"},"bearerToken":bearer.as_str(),
+            "providerBuildId":installed.release.provider_build_id,"data":{"stateDirectory":data.to_str().ok_or(PluginError::InvalidContract)?},
+            "software":{"safeIdentity":software.safe_identity,"build":software.exact_build}});
+        if startup_schema["properties"].get("configuration").is_some() {
+            let mut private_configuration = desired.values.clone();
+            for (field, value) in &secrets { private_configuration[field] = serde_json::json!(value.expose_str()); }
+            envelope["configuration"] = private_configuration;
+        } else if !secrets.is_empty() || desired.values != serde_json::json!({}) {
+            clear_bootstrap_strings(&mut envelope);
+            return Err(PluginError::InvalidContract);
+        }
+        let validation = super::host::manifest::validate_configuration(&startup_schema, &envelope);
+        let bytes = serde_json::to_vec(&envelope).map(Zeroizing::new).map_err(|_| PluginError::InvalidContract);
+        clear_bootstrap_strings(&mut envelope);
+        validation?;
+        let bytes = bytes?;
+        drop(secrets);
+        drop(reservation);
+        preparation.spawn_attempted = true;
+        let spawned = super::host::runtime::ManagedProviderProcess::spawn_owned(
+            &directory.join(&installed.release.entrypoint), &directory, &installed.release.module, generation).await;
+        if matches!(spawned, Err(PluginError::ProviderStartFailed)) { preparation.spawn_attempted = false; }
+        preparation.candidate = Some(spawned?);
+        let ready = preparation.candidate.as_mut().ok_or(PluginError::ResultUnknown)?
+            .bootstrap(&bytes, std::time::Duration::from_secs(30)).await?;
+        drop(bytes);
+        let ready: serde_json::Value = serde_json::from_slice(&ready).map_err(|_| PluginError::InvalidContract)?;
+        super::host::manifest::validate_configuration(&lifecycle_schema, &ready)?;
+        if ready != serde_json::json!({"schemaVersion":installed.release.startup_envelope_version,
+            "kind":"ready","mode":"execution","connectorInstanceId":installed.connector_instance_id,
+            "generation":generation,"providerBuildId":installed.release.provider_build_id,"port":port})
+        { return Err(PluginError::AttachmentRejected); }
+        let mut descriptor = self.installed_resource(&installed)?;
+        descriptor["configurationRevision"] = serde_json::json!(desired.revision);
+        descriptor["resourceRevision"] = serde_json::json!(desired.revision);
+        descriptor["connectorInstanceId"] = serde_json::json!(installed.connector_instance_id);
+        descriptor["generation"] = serde_json::json!(generation);
+        descriptor["url"] = serde_json::json!(format!("http://127.0.0.1:{port}/mcp"));
+        descriptor["bearerToken"] = serde_json::json!(bearer.as_str());
+        descriptor["softwareIdentity"] = serde_json::json!(software.safe_identity);
+        descriptor["connectionState"] = serde_json::json!("unverified");
+        descriptor["ordinaryConfiguration"] = desired.values.clone();
+        let descriptor = super::host::agent_contract_validation::decode_private_control(
+            &serde_json::to_vec(&descriptor).map_err(|_| PluginError::InvalidContract)?)?;
+        self.finalize_prepared_resource(&maintenance, (store_revision, &desired),
+            (descriptor, &software), &mut preparation.candidate).await
+        }.await;
+        if let Err(error) = &result {
+            drop(preparation);
+            self.compensate_preparation_failure(&installed.connector_instance_id, error)
+                .await?;
+        } else {
+            drop(preparation);
+            self.failed_preparations
+                .lock()
+                .map_err(|_| PluginError::ResultUnknown)?
+                .remove(&installed.connector_instance_id);
+        }
+        result
+    }
+
+    fn check_preparation_capacity(&self, connector: &str) -> Result<(), PluginError> {
+        let owners = self
+            .failed_preparations
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        if owners.contains_key(connector) {
+            return Err(PluginError::ResultUnknown);
+        }
+        if owners.len() >= 64 {
+            return Err(PluginError::PluginBusy);
+        }
+        Ok(())
+    }
+
+    fn reserve_preparation(
+        &self,
+        connector: &str,
+        maintenance: ResourceMaintenance,
+    ) -> Result<Arc<Mutex<FailedPreparation>>, PluginError> {
+        let original_generation = self
+            .installer
+            .package_records()?
+            .into_iter()
+            .find(|record| record.connector_instance_id == connector)
+            .ok_or(PluginError::InvalidContract)?
+            .generation;
+        let mut owners = self
+            .failed_preparations
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        if owners.contains_key(connector) || owners.len() >= 64 {
+            return Err(PluginError::PluginBusy);
+        }
+        let owner = Arc::new(Mutex::new(FailedPreparation {
+            maintenance,
+            candidate: None,
+            original_generation,
+            spawn_attempted: false,
+        }));
+        owners.insert(connector.to_owned(), owner.clone());
+        Ok(owner)
+    }
+
+    async fn settle_failed_preparation(
+        &self,
+        connector: &str,
+        timeout: std::time::Duration,
+    ) -> Result<(), PluginError> {
+        let owner = self
+            .failed_preparations
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .get(connector)
+            .cloned()
+            .ok_or(PluginError::ResultUnknown)?;
+        let mut owner = owner.lock().await;
+        let record = self
+            .installer
+            .package_records()?
+            .into_iter()
+            .find(|record| record.connector_instance_id == connector)
+            .ok_or(PluginError::ResultUnknown)?;
+        let committed = record.generation > owner.original_generation;
+        if committed {
+            let actual = self
+                .owned_managed
+                .lock()
+                .map_err(|_| PluginError::ResultUnknown)?
+                .get(connector)
+                .cloned()
+                .ok_or(PluginError::ResultUnknown)?;
+            if actual.descriptor.generation.get() != record.generation || owner.candidate.is_some()
+            {
+                return Err(PluginError::ResultUnknown);
+            }
+        } else if let Some(candidate) = owner.candidate.as_mut() {
+            candidate.cleanup_prepared(timeout).await?;
+            drop(owner.candidate.take());
+            owner.spawn_attempted = false;
+        } else if owner.spawn_attempted {
+            return Err(PluginError::ResultUnknown);
+        }
+        self.publish_snapshot().await?;
+        owner
+            .maintenance
+            .finish(if committed {
+                "completed"
+            } else {
+                "compensated"
+            })
+            .await?;
+        drop(owner);
+        self.failed_preparations
+            .lock()
+            .map_err(|_| PluginError::ResultUnknown)?
+            .remove(connector);
+        Ok(())
+    }
+
+    async fn compensate_preparation_failure(
+        &self,
+        connector: &str,
+        error: &PluginError,
+    ) -> Result<(), PluginError> {
+        if matches!(
+            error,
+            PluginError::MissingSecret
+                | PluginError::InvalidContract
+                | PluginError::RevisionConflict
+                | PluginError::PortInUse
+                | PluginError::SecretStoreUnavailable
+                | PluginError::StorageUnavailable
+                | PluginError::ProviderStartFailed
+                | PluginError::AttachmentRejected
+        ) {
+            self.settle_failed_preparation(connector, std::time::Duration::from_secs(5))
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn finalize_prepared_resource(
+        &self,
+        maintenance: &ResourceMaintenance,
+        expected: (u64, &super::host::configuration::ConfigurationRecord),
+        target: (
+            super::host::agent_contract_generated::ConnectorDescriptorV2,
+            &super::host::types::SoftwareIdentityV1,
+        ),
+        candidate: &mut Option<super::host::runtime::ManagedProviderProcess>,
+    ) -> Result<super::host::agent_contract_generated::ConnectorDescriptorV2, PluginError> {
+        if candidate.is_none() {
+            return Err(PluginError::ResultUnknown);
+        }
+        let completion = maintenance.completion("completed")?;
+        // Ordinary save has its own synchronous Installer CAS. Recheck before
+        // changing the original live resource; commit repeats this same check.
+        self.installer.validate_prepared_resource(
+            &maintenance.request,
+            &maintenance.decision,
+            &completion,
+            expected,
+            (&target.0, target.1),
+        )?;
+        self.check_replacement_publication_budget()?;
+        let connector = target.0.connector_instance_id.to_string();
+        let old = self
+            .owned_managed
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .get(&connector)
+            .cloned();
+        let mut retired = Vec::new();
+        if let Some(old) = old {
+            retired = old
+                .retired
+                .lock()
+                .map_err(|_| PluginError::ResultUnknown)?
+                .clone();
+            self.stop_owned_under_grant(&old, maintenance).await?;
+            retired.push(
+                old.terminal
+                    .lock()
+                    .map_err(|_| PluginError::ResultUnknown)?
+                    .clone()
+                    .ok_or(PluginError::ResultUnknown)?,
+            );
+        }
+        self.installer.commit_prepared_resource(
+            &maintenance.request,
+            &maintenance.decision,
+            &completion,
+            expected,
+            (&target.0, target.1),
+        )?;
+        let mut process = candidate.take().ok_or(PluginError::ResultUnknown)?;
+        process.observe(None);
+        let owned = Arc::new(OwnedManagedResource {
+            process: Mutex::new(Some(process)),
+            descriptor: target.0,
+            verified: StdMutex::new(None),
+            terminal: StdMutex::new(None),
+            retired: StdMutex::new(retired),
+        });
+        self.owned_managed
+            .lock()
+            .map_err(|_| PluginError::ResultUnknown)?
+            .insert(connector, owned.clone());
+        self.publish_snapshot().await?;
+        maintenance.finish("completed").await?;
+        Ok(owned.descriptor.clone())
+    }
+
+    fn check_replacement_publication_budget(&self) -> Result<(), PluginError> {
+        let records = self.installer.package_records()?;
+        if records.len() > 64 {
+            return Err(PluginError::InvalidContract);
+        }
+        let managed = self
+            .owned_managed
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let mut observations = 1usize; // prospective candidate, including its Unknown observation
+        for record in &records {
+            if let Some(owned) = managed.get(&record.connector_instance_id) {
+                observations = observations
+                    .checked_add(
+                        1 + owned
+                            .retired
+                            .lock()
+                            .map_err(|_| PluginError::ResultUnknown)?
+                            .len(),
+                    )
+                    .ok_or(PluginError::InvalidContract)?;
+            } else if record.generation > 0 {
+                observations = observations
+                    .checked_add(1)
+                    .ok_or(PluginError::InvalidContract)?;
+            }
+        }
+        if observations > 128 {
+            return Err(PluginError::InvalidContract);
+        }
+        Ok(())
     }
 
     pub async fn reconcile_provider(
         &self,
         package_id: &str,
     ) -> Result<super::host::types::PluginViewV2, PluginError> {
+        let _guard = self.mutation.lock().await;
+        let connector = self
+            .installer
+            .package_records()?
+            .into_iter()
+            .find(|record| record.release.package_id == package_id)
+            .ok_or(PluginError::InvalidContract)?
+            .connector_instance_id;
+        let pending = self
+            .failed_preparations
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .contains_key(&connector);
+        if pending {
+            self.settle_failed_preparation(&connector, std::time::Duration::from_secs(5))
+                .await?;
+        }
         self.get(package_id)
     }
 
@@ -1718,16 +2331,180 @@ impl PluginManager {
         })
     }
 
-    pub fn verify_connection(
+    pub async fn verify_connection(
         &self,
         request: super::commands::VerifyPluginConnectionRequestV1,
     ) -> Result<super::host::types::PluginViewV2, PluginError> {
+        let _guard = self.mutation.lock().await;
         self.validate_intent(
             &request.package_id,
             request.expected_revision,
             request.request_id,
         )?;
-        Err(PluginError::UnsupportedOperation)
+        if request.package_id != super::dlubal_rfem::Package::ID {
+            return Err(PluginError::UnsupportedOperation);
+        }
+        let configuration = self.installer.configuration(&request.package_id)?;
+        let slot = configuration
+            .slots
+            .iter()
+            .find(|slot| slot.field_id == "dlubal-api-key")
+            .ok_or(PluginError::MissingSecret)?;
+        if slot.pending_revision.is_some() {
+            return Err(PluginError::SecretStateUnknown);
+        }
+        if slot.observed_presence != Some(true) || configuration.credential_bundle_revision()? == 0
+        {
+            return Err(PluginError::MissingSecret);
+        }
+        let record = self
+            .installer
+            .package_records()?
+            .into_iter()
+            .find(|record| record.release.package_id == request.package_id)
+            .ok_or(PluginError::InvalidContract)?;
+        let owned = self
+            .owned_managed
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .get(&record.connector_instance_id)
+            .cloned()
+            .ok_or(PluginError::UnsupportedOperation)?;
+        let descriptor =
+            serde_json::to_value(&owned.descriptor).map_err(|_| PluginError::InvalidContract)?;
+        if !record.software_identity.as_ref().is_some_and(|software| {
+            software.compatibility == super::host::types::Compatibility::Compatible
+                && descriptor["softwareIdentity"].as_str() == Some(software.safe_identity.as_str())
+        }) || descriptor["configurationRevision"].as_u64() != Some(configuration.revision)
+            || descriptor["resourceRevision"].as_u64()
+                != Some(configuration.effective_resource_revision)
+            || descriptor["secretRevision"].as_u64()
+                != Some(configuration.credential_bundle_revision()?)
+        {
+            return Err(PluginError::RevisionConflict);
+        }
+        let maintenance = self
+            .acquire_resource_maintenance(&request.package_id, request.request_id, "verify")
+            .await?;
+        *owned
+            .verified
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)? = None;
+        let store = super::host::secrets::SecretStore::new(
+            self.installer.clone(),
+            self.packages.dlubal_rfem.native_secret_store(),
+        );
+        let credentials = store.read_for_start(
+            &request.package_id,
+            (
+                request.expected_revision,
+                configuration.revision,
+                configuration.credential_bundle_revision()?,
+            ),
+            &maintenance.request,
+            &maintenance.decision,
+        );
+        if let Err(error) = credentials {
+            if matches!(
+                error,
+                PluginError::ResultUnknown | PluginError::SecretStateUnknown
+            ) {
+                return Err(error);
+            }
+            maintenance.finish("compensated").await?;
+            return Err(error);
+        }
+        drop(credentials);
+        let alive = owned
+            .process
+            .lock()
+            .await
+            .as_mut()
+            .ok_or(PluginError::ResultUnknown)?
+            .is_running()?;
+        if !alive {
+            maintenance.finish("compensated").await?;
+            return Err(PluginError::ProviderExited);
+        }
+        let grant =
+            serde_json::to_value(&maintenance.request).map_err(|_| PluginError::InvalidContract)?;
+        let diagnostic = super::host::agent_contract_validation::decode_private_control(
+            &serde_json::to_vec(&serde_json::json!({"operationId":request.request_id,
+                "expectedGeneration":descriptor["generation"],"expectedRevision":grant["expectedRevision"],
+                "expectedSecretRevision":descriptor["secretRevision"],"expectedResourceRevision":descriptor["resourceRevision"],
+                "kind":"applicationInfo"})).map_err(|_| PluginError::InvalidContract)?)?;
+        let response = maintenance
+            .agent
+            .verify_read_only(&record.connector_instance_id, &diagnostic)
+            .await
+            .map_err(|_| PluginError::ResultUnknown)?;
+        let response = serde_json::to_value(response).map_err(|_| PluginError::ResultUnknown)?;
+        if response["failureCategory"] == "resultUnknown" {
+            return Err(PluginError::ResultUnknown);
+        }
+        if response["status"] == "connected" {
+            store.record_verification_with_owner_revision(
+                "dlubal-api-key",
+                (
+                    request.expected_revision,
+                    configuration.revision,
+                    slot.revision,
+                ),
+                &maintenance.request,
+                &maintenance.decision,
+                &maintenance.completion("completed")?,
+            )?;
+        } else {
+            self.installer.mutate_configuration(
+                &request.package_id,
+                request.expected_revision,
+                configuration.revision,
+                |configuration, persist| {
+                    if configuration.credential_bundle_revision()?
+                        != descriptor["secretRevision"]
+                            .as_u64()
+                            .ok_or(PluginError::InvalidContract)?
+                    {
+                        return Err(PluginError::RevisionConflict);
+                    }
+                    for slot in &mut configuration.slots {
+                        slot.verified_revision = None;
+                        slot.verified_resource_revision = None;
+                    }
+                    persist(configuration)
+                },
+            )?;
+        }
+        maintenance.finish("completed").await?;
+        if response["status"] == "connected" {
+            if !owned
+                .process
+                .lock()
+                .await
+                .as_mut()
+                .ok_or(PluginError::ProviderExited)?
+                .is_running()?
+            {
+                return Err(PluginError::ProviderExited);
+            }
+            *owned
+                .verified
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)? = Some(VerifiedConnection {
+                generation: descriptor["generation"]
+                    .as_u64()
+                    .ok_or(PluginError::InvalidContract)?,
+                configuration_revision: configuration.revision,
+                resource_revision: configuration.effective_resource_revision,
+                secret_revision: configuration.credential_bundle_revision()?,
+            });
+        }
+        let mut view = self.get(&request.package_id)?;
+        if response["status"] != "connected" {
+            view.connection_settings.state = serde_json::from_value(response["status"].clone())
+                .map_err(|_| PluginError::InvalidContract)?;
+        }
+        Ok(view)
     }
 
     pub fn set_enabled(
@@ -1742,37 +2519,261 @@ impl PluginManager {
         Err(PluginError::UnsupportedOperation)
     }
 
-    pub fn set_secret_generic(
+    /// Internal generic owner primitive. No generic Stop IPC/DTO is registered by T20.
+    pub async fn stop_owned_provider(
+        &self,
+        package_id: &str,
+        expected_store_revision: u64,
+        operation_id: uuid::Uuid,
+    ) -> Result<super::host::types::PluginViewV2, PluginError> {
+        let _guard = self.mutation.lock().await;
+        self.validate_mutation_identity(package_id, expected_store_revision, operation_id)?;
+        let installer = self.installer.clone();
+        let market = self.market.clone();
+        let package = package_id.to_owned();
+        tokio::task::spawn_blocking(move || Self::manifest_from(&installer, &market, &package))
+            .await
+            .map_err(|_| PluginError::StorageUnavailable)??;
+        self.validate_mutation_identity(package_id, expected_store_revision, operation_id)?;
+        let maintenance = self
+            .acquire_resource_maintenance(package_id, operation_id, "configure")
+            .await?;
+        let record = self
+            .installer
+            .package_records()?
+            .into_iter()
+            .find(|record| record.release.package_id == package_id)
+            .ok_or(PluginError::InvalidContract)?;
+        let owned = self
+            .owned_managed
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .get(&record.connector_instance_id)
+            .cloned();
+        let Some(owned) = owned else {
+            maintenance.finish("compensated").await?;
+            return Err(PluginError::InvalidContract);
+        };
+        self.stop_owned_under_grant(&owned, &maintenance).await?;
+        self.publish_snapshot().await?;
+        maintenance.finish("completed").await?;
+        self.get(package_id)
+    }
+
+    async fn stop_owned_under_grant(
+        &self,
+        owned: &Arc<OwnedManagedResource>,
+        maintenance: &ResourceMaintenance,
+    ) -> Result<(), PluginError> {
+        let request =
+            super::host::secrets::checked_maintenance(&maintenance.request, &maintenance.decision)?;
+        let actual =
+            serde_json::to_value(&owned.descriptor).map_err(|_| PluginError::InvalidContract)?;
+        for (field, value) in request["resource"]
+            .as_object()
+            .ok_or(PluginError::InvalidContract)?
+        {
+            if actual.get(field) != Some(value) {
+                return Err(PluginError::AttachmentRejected);
+            }
+        }
+        if request["action"] != "configure" {
+            return Err(PluginError::InvalidContract);
+        }
+        let mut process = owned.process.lock().await;
+        let Some(process_ref) = process.as_mut() else {
+            // A prior failed CAS may have stopped R1 already. Its immutable
+            // empty-tree proof remains with this exact owner, never with R2.
+            let terminal = owned
+                .terminal
+                .lock()
+                .map_err(|_| PluginError::ResultUnknown)?;
+            let terminal = terminal.as_ref().ok_or(PluginError::ResultUnknown)?;
+            if terminal.descriptor.generation.get() != owned.descriptor.generation.get()
+                || terminal.descriptor.connector_instance_id.to_string()
+                    != owned.descriptor.connector_instance_id.to_string()
+                || terminal.view.generation != owned.descriptor.generation.get()
+                || terminal.view.state != super::host::runtime::ExecutionState::Idle
+                || terminal.operation_id.is_nil()
+            {
+                return Err(PluginError::ResultUnknown);
+            }
+            return Ok(());
+        };
+        // The live handle remains in this owner even if an unsafe frame or cleanup timeout
+        // appears after Agent admission. No take/drop may kill an unverified resource.
+        let proof = process_ref
+            .stop_protected(std::time::Duration::from_secs(5))
+            .await?;
+        if proof.generation != owned.descriptor.generation.get() {
+            return Err(PluginError::ResultUnknown);
+        }
+        *owned
+            .terminal
+            .lock()
+            .map_err(|_| PluginError::ResultUnknown)? = Some(TerminalResource {
+            descriptor: owned.descriptor.clone(),
+            view: proof,
+            operation_id: uuid::Uuid::parse_str(&maintenance.request.operation_id.to_string())
+                .map_err(|_| PluginError::ResultUnknown)?,
+        });
+        *owned
+            .verified
+            .lock()
+            .map_err(|_| PluginError::ResultUnknown)? = None;
+        drop(process.take());
+        Ok(())
+    }
+
+    async fn acquire_resource_maintenance(
+        &self,
+        package_id: &str,
+        operation_id: uuid::Uuid,
+        action: &str,
+    ) -> Result<ResourceMaintenance, PluginError> {
+        self.publish_snapshot().await?;
+        let record = self
+            .installer
+            .package_records()?
+            .into_iter()
+            .find(|record| record.release.package_id == package_id)
+            .ok_or(PluginError::InvalidContract)?;
+        let owned = self
+            .owned_managed
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .get(&record.connector_instance_id)
+            .cloned();
+        let resource = if let Some(owned) = owned {
+            let mut resource = serde_json::to_value(&owned.descriptor)
+                .map_err(|_| PluginError::InvalidContract)?;
+            let reference = self.installed_resource(&record)?;
+            resource
+                .as_object_mut()
+                .ok_or(PluginError::InvalidContract)?
+                .retain(|field, _| reference.get(field).is_some());
+            resource
+        } else {
+            self.installed_resource(&record)?
+        };
+        let request = super::host::agent_contract_validation::decode_private_control(
+            &serde_json::to_vec(&serde_json::json!({"operationId":operation_id,
+                "resource":resource,"expectedRevision":self.published_revision.load(Ordering::Acquire),
+                "action":action})).map_err(|_| PluginError::InvalidContract)?)?;
+        let agent = self
+            .agent
+            .read()
+            .await
+            .clone()
+            .ok_or(PluginError::AgentUnavailable)?;
+        let decision = agent.request_maintenance(&request).await?;
+        super::host::secrets::checked_maintenance(&request, &decision)?;
+        Ok(ResourceMaintenance {
+            agent,
+            request,
+            decision,
+        })
+    }
+
+    pub async fn set_secret_generic(
         &self,
         mut request: super::commands::SetPluginSecretRequestV1,
     ) -> Result<super::host::types::PluginViewV2, PluginError> {
-        let result = self
-            .validate_intent(
-                &request.package_id,
-                request.expected_revision,
-                request.request_id,
-            )
-            .and_then(|()| self.validate_secret_slot(&request.package_id, &request.field_id));
-        let valid_value = !request.value.is_empty() && request.value.len() <= 4096;
-        request.value.zeroize();
-        result?;
-        if !valid_value {
-            return Err(PluginError::InvalidContract);
-        }
-        Err(PluginError::UnsupportedOperation)
-    }
-
-    pub fn delete_secret_generic(
-        &self,
-        request: super::commands::DeletePluginSecretRequestV1,
-    ) -> Result<super::host::types::PluginViewV2, PluginError> {
+        let value = Zeroizing::new(std::mem::take(&mut request.value));
+        let _guard = self.mutation.lock().await;
         self.validate_intent(
             &request.package_id,
             request.expected_revision,
             request.request_id,
         )?;
         self.validate_secret_slot(&request.package_id, &request.field_id)?;
-        Err(PluginError::UnsupportedOperation)
+        let credential = SecretValue::new(value.as_bytes().to_vec())?;
+        let maintenance = self
+            .acquire_resource_maintenance(&request.package_id, request.request_id, "configure")
+            .await?;
+        let configuration = self.installer.configuration(&request.package_id)?;
+        let slot_revision = configuration
+            .slots
+            .iter()
+            .find(|slot| slot.field_id == request.field_id)
+            .map_or(0, |slot| slot.revision);
+        let result = super::host::secrets::SecretStore::new(
+            self.installer.clone(),
+            self.packages.dlubal_rfem.native_secret_store(),
+        )
+        .set_slot_with_owner_revision(
+            &request.package_id,
+            &request.field_id,
+            (
+                request.expected_revision,
+                configuration.revision,
+                slot_revision,
+            ),
+            &maintenance.request,
+            &maintenance.decision,
+            credential,
+        );
+        match result {
+            Ok(_) => {
+                self.publish_snapshot().await?;
+                maintenance.finish("completed").await?;
+                self.get(&request.package_id)
+            }
+            Err(PluginError::SecretStateUnknown) => Err(PluginError::SecretStateUnknown),
+            Err(error) => {
+                maintenance.finish("compensated").await?;
+                Err(error)
+            }
+        }
+    }
+
+    pub async fn delete_secret_generic(
+        &self,
+        request: super::commands::DeletePluginSecretRequestV1,
+    ) -> Result<super::host::types::PluginViewV2, PluginError> {
+        let _guard = self.mutation.lock().await;
+        self.validate_intent(
+            &request.package_id,
+            request.expected_revision,
+            request.request_id,
+        )?;
+        self.validate_secret_slot(&request.package_id, &request.field_id)?;
+        let maintenance = self
+            .acquire_resource_maintenance(&request.package_id, request.request_id, "configure")
+            .await?;
+        let configuration = self.installer.configuration(&request.package_id)?;
+        let slot_revision = configuration
+            .slots
+            .iter()
+            .find(|slot| slot.field_id == request.field_id)
+            .map_or(0, |slot| slot.revision);
+        let result = super::host::secrets::SecretStore::new(
+            self.installer.clone(),
+            self.packages.dlubal_rfem.native_secret_store(),
+        )
+        .delete_slot_with_owner_revision(
+            &request.package_id,
+            &request.field_id,
+            (
+                request.expected_revision,
+                configuration.revision,
+                slot_revision,
+            ),
+            &maintenance.request,
+            &maintenance.decision,
+        );
+        match result {
+            Ok(_) => {
+                self.publish_snapshot().await?;
+                maintenance.finish("completed").await?;
+                self.get(&request.package_id)
+            }
+            Err(PluginError::SecretStateUnknown) => Err(PluginError::SecretStateUnknown),
+            Err(error) => {
+                maintenance.finish("compensated").await?;
+                Err(error)
+            }
+        }
     }
 
     fn validate_secret_slot(&self, package_id: &str, field_id: &str) -> Result<(), PluginError> {
@@ -3147,7 +4148,87 @@ impl PluginManager {
             .set_connection_state(connection, attachment);
     }
 
+    fn installed_resource(
+        &self,
+        record: &super::host::installer::InstallationRecordV2,
+    ) -> Result<serde_json::Value, PluginError> {
+        Self::installed_resource_from(&self.installer, record)
+    }
+
+    fn installed_resource_from(
+        installer: &Installer,
+        record: &super::host::installer::InstallationRecordV2,
+    ) -> Result<serde_json::Value, PluginError> {
+        let configuration = installer.configuration(&record.release.package_id)?;
+        Ok(serde_json::json!({
+            "identity": {"sourceIdentity": super::host::marketplace::OFFICIAL_REPOSITORY,
+                "packageId": record.release.package_id},
+            "pluginVersion": record.release.plugin_version.to_string(),
+            "artifactVariantId": record.release.artifact_variant_id,
+            "providerBuildId": record.release.provider_build_id,
+            "toolCatalogDigest": record.release.tool_catalog_digest,
+            "configurationRevision": configuration.revision,
+            "resourceRevision": configuration.effective_resource_revision,
+            "secretRevision": configuration.credential_bundle_revision()?,
+        }))
+    }
+
+    fn installed_submission_from(
+        installer: &Installer,
+        market: &super::host::marketplace::MarketplaceClient,
+        record: &super::host::installer::InstallationRecordV2,
+    ) -> Result<super::host::agent_contract_generated::InstalledPluginSubmissionV1, PluginError>
+    {
+        installer.verify_package_record(record, market.trust())?;
+        let manifest =
+            super::host::manifest::parse_plugin_manifest(record.trusted_plugin_root.as_bytes())?;
+        let native = manifest
+            .native
+            .as_ref()
+            .ok_or(PluginError::InvalidContract)?;
+        let rules = Self::configuration_rules_for_verified_manifest(
+            installer,
+            market,
+            &record.release.package_id,
+            &manifest,
+            Some(record),
+        )?;
+        let configuration = installer.configuration(&record.release.package_id)?;
+        let secret_slots: Vec<_> = native.secret_slots.iter().map(|definition| {
+            let slot = configuration.slots.iter().find(|slot| slot.field_id == definition.field_id);
+            let required = rules.required_secret_fields.contains(&definition.field_id);
+            let configured = slot.is_some_and(|slot| slot.pending_revision.is_none()
+                && slot.observed_presence == Some(true));
+            serde_json::json!({"fieldId":definition.field_id,"componentId":definition.component_id,
+                "requiredForEngineering":required,"configured":configured,
+                "revision":slot.map_or(0, |slot| slot.revision),
+                "status":if configured {"storedUnverified"} else if required {"missingSecret"} else {"unverified"}})
+        }).collect();
+        let preview_path = if record.release.native.is_some() {
+            "contracts/tool-catalog.json"
+        } else {
+            "tool-preview.json"
+        };
+        let preview_bytes = installer.package_file(record, preview_path, 4 * 1024 * 1024)?;
+        let preview: serde_json::Value =
+            serde_json::from_slice(&preview_bytes).map_err(|_| PluginError::Tampered)?;
+        let mut publication = Self::installed_resource_from(installer, record)?;
+        publication["schemaVersion"] = serde_json::json!(1);
+        publication["configuration"] = serde_json::json!({"schemaVersion":1,
+            "packageId":record.release.package_id,"revision":configuration.revision,
+            "effectiveResourceRevision":configuration.effective_resource_revision,
+            "pendingApply":configuration.revision != configuration.effective_resource_revision,
+            "configurationSchema":rules.configuration_schema,"ordinarySchema":rules.ordinary_schema,
+            "values":configuration.values,"secretSlots":secret_slots});
+        publication["tools"] = preview["tools"].clone();
+        super::host::agent_contract_validation::decode_private_control(
+            &serde_json::to_vec(&publication).map_err(|_| PluginError::InvalidContract)?,
+        )
+    }
+
     async fn publish_snapshot(&self) -> Result<(), PluginError> {
+        #[cfg(test)]
+        let publication_started = std::time::Instant::now();
         // Reconcile and lifecycle callbacks can both publish the same revision. Serialize the
         // full renew/replace transaction so the Agent never receives a duplicate revision from
         // two concurrent Host writers.
@@ -3155,100 +4236,215 @@ impl PluginManager {
         let Some(agent) = self.agent.read().await.clone() else {
             return Err(PluginError::AgentUnavailable);
         };
-        let records = self.installer.records()?;
+        let installer = self.installer.clone();
+        let (records, expected_store_revision) = tokio::task::spawn_blocking(move || {
+            Ok::<_, PluginError>((installer.package_records()?, installer.records()?.revision))
+        })
+        .await
+        .map_err(|_| PluginError::StorageUnavailable)??;
+        let published_revision = self.published_revision.load(Ordering::Acquire);
+        if published_revision > 0 {
+            // Renew only the accepted, still-live Host publication before slow
+            // preparation. This is Host liveness, not a lifecycle observation
+            // or a replay of a maintenance/engineering request.
+            let status = agent
+                .renew(&self.host_generation, published_revision)
+                .await?;
+            if status.schema_version != 1
+                || status.host_generation.as_deref() != Some(&self.host_generation)
+                || status.revision != published_revision
+                || !status.lease_active
+                || self.published_revision.load(Ordering::Acquire) != published_revision
+            {
+                return Err(PluginError::AttachmentRejected);
+            }
+            #[cfg(test)]
+            eprintln!("control Host liveness renewed: revision={published_revision}");
+        }
         let runtime = self
             .runtime
             .lock()
             .map_err(|_| PluginError::StorageUnavailable)?
             .clone();
-        struct OwnedConnector {
-            connector_instance_id: String,
-            package_id: String,
-            plugin_version: String,
-            artifact_variant_id: String,
-            provider_build_id: String,
-            generation: u64,
-            port: u16,
-            bearer_token: String,
-            tool_catalog_digest: String,
-            software_identity: String,
+        if !runtime.is_empty() {
+            // Legacy runtime entries cannot establish a V2 resource/configuration binding.
+            // In particular, an empty package inventory is no proof that these are idle.
+            return Err(PluginError::AttachmentRejected);
         }
-        let owned: Vec<_> = records
-            .installations
-            .iter()
-            .filter_map(|record| {
-                let running = runtime.get(&record.connector_instance_id)?;
-                Some(OwnedConnector {
-                    connector_instance_id: record.connector_instance_id.clone(),
-                    package_id: record.release.package_id.clone(),
-                    plugin_version: record.release.plugin_version.to_string(),
-                    artifact_variant_id: record.release.artifact_variant_id.clone(),
-                    provider_build_id: record.release.provider_build_id.clone(),
-                    generation: running.generation,
-                    port: running.port,
-                    bearer_token: running.bearer_token.to_string(),
-                    tool_catalog_digest: record.release.tool_catalog_digest.clone(),
-                    software_identity: record.software_identity.clone(),
-                })
+        // Every serialized V2 publication gets its own Agent revision. Installer CAS is
+        // independent, and desired metadata edits must never be hidden behind a renewal.
+        let revision = self
+            .agent_revision
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |revision| {
+                revision
+                    .checked_add(1)
+                    .filter(|next| *next <= super::host::types::MAX_REVISION)
             })
-            .collect();
-        let revision = self.agent_revision.load(Ordering::Acquire);
-        if self.published_revision.load(Ordering::Acquire) == revision {
-            match agent.renew(&self.host_generation, revision).await {
-                Ok(status) => {
-                    let result = self.reconcile_agent_status(status, revision);
-                    if result.is_ok() {
-                        self.emit_lifecycle_hint();
-                    }
-                    return result;
-                }
-                Err(_) => self.published_revision.store(0, Ordering::Release),
-            }
-        }
-        let connectors = owned
-            .iter()
-            .map(|item| ConnectorDescriptor {
-                connector_instance_id: &item.connector_instance_id,
-                package_id: &item.package_id,
-                plugin_version: &item.plugin_version,
-                artifact_variant_id: &item.artifact_variant_id,
-                provider_build_id: &item.provider_build_id,
-                generation: item.generation,
-                url: format!("http://127.0.0.1:{}/mcp", item.port),
-                bearer_token: &item.bearer_token,
-                tool_catalog_digest: &item.tool_catalog_digest,
-                software_identity: &item.software_identity,
-            })
-            .collect();
-        match agent
-            .replace(&HostSnapshot {
-                schema_version: 1,
-                host_generation: &self.host_generation,
-                revision,
-                lease_ttl_seconds: 30,
-                connectors,
+            .map_err(|_| PluginError::RevisionConflict)?
+            + 1;
+        #[cfg(test)]
+        eprintln!(
+            "control publication: revision={revision}, localPreparationMs={}",
+            publication_started.elapsed().as_millis()
+        );
+        let mut installations = Vec::new();
+        let managed = self
+            .owned_managed
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .clone();
+        let mut connectors: Vec<serde_json::Value> = Vec::new();
+        let mut observations = Vec::new();
+        for record in &records {
+            // The signed preview is metadata. Only the Agent derives semantic fingerprints.
+            let installer = self.installer.clone();
+            let market = self.market.clone();
+            let installed = record.clone();
+            let (submission, resource) = tokio::task::spawn_blocking(move || {
+                let submission = Self::installed_submission_from(&installer, &market, &installed)?;
+                Ok::<_, PluginError>((
+                    submission,
+                    Self::installed_resource_from(&installer, &installed)?,
+                ))
             })
             .await
-        {
+            .map_err(|_| PluginError::StorageUnavailable)??;
+            if self.installer.records()?.revision != expected_store_revision {
+                return Err(PluginError::RevisionConflict);
+            }
+            agent.publish_installation(&submission).await?;
+            installations.push(
+                serde_json::json!({"resource":resource,"enabled":record.enabled,
+                "generation":record.generation}),
+            );
+            if let Some(owned) = managed.get(&record.connector_instance_id) {
+                let connector = serde_json::to_value(&owned.descriptor)
+                    .map_err(|_| PluginError::InvalidContract)?;
+                let mut actual_resource = connector.clone();
+                actual_resource
+                    .as_object_mut()
+                    .ok_or(PluginError::InvalidContract)?
+                    .retain(|field, _| resource.get(field).is_some());
+                let process = owned.process.lock().await;
+                let (view, age) = if let Some(process) = process.as_ref() {
+                    connectors.push(connector.clone());
+                    process.execution_observation()?
+                } else {
+                    let mut terminal = owned
+                        .terminal
+                        .lock()
+                        .map_err(|_| PluginError::ResultUnknown)?;
+                    let terminal = terminal.as_mut().ok_or(PluginError::ResultUnknown)?;
+                    if terminal.view.generation != owned.descriptor.generation.get()
+                        || terminal.view.state != super::host::runtime::ExecutionState::Idle
+                        || terminal.view.sequence == 0
+                        || terminal.operation_id.is_nil()
+                    {
+                        return Err(PluginError::ResultUnknown);
+                    }
+                    // Fresh Host observation of an immutable, locally proved empty owned tree.
+                    // This does not refresh or manufacture a Provider lifecycle frame.
+                    terminal.view.sequence = terminal
+                        .view
+                        .sequence
+                        .checked_add(1)
+                        .filter(|sequence| *sequence <= super::host::types::MAX_REVISION)
+                        .ok_or(PluginError::RevisionConflict)?;
+                    (terminal.view, 0)
+                };
+                observations.push(
+                    serde_json::json!({"resource":actual_resource,"generation":view.generation,
+                    "sequence":view.sequence,"state":match view.state {
+                        super::host::runtime::ExecutionState::Idle => "idle",
+                        super::host::runtime::ExecutionState::Running => "running",
+                        super::host::runtime::ExecutionState::Unknown => "unknown",
+                        super::host::runtime::ExecutionState::Draining => "draining",
+                        super::host::runtime::ExecutionState::Unverifiable => "unverifiable",
+                    },"ageMilliseconds":age}),
+                );
+                for terminal in owned
+                    .retired
+                    .lock()
+                    .map_err(|_| PluginError::ResultUnknown)?
+                    .iter_mut()
+                {
+                    if terminal.view.generation != terminal.descriptor.generation.get()
+                        || terminal.view.state != super::host::runtime::ExecutionState::Idle
+                        || terminal.view.sequence == 0
+                        || terminal.operation_id.is_nil()
+                    {
+                        return Err(PluginError::ResultUnknown);
+                    }
+                    terminal.view.sequence = terminal
+                        .view
+                        .sequence
+                        .checked_add(1)
+                        .filter(|sequence| *sequence <= super::host::types::MAX_REVISION)
+                        .ok_or(PluginError::RevisionConflict)?;
+                    let mut retired = serde_json::to_value(&terminal.descriptor)
+                        .map_err(|_| PluginError::InvalidContract)?;
+                    retired
+                        .as_object_mut()
+                        .ok_or(PluginError::InvalidContract)?
+                        .retain(|field, _| resource.get(field).is_some());
+                    observations.push(
+                        serde_json::json!({"resource":retired,"generation":terminal.view.generation,
+                        "sequence":terminal.view.sequence,"state":"idle","ageMilliseconds":0}),
+                    );
+                }
+            } else if record.generation > 0 {
+                observations.push(serde_json::json!({"resource":resource,
+                    "generation":record.generation,"sequence":0,"state":"unknown","ageMilliseconds":5000}));
+            }
+            if runtime.contains_key(&record.connector_instance_id) {
+                // Legacy transport facts have no frozen V2 configuration/resource binding.
+                // Desired configuration must never relabel an already running process.
+                return Err(PluginError::AttachmentRejected);
+            }
+        }
+        let snapshot: super::host::agent_contract_generated::HostSnapshotV2 =
+            super::host::agent_contract_validation::decode_private_control(
+                &serde_json::to_vec(
+                    &serde_json::json!({"schemaVersion":2,"hostGeneration":self.host_generation,
+                    "revision":revision,"leaseTtlSeconds":30,"connectors":connectors,
+                    "installations":installations,"executionObservations":observations}),
+                )
+                .map_err(|_| PluginError::InvalidContract)?,
+            )?;
+        let expected: Vec<_> = snapshot
+            .connectors
+            .iter()
+            .map(|connector| {
+                (
+                    connector.connector_instance_id.to_string(),
+                    connector.generation.get(),
+                )
+            })
+            .collect();
+        if self.installer.records()?.revision != expected_store_revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        #[cfg(test)]
+        eprintln!(
+            "control publication submitting: revision={revision}, preparationMs={}, connectors={}, observations={}",
+            publication_started.elapsed().as_millis(), snapshot.connectors.len(), snapshot.execution_observations.len()
+        );
+        match agent.replace_v2(&snapshot).await {
             Ok(status) => {
+                #[cfg(test)]
+                eprintln!(
+                    "control publication acknowledged: revision={revision}, totalMs={}",
+                    publication_started.elapsed().as_millis()
+                );
                 self.published_revision.store(revision, Ordering::Release);
-                let result = self.reconcile_agent_status(status, revision);
+                let result =
+                    self.apply_agent_status_with_expected(status, revision, Some(&expected));
                 if result.is_ok() {
                     self.emit_lifecycle_hint();
                 }
                 result
             }
             Err(error) => {
-                if error == PluginError::AttachmentRejected {
-                    if let Ok(status) = agent.renew(&self.host_generation, revision).await {
-                        self.published_revision.store(revision, Ordering::Release);
-                        let result = self.reconcile_agent_status(status, revision);
-                        if result.is_ok() {
-                            self.emit_lifecycle_hint();
-                        }
-                        return result;
-                    }
-                }
                 if let Ok(mut current) = self.runtime.lock() {
                     for state in current.values_mut() {
                         state.attachment_state = if state.process_state == "unknown" {
@@ -3301,6 +4497,7 @@ impl PluginManager {
         }
     }
 
+    #[cfg(test)]
     fn reconcile_agent_status(
         &self,
         status: super::host::agent_connection::RegistryStatus,
@@ -3313,10 +4510,20 @@ impl PluginManager {
         result
     }
 
+    #[cfg(test)]
     fn apply_agent_status(
         &self,
         status: super::host::agent_connection::RegistryStatus,
         revision: u64,
+    ) -> Result<(), PluginError> {
+        self.apply_agent_status_with_expected(status, revision, None)
+    }
+
+    fn apply_agent_status_with_expected(
+        &self,
+        status: super::host::agent_connection::RegistryStatus,
+        revision: u64,
+        expected: Option<&[(String, u64)]>,
     ) -> Result<(), PluginError> {
         if status.schema_version != 1
             || status.host_generation.as_deref() != Some(&self.host_generation)
@@ -3329,15 +4536,43 @@ impl PluginManager {
             .runtime
             .lock()
             .map_err(|_| PluginError::StorageUnavailable)?;
-        if status.connectors.len() != current.len()
-            || status.connectors.iter().any(|connector| {
-                current
-                    .get(&connector.connector_instance_id)
-                    .is_none_or(|state| state.generation != connector.generation)
-            })
-        {
+        let managed = self
+            .owned_managed
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let mismatched = if let Some(expected) = expected {
+            status.connectors.len() != expected.len()
+                || status
+                    .connectors
+                    .iter()
+                    .map(|connector| connector.connector_instance_id.as_str())
+                    .collect::<BTreeSet<_>>()
+                    .len()
+                    != expected.len()
+                || status.connectors.iter().any(|connector| {
+                    !expected.iter().any(|(id, generation)| {
+                        id == &connector.connector_instance_id
+                            && *generation == connector.generation
+                    })
+                })
+        } else {
+            status.connectors.len() != current.len() + managed.len()
+                || status.connectors.iter().any(|connector| {
+                    current
+                        .get(&connector.connector_instance_id)
+                        .map(|state| state.generation)
+                        .or_else(|| {
+                            managed
+                                .get(&connector.connector_instance_id)
+                                .map(|owned| owned.descriptor.generation.get())
+                        })
+                        != Some(connector.generation)
+                })
+        };
+        if mismatched {
             return Err(PluginError::AttachmentRejected);
         }
+        drop(managed);
         for state in current.values_mut() {
             if state.process_state == "unknown" {
                 state.attachment_state = "error".into();
@@ -3665,6 +4900,32 @@ impl PluginManager {
         if let Ok(mut current) = self.runtime.lock() {
             current.clear();
         }
+        let preparations = self
+            .failed_preparations
+            .lock()
+            .map(|mut owners| std::mem::take(&mut *owners))
+            .unwrap_or_default();
+        for owner in preparations.into_values() {
+            if let Ok(mut owner) =
+                tokio::time::timeout(std::time::Duration::from_secs(5), owner.lock()).await
+            {
+                if let Some(mut candidate) = owner.candidate.take() {
+                    let _ = candidate
+                        .cleanup_prepared(std::time::Duration::from_secs(5))
+                        .await;
+                }
+            }
+        }
+        let managed = self
+            .owned_managed
+            .lock()
+            .map(|mut managed| std::mem::take(&mut *managed))
+            .unwrap_or_default();
+        for owned in managed.into_values() {
+            if let Some(process) = owned.process.lock().await.take() {
+                let _ = process.stop(std::time::Duration::from_secs(5)).await;
+            }
+        }
         self.agent_revision.fetch_add(1, Ordering::AcqRel);
         let _ = self.publish_snapshot().await;
         self.packages.shutdown().await;
@@ -3790,6 +5051,84 @@ while True:
         Arc<std::sync::Mutex<Vec<serde_json::Value>>>,
         tokio::task::JoinHandle<()>,
     ) {
+        agent_with_maintenance(manager, "busy").await
+    }
+
+    pub async fn live_control_agent(
+        manager: &PluginManager,
+    ) -> (tokio::process::Child, tokio::process::ChildStdin) {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(3)
+            .unwrap()
+            .join("apps/backend/agent-server");
+        let mut command = tokio::process::Command::new(root.join(".venv/Scripts/python.exe"));
+        command
+            .args(["-B", "-m", "tests.fixtures.plugin_control_http_server"])
+            .current_dir(root)
+            .env_clear()
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true);
+        for name in [
+            "SystemRoot",
+            "WINDIR",
+            "TEMP",
+            "TMP",
+            "PATH",
+            "USERPROFILE",
+            "APPDATA",
+            "LOCALAPPDATA",
+        ] {
+            if let Some(value) = std::env::var_os(name) {
+                command.env(name, value);
+            }
+        }
+        let mut child = command.spawn().unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        let token = "host-live-control-fixture-0123456789abcdef";
+        stdin
+            .write_all(format!("{}\n", serde_json::json!({"token":token,"port":0})).as_bytes())
+            .await
+            .unwrap();
+        stdin.flush().await.unwrap();
+        let mut stdout = tokio::io::BufReader::new(child.stdout.take().unwrap());
+        use tokio::io::AsyncBufReadExt;
+        let mut ready = String::new();
+        tokio::time::timeout(
+            std::time::Duration::from_secs(15),
+            stdout.read_line(&mut ready),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let ready: serde_json::Value = serde_json::from_str(&ready).unwrap();
+        let port = ready["port"].as_u64().unwrap();
+        let client =
+            AgentPluginClient::new(&format!("http://127.0.0.1:{port}"), token.into()).unwrap();
+        *manager.agent.write().await = Some(Arc::new(client));
+        (child, stdin)
+    }
+
+    pub async fn agent_with_maintenance(
+        manager: &PluginManager,
+        maintenance_status: &'static str,
+    ) -> (
+        Arc<std::sync::Mutex<Vec<serde_json::Value>>>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        agent_with_maintenance_capture(manager, maintenance_status, false).await
+    }
+
+    pub async fn agent_with_maintenance_capture(
+        manager: &PluginManager,
+        maintenance_status: &'static str,
+        capture_operations: bool,
+    ) -> (
+        Arc<std::sync::Mutex<Vec<serde_json::Value>>>,
+        tokio::task::JoinHandle<()>,
+    ) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let endpoint = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
         let snapshots = Arc::new(std::sync::Mutex::new(Vec::<serde_json::Value>::new()));
@@ -3832,12 +5171,23 @@ while True:
                 assert!(!headers.contains("/tools/") && !headers.contains("/execute"));
                 let response = if headers.contains("/drain ") {
                     serde_json::json!({"schemaVersion":1,"inFlight":0,"status":"draining"})
+                } else if headers.contains("/maintenance ")
+                    || headers.contains("/maintenance/complete ")
+                {
+                    if capture_operations {
+                        captured
+                            .lock()
+                            .unwrap()
+                            .push(serde_json::json!({"maintenance":value}));
+                    }
+                    serde_json::json!({"operationId":value["operationId"],"resource":value["resource"],
+                        "revision":value["expectedRevision"],"status":maintenance_status,"threadIds":[]})
                 } else {
                     if let Some(items) = value["connectors"].as_array() {
                         captured.lock().unwrap().push(value.clone());
                         connectors = items.iter().map(|item| serde_json::json!({"connectorInstanceId":item["connectorInstanceId"],"generation":item["generation"],"status":"attached","inFlight":0})).collect();
                     }
-                    serde_json::json!({"schemaVersion":1,"hostGeneration":host,"revision":value["revision"],"leaseActive":true,"connectors":connectors})
+                    serde_json::json!({"schemaVersion":1,"hostGeneration":host,"revision":value["revision"].as_u64().unwrap_or(1),"leaseActive":true,"connectors":connectors})
                 };
                 let response = serde_json::to_vec(&response).unwrap();
                 stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", response.len()).as_bytes()).await.unwrap();
@@ -4024,7 +5374,7 @@ mod rhino_attachment_tests {
     }
 
     #[tokio::test]
-    async fn rhino_accepted_generation_commits_once_after_readiness_and_preserves_old_owner_on_conflict(
+    async fn legacy_rhino_accepted_generation_preserves_old_owner_but_rejects_unbound_v2_publication(
     ) {
         let root = tempfile::tempdir().unwrap();
         let manager = PluginManager::open(root.path()).unwrap();
@@ -4107,11 +5457,21 @@ mod rhino_attachment_tests {
             8765
         );
         let (snapshots, server) = super::process_test_fixture::agent(&manager).await;
-        manager.publish_snapshot().await.unwrap();
+        assert!(matches!(
+            manager.publish_snapshot().await,
+            Err(PluginError::AttachmentRejected)
+        ));
         assert_eq!(
-            snapshots.lock().unwrap().last().unwrap()["connectors"][0]["generation"],
+            manager
+                .runtime
+                .lock()
+                .unwrap()
+                .get(&connector)
+                .unwrap()
+                .generation,
             2
         );
+        assert!(snapshots.lock().unwrap().is_empty());
         manager.shutdown().await;
         server.abort();
         let _ = server.await;
@@ -4167,7 +5527,7 @@ mod rhino_attachment_tests {
     }
 
     #[tokio::test]
-    async fn rfem_published_child_exit_retains_unknown_owner_and_blocks_new_generation_until_shutdown(
+    async fn legacy_rfem_unbound_child_exit_retains_unknown_owner_and_blocks_new_generation_until_shutdown(
     ) {
         use crate::plugins::host::secrets::CredentialValue;
         let root = tempfile::tempdir().unwrap();
@@ -4206,9 +5566,11 @@ mod rhino_attachment_tests {
             },
         );
         let (snapshots, server) = super::process_test_fixture::agent(&manager).await;
-        manager.publish_snapshot().await.unwrap();
-        let published = snapshots.lock().unwrap().last().unwrap()["connectors"].clone();
-        assert_eq!(published.as_array().unwrap().len(), 1);
+        assert!(matches!(
+            manager.publish_snapshot().await,
+            Err(PluginError::AttachmentRejected)
+        ));
+        assert!(snapshots.lock().unwrap().is_empty());
         assert!(super::process_test_fixture::heartbeat(&fixture)
             .await
             .is_some());
@@ -4228,7 +5590,7 @@ mod rhino_attachment_tests {
             .await
             .is_ok();
         let retained = manager.runtime.lock().unwrap().get(&connector).cloned();
-        let after_loss = snapshots.lock().unwrap().last().unwrap()["connectors"].clone();
+        let no_publication_after_loss = snapshots.lock().unwrap().is_empty();
         let heartbeat_after_loss = super::process_test_fixture::heartbeat(&fixture).await;
         let child_kept = tokio::time::timeout(std::time::Duration::from_secs(1), async {
             loop {
@@ -4259,18 +5621,18 @@ mod rhino_attachment_tests {
         server.abort();
         let _ = server.await;
         assert!(monitor_completed);
-        let retained = retained.expect("published runtime identity must survive loss");
+        let retained = retained.expect("owned legacy runtime identity must survive loss");
         assert_eq!(retained.generation, 1);
         assert_eq!(retained.port, ready.port);
         assert_eq!(retained.bearer_token.as_str(), launch.bearer_token);
         assert_eq!(retained.process_state, "unknown");
-        assert_eq!(
-            after_loss, published,
-            "descriptor facts must remain for retained resources"
+        assert!(
+            no_publication_after_loss,
+            "unbound legacy owner must not become authorized through parent exit"
         );
         assert!(
             child_kept,
-            "published Job owner must not be dropped when only parent exits"
+            "owned Job owner must not be dropped when only parent exits"
         );
         assert!(matches!(rejected_host_start, Err(PluginError::PluginBusy)));
         assert_eq!(restarted.unwrap_err(), PluginError::PluginBusy);
@@ -4648,17 +6010,25 @@ mod generic_package_transaction_tests {
         let key = SigningKey::from_bytes(&[9; 32]);
         let mut portable = BTreeMap::new();
         let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
-        for path in [
+        let mut paths: Vec<String> = [
             "plugin.json",
             "README.md",
             "configuration.schema.json",
             "tool-preview.json",
-            "skills/fixture/SKILL.md",
-        ] {
-            let mut file = zip.by_name(path).unwrap();
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+        paths.extend(
+            zip.file_names()
+                .filter(|path| path.starts_with("skills/") && path.ends_with("/SKILL.md"))
+                .map(str::to_owned),
+        );
+        for path in paths {
+            let mut file = zip.by_name(&path).unwrap();
             let mut value = Vec::new();
             file.read_to_end(&mut value).unwrap();
-            portable.insert(path.to_owned(), value);
+            portable.insert(path, value);
         }
         let raw=canonical_bytes(&serde_json::json!({"name":"team-stable","interface":{"displayName":"Official stable plugins"},"plugins":[{"name":package_id.clone(),"source":{"source":"local","path":format!("./published/{package_id}")},"policy":{"installation":"AVAILABLE","authentication":"ON_USE"},"category":"Engineering Design"}]})).unwrap();
         let view = StableViewInventoryV1 {
@@ -4743,6 +6113,141 @@ mod generic_package_transaction_tests {
         (directory, manager, verified, bytes, root)
     }
 
+    #[tokio::test]
+    async fn operation_verified_inputs_reject_each_tampered_asset_before_any_publication() {
+        for target in [
+            "plugin.json",
+            "configuration.schema.json",
+            "tool-preview.json",
+        ] {
+            let (_directory, manager, verified, bytes, root) = setup(false);
+            manager
+                .installer
+                .install_package(
+                    &verified,
+                    &bytes,
+                    &super::super::host::installer::PackageInstallOperationContext {
+                        cancelled: &AtomicBool::new(false),
+                        operation_id: uuid::Uuid::new_v4(),
+                        connector_id: &format!("ci_{}", "7".repeat(32)),
+                        expected_revision: 1,
+                        accepted_at: 10,
+                        trusted_plugin_root: &root,
+                        report_stage: |_| {},
+                    },
+                )
+                .unwrap();
+            let record = manager.installer.package_records().unwrap().remove(0);
+            let configuration = manager.get_configuration("fixture-engineering").unwrap();
+            let manifest = manager.manifest("fixture-engineering").unwrap();
+            let name = if target == "configuration.schema.json" {
+                manifest
+                    .native
+                    .as_ref()
+                    .unwrap()
+                    .configuration_schema_path
+                    .as_str()
+            } else {
+                target
+            };
+            manager
+                .installer
+                .verify_package_record(&record, manager.market.trust())
+                .unwrap();
+            let path = manager
+                .installer
+                .package_path(&record.release)
+                .unwrap()
+                .join(name);
+            let mut changed = std::fs::read(&path).unwrap();
+            changed.push(b' ');
+            std::fs::write(&path, changed).unwrap();
+            if target != "plugin.json" {
+                assert!(
+                    matches!(
+                        manager
+                            .installer
+                            .package_file(&record, name, 4 * 1024 * 1024),
+                        Err(PluginError::Tampered)
+                    ),
+                    "actual bytes must remain hash-bound after full package validation"
+                );
+            }
+            let (captured, server) = super::process_test_fixture::agent(&manager).await;
+            assert!(matches!(
+                manager.get_configuration("fixture-engineering"),
+                Err(PluginError::Tampered)
+            ));
+            assert!(matches!(
+                manager.save_configuration("fixture-engineering", 2, serde_json::json!({})),
+                Err(PluginError::Tampered)
+            ));
+            assert!(matches!(
+                manager
+                    .ensure_provider("fixture-engineering", &configuration)
+                    .await,
+                Err(PluginError::Tampered)
+            ));
+            assert!(matches!(
+                manager.publish_snapshot().await,
+                Err(PluginError::Tampered)
+            ));
+            assert!(captured.lock().unwrap().is_empty());
+            assert_eq!(
+                manager
+                    .installer
+                    .configuration("fixture-engineering")
+                    .unwrap()
+                    .revision,
+                0
+            );
+            server.abort();
+        }
+    }
+
+    #[test]
+    fn verified_configuration_save_projects_saved_record_and_keeps_owner_revision_cas() {
+        let (_directory, manager, verified, bytes, root) = setup(false);
+        manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", "7".repeat(32)),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        let saved = manager
+            .save_configuration("fixture-engineering", 2, serde_json::json!({}))
+            .unwrap();
+        let actual = manager
+            .installer
+            .configuration("fixture-engineering")
+            .unwrap();
+        assert_eq!(saved.revision, actual.revision);
+        assert_eq!(saved.values, actual.values);
+        assert!(saved.pending_apply);
+        assert_eq!(saved.effective_resource_revision, 0);
+        assert!(matches!(
+            manager.save_configuration("fixture-engineering", 2, serde_json::json!({})),
+            Err(PluginError::RevisionConflict)
+        ));
+        assert_eq!(
+            manager
+                .get_configuration("fixture-engineering")
+                .unwrap()
+                .revision,
+            saved.revision
+        );
+    }
+
     #[test]
     fn ordinary_configuration_save_persists_without_required_key_or_apply_ack() {
         let (_directory, manager, verified, bytes, root) =
@@ -4778,6 +6283,1623 @@ mod generic_package_transaction_tests {
         assert_eq!(read.revision, 1);
         assert_eq!(read.values, serde_json::json!({}));
         assert!(!read.secret_slots[0].configured);
+    }
+
+    #[tokio::test]
+    async fn actual_snapshot_contains_complete_installed_inventory_without_runtime() {
+        let (_directory, manager, verified, bytes, root) = setup(false);
+        manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", "7".repeat(32)),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        let (snapshots, server) = super::process_test_fixture::agent(&manager).await;
+        manager.publish_snapshot().await.unwrap();
+        let snapshot = snapshots.lock().unwrap().last().unwrap().clone();
+        server.abort();
+        assert_eq!(snapshot["schemaVersion"], 2);
+        assert_eq!(
+            snapshot["installations"][0]["resource"]["identity"]["packageId"],
+            "fixture-engineering"
+        );
+        assert_eq!(
+            snapshot["installations"][0]["resource"]["configurationRevision"],
+            0
+        );
+        assert_eq!(
+            snapshot["installations"][0]["resource"]["resourceRevision"],
+            0
+        );
+        assert_eq!(snapshot["installations"][0]["enabled"], true);
+        assert_eq!(snapshot["installations"][0]["generation"], 0);
+        assert_eq!(snapshot["connectors"], serde_json::json!([]));
+        assert_eq!(snapshot["executionObservations"], serde_json::json!([]));
+    }
+
+    #[tokio::test]
+    async fn generic_secret_busy_calls_agent_before_any_native_secret_access() {
+        use crate::plugins::host::secrets::{CredentialValue, PluginSecretStore};
+        #[derive(Default)]
+        struct CountingStore(AtomicU64);
+        impl PluginSecretStore for CountingStore {
+            fn read(&self, _: &str) -> Result<Option<CredentialValue>, PluginError> {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                Ok(None)
+            }
+            fn write(&self, _: &str, _: &CredentialValue) -> Result<(), PluginError> {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            }
+            fn delete(&self, _: &str) -> Result<(), PluginError> {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            }
+        }
+        let (_directory, mut manager, verified, bytes, root) =
+            setup_package(false, "dlubal-rfem", true);
+        let store = Arc::new(CountingStore::default());
+        let owner = Arc::get_mut(&mut manager).unwrap();
+        owner.packages.dlubal_rfem = Arc::new(dlubal_rfem::Package::with_store(
+            owner.installer.clone(),
+            store.clone(),
+            [0; 32],
+        ));
+        manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", "7".repeat(32)),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        let (_snapshots, server) = super::process_test_fixture::agent(&manager).await;
+        let result = manager
+            .set_secret_generic(super::super::commands::SetPluginSecretRequestV1 {
+                package_id: "dlubal-rfem".into(),
+                expected_revision: 2,
+                request_id: uuid::Uuid::new_v4(),
+                field_id: "dlubal-api-key".into(),
+                value: "manual-fixture-only".into(),
+            })
+            .await;
+        server.abort();
+        assert!(matches!(result, Err(PluginError::PluginBusy)), "{result:?}");
+        assert_eq!(store.0.load(Ordering::SeqCst), 0);
+        assert_eq!(manager.installer.records().unwrap().revision, 2);
+    }
+
+    #[tokio::test]
+    async fn fixed_verification_missing_key_rejects_before_agent_sdk() {
+        let (_directory, manager, verified, bytes, root) =
+            setup_package(false, "dlubal-rfem", true);
+        manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", "7".repeat(32)),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        let result = manager
+            .verify_connection(super::super::commands::VerifyPluginConnectionRequestV1 {
+                package_id: "dlubal-rfem".into(),
+                expected_revision: 2,
+                request_id: uuid::Uuid::new_v4(),
+            })
+            .await;
+        assert!(
+            matches!(result, Err(PluginError::MissingSecret)),
+            "no key, no Agent SDK: {result:?}"
+        );
+        assert_eq!(manager.installer.records().unwrap().revision, 2);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the independent Agent environment and production control HTTP helper"]
+    async fn actual_secret_callers_use_production_control_handlers_and_exact_completion() {
+        use crate::plugins::host::secrets::{CredentialValue, PluginSecretStore};
+        #[derive(Default)]
+        struct NativeFixture {
+            values: StdMutex<BTreeMap<String, Vec<u8>>>,
+            reads: AtomicU64,
+            writes: AtomicU64,
+            deletes: AtomicU64,
+        }
+        impl PluginSecretStore for NativeFixture {
+            fn read(&self, target: &str) -> Result<Option<CredentialValue>, PluginError> {
+                self.reads.fetch_add(1, Ordering::SeqCst);
+                self.values
+                    .lock()
+                    .unwrap()
+                    .get(target)
+                    .map(|value| CredentialValue::new(value.clone()))
+                    .transpose()
+            }
+            fn write(&self, target: &str, value: &CredentialValue) -> Result<(), PluginError> {
+                self.writes.fetch_add(1, Ordering::SeqCst);
+                self.values
+                    .lock()
+                    .unwrap()
+                    .insert(target.into(), value.expose().to_vec());
+                Ok(())
+            }
+            fn delete(&self, target: &str) -> Result<(), PluginError> {
+                self.deletes.fetch_add(1, Ordering::SeqCst);
+                self.values.lock().unwrap().remove(target);
+                Ok(())
+            }
+            fn read_target(&self, target: &str) -> Result<Option<CredentialValue>, PluginError> {
+                self.read(target)
+            }
+            fn write_target(
+                &self,
+                target: &str,
+                value: &CredentialValue,
+            ) -> Result<(), PluginError> {
+                self.write(target, value)
+            }
+            fn delete_target(&self, target: &str) -> Result<(), PluginError> {
+                self.delete(target)
+            }
+        }
+        let (_directory, mut manager, verified, bytes, root) =
+            setup_package(false, "dlubal-rfem", true);
+        let native = Arc::new(NativeFixture::default());
+        let owner = Arc::get_mut(&mut manager).unwrap();
+        owner.packages.dlubal_rfem = Arc::new(dlubal_rfem::Package::with_store(
+            owner.installer.clone(),
+            native.clone(),
+            [0; 32],
+        ));
+        manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", "7".repeat(32)),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        let (mut child, stdin) = super::process_test_fixture::live_control_agent(&manager).await;
+        let held = manager
+            .acquire_resource_maintenance("dlubal-rfem", uuid::Uuid::new_v4(), "configure")
+            .await
+            .unwrap();
+        let busy = manager
+            .set_secret_generic(super::super::commands::SetPluginSecretRequestV1 {
+                package_id: "dlubal-rfem".into(),
+                expected_revision: 2,
+                request_id: uuid::Uuid::new_v4(),
+                field_id: "dlubal-api-key".into(),
+                value: "busy-must-not-touch-native".into(),
+            })
+            .await;
+        assert!(
+            matches!(busy, Err(PluginError::PluginBusy)),
+            "actual production busy: {busy:?}"
+        );
+        assert_eq!(native.writes.load(Ordering::SeqCst), 0);
+        assert_eq!(native.reads.load(Ordering::SeqCst), 0);
+        assert_eq!(native.deletes.load(Ordering::SeqCst), 0);
+        held.finish("compensated").await.unwrap();
+        let saved = manager
+            .set_secret_generic(super::super::commands::SetPluginSecretRequestV1 {
+                package_id: "dlubal-rfem".into(),
+                expected_revision: 2,
+                request_id: uuid::Uuid::new_v4(),
+                field_id: "dlubal-api-key".into(),
+                value: "manual-live-fixture-only".into(),
+            })
+            .await;
+        if saved.is_err() {
+            drop(stdin);
+            let _ = child.wait().await;
+            panic!("actual production handler key save failed: {saved:?}");
+        }
+        let saved = saved.unwrap();
+        assert_eq!(native.writes.load(Ordering::SeqCst), 1);
+        let deleted = manager
+            .delete_secret_generic(super::super::commands::DeletePluginSecretRequestV1 {
+                package_id: "dlubal-rfem".into(),
+                expected_revision: saved.revision,
+                request_id: uuid::Uuid::new_v4(),
+                field_id: "dlubal-api-key".into(),
+            })
+            .await;
+        assert!(
+            deleted.is_ok(),
+            "actual production handler delete failed: {deleted:?}"
+        );
+        // Signed fixture journal recovery seam: represent a prior generation whose owned
+        // process/status decoder is absent after Host restart, never a genuine software run.
+        let journal = _directory.path().join("installations.jsonl");
+        let content = std::fs::read_to_string(&journal).unwrap();
+        let mut lines: Vec<String> = content.lines().map(str::to_owned).collect();
+        let mut last: serde_json::Value = serde_json::from_str(lines.last().unwrap()).unwrap();
+        last["payload"]["installations"][0]["record"]["generation"] = serde_json::json!(1);
+        last["payloadSha256"] =
+            serde_json::json!(sha256(&canonical_bytes(&last["payload"]).unwrap()));
+        *lines.last_mut().unwrap() = String::from_utf8(canonical_bytes(&last).unwrap()).unwrap();
+        std::fs::write(&journal, format!("{}\n", lines.join("\n"))).unwrap();
+        let before = (
+            native.reads.load(Ordering::SeqCst),
+            native.writes.load(Ordering::SeqCst),
+            native.deletes.load(Ordering::SeqCst),
+        );
+        let unknown = manager
+            .set_secret_generic(super::super::commands::SetPluginSecretRequestV1 {
+                package_id: "dlubal-rfem".into(),
+                expected_revision: manager.installer.records().unwrap().revision,
+                request_id: uuid::Uuid::new_v4(),
+                field_id: "dlubal-api-key".into(),
+                value: "unknown-zero-native".into(),
+            })
+            .await;
+        assert!(
+            matches!(unknown, Err(PluginError::PluginBusy)),
+            "actual recovered Unknown: {unknown:?}"
+        );
+        let stopped = manager
+            .stop_owned_provider(
+                "dlubal-rfem",
+                manager.installer.records().unwrap().revision,
+                uuid::Uuid::new_v4(),
+            )
+            .await;
+        assert!(
+            matches!(stopped, Err(PluginError::PluginBusy)),
+            "recovered unknown inventory must protect generic Stop: {stopped:?}"
+        );
+        assert_eq!(
+            before,
+            (
+                native.reads.load(Ordering::SeqCst),
+                native.writes.load(Ordering::SeqCst),
+                native.deletes.load(Ordering::SeqCst)
+            )
+        );
+        drop(stdin);
+        tokio::time::timeout(std::time::Duration::from_secs(10), child.wait())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            deleted.is_ok(),
+            "actual production handler delete failed: {deleted:?}"
+        );
+        assert_eq!(native.deletes.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            manager.installer.package_records().unwrap()[0].generation,
+            1
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires HOST_PREPARE_FIXTURE_ARCHIVE and the production control HTTP helper"]
+    async fn missing_key_prepare_compensates_so_a_later_key_save_can_acquire() {
+        let archive = PathBuf::from(std::env::var_os("HOST_PREPARE_FIXTURE_ARCHIVE").unwrap());
+        let actual_bytes = std::fs::read(archive).unwrap();
+        let mut actual = zip::ZipArchive::new(Cursor::new(actual_bytes)).unwrap();
+        let (_old, synthetic, root, _, mut receipt) =
+            super::generic_transaction_fixtures::signed_package(
+                false,
+                false,
+                "fixture-engineering",
+                true,
+                "0.1.0",
+            );
+        let mut zip = zip::ZipArchive::new(Cursor::new(synthetic)).unwrap();
+        let names: Vec<_> = zip
+            .file_names()
+            .filter(|name| !matches!(*name, "files.json" | "release.json"))
+            .map(str::to_owned)
+            .collect();
+        let mut files = Vec::new();
+        for name in names {
+            let mut bytes = Vec::new();
+            zip.by_name(&name).unwrap().read_to_end(&mut bytes).unwrap();
+            files.push((name, bytes));
+        }
+        for name in ["startup-envelope.schema.json", "lifecycle.schema.json"] {
+            let mut bytes = Vec::new();
+            actual
+                .by_name(name)
+                .unwrap()
+                .read_to_end(&mut bytes)
+                .unwrap();
+            files.push((name.to_owned(), bytes));
+        }
+        let inventory = canonical_bytes(&serde_json::json!({"schemaVersion":1,"files":files.iter()
+            .map(|(name, bytes)| serde_json::json!({"path":name,"byteLength":bytes.len(),"sha256":sha256(bytes)}))
+            .collect::<Vec<_>>()})).unwrap();
+        receipt.release.files_digest = sha256(&inventory);
+        files.push(("files.json".into(), inventory));
+        files.push((
+            "release.json".into(),
+            canonical_bytes(&receipt.release).unwrap(),
+        ));
+        use std::io::Write;
+        let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, bytes) in files {
+            archive
+                .start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            archive.write_all(&bytes).unwrap();
+        }
+        let bytes = archive.finish().unwrap().into_inner();
+        receipt.archive.sha256 = sha256(&bytes);
+        receipt.archive.byte_length = bytes.len() as u64;
+        receipt.signature = SigningKey::from_bytes(&[9; 32])
+            .sign(&receipt.signing_bytes().unwrap())
+            .to_bytes()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        let trust = fixture_trust();
+        let verified = trust.verify(&receipt, 10, None).unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let mut market = MarketplaceClient::open(directory.path(), trust).unwrap();
+        market
+            .refresh_tree(
+                &OfficialSourceV1::approved(),
+                &"1".repeat(40),
+                market_files(receipt, &bytes, 1, vec![]),
+                10,
+            )
+            .unwrap();
+        let manager = PluginManager::open_with_market(directory.path(), market).unwrap();
+        manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", "7".repeat(32)),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        let state_path = directory.path().join("installations.jsonl");
+        let mut lines: Vec<String> = std::fs::read_to_string(&state_path)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        let mut last: serde_json::Value = serde_json::from_str(lines.last().unwrap()).unwrap();
+        last["payload"]["installations"][0]["record"]["softwareIdentity"] = serde_json::json!({
+            "safeIdentity":format!("si_{}", "a".repeat(32)),"displayName":"Synthetic fixture",
+            "product":"fixture-engineering","exactBuild":"synthetic-1","architecture":"x86_64","compatibility":"compatible"});
+        last["payloadSha256"] =
+            serde_json::json!(sha256(&canonical_bytes(&last["payload"]).unwrap()));
+        *lines.last_mut().unwrap() = String::from_utf8(canonical_bytes(&last).unwrap()).unwrap();
+        std::fs::write(state_path, format!("{}\n", lines.join("\n"))).unwrap();
+        let (mut child, stdin) = super::process_test_fixture::live_control_agent(&manager).await;
+        let configuration = manager.get_configuration("fixture-engineering").unwrap();
+        let failed = manager
+            .ensure_provider("fixture-engineering", &configuration)
+            .await;
+        assert!(
+            matches!(failed, Err(PluginError::MissingSecret)),
+            "{failed:?}"
+        );
+        let subsequent = manager
+            .acquire_resource_maintenance("fixture-engineering", uuid::Uuid::new_v4(), "configure")
+            .await;
+        let admitted = subsequent.is_ok();
+        if let Ok(maintenance) = subsequent {
+            maintenance.finish("compensated").await.unwrap();
+        }
+        drop(stdin);
+        child.wait().await.unwrap();
+        assert!(
+            admitted,
+            "a known missing-key failure must not leak its actual Agent grant"
+        );
+        assert_eq!(
+            manager.installer.package_records().unwrap()[0].generation,
+            0
+        );
+    }
+
+    #[tokio::test]
+    async fn prepare_requires_signed_startup_schema_without_manufacturing_epochs() {
+        let (_directory, manager, verified, bytes, root) = setup(false);
+        manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", "7".repeat(32)),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        let configuration = manager.get_configuration("fixture-engineering").unwrap();
+        let result = manager
+            .ensure_provider("fixture-engineering", &configuration)
+            .await;
+        assert!(
+            matches!(result, Err(PluginError::InvalidContract)),
+            "{result:?}"
+        );
+        let stored = manager
+            .installer
+            .configuration("fixture-engineering")
+            .unwrap();
+        assert_eq!(
+            (stored.revision, stored.effective_resource_revision),
+            (0, 0)
+        );
+        assert_eq!(
+            manager.installer.package_records().unwrap()[0].generation,
+            0
+        );
+        assert!(manager.runtime.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn real_prepared_commit_uses_owner_cas_and_generated_empty_ordinary_default() {
+        use crate::plugins::host::agent_contract_validation::decode_private_control;
+        let (_directory, manager, verified, bytes, root) = setup(false);
+        manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", "7".repeat(32)),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        let desired = manager
+            .installer
+            .save_configuration(
+                "fixture-engineering",
+                2,
+                0,
+                &serde_json::json!({"type":"object","additionalProperties":false,"properties":{}}),
+                serde_json::json!({}),
+            )
+            .unwrap();
+        let record = manager.installer.package_records().unwrap().remove(0);
+        let resource = manager.installed_resource(&record).unwrap();
+        let request_json = serde_json::json!({"operationId":uuid::Uuid::new_v4(),"resource":resource,
+            "expectedRevision":99,"action":"configure"});
+        let request = decode_private_control(&serde_json::to_vec(&request_json).unwrap()).unwrap();
+        let decision = decode_private_control(
+            &serde_json::to_vec(&serde_json::json!({
+            "operationId":request_json["operationId"],"resource":resource,"revision":99,
+            "status":"granted","threadIds":[]}))
+            .unwrap(),
+        )
+        .unwrap();
+        let mut completion = request_json;
+        completion["observed"] = serde_json::json!("completed");
+        let completion = decode_private_control(&serde_json::to_vec(&completion).unwrap()).unwrap();
+        let software = SoftwareIdentityV1 {
+            safe_identity: format!("si_{}", "a".repeat(32)),
+            display_name: "Synthetic fixture".into(),
+            product: "fixture-engineering".into(),
+            exact_build: "synthetic-1".into(),
+            architecture: "x86_64".into(),
+            compatibility: Compatibility::Compatible,
+        };
+        let mut descriptor = resource;
+        descriptor["resourceRevision"] = serde_json::json!(1);
+        descriptor["connectorInstanceId"] = serde_json::json!(record.connector_instance_id);
+        descriptor["generation"] = serde_json::json!(1);
+        descriptor["url"] = serde_json::json!("http://127.0.0.1:8765/mcp");
+        descriptor["bearerToken"] =
+            serde_json::json!("internal-fixture-only-bearer-0123456789abcdef");
+        descriptor["softwareIdentity"] = serde_json::json!(software.safe_identity);
+        descriptor["ordinaryConfiguration"] = serde_json::json!({});
+        descriptor["connectionState"] = serde_json::json!("unverified");
+        let descriptor = decode_private_control(&serde_json::to_vec(&descriptor).unwrap()).unwrap();
+        manager
+            .installer
+            .commit_prepared_resource(
+                &request,
+                &decision,
+                &completion,
+                (3, &desired),
+                (&descriptor, &software),
+            )
+            .unwrap();
+        assert_eq!(
+            manager.installer.package_records().unwrap()[0].generation,
+            1
+        );
+        assert_eq!(
+            manager
+                .installer
+                .configuration("fixture-engineering")
+                .unwrap()
+                .effective_resource_revision,
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn actual_control_publication_after_blocking_metadata_gap_does_not_reuse_dead_socket() {
+        let (_directory, manager, verified, bytes, root) = setup(false);
+        manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", "7".repeat(32)),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        let (mut child, stdin) = super::process_test_fixture::live_control_agent(&manager).await;
+        manager.publish_snapshot().await.unwrap();
+        // Reproduce the current synchronous signed-file workload keeping this
+        // test's HTTP driver from observing the real server's idle FIN.
+        std::thread::sleep(std::time::Duration::from_secs(6));
+        let result = manager.publish_snapshot().await;
+        drop(stdin);
+        child.wait().await.unwrap();
+        assert!(
+            result.is_ok(),
+            "real control publication after metadata workload: {result:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn actual_publication_two_bounded_preparation_phases_preserve_live_host_lease() {
+        let fixture = ReplacementFixture::new_with_live_control(true).await;
+        fixture.maintenance.finish("compensated").await.unwrap();
+        let started = std::time::Instant::now();
+        tokio::time::sleep(std::time::Duration::from_secs(16)).await;
+        let process_guard = fixture.old.process.lock().await;
+        let manager = fixture.manager.clone();
+        let publication = tokio::spawn(async move { manager.publish_snapshot().await });
+        tokio::time::sleep(std::time::Duration::from_secs(16)).await;
+        drop(process_guard);
+        let result = publication.await.unwrap();
+        eprintln!(
+            "control bounded preparation phases elapsedMs={}",
+            started.elapsed().as_millis()
+        );
+        fixture.cleanup().await;
+        assert!(
+            result.is_ok(),
+            "two bounded phases must preserve still-live Host lease: {result:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn authoritative_v2_parent_exit_retains_published_descriptor_and_owned_descendant_until_cleanup(
+    ) {
+        let heartbeat = tempfile::tempdir().unwrap();
+        let fixture =
+            ReplacementFixture::new_with_native_source(true, Some(heartbeat.path())).await;
+        fixture.maintenance.finish("compensated").await.unwrap();
+        let original = serde_json::to_value(&fixture.old.descriptor).unwrap();
+        assert!(super::process_test_fixture::heartbeat(heartbeat.path())
+            .await
+            .is_some());
+        std::fs::write(
+            heartbeat.path().join("exit-parent"),
+            b"test-owned parent exits itself",
+        )
+        .unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(3), async {
+            loop {
+                if !fixture
+                    .old
+                    .process
+                    .lock()
+                    .await
+                    .as_mut()
+                    .unwrap()
+                    .is_running()
+                    .unwrap()
+                {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        let before = super::process_test_fixture::heartbeat(heartbeat.path()).await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert!(
+            super::process_test_fixture::heartbeat(heartbeat.path()).await > before,
+            "same owned Job descendant must continue after only parent exits"
+        );
+        fixture.manager.publish_snapshot().await.unwrap();
+        let client = fixture.manager.agent.read().await.clone().unwrap();
+        let published_revision = fixture.manager.published_revision.load(Ordering::Acquire);
+        let status = client
+            .renew(&fixture.manager.host_generation, published_revision)
+            .await
+            .unwrap();
+        assert_eq!(status.connectors.len(), 1);
+        assert_eq!(status.connectors[0].generation, 1);
+        assert_eq!(
+            serde_json::to_value(&fixture.old.descriptor).unwrap(),
+            original
+        );
+        let mut request = serde_json::to_value(&fixture.maintenance.request).unwrap();
+        request["operationId"] = serde_json::json!(uuid::Uuid::new_v4());
+        request["expectedRevision"] = serde_json::json!(published_revision);
+        let request = super::super::host::agent_contract_validation::decode_private_control(
+            &serde_json::to_vec(&request).unwrap(),
+        )
+        .unwrap();
+        let decision = client.request_maintenance(&request).await.unwrap();
+        assert_eq!(
+            serde_json::to_value(decision).unwrap()["status"],
+            "unverifiable"
+        );
+        let maintenance = fixture
+            .manager
+            .acquire_resource_maintenance("fixture-engineering", uuid::Uuid::new_v4(), "configure")
+            .await;
+        assert!(
+            matches!(maintenance, Err(PluginError::PluginBusy)),
+            "actual Agent must reject unverifiable old owned resource"
+        );
+        let stopped = fixture
+            .manager
+            .stop_owned_provider(
+                "fixture-engineering",
+                fixture.manager.installer.records().unwrap().revision,
+                uuid::Uuid::new_v4(),
+            )
+            .await;
+        assert!(matches!(stopped, Err(PluginError::PluginBusy)));
+        let result = fixture
+            .manager
+            .ensure_provider(
+                "fixture-engineering",
+                &fixture
+                    .manager
+                    .get_configuration("fixture-engineering")
+                    .unwrap(),
+            )
+            .await;
+        // The tiny signed metadata fixture intentionally has no Provider bootstrap
+        // schemas. This independent early failure is not a maintenance-gate proof;
+        // the fully signed startup/Unknown-R1 counterpart runs separately.
+        assert!(
+            matches!(result, Err(PluginError::InvalidContract)),
+            "early tiny-fixture schema failure: {:?}",
+            result.as_ref().err()
+        );
+        assert_eq!(
+            fixture.manager.installer.package_records().unwrap()[0].generation,
+            1
+        );
+        assert_eq!(
+            fixture
+                .manager
+                .installer
+                .configuration("fixture-engineering")
+                .unwrap()
+                .effective_resource_revision,
+            1
+        );
+        assert!(Arc::ptr_eq(
+            fixture
+                .manager
+                .owned_managed
+                .lock()
+                .unwrap()
+                .get(original["connectorInstanceId"].as_str().unwrap())
+                .unwrap(),
+            &fixture.old
+        ));
+        assert!(fixture.old.process.lock().await.is_some());
+        assert_eq!(
+            serde_json::to_value(&fixture.old.descriptor).unwrap(),
+            original
+        );
+        std::fs::write(
+            heartbeat.path().join("exit-descendant"),
+            b"test-owned descendant exits itself",
+        )
+        .unwrap();
+        // Same actual retained handle: success checks native Job0 and complete
+        // transport EOF without converting its failed Provider observation to Idle.
+        fixture
+            .old
+            .process
+            .lock()
+            .await
+            .as_mut()
+            .unwrap()
+            .cleanup_prepared(std::time::Duration::from_secs(3))
+            .await
+            .unwrap();
+        fixture.manager.shutdown().await;
+        let stopped = super::process_test_fixture::heartbeat(heartbeat.path()).await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert_eq!(
+            super::process_test_fixture::heartbeat(heartbeat.path()).await,
+            stopped
+        );
+        fixture.cleanup().await;
+    }
+
+    #[tokio::test]
+    async fn actual_control_replacement_preserves_original_resource_grant() {
+        let mut fixture = ReplacementFixture::new_with_live_control(true).await;
+        let result = fixture.finish().await;
+        fixture.cleanup().await;
+        assert!(result.is_ok(), "actual HTTP replacement: {result:?}");
+    }
+
+    #[tokio::test]
+    async fn actual_stopped_resource_can_reacquire_maintenance_after_observation_expiry() {
+        let fixture = ReplacementFixture::new_with_live_control(true).await;
+        fixture.maintenance.finish("compensated").await.unwrap();
+        let revision = fixture.manager.installer.records().unwrap().revision;
+        let stopped = fixture
+            .manager
+            .stop_owned_provider("fixture-engineering", revision, uuid::Uuid::new_v4())
+            .await;
+        assert!(stopped.is_ok(), "initial actual native stop: {stopped:?}");
+        let first_sequence = fixture
+            .old
+            .terminal
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .view
+            .sequence;
+        tokio::time::sleep(std::time::Duration::from_millis(5200)).await;
+        let grant = fixture
+            .manager
+            .acquire_resource_maintenance("fixture-engineering", uuid::Uuid::new_v4(), "configure")
+            .await;
+        let next_sequence = fixture
+            .old
+            .terminal
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .view
+            .sequence;
+        let granted = grant.is_ok();
+        if let Ok(grant) = grant {
+            grant.finish("compensated").await.unwrap();
+        }
+        fixture.cleanup().await;
+        assert!(
+            granted,
+            "irreversibly stopped current resource must remain maintainable after 5s"
+        );
+        assert!(
+            next_sequence > first_sequence,
+            "new Host terminal observation must advance its sequence"
+        );
+    }
+
+    struct ReplacementFixture {
+        _directory: tempfile::TempDir,
+        manager: Arc<PluginManager>,
+        old: Arc<OwnedManagedResource>,
+        desired: super::super::host::configuration::ConfigurationRecord,
+        target: super::super::host::agent_contract_generated::ConnectorDescriptorV2,
+        software: SoftwareIdentityV1,
+        maintenance: ResourceMaintenance,
+        store_revision: u64,
+        candidate: Option<super::super::host::runtime::ManagedProviderProcess>,
+        captured: Arc<StdMutex<Vec<serde_json::Value>>>,
+        server: tokio::task::JoinHandle<()>,
+        live_control: Option<(tokio::process::Child, tokio::process::ChildStdin)>,
+    }
+
+    impl ReplacementFixture {
+        async fn new() -> Self {
+            Self::new_with_live_control(false).await
+        }
+
+        async fn new_with_live_control(live: bool) -> Self {
+            Self::new_with_native_source(live, None).await
+        }
+
+        async fn new_with_native_source(live: bool, heartbeat: Option<&Path>) -> Self {
+            use super::super::host::{
+                agent_contract_validation::decode_private_control, runtime::shutdown_tests,
+            };
+            let (directory, manager, verified, bytes, root) = setup(false);
+            let connector = format!("ci_{}", "7".repeat(32));
+            manager
+                .installer
+                .install_package(
+                    &verified,
+                    &bytes,
+                    &super::super::host::installer::PackageInstallOperationContext {
+                        cancelled: &AtomicBool::new(false),
+                        operation_id: uuid::Uuid::new_v4(),
+                        connector_id: &connector,
+                        expected_revision: 1,
+                        accepted_at: 10,
+                        trusted_plugin_root: &root,
+                        report_stage: |_| {},
+                    },
+                )
+                .unwrap();
+            let software = SoftwareIdentityV1 {
+                safe_identity: format!("si_{}", "a".repeat(32)),
+                display_name: "Synthetic native component".into(),
+                product: "fixture-engineering".into(),
+                exact_build: "synthetic-1".into(),
+                architecture: "x86_64".into(),
+                compatibility: Compatibility::Compatible,
+            };
+            let (captured, server) = super::process_test_fixture::agent_with_maintenance_capture(
+                &manager, "granted", true,
+            )
+            .await;
+            let live_control = if live {
+                Some(super::process_test_fixture::live_control_agent(&manager).await)
+            } else {
+                None
+            };
+            let first = manager.installer.save_configuration("fixture-engineering", 2, 0,
+                &serde_json::json!({"type":"object","additionalProperties":false,"properties":{}}), serde_json::json!({})).unwrap();
+            let first_grant = manager
+                .acquire_resource_maintenance(
+                    "fixture-engineering",
+                    uuid::Uuid::new_v4(),
+                    "configure",
+                )
+                .await
+                .unwrap();
+            let record = manager.installer.package_records().unwrap().remove(0);
+            let mut descriptor = manager.installed_resource(&record).unwrap();
+            descriptor["resourceRevision"] = serde_json::json!(1);
+            descriptor["connectorInstanceId"] = serde_json::json!(connector);
+            descriptor["generation"] = serde_json::json!(1);
+            descriptor["url"] = serde_json::json!("http://127.0.0.1:8765/mcp");
+            descriptor["bearerToken"] =
+                serde_json::json!("internal-fixture-only-bearer-0123456789abcdef");
+            descriptor["softwareIdentity"] = serde_json::json!(software.safe_identity);
+            descriptor["ordinaryConfiguration"] = serde_json::json!({});
+            descriptor["connectionState"] = serde_json::json!("unverified");
+            let first_descriptor =
+                decode_private_control(&serde_json::to_vec(&descriptor).unwrap()).unwrap();
+            let mut first_process = Some(if let Some(root) = heartbeat {
+                shutdown_tests::owned_native_heartbeat_fixture(1, root).await
+            } else {
+                shutdown_tests::owned_native_fixture(1, false).await
+            });
+            manager
+                .finalize_prepared_resource(
+                    &first_grant,
+                    (3, &first),
+                    (first_descriptor, &software),
+                    &mut first_process,
+                )
+                .await
+                .unwrap();
+            let old = manager
+                .owned_managed
+                .lock()
+                .unwrap()
+                .get(&connector)
+                .unwrap()
+                .clone();
+            let desired = manager.installer.save_configuration("fixture-engineering", 4, 1,
+                &serde_json::json!({"type":"object","additionalProperties":false,"properties":{}}), serde_json::json!({})).unwrap();
+            let maintenance = manager
+                .acquire_resource_maintenance(
+                    "fixture-engineering",
+                    uuid::Uuid::new_v4(),
+                    "configure",
+                )
+                .await
+                .unwrap();
+            descriptor["configurationRevision"] = serde_json::json!(2);
+            descriptor["resourceRevision"] = serde_json::json!(2);
+            descriptor["generation"] = serde_json::json!(2);
+            descriptor["url"] = serde_json::json!("http://127.0.0.1:8766/mcp");
+            let target = decode_private_control(&serde_json::to_vec(&descriptor).unwrap()).unwrap();
+            let candidate = Some(
+                shutdown_tests::owned_native_fixture_state(
+                    2,
+                    false,
+                    super::super::host::runtime::ExecutionState::Unknown,
+                )
+                .await,
+            );
+            Self {
+                _directory: directory,
+                manager,
+                old,
+                desired,
+                target,
+                software,
+                maintenance,
+                store_revision: 5,
+                candidate,
+                captured,
+                server,
+                live_control,
+            }
+        }
+
+        async fn finish(
+            &mut self,
+        ) -> Result<super::super::host::agent_contract_generated::ConnectorDescriptorV2, PluginError>
+        {
+            self.manager
+                .finalize_prepared_resource(
+                    &self.maintenance,
+                    (self.store_revision, &self.desired),
+                    (self.target.clone(), &self.software),
+                    &mut self.candidate,
+                )
+                .await
+        }
+
+        async fn cleanup(mut self) {
+            if let Some(candidate) = self.candidate.take() {
+                candidate
+                    .stop(std::time::Duration::from_secs(3))
+                    .await
+                    .unwrap();
+            }
+            self.manager.shutdown().await;
+            self.server.abort();
+            if let Some((mut child, stdin)) = self.live_control.take() {
+                drop(stdin);
+                child.wait().await.unwrap();
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn replacement_proves_old_native_tree_terminal_and_publishes_new_unknown_under_exact_grant(
+    ) {
+        let mut fixture = ReplacementFixture::new().await;
+        let result = fixture.finish().await;
+        let current = fixture
+            .manager
+            .owned_managed
+            .lock()
+            .unwrap()
+            .get::<str>(&fixture.target.connector_instance_id)
+            .unwrap()
+            .clone();
+        let old_stopped = fixture.old.process.lock().await.is_none();
+        let terminal = fixture.old.terminal.lock().unwrap().clone();
+        let retired = current.retired.lock().unwrap().clone();
+        let snapshots = fixture.captured.lock().unwrap().clone();
+        let grant = serde_json::to_value(&fixture.maintenance.request).unwrap();
+        fixture.cleanup().await;
+        assert!(result.is_ok(), "{result:?}");
+        assert!(
+            old_stopped,
+            "R1 must be stopped and its real native tree proved empty before replacement"
+        );
+        assert!(
+            terminal.is_some(),
+            "old owner must retain exact native terminal proof"
+        );
+        assert_eq!(
+            retired.len(),
+            1,
+            "old R1 terminal observation must survive new R2 insertion"
+        );
+        let final_snapshot = snapshots
+            .iter()
+            .rev()
+            .find(|item| item.get("executionObservations").is_some())
+            .unwrap();
+        assert!(final_snapshot["executionObservations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["resource"]["resourceRevision"] == 1 && item["state"] == "idle"));
+        assert!(final_snapshot["executionObservations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["resource"]["resourceRevision"] == 2 && item["state"] == "unknown"));
+        let completion = &snapshots
+            .iter()
+            .rev()
+            .find(|item| item["maintenance"]["observed"] == "completed")
+            .unwrap()["maintenance"];
+        assert_eq!(completion["operationId"], grant["operationId"]);
+        assert_eq!(completion["resource"], grant["resource"]);
+        assert_eq!(completion["expectedRevision"], grant["expectedRevision"]);
+    }
+
+    #[tokio::test]
+    async fn replacement_owner_cas_race_before_stop_keeps_original_live_handle() {
+        let mut fixture = ReplacementFixture::new().await;
+        fixture
+            .manager
+            .save_configuration("fixture-engineering", 5, serde_json::json!({}))
+            .unwrap();
+        let result = fixture.finish().await;
+        let old_live = fixture
+            .old
+            .process
+            .lock()
+            .await
+            .as_mut()
+            .unwrap()
+            .is_running()
+            .unwrap();
+        let effective = fixture
+            .manager
+            .installer
+            .configuration("fixture-engineering")
+            .unwrap()
+            .effective_resource_revision;
+        fixture.cleanup().await;
+        assert!(
+            matches!(result, Err(PluginError::RevisionConflict)),
+            "{result:?}"
+        );
+        assert!(old_live);
+        assert_eq!(effective, 1);
+    }
+
+    #[tokio::test]
+    async fn replacement_known_precommit_failure_compensates_exact_old_grant_after_candidate_cleanup(
+    ) {
+        let mut fixture = ReplacementFixture::new().await;
+        fixture
+            .manager
+            .save_configuration("fixture-engineering", 5, serde_json::json!({}))
+            .unwrap();
+        let result = fixture.finish().await;
+        let connector = fixture.target.connector_instance_id.to_string();
+        let owner = fixture
+            .manager
+            .reserve_preparation(&connector, fixture.maintenance.clone())
+            .unwrap();
+        owner.lock().await.candidate = fixture.candidate.take();
+        fixture
+            .manager
+            .compensate_preparation_failure(&connector, result.as_ref().err().unwrap())
+            .await
+            .unwrap();
+        let original = serde_json::to_value(&fixture.maintenance.request).unwrap();
+        let completed = fixture
+            .captured
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|item| {
+                item["maintenance"]["operationId"] == original["operationId"]
+                    && item["maintenance"]["observed"] == "compensated"
+            })
+            .count();
+        let old_live = fixture
+            .old
+            .process
+            .lock()
+            .await
+            .as_mut()
+            .unwrap()
+            .is_running()
+            .unwrap();
+        fixture.cleanup().await;
+        assert_eq!(
+            completed, 1,
+            "existing R1 map membership is not publication of this candidate"
+        );
+        assert!(old_live, "known rejected R2 candidate must leave R1 alive");
+    }
+
+    #[tokio::test]
+    async fn readiness_timeout_retains_real_candidate_in_manager_after_caller_drops() {
+        let mut fixture = ReplacementFixture::new().await;
+        fixture
+            .candidate
+            .take()
+            .unwrap()
+            .stop(std::time::Duration::from_secs(2))
+            .await
+            .unwrap();
+        let connector = fixture.target.connector_instance_id.to_string();
+        let preparation = fixture
+            .manager
+            .reserve_preparation(&connector, fixture.maintenance.clone())
+            .unwrap();
+        {
+            let mut owner = preparation.lock().await;
+            owner.candidate = Some(
+                super::super::host::runtime::shutdown_tests::owned_native_fixture_source(
+                    2,
+                    false,
+                    super::super::host::runtime::ExecutionState::Unknown,
+                    false,
+                    true,
+                )
+                .await,
+            );
+            let result = owner
+                .candidate
+                .as_mut()
+                .unwrap()
+                .bootstrap(b"{}", std::time::Duration::from_millis(100))
+                .await;
+            assert!(
+                matches!(result, Err(PluginError::ResultUnknown)),
+                "{result:?}"
+            );
+        }
+        drop(preparation);
+        let retained = fixture
+            .manager
+            .failed_preparations
+            .lock()
+            .unwrap()
+            .get(&connector)
+            .cloned();
+        let still_live = if let Some(retained) = &retained {
+            retained
+                .lock()
+                .await
+                .candidate
+                .as_mut()
+                .unwrap()
+                .is_running()
+                .unwrap()
+        } else {
+            false
+        };
+        let no_finish = !fixture.captured.lock().unwrap().iter().any(|item| {
+            item["maintenance"]["operationId"]
+                == serde_json::to_value(&fixture.maintenance.request).unwrap()["operationId"]
+                && item["maintenance"].get("observed").is_some()
+        });
+        let no_duplicate = fixture
+            .manager
+            .check_preparation_capacity(&connector)
+            .is_err();
+        fixture
+            .manager
+            .settle_failed_preparation(&connector, std::time::Duration::from_secs(1))
+            .await
+            .unwrap();
+        let settled = fixture
+            .manager
+            .failed_preparations
+            .lock()
+            .unwrap()
+            .is_empty();
+        fixture.cleanup().await;
+        assert!(
+            retained.is_some() && still_live,
+            "Manager must retain the actual unknown bootstrap handle after its caller drops"
+        );
+        assert!(no_finish);
+        assert!(no_duplicate);
+        assert!(settled);
+    }
+
+    #[tokio::test]
+    async fn failed_candidate_descendant_keeps_manager_owner_and_grant_until_same_handle_recheck() {
+        let mut fixture = ReplacementFixture::new().await;
+        fixture
+            .candidate
+            .take()
+            .unwrap()
+            .stop(std::time::Duration::from_secs(2))
+            .await
+            .unwrap();
+        let connector = fixture.target.connector_instance_id.to_string();
+        let preparation = fixture
+            .manager
+            .reserve_preparation(&connector, fixture.maintenance.clone())
+            .unwrap();
+        preparation.lock().await.candidate = Some(
+            super::super::host::runtime::shutdown_tests::owned_native_fixture_state(
+                2,
+                true,
+                super::super::host::runtime::ExecutionState::Unknown,
+            )
+            .await,
+        );
+        drop(preparation);
+        let first = fixture
+            .manager
+            .settle_failed_preparation(&connector, std::time::Duration::from_millis(200))
+            .await;
+        assert!(
+            matches!(first, Err(PluginError::ResultUnknown)),
+            "{first:?}"
+        );
+        let retained = fixture
+            .manager
+            .failed_preparations
+            .lock()
+            .unwrap()
+            .get(&connector)
+            .cloned()
+            .unwrap();
+        assert!(retained.lock().await.candidate.is_some());
+        let original = serde_json::to_value(&fixture.maintenance.request).unwrap();
+        assert!(!fixture
+            .captured
+            .lock()
+            .unwrap()
+            .iter()
+            .any(
+                |item| item["maintenance"]["operationId"] == original["operationId"]
+                    && item["maintenance"].get("observed").is_some()
+            ));
+        assert!(fixture
+            .old
+            .process
+            .lock()
+            .await
+            .as_mut()
+            .unwrap()
+            .is_running()
+            .unwrap());
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        fixture
+            .manager
+            .settle_failed_preparation(&connector, std::time::Duration::from_secs(1))
+            .await
+            .unwrap();
+        let removed = fixture
+            .manager
+            .failed_preparations
+            .lock()
+            .unwrap()
+            .is_empty();
+        let completed = fixture
+            .captured
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|item| {
+                item["maintenance"]["operationId"] == original["operationId"]
+                    && item["maintenance"]["observed"] == "compensated"
+            })
+            .count();
+        fixture.cleanup().await;
+        assert!(removed);
+        assert_eq!(completed, 1);
+    }
+
+    #[tokio::test]
+    async fn replacement_global_observation_budget_is_checked_before_stop_or_commit() {
+        let mut fixture = ReplacementFixture::new().await;
+        // Seed the existing owner's bounded history to the public Host limit.
+        // No fake Provider frame is delivered or used to authorize this test.
+        let history = TerminalResource {
+            descriptor: fixture.old.descriptor.clone(),
+            view: super::super::host::runtime::ProviderExecutionViewV1 {
+                generation: 1,
+                sequence: 1,
+                state: super::super::host::runtime::ExecutionState::Idle,
+            },
+            operation_id: uuid::Uuid::new_v4(),
+        };
+        fixture
+            .old
+            .retired
+            .lock()
+            .unwrap()
+            .extend(std::iter::repeat_n(history, 127));
+        let result = fixture.finish().await;
+        let old_live = fixture
+            .old
+            .process
+            .lock()
+            .await
+            .as_mut()
+            .unwrap()
+            .is_running()
+            .unwrap();
+        let effective = fixture
+            .manager
+            .installer
+            .configuration("fixture-engineering")
+            .unwrap()
+            .effective_resource_revision;
+        fixture.cleanup().await;
+        assert!(
+            result.is_err(),
+            "the prospective R2 observation would exceed the global 128 limit"
+        );
+        assert!(old_live);
+        assert_eq!(
+            effective, 1,
+            "budget overflow must not commit any candidate epoch"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires HOST_PREPARE_FIXTURE_ARCHIVE from the read-only independent fixture build"]
+    async fn actual_prepare_starts_verified_independent_fixture_and_commits_real_epochs() {
+        eprintln!("fixture joint: validating signed installation");
+        let archive = PathBuf::from(std::env::var_os("HOST_PREPARE_FIXTURE_ARCHIVE").unwrap());
+        let bytes = std::fs::read(&archive).unwrap();
+        let mut candidate: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(archive.parent().unwrap().join("unsigned-receipt.json")).unwrap(),
+        )
+        .unwrap();
+        candidate["archive"]["url"] = serde_json::json!("https://github.com/XIAOYUGAN666/opendesign-plugins/releases/download/plugin-fixture-engineering-v0.1.0/fixture-engineering.zip");
+        candidate["publisherKeyId"] = serde_json::json!("fixture");
+        candidate["notBefore"] = serde_json::json!(1);
+        candidate["expiresAt"] = serde_json::json!(9999);
+        candidate["signature"] = serde_json::json!("");
+        let mut receipt: crate::plugins::host::catalog::SignedReleaseV1 =
+            serde_json::from_value(candidate).unwrap();
+        receipt.signature = SigningKey::from_bytes(&[9; 32])
+            .sign(&receipt.signing_bytes().unwrap())
+            .to_bytes()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        let trust = fixture_trust();
+        let now = receipt.not_before + 1;
+        let verified = trust.verify(&receipt, now, None).unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let mut market = MarketplaceClient::open(directory.path(), trust).unwrap();
+        market
+            .refresh_tree(
+                &OfficialSourceV1::approved(),
+                &"1".repeat(40),
+                market_files(receipt, &bytes, 1, vec![]),
+                now,
+            )
+            .unwrap();
+        let manager = PluginManager::open_with_market(directory.path(), market).unwrap();
+        let mut zip = zip::ZipArchive::new(Cursor::new(&bytes)).unwrap();
+        let mut root = Vec::new();
+        zip.by_name("plugin.json")
+            .unwrap()
+            .read_to_end(&mut root)
+            .unwrap();
+        let connector = format!("ci_{}", "7".repeat(32));
+        manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &connector,
+                    expected_revision: 1,
+                    accepted_at: now,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        // External software-detection fixture only, in this test's temporary owned journal.
+        let state_path = directory.path().join("installations.jsonl");
+        let state = std::fs::read_to_string(&state_path).unwrap();
+        let mut lines: Vec<String> = state.lines().map(str::to_owned).collect();
+        let mut last: serde_json::Value = serde_json::from_str(lines.last().unwrap()).unwrap();
+        last["payload"]["installations"][0]["record"]["softwareIdentity"] = serde_json::json!({
+            "safeIdentity":format!("si_{}", "a".repeat(32)), "displayName":"Synthetic fixture",
+            "product":"fixture-engineering", "exactBuild":"synthetic-1", "architecture":"x86_64",
+            "compatibility":"compatible"});
+        last["payloadSha256"] =
+            serde_json::json!(sha256(&canonical_bytes(&last["payload"]).unwrap()));
+        *lines.last_mut().unwrap() = String::from_utf8(canonical_bytes(&last).unwrap()).unwrap();
+        std::fs::write(&state_path, format!("{}\n", lines.join("\n"))).unwrap();
+        eprintln!("fixture joint: production control startup");
+        let (mut child, stdin) = super::process_test_fixture::live_control_agent(&manager).await;
+        let configuration = manager.get_configuration("fixture-engineering").unwrap();
+        eprintln!("fixture joint: real prepare");
+        let result = manager
+            .ensure_provider("fixture-engineering", &configuration)
+            .await;
+        eprintln!("fixture joint: prepare returned");
+        if let Err(error) = &result {
+            eprintln!("fixture joint: failed safe category {error:?}; cleanup");
+            manager.shutdown().await;
+            eprintln!("fixture joint: owned shutdown returned");
+            drop(stdin);
+            child.wait().await.unwrap();
+            panic!("production control prepare must succeed: {result:?}");
+        }
+        assert!(
+            result.is_ok(),
+            "actual verified fixture prepare must succeed: {result:?}"
+        );
+        let descriptor = serde_json::to_value(result.unwrap()).unwrap();
+        assert_eq!(descriptor["configurationRevision"], 1);
+        assert_eq!(descriptor["resourceRevision"], 1);
+        assert_eq!(descriptor["generation"], 1);
+        assert_eq!(
+            manager.installer.package_records().unwrap()[0].generation,
+            1
+        );
+        assert_eq!(
+            manager
+                .installer
+                .configuration("fixture-engineering")
+                .unwrap()
+                .effective_resource_revision,
+            1
+        );
+        let revision = manager.installer.records().unwrap().revision;
+        eprintln!("fixture joint: unknown stop guard");
+        let stopped = manager
+            .stop_owned_provider("fixture-engineering", revision, uuid::Uuid::new_v4())
+            .await;
+        assert!(
+            matches!(stopped, Err(PluginError::PluginBusy)),
+            "actual Unknown must guard owned Stop: {stopped:?}"
+        );
+        let owned = manager
+            .owned_managed
+            .lock()
+            .unwrap()
+            .get(&connector)
+            .unwrap()
+            .clone();
+        assert!(owned
+            .process
+            .lock()
+            .await
+            .as_mut()
+            .unwrap()
+            .is_running()
+            .unwrap());
+        // Hold the existing owner gate while a desired R2 save becomes visible. An apply
+        // waiting at this barrier must still protect and retain the actual running R1.
+        let owner_gate = manager.mutation.lock().await;
+        let desired = manager
+            .save_configuration("fixture-engineering", revision, serde_json::json!({}))
+            .unwrap();
+        assert_eq!(desired.revision, 2);
+        assert_eq!(
+            serde_json::to_value(&owned.descriptor).unwrap()["resourceRevision"],
+            1
+        );
+        let entered = Arc::new(tokio::sync::Notify::new());
+        let waiting = entered.notified();
+        let apply = {
+            let manager = manager.clone();
+            let entered = entered.clone();
+            tokio::spawn(async move {
+                entered.notify_one();
+                manager
+                    .ensure_provider("fixture-engineering", &desired)
+                    .await
+            })
+        };
+        waiting.await;
+        tokio::task::yield_now().await;
+        assert!(!apply.is_finished());
+        drop(owner_gate);
+        assert!(
+            apply.await.unwrap().is_err(),
+            "unknown old R1 cannot be replaced by desired R2"
+        );
+        assert_eq!(
+            serde_json::to_value(&owned.descriptor).unwrap()["resourceRevision"],
+            1
+        );
+        assert!(owned
+            .process
+            .lock()
+            .await
+            .as_mut()
+            .unwrap()
+            .is_running()
+            .unwrap());
+        // Ready-only signed Providers have no idle decoder yet. This approved
+        // test-only source substitutes the existing native component observation
+        // for R1, preserving its immutable resource descriptor/generation.
+        // R2 preparation below still runs the true signed Provider and real HTTP.
+        let ready_only = owned.process.lock().await.take().unwrap();
+        ready_only
+            .stop(std::time::Duration::from_secs(5))
+            .await
+            .unwrap();
+        *owned.process.lock().await =
+            Some(super::super::host::runtime::shutdown_tests::owned_native_fixture(1, false).await);
+        eprintln!("fixture joint: trusted native R1 replacement with signed R2 candidate");
+        let desired = manager.get_configuration("fixture-engineering").unwrap();
+        let replaced = manager
+            .ensure_provider("fixture-engineering", &desired)
+            .await;
+        eprintln!(
+            "fixture joint: replacement returned safeError={:?}",
+            replaced.as_ref().err()
+        );
+        let replacement_json = replaced
+            .as_ref()
+            .ok()
+            .map(|value| serde_json::to_value(value).unwrap());
+        let terminal = owned.terminal.lock().unwrap().clone();
+        let current = manager
+            .owned_managed
+            .lock()
+            .unwrap()
+            .get(&connector)
+            .unwrap()
+            .clone();
+        let retired = current.retired.lock().unwrap().clone();
+        manager.shutdown().await;
+        drop(stdin);
+        child.wait().await.unwrap();
+        assert!(
+            replaced.is_ok(),
+            "guarded native R1→signed R2 must succeed: {replaced:?}"
+        );
+        let replacement_json = replacement_json.unwrap();
+        assert_eq!(replacement_json["configurationRevision"], 2);
+        assert_eq!(replacement_json["resourceRevision"], 2);
+        assert_eq!(replacement_json["generation"], 2);
+        assert_eq!(
+            terminal.unwrap().view.state,
+            super::super::host::runtime::ExecutionState::Idle
+        );
+        assert_eq!(retired.len(), 1);
     }
 
     #[tokio::test]
@@ -4932,7 +8054,8 @@ mod generic_package_transaction_tests {
         let mut reopened = PluginManager::open_with_market(directory.path(), market).unwrap();
         Arc::get_mut(&mut reopened).unwrap().market =
             MarketplaceClient::open(&directory.path().join("empty-market"), fixture_trust())
-                .unwrap();
+                .unwrap()
+                .into();
         assert_eq!(
             reopened
                 .get_operation(uuid::Uuid::parse_str(&operation.operation_id).unwrap())
@@ -5210,9 +8333,8 @@ mod generic_package_transaction_tests {
         } else {
             vec![]
         };
-        Arc::get_mut(&mut manager)
+        Arc::get_mut(&mut Arc::get_mut(&mut manager).unwrap().market)
             .unwrap()
-            .market
             .refresh_tree(
                 &OfficialSourceV1::approved(),
                 &"2".repeat(40),
@@ -5296,16 +8418,17 @@ mod generic_package_transaction_tests {
                 "0.3.0",
             );
         bad_receipt.signature = "0".repeat(128);
-        assert!(Arc::get_mut(&mut manager)
-            .unwrap()
-            .market
-            .refresh_tree(
-                &OfficialSourceV1::approved(),
-                &"3".repeat(40),
-                market_files(bad_receipt, &bad_bytes, 3, vec![]),
-                11
-            )
-            .is_err());
+        assert!(
+            Arc::get_mut(&mut Arc::get_mut(&mut manager).unwrap().market)
+                .unwrap()
+                .refresh_tree(
+                    &OfficialSourceV1::approved(),
+                    &"3".repeat(40),
+                    market_files(bad_receipt, &bad_bytes, 3, vec![]),
+                    11
+                )
+                .is_err()
+        );
         assert!(manager.prepare_generic_install(&retry, 11).is_err());
         let mut target_tombstone = receipt.clone();
         target_tombstone.revoked = true;
@@ -5322,16 +8445,17 @@ mod generic_package_transaction_tests {
             false,
             "0.2.0",
         );
-        assert!(Arc::get_mut(&mut manager)
-            .unwrap()
-            .market
-            .refresh_tree(
-                &OfficialSourceV1::approved(),
-                &"4".repeat(40),
-                market_files(target_tombstone, &target_bytes, 4, vec![]),
-                11
-            )
-            .is_err());
+        assert!(
+            Arc::get_mut(&mut Arc::get_mut(&mut manager).unwrap().market)
+                .unwrap()
+                .refresh_tree(
+                    &OfficialSourceV1::approved(),
+                    &"4".repeat(40),
+                    market_files(target_tombstone, &target_bytes, 4, vec![]),
+                    11
+                )
+                .is_err()
+        );
         assert!(manager.prepare_generic_install(&retry, 11).is_err());
         assert_eq!(
             manager.market.trust().verify(&receipt, 11, None).err(),

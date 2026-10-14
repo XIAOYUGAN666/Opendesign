@@ -127,7 +127,35 @@ def snapshot():
         "revision": 1,
         "leaseTtlSeconds": 30,
         "connectors": [descriptor()],
+        "installations": [{"resource": resource(), "enabled": True, "generation": 1}],
+        "executionObservations": [{"resource": resource(), "generation": 1, "sequence": 1, "state": "idle", "ageMilliseconds": 0}],
     }
+
+
+def test_unprepared_publication_is_zero_revision_but_not_callable():
+    payload = publication()
+    payload.update(configurationRevision=0, resourceRevision=0, secretRevision=0)
+    payload["configuration"].update(revision=0, effectiveResourceRevision=0)
+    assert types.InstalledPluginPublicationV1.model_validate(payload).resourceRevision == 0
+    value = descriptor()
+    value.update(configurationRevision=0, resourceRevision=0)
+    with pytest.raises(ValidationError):
+        types.ConnectorDescriptorV2.model_validate(value)
+
+
+def test_zero_metadata_can_leave_required_ordinary_values_unprepared():
+    payload = publication()
+    payload.update(configurationRevision=0, resourceRevision=0, secretRevision=0)
+    payload["configuration"].update(revision=0, effectiveResourceRevision=0)
+    payload["configuration"]["ordinarySchema"] = {"type": "object", "additionalProperties": False, "properties": {"mode": {"type": "string"}}, "required": ["mode"]}
+    assert types.InstalledPluginPublicationV1.model_validate(payload).configuration.values == {}
+    payload["configuration"]["values"] = {"unknown": "unsafe"}
+    with pytest.raises(ValidationError):
+        types.InstalledPluginPublicationV1.model_validate(payload)
+    payload["configuration"].update(values={}, revision=1, effectiveResourceRevision=1)
+    payload.update(configurationRevision=1, resourceRevision=1)
+    with pytest.raises(ValidationError):
+        types.InstalledPluginPublicationV1.model_validate(payload)
 
 
 def test_generated_controls_preserve_owner():
@@ -168,11 +196,16 @@ def test_v2_raw_name_schema_follows_mcp_while_v1_keeps_legacy_name():
 
 
 def test_publication_over_limit_fails_closed():
-    model = contract("InstalledPluginPublicationV1")
-    payload = json.dumps(publication()).encode()
-    model.model_validate_json(payload + b" " * (4 * 1024 * 1024 - len(payload)))
-    with pytest.raises(ValueError):
-        model.model_validate_json(payload + b" " * (4 * 1024 * 1024 + 1 - len(payload)))
+    raw = publication()
+    for tool in raw["tools"]:
+        tool.pop("semanticFingerprint")
+    for name, declaration in [("InstalledPluginSubmissionV1", raw), ("InstalledPluginPublicationV1", publication())]:
+        model = contract(name)
+        boundary = 4 * 1024 * 1024 if name == "InstalledPluginSubmissionV1" else model.body_limit
+        payload = json.dumps(declaration).encode()
+        model.model_validate_json(payload + b" " * (boundary - len(payload)))
+        with pytest.raises(ValueError):
+            model.model_validate_json(payload + b" " * (boundary + 1 - len(payload)))
     compact = contract("HostSnapshotV2")
     payload = json.dumps(snapshot()).encode()
     compact.model_validate_json(payload + b" " * (64 * 1024 - len(payload)))
@@ -348,7 +381,7 @@ def test_new_host_snapshot_and_diagnostic_routes_have_host_authority():
     assert snapshot_route["requestBody"]["content"]["application/json"]["schema"][
         "$ref"
     ].endswith("/HostSnapshotV2")
-    diagnostic = paths["/plugin-runtime/connectors/{connector_id}/diagnostics/rfem"][
+    diagnostic = paths["/plugin-runtime/connectors/{connector_id}/diagnostics/application-info"][
         "post"
     ]
     assert diagnostic["security"] == [{"hostBearer": []}]

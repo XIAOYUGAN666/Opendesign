@@ -11,7 +11,6 @@ from app.agent.plugin_runtime.composition import PluginRuntimeComposition
 from app.agent.plugin_runtime.registry import PluginRuntimeError
 from app.agent.plugin_runtime.preferences import PluginPreferences, PublicPluginPreferenceStoreAdapter
 from tests.agent.test_plugin_preferences import Store
-from tests.agent.test_plugin_registry import snapshot
 
 
 @pytest.mark.asyncio
@@ -57,7 +56,7 @@ async def test_offline_preview_configurable_without_connector(application, monke
             "tools": [
                 {
                     "nativeToolName": value["tools"][0]["name"],
-                    "semanticFingerprint": value["tools"][0]["semanticFingerprint"],
+                    "semanticFingerprint": initial.json()["tools"][0]["semanticFingerprint"],
                     "permission": "disabled",
                 }
             ],
@@ -374,6 +373,69 @@ def test_official_sdk_store_stable_key_and_production_auth(tmp_path):
                 assert denied.status_code == 403
 
 
+def test_official_sdk_attempt_read_uses_production_auth_and_exact_thread_binding(tmp_path):
+    import json
+    import shutil
+    from pathlib import Path
+    from uuid import uuid4
+
+    from langgraph_sdk import get_sync_client
+
+    from tests.support.agent_server_process import running_agent_server, stage_fixture_application
+
+    root = Path(__file__).resolve().parents[2]
+    application = stage_fixture_application(
+        tmp_path / "attempt-reader", fixture_root=root / "tests/fixtures",
+        fixture_names=("deterministic_chat_agent.py",), config_name="attempt-reader.langgraph.json",
+    )
+    shutil.copytree(root / "app", application / "app")
+    # Only the external Business API binding observation is a fixture. SDK,
+    # server route, authentication and namespace authorization remain actual.
+    auth_path = application / "app/security/auth.py"
+    with auth_path.open("a", encoding="utf-8") as source:
+        source.write('''
+async def _fixture_binding(binding):
+    import asyncio
+    from pathlib import Path
+    marker = Path(__file__).parents[2] / "binding-state"
+    state = await asyncio.to_thread(lambda: marker.read_text(encoding="utf-8") if marker.exists() else None)
+    if state is not None:
+        raise Auth.exceptions.HTTPException(status_code=409, detail="WORKSPACE_BINDING_CHANGED" if state == "changed" else "WORKSPACE_UNAVAILABLE")
+_revalidate_binding = _fixture_binding
+''')
+    (application / "attempt-reader.langgraph.json").write_text(json.dumps({
+        "dependencies": ["."], "graphs": {"agent": "./deterministic_chat_agent.py:agent"}, "env": {},
+        "auth": {"path": "./app/security/auth.py:auth", "disable_studio_auth": True},
+    }), encoding="utf-8")
+    runtime_token = "isolated-attempt-reader-runtime"
+    with running_agent_server(application, workspace_root=root, config_name="attempt-reader.langgraph.json",
+        extra_env={"AGENT_SERVER_STATE_DIR": str(application / ".langgraph_api"), "AGENT_SERVER_RUNTIME_TOKEN": runtime_token}) as server:
+        ui = get_sync_client(url=server.url, headers={"authorization": "Bearer " + server.ui_token})
+        thread = ui.threads.create(graph_id="agent", metadata={"workspace_id": str(uuid4()), "workspace_binding_version": 1})
+        namespace = ("approval", "execution-attempts", thread["thread_id"])
+        runtime = get_sync_client(url=server.url, headers={"authorization": "Bearer " + runtime_token})
+        assert runtime.store.search_items(namespace)["items"] == []
+        with httpx.Client(base_url=server.url) as client:
+            runtime_headers = {"authorization": "Bearer " + runtime_token}
+            denied_namespaces = [namespace[:2], namespace + ("extra",), (*namespace[:2], "invalid-uuid"), (*namespace[:2], str(uuid4()))]
+            for denied_namespace in denied_namespaces:
+                denied = client.post("/store/items/search", json={"namespace_prefix": list(denied_namespace)}, headers=runtime_headers)
+                assert denied.status_code == 403
+            denied_ui = client.post("/store/items/search", json={"namespace_prefix": list(namespace)}, headers={"authorization": "Bearer " + server.ui_token})
+            assert denied_ui.status_code == 403
+            denied_write = client.put("/store/items", json={"namespace": list(namespace), "key": "a" * 64, "value": {"state": "completed"}}, headers=runtime_headers)
+            assert denied_write.status_code == 403
+            denied_delete = client.request("DELETE", "/store/items", json={"namespace": list(namespace), "key": "a" * 64}, headers=runtime_headers)
+            assert denied_delete.status_code == 403
+            allowed_get = client.get("/store/items", params={"namespace": ".".join(namespace), "key": "a" * 64}, headers=runtime_headers)
+            assert allowed_get.status_code == 200 and allowed_get.json() is None
+            assert runtime.store.get_item(namespace, key="a" * 64) is None
+            for state in ("changed", "unavailable"):
+                (application / "binding-state").write_text(state, encoding="utf-8")
+                denied = client.post("/store/items/search", json={"namespace_prefix": list(namespace)}, headers=runtime_headers)
+                assert denied.status_code == 403
+
+
 @pytest.fixture
 def application(monkeypatch):
     monkeypatch.setenv("AGENT_SERVER_URL", "http://127.0.0.1:8199")
@@ -393,13 +455,15 @@ def application(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_host_snapshot_safe_failure_is_visible_to_ui_without_secret(application):
-    descriptor = snapshot()
-    payload = descriptor.model_dump()
-    token = descriptor.connectors[0].bearerToken.get_secret_value()
-    payload["connectors"][0]["bearerToken"] = token
+    from tests.agent.test_plugin_contract_schema import publication
+    from tests.agent.test_plugin_contract_schema import snapshot as v2_snapshot
+    payload = v2_snapshot()
+    token = payload["connectors"][0]["bearerToken"]
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(application), base_url="http://127.0.0.1:8199"
     ) as client:
+        published = await client.put("/plugin-runtime/installations/dlubal-rfem", json=publication(), headers={"authorization": "Bearer runtime-test"})
+        assert published.status_code == 200
         response = await client.put(
             "/plugin-runtime/host-snapshot",
             json=payload,

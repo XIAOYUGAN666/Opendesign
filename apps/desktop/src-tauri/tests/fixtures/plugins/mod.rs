@@ -25,6 +25,12 @@ pub fn release() -> Value {
 
 #[allow(dead_code)]
 pub fn signed_archive() -> (desktop_core::plugins::host::trust::VerifiedRelease, Vec<u8>) {
+    signed_archive_with_preview(None)
+}
+
+pub fn signed_archive_with_preview(
+    preview_override: Option<Vec<u8>>,
+) -> (desktop_core::plugins::host::trust::VerifiedRelease, Vec<u8>) {
     use desktop_core::plugins::host::{
         catalog::{ArchiveV1, SignedReleaseV1},
         trust::{canonical_bytes, sha256, PublisherTrust},
@@ -33,7 +39,8 @@ pub fn signed_archive() -> (desktop_core::plugins::host::trust::VerifiedRelease,
     use ed25519_dalek::{Signer, SigningKey};
     use std::io::{Cursor, Write};
     use zip::{write::SimpleFileOptions, ZipWriter};
-    let preview = canonical_bytes(&json!({"normalizationVersion":1,"tools":[]})).unwrap();
+    let canonical_preview = canonical_bytes(&json!({"normalizationVersion":1,"tools":[]})).unwrap();
+    let preview = preview_override.unwrap_or_else(|| canonical_preview.clone());
     let configuration = canonical_bytes(&json!({"type":"object", "additionalProperties":false,
         "properties":{"dlubal-api-key":{"type":"string", "writeOnly":true}}}))
     .unwrap();
@@ -55,7 +62,7 @@ pub fn signed_archive() -> (desktop_core::plugins::host::trust::VerifiedRelease,
     let mut value = release();
     value["filesDigest"] = json!(sha256(&inventory));
     value["sbomDigest"] = json!(sha256(b"{}"));
-    value["toolCatalogDigest"] = json!(sha256(&preview));
+    value["toolCatalogDigest"] = json!(sha256(&canonical_preview));
     let manifest = ReleaseManifestV1::decode(&canonical_bytes(&value).unwrap()).unwrap();
     files.push(("files.json", inventory));
     files.push(("release.json", canonical_bytes(&manifest).unwrap()));

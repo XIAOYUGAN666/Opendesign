@@ -250,8 +250,9 @@ mod generic_tests {
         files.insert(SNAPSHOT_PATH.into(), canonical_bytes(env).unwrap());
     }
 
-    #[test]
-    fn unknown_name_uses_verified_root_for_lookup_presentation_and_supported_routine_admission() {
+    #[tokio::test]
+    async fn unknown_name_uses_verified_root_for_lookup_presentation_and_supported_routine_admission(
+    ) {
         let root = tempfile::tempdir().unwrap();
         let mut market = MarketplaceClient::open(root.path(), trust()).unwrap();
         let (_, files) = fixture();
@@ -328,7 +329,7 @@ mod generic_tests {
             request_id: uuid::Uuid::new_v4(),
         };
         assert_eq!(
-            manager.verify_connection(verify).unwrap_err(),
+            manager.verify_connection(verify).await.unwrap_err(),
             PluginError::UnsupportedOperation
         );
         let public = serde_json::to_string(&manager.get("fixture-engineering").unwrap()).unwrap();
@@ -387,8 +388,8 @@ mod generic_tests {
         );
     }
 
-    #[test]
-    fn required_secret_status_is_write_only_and_never_claims_saved_or_ready() {
+    #[tokio::test]
+    async fn required_secret_status_is_write_only_and_never_claims_saved_or_ready() {
         use desktop_core::plugins::commands::*;
         use desktop_core::plugins::host::types::{PluginConnectionStateV1, SecretSlotStatusV1};
         let (root, manager) = secret_manager(true);
@@ -434,8 +435,9 @@ mod generic_tests {
                     field_id: "api_key".into(),
                     value: "transient-secret".into()
                 })
+                .await
                 .unwrap_err(),
-            PluginError::UnsupportedOperation
+            PluginError::AgentUnavailable
         );
         assert_eq!(
             manager
@@ -445,8 +447,9 @@ mod generic_tests {
                     request_id: fresh(),
                     field_id: "api_key".into()
                 })
+                .await
                 .unwrap_err(),
-            PluginError::UnsupportedOperation
+            PluginError::AgentUnavailable
         );
         assert_eq!(
             manager
@@ -510,6 +513,13 @@ mod generic_tests {
             0
         );
         assert!(!manager.get("fixture-engineering").unwrap().enabled);
+        let unchanged = manager.get("fixture-engineering").unwrap();
+        assert_eq!(
+            unchanged.connection_settings.state,
+            PluginConnectionStateV1::MissingSecret
+        );
+        assert_eq!(unchanged.connection_settings.secret_slots[0].revision, 0);
+        assert!(!unchanged.connection_settings.secret_slots[0].configured);
         assert_eq!(
             std::fs::read_dir(root.path().join("operations"))
                 .unwrap()

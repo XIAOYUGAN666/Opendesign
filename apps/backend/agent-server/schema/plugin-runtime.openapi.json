@@ -480,6 +480,78 @@
         "title": "ExpectedConnectorV1",
         "type": "object"
       },
+      "HostExecutionObservationV1": {
+        "additionalProperties": false,
+        "description": "Host safety projection, not the Provider's lifecycle wire protocol.",
+        "properties": {
+          "ageMilliseconds": {
+            "maximum": 5000,
+            "minimum": 0,
+            "title": "Agemilliseconds",
+            "type": "integer"
+          },
+          "generation": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "title": "Generation",
+            "type": "integer"
+          },
+          "resource": {
+            "$ref": "#/components/schemas/PluginResourceReferenceV2"
+          },
+          "sequence": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "title": "Sequence",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "idle",
+              "running",
+              "unknown",
+              "draining",
+              "unverifiable"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource",
+          "generation",
+          "sequence",
+          "state",
+          "ageMilliseconds"
+        ],
+        "title": "HostExecutionObservationV1",
+        "type": "object"
+      },
+      "HostInstallationViewV1": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "generation": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "title": "Generation",
+            "type": "integer"
+          },
+          "resource": {
+            "$ref": "#/components/schemas/PluginResourceReferenceV2"
+          }
+        },
+        "required": [
+          "resource",
+          "enabled",
+          "generation"
+        ],
+        "title": "HostInstallationViewV1",
+        "type": "object"
+      },
       "HostRevisionV1": {
         "additionalProperties": false,
         "properties": {
@@ -560,10 +632,26 @@
             "title": "Connectors",
             "type": "array"
           },
+          "executionObservations": {
+            "items": {
+              "$ref": "#/components/schemas/HostExecutionObservationV1"
+            },
+            "maxItems": 128,
+            "title": "Executionobservations",
+            "type": "array"
+          },
           "hostGeneration": {
             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
             "title": "Hostgeneration",
             "type": "string"
+          },
+          "installations": {
+            "items": {
+              "$ref": "#/components/schemas/HostInstallationViewV1"
+            },
+            "maxItems": 64,
+            "title": "Installations",
+            "type": "array"
           },
           "leaseTtlSeconds": {
             "const": 30,
@@ -587,7 +675,9 @@
           "hostGeneration",
           "revision",
           "leaseTtlSeconds",
-          "connectors"
+          "connectors",
+          "installations",
+          "executionObservations"
         ],
         "title": "HostSnapshotV2",
         "type": "object",
@@ -663,7 +753,7 @@
           },
           "configurationRevision": {
             "maximum": 9007199254740991,
-            "minimum": 1,
+            "minimum": 0,
             "title": "Configurationrevision",
             "type": "integer"
           },
@@ -682,7 +772,7 @@
           },
           "resourceRevision": {
             "maximum": 9007199254740991,
-            "minimum": 1,
+            "minimum": 0,
             "title": "Resourcerevision",
             "type": "integer"
           },
@@ -725,6 +815,85 @@
           "tools"
         ],
         "title": "InstalledPluginPublicationV1",
+        "type": "object",
+        "x-body-limit": 4292608
+      },
+      "InstalledPluginSubmissionV1": {
+        "additionalProperties": false,
+        "description": "Host submits the signed raw MCP declaration; Agent derives semantics.",
+        "properties": {
+          "artifactVariantId": {
+            "pattern": "^[a-z0-9][a-z0-9_.-]{0,127}$",
+            "title": "Artifactvariantid",
+            "type": "string"
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/PluginConfigurationV1"
+          },
+          "configurationRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "title": "Configurationrevision",
+            "type": "integer"
+          },
+          "identity": {
+            "$ref": "#/components/schemas/PluginIdentityV2"
+          },
+          "pluginVersion": {
+            "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+            "title": "Pluginversion",
+            "type": "string"
+          },
+          "providerBuildId": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Providerbuildid",
+            "type": "string"
+          },
+          "resourceRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "title": "Resourcerevision",
+            "type": "integer"
+          },
+          "schemaVersion": {
+            "const": 1,
+            "title": "Schemaversion",
+            "type": "integer"
+          },
+          "secretRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "title": "Secretrevision",
+            "type": "integer"
+          },
+          "toolCatalogDigest": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Toolcatalogdigest",
+            "type": "string"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/Tool"
+            },
+            "maxItems": 1024,
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "identity",
+          "pluginVersion",
+          "artifactVariantId",
+          "providerBuildId",
+          "toolCatalogDigest",
+          "configurationRevision",
+          "resourceRevision",
+          "secretRevision",
+          "schemaVersion",
+          "configuration",
+          "tools"
+        ],
+        "title": "InstalledPluginSubmissionV1",
         "type": "object",
         "x-body-limit": 4194304
       },
@@ -1067,7 +1236,7 @@
           },
           "configurationRevision": {
             "maximum": 9007199254740991,
-            "minimum": 1,
+            "minimum": 0,
             "title": "Configurationrevision",
             "type": "integer"
           },
@@ -1086,7 +1255,7 @@
           },
           "resourceRevision": {
             "maximum": 9007199254740991,
-            "minimum": 1,
+            "minimum": 0,
             "title": "Resourcerevision",
             "type": "integer"
           },
@@ -1607,6 +1776,113 @@
         "title": "SecretSlotStatusV1",
         "type": "object"
       },
+      "Tool": {
+        "description": "Definition for a tool the client can call.",
+        "properties": {
+          "_meta": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Meta"
+          },
+          "annotations": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolAnnotations"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Description"
+          },
+          "execution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolExecution"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "icons": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Icon"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Icons"
+          },
+          "inputSchema": {
+            "additionalProperties": true,
+            "title": "Inputschema",
+            "type": "object"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "outputSchema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Outputschema"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          }
+        },
+        "required": [
+          "name",
+          "inputSchema"
+        ],
+        "title": "Tool",
+        "type": "object"
+      },
       "ToolAnnotations": {
         "description": "Additional properties describing a Tool to clients.\n\nNOTE: all properties in ToolAnnotations are **hints**.\nThey are not guaranteed to provide a faithful description of\ntool behavior (including descriptive properties like `title`).\n\nClients should never make tool use decisions based on ToolAnnotations\nreceived from untrusted servers.",
         "properties": {
@@ -1858,6 +2134,48 @@
         ]
       }
     },
+    "/plugin-runtime/connectors/{connector_id}/diagnostics/application-info": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connector_id",
+            "required": true,
+            "schema": {
+              "pattern": "^ci_[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RFEMDiagnosticV2"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticResponseV2"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "hostBearer": []
+          }
+        ]
+      }
+    },
     "/plugin-runtime/connectors/{connector_id}/diagnostics/mcp": {
       "post": {
         "parameters": [
@@ -1917,7 +2235,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RFEMDiagnosticV2"
+                "$ref": "#/components/schemas/RFEMDiagnosticV1"
               }
             }
           },
@@ -1928,7 +2246,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DiagnosticResponseV2"
+                  "$ref": "#/components/schemas/DiagnosticResponseV1"
                 }
               }
             },
@@ -1937,7 +2255,7 @@
         },
         "security": [
           {
-            "hostBearer": []
+            "uiBearer": []
           }
         ]
       }
@@ -2106,7 +2424,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/InstalledPluginPublicationV1"
+                "$ref": "#/components/schemas/InstalledPluginSubmissionV1"
               }
             }
           },

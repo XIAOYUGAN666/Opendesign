@@ -14,7 +14,10 @@ from app.agent.plugin_runtime.composition import get_plugin_runtime_composition
 from app.agent.plugin_runtime.diagnostics import diagnose, diagnose_application_info
 from app.agent.plugin_runtime.discovery import discover_connector
 from app.agent.plugin_runtime.registry import PluginRuntimeError
-from app.agent.plugin_runtime.run_scope import public_preferences
+from app.agent.plugin_runtime.run_scope import (
+    public_preferences,
+    settle_existing_scopes,
+)
 from app.agent.plugin_runtime.types import (
     SOURCE_IDENTITY,
     ConnectorDescriptorV2,
@@ -23,8 +26,11 @@ from app.agent.plugin_runtime.types import (
     DrainResponseV1,
     ExpectedConnectorV1,
     HostRevisionV1,
-    HostSnapshotV1,
-    InstalledPluginPublicationV1,
+    HostSnapshotV2,
+    InstalledPluginSubmissionV1,
+    MaintenanceCompletionV1,
+    MaintenanceDecisionV1,
+    MaintenanceRequestV1,
     PluginIdentityV2,
     PluginToolsV1,
     PluginToolsV2,
@@ -78,7 +84,7 @@ def _finite_float(value):
     return number
 
 
-async def body(request: Request, model):
+async def body(request: Request, model, *, context=None):
     payload = bytearray()
     async for chunk in request.stream():
         if len(payload) + len(chunk) > getattr(model, "body_limit", 65536):
@@ -91,7 +97,7 @@ async def body(request: Request, model):
                 object_pairs_hook=_pairs,
                 parse_constant=_reject_nonfinite,
                 parse_float=_finite_float,
-            )
+            ), context=context
         )
     except (ValueError, UnicodeDecodeError, ValidationError, RecursionError):
         raise PluginRuntimeError("invalidRequest") from None
@@ -112,8 +118,8 @@ async def host_snapshot(request: Request) -> JSONResponse:
     if (denied := authorize(request, "host")) is not None:
         return denied
     try:
-        snapshot = await body(request, HostSnapshotV1)
         registry = get_plugin_runtime_composition().registry
+        snapshot = await body(request, HostSnapshotV2, context=await registry.snapshot_context())
         await registry.replace(snapshot)
 
         async def attach(descriptor):
@@ -121,7 +127,7 @@ async def host_snapshot(request: Request) -> JSONResponse:
             try:
                 async with asyncio.timeout(10):
                     async with discover_connector(
-                        descriptor, cache_mode="refresh"
+                        descriptor, cache_mode="refresh", expected_digest=descriptor.toolCatalogDigest
                     ) as result:
                         catalog = result
             except PluginRuntimeError as error:
@@ -139,6 +145,7 @@ async def host_snapshot(request: Request) -> JSONResponse:
         await asyncio.gather(
             *(attach(descriptor) for descriptor in snapshot.connectors)
         )
+        await settle_existing_scopes()
         return response(RegistryStatusV1, await registry.status())
     except PluginRuntimeError as error:
         return failure(error)
@@ -147,6 +154,7 @@ async def host_snapshot(request: Request) -> JSONResponse:
 async def host_status(request: Request) -> JSONResponse:
     if (denied := authorize(request, "host")) is not None:
         return denied
+    await settle_existing_scopes()
     return response(
         RegistryStatusV1, await get_plugin_runtime_composition().registry.status()
     )
@@ -345,7 +353,9 @@ async def installation(request: Request) -> JSONResponse:
         return denied
     try:
         identity = package_identity(request)
-        publication = await body(request, InstalledPluginPublicationV1)
+        submission = await body(request, InstalledPluginSubmissionV1)
+        from app.agent.plugin_runtime.publication import derive_publication
+        publication = derive_publication(submission)
         if publication.identity != identity:
             raise PluginRuntimeError("invalidRequest")
         registry = get_plugin_runtime_composition().registry
@@ -380,6 +390,24 @@ async def package_tools(request: Request) -> JSONResponse:
         return failure(PluginRuntimeError("preferencesUnavailable"))
 
 
+async def maintenance(request: Request) -> JSONResponse:
+    if (denied := authorize(request, "host")) is not None:
+        return denied
+    try:
+        identity = package_identity(request)
+        registry = get_plugin_runtime_composition().registry
+        model = MaintenanceRequestV1 if request.method == "POST" else MaintenanceCompletionV1
+        value = await body(request, model)
+        if value.resource.identity != identity:
+            raise PluginRuntimeError("invalidRequest")
+        if request.method == "POST":
+            await settle_existing_scopes()
+            return response(MaintenanceDecisionV1, await registry.begin_maintenance(value))
+        return response(MaintenanceDecisionV1, await registry.finish_maintenance(value))
+    except PluginRuntimeError as error:
+        return failure(error)
+
+
 async def package_preferences(request: Request) -> JSONResponse:
     if (denied := authorize(request, "ui")) is not None:
         return denied
@@ -409,6 +437,8 @@ async def package_preferences(request: Request) -> JSONResponse:
 
 
 routes = [
+    Route("/plugin-runtime/packages/{package_id}/maintenance", maintenance, methods=["POST", "PUT"]),
+    Route("/plugin-runtime/connectors/{connector_id}/diagnostics/application-info", diagnostic_v2, methods=["POST"]),
     Route("/plugin-runtime/installations/{package_id}", installation, methods=["PUT"]),
     Route(
         "/plugin-runtime/packages/{package_id}/tools", package_tools, methods=["GET"]

@@ -16,6 +16,33 @@ use desktop_core::plugins::host as transaction_host;
 mod transactions;
 
 #[test]
+fn signed_preview_requires_canonical_original_bytes() {
+    for preview in [
+        br#"{ "normalizationVersion":1,"tools":[]}"#.to_vec(),
+        br#"{"normalizationVersion":1,"tools":[],"tools":[]}"#.to_vec(),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let installer = Installer::open(root.path()).unwrap();
+        let (verified, archive) = fixtures::signed_archive_with_preview(Some(preview));
+        let source = root.path().join("signed-noncanonical.zip");
+        fs::write(&source, archive).unwrap();
+        assert_eq!(
+            installer
+                .install(
+                    &source,
+                    &verified,
+                    &format!("ci_{}", "a".repeat(32)),
+                    "si_fixture",
+                    &AtomicBool::new(false),
+                )
+                .err(),
+            Some(PluginError::Tampered),
+            "valid signature and matching file inventory cannot authorize a noncanonical preview"
+        );
+    }
+}
+
+#[test]
 fn reinstall_at_a_different_acceptance_time_recovers_current_truth() {
     use desktop_core::plugins::host::installer::PackageInstallOperationContext;
     let root = tempfile::tempdir().unwrap();

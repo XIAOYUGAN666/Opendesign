@@ -124,17 +124,17 @@ V2 callable 的基础接点保留官方 `MCPAdapter` 上下文，用公开 `Clie
 
 这些接点当前有真实 in-process／process MCP 组件测试。V2 偏好身份沿官方 MCP `Tool.name` 接受原始 Unicode、标点和长名称，仍核可信目录成员及 semantic fingerprint；V1 保留原 ASCII／128 字符限制。模型可见名称使用上述安全别名，不能把别名重新当作原始工具身份。
 
-生产 Auth 准入通过 `run_scope.capture_logical_scope` 捕获逻辑配置，冻结 publication、普通值及 revision、工具选择、权限和 Skills 引用。config 与 EffectiveRunContext checkpoint 仅保存 server-only opaque `plugin_scope_ref`／`pluginScopeRef`；完整配置留在当前进程的 scope，不复制到 Store、公开 Runtime Context 或模型消息。新消息捕获最新配置；官方恢复解析原 checkpoint 引用，拒绝缺失、已释放或不匹配的 scope，不重新读取 latest 代替旧任务。公开 config、context、state 与 command 更新不能注入这些权威字段。
+生产 Auth 准入通过 `run_scope.capture_logical_scope` 捕获逻辑配置，冻结 publication、普通值及 revision、工具选择、权限和独立 Skills 引用。当前 registry 捕获的是执行路径的插件；metadata-only、缺 Key 或工具全禁用插件的 Skills 来源及配置冻结仍待插件 Skills owner 接线，不能虚报其 callable 或占用旧资源。config 与 EffectiveRunContext checkpoint 仅保存 server-only opaque `plugin_scope_ref`／`pluginScopeRef`；完整配置留在当前进程的 scope，不复制到 Store、公开 Runtime Context 或模型消息。新消息捕获最新配置；官方恢复解析原 checkpoint 引用，拒绝缺失、已释放或不匹配的 scope，不重新读取 latest 代替旧任务。公开 config、context、state 与 command 更新不能注入这些权威字段。
 
-`composition.capture_scope_inputs` 是同一 registry 的逻辑资源捕获接点；当前真实生产 adapter 尚未接通，因此生产运行准备明确拒绝，而不是把未验证的空资源当作可用。组件测试的显式空输入和 fixture pin 不能证明产品准入已就绪。物理 factory 使用 `borrow_logical_catalog` 按冻结 descriptor、selection 和 expected digest 重开官方 MCPAdapter，在同一任务中关闭其 client context；factory finally 不释放逻辑资源或 Skills。真实 pin、并发 Thread、维护与最终结算仍须 registry owner 接线。只读 inspection 复用惰性 middleware，保留执行图拓扑与 state schema，不捕获 scope、Skills 快照或工程资源。
+`composition.capture_scope_inputs` 已接入同一 registry 的生产资源捕获：完整 V2 安装 inventory 与当前已验证 publication 一致才准入，零插件也须收到明确的完整空 inventory，不回退到 fixture 输入。普通关闭只阻止新 scope，旧 scope 保留其实际资源；新配置未准备时不借旧资源执行。物理 factory 使用 `borrow_logical_catalog` 按冻结 descriptor、selection 和 expected digest 重开官方 MCPAdapter，在同一任务中关闭其 client context；factory finally 不释放逻辑资源或 Skills。终结复用官方 runs.get、Thread checkpoint 和当前逻辑任务的未结 execution-attempt 读回，再核 registry epoch、引用及可信 Provider 状态；读回缺失、并发新准入、审批暂停或执行未知都保留引用。只读 inspection 复用惰性 middleware，保留执行图拓扑与 state schema，不捕获 scope、Skills 快照或工程资源。
 
-Host diagnostic admission 在 registry 尚未接线时明确拒绝并执行零 MCP dispatch，Host V2 diagnostic role 尚不启用。固定只读 application-info 验证不能据 getTools 或已保存 Key 推断连接成功；模糊错误保持 storedUnverified／resultUnknown，不猜认证或配额原因。真实 SDK／工程软件及正式 HTTP／Workspace 联验仍需独立验证，in-process Auth／Graph Factory／HITL 证明不能替代这些验收。
+Host V2 diagnostic role 已连接固定只读 application-info 接点，仅能借用同一资源上当前已授予的 configure／verify operation，并消费同一在途计数；普通工具和新 scope 不能借此绕过维护。固定验证不能据 getTools 或已保存 Key 推断连接成功；超时及模糊错误保持 storedUnverified／resultUnknown，不猜认证或配额原因，不自动结束未知操作或重放 SDK 请求。真实 SDK／工程软件及完整 Desktop 联验仍需独立验证，隔离 HTTP／Graph Factory／HITL 证明不能替代这些验收。
 
 统一插件的新增 control 类型由 `plugin_runtime/types.py` 定义；安装 publication 与 compact Host snapshot 分开，前者包含可信工具声明和配置，后者只携带运行资源及安全配置引用。配置模型由既有 datamodel-code-generator 从 Host 的 `plugin-configuration.schema.json` 导入，普通值使用同源 ordinary Schema 校验；非空 snapshot 配置须有已验证 publication，同一资源及配置 revision 的有效值必须一致，空对象也不能覆盖已保存的非空值。generation bearer 仅由明确的私有传输序列化入口输出，默认 dump/repr 隐藏，业务 API Key 不进入 Agent。生成的 JSON Schema bundle 供 typify Rust consumer 使用；针对锁定生成器的 literal/title 限制，单一 exporter 自动将 const 转为等价 singleton enum 并移除 property Schema 的泛 title，原 Pydantic/OpenAPI 约束保留。Rust 与 Desktop 消费者不能手工维护第二套字段。
 
 typify 的原始 Deserialize 不保证 owner 的全部数值边界。Tauri 的 `agent_contract_validation.rs` 用既有官方 JSON Schema validator 在私有 encode/decode 两侧校验同源 bundle，拒绝外部 schema 读取；模型与 Schema 名称由 exporter 生成的 sealed trait 绑定，调用者不能另选 Schema。请求大小来自 Python authority 导出的 `x-body-limit`，按实际 UTF-8 字节计算。Host 配置及 secret slot revision 的 JS 安全整数上界来自 Host typed source，生成到 Python、Rust 与 TypeScript；这种结构校验仍不能替代 Agent 的 publication 上下文及真实连接校验。
 
-这些新增版本目前是可验证的类型与生成契约；活动 HTTP handlers、registry 和默认客户端仍使用既有版本，新增 maintenance/end/publication 与只读诊断的生产接线尚未完成。生成成功不表示任意 state 写入、审批终结或插件维护已开放；普通配置的 Run 冻结、保留资源及 Workspace 草稿结算仍须由对应运行路径实现与验证。
+新增 publication、完整 V2 snapshot、维护与固定只读诊断已有生产 handlers；默认 Desktop 客户端的全面切换及暂停任务结束入口仍需对应 owner 接线，不能据契约生成成功宣称 UI 或 Workspace 草稿结算已完成。snapshot 携带每个已安装资源的真实 generation 和有界 execution observation；没有已验证 decoder、状态过期或后台结果未知时维护不授予。首次无历史资源的 R0 配置维护可在严格同身份、同 Host 的首次 Key 保存或首次 R1 准备后结算原请求；该例外不解除新 R1 的未知执行保护，不把正 generation 的历史资源当作首次安装。安全凭据值始终留在 Host，不进入这些 Agent 配置与控制结构。
 
 当前新插件测试包含真实 in-process FastMCP 与 loopback Provider process discovery、审批前零 dispatch、generation/selection/drain 边界；签名安装包、Tauri Host、真实 RFEM 工程操作及完整 Desktop UI 验收仍缺失。
 

@@ -15,7 +15,7 @@ fn private_control_boundary_rejects_owner_integer_bounds() {
     use desktop_core::plugins::host::agent_contract_validation::{
         decode_private_control, encode_private_control,
     };
-    let invalid = json!({"schemaVersion":2, "hostGeneration":"00000000-0000-0000-0000-000000000001", "revision":9007199254740992_u64, "leaseTtlSeconds":30, "connectors":[]});
+    let invalid = json!({"schemaVersion":2, "hostGeneration":"00000000-0000-0000-0000-000000000001", "revision":9007199254740992_u64, "leaseTtlSeconds":30, "connectors":[],"installations":[],"executionObservations":[]});
     assert!(
         decode_private_control::<HostSnapshotV2>(&serde_json::to_vec(&invalid).unwrap()).is_err()
     );
@@ -78,7 +78,7 @@ fn private_control_codec_uses_owner_byte_limits_and_preserves_utf8() {
     use desktop_core::plugins::host::agent_contract_validation::{
         decode_private_control, encode_private_control,
     };
-    let input = json!({"schemaVersion":2,"hostGeneration":"00000000-0000-0000-0000-000000000001","revision":1,"leaseTtlSeconds":30,"connectors":[]});
+    let input = json!({"schemaVersion":2,"hostGeneration":"00000000-0000-0000-0000-000000000001","revision":1,"leaseTtlSeconds":30,"connectors":[],"installations":[],"executionObservations":[]});
     let mut bytes = serde_json::to_vec(&input).unwrap();
     let owner: serde_json::Value = serde_json::from_slice(include_bytes!(
         "../resources/plugins/schemas/agent-control.schema.json"
@@ -99,7 +99,8 @@ fn private_control_codec_uses_owner_byte_limits_and_preserves_utf8() {
     assert!(decode_private_control::<HostSnapshotV2>(&bytes).is_err());
     assert_eq!(
         owner["$defs"]["InstalledPluginPublicationV1"]["x-body-limit"],
-        json!(4 * 1024 * 1024)
+        // The owner adds one fixed semantic fingerprint JSON field per bounded tool.
+        json!(4 * 1024 * 1024 + 1024 * (b",\"semanticFingerprint\":\"sha256:".len() + 64 + 1))
     );
     let resource = json!({"identity":{"sourceIdentity":"github:XIAOYUGAN666/opendesign-plugins","packageId":"dlubal-rfem"},"pluginVersion":"0.1.0","artifactVariantId":"windows-x86_64","providerBuildId":format!("sha256:{}","a".repeat(64)),"toolCatalogDigest":format!("sha256:{}","b".repeat(64)),"configurationRevision":1,"resourceRevision":1,"secretRevision":0});
     let mut publication = resource.clone();
@@ -118,7 +119,7 @@ fn private_control_codec_uses_owner_byte_limits_and_preserves_utf8() {
         json!({"description":"x".repeat(publication_limit)});
     let unchecked: InstalledPluginPublicationV1 = serde_json::from_value(publication).unwrap();
     assert!(encode_private_control(&unchecked).is_err());
-    let mut connector = resource;
+    let mut connector = resource.clone();
     connector["connectorInstanceId"] = json!(format!("ci_{}", "c".repeat(32)));
     connector["generation"] = json!(1);
     connector["url"] = json!("http://127.0.0.1:45823/mcp");
@@ -129,6 +130,8 @@ fn private_control_codec_uses_owner_byte_limits_and_preserves_utf8() {
         connector["ordinaryConfiguration"] = json!({"label":"汉".repeat(characters)});
         let mut unicode = input.clone();
         unicode["connectors"] = json!([connector.clone()]);
+        unicode["installations"] = json!([{"resource":resource,"enabled":true,"generation":1}]);
+        unicode["executionObservations"] = json!([{"resource":resource,"generation":1,"sequence":0,"state":"unknown","ageMilliseconds":5000}]);
         let bytes = serde_json::to_vec(&unicode).unwrap();
         assert_eq!(bytes.len() <= limit, accepted);
         assert_eq!(
@@ -178,7 +181,7 @@ fn generated_agent_password_type_redacts_debug_and_round_trips_private_transport
 #[test]
 fn generated_literals_reject_other_versions_and_sources() {
     use desktop_core::plugins::host::agent_contract_generated::{HostSnapshotV2, PluginIdentityV2};
-    let snapshot = json!({"schemaVersion":2, "hostGeneration":"00000000-0000-0000-0000-000000000001", "revision":1, "leaseTtlSeconds":30, "connectors":[]});
+    let snapshot = json!({"schemaVersion":2, "hostGeneration":"00000000-0000-0000-0000-000000000001", "revision":1, "leaseTtlSeconds":30, "connectors":[],"installations":[],"executionObservations":[]});
     assert!(serde_json::from_value::<HostSnapshotV2>(snapshot.clone()).is_ok());
     for version in [json!(1), json!(3), json!(true), json!("2")] {
         let mut invalid = snapshot.clone();

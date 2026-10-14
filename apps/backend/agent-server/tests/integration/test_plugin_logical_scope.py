@@ -25,7 +25,7 @@ from app.agent.plugin_runtime import run_scope
 from app.agent.plugin_runtime.composition import PluginRuntimeComposition
 from app.agent.plugin_runtime.discovery import discover_connector, canonical_digest, normalize_tools
 from app.agent.plugin_runtime.preferences import PluginPreferences, PublicPluginPreferenceStoreAdapter
-from app.agent.plugin_runtime.types import InstalledPluginPublicationV1, VerifiedToolPreviewV1, ConnectorDescriptorV2
+from app.agent.plugin_runtime.types import InstalledPluginPublicationV1, VerifiedToolPreviewV1, ConnectorDescriptorV2, HostSnapshotV2
 from app.agent.plugin_runtime.registry import PluginRuntimeError
 from app.workspaces.thread_binding import ThreadBinding
 from tests.agent.test_plugin_preferences import Store
@@ -98,12 +98,36 @@ async def test_factory_finally_keeps_hitl_scope_and_next_message_captures_latest
             raise PluginRuntimeError("resourceNotReady")
         value = {**descriptor(), **preview.publication.model_dump(include=set(run_scope.PluginResourceReferenceV2.model_fields)),
             "connectionState": "connected", "ordinaryConfiguration": deepcopy(preview.publication.configuration.values)}
+        value["generation"] = len(captures) + 1
         connection = ConnectorDescriptorV2.model_validate(value, context={"publications": {"dlubal-rfem": preview.publication}})
         selected = await preferences.read(connection.identity, preview)
+        registry = composition.registry
+        if registry.host_generation is not None:
+            old = await registry.preview("dlubal-rfem")
+            await registry.replace(HostSnapshotV2.model_validate({
+                "schemaVersion": 2, "hostGeneration": registry.host_generation,
+                "revision": registry.revision + 1, "leaseTtlSeconds": 30,
+                "connectors": [], "installations": [{"resource": registry.resource(old.publication).model_dump(), "enabled": False, "generation": len(captures)}],
+                "executionObservations": [],
+            }))
+        await registry.publish(preview.publication)
+        snapshot_payload = {
+            "schemaVersion": 2, "hostGeneration": registry.host_generation or str(uuid4()),
+            "revision": registry.revision + 1, "leaseTtlSeconds": 30,
+            "connectors": [value], "installations": [{"resource": registry.resource(preview.publication).model_dump(), "enabled": True, "generation": connection.generation}],
+            "executionObservations": [{"resource": registry.resource(preview.publication).model_dump(), "generation": connection.generation,
+                "sequence": connection.generation, "state": "idle", "ageMilliseconds": 0}],
+        }
+        snapshot = HostSnapshotV2.model_validate(snapshot_payload, context=await registry.snapshot_context())
+        await registry.replace(snapshot)
+        await registry.attached(snapshot.hostGeneration, snapshot.revision, connection, object())
+        plugin = run_scope.CapturedPluginInput(preview, connection, selected)
+        await registry.acquire_scope(SimpleNamespace(reference=scope_ref, thread_id=thread_id, _plugins=(plugin,)))
         captures.append(scope_ref)
         try:
-            yield run_scope.CapturedScopeInputs((run_scope.CapturedPluginInput(preview, connection, selected),))
+            yield run_scope.CapturedScopeInputs((plugin,))
         finally:
+            await registry.release_scope(scope_ref)
             closed.append(scope_ref)
 
     connections = []
@@ -123,13 +147,15 @@ async def test_factory_finally_keeps_hitl_scope_and_next_message_captures_latest
     monkeypatch.setattr(run_scope, "discover_connector", discover_frozen)
 
     revoked = False
+    original_admit_scope = composition.registry.admit_scope
 
     @asynccontextmanager
     async def admit_scope(_descriptor, *, scope_ref):
         assert run_scope.resolve_logical_scope(scope_ref, thread).reference == scope_ref
         if revoked:
             raise PluginRuntimeError("credentialRevoked")
-        yield
+        async with original_admit_scope(_descriptor, scope_ref=scope_ref):
+            yield
 
     composition.capture_scope_inputs = capture_inputs
     composition.registry.admit_scope = admit_scope

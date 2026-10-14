@@ -145,7 +145,7 @@ def build_openapi() -> dict:
             ),
             (
                 "post",
-                "/plugin-runtime/connectors/{connector_id}/diagnostics/rfem",
+                "/plugin-runtime/connectors/{connector_id}/diagnostics/application-info",
                 types.RFEMDiagnosticV2,
                 types.DiagnosticResponseV2,
                 "host",
@@ -153,7 +153,7 @@ def build_openapi() -> dict:
             (
                 "put",
                 "/plugin-runtime/installations/{package_id}",
-                types.InstalledPluginPublicationV1,
+                types.InstalledPluginSubmissionV1,
                 types.RegistryStatusV1,
                 "host",
             ),
@@ -262,6 +262,7 @@ def build_openapi() -> dict:
             }
         paths.setdefault(path, {})[method] = operation
     for model in (
+        types.InstalledPluginPublicationV1,
         types.HostSnapshotV2,
         types.ConnectorDescriptorV2,
         types.RFEMDiagnosticV2,

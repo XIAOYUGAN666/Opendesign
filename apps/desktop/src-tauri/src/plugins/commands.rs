@@ -343,44 +343,21 @@ pub async fn verify_plugin_connection(
     request: VerifyPluginConnectionRequestV1,
     state: tauri::State<'_, PluginManagerState>,
 ) -> Result<super::host::types::PluginViewV2, PluginError> {
-    state.manager()?.verify_connection(request)
+    state.manager()?.verify_connection(request).await
 }
 #[tauri::command]
 pub async fn set_plugin_secret(
-    request: SecretRequest,
+    request: SetPluginSecretRequestV1,
     state: tauri::State<'_, PluginManagerState>,
-    app: tauri::AppHandle,
-) -> Result<PluginViewV1, PluginError> {
-    let _ = request.request_id;
-    connector(&request.connector_instance_id, request.expected_revision)?;
-    if request.value.is_empty() || request.value.len() > 4096 {
-        return Err(PluginError::InvalidContract);
-    }
-    let plugin = state
-        .manager()?
-        .set_secret(
-            &request.connector_instance_id,
-            request.expected_revision,
-            request.value,
-        )
-        .await?;
-    emit(&app, &plugin);
-    Ok(plugin)
+) -> Result<super::host::types::PluginViewV2, PluginError> {
+    state.manager()?.set_secret_generic(request).await
 }
 #[tauri::command]
 pub async fn delete_plugin_secret(
-    request: ConnectorRequest,
+    request: DeletePluginSecretRequestV1,
     state: tauri::State<'_, PluginManagerState>,
-    app: tauri::AppHandle,
-) -> Result<PluginViewV1, PluginError> {
-    let _ = request.request_id;
-    connector(&request.connector_instance_id, request.expected_revision)?;
-    let plugin = state
-        .manager()?
-        .delete_secret(&request.connector_instance_id, request.expected_revision)
-        .await?;
-    emit(&app, &plugin);
-    Ok(plugin)
+) -> Result<super::host::types::PluginViewV2, PluginError> {
+    state.manager()?.delete_secret_generic(request).await
 }
 #[tauri::command]
 pub async fn start_plugin(

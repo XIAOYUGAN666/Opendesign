@@ -87,25 +87,60 @@ pub async fn read_bounded_frame<R: AsyncBufRead + Unpin>(
     reader: &mut R,
     limit: usize,
 ) -> Result<Vec<u8>, PluginError> {
+    read_status_frame(reader, limit)
+        .await?
+        .ok_or(PluginError::ProviderExited)
+}
+
+async fn read_status_frame<R: AsyncBufRead + Unpin>(
+    reader: &mut R,
+    limit: usize,
+) -> Result<Option<Vec<u8>>, PluginError> {
+    read_status_transport(reader, limit)
+        .await
+        .map_err(|_| PluginError::ProviderExited)
+}
+
+enum StatusReadFailure {
+    Io,
+    InvalidFrame,
+}
+
+async fn read_status_transport<R: AsyncBufRead + Unpin>(
+    reader: &mut R,
+    limit: usize,
+) -> Result<Option<Vec<u8>>, StatusReadFailure> {
     if limit == 0 || limit > STARTUP_LIMIT {
-        return Err(PluginError::InvalidContract);
+        return Err(StatusReadFailure::InvalidFrame);
     }
     let mut frame = Vec::new();
     let length = reader
         .take((limit + 1) as u64)
         .read_until(b'\n', &mut frame)
         .await
-        .map_err(|_| PluginError::ProviderExited)?;
-    if length == 0 || length > limit || frame.last() != Some(&b'\n') {
-        return Err(PluginError::ProviderExited);
+        .map_err(|_| StatusReadFailure::Io)?;
+    if length == 0 {
+        return Ok(None);
     }
-    Ok(frame)
+    if length > limit || frame.last() != Some(&b'\n') {
+        return Err(StatusReadFailure::InvalidFrame);
+    }
+    Ok(Some(frame))
 }
 
 pub struct StatusObservation {
     view: ProviderExecutionViewV1,
     observed_at: Option<std::time::Instant>,
     failed: bool,
+    shutdown: Option<ShutdownWatch>,
+    transport_eof: bool,
+}
+
+struct ShutdownWatch {
+    generation: u64,
+    starting_sequence: u64,
+    unsafe_seen: bool,
+    complete_eof: bool,
 }
 
 impl StatusObservation {
@@ -118,9 +153,14 @@ impl StatusObservation {
             },
             observed_at: None,
             failed: false,
+            shutdown: None,
+            transport_eof: false,
         }
     }
     pub fn accept(&mut self, value: ProviderExecutionViewV1) -> Result<(), PluginError> {
+        if let Some(shutdown) = &mut self.shutdown {
+            shutdown.unsafe_seen |= value.state != ExecutionState::Idle;
+        }
         if self.failed
             || value.generation != self.view.generation
             || Some(value.sequence) != self.view.sequence.checked_add(1)
@@ -133,6 +173,9 @@ impl StatusObservation {
         Ok(())
     }
     pub fn invalidate(&mut self) {
+        if let Some(shutdown) = &mut self.shutdown {
+            shutdown.unsafe_seen = true;
+        }
         self.failed = true;
         self.view.state = ExecutionState::Unverifiable;
     }
@@ -146,6 +189,71 @@ impl StatusObservation {
         }
         view
     }
+
+    pub fn snapshot(&self) -> (ProviderExecutionViewV1, u64) {
+        (
+            self.view(STATUS_FRESHNESS),
+            self.observed_at.map_or(5000, |observed| {
+                observed.elapsed().as_millis().min(5000) as u64
+            }),
+        )
+    }
+
+    fn begin_shutdown(&mut self) -> Result<(), PluginError> {
+        let (view, age) = self.snapshot();
+        if self.failed
+            || view.state != ExecutionState::Idle
+            || age >= 5000
+            || self.shutdown.is_some()
+        {
+            return Err(PluginError::ResultUnknown);
+        }
+        self.shutdown = Some(ShutdownWatch {
+            generation: view.generation,
+            starting_sequence: view.sequence,
+            unsafe_seen: false,
+            complete_eof: false,
+        });
+        Ok(())
+    }
+    fn complete_eof(&mut self) {
+        self.transport_eof = true;
+        if let Some(watch) = &mut self.shutdown {
+            watch.complete_eof = true;
+            if !watch.unsafe_seen {
+                return;
+            }
+        }
+        self.invalidate();
+    }
+    fn reader_finished_safely(&self) -> bool {
+        self.shutdown
+            .as_ref()
+            .is_some_and(|watch| watch.complete_eof && !watch.unsafe_seen)
+            && !self.failed
+    }
+    fn transport_closed(&self) -> bool {
+        self.transport_eof
+    }
+    fn terminal_proof(&self) -> Result<ProviderExecutionViewV1, PluginError> {
+        let (view, age) = self.snapshot();
+        let watch = self.shutdown.as_ref().ok_or(PluginError::ResultUnknown)?;
+        if !self.reader_finished_safely()
+            || view.state != ExecutionState::Idle
+            || age >= 5000
+            || view.generation != watch.generation
+            || view.sequence < watch.starting_sequence
+        {
+            return Err(PluginError::ResultUnknown);
+        }
+        Ok(ProviderExecutionViewV1 {
+            sequence: view
+                .sequence
+                .checked_add(1)
+                .ok_or(PluginError::ResultUnknown)?,
+            ..view
+        })
+    }
 }
 
 /// One reader continues from the buffered ready frame; each status frame has its own limit.
@@ -158,11 +266,23 @@ pub async fn consume_provider_status<R: AsyncBufRead + Unpin>(
     loop {
         let frame = tokio::time::timeout(
             STATUS_FRESHNESS,
-            read_bounded_frame(&mut reader, STATUS_FRAME_LIMIT),
+            read_status_transport(&mut reader, STATUS_FRAME_LIMIT),
         )
         .await;
         let value = match (frame, decoder.as_ref()) {
-            (Ok(Ok(frame)), Some(decoder)) => decoder.decode(&frame),
+            (Ok(Ok(Some(frame))), Some(decoder)) => decoder.decode(&frame),
+            (Ok(Ok(None)), _) => {
+                if let Ok(mut state) = observation.lock() {
+                    state.complete_eof();
+                }
+                return;
+            }
+            (Ok(Err(StatusReadFailure::Io)), _) => {
+                if let Ok(mut state) = observation.lock() {
+                    state.invalidate();
+                }
+                return;
+            }
             _ => Err(PluginError::InvalidContract),
         };
         let Ok(mut state) = observation.lock() else {
@@ -172,7 +292,8 @@ pub async fn consume_provider_status<R: AsyncBufRead + Unpin>(
             Ok(value) if state.accept(value).is_ok() => {}
             _ => {
                 state.invalidate();
-                return;
+                // Invalid/stale status remains unsafe, but this same bounded
+                // pipe owner still drains to a real EOF for candidate cleanup.
             }
         }
     }
@@ -183,7 +304,9 @@ struct StatusReaderGuard(Arc<Mutex<StatusObservation>>);
 impl Drop for StatusReaderGuard {
     fn drop(&mut self) {
         if let Ok(mut state) = self.0.lock() {
-            state.invalidate();
+            if !state.reader_finished_safely() {
+                state.invalidate();
+            }
         }
     }
 }
@@ -197,6 +320,12 @@ pub(crate) struct ManagedProviderProcess {
 }
 
 impl ManagedProviderProcess {
+    pub fn execution_observation(&self) -> Result<(ProviderExecutionViewV1, u64), PluginError> {
+        self.observation
+            .lock()
+            .map(|observation| observation.snapshot())
+            .map_err(|_| PluginError::StorageUnavailable)
+    }
     pub async fn start(
         executable: &Path,
         directory: &Path,
@@ -208,39 +337,67 @@ impl ManagedProviderProcess {
         if envelope.is_empty() || envelope.len() > STARTUP_LIMIT || timeout.is_zero() {
             return Err(PluginError::InvalidContract);
         }
+        let mut process = Self::spawn_owned(executable, directory, module, generation).await?;
+        let ready = process.bootstrap(envelope, timeout).await?;
+        Ok((process, ready))
+    }
+
+    pub(crate) async fn spawn_owned(
+        executable: &Path,
+        directory: &Path,
+        module: &str,
+        generation: u64,
+    ) -> Result<Self, PluginError> {
         let mut command = provider_command(executable, directory, module)?;
         let mut child = command
             .spawn()
             .map_err(|_| PluginError::ProviderStartFailed)?;
-        let tree = attach_process_tree(child.id().ok_or(PluginError::ProviderStartFailed)?)?;
-        let mut stdin = child.stdin.take().ok_or(PluginError::ProviderStartFailed)?;
+        let tree = match attach_process_tree(child.id().ok_or(PluginError::ResultUnknown)?) {
+            Ok(tree) => tree,
+            Err(error) => {
+                child.start_kill().map_err(|_| PluginError::ResultUnknown)?;
+                child.wait().await.map_err(|_| PluginError::ResultUnknown)?;
+                return Err(error);
+            }
+        };
+        let stdout = child.stdout.take().ok_or(PluginError::ResultUnknown)?;
+        Ok(Self {
+            child,
+            _tree: tree,
+            stdout: Some(BufReader::new(stdout)),
+            observation: Arc::new(Mutex::new(StatusObservation::new(generation))),
+            reader_task: None,
+        })
+    }
+
+    pub(crate) async fn bootstrap(
+        &mut self,
+        envelope: &[u8],
+        timeout: Duration,
+    ) -> Result<Vec<u8>, PluginError> {
+        if envelope.is_empty()
+            || envelope.len() > STARTUP_LIMIT
+            || timeout.is_zero()
+            || self.reader_task.is_some()
+        {
+            return Err(PluginError::InvalidContract);
+        }
+        let mut stdin = self.child.stdin.take().ok_or(PluginError::ResultUnknown)?;
         let deadline = tokio::time::Instant::now() + timeout;
         tokio::time::timeout_at(deadline, async {
             stdin.write_all(envelope).await?;
             stdin.shutdown().await
         })
         .await
-        .map_err(|_| PluginError::ProviderStartFailed)?
-        .map_err(|_| PluginError::ProviderStartFailed)?;
+        .map_err(|_| PluginError::ResultUnknown)?
+        .map_err(|_| PluginError::ResultUnknown)?;
         drop(stdin);
-        let stdout = child
-            .stdout
-            .take()
-            .ok_or(PluginError::ProviderStartFailed)?;
-        let mut stdout = BufReader::new(stdout);
-        let ready =
-            tokio::time::timeout_at(deadline, read_bounded_frame(&mut stdout, STARTUP_LIMIT))
-                .await
-                .map_err(|_| PluginError::ProviderStartFailed)?
-                .map_err(|_| PluginError::ProviderStartFailed)?;
-        let process = Self {
-            child,
-            _tree: tree,
-            stdout: Some(stdout),
-            observation: Arc::new(Mutex::new(StatusObservation::new(generation))),
-            reader_task: None,
-        };
-        Ok((process, ready))
+        let stdout = self.stdout.as_mut().ok_or(PluginError::ResultUnknown)?;
+        let ready = tokio::time::timeout_at(deadline, read_bounded_frame(stdout, STARTUP_LIMIT))
+            .await
+            .map_err(|_| PluginError::ResultUnknown)?
+            .map_err(|_| PluginError::ResultUnknown)?;
+        Ok(ready)
     }
 
     pub fn observe(&mut self, decoder: Option<Arc<dyn ProviderStatusDecoder>>) {
@@ -266,17 +423,103 @@ impl ManagedProviderProcess {
         }
     }
     pub async fn stop(mut self, timeout: Duration) -> Result<(), PluginError> {
-        if !self.is_running()? {
-            return Ok(());
+        self.cleanup_prepared(timeout).await
+    }
+
+    pub(crate) async fn cleanup_prepared(&mut self, timeout: Duration) -> Result<(), PluginError> {
+        if self.reader_task.is_none() && self.stdout.is_some() {
+            self.observe(None);
         }
-        self.child
-            .start_kill()
-            .map_err(|_| PluginError::ProviderExited)?;
-        tokio::time::timeout(timeout, self.child.wait())
+        let deadline = tokio::time::Instant::now() + timeout;
+        if self.is_running().map_err(|_| PluginError::ResultUnknown)? {
+            self.child
+                .start_kill()
+                .map_err(|_| PluginError::ResultUnknown)?;
+        }
+        tokio::time::timeout_at(deadline, self.child.wait())
             .await
-            .map_err(|_| PluginError::ProviderExited)?
-            .map_err(|_| PluginError::ProviderExited)?;
+            .map_err(|_| PluginError::ResultUnknown)?
+            .map_err(|_| PluginError::ResultUnknown)?;
+        while self
+            ._tree
+            .has_active_processes()
+            .map_err(|_| PluginError::ResultUnknown)?
+        {
+            if tokio::time::Instant::now() >= deadline {
+                return Err(PluginError::ResultUnknown);
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        if let Some(mut reader) = self.reader_task.take() {
+            match tokio::time::timeout_at(deadline, &mut reader).await {
+                Ok(Ok(())) => {}
+                Err(_) => {
+                    self.reader_task = Some(reader);
+                    return Err(PluginError::ResultUnknown);
+                }
+                Ok(Err(_)) => return Err(PluginError::ResultUnknown),
+            }
+        }
+        if !self
+            .observation
+            .lock()
+            .map_err(|_| PluginError::ResultUnknown)?
+            .transport_closed()
+        {
+            return Err(PluginError::ResultUnknown);
+        }
         Ok(())
+    }
+
+    pub(crate) async fn stop_protected(
+        &mut self,
+        timeout: Duration,
+    ) -> Result<ProviderExecutionViewV1, PluginError> {
+        self.observation
+            .lock()
+            .map_err(|_| PluginError::ResultUnknown)?
+            .begin_shutdown()?;
+        let result = async {
+            let deadline = tokio::time::Instant::now() + timeout;
+            if self.is_running().map_err(|_| PluginError::ResultUnknown)? {
+                self.child
+                    .start_kill()
+                    .map_err(|_| PluginError::ResultUnknown)?;
+            }
+            tokio::time::timeout_at(deadline, self.child.wait())
+                .await
+                .map_err(|_| PluginError::ResultUnknown)?
+                .map_err(|_| PluginError::ResultUnknown)?;
+            while self
+                ._tree
+                .has_active_processes()
+                .map_err(|_| PluginError::ResultUnknown)?
+            {
+                if tokio::time::Instant::now() >= deadline {
+                    return Err(PluginError::ResultUnknown);
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            let mut reader = self.reader_task.take().ok_or(PluginError::ResultUnknown)?;
+            match tokio::time::timeout_at(deadline, &mut reader).await {
+                Ok(Ok(())) => {}
+                _ => {
+                    self.reader_task = Some(reader);
+                    return Err(PluginError::ResultUnknown);
+                }
+            }
+            let proof = self
+                .observation
+                .lock()
+                .map_err(|_| PluginError::ResultUnknown)?
+                .terminal_proof();
+            proof
+        }
+        .await;
+        if result.is_err() {
+            self.mark_unverifiable();
+        }
+        result
     }
 }
 
@@ -285,6 +528,467 @@ impl Drop for ManagedProviderProcess {
         if let Some(task) = self.reader_task.take() {
             task.abort();
         }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod shutdown_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    struct FixtureDecoder;
+    impl ProviderStatusDecoder for FixtureDecoder {
+        fn decode(&self, frame: &[u8]) -> Result<ProviderExecutionViewV1, PluginError> {
+            let text = std::str::from_utf8(frame).map_err(|_| PluginError::InvalidContract)?;
+            let (sequence, state) = text
+                .trim()
+                .split_once(':')
+                .ok_or(PluginError::InvalidContract)?;
+            let state = match state {
+                "i" => ExecutionState::Idle,
+                "r" => ExecutionState::Running,
+                "u" => ExecutionState::Unknown,
+                _ => return Err(PluginError::InvalidContract),
+            };
+            Ok(ProviderExecutionViewV1 {
+                generation: 1,
+                sequence: sequence.parse().map_err(|_| PluginError::InvalidContract)?,
+                state,
+            })
+        }
+    }
+    fn watched_idle() -> Arc<Mutex<StatusObservation>> {
+        let mut state = StatusObservation::new(1);
+        state
+            .accept(ProviderExecutionViewV1 {
+                generation: 1,
+                sequence: 1,
+                state: ExecutionState::Idle,
+            })
+            .unwrap();
+        state.begin_shutdown().unwrap();
+        Arc::new(Mutex::new(state))
+    }
+    #[tokio::test]
+    async fn shutdown_stream_complete_eof_preserves_only_authorized_idle() {
+        let state = watched_idle();
+        consume_provider_status(
+            BufReader::new(&b"2:i\n"[..]),
+            state.clone(),
+            Some(Arc::new(FixtureDecoder)),
+        )
+        .await;
+        let proof = state.lock().unwrap().terminal_proof().unwrap();
+        assert_eq!(
+            (proof.generation, proof.sequence, proof.state),
+            (1, 3, ExecutionState::Idle)
+        );
+        let ordinary = Arc::new(Mutex::new(StatusObservation::new(1)));
+        consume_provider_status(
+            BufReader::new(&b"1:i\n"[..]),
+            ordinary.clone(),
+            Some(Arc::new(FixtureDecoder)),
+        )
+        .await;
+        assert_eq!(
+            ordinary.lock().unwrap().snapshot().0.state,
+            ExecutionState::Unverifiable
+        );
+    }
+    #[tokio::test]
+    async fn shutdown_stream_any_running_unknown_or_malformed_frame_is_monotonically_unsafe() {
+        for input in [
+            &b"2:r\n3:i\n"[..],
+            &b"2:u\n3:i\n"[..],
+            &b"2:invalid\n"[..],
+            &b"2:i"[..],
+        ] {
+            let state = watched_idle();
+            consume_provider_status(
+                BufReader::new(input),
+                state.clone(),
+                Some(Arc::new(FixtureDecoder)),
+            )
+            .await;
+            assert!(state.lock().unwrap().terminal_proof().is_err());
+        }
+        let input = vec![b'x'; STATUS_FRAME_LIMIT + 1];
+        let state = watched_idle();
+        consume_provider_status(
+            BufReader::new(input.as_slice()),
+            state.clone(),
+            Some(Arc::new(FixtureDecoder)),
+        )
+        .await;
+        assert!(state.lock().unwrap().terminal_proof().is_err());
+    }
+    #[tokio::test]
+    async fn shutdown_stream_stale_idle_or_cancelled_reader_never_proves_terminal_safety() {
+        let state = watched_idle();
+        consume_provider_status(
+            BufReader::new(&b""[..]),
+            state.clone(),
+            Some(Arc::new(FixtureDecoder)),
+        )
+        .await;
+        state.lock().unwrap().observed_at = Some(std::time::Instant::now() - STATUS_FRESHNESS);
+        assert!(state.lock().unwrap().terminal_proof().is_err());
+        let (_writer, reader) = tokio::io::duplex(64);
+        let state = watched_idle();
+        let task = tokio::spawn(consume_provider_status(
+            BufReader::new(reader),
+            state.clone(),
+            Some(Arc::new(FixtureDecoder)),
+        ));
+        tokio::task::yield_now().await;
+        task.abort();
+        let _ = task.await;
+        assert!(state.lock().unwrap().terminal_proof().is_err());
+    }
+
+    #[test]
+    #[ignore = "fixed owned native component child; launched only by native shutdown tests"]
+    fn native_idle_child() {
+        use std::io::Write;
+        println!("component-ready");
+        std::io::stdout().flush().unwrap();
+        for _ in 0..2400 {
+            println!("component-idle");
+            std::io::stdout().flush().unwrap();
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    }
+    #[test]
+    #[ignore = "fixed bounded native descendant; launched only by candidate cleanup tests"]
+    fn native_bounded_descendant() {
+        if let Some(root) = std::env::var_os("NATIVE_FIXTURE_HEARTBEAT") {
+            let root = std::path::PathBuf::from(root);
+            for sequence in 0..1200 {
+                if root.join("exit-descendant").exists() {
+                    return;
+                }
+                std::fs::write(root.join("heartbeat"), sequence.to_string()).unwrap();
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        } else {
+            std::thread::sleep(Duration::from_secs(2));
+        }
+    }
+    #[test]
+    #[ignore = "fixed silent native component; launched only by bootstrap ownership tests"]
+    fn native_silent_child() {
+        use std::io::Write;
+        println!("component-ready");
+        std::io::stdout().flush().unwrap();
+        std::thread::sleep(Duration::from_secs(600));
+    }
+
+    #[test]
+    #[ignore = "fixed owned native component descendant; launched only by native shutdown tests"]
+    fn native_idle_child_with_descendant() {
+        use std::io::Write;
+        #[cfg(windows)]
+        {
+            use std::{os::windows::ffi::OsStrExt, ptr::null};
+            use windows_sys::Win32::{
+                Foundation::CloseHandle,
+                System::Threading::{CreateProcessW, PROCESS_INFORMATION, STARTUPINFOW},
+            };
+            let executable = std::env::current_exe().unwrap();
+            let path: Vec<u16> = executable
+                .as_os_str()
+                .encode_wide()
+                .chain(Some(0))
+                .collect();
+            let text = format!("\"{}\" --ignored --exact plugins::host::runtime::shutdown_tests::native_bounded_descendant --nocapture", executable.display());
+            let mut command: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
+            let mut startup: STARTUPINFOW = unsafe { std::mem::zeroed() };
+            startup.cb = std::mem::size_of::<STARTUPINFOW>() as u32;
+            let mut process: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
+            // Fixed child executable/test arguments, automatic membership in the parent's
+            // owned Job, and explicitly no inherited stdout handle to confuse EOF proof.
+            unsafe {
+                assert_ne!(
+                    CreateProcessW(
+                        path.as_ptr(),
+                        command.as_mut_ptr(),
+                        null(),
+                        null(),
+                        0,
+                        0x0800_0000,
+                        null(),
+                        null(),
+                        &startup,
+                        &mut process
+                    ),
+                    0
+                );
+                CloseHandle(process.hThread);
+                CloseHandle(process.hProcess);
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+            command
+                .args([
+                    "--ignored",
+                    "--exact",
+                    "plugins::host::runtime::shutdown_tests::native_bounded_descendant",
+                    "--nocapture",
+                ])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null());
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                command.creation_flags(0x0800_0000);
+            }
+            let _child = command.spawn().unwrap();
+        }
+        println!("component-ready");
+        std::io::stdout().flush().unwrap();
+        for _ in 0..2400 {
+            if std::env::var_os("NATIVE_FIXTURE_HEARTBEAT")
+                .is_some_and(|root| std::path::PathBuf::from(root).join("exit-parent").exists())
+            {
+                return;
+            }
+            println!("component-idle");
+            std::io::stdout().flush().unwrap();
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    }
+
+    pub(crate) async fn owned_native_fixture(
+        generation: u64,
+        descendant: bool,
+    ) -> ManagedProviderProcess {
+        owned_native_fixture_state(generation, descendant, ExecutionState::Idle).await
+    }
+
+    pub(crate) async fn owned_native_fixture_state(
+        generation: u64,
+        descendant: bool,
+        execution_state: ExecutionState,
+    ) -> ManagedProviderProcess {
+        owned_native_fixture_source(generation, descendant, execution_state, true, false).await
+    }
+
+    pub(crate) async fn owned_native_fixture_source(
+        generation: u64,
+        descendant: bool,
+        execution_state: ExecutionState,
+        observed: bool,
+        silent: bool,
+    ) -> ManagedProviderProcess {
+        owned_native_fixture_with_heartbeat(
+            generation,
+            descendant,
+            execution_state,
+            observed,
+            silent,
+            None,
+        )
+        .await
+    }
+
+    pub(crate) async fn owned_native_heartbeat_fixture(
+        generation: u64,
+        root: &std::path::Path,
+    ) -> ManagedProviderProcess {
+        owned_native_fixture_with_heartbeat(
+            generation,
+            true,
+            ExecutionState::Idle,
+            true,
+            false,
+            Some(root),
+        )
+        .await
+    }
+
+    async fn owned_native_fixture_with_heartbeat(
+        generation: u64,
+        descendant: bool,
+        execution_state: ExecutionState,
+        observed: bool,
+        silent: bool,
+        heartbeat: Option<&std::path::Path>,
+    ) -> ManagedProviderProcess {
+        let executable = std::env::current_exe().unwrap();
+        let mut command = tokio::process::Command::new(executable);
+        let function = if silent {
+            "plugins::host::runtime::shutdown_tests::native_silent_child"
+        } else if descendant {
+            "plugins::host::runtime::shutdown_tests::native_idle_child_with_descendant"
+        } else {
+            "plugins::host::runtime::shutdown_tests::native_idle_child"
+        };
+        command
+            .args(["--ignored", "--exact", function, "--nocapture"])
+            .env_clear()
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true);
+        if let Some(root) = heartbeat {
+            command.env("NATIVE_FIXTURE_HEARTBEAT", root);
+        }
+        for name in ["SystemRoot", "WINDIR", "TEMP", "TMP"] {
+            if let Some(value) = std::env::var_os(name) {
+                command.env(name, value);
+            }
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command
+                .as_std_mut()
+                .creation_flags(0x0000_0004 | 0x0800_0000);
+        }
+        let mut child = command.spawn().unwrap();
+        let tree = attach_process_tree(child.id().unwrap()).unwrap();
+        let mut stdout = BufReader::new(child.stdout.take().unwrap());
+        loop {
+            let line = tokio::time::timeout(
+                Duration::from_secs(5),
+                read_bounded_frame(&mut stdout, STATUS_FRAME_LIMIT),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            if line.ends_with(b"component-ready\n") || line.ends_with(b"component-ready\r\n") {
+                break;
+            }
+        }
+        let mut state = StatusObservation::new(generation);
+        // Controlled native lifecycle component observation, deliberately not a signed
+        // Provider decoder or engineering-ready result.
+        state
+            .accept(ProviderExecutionViewV1 {
+                generation,
+                sequence: 1,
+                state: execution_state,
+            })
+            .unwrap();
+        let mut process = ManagedProviderProcess {
+            child,
+            _tree: tree,
+            stdout: Some(stdout),
+            observation: Arc::new(Mutex::new(state)),
+            reader_task: None,
+        };
+        struct NativeFixtureDecoder {
+            generation: u64,
+            sequence: AtomicU64,
+            state: ExecutionState,
+        }
+        impl ProviderStatusDecoder for NativeFixtureDecoder {
+            fn decode(&self, _: &[u8]) -> Result<ProviderExecutionViewV1, PluginError> {
+                Ok(ProviderExecutionViewV1 {
+                    generation: self.generation,
+                    sequence: self.sequence.fetch_add(1, Ordering::SeqCst) + 1,
+                    state: self.state,
+                })
+            }
+        }
+        if observed {
+            process.observe(Some(Arc::new(NativeFixtureDecoder {
+                generation,
+                sequence: AtomicU64::new(1),
+                state: execution_state,
+            })));
+        }
+        process
+    }
+    #[tokio::test]
+    async fn native_shutdown_parent_wait_and_empty_job_prove_safe_terminal_component() {
+        let mut process = owned_native_fixture(1, false).await;
+        let proof = process.stop_protected(Duration::from_secs(3)).await;
+        assert!(!process.is_running().unwrap());
+        assert!(!process._tree.has_active_processes().unwrap());
+        assert_eq!(proof.unwrap().state, ExecutionState::Idle);
+    }
+    #[tokio::test]
+    async fn native_shutdown_live_descendant_is_unknown_and_owner_is_retained() {
+        let mut process = owned_native_fixture(1, true).await;
+        assert_eq!(
+            process
+                .stop_protected(Duration::from_millis(300))
+                .await
+                .unwrap_err(),
+            PluginError::ResultUnknown
+        );
+        assert!(process._tree.has_active_processes().unwrap());
+        assert!(
+            process
+                .observation
+                .lock()
+                .unwrap()
+                .terminal_proof()
+                .is_err()
+                || process._tree.has_active_processes().unwrap()
+        );
+        // Scope cleanup destroys only the test-owned Job after this unknown assertion.
+    }
+
+    #[tokio::test]
+    async fn candidate_cleanup_requires_actual_job_empty_and_retains_mutable_owner_until_recheck() {
+        let mut candidate = owned_native_fixture_state(2, true, ExecutionState::Unknown).await;
+        let first = candidate.cleanup_prepared(Duration::from_millis(200)).await;
+        let descendant_active = candidate._tree.has_active_processes().unwrap();
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let second = candidate.cleanup_prepared(Duration::from_secs(1)).await;
+        assert!(
+            matches!(first, Err(PluginError::ResultUnknown)),
+            "{first:?}"
+        );
+        assert!(
+            descendant_active,
+            "parent wait cannot acknowledge the owned descendant"
+        );
+        assert!(
+            second.is_ok(),
+            "same owned candidate can settle after the actual descendant exits: {second:?}"
+        );
+        assert!(!candidate._tree.has_active_processes().unwrap());
+    }
+
+    #[tokio::test]
+    async fn candidate_cleanup_cannot_ack_cancelled_reader_without_complete_eof() {
+        let mut candidate = owned_native_fixture_state(2, false, ExecutionState::Unknown).await;
+        candidate.reader_task.as_ref().unwrap().abort();
+        let result = candidate.cleanup_prepared(Duration::from_secs(1)).await;
+        assert!(
+            matches!(result, Err(PluginError::ResultUnknown)),
+            "{result:?}"
+        );
+        assert!(!candidate.observation.lock().unwrap().transport_closed());
+    }
+
+    #[tokio::test]
+    async fn invalid_status_keeps_bounded_reader_until_real_eof_without_restoring_idle() {
+        let state = watched_idle();
+        consume_provider_status(
+            BufReader::new(&b"invalid\n2:i\n"[..]),
+            state.clone(),
+            Some(Arc::new(FixtureDecoder)),
+        )
+        .await;
+        let state = state.lock().unwrap();
+        assert!(
+            state.transport_closed(),
+            "invalid status must not discard the real EOF transport evidence"
+        );
+        assert_eq!(
+            state.view(STATUS_FRESHNESS).state,
+            ExecutionState::Unverifiable
+        );
+        assert!(
+            state.terminal_proof().is_err(),
+            "complete pipe EOF never repairs an unsafe execution history"
+        );
     }
 }
 

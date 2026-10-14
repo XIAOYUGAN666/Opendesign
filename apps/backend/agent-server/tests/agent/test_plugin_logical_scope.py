@@ -11,12 +11,12 @@ from app.agent.plugin_runtime.registry import PluginRuntimeError
 
 
 @pytest.mark.asyncio
-async def test_missing_resource_adapter_is_explicit_preparation_failure(monkeypatch):
+async def test_missing_authoritative_snapshot_is_explicit_preparation_failure(monkeypatch):
     composition = PluginRuntimeComposition()
     monkeypatch.setattr(run_scope, "get_plugin_runtime_composition", lambda: composition)
     capture = getattr(run_scope, "capture_logical_scope", None)
     assert callable(capture), "production logical scope capture is missing"
-    with pytest.raises(PluginRuntimeError, match="scopePreparationUnavailable"):
+    with pytest.raises(PluginRuntimeError, match="leaseExpired"):
         await capture(uuid4(), uuid4())
 
 

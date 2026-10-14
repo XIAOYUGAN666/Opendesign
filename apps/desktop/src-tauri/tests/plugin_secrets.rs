@@ -68,6 +68,264 @@ fn generic_slot_fixture() -> SlotFixture {
     generic_slot_fixture_with_schema(None)
 }
 
+#[test]
+fn verification_separates_agent_revision_from_store_and_projects_exact_marker() {
+    use transaction_host::agent_contract_validation::decode_private_control;
+    let (_root, installer, _native, service, original, decision) = generic_slot_fixture();
+    service
+        .set_slot_with_decision(
+            "fixture-engineering",
+            "dlubal-api-key",
+            0,
+            &original,
+            &decision,
+            SecretValue::new(b"verification-fixture-only".to_vec()).unwrap(),
+        )
+        .unwrap();
+    let (request, decision, completion) = grant_at(&installer, &original, 1, "configure");
+    installer
+        .acknowledge_configuration(&request, &decision, &completion)
+        .unwrap();
+    let (request, decision, completion) = grant_at(&installer, &original, 1, "verify");
+    let mut request = serde_json::to_value(request).unwrap();
+    let mut decision = serde_json::to_value(decision).unwrap();
+    let mut completion = serde_json::to_value(completion).unwrap();
+    request["expectedRevision"] = serde_json::json!(99);
+    decision["revision"] = serde_json::json!(99);
+    completion["expectedRevision"] = serde_json::json!(99);
+    let request = decode_private_control(&serde_json::to_vec(&request).unwrap()).unwrap();
+    let decision = decode_private_control(&serde_json::to_vec(&decision).unwrap()).unwrap();
+    let completion = decode_private_control(&serde_json::to_vec(&completion).unwrap()).unwrap();
+    let saved = service.record_verification_with_owner_revision(
+        "dlubal-api-key",
+        (installer.records().unwrap().revision, 1, 1),
+        &request,
+        &decision,
+        &completion,
+    );
+    assert!(
+        saved.is_ok(),
+        "Agent revision 99 must not substitute owner CAS: {saved:?}"
+    );
+    let configuration = installer.configuration("fixture-engineering").unwrap();
+    assert_eq!(configuration.slots[0].verified_revision, Some(1));
+    assert_eq!(configuration.slots[0].verified_resource_revision, Some(1));
+    // A stored marker alone cannot prove current live transport in the Manager owner.
+    let status = service
+        .status("fixture-engineering", "dlubal-api-key", "mcp", true)
+        .unwrap();
+    assert_eq!(
+        status.status,
+        transaction_host::types::PluginConnectionStateV1::StoredUnverified
+    );
+}
+
+#[test]
+fn prepared_target_read_checks_new_slot_owner_without_relabeling_old_grant() {
+    use transaction_host::agent_contract_validation::decode_private_control;
+    let (_root, installer, native, service, original, decision) = generic_slot_fixture();
+    let (request, ack, completion) = grant_at(&installer, &original, 0, "configure");
+    installer
+        .acknowledge_configuration(&request, &ack, &completion)
+        .unwrap();
+    let mut resource = serde_json::to_value(&original).unwrap();
+    resource["expectedRevision"] = serde_json::json!(99);
+    resource["resource"]["resourceRevision"] = serde_json::json!(1);
+    let mut granted = serde_json::to_value(&decision).unwrap();
+    granted["revision"] = serde_json::json!(99);
+    granted["resource"] = resource["resource"].clone();
+    let old_request = decode_private_control(&serde_json::to_vec(&resource).unwrap()).unwrap();
+    let old_decision = decode_private_control(&serde_json::to_vec(&granted).unwrap()).unwrap();
+    service
+        .set_slot_with_owner_revision(
+            "fixture-engineering",
+            "dlubal-api-key",
+            (installer.records().unwrap().revision, 1, 0),
+            &old_request,
+            &old_decision,
+            SecretValue::new(b"prepared-target-fixture-only".to_vec()).unwrap(),
+        )
+        .unwrap();
+    let desired = installer.configuration("fixture-engineering").unwrap();
+    assert_eq!(desired.credential_bundle_revision().unwrap(), 1);
+    let before = native.2.load(std::sync::atomic::Ordering::SeqCst);
+    let result = service.read_for_prepared_target(
+        "fixture-engineering",
+        installer.records().unwrap().revision,
+        &desired,
+        &old_request,
+        &old_decision,
+    );
+    assert!(
+        result.is_ok(),
+        "new desired slot needs separate prepared-target authority: {:?}",
+        result.err()
+    );
+    assert_eq!(
+        native.2.load(std::sync::atomic::Ordering::SeqCst),
+        before + 1
+    );
+    assert_eq!(
+        resource["resource"]["secretRevision"], 0,
+        "old Agent grant must remain exact"
+    );
+    let calls = native.2.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(service
+        .read_for_start(
+            "fixture-engineering",
+            (installer.records().unwrap().revision, desired.revision, 1),
+            &old_request,
+            &old_decision
+        )
+        .is_err());
+    let mut stale = desired.clone();
+    stale.slots[0].revision += 1;
+    assert!(matches!(
+        service.read_for_prepared_target(
+            "fixture-engineering",
+            installer.records().unwrap().revision,
+            &stale,
+            &old_request,
+            &old_decision
+        ),
+        Err(PluginError::RevisionConflict)
+    ));
+    let mut verify = resource.clone();
+    verify["action"] = serde_json::json!("verify");
+    let verify = decode_private_control(&serde_json::to_vec(&verify).unwrap()).unwrap();
+    assert!(matches!(
+        service.read_for_prepared_target(
+            "fixture-engineering",
+            installer.records().unwrap().revision,
+            &desired,
+            &verify,
+            &old_decision
+        ),
+        Err(PluginError::AttachmentRejected)
+    ));
+    assert!(service
+        .read_for_prepared_target(
+            "fixture-engineering",
+            installer.records().unwrap().revision - 1,
+            &desired,
+            &old_request,
+            &old_decision
+        )
+        .is_err());
+    assert_eq!(
+        native.2.load(std::sync::atomic::Ordering::SeqCst),
+        calls,
+        "invalid targets must cause zero native reads"
+    );
+    resource["resource"]["secretRevision"] = serde_json::json!(1);
+    granted["resource"] = resource["resource"].clone();
+    let key_one_request = decode_private_control(&serde_json::to_vec(&resource).unwrap()).unwrap();
+    let key_one_decision = decode_private_control(&serde_json::to_vec(&granted).unwrap()).unwrap();
+    service
+        .set_slot_with_owner_revision(
+            "fixture-engineering",
+            "dlubal-api-key",
+            (installer.records().unwrap().revision, 1, 1),
+            &key_one_request,
+            &key_one_decision,
+            SecretValue::new(b"prepared-second-fixture-only".to_vec()).unwrap(),
+        )
+        .unwrap();
+    let desired_two = installer.configuration("fixture-engineering").unwrap();
+    assert_eq!(desired_two.credential_bundle_revision().unwrap(), 2);
+    assert!(service
+        .read_for_start(
+            "fixture-engineering",
+            (installer.records().unwrap().revision, 1, 2),
+            &key_one_request,
+            &key_one_decision
+        )
+        .is_err());
+    let native_before = native.2.load(std::sync::atomic::Ordering::SeqCst);
+    let values = service
+        .read_for_prepared_target(
+            "fixture-engineering",
+            installer.records().unwrap().revision,
+            &desired_two,
+            &key_one_request,
+            &key_one_decision,
+        )
+        .unwrap();
+    assert!(values["dlubal-api-key"].expose() == b"prepared-second-fixture-only");
+    assert_eq!(
+        native.2.load(std::sync::atomic::Ordering::SeqCst),
+        native_before + 1
+    );
+    assert_eq!(
+        resource["resource"]["secretRevision"], 1,
+        "old key-one resource stays exact"
+    );
+}
+
+#[test]
+fn secret_mutation_separates_agent_snapshot_revision_from_installer_cas() {
+    use transaction_host::agent_contract_validation::decode_private_control;
+    let (_root, installer, native, service, request, decision) = generic_slot_fixture();
+    let mut request_json = serde_json::to_value(request).unwrap();
+    request_json["expectedRevision"] = serde_json::json!(99);
+    let request = decode_private_control(&serde_json::to_vec(&request_json).unwrap()).unwrap();
+    let mut decision_json = serde_json::to_value(decision).unwrap();
+    decision_json["revision"] = serde_json::json!(99);
+    let decision = decode_private_control(&serde_json::to_vec(&decision_json).unwrap()).unwrap();
+    assert_eq!(installer.records().unwrap().revision, 3);
+    let status = service.set_slot_with_owner_revision(
+        "fixture-engineering",
+        "dlubal-api-key",
+        (3, 1, 0),
+        &request,
+        &decision,
+        SecretValue::new(b"owner-cas-fixture-only".to_vec()).unwrap(),
+    );
+    assert!(
+        status.is_ok(),
+        "matching Agent grant must not replace Installer CAS: {status:?}"
+    );
+    assert_eq!(native.1.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(
+        installer
+            .configuration("fixture-engineering")
+            .unwrap()
+            .slots[0]
+            .observed_presence,
+        Some(true)
+    );
+    let mut borrowed_request_json = request_json;
+    borrowed_request_json["resource"]["secretRevision"] = serde_json::json!(1);
+    let borrowed_request =
+        decode_private_control(&serde_json::to_vec(&borrowed_request_json).unwrap()).unwrap();
+    let mut borrowed_decision_json = decision_json;
+    borrowed_decision_json["resource"]["secretRevision"] = serde_json::json!(1);
+    borrowed_decision_json["status"] = serde_json::json!("busy");
+    let busy =
+        decode_private_control(&serde_json::to_vec(&borrowed_decision_json).unwrap()).unwrap();
+    let before_reads = native.2.load(std::sync::atomic::Ordering::SeqCst);
+    let revisions = (installer.records().unwrap().revision, 1, 1);
+    assert!(service
+        .read_for_start("fixture-engineering", revisions, &borrowed_request, &busy)
+        .is_err());
+    assert_eq!(
+        native.2.load(std::sync::atomic::Ordering::SeqCst),
+        before_reads
+    );
+    borrowed_decision_json["status"] = serde_json::json!("granted");
+    let granted =
+        decode_private_control(&serde_json::to_vec(&borrowed_decision_json).unwrap()).unwrap();
+    let values = service
+        .read_for_start(
+            "fixture-engineering",
+            revisions,
+            &borrowed_request,
+            &granted,
+        )
+        .unwrap();
+    assert_eq!(values["dlubal-api-key"].expose(), b"owner-cas-fixture-only");
+}
+
 fn generic_slot_fixture_with_schema(schema: Option<serde_json::Value>) -> SlotFixture {
     generic_slot_fixture_with_fields(schema, None)
 }

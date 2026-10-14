@@ -199,7 +199,17 @@ impl SecretStore {
         self.change_slot(
             package_id,
             field_id,
-            expected_revision,
+            (
+                serde_json::to_value(request).map_err(|_| PluginError::InvalidContract)?
+                    ["expectedRevision"]
+                    .as_u64()
+                    .ok_or(PluginError::InvalidContract)?,
+                serde_json::to_value(request).map_err(|_| PluginError::InvalidContract)?
+                    ["resource"]["configurationRevision"]
+                    .as_u64()
+                    .ok_or(PluginError::InvalidContract)?,
+                expected_revision,
+            ),
             request,
             decision,
             Some(&value),
@@ -217,11 +227,172 @@ impl SecretStore {
         self.change_slot(
             package_id,
             field_id,
-            expected_revision,
+            (
+                serde_json::to_value(request).map_err(|_| PluginError::InvalidContract)?
+                    ["expectedRevision"]
+                    .as_u64()
+                    .ok_or(PluginError::InvalidContract)?,
+                serde_json::to_value(request).map_err(|_| PluginError::InvalidContract)?
+                    ["resource"]["configurationRevision"]
+                    .as_u64()
+                    .ok_or(PluginError::InvalidContract)?,
+                expected_revision,
+            ),
             request,
             decision,
             None,
         )
+    }
+
+    /// Store and slot CAS revisions are distinct from the Agent snapshot revision in request.
+    pub fn set_slot_with_owner_revision(
+        &self,
+        package_id: &str,
+        field_id: &str,
+        revisions: (u64, u64, u64),
+        request: &MaintenanceRequestV1,
+        decision: &MaintenanceDecisionV1,
+        value: NativeSecretValue,
+    ) -> Result<SecretSlotStatusV1, PluginError> {
+        self.change_slot(
+            package_id,
+            field_id,
+            revisions,
+            request,
+            decision,
+            Some(&value),
+        )
+    }
+
+    pub fn delete_slot_with_owner_revision(
+        &self,
+        package_id: &str,
+        field_id: &str,
+        revisions: (u64, u64, u64),
+        request: &MaintenanceRequestV1,
+        decision: &MaintenanceDecisionV1,
+    ) -> Result<SecretSlotStatusV1, PluginError> {
+        self.change_slot(package_id, field_id, revisions, request, decision, None)
+    }
+
+    /// Borrow plaintext only inside the protected bootstrap, after both owners' CAS checks.
+    pub fn read_for_start(
+        &self,
+        package_id: &str,
+        revisions: (u64, u64, u64),
+        request: &MaintenanceRequestV1,
+        decision: &MaintenanceDecisionV1,
+    ) -> Result<std::collections::BTreeMap<String, NativeSecretValue>, PluginError> {
+        let request = checked_maintenance(request, decision)?;
+        if !matches!(request["action"].as_str(), Some("configure" | "verify"))
+            || request["resource"]["identity"]["packageId"] != package_id
+            || request["resource"]["secretRevision"].as_u64() != Some(revisions.2)
+        {
+            return Err(PluginError::AttachmentRejected);
+        }
+        self.installer.mutate_configuration(
+            package_id,
+            revisions.0,
+            revisions.1,
+            |configuration, _persist| {
+                self.installer
+                    .validate_configuration_resource(package_id, &request["resource"])?;
+                if configuration.credential_bundle_revision()? != revisions.2 {
+                    return Err(PluginError::RevisionConflict);
+                }
+                self.read_configuration_slots(package_id, configuration)
+            },
+        )
+    }
+
+    /// Only a configure grant for the old real resource may prepare a separately CAS-checked
+    /// desired target. The old grant is never relabeled to the new credential bundle.
+    pub fn read_for_prepared_target(
+        &self,
+        package_id: &str,
+        expected_store_revision: u64,
+        desired: &super::configuration::ConfigurationRecord,
+        request: &MaintenanceRequestV1,
+        decision: &MaintenanceDecisionV1,
+    ) -> Result<std::collections::BTreeMap<String, NativeSecretValue>, PluginError> {
+        let request = checked_maintenance(request, decision)?;
+        let resource = &request["resource"];
+        if request["action"] != "configure"
+            || resource["identity"]["packageId"] != package_id
+            || desired.package_id != package_id
+            || desired.source_identity != super::marketplace::OFFICIAL_REPOSITORY
+            || resource["resourceRevision"]
+                .as_u64()
+                .is_none_or(|revision| {
+                    revision == 0 || revision != desired.effective_resource_revision
+                })
+            || resource["configurationRevision"]
+                .as_u64()
+                .is_none_or(|revision| revision == 0 || revision > desired.revision)
+        {
+            return Err(PluginError::AttachmentRejected);
+        }
+        self.installer.mutate_configuration(
+            package_id,
+            expected_store_revision,
+            desired.revision,
+            |configuration, _persist| {
+                self.installer
+                    .validate_configuration_resource(package_id, resource)?;
+                if serde_json::to_value(&*configuration)
+                    .map_err(|_| PluginError::InvalidContract)?
+                    != serde_json::to_value(desired).map_err(|_| PluginError::InvalidContract)?
+                {
+                    return Err(PluginError::RevisionConflict);
+                }
+                configuration.credential_bundle_revision()?;
+                self.read_configuration_slots(package_id, configuration)
+            },
+        )
+    }
+
+    fn read_configuration_slots(
+        &self,
+        package_id: &str,
+        configuration: &super::configuration::ConfigurationRecord,
+    ) -> Result<std::collections::BTreeMap<String, NativeSecretValue>, PluginError> {
+        let installed = self
+            .installer
+            .package_records()?
+            .into_iter()
+            .find(|record| record.release.package_id == package_id)
+            .ok_or(PluginError::InvalidContract)?;
+        let manifest =
+            super::manifest::parse_plugin_manifest(installed.trusted_plugin_root.as_bytes())?;
+        let native = manifest
+            .native
+            .as_ref()
+            .ok_or(PluginError::InvalidContract)?;
+        let mut values = std::collections::BTreeMap::new();
+        for definition in &native.secret_slots {
+            let (_, rules) = self.slot_configuration_rules(package_id, &definition.field_id)?;
+            let value = match configuration
+                .slots
+                .iter()
+                .find(|slot| slot.field_id == definition.field_id)
+            {
+                Some(slot) => {
+                    slot.validate(&configuration.source_identity, package_id)?;
+                    self.read_reference(&slot.reference)?
+                }
+                None => None,
+            };
+            if let Some(value) = value {
+                super::manifest::validate_secret_scalar(
+                    &rules.configuration_schema["properties"][&definition.field_id],
+                    &value,
+                )?;
+                values.insert(definition.field_id.clone(), value);
+            } else if rules.required_secret_fields.contains(&definition.field_id) {
+                return Err(PluginError::MissingSecret);
+            }
+        }
+        Ok(values)
     }
 
     pub fn reconcile_slot(
@@ -354,11 +525,12 @@ impl SecretStore {
         &self,
         package_id: &str,
         field_id: &str,
-        expected_revision: u64,
+        revisions: (u64, u64, u64),
         request: &MaintenanceRequestV1,
         decision: &MaintenanceDecisionV1,
         value: Option<&NativeSecretValue>,
     ) -> Result<SecretSlotStatusV1, PluginError> {
+        let (expected_store, expected_configuration, expected_revision) = revisions;
         let request = checked_maintenance(request, decision)?;
         let resource = &request["resource"];
         if !super::types::valid_domain_id(field_id)
@@ -369,12 +541,12 @@ impl SecretStore {
         {
             return Err(PluginError::InvalidContract);
         }
-        let expected_store = request["expectedRevision"]
+        if resource["configurationRevision"]
             .as_u64()
-            .ok_or(PluginError::InvalidContract)?;
-        let expected_configuration = resource["configurationRevision"]
-            .as_u64()
-            .ok_or(PluginError::InvalidContract)?;
+            .is_none_or(|revision| revision > expected_configuration)
+        {
+            return Err(PluginError::RevisionConflict);
+        }
         self.installer.mutate_configuration(
             package_id,
             expected_store,
@@ -503,6 +675,7 @@ impl SecretStore {
                 }
                 record.revision += 1;
                 record.pending_revision = None;
+                record.observed_presence = Some(value.is_some());
                 configuration.slots.retain(|s| s.field_id != field_id);
                 configuration.slots.push(record.clone());
                 persist(configuration).map_err(|_| PluginError::SecretStateUnknown)?;
@@ -571,6 +744,41 @@ impl SecretStore {
         decision: &MaintenanceDecisionV1,
         completion: &super::agent_contract_generated::MaintenanceCompletionV1,
     ) -> Result<(), PluginError> {
+        let value = checked_completion(request, decision, completion, "verify")?;
+        let package = value["resource"]["identity"]["packageId"]
+            .as_str()
+            .ok_or(PluginError::InvalidContract)?;
+        let configuration = self.installer.configuration(package)?;
+        let slot_revision = configuration
+            .slots
+            .iter()
+            .find(|slot| slot.field_id == field_id)
+            .map_or(0, |slot| slot.revision);
+        self.record_verification_with_owner_revision(
+            field_id,
+            (
+                value["expectedRevision"]
+                    .as_u64()
+                    .ok_or(PluginError::InvalidContract)?,
+                value["resource"]["configurationRevision"]
+                    .as_u64()
+                    .ok_or(PluginError::InvalidContract)?,
+                slot_revision,
+            ),
+            request,
+            decision,
+            completion,
+        )
+    }
+
+    pub fn record_verification_with_owner_revision(
+        &self,
+        field_id: &str,
+        expected: (u64, u64, u64),
+        request: &MaintenanceRequestV1,
+        decision: &MaintenanceDecisionV1,
+        completion: &super::agent_contract_generated::MaintenanceCompletionV1,
+    ) -> Result<(), PluginError> {
         let request = checked_completion(request, decision, completion, "verify")?;
         let resource = &request["resource"];
         let package = resource["identity"]["packageId"]
@@ -581,14 +789,12 @@ impl SecretStore {
             .ok_or(PluginError::InvalidContract)?;
         self.installer.mutate_configuration(
             package,
-            request["expectedRevision"]
-                .as_u64()
-                .ok_or(PluginError::InvalidContract)?,
-            resource["configurationRevision"]
-                .as_u64()
-                .ok_or(PluginError::InvalidContract)?,
+            expected.0,
+            expected.1,
             |configuration, persist| {
-                if configuration.credential_bundle_revision()? != expected_bundle {
+                if configuration.credential_bundle_revision()? != expected_bundle
+                    || resource["configurationRevision"].as_u64() != Some(expected.1)
+                {
                     return Err(PluginError::RevisionConflict);
                 }
                 self.installer
@@ -598,6 +804,9 @@ impl SecretStore {
                     .iter_mut()
                     .find(|s| s.field_id == field_id)
                     .ok_or(PluginError::MissingSecret)?;
+                if slot.revision != expected.2 || slot.pending_revision.is_some() {
+                    return Err(PluginError::RevisionConflict);
+                }
                 if self.read_reference(&slot.reference)?.is_none() {
                     return Err(PluginError::MissingSecret);
                 }

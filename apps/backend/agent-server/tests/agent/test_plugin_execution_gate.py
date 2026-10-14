@@ -1,5 +1,6 @@
 import asyncio
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from langchain_core.tools import StructuredTool
@@ -129,7 +130,7 @@ async def test_missing_key_or_metadata_mode_has_zero_engineering_dispatch(state)
 
 
 @pytest.mark.asyncio
-async def test_v2_scope_admission_is_unsupported_in_current_production_registry():
+async def test_v2_scope_without_authoritative_lease_has_zero_dispatch():
     from app.agent.plugin_runtime.types import ToolPreferenceV2
     from tests.agent.test_plugin_discovery import v2_descriptor
 
@@ -145,9 +146,44 @@ async def test_v2_scope_admission_is_unsupported_in_current_production_registry(
         frozen_selection=ToolPreferenceV2(nativeToolName="inspect", permission="ask", semanticFingerprint="sha256:" + "a" * 64),
         scope_ref="fixture-scope", registry=PluginRegistry(),
     )
-    with pytest.raises(PluginRuntimeError, match="unsupportedScopeAdmission"):
+    with pytest.raises(PluginRuntimeError, match="leaseExpired"):
         await wrapped.ainvoke({})
     assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_v2_actual_acquired_scope_allows_frozen_tool_dispatch():
+    from app.agent.plugin_runtime.types import HostSnapshotV2, InstalledPluginPublicationV1, ToolPreferenceV2
+    from tests.agent.test_plugin_contract_schema import publication, snapshot as v2_snapshot
+
+    registry = PluginRegistry()
+    await registry.publish(InstalledPluginPublicationV1.model_validate(publication()))
+    payload = v2_snapshot()
+    payload["connectors"][0]["connectionState"] = "connected"
+    initial = HostSnapshotV2.model_validate(payload)
+    await registry.replace(initial)
+    descriptor = initial.connectors[0]
+    await registry.attached(initial.hostGeneration, 1, descriptor, object())
+    scope = SimpleNamespace(reference="ps_gate", thread_id=uuid4(), _plugins=(SimpleNamespace(descriptor=descriptor),))
+    await registry.acquire_scope(scope)
+    calls = []
+
+    async def call():
+        calls.append("read")
+        return "observed"
+
+    wrapped = wrap_plugin_tool(
+        StructuredTool(name="dlubal_rfem__inspect", description="fixture", args_schema={}, coroutine=call),
+        descriptor=descriptor, native_name="inspect",
+        frozen_selection=ToolPreferenceV2(nativeToolName="inspect", permission="ask", semanticFingerprint="sha256:" + "a" * 64),
+        scope_ref=scope.reference, registry=registry,
+    )
+    assert await wrapped.ainvoke({}) == "observed"
+    assert calls == ["read"]
+    await registry.release_scope(scope.reference)
+    with pytest.raises(PluginRuntimeError, match="scopeUnavailable"):
+        await wrapped.ainvoke({})
+    assert calls == ["read"]
 
 
 @pytest.mark.asyncio

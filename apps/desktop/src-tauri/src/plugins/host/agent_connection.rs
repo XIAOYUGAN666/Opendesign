@@ -153,6 +153,42 @@ impl AgentPluginClient {
         .await
     }
 
+    pub async fn publish_installation(
+        &self,
+        publication: &super::agent_contract_generated::InstalledPluginSubmissionV1,
+    ) -> Result<RegistryStatus, PluginError> {
+        let bytes = super::agent_contract_validation::encode_private_control(publication)?;
+        let value: serde_json::Value =
+            serde_json::from_slice(&bytes).map_err(|_| PluginError::InvalidContract)?;
+        let package_id = value["identity"]["packageId"]
+            .as_str()
+            .ok_or(PluginError::InvalidContract)?;
+        self.request(
+            self.client
+                .put(format!(
+                    "{}/plugin-runtime/installations/{package_id}",
+                    self.endpoint
+                ))
+                .header("Content-Type", "application/json")
+                .body(bytes),
+        )
+        .await
+    }
+
+    pub async fn replace_v2(
+        &self,
+        snapshot: &super::agent_contract_generated::HostSnapshotV2,
+    ) -> Result<RegistryStatus, PluginError> {
+        let bytes = super::agent_contract_validation::encode_private_control(snapshot)?;
+        self.request(
+            self.client
+                .put(format!("{}/plugin-runtime/host-snapshot", self.endpoint))
+                .header("Content-Type", "application/json")
+                .body(bytes),
+        )
+        .await
+    }
+
     pub async fn drain(
         &self,
         connector: &str,
@@ -231,14 +267,43 @@ impl AgentPluginClient {
         )
     }
 
-    /// Consume only the generated private diagnostic contract. The fixed connector route
-    /// currently owns V1; never POST a V2 request to it or interpret its result as V2 proof.
+    /// Only the Host role fixed application-info route may borrow a maintenance operation.
     pub async fn verify_read_only(
         &self,
+        connector_id: &str,
         request: &super::agent_contract_generated::RfemDiagnosticV2,
     ) -> Result<super::agent_contract_generated::DiagnosticResponseV2, PluginError> {
-        super::agent_contract_validation::encode_private_control(request)?;
-        Err(PluginError::UnsupportedOperation)
+        if !valid_connector_id(connector_id) {
+            return Err(PluginError::InvalidContract);
+        }
+        let bytes = super::agent_contract_validation::encode_private_control(request)?;
+        let expected: serde_json::Value =
+            serde_json::from_slice(&bytes).map_err(|_| PluginError::InvalidContract)?;
+        let response: serde_json::Value = self
+            .request(
+                self.client
+                    .post(format!(
+                        "{}/plugin-runtime/connectors/{connector_id}/diagnostics/application-info",
+                        self.endpoint
+                    ))
+                    .json(request),
+            )
+            .await?;
+        for (actual, expected_key) in [
+            ("operationId", "operationId"),
+            ("generation", "expectedGeneration"),
+            ("revision", "expectedRevision"),
+            ("secretRevision", "expectedSecretRevision"),
+            ("resourceRevision", "expectedResourceRevision"),
+            ("kind", "kind"),
+        ] {
+            if response[actual] != expected[expected_key] {
+                return Err(PluginError::AttachmentRejected);
+            }
+        }
+        super::agent_contract_validation::decode_private_control(
+            &serde_json::to_vec(&response).map_err(|_| PluginError::AttachmentRejected)?,
+        )
     }
 
     /// Close Agent admission and wait for the connector's admitted executions to leave the
@@ -279,9 +344,66 @@ impl AgentPluginClient {
             .bearer_auth(&self.runtime_token)
             .send()
             .await
-            .map_err(|_| PluginError::AgentUnavailable)?;
+            .map_err(|_error| {
+                #[cfg(test)]
+                {
+                    let error = &_error;
+                    let mut source = std::error::Error::source(&error);
+                    let mut reason = "unclassified";
+                    while let Some(value) = source {
+                        let text = value.to_string().to_ascii_lowercase();
+                        if text.contains("connection reset") { reason = "connectionReset"; }
+                        else if text.contains("broken pipe") { reason = "brokenPipe"; }
+                        else if text.contains("incomplete message") { reason = "incompleteMessage"; }
+                        else if text.contains("connection closed") { reason = "connectionClosed"; }
+                        else if text.contains("canceled") || text.contains("cancelled") { reason = "canceled"; }
+                        source = value.source();
+                    }
+                    eprintln!("control transport failure: timeout={}, connect={}, body={}, request={}, reason={reason}",
+                        error.is_timeout(), error.is_connect(), error.is_body(), error.is_request());
+                }
+                PluginError::AgentUnavailable
+            })?;
         if response.status() != StatusCode::OK {
-            return Err(if response.status().is_server_error() {
+            let server_error = response.status().is_server_error();
+            #[cfg(test)]
+            {
+                let mut response = response;
+                let status = response.status().as_u16();
+                let mut bytes = Vec::new();
+                while let Ok(Some(chunk)) = response.chunk().await {
+                    if bytes.len() + chunk.len() > 1024 {
+                        break;
+                    }
+                    bytes.extend_from_slice(&chunk);
+                }
+                let category = serde_json::from_slice::<serde_json::Value>(&bytes)
+                    .ok()
+                    .and_then(|value| value["error"]["category"].as_str().map(str::to_owned))
+                    .filter(|value| {
+                        matches!(
+                            value.as_str(),
+                            "resourceUnverifiable"
+                                | "maintenanceOperationMismatch"
+                                | "invalidRequest"
+                                | "staleRevision"
+                                | "inventoryMismatch"
+                                | "resourceBusy"
+                                | "generationChanged"
+                                | "staleExecutionObservation"
+                                | "unknownExecutionResource"
+                                | "incompleteInstallationInventory"
+                                | "resourceNotReady"
+                                | "leaseExpired"
+                                | "forbidden"
+                        )
+                    });
+                eprintln!(
+                    "control test failure: status={status}, safeCategory={}",
+                    category.as_deref().unwrap_or("unclassified")
+                );
+            }
+            return Err(if server_error {
                 PluginError::AgentUnavailable
             } else {
                 PluginError::AttachmentRejected

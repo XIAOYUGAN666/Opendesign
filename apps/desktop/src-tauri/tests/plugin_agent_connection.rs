@@ -106,3 +106,44 @@ fn client_and_snapshot_reject_noncanonical_authority() {
         Err(PluginError::InvalidContract)
     ));
 }
+
+#[tokio::test]
+async fn fixed_verification_submits_generated_request_and_checks_response() {
+    use desktop_core::plugins::host::{
+        agent_contract_generated::RfemDiagnosticV2,
+        agent_contract_validation::decode_private_control,
+    };
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let connector = format!("ci_{}", "a".repeat(32));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let expected_connector = connector.clone();
+    let server = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut request = vec![0; 65536];
+        let length = stream.read(&mut request).await.unwrap();
+        let request = String::from_utf8_lossy(&request[..length]);
+        assert!(request.starts_with(&format!("POST /plugin-runtime/connectors/{expected_connector}/diagnostics/application-info HTTP/1.1")));
+        assert!(request.contains("\"expectedResourceRevision\":1"));
+        let body = r#"{"schemaVersion":2,"operationId":"123e4567-e89b-12d3-a456-426614174000","generation":1,"revision":1,"secretRevision":1,"resourceRevision":1,"kind":"applicationInfo","status":"connected","failureCategory":null}"#;
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        stream.write_all(response.as_bytes()).await.unwrap();
+    });
+    let request: RfemDiagnosticV2 = decode_private_control(br#"{"operationId":"123e4567-e89b-12d3-a456-426614174000","expectedGeneration":1,"expectedRevision":1,"expectedSecretRevision":1,"expectedResourceRevision":1,"kind":"applicationInfo"}"#).unwrap();
+    let client =
+        AgentPluginClient::new(&endpoint, "runtime-token-0123456789abcdef0123456789".into())
+            .unwrap();
+    let result = client.verify_read_only(&connector, &request).await;
+    if result.is_err() {
+        server.abort();
+    }
+    assert!(
+        result.is_ok(),
+        "fixed generated verification must reach its Host role handler: {result:?}"
+    );
+    server.await.unwrap();
+}

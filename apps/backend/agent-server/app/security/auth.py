@@ -43,12 +43,19 @@ async def _capture_permission_profile():
 
 
 async def _admit_plugin_scope(thread_id, kwargs, value):
-    from app.agent.plugin_runtime.run_scope import (
-        PLUGIN_SCOPE_KEY, capture_logical_scope, resolve_logical_scope, release_logical_scope,
-        get_plugin_runtime_composition,
-    )
     from app.agent.approval_state import ApprovalStateClient
-    from app.workspace_runtime.environment import load_permission_profile_control_environment
+    from app.agent.plugin_runtime.run_scope import (
+        PLUGIN_ADMISSION_KEY,
+        PLUGIN_SCOPE_KEY,
+        capture_logical_scope,
+        get_plugin_runtime_composition,
+        release_logical_scope,
+        resolve_logical_scope,
+        settle_existing_scopes,
+    )
+    from app.workspace_runtime.environment import (
+        load_permission_profile_control_environment,
+    )
 
     configurable = kwargs["config"].setdefault("configurable", {})
     metadata = value.get("metadata")
@@ -68,6 +75,7 @@ async def _admit_plugin_scope(thread_id, kwargs, value):
             from app.agent.plugin_runtime.registry import PluginRuntimeError
             raise PluginRuntimeError("scopeUnavailable")
     else:
+        await settle_existing_scopes(thread_id)
         profile = await _capture_permission_profile()
         scope = await capture_logical_scope(thread_id, uuid4())
         try:
@@ -80,12 +88,13 @@ async def _admit_plugin_scope(thread_id, kwargs, value):
     # Official admission metadata allows later reconciliation of rejected or
     # unknown acceptance without releasing a prior Thread's active scope.
     metadata[PLUGIN_SCOPE_KEY] = scope.reference
+    metadata[PLUGIN_ADMISSION_KEY] = await get_plugin_runtime_composition().registry.register_admission(scope.reference)
 
 
 def validate_public_plugin_scope(value: Any) -> None:
     """Reject server authority in every writable public envelope."""
     if isinstance(value, Mapping):
-        if {"plugin_scope_ref", "pluginScopeRef", "logical_run_id", "logicalRunId", "effective_run_context"}.intersection(value):
+        if {"plugin_scope_ref", "pluginScopeRef", "plugin_admission_ref", "pluginAdmissionRef", "logical_run_id", "logicalRunId", "effective_run_context"}.intersection(value):
             raise ValueError("SERVER_PLUGIN_SCOPE_FORBIDDEN")
         for child in value.values():
             validate_public_plugin_scope(child)
@@ -358,11 +367,29 @@ async def allow_workspace_runtime_store(
     ctx: Auth.types.AuthContext,
     value: Auth.types.on.store.value,
 ) -> bool:
-    """Grant runtime only the sandbox mapping and exact global profile record."""
+    """Grant runtime owned records and exact bound-thread ExecutionAttempt reads."""
 
     namespace = value.get("namespace")
     if _role(ctx) != "runtime":
         return False
+    from app.agent.params.middleware.approval.gate import ATTEMPT_NAMESPACE
+    candidate_namespace = tuple(namespace or ())
+    if candidate_namespace[:2] == ATTEMPT_NAMESPACE:
+        action = getattr(ctx, "action", None)
+        if action not in {"get", "search"} or len(candidate_namespace) != 3:
+            return False
+        if action == "get" and (not isinstance(value.get("key"), str) or not re.fullmatch(r"[0-9a-f]{64}", value["key"])):
+            return False
+        try:
+            thread_id = UUID(candidate_namespace[2])
+            if str(thread_id) != candidate_namespace[2]:
+                return False
+            metadata, binding = await _bound_thread_metadata(thread_id)
+            _require_execution_version(metadata)
+            await _revalidate_binding(binding)
+        except (ValueError, TypeError, Auth.exceptions.HTTPException):
+            return False
+        return True
     if tuple(namespace or ()) == SANDBOX_MAPPING_NAMESPACE:
         return True
     if tuple(namespace or ()) == ("plugin-runtime", "tool-preferences"):

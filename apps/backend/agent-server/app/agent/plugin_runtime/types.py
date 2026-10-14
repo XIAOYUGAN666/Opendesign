@@ -249,8 +249,8 @@ class PluginResourceReferenceV2(ExactModel):
     artifactVariantId: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9_.-]{0,127}$")]
     providerBuildId: Digest
     toolCatalogDigest: Digest
-    configurationRevision: Revision
-    resourceRevision: Revision
+    configurationRevision: SafeRevision
+    resourceRevision: SafeRevision
     secretRevision: SafeRevision
 
 
@@ -327,7 +327,10 @@ class PluginDeclarationV1(MCPTool):
 
 
 class InstalledPluginPublicationV1(PluginResourceReferenceV2, BoundedControlModel):
-    body_limit: ClassVar[int] = 4 * 1024 * 1024
+    # Internal derivation adds one fixed digest field to each bounded MCP tool.
+    body_limit: ClassVar[int] = 4 * 1024 * 1024 + 1024 * len(
+        ',"semanticFingerprint":"sha256:'.encode("ascii") + b"0" * 64 + b'"'
+    )
     schemaVersion: Literal[1]
     configuration: PluginConfigurationV1
     tools: list[PluginDeclarationV1] = Field(max_length=1024)
@@ -367,7 +370,12 @@ class InstalledPluginPublicationV1(PluginResourceReferenceV2, BoundedControlMode
             ).is_valid(config.values)
         except Exception:
             raise ValueError("invalidOrdinarySchema") from None
-        if not valid:
+        unprepared = (
+            config.revision == 0 and config.effectiveResourceRevision == 0
+            and self.configurationRevision == 0 and self.resourceRevision == 0
+            and config.values == {}
+        )
+        if not valid and not unprepared:
             raise ValueError("invalidOrdinaryConfiguration")
         if len({tool.name for tool in self.tools}) != len(self.tools):
             raise ValueError("duplicateToolDeclaration")
@@ -385,6 +393,13 @@ class InstalledPluginPublicationV1(PluginResourceReferenceV2, BoundedControlMode
         if len(self.model_dump_json().encode("utf-8")) > self.body_limit:
             raise ValueError("controlBodyTooLarge")
         return self
+
+
+class InstalledPluginSubmissionV1(InstalledPluginPublicationV1):
+    """Host submits the signed raw MCP declaration; Agent derives semantics."""
+
+    body_limit: ClassVar[int] = 4 * 1024 * 1024
+    tools: list[MCPTool] = Field(max_length=1024)
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -409,6 +424,8 @@ class VerifiedToolPreviewV1:
 
 
 class ConnectorDescriptorV2(PluginResourceReferenceV2):
+    configurationRevision: Revision
+    resourceRevision: Revision
     connectorInstanceId: ConnectorId
     generation: Revision
     url: str = Field(repr=False)
@@ -432,6 +449,9 @@ class ConnectorDescriptorV2(PluginResourceReferenceV2):
             else {}
         )
         publication = publications.get(self.identity.packageId)
+        if isinstance(info.context, dict):
+            actual_resource = PluginResourceReferenceV2.model_validate(self.model_dump(include=set(PluginResourceReferenceV2.model_fields)))
+            publication = info.context.get("resourcePublications", {}).get(actual_resource.model_dump_json(), publication)
         if not isinstance(publication, InstalledPluginPublicationV1):
             if not self.ordinaryConfiguration:
                 return self
@@ -467,15 +487,37 @@ class ConnectorDescriptorV2(PluginResourceReferenceV2):
         return self
 
 
+class HostInstallationViewV1(ExactModel):
+    resource: PluginResourceReferenceV2
+    enabled: bool
+    generation: SafeRevision
+
+
+class HostExecutionObservationV1(ExactModel):
+    """Host safety projection, not the Provider's lifecycle wire protocol."""
+
+    resource: PluginResourceReferenceV2
+    generation: Revision
+    sequence: Annotated[int, Field(strict=True, ge=0, le=9007199254740991)]
+    state: Literal["idle", "running", "unknown", "draining", "unverifiable"]
+    ageMilliseconds: Annotated[int, Field(strict=True, ge=0, le=5000)]
+
+
 class HostSnapshotV2(BoundedControlModel):
     schemaVersion: Literal[2]
     hostGeneration: OperationId
     revision: Revision
     leaseTtlSeconds: Literal[30]
     connectors: list[ConnectorDescriptorV2] = Field(max_length=64)
+    installations: list[HostInstallationViewV1] = Field(max_length=64)
+    executionObservations: list[HostExecutionObservationV1] = Field(max_length=128)
 
     @model_validator(mode="after")
     def unique_connectors(self):
+        installations = [(item.resource.identity.sourceIdentity, item.resource.identity.packageId) for item in self.installations]
+        observations = [item.resource.model_dump_json() for item in self.executionObservations]
+        if len(set(installations)) != len(installations) or len(set(observations)) != len(observations):
+            raise ValueError("duplicateResourceIdentity")
         for values in (
             [item.connectorInstanceId for item in self.connectors],
             [item.url for item in self.connectors],

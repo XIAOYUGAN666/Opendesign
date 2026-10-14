@@ -30,16 +30,17 @@ async def available_binding(binding):
 authorization._revalidate_binding = available_binding
 
 
-@asynccontextmanager
-async def _empty_fixture_plugin_selection(thread_id, logical_run_id, *, scope_ref):
-    # This isolated concurrency fixture owns no installed plugins.
-    from app.agent.plugin_runtime.run_scope import CapturedScopeInputs
-    yield CapturedScopeInputs(())
-
-
 async def _fixture_permission_profile():
     from app.agent.plugin_runtime.run_scope import get_plugin_runtime_composition
-    get_plugin_runtime_composition().capture_scope_inputs = _empty_fixture_plugin_selection
+    from app.agent.plugin_runtime.types import HostSnapshotV2
+    composition = get_plugin_runtime_composition()
+    async with composition.writer_lock:
+        registry = composition.registry
+        await registry.replace(HostSnapshotV2.model_validate({
+            "schemaVersion": 2, "hostGeneration": registry.host_generation or "00000000-0000-0000-0000-000000000022",
+            "revision": registry.revision + 1, "leaseTtlSeconds": 30,
+            "connectors": [], "installations": [], "executionObservations": [],
+        }))
     from app.agent.approval_state import ApprovalStateClient
     import importlib
     current_environment = importlib.import_module("app.workspace_runtime.environment")

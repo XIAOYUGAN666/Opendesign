@@ -15,6 +15,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
+use zeroize::Zeroize;
 use zip::ZipArchive;
 
 use super::{
@@ -1278,6 +1279,208 @@ impl Installer {
         Ok(())
     }
 
+    /// Commit only the real ready resource. Agent revision and Installer CAS remain distinct.
+    pub(crate) fn commit_prepared_resource(
+        &self,
+        request: &super::agent_contract_generated::MaintenanceRequestV1,
+        decision: &super::agent_contract_generated::MaintenanceDecisionV1,
+        completion: &super::agent_contract_generated::MaintenanceCompletionV1,
+        expected: (u64, &super::configuration::ConfigurationRecord),
+        target: (
+            &super::agent_contract_generated::ConnectorDescriptorV2,
+            &super::types::SoftwareIdentityV1,
+        ),
+    ) -> Result<(), PluginError> {
+        self.apply_prepared_resource(request, decision, completion, expected, target, true)
+    }
+
+    pub(crate) fn validate_prepared_resource(
+        &self,
+        request: &super::agent_contract_generated::MaintenanceRequestV1,
+        decision: &super::agent_contract_generated::MaintenanceDecisionV1,
+        completion: &super::agent_contract_generated::MaintenanceCompletionV1,
+        expected: (u64, &super::configuration::ConfigurationRecord),
+        target: (
+            &super::agent_contract_generated::ConnectorDescriptorV2,
+            &super::types::SoftwareIdentityV1,
+        ),
+    ) -> Result<(), PluginError> {
+        self.apply_prepared_resource(request, decision, completion, expected, target, false)
+    }
+
+    fn apply_prepared_resource(
+        &self,
+        request: &super::agent_contract_generated::MaintenanceRequestV1,
+        decision: &super::agent_contract_generated::MaintenanceDecisionV1,
+        completion: &super::agent_contract_generated::MaintenanceCompletionV1,
+        expected: (u64, &super::configuration::ConfigurationRecord),
+        target: (
+            &super::agent_contract_generated::ConnectorDescriptorV2,
+            &super::types::SoftwareIdentityV1,
+        ),
+        commit: bool,
+    ) -> Result<(), PluginError> {
+        let request =
+            super::secrets::checked_completion(request, decision, completion, "configure")?;
+        let software = target.1;
+        let ordinary = serde_json::to_value(&target.0.ordinary_configuration)
+            .map_err(|_| PluginError::InvalidContract)?;
+        let mut target =
+            serde_json::to_value(target.0).map_err(|_| PluginError::InvalidContract)?;
+        if let Some(serde_json::Value::String(token)) = target.get_mut("bearerToken") {
+            token.zeroize();
+        }
+        let package = expected.1.package_id.as_str();
+        if request["resource"]["identity"]["packageId"] != package {
+            return Err(PluginError::AttachmentRejected);
+        }
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let mut stored = self.stored_records()?;
+        if stored.revision != expected.0 {
+            return Err(PluginError::RevisionConflict);
+        }
+        let configuration = stored
+            .configurations
+            .iter_mut()
+            .find(|record| record.package_id == package)
+            .ok_or(PluginError::InvalidContract)?;
+        if configuration.revision != expected.1.revision
+            || configuration.values != expected.1.values
+            || configuration.credential_bundle_revision()?
+                != expected.1.credential_bundle_revision()?
+            || target["configurationRevision"].as_u64() != Some(configuration.revision)
+            || target["resourceRevision"].as_u64() != Some(configuration.revision)
+            || target["secretRevision"].as_u64()
+                != Some(configuration.credential_bundle_revision()?)
+            || ordinary != configuration.values
+        {
+            return Err(PluginError::RevisionConflict);
+        }
+        configuration.effective_resource_revision = configuration.revision;
+        let installed = stored
+            .installations
+            .iter_mut()
+            .find_map(|entry| match entry {
+                StoredInstallation::Package(record) if record.release.package_id == package => {
+                    Some(record)
+                }
+                _ => None,
+            })
+            .ok_or(PluginError::InvalidContract)?;
+        if software.compatibility != super::types::Compatibility::Compatible
+            || software.product != installed.release.software.product
+            || software.architecture != installed.release.platform.architecture
+            || !installed
+                .release
+                .software
+                .supported_builds
+                .contains(&software.exact_build)
+        {
+            return Err(PluginError::InvalidContract);
+        }
+        for field in [
+            "identity",
+            "pluginVersion",
+            "artifactVariantId",
+            "providerBuildId",
+            "toolCatalogDigest",
+        ] {
+            if target[field] != request["resource"][field] {
+                return Err(PluginError::AttachmentRejected);
+            }
+        }
+        if target["connectorInstanceId"] != installed.connector_instance_id
+            || target["softwareIdentity"] != software.safe_identity
+            || target["generation"].as_u64() != installed.generation.checked_add(1)
+        {
+            return Err(PluginError::AttachmentRejected);
+        }
+        installed.generation = target["generation"]
+            .as_u64()
+            .ok_or(PluginError::InvalidContract)?;
+        installed.software_identity = Some(software.clone());
+        if !commit {
+            return Ok(());
+        }
+        stored.revision = stored
+            .revision
+            .checked_add(1)
+            .filter(|revision| *revision <= super::types::MAX_REVISION)
+            .ok_or(PluginError::RevisionConflict)?;
+        self.save_stored_records(&stored)
+    }
+
+    pub(crate) fn prepare_resource_data_directory(
+        &self,
+        connector: &str,
+    ) -> Result<PathBuf, PluginError> {
+        if !valid_connector_id(connector) {
+            return Err(PluginError::InvalidContract);
+        }
+        let mut path = self.root.clone();
+        for component in ["runtime-state", connector] {
+            no_reparse(&path)?;
+            path.push(component);
+            if !path.exists() {
+                fs::create_dir(&path).map_err(io_error)?;
+            }
+            no_reparse(&path)?;
+        }
+        Ok(path)
+    }
+
+    pub(crate) fn package_schema(
+        &self,
+        record: &InstallationRecordV2,
+        name: &str,
+    ) -> Result<serde_json::Value, PluginError> {
+        if !matches!(
+            name,
+            "startup-envelope.schema.json" | "lifecycle.schema.json"
+        ) {
+            return Err(PluginError::InvalidContract);
+        }
+        serde_json::from_slice(&self.package_file(record, name, 65536)?)
+            .map_err(|_| PluginError::InvalidContract)
+    }
+
+    pub(crate) fn package_file(
+        &self,
+        record: &InstallationRecordV2,
+        name: &str,
+        max_bytes: u64,
+    ) -> Result<Vec<u8>, PluginError> {
+        let relative = safe_member_path(name)?;
+        let directory = self.package_path(&record.release)?;
+        let inventory_bytes = read_bounded(
+            &directory.join(if record.release.native.is_some() {
+                "file-manifest.json"
+            } else {
+                "files.json"
+            }),
+            MAX_RECORD_BYTES,
+        )?;
+        if sha256(&inventory_bytes) != record.release.files_digest {
+            return Err(PluginError::Tampered);
+        }
+        let inventory: serde_json::Value =
+            serde_json::from_slice(&inventory_bytes).map_err(|_| PluginError::Tampered)?;
+        let expected = inventory["files"]
+            .as_array()
+            .and_then(|files| files.iter().find(|file| file["path"] == name))
+            .ok_or(PluginError::InvalidContract)?;
+        let bytes = read_bounded(&checked_existing_path(&directory, &relative)?, max_bytes)?;
+        if expected["byteLength"].as_u64() != Some(bytes.len() as u64)
+            || expected["sha256"] != sha256(&bytes)
+        {
+            return Err(PluginError::Tampered);
+        }
+        Ok(bytes)
+    }
+
     /// Both public installation CAS and private configuration CAS share this owner lock.
     pub fn save_configuration(
         &self,
@@ -1821,16 +2024,15 @@ impl Installer {
         if !expected.contains(catalog_file) {
             return Err(PluginError::Tampered);
         }
-        let preview: serde_json::Value = serde_json::from_slice(&read_bounded(
-            &directory.join(catalog_file),
-            4 * 1024 * 1024,
-        )?)
-        .map_err(|_| PluginError::Tampered)?;
-        if preview.get("normalizationVersion") != Some(&serde_json::json!(1))
+        let preview_bytes = read_bounded(&directory.join(catalog_file), 4 * 1024 * 1024)?;
+        let preview: serde_json::Value =
+            serde_json::from_slice(&preview_bytes).map_err(|_| PluginError::Tampered)?;
+        if canonical_bytes(&preview)? != preview_bytes
+            || preview.get("normalizationVersion") != Some(&serde_json::json!(1))
             || !preview
                 .get("tools")
                 .is_some_and(serde_json::Value::is_array)
-            || sha256(&canonical_bytes(&preview)?) != release.tool_catalog_digest
+            || sha256(&preview_bytes) != release.tool_catalog_digest
         {
             return Err(PluginError::Tampered);
         }

@@ -55,7 +55,7 @@ async def diagnose_application_info(
             status=status, failureCategory=failure,
         )
 
-    admit = getattr(registry, "admit_diagnostic", None)
+    admit = getattr(registry, "admit_verification", None)
     if admit is None:
         # T20 must borrow this fixed read-only operation through Host admission.
         # Stored keys and successful declaration discovery cannot verify a connection.
@@ -63,8 +63,6 @@ async def diagnose_application_info(
     try:
         async with admit(
             descriptor, operation_id=request.operationId,
-            secret_revision=request.expectedSecretRevision,
-            resource_revision=request.expectedResourceRevision,
         ):
             async with asyncio.timeout(15):
                 async with discover(
@@ -80,7 +78,7 @@ async def diagnose_application_info(
                         "type": "tool_call", "id": "diagnostic", "name": entry.adapter_tool_name, "args": {},
                     })
                     if message.status == "error":
-                        return result()
+                        raise PluginRuntimeError("resultUnknown")
                     artifact = message.artifact
                     data = artifact.get("structured_content") if isinstance(artifact, dict) else None
                     if (
@@ -88,7 +86,7 @@ async def diagnose_application_info(
                         or not isinstance(data.get("version"), str)
                         or not 1 <= len(data["version"]) <= 40
                     ):
-                        return result()
+                        raise PluginRuntimeError("resultUnknown")
             # Admission exit also confirms the borrowed operation remained valid.
         return result("connected", None)
     except GraphInterrupt:

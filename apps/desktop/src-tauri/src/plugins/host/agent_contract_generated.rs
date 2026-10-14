@@ -41,6 +41,14 @@ impl super::agent_contract_validation::sealed::Sealed for ExpectedConnectorV1 {}
 impl super::agent_contract_validation::AgentControlModel for ExpectedConnectorV1 {
     const SCHEMA_NAME: &'static str = "ExpectedConnectorV1";
 }
+impl super::agent_contract_validation::sealed::Sealed for HostExecutionObservationV1 {}
+impl super::agent_contract_validation::AgentControlModel for HostExecutionObservationV1 {
+    const SCHEMA_NAME: &'static str = "HostExecutionObservationV1";
+}
+impl super::agent_contract_validation::sealed::Sealed for HostInstallationViewV1 {}
+impl super::agent_contract_validation::AgentControlModel for HostInstallationViewV1 {
+    const SCHEMA_NAME: &'static str = "HostInstallationViewV1";
+}
 impl super::agent_contract_validation::sealed::Sealed for HostRevisionV1 {}
 impl super::agent_contract_validation::AgentControlModel for HostRevisionV1 {
     const SCHEMA_NAME: &'static str = "HostRevisionV1";
@@ -60,6 +68,10 @@ impl super::agent_contract_validation::AgentControlModel for Icon {
 impl super::agent_contract_validation::sealed::Sealed for InstalledPluginPublicationV1 {}
 impl super::agent_contract_validation::AgentControlModel for InstalledPluginPublicationV1 {
     const SCHEMA_NAME: &'static str = "InstalledPluginPublicationV1";
+}
+impl super::agent_contract_validation::sealed::Sealed for InstalledPluginSubmissionV1 {}
+impl super::agent_contract_validation::AgentControlModel for InstalledPluginSubmissionV1 {
+    const SCHEMA_NAME: &'static str = "InstalledPluginSubmissionV1";
 }
 impl super::agent_contract_validation::sealed::Sealed for MaintenanceCompletionV1 {}
 impl super::agent_contract_validation::AgentControlModel for MaintenanceCompletionV1 {
@@ -124,6 +136,10 @@ impl super::agent_contract_validation::AgentControlModel for RegistryStatusV1 {
 impl super::agent_contract_validation::sealed::Sealed for SecretSlotStatusV1 {}
 impl super::agent_contract_validation::AgentControlModel for SecretSlotStatusV1 {
     const SCHEMA_NAME: &'static str = "SecretSlotStatusV1";
+}
+impl super::agent_contract_validation::sealed::Sealed for Tool {}
+impl super::agent_contract_validation::AgentControlModel for Tool {
+    const SCHEMA_NAME: &'static str = "Tool";
 }
 impl super::agent_contract_validation::sealed::Sealed for ToolAnnotations {}
 impl super::agent_contract_validation::AgentControlModel for ToolAnnotations {
