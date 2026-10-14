@@ -122,7 +122,9 @@ pub struct InstallationAcceptanceV1 {
     host_contract: u32,
     agent_contract: u32,
     startup_envelope_version: u32,
-    software_build: String,
+    software_build: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    plugin_root_digest: Option<String>,
 }
 impl InstallationAcceptanceV1 {
     pub fn accept(
@@ -139,10 +141,40 @@ impl InstallationAcceptanceV1 {
             host_contract: 1,
             agent_contract: 1,
             startup_envelope_version: r.release.startup_envelope_version,
-            software_build: software_build.into(),
+            software_build: Some(software_build.into()),
+            plugin_root_digest: None,
         };
         acceptance.verify_binding(r)?;
         Ok(acceptance)
+    }
+    /// Package authorization does not invent an observed engineering-software build.
+    /// The root digest is a Host transaction fact, not another publisher-signed field.
+    pub fn accept_package(
+        verified: &VerifiedRelease,
+        accepted_at: u64,
+        trusted_root: &[u8],
+    ) -> Result<Self, PluginError> {
+        parse_plugin_manifest(trusted_root)?.verify_receipt(verified.manifest())?;
+        let r = &verified.signed;
+        let acceptance = Self {
+            receipt_sha256: sha256(&canonical_bytes(r)?),
+            archive_sha256: r.archive.sha256.clone(),
+            files_digest: r.release.files_digest.clone(),
+            accepted_at,
+            host_contract: 1,
+            agent_contract: 1,
+            startup_envelope_version: r.release.startup_envelope_version,
+            software_build: None,
+            plugin_root_digest: Some(sha256(trusted_root)),
+        };
+        acceptance.verify_binding(r)?;
+        Ok(acceptance)
+    }
+    pub(crate) fn verify_root(&self, root: &[u8]) -> Result<(), PluginError> {
+        if self.plugin_root_digest.as_deref() != Some(sha256(root).as_str()) {
+            return Err(PluginError::ArtifactMismatch);
+        }
+        Ok(())
     }
     pub(crate) fn verify_binding(&self, receipt: &SignedReleaseV1) -> Result<(), PluginError> {
         if self.receipt_sha256 != sha256(&canonical_bytes(receipt)?)
@@ -154,13 +186,23 @@ impl InstallationAcceptanceV1 {
         if self.accepted_at < receipt.not_before || self.accepted_at >= receipt.expires_at {
             return Err(PluginError::ReleaseExpired);
         }
-        self.verify_compatibility(
-            receipt,
-            self.host_contract,
-            self.agent_contract,
-            self.startup_envelope_version,
-            &self.software_build,
-        )
+        if !receipt.release.host_contract.supports(self.host_contract)
+            || !receipt.release.agent_contract.supports(self.agent_contract)
+            || !matches!(self.startup_envelope_version, 1 | 2)
+            || receipt.release.startup_envelope_version != self.startup_envelope_version
+        {
+            return Err(PluginError::InvalidContract);
+        }
+        if let Some(build) = &self.software_build {
+            self.verify_compatibility(
+                receipt,
+                self.host_contract,
+                self.agent_contract,
+                self.startup_envelope_version,
+                build,
+            )?;
+        }
+        Ok(())
     }
     /// Runtime owners must also check the current detected context and revalidate installed files.
     /// Neither an acceptance fact nor receipt authorization substitutes for directory integrity.

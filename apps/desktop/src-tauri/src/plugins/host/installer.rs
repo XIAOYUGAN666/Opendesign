@@ -3,7 +3,7 @@
 use std::{
     collections::BTreeSet,
     fs::{self, File, OpenOptions},
-    io::Read,
+    io::{Read, Write},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -18,8 +18,13 @@ use uuid::Uuid;
 use zip::ZipArchive;
 
 use super::{
+    catalog::SignedReleaseV1,
+    marketplace::InstallationAcceptanceV1,
     snapshot::{append_json_snapshot, read_json_snapshot},
-    trust::{canonical_bytes, encode_digest, sha256, VerifiedRelease},
+    trust::{
+        canonical_bytes, encode_digest, sha256, validate_release_structure, PublisherTrust,
+        VerifiedRelease,
+    },
     types::{valid_connector_id, valid_digest, PluginError, ReleaseManifestV1},
 };
 
@@ -340,6 +345,76 @@ pub struct InstallationRecordV1 {
     pub software_identity: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NativeActivationStateV2 {
+    NotRequired,
+    PendingSoftware,
+    PendingStart,
+    Active,
+    Repair,
+}
+
+/// Host-owned installed-package fact. A legacy record never supplies these trust facts.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InstallationRecordV2 {
+    pub connector_instance_id: String,
+    pub release: ReleaseManifestV1,
+    pub archive_digest: String,
+    pub preferred_port: u16,
+    pub generation: u64,
+    pub secret_revision: u64,
+    pub pending_secret_revision: Option<u64>,
+    pub verified_secret_revision: Option<u64>,
+    pub enabled: bool,
+    pub software_identity: Option<super::types::SoftwareIdentityV1>,
+    pub native_activation: NativeActivationStateV2,
+    pub native_error: Option<PluginError>,
+    pub original_receipt: SignedReleaseV1,
+    pub acceptance: InstallationAcceptanceV1,
+    pub trusted_plugin_root: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    content = "record",
+    rename_all = "camelCase",
+    deny_unknown_fields
+)]
+enum StoredInstallation {
+    Legacy(Box<InstallationRecordV1>),
+    Package(Box<InstallationRecordV2>),
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct InstallationsV2 {
+    schema_version: u32,
+    revision: u64,
+    installations: Vec<StoredInstallation>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct InstallJournalV2 {
+    schema_version: u32,
+    operation_id: Uuid,
+    phase: String,
+    record: InstallationRecordV2,
+}
+
+pub struct PackageInstallOperationContext<'a, Stage> {
+    pub cancelled: &'a AtomicBool,
+    pub operation_id: Uuid,
+    pub connector_id: &'a str,
+    pub expected_revision: u64,
+    pub accepted_at: u64,
+    pub trusted_plugin_root: &'a [u8],
+    pub report_stage: Stage,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InstallProgressStage {
     Extracting,
@@ -419,25 +494,497 @@ impl Installer {
     }
 
     pub fn records(&self) -> Result<InstallationsV1, PluginError> {
-        let path = self.root.join("installations.json");
-        let records = read_json_state(&path, MAX_RECORD_BYTES, MAX_RECORD_LOG_BYTES)?
-            .unwrap_or_else(|| InstallationsV1 {
-                schema_version: 1,
-                revision: 1,
-                installations: vec![],
+        let stored = self.stored_records()?;
+        Ok(InstallationsV1 {
+            schema_version: 1,
+            revision: stored.revision,
+            installations: stored
+                .installations
+                .into_iter()
+                .filter_map(|item| match item {
+                    StoredInstallation::Legacy(record) => Some(*record),
+                    StoredInstallation::Package(_) => None,
+                })
+                .collect(),
+        })
+    }
+
+    pub fn package_records(&self) -> Result<Vec<InstallationRecordV2>, PluginError> {
+        Ok(self
+            .stored_records()?
+            .installations
+            .into_iter()
+            .filter_map(|item| match item {
+                StoredInstallation::Package(record) => Some(*record),
+                StoredInstallation::Legacy(_) => None,
+            })
+            .collect())
+    }
+
+    fn legacy_native_record(record: &InstallationRecordV2, identity: &str) -> InstallationRecordV1 {
+        InstallationRecordV1 {
+            connector_instance_id: record.connector_instance_id.clone(),
+            release: record.release.clone(),
+            archive_digest: record.archive_digest.clone(),
+            preferred_port: record.preferred_port,
+            generation: record.generation,
+            secret_revision: record.secret_revision,
+            pending_secret_revision: record.pending_secret_revision,
+            verified_secret_revision: record.verified_secret_revision,
+            software_identity: identity.into(),
+        }
+    }
+
+    pub(crate) fn observed_native_record(
+        record: &InstallationRecordV2,
+    ) -> Option<InstallationRecordV1> {
+        record
+            .software_identity
+            .as_ref()
+            .map(|software| Self::legacy_native_record(record, &software.safe_identity))
+    }
+
+    pub(crate) fn record_native_state(
+        &self,
+        connector: &str,
+        state: NativeActivationStateV2,
+        error: PluginError,
+    ) -> Result<(), PluginError> {
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let mut store = self.stored_records()?;
+        let record = store
+            .installations
+            .iter_mut()
+            .find_map(|item| match item {
+                StoredInstallation::Package(record)
+                    if record.connector_instance_id == connector =>
+                {
+                    Some(record)
+                }
+                _ => None,
+            })
+            .ok_or(PluginError::InvalidContract)?;
+        if record.release.native.is_none()
+            || !matches!(
+                state,
+                NativeActivationStateV2::PendingSoftware | NativeActivationStateV2::Repair
+            )
+        {
+            return Err(PluginError::InvalidContract);
+        }
+        if record.native_activation == state && record.native_error == Some(error) {
+            return Ok(());
+        }
+        record.native_activation = state;
+        record.native_error = Some(error);
+        store.revision = store
+            .revision
+            .checked_add(1)
+            .filter(|r| *r <= super::types::MAX_REVISION)
+            .ok_or(PluginError::RevisionConflict)?;
+        self.save_stored_records(&store)
+    }
+
+    fn validate_package_record(record: &InstallationRecordV2) -> Result<(), PluginError> {
+        validate_release_structure(&record.release)?;
+        if record.original_receipt.release != record.release
+            || record.original_receipt.archive.sha256 != record.archive_digest
+        {
+            return Err(PluginError::ArtifactMismatch);
+        }
+        record.acceptance.verify_binding(&record.original_receipt)?;
+        record
+            .acceptance
+            .verify_root(record.trusted_plugin_root.as_bytes())?;
+        super::manifest::parse_plugin_manifest(record.trusted_plugin_root.as_bytes())?
+            .verify_receipt(&record.release)?;
+        if let Some(software) = &record.software_identity {
+            if software.product != record.release.software.product
+                || software.architecture != record.release.platform.architecture
+                || software.compatibility != super::types::Compatibility::Compatible
+                || software.safe_identity.is_empty()
+            {
+                return Err(PluginError::InvalidContract);
+            }
+            record.acceptance.verify_compatibility(
+                &record.original_receipt,
+                1,
+                1,
+                record.release.startup_envelope_version,
+                &software.exact_build,
+            )?;
+        }
+        if (record.release.native.is_none()
+            && record.native_activation != NativeActivationStateV2::NotRequired)
+            || (record.release.native.is_some()
+                && record.native_activation == NativeActivationStateV2::NotRequired)
+            || (matches!(
+                record.native_activation,
+                NativeActivationStateV2::PendingStart | NativeActivationStateV2::Active
+            ) && record.software_identity.is_none())
+        {
+            return Err(PluginError::InvalidContract);
+        }
+        Ok(())
+    }
+
+    /// The original signature and install-time authority survive catalog expiry.
+    /// Current runtime software compatibility remains a separate activation check.
+    pub fn verify_package_record(
+        &self,
+        record: &InstallationRecordV2,
+        trust: &PublisherTrust,
+    ) -> Result<(), PluginError> {
+        Self::validate_package_record(record)?;
+        trust.verify_installed(&record.original_receipt, &record.acceptance)?;
+        self.verify_package_directory(&self.package_path(&record.release)?, record)
+    }
+
+    /// Original signature and historical acceptance are replacement metadata,
+    /// independently of the old directory's current execution eligibility.
+    pub(crate) fn verify_package_history(
+        &self,
+        record: &InstallationRecordV2,
+        trust: &PublisherTrust,
+    ) -> Result<(), PluginError> {
+        Self::validate_package_record(record)?;
+        trust.authenticate_receipt(&record.original_receipt)
+    }
+
+    fn verify_package_directory(
+        &self,
+        directory: &Path,
+        record: &InstallationRecordV2,
+    ) -> Result<(), PluginError> {
+        self.verify_directory(directory, &record.release)?;
+        let root = read_bounded(&directory.join("plugin.json"), 65536)?;
+        if root != record.trusted_plugin_root.as_bytes() {
+            return Err(PluginError::ArtifactMismatch);
+        }
+        record.acceptance.verify_root(&root)?;
+        let manifest = super::manifest::parse_plugin_manifest(&root)?;
+        let native = manifest
+            .native
+            .as_ref()
+            .ok_or(PluginError::InvalidContract)?;
+        let schema = serde_json::from_slice(&read_bounded(
+            &directory.join(&native.configuration_schema_path),
+            65536,
+        )?)
+        .map_err(|_| PluginError::InvalidContract)?;
+        super::manifest::derive_configuration_rules(&schema, &native.secret_slots)?;
+        Ok(())
+    }
+
+    pub fn install_package(
+        &self,
+        verified: &VerifiedRelease,
+        bytes: &[u8],
+        context: &PackageInstallOperationContext<'_, impl Fn(InstallProgressStage) + Send + Sync>,
+    ) -> Result<InstallationRecordV2, PluginError> {
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        if !valid_connector_id(context.connector_id) || context.operation_id.is_nil() {
+            return Err(PluginError::InvalidContract);
+        }
+        if context.cancelled.load(Ordering::Acquire) {
+            return Err(PluginError::OperationCancelled);
+        }
+        if bytes.len() as u64 != verified.archive_length()
+            || sha256(bytes) != verified.archive_digest()
+        {
+            return Err(PluginError::ArtifactMismatch);
+        }
+        let mut store = self.stored_records()?;
+        if store.revision != context.expected_revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        let mut previous = None;
+        let mut enabled = true;
+        for item in &store.installations {
+            let old = match item {
+                StoredInstallation::Legacy(old) => old.as_ref().clone(),
+                StoredInstallation::Package(old) => {
+                    if old.release.package_id == verified.manifest().package_id {
+                        enabled = old.enabled;
+                    }
+                    Self::legacy_native_record(old, "")
+                }
+            };
+            if old.connector_instance_id == context.connector_id
+                && old.release.package_id != verified.manifest().package_id
+            {
+                return Err(PluginError::InvalidContract);
+            }
+            if old.release.package_id == verified.manifest().package_id {
+                if old.connector_instance_id != context.connector_id {
+                    return Err(PluginError::RevisionConflict);
+                }
+                if verified.manifest().plugin_version < old.release.plugin_version
+                    || verified.manifest().release_sequence < old.release.release_sequence
+                {
+                    return Err(PluginError::DowngradeRejected);
+                }
+                if verified.manifest().plugin_version == old.release.plugin_version
+                    && verified.archive_digest() != old.archive_digest
+                {
+                    return Err(PluginError::ArtifactMismatch);
+                }
+                previous = Some(old);
+            }
+        }
+        if store.installations.len() >= 64 && previous.is_none() {
+            return Err(PluginError::InvalidContract);
+        }
+        let acceptance = InstallationAcceptanceV1::accept_package(
+            verified,
+            context.accepted_at,
+            context.trusted_plugin_root,
+        )?;
+        let record = InstallationRecordV2 {
+            connector_instance_id: context.connector_id.into(),
+            release: verified.manifest().clone(),
+            archive_digest: verified.archive_digest().into(),
+            preferred_port: previous.as_ref().map_or(8765, |r| r.preferred_port),
+            generation: previous.as_ref().map_or(0, |r| r.generation),
+            secret_revision: previous.as_ref().map_or(0, |r| r.secret_revision),
+            pending_secret_revision: previous.as_ref().and_then(|r| r.pending_secret_revision),
+            verified_secret_revision: None,
+            enabled,
+            software_identity: None,
+            native_activation: if verified.manifest().native.is_some() {
+                NativeActivationStateV2::PendingSoftware
+            } else {
+                NativeActivationStateV2::NotRequired
+            },
+            native_error: None,
+            original_receipt: verified.signed.clone(),
+            acceptance,
+            trusted_plugin_root: std::str::from_utf8(context.trusted_plugin_root)
+                .map_err(|_| PluginError::InvalidContract)?
+                .into(),
+        };
+        let operation = context.operation_id;
+        let staging = self.root.join("staging").join(operation.to_string());
+        let archive = self.root.join("staging").join(format!("{operation}.zip"));
+        let journal_path = self.root.join("journals").join(format!("{operation}.json"));
+        let mut journal = InstallJournalV2 {
+            schema_version: 2,
+            operation_id: operation,
+            phase: "created".into(),
+            record: record.clone(),
+        };
+        write_json_snapshot(
+            &journal_path,
+            &journal,
+            MAX_JOURNAL_BYTES,
+            MAX_JOURNAL_LOG_BYTES,
+        )?;
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&archive)
+            .map_err(io_error)?
+            .write_all(bytes)
+            .map_err(io_error)?;
+        fs::create_dir(&staging).map_err(io_error)?;
+        let result = (|| {
+            journal.phase = "extracting".into();
+            write_json_snapshot(
+                &journal_path,
+                &journal,
+                MAX_JOURNAL_BYTES,
+                MAX_JOURNAL_LOG_BYTES,
+            )?;
+            (context.report_stage)(InstallProgressStage::Extracting);
+            self.extract(&archive, &staging, context.cancelled)?;
+            (context.report_stage)(InstallProgressStage::Verifying);
+            self.verify_package_directory(&staging, &record)?;
+            journal.phase = "publishing".into();
+            write_json_snapshot(
+                &journal_path,
+                &journal,
+                MAX_JOURNAL_BYTES,
+                MAX_JOURNAL_LOG_BYTES,
+            )?;
+            (context.report_stage)(InstallProgressStage::Publishing);
+            if context.cancelled.load(Ordering::Acquire) {
+                return Err(PluginError::OperationCancelled);
+            }
+            let destination = self.package_path(&record.release)?;
+            if destination.exists() {
+                self.verify_package_directory(&destination, &record)?;
+            } else {
+                copy_directory(&staging, &destination)?;
+                if let Err(error) = self.verify_package_directory(&destination, &record) {
+                    self.remove_unreferenced_package(&destination)?;
+                    return Err(error);
+                }
+            }
+            // Publication crossed the asset boundary. Cancellation can no longer erase this fact.
+            store.schema_version = 2;
+            store.installations.retain(|item| match item {
+                StoredInstallation::Legacy(old) => {
+                    old.release.package_id != record.release.package_id
+                }
+                StoredInstallation::Package(old) => {
+                    old.release.package_id != record.release.package_id
+                }
             });
+            store
+                .installations
+                .push(StoredInstallation::Package(Box::new(record.clone())));
+            store.revision = store
+                .revision
+                .checked_add(1)
+                .filter(|r| *r <= super::types::MAX_REVISION)
+                .ok_or(PluginError::RevisionConflict)?;
+            self.save_stored_records(&store)?;
+            // Read back the committed record and every asset before reporting package success.
+            let committed = self
+                .package_records()?
+                .into_iter()
+                .find(|r| {
+                    r.connector_instance_id == record.connector_instance_id
+                        && r.archive_digest == record.archive_digest
+                })
+                .ok_or(PluginError::StorageUnavailable)?;
+            self.verify_package_directory(&destination, &committed)?;
+            journal.phase = "complete".into();
+            write_json_snapshot(
+                &journal_path,
+                &journal,
+                MAX_JOURNAL_BYTES,
+                MAX_JOURNAL_LOG_BYTES,
+            )?;
+            (context.report_stage)(InstallProgressStage::Activating);
+            Ok(committed)
+        })();
+        if staging.exists() {
+            checked_child_path(&self.root, &staging)?;
+            fs::remove_dir_all(&staging).map_err(io_error)?;
+        }
+        if archive.exists() {
+            checked_child_path(&self.root, &archive)?;
+            fs::remove_file(&archive).map_err(io_error)?;
+        }
+        result
+    }
+
+    /// Native failure is a separate result; the trusted package record is retained.
+    pub fn activate_package(
+        &self,
+        connector: &str,
+        software: super::types::SoftwareIdentityV1,
+        trust: &PublisherTrust,
+        cancelled: &AtomicBool,
+        activate: impl FnOnce(&InstallationRecordV1, &Path) -> Result<(), PluginError>,
+    ) -> Result<InstallationRecordV2, PluginError> {
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let mut store = self.stored_records()?;
+        let item = store
+            .installations
+            .iter_mut()
+            .find_map(|item| match item {
+                StoredInstallation::Package(record)
+                    if record.connector_instance_id == connector =>
+                {
+                    Some(record)
+                }
+                _ => None,
+            })
+            .ok_or(PluginError::InvalidContract)?;
+        self.verify_package_record(item, trust)?;
+        if item.release.native.is_none() {
+            return Err(PluginError::UnsupportedOperation);
+        }
+        item.acceptance.verify_compatibility(
+            &item.original_receipt,
+            1,
+            1,
+            item.release.startup_envelope_version,
+            &software.exact_build,
+        )?;
+        if software.product != item.release.software.product
+            || software.architecture != item.release.platform.architecture
+            || software.compatibility != super::types::Compatibility::Compatible
+        {
+            return Err(PluginError::InvalidContract);
+        }
+        if cancelled.load(Ordering::Acquire) {
+            return Ok(item.as_ref().clone());
+        }
+        item.software_identity = Some(software.clone());
+        let native_record = Self::legacy_native_record(item, &software.safe_identity);
+        let result = activate(&native_record, &self.package_path(&item.release)?);
+        item.native_activation = if result.is_ok() {
+            NativeActivationStateV2::PendingStart
+        } else {
+            NativeActivationStateV2::Repair
+        };
+        item.native_error = result.err();
+        let updated = item.as_ref().clone();
+        store.revision = store
+            .revision
+            .checked_add(1)
+            .filter(|r| *r <= super::types::MAX_REVISION)
+            .ok_or(PluginError::RevisionConflict)?;
+        self.save_stored_records(&store)?;
+        Ok(updated)
+    }
+
+    fn stored_records(&self) -> Result<InstallationsV2, PluginError> {
+        let path = self.root.join("installations.json");
+        let raw: serde_json::Value =
+            read_json_state(&path, MAX_RECORD_BYTES, MAX_RECORD_LOG_BYTES)?.unwrap_or_else(
+                || serde_json::json!({"schemaVersion":1,"revision":1,"installations":[]}),
+            );
+        let records = match raw.get("schemaVersion").and_then(serde_json::Value::as_u64) {
+            Some(1) => {
+                let legacy: InstallationsV1 =
+                    serde_json::from_value(raw).map_err(|_| PluginError::Tampered)?;
+                InstallationsV2 {
+                    schema_version: 1,
+                    revision: legacy.revision,
+                    installations: legacy
+                        .installations
+                        .into_iter()
+                        .map(|record| StoredInstallation::Legacy(Box::new(record)))
+                        .collect(),
+                }
+            }
+            Some(2) => serde_json::from_value(raw).map_err(|_| PluginError::Tampered)?,
+            _ => return Err(PluginError::Tampered),
+        };
         let mut ids = BTreeSet::new();
-        if records.schema_version != 1
-            || records.revision == 0
+        let mut package_ids = BTreeSet::new();
+        if records.revision == 0
             || records.revision > super::types::MAX_REVISION
             || records.installations.len() > 64
         {
             return Err(PluginError::Tampered);
         }
-        for record in &records.installations {
-            record.release.validate()?;
+        for item in &records.installations {
+            let record = match item {
+                StoredInstallation::Legacy(record) => {
+                    record.release.validate()?;
+                    record.as_ref().clone()
+                }
+                StoredInstallation::Package(record) => {
+                    Self::validate_package_record(record)?;
+                    Self::legacy_native_record(record, "")
+                }
+            };
             if !valid_connector_id(&record.connector_instance_id)
-                || !ids.insert(&record.connector_instance_id)
+                || !ids.insert(record.connector_instance_id.clone())
                 || !valid_digest(&record.archive_digest)
                 || record.preferred_port < 1024
                 || record.generation > super::types::MAX_REVISION
@@ -451,14 +998,52 @@ impl Installer {
             {
                 return Err(PluginError::Tampered);
             }
+            if records.schema_version == 2 && !package_ids.insert(record.release.package_id.clone())
+            {
+                return Err(PluginError::Tampered);
+            }
         }
         Ok(records)
     }
 
     fn save_records(&self, records: &InstallationsV1) -> Result<(), PluginError> {
+        let mut stored = self.stored_records()?;
+        let packages: Vec<_> = stored
+            .installations
+            .into_iter()
+            .filter(|item| matches!(item, StoredInstallation::Package(_)))
+            .collect();
+        if records.installations.iter().any(|legacy| packages.iter().any(|item| {
+            matches!(item, StoredInstallation::Package(package) if package.release.package_id == legacy.release.package_id || package.connector_instance_id == legacy.connector_instance_id)
+        })) {
+            return Err(PluginError::RevisionConflict);
+        }
+        if stored.schema_version == 1 {
+            return write_json_snapshot(
+                &self.root.join("installations.json"),
+                records,
+                MAX_RECORD_BYTES,
+                MAX_RECORD_LOG_BYTES,
+            );
+        }
+        stored.revision = records.revision;
+        stored.installations = records
+            .installations
+            .iter()
+            .cloned()
+            .map(|record| StoredInstallation::Legacy(Box::new(record)))
+            .chain(packages)
+            .collect();
+        self.save_stored_records(&stored)
+    }
+
+    fn save_stored_records(&self, records: &InstallationsV2) -> Result<(), PluginError> {
+        // A single journal retains strict V1 entries before its first V2 snapshot.
+        // Its snapshot transport must decode both versions while checking every line digest.
+        let records = serde_json::to_value(records).map_err(|_| PluginError::InvalidContract)?;
         write_json_snapshot(
             &self.root.join("installations.json"),
-            records,
+            &records,
             MAX_RECORD_BYTES,
             MAX_RECORD_LOG_BYTES,
         )
@@ -486,7 +1071,7 @@ impl Installer {
     }
 
     pub fn package_path(&self, release: &ReleaseManifestV1) -> Result<PathBuf, PluginError> {
-        release.validate()?;
+        validate_release_structure(release)?;
         let digest = release
             .files_digest
             .strip_prefix("sha256:")
@@ -558,6 +1143,20 @@ impl Installer {
         let journals = checked_existing_path(&self.root, Path::new("journals"))?;
         let mut candidate = None;
         for path in journal_paths(&journals)? {
+            let raw: serde_json::Value =
+                read_json_state(&path, MAX_JOURNAL_BYTES, MAX_JOURNAL_LOG_BYTES)?
+                    .ok_or(PluginError::Tampered)?;
+            if raw.get("schemaVersion") == Some(&serde_json::json!(2)) {
+                let package: InstallJournalV2 =
+                    serde_json::from_value(raw).map_err(|_| PluginError::Tampered)?;
+                Self::validate_package_record(&package.record)?;
+                if path.file_stem().and_then(|value| value.to_str())
+                    != Some(&package.operation_id.to_string())
+                {
+                    return Err(PluginError::Tampered);
+                }
+                continue;
+            }
             let journal: InstallJournalV1 =
                 read_json_state(&path, MAX_JOURNAL_BYTES, MAX_JOURNAL_LOG_BYTES)?
                     .ok_or(PluginError::Tampered)?;
@@ -822,11 +1421,13 @@ impl Installer {
                 .strip_prefix(&self.root)
                 .map_err(|_| PluginError::UnsafeArchive)?,
         )?;
-        if ReleaseManifestV1::decode(&read_bounded(
+        let asset_release: ReleaseManifestV1 = serde_json::from_slice(&read_bounded(
             &directory.join(profile.manifest_file()),
             65536,
-        )?)? != *release
-        {
+        )?)
+        .map_err(|_| PluginError::InvalidContract)?;
+        validate_release_structure(&asset_release)?;
+        if asset_release != *release {
             return Err(PluginError::Tampered);
         }
         let inventory = read_bounded(&directory.join(profile.inventory_file()), 8 * 1024 * 1024)?;
@@ -1001,6 +1602,83 @@ impl Installer {
         let journals = checked_existing_path(&self.root, Path::new("journals"))?;
         let staging_root = checked_existing_path(&self.root, Path::new("staging"))?;
         for path in journal_paths(&journals)? {
+            let raw: serde_json::Value =
+                read_json_state(&path, MAX_JOURNAL_BYTES, MAX_JOURNAL_LOG_BYTES)?
+                    .ok_or(PluginError::Tampered)?;
+            if raw.get("schemaVersion") == Some(&serde_json::json!(2)) {
+                let mut journal: InstallJournalV2 =
+                    serde_json::from_value(raw).map_err(|_| PluginError::Tampered)?;
+                Self::validate_package_record(&journal.record)?;
+                if path.file_stem().and_then(|value| value.to_str())
+                    != Some(&journal.operation_id.to_string())
+                    || !matches!(
+                        journal.phase.as_str(),
+                        "created"
+                            | "extracting"
+                            | "publishing"
+                            | "complete"
+                            | "aborted"
+                            | "discarded"
+                    )
+                {
+                    return Err(PluginError::Tampered);
+                }
+                let staging = staging_root.join(journal.operation_id.to_string());
+                if staging.exists() {
+                    checked_child_path(&staging_root, &staging)?;
+                    fs::remove_dir_all(&staging).map_err(io_error)?;
+                }
+                let archive = staging_root.join(format!("{}.zip", journal.operation_id));
+                if archive.exists() {
+                    checked_child_path(&staging_root, &archive)?;
+                    fs::remove_file(&archive).map_err(io_error)?;
+                }
+                // Terminal journals describe historical transactions, not the acceptance
+                // timestamp of a later identical reinstall. Their own binding is validated
+                // above; current execution always revalidates its authoritative record/assets.
+                if matches!(journal.phase.as_str(), "complete" | "aborted" | "discarded") {
+                    continue;
+                }
+                let committed = self.package_records()?.into_iter().find(|record| {
+                    record.connector_instance_id == journal.record.connector_instance_id
+                        && record.archive_digest == journal.record.archive_digest
+                        && record.release == journal.record.release
+                });
+                if let Some(record) = committed {
+                    if record.original_receipt != journal.record.original_receipt
+                        || record.trusted_plugin_root != journal.record.trusted_plugin_root
+                        || canonical_bytes(&record.acceptance)?
+                            != canonical_bytes(&journal.record.acceptance)?
+                    {
+                        return Err(PluginError::ArtifactMismatch);
+                    }
+                    self.verify_package_directory(&self.package_path(&record.release)?, &record)?;
+                    journal.phase = "complete".into();
+                } else {
+                    let destination = self.package_path(&journal.record.release)?;
+                    let referenced = self.stored_records()?.installations.iter().any(|item| {
+                        let release = match item {
+                            StoredInstallation::Legacy(record) => &record.release,
+                            StoredInstallation::Package(record) => &record.release,
+                        };
+                        self.package_path(release)
+                            .is_ok_and(|path| path == destination)
+                    });
+                    if destination.exists()
+                        && !referenced
+                        && self
+                            .verify_package_directory(&destination, &journal.record)
+                            .is_err()
+                    {
+                        self.remove_unreferenced_package(&destination)?;
+                        journal.phase = "discarded".into();
+                    } else {
+                        journal.phase = "aborted".into();
+                    }
+                }
+                write_json_snapshot(&path, &journal, MAX_JOURNAL_BYTES, MAX_JOURNAL_LOG_BYTES)?;
+                continue;
+            }
             let mut journal: InstallJournalV1 =
                 read_json_state(&path, MAX_JOURNAL_BYTES, MAX_JOURNAL_LOG_BYTES)?
                     .ok_or(PluginError::Tampered)?;
@@ -1110,6 +1788,13 @@ impl Installer {
         if !valid_connector_id(connector_id) {
             return Err(PluginError::InvalidContract);
         }
+        if self.package_records()?.iter().any(|r| {
+            r.release.package_id == verified.manifest().package_id
+                || r.connector_instance_id == connector_id
+        }) {
+            return Err(PluginError::RevisionConflict);
+        }
+        verified.manifest().validate()?;
         let existing = self
             .records()?
             .installations

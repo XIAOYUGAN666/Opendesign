@@ -147,6 +147,10 @@ impl Package {
         self.secrets.read_for_start(connector)
     }
 
+    pub(crate) fn secret_configured(&self, connector: &str) -> Result<bool, PluginError> {
+        self.secrets.configured(connector)
+    }
+
     pub async fn start_provider(
         &self,
         launch: ProviderLaunch,

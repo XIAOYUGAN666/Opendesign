@@ -148,7 +148,7 @@ impl Package {
     }
 
     pub fn validate_release(release: &ReleaseManifestV1) -> Result<(), PluginError> {
-        release.validate()?;
+        crate::plugins::host::trust::validate_release_structure(release)?;
         let native = release
             .native
             .as_ref()

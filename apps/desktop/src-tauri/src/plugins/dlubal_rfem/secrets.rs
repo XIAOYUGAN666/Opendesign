@@ -209,20 +209,51 @@ impl SecretService {
             .mutation
             .lock()
             .map_err(|_| PluginError::SecretStateUnknown)?;
-        let records = self.installer.records()?;
-        let record = records
-            .installations
-            .iter()
-            .find(|item| item.connector_instance_id == connector)
-            .ok_or(PluginError::InvalidContract)?;
-        if record.pending_secret_revision.is_some() {
-            return Err(PluginError::SecretStateUnknown);
-        }
-        if record.secret_revision == 0 {
-            return Err(PluginError::MissingSecret);
-        }
+        self.validate_reference(connector)?;
         self.store
             .read(connector)?
             .ok_or(PluginError::MissingSecret)
+    }
+
+    /// The zeroizing value is dropped in this owner; callers receive presence only.
+    pub fn configured(&self, connector: &str) -> Result<bool, PluginError> {
+        credential_target(connector)?;
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::SecretStateUnknown)?;
+        self.validate_reference(connector)?;
+        Ok(self.store.read(connector)?.is_some())
+    }
+
+    fn validate_reference(&self, connector: &str) -> Result<(), PluginError> {
+        if let Some(record) = self
+            .installer
+            .records()?
+            .installations
+            .into_iter()
+            .find(|r| r.connector_instance_id == connector)
+        {
+            if record.release.package_id != "dlubal-rfem" {
+                return Err(PluginError::InvalidContract);
+            }
+            if record.pending_secret_revision.is_some() {
+                return Err(PluginError::SecretStateUnknown);
+            }
+            return Ok(());
+        }
+        let record = self
+            .installer
+            .package_records()?
+            .into_iter()
+            .find(|r| r.connector_instance_id == connector)
+            .ok_or(PluginError::InvalidContract)?;
+        if record.release.package_id != "dlubal-rfem" {
+            return Err(PluginError::InvalidContract);
+        }
+        if record.pending_secret_revision.is_some() {
+            return Err(PluginError::SecretStateUnknown);
+        }
+        Ok(())
     }
 }

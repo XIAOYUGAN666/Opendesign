@@ -221,6 +221,15 @@ fn test_known_revocation_survives_bad_refresh() {
     .unwrap();
     c.refresh_tree(&OfficialSourceV1::approved(), COMMIT, files.clone(), 150)
         .unwrap();
+    let package_accepted = InstallationAcceptanceV1::accept_package(
+        &c.authorize_install(&receipt, 150).unwrap(),
+        150,
+        c.cached()
+            .unwrap()
+            .plugin_root_bytes("fixture-engineering")
+            .unwrap(),
+    )
+    .unwrap();
     env.sequence = 2;
     env.releases[0].revoked = true;
     resign_release(&mut env.releases[0]);
@@ -233,6 +242,13 @@ fn test_known_revocation_survives_bad_refresh() {
         Some(PluginError::ReleaseRevoked)
     );
     let reopened = client(&dir);
+    assert_eq!(
+        reopened
+            .trust()
+            .verify_installed(&receipt, &package_accepted)
+            .err(),
+        Some(PluginError::ReleaseRevoked)
+    );
     assert_eq!(
         reopened.trust().verify_installed(&receipt, &accepted).err(),
         Some(PluginError::ReleaseRevoked)
@@ -260,6 +276,49 @@ fn test_expired_install_authorization_does_not_expire_accepted_package() {
         t.verify_installed(&changed, &accepted).err(),
         Some(PluginError::ArtifactMismatch)
     );
+}
+
+#[test]
+fn package_acceptance_without_software_survives_expiry_and_keeps_runtime_compatibility_checks() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = client(&dir);
+    let (env, files) = fixture();
+    let snapshot = c
+        .refresh_tree(&OfficialSourceV1::approved(), COMMIT, files, 150)
+        .unwrap();
+    let receipt = &env.releases[0];
+    let verified = c.authorize_install(receipt, 150).unwrap();
+    let accepted = InstallationAcceptanceV1::accept_package(
+        &verified,
+        150,
+        snapshot.plugin_root_bytes("fixture-engineering").unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(&accepted).unwrap()["softwareBuild"],
+        serde_json::Value::Null
+    );
+    assert!(c.trust().verify_installed(receipt, &accepted).is_ok());
+    assert!(matches!(
+        c.authorize_install(receipt, 250),
+        Err(PluginError::ReleaseExpired)
+    ));
+    assert!(c.trust().verify_installed(receipt, &accepted).is_ok());
+    assert!(accepted
+        .verify_compatibility(receipt, 1, 1, 2, "synthetic-1")
+        .is_ok());
+    assert!(accepted
+        .verify_compatibility(receipt, 1, 1, 2, "unsupported")
+        .is_err());
+    assert!(accepted
+        .verify_compatibility(receipt, 2, 1, 2, "synthetic-1")
+        .is_err());
+    assert!(InstallationAcceptanceV1::accept_package(
+        &verified,
+        250,
+        snapshot.plugin_root_bytes("fixture-engineering").unwrap()
+    )
+    .is_err());
 }
 #[test]
 fn test_expired_market_cannot_authorize_new_install() {

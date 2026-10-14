@@ -10,6 +10,9 @@ use std::{
 
 #[path = "fixtures/plugins/mod.rs"]
 mod fixtures;
+use desktop_core::plugins::host as transaction_host;
+#[path = "fixtures/plugins/transactions.rs"]
+mod transactions;
 
 #[derive(Default)]
 struct Store(Mutex<BTreeMap<String, Vec<u8>>>);
@@ -34,6 +37,108 @@ impl PluginSecretStore for Store {
         self.0.lock().unwrap().remove(connector);
         Ok(())
     }
+}
+
+#[test]
+fn retained_secret_presence_is_not_inferred_from_revision() {
+    let root = tempfile::tempdir().unwrap();
+    let installer = Arc::new(Installer::open(root.path()).unwrap());
+    let (verified, bytes) = fixtures::signed_archive();
+    let archive = root.path().join("download.zip");
+    fs::write(&archive, bytes).unwrap();
+    let connector = format!("ci_{}", "9".repeat(32));
+    installer
+        .install(
+            &archive,
+            &verified,
+            &connector,
+            "si_fixture",
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+    let store = Arc::new(Store::default());
+    store
+        .write(
+            &connector,
+            &SecretValue::new(b"retained-fixture-only".to_vec()).unwrap(),
+        )
+        .unwrap();
+    let service = SecretService::new(installer.clone(), store.clone());
+    assert!(
+        service.read_for_start(&connector).is_ok(),
+        "actual retained presence survives a zero bookkeeping revision"
+    );
+    store.delete(&connector).unwrap();
+    installer
+        .update_record(&connector, |r| {
+            r.secret_revision = 5;
+            Ok(())
+        })
+        .unwrap();
+    assert!(matches!(
+        service.read_for_start(&connector),
+        Err(PluginError::MissingSecret)
+    ));
+}
+
+#[test]
+fn same_connector_v2_replacement_reconciles_retained_key_without_plaintext() {
+    use desktop_core::plugins::host::installer::PackageInstallOperationContext;
+    let root = tempfile::tempdir().unwrap();
+    let installer = Arc::new(Installer::open(root.path()).unwrap());
+    let (legacy, bytes) = fixtures::signed_archive();
+    let archive = root.path().join("legacy.zip");
+    fs::write(&archive, bytes).unwrap();
+    let connector = format!("ci_{}", "8".repeat(32));
+    installer
+        .install(
+            &archive,
+            &legacy,
+            &connector,
+            "si_fixture",
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+    let store = Arc::new(Store::default());
+    let service = SecretService::new(installer.clone(), store.clone());
+    service
+        .save(
+            &connector,
+            0,
+            &SecretValue::new(b"retained-v2-fixture-only".to_vec()).unwrap(),
+        )
+        .unwrap();
+    let (verified, bytes, trusted_root, _, _) =
+        transactions::signed_package(false, false, "dlubal-rfem", true, "0.2.0");
+    let installed = installer
+        .install_package(
+            &verified,
+            &bytes,
+            &PackageInstallOperationContext {
+                cancelled: &AtomicBool::new(false),
+                operation_id: uuid::Uuid::new_v4(),
+                connector_id: &connector,
+                expected_revision: installer.records().unwrap().revision,
+                accepted_at: 10,
+                trusted_plugin_root: &trusted_root,
+                report_stage: |_| {},
+            },
+        )
+        .unwrap();
+    assert!(installed.enabled && installed.software_identity.is_none());
+    assert!(installer.records().unwrap().installations.is_empty());
+    assert!(service.configured(&connector).unwrap());
+    assert!(
+        !serde_json::to_string(&installer.package_records().unwrap())
+            .unwrap()
+            .contains("retained-v2-fixture-only")
+    );
+    store.delete(&connector).unwrap();
+    assert!(!service.configured(&connector).unwrap());
+    assert!(installer.package_records().unwrap()[0].enabled);
+    assert!(service
+        .configured(&format!("ci_{}", "f".repeat(32)))
+        .is_err());
 }
 
 #[test]

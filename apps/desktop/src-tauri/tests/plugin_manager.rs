@@ -283,10 +283,6 @@ mod generic_tests {
         let admission = manager.prepare_generic_install(&request, 150).unwrap();
         assert_eq!(admission.manifest().package_id, "fixture-engineering");
         assert_eq!(
-            manager.install_generic(&request, 150).unwrap_err(),
-            PluginError::UnsupportedOperation
-        );
-        assert_eq!(
             manager
                 .get("fixture-engineering")
                 .unwrap()
