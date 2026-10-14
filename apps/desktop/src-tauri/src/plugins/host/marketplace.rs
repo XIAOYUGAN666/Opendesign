@@ -69,6 +69,25 @@ impl VerifiedMarketSnapshot {
     pub fn releases(&self) -> impl Iterator<Item = &SignedReleaseV1> {
         self.stored.envelope.releases.iter().filter(|r| !r.revoked)
     }
+    /// Exact bytes from this package's authenticated portable inventory only.
+    pub fn portable_file_bytes(&self, package_id: &str, relative_path: &str) -> Option<&[u8]> {
+        if !valid_domain_id(package_id) || !valid_relative_file_path(relative_path) {
+            return None;
+        }
+        let view = self
+            .stored
+            .envelope
+            .views
+            .iter()
+            .find(|v| v.package_id == package_id)?;
+        if !view.files.iter().any(|file| file.path == relative_path) {
+            return None;
+        }
+        self.stored
+            .files
+            .get(&format!("published/{package_id}/{relative_path}"))
+            .map(Vec::as_slice)
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

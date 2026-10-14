@@ -231,6 +231,12 @@
           "markdownDescription": "Enables the get_plugin command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_plugin_configuration command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-plugin-configuration",
+          "markdownDescription": "Enables the get_plugin_configuration command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_plugin_operation command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-plugin-operation",
@@ -381,6 +387,12 @@
           "markdownDescription": "Enables the uninstall_skill command without any pre-configured scope."
         },
         {
+          "description": "Enables the verify_plugin_connection command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-verify-plugin-connection",
+          "markdownDescription": "Enables the verify_plugin_connection command without any pre-configured scope."
+        },
+        {
           "description": "Denies the activate_plugin_update command without any pre-configured scope.",
           "type": "string",
           "const": "deny-activate-plugin-update",
@@ -433,6 +445,12 @@
           "type": "string",
           "const": "deny-get-plugin",
           "markdownDescription": "Denies the get_plugin command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_plugin_configuration command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-plugin-configuration",
+          "markdownDescription": "Denies the get_plugin_configuration command without any pre-configured scope."
         },
         {
           "description": "Denies the get_plugin_operation command without any pre-configured scope.",
@@ -583,6 +601,12 @@
           "type": "string",
           "const": "deny-uninstall-skill",
           "markdownDescription": "Denies the uninstall_skill command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the verify_plugin_connection command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-verify-plugin-connection",
+          "markdownDescription": "Denies the verify_plugin_connection command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

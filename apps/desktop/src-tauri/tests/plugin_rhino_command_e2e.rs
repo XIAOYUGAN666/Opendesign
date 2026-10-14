@@ -39,7 +39,7 @@ async fn manager_rhino_commands_reject_stale_mutations_with_a_published_release(
 
     let root = tempfile::tempdir().unwrap();
     let manager = PluginManager::open(root.path()).unwrap();
-    let before = manager.get("rhino").unwrap();
+    let before = manager.get_legacy("rhino").unwrap();
     let refreshed = manager.refresh("rhino").await.unwrap();
     assert_eq!(refreshed.package_id, "rhino");
     assert_eq!(refreshed.revision, before.revision);
@@ -97,7 +97,7 @@ async fn manager_rhino_commands_reject_stale_mutations_with_a_published_release(
         .join("rhino-native-state/native-install.jsonl")
         .exists());
 
-    let after = manager.get("rhino").unwrap();
+    let after = manager.get_legacy("rhino").unwrap();
     assert!(after.connector_instance_id.is_none());
     assert!(after.generation.is_none());
     assert_eq!(after.error, None);

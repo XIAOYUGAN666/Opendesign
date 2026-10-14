@@ -478,3 +478,149 @@ fn rfem_manifest_round_trip_omits_native_and_keeps_production_signature_valid() 
         .verify(signed, signed.not_before + 1, None)
         .is_ok());
 }
+#[test]
+fn generic_host_contract_accepts_third_identity_without_client_execution_fields() {
+    let schema = serde_json::to_value(schemars::schema_for!(
+        desktop_core::plugins::commands::HostContractV3
+    ))
+    .unwrap();
+    let definitions = schema["$defs"].as_object().unwrap();
+    for name in [
+        "InstallPluginRequestV3",
+        "PluginOperationV3",
+        "SetPluginEnabledRequestV1",
+        "SetPluginSecretRequestV1",
+        "DeletePluginSecretRequestV1",
+        "UpdatePluginRequestV1",
+        "UninstallPluginRequestV2",
+        "PurgePluginRequestV1",
+        "RetryPluginRequestV2",
+        "PluginLifecycleHintV2",
+    ] {
+        assert!(
+            definitions.contains_key(name),
+            "missing generic owner contract: {name}"
+        );
+    }
+    let install = &definitions["InstallPluginRequestV3"];
+    assert_eq!(install["additionalProperties"], false);
+    for forbidden in [
+        "url",
+        "downloadUrl",
+        "command",
+        "softwarePath",
+        "tool",
+        "sdkParameters",
+    ] {
+        assert!(install["properties"].get(forbidden).is_none());
+    }
+    assert!(definitions["PluginOperationV3"]["properties"]["packageId"]
+        .get("enum")
+        .is_none());
+    use desktop_core::plugins::commands::InstallPluginRequestV3;
+    let payload = serde_json::json!({"packageId":"fixture-engineering", "expectedRevision":1, "requestId":uuid::Uuid::new_v4()});
+    assert_eq!(
+        serde_json::from_value::<InstallPluginRequestV3>(payload.clone())
+            .unwrap()
+            .package_id,
+        "fixture-engineering"
+    );
+    for field in [
+        "downloadUrl",
+        "command",
+        "softwarePath",
+        "tool",
+        "sdkParameters",
+    ] {
+        let mut forbidden = payload.clone();
+        forbidden[field] = serde_json::json!("client supplied");
+        assert!(serde_json::from_value::<InstallPluginRequestV3>(forbidden).is_err());
+    }
+    for identity in ["../other", "Fixture", "", "path/other"] {
+        let mut invalid = payload.clone();
+        invalid["packageId"] = serde_json::json!(identity);
+        assert!(serde_json::from_value::<InstallPluginRequestV3>(invalid).is_err());
+    }
+    for revision in [0, desktop_core::plugins::host::types::MAX_REVISION + 1] {
+        let mut invalid = payload.clone();
+        invalid["expectedRevision"] = serde_json::json!(revision);
+        assert!(serde_json::from_value::<InstallPluginRequestV3>(invalid).is_err());
+    }
+    let mut nil_request = payload;
+    nil_request["requestId"] = serde_json::json!(uuid::Uuid::nil());
+    assert!(serde_json::from_value::<InstallPluginRequestV3>(nil_request).is_err());
+}
+
+#[test]
+fn standard_root_is_sufficient_for_generic_presentation_without_optional_extension() {
+    use desktop_core::plugins::{
+        host::manifest::parse_plugin_manifest, presentation::presentation_for_manifest,
+    };
+    let root = serde_json::json!({"$schema":"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", "name":"fixture-engineering", "version":"0.1.0", "description":"Root description", "author":{"name":"Root author"}});
+    let manifest = parse_plugin_manifest(&serde_json::to_vec(&root).unwrap()).unwrap();
+    let presentation = presentation_for_manifest(&manifest);
+    assert_eq!(presentation.name, "fixture-engineering");
+    assert_eq!(
+        presentation.description.as_deref(),
+        Some("Root description")
+    );
+    assert_eq!(presentation.author.as_deref(), Some("Root author"));
+    assert_eq!(presentation.version.as_deref(), Some("0.1.0"));
+    assert_eq!(presentation.category, "Engineering Design");
+}
+
+#[test]
+fn generic_operation_registry_preserves_identity_revision_and_rejects_unsafe_records() {
+    use desktop_core::plugins::operation::{
+        OperationRegistry, OperationTarget, PluginOperationV2, PluginOperationV3,
+    };
+    use std::sync::{atomic::AtomicBool, Arc};
+    let root = tempfile::tempdir().unwrap();
+    let registry = OperationRegistry::open(root.path()).unwrap();
+    let id = uuid::Uuid::new_v4();
+    let request = uuid::Uuid::new_v4();
+    let operation: PluginOperationV3 = serde_json::from_value(serde_json::json!({
+        "schemaVersion":3, "operationId":id.to_string(), "packageId":"fixture-engineering",
+        "kind":"install", "state":"queued", "stage":"queued", "revision":1,
+        "bytesCompleted":null, "bytesTotal":null, "cancelRequested":false, "canCancel":true,
+        "startedAtMs":1, "updatedAtMs":1, "error":null
+    }))
+    .unwrap();
+    let target = OperationTarget {
+        release_sequence: 1,
+        plugin_version: semver::Version::new(0, 1, 0),
+        archive_digest: format!("sha256:{}", "a".repeat(64)),
+        request_id: Some(request.to_string()),
+        expected_revision: Some(1),
+        software_identity: None,
+    };
+    registry
+        .create(
+            operation.clone(),
+            target.clone(),
+            Arc::new(AtomicBool::new(false)),
+        )
+        .unwrap();
+    let changed = registry.cancel_requested(&id.to_string()).unwrap();
+    assert_eq!(changed.package_id, "fixture-engineering");
+    assert_eq!(changed.revision, 2);
+    assert!(PluginOperationV2::try_from(changed).is_err());
+    let reopened = OperationRegistry::open(root.path()).unwrap();
+    assert_eq!(
+        reopened
+            .find_request("fixture-engineering", &request.to_string(), 1, None)
+            .unwrap()
+            .unwrap()
+            .operation_id,
+        id.to_string()
+    );
+    let mut unsafe_record = operation;
+    unsafe_record.operation_id = uuid::Uuid::new_v4().to_string();
+    unsafe_record.package_id = "../other".into();
+    assert_eq!(
+        registry
+            .create(unsafe_record, target, Arc::new(AtomicBool::new(false)))
+            .unwrap_err(),
+        desktop_core::plugins::host::types::PluginError::InvalidContract
+    );
+}

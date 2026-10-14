@@ -55,6 +55,7 @@ pub struct NativeExtensionV1 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum PluginConnectionStateV1 {
+    Unverified,
     MissingSecret,
     StoredUnverified,
     SoftwareUnavailable,
@@ -101,20 +102,33 @@ pub struct PluginConfigurationV1 {
     pub secret_slots: Vec<SecretSlotStatusV1>,
 }
 
-/// New generic declared view; existing runtime continues to return PluginViewV1.
-#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+/// Generic safe view. Legacy callers retain their explicit V1 facade.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginViewV2 {
+    #[schemars(range(min = 2, max = 2))]
     pub schema_version: u32,
     pub package_id: String,
     pub display_name: String,
     pub description: Option<String>,
     pub plugin_version: Option<String>,
+    pub presentation: crate::plugins::presentation::PluginPresentationV2,
+    pub mcp_ready: bool,
+    pub engineering_ready: bool,
+    #[schemars(range(max = MAX_REVISION))]
     pub revision: u64,
     pub enabled: bool,
     pub installation_state: crate::plugins::manager::PluginInstallationStateV1,
     pub connection_settings: PluginConnectionSettingsV1,
     pub error: Option<PluginError>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PluginLifecycleHintV2 {
+    pub package_id: String,
+    pub revision: u64,
+    pub operation_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

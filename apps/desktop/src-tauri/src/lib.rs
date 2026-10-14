@@ -24,9 +24,10 @@ use permission_profile::commands::{
 use plugins::{
     commands::{
         activate_plugin_update, cancel_plugin_operation, delete_plugin_secret,
-        export_plugin_diagnostics, get_plugin, get_plugin_operation, install_plugin, list_plugins,
-        reassign_plugin_port, refresh_plugin, retry_plugin, set_plugin_config, set_plugin_secret,
-        start_plugin, stop_plugin, uninstall_plugin,
+        export_plugin_diagnostics, get_plugin, get_plugin_configuration, get_plugin_operation,
+        install_plugin, list_plugins, reassign_plugin_port, refresh_plugin, retry_plugin,
+        set_plugin_config, set_plugin_secret, start_plugin, stop_plugin, uninstall_plugin,
+        verify_plugin_connection,
     },
     manager::PluginManagerState,
 };
@@ -142,7 +143,9 @@ pub fn run() {
                 .map_err(|error| format!("plugin manager state unavailable: {error:?}"))?;
             let operation_app = app.handle().clone();
             manager.configure_operation_events(std::sync::Arc::new(move |operation| {
-                let _ = operation_app.emit("plugin-operation", operation);
+                if let Ok(legacy) = plugins::operation::PluginOperationV2::try_from(operation) {
+                    let _ = operation_app.emit("plugin-operation", legacy);
+                }
             }));
             start_servers_on_app_setup(app.handle());
             Ok(())
@@ -166,6 +169,8 @@ pub fn run() {
             cancel_plugin_operation,
             get_plugin_operation,
             set_plugin_config,
+            get_plugin_configuration,
+            verify_plugin_connection,
             set_plugin_secret,
             delete_plugin_secret,
             start_plugin,

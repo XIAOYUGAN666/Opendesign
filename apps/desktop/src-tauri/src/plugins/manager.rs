@@ -142,7 +142,7 @@ pub struct PluginOperationV1 {
 
 pub use super::operation::{
     PluginOperationKindV2, PluginOperationStageV2, PluginOperationStateV2, PluginOperationV2,
-    PluginPackageIdV2,
+    PluginOperationV3, PluginPackageIdV2,
 };
 
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
@@ -171,6 +171,7 @@ pub struct PluginManager {
     root: PathBuf,
     installer: Arc<Installer>,
     catalog: CatalogV1,
+    market: super::host::marketplace::MarketplaceClient,
     trust: PublisherTrust,
     packages: PackageRegistry,
     mutation: Mutex<()>,
@@ -198,7 +199,7 @@ pub struct PluginManager {
 }
 
 type LifecycleEventSink = Arc<dyn Fn(PluginLifecycleHintV1) + Send + Sync>;
-pub type OperationEventSink = Arc<dyn Fn(PluginOperationV2) + Send + Sync>;
+pub type OperationEventSink = Arc<dyn Fn(PluginOperationV3) + Send + Sync>;
 
 const REQUEST_RESULT_LIMIT: usize = 256;
 
@@ -212,7 +213,7 @@ struct MutationRequestFingerprint {
 
 #[derive(Clone)]
 enum MutationRequestResult {
-    Install(Result<PluginOperationV2, PluginError>),
+    Install(Result<PluginOperationV3, PluginError>),
     Retry(Box<Result<PluginViewV1, PluginError>>),
 }
 
@@ -673,6 +674,16 @@ fn recover_pending_rhino_install(
 
 impl PluginManager {
     pub fn open(root: &Path) -> Result<Arc<Self>, PluginError> {
+        let market =
+            super::host::marketplace::MarketplaceClient::open(root, PublisherTrust::production())?;
+        Self::open_with_market(root, market)
+    }
+
+    /// Protected Host composition accepts only the marketplace owner's verified client.
+    pub fn open_with_market(
+        root: &Path,
+        market: super::host::marketplace::MarketplaceClient,
+    ) -> Result<Arc<Self>, PluginError> {
         if !root.is_absolute() {
             return Err(PluginError::StorageUnavailable);
         }
@@ -756,6 +767,7 @@ impl PluginManager {
             root: root.to_path_buf(),
             installer,
             catalog,
+            market,
             trust: PublisherTrust::production(),
             packages,
             mutation: Mutex::new(()),
@@ -788,14 +800,399 @@ impl PluginManager {
         Ok(manager)
     }
 
-    pub fn list(&self) -> Result<Vec<PluginViewV1>, PluginError> {
+    pub fn list_legacy(&self) -> Result<Vec<PluginViewV1>, PluginError> {
         self.packages
             .package_ids()
-            .map(|package_id| self.get(package_id))
+            .map(|package_id| self.get_legacy(package_id))
             .collect()
     }
 
-    pub fn get(&self, package_id: &str) -> Result<PluginViewV1, PluginError> {
+    fn manifest(
+        &self,
+        package_id: &str,
+    ) -> Result<super::host::manifest::VerifiedPluginManifest, PluginError> {
+        if !super::host::types::valid_domain_id(package_id) {
+            return Err(PluginError::InvalidContract);
+        }
+        let snapshot = self.market.cached().ok_or_else(|| {
+            self.market
+                .cache_error()
+                .unwrap_or(PluginError::CatalogUnavailable)
+        })?;
+        let bytes = snapshot
+            .plugin_root_bytes(package_id)
+            .ok_or(PluginError::InvalidContract)?;
+        super::host::manifest::parse_plugin_manifest(bytes)
+    }
+
+    pub fn list(&self) -> Result<Vec<super::host::types::PluginViewV2>, PluginError> {
+        let snapshot = self.market.cached().ok_or_else(|| {
+            self.market
+                .cache_error()
+                .unwrap_or(PluginError::CatalogUnavailable)
+        })?;
+        let ids: std::collections::BTreeSet<_> = snapshot
+            .releases()
+            .map(|r| r.release.package_id.as_str())
+            .collect();
+        ids.into_iter().map(|id| self.get(id)).collect()
+    }
+
+    pub fn get(&self, package_id: &str) -> Result<super::host::types::PluginViewV2, PluginError> {
+        use super::host::types::{
+            PluginConnectionSettingsV1, PluginConnectionStateV1, PluginViewV2,
+        };
+        let manifest = self.manifest(package_id)?;
+        let presentation = super::presentation::presentation_for_manifest(&manifest);
+        let configuration = self.get_configuration(package_id)?;
+        let records = self.installer.records()?;
+        let record = records
+            .installations
+            .iter()
+            .find(|r| r.release.package_id == package_id);
+        // Existing native packages retain their installation owner. Generic V2 acceptance
+        // and enabled persistence are integrated by T12/T13, never inferred from a market entry.
+        let installation_state = match self.packages.resolve(package_id) {
+            Ok(_) if record.is_some() => {
+                let record = record.ok_or(PluginError::InvalidContract)?;
+                let receipt = self
+                    .catalog
+                    .releases
+                    .iter()
+                    .find(|r| {
+                        r.release == record.release && r.archive.sha256 == record.archive_digest
+                    })
+                    .ok_or(PluginError::UntrustedRelease)?;
+                let now = now_ms()? / 1000;
+                self.market.trust().verify(receipt, now, None)?;
+                self.installer.verify_directory(
+                    &self.installer.package_path(&record.release)?,
+                    &record.release,
+                )?;
+                match self.get_legacy(package_id)?.detail {
+                    PluginDetailV1::DlubalRfem {
+                        installation_state, ..
+                    }
+                    | PluginDetailV1::Rhino {
+                        installation_state, ..
+                    } => installation_state,
+                }
+            }
+            _ => PluginInstallationStateV1::NotInstalled,
+        };
+        let enabled = false;
+        let state = if configuration
+            .secret_slots
+            .iter()
+            .any(|slot| slot.required_for_engineering && !slot.configured)
+        {
+            PluginConnectionStateV1::MissingSecret
+        } else {
+            PluginConnectionStateV1::Unverified
+        };
+        Ok(PluginViewV2 {
+            schema_version: 2,
+            package_id: manifest.identity.package_id,
+            display_name: presentation.name.clone(),
+            description: presentation.description.clone(),
+            plugin_version: presentation.version.clone(),
+            presentation,
+            revision: records.revision,
+            enabled,
+            installation_state,
+            mcp_ready: false,
+            engineering_ready: false,
+            connection_settings: PluginConnectionSettingsV1 {
+                state,
+                secret_slots: configuration.secret_slots,
+            },
+            error: (record.is_some()).then_some(PluginError::UnsupportedOperation),
+        })
+    }
+
+    pub fn get_configuration(
+        &self,
+        package_id: &str,
+    ) -> Result<super::host::types::PluginConfigurationV1, PluginError> {
+        use super::host::types::{
+            PluginConfigurationV1, PluginConnectionStateV1, SecretSlotStatusV1,
+        };
+        let manifest = self.manifest(package_id)?;
+        let native = manifest
+            .native
+            .as_ref()
+            .ok_or(PluginError::UnsupportedOperation)?;
+        let snapshot = self
+            .market
+            .cached()
+            .ok_or(PluginError::CatalogUnavailable)?;
+        let bytes = snapshot
+            .portable_file_bytes(package_id, &native.configuration_schema_path)
+            .ok_or(PluginError::ArtifactMismatch)?;
+        let schema = serde_json::from_slice(bytes).map_err(|_| PluginError::InvalidContract)?;
+        let rules =
+            super::host::manifest::derive_configuration_rules(&schema, &native.secret_slots)?;
+        let slots = native
+            .secret_slots
+            .iter()
+            .map(|slot| SecretSlotStatusV1 {
+                field_id: slot.field_id.clone(),
+                component_id: slot.component_id.clone(),
+                required_for_engineering: rules.required_secret_fields.contains(&slot.field_id),
+                configured: false,
+                revision: 0,
+                status: if rules.required_secret_fields.contains(&slot.field_id) {
+                    PluginConnectionStateV1::MissingSecret
+                } else {
+                    PluginConnectionStateV1::Unverified
+                },
+            })
+            .collect();
+        Ok(PluginConfigurationV1 {
+            schema_version: 1,
+            package_id: package_id.into(),
+            revision: 0,
+            configuration_schema: rules.configuration_schema,
+            ordinary_schema: rules.ordinary_schema,
+            values: serde_json::json!({}),
+            secret_slots: slots,
+        })
+    }
+
+    fn validate_intent(
+        &self,
+        package_id: &str,
+        revision: u64,
+        request_id: uuid::Uuid,
+    ) -> Result<(), PluginError> {
+        if !super::host::types::valid_domain_id(package_id)
+            || revision == 0
+            || revision > super::host::types::MAX_REVISION
+            || request_id.is_nil()
+        {
+            return Err(PluginError::InvalidContract);
+        }
+        self.manifest(package_id)?;
+        if self.installer.records()?.revision != revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        Ok(())
+    }
+
+    /// Authentic generic admission, directly reusable by the T12 transaction owner.
+    /// It does not download, execute, or manufacture an installation acceptance fact.
+    pub fn prepare_generic_install(
+        &self,
+        request: &super::commands::InstallPluginRequestV3,
+        now: u64,
+    ) -> Result<super::host::trust::VerifiedRelease, PluginError> {
+        self.validate_intent(
+            &request.package_id,
+            request.expected_revision,
+            request.request_id,
+        )?;
+        if self.operations.active_for_package(&request.package_id)? {
+            return Err(PluginError::PluginBusy);
+        }
+        let records = self.installer.records()?;
+        let previous = records
+            .installations
+            .iter()
+            .find(|r| r.release.package_id == request.package_id);
+        if let Some(record) = previous {
+            if self
+                .runtime
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .contains_key(&record.connector_instance_id)
+            {
+                return Err(PluginError::PluginBusy);
+            }
+        }
+        let manifest = self.manifest(&request.package_id)?;
+        let native = manifest
+            .native
+            .as_ref()
+            .ok_or(PluginError::UnsupportedOperation)?;
+        if native.routine.version != 1 {
+            return Err(PluginError::UnsupportedOperation);
+        }
+        match native.routine.kind {
+            super::host::types::NativeRoutineKindV1::ManagedProvider => {}
+            super::host::types::NativeRoutineKindV1::RhinoYakBridge if native.native.is_some() => {}
+            _ => return Err(PluginError::UnsupportedOperation),
+        }
+        let receipt = self
+            .market
+            .cached()
+            .ok_or(PluginError::CatalogUnavailable)?
+            .releases()
+            .find(|r| r.release.package_id == request.package_id)
+            .ok_or(PluginError::CatalogUnavailable)?;
+        let verified = self.market.authorize_install(receipt, now)?;
+        self.market.trust().verify(
+            receipt,
+            now,
+            previous.map(|record| {
+                (
+                    record.release.release_sequence,
+                    record.archive_digest.as_str(),
+                )
+            }),
+        )?;
+        manifest.verify_receipt(verified.manifest())?;
+        Ok(verified)
+    }
+
+    pub fn install_generic(
+        &self,
+        request: &super::commands::InstallPluginRequestV3,
+        now: u64,
+    ) -> Result<PluginOperationV3, PluginError> {
+        self.prepare_generic_install(request, now)?;
+        Err(PluginError::UnsupportedOperation)
+    }
+
+    pub fn set_configuration(
+        &self,
+        request: super::commands::SetPluginConfigurationRequestV1,
+    ) -> Result<super::host::types::PluginViewV2, PluginError> {
+        self.validate_intent(
+            &request.package_id,
+            request.expected_revision,
+            request.request_id,
+        )?;
+        let configuration = self.get_configuration(&request.package_id)?;
+        super::host::manifest::validate_configuration(
+            &configuration.ordinary_schema,
+            &request.values,
+        )?;
+        Err(PluginError::UnsupportedOperation)
+    }
+
+    pub fn verify_connection(
+        &self,
+        request: super::commands::VerifyPluginConnectionRequestV1,
+    ) -> Result<super::host::types::PluginViewV2, PluginError> {
+        self.validate_intent(
+            &request.package_id,
+            request.expected_revision,
+            request.request_id,
+        )?;
+        Err(PluginError::UnsupportedOperation)
+    }
+
+    pub fn set_enabled(
+        &self,
+        request: super::commands::SetPluginEnabledRequestV1,
+    ) -> Result<super::host::types::PluginViewV2, PluginError> {
+        self.validate_intent(
+            &request.package_id,
+            request.expected_revision,
+            request.request_id,
+        )?;
+        Err(PluginError::UnsupportedOperation)
+    }
+
+    pub fn set_secret_generic(
+        &self,
+        mut request: super::commands::SetPluginSecretRequestV1,
+    ) -> Result<super::host::types::PluginViewV2, PluginError> {
+        let result = self
+            .validate_intent(
+                &request.package_id,
+                request.expected_revision,
+                request.request_id,
+            )
+            .and_then(|()| self.validate_secret_slot(&request.package_id, &request.field_id));
+        let valid_value = !request.value.is_empty() && request.value.len() <= 4096;
+        request.value.zeroize();
+        result?;
+        if !valid_value {
+            return Err(PluginError::InvalidContract);
+        }
+        Err(PluginError::UnsupportedOperation)
+    }
+
+    pub fn delete_secret_generic(
+        &self,
+        request: super::commands::DeletePluginSecretRequestV1,
+    ) -> Result<super::host::types::PluginViewV2, PluginError> {
+        self.validate_intent(
+            &request.package_id,
+            request.expected_revision,
+            request.request_id,
+        )?;
+        self.validate_secret_slot(&request.package_id, &request.field_id)?;
+        Err(PluginError::UnsupportedOperation)
+    }
+
+    fn validate_secret_slot(&self, package_id: &str, field_id: &str) -> Result<(), PluginError> {
+        let manifest = self.manifest(package_id)?;
+        if !manifest.native.as_ref().is_some_and(|native| {
+            native
+                .secret_slots
+                .iter()
+                .any(|slot| slot.field_id == field_id)
+        }) {
+            return Err(PluginError::InvalidContract);
+        }
+        Ok(())
+    }
+
+    pub fn update_generic(
+        &self,
+        request: super::commands::UpdatePluginRequestV1,
+        now: u64,
+    ) -> Result<PluginOperationV3, PluginError> {
+        self.prepare_generic_install(
+            &super::commands::InstallPluginRequestV3 {
+                package_id: request.package_id,
+                expected_revision: request.expected_revision,
+                request_id: request.request_id,
+            },
+            now,
+        )?;
+        Err(PluginError::UnsupportedOperation)
+    }
+
+    pub fn uninstall_generic(
+        &self,
+        request: super::commands::UninstallPluginRequestV2,
+    ) -> Result<super::host::types::PluginViewV2, PluginError> {
+        self.validate_intent(
+            &request.package_id,
+            request.expected_revision,
+            request.request_id,
+        )?;
+        Err(PluginError::UnsupportedOperation)
+    }
+
+    pub fn purge_generic(
+        &self,
+        request: super::commands::PurgePluginRequestV1,
+    ) -> Result<super::host::types::PluginViewV2, PluginError> {
+        self.validate_intent(
+            &request.package_id,
+            request.expected_revision,
+            request.request_id,
+        )?;
+        Err(PluginError::UnsupportedOperation)
+    }
+
+    pub fn retry_generic(
+        &self,
+        request: super::commands::RetryPluginRequestV2,
+    ) -> Result<super::host::types::PluginViewV2, PluginError> {
+        self.validate_intent(
+            &request.package_id,
+            request.expected_revision,
+            request.request_id,
+        )?;
+        Err(PluginError::UnsupportedOperation)
+    }
+
+    pub fn get_legacy(&self, package_id: &str) -> Result<PluginViewV1, PluginError> {
         let package = self.packages.resolve(package_id)?;
         let software = package.detect()?;
         let software_state = software_state(&software);
@@ -900,7 +1297,7 @@ impl PluginManager {
         if package_id == super::rhino::Package::ID {
             self.rhino_retry.notify_one();
         }
-        self.get(package_id)
+        self.get_legacy(package_id)
     }
 
     fn cached_mutation_result(
@@ -985,7 +1382,7 @@ impl PluginManager {
         })?;
         self.rhino_lifecycle.retry_plugin()?;
         self.rhino_retry.notify_one();
-        self.get(package_id)
+        self.get_legacy(package_id)
     }
 
     pub async fn install(
@@ -993,7 +1390,7 @@ impl PluginManager {
         package_id: &str,
         software_identity: &str,
         expected_revision: u64,
-    ) -> Result<PluginOperationV2, PluginError> {
+    ) -> Result<PluginOperationV3, PluginError> {
         self.install_package(
             package_id,
             Some(software_identity),
@@ -1009,7 +1406,7 @@ impl PluginManager {
         software_identity: Option<&str>,
         expected_revision: u64,
         request_id: uuid::Uuid,
-    ) -> Result<PluginOperationV2, PluginError> {
+    ) -> Result<PluginOperationV3, PluginError> {
         let _guard = self.mutation.lock().await;
         let fingerprint = MutationRequestFingerprint {
             action: "install",
@@ -1079,7 +1476,7 @@ impl PluginManager {
         software_identity: Option<&str>,
         expected_revision: u64,
         request_id: uuid::Uuid,
-    ) -> Result<PluginOperationV2, PluginError> {
+    ) -> Result<PluginOperationV3, PluginError> {
         let package = self.packages.resolve(package_id)?;
         let records = self.installer.records()?;
         if expected_revision != records.revision {
@@ -1124,14 +1521,10 @@ impl PluginManager {
         let verified = self.trust.verify(signed, now, previous)?;
         let operation_id = uuid::Uuid::new_v4().to_string();
         let cancelled = Arc::new(AtomicBool::new(false));
-        let operation = PluginOperationV2 {
-            schema_version: 2,
+        let operation = PluginOperationV3 {
+            schema_version: 3,
             operation_id,
-            package_id: match package_id {
-                super::dlubal_rfem::Package::ID => PluginPackageIdV2::DlubalRfem,
-                super::rhino::Package::ID => PluginPackageIdV2::Rhino,
-                _ => return Err(PluginError::InvalidContract),
-            },
+            package_id: package_id.to_owned(),
             kind: if records
                 .installations
                 .iter()
@@ -1351,7 +1744,7 @@ impl PluginManager {
             operation.stage = PluginOperationStageV2::Reconciling;
             operation.can_cancel = false;
         })?;
-        let _ = self.get(package_id)?;
+        let _ = self.get_legacy(package_id)?;
         Ok(())
     }
 
@@ -1409,7 +1802,7 @@ impl PluginManager {
         let secret = SecretValue::new(value.as_bytes().to_vec());
         value.zeroize();
         package.save_secret(connector, secret_revision, &secret?)?;
-        self.get(&package_id)
+        self.get_legacy(&package_id)
     }
 
     pub async fn delete_secret(
@@ -1430,7 +1823,7 @@ impl PluginManager {
             .ok_or(PluginError::InvalidContract)?;
         let package = self.packages.resolve(&package_id)?;
         package.delete_secret(connector, secret_revision)?;
-        self.get(&package_id)
+        self.get_legacy(&package_id)
     }
 
     pub async fn start(
@@ -1459,7 +1852,7 @@ impl PluginManager {
             .map_err(|_| PluginError::StorageUnavailable)?
             .contains_key(connector)
         {
-            return self.get(&package_id);
+            return self.get_legacy(&package_id);
         }
         let software = package.compatible_identity(&record.software_identity)?;
         if !package.supports_build(&software.exact_build) {
@@ -1556,7 +1949,7 @@ impl PluginManager {
                 }
             }
         });
-        self.get(&package_id)
+        self.get_legacy(&package_id)
     }
 
     pub async fn stop(
@@ -1610,7 +2003,7 @@ impl PluginManager {
             .remove(connector);
         self.agent_revision.fetch_add(1, Ordering::AcqRel);
         let _ = self.publish_snapshot().await;
-        self.get(&package_id)
+        self.get_legacy(&package_id)
     }
 
     pub async fn configure_agent(
@@ -2270,7 +2663,7 @@ impl PluginManager {
         };
         if let Some(sink) = sink.as_ref() {
             for package_id in self.packages.package_ids() {
-                let Ok(plugin) = self.get(package_id) else {
+                let Ok(plugin) = self.get_legacy(package_id) else {
                     continue;
                 };
                 sink(PluginLifecycleHintV1::from(&plugin));
@@ -2284,7 +2677,7 @@ impl PluginManager {
         }
     }
 
-    fn emit_operation(&self, operation: &PluginOperationV2) {
+    fn emit_operation(&self, operation: &PluginOperationV3) {
         let Ok(sink) = self.operation_event_sink.read() else {
             return;
         };
@@ -2298,9 +2691,9 @@ impl PluginManager {
         operation_id: &str,
         persist: bool,
         update: F,
-    ) -> Result<PluginOperationV2, PluginError>
+    ) -> Result<PluginOperationV3, PluginError>
     where
-        F: FnOnce(&mut PluginOperationV2),
+        F: FnOnce(&mut PluginOperationV3),
     {
         let operation = self.operations.update(operation_id, persist, update)?;
         self.emit_operation(&operation);
@@ -2358,14 +2751,14 @@ impl PluginManager {
     pub fn get_operation(
         &self,
         operation_id: uuid::Uuid,
-    ) -> Result<PluginOperationV2, PluginError> {
+    ) -> Result<PluginOperationV3, PluginError> {
         self.operations.get(&operation_id.to_string())
     }
 
     pub fn cancel_operation(
         &self,
         operation_id: uuid::Uuid,
-    ) -> Result<PluginOperationV2, PluginError> {
+    ) -> Result<PluginOperationV3, PluginError> {
         let operation = self.operations.get(&operation_id.to_string())?;
         if !matches!(
             operation.state,
@@ -2426,7 +2819,7 @@ impl PluginManager {
         if package_id == super::rhino::Package::ID {
             self.rhino_retry.notify_one();
         }
-        self.get(&package_id)
+        self.get_legacy(&package_id)
     }
 
     pub async fn reassign_port(
@@ -2468,7 +2861,7 @@ impl PluginManager {
             record.preferred_port = port;
             Ok(())
         })?;
-        self.get(&package_id)
+        self.get_legacy(&package_id)
     }
 
     pub fn export_diagnostics(&self, connector: &str) -> Result<String, PluginError> {
@@ -2479,7 +2872,7 @@ impl PluginManager {
             .find(|record| record.connector_instance_id == connector)
             .map(|record| record.release.package_id.as_str())
             .ok_or(PluginError::InvalidContract)?;
-        let plugin = self.get(package_id)?;
+        let plugin = self.get_legacy(package_id)?;
         if plugin.connector_instance_id.as_deref() != Some(connector) {
             return Err(PluginError::InvalidContract);
         }
@@ -2721,7 +3114,7 @@ mod rhino_attachment_tests {
         manager
             .apply_agent_status(status("attached"), 1)
             .expect("Agent attachment");
-        let attached = manager.get("rhino").expect("attached Rhino view");
+        let attached = manager.get_legacy("rhino").expect("attached Rhino view");
         assert!(matches!(
             attached.detail,
             PluginDetailV1::Rhino {
@@ -2734,7 +3127,7 @@ mod rhino_attachment_tests {
         manager
             .apply_agent_status(status("detached"), 1)
             .expect("Agent detachment");
-        let detached = manager.get("rhino").expect("detached Rhino view");
+        let detached = manager.get_legacy("rhino").expect("detached Rhino view");
         assert_eq!(
             manager.rhino_lifecycle.phase(),
             LifecyclePhase::DiscoveringTools
@@ -2751,7 +3144,7 @@ mod rhino_attachment_tests {
         manager
             .apply_agent_status(status("attached"), 1)
             .expect("Agent rediscovery");
-        let reattached = manager.get("rhino").expect("reattached Rhino view");
+        let reattached = manager.get_legacy("rhino").expect("reattached Rhino view");
         assert!(matches!(
             reattached.detail,
             PluginDetailV1::Rhino {
@@ -2764,7 +3157,7 @@ mod rhino_attachment_tests {
         let mut expired = status("attached");
         expired.lease_active = false;
         assert!(manager.reconcile_agent_status(expired, 1).is_err());
-        let waiting = manager.get("rhino").expect("waiting Rhino view");
+        let waiting = manager.get_legacy("rhino").expect("waiting Rhino view");
         assert_eq!(
             manager.rhino_lifecycle.phase(),
             LifecyclePhase::DiscoveringTools

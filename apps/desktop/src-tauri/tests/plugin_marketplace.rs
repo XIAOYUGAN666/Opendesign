@@ -176,6 +176,27 @@ fn test_bad_market_keeps_verified_cache() {
         .is_err());
     assert_eq!(c.cached().unwrap().digest, first.digest);
     assert_eq!(client(&dir).cached().unwrap().digest, first.digest);
+    assert_eq!(
+        first.portable_file_bytes("fixture-engineering", "configuration.schema.json"),
+        Some(b"{}".as_slice())
+    );
+    for (package, path) in [
+        ("fixture-engineering", "../plugin.json"),
+        ("fixture-engineering", "/plugin.json"),
+        ("other-plugin", "plugin.json"),
+        ("fixture-engineering", "published/other/plugin.json"),
+        ("fixture-engineering", "not-in-inventory.txt"),
+    ] {
+        assert!(first.portable_file_bytes(package, path).is_none());
+    }
+    let reopened = client(&dir);
+    assert_eq!(
+        reopened
+            .cached()
+            .unwrap()
+            .portable_file_bytes("fixture-engineering", "configuration.schema.json"),
+        Some(b"{}".as_slice())
+    );
 }
 #[test]
 fn first_bad_refresh_is_error_and_no_fake_empty_cache() {

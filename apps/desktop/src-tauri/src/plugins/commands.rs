@@ -3,6 +3,61 @@ use serde::Deserialize;
 use tauri::Emitter;
 use uuid::Uuid;
 
+pub(crate) fn deserialize_package_id<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<String, D::Error> {
+    let value = String::deserialize(deserializer)?;
+    if !super::host::types::valid_domain_id(&value) {
+        return Err(serde::de::Error::custom("invalid package identity"));
+    }
+    Ok(value)
+}
+
+fn deserialize_revision<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<u64, D::Error> {
+    let value = u64::deserialize(deserializer)?;
+    if !(1..=MAX_REVISION).contains(&value) {
+        return Err(serde::de::Error::custom("invalid revision"));
+    }
+    Ok(value)
+}
+
+fn deserialize_request_id<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Uuid, D::Error> {
+    let value = Uuid::deserialize(deserializer)?;
+    if value.is_nil() {
+        return Err(serde::de::Error::custom("invalid request identity"));
+    }
+    Ok(value)
+}
+
+macro_rules! intent_request {
+    ($name:ident $(, $field:ident: $kind:ty)*) => {
+        #[derive(Deserialize, JsonSchema)]
+        #[serde(rename_all = "camelCase", deny_unknown_fields)]
+        pub struct $name {
+            #[serde(deserialize_with = "deserialize_package_id")]
+            pub package_id: String,
+            #[schemars(range(min = 1, max = MAX_REVISION))]
+            #[serde(deserialize_with = "deserialize_revision")]
+            pub expected_revision: u64,
+            #[serde(deserialize_with = "deserialize_request_id")]
+            pub request_id: Uuid,
+            $(pub $field: $kind,)*
+        }
+    };
+}
+intent_request!(InstallPluginRequestV3);
+intent_request!(SetPluginEnabledRequestV1, enabled: bool);
+intent_request!(SetPluginSecretRequestV1, field_id: String, value: String);
+intent_request!(DeletePluginSecretRequestV1, field_id: String);
+intent_request!(UpdatePluginRequestV1);
+intent_request!(UninstallPluginRequestV2);
+intent_request!(PurgePluginRequestV1);
+intent_request!(RetryPluginRequestV2);
+
 use super::{
     host::types::{valid_connector_id, PluginError, MAX_REVISION},
     manager::{
@@ -133,26 +188,34 @@ pub struct HostContractV2 {
     pub lifecycle_hint: PluginLifecycleHintV1,
 }
 
-/// New contract declarations only; runtime handlers are migrated by their owners.
+/// Narrow connection intent; actual verification is integrated by its runtime owner.
 #[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VerifyPluginConnectionRequestV1 {
+    #[serde(deserialize_with = "deserialize_package_id")]
     pub package_id: String,
+    #[serde(deserialize_with = "deserialize_revision")]
+    #[schemars(range(min = 1, max = MAX_REVISION))]
     pub expected_revision: u64,
+    #[serde(deserialize_with = "deserialize_request_id")]
     pub request_id: Uuid,
 }
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SetPluginConfigurationRequestV1 {
+    #[serde(deserialize_with = "deserialize_package_id")]
     pub package_id: String,
+    #[serde(deserialize_with = "deserialize_revision")]
+    #[schemars(range(min = 1, max = MAX_REVISION))]
     pub expected_revision: u64,
+    #[serde(deserialize_with = "deserialize_request_id")]
     pub request_id: Uuid,
     pub values: serde_json::Value,
 }
 
 /// Aggregate used only to export the new authoritative Host contract.
-/// Existing V2 consumers and registered commands remain supported unchanged.
+/// Legacy V2 views and operations remain behind their explicit facade during cutover.
 #[derive(JsonSchema)]
 pub struct HostContractV3 {
     pub previous: HostContractV2,
@@ -163,6 +226,16 @@ pub struct HostContractV3 {
     pub verify_plugin_connection_request: VerifyPluginConnectionRequestV1,
     pub set_plugin_configuration_request: SetPluginConfigurationRequestV1,
     pub signed_marketplace: super::host::types::SignedMarketplaceV1,
+    pub install_request: InstallPluginRequestV3,
+    pub enabled_request: SetPluginEnabledRequestV1,
+    pub set_secret_request: SetPluginSecretRequestV1,
+    pub delete_secret_request: DeletePluginSecretRequestV1,
+    pub update_request: UpdatePluginRequestV1,
+    pub uninstall_request: UninstallPluginRequestV2,
+    pub purge_request: PurgePluginRequestV1,
+    pub retry_request: RetryPluginRequestV2,
+    pub operation: super::operation::PluginOperationV3,
+    pub lifecycle_hint: super::host::types::PluginLifecycleHintV2,
 }
 
 fn emit(app: &tauri::AppHandle, plugin: &PluginViewV1) {
@@ -180,14 +253,14 @@ fn connector(value: &str, revision: u64) -> Result<(), PluginError> {
 pub async fn list_plugins(
     state: tauri::State<'_, PluginManagerState>,
 ) -> Result<Vec<PluginViewV1>, PluginError> {
-    state.manager()?.list()
+    state.manager()?.list_legacy()
 }
 #[tauri::command]
 pub async fn get_plugin(
     package_id: String,
     state: tauri::State<'_, PluginManagerState>,
 ) -> Result<PluginViewV1, PluginError> {
-    state.manager()?.get(&package_id)
+    state.manager()?.get_legacy(&package_id)
 }
 #[tauri::command]
 pub async fn install_plugin(
@@ -205,8 +278,8 @@ pub async fn install_plugin(
             request_id,
         )
         .await?;
-    emit(&app, &manager.get(package_id)?);
-    Ok(operation)
+    emit(&app, &manager.get_legacy(package_id)?);
+    operation.try_into()
 }
 
 #[tauri::command]
@@ -242,18 +315,35 @@ pub async fn cancel_plugin_operation(
     operation_id: Uuid,
     state: tauri::State<'_, PluginManagerState>,
 ) -> Result<PluginOperationV2, PluginError> {
-    state.manager()?.cancel_operation(operation_id)
+    state.manager()?.cancel_operation(operation_id)?.try_into()
 }
 #[tauri::command]
 pub async fn get_plugin_operation(
     operation_id: Uuid,
     state: tauri::State<'_, PluginManagerState>,
 ) -> Result<PluginOperationV2, PluginError> {
-    state.manager()?.get_operation(operation_id)
+    state.manager()?.get_operation(operation_id)?.try_into()
 }
 #[tauri::command]
-pub async fn set_plugin_config(_request: ConnectorRequest) -> Result<PluginViewV1, PluginError> {
-    Err(PluginError::InvalidContract)
+pub async fn set_plugin_config(
+    request: SetPluginConfigurationRequestV1,
+    state: tauri::State<'_, PluginManagerState>,
+) -> Result<super::host::types::PluginViewV2, PluginError> {
+    state.manager()?.set_configuration(request)
+}
+#[tauri::command]
+pub async fn get_plugin_configuration(
+    package_id: String,
+    state: tauri::State<'_, PluginManagerState>,
+) -> Result<super::host::types::PluginConfigurationV1, PluginError> {
+    state.manager()?.get_configuration(&package_id)
+}
+#[tauri::command]
+pub async fn verify_plugin_connection(
+    request: VerifyPluginConnectionRequestV1,
+    state: tauri::State<'_, PluginManagerState>,
+) -> Result<super::host::types::PluginViewV2, PluginError> {
+    state.manager()?.verify_connection(request)
 }
 #[tauri::command]
 pub async fn set_plugin_secret(

@@ -4,7 +4,7 @@ use desktop_core::plugins::{host::types::PluginError, manager::PluginManager};
 async fn retry_is_rejected_before_a_rhino_release_is_installed() {
     let root = tempfile::tempdir().unwrap();
     let manager = PluginManager::open(root.path()).unwrap();
-    let before = manager.get("rhino").unwrap();
+    let before = manager.get_legacy("rhino").unwrap();
 
     let request_id = uuid::Uuid::new_v4();
     assert_eq!(
@@ -29,7 +29,7 @@ async fn retry_is_rejected_before_a_rhino_release_is_installed() {
         PluginError::RevisionConflict
     );
 
-    let after = serde_json::to_value(manager.get("rhino").unwrap()).unwrap();
+    let after = serde_json::to_value(manager.get_legacy("rhino").unwrap()).unwrap();
     assert_eq!(after["detail"]["kind"], "rhino");
     assert_eq!(after["detail"]["providerState"], "stopped");
     assert_eq!(after["generation"], serde_json::Value::Null);

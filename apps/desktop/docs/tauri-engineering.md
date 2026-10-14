@@ -126,10 +126,17 @@ Agent Server 使用标准 MCP discovery 获得实际 Provider tool catalog；`ru
 
 ### 官方插件市场的验证与接线边界
 
-- `plugins/host/marketplace.rs` 提供固定官方仓库的签名市场验证／缓存基础能力。刷新只解析一次 `main` 提交，再从该不可变提交读取标准市场、签名 snapshot 和完整 `published/` portable 视图；开发中的插件根不能替代 Stable 视图。当前这些接口尚未接入正常 manager／WebView 安装路径，接线和原安装事务记录仍分别归后续 Host 任务。
+- `plugins/host/marketplace.rs` 提供固定官方仓库的签名市场验证／缓存基础能力。刷新只解析一次 `main` 提交，再从该不可变提交读取标准市场、签名 snapshot 和完整 `published/` portable 视图；开发中的插件根不能替代 Stable 视图。同一manager现有通用V2投影／安装准入使用该验证结果；旧active WebView命令仍显式使用legacy facade，完整startup2安装事务及原接受事实尚未接入。
 - `resources/plugins/publisher-trust.v1.json` 是编译进 Host 的单一受保护签名策略：公钥、发行插件范围与市场签名用途在同一 typed policy 中校验。它不注册 Provider、软件 routine 或插件身份，不接受下载内容提供的新信任根。测试签名根不进入 production 策略。
 - 市场 cache 与已认证信任 checkpoint 复用既有 snapshot journal，职责分别是展示已验证字节与保留已知授权版本／撤销。已知新版本的视图刷新失败，不能让旧 cache 继续授权新安装／更新；原字节可保留供展示。仅 cache 损坏不丢弃已经认证的撤销，trust 自身不可验证则拒绝授权。撤销仅匹配已认证插件身份与制品摘要；旧安装授权 TTL 到期不抹掉真实撤销。
 - 市场签名证明 portable 视图字节及根发行字段／工具预览绑定；它不代替安装制品的完整 `files.json` 验证。后续安装事务必须验证全部制品文件，再将资产 `plugin.json` 与市场已验证根的原字节核对。离线已安装信任需要 Host 原接受记录、原签名、实际目录完整性与当前兼容检查；cache 中存在条目不能表述为已安装或已连接。
+
+### 通用插件契约与当前兼容边界
+
+- `PluginManager.get/list`从已验证标准根投影通用身份／名称／版本／作者和静态展示，不依赖Codex专属扩展或可执行插件UI。旧lookup、生命周期和已注册用户命令调用`get_legacy/list_legacy`，新客户端切换前保持原有功能。`OperationRegistry`是唯一operation owner，内部V3身份为受校验字符串，支持原V2持久记录和安全V2响应转换；未知插件不会转换成另一个固定身份。
+- 新通用安装／更新准入检查当前签名市场授权、受控routine、revision、busy和反回退，不回退编译目录。执行接点未具备时返回`unsupportedOperation`，不创建假queued操作或写安装成功。完整包提交、开启意图及凭据／配置持久事实仍由后续Host接线；当前通用投影不从进程状态或secret revision虚构enabled、configured或ready。
+- `get_plugin_configuration`只读经过验证的配置声明及真实未保存状态；`verify_plugin_connection`是窄验证意图，尚不执行SDK认证。两命令经唯一composition root、Tauri官方生成permission及现有capability注册，未提供通用shell／process／URL参数。必需slot缺失为`missingSecret`；可选／无slot且未验证为`unverified`；`storedUnverified`只适用于真实已保存凭据。密钥请求保持瞬时、write-only和zeroize，不新增secret读取命令。
+- Rust `export_plugin_contract --v3/--configuration`拥有契约；Desktop既有官方编译器生成消费者。`generate-plugin-contracts.mjs --host-v3-only`只读写V3输出，默认完整生成保持；可配合`--check`检查同一owner产物，避免覆盖其他owner或当前dirty的V2文件。独立插件仓库只导入原始schema字节和生成摘要，不手工复制字段。
 
 ### 开发态 Tauri MCP bridge
 
