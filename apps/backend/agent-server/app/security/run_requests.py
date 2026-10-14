@@ -8,7 +8,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.agent.run_config import normalize_run_config
-from app.security.auth import validate_client_presentation_state, validate_public_stream_mode
+from app.security.auth import validate_client_presentation_state, validate_public_stream_mode, validate_public_plugin_scope
 
 
 _THREAD_RUN = re.compile(r"/threads/[^/]+/(?:runs(?:/(?:wait|stream))?|commands)")
@@ -61,6 +61,7 @@ class RunRequestMiddleware:
             body = json.loads(raw)
             if not isinstance(body, dict):
                 raise ValueError("INVALID_RUN_CONFIG")
+            validate_public_plugin_scope(body)
             if _THREAD_STATE.fullmatch(scope["path"]):
                 validate_client_presentation_state(body.get("values"))
             if scope["path"] == "/threads":
@@ -90,7 +91,7 @@ class RunRequestMiddleware:
                 run["config"] = normalize_run_config(run.get("config"))
             raw = json.dumps(body, separators=(",", ":")).encode("utf-8")
         except (ValueError, TypeError) as error:
-            category = str(error) if str(error) in {"SERVER_PRESENTATION_STATE_FORBIDDEN", "INVALID_PUBLIC_STREAM_MODE"} else "INVALID_RUN_CONFIG"
+            category = str(error) if str(error) in {"SERVER_PRESENTATION_STATE_FORBIDDEN", "INVALID_PUBLIC_STREAM_MODE", "SERVER_PLUGIN_SCOPE_FORBIDDEN"} else "INVALID_RUN_CONFIG"
             await JSONResponse({"error": {"category": category}},
                                status_code=422)(scope, receive, send)
             return

@@ -104,7 +104,7 @@ fn private_control_codec_uses_owner_byte_limits_and_preserves_utf8() {
     let resource = json!({"identity":{"sourceIdentity":"github:XIAOYUGAN666/opendesign-plugins","packageId":"dlubal-rfem"},"pluginVersion":"0.1.0","artifactVariantId":"windows-x86_64","providerBuildId":format!("sha256:{}","a".repeat(64)),"toolCatalogDigest":format!("sha256:{}","b".repeat(64)),"configurationRevision":1,"resourceRevision":1,"secretRevision":0});
     let mut publication = resource.clone();
     publication["schemaVersion"] = json!(1);
-    publication["configuration"] = json!({"schemaVersion":1,"packageId":"dlubal-rfem","revision":1,"configurationSchema":{},"ordinarySchema":{},"values":{},"secretSlots":[]});
+    publication["configuration"] = json!({"schemaVersion":1,"packageId":"dlubal-rfem","revision":1,"effectiveResourceRevision":1,"pendingApply":false,"configurationSchema":{},"ordinarySchema":{},"values":{},"secretSlots":[]});
     publication["tools"] = json!([]);
     let publication_limit = owner["$defs"]["InstalledPluginPublicationV1"]["x-body-limit"]
         .as_u64()
@@ -210,7 +210,7 @@ fn private_codec_enforces_host_generated_revision_bounds() {
     use desktop_core::plugins::host::agent_contract_validation::{
         decode_private_control, encode_private_control,
     };
-    let config = json!({"schemaVersion":1,"packageId":"dlubal-rfem","revision":0,"configurationSchema":{},"ordinarySchema":{},"values":{},"secretSlots":[]});
+    let config = json!({"schemaVersion":1,"packageId":"dlubal-rfem","revision":0,"effectiveResourceRevision":0,"pendingApply":false,"configurationSchema":{},"ordinarySchema":{},"values":{},"secretSlots":[]});
     let slot = json!({"componentId":"dlubal-rfem","configured":false,"fieldId":"dlubal-api-key","requiredForEngineering":true,"revision":0,"status":"missingSecret"});
     for revision in [json!(0), json!(9007199254740991_u64)] {
         let mut value = config.clone();

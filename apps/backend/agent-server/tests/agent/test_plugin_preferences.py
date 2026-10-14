@@ -416,3 +416,60 @@ async def test_readback_mismatch_is_not_reported_as_saved():
     )
     with pytest.raises(PluginRuntimeError, match="preferencesUnavailable"):
         await prefs.update(preview.publication.identity, preview, 1, [change])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("native", ["读取模型", "model.inspect!", "inspect_" + "x" * 180])
+async def test_v2_raw_mcp_name_preview_preferences_and_frozen_wrapper(native):
+    from contextlib import asynccontextmanager
+    from fastmcp import Client, FastMCP
+    from app.agent.plugin_runtime.discovery import canonical_digest, normalize_tools, discover_connector
+    from app.agent.plugin_runtime.execution_gate import wrap_plugin_tool
+    from app.agent.plugin_runtime.types import InstalledPluginPublicationV1, VerifiedToolPreviewV1
+    from tests.agent.test_plugin_contract_schema import publication
+    from tests.agent.test_plugin_discovery import v2_descriptor
+
+    server = FastMCP("raw-native-name")
+    calls = []
+
+    @server.tool(name=native)
+    def inspect() -> str:
+        """Inspect fixture only."""
+        calls.append(native)
+        return "observed"
+
+    async with Client(server) as client:
+        declarations = normalize_tools(await client.list_tools())
+    digest = canonical_digest({"normalizationVersion": 1, "tools": declarations})
+    preview = VerifiedToolPreviewV1(InstalledPluginPublicationV1.model_validate({
+        **publication(), "toolCatalogDigest": digest,
+        "tools": [{**tool, "semanticFingerprint": "sha256:" + "a" * 64} for tool in declarations],
+    }))
+    prefs = PluginPreferences(PublicPluginPreferenceStoreAdapter(SimpleNamespace(store=Store())), asyncio.Lock())
+    initial = await prefs.read(preview.publication.identity, preview)
+    choice = initial.selection(native).model_copy(update={"permission": "allow"})
+    saved = await prefs.update(preview.publication.identity, preview, 1, [choice])
+    assert (await prefs.read(preview.publication.identity, preview)).selection(native) == choice
+    with pytest.raises(PluginRuntimeError, match="unknownTool"):
+        await prefs.update(preview.publication.identity, preview, saved.revision,
+            [type(choice)(nativeToolName="未签名!", permission="allow", semanticFingerprint=choice.semanticFingerprint)])
+    with pytest.raises(PluginRuntimeError, match="semanticFingerprintMismatch"):
+        await prefs.update(preview.publication.identity, preview, saved.revision,
+            [type(choice)(nativeToolName=native, permission="allow", semanticFingerprint="sha256:" + "0" * 64)])
+    assert (await prefs.read(preview.publication.identity, preview)).revision == saved.revision
+
+    class Admission:
+        @asynccontextmanager
+        async def admit_scope(self, descriptor, *, scope_ref):
+            assert scope_ref == "fixture-scope"
+            yield
+
+    descriptor = v2_descriptor(toolCatalogDigest=digest)
+    async with discover_connector(descriptor, expected_digest=digest, client_factory=lambda _: Client(server)) as discovered:
+        wrapped = wrap_plugin_tool(discovered.catalog.tools[0], descriptor=descriptor, native_name=native,
+            frozen_selection=saved.selection(native), scope_ref="fixture-scope", registry=Admission())
+        assert len(wrapped.name) <= 64 and wrapped.name.isascii()
+        assert "observed" in str(await wrapped.ainvoke({}))
+    assert calls == [native]
+    with pytest.raises(ValueError):
+        ToolPreferenceV1(nativeToolName=native, enabled=True, approval="ask")

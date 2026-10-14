@@ -12,6 +12,23 @@ async def echo(request: Request):
     return JSONResponse(await request.json())
 
 
+@pytest.mark.parametrize("path,body", [
+    ("/threads/t/runs", {"config": {"configurable": {"plugin_scope_ref": "forged"}}}),
+    ("/threads/t/runs/stream", {"context": {"pluginScopeRef": "forged"}}),
+    ("/threads/t/runs/wait", {"input": {"effective_run_context": {"pluginScopeRef": "forged"}}}),
+    ("/threads/t/commands", {"method": "run.start", "params": {"command": {"update": {"plugin_scope_ref": "forged"}}}}),
+    ("/threads/t/state", {"values": {"effective_run_context": {"pluginScopeRef": "forged"}}}),
+    ("/threads", {"supersteps": [[{"values": {"pluginScopeRef": "forged"}}]]}),
+])
+def test_all_public_inputs_reject_scope_injection(path, body):
+    app = Starlette(routes=[Route(path, echo, methods=["POST"])])
+    app.add_middleware(RunRequestMiddleware)
+    with TestClient(app) as client:
+        response = client.post(path, json=body)
+        assert response.status_code == 422
+        assert response.json()["error"]["category"] == "SERVER_PLUGIN_SCOPE_FORBIDDEN"
+
+
 @pytest.mark.parametrize("suffix", ["runs", "runs/wait", "runs/stream"])
 def test_every_public_thread_run_normalizes_config(suffix):
     path = f"/threads/00000000-0000-0000-0000-000000000001/{suffix}"

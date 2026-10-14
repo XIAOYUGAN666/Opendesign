@@ -5,6 +5,17 @@ from app.agent.plugin_runtime.types import ConnectorDescriptorV1
 from tests.agent.test_plugin_registry import snapshot
 
 
+@pytest.mark.parametrize("native", ["读取模型", "model.inspect!", "x" * 180])
+def test_v2_raw_name_uses_official_mcp_contract_and_v1_retains_legacy_validation(native):
+    from mcp.types import Tool
+    from app.agent.plugin_runtime.types import ToolPreferenceV1, ToolPreferenceV2
+    declared = Tool(name=native, inputSchema={"type": "object"})
+    choice = ToolPreferenceV2(nativeToolName=declared.name, permission="ask", semanticFingerprint="sha256:" + "a" * 64)
+    assert ToolPreferenceV2.model_validate_json(choice.model_dump_json()).nativeToolName == declared.name
+    with pytest.raises(ValidationError):
+        ToolPreferenceV1(nativeToolName=native, enabled=True, approval="ask")
+
+
 @pytest.mark.parametrize("url", [
     "http://localhost:8765/mcp", "https://127.0.0.1:8765/mcp",
     "http://127.0.0.1:8765/mcp/", "http://127.0.0.1:8765/mcp?",

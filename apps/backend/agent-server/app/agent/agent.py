@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.agent.plugin_runtime.run_scope import plugin_run_scope
+from app.agent.plugin_runtime.run_scope import PLUGIN_SCOPE_KEY, resolve_logical_scope, borrow_logical_catalog
 
 import asyncio
 import contextlib
@@ -40,6 +40,7 @@ from app.workspace_runtime.thread_client import AgentRuntimeThreadClient
 from app.workspace_runtime.filesystem.sync import WorkspaceSynchronizer
 from app.agent.params.backend.lazy_workspace import WorkspaceRunScope
 from app.agent.params.skills.registry import get_skill_runtime_registry
+from app.agent.params.skills.paths import managed_empty_skills_dir
 from app.workspace_runtime.timing import RuntimeTiming
 from app.attachments.client import AttachmentClient
 from app.attachments.contracts_generated import AttachmentScope
@@ -72,6 +73,7 @@ async def open_workspace_execution(*, config: RunnableConfig, runtime: ServerRun
     control_environment = load_workspace_control_environment(os.environ)
     permission_environment = load_permission_profile_control_environment(os.environ)
     thread_id, run_id = _run_identifiers(config)
+    scope = resolve_logical_scope(config.get("configurable", {}).get(PLUGIN_SCOPE_KEY), thread_id)
     api = ApiServerWorkspaceClient(api_environment)
     pending = await ApprovalStateClient(permission_environment).read_pending(thread_id)
     resolver = WorkspaceRuntimeResolver(
@@ -79,16 +81,15 @@ async def open_workspace_execution(*, config: RunnableConfig, runtime: ServerRun
     )
     repository = SandboxStoreRepository(runtime.store)
     synchronizer = WorkspaceSynchronizer(api)
-    if pending is None:
-        profile = (
-            await get_application_permission_profile_composition()
-            .service(PermissionProfileRepository(runtime.store))
-            .get_or_initialize()
-        )
+    if pending is None or pending.effective_run_context.logical_run_id != scope.logical_run_id:
+        profile = scope.permission_profile
+        if profile is None:
+            raise PermissionProfileError("PERMISSION_PROFILE_UNAVAILABLE")
         resolved = await resolver.resolve(thread_id)
         effective_run_context = EffectiveRunContext(
             thread_id=thread_id,
-            logical_run_id=run_id,
+            logical_run_id=scope.logical_run_id,
+            plugin_scope_ref=scope.reference,
             workspace_id=resolved.binding.workspace_id,
             workspace_binding_version=resolved.binding.workspace_binding_version,
             sandbox_network_mode=network_mode_for_profile(profile.profile),
@@ -111,7 +112,7 @@ async def open_workspace_execution(*, config: RunnableConfig, runtime: ServerRun
                 workspace_id=resolved.binding.workspace_id,
                 thread_id=thread_id,
                 run_id=run_id,
-                logical_run_id=run_id,
+                logical_run_id=effective_run_context.logical_run_id,
                 workspace_binding_version=resolved.binding.workspace_binding_version,
                 network_mode=network_mode_for_profile(profile.profile),
                 permission_profile_revision=profile.revision,
@@ -142,6 +143,9 @@ async def open_workspace_execution(*, config: RunnableConfig, runtime: ServerRun
             pending=pending,
         )
         effective_run_context = resolution.effective_run_context
+        if effective_run_context.plugin_scope_ref != scope.reference:
+            from app.agent.plugin_runtime.registry import PluginRuntimeError
+            raise PluginRuntimeError("scopeUnavailable")
         timing = RuntimeTiming(run_id=run_id, thread_id=thread_id)
         timing.mark("run_admitted")
 
@@ -204,15 +208,15 @@ async def open_workspace_execution(*, config: RunnableConfig, runtime: ServerRun
 @contextlib.asynccontextmanager
 async def agent(config: RunnableConfig, runtime: ServerRuntime):
     if runtime.execution_runtime is None:
-        skill_snapshot = await asyncio.to_thread(
-            get_skill_runtime_registry().make_run_snapshot
+        # Compile the same middleware/state topology with inert ports. No
+        # admission, Host resource, Skill snapshot or external client is opened.
+        yield await asyncio.to_thread(
+            build_agent_graph,
+            skills_root=managed_empty_skills_dir(),
+            workspace_session=object(),
+            attachment_backend=AttachmentBackend(None, None),
+            attachment_middleware=AttachmentMiddleware(None, None),
         )
-        try:
-            yield await asyncio.to_thread(
-                build_agent_graph, skills_root=skill_snapshot.root
-            )
-        finally:
-            await asyncio.to_thread(skill_snapshot.close)
         return
     async with open_workspace_execution(config=config, runtime=runtime) as execution:
         context = execution.effective_run_context
@@ -222,20 +226,20 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
         )
         attachment_client = AttachmentClient(load_api_server_environment(os.environ))
         execution.session.attachment_inputs = AttachmentSandboxInputs(attachment_client, attachment_scope)
-        async with plugin_run_scope() as plugin_catalog:
-            skill_snapshot = await asyncio.to_thread(
-                get_skill_runtime_registry().make_run_snapshot
-            )
-            try:
-                yield await asyncio.to_thread(
+        scope = resolve_logical_scope(context.plugin_scope_ref, context.thread_id)
+        if scope.logical_run_id != context.logical_run_id:
+            from app.agent.plugin_runtime.registry import PluginRuntimeError
+            raise PluginRuntimeError("scopeUnavailable")
+        # Physical factory exit is not logical completion: HITL checkpoints
+        # retain this scope. T20 settles official acceptance/terminal facts.
+        async with borrow_logical_catalog(scope) as plugin_catalog:
+            yield await asyncio.to_thread(
                     build_agent_graph,
                     backend=execution.session.backend,
                     workspace_session=execution.session,
                     effective_run_context=execution.effective_run_context,
                     plugin_catalog=plugin_catalog,
-                    skills_root=skill_snapshot.root,
+                    skills_root=scope.skills.root,
                     attachment_backend=AttachmentBackend(attachment_client, attachment_scope),
                     attachment_middleware=AttachmentMiddleware(attachment_client, attachment_scope),
                 )
-            finally:
-                await asyncio.to_thread(skill_snapshot.close)

@@ -81,10 +81,6 @@ def create_composer_reference_middleware(*, plugin_catalog: PluginToolCatalog) -
             match = re.fullmatch(r"/skills/([a-z][a-z0-9-]{0,63})/SKILL\.md", skill["path"])
             if match:
                 skills[match[1]] = skill
-        descriptors = (
-            await get_plugin_runtime_composition().registry.eligible()
-            if any(kind == "plugin" for kind, _ in references) else ()
-        )
         available_tools = {
             tool.get("name") if isinstance(tool, dict) else tool.name
             for tool in request.tools
@@ -99,10 +95,8 @@ def create_composer_reference_middleware(*, plugin_catalog: PluginToolCatalog) -
             else:
                 tools = [
                     entry.adapter_tool_name
-                    for descriptor in descriptors if descriptor.packageId == identifier
                     for entry in plugin_catalog.tools_by_adapter_name.values()
-                    if entry.connector_instance_id == descriptor.connectorInstanceId
-                    and entry.generation == descriptor.generation
+                    if getattr(getattr(entry, "plugin_identity", None), "packageId", None) == identifier
                     and entry.approval_preference != "block"
                     and entry.adapter_tool_name in available_tools
                 ]

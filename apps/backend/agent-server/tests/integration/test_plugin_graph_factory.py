@@ -84,7 +84,9 @@ async def test_introspection_does_not_open_plugin_connections(monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError("introspection touched plugin runtime")
 
-    monkeypatch.setattr(module, "plugin_run_scope", forbidden)
+    from app.agent.plugin_runtime import run_scope
+    monkeypatch.setattr(run_scope, "capture_logical_scope", forbidden)
+    monkeypatch.setattr(module, "borrow_logical_catalog", forbidden)
     graph = object()
     monkeypatch.setattr(module, "build_agent_graph", lambda **_kwargs: graph)
     async with module.agent({}, SimpleNamespace(execution_runtime=None)) as result:

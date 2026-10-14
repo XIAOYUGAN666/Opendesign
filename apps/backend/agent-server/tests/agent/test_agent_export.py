@@ -16,7 +16,7 @@ def _import_agent_module(monkeypatch: pytest.MonkeyPatch):
 
     def fake_assemble_agent_params(**kwargs: object) -> dict[str, object]:
         calls.append(("assemble", kwargs))
-        return {"model": "fake"}
+        return {"model": "fake", "middleware": []}
 
     def fake_create_deep_agent(**params: object):
         calls.append(("compile", params))
@@ -56,7 +56,9 @@ async def test_agent_factory_compiles_the_introspection_graph_only_when_entered(
     module, calls = _import_agent_module(monkeypatch)
 
     async with module.agent({"configurable": {}}, SimpleNamespace(execution_runtime=None)) as graph:
-        assert graph == {"compiled_params": {"model": "fake"}, "config": {"max_concurrency": 3}}
+        assert graph["config"] == {"max_concurrency": 3}
+        assert graph["compiled_params"]["model"] == "fake"
+        assert [type(item).__name__ for item in graph["compiled_params"]["middleware"]] == ["WorkspaceSessionMiddleware"]
 
     assert [name for name, _ in calls] == ["assemble", "compile", "config"]
     assert calls[0][1]["model_environment"] == ModelEnvironment(
@@ -65,7 +67,7 @@ async def test_agent_factory_compiles_the_introspection_graph_only_when_entered(
     )
     assert calls[0][1]["logger"].name == "agent"
     assert calls[0][1]["sandbox"] is None
-    assert calls[0][1]["workspace_execution"] is False
+    assert calls[0][1]["workspace_execution"] is True
 
 
 def test_agent_module_does_not_expose_custom_observability_shim(

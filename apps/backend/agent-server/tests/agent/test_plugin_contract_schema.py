@@ -59,6 +59,8 @@ def configuration():
         "schemaVersion": 1,
         "packageId": "dlubal-rfem",
         "revision": 1,
+        "effectiveResourceRevision": resource()["resourceRevision"],
+        "pendingApply": False,
         "configurationSchema": {
             "title": "Dlubal RFEM",
             "type": "object",
@@ -154,6 +156,15 @@ def test_generated_controls_preserve_owner():
         schemas["PluginIdentityV2"]["properties"]["sourceIdentity"]["const"]
         == "github:XIAOYUGAN666/opendesign-plugins"
     )
+
+
+def test_v2_raw_name_schema_follows_mcp_while_v1_keeps_legacy_name():
+    schemas = build_openapi()["components"]["schemas"]
+    raw = schemas["ToolPreferenceV2"]["properties"]["nativeToolName"]
+    assert raw["type"] == "string"
+    assert "pattern" not in raw and "maxLength" not in raw
+    legacy = schemas["ToolPreferenceV1"]["properties"]["nativeToolName"]
+    assert legacy["pattern"] == "^[A-Za-z0-9_.-]{1,128}$"
 
 
 def test_publication_over_limit_fails_closed():

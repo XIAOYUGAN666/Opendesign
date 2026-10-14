@@ -3,6 +3,7 @@ from __future__ import annotations
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
 
 import contextlib
+from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -23,13 +24,48 @@ async def test_introspection_factory_is_typed_two_argument_and_has_no_execution_
         return "introspection-graph"
 
     monkeypatch.setattr(agent_module, "build_agent_graph", build)
+    monkeypatch.setattr(agent_module, "get_skill_runtime_registry", lambda: (_ for _ in ()).throw(AssertionError("inspection must not capture resources")))
+    monkeypatch.setattr(agent_module, "resolve_logical_scope", lambda *_: (_ for _ in ()).throw(AssertionError("inspection must not resolve or acquire a scope")))
+    monkeypatch.setattr(agent_module, "load_api_server_environment", lambda *_: (_ for _ in ()).throw(AssertionError("inspection must not load execution environment")))
     runtime = SimpleNamespace(execution_runtime=None)
 
     async with agent_module.agent({"configurable": {}}, runtime) as graph:
         assert graph == "introspection-graph"
 
     assert len(calls) == 1
-    assert calls[0]["skills_root"].parent.name == "run-snapshots"
+    assert calls[0]["skills_root"].name == "empty"
+    assert calls[0]["workspace_session"] is not None
+    assert calls[0]["attachment_middleware"].client is None
+    assert calls[0]["attachment_backend"].client is None
+
+
+@pytest.mark.asyncio
+async def test_inspection_and_execution_factories_have_identical_production_topology(monkeypatch, tmp_path):
+    from app.agent.params.model.environment import ModelEnvironment
+    # Export tests deliberately reimport modules; patch the actual function's
+    # owner globals so this check also works after that supported isolation.
+    monkeypatch.setitem(agent_module.build_agent_graph.__globals__, "load_model_environment", lambda: ModelEnvironment("fixture", "fixture"))
+    monkeypatch.setenv("API_SERVER_URL", "http://127.0.0.1:8001")
+    monkeypatch.setenv("API_SERVER_AGENT_TOKEN", "fixture")
+    monkeypatch.setattr(agent_module, "get_skill_runtime_registry", lambda: (_ for _ in ()).throw(AssertionError("must not capture")))
+    context = EffectiveRunContext(thread_id=uuid4(), logical_run_id=uuid4(), workspace_id=uuid4(),
+        workspace_binding_version=1, permission_profile="ask_user", permission_profile_revision=1,
+        reviewer_route="human", plugin_scope_ref="ps_" + "a" * 32)
+    scope = SimpleNamespace(logical_run_id=context.logical_run_id, configurations=(), _plugins=(),
+        skills=SimpleNamespace(root=tmp_path), catalog=PluginToolCatalog())
+    monkeypatch.setattr(agent_module, "resolve_logical_scope", lambda *_: scope)
+
+    @contextlib.asynccontextmanager
+    async def open_session(**_):
+        yield agent_module.OpenWorkspaceExecution(SimpleNamespace(backend=None), context)
+
+    monkeypatch.setattr(agent_module, "open_workspace_execution", open_session)
+    async with agent_module.agent({}, SimpleNamespace(execution_runtime=None)) as inspection:
+        inspected_nodes = set(inspection.get_graph().nodes)
+        inspection_state = set(inspection.get_output_jsonschema()["properties"])
+    async with agent_module.agent({}, SimpleNamespace(execution_runtime=object())) as executing:
+        assert set(executing.get_graph().nodes) == inspected_nodes
+        assert set(executing.get_output_jsonschema()["properties"]) == inspection_state
 
 
 @pytest.mark.asyncio
@@ -53,6 +89,7 @@ async def test_execution_factory_uses_one_opened_session_and_its_task_scoped_bac
         permission_profile="ask_user",
         permission_profile_revision=1,
         reviewer_route="human",
+        plugin_scope_ref="ps_" + "1" * 32,
     )
 
     @contextlib.asynccontextmanager
@@ -69,6 +106,10 @@ async def test_execution_factory_uses_one_opened_session_and_its_task_scoped_bac
 
     calls: list[dict[str, object]] = []
     monkeypatch.setattr(agent_module, "open_workspace_execution", open_session)
+    snapshot = SimpleNamespace(root=Path("run-snapshots/fixture"))
+    scope = SimpleNamespace(logical_run_id=effective_run_context.logical_run_id,
+        catalog=PluginToolCatalog(), skills=snapshot, _plugins=(), configurations=())
+    monkeypatch.setattr(agent_module, "resolve_logical_scope", lambda ref, thread: scope)
     monkeypatch.setattr(
         agent_module,
         "build_agent_graph",

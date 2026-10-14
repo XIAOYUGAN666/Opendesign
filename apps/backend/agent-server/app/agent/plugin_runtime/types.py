@@ -512,7 +512,9 @@ def to_private_host_snapshot_payload(snapshot: HostSnapshotV2) -> dict:
 
 
 class ToolPreferenceV2(ExactModel):
-    nativeToolName: NativeToolName
+    # Raw identity follows the official MCP Tool.name contract. Model aliases
+    # are projected separately; V1 keeps its legacy restricted name contract.
+    nativeToolName: str
     permission: Literal["disabled", "ask", "allow"]
     semanticFingerprint: Digest
 

@@ -5,7 +5,8 @@ import re
 from secrets import compare_digest
 from typing import Any
 from collections.abc import Mapping
-from uuid import UUID
+from uuid import UUID, uuid4
+from dataclasses import replace
 
 from langgraph_sdk import Auth
 from langchain_core.messages import BaseMessage
@@ -29,6 +30,68 @@ from app.workspaces.thread_binding import (
 )
 
 auth = Auth()
+
+
+async def _capture_permission_profile():
+    from app.agent.plugin_runtime.run_scope import public_preferences
+    from app.permission_profile.repository import PermissionProfileRepository, PublicPermissionProfileStoreAdapter
+    from app.permission_profile.composition import get_application_permission_profile_composition
+    async with public_preferences() as preferences:
+        return await get_application_permission_profile_composition().service(
+            PermissionProfileRepository(PublicPermissionProfileStoreAdapter(preferences.store.client))
+        ).get_or_initialize()
+
+
+async def _admit_plugin_scope(thread_id, kwargs, value):
+    from app.agent.plugin_runtime.run_scope import (
+        PLUGIN_SCOPE_KEY, capture_logical_scope, resolve_logical_scope, release_logical_scope,
+        get_plugin_runtime_composition,
+    )
+    from app.agent.approval_state import ApprovalStateClient
+    from app.workspace_runtime.environment import load_permission_profile_control_environment
+
+    configurable = kwargs["config"].setdefault("configurable", {})
+    metadata = value.get("metadata")
+    if metadata is None:
+        metadata = {}
+        value["metadata"] = metadata
+    if not isinstance(metadata, dict):
+        raise ValueError("INVALID_RUN_CONFIG")
+    command = kwargs.get("command")
+    if isinstance(command, Mapping) and "resume" in command:
+        pending = await ApprovalStateClient(load_permission_profile_control_environment(os.environ)).read_pending(thread_id)
+        if pending is None or not pending.effective_run_context.plugin_scope_ref:
+            from app.agent.plugin_runtime.registry import PluginRuntimeError
+            raise PluginRuntimeError("scopeUnavailable")
+        scope = resolve_logical_scope(pending.effective_run_context.plugin_scope_ref, thread_id)
+        if scope.logical_run_id != pending.effective_run_context.logical_run_id:
+            from app.agent.plugin_runtime.registry import PluginRuntimeError
+            raise PluginRuntimeError("scopeUnavailable")
+    else:
+        profile = await _capture_permission_profile()
+        scope = await capture_logical_scope(thread_id, uuid4())
+        try:
+            scope = replace(scope, permission_profile=profile)
+            get_plugin_runtime_composition().logical_scopes[scope.reference] = scope
+        except BaseException:
+            await release_logical_scope(scope.reference, thread_id)
+            raise
+    configurable[PLUGIN_SCOPE_KEY] = scope.reference
+    # Official admission metadata allows later reconciliation of rejected or
+    # unknown acceptance without releasing a prior Thread's active scope.
+    metadata[PLUGIN_SCOPE_KEY] = scope.reference
+
+
+def validate_public_plugin_scope(value: Any) -> None:
+    """Reject server authority in every writable public envelope."""
+    if isinstance(value, Mapping):
+        if {"plugin_scope_ref", "pluginScopeRef", "logical_run_id", "logicalRunId", "effective_run_context"}.intersection(value):
+            raise ValueError("SERVER_PLUGIN_SCOPE_FORBIDDEN")
+        for child in value.values():
+            validate_public_plugin_scope(child)
+    elif isinstance(value, (tuple, list)):
+        for child in value:
+            validate_public_plugin_scope(child)
 
 
 def validate_client_presentation_state(state: Any) -> None:
@@ -252,6 +315,8 @@ async def deny_thread_run(
     if not isinstance(kwargs, dict):
         raise Auth.exceptions.HTTPException(status_code=422, detail="INVALID_RUN_CONFIG")
     try:
+        validate_public_plugin_scope(kwargs)
+        validate_public_plugin_scope(value.get("metadata"))
         validate_client_presentation_state(kwargs.get("input"))
         command = kwargs.get("command")
         if isinstance(command, Mapping):
@@ -274,6 +339,11 @@ async def deny_thread_run(
         raise Auth.exceptions.HTTPException(
             status_code=503, detail="E2B_CREDENTIAL_MISSING"
         )
+    try:
+        await _admit_plugin_scope(thread_id, kwargs, value)
+    except Exception as error:
+        category = getattr(error, "category", "scopePreparationUnavailable")
+        raise Auth.exceptions.HTTPException(status_code=409, detail=category) from None
     return binding_filter(binding)
 
 

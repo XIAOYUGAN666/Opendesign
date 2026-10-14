@@ -390,7 +390,28 @@ export interface paths {
       readonly path?: never;
       readonly cookie?: never;
     };
-    readonly get?: never;
+    readonly get: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path: {
+          readonly package_id: string;
+        };
+        readonly cookie?: never;
+      };
+      readonly requestBody?: never;
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["PreferenceResponseV2"];
+          };
+        };
+      };
+    };
     readonly put: {
       readonly parameters: {
         readonly query?: never;
@@ -622,6 +643,7 @@ export interface components {
        * @enum {string}
        */
       readonly connectionState:
+        | "unverified"
         | "missingSecret"
         | "storedUnverified"
         | "softwareUnavailable"
@@ -735,6 +757,7 @@ export interface components {
        * @enum {string}
        */
       readonly status:
+        | "unverified"
         | "missingSecret"
         | "storedUnverified"
         | "softwareUnavailable"
@@ -944,10 +967,14 @@ export interface components {
     readonly PluginConfigurationV1: {
       /** Configurationschema */
       readonly configurationSchema: unknown;
+      /** Effectiveresourcerevision */
+      readonly effectiveResourceRevision: number;
       /** Ordinaryschema */
       readonly ordinarySchema: unknown;
       /** Packageid */
       readonly packageId: string;
+      /** Pendingapply */
+      readonly pendingApply: boolean;
       /** Revision */
       readonly revision: number;
       /** Schemaversion */
@@ -1217,6 +1244,7 @@ export interface components {
        * @enum {string}
        */
       readonly status:
+        | "unverified"
         | "missingSecret"
         | "storedUnverified"
         | "softwareUnavailable"

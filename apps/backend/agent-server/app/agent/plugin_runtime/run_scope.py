@@ -3,7 +3,10 @@ from __future__ import annotations
 import asyncio
 import os
 from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
+from uuid import UUID, uuid4
+from types import MappingProxyType
+from collections.abc import Mapping
 
 from langgraph_sdk import get_client
 
@@ -17,6 +20,201 @@ from app.agent.plugin_runtime.preferences import (
 )
 from app.agent.plugin_runtime.registry import PluginRuntimeError
 from app.workspace_runtime.environment import load_permission_profile_control_environment
+from app.agent.params.skills.registry import get_skill_runtime_registry
+from app.agent.plugin_runtime.types import (
+    ConnectorDescriptorV2, VerifiedToolPreviewV1, PluginResourceReferenceV2,
+)
+from app.agent.plugin_runtime.preferences import StablePreferenceSnapshot
+
+PLUGIN_SCOPE_KEY = "plugin_scope_ref"
+
+
+def _freeze(value):
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze(child) for key, child in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze(child) for child in value)
+    return value
+
+
+@dataclass(frozen=True, slots=True)
+class FrozenPluginConfiguration:
+    """Detached ordinary authority; contains neither credential nor client."""
+
+    _publication: VerifiedToolPreviewV1 = field(repr=False)
+    _selection: bytes = field(repr=False)
+
+    @classmethod
+    def capture(cls, preview, selection):
+        preview = VerifiedToolPreviewV1(preview.publication)
+        selection = StablePreferenceSnapshot.model_validate_json(selection.model_dump_json())
+        publication = preview.publication
+        declarations = {tool.name: tool.semanticFingerprint for tool in publication.tools}
+        if (selection.identity != publication.identity
+                or len(selection.tools) != len(declarations)
+                or {item.nativeToolName: item.semanticFingerprint for item in selection.tools} != declarations):
+            raise PluginRuntimeError("invalidPreferenceScope")
+        return cls(preview, selection.model_dump_json().encode("utf-8"))
+
+    @property
+    def values(self) -> Mapping:
+        return _freeze(self._publication.publication.configuration.values)
+
+    @property
+    def configuration_revision(self):
+        return self._publication.publication.configurationRevision
+
+    @property
+    def resource(self):
+        value = self._publication.publication
+        return PluginResourceReferenceV2.model_validate(value.model_dump(include=set(PluginResourceReferenceV2.model_fields)))
+
+    @property
+    def selection(self):
+        return StablePreferenceSnapshot.model_validate_json(self._selection)
+
+
+@dataclass(frozen=True, slots=True)
+class CapturedPluginInput:
+    preview: VerifiedToolPreviewV1
+    descriptor: ConnectorDescriptorV2 = field(repr=False)
+    preferences: StablePreferenceSnapshot
+
+
+@dataclass(frozen=True, slots=True)
+class CapturedScopeInputs:
+    """Internal adapter result under its acquisition context, not public schema.
+
+    The adapter pins matching actual resources until context exit. No MCP client,
+    cancel scope or registry lock may remain open across its yield. Missing R2
+    must raise resourceNotReady, not yield the available R1 resource. Empty
+    plugins is an explicit authoritative empty selection. T20 owns the adapter.
+    """
+
+    plugins: tuple[CapturedPluginInput, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class LogicalPluginScope:
+    reference: str
+    thread_id: UUID
+    logical_run_id: UUID
+    configurations: tuple[FrozenPluginConfiguration, ...]
+    # Empty-scope catalog only. Plugin callables live in borrow_logical_catalog's
+    # physical task; signed identity/selection authority lives in configurations.
+    catalog: PluginToolCatalog
+    skills: object = field(repr=False)
+    _resources: AsyncExitStack = field(repr=False, compare=False)
+    _plugins: tuple[CapturedPluginInput, ...] = field(default=(), repr=False)
+    permission_profile: object | None = field(default=None, repr=False)
+
+
+async def capture_logical_scope(thread_id: UUID, logical_run_id: UUID) -> LogicalPluginScope:
+    composition = get_plugin_runtime_composition()
+    adapter = composition.capture_scope_inputs
+    if adapter is None:
+        raise PluginRuntimeError("scopePreparationUnavailable")
+    stack = AsyncExitStack()
+    reference = "ps_" + uuid4().hex
+    try:
+        inputs = await stack.enter_async_context(adapter(thread_id, logical_run_id, scope_ref=reference))
+        if not isinstance(inputs, CapturedScopeInputs):
+            raise PluginRuntimeError("scopePreparationUnavailable")
+        frozen = []
+        for plugin in inputs.plugins:
+            configuration = FrozenPluginConfiguration.capture(plugin.preview, plugin.preferences)
+            descriptor = plugin.descriptor.model_copy(deep=True)
+            resource = PluginResourceReferenceV2.model_validate(descriptor.model_dump(include=set(PluginResourceReferenceV2.model_fields)))
+            if resource != configuration.resource:
+                raise PluginRuntimeError("resourceNotReady")
+            if configuration._publication.publication.configuration.effectiveResourceRevision != resource.resourceRevision:
+                raise PluginRuntimeError("resourceNotReady")
+            if descriptor.ordinaryConfiguration != plugin.preview.publication.configuration.values:
+                raise PluginRuntimeError("publicationConfigurationMismatch")
+            frozen.append(configuration)
+        snapshot = asyncio.create_task(asyncio.to_thread(lambda: get_skill_runtime_registry().make_run_snapshot()))
+        try:
+            skills = await asyncio.shield(snapshot)
+        except asyncio.CancelledError:
+            # The worker cannot be cancelled. Retain its result so its newly
+            # created directory is closed before releasing the resource pins.
+            try:
+                skills = await _finish_cleanup(snapshot)
+            except Exception:
+                pass
+            else:
+                stack.push_async_callback(_close_skills, skills)
+            raise
+        stack.push_async_callback(_close_skills, skills)
+        plugins = tuple(CapturedPluginInput(configuration._publication, plugin.descriptor.model_copy(deep=True),
+            configuration.selection) for plugin, configuration in zip(inputs.plugins, frozen, strict=True))
+        scope = LogicalPluginScope(reference, thread_id, logical_run_id, tuple(frozen), PluginToolCatalog(), skills, stack, plugins)
+        composition.logical_scopes[reference] = scope
+        return scope
+    except BaseException:
+        await _finish_cleanup(asyncio.create_task(stack.aclose()))
+        raise
+
+
+async def _finish_cleanup(task):
+    """Finish already-owned cleanup even if admission is cancelled again."""
+    while not task.done():
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            continue
+    return task.result()
+
+
+async def _close_skills(skills):
+    await asyncio.to_thread(skills.close)
+
+
+def resolve_logical_scope(scope_ref: str, thread_id: UUID) -> LogicalPluginScope:
+    scope = get_plugin_runtime_composition().logical_scopes.get(scope_ref)
+    if scope is None or scope.thread_id != thread_id:
+        raise PluginRuntimeError("scopeUnavailable")
+    return scope
+
+
+async def release_logical_scope(scope_ref: str, thread_id: UUID):
+    scope = resolve_logical_scope(scope_ref, thread_id)
+    get_plugin_runtime_composition().logical_scopes.pop(scope_ref)
+    await scope._resources.aclose()
+
+
+@asynccontextmanager
+async def borrow_logical_catalog(scope: LogicalPluginScope):
+    """Physical MCP lifespan, using only captured identities and selections.
+
+    Resource pins belong to the logical scope. MCP client contexts must enter
+    and exit in this factory's task, never an earlier admission task.
+    """
+    entries = {}
+    async with AsyncExitStack() as clients:
+        for plugin, configuration in zip(scope._plugins, scope.configurations, strict=True):
+            descriptor = plugin.descriptor
+            try:
+                async with asyncio.timeout(10):
+                    discovered = await clients.enter_async_context(discover_connector(
+                        descriptor, expected_digest=configuration.resource.toolCatalogDigest, cache_mode="use"))
+            except PluginRuntimeError:
+                raise
+            except Exception:
+                raise PluginRuntimeError("connectorUnavailable") from None
+            selected = configuration.selection
+            choices = {choice.nativeToolName: choice for choice in selected.tools}
+            for name, entry in discovered.catalog.tools_by_adapter_name.items():
+                choice = choices[entry.native_tool_name]
+                if choice.permission == "disabled":
+                    continue
+                if name in entries:
+                    raise PluginRuntimeError("toolAliasCollision")
+                entries[name] = replace(entry, preference_revision=selected.revision,
+                    approval_preference="always_allow" if choice.permission == "allow" else "ask",
+                    tool=wrap_plugin_tool(entry.tool, descriptor=descriptor, native_name=entry.native_tool_name,
+                        registry=get_plugin_runtime_composition().registry, frozen_selection=choice, scope_ref=scope.reference))
+        yield PluginToolCatalog(entries) if scope._plugins else scope.catalog
 
 
 @asynccontextmanager

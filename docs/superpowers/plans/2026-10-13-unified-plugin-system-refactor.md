@@ -33,7 +33,8 @@
 | T11       | M完整Cargo265 passed/11 ignored、focused56，Root CLI1/生成/TypeScript、P导入6/完整49通过；27hash／Sol High Approved；真实执行与持久事实仍待后续owner                                                                        | M Commit `194bb28b`、P Commit `f9699637` 均已Push并核实；Actions `38488263516` completed/success，根49／内部fixture4通过，两个Provider未迁入明确未执行        |
 | T12       | 最终Cargo288 passed/11 ignored、focused77；fmt/Clippy/check、11hash、Sol High fix1通过；5项审查回归RED保留，原full282证据保留；无实机／WebView主张                                                                          | M Commit `c861d8a0` 已Push到既有005分支并核实远程SHA                                                                                                          |
 | T13       | 最终Cargo306 passed／11 ignored、focused31；15hash／Sol High fix1、fmt／Clippy／check通过；Rust→TS→P owner5字节一致、TypeScript／CLI1、P6／完整49通过；无真实Key／SDK／资源归零主张                                         | M Commit `5fd6b39e`、P Commit `f58b80e3` 均已普通Push并核实远程SHA；Actions `38508300726` completed/success，根49／内部fixture4通过，真实Provider未迁入未执行 |
-| T14       | 最终Cargo323 passed／11 ignored、46 summaries、零warning；11hash及fmt／Clippy／check通过；Sol High两轮scoped复审批准，owned child／descendant、HTTP候选发表与CAS回归通过；工程连接与维护生产接线仍待后续owner               | 本地组件验收完成，Commit／Push及远程核实待执行                                                                                                                |
+| T14       | 最终Cargo323 passed／11 ignored、46 summaries、零warning；11hash及fmt／Clippy／check通过；Sol High两轮scoped复审批准，owned child／descendant、HTTP候选发表与CAS回归通过；工程连接与维护生产接线仍待后续owner               | M Commit `a7a8d116` 已普通Push到既有005分支并核实远程SHA；产品联合验收仍保留未勾选项                                                                          |
+| T19       | Agent876 passed／49 skipped／2官方beta；Rust323 passed／11 ignored、fmt／Clippy／check；27+9hash、生成／TypeScript及Sol High fix1批准；真实生产pin／准入／终结仍归T20                                                       | M待精确Commit／Push；其后P同步／测试／CI，本任务跨仓库交付尚未完成                                                                                            |
 | 其他任务  | 尚未验收                                                                                                                                                                                                                    | 无任务 Commit／Push                                                                                                                                           |
 
 当前子智能体接口没有 `agent_type` 选择参数，显式读取已批准角色指令并按角色写明模型／强度派发，不静默继承。新派发曾因既有 pending_init 名额耗尽被拒绝；主智能体继续 T01，空位释放后已派发 Sol High 逐任务审查。最多 3 子智能体，不含主智能体。
@@ -991,6 +992,9 @@ assert combined_auth_or_quota_reason_is_not_guessed and verification_has_zero_wr
 - Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/{run_scope.py,composition.py,catalog.py}`
 - Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/types.py`；`M/apps/backend/agent-server/tests/agent/{test_plugin_runtime_types.py,test_plugin_preferences.py,test_plugin_contract_schema.py}`（T18移交的V2原始MCP名称消费者限制，V1保持原规则）
 - Modify `M/apps/backend/agent-server/schema/{plugin-runtime.openapi.json,plugin-runtime.schema.json}`；`M/apps/desktop/src-tauri/resources/plugins/schemas/agent-control.schema.json`；`M/apps/desktop/src-tauri/src/plugins/host/agent_contract_generated.rs`；`M/apps/desktop/src/lib/plugins/generated/{agent-contract.ts,agent-contract.schema.json}`（既有单向生成命令输出，不手写）
+- Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/host_contract_generated.py`（既有exporter先从当前Host配置schema生成Python消费者，再导出Agent契约，不能继续使用旧Host摘要／字段）
+- Modify `M/apps/desktop/src-tauri/tests/plugin_contracts.rs`（同一生成消费者的现有配置fixture补齐Host已要求的effectiveResourceRevision／pendingApply，保留边界／字节／安全断言；不以旧fixture拒绝误称业务RED）
+- Modify `M/apps/desktop/scripts/generate-plugin-contracts.mjs`；`M/apps/desktop/scripts/__tests__/generate-plugin-contracts.test.mjs`（为同一官方生成链提供`--agent-only`与`--check`，保留默认／`--host-v3-only`，避免覆盖用户dirty V2 Host输出；不新增生成器）
 - Modify `P/schemas/{agent-control.schema.json,owner-contracts.json}`（同一import_contracts接点同步已验证Agent owner字节；主仓库先提交／Push核实，再独立同步P及CI，不复制人工schema）
 - Modify `M/apps/backend/agent-server/app/security/{auth.py,run_requests.py}`
 - Modify `M/apps/backend/agent-server/app/agent/{agent.py,run_context.py}`
@@ -999,13 +1003,17 @@ assert combined_auth_or_quota_reason_is_not_guessed and verification_has_zero_wr
 - Modify `M/apps/backend/agent-server/tests/agent/test_composer_references.py`
 - Create `M/apps/backend/agent-server/tests/agent/test_plugin_logical_scope.py`
 - Modify `M/apps/backend/agent-server/tests/agent/{test_run_requests.py,test_effective_run_context.py,test_graph_factory_access_context.py}`
+- Modify `M/apps/backend/agent-server/tests/agent/{test_agent_export.py,test_run_config.py,test_workspace_approval_resume.py,test_phase5_interface_characterization.py}`；`M/apps/backend/agent-server/tests/fixtures/{workspace_execution_agent.py,knowledge_publication_server.py,subagent_concurrency_server.py}`（现有inspection／官方HTTP与Workspace审批fixture接通真实scope准入，纯fixture显式声明可信profile／无插件输入，保留原业务安全断言；不能用缺fixture导致的导入失败当作RED）
+- Read／复用 `M/apps/backend/agent-server/tests/fixtures/phase6_approval_agent.py`（已导入同一Workspace fixture，无需重复接线）；Modify `M/apps/backend/agent-server/tests/integration/test_plugin_graph_factory.py`（inspection断言实际capture／borrow新接点均零调用，不保留已删除符号的空测）
 - Create `M/apps/backend/agent-server/tests/integration/test_plugin_logical_scope.py`
 
 **官方接点／Interfaces:** 在run_scope定义FrozenPluginConfiguration（深冻结values/revision/selection/release/Skills）和LogicalPluginScope（reference/Thread/logicalID、生命周期与实际资源引用）。`async capture_logical_scope(thread_id: UUID, logical_run_id: UUID) -> LogicalPluginScope`、`resolve_logical_scope(scope_ref: str, thread_id: UUID) -> LogicalPluginScope`；config.configurable仅server-onlyopaque reference，EffectiveRunContext增加安全optional引用，middleware checkpoint保存；Store不复制全部快照。
 
+**物理借用接点：** composition内部`capture_scope_inputs(thread_id,logical_run_id,*,scope_ref)`只原子冻结可信publication／资源／选择并pin逻辑依赖，T20接通唯一registry owner；不把MCP／AnyIO Client或lock context跨任务保留。当前factory通过内部`borrow_logical_catalog(scope)`按冻结身份与expected digest重开官方MCPAdapter会话，取得真实callable，finally在同一任务关闭物理借用，继续保留逻辑scope。缺adapter或所需R2资源明确准备失败，不能读latest或借R1顶替。read/schema/update inspection复用现有middleware的惰性安全上下文保持拓扑／state schema一致，不捕获scope或创建Skills快照／工程资源。
+
 **T18消费者移交，须先完成：** 当前ToolPreferenceV2.nativeToolName复用了V1 ASCII／128字符限制，而锁定官方MCP Tool.name为str。V2原始身份沿官方声明接受，模型可见名称仍严格用T18安全别名；保留body大小、工具数量、签名目录成员及fingerprint验证，不能用宽名称绕过身份授权。先以真实签名预览／偏好保存／冻结wrapper验证Unicode、标点及超长原名的RED→GREEN，再从唯一types.py导出和同步Rust／TS／P消费者；V1 legacy规则不变。T18已验证Unicode目录投影，尚不能据此宣称该旧偏好限制已解决。该修正不增加任务／DAG边，不得带着限制进入本任务的普通配置冻结路径。
 
-- [ ] **Step 1：将T01的快照/HITL/ordinary-config与拒绝准入断言接到真实productionfactory；跨Thread retained资源和维护barrier的完整产品接线在T20验，本任务资源adapter可用T01的fixture，不提前复制registry维护实现。** test_factory_finally_keeps_hitl_scope、test_next_message_captures_latest_configuration、test_all_public_inputs_reject_scope_injection、test_pending_new_resource_is_explicit_preparation_failure、test_composer_reference_survives_disable_in_old_scope。只加兼容server-state字段，不随意改现有source schema版本或KB/child实现。
+- [x] **Step 1：将T01的快照/HITL/ordinary-config与拒绝准入断言接到真实productionfactory；跨Thread retained资源和维护barrier的完整产品接线在T20验，本任务资源adapter可用T01的fixture，不提前复制registry维护实现。** test_factory_finally_keeps_hitl_scope、test_next_message_captures_latest_configuration、test_all_public_inputs_reject_scope_injection、test_pending_new_resource_is_explicit_preparation_failure、test_composer_reference_survives_disable_in_old_scope。只加兼容server-state字段，不随意改现有source schema版本或KB/child实现。
 
 ```python
 assert a.configuration_revision == resumed.configuration_revision == 1
@@ -1013,10 +1021,12 @@ assert b.configuration_revision == 2 and scope_injection_rejected
 assert old_composer_reference_available and pending_resource_is_explicit_failure
 ```
 
-- [ ] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/agent/test_plugin_logical_scope.py tests/integration/test_plugin_logical_scope.py tests/agent/test_run_requests.py tests/agent/test_effective_run_context.py tests/agent/test_graph_factory_access_context.py tests/agent/test_composer_references.py`。红灯应为真实App config漂移／scope缺失，不是prototype假通过。
-- [ ] **Step 3：Auth原位注入，existingfactory解析并保持logicalID。** 首次ID由server产生，Workspace lazy session用同一context.logical_run_id；HITL旧checkpoint引用原scope。现有 `create_composer_reference_middleware(plugin_catalog=...)` 不再读全局registry.eligible反向否定旧任务，而从本轮冻结catalog确认引用；实际配置消费者读取scope或匹配的旧Provider配置，不自动把全部配置文本注入模型。ordinaryvalues必须deepcopy/freeze，构建graph用scope.catalog/Skills；read/schema/update factory无捕获/Provider启动且topology一致。需要R2资源而现有只R1时不获取R1 resource，准备失败后根据官方接纳事实释放本次scope，R1旧Run继续；不因R2逻辑intent阻住后续安全apply。
-- [ ] **Step 4：上述tests＋已有skills/access-context tests PASS。** 排队之后保存、resume不同物理run_id、其他Thread的快照隔离、注入config/context/command.update/初始state均验证；T20再核跨Thread真实资源保留；reject cleanup与unknown接纳读回。existingWorkspace/permission/attachment/auth行为无越界变化。
-- [ ] **Step 5：出口／失败：** reference缺失/已释放resume安全拒绝；不重新捕获latest顶旧任务。scope仅当前进程，重启恢复非目标；旧Thread历史可读，新消息保持当前合法业务绑定。
+- [x] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/agent/test_plugin_logical_scope.py tests/integration/test_plugin_logical_scope.py tests/agent/test_run_requests.py tests/agent/test_effective_run_context.py tests/agent/test_graph_factory_access_context.py tests/agent/test_composer_references.py`。红灯应为真实App config漂移／scope缺失，不是prototype假通过。
+- [x] **Step 3：Auth原位注入，existingfactory解析并保持logicalID。** 首次ID由server产生，Workspace lazy session用同一context.logical_run_id；HITL旧checkpoint引用原scope。现有 `create_composer_reference_middleware(plugin_catalog=...)` 不再读全局registry.eligible反向否定旧任务，而从本轮冻结catalog确认引用；实际配置消费者读取scope或匹配的旧Provider配置，不自动把全部配置文本注入模型。ordinaryvalues必须deepcopy/freeze，构建graph用同任务物理borrow的冻结catalog／scope Skills；read/schema/update factory无捕获/Provider启动且topology一致。需要R2资源而现有只R1时不获取R1 resource，准备失败后根据官方接纳事实释放本次scope，R1旧Run继续；不因R2逻辑intent阻住后续安全apply。
+- [x] **Step 4：上述tests＋已有skills/access-context tests PASS。** 排队之后保存、resume不同物理run_id、其他Thread的快照隔离、注入config/context/command.update/初始state均验证；T20再核跨Thread真实资源保留、官方reject cleanup与unknown接纳读回；本任务验证candidate取消／失败清理，不冒充已接通该产品结算。existingWorkspace/permission/attachment/auth行为无越界变化。
+- [x] **Step 5：出口／失败：** reference缺失/已释放resume安全拒绝；不重新捕获latest顶旧任务。scope仅当前进程，重启恢复非目标；旧Thread历史可读，新消息保持当前合法业务绑定。
+
+**本任务实际验收（2026-10-14）：** 唯一类型owner的V2原始MCP名称限制已解除，Host Python／Agent JSON／Rust／TS从同一官方生成链同步，V1规则保留。最终Agent完整876 passed／49 skipped／2官方beta warnings，687.68s，exit0；151项生成后focused、修复focused23、真实Skills registry取消RED→GREEN均留有证据。初始完整12失败与Blockbuster阻塞诊断、Rust2旧fixture失败保留；没有修改KB／子智能体业务或削弱断言。最终Rust fmt／Clippy／check／完整323 passed／11 ignored、零warning，Sol High scoped复审批准。27实施source及9生成／支持／长文档hash冻结。生产capture adapter仍未接通，显式准备失败；真实pin、零插件生产准入、queued接纳／unknown／terminal结算、维护、跨Thread资源保护必须在T20完成；正式DB／HTTP在T22联验，实机不由本任务测试替代。M提交／Push后再独立同步P两个owner文件、测试和CI；P完成前不标记跨仓库交付完成。
 
 ### Task 20 / T20：活动引用、retained connector 与短维护互斥
 
@@ -1026,7 +1036,7 @@ assert old_composer_reference_available and pending_resource_is_explicit_failure
 
 **Files:**
 
-- Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/{registry.py,run_scope.py}`
+- Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/{registry.py,run_scope.py,composition.py}`（在实际composition安装资源准入adapter并验证无插件路径；不能将T19缺adapter的失败关闭当作可用生产准入）
 - Modify `M/apps/backend/agent-server/app/control_api/plugin_runtime.py`
 - Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/diagnostics.py`（T18已有只读primitive的维护operation借用接线）
 - Modify `M/apps/desktop/src-tauri/src/plugins/host/agent_connection.rs`

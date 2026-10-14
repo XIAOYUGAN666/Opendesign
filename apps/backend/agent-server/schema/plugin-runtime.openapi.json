@@ -93,6 +93,7 @@
           },
           "connectionState": {
             "enum": [
+              "unverified",
               "missingSecret",
               "storedUnverified",
               "softwareUnavailable",
@@ -330,6 +331,7 @@
           },
           "status": {
             "enum": [
+              "unverified",
               "missingSecret",
               "storedUnverified",
               "softwareUnavailable",
@@ -867,12 +869,22 @@
           "configurationSchema": {
             "title": "Configurationschema"
           },
+          "effectiveResourceRevision": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "title": "Effectiveresourcerevision",
+            "type": "integer"
+          },
           "ordinarySchema": {
             "title": "Ordinaryschema"
           },
           "packageId": {
             "title": "Packageid",
             "type": "string"
+          },
+          "pendingApply": {
+            "title": "Pendingapply",
+            "type": "boolean"
           },
           "revision": {
             "maximum": 9007199254740991,
@@ -898,8 +910,10 @@
         },
         "required": [
           "configurationSchema",
+          "effectiveResourceRevision",
           "ordinarySchema",
           "packageId",
+          "pendingApply",
           "revision",
           "schemaVersion",
           "secretSlots",
@@ -1566,6 +1580,7 @@
           },
           "status": {
             "enum": [
+              "unverified",
               "missingSecret",
               "storedUnverified",
               "softwareUnavailable",
@@ -1717,7 +1732,6 @@
         "additionalProperties": false,
         "properties": {
           "nativeToolName": {
-            "pattern": "^[A-Za-z0-9_.-]{1,128}$",
             "title": "Nativetoolname",
             "type": "string"
           },

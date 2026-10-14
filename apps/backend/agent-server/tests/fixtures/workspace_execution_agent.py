@@ -26,6 +26,8 @@ from langgraph.types import interrupt
 from langgraph_sdk.runtime import ServerRuntime
 
 from app.agent.agent import open_workspace_execution
+from app.agent.plugin_runtime.composition import get_plugin_runtime_composition
+from app.agent.plugin_runtime.run_scope import CapturedScopeInputs
 from app.workspace_runtime.sandbox import lifecycle as lifecycle_module
 from app.workspace_runtime.filesystem.helper import (
     MANIFEST_HELPER_MODE_COMMAND,
@@ -36,6 +38,16 @@ from app.workspace_runtime.filesystem.sync import (
     MANIFEST_HELPER_COMMAND,
     WORKSPACE_OWNERSHIP_COMMAND,
 )
+
+
+@contextlib.asynccontextmanager
+async def _empty_fixture_plugin_selection(thread_id, logical_run_id, *, scope_ref):
+    # This isolated fixture owns no installed plugins. Keep the real Auth scope
+    # admission, permission freeze and production Workspace factory in service.
+    yield CapturedScopeInputs(())
+
+
+get_plugin_runtime_composition().capture_scope_inputs = _empty_fixture_plugin_selection
 
 
 async def _unchanged() -> None:

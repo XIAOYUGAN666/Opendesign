@@ -8,6 +8,7 @@ from starlette.applications import Starlette
 from deepagents import create_deep_agent
 
 from app.security import auth as authorization
+from app.permission_profile.types import ApplicationPermissionProfile
 from app.security.run_requests import RunRequestMiddleware
 from app.agent.run_config import normalize_run_config
 from app.agent.agent import _run_identifiers
@@ -27,6 +28,24 @@ async def available_binding(binding):
 
 
 authorization._revalidate_binding = available_binding
+
+
+@asynccontextmanager
+async def _empty_fixture_plugin_selection(thread_id, logical_run_id, *, scope_ref):
+    # This isolated server fixture owns no installed plugins.
+    from app.agent.plugin_runtime.run_scope import CapturedScopeInputs
+    yield CapturedScopeInputs(())
+
+
+async def _fixture_permission_profile():
+    # Trusted permission authority for the isolated, synthetic retrieval server.
+    from app.agent.plugin_runtime.run_scope import get_plugin_runtime_composition
+    get_plugin_runtime_composition().capture_scope_inputs = _empty_fixture_plugin_selection
+    return ApplicationPermissionProfile(profile="ask_user", revision=1,
+        schemaVersion=1, updatedAt="2026-10-14T00:00:00Z")
+
+
+authorization._capture_permission_profile = _fixture_permission_profile
 auth = authorization.auth
 app = Starlette()
 app.add_middleware(RunRequestMiddleware)
