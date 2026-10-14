@@ -330,6 +330,29 @@ pub fn validate_configuration(schema: &Value, values: &Value) -> Result<Value, P
     Ok(values.clone())
 }
 
+/// Scalar secret validation never serializes, clones, or returns the input.
+pub(crate) fn validate_secret_scalar(
+    schema: &Value,
+    secret: &super::secrets::CredentialValue,
+) -> Result<(), PluginError> {
+    use zeroize::Zeroize;
+    let validator = compile_schema(schema)?;
+    struct Sensitive(Value);
+    impl Drop for Sensitive {
+        fn drop(&mut self) {
+            if let Value::String(text) = &mut self.0 {
+                text.zeroize();
+            }
+        }
+    }
+    let value = Sensitive(Value::String(secret.expose_str().into()));
+    if validator.is_valid(&value.0) {
+        Ok(())
+    } else {
+        Err(PluginError::InvalidContract)
+    }
+}
+
 fn valid_native_path(path: &str) -> bool {
     valid_relative_file_path(path)
         && path.split('/').all(|part| {

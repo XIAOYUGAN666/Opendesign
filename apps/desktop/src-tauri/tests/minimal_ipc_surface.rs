@@ -5,7 +5,7 @@ use std::{
 
 use serde_json::Value;
 
-const ALLOWED_RUST_SOURCE: [&str; 70] = [
+const ALLOWED_RUST_SOURCE: [&str; 71] = [
     "src/agent_server/client.rs",
     "src/agent_server/commands.rs",
     "src/agent_server/launcher.rs",
@@ -42,6 +42,7 @@ const ALLOWED_RUST_SOURCE: [&str; 70] = [
     "src/plugins/host/agent_contract_generated.rs",
     "src/plugins/host/agent_contract_validation.rs",
     "src/plugins/host/catalog.rs",
+    "src/plugins/host/configuration.rs",
     "src/plugins/host/diagnostics.rs",
     "src/plugins/host/download.rs",
     "src/plugins/host/installer.rs",

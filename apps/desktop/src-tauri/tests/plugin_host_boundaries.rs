@@ -58,7 +58,7 @@ fn host_is_package_neutral_and_rfem_operations_have_a_closed_owner() {
         };
         let lowered = source.to_ascii_lowercase();
         for forbidden in [
-            "super::secrets",
+            "dlubal_rfem::",
             "software_detection",
             "software_windows",
             "dlubal-rfem",
@@ -75,6 +75,14 @@ fn host_is_package_neutral_and_rfem_operations_have_a_closed_owner() {
         }
     }
 
+    let generic_secrets = fs::read_to_string(host.join("secrets.rs")).unwrap();
+    assert!(generic_secrets.contains("pub struct CredentialValue"));
+    assert!(generic_secrets.contains("pub trait PluginSecretStore"));
+    let legacy_secrets = fs::read_to_string(rfem.join("secrets.rs")).unwrap();
+    assert!(legacy_secrets.contains("pub use crate::plugins::host::secrets::"));
+    assert!(legacy_secrets.contains("CredentialValue as SecretValue"));
+    assert!(!legacy_secrets.contains("pub struct SecretValue"));
+
     let modules = fs::read_to_string(plugins.join("mod.rs")).unwrap();
     assert!(modules.contains("pub mod host;"));
     assert!(modules.contains("pub mod dlubal_rfem;"));
@@ -90,7 +98,6 @@ fn host_is_package_neutral_and_rfem_operations_have_a_closed_owner() {
         "compatible_identity",
         "validate_release",
         "validate_signed_release",
-        "save_secret",
         "delete_secret",
         "read_secret_for_start",
         "start_provider",

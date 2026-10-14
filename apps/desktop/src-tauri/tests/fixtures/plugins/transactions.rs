@@ -44,6 +44,32 @@ pub fn signed_package_with_configuration(
     PublisherTrust,
     SignedReleaseV1,
 ) {
+    signed_package_with_configuration_and_slots(
+        modified_asset_root,
+        native,
+        package_id,
+        required_secret,
+        version,
+        configuration_override,
+        None,
+    )
+}
+
+pub fn signed_package_with_configuration_and_slots(
+    modified_asset_root: bool,
+    native: bool,
+    package_id: &str,
+    required_secret: bool,
+    version: &str,
+    configuration_override: Option<Vec<u8>>,
+    slots: Option<Vec<super::transaction_host::types::SecretSlotV1>>,
+) -> (
+    VerifiedRelease,
+    Vec<u8>,
+    Vec<u8>,
+    PublisherTrust,
+    SignedReleaseV1,
+) {
     let source = std::env::var_os("MANAGED_PLUGIN_FIXTURE_SOURCE")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| {
@@ -62,6 +88,9 @@ pub fn signed_package_with_configuration(
     if required_secret {
         extension["secretSlots"] =
             serde_json::json!([{ "fieldId":"dlubal-api-key", "componentId":package_id }]);
+    }
+    if let Some(slots) = slots {
+        extension["secretSlots"] = serde_json::to_value(slots).unwrap();
     }
     if native {
         extension["routine"]["kind"] = serde_json::json!("rhino-yak-bridge");

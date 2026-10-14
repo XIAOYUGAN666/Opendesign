@@ -31,7 +31,8 @@
 | T18       | 最终59 focused／完整854 passed49 skipped2既有beta warnings，676.22s；11hash与Sol High fix1通过，Ruff新增0／既有13；中间4个CIM失败保留，原例4 passed                                                                         | M Commit `3ebf3ff2` 已Push到既有005分支并核实远程SHA                                                                                                   |
 | T10       | 最终Rust258 passed/11既有ignored，marketplace31、catalog14+1ignored、download2；fmt/Clippy/check、冻结10hash、Sol High fix1通过；正常接线／完整安装与实机仍待后续任务                                                       | M Commit `b8d95d1d` 已Push到既有005分支并核实远程SHA                                                                                                   |
 | T11       | M完整Cargo265 passed/11 ignored、focused56，Root CLI1/生成/TypeScript、P导入6/完整49通过；27hash／Sol High Approved；真实执行与持久事实仍待后续owner                                                                        | M Commit `194bb28b`、P Commit `f9699637` 均已Push并核实；Actions `38488263516` completed/success，根49／内部fixture4通过，两个Provider未迁入明确未执行 |
-| T12       | 最终Cargo288 passed/11 ignored、focused77；fmt/Clippy/check、11hash、Sol High fix1通过；5项审查回归RED保留，原full282证据保留；无实机／WebView主张                                                                          | M验收完成，Commit／Push及远程核实待执行                                                                                                                |
+| T12       | 最终Cargo288 passed/11 ignored、focused77；fmt/Clippy/check、11hash、Sol High fix1通过；5项审查回归RED保留，原full282证据保留；无实机／WebView主张                                                                          | M Commit `c861d8a0` 已Push到既有005分支并核实远程SHA                                                                                                   |
+| T13       | 最终Cargo306 passed／11 ignored、focused31；15hash／Sol High fix1、fmt／Clippy／check通过；Rust→TS→P owner5字节一致、TypeScript／CLI1、P6／完整49通过；无真实Key／SDK／资源归零主张                                         | M／P本地验收完成，Commit／Push及远程核实待执行                                                                                                         |
 | 其他任务  | 尚未验收                                                                                                                                                                                                                    | 无任务 Commit／Push                                                                                                                                    |
 
 当前子智能体接口没有 `agent_type` 选择参数，显式读取已批准角色指令并按角色写明模型／强度派发，不静默继承。新派发曾因既有 pending_init 名额耗尽被拒绝；主智能体继续 T01，空位释放后已派发 Sol High 逐任务审查。最多 3 子智能体，不含主智能体。
@@ -769,14 +770,26 @@ assert!(missing_key_keeps_install_success_and_enabled && signed_preview_availabl
 - Create `M/apps/desktop/src-tauri/src/plugins/host/configuration.rs`
 - Modify `M/apps/desktop/src-tauri/src/plugins/host/mod.rs`（在既有 Host 模块声明中接入 configuration，不建立第二个配置 owner）
 - Modify `M/apps/desktop/src-tauri/src/plugins/host/secrets.rs`（T05新增）
+- Modify `M/apps/desktop/src-tauri/src/plugins/host/manifest.rs`（复用同一离线 validator 的 secret 标量校验，避免普通配置校验函数复制／序列化密钥）
+- Modify `M/apps/desktop/src-tauri/src/plugins/host/installer.rs`（同一 snapshot／journal 的私有普通配置与稳定 slot 引用，不新增数据库）
+- Modify `M/apps/desktop/src-tauri/src/plugins/host/types.rs`（配置 desired／effective／pending 的最小安全投影，使用原生成链）
+- Modify `M/apps/desktop/src-tauri/src/plugins/host/agent_connection.rs`（消费已生成的精确维护 Request／Completion／Decision；不在本任务实现 Agent handler）
 - Modify `M/apps/desktop/src-tauri/src/plugins/dlubal_rfem/secrets.rs`
-- Modify `M/apps/desktop/src-tauri/src/plugins/{manager.rs,commands.rs}`
+- Modify `M/apps/desktop/src-tauri/src/plugins/dlubal_rfem/mod.rs`（复用已持有的 native store／SecretService 的私有适配，不复制凭据后端）
+- Modify `M/apps/desktop/src-tauri/src/plugins/manager.rs`
+- Read/reuse `M/apps/desktop/src-tauri/src/plugins/commands.rs`（既有薄 typed adapter，实际保存／拒绝逻辑在 owner 内，不增加重复 command 校验）
 - Create `M/apps/desktop/src-tauri/tests/plugin_configuration.rs`
 - Modify `M/apps/desktop/src-tauri/tests/plugin_secrets.rs`
+- Modify `M/apps/desktop/src-tauri/tests/minimal_ipc_surface.rs`（只将已批准的 configuration 模块纳入精确源码白名单，保留命令／权限断言）
+- Modify `M/apps/desktop/src-tauri/tests/plugin_host_boundaries.rs`（检查明确的软件域 import 与通用 native secret owner；不把 Host 同名模块当作业务耦合，不要求已撤销的未授权写入 dispatch）
+- Modify `M/apps/desktop/src-tauri/tests/fixtures/plugins/transactions.rs`（保留原单 slot 默认，增加同一签名制品构建器的双 slot 测试输入）
+- Regenerate `M/apps/desktop/src-tauri/resources/plugins/schemas/{host-contract.v3.schema.json,plugin-configuration.schema.json}`（Rust 唯一 owner exporter）
+- Regenerate `M/apps/desktop/src/lib/plugins/generated/{host-contract.v3.ts,host-contract.v3.schema.json}`（原官方 compiler 的 `--host-v3-only`，保留旧 V2 dirty 输出）
+- Import `P/schemas/{host-contract.v3.schema.json,plugin-configuration.schema.json,owner-contracts.json}`（同一 exporter 原字节与自动摘要；M 先交付，P 后同步）
 
-**官方接点／Interfaces:** `get_configuration(package_id: &str) -> Result<PluginConfigurationV1,PluginError>`；`save_configuration(package_id: &str, expected_revision: u64, values: Value) -> Result<PluginConfigurationV1,PluginError>`；`SecretStore.set_slot(package_id: &str, field_id: &str, expected_revision: u64, value: SecretValue) -> Result<SecretStatus,PluginError>`。values只有已验证Providerschema声明的普通非敏感字段；Host沿现有本地record/journal储存，无新配置DB。secret status不给值。Credential target／opaque reference按稳定source/package/field归属确定，在已有Host record中保留，不随generation/卸装变化；当前已归属record的引用安全沿用，重装读取同一slot，不扫描凭据库、猜旧target或import INI。增加同 owner `SecretStore.delete_slot(package_id: &str, field_id: &str, expected_revision: u64) -> Result<SecretStatus,PluginError>`；连接验证意图沿 T11 request，实际 Provider/Agent 只读调用在 T14/T18实现，secret存储本身不认证。
+**官方接点／Interfaces:** `get_configuration(package_id: &str) -> Result<PluginConfigurationV1,PluginError>`；`save_configuration(package_id: &str, expected_revision: u64, values: Value) -> Result<PluginConfigurationV1,PluginError>`；`SecretStore.set_slot(package_id: &str, field_id: &str, expected_revision: u64, value: CredentialValue) -> Result<SecretStatus,PluginError>`。values只有已验证Providerschema声明的普通非敏感字段；Host沿现有本地record/journal储存，无新配置DB。native `CredentialValue` 非 Clone／非 Serialize，T05 私有 HTTP `SecretValue` 保持原 typify 映射，二者不合并。secret status不给值。Credential target／opaque reference按稳定source/package/field归属确定，在已有Host record中保留，不随generation/卸装变化；当前已归属record的引用安全沿用，重装读取同一slot，不扫描凭据库、猜旧target或import INI。增加同 owner `SecretStore.delete_slot(package_id: &str, field_id: &str, expected_revision: u64) -> Result<SecretStatus,PluginError>`；连接验证意图沿 T11 request，实际 Provider/Agent 只读调用在 T14/T18实现，secret存储本身不认证。
 
-- [ ] **Step 1：test_nested_values_are_copied_and_revisions_cas、test_schema_rejects_unknown_or_secret_fields、test_restart_config_waits_for_old_resource、test_manual_key_has_no_ini_import_or_environment_fallback、test_required_secret_does_not_reject_empty_ordinary_config、test_save_returns_stored_unverified、test_active_or_unknown_resource_rejects_key_replace_and_delete、test_late_verification_cannot_validate_new_secret_revision。** R2保存后desired revision2/effectiveResourceRevision1/pendingApply=true；旧A服务／配置不变。
+- [x] **Step 1：test_nested_values_are_copied_and_revisions_cas、test_schema_rejects_unknown_or_secret_fields、test_restart_config_waits_for_old_resource、test_manual_key_has_no_ini_import_or_environment_fallback、test_required_secret_does_not_reject_empty_ordinary_config、test_save_returns_stored_unverified、test_active_or_unknown_resource_rejects_key_replace_and_delete、test_late_verification_cannot_validate_new_secret_revision。** R2保存后desired revision2/effectiveResourceRevision1/pendingApply=true；旧A服务／配置不变。
 
 ```rust
 assert_eq!((desired_revision, effective_resource_revision), (2, 1));
@@ -786,10 +799,13 @@ assert!(empty_ordinary_config_saved_without_key && stored_unverified_not_connect
 assert!(busy_replace_and_delete_leave_key_and_old_resource_unchanged);
 ```
 
-- [ ] **Step 2：Run（Tauri）** `cargo test --test plugin_configuration`、`cargo test --test plugin_secrets`；红灯应是set_config无效／硬编码slot或错误早重启。
-- [ ] **Step 3：实现 signatures。** 调用 T04 derive_configuration_rules；普通保存仅对 ordinary_schema 验证，full required Key 保留；secret仅对原字段约束验值，required slots与native关联交叉一致，普通输出不夹值。复用 Credential Manager／SecretService revision和pending journal；没有运行资源的首次保存可完成，有资源的更换／删除必须先调用 T05/T20 既有维护契约，busy/unknown拒绝且零secret副作用；T20 handler尚未实现就安全拒绝，不能提前替换，真实联验归T20/T24。字段需要改变已冻结运行资源时仅持久desired值，直到 T20授权无旧资源引用再apply；不用当前R2覆盖旧Resource配置。配置同步Agent引用确认前UI不报完成，unknown写回只read-back；SecretValue/Windows keyring继续零值泄露；安全替换后清除验证 revision、标 storedUnverified，禁止旧任务切新 Key；删除后 missingSecret，验证迟到结果必须匹配当前secret/resource revision。
-- [ ] **Step 4：上述测试PASS并验超长/控制字符/错误schema、secret删除不可逆与revision冲突。** 无业务字段的包合法空配置；不凭空给真实Provider增加synthetic units，fixture字段仅测泛化。凭据实际失效仍真实失败而非冻结旧密钥为有效。
-- [ ] **Step 5：出口／失败：** 保存与resource apply状态可分别读回；Agent不可达保留未确认，不强行重启/拆旧通道。供T19冻结values/revision、T26显示等待生效。
+- [x] **Step 2：Run（Tauri）** `cargo test --test plugin_configuration`、`cargo test --test plugin_secrets`；红灯应是set_config无效／硬编码slot或错误早重启。
+- [x] **Step 3：实现 signatures。** 调用 T04 derive_configuration_rules；普通保存仅对 ordinary_schema 验证，full required Key 保留；secret仅对原字段约束验值，required slots与native关联交叉一致，普通输出不夹值。复用 Credential Manager／SecretService revision和pending journal；没有运行资源的首次保存可完成，有资源的更换／删除必须先调用 T05/T20 既有维护契约，busy/unknown拒绝且零secret副作用；T20 handler尚未实现就安全拒绝，不能提前替换，真实联验归T20/T24。字段需要改变已冻结运行资源时仅持久desired值，直到 T20授权无旧资源引用再apply；不用当前R2覆盖旧Resource配置。配置同步Agent引用确认前UI不报完成，unknown写回只read-back；SecretValue/Windows keyring继续零值泄露；安全替换后清除验证 revision、标 storedUnverified，禁止旧任务切新 Key；删除后 missingSecret，验证迟到结果必须匹配当前secret/resource revision。
+- [x] **Step 4：上述测试PASS并验超长/控制字符/错误schema、secret删除不可逆与revision冲突。** 无业务字段的包合法空配置；不凭空给真实Provider增加synthetic units，fixture字段仅测泛化。凭据实际失效仍真实失败而非冻结旧密钥为有效。
+- **安全 revision 的归属：** field revision 是单 slot CAS；资源引用的 `secretRevision` 代表整个凭据集合，沿同一 owner 对 slot revisions 作有界 checked sum 派生，空集合为 0，不另存重复计数。维护／应用／验证绑定集合 revision，不能要求所有字段计数相同。任一 slot pending 都使集合未结清，拒绝再次写删、应用或认证标记；仅明确 read-back 可结算观察到的存在性，不能据此宣称原写入成功或 API 已认证。T14 构造通用资源引用必须消费该集合 revision，不用 legacy installation 的单独 secret counter 代替。
+- [x] **Step 5：出口／失败：** 保存与resource apply状态可分别读回；Agent不可达保留未确认，不强行重启/拆旧通道。供T19冻结values/revision、T26显示等待生效。 当前真实 status／drain 不能证明 logical Run、HITL、排队调用或 Provider 未知后台执行已归零；T20 维护 handler 接通前，首次 secret 保存、更换和删除均保持失败关闭。精确匹配 typed granted 的测试 fixture 只证明 Host 遵守维护决策，不算生产无资源证明；普通 desired 配置保存可独立验收，真实 secret／资源应用联验仍由 T20／T24完成。
+
+**实际验收／交付（2026-10-14）：** 普通配置保存、exact granted fixture secret 保存与 legacy 写入／purge 拒绝均取得 compiled 行为 RED→GREEN；首审发现字段／集合 revision 混用及 pending 重放，两项经独立 RED、同 owner 最小修复和 Sol High 定向复审解决。最终冻结15个源码／测试文件，完整 `cargo test -j 1 --no-fail-fast` 实际 exit0：306 passed／0 failed／11 explicit native／external ignored、46 summaries、无 Rust warnings；focused五组31 passed／1 native ignored，fmt／Clippy `-D warnings`／check／diff及源码hash检查通过。前三次全量失败日志与首审301 passed／源码快照保留，不把历史边界清单或错误类别回归当架构 Gate 失败。Rust两项 owner exports、官方 V3 scoped compiler／check／CLI1／TypeScript通过，P导入6项及完整49项通过（590.169s），5份 owner契约原字节一致，旧 dirty V2输出与 Agent ABI不变。当前为组件／存储验收：没有真实 Credential Manager、Key、SDK／软件、WebView或生产维护HTTP／资源归零证明；真实 secret准入与resource apply仍待T20／T24，不能据此报RFEM已连接。M与P仅本任务明确路径分别交付；Git完成后记录实际SHA。
 
 ### Task 14 / T14：共同托管 process、必需凭据与自动连接
 

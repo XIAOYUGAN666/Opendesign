@@ -394,6 +394,8 @@ struct InstallationsV2 {
     schema_version: u32,
     revision: u64,
     installations: Vec<StoredInstallation>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    configurations: Vec<super::configuration::ConfigurationRecord>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -953,6 +955,7 @@ impl Installer {
                     serde_json::from_value(raw).map_err(|_| PluginError::Tampered)?;
                 InstallationsV2 {
                     schema_version: 1,
+                    configurations: Vec::new(),
                     revision: legacy.revision,
                     installations: legacy
                         .installations
@@ -965,6 +968,16 @@ impl Installer {
             _ => return Err(PluginError::Tampered),
         };
         let mut ids = BTreeSet::new();
+        let mut configuration_ids = BTreeSet::new();
+        if records.configurations.len() > 64 {
+            return Err(PluginError::Tampered);
+        }
+        for configuration in &records.configurations {
+            configuration.validate()?;
+            if !configuration_ids.insert(configuration.package_id.clone()) {
+                return Err(PluginError::Tampered);
+            }
+        }
         let mut package_ids = BTreeSet::new();
         if records.revision == 0
             || records.revision > super::types::MAX_REVISION
@@ -1018,7 +1031,7 @@ impl Installer {
         })) {
             return Err(PluginError::RevisionConflict);
         }
-        if stored.schema_version == 1 {
+        if stored.schema_version == 1 && stored.configurations.is_empty() {
             return write_json_snapshot(
                 &self.root.join("installations.json"),
                 records,
@@ -1038,6 +1051,9 @@ impl Installer {
     }
 
     fn save_stored_records(&self, records: &InstallationsV2) -> Result<(), PluginError> {
+        if records.configurations.len() > 64 {
+            return Err(PluginError::InvalidContract);
+        }
         // A single journal retains strict V1 entries before its first V2 snapshot.
         // Its snapshot transport must decode both versions while checking every line digest.
         let records = serde_json::to_value(records).map_err(|_| PluginError::InvalidContract)?;
@@ -1047,6 +1063,299 @@ impl Installer {
             MAX_RECORD_BYTES,
             MAX_RECORD_LOG_BYTES,
         )
+    }
+
+    pub fn configuration(
+        &self,
+        package_id: &str,
+    ) -> Result<super::configuration::ConfigurationRecord, PluginError> {
+        if !super::types::valid_domain_id(package_id) {
+            return Err(PluginError::InvalidContract);
+        }
+        Ok(self
+            .stored_records()?
+            .configurations
+            .into_iter()
+            .find(|record| record.package_id == package_id)
+            .unwrap_or_else(|| super::configuration::ConfigurationRecord::empty(package_id)))
+    }
+
+    /// Records an existing business-adapter-owned reference, without touching native credentials.
+    pub(crate) fn retain_owned_slot_reference(
+        &self,
+        package_id: &str,
+        field_id: &str,
+        connector: &str,
+    ) -> Result<(), PluginError> {
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let mut stored = self.stored_records()?;
+        let revision = stored
+            .installations
+            .iter()
+            .find_map(|item| match item {
+                StoredInstallation::Legacy(r)
+                    if r.release.package_id == package_id
+                        && r.connector_instance_id == connector =>
+                {
+                    Some((r.secret_revision, r.pending_secret_revision))
+                }
+                StoredInstallation::Package(r)
+                    if r.release.package_id == package_id
+                        && r.connector_instance_id == connector =>
+                {
+                    Some((r.secret_revision, r.pending_secret_revision))
+                }
+                _ => None,
+            })
+            .ok_or(PluginError::InvalidContract)?;
+        if revision.1.is_some() {
+            return Err(PluginError::SecretStateUnknown);
+        }
+        let mut configuration = stored
+            .configurations
+            .iter()
+            .find(|r| r.package_id == package_id)
+            .cloned()
+            .unwrap_or_else(|| super::configuration::ConfigurationRecord::empty(package_id));
+        if let Some(slot) = configuration
+            .slots
+            .iter_mut()
+            .find(|s| s.field_id == field_id)
+        {
+            match &slot.reference {
+                super::secrets::CredentialReference::StableSlot(_) => return Ok(()),
+                super::secrets::CredentialReference::OwnedConnector(id)
+                    if id == connector && slot.owned_package_id.as_deref() == Some(package_id) =>
+                {
+                    if slot.revision == revision.0 {
+                        return Ok(());
+                    }
+                    slot.revision = revision.0;
+                    slot.pending_revision = None;
+                    slot.verified_revision = None;
+                    slot.verified_resource_revision = None;
+                }
+                _ => return Ok(()), // A retained target must never follow a new connector generation.
+            }
+        } else {
+            configuration
+                .slots
+                .push(super::secrets::CredentialSlotRecord {
+                    field_id: field_id.into(),
+                    reference: super::secrets::CredentialReference::OwnedConnector(
+                        connector.into(),
+                    ),
+                    owned_package_id: Some(package_id.into()),
+                    revision: revision.0,
+                    pending_revision: None,
+                    verified_revision: None,
+                    verified_resource_revision: None,
+                    observed_presence: None,
+                });
+        }
+        configuration.validate()?;
+        stored.configurations.retain(|r| r.package_id != package_id);
+        stored.configurations.push(configuration);
+        stored.schema_version = 2;
+        // This is a representation of an already committed fact, not a new desired/secret revision.
+        self.save_stored_records(&stored)
+    }
+
+    pub(crate) fn mutate_configuration<T>(
+        &self,
+        package_id: &str,
+        expected_store_revision: u64,
+        expected_revision: u64,
+        update: impl FnOnce(
+            &mut super::configuration::ConfigurationRecord,
+            &mut dyn FnMut(&super::configuration::ConfigurationRecord) -> Result<(), PluginError>,
+        ) -> Result<T, PluginError>,
+    ) -> Result<T, PluginError> {
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let mut stored = self.stored_records()?;
+        if stored.revision != expected_store_revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        if !stored.installations.iter().any(|item| match item {
+            StoredInstallation::Legacy(record) => record.release.package_id == package_id,
+            StoredInstallation::Package(record) => record.release.package_id == package_id,
+        }) {
+            return Err(PluginError::InvalidContract);
+        }
+        for item in &stored.installations {
+            if let StoredInstallation::Package(record) = item {
+                if record.release.package_id == package_id {
+                    self.verify_package_directory(&self.package_path(&record.release)?, record)?;
+                }
+            }
+        }
+        let mut configuration = stored
+            .configurations
+            .iter()
+            .find(|r| r.package_id == package_id)
+            .cloned()
+            .unwrap_or_else(|| super::configuration::ConfigurationRecord::empty(package_id));
+        if configuration.revision != expected_revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        let mut persist = |configuration: &super::configuration::ConfigurationRecord| {
+            configuration.validate()?;
+            stored.configurations.retain(|r| r.package_id != package_id);
+            stored.configurations.push(configuration.clone());
+            stored.schema_version = 2;
+            stored.revision = stored
+                .revision
+                .checked_add(1)
+                .filter(|r| *r <= super::types::MAX_REVISION)
+                .ok_or(PluginError::RevisionConflict)?;
+            self.save_stored_records(&stored)
+        };
+        update(&mut configuration, &mut persist)
+    }
+
+    /// Called by the resource owner only after its exact configuration apply completes.
+    /// No production caller exists until the maintenance/resource owner is integrated.
+    pub fn acknowledge_configuration(
+        &self,
+        request: &super::agent_contract_generated::MaintenanceRequestV1,
+        decision: &super::agent_contract_generated::MaintenanceDecisionV1,
+        completion: &super::agent_contract_generated::MaintenanceCompletionV1,
+    ) -> Result<(), PluginError> {
+        let request =
+            super::secrets::checked_completion(request, decision, completion, "configure")?;
+        let resource = &request["resource"];
+        let package = resource["identity"]["packageId"]
+            .as_str()
+            .ok_or(PluginError::InvalidContract)?;
+        let revision = resource["configurationRevision"]
+            .as_u64()
+            .ok_or(PluginError::InvalidContract)?;
+        self.mutate_configuration(
+            package,
+            request["expectedRevision"]
+                .as_u64()
+                .ok_or(PluginError::InvalidContract)?,
+            revision,
+            |configuration, persist| {
+                self.validate_configuration_resource(package, resource)?;
+                if Some(configuration.credential_bundle_revision()?)
+                    != resource["secretRevision"].as_u64()
+                {
+                    return Err(PluginError::RevisionConflict);
+                }
+                configuration.effective_resource_revision = revision;
+                persist(configuration)
+            },
+        )
+    }
+
+    pub(crate) fn validate_configuration_resource(
+        &self,
+        package: &str,
+        resource: &serde_json::Value,
+    ) -> Result<(), PluginError> {
+        let installed = self
+            .package_records()?
+            .into_iter()
+            .find(|r| r.release.package_id == package)
+            .ok_or(PluginError::InvalidContract)?;
+        let release = installed.release;
+        if resource["identity"]["sourceIdentity"] != super::marketplace::OFFICIAL_REPOSITORY
+            || resource["identity"]["packageId"] != package
+            || resource["pluginVersion"] != release.plugin_version.to_string()
+            || resource["artifactVariantId"] != release.artifact_variant_id
+            || resource["providerBuildId"] != release.provider_build_id
+            || resource["toolCatalogDigest"] != release.tool_catalog_digest
+        {
+            return Err(PluginError::AttachmentRejected);
+        }
+        Ok(())
+    }
+
+    /// Both public installation CAS and private configuration CAS share this owner lock.
+    pub fn save_configuration(
+        &self,
+        package_id: &str,
+        expected_store_revision: u64,
+        expected_revision: u64,
+        ordinary_schema: &serde_json::Value,
+        values: serde_json::Value,
+    ) -> Result<super::configuration::ConfigurationRecord, PluginError> {
+        if !super::types::valid_domain_id(package_id) {
+            return Err(PluginError::InvalidContract);
+        }
+        super::manifest::validate_configuration(ordinary_schema, &values)?;
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let mut stored = self.stored_records()?;
+        if stored.revision != expected_store_revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        let package = stored
+            .installations
+            .iter()
+            .find_map(|item| match item {
+                StoredInstallation::Package(record) if record.release.package_id == package_id => {
+                    Some(record)
+                }
+                _ => None,
+            })
+            .ok_or(PluginError::UnsupportedOperation)?;
+        self.verify_package_directory(&self.package_path(&package.release)?, package)?;
+        let manifest =
+            super::manifest::parse_plugin_manifest(package.trusted_plugin_root.as_bytes())?;
+        let native = manifest
+            .native
+            .as_ref()
+            .ok_or(PluginError::UnsupportedOperation)?;
+        let path = self
+            .package_path(&package.release)?
+            .join(&native.configuration_schema_path);
+        if fs::metadata(&path).map_err(io_error)?.len() > 65536 {
+            return Err(PluginError::InvalidContract);
+        }
+        let schema: serde_json::Value = serde_json::from_slice(&fs::read(path).map_err(io_error)?)
+            .map_err(|_| PluginError::InvalidContract)?;
+        let rules = super::manifest::derive_configuration_rules(&schema, &native.secret_slots)?;
+        if &rules.ordinary_schema != ordinary_schema {
+            return Err(PluginError::InvalidContract);
+        }
+        super::manifest::validate_configuration(&rules.ordinary_schema, &values)?;
+        let mut configuration = stored
+            .configurations
+            .iter()
+            .find(|record| record.package_id == package_id)
+            .cloned()
+            .unwrap_or_else(|| super::configuration::ConfigurationRecord::empty(package_id));
+        if configuration.revision != expected_revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        configuration.revision = expected_revision
+            .checked_add(1)
+            .filter(|revision| *revision <= super::types::MAX_REVISION)
+            .ok_or(PluginError::RevisionConflict)?;
+        configuration.values = values;
+        configuration.validate()?;
+        stored
+            .configurations
+            .retain(|record| record.package_id != package_id);
+        stored.configurations.push(configuration.clone());
+        stored.schema_version = 2;
+        stored.revision = stored
+            .revision
+            .checked_add(1)
+            .filter(|revision| *revision <= super::types::MAX_REVISION)
+            .ok_or(PluginError::RevisionConflict)?;
+        self.save_stored_records(&stored)?;
+        Ok(configuration)
     }
 
     pub fn update_record(

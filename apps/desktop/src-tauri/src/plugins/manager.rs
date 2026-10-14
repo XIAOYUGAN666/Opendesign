@@ -341,21 +341,6 @@ impl PackageRef<'_> {
         }
     }
 
-    fn save_secret(
-        self,
-        connector: &str,
-        expected_revision: u64,
-        secret: &SecretValue,
-    ) -> Result<u64, PluginError> {
-        match self {
-            Self::DlubalRfem(package) => package.save_secret(connector, expected_revision, secret),
-            Self::Rhino(_) => {
-                let _ = (connector, expected_revision, secret);
-                Err(PluginError::UnsupportedOperation)
-            }
-        }
-    }
-
     fn delete_secret(self, connector: &str, expected_revision: u64) -> Result<u64, PluginError> {
         match self {
             Self::DlubalRfem(package) => package.delete_secret(connector, expected_revision),
@@ -373,6 +358,24 @@ impl PackageRef<'_> {
                 let _ = connector;
                 Err(PluginError::InvalidContract)
             }
+        }
+    }
+
+    fn owned_secret_reference(
+        self,
+        connector: &str,
+        field_id: &str,
+    ) -> Result<Option<super::host::secrets::CredentialReference>, PluginError> {
+        match self {
+            Self::DlubalRfem(package) => package.owned_secret_reference(connector, field_id),
+            Self::Rhino(_) => Ok(None),
+        }
+    }
+
+    fn retain_owned_secret_reference(self, connector: &str) -> Result<(), PluginError> {
+        match self {
+            Self::DlubalRfem(package) => package.retain_secret_reference(connector),
+            Self::Rhino(_) => Ok(()),
         }
     }
 
@@ -1004,13 +1007,10 @@ impl PluginManager {
         })
     }
 
-    pub fn get_configuration(
+    fn configuration_rules(
         &self,
         package_id: &str,
-    ) -> Result<super::host::types::PluginConfigurationV1, PluginError> {
-        use super::host::types::{
-            PluginConfigurationV1, PluginConnectionStateV1, SecretSlotStatusV1,
-        };
+    ) -> Result<super::host::manifest::ConfigurationRules, PluginError> {
         let manifest = self.manifest(package_id)?;
         let native = manifest
             .native
@@ -1047,52 +1047,61 @@ impl PluginManager {
         let schema = serde_json::from_slice(&bytes).map_err(|_| PluginError::InvalidContract)?;
         let rules =
             super::host::manifest::derive_configuration_rules(&schema, &native.secret_slots)?;
+        Ok(rules)
+    }
+
+    pub fn get_configuration(
+        &self,
+        package_id: &str,
+    ) -> Result<super::host::types::PluginConfigurationV1, PluginError> {
+        use super::host::types::PluginConfigurationV1;
+        let rules = self.configuration_rules(package_id)?;
+        let manifest = self.manifest(package_id)?;
+        let native = manifest
+            .native
+            .as_ref()
+            .ok_or(PluginError::UnsupportedOperation)?;
+        let installed = self
+            .installer
+            .package_records()?
+            .into_iter()
+            .find(|r| r.release.package_id == package_id);
         let slots = native
             .secret_slots
             .iter()
             .map(|slot| {
-                // Temporary adapter for the existing credential owner; generic slots belong to T13.
-                let configured = if package_id == dlubal_rfem::Package::ID
-                    && slot.field_id == "dlubal-api-key"
-                    && slot.component_id == package_id
-                {
-                    match &installed {
-                        Some(record) => self
-                            .packages
-                            .dlubal_rfem
-                            .secret_configured(&record.connector_instance_id)?,
-                        None => false,
-                    }
-                } else {
-                    false
+                let owned = match (&installed, self.packages.resolve(package_id)) {
+                    (Some(record), Ok(package)) => package
+                        .owned_secret_reference(&record.connector_instance_id, &slot.field_id)?
+                        .map(|reference| (reference, record.secret_revision)),
+                    _ => None,
                 };
-                Ok(SecretSlotStatusV1 {
-                    field_id: slot.field_id.clone(),
-                    component_id: slot.component_id.clone(),
-                    required_for_engineering: rules.required_secret_fields.contains(&slot.field_id),
-                    configured,
-                    revision: if configured {
-                        installed.as_ref().map_or(0, |r| r.secret_revision)
-                    } else {
-                        0
-                    },
-                    status: if configured {
-                        PluginConnectionStateV1::StoredUnverified
-                    } else if rules.required_secret_fields.contains(&slot.field_id) {
-                        PluginConnectionStateV1::MissingSecret
-                    } else {
-                        PluginConnectionStateV1::Unverified
-                    },
-                })
+                super::host::secrets::SecretStore::new(
+                    self.installer.clone(),
+                    self.packages.dlubal_rfem.native_secret_store(),
+                )
+                .status_with_owned_reference(
+                    package_id,
+                    &slot.field_id,
+                    &slot.component_id,
+                    rules.required_secret_fields.contains(&slot.field_id),
+                    owned,
+                )
             })
             .collect::<Result<Vec<_>, PluginError>>()?;
+        let stored = self.installer.configuration(package_id)?;
+        if stored.revision > 0 {
+            super::host::manifest::validate_configuration(&rules.ordinary_schema, &stored.values)?;
+        }
         Ok(PluginConfigurationV1 {
             schema_version: 1,
             package_id: package_id.into(),
-            revision: 0,
+            revision: stored.revision,
+            effective_resource_revision: stored.effective_resource_revision,
+            pending_apply: stored.revision != stored.effective_resource_revision,
             configuration_schema: rules.configuration_schema,
             ordinary_schema: rules.ordinary_schema,
-            values: serde_json::json!({}),
+            values: stored.values,
             secret_slots: slots,
         })
     }
@@ -1619,12 +1628,31 @@ impl PluginManager {
             request.expected_revision,
             request.request_id,
         )?;
-        let configuration = self.get_configuration(&request.package_id)?;
-        super::host::manifest::validate_configuration(
-            &configuration.ordinary_schema,
-            &request.values,
+        self.save_configuration(
+            &request.package_id,
+            request.expected_revision,
+            request.values,
         )?;
-        Err(PluginError::UnsupportedOperation)
+        self.get(&request.package_id)
+    }
+
+    pub fn save_configuration(
+        &self,
+        package_id: &str,
+        expected_revision: u64,
+        values: serde_json::Value,
+    ) -> Result<super::host::types::PluginConfigurationV1, PluginError> {
+        let rules = self.configuration_rules(package_id)?;
+        let configuration = self.installer.configuration(package_id)?;
+        super::host::manifest::validate_configuration(&rules.ordinary_schema, &values)?;
+        self.installer.save_configuration(
+            package_id,
+            expected_revision,
+            configuration.revision,
+            &rules.ordinary_schema,
+            values,
+        )?;
+        self.get_configuration(package_id)
     }
 
     pub fn verify_connection(
@@ -2335,31 +2363,23 @@ impl PluginManager {
         &self,
         connector: &str,
         expected: u64,
-        mut value: String,
+        value: String,
     ) -> Result<PluginViewV1, PluginError> {
+        let value = Zeroizing::new(value);
         let _guard = self.mutation.lock().await;
         let records = self.installer.records()?;
         if records.revision != expected {
-            value.zeroize();
             return Err(PluginError::RevisionConflict);
         }
-        let (package_id, secret_revision) = records
+        let record = records
             .installations
             .iter()
             .find(|record| record.connector_instance_id == connector)
-            .map(|record| (record.release.package_id.clone(), record.secret_revision))
             .ok_or(PluginError::InvalidContract)?;
-        let package = match self.packages.resolve(&package_id) {
-            Ok(package) => package,
-            Err(error) => {
-                value.zeroize();
-                return Err(error);
-            }
-        };
-        let secret = SecretValue::new(value.as_bytes().to_vec());
-        value.zeroize();
-        package.save_secret(connector, secret_revision, &secret?)?;
-        self.get_legacy(&package_id)
+        self.packages.resolve(&record.release.package_id)?;
+        let _validated = SecretValue::new(value.as_bytes().to_vec())?;
+        // Legacy IPC retains its facade until T24, but cannot bypass the absent resource gate.
+        Err(PluginError::UnsupportedOperation)
     }
 
     pub async fn delete_secret(
@@ -2372,17 +2392,14 @@ impl PluginManager {
         if records.revision != expected {
             return Err(PluginError::RevisionConflict);
         }
-        let (package_id, secret_revision) = records
+        let record = records
             .installations
             .iter()
             .find(|record| record.connector_instance_id == connector)
-            .map(|record| (record.release.package_id.clone(), record.secret_revision))
             .ok_or(PluginError::InvalidContract)?;
-        let package = self.packages.resolve(&package_id)?;
-        package.delete_secret(connector, secret_revision)?;
-        self.get_legacy(&package_id)
+        self.packages.resolve(&record.release.package_id)?;
+        Err(PluginError::UnsupportedOperation)
     }
-
     pub async fn start(
         self: &Arc<Self>,
         connector: &str,
@@ -3362,6 +3379,10 @@ impl PluginManager {
         if records.revision != expected {
             return Err(PluginError::RevisionConflict);
         }
+        if delete_configuration {
+            // Purging credentials requires the same unavailable authoritative maintenance gate.
+            return Err(PluginError::UnsupportedOperation);
+        }
         let record = records
             .installations
             .iter()
@@ -3369,6 +3390,7 @@ impl PluginManager {
             .ok_or(PluginError::InvalidContract)?;
         let package_id = record.release.package_id.clone();
         let package = self.packages.resolve(&package_id)?;
+        package.retain_owned_secret_reference(connector)?;
         if package_id == super::rhino::Package::ID {
             self.quiesce_rhino_session(connector).await?;
         } else if self
@@ -3990,6 +4012,106 @@ mod generic_package_transaction_tests {
             .unwrap();
         let manager = PluginManager::open_with_market(directory.path(), market).unwrap();
         (directory, manager, verified, bytes, root)
+    }
+
+    #[test]
+    fn ordinary_configuration_save_persists_without_required_key_or_apply_ack() {
+        let (_directory, manager, verified, bytes, root) =
+            setup_package(false, "fixture-engineering", true);
+        manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &crate::plugins::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", "a".repeat(32)),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        let saved =
+            manager.set_configuration(super::super::commands::SetPluginConfigurationRequestV1 {
+                package_id: "fixture-engineering".into(),
+                expected_revision: 2,
+                request_id: uuid::Uuid::new_v4(),
+                values: serde_json::json!({}),
+            });
+        assert!(
+            saved.is_ok(),
+            "valid ordinary save must persist without a required key: {saved:?}"
+        );
+        let read = manager.get_configuration("fixture-engineering").unwrap();
+        assert_eq!(read.revision, 1);
+        assert_eq!(read.values, serde_json::json!({}));
+        assert!(!read.secret_slots[0].configured);
+    }
+
+    #[tokio::test]
+    async fn legacy_secret_entrypoints_reject_without_resource_authority() {
+        use crate::plugins::host::secrets::{CredentialValue, PluginSecretStore};
+        #[derive(Default)]
+        struct CountingStore(std::sync::atomic::AtomicU64);
+        impl PluginSecretStore for CountingStore {
+            fn read(&self, _: &str) -> Result<Option<CredentialValue>, PluginError> {
+                Ok(None)
+            }
+            fn write(&self, _: &str, _: &CredentialValue) -> Result<(), PluginError> {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            }
+            fn delete(&self, _: &str) -> Result<(), PluginError> {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            }
+        }
+        let (directory, mut manager, _, _, _) = setup_package(false, "dlubal-rfem", true);
+        let store = Arc::new(CountingStore::default());
+        let owner = Arc::get_mut(&mut manager).unwrap();
+        owner.packages.dlubal_rfem = Arc::new(dlubal_rfem::Package::with_store(
+            owner.installer.clone(),
+            store.clone(),
+            [0; 32],
+        ));
+        let connector = format!("ci_{}", "b".repeat(32));
+        let release = manager
+            .catalog
+            .releases
+            .iter()
+            .find(|r| r.release.package_id == "dlubal-rfem")
+            .unwrap();
+        std::fs::write(directory.path().join("installations.json"), serde_json::to_vec(&serde_json::json!({
+            "schemaVersion":1,"revision":1,"installations":[{"connectorInstanceId":connector,
+                "release":release.release,"archiveDigest":release.archive.sha256,"preferredPort":8765,"generation":1,
+                "secretRevision":0,"pendingSecretRevision":null,"verifiedSecretRevision":null,"softwareIdentity":"si_fixture"}]
+        })).unwrap()).unwrap();
+        let revision = manager.installer.records().unwrap().revision;
+        assert!(matches!(
+            manager
+                .set_secret(&connector, revision, "manual-fixture-only".into())
+                .await,
+            Err(PluginError::UnsupportedOperation)
+        ));
+        assert!(matches!(
+            manager.delete_secret(&connector, revision).await,
+            Err(PluginError::UnsupportedOperation)
+        ));
+        assert_eq!(store.0.load(Ordering::SeqCst), 0);
+        assert_eq!(manager.installer.records().unwrap().revision, revision);
+        let before = serde_json::to_value(manager.installer.records().unwrap()).unwrap();
+        assert!(matches!(
+            manager.uninstall(&connector, revision, true).await,
+            Err(PluginError::UnsupportedOperation)
+        ));
+        assert_eq!(
+            serde_json::to_value(manager.installer.records().unwrap()).unwrap(),
+            before
+        );
+        assert_eq!(store.0.load(Ordering::SeqCst), 0);
     }
 
     #[tokio::test]

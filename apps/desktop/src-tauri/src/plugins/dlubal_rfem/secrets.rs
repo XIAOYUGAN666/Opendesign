@@ -1,35 +1,13 @@
 //! Dlubal credential policy and current-user secret storage.
 
 use std::sync::{Arc, Mutex};
-use zeroize::Zeroizing;
 
 use crate::plugins::host::{
     installer::Installer,
     types::{valid_connector_id, PluginError, MAX_REVISION},
 };
 
-/// Deliberately has no Debug, Display, Clone, or Serialize implementation.
-pub struct SecretValue(Zeroizing<Vec<u8>>);
-
-impl SecretValue {
-    pub fn new(bytes: Vec<u8>) -> Result<Self, PluginError> {
-        let bytes = Zeroizing::new(bytes);
-        let text = std::str::from_utf8(&bytes).map_err(|_| PluginError::InvalidContract)?;
-        if text.is_empty() || bytes.len() > 4096 || text.chars().any(char::is_control) {
-            return Err(PluginError::InvalidContract);
-        }
-        Ok(Self(bytes))
-    }
-
-    pub fn expose(&self) -> &[u8] {
-        &self.0
-    }
-
-    pub(crate) fn expose_str(&self) -> &str {
-        // Construction already validated UTF-8 and the bytes never change.
-        std::str::from_utf8(&self.0).expect("validated secret buffer")
-    }
-}
+pub use crate::plugins::host::secrets::{CredentialValue as SecretValue, PluginSecretStore};
 
 pub fn credential_target(connector: &str) -> Result<String, PluginError> {
     if !valid_connector_id(connector) {
@@ -38,12 +16,6 @@ pub fn credential_target(connector: &str) -> Result<String, PluginError> {
     Ok(format!(
         "plugin-runtime/connector/{connector}/field/dlubal-api-key"
     ))
-}
-
-pub trait PluginSecretStore: Send + Sync {
-    fn read(&self, connector: &str) -> Result<Option<SecretValue>, PluginError>;
-    fn write(&self, connector: &str, value: &SecretValue) -> Result<(), PluginError>;
-    fn delete(&self, connector: &str) -> Result<(), PluginError>;
 }
 
 #[cfg(windows)]
@@ -71,10 +43,47 @@ impl WindowsCredentialStore {
             )
             .map_err(|_| PluginError::SecretStoreUnavailable)
     }
+
+    fn slot_entry(&self, target: &str) -> Result<keyring_core::Entry, PluginError> {
+        use keyring_core::api::CredentialStoreApi;
+        if !crate::plugins::host::secrets::valid_slot_target(target) {
+            return Err(PluginError::InvalidContract);
+        }
+        self.0
+            .build(
+                "plugin-runtime",
+                target,
+                Some(&std::collections::HashMap::from([
+                    ("target", target),
+                    ("persistence", "Local"),
+                ])),
+            )
+            .map_err(|_| PluginError::SecretStoreUnavailable)
+    }
 }
 
 #[cfg(windows)]
 impl PluginSecretStore for WindowsCredentialStore {
+    fn read_target(&self, target: &str) -> Result<Option<SecretValue>, PluginError> {
+        match self.slot_entry(target)?.get_secret() {
+            Ok(bytes) => SecretValue::new(bytes)
+                .map(Some)
+                .map_err(|_| PluginError::SecretStateUnknown),
+            Err(keyring_core::Error::NoEntry) => Ok(None),
+            Err(_) => Err(PluginError::SecretStoreUnavailable),
+        }
+    }
+    fn write_target(&self, target: &str, value: &SecretValue) -> Result<(), PluginError> {
+        self.slot_entry(target)?
+            .set_secret(value.expose())
+            .map_err(|_| PluginError::SecretStoreUnavailable)
+    }
+    fn delete_target(&self, target: &str) -> Result<(), PluginError> {
+        match self.slot_entry(target)?.delete_credential() {
+            Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
+            Err(_) => Err(PluginError::SecretStoreUnavailable),
+        }
+    }
     fn read(&self, connector: &str) -> Result<Option<SecretValue>, PluginError> {
         match self.entry(connector)?.get_secret() {
             Ok(bytes) => SecretValue::new(bytes)
@@ -106,6 +115,29 @@ pub struct SecretService {
 }
 
 impl SecretService {
+    pub(crate) fn store(&self) -> Arc<dyn PluginSecretStore> {
+        self.store.clone()
+    }
+
+    pub(crate) fn owned_reference(
+        &self,
+        connector: &str,
+        field_id: &str,
+    ) -> Result<Option<crate::plugins::host::secrets::CredentialReference>, PluginError> {
+        if field_id != "dlubal-api-key" {
+            return Ok(None);
+        }
+        self.validate_reference(connector)?;
+        Ok(Some(
+            crate::plugins::host::secrets::CredentialReference::OwnedConnector(connector.into()),
+        ))
+    }
+
+    pub(crate) fn retain_reference(&self, connector: &str) -> Result<(), PluginError> {
+        self.validate_reference(connector)?;
+        self.installer
+            .retain_owned_slot_reference("dlubal-rfem", "dlubal-api-key", connector)
+    }
     pub fn new(installer: Arc<Installer>, store: Arc<dyn PluginSecretStore>) -> Self {
         Self {
             installer,
@@ -199,6 +231,9 @@ impl SecretService {
                 record.pending_secret_revision = None;
                 Ok(())
             })
+            .map_err(|_| PluginError::SecretStateUnknown)?;
+        self.installer
+            .retain_owned_slot_reference("dlubal-rfem", "dlubal-api-key", connector)
             .map_err(|_| PluginError::SecretStateUnknown)?;
         Ok(next)
     }

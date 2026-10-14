@@ -4,6 +4,7 @@ pub mod agent_connection;
 pub mod agent_contract_generated;
 pub mod agent_contract_validation;
 pub mod catalog;
+pub mod configuration;
 pub(crate) mod diagnostics;
 pub mod download;
 pub mod installer;

@@ -181,6 +181,56 @@ impl AgentPluginClient {
         .await
     }
 
+    pub async fn request_maintenance(
+        &self,
+        request: &super::agent_contract_generated::MaintenanceRequestV1,
+    ) -> Result<super::agent_contract_generated::MaintenanceDecisionV1, PluginError> {
+        let bytes = super::agent_contract_validation::encode_private_control(request)?;
+        let value: serde_json::Value =
+            serde_json::from_slice(&bytes).map_err(|_| PluginError::InvalidContract)?;
+        let package_id = value["resource"]["identity"]["packageId"]
+            .as_str()
+            .ok_or(PluginError::InvalidContract)?;
+        let response: serde_json::Value = self
+            .request(
+                self.client
+                    .post(format!(
+                        "{}/plugin-runtime/packages/{package_id}/maintenance",
+                        self.endpoint
+                    ))
+                    .json(request),
+            )
+            .await?;
+        super::agent_contract_validation::decode_private_control(
+            &serde_json::to_vec(&response).map_err(|_| PluginError::AttachmentRejected)?,
+        )
+    }
+
+    pub async fn complete_maintenance(
+        &self,
+        request: &super::agent_contract_generated::MaintenanceCompletionV1,
+    ) -> Result<super::agent_contract_generated::MaintenanceDecisionV1, PluginError> {
+        let bytes = super::agent_contract_validation::encode_private_control(request)?;
+        let value: serde_json::Value =
+            serde_json::from_slice(&bytes).map_err(|_| PluginError::InvalidContract)?;
+        let package_id = value["resource"]["identity"]["packageId"]
+            .as_str()
+            .ok_or(PluginError::InvalidContract)?;
+        let response: serde_json::Value = self
+            .request(
+                self.client
+                    .put(format!(
+                        "{}/plugin-runtime/packages/{package_id}/maintenance",
+                        self.endpoint
+                    ))
+                    .json(request),
+            )
+            .await?;
+        super::agent_contract_validation::decode_private_control(
+            &serde_json::to_vec(&response).map_err(|_| PluginError::AttachmentRejected)?,
+        )
+    }
+
     /// Close Agent admission and wait for the connector's admitted executions to leave the
     /// bounded drain window. Repeating the drain request is safe: the Agent registry keeps the
     /// connector draining and returns the current in-flight count.

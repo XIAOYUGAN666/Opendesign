@@ -15,9 +15,23 @@ use desktop_core::plugins::host as transaction_host;
 mod transactions;
 
 #[derive(Default)]
-struct Store(Mutex<BTreeMap<String, Vec<u8>>>);
+struct Store(
+    Mutex<BTreeMap<String, Vec<u8>>>,
+    std::sync::atomic::AtomicU64,
+    std::sync::atomic::AtomicU64,
+);
 impl PluginSecretStore for Store {
+    fn read_target(&self, target: &str) -> Result<Option<SecretValue>, PluginError> {
+        self.read(target)
+    }
+    fn write_target(&self, target: &str, value: &SecretValue) -> Result<(), PluginError> {
+        self.write(target, value)
+    }
+    fn delete_target(&self, target: &str) -> Result<(), PluginError> {
+        self.delete(target)
+    }
     fn read(&self, connector: &str) -> Result<Option<SecretValue>, PluginError> {
+        self.2.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.0
             .lock()
             .unwrap()
@@ -27,6 +41,7 @@ impl PluginSecretStore for Store {
             .transpose()
     }
     fn write(&self, connector: &str, value: &SecretValue) -> Result<(), PluginError> {
+        self.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.0
             .lock()
             .unwrap()
@@ -34,9 +49,1033 @@ impl PluginSecretStore for Store {
         Ok(())
     }
     fn delete(&self, connector: &str) -> Result<(), PluginError> {
+        self.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.0.lock().unwrap().remove(connector);
         Ok(())
     }
+}
+
+type SlotFixture = (
+    tempfile::TempDir,
+    Arc<Installer>,
+    Arc<Store>,
+    transaction_host::secrets::SecretStore,
+    transaction_host::agent_contract_generated::MaintenanceRequestV1,
+    transaction_host::agent_contract_generated::MaintenanceDecisionV1,
+);
+
+fn generic_slot_fixture() -> SlotFixture {
+    generic_slot_fixture_with_schema(None)
+}
+
+fn generic_slot_fixture_with_schema(schema: Option<serde_json::Value>) -> SlotFixture {
+    generic_slot_fixture_with_fields(schema, None)
+}
+
+fn generic_slot_fixture_with_fields(
+    schema: Option<serde_json::Value>,
+    fields: Option<Vec<transaction_host::types::SecretSlotV1>>,
+) -> SlotFixture {
+    use desktop_core::plugins::host::{
+        agent_contract_validation::decode_private_control, secrets::SecretStore,
+    };
+    let root = tempfile::tempdir().unwrap();
+    let installer = Arc::new(Installer::open(root.path()).unwrap());
+    let (verified, bytes, trusted_root, _, _) =
+        transactions::signed_package_with_configuration_and_slots(
+            false,
+            false,
+            "fixture-engineering",
+            true,
+            "0.1.0",
+            schema.map(|s| serde_json::to_vec(&s).unwrap()),
+            fields,
+        );
+    installer
+        .install_package(
+            &verified,
+            &bytes,
+            &desktop_core::plugins::host::installer::PackageInstallOperationContext {
+                cancelled: &AtomicBool::new(false),
+                operation_id: uuid::Uuid::new_v4(),
+                connector_id: &format!("ci_{}", "7".repeat(32)),
+                expected_revision: 1,
+                accepted_at: 10,
+                trusted_plugin_root: &trusted_root,
+                report_stage: |_| {},
+            },
+        )
+        .unwrap();
+    installer
+        .save_configuration(
+            "fixture-engineering",
+            2,
+            0,
+            &serde_json::json!({"type":"object","additionalProperties":false,"properties":{}}),
+            serde_json::json!({}),
+        )
+        .unwrap();
+    let operation = uuid::Uuid::new_v4().to_string();
+    let resource = serde_json::json!({"identity":{"sourceIdentity":"github:XIAOYUGAN666/opendesign-plugins","packageId":"fixture-engineering"},
+        "pluginVersion":"0.1.0","artifactVariantId":"windows-x86_64-fixture-engineering-1",
+        "providerBuildId":verified.manifest().provider_build_id,"toolCatalogDigest":verified.manifest().tool_catalog_digest,
+        "configurationRevision":1,"resourceRevision":1,"secretRevision":0});
+    let request = decode_private_control(&serde_json::to_vec(&serde_json::json!({"operationId":operation,"resource":resource,"expectedRevision":3,"action":"configure"})).unwrap()).unwrap();
+    let decision = decode_private_control(&serde_json::to_vec(&serde_json::json!({"operationId":operation,"resource":resource,"revision":3,"status":"granted","threadIds":[]})).unwrap()).unwrap();
+    let native = Arc::new(Store::default());
+    let service = SecretStore::new(installer.clone(), native.clone());
+    (root, installer, native, service, request, decision)
+}
+
+fn two_slot_fixture() -> SlotFixture {
+    let fields = ["dlubal-api-key", "secondary-key"];
+    let schema = serde_json::json!({"type":"object","additionalProperties":false,"required":fields,"properties":{
+        "dlubal-api-key":{"type":"string","format":"password","writeOnly":true},
+        "secondary-key":{"type":"string","format":"password","writeOnly":true}}});
+    generic_slot_fixture_with_fields(
+        Some(schema),
+        Some(
+            fields
+                .into_iter()
+                .map(|field| transaction_host::types::SecretSlotV1 {
+                    field_id: field.into(),
+                    component_id: "fixture-engineering".into(),
+                })
+                .collect(),
+        ),
+    )
+}
+
+fn grant_at(
+    installer: &Installer,
+    original: &transaction_host::agent_contract_generated::MaintenanceRequestV1,
+    bundle: u64,
+    action: &str,
+) -> (
+    transaction_host::agent_contract_generated::MaintenanceRequestV1,
+    transaction_host::agent_contract_generated::MaintenanceDecisionV1,
+    transaction_host::agent_contract_generated::MaintenanceCompletionV1,
+) {
+    use transaction_host::agent_contract_validation::decode_private_control;
+    let mut request = serde_json::to_value(original).unwrap();
+    request["operationId"] = serde_json::json!(uuid::Uuid::new_v4().to_string());
+    request["expectedRevision"] = serde_json::json!(installer.records().unwrap().revision);
+    request["resource"]["secretRevision"] = serde_json::json!(bundle);
+    request["action"] = serde_json::json!(action);
+    let decision = serde_json::json!({"operationId":request["operationId"],"resource":request["resource"],
+        "revision":request["expectedRevision"],"status":"granted","threadIds":[]});
+    let mut completion = request.clone();
+    completion["observed"] = serde_json::json!("completed");
+    (
+        decode_private_control(&serde_json::to_vec(&request).unwrap()).unwrap(),
+        decode_private_control(&serde_json::to_vec(&decision).unwrap()).unwrap(),
+        decode_private_control(&serde_json::to_vec(&completion).unwrap()).unwrap(),
+    )
+}
+
+#[test]
+fn multi_slot_bundle_revision_is_distinct_from_field_cas_and_verification() {
+    let (_root, installer, native, service, original, _) = two_slot_fixture();
+    for (field, expected, bundle) in [
+        ("dlubal-api-key", 0, 0),
+        ("dlubal-api-key", 1, 1),
+        ("secondary-key", 0, 2),
+    ] {
+        let (request, decision, _) = grant_at(&installer, &original, bundle, "configure");
+        let saved = service.set_slot_with_decision(
+            "fixture-engineering",
+            field,
+            expected,
+            &request,
+            &decision,
+            SecretValue::new(b"two-slot-fixture-only".to_vec()).unwrap(),
+        );
+        assert!(
+            saved.is_ok(),
+            "field {field} CAS {expected} must accept current bundle {bundle}: {:?}",
+            saved.err()
+        );
+    }
+    let stored = installer.configuration("fixture-engineering").unwrap();
+    let revisions: BTreeMap<_, _> = stored
+        .slots
+        .iter()
+        .map(|slot| (slot.field_id.as_str(), slot.revision))
+        .collect();
+    assert_eq!(revisions["dlubal-api-key"], 2);
+    assert_eq!(revisions["secondary-key"], 1);
+    let (request, decision, completion) = grant_at(&installer, &original, 3, "configure");
+    installer
+        .acknowledge_configuration(&request, &decision, &completion)
+        .unwrap();
+    assert_eq!(
+        installer
+            .configuration("fixture-engineering")
+            .unwrap()
+            .effective_resource_revision,
+        1
+    );
+    let (request, decision, completion) = grant_at(&installer, &original, 3, "verify");
+    service
+        .record_verification("dlubal-api-key", &request, &decision, &completion)
+        .unwrap();
+    assert_eq!(
+        installer
+            .configuration("fixture-engineering")
+            .unwrap()
+            .slots
+            .iter()
+            .find(|s| s.field_id == "dlubal-api-key")
+            .unwrap()
+            .verified_revision,
+        Some(2)
+    );
+    let (request, decision, _) = grant_at(&installer, &original, 3, "configure");
+    let writes = native.1.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(matches!(
+        service.delete_slot_with_decision(
+            "fixture-engineering",
+            "secondary-key",
+            0,
+            &request,
+            &decision
+        ),
+        Err(PluginError::RevisionConflict)
+    ));
+    assert_eq!(native.1.load(std::sync::atomic::Ordering::SeqCst), writes);
+    service
+        .set_slot_with_decision(
+            "fixture-engineering",
+            "secondary-key",
+            1,
+            &request,
+            &decision,
+            SecretValue::new(b"new-secondary-fixture".to_vec()).unwrap(),
+        )
+        .unwrap();
+    assert_eq!(
+        installer
+            .configuration("fixture-engineering")
+            .unwrap()
+            .credential_bundle_revision()
+            .unwrap(),
+        4
+    );
+    assert!(installer
+        .configuration("fixture-engineering")
+        .unwrap()
+        .slots
+        .iter()
+        .all(|s| s.verified_revision.is_none()));
+    let (request, decision, completion) = grant_at(&installer, &original, 3, "verify");
+    assert!(matches!(
+        service.record_verification("dlubal-api-key", &request, &decision, &completion),
+        Err(PluginError::RevisionConflict)
+    ));
+}
+
+#[derive(Default)]
+struct FaultStore {
+    native: Store,
+    fail_mutation: AtomicBool,
+    fail_read: AtomicBool,
+}
+impl PluginSecretStore for FaultStore {
+    fn read(&self, id: &str) -> Result<Option<SecretValue>, PluginError> {
+        if self.fail_read.load(std::sync::atomic::Ordering::SeqCst) {
+            self.native
+                .2
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Err(PluginError::SecretStoreUnavailable)
+        } else {
+            self.native.read(id)
+        }
+    }
+    fn write(&self, id: &str, value: &SecretValue) -> Result<(), PluginError> {
+        self.native.write(id, value)?;
+        if self.fail_mutation.load(std::sync::atomic::Ordering::SeqCst) {
+            Err(PluginError::SecretStoreUnavailable)
+        } else {
+            Ok(())
+        }
+    }
+    fn delete(&self, id: &str) -> Result<(), PluginError> {
+        if self.fail_mutation.load(std::sync::atomic::Ordering::SeqCst) {
+            self.native
+                .1
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Err(PluginError::SecretStoreUnavailable)
+        } else {
+            self.native.delete(id)
+        }
+    }
+    fn read_target(&self, id: &str) -> Result<Option<SecretValue>, PluginError> {
+        self.read(id)
+    }
+    fn write_target(&self, id: &str, value: &SecretValue) -> Result<(), PluginError> {
+        self.write(id, value)
+    }
+    fn delete_target(&self, id: &str) -> Result<(), PluginError> {
+        self.delete(id)
+    }
+}
+
+#[test]
+fn pending_native_intent_rejects_fresh_grants_for_every_slot_after_reopen() {
+    let (root, installer, _, _, original, _) = two_slot_fixture();
+    let native = Arc::new(FaultStore::default());
+    native
+        .fail_mutation
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let service = transaction_host::secrets::SecretStore::new(installer.clone(), native.clone());
+    let (request, decision, _) = grant_at(&installer, &original, 0, "configure");
+    assert!(matches!(
+        service.set_slot_with_decision(
+            "fixture-engineering",
+            "dlubal-api-key",
+            0,
+            &request,
+            &decision,
+            SecretValue::new(b"uncertain-fixture-only".to_vec()).unwrap()
+        ),
+        Err(PluginError::SecretStateUnknown)
+    ));
+    drop(service);
+    drop(installer);
+    let installer = Arc::new(Installer::open(root.path()).unwrap());
+    let service = transaction_host::secrets::SecretStore::new(installer.clone(), native.clone());
+    let before =
+        serde_json::to_value(installer.configuration("fixture-engineering").unwrap()).unwrap();
+    let before_revision = installer.records().unwrap().revision;
+    let before_bytes = native.native.0.lock().unwrap().clone();
+    let before_calls = (
+        native.native.1.load(std::sync::atomic::Ordering::SeqCst),
+        native.native.2.load(std::sync::atomic::Ordering::SeqCst),
+    );
+    assert!(matches!(
+        installer
+            .configuration("fixture-engineering")
+            .unwrap()
+            .credential_bundle_revision(),
+        Err(PluginError::SecretStateUnknown)
+    ));
+    let (request, decision, completion) = grant_at(&installer, &original, 0, "configure");
+    assert!(matches!(
+        installer.acknowledge_configuration(&request, &decision, &completion),
+        Err(PluginError::SecretStateUnknown)
+    ));
+    let (request, decision, completion) = grant_at(&installer, &original, 0, "verify");
+    assert!(matches!(
+        service.record_verification("secondary-key", &request, &decision, &completion),
+        Err(PluginError::SecretStateUnknown)
+    ));
+    for field in ["dlubal-api-key", "secondary-key"] {
+        let (request, decision, _) = grant_at(&installer, &original, 0, "configure");
+        assert!(matches!(
+            service.set_slot_with_decision(
+                "fixture-engineering",
+                field,
+                0,
+                &request,
+                &decision,
+                SecretValue::new(b"forbidden-retry-fixture".to_vec()).unwrap()
+            ),
+            Err(PluginError::SecretStateUnknown)
+        ));
+        assert_eq!(
+            (
+                native.native.1.load(std::sync::atomic::Ordering::SeqCst),
+                native.native.2.load(std::sync::atomic::Ordering::SeqCst)
+            ),
+            before_calls,
+            "unknown intent retry must not call native store"
+        );
+        assert!(matches!(
+            service.delete_slot_with_decision("fixture-engineering", field, 0, &request, &decision),
+            Err(PluginError::SecretStateUnknown)
+        ));
+    }
+    assert_eq!(
+        (
+            native.native.1.load(std::sync::atomic::Ordering::SeqCst),
+            native.native.2.load(std::sync::atomic::Ordering::SeqCst)
+        ),
+        before_calls,
+        "an unknown package bundle must cause zero native read/write/delete calls"
+    );
+    assert_eq!(native.native.0.lock().unwrap().clone(), before_bytes);
+    assert_eq!(installer.records().unwrap().revision, before_revision);
+    assert_eq!(
+        serde_json::to_value(installer.configuration("fixture-engineering").unwrap()).unwrap(),
+        before
+    );
+}
+
+#[test]
+fn maximum_bundle_revision_refuses_single_field_changes_before_native_effects() {
+    let (root, installer, native, service, original, _) = two_slot_fixture();
+    for (field, bundle) in [("dlubal-api-key", 0), ("secondary-key", 1)] {
+        let (request, decision, _) = grant_at(&installer, &original, bundle, "configure");
+        service
+            .set_slot_with_decision(
+                "fixture-engineering",
+                field,
+                0,
+                &request,
+                &decision,
+                SecretValue::new(b"maximum-fixture-only".to_vec()).unwrap(),
+            )
+            .unwrap();
+    }
+    // Test-owned authenticated snapshot: valid committed sum MAX, independent fields (MAX-1,1).
+    let path = root.path().join("installations.jsonl");
+    let content = fs::read_to_string(&path).unwrap();
+    let mut line: serde_json::Value =
+        serde_json::from_str(content.lines().last().unwrap()).unwrap();
+    for slot in line["payload"]["configurations"][0]["slots"]
+        .as_array_mut()
+        .unwrap()
+    {
+        if slot["fieldId"] == "dlubal-api-key" {
+            slot["revision"] = serde_json::json!(transaction_host::types::MAX_REVISION - 1);
+        }
+    }
+    line["payloadSha256"] = serde_json::json!(transaction_host::trust::sha256(
+        &transaction_host::trust::canonical_bytes(&line["payload"]).unwrap()
+    ));
+    use std::io::Write;
+    let mut file = fs::OpenOptions::new().append(true).open(path).unwrap();
+    file.write_all(&transaction_host::trust::canonical_bytes(&line).unwrap())
+        .unwrap();
+    file.write_all(b"\n").unwrap();
+    file.sync_all().unwrap();
+    assert_eq!(
+        installer
+            .configuration("fixture-engineering")
+            .unwrap()
+            .credential_bundle_revision()
+            .unwrap(),
+        transaction_host::types::MAX_REVISION
+    );
+    let (request, decision, _) = grant_at(
+        &installer,
+        &original,
+        transaction_host::types::MAX_REVISION,
+        "configure",
+    );
+    let calls = (
+        native.1.load(std::sync::atomic::Ordering::SeqCst),
+        native.2.load(std::sync::atomic::Ordering::SeqCst),
+    );
+    let revision = installer.records().unwrap().revision;
+    assert!(matches!(
+        service.set_slot_with_decision(
+            "fixture-engineering",
+            "secondary-key",
+            1,
+            &request,
+            &decision,
+            SecretValue::new(b"overflow-denied-only".to_vec()).unwrap()
+        ),
+        Err(PluginError::InvalidContract)
+    ));
+    assert!(matches!(
+        service.delete_slot_with_decision(
+            "fixture-engineering",
+            "secondary-key",
+            1,
+            &request,
+            &decision
+        ),
+        Err(PluginError::InvalidContract)
+    ));
+    assert_eq!(
+        (
+            native.1.load(std::sync::atomic::Ordering::SeqCst),
+            native.2.load(std::sync::atomic::Ordering::SeqCst)
+        ),
+        calls
+    );
+    assert_eq!(installer.records().unwrap().revision, revision);
+}
+
+#[test]
+fn pending_readback_settlement_only_observes_presence_and_never_replays_mutation() {
+    let (_root, installer, _, _, original, _) = two_slot_fixture();
+    let native = Arc::new(FaultStore::default());
+    native
+        .fail_mutation
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let service = transaction_host::secrets::SecretStore::new(installer.clone(), native.clone());
+    let (request, decision, _) = grant_at(&installer, &original, 0, "configure");
+    assert!(matches!(
+        service.set_slot_with_decision(
+            "fixture-engineering",
+            "dlubal-api-key",
+            0,
+            &request,
+            &decision,
+            SecretValue::new(b"observed-only-fixture".to_vec()).unwrap()
+        ),
+        Err(PluginError::SecretStateUnknown)
+    ));
+    let before =
+        serde_json::to_value(installer.configuration("fixture-engineering").unwrap()).unwrap();
+    let revision = installer.records().unwrap().revision;
+    let writes = native.native.1.load(std::sync::atomic::Ordering::SeqCst);
+    let (request, decision, _) = grant_at(&installer, &original, 0, "configure");
+    native
+        .fail_read
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(service
+        .reconcile_slot(
+            "fixture-engineering",
+            "dlubal-api-key",
+            0,
+            &request,
+            &decision
+        )
+        .is_err());
+    assert_eq!(installer.records().unwrap().revision, revision);
+    assert_eq!(
+        serde_json::to_value(installer.configuration("fixture-engineering").unwrap()).unwrap(),
+        before
+    );
+    native
+        .fail_read
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    let recovered = service.reconcile_slot(
+        "fixture-engineering",
+        "dlubal-api-key",
+        0,
+        &request,
+        &decision,
+    );
+    assert!(
+        recovered.is_ok(),
+        "exact current readback must settle the unknown observation: {:?}",
+        recovered.err()
+    );
+    let recovered = service
+        .status(
+            "fixture-engineering",
+            "dlubal-api-key",
+            "fixture-engineering",
+            true,
+        )
+        .unwrap();
+    assert!(recovered.configured);
+    assert_eq!(
+        recovered.status,
+        transaction_host::types::PluginConnectionStateV1::StoredUnverified
+    );
+    assert_eq!(recovered.revision, 1);
+    assert_eq!(
+        native.native.1.load(std::sync::atomic::Ordering::SeqCst),
+        writes
+    );
+    assert_eq!(
+        installer
+            .configuration("fixture-engineering")
+            .unwrap()
+            .credential_bundle_revision()
+            .unwrap(),
+        1
+    );
+    assert!(installer
+        .configuration("fixture-engineering")
+        .unwrap()
+        .slots
+        .iter()
+        .all(|s| s.pending_revision.is_none() && s.verified_revision.is_none()));
+    assert_eq!(
+        installer
+            .configuration("fixture-engineering")
+            .unwrap()
+            .slots[0]
+            .observed_presence,
+        Some(true)
+    );
+}
+
+#[test]
+fn reconciling_one_pending_slot_keeps_another_pending_bundle_unknown() {
+    let (root, installer, _, _, original, _) = two_slot_fixture();
+    let native = Arc::new(FaultStore::default());
+    let service = transaction_host::secrets::SecretStore::new(installer.clone(), native.clone());
+    let (request, decision, _) = grant_at(&installer, &original, 0, "configure");
+    service
+        .set_slot_with_decision(
+            "fixture-engineering",
+            "secondary-key",
+            0,
+            &request,
+            &decision,
+            SecretValue::new(b"old-secondary-only".to_vec()).unwrap(),
+        )
+        .unwrap();
+    native
+        .fail_mutation
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let (request, decision, _) = grant_at(&installer, &original, 1, "configure");
+    assert!(matches!(
+        service.set_slot_with_decision(
+            "fixture-engineering",
+            "dlubal-api-key",
+            0,
+            &request,
+            &decision,
+            SecretValue::new(b"unknown-primary-only".to_vec()).unwrap()
+        ),
+        Err(PluginError::SecretStateUnknown)
+    ));
+    // Represents a second unresolved intent left by the pre-fix owner, never a new admissible mutation.
+    let path = root.path().join("installations.jsonl");
+    let content = fs::read_to_string(&path).unwrap();
+    let mut line: serde_json::Value =
+        serde_json::from_str(content.lines().last().unwrap()).unwrap();
+    for slot in line["payload"]["configurations"][0]["slots"]
+        .as_array_mut()
+        .unwrap()
+    {
+        if slot["fieldId"] == "secondary-key" {
+            slot["pendingRevision"] = serde_json::json!(2);
+        }
+    }
+    line["payloadSha256"] = serde_json::json!(transaction_host::trust::sha256(
+        &transaction_host::trust::canonical_bytes(&line["payload"]).unwrap()
+    ));
+    use std::io::Write;
+    let mut file = fs::OpenOptions::new().append(true).open(path).unwrap();
+    file.write_all(&transaction_host::trust::canonical_bytes(&line).unwrap())
+        .unwrap();
+    file.write_all(b"\n").unwrap();
+    file.sync_all().unwrap();
+    let writes = native.native.1.load(std::sync::atomic::Ordering::SeqCst);
+    let (request, decision, _) = grant_at(&installer, &original, 1, "configure");
+    let observed = service
+        .reconcile_slot(
+            "fixture-engineering",
+            "dlubal-api-key",
+            0,
+            &request,
+            &decision,
+        )
+        .unwrap();
+    assert!(observed.configured && observed.revision == 1);
+    let configuration = installer.configuration("fixture-engineering").unwrap();
+    assert!(matches!(
+        configuration.credential_bundle_revision(),
+        Err(PluginError::SecretStateUnknown)
+    ));
+    assert_eq!(
+        configuration
+            .slots
+            .iter()
+            .find(|s| s.field_id == "secondary-key")
+            .unwrap()
+            .pending_revision,
+        Some(2)
+    );
+    let reads = native.native.2.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(matches!(
+        service.status(
+            "fixture-engineering",
+            "dlubal-api-key",
+            "fixture-engineering",
+            true
+        ),
+        Err(PluginError::SecretStateUnknown)
+    ));
+    assert_eq!(
+        native.native.2.load(std::sync::atomic::Ordering::SeqCst),
+        reads
+    );
+    let (request, decision, _) = grant_at(&installer, &original, 2, "configure");
+    assert!(matches!(
+        service.delete_slot_with_decision(
+            "fixture-engineering",
+            "dlubal-api-key",
+            1,
+            &request,
+            &decision
+        ),
+        Err(PluginError::SecretStateUnknown)
+    ));
+    service
+        .reconcile_slot(
+            "fixture-engineering",
+            "secondary-key",
+            1,
+            &request,
+            &decision,
+        )
+        .unwrap();
+    assert_eq!(
+        installer
+            .configuration("fixture-engineering")
+            .unwrap()
+            .credential_bundle_revision()
+            .unwrap(),
+        3
+    );
+    assert_eq!(
+        native.native.1.load(std::sync::atomic::Ordering::SeqCst),
+        writes
+    );
+}
+
+#[test]
+fn original_secret_constraints_reject_values_before_native_effects() {
+    let schema = serde_json::json!({"type":"object","additionalProperties":false,"required":["dlubal-api-key"],"properties":{
+        "dlubal-api-key":{"type":"string","format":"password","writeOnly":true,"minLength":8,"maxLength":16,"pattern":"^[A-Z0-9]+$"}}});
+    let (_root, installer, native, service, request, decision) =
+        generic_slot_fixture_with_schema(Some(schema));
+    for value in [
+        b"SHORT".to_vec(),
+        vec![b'A'; 17],
+        b"lowercasevalue".to_vec(),
+    ] {
+        assert!(matches!(
+            service.set_slot_with_decision(
+                "fixture-engineering",
+                "dlubal-api-key",
+                0,
+                &request,
+                &decision,
+                SecretValue::new(value).unwrap()
+            ),
+            Err(PluginError::InvalidContract)
+        ));
+    }
+    assert_eq!(native.1.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(installer.records().unwrap().revision, 3);
+}
+
+#[test]
+fn optional_secret_delete_reports_unverified_and_revision_conflicts_are_safe() {
+    use transaction_host::agent_contract_validation::decode_private_control;
+    let schema = serde_json::json!({"type":"object","additionalProperties":false,"properties":{
+        "dlubal-api-key":{"type":"string","format":"password","writeOnly":true}}});
+    let (_root, installer, native, service, request, decision) =
+        generic_slot_fixture_with_schema(Some(schema));
+    let saved = service
+        .set_slot_with_decision(
+            "fixture-engineering",
+            "dlubal-api-key",
+            0,
+            &request,
+            &decision,
+            SecretValue::new(b"optional-fixture-only".to_vec()).unwrap(),
+        )
+        .unwrap();
+    assert!(!saved.required_for_engineering);
+    let mut current = serde_json::to_value(&request).unwrap();
+    current["expectedRevision"] = serde_json::json!(5);
+    current["resource"]["secretRevision"] = serde_json::json!(1);
+    let mut granted = serde_json::to_value(&decision).unwrap();
+    granted["revision"] = serde_json::json!(5);
+    granted["resource"] = current["resource"].clone();
+    let current = decode_private_control(&serde_json::to_vec(&current).unwrap()).unwrap();
+    let granted = decode_private_control(&serde_json::to_vec(&granted).unwrap()).unwrap();
+    let deleted = service
+        .delete_slot_with_decision(
+            "fixture-engineering",
+            "dlubal-api-key",
+            1,
+            &current,
+            &granted,
+        )
+        .unwrap();
+    assert!(!deleted.configured && !deleted.required_for_engineering);
+    assert_eq!(
+        deleted.status,
+        transaction_host::types::PluginConnectionStateV1::Unverified
+    );
+    assert_eq!(deleted.revision, 2);
+    let count = native.1.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(service
+        .delete_slot_with_decision(
+            "fixture-engineering",
+            "dlubal-api-key",
+            1,
+            &current,
+            &granted
+        )
+        .is_err());
+    assert_eq!(native.1.load(std::sync::atomic::Ordering::SeqCst), count);
+    assert!(native.0.lock().unwrap().is_empty());
+    assert_eq!(
+        installer
+            .configuration("fixture-engineering")
+            .unwrap()
+            .slots[0]
+            .revision,
+        2
+    );
+}
+
+#[test]
+fn test_active_or_unknown_resource_rejects_key_replace_and_delete() {
+    use transaction_host::agent_contract_validation::decode_private_control;
+    let (_root, installer, native, service, request, granted) = generic_slot_fixture();
+    let before = installer.records().unwrap().revision;
+    for status in ["busy", "unverifiable"] {
+        let mut decision = serde_json::to_value(&granted).unwrap();
+        decision["status"] = serde_json::json!(status);
+        let decision = decode_private_control(&serde_json::to_vec(&decision).unwrap()).unwrap();
+        assert!(service
+            .set_slot_with_decision(
+                "fixture-engineering",
+                "dlubal-api-key",
+                0,
+                &request,
+                &decision,
+                SecretValue::new(b"denied-fixture-only".to_vec()).unwrap()
+            )
+            .is_err());
+        assert!(service
+            .delete_slot_with_decision(
+                "fixture-engineering",
+                "dlubal-api-key",
+                0,
+                &request,
+                &decision
+            )
+            .is_err());
+    }
+    for mismatch_field in ["operationId", "revision", "threadIds", "resource"] {
+        let mut mismatch = serde_json::to_value(&granted).unwrap();
+        match mismatch_field {
+            "operationId" => {
+                mismatch["operationId"] = serde_json::json!(uuid::Uuid::new_v4().to_string())
+            }
+            "revision" => mismatch["revision"] = serde_json::json!(4),
+            "threadIds" => {
+                mismatch["threadIds"] = serde_json::json!([uuid::Uuid::new_v4().to_string()])
+            }
+            _ => mismatch["resource"]["configurationRevision"] = serde_json::json!(2),
+        }
+        let mismatch = decode_private_control(&serde_json::to_vec(&mismatch).unwrap()).unwrap();
+        assert!(service
+            .delete_slot_with_decision(
+                "fixture-engineering",
+                "dlubal-api-key",
+                0,
+                &request,
+                &mismatch
+            )
+            .is_err());
+    }
+    let mut malformed = serde_json::to_value(&granted).unwrap();
+    malformed["unexpected"] = serde_json::json!(true);
+    assert!(decode_private_control::<
+        transaction_host::agent_contract_generated::MaintenanceDecisionV1,
+    >(&serde_json::to_vec(&malformed).unwrap())
+    .is_err());
+    let mut mismatch = serde_json::to_value(&granted).unwrap();
+    mismatch["resource"]["resourceRevision"] = serde_json::json!(2);
+    let mismatch = decode_private_control(&serde_json::to_vec(&mismatch).unwrap()).unwrap();
+    assert!(service
+        .delete_slot_with_decision(
+            "fixture-engineering",
+            "dlubal-api-key",
+            0,
+            &request,
+            &mismatch
+        )
+        .is_err());
+    assert!(service
+        .set_slot(
+            "fixture-engineering",
+            "dlubal-api-key",
+            0,
+            SecretValue::new(b"missing-proof-only".to_vec()).unwrap()
+        )
+        .is_err());
+    assert!(service
+        .delete_slot("fixture-engineering", "dlubal-api-key", 0)
+        .is_err());
+    assert_eq!(native.1.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(installer.records().unwrap().revision, before);
+    assert!(installer
+        .configuration("fixture-engineering")
+        .unwrap()
+        .slots
+        .is_empty());
+    service
+        .set_slot_with_decision(
+            "fixture-engineering",
+            "dlubal-api-key",
+            0,
+            &request,
+            &granted,
+            SecretValue::new(b"old-key-fixture-only".to_vec()).unwrap(),
+        )
+        .unwrap();
+    let key = native.0.lock().unwrap().clone();
+    let writes = native.1.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(service
+        .delete_slot_with_decision(
+            "fixture-engineering",
+            "dlubal-api-key",
+            1,
+            &request,
+            &granted
+        )
+        .is_err());
+    assert_eq!(*native.0.lock().unwrap(), key);
+    assert_eq!(native.1.load(std::sync::atomic::Ordering::SeqCst), writes);
+}
+
+#[test]
+fn test_late_verification_cannot_validate_new_secret_revision() {
+    use transaction_host::agent_contract_validation::decode_private_control;
+    let (_root, installer, _native, service, request, decision) = generic_slot_fixture();
+
+    service
+        .set_slot_with_decision(
+            "fixture-engineering",
+            "dlubal-api-key",
+            0,
+            &request,
+            &decision,
+            SecretValue::new(b"first-fixture-only".to_vec()).unwrap(),
+        )
+        .unwrap();
+    let mut verify = serde_json::to_value(&request).unwrap();
+    verify["expectedRevision"] = serde_json::json!(5);
+    verify["resource"]["secretRevision"] = serde_json::json!(1);
+    verify["action"] = serde_json::json!("verify");
+    let mut verify_decision = serde_json::to_value(&decision).unwrap();
+    verify_decision["revision"] = serde_json::json!(5);
+    verify_decision["resource"] = verify["resource"].clone();
+    let mut completed = verify.clone();
+    completed["observed"] = serde_json::json!("completed");
+    let verify_request = decode_private_control(&serde_json::to_vec(&verify).unwrap()).unwrap();
+    let verify_decision =
+        decode_private_control(&serde_json::to_vec(&verify_decision).unwrap()).unwrap();
+    let completed = decode_private_control(&serde_json::to_vec(&completed).unwrap()).unwrap();
+    service
+        .record_verification(
+            "dlubal-api-key",
+            &verify_request,
+            &verify_decision,
+            &completed,
+        )
+        .unwrap();
+    assert_eq!(
+        installer
+            .configuration("fixture-engineering")
+            .unwrap()
+            .slots[0]
+            .verified_revision,
+        Some(1)
+    );
+    verify["expectedRevision"] = serde_json::json!(6);
+    verify["action"] = serde_json::json!("configure");
+    let mut replacement_decision = serde_json::to_value(&decision).unwrap();
+    replacement_decision["revision"] = serde_json::json!(6);
+    replacement_decision["resource"] = verify["resource"].clone();
+    let replacement = decode_private_control(&serde_json::to_vec(&verify).unwrap()).unwrap();
+    let replacement_decision =
+        decode_private_control(&serde_json::to_vec(&replacement_decision).unwrap()).unwrap();
+    service
+        .set_slot_with_decision(
+            "fixture-engineering",
+            "dlubal-api-key",
+            1,
+            &replacement,
+            &replacement_decision,
+            SecretValue::new(b"second-fixture-only".to_vec()).unwrap(),
+        )
+        .unwrap();
+    assert!(service
+        .record_verification(
+            "dlubal-api-key",
+            &verify_request,
+            &verify_decision,
+            &completed
+        )
+        .is_err());
+    let stored = installer.configuration("fixture-engineering").unwrap();
+    assert_eq!(stored.slots[0].revision, 2);
+    assert_eq!(stored.slots[0].verified_revision, None);
+    assert_eq!(stored.slots[0].verified_resource_revision, None);
+}
+
+#[test]
+fn test_manual_key_has_no_ini_import_or_environment_fallback() {
+    let (root, _installer, native, service, _, _) = generic_slot_fixture();
+    fs::write(root.path().join("config.ini"), "api_key=ini-fixture-only").unwrap();
+    fs::write(
+        root.path().join(".env"),
+        "DLUBAL_API_KEY=env-file-fixture-only",
+    )
+    .unwrap();
+    let status = service
+        .status(
+            "fixture-engineering",
+            "dlubal-api-key",
+            "fixture-engineering",
+            true,
+        )
+        .unwrap();
+    assert!(!status.configured);
+    assert_eq!(
+        status.status,
+        transaction_host::types::PluginConnectionStateV1::MissingSecret
+    );
+    assert_eq!(native.1.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert!(SecretValue::new(vec![b'a'; 4097]).is_err());
+    assert!(SecretValue::new(b"control\nfixture".to_vec()).is_err());
+}
+
+#[test]
+fn test_save_returns_stored_unverified() {
+    use desktop_core::plugins::host::types::PluginConnectionStateV1;
+    let (_root, installer, native, service, request, decision) = generic_slot_fixture();
+    let saved = service.set_slot_with_decision(
+        "fixture-engineering",
+        "dlubal-api-key",
+        0,
+        &request,
+        &decision,
+        SecretValue::new(b"manual-fixture-only".to_vec()).unwrap(),
+    );
+    assert!(
+        saved.is_ok(),
+        "matching typed granted fixture must allow native save: {:?}",
+        saved.err()
+    );
+    let status = service
+        .status(
+            "fixture-engineering",
+            "dlubal-api-key",
+            "fixture-engineering",
+            true,
+        )
+        .unwrap();
+    assert_eq!(status.status, PluginConnectionStateV1::StoredUnverified);
+    assert!(status.configured);
+    assert_eq!(status.revision, 1);
+    let saved = service.set_slot(
+        "fixture-engineering",
+        "dlubal-api-key",
+        1,
+        SecretValue::new(b"blocked-fixture-only".to_vec()).unwrap(),
+    );
+    assert!(
+        saved.is_err(),
+        "without a maintenance proof replacement is blocked"
+    );
+    let stored = installer.configuration("fixture-engineering").unwrap();
+    assert_eq!(stored.slots[0].revision, 1);
+    assert_eq!(stored.slots[0].verified_revision, None);
+    assert_eq!(native.0.lock().unwrap().len(), 1);
+    assert!(!serde_json::to_string(&stored)
+        .unwrap()
+        .contains("manual-fixture-only"));
 }
 
 #[test]
@@ -139,6 +1178,73 @@ fn same_connector_v2_replacement_reconciles_retained_key_without_plaintext() {
     assert!(service
         .configured(&format!("ci_{}", "f".repeat(32)))
         .is_err());
+}
+
+#[test]
+fn owned_reference_survives_uninstall_and_different_connector_reinstall() {
+    let root = tempfile::tempdir().unwrap();
+    let installer = Arc::new(Installer::open(root.path()).unwrap());
+    let (verified, bytes) = fixtures::signed_archive();
+    let archive = root.path().join("legacy.zip");
+    fs::write(&archive, bytes).unwrap();
+    let old = format!("ci_{}", "6".repeat(32));
+    installer
+        .install(
+            &archive,
+            &verified,
+            &old,
+            "si_fixture",
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+    let native = Arc::new(Store::default());
+    let legacy = SecretService::new(installer.clone(), native.clone());
+    legacy
+        .save(
+            &old,
+            0,
+            &SecretValue::new(b"retained-owner-fixture-only".to_vec()).unwrap(),
+        )
+        .unwrap();
+    let before =
+        serde_json::to_value(installer.configuration("dlubal-rfem").unwrap().slots).unwrap();
+    installer
+        .uninstall(&old, installer.records().unwrap().revision, false)
+        .unwrap();
+    assert_eq!(
+        serde_json::to_value(installer.configuration("dlubal-rfem").unwrap().slots).unwrap(),
+        before
+    );
+    let (verified, bytes, trusted_root, _, _) =
+        transactions::signed_package(false, false, "dlubal-rfem", true, "0.2.0");
+    let new = format!("ci_{}", "5".repeat(32));
+    installer
+        .install_package(
+            &verified,
+            &bytes,
+            &transaction_host::installer::PackageInstallOperationContext {
+                cancelled: &AtomicBool::new(false),
+                operation_id: uuid::Uuid::new_v4(),
+                connector_id: &new,
+                expected_revision: installer.records().unwrap().revision,
+                accepted_at: 10,
+                trusted_plugin_root: &trusted_root,
+                report_stage: |_| {},
+            },
+        )
+        .unwrap();
+    let host = transaction_host::secrets::SecretStore::new(installer.clone(), native.clone());
+    assert!(
+        host.status("dlubal-rfem", "dlubal-api-key", "dlubal-rfem", true)
+            .unwrap()
+            .configured
+    );
+    assert_eq!(
+        serde_json::to_value(installer.configuration("dlubal-rfem").unwrap().slots).unwrap(),
+        before
+    );
+    assert!(native.0.lock().unwrap().contains_key(&old));
+    assert!(!native.0.lock().unwrap().contains_key(&new));
 }
 
 #[test]

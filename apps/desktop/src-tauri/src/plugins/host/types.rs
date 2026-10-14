@@ -96,6 +96,9 @@ pub struct PluginConfigurationV1 {
     pub package_id: String,
     #[schemars(range(max = MAX_REVISION))]
     pub revision: u64,
+    #[schemars(range(max = MAX_REVISION))]
+    pub effective_resource_revision: u64,
+    pub pending_apply: bool,
     pub configuration_schema: serde_json::Value,
     pub ordinary_schema: serde_json::Value,
     pub values: serde_json::Value,

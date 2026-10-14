@@ -31,6 +31,19 @@ pub struct Package {
 }
 
 impl Package {
+    pub(crate) fn native_secret_store(&self) -> Arc<dyn PluginSecretStore> {
+        self.secrets.store()
+    }
+    pub(crate) fn retain_secret_reference(&self, connector: &str) -> Result<(), PluginError> {
+        self.secrets.retain_reference(connector)
+    }
+    pub(crate) fn owned_secret_reference(
+        &self,
+        connector: &str,
+        field_id: &str,
+    ) -> Result<Option<crate::plugins::host::secrets::CredentialReference>, PluginError> {
+        self.secrets.owned_reference(connector, field_id)
+    }
     pub const ID: &'static str = "dlubal-rfem";
     pub const DISPLAY_NAME: &'static str = "Dlubal RFEM";
     pub const PUBLISHER_KEY_ID: &'static str = PUBLISHER_V1_KEY_ID;
@@ -145,10 +158,6 @@ impl Package {
 
     pub fn read_secret_for_start(&self, connector: &str) -> Result<SecretValue, PluginError> {
         self.secrets.read_for_start(connector)
-    }
-
-    pub(crate) fn secret_configured(&self, connector: &str) -> Result<bool, PluginError> {
-        self.secrets.configured(connector)
     }
 
     pub async fn start_provider(

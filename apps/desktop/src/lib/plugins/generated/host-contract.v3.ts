@@ -283,8 +283,10 @@ export interface PluginPresentationV2 {
  */
 export interface PluginConfigurationV1 {
   configurationSchema: unknown;
+  effectiveResourceRevision: number;
   ordinarySchema: unknown;
   packageId: string;
+  pendingApply: boolean;
   revision: number;
   schemaVersion: number;
   secretSlots: SecretSlotStatusV1[];
