@@ -231,6 +231,16 @@ impl AgentPluginClient {
         )
     }
 
+    /// Consume only the generated private diagnostic contract. The fixed connector route
+    /// currently owns V1; never POST a V2 request to it or interpret its result as V2 proof.
+    pub async fn verify_read_only(
+        &self,
+        request: &super::agent_contract_generated::RfemDiagnosticV2,
+    ) -> Result<super::agent_contract_generated::DiagnosticResponseV2, PluginError> {
+        super::agent_contract_validation::encode_private_control(request)?;
+        Err(PluginError::UnsupportedOperation)
+    }
+
     /// Close Agent admission and wait for the connector's admitted executions to leave the
     /// bounded drain window. Repeating the drain request is safe: the Agent registry keeps the
     /// connector draining and returns the current in-flight count.

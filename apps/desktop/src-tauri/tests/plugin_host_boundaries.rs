@@ -142,3 +142,28 @@ fn decode_base64(input: &str) -> Vec<u8> {
     }
     output
 }
+
+#[test]
+fn third_internal_package_uses_closed_routine_kind_and_version() {
+    use desktop_core::plugins::host::{
+        routines::{resolve_routine, NativeRoutineAdapter},
+        types::{NativeRoutineKindV1, NativeRoutineV1, PluginError},
+    };
+    // A routine contains no package ID: a third trusted internal package takes the same path.
+    assert_eq!(
+        resolve_routine(&NativeRoutineV1 {
+            kind: NativeRoutineKindV1::ManagedProvider,
+            version: 1
+        })
+        .unwrap(),
+        NativeRoutineAdapter::ManagedProvider
+    );
+    assert_eq!(
+        resolve_routine(&NativeRoutineV1 {
+            kind: NativeRoutineKindV1::ManagedProvider,
+            version: 2
+        })
+        .unwrap_err(),
+        PluginError::UnsupportedOperation
+    );
+}

@@ -9,19 +9,14 @@ use std::{
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use tokio::{
-    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    process::Child,
-    sync::Mutex,
-};
+use tokio::sync::Mutex;
 use zeroize::Zeroize;
 
 use super::secrets::SecretValue;
 use crate::plugins::host::{
-    process::{attach_process_tree, provider_command},
+    runtime::ManagedProviderProcess,
     types::{valid_connector_id, valid_digest, PluginError, MAX_REVISION},
 };
-use crate::process_tree::ProcessTreeGuard;
 
 const READY_LIMIT: usize = 64 * 1024;
 
@@ -46,7 +41,7 @@ pub struct ProviderReadyV1 {
     pub port: u16,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ProviderLaunch {
     pub executable: PathBuf,
     pub working_directory: PathBuf,
@@ -101,9 +96,17 @@ struct Software<'a> {
 }
 
 pub struct ProviderProcess {
-    child: Child,
-    _tree: ProcessTreeGuard,
+    runtime: ManagedProviderProcess,
+    launch: LaunchIdentity,
     pub ready: ProviderReadyV1,
+}
+
+struct LaunchIdentity(ProviderLaunch);
+
+impl Drop for LaunchIdentity {
+    fn drop(&mut self) {
+        self.0.bearer_token.zeroize();
+    }
 }
 
 impl ProviderProcess {
@@ -113,16 +116,6 @@ impl ProviderProcess {
         timeout: Duration,
     ) -> Result<Self, PluginError> {
         validate_launch(launch)?;
-        let mut command = provider_command(
-            &launch.executable,
-            &launch.working_directory,
-            &launch.module,
-        )?;
-        let mut child = command
-            .spawn()
-            .map_err(|_| PluginError::ProviderStartFailed)?;
-        let pid = child.id().ok_or(PluginError::ProviderStartFailed)?;
-        let tree = attach_process_tree(pid)?;
         let envelope = Envelope {
             schema_version: 1,
             connector_instance_id: &launch.connector_instance_id,
@@ -152,35 +145,17 @@ impl ProviderProcess {
             bytes.zeroize();
             return Err(PluginError::InvalidContract);
         }
-        let mut stdin = child.stdin.take().ok_or(PluginError::ProviderStartFailed)?;
-        let write = stdin.write_all(&bytes).await.map(|_| ());
+        let started = ManagedProviderProcess::start(
+            &launch.executable,
+            &launch.working_directory,
+            &launch.module,
+            &bytes,
+            launch.generation,
+            timeout,
+        )
+        .await;
         bytes.zeroize();
-        write.map_err(|_| PluginError::ProviderStartFailed)?;
-        stdin
-            .shutdown()
-            .await
-            .map_err(|_| PluginError::ProviderStartFailed)?;
-        drop(stdin);
-        let stdout = child
-            .stdout
-            .take()
-            .ok_or(PluginError::ProviderStartFailed)?;
-        let mut reader = BufReader::new(stdout).take((READY_LIMIT + 1) as u64);
-        let mut line = Vec::new();
-        let length = tokio::time::timeout(timeout, reader.read_until(b'\n', &mut line))
-            .await
-            .map_err(|_| {
-                eprintln!("[plugin][start] readyTimeout");
-                PluginError::ProviderStartFailed
-            })?
-            .map_err(|_| {
-                eprintln!("[plugin][start] readyReadFailed");
-                PluginError::ProviderStartFailed
-            })?;
-        if length == 0 || length > READY_LIMIT || line.last() != Some(&b'\n') {
-            eprintln!("[plugin][start] readyMissing");
-            return Err(PluginError::ProviderStartFailed);
-        }
+        let (mut runtime, line) = started?;
         let ready: ProviderReadyV1 = serde_json::from_slice(&line).map_err(|_| {
             eprintln!("[plugin][start] readyContractInvalid");
             PluginError::ProviderStartFailed
@@ -195,36 +170,20 @@ impl ProviderProcess {
             eprintln!("[plugin][start] readyIdentityMismatch");
             return Err(PluginError::ProviderStartFailed);
         }
-        if child
-            .try_wait()
-            .map_err(|_| PluginError::ProviderStartFailed)?
-            .is_some()
-        {
-            eprintln!("[plugin][start] providerExitedAfterReady");
+        if !runtime.is_running()? {
             return Err(PluginError::ProviderExited);
         }
+        // No production typed status contract has been published yet; never infer idle.
+        runtime.observe(None);
         Ok(Self {
-            child,
-            _tree: tree,
+            runtime,
+            launch: LaunchIdentity(launch.clone()),
             ready,
         })
     }
 
-    pub async fn stop(mut self, timeout: Duration) -> Result<(), PluginError> {
-        if self
-            .child
-            .try_wait()
-            .map_err(|_| PluginError::ProviderExited)?
-            .is_some()
-        {
-            return Ok(());
-        }
-        let _ = self.child.start_kill();
-        tokio::time::timeout(timeout, self.child.wait())
-            .await
-            .map_err(|_| PluginError::ProviderExited)?
-            .map_err(|_| PluginError::ProviderExited)?;
-        Ok(())
+    pub async fn stop(self, timeout: Duration) -> Result<(), PluginError> {
+        self.runtime.stop(timeout).await
     }
 }
 
@@ -309,15 +268,20 @@ impl ProviderLifecycle {
         }
         let mut processes = self.processes.lock().await;
         if let Some(process) = processes.get_mut(&launch.connector_instance_id) {
-            if process
-                .child
-                .try_wait()
-                .map_err(|_| PluginError::ProviderExited)?
-                .is_none()
-            {
-                return Ok(process.ready.clone());
+            if process.launch.0 != launch {
+                return Err(PluginError::PluginBusy);
             }
-            processes.remove(&launch.connector_instance_id);
+            match process.runtime.is_running() {
+                Ok(true) => return Ok(process.ready.clone()),
+                Ok(false) => {
+                    process.runtime.mark_unverifiable();
+                    return Err(PluginError::PluginBusy);
+                }
+                Err(error) => {
+                    process.runtime.mark_unverifiable();
+                    return Err(error);
+                }
+            }
         }
         let process = ProviderProcess::start(&launch, secret, Duration::from_secs(30)).await?;
         let ready = process.ready.clone();
@@ -338,16 +302,13 @@ impl ProviderLifecycle {
         let Some(process) = processes.get_mut(connector) else {
             return Ok(false);
         };
-        if process
-            .child
-            .try_wait()
-            .map_err(|_| PluginError::ProviderExited)?
-            .is_none()
-        {
-            return Ok(true);
+        let running = process.runtime.is_running();
+        if !matches!(running, Ok(true)) {
+            // Parent loss cannot settle logical references or descendant/background work.
+            // Keep the Job owner and launch identity until trusted stop or Desktop shutdown.
+            process.runtime.mark_unverifiable();
         }
-        processes.remove(connector);
-        Ok(false)
+        running
     }
 
     pub async fn shutdown(&self) {

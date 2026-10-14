@@ -189,6 +189,8 @@ pub struct PluginManager {
     rhino_retry: tokio::sync::Notify,
     rhino_stop: tokio::sync::Notify,
     rhino_session_active: AtomicBool,
+    #[cfg(test)]
+    quiesce_attempts: AtomicU64,
     rhino_session_changed: tokio::sync::Notify,
     rhino_force_stop: AtomicBool,
     rhino_listener: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
@@ -202,6 +204,9 @@ type LifecycleEventSink = Arc<dyn Fn(PluginLifecycleHintV1) + Send + Sync>;
 pub type OperationEventSink = Arc<dyn Fn(PluginOperationV3) + Send + Sync>;
 
 const REQUEST_RESULT_LIMIT: usize = 256;
+
+#[cfg(test)]
+static PROVIDER_STOP_ATTEMPTS: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct MutationRequestFingerprint {
@@ -403,6 +408,8 @@ impl PackageRef<'_> {
     }
 
     async fn stop_provider(self, connector: &str) -> Result<(), PluginError> {
+        #[cfg(test)]
+        PROVIDER_STOP_ATTEMPTS.fetch_add(1, Ordering::SeqCst);
         match self {
             Self::DlubalRfem(package) => package.stop_provider(connector).await,
             Self::Rhino(_) => {
@@ -825,6 +832,8 @@ impl PluginManager {
             rhino_session_active: AtomicBool::new(false),
             rhino_session_changed: tokio::sync::Notify::new(),
             rhino_force_stop: AtomicBool::new(false),
+            #[cfg(test)]
+            quiesce_attempts: AtomicU64::new(0),
             rhino_listener: Mutex::new(None),
             rhino_lifecycle,
             closed: AtomicBool::new(false),
@@ -1225,13 +1234,11 @@ impl PluginManager {
             .native
             .as_ref()
             .ok_or(PluginError::UnsupportedOperation)?;
-        if native.routine.version != 1 {
+        let routine = super::host::routines::resolve_routine(&native.routine)?;
+        if routine == super::host::routines::NativeRoutineAdapter::YakBridge
+            && native.native.is_none()
+        {
             return Err(PluginError::UnsupportedOperation);
-        }
-        match native.routine.kind {
-            super::host::types::NativeRoutineKindV1::ManagedProvider => {}
-            super::host::types::NativeRoutineKindV1::RhinoYakBridge if native.native.is_some() => {}
-            _ => return Err(PluginError::UnsupportedOperation),
         }
         let receipt = self
             .market
@@ -1655,6 +1662,62 @@ impl PluginManager {
         self.get_configuration(package_id)
     }
 
+    /// Generic entrypoints stay closed until a trusted native bootstrap and resource
+    /// admission are both available. Signed preview and desired configuration remain readable.
+    pub async fn ensure_provider(
+        &self,
+        package_id: &str,
+        configuration: &super::host::types::PluginConfigurationV1,
+    ) -> Result<super::host::agent_contract_generated::ConnectorDescriptorV2, PluginError> {
+        let current = self.get_configuration(package_id)?;
+        if configuration.package_id != package_id
+            || configuration.schema_version != 1
+            || configuration.revision != current.revision
+            || configuration.effective_resource_revision != current.effective_resource_revision
+            || configuration.values != current.values
+        {
+            return Err(PluginError::RevisionConflict);
+        }
+        let record = self.installer.configuration(package_id)?;
+        let _bundle_revision = record.credential_bundle_revision()?;
+        if current
+            .secret_slots
+            .iter()
+            .any(|slot| slot.required_for_engineering && !slot.configured)
+        {
+            return Err(PluginError::MissingSecret);
+        }
+        // Legacy startup uses a distinct envelope. Do not misrepresent it as V2 startup.
+        Err(PluginError::UnsupportedOperation)
+    }
+
+    pub async fn reconcile_provider(
+        &self,
+        package_id: &str,
+    ) -> Result<super::host::types::PluginViewV2, PluginError> {
+        self.get(package_id)
+    }
+
+    pub fn observe_provider_status(
+        &self,
+        package_id: &str,
+    ) -> Result<super::host::runtime::ProviderExecutionViewV1, PluginError> {
+        self.get(package_id)?;
+        let generation = self
+            .installer
+            .package_records()?
+            .iter()
+            .find(|record| record.release.package_id == package_id)
+            .map_or(0, |record| record.generation);
+        // No published production lifecycle schema/decoder: ready and child-alive cannot
+        // prove idle, including pending credentials or a registry with zero in-flight calls.
+        Ok(super::host::runtime::ProviderExecutionViewV1 {
+            generation,
+            sequence: 0,
+            state: super::host::runtime::ExecutionState::Unknown,
+        })
+    }
+
     pub fn verify_connection(
         &self,
         request: super::commands::VerifyPluginConnectionRequestV1,
@@ -2067,6 +2130,13 @@ impl PluginManager {
         if expected_revision != records.revision {
             return Err(PluginError::RevisionConflict);
         }
+        if records
+            .installations
+            .iter()
+            .any(|record| record.release.package_id == package_id)
+        {
+            super::host::runtime::require_resource_maintenance()?;
+        }
         let package_running = {
             let runtime = self
                 .runtime
@@ -2266,6 +2336,7 @@ impl PluginManager {
             .clone()
             .unwrap_or_else(|| format!("ci_{}", uuid::Uuid::new_v4().simple()));
         if package_id == super::rhino::Package::ID && existing_connector.is_some() {
+            super::host::runtime::require_resource_maintenance()?;
             self.quiesce_rhino_session(&connector).await?;
         }
         self.update_operation(operation_id, true, |operation| {
@@ -2334,6 +2405,8 @@ impl PluginManager {
     }
 
     async fn quiesce_rhino_session(&self, connector: &str) -> Result<(), PluginError> {
+        #[cfg(test)]
+        self.quiesce_attempts.fetch_add(1, Ordering::SeqCst);
         self.rhino_lifecycle.stop_by_user()?;
         self.rhino_force_stop.store(false, Ordering::Release);
         self.rhino_stop.notify_one();
@@ -2420,13 +2493,20 @@ impl PluginManager {
         if package_id == super::rhino::Package::ID {
             return Err(PluginError::UnsupportedOperation);
         }
-        if self
+        let current_runtime = self
             .runtime
             .lock()
             .map_err(|_| PluginError::StorageUnavailable)?
-            .contains_key(connector)
-        {
+            .get(connector)
+            .cloned();
+        if let Some(runtime) = current_runtime {
+            if runtime.process_state != "running" {
+                return Err(PluginError::PluginBusy);
+            }
             return self.get_legacy(&package_id);
+        }
+        if record.generation > 0 {
+            super::host::runtime::require_resource_maintenance()?;
         }
         let software = package.compatible_identity(&record.software_identity)?;
         if !package.supports_build(&software.exact_build) {
@@ -2448,15 +2528,7 @@ impl PluginManager {
             .checked_add(1)
             .filter(|value| *value <= super::host::types::MAX_REVISION)
             .ok_or(PluginError::InvalidContract)?;
-        let mut bearer = [0_u8; 32];
-        getrandom::fill(&mut bearer).map_err(|_| PluginError::ProviderStartFailed)?;
-        let bearer_token = Zeroizing::new(
-            bearer
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect::<String>(),
-        );
-        bearer.zeroize();
+        let bearer_token = super::host::process::generation_bearer()?;
         let data = self.root.join("data").join(connector);
         std::fs::create_dir_all(&data).map_err(|_| PluginError::StorageUnavailable)?;
         let ready = package
@@ -2501,29 +2573,38 @@ impl PluginManager {
         let monitored = connector.to_string();
         let monitored_package_id = package_id.clone();
         tauri::async_runtime::spawn(async move {
-            loop {
-                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-                if manager.closed.load(Ordering::Acquire) {
-                    break;
-                }
-                let check = match manager.packages.resolve(&monitored_package_id) {
-                    Ok(package) => package.provider_is_running(&monitored).await,
-                    Err(error) => Err(error),
-                };
-                match check {
-                    Ok(true) => continue,
-                    Ok(false) | Err(_) => {
-                        if let Ok(mut runtime) = manager.runtime.lock() {
-                            runtime.remove(&monitored);
-                        }
-                        manager.agent_revision.fetch_add(1, Ordering::AcqRel);
-                        let _ = manager.publish_snapshot().await;
-                        break;
-                    }
-                }
-            }
+            manager
+                .monitor_published_provider(&monitored, &monitored_package_id)
+                .await;
         });
         self.get_legacy(&package_id)
+    }
+
+    async fn monitor_published_provider(&self, connector: &str, package_id: &str) {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            if self.closed.load(Ordering::Acquire) {
+                break;
+            }
+            let check = match self.packages.resolve(package_id) {
+                Ok(package) => package.provider_is_running(connector).await,
+                Err(error) => Err(error),
+            };
+            match check {
+                Ok(true) => continue,
+                Ok(false) | Err(_) => {
+                    if let Ok(mut runtime) = self.runtime.lock() {
+                        if let Some(state) = runtime.get_mut(connector) {
+                            state.process_state = "unknown".into();
+                            state.attachment_state = "error".into();
+                        }
+                    }
+                    self.agent_revision.fetch_add(1, Ordering::AcqRel);
+                    let _ = self.publish_snapshot().await;
+                    break;
+                }
+            }
+        }
     }
 
     pub async fn stop(
@@ -2548,28 +2629,10 @@ impl PluginManager {
             let _ = force;
             return Err(PluginError::UnsupportedOperation);
         }
-        let runtime = self
-            .runtime
-            .lock()
-            .map_err(|_| PluginError::StorageUnavailable)?
-            .get(connector)
-            .cloned();
-        if !force {
-            if let (Some(runtime), Some(agent)) =
-                (runtime.as_ref(), self.agent.read().await.clone())
-            {
-                let drained = agent
-                    .drain(
-                        connector,
-                        runtime.generation,
-                        self.agent_revision.load(Ordering::Acquire),
-                    )
-                    .await?;
-                if drained.in_flight != 0 {
-                    return Err(PluginError::PluginBusy);
-                }
-            }
-        }
+        let _ = force;
+        // Drain/in-flight is not authority for retained logical scopes or unknown background writes.
+        // T20 supplies exact resource maintenance admission; missing admission never destroys it.
+        super::host::runtime::require_resource_maintenance()?;
         package.stop_provider(connector).await?;
         self.runtime
             .lock()
@@ -2804,9 +2867,20 @@ impl PluginManager {
             match start_result {
                 Ok(mut process) => {
                     if self.rhino_lifecycle.provider_ready(generation).is_err() {
-                        if let Ok(mut runtime) = self.runtime.lock() {
-                            runtime.remove(&current_record.connector_instance_id);
-                        }
+                        // This uncommitted candidate has never entered a Host snapshot.
+                        let _ = process.stop().await;
+                        continue;
+                    }
+                    if self
+                        .commit_rhino_candidate(
+                            &current_record,
+                            generation,
+                            process.ready.port,
+                            bridge.provider_token(),
+                        )
+                        .await
+                        .is_err()
+                    {
                         let _ = process.stop().await;
                         continue;
                     }
@@ -2911,6 +2985,14 @@ impl PluginManager {
         if current.archive_digest != record.archive_digest || current.release != record.release {
             return Err(PluginError::RevisionConflict);
         }
+        if self
+            .runtime
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .contains_key(&record.connector_instance_id)
+        {
+            return Err(PluginError::HostAlreadyRunning);
+        }
         let directory = self.installer.package_path(&record.release)?;
         self.installer
             .verify_directory(&directory, &record.release)?;
@@ -2932,36 +3014,80 @@ impl PluginManager {
             provider_port: record.preferred_port,
         };
         let process = ProviderProcess::start(&launch, bridge).await?;
-        self.installer
+        Ok(process)
+    }
+
+    async fn commit_rhino_candidate(
+        &self,
+        record: &super::host::installer::InstallationRecordV1,
+        generation: u64,
+        port: u16,
+        bearer_token: &str,
+    ) -> Result<(), PluginError> {
+        let _guard = self.mutation.lock().await;
+        if self.closed.load(Ordering::Acquire)
+            || !self.rhino_lifecycle.accepts_provider_commit(generation)?
+        {
+            return Err(PluginError::OperationCancelled);
+        }
+        let mut runtime = self
+            .runtime
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        if runtime.contains_key(&record.connector_instance_id) {
+            return Err(PluginError::HostAlreadyRunning);
+        }
+        let committed = self
+            .installer
             .update_record(&record.connector_instance_id, |current| {
                 if current.archive_digest != record.archive_digest
                     || current.release != record.release
                 {
                     return Err(PluginError::RevisionConflict);
                 }
-                current.generation = launch.generation;
+                current.generation = generation;
                 Ok(())
-            })?;
-        if self
-            .runtime
-            .lock()
-            .map_err(|_| PluginError::StorageUnavailable)?
-            .insert(
-                record.connector_instance_id.clone(),
-                RuntimeState {
-                    process_state: "running".into(),
-                    attachment_state: "discovering".into(),
-                    generation: launch.generation,
-                    port: process.ready.port,
-                    bearer_token: Zeroizing::new(bridge.provider_token().to_owned()),
-                },
-            )
-            .is_some()
-        {
-            return Err(PluginError::HostAlreadyRunning);
+            });
+        if let Err(error) = committed {
+            drop(runtime);
+            // No published owner occupies the map. Restore the original startup-error
+            // transition; the caller reaps only this unpublished, undispatched candidate.
+            let _ = self.rhino_lifecycle.provider_failed(generation, false);
+            let _ = self
+                .packages
+                .rhino
+                .set_connection_state(ConnectionStateV1::Error, AttachmentStateV1::Error);
+            return Err(error);
         }
+        runtime.insert(
+            record.connector_instance_id.clone(),
+            RuntimeState {
+                process_state: "running".into(),
+                attachment_state: "discovering".into(),
+                generation,
+                port,
+                bearer_token: Zeroizing::new(bearer_token.to_owned()),
+            },
+        );
+        drop(runtime);
         self.agent_revision.fetch_add(1, Ordering::AcqRel);
-        Ok(process)
+        Ok(())
+    }
+
+    async fn retain_uncertain_resources_until_shutdown<P, B>(
+        &self,
+        process: P,
+        bridge: B,
+    ) -> (P, B) {
+        // Same async owner keeps both handles and blocks any next generation. A normal
+        // stop notification only wakes this wait; only Desktop lifetime exit releases it.
+        while !self.closed.load(Ordering::Acquire) {
+            tokio::select! {
+                _ = self.rhino_stop.notified() => {},
+                _ = tokio::time::sleep(std::time::Duration::from_millis(250)) => {},
+            }
+        }
+        (process, bridge)
     }
 
     #[cfg(windows)]
@@ -2973,6 +3099,16 @@ impl PluginManager {
         bridge: super::rhino::bridge_control::BridgeSession<P>,
         force: bool,
     ) {
+        if let Ok(mut runtime) = self.runtime.lock() {
+            if let Some(current) = runtime.get_mut(connector) {
+                current.attachment_state = "error".into();
+            }
+        }
+        let _ = self
+            .packages
+            .rhino
+            .set_connection_state(ConnectionStateV1::Error, AttachmentStateV1::Error);
+        self.emit_lifecycle_hint();
         let revision = self.agent_revision.load(Ordering::Acquire);
         if !force {
             if let Some(agent) = self.agent.read().await.clone() {
@@ -2986,6 +3122,9 @@ impl PluginManager {
                     .await;
             }
         }
+        let (process, bridge) = self
+            .retain_uncertain_resources_until_shutdown(process, bridge)
+            .await;
         if let Ok(mut runtime) = self.runtime.lock() {
             runtime.remove(connector);
         }
@@ -3112,7 +3251,11 @@ impl PluginManager {
                 }
                 if let Ok(mut current) = self.runtime.lock() {
                     for state in current.values_mut() {
-                        state.attachment_state = "waitingAgent".into();
+                        state.attachment_state = if state.process_state == "unknown" {
+                            "error".into()
+                        } else {
+                            "waitingAgent".into()
+                        };
                     }
                 }
                 self.mark_rhino_agent_waiting();
@@ -3196,14 +3339,21 @@ impl PluginManager {
             return Err(PluginError::AttachmentRejected);
         }
         for state in current.values_mut() {
-            state.attachment_state = "waitingAgent".into();
+            if state.process_state == "unknown" {
+                state.attachment_state = "error".into();
+            } else {
+                state.attachment_state = "waitingAgent".into();
+            }
         }
         let mut connector_status = BTreeMap::new();
         for connector in status.connectors {
             if let Some(state) = current.get_mut(&connector.connector_instance_id) {
                 if state.generation == connector.generation {
-                    let attached = connector.status == "attached";
-                    state.attachment_state = if attached {
+                    let attached =
+                        connector.status == "attached" && state.process_state != "unknown";
+                    state.attachment_state = if state.process_state == "unknown" {
+                        "error".into()
+                    } else if attached {
                         "attached".into()
                     } else {
                         "waitingAgent".into()
@@ -3390,6 +3540,7 @@ impl PluginManager {
             .ok_or(PluginError::InvalidContract)?;
         let package_id = record.release.package_id.clone();
         let package = self.packages.resolve(&package_id)?;
+        super::host::runtime::require_resource_maintenance()?;
         package.retain_owned_secret_reference(connector)?;
         if package_id == super::rhino::Package::ID {
             self.quiesce_rhino_session(connector).await?;
@@ -3559,6 +3710,165 @@ mod path_tests {
 }
 
 #[cfg(test)]
+mod process_test_fixture {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    pub fn launch(root: &Path) -> super::super::dlubal_rfem::lifecycle::ProviderLaunch {
+        let provider =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../backend/plugins/dlubal-rfem");
+        let cfg = std::fs::read_to_string(provider.join(".venv/pyvenv.cfg")).unwrap();
+        let base = PathBuf::from(
+            cfg.lines()
+                .find_map(|line| line.strip_prefix("home = "))
+                .unwrap(),
+        );
+        let runtime = root.join("runtime");
+        std::fs::create_dir(&runtime).unwrap();
+        for name in [
+            "python.exe",
+            "python3.dll",
+            "python312.dll",
+            "vcruntime140.dll",
+            "vcruntime140_1.dll",
+        ] {
+            std::fs::copy(base.join(name), runtime.join(name)).unwrap();
+        }
+        std::fs::write(
+            runtime.join("python312._pth"),
+            format!(
+                "{}\n{}\n{}\n",
+                base.join("Lib").display(),
+                base.join("DLLs").display(),
+                root.display()
+            ),
+        )
+        .unwrap();
+        let package = root.join("dlubal_rfem_mcp");
+        std::fs::create_dir(&package).unwrap();
+        std::fs::write(package.join("__init__.py"), "").unwrap();
+        std::fs::write(package.join("managed_bootstrap.py"), r#"
+import json, os, pathlib, subprocess, sys, time
+launch = json.loads(sys.stdin.buffer.read().decode('utf-8'))
+root = pathlib.Path(launch['data']['executionDatabase']).parent
+child = subprocess.Popen([sys.executable, '-I', '-s', '-B', '-m', 'fixture_background', str(root)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+print(json.dumps({'schemaVersion':1,'kind':'ready','connectorInstanceId':launch['connectorInstanceId'],'generation':launch['generation'],'providerBuildId':launch['providerBuildId'],'port':launch['bind']['port']}),flush=True)
+while not (root / 'exit-parent').exists(): time.sleep(.01)
+os._exit(0)
+"#).unwrap();
+        std::fs::write(
+            root.join("fixture_background.py"),
+            r#"
+import pathlib, sys, time
+root = pathlib.Path(sys.argv[1]); sequence = 0
+while True:
+    sequence += 1
+    (root / 'heartbeat').write_text(str(sequence))
+    time.sleep(.01)
+"#,
+        )
+        .unwrap();
+        super::super::dlubal_rfem::lifecycle::ProviderLaunch {
+            executable: runtime.join("python.exe"),
+            working_directory: root.to_owned(),
+            module: "dlubal_rfem_mcp.managed_bootstrap".into(),
+            connector_instance_id: format!("ci_{}", "d".repeat(32)),
+            generation: 1,
+            port: 8765,
+            bearer_token: "fixture-bearer-only-0123456789abcdef".into(),
+            credential_revision: 1,
+            execution_database: root.join("executions.sqlite3"),
+            software_identity: "si_fixture".into(),
+            software_build: "6.14.0013.249".into(),
+            provider_build_id: format!("sha256:{}", "a".repeat(64)),
+        }
+    }
+
+    pub async fn agent(
+        manager: &PluginManager,
+    ) -> (
+        Arc<std::sync::Mutex<Vec<serde_json::Value>>>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let snapshots = Arc::new(std::sync::Mutex::new(Vec::<serde_json::Value>::new()));
+        let captured = snapshots.clone();
+        let host = manager.host_generation.clone();
+        let server = tokio::spawn(async move {
+            let mut connectors = Vec::new();
+            loop {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut bytes = Vec::new();
+                let header_end = loop {
+                    let mut buffer = [0_u8; 4096];
+                    let count = stream.read(&mut buffer).await.unwrap();
+                    if count == 0 {
+                        return;
+                    }
+                    bytes.extend_from_slice(&buffer[..count]);
+                    if let Some(end) = bytes.windows(4).position(|value| value == b"\r\n\r\n") {
+                        break end + 4;
+                    }
+                };
+                let headers = String::from_utf8_lossy(&bytes[..header_end]).to_ascii_lowercase();
+                let length = headers
+                    .lines()
+                    .find_map(|line| line.strip_prefix("content-length:"))
+                    .unwrap()
+                    .trim()
+                    .parse::<usize>()
+                    .unwrap();
+                while bytes.len() < header_end + length {
+                    let mut buffer = [0_u8; 4096];
+                    let count = stream.read(&mut buffer).await.unwrap();
+                    if count == 0 {
+                        return;
+                    }
+                    bytes.extend_from_slice(&buffer[..count]);
+                }
+                let value: serde_json::Value =
+                    serde_json::from_slice(&bytes[header_end..header_end + length]).unwrap();
+                assert!(!headers.contains("/tools/") && !headers.contains("/execute"));
+                let response = if headers.contains("/drain ") {
+                    serde_json::json!({"schemaVersion":1,"inFlight":0,"status":"draining"})
+                } else {
+                    if let Some(items) = value["connectors"].as_array() {
+                        captured.lock().unwrap().push(value.clone());
+                        connectors = items.iter().map(|item| serde_json::json!({"connectorInstanceId":item["connectorInstanceId"],"generation":item["generation"],"status":"attached","inFlight":0})).collect();
+                    }
+                    serde_json::json!({"schemaVersion":1,"hostGeneration":host,"revision":value["revision"],"leaseActive":true,"connectors":connectors})
+                };
+                let response = serde_json::to_vec(&response).unwrap();
+                stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", response.len()).as_bytes()).await.unwrap();
+                stream.write_all(&response).await.unwrap();
+            }
+        });
+        let client =
+            AgentPluginClient::new(&endpoint, "fixture-runtime-token-0123456789abcdef".into())
+                .unwrap()
+                .with_registered_packages(manager.packages.package_ids());
+        *manager.agent.write().await = Some(Arc::new(client));
+        (snapshots, server)
+    }
+
+    pub async fn heartbeat(root: &Path) -> Option<u64> {
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            loop {
+                if let Ok(value) = std::fs::read_to_string(root.join("heartbeat")) {
+                    if let Ok(value) = value.parse() {
+                        return value;
+                    }
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .ok()
+    }
+}
+
+#[cfg(test)]
 mod rhino_attachment_tests {
     use super::{PluginAttachmentStateV1, PluginDetailV1, PluginManager, RuntimeState};
     use crate::plugins::host::agent_connection::{
@@ -3641,6 +3951,425 @@ mod rhino_attachment_tests {
             serde_json::to_vec(&installations).expect("serialize test installation"),
         )
         .expect("write test installation");
+    }
+
+    #[tokio::test]
+    async fn rhino_candidate_record_cas_failure_restores_failed_startup_without_publication() {
+        let root = tempfile::tempdir().unwrap();
+        let manager = PluginManager::open(root.path()).unwrap();
+        let connector = format!("ci_{}", "6".repeat(32));
+        let digest = format!("sha256:{}", "a".repeat(64));
+        installed_rhino_record(&manager, &connector, &digest);
+        let mut candidate_record = manager.installer.records().unwrap().installations[0].clone();
+        candidate_record.archive_digest = format!("sha256:{}", "b".repeat(64));
+        manager
+            .rhino_lifecycle
+            .replace_release(
+                Some(ReleaseIdentityV1 {
+                    package_id: "rhino".into(),
+                    version: Version::new(0, 1, 0),
+                    sha256: digest.clone(),
+                }),
+                InstallationStateV1::Installed,
+            )
+            .unwrap();
+        manager
+            .rhino_lifecycle
+            .update_admission(LifecycleAdmission {
+                software: SoftwareStateV1::Compatible,
+                installation: InstallationStateV1::Installed,
+                agent_credential_available: true,
+            })
+            .unwrap();
+        manager.rhino_lifecycle.begin_connect().unwrap();
+        manager
+            .rhino_lifecycle
+            .authenticate_bridge(AuthenticatedBridge {
+                release_digest: digest,
+                generation: 2,
+                port: 54000,
+                capability_digest: format!("sha256:{}", "b".repeat(64)),
+            })
+            .unwrap();
+        manager.rhino_lifecycle.provider_ready(2).unwrap();
+        let result = manager
+            .commit_rhino_candidate(
+                &candidate_record,
+                2,
+                8765,
+                "fixture-cas-bearer-0123456789abcdef",
+            )
+            .await;
+        let phase = manager.rhino_lifecycle.phase();
+        let generation_cleared = !manager.rhino_lifecycle.accepts_provider_commit(2).unwrap();
+        let record_unchanged =
+            manager.installer.records().unwrap().installations[0].generation == 1;
+        let (snapshots, server) = super::process_test_fixture::agent(&manager).await;
+        manager.publish_snapshot().await.unwrap();
+        let unpublished = snapshots.lock().unwrap().last().unwrap()["connectors"]
+            .as_array()
+            .unwrap()
+            .is_empty();
+        manager.shutdown().await;
+        server.abort();
+        let _ = server.await;
+        assert!(matches!(result, Err(PluginError::RevisionConflict)));
+        assert_eq!(
+            phase,
+            LifecyclePhase::Connecting,
+            "CAS-rejected unpublished candidate must not remain DiscoveringTools"
+        );
+        assert!(generation_cleared);
+        assert!(record_unchanged && unpublished);
+    }
+
+    #[tokio::test]
+    async fn rhino_accepted_generation_commits_once_after_readiness_and_preserves_old_owner_on_conflict(
+    ) {
+        let root = tempfile::tempdir().unwrap();
+        let manager = PluginManager::open(root.path()).unwrap();
+        let connector = format!("ci_{}", "5".repeat(32));
+        let digest = format!("sha256:{}", "a".repeat(64));
+        installed_rhino_record(&manager, &connector, &digest);
+        let record = manager.installer.records().unwrap().installations[0].clone();
+        manager
+            .rhino_lifecycle
+            .replace_release(
+                Some(ReleaseIdentityV1 {
+                    package_id: "rhino".into(),
+                    version: Version::new(0, 1, 0),
+                    sha256: digest.clone(),
+                }),
+                InstallationStateV1::Installed,
+            )
+            .unwrap();
+        manager
+            .rhino_lifecycle
+            .update_admission(LifecycleAdmission {
+                software: SoftwareStateV1::Compatible,
+                installation: InstallationStateV1::Installed,
+                agent_credential_available: true,
+            })
+            .unwrap();
+        manager.rhino_lifecycle.begin_connect().unwrap();
+        manager
+            .rhino_lifecycle
+            .authenticate_bridge(AuthenticatedBridge {
+                release_digest: digest,
+                generation: 2,
+                port: 54000,
+                capability_digest: format!("sha256:{}", "b".repeat(64)),
+            })
+            .unwrap();
+        assert!(matches!(
+            manager
+                .commit_rhino_candidate(
+                    &record,
+                    2,
+                    8765,
+                    "fixture-accepted-bearer-0123456789abcdef"
+                )
+                .await,
+            Err(PluginError::OperationCancelled)
+        ));
+        manager.rhino_lifecycle.provider_ready(2).unwrap();
+        assert!(matches!(
+            manager
+                .commit_rhino_candidate(&record, 3, 8765, "fixture-wrong-bearer-0123456789abcdef")
+                .await,
+            Err(PluginError::OperationCancelled)
+        ));
+        manager
+            .commit_rhino_candidate(&record, 2, 8765, "fixture-accepted-bearer-0123456789abcdef")
+            .await
+            .unwrap();
+        let revision = manager.installer.records().unwrap().revision;
+        assert!(matches!(
+            manager
+                .commit_rhino_candidate(
+                    &record,
+                    2,
+                    8766,
+                    "fixture-replacement-bearer-0123456789abcdef"
+                )
+                .await,
+            Err(PluginError::HostAlreadyRunning)
+        ));
+        assert_eq!(manager.installer.records().unwrap().revision, revision);
+        assert_eq!(
+            manager
+                .runtime
+                .lock()
+                .unwrap()
+                .get(&connector)
+                .unwrap()
+                .port,
+            8765
+        );
+        let (snapshots, server) = super::process_test_fixture::agent(&manager).await;
+        manager.publish_snapshot().await.unwrap();
+        assert_eq!(
+            snapshots.lock().unwrap().last().unwrap()["connectors"][0]["generation"],
+            2
+        );
+        manager.shutdown().await;
+        server.abort();
+        let _ = server.await;
+    }
+
+    #[tokio::test]
+    async fn rhino_rejected_startup_candidate_is_never_published_or_dispatched() {
+        let root = tempfile::tempdir().unwrap();
+        let manager = PluginManager::open(root.path()).unwrap();
+        let connector = format!("ci_{}", "4".repeat(32));
+        installed_rhino_record(&manager, &connector, &format!("sha256:{}", "a".repeat(64)));
+        let record = manager.installer.records().unwrap().installations[0].clone();
+        let (snapshots, server) = super::process_test_fixture::agent(&manager).await;
+        let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
+        let (reject_tx, reject_rx) = tokio::sync::oneshot::channel();
+        let owner = manager.clone();
+        let candidate = tokio::spawn(async move {
+            let staged = owner
+                .commit_rhino_candidate(
+                    &record,
+                    2,
+                    8765,
+                    "fixture-candidate-bearer-0123456789abcdef",
+                )
+                .await;
+            entered_tx.send(()).unwrap();
+            reject_rx.await.unwrap();
+            let rejected = owner.rhino_lifecycle.provider_ready(2).is_err();
+            (staged, rejected)
+        });
+        entered_rx.await.unwrap();
+        let _ = manager.publish_snapshot().await;
+        let exposed = snapshots.lock().unwrap().iter().any(|snapshot| {
+            snapshot["connectors"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item["connectorInstanceId"] == connector)
+        });
+        reject_tx.send(()).unwrap();
+        let (staged, rejected) = candidate.await.unwrap();
+        let committed_generation = manager.installer.records().unwrap().installations[0].generation;
+        manager.shutdown().await;
+        server.abort();
+        let _ = server.await;
+        assert!(rejected);
+        assert!(
+            !exposed,
+            "concurrent actual snapshot must not publish a rejected candidate bearer"
+        );
+        assert!(staged.is_err());
+        assert_eq!(committed_generation, 1);
+    }
+
+    #[tokio::test]
+    async fn rfem_published_child_exit_retains_unknown_owner_and_blocks_new_generation_until_shutdown(
+    ) {
+        use crate::plugins::host::secrets::CredentialValue;
+        let root = tempfile::tempdir().unwrap();
+        let fixture = root.path().join("process-fixture");
+        std::fs::create_dir(&fixture).unwrap();
+        let manager = PluginManager::open(root.path()).unwrap();
+        let mut launch = super::process_test_fixture::launch(&fixture);
+        let release = manager
+            .catalog
+            .releases
+            .iter()
+            .find(|r| r.release.package_id == "dlubal-rfem")
+            .unwrap();
+        launch.provider_build_id = release.release.provider_build_id.clone();
+        let connector = launch.connector_instance_id.clone();
+        std::fs::write(root.path().join("installations.json"), serde_json::to_vec(&serde_json::json!({
+            "schemaVersion":1,"revision":1,"installations":[{"connectorInstanceId":connector,"release":release.release,
+                "archiveDigest":release.archive.sha256,"preferredPort":8765,"generation":1,"secretRevision":1,
+                "pendingSecretRevision":null,"verifiedSecretRevision":null,"softwareIdentity":"si_fixture"}]
+        })).unwrap()).unwrap();
+        let key = CredentialValue::new(b"fixture-only-not-an-engineering-key".to_vec()).unwrap();
+        let ready = manager
+            .packages
+            .dlubal_rfem
+            .start_provider(launch.clone(), &key)
+            .await
+            .unwrap();
+        manager.runtime.lock().unwrap().insert(
+            connector.clone(),
+            RuntimeState {
+                process_state: "running".into(),
+                attachment_state: "waitingAgent".into(),
+                generation: ready.generation,
+                port: ready.port,
+                bearer_token: zeroize::Zeroizing::new(launch.bearer_token.clone()),
+            },
+        );
+        let (snapshots, server) = super::process_test_fixture::agent(&manager).await;
+        manager.publish_snapshot().await.unwrap();
+        let published = snapshots.lock().unwrap().last().unwrap()["connectors"].clone();
+        assert_eq!(published.as_array().unwrap().len(), 1);
+        assert!(super::process_test_fixture::heartbeat(&fixture)
+            .await
+            .is_some());
+        let owner = manager.clone();
+        let monitored = connector.clone();
+        let monitor = tokio::spawn(async move {
+            owner
+                .monitor_published_provider(&monitored, "dlubal-rfem")
+                .await;
+        });
+        std::fs::write(
+            fixture.join("exit-parent"),
+            b"test-owned parent exits itself",
+        )
+        .unwrap();
+        let monitor_completed = tokio::time::timeout(std::time::Duration::from_secs(3), monitor)
+            .await
+            .is_ok();
+        let retained = manager.runtime.lock().unwrap().get(&connector).cloned();
+        let after_loss = snapshots.lock().unwrap().last().unwrap()["connectors"].clone();
+        let heartbeat_after_loss = super::process_test_fixture::heartbeat(&fixture).await;
+        let child_kept = tokio::time::timeout(std::time::Duration::from_secs(1), async {
+            loop {
+                if super::process_test_fixture::heartbeat(&fixture).await > heartbeat_after_loss {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .is_ok();
+        let rejected_host_start = manager
+            .start(&connector, manager.installer.records().unwrap().revision)
+            .await;
+        let mut replacement = launch.clone();
+        replacement.generation = 2;
+        let restarted = manager
+            .packages
+            .dlubal_rfem
+            .start_provider(replacement, &key)
+            .await;
+        manager.shutdown().await;
+        let after_shutdown = super::process_test_fixture::heartbeat(&fixture).await;
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        let descendant_stopped =
+            super::process_test_fixture::heartbeat(&fixture).await == after_shutdown;
+        let shutdown_cleared = manager.runtime.lock().unwrap().is_empty();
+        server.abort();
+        let _ = server.await;
+        assert!(monitor_completed);
+        let retained = retained.expect("published runtime identity must survive loss");
+        assert_eq!(retained.generation, 1);
+        assert_eq!(retained.port, ready.port);
+        assert_eq!(retained.bearer_token.as_str(), launch.bearer_token);
+        assert_eq!(retained.process_state, "unknown");
+        assert_eq!(
+            after_loss, published,
+            "descriptor facts must remain for retained resources"
+        );
+        assert!(
+            child_kept,
+            "published Job owner must not be dropped when only parent exits"
+        );
+        assert!(matches!(rejected_host_start, Err(PluginError::PluginBusy)));
+        assert_eq!(restarted.unwrap_err(), PluginError::PluginBusy);
+        assert!(shutdown_cleared && descendant_stopped);
+    }
+
+    #[tokio::test]
+    async fn disconnected_owner_retains_both_resources_through_user_stop_until_shutdown() {
+        use std::sync::{
+            atomic::{AtomicUsize, Ordering},
+            Arc,
+        };
+        struct DropProbe(Arc<AtomicUsize>);
+        impl Drop for DropProbe {
+            fn drop(&mut self) {
+                self.0.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+        let root = tempfile::tempdir().unwrap();
+        let manager = PluginManager::open(root.path()).unwrap();
+        let drops = Arc::new(AtomicUsize::new(0));
+        let owner = manager.clone();
+        let owned_drops = drops.clone();
+        let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(async move {
+            let process = DropProbe(owned_drops.clone());
+            let bridge = DropProbe(owned_drops);
+            entered_tx.send(()).unwrap();
+            let resources = owner
+                .retain_uncertain_resources_until_shutdown(process, bridge)
+                .await;
+            drop(resources);
+        });
+        entered_rx.await.unwrap();
+        manager.rhino_stop.notify_one();
+        tokio::task::yield_now().await;
+        let before_shutdown = drops.load(Ordering::SeqCst);
+        manager.shutdown().await;
+        tokio::time::timeout(std::time::Duration::from_secs(1), task)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            before_shutdown, 0,
+            "user stop or unknown disconnect must not drop owned resources"
+        );
+        assert_eq!(drops.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn rhino_install_replacement_without_authority_has_zero_quiesce_or_native_effects() {
+        let root = tempfile::tempdir().unwrap();
+        let manager = PluginManager::open(root.path()).unwrap();
+        let connector = format!("ci_{}", "3".repeat(32));
+        installed_rhino_record(&manager, &connector, &format!("sha256:{}", "a".repeat(64)));
+        let result = manager
+            .install_package("rhino", None, 1, uuid::Uuid::new_v4())
+            .await;
+        assert!(matches!(result, Err(PluginError::UnsupportedOperation)));
+        assert_eq!(
+            manager
+                .quiesce_attempts
+                .load(std::sync::atomic::Ordering::SeqCst),
+            0
+        );
+        assert!(!manager.rhino_lifecycle.manually_stopped());
+        assert!(!root.path().join("downloads").exists());
+        assert_eq!(manager.installer.records().unwrap().installations.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn rhino_uninstall_without_authority_has_zero_quiesce_or_native_effects() {
+        let root = tempfile::tempdir().unwrap();
+        let manager = PluginManager::open(root.path()).unwrap();
+        let connector = format!("ci_{}", "2".repeat(32));
+        installed_rhino_record(&manager, &connector, &format!("sha256:{}", "a".repeat(64)));
+        manager
+            .rhino_session_active
+            .store(true, std::sync::atomic::Ordering::Release);
+        let result = tokio::time::timeout(
+            std::time::Duration::from_millis(50),
+            manager.uninstall(&connector, 1, false),
+        )
+        .await;
+        assert!(
+            matches!(result, Ok(Err(PluginError::UnsupportedOperation))),
+            "missing authority must reject before quiesce: {result:?}"
+        );
+        assert_eq!(
+            manager
+                .quiesce_attempts
+                .load(std::sync::atomic::Ordering::SeqCst),
+            0
+        );
+        assert!(!manager.rhino_lifecycle.manually_stopped());
+        assert!(manager
+            .rhino_session_active
+            .load(std::sync::atomic::Ordering::Acquire));
+        assert_eq!(manager.installer.records().unwrap().installations.len(), 1);
     }
 
     #[test]
@@ -4112,6 +4841,48 @@ mod generic_package_transaction_tests {
             before
         );
         assert_eq!(store.0.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn stop_without_authority_preserves_retained_transport_even_when_forced() {
+        let (directory, manager, _, _, _) = setup_package(false, "dlubal-rfem", true);
+        let connector = format!("ci_{}", "c".repeat(32));
+        let release = manager
+            .catalog
+            .releases
+            .iter()
+            .find(|r| r.release.package_id == "dlubal-rfem")
+            .unwrap();
+        std::fs::write(directory.path().join("installations.json"), serde_json::to_vec(&serde_json::json!({
+            "schemaVersion":1,"revision":1,"installations":[{"connectorInstanceId":connector,
+                "release":release.release,"archiveDigest":release.archive.sha256,"preferredPort":8765,"generation":1,
+                "secretRevision":0,"pendingSecretRevision":null,"verifiedSecretRevision":null,"softwareIdentity":"si_fixture"}]
+        })).unwrap()).unwrap();
+        manager.runtime.lock().unwrap().insert(
+            connector.clone(),
+            super::RuntimeState {
+                process_state: "running".into(),
+                attachment_state: "retained".into(),
+                generation: 1,
+                port: 8765,
+                bearer_token: Zeroizing::new("fixture-only-bearer-0123456789abcdef".into()),
+            },
+        );
+        let stop_attempts = super::PROVIDER_STOP_ATTEMPTS.load(Ordering::SeqCst);
+        let before = manager.agent_revision.load(Ordering::Acquire);
+        for force in [false, true] {
+            let result = manager.stop(&connector, 1, force).await;
+            assert!(
+                matches!(result, Err(PluginError::UnsupportedOperation)),
+                "{result:?}"
+            );
+            assert_eq!(
+                super::PROVIDER_STOP_ATTEMPTS.load(Ordering::SeqCst),
+                stop_attempts
+            );
+            assert!(manager.runtime.lock().unwrap().contains_key(&connector));
+            assert_eq!(manager.agent_revision.load(Ordering::Acquire), before);
+        }
     }
 
     #[tokio::test]

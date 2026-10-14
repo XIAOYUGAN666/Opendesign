@@ -11,6 +11,8 @@ pub mod installer;
 pub mod manifest;
 pub mod marketplace;
 pub mod process;
+pub mod routines;
+pub mod runtime;
 pub mod secrets;
 pub(crate) mod snapshot;
 pub mod trust;
