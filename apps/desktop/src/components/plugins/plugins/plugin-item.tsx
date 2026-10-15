@@ -40,6 +40,13 @@ export function PluginItem({
         <ItemDescription>
           {plugin.description ?? plugin.presentation.description}
         </ItemDescription>
+        <p className="text-xs text-muted-foreground">
+          {plugin.presentation.category}
+          {(plugin.pluginVersion ?? plugin.presentation.version)
+            ? ` · ${plugin.pluginVersion ?? plugin.presentation.version}`
+            : ""}
+          {plugin.presentation.author ? ` · ${plugin.presentation.author}` : ""}
+        </p>
       </ItemContent>
       <span aria-hidden="true" className="text-lg text-muted-foreground">
         {installed ? "✔" : "＋"}

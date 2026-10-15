@@ -2,6 +2,14 @@ import type {
   PluginConnectionStateV1,
   PluginViewV2,
 } from "@/lib/plugins/generated/host-contract.v3";
+import { pluginOperationMessage } from "@/lib/plugins/plugin-error-guidance";
+export function pluginDetailErrorMessage(category: string) {
+  if (category === "pluginBusy")
+    return "现有任务仍在使用插件。请在原会话中结束任务后重试。";
+  if (category === "resultUnknown")
+    return "操作结果尚未确认。请刷新状态核实，不要重复提交。";
+  return pluginOperationMessage(category);
+}
 const connectionLabels: Record<PluginConnectionStateV1, string> = {
   unverified: "尚未验证",
   missingSecret: "缺少凭据",
@@ -29,13 +37,20 @@ export function PluginStatus({ plugin }: { readonly plugin: PluginViewV2 }) {
     ["工程连接", connectionLabels[plugin.connectionSettings.state]],
   ];
   return (
-    <dl className="grid gap-2 text-sm sm:grid-cols-2" aria-label="插件状态">
-      {statuses.map(([label, status]) => (
-        <div className="rounded-md border bg-muted/30 px-3 py-2" key={label}>
-          <dt className="text-xs text-muted-foreground">{label}</dt>
-          <dd className="font-medium">{status}</dd>
-        </div>
-      ))}
-    </dl>
+    <>
+      <dl className="grid gap-2 text-sm sm:grid-cols-2" aria-label="插件状态">
+        {statuses.map(([label, status]) => (
+          <div className="rounded-md border bg-muted/30 px-3 py-2" key={label}>
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="font-medium">{status}</dd>
+          </div>
+        ))}
+      </dl>
+      {plugin.error ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {pluginDetailErrorMessage(plugin.error)}
+        </p>
+      ) : null}
+    </>
   );
 }

@@ -18,6 +18,10 @@ UI 的“项目”在 Agent 代码中统一为 Workspace。`app/workspaces/` 校
 
 作用域：`apps/backend/agent-server`。本文只记录当前 Agent Server 的 LangGraph 实现；目标系统形态见仓库级 [目标架构](../../../../docs/architecture/target-architecture.md)。
 
+## 插件维护的会话导航投影
+
+UI 授权的 package tools 读接口返回最多64个排序去重的 `activeThreadIds`，与预览的完整插件身份在同一个 registry 锁内核对；计算复用现有 logical scope／插件 assets 的引用事实。已关闭插件的旧 scope、正在结算的引用实际释放前仍保留。它只为现有聊天导航提供安全提示，不是新的任务索引，也不授权维护：后台执行可能没有可定位 Thread，空列表不能证明 Provider 空闲。工具偏好仍由原 Agent owner 保存；未知 publication 或身份不匹配继续拒绝，不回退到旧引用。
+
 ## Composer 技能／插件引用
 
 Frontend 通过现有 LangGraph SDK 原消息正文发送默认 directive，例如 `:skill[审查]{name=review}`、`:plugin[Rhino]{name=rhino}`。`params/middleware/factory.py` 内的 `create_composer_reference_middleware` 使用官方 async `@wrap_model_call`：读取有效 `request.messages` 中最后一条 HumanMessage 的字符串或各独立 text block；只识别 skill/plugin，不拼接不同 block、不解析 image/file part，也不回溯新一轮无引用消息之前的选择。

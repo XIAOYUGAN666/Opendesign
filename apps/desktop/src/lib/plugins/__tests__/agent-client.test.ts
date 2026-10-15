@@ -23,6 +23,7 @@ it("loads signed package tools without an attached Provider", async () => {
     revision: 4,
     toolCatalogDigest: `sha256:${"a".repeat(64)}`,
     tools: [],
+    activeThreadIds: [crypto.randomUUID()],
   };
   const fetchImpl = jest.fn().mockResolvedValue(response(body));
   await expect(
@@ -32,6 +33,37 @@ it("loads signed package tools without an attached Provider", async () => {
     expect.stringContaining("/packages/analysis-tools/tools"),
     expect.objectContaining({ cache: "no-store", redirect: "error" }),
   );
+});
+it("accepts 64 safe thread hints and rejects malformed or oversized projections", async () => {
+  const body = {
+    schemaVersion: 2,
+    identity,
+    revision: 1,
+    toolCatalogDigest: `sha256:${"a".repeat(64)}`,
+    tools: [],
+    activeThreadIds: Array.from({ length: 64 }, () => crypto.randomUUID()),
+  };
+  const fetchImpl = jest.fn().mockResolvedValue(response(body));
+  const client = createPluginAgentClient(connection, fetchImpl);
+  await expect(client.tools(identity.packageId)).resolves.toEqual(body);
+  for (const unsafe of [
+    { ...body, activeThreadIds: ["C:/private/thread"] },
+    {
+      ...body,
+      activeThreadIds: [...body.activeThreadIds, crypto.randomUUID()],
+    },
+    { ...body, identity: { ...identity, packageId: "other-package" } },
+    {
+      ...body,
+      identity: { ...identity, sourceIdentity: "github:other/source" },
+    },
+    { ...body, bearerToken: "private-token" },
+  ]) {
+    fetchImpl.mockResolvedValue(response(unsafe));
+    await expect(client.tools(identity.packageId)).rejects.toEqual({
+      category: "contractViolation",
+    });
+  }
 });
 it("rejects a package mismatch and unsafe end intent before dispatch", async () => {
   const fetchImpl = jest

@@ -17,6 +17,7 @@ from app.agent.plugin_runtime.types import (
     MaintenanceCompletionV1,
     MaintenanceDecisionV1,
     MaintenanceRequestV1,
+    PluginIdentityV2,
     PluginResourceReferenceV2,
     VerifiedToolPreviewV1,
 )
@@ -142,6 +143,16 @@ class PluginRegistry:
             return None
         return tuple(history)
 
+    def _referencing_threads(self, identity: PluginIdentityV2, *, include_assets: bool):
+        """Read only under self.lock; closing references still protect resources."""
+        threads = {thread for thread, entries in self._scopes.values()
+                   if any(self.resource(entry.descriptor).identity == identity for entry in entries)}
+        if include_assets:
+            threads.update(self._scopes[reference][0]
+                           for reference, assets in self._scope_assets.items()
+                           if any(asset.identity == identity for asset in assets))
+        return sorted(threads)
+
     async def begin_maintenance(self, request: MaintenanceRequestV1):
         async with self.lock:
             if request.operationId in self._maintenance_receipts:
@@ -160,13 +171,8 @@ class PluginRegistry:
                                                  revision=request.expectedRevision,
                                                  status="granted" if idle else "unverifiable", threadIds=[])
             key = self.resource_key(request.resource)
-            threads = sorted({thread for thread, entries in self._scopes.values()
-                              if any(self.resource(entry.descriptor).identity == request.resource.identity for entry in entries)})
-            if request.action in {"update", "uninstall", "purge", "activate"}:
-                threads = sorted(set(threads) | {
-                    self._scopes[reference][0] for reference, assets in self._scope_assets.items()
-                    if any(asset.identity == request.resource.identity for asset in assets)
-                })
+            threads = self._referencing_threads(request.resource.identity,
+                include_assets=request.action in {"update", "uninstall", "purge", "activate"})
             status = "unverifiable"
             if request.expectedRevision == self.revision and self.clock() < self.expires_at and self._inventory is not None:
                 maintained = any(grant[0].resource.identity == request.resource.identity for grant in self._maintenance.values())
@@ -544,6 +550,17 @@ class PluginRegistry:
             if preview is None:
                 raise PluginRuntimeError("missingValidatedPublication")
             return VerifiedToolPreviewV1(preview.publication)
+
+    async def preview_with_active_threads(self, identity: PluginIdentityV2):
+        """Atomic safe navigation hint, not proof of idle or maintenance authority."""
+        async with self.lock:
+            preview = self._publications.get(identity.packageId)
+            if preview is None:
+                raise PluginRuntimeError("missingValidatedPublication")
+            if preview.publication.identity != identity:
+                raise PluginRuntimeError("publicationChanged")
+            return (VerifiedToolPreviewV1(preview.publication),
+                    self._referencing_threads(identity, include_assets=True)[:64])
 
     @asynccontextmanager
     async def publication_boundary(self, preview: VerifiedToolPreviewV1):

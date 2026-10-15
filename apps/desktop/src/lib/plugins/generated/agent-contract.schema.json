@@ -989,6 +989,14 @@
     "PluginToolsV2": {
       "additionalProperties": false,
       "properties": {
+        "activeThreadIds": {
+          "items": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "maxItems": 64,
+          "type": "array"
+        },
         "identity": { "$ref": "#/$defs/PluginIdentityV2" },
         "revision": {
           "maximum": 9007199254740991,
@@ -1006,7 +1014,13 @@
           "type": "array"
         }
       },
-      "required": ["identity", "revision", "toolCatalogDigest", "tools"],
+      "required": [
+        "identity",
+        "revision",
+        "toolCatalogDigest",
+        "tools",
+        "activeThreadIds"
+      ],
       "title": "PluginToolsV2",
       "type": "object"
     },

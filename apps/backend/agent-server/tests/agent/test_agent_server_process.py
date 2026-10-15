@@ -416,15 +416,35 @@ def test_windows_force_cleanup_terminates_only_the_verified_open_handle(
     assert closed == [999]
 
 
-def test_owned_command_timeout_cleans_descendants(tmp_path: Path) -> None:
+def test_owned_command_timeout_cleans_descendants(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     pid_path = tmp_path / "child.pid"
+    if os.name == "nt":
+        from tests.support import windows_job
+
+        real_wait = windows_job.wait_process
+
+        def wait_after_child_started(process: int, timeout: float) -> None:
+            # Assert descendant cleanup, independently of interpreter startup speed.
+            # The real command timeout and Job Object termination remain unchanged.
+            deadline = time.monotonic() + 5
+            while not pid_path.exists():
+                if time.monotonic() >= deadline:
+                    raise AssertionError("Test child did not start")
+                time.sleep(0.01)
+            assert timeout == 0.2
+            real_wait(process, timeout)
+
+        monkeypatch.setattr(windows_job, "wait_process", wait_after_child_started)
 
     with pytest.raises(TimeoutError, match="timed out"):
         run_owned_test_command(
             [
                 sys.executable,
                 "-c",
-                _child_spawning_script(pid_path, sleep_seconds=60),
+                ("import time; time.sleep(0.4); " if os.name == "nt" else "")
+                + _child_spawning_script(pid_path, sleep_seconds=60),
             ],
             cwd=tmp_path,
             env={},

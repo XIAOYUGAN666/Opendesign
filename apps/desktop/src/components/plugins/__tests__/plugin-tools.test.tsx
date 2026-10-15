@@ -22,6 +22,7 @@ const runtime: components["schemas"]["PluginToolsV2"] = {
   schemaVersion: 2,
   identity,
   revision: 1,
+  activeThreadIds: [],
   toolCatalogDigest: `sha256:${"b".repeat(64)}`,
   tools: [tool],
 };

@@ -5,9 +5,61 @@ import { PluginsPage } from "@/components/plugins/plugins/plugins-page";
 import { PluginRuntimeProvider } from "@/components/plugins/plugins/plugin-runtime-provider";
 import { PluginItem } from "@/components/plugins/plugins/plugin-item";
 import { browserPluginCatalog } from "@/lib/plugins/browser-fixture";
+import { createPluginHostClient } from "@/lib/plugins/client";
+import { createPluginAgentClient } from "@/lib/plugins/agent-client";
+jest.mock("@/lib/plugins/agent-client", () => ({
+  ...jest.requireActual("@/lib/plugins/agent-client"),
+  createPluginAgentClient: jest.fn(),
+}));
+
+jest.mock("@/lib/plugins/client", () => ({
+  ...jest.requireActual("@/lib/plugins/client"),
+  createPluginHostClient: jest.fn(() =>
+    jest.requireActual("@/lib/plugins/client").createPluginHostClient(),
+  ),
+}));
+
+it("test_plain_standard_manifest_displays_correct_identity", () => {
+  render(
+    <PluginItem
+      plugin={{
+        ...browserPluginCatalog[0],
+        packageId: "third-party",
+        displayName: "Root title",
+        description: "Root description",
+        pluginVersion: "1.2.3",
+        presentation: {
+          name: "Wrong client title",
+          description: "Wrong client description",
+          category: "Engineering Design",
+          author: "Root author",
+          version: "wrong",
+          iconKey: "generic",
+        },
+      }}
+      onSelect={jest.fn()}
+    />,
+  );
+  expect(screen.getByRole("button")).toHaveTextContent("Root title");
+  expect(screen.getByText(/Engineering Design/u)).toBeVisible();
+  expect(screen.getByText(/Root author/u)).toBeVisible();
+  expect(screen.getByText(/1.2.3/u)).toBeVisible();
+  expect(screen.queryByText(/Wrong client/u)).not.toBeInTheDocument();
+});
 
 const mockPush = jest.fn();
+const mockSwitchToThread = jest.fn();
+jest.mock("@assistant-ui/react", () => ({
+  useAui: () => ({ threads: () => ({ switchToThread: mockSwitchToThread }) }),
+}));
 let mockSearchParams = new URLSearchParams();
+let mockAgentReady = false;
+let mockNativeRuntime = false;
+const mockConnection = {
+  assistantId: "agent" as const,
+  agentServerUrl: "http://127.0.0.1:2024",
+  uiAccessToken: "test-access",
+};
 
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockPush, replace: jest.fn() }),
@@ -16,12 +68,14 @@ jest.mock("next/navigation", () => ({
 
 jest.mock("@/components/MyAssistant", () => ({
   useAgentServerRuntime: () => ({
-    state: { phase: "failed", error: { category: "serverExited" } },
+    state: mockAgentReady
+      ? { phase: "ready", connection: mockConnection }
+      : { phase: "failed", error: { category: "serverExited" } },
   }),
 }));
 
 jest.mock("@tauri-apps/api/core", () => ({
-  isTauri: () => false,
+  isTauri: () => mockNativeRuntime,
   invoke: jest.fn(),
 }));
 
@@ -39,7 +93,81 @@ describe("PluginsPage", () => {
 
   beforeEach(() => {
     mockPush.mockReset();
+    mockSwitchToThread.mockReset();
+    mockAgentReady = false;
+    mockNativeRuntime = false;
     mockSearchParams = new URLSearchParams();
+  });
+
+  it("switches the existing assistant runtime to the busy Thread before routing to chat", async () => {
+    mockAgentReady = true;
+    mockNativeRuntime = true;
+    const threadId = "00000000-0000-0000-0000-000000000001";
+    const plugin = {
+      ...browserPluginCatalog[0],
+      installationState: "installed" as const,
+      enabled: true,
+    };
+    const actual = jest
+      .requireActual("@/lib/plugins/client")
+      .createPluginHostClient();
+    jest.mocked(createPluginHostClient).mockReturnValueOnce({
+      ...actual,
+      list: jest.fn().mockResolvedValue([plugin]),
+      update: jest.fn().mockRejectedValue({ category: "pluginBusy" }),
+    });
+    jest.mocked(createPluginAgentClient).mockReturnValue({
+      tools: jest.fn().mockResolvedValue({
+        identity: {
+          packageId: plugin.packageId,
+          sourceIdentity: "github:XIAOYUGAN666/opendesign-plugins",
+        },
+        revision: 1,
+        schemaVersion: 2,
+        toolCatalogDigest: "digest",
+        tools: [],
+        activeThreadIds: [threadId],
+      }),
+      preferences: jest.fn().mockResolvedValue({ tools: [], revision: 0 }),
+    } as unknown as ReturnType<typeof createPluginAgentClient>);
+    mockSearchParams = new URLSearchParams(`package=${plugin.packageId}`);
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "更新" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "打开正在使用插件的会话 1" }),
+    );
+    await waitFor(() =>
+      expect(mockSwitchToThread).toHaveBeenCalledWith(threadId),
+    );
+    expect(mockPush).toHaveBeenCalledWith("/");
+    expect(mockSwitchToThread.mock.invocationCallOrder[0]).toBeLessThan(
+      mockPush.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("test_market_offline_cache_remains_visible", async () => {
+    const actual = jest
+      .requireActual("@/lib/plugins/client")
+      .createPluginHostClient();
+    jest.mocked(createPluginHostClient).mockReturnValueOnce({
+      ...actual,
+      list: jest.fn().mockResolvedValue([
+        {
+          ...browserPluginCatalog[0],
+          displayName: "Verified cached package",
+          installationState: "installed",
+          enabled: true,
+        },
+      ]),
+    });
+    renderPage();
+    expect(
+      await screen.findByRole("button", { name: /Verified cached package/u }),
+    ).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "已安装" }));
+    expect(
+      screen.getByRole("button", { name: /Verified cached package/u }),
+    ).toHaveTextContent("✔");
   });
 
   it("shows a two-column catalog without opening a detail by default", async () => {

@@ -1178,6 +1178,8 @@ export interface components {
     };
     /** PluginToolsV2 */
     readonly PluginToolsV2: {
+      /** Activethreadids */
+      readonly activeThreadIds: readonly string[];
       readonly identity: components["schemas"]["PluginIdentityV2"];
       /** Revision */
       readonly revision: number;

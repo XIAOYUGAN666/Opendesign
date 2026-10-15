@@ -7,6 +7,8 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,7 +20,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { PluginStatus } from "./plugin-status";
+import { PluginStatus, pluginDetailErrorMessage } from "./plugin-status";
 import { PluginActions } from "./plugin-actions";
 import { PluginOperationProgress } from "./plugin-operation-progress";
 import { PluginToolsPanel } from "./plugin-tools-panel";
@@ -35,7 +37,7 @@ import type {
   PluginViewV2,
   PluginOperationV3,
 } from "@/lib/plugins/generated/host-contract.v3";
-import { pluginOperationMessage } from "@/lib/plugins/plugin-error-guidance";
+import type { InitialConfigurationIntent } from "./plugin-detail-dialog";
 
 type Snapshot = { tools: PluginTools; preferences: ToolPreferences };
 export function PluginDetail({
@@ -51,6 +53,10 @@ export function PluginDetail({
   quickActionPending,
   insideDialog = false,
   actionsTarget,
+  interactive = true,
+  onInitialConfigurationIntent,
+  onInteractivityChange,
+  onOpenThread,
 }: {
   readonly plugin: PluginViewV2;
   readonly client: PluginHostClient;
@@ -64,8 +70,78 @@ export function PluginDetail({
   readonly quickActionPending?: boolean;
   readonly insideDialog?: boolean;
   readonly actionsTarget?: HTMLDivElement | null;
+  readonly interactive?: boolean;
+  readonly onInitialConfigurationIntent?: (
+    intent: InitialConfigurationIntent,
+  ) => void;
+  readonly onInteractivityChange?: (interactive: boolean) => void;
+  readonly onOpenThread?: (threadId: string) => Promise<void> | void;
 }) {
-  const identity = `${plugin.packageId}\0${plugin.revision}\0${connection?.agentServerUrl}\0${connection?.uiAccessToken}`;
+  const installAttempt = useRef<{
+    packageId: string;
+    requestId: string;
+    operationId?: string;
+    checked?: boolean;
+  } | null>(null);
+  const promptedInstallOperations = useRef(new Set<string>());
+  const promptScope = `${plugin.packageId}\0${connection?.agentServerUrl}\0${connection?.uiAccessToken}\0${connection?.assistantId}`;
+  useLayoutEffect(() => {
+    if (!interactive) installAttempt.current = null;
+    return () => {
+      installAttempt.current = null;
+    };
+  }, [promptScope, interactive]);
+  const inspectInstall = useCallback(
+    async (value: PluginOperationV3) => {
+      const attempt = installAttempt.current;
+      if (
+        !interactive ||
+        !attempt ||
+        attempt.checked ||
+        value.kind !== "install" ||
+        value.state !== "succeeded" ||
+        value.packageId !== attempt.packageId ||
+        value.operationId !== attempt.operationId ||
+        promptedInstallOperations.current.has(
+          `${promptScope}\0${value.operationId}`,
+        )
+      )
+        return;
+      attempt.checked = true;
+      try {
+        const view = await client.get(attempt.packageId);
+        if (
+          installAttempt.current !== attempt ||
+          view.packageId !== attempt.packageId ||
+          view.operationId !== value.operationId ||
+          view.installationState === "notInstalled" ||
+          view.installationState === "repairRequired"
+        )
+          return;
+        if (
+          view.connectionSettings.secretSlots.some(
+            (slot) => slot.requiredForEngineering && !slot.configured,
+          )
+        ) {
+          promptedInstallOperations.current.add(
+            `${promptScope}\0${value.operationId}`,
+          );
+          onInitialConfigurationIntent?.({
+            packageId: attempt.packageId,
+            installOperationId: value.operationId,
+            requestId: attempt.requestId,
+          });
+        }
+      } catch {
+        /* A missing owner readback never requests configuration. */
+      }
+    },
+    [client, interactive, onInitialConfigurationIntent, promptScope],
+  );
+  useEffect(() => {
+    if (operation) void inspectInstall(operation);
+  });
+  const identity = `${plugin.packageId}\0${plugin.revision}\0${connection?.agentServerUrl}\0${connection?.uiAccessToken}\0${connection?.assistantId}`;
   const currentIdentity = useRef(identity);
   useLayoutEffect(() => {
     currentIdentity.current = identity;
@@ -75,7 +151,12 @@ export function PluginDetail({
   }, [identity]);
   const [snapshot, setSnapshot] = useState<{ key: string; value: Snapshot }>();
   const [pending, setPending] = useState<{ key: string; token: symbol }>();
-  const [notice, setNotice] = useState<{ key: string; message: string }>();
+  const [notice, setNotice] = useState<{
+    key: string;
+    message: string;
+    threadIds?: readonly string[];
+  }>();
+  const noticeToken = useRef<symbol | null>(null);
   const current = snapshot?.key === identity ? snapshot.value : undefined;
   const busy =
     pending?.key === identity ||
@@ -84,15 +165,60 @@ export function PluginDetail({
     operation?.state === "running";
   const showError = useCallback(
     (error: unknown) => {
+      if (currentIdentity.current !== identity) return;
+      const token = Symbol();
+      noticeToken.current = token;
       const category =
         typeof error === "object" && error !== null && "category" in error
           ? String(error.category)
           : "resultUnknown";
-      if (currentIdentity.current === identity)
-        setNotice({ key: identity, message: pluginOperationMessage(category) });
+      setNotice({
+        key: identity,
+        message: pluginDetailErrorMessage(category),
+      });
+      if (category === "pluginBusy") {
+        const read = connection
+          ? createPluginAgentClient(connection).tools(plugin.packageId)
+          : Promise.reject();
+        void read
+          .then((tools) => {
+            if (
+              currentIdentity.current !== identity ||
+              noticeToken.current !== token
+            )
+              return;
+            setNotice({
+              key: identity,
+              message: pluginDetailErrorMessage(category),
+              threadIds: tools.activeThreadIds,
+            });
+          })
+          .catch(() => {
+            if (
+              currentIdentity.current !== identity ||
+              noticeToken.current !== token
+            )
+              return;
+            setNotice({
+              key: identity,
+              message: `${pluginDetailErrorMessage(category)} 当前无法定位占用会话。`,
+              threadIds: [],
+            });
+          });
+      }
     },
-    [identity],
+    [identity, connection, plugin.packageId],
   );
+  useEffect(() => {
+    if (plugin.error === "pluginBusy" || operation?.error === "pluginBusy")
+      showError({ category: "pluginBusy" });
+  }, [
+    plugin.error,
+    operation?.operationId,
+    operation?.revision,
+    operation?.error,
+    showError,
+  ]);
   useEffect(() => {
     if (!connection) return;
     let active = true;
@@ -121,6 +247,7 @@ export function PluginDetail({
     if (busy) return;
     const token = Symbol();
     setPending({ key: identity, token });
+    noticeToken.current = null;
     setNotice(undefined);
     try {
       await (onRunQuickAction
@@ -199,15 +326,27 @@ export function PluginDetail({
           <header>
             <h2 className="text-2xl font-semibold">{plugin.displayName}</h2>
             <p className="text-sm text-muted-foreground">
-              插件版本 {plugin.pluginVersion ?? "尚未安装"}
+              插件版本{" "}
+              {plugin.pluginVersion ??
+                plugin.presentation.version ??
+                "尚未安装"}
             </p>
           </header>
         ) : null}
         <h3 className="font-medium">概览</h3>
+        <p className="text-xs text-muted-foreground">
+          {plugin.presentation.category}
+          {plugin.presentation.author ? ` · ${plugin.presentation.author}` : ""}
+        </p>
         <p className="text-sm text-muted-foreground">
           {plugin.description ?? plugin.presentation.description}
         </p>
         <PluginStatus plugin={plugin} />
+        {!plugin.enabled && current?.tools.activeThreadIds.length ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            已关闭，现有任务仍在使用。关闭仅影响新任务。
+          </p>
+        ) : null}
         <PluginOperationProgress
           operation={operation}
           onCancel={onCancelOperation}
@@ -219,7 +358,18 @@ export function PluginDetail({
                 disabled={!nativeRuntime || busy}
                 onClick={() =>
                   void run(async () => {
-                    register(await client.install(request()));
+                    const intent = request();
+                    const attempt = {
+                      packageId: intent.packageId,
+                      requestId: intent.requestId,
+                      operationId: undefined as string | undefined,
+                    };
+                    installAttempt.current = attempt;
+                    const result = await client.install(intent);
+                    if (installAttempt.current !== attempt) return;
+                    attempt.operationId = result.operationId;
+                    register(result);
+                    await inspectInstall(result);
                   })
                 }
               >
@@ -227,19 +377,21 @@ export function PluginDetail({
               </Button>
             ) : (
               <>
-                <Button
-                  disabled={!nativeRuntime || busy}
-                  onClick={() =>
-                    void run(() =>
-                      client.setEnabled({
-                        ...request(),
-                        enabled: !plugin.enabled,
-                      }),
-                    )
-                  }
-                >
-                  {plugin.enabled ? "禁用" : "启用"}
-                </Button>
+                <Label>
+                  启用插件
+                  <Switch
+                    checked={plugin.enabled}
+                    disabled={!nativeRuntime || busy}
+                    onCheckedChange={() =>
+                      void run(() =>
+                        client.setEnabled({
+                          ...request(),
+                          enabled: !plugin.enabled,
+                        }),
+                      )
+                    }
+                  />
+                </Label>
                 <Button
                   variant="outline"
                   disabled={!nativeRuntime || busy}
@@ -251,7 +403,13 @@ export function PluginDetail({
                 >
                   更新
                 </Button>
-                <AlertDialog key={identity}>
+                <AlertDialog
+                  key={identity}
+                  onOpenChange={(open) => {
+                    if (open) installAttempt.current = null;
+                    onInteractivityChange?.(!open);
+                  }}
+                >
                   <AlertDialogTrigger
                     render={
                       <Button
@@ -291,9 +449,31 @@ export function PluginDetail({
           </div>
         </PluginActions>
         {notice?.key === identity ? (
-          <p role="status" className="text-sm text-muted-foreground">
+          <div
+            role="status"
+            className="flex flex-col gap-2 text-sm text-muted-foreground"
+          >
             {notice.message}
-          </p>
+            {notice.threadIds?.length === 0 &&
+            !notice.message.includes("无法定位") ? (
+              <p>当前无法定位占用会话。</p>
+            ) : null}
+            {notice.threadIds?.map((threadId, index) =>
+              onOpenThread ? (
+                <Button
+                  key={threadId}
+                  variant="outline"
+                  onClick={() => {
+                    void Promise.resolve(onOpenThread(threadId)).catch(
+                      showError,
+                    );
+                  }}
+                >
+                  打开正在使用插件的会话 {index + 1}
+                </Button>
+              ) : null,
+            )}
+          </div>
         ) : null}
       </section>
       <div

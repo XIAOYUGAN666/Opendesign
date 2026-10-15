@@ -18,6 +18,7 @@ it("reads Agent preferences back after a revision conflict without optimistic pe
     identity,
     revision: 1,
     toolCatalogDigest: fingerprint,
+    activeThreadIds: [],
     tools: [
       {
         name: "inspect",

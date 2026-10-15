@@ -3,6 +3,7 @@
 import { RefreshCw } from "lucide-react";
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useAui } from "@assistant-ui/react";
 
 import { useAgentServerRuntime } from "@/components/MyAssistant";
 import { PluginItem } from "@/components/plugins/plugins/plugin-item";
@@ -34,6 +35,7 @@ function PluginsPageContent() {
     runQuickAction,
   } = usePluginRuntime();
   const router = useRouter();
+  const aui = useAui();
   const searchParams = useSearchParams();
   const requestedPackage = searchParams.get("package");
   const agent = useAgentServerRuntime();
@@ -169,6 +171,10 @@ function PluginsPageContent() {
                 operation={operations[selectedPlugin.packageId]}
                 plugin={selectedPlugin}
                 onClose={closeDetail}
+                onOpenThread={async (threadId) => {
+                  await aui.threads().switchToThread(threadId);
+                  router.push("/");
+                }}
               />
             ) : null}
           </section>

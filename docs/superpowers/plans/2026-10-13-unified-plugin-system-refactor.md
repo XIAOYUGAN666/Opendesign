@@ -1304,11 +1304,18 @@ expect(secretPlaintextReadbackOrPersistence).toBe(false);
 
 - Modify `M/apps/desktop/src/components/plugins/plugins/{plugins-page.tsx,plugin-item.tsx,plugin-detail.tsx,plugin-detail-dialog.tsx,plugin-actions.tsx,plugin-status.tsx}`
 - Modify `M/apps/desktop/src/components/plugins/__tests__/{plugins-page.test.tsx,plugin-detail.test.tsx}`
+- Modify `M/apps/desktop/src/components/plugins/__tests__/{plugin-tools.test.tsx,plugin-preference-conflict.test.tsx}`（既有 typed fixture 补齐 required activeThreadIds）
+- Modify `M/apps/desktop/src/lib/plugins/__tests__/agent-client.test.ts`
+- Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/{types.py,registry.py}` 与 `app/control_api/plugin_runtime.py`；Create `M/apps/backend/agent-server/tests/agent/test_plugin_maintenance_projection.py`
+- Generate `M/apps/backend/agent-server/schema/plugin-runtime.{openapi,schema}.json`、`M/apps/desktop/src-tauri/resources/plugins/schemas/agent-control.schema.json`、Desktop `src/lib/plugins/generated/agent-contract.{ts,schema.json}`；Import `P/schemas/{agent-control.schema.json,owner-contracts.json}`
+- Modify `M/apps/backend/agent-server/tests/agent/test_agent_server_process.py`（完整回归暴露的既有启动竞态：Windows 子进程准备握手后仍用原0.2秒真实超时及 Job Object 清理，不修改生产超时或清理断言）
 - Read `M/apps/desktop/docs/{design-system.md,frontend-engineering.md}`
+
+**接线裁定：** 既有安全错误与 Host 投影没有可用于导航的实际 Thread ID，故在 Agent 现有 package tools 读路由增加 required `activeThreadIds`（最多64、排序去重的导航提示），复用同一 registry 锁及完整插件身份／scope assets 引用计算，不新增任务索引或授权状态；closing／disabled 引用实际释放前仍显示。此列表为空不代表后台 idle，也不能授权更新卸载；没有可定位 Thread 时显示真实限制。UI 通过官方 assistant-ui threads().switchToThread 后再回聊天路由，不构造虚假 Thread URL。
 
 **官方接点／Interfaces:** `PluginDetail({plugin,onClose}: {plugin:PluginViewV2,onClose:()=>void})` 沿现有组件；`PluginStatus({plugin}: {plugin:PluginViewV2})` 组合installation/native/connection/enabled/resourceBusy；复用已安装shadcn/Base UI/Dialog/Switch/现有tokens，不接收插件JSX或新runtime。在plugin-detail-dialog.tsx导出仅供type-only引用的 InitialConfigurationIntent（readonly packageId/installOperationId/requestId，三者为string），详情内存持有该意图及consume回调；详情从自身发起的成功install且仍可交互、必需slot未配置时只产生一次意图，T26的通用panel实际消费和渲染，T25不提前import未实现面板或依赖T26。
 
-- [ ] **Step 1：test_plain_standard_manifest_displays_correct_identity、test_installed_without_software_is_not_install_failure、test_disabled_with_active_task_is_explained、test_update_busy_opens_existing_thread、test_market_offline_cache_remains_visible、test_explicit_install_missing_secret_requests_configuration_once、test_navigation_rehydrate_update_and_reconnect_never_prompt、test_retained_secret_reinstall_and_rhino_do_not_prompt。** root-onlyfixture第三名字可正常显示category Engineering Design，title/version/author/description不被矛盾客户端ext覆盖。
+- [x] **Step 1：test_plain_standard_manifest_displays_correct_identity、test_installed_without_software_is_not_install_failure、test_disabled_with_active_task_is_explained、test_update_busy_opens_existing_thread、test_market_offline_cache_remains_visible、test_explicit_install_missing_secret_requests_configuration_once、test_navigation_rehydrate_update_and_reconnect_never_prompt、test_retained_secret_reinstall_and_rhino_do_not_prompt。** root-onlyfixture第三名字可正常显示category Engineering Design，title/version/author/description不被矛盾客户端ext覆盖。
 
 ```typescript
 expect(displayedName).toBe(rootManifest.name);
@@ -1318,10 +1325,12 @@ expect(promptIntentsForSameInstallOperation).toHaveLength(1);
 expect(promptIntentsAfterNavigationRehydrateOrRetainedKey).toHaveLength(0);
 ```
 
-- [ ] **Step 2：Run（Desktop）** `pnpm test --runTestsByPath src/components/plugins/__tests__/plugins-page.test.tsx src/components/plugins/__tests__/plugin-detail.test.tsx`；初始因packageIdFor/专属detail和多开关FAIL。
-- [ ] **Step 3：移除目标渲染分支，descriptor/data驱动通用界面。** 单总开关已确认后才显示状态；安装/更新/native待激活与错误持续可见。在原 PluginDetailDialog 接入该临时意图和consume回调，离页／关详情／另一弹窗不可交互时丢弃、不后补。按operation/requestId去重，只对明确install成功，不在startup/rehydrate/update/reconnect产生；已保留必需slot或Rhino无该slot不提示。具体配置表单T26接线，不新增永久页面／凭据Store。现有线程导航用于busy处理，没有任务中心；市场/连接/工程重试分别对应意图，unknown写没有“一键重复”。
-- [ ] **Step 4：Jest PASS＋target lint/Prettier/typecheck。** 首版基本呈现不用com.openai也可工作；不另维护前端插件名单、不改路由布局/聊天风格。
-- [ ] **Step 5：出口／失败：** 保留专属旧leaf源码直到T36替代证据；E2E视觉/键盘/窄窗口T28验证，mock渲染不冒充native安装。
+- [x] **Step 2：Run（Desktop）** `pnpm test --runTestsByPath src/components/plugins/__tests__/plugins-page.test.tsx src/components/plugins/__tests__/plugin-detail.test.tsx`；初始因packageIdFor/专属detail和多开关FAIL。
+- [x] **Step 3：移除目标渲染分支，descriptor/data驱动通用界面。** 单总开关已确认后才显示状态；安装/更新/native待激活与错误持续可见。在原 PluginDetailDialog 接入该临时意图和consume回调，离页／关详情／另一弹窗不可交互时丢弃、不后补。按operation/requestId去重，只对明确install成功，不在startup/rehydrate/update/reconnect产生；已保留必需slot或Rhino无该slot不提示。具体配置表单T26接线，不新增永久页面／凭据Store。现有线程导航用于busy处理，没有任务中心；市场/连接/工程重试分别对应意图，unknown写没有“一键重复”。
+- [x] **Step 4：Jest PASS＋target lint/Prettier/typecheck。** 首版基本呈现不用com.openai也可工作；不另维护前端插件名单、不改路由布局/聊天风格。
+- [x] **Step 5：出口／失败：** 保留专属旧leaf源码直到T36替代证据；E2E视觉/键盘/窄窗口T28验证，mock渲染不冒充native安装。
+
+**实施验证（2026-10-15）：** 已完成标准身份／分类、分离状态、单开关、真实忙碌 Thread 导航及一次性临时配置意图；T26 表单未提前实现。Scoped Sol High 审查两项 P2（祖先 portal 不可交互与迟到错误 token）均有失败测试及修复。Desktop focused 45、完整 Jest 93 suites／465 tests、typecheck／生产构建通过；首次全量缺 required activeThreadIds 的旧夹具失败已补齐，构建产生的 next-env 两行差异单独核对并恢复自身生成内容。Agent 冻结373文件完整测试 1144 passed／49 skipped／2 warnings／1652.14秒，含显式真实 API owner 联验；首次完整测试的 Windows 子进程启动竞态已通过准备握手修复，仍执行原0.2秒超时及真实 Job 清理。全量后仅将测试延迟限定 Windows，最终该模块23 passed／6.44秒，Ruff check／format通过，不将前一全量冒充此后字节的全量。Agent generated checks、P contract import 6项、docs、36节点113边无环均通过；Cargo check通过（含同期T29增量，非Host全量）。41项受保护文件摘要不变。真实原生配置／工程验收及T28视觉键盘测试仍待对应任务。
 
 ### Task 26 / T26：通用连接配置、首次引导与三档工具权限
 

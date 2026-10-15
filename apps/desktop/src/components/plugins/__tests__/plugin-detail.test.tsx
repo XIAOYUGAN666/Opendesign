@@ -1,8 +1,87 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PluginDetail } from "@/components/plugins/plugins/plugin-detail";
+import { PluginDetailDialog } from "@/components/plugins/plugins/plugin-detail-dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { createPluginAgentClient } from "@/lib/plugins/agent-client";
 import type { PluginHostClient } from "@/lib/plugins/client";
-import type { PluginViewV2 } from "@/lib/plugins/generated/host-contract.v3";
+import type {
+  PluginViewV2,
+  PluginOperationV3,
+} from "@/lib/plugins/generated/host-contract.v3";
+jest.mock("@/lib/plugins/agent-client", () => ({
+  ...jest.requireActual("@/lib/plugins/agent-client"),
+  createPluginAgentClient: jest.fn(),
+}));
+const connection = {
+  assistantId: "agent" as const,
+  agentServerUrl: "http://127.0.0.1:2024",
+  uiAccessToken: "test-access",
+};
+const threadId = "00000000-0000-0000-0000-000000000001";
+const runtimeTools = {
+  schemaVersion: 2,
+  identity: {
+    packageId: "third-package",
+    sourceIdentity: "github:XIAOYUGAN666/opendesign-plugins",
+  },
+  revision: 1,
+  toolCatalogDigest: "digest",
+  tools: [],
+  activeThreadIds: [threadId],
+};
+beforeAll(() => {
+  if (!window.PointerEvent)
+    Object.defineProperty(window, "PointerEvent", {
+      configurable: true,
+      value: MouseEvent,
+    });
+});
+const installOperation: PluginOperationV3 = {
+  schemaVersion: 3,
+  operationId: "install-op",
+  packageId: "third-package",
+  kind: "install",
+  state: "succeeded",
+  stage: "completed",
+  revision: 2,
+  startedAtMs: 1,
+  updatedAtMs: 2,
+  canCancel: false,
+  cancelRequested: false,
+};
+const missingSecretPlugin = { ...pluginWithSecret() };
+function pluginWithSecret(): PluginViewV2 {
+  return {
+    schemaVersion: 2,
+    packageId: "third-package",
+    displayName: "Third package",
+    enabled: true,
+    engineeringReady: false,
+    mcpReady: true,
+    installationState: "installed",
+    operationId: "install-op",
+    revision: 5,
+    presentation: {
+      name: "Third package",
+      category: "Engineering Design",
+      iconKey: "generic",
+    },
+    connectionSettings: {
+      state: "missingSecret",
+      secretSlots: [
+        {
+          componentId: "provider",
+          fieldId: "api_key",
+          requiredForEngineering: true,
+          configured: false,
+          revision: 0,
+          status: "missingSecret",
+        },
+      ],
+    },
+  };
+}
 const plugin: PluginViewV2 = {
   schemaVersion: 2,
   packageId: "third-package",
@@ -20,6 +99,608 @@ const plugin: PluginViewV2 = {
   },
   connectionSettings: { state: "unverified", secretSlots: [] },
 };
+it("test_installed_without_software_is_not_install_failure", () => {
+  render(
+    <PluginDetail
+      plugin={{
+        ...plugin,
+        installationState: "installed",
+        connectionSettings: { state: "softwareUnavailable", secretSlots: [] },
+      }}
+      client={{} as PluginHostClient}
+      nativeRuntime
+      onRefresh={jest.fn()}
+    />,
+  );
+  expect(screen.getByText("已安装")).toBeVisible();
+  expect(screen.getByText("软件不可用")).toBeVisible();
+  expect(screen.getAllByRole("switch")).toHaveLength(1);
+  expect(screen.queryByText(/安装失败/u)).not.toBeInTheDocument();
+});
+it("keeps authoritative package errors visible", () => {
+  render(
+    <PluginDetail
+      plugin={{ ...plugin, error: "tampered" }}
+      client={{} as PluginHostClient}
+      nativeRuntime
+      onRefresh={jest.fn()}
+    />,
+  );
+  expect(screen.getByText(/已安装内容与发布记录不一致/u)).toBeVisible();
+});
+it("test_explicit_install_missing_secret_requests_configuration_once", async () => {
+  const prompt = jest.fn();
+  const client = {
+    install: jest.fn().mockResolvedValue(installOperation),
+    get: jest.fn().mockResolvedValue(missingSecretPlugin),
+  } as unknown as PluginHostClient;
+  const props = {
+    plugin,
+    client,
+    nativeRuntime: true,
+    onRefresh: jest.fn(),
+    onInitialConfigurationIntent: prompt,
+  };
+  const { rerender } = render(<PluginDetail {...props} />);
+  await userEvent.click(screen.getByRole("button", { name: "安装" }));
+  await waitFor(() => expect(prompt).toHaveBeenCalledTimes(1));
+  expect(prompt).toHaveBeenCalledWith({
+    packageId: plugin.packageId,
+    installOperationId: "install-op",
+    requestId: expect.any(String),
+  });
+  rerender(
+    <PluginDetail
+      {...props}
+      operation={{ ...installOperation, revision: 3 }}
+    />,
+  );
+  expect(prompt).toHaveBeenCalledTimes(1);
+  await userEvent.click(screen.getByRole("button", { name: "安装" }));
+  await waitFor(() => expect(client.install).toHaveBeenCalledTimes(2));
+  expect(prompt).toHaveBeenCalledTimes(1);
+});
+it.each(["rehydrate", "update", "reconnect"])(
+  "test_navigation_rehydrate_update_and_reconnect_never_prompt: %s",
+  (reason) => {
+    const prompt = jest.fn();
+    render(
+      <PluginDetail
+        plugin={missingSecretPlugin}
+        client={{} as PluginHostClient}
+        nativeRuntime
+        onRefresh={jest.fn()}
+        operation={{
+          ...installOperation,
+          kind: reason === "update" ? "update" : "install",
+        }}
+        onInitialConfigurationIntent={prompt}
+      />,
+    );
+    expect(prompt).not.toHaveBeenCalled();
+  },
+);
+it.each([true, false])(
+  "test_retained_secret_reinstall_and_rhino_do_not_prompt: configured %s",
+  async (configured) => {
+    const prompt = jest.fn();
+    const view = {
+      ...missingSecretPlugin,
+      connectionSettings: {
+        ...missingSecretPlugin.connectionSettings,
+        secretSlots: configured
+          ? missingSecretPlugin.connectionSettings.secretSlots.map((slot) => ({
+              ...slot,
+              configured: true,
+            }))
+          : [],
+      },
+    };
+    const client = {
+      install: jest.fn().mockResolvedValue(installOperation),
+      get: jest.fn().mockResolvedValue(view),
+    } as unknown as PluginHostClient;
+    render(
+      <PluginDetail
+        plugin={plugin}
+        client={client}
+        nativeRuntime
+        onRefresh={jest.fn()}
+        onInitialConfigurationIntent={prompt}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "安装" }));
+    await waitFor(() => expect(client.get).toHaveBeenCalled());
+    expect(prompt).not.toHaveBeenCalled();
+  },
+);
+it("requests configuration only after the locally accepted queued installation succeeds", async () => {
+  const prompt = jest.fn();
+  const client = {
+    install: jest
+      .fn()
+      .mockResolvedValue({ ...installOperation, state: "queued" }),
+    get: jest.fn().mockResolvedValue(missingSecretPlugin),
+  } as unknown as PluginHostClient;
+  const props = {
+    plugin,
+    client,
+    nativeRuntime: true,
+    onRefresh: jest.fn(),
+    onInitialConfigurationIntent: prompt,
+  };
+  const view = render(<PluginDetail {...props} />);
+  await userEvent.click(screen.getByRole("button", { name: "安装" }));
+  expect(prompt).not.toHaveBeenCalled();
+  view.rerender(
+    <PluginDetail
+      {...props}
+      plugin={missingSecretPlugin}
+      operation={installOperation}
+    />,
+  );
+  await waitFor(() => expect(prompt).toHaveBeenCalledTimes(1));
+});
+it.each(["navigation", "notInteractive", "unmount"])(
+  "discards an unfinished install prompt after %s",
+  async (reason) => {
+    let finish!: (operation: PluginOperationV3) => void;
+    const prompt = jest.fn();
+    const client = {
+      install: jest.fn().mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      ),
+      get: jest.fn().mockResolvedValue(missingSecretPlugin),
+    } as unknown as PluginHostClient;
+    const props = {
+      plugin,
+      client,
+      nativeRuntime: true,
+      onRefresh: jest.fn(),
+      onInitialConfigurationIntent: prompt,
+    };
+    const view = render(<PluginDetail {...props} />);
+    await userEvent.click(screen.getByRole("button", { name: "安装" }));
+    if (reason === "unmount") view.unmount();
+    else
+      view.rerender(
+        <PluginDetail
+          {...props}
+          plugin={
+            reason === "navigation"
+              ? { ...plugin, packageId: "replacement" }
+              : plugin
+          }
+          interactive={reason !== "notInteractive"}
+        />,
+      );
+    await act(async () => finish(installOperation));
+    if (reason === "notInteractive") view.rerender(<PluginDetail {...props} />);
+    expect(prompt).not.toHaveBeenCalled();
+  },
+);
+it("holds and consumes the initial intent in the existing detail dialog", async () => {
+  const intents: unknown[] = [];
+  const client = {
+    install: jest.fn().mockResolvedValue(installOperation),
+    get: jest.fn().mockResolvedValue(missingSecretPlugin),
+  } as unknown as PluginHostClient;
+  render(
+    <PluginDetailDialog
+      plugin={plugin}
+      client={client}
+      nativeRuntime
+      onRefresh={jest.fn()}
+      onClose={jest.fn()}
+      renderConfiguration={({ initialIntent, onInitialIntentConsumed }) => {
+        if (initialIntent) intents.push(initialIntent);
+        return initialIntent ? (
+          <button onClick={onInitialIntentConsumed}>消费配置意图</button>
+        ) : null;
+      }}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "安装" }));
+  await userEvent.click(
+    await screen.findByRole("button", { name: "消费配置意图" }),
+  );
+  expect(
+    screen.queryByRole("button", { name: "消费配置意图" }),
+  ).not.toBeInTheDocument();
+  expect(new Set(intents)).toHaveProperty("size", 1);
+});
+it("discards installation intent when another modal makes detail noninteractive", async () => {
+  let finish!: (operation: PluginOperationV3) => void;
+  const consume = jest.fn();
+  const client = {
+    install: jest.fn().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    ),
+    get: jest.fn().mockResolvedValue(missingSecretPlugin),
+  } as unknown as PluginHostClient;
+  const props = {
+    plugin,
+    client,
+    nativeRuntime: true,
+    onRefresh: jest.fn(),
+    onClose: jest.fn(),
+  };
+  const view = render(
+    <PluginDetailDialog
+      {...props}
+      renderConfiguration={({ initialIntent }) => {
+        if (initialIntent) consume(initialIntent);
+        return null;
+      }}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "安装" }));
+  view.rerender(
+    <PluginDetailDialog
+      {...props}
+      renderConfiguration={({ initialIntent }) => {
+        if (initialIntent) consume(initialIntent);
+        return (
+          <Dialog open>
+            <DialogContent>
+              <DialogTitle>其他弹窗</DialogTitle>
+            </DialogContent>
+          </Dialog>
+        );
+      }}
+    />,
+  );
+  await screen.findByRole("dialog", { name: "其他弹窗" });
+  await act(async () => finish(installOperation));
+  view.rerender(
+    <PluginDetailDialog
+      {...props}
+      renderConfiguration={({ initialIntent }) => {
+        if (initialIntent) consume(initialIntent);
+        return null;
+      }}
+    />,
+  );
+  expect(consume).not.toHaveBeenCalled();
+});
+it("discards a pending install after a real sibling Dialog hides and restores the portal ancestor", async () => {
+  let finish!: (operation: PluginOperationV3) => void;
+  const prompt = jest.fn();
+  const client = {
+    install: jest.fn().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    ),
+    get: jest.fn().mockResolvedValue(missingSecretPlugin),
+  } as unknown as PluginHostClient;
+  const props = {
+    plugin,
+    client,
+    nativeRuntime: true,
+    onRefresh: jest.fn(),
+    onClose: jest.fn(),
+    renderConfiguration: ({ initialIntent }: { initialIntent: unknown }) => {
+      if (initialIntent) prompt(initialIntent);
+      return null;
+    },
+  };
+  const renderDialogs = (open: boolean) => (
+    <>
+      <PluginDetailDialog {...props} />
+      <Dialog open={open}>
+        <DialogContent>
+          <DialogTitle>同级弹窗</DialogTitle>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+  const view = render(renderDialogs(false));
+  const detail = screen.getByRole("dialog", { name: plugin.displayName });
+  await userEvent.click(screen.getByRole("button", { name: "安装" }));
+  view.rerender(renderDialogs(true));
+  await screen.findByRole("dialog", { name: "同级弹窗" });
+  await waitFor(() =>
+    expect(detail.closest('[aria-hidden="true"], [inert]')).not.toBeNull(),
+  );
+  view.rerender(renderDialogs(false));
+  await waitFor(() =>
+    expect(detail.closest('[aria-hidden="true"], [inert]')).toBeNull(),
+  );
+  await act(async () => finish(installOperation));
+  expect(prompt).not.toHaveBeenCalled();
+});
+it.each(["failed", "cancelled"] as const)(
+  "never prompts after a %s install",
+  async (state) => {
+    const prompt = jest.fn();
+    const client = {
+      install: jest.fn().mockResolvedValue({ ...installOperation, state }),
+      get: jest.fn(),
+    } as unknown as PluginHostClient;
+    render(
+      <PluginDetail
+        plugin={plugin}
+        client={client}
+        nativeRuntime
+        onRefresh={jest.fn()}
+        onInitialConfigurationIntent={prompt}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "安装" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "安装" })).toBeEnabled(),
+    );
+    expect(client.get).not.toHaveBeenCalled();
+    expect(prompt).not.toHaveBeenCalled();
+  },
+);
+it.each(["package", "operation", "repair"])(
+  "rejects a mismatching %s installation readback",
+  async (mismatch) => {
+    const prompt = jest.fn();
+    const view = {
+      ...missingSecretPlugin,
+      ...(mismatch === "package"
+        ? { packageId: "another-package" }
+        : mismatch === "operation"
+          ? { operationId: "another-op" }
+          : { installationState: "repairRequired" as const }),
+    };
+    const client = {
+      install: jest.fn().mockResolvedValue(installOperation),
+      get: jest.fn().mockResolvedValue(view),
+    } as unknown as PluginHostClient;
+    render(
+      <PluginDetail
+        plugin={plugin}
+        client={client}
+        nativeRuntime
+        onRefresh={jest.fn()}
+        onInitialConfigurationIntent={prompt}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "安装" }));
+    await waitFor(() => expect(client.get).toHaveBeenCalled());
+    expect(prompt).not.toHaveBeenCalled();
+  },
+);
+it("does not repeat an unknown mutation", async () => {
+  const update = jest.fn().mockRejectedValue({
+    category: "resultUnknown",
+    message: "secret should never show",
+  });
+  render(
+    <PluginDetail
+      plugin={missingSecretPlugin}
+      client={{ update } as unknown as PluginHostClient}
+      nativeRuntime
+      onRefresh={jest.fn()}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "更新" }));
+  expect(await screen.findByText(/不要重复提交/u)).toBeVisible();
+  expect(update).toHaveBeenCalledTimes(1);
+  expect(
+    screen.queryByText(/secret should never show/u),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: /一键|重复/u }),
+  ).not.toBeInTheDocument();
+});
+it("test_update_busy_opens_existing_thread", async () => {
+  const open = jest.fn();
+  const tools = jest.fn().mockResolvedValue(runtimeTools);
+  jest.mocked(createPluginAgentClient).mockReturnValue({
+    tools,
+    preferences: jest.fn().mockResolvedValue({ tools: [], revision: 0 }),
+  } as unknown as ReturnType<typeof createPluginAgentClient>);
+  render(
+    <PluginDetail
+      plugin={missingSecretPlugin}
+      client={
+        {
+          update: jest.fn().mockRejectedValue({ category: "pluginBusy" }),
+        } as unknown as PluginHostClient
+      }
+      nativeRuntime
+      connection={connection}
+      onRefresh={jest.fn()}
+      onOpenThread={open}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "更新" }));
+  await userEvent.click(
+    await screen.findByRole("button", { name: "打开正在使用插件的会话 1" }),
+  );
+  expect(open).toHaveBeenCalledWith(threadId);
+  expect(tools).toHaveBeenCalledTimes(2);
+});
+it("opens the busy Thread after an accepted update fails asynchronously", async () => {
+  jest.mocked(createPluginAgentClient).mockReturnValue({
+    tools: jest.fn().mockResolvedValue(runtimeTools),
+    preferences: jest.fn().mockResolvedValue({ tools: [], revision: 0 }),
+  } as unknown as ReturnType<typeof createPluginAgentClient>);
+  const open = jest.fn();
+  const props = {
+    plugin: missingSecretPlugin,
+    client: {} as PluginHostClient,
+    nativeRuntime: true,
+    connection,
+    onRefresh: jest.fn(),
+    onOpenThread: open,
+  };
+  const view = render(
+    <PluginDetail
+      {...props}
+      operation={{ ...installOperation, kind: "update", state: "running" }}
+    />,
+  );
+  view.rerender(
+    <PluginDetail
+      {...props}
+      operation={{
+        ...installOperation,
+        kind: "update",
+        state: "failed",
+        error: "pluginBusy",
+        revision: 3,
+      }}
+    />,
+  );
+  await userEvent.click(
+    await screen.findByRole("button", { name: "打开正在使用插件的会话 1" }),
+  );
+  expect(open).toHaveBeenCalledWith(threadId);
+});
+it("test_disabled_with_active_task_is_explained", async () => {
+  jest.mocked(createPluginAgentClient).mockReturnValue({
+    tools: jest.fn().mockResolvedValue(runtimeTools),
+    preferences: jest.fn().mockResolvedValue({ tools: [], revision: 0 }),
+  } as unknown as ReturnType<typeof createPluginAgentClient>);
+  render(
+    <PluginDetail
+      plugin={{ ...missingSecretPlugin, enabled: false }}
+      client={{} as PluginHostClient}
+      nativeRuntime
+      connection={connection}
+      onRefresh={jest.fn()}
+    />,
+  );
+  expect(
+    await screen.findByText("已关闭，现有任务仍在使用。关闭仅影响新任务。"),
+  ).toBeVisible();
+});
+it.each(["empty", "unavailable"])(
+  "reports unlocatable busy threads when %s",
+  async (mode) => {
+    const tools = jest.fn().mockResolvedValueOnce(runtimeTools);
+    if (mode === "empty")
+      tools.mockResolvedValueOnce({ ...runtimeTools, activeThreadIds: [] });
+    else tools.mockRejectedValueOnce({ category: "agentUnavailable" });
+    jest.mocked(createPluginAgentClient).mockReturnValue({
+      tools,
+      preferences: jest.fn().mockResolvedValue({ tools: [], revision: 0 }),
+    } as unknown as ReturnType<typeof createPluginAgentClient>);
+    render(
+      <PluginDetail
+        plugin={missingSecretPlugin}
+        client={
+          {
+            update: jest.fn().mockRejectedValue({ category: "pluginBusy" }),
+          } as unknown as PluginHostClient
+        }
+        nativeRuntime
+        connection={connection}
+        onRefresh={jest.fn()}
+        onOpenThread={jest.fn()}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "更新" }));
+    expect(await screen.findByText(/当前无法定位占用会话/u)).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: /打开正在使用/u }),
+    ).not.toBeInTheDocument();
+  },
+);
+it("ignores a late busy thread list after navigating to another package", async () => {
+  let finish!: (tools: typeof runtimeTools) => void;
+  const tools = jest
+    .fn()
+    .mockResolvedValueOnce(runtimeTools)
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    )
+    .mockResolvedValue(runtimeTools);
+  jest.mocked(createPluginAgentClient).mockReturnValue({
+    tools,
+    preferences: jest.fn().mockResolvedValue({ tools: [], revision: 0 }),
+  } as unknown as ReturnType<typeof createPluginAgentClient>);
+  const props = {
+    client: {
+      update: jest.fn().mockRejectedValue({ category: "pluginBusy" }),
+    } as unknown as PluginHostClient,
+    nativeRuntime: true,
+    connection,
+    onRefresh: jest.fn(),
+    onOpenThread: jest.fn(),
+  };
+  const view = render(<PluginDetail {...props} plugin={missingSecretPlugin} />);
+  await userEvent.click(screen.getByRole("button", { name: "更新" }));
+  await waitFor(() => expect(tools).toHaveBeenCalledTimes(2));
+  view.rerender(
+    <PluginDetail
+      {...props}
+      plugin={{ ...missingSecretPlugin, packageId: "replacement" }}
+    />,
+  );
+  await act(async () => finish(runtimeTools));
+  expect(
+    screen.queryByRole("button", { name: /打开正在使用/u }),
+  ).not.toBeInTheDocument();
+});
+it("keeps a new revision busy readback when the old revision mutation rejects late", async () => {
+  let rejectOld!: (error: unknown) => void;
+  let finishBusy!: (value: typeof runtimeTools) => void;
+  const update = jest
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectOld = reject;
+        }),
+    )
+    .mockRejectedValueOnce({ category: "pluginBusy" });
+  const tools = jest
+    .fn()
+    .mockResolvedValueOnce(runtimeTools)
+    .mockResolvedValueOnce(runtimeTools)
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishBusy = resolve;
+        }),
+    );
+  jest.mocked(createPluginAgentClient).mockReturnValue({
+    tools,
+    preferences: jest.fn().mockResolvedValue({ tools: [], revision: 0 }),
+  } as unknown as ReturnType<typeof createPluginAgentClient>);
+  const props = {
+    client: { update } as unknown as PluginHostClient,
+    nativeRuntime: true,
+    connection,
+    onRefresh: jest.fn(),
+    onOpenThread: jest.fn(),
+  };
+  const view = render(<PluginDetail {...props} plugin={missingSecretPlugin} />);
+  await userEvent.click(screen.getByRole("button", { name: "更新" }));
+  view.rerender(
+    <PluginDetail
+      {...props}
+      plugin={{
+        ...missingSecretPlugin,
+        revision: missingSecretPlugin.revision + 1,
+      }}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "更新" }));
+  await waitFor(() => expect(tools).toHaveBeenCalledTimes(3));
+  await act(async () => rejectOld({ category: "resultUnknown" }));
+  await act(async () => finishBusy(runtimeTools));
+  expect(
+    screen.getByRole("button", { name: "打开正在使用插件的会话 1" }),
+  ).toBeVisible();
+});
 it("installs a generic package with its authoritative revision", async () => {
   const install = jest.fn().mockResolvedValue({ operationId: "op" });
   const registered = jest.fn();
@@ -53,7 +734,7 @@ it("submits the overall enabled intent and reads status back", async () => {
       onRefresh={refresh}
     />,
   );
-  await userEvent.click(screen.getByRole("button", { name: "启用" }));
+  await userEvent.click(screen.getByRole("switch", { name: "启用插件" }));
   await waitFor(() =>
     expect(setEnabled).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -103,7 +784,7 @@ it("does not carry pending mutation into a replacement package or clear its newe
       plugin={{ ...plugin, installationState: "installed" }}
     />,
   );
-  await userEvent.click(screen.getByRole("button", { name: "启用" }));
+  await userEvent.click(screen.getByRole("switch", { name: "启用插件" }));
   rerender(
     <PluginDetail
       {...props}
@@ -115,12 +796,15 @@ it("does not carry pending mutation into a replacement package or clear its newe
       }}
     />,
   );
-  expect(screen.getByRole("button", { name: "启用" })).toBeEnabled();
-  await userEvent.click(screen.getByRole("button", { name: "启用" }));
+  expect(screen.getByRole("switch", { name: "启用插件" })).toBeEnabled();
+  await userEvent.click(screen.getByRole("switch", { name: "启用插件" }));
   await act(async () => resolveOld());
-  expect(screen.getByRole("button", { name: "启用" })).toBeDisabled();
+  expect(screen.getByRole("switch", { name: "启用插件" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
   await act(async () => resolveNew());
-  expect(screen.getByRole("button", { name: "启用" })).toBeEnabled();
+  expect(screen.getByRole("switch", { name: "启用插件" })).toBeEnabled();
 });
 it("closes an old package uninstall confirmation before a replacement can be submitted", async () => {
   const uninstall = jest.fn();

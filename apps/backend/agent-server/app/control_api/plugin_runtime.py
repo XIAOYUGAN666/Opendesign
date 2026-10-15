@@ -407,8 +407,8 @@ async def package_tools(request: Request) -> JSONResponse:
         return denied
     try:
         identity = package_identity(request)
-        preview = await get_plugin_runtime_composition().registry.preview(
-            identity.packageId
+        preview, active_threads = await get_plugin_runtime_composition().registry.preview_with_active_threads(
+            identity
         )
         async with public_preferences() as preferences:
             current = await preferences.read(identity, preview)
@@ -419,6 +419,7 @@ async def package_tools(request: Request) -> JSONResponse:
                 "revision": current.revision,
                 "toolCatalogDigest": preview.publication.toolCatalogDigest,
                 "tools": preview.publication.tools,
+                "activeThreadIds": active_threads,
             },
         )
     except PluginRuntimeError as error:

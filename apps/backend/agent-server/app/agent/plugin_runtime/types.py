@@ -579,6 +579,7 @@ class PluginToolsV2(ExactModel):
     revision: Revision
     toolCatalogDigest: Digest
     tools: list[PluginDeclarationV1] = Field(max_length=1024)
+    activeThreadIds: list[OperationId] = Field(max_length=64)
 
 
 class PreferenceResponseV2(ExactModel):

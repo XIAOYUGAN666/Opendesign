@@ -1479,6 +1479,15 @@
       "PluginToolsV2": {
         "additionalProperties": false,
         "properties": {
+          "activeThreadIds": {
+            "items": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            "maxItems": 64,
+            "title": "Activethreadids",
+            "type": "array"
+          },
           "identity": {
             "$ref": "#/components/schemas/PluginIdentityV2"
           },
@@ -1512,7 +1521,8 @@
           "identity",
           "revision",
           "toolCatalogDigest",
-          "tools"
+          "tools",
+          "activeThreadIds"
         ],
         "title": "PluginToolsV2",
         "type": "object"
