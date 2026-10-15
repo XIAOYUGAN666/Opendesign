@@ -36,7 +36,8 @@
 | T14       | 最终Cargo323 passed／11 ignored、46 summaries、零warning；11hash及fmt／Clippy／check通过；Sol High两轮scoped复审批准，owned child／descendant、HTTP候选发表与CAS回归通过；工程连接与维护生产接线仍待后续owner               | M Commit `a7a8d116` 已普通Push到既有005分支并核实远程SHA；产品联合验收仍保留未勾选项                                                                                                                                                    |
 | T19       | Agent876 passed／49 skipped／2官方beta；Rust323 passed／11 ignored、fmt／Clippy／check；27+9hash、生成／TypeScript及Sol High fix1批准；真实生产pin／准入／终结仍归T20                                                       | M `408467ca54ca12558663aba41eff7b748b61e725`；P `3bb729c158f9ac93502e1f7745a593d9702d9607`，普通Push及远程SHA均核实；P49 tests PASS；Actions38540447501 completed/success（根49与独立fixture4；两个真实Provider尚未迁入，其测试未执行） |
 | T20       | Agent955 passed／49 skipped／2官方beta；Rust354 passed／18 ignored、46 summaries、fmt／Clippy／check；签名fixture＋生产HTTP R1→R2 1PASS221.15s，V2父退出保留1PASS16.14s；Sol High范围审查批准                               | M 0e91541a13e3e260926617311c3ff3e7c94328cc；P 9dcc568fecdbe2f6fb04d5ae2fdcc21af6302e5f，普通Push与GitHub分支SHA均核实；P导入6／完整49通过（641.419s），Actions38602302740 completed/success（精确9dcc SHA），真实Provider未迁入，不声明软件验收                                                                                                                                                                |
-| T21 | 稳定 action/claim、真实 registry/MCPAdapter/官方恢复组件验证；focused155／最终 full977 passed、49 skipped、2既有beta warnings；五SHA冻结，Sol High复审批准 | 本地任务验收完成；Commit／普通Push／远程核实进行中，不声明已交付 |
+| T21 | 稳定 action/claim、真实 registry/MCPAdapter/官方恢复组件验证；focused155／最终 full977 passed、49 skipped、2既有beta warnings；五SHA冻结，Sol High复审批准 | M Commit `6839192247f621e6926a882def513c2fddc996b4` 已普通 Push 到 `origin/005-desktop-agent-product`，实际远程 SHA 精确核实；本任务无 P 源码／契约变更 |
+| T15 | 延迟原生激活及真实 BridgeSession 组件验证；focused10，最终Rust365 passed／18 ignored，fmt／Clippy／check及Sol High审查通过，五SHA冻结 | 本地任务验收完成；独立Commit／Push／远程核实进行中 |
 | 其他任务  | 尚未验收                                                                                                                                                                                                                    | 无任务 Commit／Push                                                                                                                                                                                                                     |
 
 初始实施会话未暴露角色参数时，按已批准 TOML 显式派发模型／强度；当前接口已暴露 `agent_type`，直接使用已加载的 od_explorer／od_deep_analyst／od_implementer／od_reviewer／od_verifier 角色，不静默继承或回退。曾发生 pending_init 名额与模型容量限制，按实际 live 状态恢复任务，不据此声称任务完成。最多 3 子智能体，不含主智能体。
@@ -856,14 +857,14 @@ assert!(reader_eof_is_unverifiable && dispatch_count <= 1);
 
 **Files:**
 
-- Modify `M/apps/desktop/src-tauri/src/plugins/rhino/{mod.rs,state.rs,yak.rs,software.rs,bridge_control.rs}`
-- Modify `M/apps/desktop/src-tauri/src/plugins/host/routines.rs`（T14计划新增）
+- Modify `M/apps/desktop/src-tauri/src/plugins/rhino/mod.rs`；复用既有 `state.rs`／`yak.rs`／`software.rs`／`bridge_control.rs`，不重新开发安装器或 peer 协议。
+- Modify `M/apps/desktop/src-tauri/src/plugins/host/installer.rs`（仅 native/software 不可变绑定的幂等 CAS）；Read `host/routines.rs` 的已有受控 routine。
 - Modify `M/apps/desktop/src-tauri/src/plugins/manager.rs`
-- Modify `M/apps/desktop/src-tauri/tests/{plugin_rhino_yak.rs,plugin_rhino_manager.rs,plugin_rhino_stale_bridge.rs}`
+- Modify `M/apps/desktop/src-tauri/tests/{plugin_rhino_yak.rs,plugin_manager.rs}`（后者只适配 native retry 的 `.await`，原断言保留）；Read／回归 `plugin_rhino_manager.rs`／`plugin_rhino_stale_bridge.rs`；主要延迟激活／真实 BridgeSession fixture 测试位于现有 manager unit 模块。
 
-**官方接点／Interfaces:** `reconcile_native(package_id: &str) -> Result<PluginViewV2,PluginError>` 在Host routines路由，consume exact SoftwareRequirementV1／owned pending operation／MaintenanceDecisionV1；produce磁盘native receipt与loaded Bridge的独立状态。Yak安装本地包/list/uninstall，加载等待用户正常启动/重启。
+**官方接点／Interfaces:** `PluginManager::reconcile_native` 复用 Host 的受控 native routine，consume exact SoftwareRequirementV1／owned pending operation／MaintenanceDecisionV1；produce磁盘native receipt与loaded Bridge的独立状态。通用安装后、既有 listener 与显式 async retry 使用同一入口；Yak安装本地包/list/uninstall，加载等待用户正常启动/重启。相同发行的认证加载观察不改变资产或 Provider generation，沿 native-only CAS；实际二进制变更仍须新 activate grant。
 
-- [ ] **Step 1：test_later_installed_rhino_advances_pending_native、test_yak_apply_needs_no_running_rhino、test_loaded_old_bridge_is_not_ready_for_new_provider、test_no_native_apply_uninstall_needs_no_yak。** apply未知/软件消失/归属冲突fixture不可reportactive；same发行正常handshake不被metadata scope阻止，二进制apply需无refs。
+- [x] **Step 1：test_later_installed_rhino_advances_pending_native、test_yak_apply_needs_no_running_rhino、test_loaded_old_bridge_is_not_ready_for_new_provider、test_no_native_apply_uninstall_needs_no_yak。** apply未知/软件消失/归属冲突fixture不可reportactive；same发行正常handshake不被metadata scope阻止，二进制apply需无refs。
 
 ```rust
 assert!(package_installed_before_software_exists);
@@ -871,10 +872,12 @@ assert!(disk_applied && waiting_for_normal_rhino_start);
 assert!(!old_loaded_bridge_is_new_engineering_ready);
 ```
 
-- [ ] **Step 2：Run（Tauri）** `cargo test --test plugin_rhino_yak`、`cargo test --test plugin_rhino_manager`；预期先因安装前must-have软件/取消语义 FAIL。
-- [ ] **Step 3：沿既有background reconcile/software probes自动推进。** 指定8.26.25349.19001存在且可信bundled Yak、无冲突operation/活动资源保护后apply/list/observe；没有软件为正常pending，不需修复包。磁盘已apply后等正常startup，package/version/ABI/capability/software handshake全核实才active；归属冲突／已知tamper不盲apply，重试先observe。
-- [ ] **Step 4：上两target＋`cargo test --test plugin_rhino_stale_bridge` PASS。** 首次安装、更新待重启、partialapply补提交/repair、软件移除和卸载各自结算；不新增standalone Yak下载或prepared-session框架。
-- [ ] **Step 5：出口／失败：** 包已装事实保持，native错误持续可见且可修复；不自动重启Rhino，不把存在旧receipt当新工程ready，真实Yak/Bridge证据在T33。
+- [x] **Step 2：Run（Tauri）** `cargo test --test plugin_rhino_yak`、`cargo test --test plugin_rhino_manager`；预期先因安装前must-have软件/取消语义 FAIL。
+- [x] **Step 3：沿既有background reconcile/software probes自动推进。** 指定8.26.25349.19001存在且可信bundled Yak、无冲突operation/活动资源保护后apply/list/observe；没有软件为正常pending，不需修复包。磁盘已apply后等正常startup，package/version/ABI/capability/software handshake全核实才active；归属冲突／已知tamper不盲apply，重试先observe。
+- [x] **Step 4：上两target＋`cargo test --test plugin_rhino_stale_bridge` PASS。** 首次安装、更新待重启、partialapply补提交/repair、软件移除和卸载各自结算；不新增standalone Yak下载或prepared-session框架。
+- [x] **Step 5：出口／失败：** 包已装事实保持，native错误持续可见且可修复；不自动重启Rhino，不把存在旧receipt当新工程ready，真实Yak/Bridge证据在T33。
+
+**本任务实际验收（2026-10-15）：** 软件后来出现、真实 native apply/recovery、认证 BridgeSession 加载／失联、归属冲突和旧版替换均复用 Installer／Yak／journal；native Active 与 MCP／工程 ready 分离，不推进 Provider generation 或资源 revision。审查发现纯临时维护拒绝后永久去重的 P2，真实 busy→结清同证据 RED 后修复为已有 pending 安装的两秒有界重检；每次重新验证并取得精确 grant，拒绝的用户更新不排队、unknown apply 不重发。修正后 native focused10 passed（9.54s）；冻结五文件最终 fmt／Clippy all-targets -D warnings／完整 cargo test／check 全部 exit0，46 个结果块共365 passed／0 failed／18 ignored，Sol High 最终 Spec／Quality 批准，原始 SHA 执行前后匹配。18 个忽略项未计为通过；真实 Rhino／Yak／Bridge／Tauri 属 T33，真实 V2 Provider startup／decoder 属 T30，通用资产更新卸载属 T16。本任务 Commit／Push／远程精确 SHA 另行核实后记录。
 
 ### Task 16 / T16：维护、更新、卸载与彻底清理
 

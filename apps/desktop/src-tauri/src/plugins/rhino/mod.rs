@@ -43,6 +43,8 @@ pub struct Package {
     runner: Arc<dyn YakProcessRunner>,
     mutation: Mutex<()>,
     bridge_control: BridgeControlState,
+    #[cfg(test)]
+    pub(crate) software_evidence: Mutex<Option<Vec<software::SoftwareEvidence>>>,
 }
 
 impl Package {
@@ -60,6 +62,8 @@ impl Package {
             runner: Arc::new(SystemYakRunner),
             mutation: Mutex::new(()),
             bridge_control: BridgeControlState::default(),
+            #[cfg(test)]
+            software_evidence: Mutex::new(None),
         })
     }
 
@@ -76,10 +80,24 @@ impl Package {
             runner,
             mutation: Mutex::new(()),
             bridge_control: BridgeControlState::default(),
+            #[cfg(test)]
+            software_evidence: Mutex::new(None),
         })
     }
 
     pub fn detect(&self) -> Result<Vec<SoftwareIdentityV1>, PluginError> {
+        #[cfg(test)]
+        let fixture = self
+            .software_evidence
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .clone();
+        #[cfg(test)]
+        let detected = match fixture {
+            Some(evidence) => software::detect_from_evidence(&evidence, &self.salt),
+            None => software::detect(&self.salt)?,
+        };
+        #[cfg(not(test))]
         let detected = software::detect(&self.salt)?;
         let state = if detected
             .iter()
@@ -103,6 +121,31 @@ impl Package {
         &self,
         identity: &str,
     ) -> Result<VerifiedRhinoInstallation, PluginError> {
+        #[cfg(test)]
+        if let Some(evidence) = self
+            .software_evidence
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .as_ref()
+        {
+            return evidence
+                .iter()
+                .find_map(|value| {
+                    let detected = software::assess(value, &self.salt);
+                    if detected.safe_identity != identity
+                        || detected.compatibility != Compatibility::Compatible
+                    {
+                        return None;
+                    }
+                    Some(VerifiedRhinoInstallation {
+                        identity: detected,
+                        rhino_executable: value.rhino_executable.clone()?,
+                        yak_executable: value.yak_executable.clone()?,
+                        executable_digest: value.executable_digest.clone(),
+                    })
+                })
+                .ok_or(PluginError::InvalidContract);
+        }
         let installation = software::compatible_installation(identity, &self.salt)?;
         if !installation.rhino_executable.is_file() {
             return Err(PluginError::InvalidContract);
@@ -248,6 +291,7 @@ impl Package {
             .ok_or(PluginError::InvalidContract)?;
         let installation = self.compatible_installation(&record.software_identity)?;
         let archive = directory.join(&native.relative_path);
+        let previous_native = self.state.read_journal()?;
         let previous = self
             .installer
             .records()?
@@ -258,6 +302,14 @@ impl Package {
                 package_id: item.release.package_id,
                 version: item.release.plugin_version,
                 sha256: item.archive_digest,
+            })
+            .or_else(|| {
+                previous_native
+                    .filter(|journal| {
+                        journal.phase == JournalPhase::Committed
+                            && journal.target_release.sha256 != record.archive_digest
+                    })
+                    .map(|journal| journal.target_release)
             });
         let journal = NativeInstallJournalV1::new(
             ReleaseIdentityV1 {
@@ -310,12 +362,87 @@ impl Package {
             .set_installation(InstallationStateV1::ActivationPending)
     }
 
+    /// Observe an earlier apply before deciding whether this is a first native install.
+    /// Unknown/conflicting ownership is repair-required, never an invitation to replay Yak.
+    pub(crate) fn reconcile_native_install(
+        &self,
+        record: &InstallationRecordV1,
+        directory: &Path,
+    ) -> Result<(), PluginError> {
+        Self::validate_release(&record.release)?;
+        if let Some(journal) = self.pending_install_journal()? {
+            let native = record
+                .release
+                .native
+                .as_ref()
+                .ok_or(PluginError::InvalidContract)?;
+            let same_target = journal.target_release.package_id == record.release.package_id
+                && journal.target_release.version == record.release.plugin_version
+                && journal.target_release.sha256 == record.archive_digest;
+            if !same_target {
+                // A completed owned older release may be replaced only after observing its
+                // exact disk package. An interrupted/unknown old apply is never replayed.
+                if journal.phase != JournalPhase::Committed
+                    || journal.target_release.package_id != record.release.package_id
+                    || journal.expected_native.package_id != native.package_id
+                    || journal.expected_native.version == native.version
+                {
+                    self.mark_repair_required()?;
+                    return Err(PluginError::ResultUnknown);
+                }
+                let installation = self.compatible_installation(&record.software_identity)?;
+                let installed =
+                    YakClient::new(installation.yak_executable, self.runner.clone()).list()?;
+                if !exact_package_present(
+                    &installed,
+                    &journal.expected_native.package_id,
+                    &journal.expected_native.version,
+                ) {
+                    self.mark_repair_required()?;
+                    return Err(PluginError::ArtifactMismatch);
+                }
+                self.install_native(record, directory)?;
+                return self.finish_native_install(record);
+            }
+            if journal.target_release.package_id != record.release.package_id
+                || journal.target_release.version != record.release.plugin_version
+                || journal.target_release.sha256 != record.archive_digest
+                || journal.expected_native.package_id != native.package_id
+                || journal.expected_native.version != native.version
+                || journal.expected_native.sha256 != native.sha256
+            {
+                self.mark_repair_required()?;
+                return Err(PluginError::ArtifactMismatch);
+            }
+            return match self.recover(Some(record))? {
+                NativeRecoveryAction::Consistent | NativeRecoveryAction::MarkCommitted => Ok(()),
+                _ => Err(PluginError::ResultUnknown),
+            };
+        }
+        let installation = self.compatible_installation(&record.software_identity)?;
+        let installed = YakClient::new(installation.yak_executable, self.runner.clone()).list()?;
+        if installed
+            .iter()
+            .any(|item| item.package_id == RHINO_BRIDGE_PACKAGE_ID)
+        {
+            self.mark_repair_required()?;
+            return Err(PluginError::ArtifactMismatch);
+        }
+        self.install_native(record, directory)?;
+        self.finish_native_install(record)
+    }
+
     pub fn uninstall_native(&self, record: &InstallationRecordV1) -> Result<(), PluginError> {
         let _guard = self
             .mutation
             .lock()
             .map_err(|_| PluginError::StorageUnavailable)?;
         Self::validate_release(&record.release)?;
+        if self.pending_install_journal()?.is_none()
+            && self.state()?.installation_state == InstallationStateV1::NotInstalled
+        {
+            return Ok(());
+        }
         let installation = self.compatible_installation(&record.software_identity)?;
         let client = YakClient::new(installation.yak_executable, self.runner.clone());
         let installed = client.list()?;
@@ -362,6 +489,43 @@ impl Package {
         self.state.set_connection_and_attachment(
             state::ConnectionStateV1::Connected,
             AttachmentStateV1::Discovering,
+        )
+    }
+
+    pub(crate) fn observe_native_loaded(
+        &self,
+        record: &InstallationRecordV1,
+        alive: bool,
+    ) -> Result<(), PluginError> {
+        Self::validate_release(&record.release)?;
+        if alive {
+            let journal = self
+                .pending_install_journal()?
+                .ok_or(PluginError::ResultUnknown)?;
+            let native = record
+                .release
+                .native
+                .as_ref()
+                .ok_or(PluginError::InvalidContract)?;
+            if journal.phase != JournalPhase::Committed
+                || journal.target_release.package_id != record.release.package_id
+                || journal.target_release.version != record.release.plugin_version
+                || journal.target_release.sha256 != record.archive_digest
+                || journal.expected_native.package_id != native.package_id
+                || journal.expected_native.version != native.version
+                || journal.expected_native.sha256 != native.sha256
+            {
+                return Err(PluginError::ArtifactMismatch);
+            }
+        }
+        self.state.set_installation(if alive {
+            InstallationStateV1::Installed
+        } else {
+            InstallationStateV1::ActivationPending
+        })?;
+        self.state.set_connection_and_attachment(
+            state::ConnectionStateV1::WaitingForRhino,
+            AttachmentStateV1::Detached,
         )
     }
 

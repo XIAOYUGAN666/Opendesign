@@ -502,6 +502,7 @@ mod generic_tests {
                     expected_revision: revision,
                     request_id: fresh()
                 })
+                .await
                 .unwrap_err(),
             PluginError::UnsupportedOperation
         );

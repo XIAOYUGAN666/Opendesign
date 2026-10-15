@@ -551,8 +551,9 @@ impl Installer {
         &self,
         connector: &str,
         state: NativeActivationStateV2,
-        error: PluginError,
+        error: impl Into<Option<PluginError>>,
     ) -> Result<(), PluginError> {
+        let error = error.into();
         let _guard = self
             .mutation
             .lock()
@@ -578,15 +579,75 @@ impl Installer {
         {
             return Err(PluginError::InvalidContract);
         }
-        if record.native_activation == state && record.native_error == Some(error) {
+        if state == NativeActivationStateV2::Repair && error.is_none() {
+            return Err(PluginError::InvalidContract);
+        }
+        if record.native_activation == state && record.native_error == error {
             return Ok(());
         }
         record.native_activation = state;
-        record.native_error = Some(error);
+        record.native_error = error;
         store.revision = store
             .revision
             .checked_add(1)
             .filter(|r| *r <= super::types::MAX_REVISION)
+            .ok_or(PluginError::RevisionConflict)?;
+        self.save_stored_records(&store)
+    }
+
+    /// A read-only peer observation changes only the native loading phase. It does not
+    /// establish a Provider resource, advance generation, or apply desired configuration.
+    pub(crate) fn observe_native_loading(
+        &self,
+        expected: &InstallationRecordV2,
+        alive: bool,
+    ) -> Result<(), PluginError> {
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let mut store = self.stored_records()?;
+        let record = store
+            .installations
+            .iter_mut()
+            .find_map(|item| match item {
+                StoredInstallation::Package(record)
+                    if record.connector_instance_id == expected.connector_instance_id =>
+                {
+                    Some(record)
+                }
+                _ => None,
+            })
+            .ok_or(PluginError::RevisionConflict)?;
+        if record.release != expected.release
+            || record.archive_digest != expected.archive_digest
+            || serde_json::to_value(&record.software_identity)
+                .map_err(|_| PluginError::InvalidContract)?
+                != serde_json::to_value(&expected.software_identity)
+                    .map_err(|_| PluginError::InvalidContract)?
+            || record.generation != expected.generation
+            || record.release.native.is_none()
+            || record.software_identity.is_none()
+            || !matches!(
+                record.native_activation,
+                NativeActivationStateV2::PendingStart | NativeActivationStateV2::Active
+            )
+        {
+            return Err(PluginError::RevisionConflict);
+        }
+        let phase = if alive {
+            NativeActivationStateV2::Active
+        } else {
+            NativeActivationStateV2::PendingStart
+        };
+        if record.native_activation == phase {
+            return Ok(());
+        }
+        record.native_activation = phase;
+        store.revision = store
+            .revision
+            .checked_add(1)
+            .filter(|revision| *revision <= super::types::MAX_REVISION)
             .ok_or(PluginError::RevisionConflict)?;
         self.save_stored_records(&store)
     }

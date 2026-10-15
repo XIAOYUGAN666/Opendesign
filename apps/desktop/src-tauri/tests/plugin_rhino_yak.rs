@@ -245,3 +245,25 @@ fn absent_journal_and_matching_committed_release_are_normal() {
         NativeRecoveryAction::RepairRequired
     );
 }
+
+#[test]
+fn foreign_native_journal_cannot_authorize_recovery_or_replacement() {
+    let installed = vec![YakPackageV1 {
+        package_id: "rhino-mcp-bridge".into(),
+        version: Version::parse("0.1.0").unwrap(),
+    }];
+    for foreign_native in [false, true] {
+        let mut journal =
+            NativeInstallJournalV1::new(release(), None, native(), JournalPhase::Committed);
+        if foreign_native {
+            journal.expected_native.package_id = "another-native-package".into();
+        } else {
+            journal.target_release.package_id = "another-source-package".into();
+        }
+        assert!(journal.validate().is_err());
+        assert_eq!(
+            recover_native_install(Some(&journal), None, &installed),
+            NativeRecoveryAction::RepairRequired
+        );
+    }
+}
