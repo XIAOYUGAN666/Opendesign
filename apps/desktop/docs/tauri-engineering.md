@@ -158,6 +158,8 @@ Agent Server 使用标准 MCP discovery 获得实际 Provider tool catalog；`ru
 
 ## Capability、permission 与 secret
 
+通用 Provider decoder 根据已签名的 Provider-owned lifecycle schema 校验同一进程的发行身份、generation、序号和时间；缺帧、旧帧、锁冲突或未知执行保持不可结算。资源准备使用真实 decoder observer，不以 ready 代替 idle。完整 publication 的多个慢准备步骤共享同一个私有续租节拍，只续既有已确认 revision，初次零 ACK 不伪造租约。执行观察在慢准备之后采样，后续等待仍累加真实年龄；超过既有五秒新鲜度上限即不可验证，不延长安全常量。签名内部 fixture 已验证实际准备、R1→R2 与未知状态阻断，尚不代表真实 RFEM／Rhino 后条件。
+
 - capability 按 window/webview label 和 least privilege 设计，不使用无必要 wildcard、broad default 或 overlapping grant。
 - 多 capability permission 会合并，必须按合并后的 trust boundary 审查。
 - custom command 在 permissions/ 声明最小 scope，并由 capability 显式授予；build.rs/AppManifest 维护可调用 command list。

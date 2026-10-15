@@ -38,6 +38,8 @@ Agent 广泛定向运行有 547 passed、1 个 Windows 子进程超时；full py
 
 插件 typed clients 与公共 handler 接线为**部分实现**：Host 同一 operation registry 提供恢复指针，事件只触发权威读回；普通配置保存等待 Agent 实际发布确认，失败保留 desired 配置且不重放未知写入。T24 最终 Host 串行全量419 passed／18 ignored，前端93 suites／433 tests passed、typecheck／build通过；范围审查及生成契约检查通过。Next构建自动改写的类型路径已单独核对恢复，冻结源码与受保护修改一致。原生WebView IPC、浏览器E2E、配置表单及真实工程后条件仍未由这些测试证明，分别进入后续任务。
 
+RFEM 统一插件迁移为**部分实现**：独立插件仓库已有自包含 Provider、typed 配置／必需 Key、构建声明模式及同一通用发行工具；Host 已接入签名生命周期 decoder，Agent 固定只读诊断保留标准 MCP 结构化安全错误。独立候选构建／验真、Provider159项、P根55项、Host427项及标准Agent1177项通过；这些不证明真实 Key、RFEM 工程结果或 Stable 发布。旧 RFEM 源继续保留，Rhino 尚待迁移。当前额外真实数据库回归有两项在 API readiness 前失败，本机 PostgreSQL 不可达；标准全量跳过 opt-in 联验不能覆盖该限制。插件浏览器 fixture14项／前端528项与生产静态构建通过，原生连接和真实工程验收仍待完成。
+
 ## 状态图例
 
 | 状态           | 含义                              |

@@ -138,6 +138,8 @@ V2 审批动作从原逻辑 scope 的冻结 publication、工具权限、普通�
 
 Host V2 diagnostic role 已连接固定只读 application-info 接点，仅能借用同一资源上当前已授予的 configure／verify operation，并消费同一在途计数；普通工具和新 scope 不能借此绕过维护。固定验证不能据 getTools 或已保存 Key 推断连接成功；超时及模糊错误保持 storedUnverified／resultUnknown，不猜认证或配额原因，不自动结束未知操作或重放 SDK 请求。真实 SDK／工程软件及完整 Desktop 联验仍需独立验证，隔离 HTTP／Graph Factory／HITL 证明不能替代这些验收。
 
+固定验证复用同一次官方 MCP discovery 的 ClientGroup 和真实 native tool route，以公开 `call_tool(..., raise_on_error=False)` 保留标准结构化错误；普通 Agent 工具仍由官方转换器构造。返回值先按实际发现的 outputSchema 离线验证，再投影有界安全状态，不下载外部 schema。明确的六类认证／软件错误作为已结算只读结果退出原准入；缺失、矛盾、传输失败及未知结果仍要求新的安全观察，不能借正常错误丢失在途结算，也不能把异常当连接成功。该 loopback MCP 与 registry 联验不证明真实 Dlubal Key 有效。
+
 统一插件的新增 control 类型由 `plugin_runtime/types.py` 定义；安装 publication 与 compact Host snapshot 分开，前者包含可信工具声明和配置，后者只携带运行资源及安全配置引用。配置模型由既有 datamodel-code-generator 从 Host 的 `plugin-configuration.schema.json` 导入，普通值使用同源 ordinary Schema 校验；非空 snapshot 配置须有已验证 publication，同一资源及配置 revision 的有效值必须一致，空对象也不能覆盖已保存的非空值。generation bearer 仅由明确的私有传输序列化入口输出，默认 dump/repr 隐藏，业务 API Key 不进入 Agent。生成的 JSON Schema bundle 供 typify Rust consumer 使用；针对锁定生成器的 literal/title 限制，单一 exporter 自动将 const 转为等价 singleton enum 并移除 property Schema 的泛 title，原 Pydantic/OpenAPI 约束保留。Rust 与 Desktop 消费者不能手工维护第二套字段。
 
 typify 的原始 Deserialize 不保证 owner 的全部数值边界。Tauri 的 `agent_contract_validation.rs` 用既有官方 JSON Schema validator 在私有 encode/decode 两侧校验同源 bundle，拒绝外部 schema 读取；模型与 Schema 名称由 exporter 生成的 sealed trait 绑定，调用者不能另选 Schema。请求大小来自 Python authority 导出的 `x-body-limit`，按实际 UTF-8 字节计算。Host 配置及 secret slot revision 的 JS 安全整数上界来自 Host typed source，生成到 Python、Rust 与 TypeScript；这种结构校验仍不能替代 Agent 的 publication 上下文及真实连接校验。

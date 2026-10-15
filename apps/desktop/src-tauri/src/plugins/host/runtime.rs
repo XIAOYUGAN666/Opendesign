@@ -83,6 +83,58 @@ pub trait ProviderStatusDecoder: Send + Sync + 'static {
     fn decode(&self, frame: &[u8]) -> Result<ProviderExecutionViewV1, PluginError>;
 }
 
+/// The verified installed package supplies the wire schema; the owned pipe supplies identity.
+pub struct SchemaBoundStatusDecoder {
+    schema: serde_json::Value,
+    connector: String,
+}
+
+impl SchemaBoundStatusDecoder {
+    pub fn new(schema: serde_json::Value, connector: String) -> Self {
+        Self { schema, connector }
+    }
+}
+
+impl ProviderStatusDecoder for SchemaBoundStatusDecoder {
+    fn decode(&self, frame: &[u8]) -> Result<ProviderExecutionViewV1, PluginError> {
+        if frame.len() > STATUS_FRAME_LIMIT {
+            return Err(PluginError::InvalidContract);
+        }
+        let value: serde_json::Value =
+            serde_json::from_slice(frame).map_err(|_| PluginError::InvalidContract)?;
+        super::manifest::validate_configuration(&self.schema, &value)?;
+        if value["kind"] != "status"
+            || value["schemaVersion"].as_u64() != Some(1)
+            || value["connectorInstanceId"].as_str() != Some(self.connector.as_str())
+            || value.as_object().map(|object| object.len()) != Some(7)
+        {
+            return Err(PluginError::InvalidContract);
+        }
+        let revision = |field: &str| {
+            value[field]
+                .as_u64()
+                .filter(|value| (1..=super::types::MAX_REVISION).contains(value))
+                .ok_or(PluginError::InvalidContract)
+        };
+        let in_flight = value["inFlight"]
+            .as_u64()
+            .ok_or(PluginError::InvalidContract)?;
+        let state = match value["state"].as_str() {
+            Some("idle") if in_flight == 0 => ExecutionState::Idle,
+            Some("running") => ExecutionState::Running,
+            Some("unknown") => ExecutionState::Unknown,
+            Some("draining") => ExecutionState::Draining,
+            Some("unverifiable") => ExecutionState::Unverifiable,
+            _ => return Err(PluginError::InvalidContract),
+        };
+        Ok(ProviderExecutionViewV1 {
+            generation: revision("generation")?,
+            sequence: revision("sequence")?,
+            state,
+        })
+    }
+}
+
 pub async fn read_bounded_frame<R: AsyncBufRead + Unpin>(
     reader: &mut R,
     limit: usize,
@@ -995,6 +1047,85 @@ pub(crate) mod shutdown_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn issued_decoder() -> SchemaBoundStatusDecoder {
+        let schema = serde_json::from_slice(
+            &std::fs::read(std::env::var_os("HOST_LIFECYCLE_SCHEMA").unwrap()).unwrap(),
+        )
+        .unwrap();
+        SchemaBoundStatusDecoder::new(schema, format!("ci_{}", "a".repeat(32)))
+    }
+
+    #[test]
+    #[ignore = "requires independently exported Provider schema at HOST_LIFECYCLE_SCHEMA"]
+    fn signed_owner_schema_status_projection_preserves_unknown_and_rejects_bad_frames() {
+        let connector = format!("ci_{}", "a".repeat(32));
+        let decoder = issued_decoder();
+        let valid = serde_json::json!({"schemaVersion":1,"kind":"status","connectorInstanceId":connector,
+            "generation":1,"sequence":1,"state":"idle","inFlight":0});
+        let decode =
+            |value: &serde_json::Value| decoder.decode(&serde_json::to_vec(value).unwrap());
+        assert_eq!(decode(&valid).unwrap().state, ExecutionState::Idle);
+        let mut unknown = valid.clone();
+        unknown["state"] = serde_json::json!("unknown");
+        assert_eq!(decode(&unknown).unwrap().state, ExecutionState::Unknown);
+        for (field, value) in [
+            ("schemaVersion", serde_json::json!(2)),
+            ("kind", serde_json::json!("ready")),
+            (
+                "connectorInstanceId",
+                serde_json::json!(format!("ci_{}", "b".repeat(32))),
+            ),
+            ("generation", serde_json::json!(0)),
+            ("sequence", serde_json::json!(9007199254740992_u64)),
+            ("inFlight", serde_json::json!(1)),
+            ("state", serde_json::json!("surprise")),
+            ("extra", serde_json::json!(true)),
+        ] {
+            let mut bad = valid.clone();
+            bad[field] = value;
+            assert!(decode(&bad).is_err(), "accepted invalid {field}");
+        }
+        let mut missing = valid.clone();
+        missing.as_object_mut().unwrap().remove("kind");
+        assert!(decode(&missing).is_err());
+    }
+
+    #[tokio::test]
+    #[ignore = "requires independently exported Provider schema at HOST_LIFECYCLE_SCHEMA"]
+    async fn signed_owner_status_identity_gaps_staleness_and_eof_remain_unsafe() {
+        let decoder = Arc::new(issued_decoder());
+        let frame = |generation, sequence| {
+            serde_json::to_vec(&serde_json::json!({
+            "schemaVersion":1,"kind":"status","connectorInstanceId":format!("ci_{}", "a".repeat(32)),
+            "generation":generation,"sequence":sequence,"state":"idle","inFlight":0
+        })).unwrap()
+        };
+        for (generation, sequence) in [(2, 2), (1, 3), (1, 1)] {
+            let mut state = StatusObservation::new(1);
+            state.accept(decoder.decode(&frame(1, 1)).unwrap()).unwrap();
+            assert!(state
+                .accept(decoder.decode(&frame(generation, sequence)).unwrap())
+                .is_err());
+            assert!(state.accept(decoder.decode(&frame(1, 2)).unwrap()).is_err());
+            assert_eq!(state.snapshot().0.state, ExecutionState::Unverifiable);
+        }
+        let mut stale = StatusObservation::new(1);
+        stale.accept(decoder.decode(&frame(1, 1)).unwrap()).unwrap();
+        stale.observed_at = Some(std::time::Instant::now() - Duration::from_secs(6));
+        assert_eq!(stale.snapshot().0.state, ExecutionState::Unverifiable);
+        let observation = Arc::new(Mutex::new(StatusObservation::new(1)));
+        observation
+            .lock()
+            .unwrap()
+            .accept(decoder.decode(&frame(1, 1)).unwrap())
+            .unwrap();
+        consume_provider_status(BufReader::new(&b""[..]), observation.clone(), Some(decoder)).await;
+        assert_eq!(
+            observation.lock().unwrap().snapshot().0.state,
+            ExecutionState::Unverifiable
+        );
+    }
 
     #[tokio::test]
     async fn third_internal_fixture_uses_shared_owned_process_and_issued_typed_schemas() {

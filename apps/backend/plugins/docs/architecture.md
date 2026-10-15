@@ -1,8 +1,12 @@
 # Plugin Provider architecture
 
-Status: RFEM P1 remains implemented with its own production evidence. Rhino has a separate Provider/Bridge/release integration and Tauri/Agent/UI owner path; Rhino MCP v0.1.2 is signed with its package-owned `rhino-publisher-v1` key, publicly released and anonymously reverified. Live Tauri/Rhino installation and connection are proven on v0.1.1, but its response contract blocks all tool calls; v0.1.2 live tool acceptance remains open. See [ADR 0013](../../../../docs/architecture/adr/0013-use-tauri-hosted-plugin-runtime.md), [ADR 0014](../../../../docs/architecture/adr/0014-use-managed-rhino-bridge-and-yak-lifecycle.md), and [current status](../../../../docs/status.md). P2 signed skills and P3 staged update/recovery remain unimplemented.
+Status: RFEM P1 remains implemented with its own production evidence. Rhino has a separate Provider/Bridge/release integration and Tauri/Agent/UI owner path; Rhino MCP v0.1.2 is signed with its package-owned `rhino-publisher-v1` key, publicly released and anonymously reverified. Live Tauri/Rhino installation and connection are proven on v0.1.1, but its response contract blocks all tool calls; v0.1.2 live tool acceptance remains open. See [ADR 0013](../../../../docs/architecture/adr/0013-use-tauri-hosted-plugin-runtime.md), [ADR 0014](../../../../docs/architecture/adr/0014-use-managed-rhino-bridge-and-yak-lifecycle.md), and [current status](../../../../docs/status.md). Those legacy milestones did not include signed Skills or staged update; the current common Host capabilities and remaining replacement gates are distinguished below.
 
 ## Ownership and communication
+
+The unified RFEM migration now has an independent source project at `D:/AI/opendesign-plugins/plugins/dlubal-rfem/provider/`, with its own lock, tests, public builder and plugin-owned workflow Skill. The old main-repository RFEM source remains read-only until real replacement acceptance and the later retirement gate; it is not a runtime fallback. Rhino remains in the main repository pending its own migration. Installed artifacts do not import either checkout.
+
+The common Host now consumes signed plugin Skills and supports protected staged update/uninstall through its existing journal and Agent maintenance authority; the earlier P2/P3 statement above describes the legacy delivery milestone, not the current common Host. Real engineering and native replacement acceptance remain separate gates.
 
 `plugins/<package-id>` is a delivery/source boundary with its own Python environment. Tauri supervises one self-contained Provider process and its process tree; Agent Server calls it directly using authenticated standard MCP. Frontend never calls engineering tools through IPC. API Server has no role in installation, attachment or Provider lifecycle.
 
@@ -21,6 +25,8 @@ Tauri stores the manually entered key in current-user Windows Credential Manager
 MCP serves only canonical IPv4 loopback at the Host-selected port and `/mcp`. A custom reviewed token verifier enforces per-generation bearer authentication. Host/Origin handling rejects remote access; redirects and permissive CORS are not allowed. Host startup messages carry no tools; discovery and calls use MCP only.
 
 ## Native tools and durable execution
+
+The migrated RFEM bootstrap uses the signed V2 envelope and Provider-owned lifecycle declaration. A controlled build-only metadata mode lists the real eight tools without a business Key or SDK construction, but rejects every engineering call. Normal engineering bootstrap requires the manually supplied Key; no environment, INI default or workspace credential fallback is added. Fixed connection verification uses only bounded read-only SDK calls and preserves explicit vendor reasons; a saved Key is not verified connectivity. Lifecycle frames derive idle/running/unknown from the same OperationControl/journal owner, never a second execution registry.
 
 All eight tools are registered with complete descriptions, typed input/output, defaults and risk annotations: `health_check`, `get_rfem_application_info`, `inspect_rfem_api`, `write_rfem_model`, `calculate_rfem_model`, `run_rfem_script`, `get_rfem_execution`, `read_rfem_results`.
 

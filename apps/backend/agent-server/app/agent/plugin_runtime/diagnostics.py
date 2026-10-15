@@ -4,6 +4,7 @@ import asyncio
 import json
 
 import httpx2
+from jsonschema_rs import validator_for
 from langgraph.errors import GraphInterrupt
 
 from app.agent.plugin_runtime.discovery import discover_connector
@@ -12,6 +13,7 @@ from app.agent.plugin_runtime.types import (
     ConnectorDescriptorV2,
     DiagnosticResponseV2,
     RFEMDiagnosticV2,
+    _deny_schema_retrieval,
 )
 
 
@@ -74,21 +76,46 @@ async def diagnose_application_info(
                     if len(entries) != 1 or entries[0].risk != "read_only":
                         raise PluginRuntimeError("diagnosticUnavailable")
                     entry = entries[0]
-                    message = await entry.tool.ainvoke({
-                        "type": "tool_call", "id": "diagnostic", "name": entry.adapter_tool_name, "args": {},
-                    })
-                    if message.status == "error":
+                    routes = [route for native, route in discovered.tool_routes
+                        if native == entry.native_tool_name]
+                    declarations = [item for item in discovered.descriptors
+                        if item["name"] == entry.native_tool_name]
+                    if len(routes) != 1 or len(declarations) != 1 or discovered.client is None:
+                        raise PluginRuntimeError("diagnosticUnavailable")
+                    schema = declarations[0].get("outputSchema")
+                    if not isinstance(schema, dict):
+                        raise PluginRuntimeError("diagnosticUnavailable")
+                    # The ordinary engineering tools keep the official LangChain
+                    # converter. This fixed read borrows the same public client so
+                    # an MCP error retains its typed structured result.
+                    message = await discovered.client.call_tool(
+                        routes[0], {}, raise_on_error=False,
+                    )
+                    data = message.structured_content
+                    if (not isinstance(data, dict)
+                            or len(json.dumps(data, allow_nan=False)) > 65536
+                            or not validator_for(schema, retriever=_deny_schema_retrieval).is_valid(data)):
                         raise PluginRuntimeError("resultUnknown")
-                    artifact = message.artifact
-                    data = artifact.get("structured_content") if isinstance(artifact, dict) else None
-                    if (
-                        not isinstance(data, dict) or data.get("status") != "ok"
-                        or not isinstance(data.get("version"), str)
-                        or not 1 <= len(data["version"]) <= 40
-                    ):
+                    if message.is_error is False and data.get("status") == "ok":
+                        version = data.get("version")
+                        if not isinstance(version, str) or not 1 <= len(version) <= 40:
+                            raise PluginRuntimeError("resultUnknown")
+                        outcome = result("connected", None)
+                    elif message.is_error is True and data.get("status") == "error":
+                        category = data.get("failureCategory")
+                        if category not in {
+                            "authenticationFailed", "authorizationRestricted", "quotaRestricted",
+                            "apiAccessRestricted", "softwareUnavailable", "unsupportedSoftwareVersion",
+                        }:
+                            raise PluginRuntimeError("resultUnknown")
+                        # Expected typed refusal is a completed read, not an
+                        # uncertain dispatch. Exit admission normally and still
+                        # enforce its lease/revocation checks before returning.
+                        outcome = result(category, category)
+                    else:
                         raise PluginRuntimeError("resultUnknown")
             # Admission exit also confirms the borrowed operation remained valid.
-        return result("connected", None)
+        return outcome
     except GraphInterrupt:
         raise
     except Exception as error:  # noqa: BLE001 - opaque MCP failures remain unverifiable, never guessed auth.

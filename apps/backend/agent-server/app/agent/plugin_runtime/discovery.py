@@ -4,7 +4,7 @@ import hashlib
 import json
 from collections.abc import Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from fastmcp import Client
@@ -80,6 +80,9 @@ class DiscoveredConnector:
     catalog: PluginToolCatalog
     digest: str
     descriptors: tuple[dict[str, Any], ...]
+    # Borrowed public adapter client; valid only inside this discovery context.
+    client: ClientGroup | None = field(default=None, repr=False, compare=False)
+    tool_routes: tuple[tuple[str, str], ...] = ()
 
 
 @asynccontextmanager
@@ -173,4 +176,6 @@ async def discover_connector(
             PluginToolCatalog({entry.adapter_tool_name: entry for entry in entries}),
             digest,
             tuple(normalized),
+            adapter.client,
+            tuple((native, declared.name) for declared, native in routed),
         )

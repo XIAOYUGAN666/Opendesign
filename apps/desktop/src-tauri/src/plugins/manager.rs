@@ -2541,7 +2541,9 @@ impl PluginManager {
         let descriptor = super::host::agent_contract_validation::decode_private_control(
             &serde_json::to_vec(&descriptor).map_err(|_| PluginError::InvalidContract)?)?;
         self.finalize_prepared_resource(&maintenance, (store_revision, &desired),
-            (descriptor, &software), &mut preparation.candidate).await
+            (descriptor, &software), &mut preparation.candidate,
+            Some(Arc::new(super::host::runtime::SchemaBoundStatusDecoder::new(
+                lifecycle_schema, installed.connector_instance_id.clone())))).await
         }.await;
         if let Err(error) = &result {
             drop(preparation);
@@ -2687,6 +2689,7 @@ impl PluginManager {
             &super::host::types::SoftwareIdentityV1,
         ),
         candidate: &mut Option<super::host::runtime::ManagedProviderProcess>,
+        decoder: Option<Arc<dyn super::host::runtime::ProviderStatusDecoder>>,
     ) -> Result<super::host::agent_contract_generated::ConnectorDescriptorV2, PluginError> {
         if candidate.is_none() {
             return Err(PluginError::ResultUnknown);
@@ -2735,7 +2738,7 @@ impl PluginManager {
             (&target.0, target.1),
         )?;
         let mut process = candidate.take().ok_or(PluginError::ResultUnknown)?;
-        process.observe(None);
+        process.observe(decoder);
         let owned = Arc::new(OwnedManagedResource {
             process: Mutex::new(Some(process)),
             descriptor: target.0,
@@ -2814,16 +2817,30 @@ impl PluginManager {
         package_id: &str,
     ) -> Result<super::host::runtime::ProviderExecutionViewV1, PluginError> {
         self.get(package_id)?;
-        let generation = self
+        let installed = self
             .installer
             .package_records()?
-            .iter()
-            .find(|record| record.release.package_id == package_id)
-            .map_or(0, |record| record.generation);
-        // No published production lifecycle schema/decoder: ready and child-alive cannot
-        // prove idle, including pending credentials or a registry with zero in-flight calls.
+            .into_iter()
+            .find(|record| record.release.package_id == package_id);
+        let managed = self
+            .owned_managed
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let owned = installed
+            .as_ref()
+            .and_then(|record| managed.get(&record.connector_instance_id))
+            .cloned();
+        drop(managed);
+        if let Some(owned) = owned {
+            if let Ok(process) = owned.process.try_lock() {
+                if let Some(process) = process.as_ref() {
+                    return process.execution_observation().map(|(view, _)| view);
+                }
+            }
+        }
+        // No current observation or a contended owner never proves idle.
         Ok(super::host::runtime::ProviderExecutionViewV1 {
-            generation,
+            generation: installed.map_or(0, |record| record.generation),
             sequence: 0,
             state: super::host::runtime::ExecutionState::Unknown,
         })
@@ -5475,6 +5492,93 @@ impl PluginManager {
         )
     }
 
+    fn age_publication_observations(
+        observations: Vec<(serde_json::Value, Option<std::time::Instant>)>,
+    ) -> Result<Vec<serde_json::Value>, PluginError> {
+        observations
+            .into_iter()
+            .map(|(mut value, sampled_at)| {
+                if let Some(sampled_at) = sampled_at {
+                    let age = value["ageMilliseconds"]
+                        .as_u64()
+                        .ok_or(PluginError::InvalidContract)?;
+                    let elapsed = sampled_at.elapsed().as_millis().min(5000) as u64;
+                    let age = age.saturating_add(elapsed).min(5000);
+                    value["ageMilliseconds"] = serde_json::json!(age);
+                    if age >= 5000 {
+                        value["state"] = serde_json::json!("unverifiable");
+                    }
+                }
+                Ok(value)
+            })
+            .collect()
+    }
+
+    fn publication_renewal() -> tokio::time::Interval {
+        let cadence = std::time::Duration::from_secs(10);
+        let mut renewal = tokio::time::interval_at(tokio::time::Instant::now() + cadence, cadence);
+        renewal.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        renewal
+    }
+
+    async fn await_publication_preparation<T>(
+        &self,
+        agent: &AgentPluginClient,
+        published_revision: u64,
+        renewal: &mut tokio::time::Interval,
+        preparation: impl std::future::Future<Output = Result<T, PluginError>>,
+    ) -> Result<T, PluginError> {
+        if self.published_revision.load(Ordering::Acquire) != published_revision {
+            return Err(PluginError::AttachmentRejected);
+        }
+        tokio::pin!(preparation);
+        let result = if published_revision == 0 {
+            preparation.await
+        } else {
+            loop {
+                tokio::select! {
+                    biased;
+                    _ = renewal.tick() => self.renew_published_snapshot(agent, published_revision).await?,
+                    result = &mut preparation => break result,
+                }
+            }
+        };
+        // Blocking read-only work may finish after an error drops its waiter;
+        // only this still-current writer may use its result for a replacement.
+        if self.published_revision.load(Ordering::Acquire) != published_revision {
+            return Err(PluginError::AttachmentRejected);
+        }
+        result
+    }
+
+    async fn renew_published_snapshot(
+        &self,
+        agent: &AgentPluginClient,
+        published_revision: u64,
+    ) -> Result<(), PluginError> {
+        // This is the accepted Agent control lease; shutdown keeps its existing
+        // terminal-publication path through the same serialized writer.
+        if published_revision == 0
+            || self.published_revision.load(Ordering::Acquire) != published_revision
+        {
+            return Err(PluginError::AttachmentRejected);
+        }
+        let status = agent
+            .renew(&self.host_generation, published_revision)
+            .await?;
+        if status.schema_version != 1
+            || status.host_generation.as_deref() != Some(&self.host_generation)
+            || status.revision != published_revision
+            || !status.lease_active
+            || self.published_revision.load(Ordering::Acquire) != published_revision
+        {
+            return Err(PluginError::AttachmentRejected);
+        }
+        #[cfg(test)]
+        eprintln!("control Host liveness renewed: revision={published_revision}");
+        Ok(())
+    }
+
     async fn publish_snapshot(&self) -> Result<(), PluginError> {
         #[cfg(test)]
         let publication_started = std::time::Instant::now();
@@ -5496,19 +5600,8 @@ impl PluginManager {
             // Renew only the accepted, still-live Host publication before slow
             // preparation. This is Host liveness, not a lifecycle observation
             // or a replay of a maintenance/engineering request.
-            let status = agent
-                .renew(&self.host_generation, published_revision)
+            self.renew_published_snapshot(&agent, published_revision)
                 .await?;
-            if status.schema_version != 1
-                || status.host_generation.as_deref() != Some(&self.host_generation)
-                || status.revision != published_revision
-                || !status.lease_active
-                || self.published_revision.load(Ordering::Acquire) != published_revision
-            {
-                return Err(PluginError::AttachmentRejected);
-            }
-            #[cfg(test)]
-            eprintln!("control Host liveness renewed: revision={published_revision}");
         }
         let runtime = self
             .runtime
@@ -5544,25 +5637,32 @@ impl PluginManager {
             .clone();
         let mut connectors: Vec<serde_json::Value> = Vec::new();
         let mut observations = Vec::new();
+        let mut prepared_records = Vec::new();
+        // One cadence spans every item under this publication writer. Restarting
+        // the timer per item could let many short preparations exhaust the lease.
+        let mut renewal = Self::publication_renewal();
         for record in &records {
             // The signed preview is metadata. Only the Agent derives semantic fingerprints.
             let installer = self.installer.clone();
             let market = self.market.clone();
             let installed = record.clone();
-            let (submission, resource, execution_eligible) =
-                tokio::task::spawn_blocking(move || {
-                    let submission =
-                        Self::installed_submission_from(&installer, &market, &installed)?;
-                    Ok::<_, PluginError>((
-                        submission,
-                        Self::installed_resource_from(&installer, &installed)?,
-                        installer
-                            .verify_package_record(&installed, market.trust())
-                            .is_ok(),
-                    ))
+            let preparation = tokio::task::spawn_blocking(move || {
+                let submission = Self::installed_submission_from(&installer, &market, &installed)?;
+                Ok::<_, PluginError>((
+                    submission,
+                    Self::installed_resource_from(&installer, &installed)?,
+                    installer
+                        .verify_package_record(&installed, market.trust())
+                        .is_ok(),
+                ))
+            });
+            let (submission, resource, execution_eligible) = self
+                .await_publication_preparation(&agent, published_revision, &mut renewal, async {
+                    preparation
+                        .await
+                        .map_err(|_| PluginError::StorageUnavailable)?
                 })
-                .await
-                .map_err(|_| PluginError::StorageUnavailable)??;
+                .await?;
             if self.installer.records()?.revision != expected_store_revision {
                 return Err(PluginError::RevisionConflict);
             }
@@ -5571,6 +5671,16 @@ impl PluginManager {
                 serde_json::json!({"resource":resource,"enabled":record.enabled && execution_eligible,
                 "generation":record.generation}),
             );
+            if runtime.contains_key(&record.connector_instance_id) {
+                // Desired metadata cannot relabel a live legacy resource.
+                return Err(PluginError::AttachmentRejected);
+            }
+            prepared_records.push((record, resource, execution_eligible));
+        }
+        // All trusted artifact preparation and installation HTTP has completed.
+        // Sample the existing process owners only now, without relabeling them
+        // from desired configuration or refreshing a previously sampled frame.
+        for (record, resource, execution_eligible) in prepared_records {
             if let Some(owned) = managed.get(&record.connector_instance_id) {
                 let connector = serde_json::to_value(&owned.descriptor)
                     .map_err(|_| PluginError::InvalidContract)?;
@@ -5580,11 +5690,13 @@ impl PluginManager {
                     .ok_or(PluginError::InvalidContract)?
                     .retain(|field, _| resource.get(field).is_some());
                 let process = owned.process.lock().await;
-                let (view, age) = if let Some(process) = process.as_ref() {
+                let (view, age, sampled_at) = if let Some(process) = process.as_ref() {
                     if execution_eligible {
                         connectors.push(connector.clone());
                     }
-                    process.execution_observation()?
+                    let sampled_at = std::time::Instant::now();
+                    let (view, age) = process.execution_observation()?;
+                    (view, age, Some(sampled_at))
                 } else {
                     let mut terminal = owned
                         .terminal
@@ -5606,9 +5718,9 @@ impl PluginManager {
                         .checked_add(1)
                         .filter(|sequence| *sequence <= super::host::types::MAX_REVISION)
                         .ok_or(PluginError::RevisionConflict)?;
-                    (terminal.view, 0)
+                    (terminal.view, 0, None)
                 };
-                observations.push(
+                observations.push((
                     serde_json::json!({"resource":actual_resource,"generation":view.generation,
                     "sequence":view.sequence,"state":match view.state {
                         super::host::runtime::ExecutionState::Idle => "idle",
@@ -5617,7 +5729,8 @@ impl PluginManager {
                         super::host::runtime::ExecutionState::Draining => "draining",
                         super::host::runtime::ExecutionState::Unverifiable => "unverifiable",
                     },"ageMilliseconds":age}),
-                );
+                    sampled_at,
+                ));
                 for terminal in owned
                     .retired
                     .lock()
@@ -5643,19 +5756,15 @@ impl PluginManager {
                         .as_object_mut()
                         .ok_or(PluginError::InvalidContract)?
                         .retain(|field, _| resource.get(field).is_some());
-                    observations.push(
+                    observations.push((
                         serde_json::json!({"resource":retired,"generation":terminal.view.generation,
                         "sequence":terminal.view.sequence,"state":"idle","ageMilliseconds":0}),
-                    );
+                        None,
+                    ));
                 }
             } else if record.generation > 0 {
-                observations.push(serde_json::json!({"resource":resource,
-                    "generation":record.generation,"sequence":0,"state":"unknown","ageMilliseconds":5000}));
-            }
-            if runtime.contains_key(&record.connector_instance_id) {
-                // Legacy transport facts have no frozen V2 configuration/resource binding.
-                // Desired configuration must never relabel an already running process.
-                return Err(PluginError::AttachmentRejected);
+                observations.push((serde_json::json!({"resource":resource,
+                    "generation":record.generation,"sequence":0,"state":"unknown","ageMilliseconds":5000}), None));
             }
         }
         // Removed inventory does not erase the process owner's terminal proof.
@@ -5676,16 +5785,17 @@ impl PluginManager {
                 .lock()
                 .map_err(|_| PluginError::ResultUnknown)?;
             let terminal = current.as_mut().ok_or(PluginError::ResultUnknown)?;
-            observations.push(Self::terminal_observation(terminal)?);
+            observations.push((Self::terminal_observation(terminal)?, None));
             for terminal in owned
                 .retired
                 .lock()
                 .map_err(|_| PluginError::ResultUnknown)?
                 .iter_mut()
             {
-                observations.push(Self::terminal_observation(terminal)?);
+                observations.push((Self::terminal_observation(terminal)?, None));
             }
         }
+        let observations = Self::age_publication_observations(observations)?;
         let snapshot: super::host::agent_contract_generated::HostSnapshotV2 =
             super::host::agent_contract_validation::decode_private_control(
                 &serde_json::to_vec(
@@ -10686,6 +10796,236 @@ mod generic_package_transaction_tests {
         assert!(!added_maintenance);
     }
 
+    #[tokio::test]
+    async fn publication_never_refreshes_idle_sample_while_another_resource_prepares() {
+        use super::super::host::runtime::{shutdown_tests, ExecutionState};
+        let a = shutdown_tests::owned_native_fixture(1, false).await;
+        let b = shutdown_tests::owned_native_fixture(1, false).await;
+        let (a_view, a_age) = a.execution_observation().unwrap();
+        assert_eq!(a_view.state, ExecutionState::Idle);
+        assert!(a_view.sequence > 0);
+        let a_sample = std::time::Instant::now();
+        // A's real owned pipe reaches EOF while a second resource's read-only
+        // preparation is delayed. Neither event may refresh A's captured idle.
+        let (stopped, ()) = tokio::join!(
+            a.stop(std::time::Duration::from_secs(5)),
+            tokio::time::sleep(std::time::Duration::from_secs(6)),
+        );
+        stopped.unwrap();
+        let (b_view, b_age) = b.execution_observation().unwrap();
+        assert_eq!(b_view.state, ExecutionState::Idle);
+        let observations = PluginManager::age_publication_observations(vec![
+            (
+                serde_json::json!({"resource":"a", "state":"idle", "sequence":a_view.sequence,
+                "ageMilliseconds":a_age}),
+                Some(a_sample),
+            ),
+            (
+                serde_json::json!({"resource":"b", "state":"idle", "sequence":b_view.sequence,
+                "ageMilliseconds":b_age}),
+                Some(std::time::Instant::now()),
+            ),
+            (
+                serde_json::json!({"resource":"empty-tree", "state":"idle", "ageMilliseconds":0}),
+                None,
+            ),
+        ])
+        .unwrap();
+        b.stop(std::time::Duration::from_secs(5)).await.unwrap();
+        assert_eq!(observations[0]["state"], "unverifiable");
+        assert_eq!(observations[0]["ageMilliseconds"], 5000);
+        assert_eq!(observations[1]["state"], "idle");
+        assert!(observations[1]["ageMilliseconds"].as_u64().unwrap() < 5000);
+        assert_eq!(observations[2]["ageMilliseconds"], 0);
+    }
+
+    #[tokio::test]
+    async fn actual_publication_preparation_preserves_lease_across_many_short_items() {
+        let (_directory, manager, _verified, _bytes, _root) = setup(false);
+        let (mut child, stdin) = super::process_test_fixture::live_control_agent(&manager).await;
+        manager.publish_snapshot().await.unwrap();
+        let client = manager.agent.read().await.clone().unwrap();
+        let revision = manager.published_revision.load(Ordering::Acquire);
+        let writer = manager.snapshot_publish.lock().await;
+        let mut renewal = PluginManager::publication_renewal();
+        for _ in 0..4 {
+            manager
+                .await_publication_preparation(&client, revision, &mut renewal, async {
+                    tokio::time::sleep(std::time::Duration::from_secs(8)).await;
+                    Ok(())
+                })
+                .await
+                .unwrap();
+        }
+        let renewed = client.renew(&manager.host_generation, revision).await;
+        drop(writer);
+        drop(stdin);
+        child.wait().await.unwrap();
+        assert!(
+            renewed.is_ok(),
+            "several individually short items must retain the accepted lease: {renewed:?}"
+        );
+        assert_eq!(manager.published_revision.load(Ordering::Acquire), revision);
+    }
+
+    #[tokio::test]
+    async fn actual_publication_preparation_preserves_accepted_lease_during_slow_readonly_work() {
+        let (_directory, manager, _verified, _bytes, _root) = setup(false);
+        let (mut child, stdin) = super::process_test_fixture::live_control_agent(&manager).await;
+        manager.publish_snapshot().await.unwrap();
+        let client = manager.agent.read().await.clone().unwrap();
+        let revision = manager.published_revision.load(Ordering::Acquire);
+        assert!(revision > 0);
+        let writer = manager.snapshot_publish.lock().await;
+        let mut renewal = PluginManager::publication_renewal();
+        let prepared = manager
+            .await_publication_preparation(&client, revision, &mut renewal, async {
+                tokio::time::sleep(std::time::Duration::from_secs(31)).await;
+                Ok(())
+            })
+            .await;
+        let renewed = client.renew(&manager.host_generation, revision).await;
+        drop(writer);
+        drop(stdin);
+        child.wait().await.unwrap();
+        assert!(prepared.is_ok());
+        let renewed =
+            renewed.expect("slow read-only preparation must keep the accepted publication alive");
+        assert!(renewed.lease_active);
+        assert_eq!(renewed.revision, revision);
+        assert_eq!(
+            renewed.host_generation.as_deref(),
+            Some(manager.host_generation.as_str())
+        );
+        assert_eq!(manager.published_revision.load(Ordering::Acquire), revision);
+    }
+
+    #[tokio::test]
+    async fn publication_preparation_rejects_changed_ack_before_late_result() {
+        let (_directory, manager, _verified, _bytes, _root) = setup(false);
+        manager.published_revision.store(2, Ordering::Release);
+        let client = AgentPluginClient::new(
+            "http://127.0.0.1:1",
+            "fixture-runtime-token-0123456789abcdef".into(),
+        )
+        .unwrap();
+        let mut renewal = PluginManager::publication_renewal();
+        let result = manager
+            .await_publication_preparation(&client, 1, &mut renewal, async { Ok(()) })
+            .await;
+        assert!(matches!(result, Err(PluginError::AttachmentRejected)));
+        assert_eq!(manager.published_revision.load(Ordering::Acquire), 2);
+    }
+
+    #[tokio::test]
+    async fn actual_publication_preparation_rejects_closed_control_before_blocking_work_finishes() {
+        let (_directory, manager, _verified, _bytes, _root) = setup(false);
+        let (mut child, stdin) = super::process_test_fixture::live_control_agent(&manager).await;
+        manager.publish_snapshot().await.unwrap();
+        let client = manager.agent.read().await.clone().unwrap();
+        let revision = manager.published_revision.load(Ordering::Acquire);
+        drop(stdin);
+        child.wait().await.unwrap();
+        let (release, blocked) = std::sync::mpsc::channel();
+        let (completed, completion) = tokio::sync::oneshot::channel();
+        let readonly = tokio::task::spawn_blocking(move || {
+            blocked.recv().unwrap();
+            let _ = completed.send(());
+            Ok(())
+        });
+        let writer = manager.snapshot_publish.lock().await;
+        let mut renewal = PluginManager::publication_renewal();
+        let result = tokio::time::timeout(
+            // First renewal is at 10s and the existing control client has a
+            // 10s request deadline; the fixture must allow that failure to arrive.
+            std::time::Duration::from_secs(25),
+            manager.await_publication_preparation(&client, revision, &mut renewal, async {
+                readonly
+                    .await
+                    .map_err(|_| PluginError::StorageUnavailable)?
+            }),
+        )
+        .await;
+        release.send(()).unwrap();
+        completion.await.unwrap();
+        drop(writer);
+        assert!(
+            matches!(result, Ok(Err(_))),
+            "a closed control plane must reject before read-only work finishes: {result:?}"
+        );
+        assert_eq!(manager.published_revision.load(Ordering::Acquire), revision);
+    }
+
+    #[tokio::test]
+    async fn publication_preparation_with_no_ack_does_not_create_a_lease() {
+        let (_directory, manager, _verified, _bytes, _root) = setup(false);
+        let client = AgentPluginClient::new(
+            "http://127.0.0.1:1",
+            "fixture-runtime-token-0123456789abcdef".into(),
+        )
+        .unwrap();
+        let mut renewal = PluginManager::publication_renewal();
+        let result = manager
+            .await_publication_preparation(&client, 0, &mut renewal, async {
+                tokio::time::sleep(std::time::Duration::from_secs(11)).await;
+                Ok(())
+            })
+            .await;
+        assert!(result.is_ok());
+        assert_eq!(manager.published_revision.load(Ordering::Acquire), 0);
+    }
+
+    #[test]
+    fn lifecycle_query_without_owned_installation_remains_unknown() {
+        let (_directory, manager, _verified, _bytes, _root) = setup(false);
+        let observed = manager
+            .observe_provider_status("fixture-engineering")
+            .unwrap();
+        assert_eq!(observed.generation, 0);
+        assert_eq!(observed.sequence, 0);
+        assert_eq!(
+            observed.state,
+            super::super::host::runtime::ExecutionState::Unknown
+        );
+    }
+
+    #[tokio::test]
+    async fn lifecycle_query_reads_same_owned_observation_and_is_conservative_on_contention() {
+        let fixture = ReplacementFixture::new().await;
+        let observed = fixture
+            .manager
+            .observe_provider_status("fixture-engineering")
+            .unwrap();
+        let actual = fixture
+            .old
+            .process
+            .lock()
+            .await
+            .as_ref()
+            .unwrap()
+            .execution_observation()
+            .unwrap()
+            .0;
+        let guard = fixture.old.process.lock().await;
+        let contended = fixture
+            .manager
+            .observe_provider_status("fixture-engineering")
+            .unwrap();
+        drop(guard);
+        fixture.cleanup().await;
+        assert_eq!(observed.generation, actual.generation);
+        assert_eq!(observed.state, actual.state);
+        assert!(observed.sequence > 0);
+        assert_eq!(
+            observed.state,
+            super::super::host::runtime::ExecutionState::Idle
+        );
+        assert_eq!(
+            contended.state,
+            super::super::host::runtime::ExecutionState::Unknown
+        );
+    }
+
     impl ReplacementFixture {
         async fn new() -> Self {
             Self::new_with_live_control(false).await
@@ -10768,6 +11108,7 @@ mod generic_package_transaction_tests {
                     (3, &first),
                     (first_descriptor, &software),
                     &mut first_process,
+                    None,
                 )
                 .await
                 .unwrap();
@@ -10827,6 +11168,7 @@ mod generic_package_transaction_tests {
                     (self.store_revision, &self.desired),
                     (self.target.clone(), &self.software),
                     &mut self.candidate,
+                    None,
                 )
                 .await
         }
@@ -11055,6 +11397,7 @@ mod generic_package_transaction_tests {
                     ),
                     (fixture.target.clone(), &fixture.software),
                     &mut fixture.candidate,
+                    None,
                 )
                 .await
         } else {
@@ -11823,9 +12166,19 @@ mod generic_package_transaction_tests {
         );
     }
 
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     #[ignore = "requires HOST_PREPARE_FIXTURE_ARCHIVE from the read-only independent fixture build"]
     async fn actual_prepare_starts_verified_independent_fixture_and_commits_real_epochs() {
+        actual_prepare_with_issued_lifecycle(None).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[ignore = "requires HOST_PREPARE_FIXTURE_ARCHIVE with independently typed lifecycle status"]
+    async fn actual_prepare_publishes_issued_idle_status_to_live_agent() {
+        actual_prepare_with_issued_lifecycle(Some("idle")).await;
+    }
+
+    async fn actual_prepare_with_issued_lifecycle(lifecycle_state: Option<&str>) {
         eprintln!("fixture joint: validating signed installation");
         let archive = PathBuf::from(std::env::var_os("HOST_PREPARE_FIXTURE_ARCHIVE").unwrap());
         let bytes = std::fs::read(&archive).unwrap();
@@ -11898,6 +12251,15 @@ mod generic_package_transaction_tests {
         std::fs::write(&state_path, format!("{}\n", lines.join("\n"))).unwrap();
         eprintln!("fixture joint: production control startup");
         let (mut child, stdin) = super::process_test_fixture::live_control_agent(&manager).await;
+        if let Some(state) = lifecycle_state {
+            manager
+                .save_configuration(
+                    "fixture-engineering",
+                    manager.installer.records().unwrap().revision,
+                    serde_json::json!({"lifecycleTestState":state}),
+                )
+                .unwrap();
+        }
         let configuration = manager.get_configuration("fixture-engineering").unwrap();
         eprintln!("fixture joint: real prepare");
         let result = manager
@@ -11924,6 +12286,159 @@ mod generic_package_transaction_tests {
             manager.installer.package_records().unwrap()[0].generation,
             1
         );
+        assert_eq!(
+            manager
+                .installer
+                .configuration("fixture-engineering")
+                .unwrap()
+                .effective_resource_revision,
+            1
+        );
+        // This fixture attaches the actual control client directly, without
+        // configure_agent's production keepalive. Keep the accepted lease
+        // alive during synchronous fixture work, never during a publication.
+        let keepalive = tokio::spawn({
+            let manager = manager.clone();
+            async move {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                    let _publication = manager.snapshot_publish.lock().await;
+                    let revision = manager.published_revision.load(Ordering::Acquire);
+                    if revision == 0 {
+                        continue;
+                    }
+                    let Some(agent) = manager.agent.read().await.clone() else {
+                        return;
+                    };
+                    if agent
+                        .renew(&manager.host_generation, revision)
+                        .await
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
+            }
+        });
+        if lifecycle_state.is_some() {
+            let observed = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                loop {
+                    let query_started = std::time::Instant::now();
+                    let observed = manager
+                        .observe_provider_status("fixture-engineering")
+                        .unwrap();
+                    eprintln!(
+                        "fixture lifecycle query: elapsedMs={}, state={:?}, sequence={}",
+                        query_started.elapsed().as_millis(),
+                        observed.state,
+                        observed.sequence
+                    );
+                    if observed.state == super::super::host::runtime::ExecutionState::Idle
+                        && observed.sequence > 0
+                    {
+                        break observed;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                }
+            })
+            .await;
+            let admission = if observed.is_ok() {
+                manager.publish_snapshot().await.unwrap();
+                manager
+                    .acquire_resource_maintenance(
+                        "fixture-engineering",
+                        uuid::Uuid::new_v4(),
+                        "configure",
+                    )
+                    .await
+            } else {
+                Err(PluginError::ResultUnknown)
+            };
+            let admitted = admission.is_ok();
+            if let Ok(grant) = admission {
+                grant.finish("compensated").await.unwrap();
+            }
+            // The signed R1 owns its real, monotonic status stream. Exercise
+            // replacement from this actual idle source, without substituting
+            // a native test process with a fresh sequence counter.
+            let old = manager
+                .owned_managed
+                .lock()
+                .unwrap()
+                .get(&connector)
+                .unwrap()
+                .clone();
+            let replacement = if admitted {
+                let desired = manager
+                    .save_configuration(
+                        "fixture-engineering",
+                        manager.installer.records().unwrap().revision,
+                        serde_json::json!({"lifecycleTestState":"idle"}),
+                    )
+                    .unwrap();
+                assert_eq!(desired.revision, 2);
+                eprintln!("fixture joint: actual signed idle R1 replacement with signed R2");
+                manager
+                    .ensure_provider("fixture-engineering", &desired)
+                    .await
+            } else {
+                Err(PluginError::ResultUnknown)
+            };
+            let terminal = old.terminal.lock().unwrap().clone();
+            let current = manager
+                .owned_managed
+                .lock()
+                .unwrap()
+                .get(&connector)
+                .unwrap()
+                .clone();
+            let retired = current.retired.lock().unwrap().clone();
+            let replacement_live = current
+                .process
+                .lock()
+                .await
+                .as_mut()
+                .is_some_and(|process| process.is_running().unwrap());
+            let keepalive_healthy = !keepalive.is_finished();
+            keepalive.abort();
+            manager.shutdown().await;
+            drop(stdin);
+            child.wait().await.unwrap();
+            assert!(
+                observed.is_ok(),
+                "production prepare never decoded fresh issued idle status"
+            );
+            assert!(
+                admitted,
+                "live Agent must admit maintenance after actual idle observation publication"
+            );
+            let replacement = serde_json::to_value(
+                replacement.expect("actual signed idle R1 must safely prepare signed R2"),
+            )
+            .unwrap();
+            assert_eq!(replacement["configurationRevision"], 2);
+            assert_eq!(replacement["resourceRevision"], 2);
+            assert_eq!(replacement["generation"], 2);
+            assert_eq!(
+                replacement["providerBuildId"],
+                descriptor["providerBuildId"]
+            );
+            assert_eq!(
+                replacement["toolCatalogDigest"],
+                descriptor["toolCatalogDigest"]
+            );
+            assert!(replacement_live, "signed R2 must own a real live process");
+            assert_eq!(
+                terminal.unwrap().view.state,
+                super::super::host::runtime::ExecutionState::Idle
+            );
+            assert_eq!(retired.len(), 1);
+            assert!(
+                keepalive_healthy,
+                "test-owned accepted-lease renewal failed"
+            );
+            return;
+        }
         assert_eq!(
             manager
                 .installer
@@ -11983,9 +12498,11 @@ mod generic_package_transaction_tests {
         tokio::task::yield_now().await;
         assert!(!apply.is_finished());
         drop(owner_gate);
+        let denied = apply.await.unwrap();
         assert!(
-            apply.await.unwrap().is_err(),
-            "unknown old R1 cannot be replaced by desired R2"
+            matches!(denied, Err(PluginError::PluginBusy)),
+            "unknown old R1 must block desired R2 with maintenance busy: {:?}",
+            denied.as_ref().err()
         );
         assert_eq!(
             serde_json::to_value(&owned.descriptor).unwrap()["resourceRevision"],
@@ -11999,55 +12516,17 @@ mod generic_package_transaction_tests {
             .unwrap()
             .is_running()
             .unwrap());
-        // Ready-only signed Providers have no idle decoder yet. This approved
-        // test-only source substitutes the existing native component observation
-        // for R1, preserving its immutable resource descriptor/generation.
-        // R2 preparation below still runs the true signed Provider and real HTTP.
-        let ready_only = owned.process.lock().await.take().unwrap();
-        ready_only
-            .stop(std::time::Duration::from_secs(5))
-            .await
-            .unwrap();
-        *owned.process.lock().await =
-            Some(super::super::host::runtime::shutdown_tests::owned_native_fixture(1, false).await);
-        eprintln!("fixture joint: trusted native R1 replacement with signed R2 candidate");
-        let desired = manager.get_configuration("fixture-engineering").unwrap();
-        let replaced = manager
-            .ensure_provider("fixture-engineering", &desired)
-            .await;
-        eprintln!(
-            "fixture joint: replacement returned safeError={:?}",
-            replaced.as_ref().err()
-        );
-        let replacement_json = replaced
-            .as_ref()
-            .ok()
-            .map(|value| serde_json::to_value(value).unwrap());
-        let terminal = owned.terminal.lock().unwrap().clone();
-        let current = manager
-            .owned_managed
-            .lock()
-            .unwrap()
-            .get(&connector)
-            .unwrap()
-            .clone();
-        let retired = current.retired.lock().unwrap().clone();
+        // The true signed R1 remains Unknown and must retain its resource.
+        // The positive signed R1 -> R2 path is exercised by the idle case above.
+        let keepalive_healthy = !keepalive.is_finished();
+        keepalive.abort();
         manager.shutdown().await;
         drop(stdin);
         child.wait().await.unwrap();
         assert!(
-            replaced.is_ok(),
-            "guarded native R1→signed R2 must succeed: {replaced:?}"
+            keepalive_healthy,
+            "test-owned accepted-lease renewal failed"
         );
-        let replacement_json = replacement_json.unwrap();
-        assert_eq!(replacement_json["configurationRevision"], 2);
-        assert_eq!(replacement_json["resourceRevision"], 2);
-        assert_eq!(replacement_json["generation"], 2);
-        assert_eq!(
-            terminal.unwrap().view.state,
-            super::super::host::runtime::ExecutionState::Idle
-        );
-        assert_eq!(retired.len(), 1);
     }
 
     #[tokio::test]
