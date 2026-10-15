@@ -124,6 +124,8 @@ V2 callable 的基础接点保留官方 `MCPAdapter` 上下文，用公开 `Clie
 
 这些接点当前有真实 in-process／process MCP 组件测试。V2 偏好身份沿官方 MCP `Tool.name` 接受原始 Unicode、标点和长名称，仍核可信目录成员及 semantic fingerprint；V1 保留原 ASCII／128 字符限制。模型可见名称使用上述安全别名，不能把别名重新当作原始工具身份。
 
+V2 审批动作从原逻辑 scope 的冻结 publication、工具权限、普通配置及资源 revision 生成稳定 binding；相同可信发行的 transport 重连不改变动作摘要、permit 或 claim 身份。现有 NormalizedAction 同时保留真实 live ToolIdentity 用于连接检查与审计，不能用稳定摘要伪造连接实例。原 checkpoint 的 scope、Thread 和逻辑任务必须匹配，声明漂移、实际连接失效与硬限制仍即时拒绝。MCP 风险分类从官方 annotations typed model 的字段名派生，声明摘要继续使用原 wire annotations；只读 baseline 不因字段大小写变成 unknown。真实 registry、MCPAdapter 和官方 interrupt/resume 的组件验证覆盖同任务重连及 completed／unknown claim 防重发；这不替代真实工程软件验收。
+
 生产 Auth 准入通过 `run_scope.capture_logical_scope` 捕获逻辑配置，冻结 publication、普通值及 revision、工具选择、权限和独立 Skills 引用。当前 registry 捕获的是执行路径的插件；metadata-only、缺 Key 或工具全禁用插件的 Skills 来源及配置冻结仍待插件 Skills owner 接线，不能虚报其 callable 或占用旧资源。config 与 EffectiveRunContext checkpoint 仅保存 server-only opaque `plugin_scope_ref`／`pluginScopeRef`；完整配置留在当前进程的 scope，不复制到 Store、公开 Runtime Context 或模型消息。新消息捕获最新配置；官方恢复解析原 checkpoint 引用，拒绝缺失、已释放或不匹配的 scope，不重新读取 latest 代替旧任务。公开 config、context、state 与 command 更新不能注入这些权威字段。
 
 `composition.capture_scope_inputs` 已接入同一 registry 的生产资源捕获：完整 V2 安装 inventory 与当前已验证 publication 一致才准入，零插件也须收到明确的完整空 inventory，不回退到 fixture 输入。普通关闭只阻止新 scope，旧 scope 保留其实际资源；新配置未准备时不借旧资源执行。物理 factory 使用 `borrow_logical_catalog` 按冻结 descriptor、selection 和 expected digest 重开官方 MCPAdapter，在同一任务中关闭其 client context；factory finally 不释放逻辑资源或 Skills。终结复用官方 runs.get、Thread checkpoint 和当前逻辑任务的未结 execution-attempt 读回，再核 registry epoch、引用及可信 Provider 状态；读回缺失、并发新准入、审批暂停或执行未知都保留引用。只读 inspection 复用惰性 middleware，保留执行图拓扑与 state schema，不捕获 scope、Skills 快照或工程资源。

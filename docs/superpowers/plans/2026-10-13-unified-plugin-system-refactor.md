@@ -12,7 +12,7 @@
 
 **Status / Authorization:** 用户已正式批准并授权完整 T01–T36 实施；按当前 DAG、Superpowers 实施／TDD／验证及逐任务审查推进。每任务完成验收后独立 Commit、普通 fast-forward Push 并核实远程 SHA，不夹带无关修改或既有未经授权历史。T06 公开仓库创建、必要源码同步和 Actions 验证已授权；正式 Stable Release／市场收录必须等待最后确认。当前阶段任务证据见下表；历史文档轮次的未执行记录不作为当前进度。
 
-### 实施记录（2026-10-13—14）
+### 实施记录（2026-10-13—15）
 
 执行基线：`D:/AI/Opendesign`，分支 `005-desktop-agent-product`，HEAD `97d238637b6ae71054ee2c1c285092aadcebd33d`；工作区／index 干净，`origin/005-desktop-agent-product` 实际远程 SHA 相同。两份批准文档及五角色配置已经存在于该基线；没有新 worktree／分支。当前显式依赖表核对为 36 任务、113 条直接依赖、无环；此前实施记录的 95 是计数错误，依赖边未变，历史文档检查计数不替代当前 DAG。
 
@@ -35,10 +35,11 @@
 | T13       | 最终Cargo306 passed／11 ignored、focused31；15hash／Sol High fix1、fmt／Clippy／check通过；Rust→TS→P owner5字节一致、TypeScript／CLI1、P6／完整49通过；无真实Key／SDK／资源归零主张                                         | M Commit `5fd6b39e`、P Commit `f58b80e3` 均已普通Push并核实远程SHA；Actions `38508300726` completed/success，根49／内部fixture4通过，真实Provider未迁入未执行                                                                           |
 | T14       | 最终Cargo323 passed／11 ignored、46 summaries、零warning；11hash及fmt／Clippy／check通过；Sol High两轮scoped复审批准，owned child／descendant、HTTP候选发表与CAS回归通过；工程连接与维护生产接线仍待后续owner               | M Commit `a7a8d116` 已普通Push到既有005分支并核实远程SHA；产品联合验收仍保留未勾选项                                                                                                                                                    |
 | T19       | Agent876 passed／49 skipped／2官方beta；Rust323 passed／11 ignored、fmt／Clippy／check；27+9hash、生成／TypeScript及Sol High fix1批准；真实生产pin／准入／终结仍归T20                                                       | M `408467ca54ca12558663aba41eff7b748b61e725`；P `3bb729c158f9ac93502e1f7745a593d9702d9607`，普通Push及远程SHA均核实；P49 tests PASS；Actions38540447501 completed/success（根49与独立fixture4；两个真实Provider尚未迁入，其测试未执行） |
-| T20       | Agent955 passed／49 skipped／2官方beta；Rust354 passed／18 ignored、46 summaries、fmt／Clippy／check；签名fixture＋生产HTTP R1→R2 1PASS221.15s，V2父退出保留1PASS16.14s；Sol High范围审查批准                               | M功能验收完成，精确Commit／Push及P同源契约同步待执行；跨仓库交付尚未完成                                                                                                                                                                |
+| T20       | Agent955 passed／49 skipped／2官方beta；Rust354 passed／18 ignored、46 summaries、fmt／Clippy／check；签名fixture＋生产HTTP R1→R2 1PASS221.15s，V2父退出保留1PASS16.14s；Sol High范围审查批准                               | M 0e91541a13e3e260926617311c3ff3e7c94328cc；P 9dcc568fecdbe2f6fb04d5ae2fdcc21af6302e5f，普通Push与GitHub分支SHA均核实；P导入6／完整49通过（641.419s），Actions38602302740 completed/success（精确9dcc SHA），真实Provider未迁入，不声明软件验收                                                                                                                                                                |
+| T21 | 稳定 action/claim、真实 registry/MCPAdapter/官方恢复组件验证；focused155／最终 full977 passed、49 skipped、2既有beta warnings；五SHA冻结，Sol High复审批准 | 本地任务验收完成；Commit／普通Push／远程核实进行中，不声明已交付 |
 | 其他任务  | 尚未验收                                                                                                                                                                                                                    | 无任务 Commit／Push                                                                                                                                                                                                                     |
 
-当前子智能体接口没有 `agent_type` 选择参数，显式读取已批准角色指令并按角色写明模型／强度派发，不静默继承。新派发曾因既有 pending_init 名额耗尽被拒绝；主智能体继续 T01，空位释放后已派发 Sol High 逐任务审查。最多 3 子智能体，不含主智能体。
+初始实施会话未暴露角色参数时，按已批准 TOML 显式派发模型／强度；当前接口已暴露 `agent_type`，直接使用已加载的 od_explorer／od_deep_analyst／od_implementer／od_reviewer／od_verifier 角色，不静默继承或回退。曾发生 pending_init 名额与模型容量限制，按实际 live 状态恢复任务，不据此声称任务完成。最多 3 子智能体，不含主智能体。
 
 ## 已定稿的执行方式与可执行拓扑
 
@@ -1085,14 +1086,14 @@ assert owner_verification_borrow_allowed and ordinary_tool_during_maintenance_re
 
 **Files:**
 
-- Modify `M/apps/backend/agent-server/app/agent/params/middleware/approval/{normalizer.py,gate.py,types.py,middleware.py}`
-- Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/{catalog.py,execution_gate.py}`
-- Modify `M/apps/backend/agent-server/tests/agent/{test_approval_action_normalizer.py,test_approval_gate.py,test_plugin_execution_gate.py}`
+- Modify `M/apps/backend/agent-server/app/agent/params/middleware/approval/{normalizer.py,middleware.py}`；`gate.py`／`types.py` 的既有 ActionIdentity、ExecutionPermit 与 claim owner 保留，只读核对并回归。
+- Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/catalog.py`；`execution_gate.py` 保留既有真实资源准入，只读核对并回归。
+- Modify `M/apps/backend/agent-server/tests/agent/test_approval_action_normalizer.py`；回归已有 `test_approval_gate.py`／`test_plugin_execution_gate.py`。
 - Modify `M/apps/backend/agent-server/tests/integration/test_plugin_approval_execution.py`
 
-**官方接点／Interfaces:** 保留当前 `ActionNormalizer.normalize(tool_call: Mapping[str,object], *, mcp_registry: MCPRegistry | None = None, network_mode: Literal["offline","online"] = "offline") -> NormalizedAction`，内部新增 `plugin_action_binding(scope: LogicalPluginScope, native_tool_name: str) -> dict[str,object]` 产生稳定release/config/catalog/tool binding；ExecutionGate继续当前 `ExecutionAttemptRepository.claim` 与 `ExecutionGate.dispatch(*, action, identity, permit, handler)` owner。不换logicalID、toolCallID、grant/permit/claim事实；连接校验单独live descriptor。
+**官方接点／Interfaces:** 保留当前 `ActionNormalizer.normalize(tool_call: Mapping[str,object], *, mcp_registry: MCPRegistry | None = None, network_mode: Literal["offline","online"] = "offline") -> NormalizedAction`，内部新增 `plugin_action_binding(scope: LogicalPluginScope, native_tool_name: str, *, identity: PluginIdentityV2 | None = None) -> dict[str,object]` 产生稳定release/config/catalog/tool binding；跨插件同名时须传真实稳定身份，缺失或歧义拒绝。ExecutionGate继续当前 `ExecutionAttemptRepository.claim` 与 `ExecutionGate.dispatch(*, action, identity, permit, handler)` owner。不换logicalID、toolCallID、grant/permit/claim事实；连接校验单独live descriptor，NormalizedAction 仍保留实际 live ToolIdentity，不以摘要伪造连接身份。
 
-- [ ] **Step 1：test_preference_and_configuration_edits_do_not_change_pending_action、test_matching_generation_reconnect_preserves_action_hash、test_prior_claim_never_dispatches_twice、test_contract_or_hard_deny_still_rejects。** 断言同一logical/toolcall/action旧claim存在时dispatch总数1，permit上下文不符安全失败。
+- [x] **Step 1：test_preference_and_configuration_edits_do_not_change_pending_action、test_matching_generation_reconnect_preserves_action_hash、test_prior_claim_never_dispatches_twice、test_contract_or_hard_deny_still_rejects。** 断言同一logical/toolcall/action旧claim存在时dispatch总数1，permit上下文不符安全失败。
 
 ```python
 assert pending_action_hash == resumed_action_hash
@@ -1100,10 +1101,12 @@ assert claim_key_before == claim_key_after
 assert engineering_dispatch_count == 1 and hard_deny_still_enforced
 ```
 
-- [ ] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/agent/test_approval_action_normalizer.py tests/agent/test_approval_gate.py tests/agent/test_plugin_execution_gate.py tests/integration/test_plugin_approval_execution.py`；预期当前generation/livepreference参与action使目标FAIL。
-- [ ] **Step 3：用plugin_action_binding替换livegeneration参与普通动作身份的部分。** canonical args/hardpolicy/permit/attempt原机制保持；mcp transport重新discovery且artifact/build/catalog/冻结普通config完全匹配才可重新绑定；身份漂移拒绝，已dispatch从不通过改hash/key恢复。软件busy、断连、credential真实性仍即时生效。
-- [ ] **Step 4：tests PASS＋approve/reject各自官方Command恢复与旧scope断言。** metadata notready故障不吞interrupt/取消，已claim unknown不重发，即使newphysicalrun。
-- [ ] **Step 5：出口／失败：** 新插件仍走原安全pipeline，首批无新elicitation审批系统；真实工程操作防重放证据T32/T33/T34补，fixture绿灯不称exactly-once。
+- [x] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/agent/test_approval_action_normalizer.py tests/agent/test_approval_gate.py tests/agent/test_plugin_execution_gate.py tests/integration/test_plugin_approval_execution.py`；预期当前generation/livepreference参与action使目标FAIL。
+- [x] **Step 3：用plugin_action_binding替换livegeneration参与普通动作身份的部分。** canonical args/hardpolicy/permit/attempt原机制保持；mcp transport重新discovery且artifact/build/catalog/冻结普通config完全匹配才可重新绑定；身份漂移拒绝，已dispatch从不通过改hash/key恢复。软件busy、断连、credential真实性仍即时生效。
+- [x] **Step 4：tests PASS＋approve/reject各自官方Command恢复与旧scope断言。** metadata notready故障不吞interrupt/取消，已claim unknown不重发，即使newphysicalrun。
+- [x] **Step 5：出口／失败：** 新插件仍走原安全pipeline，首批无新elicitation审批系统；真实工程操作防重放证据T32/T33/T34补，fixture绿灯不称exactly-once。
+
+**本任务实际验收（2026-10-15）：** 原 transport generation／live preference 参与 pending action 摘要的行为 RED 已修复；稳定 binding 来自原 scope，实际 live ToolIdentity 保留，缺失／歧义／disabled 与真实声明漂移拒绝。真实 registry＋两次 MCPAdapter discovery＋官方 checkpoint/Command 恢复覆盖 approve／reject、已完成／unknown claim 不重发及资源结算；这些是组件证据，不替代 T32–T34 工程验收。Sol High 审查发现的 annotations 字段别名 P2 经真实 MCP RED 3 failed／1 passed 后修正，wire hash 保持，指定及邻接十文件 155 passed（45.03s）。最终冻结候选完整 `uv run --frozen python -m pytest -q`：977 passed／49 skipped／2 既有官方 beta warnings，793.75s，exit0；五文件执行前后 SHA 一致，Sol High scoped 复审批准，无未结 P1／P2。未改变 public DTO、schema、ExecutionGate/claim owner、Workspace、知识库或独立 Skills。完整生产 Stop／放弃结算仍归 T22；真实软件和 UI 验收尚未执行。本任务 Commit／普通 Push／远程 SHA 另行核实后记录交付。
 
 ### Task 22 / T22：Stop／放弃整群审批与安全结算接线
 

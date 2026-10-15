@@ -41,6 +41,7 @@ from app.agent.params.middleware.approval.types import (
     NormalizedAction,
 )
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
+from app.agent.plugin_runtime.registry import PluginRuntimeError
 from app.agent.params.model.environment import ModelEnvironment
 from app.agent.run_context import EffectiveRunContext
 
@@ -204,6 +205,19 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
     def _permit_value(permit: ExecutionPermit) -> dict[str, object]:
         return permit.model_dump(mode="json")
 
+    @staticmethod
+    def _scope_registry(registry: PluginToolCatalog, effective: EffectiveRunContext | None) -> PluginToolCatalog:
+        if not any(getattr(entry, "plugin_identity", None) is not None
+                   for entry in registry.tools_by_adapter_name.values()):
+            return registry
+        from app.agent.plugin_runtime.run_scope import resolve_logical_scope
+        if effective is None or effective.plugin_scope_ref is None:
+            raise PluginRuntimeError("scopeUnavailable")
+        scope = resolve_logical_scope(effective.plugin_scope_ref, effective.thread_id)
+        if scope.logical_run_id != effective.logical_run_id:
+            raise PluginRuntimeError("scopeUnavailable")
+        return registry.for_scope(scope)
+
     async def awrap_model_call(
         self,
         request: ModelRequest,
@@ -215,6 +229,10 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             return response
         effective = self._effective(request.state)
         registry = await self.registry_service.get_registry_for_runtime(request.runtime)
+        try:
+            registry = self._scope_registry(registry, effective)
+        except PluginRuntimeError:
+            registry = PluginToolCatalog()
         evaluations: list[dict[str, object]] = []
         pending: list[dict[str, object]] = []
         permits: list[dict[str, object]] = []
@@ -484,13 +502,14 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             request.runtime
         )
         try:
+            registry = self._scope_registry(registry, effective)
             action = self.normalizer.normalize(
                 tool_call,
                 mcp_registry=registry,
                 network_mode=effective.sandbox_network_mode,
             )
             identity = self._identity(effective, tool_call, action)
-        except (ActionNormalizationError, ValueError):
+        except (ActionNormalizationError, ValueError, PluginRuntimeError):
             return _safe_tool_error(tool_call, "PERMISSION_REVIEW_REQUIRED")
         if self._is_user_denied(request.state, identity):
             return _safe_tool_error(tool_call, "PERMISSION_ACTION_DENIED")

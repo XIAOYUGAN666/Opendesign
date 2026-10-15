@@ -88,6 +88,7 @@ def _action(
     payload: dict[str, object],
     risk: str,
     tool_identity: ToolIdentity | None = None,
+    stable_tool_identity: Mapping[str, object] | None = None,
 ) -> NormalizedAction:
     hashed = {
         "schemaVersion": 1,
@@ -96,7 +97,9 @@ def _action(
         "payload": payload,
         "risk": risk,
         "toolIdentity": (
-            None
+            dict(stable_tool_identity)
+            if stable_tool_identity is not None
+            else None
             if tool_identity is None
             else {
                 "connectorInstanceId": tool_identity.connector_instance_id,
@@ -276,6 +279,27 @@ class ActionNormalizer:
                     raise ActionNormalizationError(
                         "ACTION_ARGUMENTS_INVALID"
                     ) from error
+                binding = getattr(mcp_registry, "action_bindings", {}).get(name)
+                if binding is not None:
+                    return _action(
+                        kind="mcp",
+                        tool_name=name,
+                        payload={
+                            "pluginBinding": dict(binding),
+                            "nativeToolName": entry.identity.tool_name,
+                            "argsSha256": args_hash,
+                            "annotationRevision": binding["annotationRevision"],
+                            "toolApprovalPreference": binding["toolApprovalPreference"],
+                        },
+                        risk=binding["risk"],
+                        # Keep actual routing identity for existing presentation;
+                        # permits/claims hash only original stable authority.
+                        tool_identity=entry.identity,
+                        stable_tool_identity={
+                            "identity": binding["identity"],
+                            "nativeToolName": binding["nativeToolName"],
+                        },
+                    )
                 return _action(
                     kind="mcp",
                     tool_name=name,
