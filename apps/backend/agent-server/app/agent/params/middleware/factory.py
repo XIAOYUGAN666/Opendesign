@@ -78,9 +78,12 @@ def create_composer_reference_middleware(*, plugin_catalog: PluginToolCatalog) -
             return await handler(request)
         skills = {}
         for skill in request.state.get("skills_metadata", []) or []:
-            match = re.fullmatch(r"/skills/([a-z][a-z0-9-]{0,63})/SKILL\.md", skill["path"])
+            match = re.fullmatch(r"/skills/(?:\.plugin-sources/(plugin-[0-9a-f]{16})/)?([a-z][a-z0-9-]{0,63})/SKILL\.md", skill["path"])
             if match:
-                skills[match[1]] = skill
+                identifier = f"{match[1]}--{match[2]}" if match[1] else match[2]
+                # A trusted ID must designate exactly one actual metadata path.
+                # Never resolve a missing ID by native/display name.
+                skills[identifier] = None if identifier in skills else skill
         available_tools = {
             tool.get("name") if isinstance(tool, dict) else tool.name
             for tool in request.tools

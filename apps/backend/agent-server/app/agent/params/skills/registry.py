@@ -15,14 +15,21 @@ from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.alias_generators import to_camel
+from app.agent.plugin_runtime.types import PluginIdentityV2, PluginVersion
 
 
 class SkillRuntimeError(Exception):
     def __init__(self, category: str):
         self.category = category
         super().__init__(category)
+
+
+class SkillSnapshotCleanupError(SkillRuntimeError):
+    def __init__(self, snapshot):
+        super().__init__("snapshotCleanupFailed")
+        self.snapshot = snapshot
 
 
 class Contract(BaseModel):
@@ -44,12 +51,49 @@ class SkillFileV1(Contract):
         return value
 
 
+class SkillSourceV2(Contract):
+    kind: Literal["imported", "plugin"]
+    source_id: str = Field(pattern=r"^[a-z][a-z0-9-]{0,63}$")
+    skill_id: str = Field(pattern=r"^[a-z][a-z0-9-]{0,63}$")
+    plugin_identity: PluginIdentityV2 | None = None
+    package_version: PluginVersion | None = None
+    content_digest: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
+
+    @model_validator(mode="after")
+    def valid_origin(self):
+        if self.kind == "plugin":
+            if self.plugin_identity is None or self.package_version is None:
+                raise ValueError("plugin origin required")
+            origin = self.plugin_identity.sourceIdentity + "\0" + self.plugin_identity.packageId
+            expected = "plugin-" + hashlib.sha256(origin.encode("utf-8")).hexdigest()[:16]
+            if self.source_id != expected:
+                raise ValueError("invalid plugin source identity")
+        elif self.plugin_identity is not None or self.package_version is not None or self.source_id != "imported":
+            raise ValueError("invalid imported source identity")
+        return self
+
+
 class HostSkillV1(Contract):
-    id: str = Field(pattern=r"^[a-z][a-z0-9-]{0,63}$")
+    id: str = Field(pattern=r"^[a-z][a-z0-9-]{0,127}$")
     digest: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
-    source: Literal["bundled", "local"]
+    source: Literal["bundled", "local", "plugin"]
     trusted: bool
     files: list[SkillFileV1] = Field(min_length=1, max_length=256)
+    source_identity: SkillSourceV2 | None = None
+
+    @model_validator(mode="after")
+    def valid_source(self):
+        origin = self.source_identity
+        if self.source == "plugin":
+            if (origin is None or origin.kind != "plugin" or not self.trusted
+                    or self.id != origin.source_id + "--" + origin.skill_id):
+                raise ValueError("invalid plugin skill identity")
+        elif (re.fullmatch(r"[a-z][a-z0-9-]{0,63}", self.id) is None
+              or (origin is not None and (origin.kind != "imported" or origin.skill_id != self.id))):
+            raise ValueError("invalid imported skill identity")
+        if origin is not None and origin.content_digest != self.digest:
+            raise ValueError("source content mismatch")
+        return self
 
 
 class SkillHostSnapshotV1(Contract):
@@ -65,7 +109,7 @@ class SkillActivationUpdateV1(Contract):
 
 
 class SkillActivationItemV1(Contract):
-    id: str = Field(pattern=r"^[a-z][a-z0-9-]{0,63}$")
+    id: str = Field(pattern=r"^[a-z][a-z0-9-]{0,127}$")
     digest: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
     synced: bool
     enabled: bool
@@ -109,7 +153,8 @@ def _decode(skill: HostSkillV1) -> dict[str, bytes]:
         frontmatter = decoded["SKILL.md"].decode("utf-8").split("---", 2)[1]
     except (UnicodeDecodeError, IndexError) as error:
         raise SkillRuntimeError("invalidRequest") from error
-    if f"name: {skill.id}" not in frontmatter.splitlines():
+    native_name = skill.source_identity.skill_id if skill.source_identity else skill.id
+    if f"name: {native_name}" not in frontmatter.splitlines():
         raise SkillRuntimeError("invalidRequest")
     inventory.sort(key=lambda item: str(item["relativePath"]))
     encoded = json.dumps(inventory, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -149,11 +194,19 @@ class SkillRuntimeRegistry:
         temporary.replace(self._root / "activation.v1.json")
 
     def publish(self, value: SkillHostSnapshotV1) -> dict:
+        value = value.model_copy(deep=True)
         decoded: dict[str, dict[str, bytes]] = {}
+        origins = {}
         for skill in value.skills:
             if skill.id in decoded:
                 raise SkillRuntimeError("invalidRequest")
             decoded[skill.id] = _decode(skill)
+            origin = skill.source_identity
+            if origin is not None and origin.kind == "plugin":
+                full_origin = (origin.plugin_identity, origin.package_version)
+                if origin.source_id in origins and origins[origin.source_id] != full_origin:
+                    raise SkillRuntimeError("invalidRequest")
+                origins[origin.source_id] = full_origin
         with self._lock:
             if self._snapshot and self._snapshot.host_generation == value.host_generation:
                 if value.revision < self._snapshot.revision:
@@ -181,7 +234,7 @@ class SkillRuntimeRegistry:
                 "hostRevision": snapshot.revision if snapshot else None,
                 "skills": [
                     {"id": skill.id, "digest": skill.digest, "synced": True,
-                     "enabled": skill.trusted and self._enabled.get(skill.id) == skill.digest}
+                     "enabled": skill.trusted and (skill.source == "plugin" or self._enabled.get(skill.id) == skill.digest)}
                     for skill in snapshot.skills
                 ] if snapshot else [],
             }).model_dump(by_alias=True)
@@ -196,6 +249,8 @@ class SkillRuntimeRegistry:
             skill = next((item for item in snapshot.skills if item.id == skill_id), None)
             if skill is None:
                 raise SkillRuntimeError("unknownSkill")
+            if skill.source == "plugin":
+                raise SkillRuntimeError("pluginOwnedSkill")
             if enabled and not skill.trusted:
                 raise SkillRuntimeError("trustRequired")
             next_enabled = dict(self._enabled)
@@ -215,26 +270,68 @@ class SkillRuntimeRegistry:
             return {
                 skill.id: dict(self._contents[skill.id])
                 for skill in self._snapshot.skills
-                if skill.trusted and self._enabled.get(skill.id) == skill.digest
+                if skill.trusted and (skill.source == "plugin" or self._enabled.get(skill.id) == skill.digest)
             }
 
-    def make_run_snapshot(self) -> SkillRunSnapshot:
+    def make_run_snapshot(self, sources: tuple[SkillSourceV2, ...] | None = None) -> SkillRunSnapshot:
         with self._lock:
             active = self.active_files()
             activation_revision = self._revision
+            skills = tuple(self._snapshot.skills) if self._snapshot else ()
+            if sources is not None:
+                expected = {source.model_dump_json() for source in sources}
+                actual = {skill.source_identity.model_dump_json() for skill in skills
+                          if skill.source == "plugin" and skill.source_identity.model_dump_json() in expected}
+                if actual != expected:
+                    raise SkillRuntimeError("sourceUnavailable")
+                active = {skill.id: active[skill.id] for skill in skills if skill.id in active
+                          and (skill.source != "plugin" or skill.source_identity.model_dump_json() in expected)}
+        by_id = {skill.id: skill for skill in skills}
+        plugin_mounts = {by_id[skill_id].source_identity.source_id for skill_id in active
+                         if by_id[skill_id].source == "plugin"}
+        # Imported IDs must start with a letter, so this private projection
+        # directory cannot overlap any independent import's native mount.
+        discovery_sources = ("/skills/", *(f"/skills/.plugin-sources/{source_id}/" for source_id in sorted(plugin_mounts)))
         parent = self._root / "run-snapshots"
         parent.mkdir(parents=True, exist_ok=True)
         root = parent / uuid4().hex
         root.mkdir()
-        for skill_id, files in active.items():
-            for relative, content in files.items():
-                target = root / skill_id / Path(*relative.split("/"))
-                target.parent.mkdir(parents=True, exist_ok=True)
-                with target.open("xb") as file:
-                    file.write(content)
-                    file.flush()
-                    os.fsync(file.fileno())
-        return SkillRunSnapshot(root=root, activation_revision=activation_revision, parent=parent)
+        try:
+            for skill_id, files in active.items():
+                source = by_id[skill_id].source_identity
+                mount = root / ".plugin-sources" / source.source_id / source.skill_id if source and source.kind == "plugin" else root / skill_id
+                for relative, content in files.items():
+                    target = mount / Path(*relative.split("/"))
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with target.open("xb") as file:
+                        file.write(content)
+                        file.flush()
+                        os.fsync(file.fileno())
+        except BaseException:
+            try:
+                shutil.rmtree(root)
+            except OSError as error:
+                raise SkillSnapshotCleanupError(SkillRunSnapshot(root, activation_revision, parent, discovery_sources)) from error
+            raise
+        return SkillRunSnapshot(root=root, activation_revision=activation_revision, parent=parent,
+                                discovery_sources=discovery_sources)
+
+    def plugin_sources(self, publications) -> tuple[SkillSourceV2, ...]:
+        """Bind trusted static bytes to this admission's actual enabled releases."""
+        with self._lock:
+            enabled = {preview.publication.identity.model_dump_json(): preview.publication for preview in publications}
+            sources = []
+            for skill in self._snapshot.skills if self._snapshot else ():
+                source = skill.source_identity
+                if skill.source != "plugin":
+                    continue
+                publication = enabled.get(source.plugin_identity.model_dump_json())
+                if publication is None:
+                    continue
+                if publication.identity != source.plugin_identity or publication.pluginVersion != source.package_version:
+                    raise SkillRuntimeError("sourceUnavailable")
+                sources.append(source.model_copy(deep=True))
+            return tuple(sources)
 
     def empty_root(self) -> Path:
         root = self._root / "empty"
@@ -247,12 +344,14 @@ class SkillRunSnapshot:
     root: Path
     activation_revision: int
     parent: Path
+    discovery_sources: tuple[str, ...] = ("/skills/",)
 
     def close(self) -> None:
         # The root is generated by this registry and must remain inside its private projection parent.
         if self.root.parent != self.parent or not re.fullmatch(r"[0-9a-f]{32}", self.root.name):
             raise SkillRuntimeError("invalidState")
-        shutil.rmtree(self.root)
+        if self.root.exists():
+            shutil.rmtree(self.root)
 
 
 _registry: SkillRuntimeRegistry | None = None

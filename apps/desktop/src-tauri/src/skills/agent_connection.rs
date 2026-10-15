@@ -1,29 +1,14 @@
 use std::time::Duration;
 
 use reqwest::{redirect::Policy, Client, StatusCode};
-use serde::Deserialize;
 
 use super::{snapshot::SkillHostSnapshotV1, types::SkillPublicError};
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SkillAgentItemV1 {
-    pub id: String,
-    pub digest: String,
-    pub synced: bool,
-    pub enabled: bool,
-}
+pub use super::agent_contract_generated::{
+    SkillActivationItemV1 as SkillAgentItemV1, SkillActivationStatusV1 as SkillAgentStatusV1,
+};
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SkillAgentStatusV1 {
-    pub schema_version: u32,
-    pub revision: u64,
-    pub host_generation: Option<String>,
-    pub host_revision: Option<u64>,
-    pub skills: Vec<SkillAgentItemV1>,
-}
-
+#[derive(Clone)]
 pub struct AgentSkillClient {
     endpoint: String,
     token: String,
@@ -120,15 +105,18 @@ impl AgentSkillClient {
         }
         let status: SkillAgentStatusV1 = serde_json::from_slice(&bytes)
             .map_err(|_| SkillPublicError::new("invalidAgentResponse"))?;
-        if status.schema_version != 1
-            || status.host_generation.as_deref() != Some(&snapshot.host_generation)
-            || status.host_revision != Some(snapshot.revision)
+        if status.host_generation.as_deref() != Some(snapshot.host_generation.as_str())
+            || status
+                .host_revision
+                .and_then(|revision| u64::try_from(revision).ok())
+                != Some(snapshot.revision)
             || status.skills.len() != snapshot.skills.len()
             || snapshot.skills.iter().any(|skill| {
-                !status
-                    .skills
-                    .iter()
-                    .any(|item| item.id == skill.id && item.digest == skill.digest && item.synced)
+                !status.skills.iter().any(|item| {
+                    item.id.as_str() == skill.id.as_str()
+                        && item.digest.as_str() == skill.digest.as_str()
+                        && item.synced
+                })
             })
         {
             return Err(SkillPublicError::new("invalidAgentResponse"));

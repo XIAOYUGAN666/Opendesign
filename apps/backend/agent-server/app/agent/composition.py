@@ -26,6 +26,7 @@ def build_agent_graph(
     logger: logging.Logger | None = None,
     plugin_catalog: PluginToolCatalog | None = None,
     skills_root: Path | None = None,
+    skills_sources: tuple[str, ...] | None = None,
     attachment_backend: BackendProtocol | None = None,
     attachment_middleware: object | None = None,
 ) -> Any:
@@ -43,6 +44,7 @@ def build_agent_graph(
         effective_run_context=effective_run_context,
         plugin_catalog=plugin_catalog,
         skills_root=skills_root,
+        skills_sources=skills_sources,
         attachment_backend=attachment_backend,
         attachment_middleware=attachment_middleware,
     )

@@ -71,6 +71,40 @@ async def test_missing_skill_has_safe_actionable_error(text):
 
 
 @pytest.mark.asyncio
+async def test_plugin_source_qualified_id_resolves_exact_trusted_path_without_native_fallback():
+    source = "plugin-0123456789abcdef"
+    req = request(f":skill[Review]{{name={source}--review}}")
+    req.state["skills_metadata"].append({"name": "review", "description": "Plugin review",
+        "path": f"/skills/.plugin-sources/{source}/review/SKILL.md"})
+    hint = (await capture(req)).system_message.content_blocks[-1]["text"]
+    assert f"/skills/.plugin-sources/{source}/review/SKILL.md" in hint
+    imported = request(":skill[Review]{name=review}")
+    imported = imported.override(state={"skills_metadata": list(req.state["skills_metadata"])})
+    assert "Read /skills/review/SKILL.md" in (await capture(imported)).system_message.content_blocks[-1]["text"]
+    imported.state["skills_metadata"] = imported.state["skills_metadata"][1:]
+    with pytest.raises(ValueError, match="重新选择"):
+        await capture(imported)
+
+
+@pytest.mark.asyncio
+async def test_duplicate_trusted_skill_identity_is_rejected():
+    req = request()
+    req.state["skills_metadata"].append(dict(req.state["skills_metadata"][0]))
+    with pytest.raises(ValueError, match="重新选择"):
+        await capture(req)
+
+
+@pytest.mark.asyncio
+async def test_imported_nested_metadata_cannot_impersonate_plugin_source():
+    source = "plugin-0123456789abcdef"
+    req = request(f":skill[Spoof]{{name={source}--review}}")
+    req = req.override(state={"skills_metadata": [{"name": "review", "description": "Nested imported resource",
+        "path": f"/skills/{source}/review/SKILL.md"}]})
+    with pytest.raises(ValueError, match="重新选择"):
+        await capture(req)
+
+
+@pytest.mark.asyncio
 async def test_stale_generation_is_not_substituted(monkeypatch):
     eligible = AsyncMock(return_value=[SimpleNamespace(packageId="rhino", connectorInstanceId="current", generation=2)])
     monkeypatch.setattr(factory, "get_plugin_runtime_composition", lambda: SimpleNamespace(registry=SimpleNamespace(eligible=eligible)))

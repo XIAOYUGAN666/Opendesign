@@ -13,6 +13,13 @@ import app.agent.agent as agent_module
 from app.agent.run_context import EffectiveRunContext
 
 
+async def acquire_fixture_scope(monkeypatch, scope):
+    from app.agent.plugin_runtime.composition import PluginRuntimeComposition
+    composition = PluginRuntimeComposition()
+    monkeypatch.setitem(agent_module.borrow_logical_catalog.__wrapped__.__globals__, "get_plugin_runtime_composition", lambda: composition)
+    await composition.registry.acquire_scope(scope)
+
+
 @pytest.mark.asyncio
 async def test_introspection_factory_is_typed_two_argument_and_has_no_execution_side_effects(
     monkeypatch: pytest.MonkeyPatch,
@@ -51,8 +58,10 @@ async def test_inspection_and_execution_factories_have_identical_production_topo
     context = EffectiveRunContext(thread_id=uuid4(), logical_run_id=uuid4(), workspace_id=uuid4(),
         workspace_binding_version=1, permission_profile="ask_user", permission_profile_revision=1,
         reviewer_route="human", plugin_scope_ref="ps_" + "a" * 32)
-    scope = SimpleNamespace(logical_run_id=context.logical_run_id, configurations=(), _plugins=(),
-        skills=SimpleNamespace(root=tmp_path), catalog=PluginToolCatalog())
+    scope = SimpleNamespace(reference=context.plugin_scope_ref, thread_id=context.thread_id,
+        logical_run_id=context.logical_run_id, configurations=(), _plugins=(),
+        skills=SimpleNamespace(root=tmp_path, discovery_sources=("/skills/",)), catalog=PluginToolCatalog())
+    await acquire_fixture_scope(monkeypatch, scope)
     monkeypatch.setattr(agent_module, "resolve_logical_scope", lambda *_: scope)
 
     @contextlib.asynccontextmanager
@@ -106,9 +115,12 @@ async def test_execution_factory_uses_one_opened_session_and_its_task_scoped_bac
 
     calls: list[dict[str, object]] = []
     monkeypatch.setattr(agent_module, "open_workspace_execution", open_session)
-    snapshot = SimpleNamespace(root=Path("run-snapshots/fixture"))
-    scope = SimpleNamespace(logical_run_id=effective_run_context.logical_run_id,
+    snapshot = SimpleNamespace(root=Path("run-snapshots/fixture"),
+        discovery_sources=("/skills/", "/skills/.plugin-sources/plugin-0123456789abcdef/"))
+    scope = SimpleNamespace(reference=effective_run_context.plugin_scope_ref, thread_id=effective_run_context.thread_id,
+        logical_run_id=effective_run_context.logical_run_id,
         catalog=PluginToolCatalog(), skills=snapshot, _plugins=(), configurations=())
+    await acquire_fixture_scope(monkeypatch, scope)
     monkeypatch.setattr(agent_module, "resolve_logical_scope", lambda ref, thread: scope)
     monkeypatch.setattr(
         agent_module,
@@ -129,6 +141,7 @@ async def test_execution_factory_uses_one_opened_session_and_its_task_scoped_bac
     assert entered == exited == 1
     assert len(calls) == 1
     assert calls[0].pop("skills_root").parent.name == "run-snapshots"
+    assert calls[0].pop("skills_sources") is snapshot.discovery_sources
     assert calls[0].pop("attachment_backend").scope.thread_id == effective_run_context.thread_id
     assert calls[0].pop("attachment_middleware").scope.workspace_id == effective_run_context.workspace_id
     assert calls == [
@@ -139,3 +152,18 @@ async def test_execution_factory_uses_one_opened_session_and_its_task_scoped_bac
             "plugin_catalog": PluginToolCatalog(),
         }
     ]
+
+
+def test_assembly_passes_frozen_sources_to_official_skill_slot():
+    import logging
+    from app.agent.params import assemble_agent_params
+    from app.agent.params.model import ModelEnvironment
+    sources = ("/skills/", "/skills/.plugin-sources/plugin-0123456789abcdef/")
+    params = assemble_agent_params(model_environment=ModelEnvironment("fixture", "fixture"),
+        logger=logging.getLogger("test"), skills_sources=sources)
+    assert params["skills"] == list(sources)
+    assert params["middleware"][0].sources == list(sources)
+    defaults = assemble_agent_params(model_environment=ModelEnvironment("fixture", "fixture"),
+        logger=logging.getLogger("test"))
+    assert defaults["skills"] == ["/skills/"]
+    assert defaults["middleware"][0].sources == ["/skills/"]

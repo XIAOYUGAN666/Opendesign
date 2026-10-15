@@ -4,7 +4,9 @@
 
 2026-10-15，统一插件后端仍为**部分实现**：[逻辑 Run scope](../apps/backend/agent-server/app/agent/plugin_runtime/run_scope.py)、[审批结束 coordinator](../apps/backend/agent-server/app/security/approval_resume.py) 与 [Workspace 草稿 owner](../apps/backend/api-server/src/modules/workspaces/service.py) 已接入既有官方 Runtime／SDK 和安全链。新消息与 Respond／End 共享 Thread guard；半成功结束或外部结果未知时保留原引用，只有图读回、精确草稿／租约及执行环境 owner 结算和 Provider 安全事实都满足后才释放。普通配置仍沿原逻辑 scope 冻结，不使失效凭据或真实工程连接继续有效。
 
-当前 [task-end 测试](../apps/backend/agent-server/tests/integration/test_plugin_task_end.py) 已提供生产 App／Auth／官方 SDK，以及独立 API／真实临时 PostgreSQL 的联合证据；这不代表聊天结束 UI、完整插件 Skills、RFEM／Rhino 迁移或真实工程后条件已经验收。API 冻结候选完整测试为 575 passed／16 skipped／2 既有 warnings；Agent 最终冻结候选完整测试为 `1058 passed, 49 skipped, 2 warnings in 1163.62s (0:19:23)`，直接 exit0，包含显式真实 API 联验；API／Agent 源码及受保护用户文件运行前后摘要一致。日常应用数据库未因这些测试迁移，应用关闭后的任务恢复不在本轮范围。
+当前 [task-end 测试](../apps/backend/agent-server/tests/integration/test_plugin_task_end.py) 已提供生产 App／Auth／官方 SDK，以及独立 API／真实临时 PostgreSQL 的联合证据；这不代表聊天结束 UI、RFEM／Rhino 迁移或真实工程后条件已经验收。插件 Skills 的后端来源／逻辑生命周期接线见下段，其通用 UI 和实机迁移仍待验收。API 冻结候选完整测试为 575 passed／16 skipped／2 既有 warnings；Agent 最终冻结候选完整测试为 `1058 passed, 49 skipped, 2 warnings in 1163.62s (0:19:23)`，直接 exit0，包含显式真实 API 联验；API／Agent 源码及受保护用户文件运行前后摘要一致。日常应用数据库未因这些测试迁移，应用关闭后的任务恢复不在本轮范围。
+
+插件 Skills 后端为**部分实现**：Host 从已签名安装 inventory 提取有界原始文件，经同一个 Skills snapshot route 与独立导入合并；Agent 将可信来源、普通配置及 revision 冻结到逻辑 scope，缺 Key／软件未就绪不伪造工程 callable。关闭仅撤销新任务来源，旧任务静态资产和连接引用保留；清理失败继续保护更新／卸载。Composer 保留独立导入的旧 ID，插件内部路径隔离且不按目录名推断信任。证据见[来源生命周期测试](../apps/backend/agent-server/tests/agent/test_plugin_skill_scope.py)和[Host 联验](../apps/desktop/src-tauri/src/plugins/manager.rs)；这不代表真实 RFEM／Rhino、原生 UI 或 Stable 发布已完成。
 
 2026-10-13，开发阶段明确只维护当前官方架构：已删除旧知识引用 reader/renderer、旧 Thread 只读展示、前端版本 metadata 镜像及其测试；服务器当前 graph schema 标记、严格运行准入、权限和审批保留，原生子会话 ReadonlyThreadProvider 不属于兼容代码。Task 11 的旧运行兼容／切换验收明确不适用，不再作为迁移完成门槛。此前 scoped views 浏览器修复、唯一 Runtime、TaskCard/TaskTray/RunActivity、并发 3 和安全来源校验保留。本轮只进行受影响的静态/类型、单元和合成浏览器验证，结果见[联合验收清单](../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md)；真实 Tauri/Provider/知识服务、子审批 UI 与长期 checkpoint 暂不执行，不用本轮合成结果替代。未修改真实用户数据或部署。
 

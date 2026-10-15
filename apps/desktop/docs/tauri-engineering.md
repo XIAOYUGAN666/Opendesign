@@ -12,7 +12,7 @@
 
 ## 固定技术与项目形态
 
-`skills/` 是独立于 Provider 的 Host skill owner：`resources/skills/` 内置离线签名目录和真实 RFEM 技能包；签名发布私钥只保存在受保护的用户目录，不打入仓库或应用。Tauri 校验 publisher、文件摘要、文件数量/大小与相对路径后展示目录；原生 folder picker 捕获本机私有副本。安装记录、信任确认和待卸载状态保存在 app data 的 `skills/`，版本化 state 文件与摘要 commit marker 避免 Windows 配置目录不支持 rename 时暴露半写状态。Host 在 Agent ready 前用私有 runtime token 发布技能快照，之后安装/信任/卸载重新同步；runtime token 与原始路径均不能进入 WebView。
+`skills/` 是独立于 Provider 的 Host skill owner：`resources/skills/` 内置离线签名目录和真实 RFEM 技能包；签名发布私钥只保存在受保护的用户目录，不打入仓库或应用。Tauri 校验 publisher、文件摘要、文件数量/大小与相对路径后展示目录；原生 folder picker 捕获本机私有副本。安装记录、信任确认和待卸载状态保存在 app data 的 `skills/`，版本化 state 文件与摘要 commit marker 避免 Windows 配置目录不支持 rename 时暴露半写状态。Host 在 Agent ready 前用私有 runtime token 发布技能快照，之后安装/信任/卸载重新同步；runtime token 与原始路径均不能进入 WebView。插件 inventory 接受后，仍由同一 SkillManager 将独立导入与已开启插件的签名 Skills 合并发布；启动前置 bootstrap 仅含独立导入，不提前移动 Provider reconciliation。插件文件只从已验真的签名 inventory 有界读取，发布使用单一发送锁、真实 ACK 与有界 revision 重查。普通开关等待该发布确认，失败保留已保存的 desired 状态并返回真实错误，旧逻辑任务持有的资源继续保留。Agent 的 Pydantic wire source 生成 OpenAPI、JSON Schema 与 Rust consumer，不手工复制另一份协议。
 
 技能发布私钥为 32 字节 Ed25519 seed，由发布者在仓库外的受限用户目录保管。本机发布时从 `apps/desktop/src-tauri` 执行 `$env:SKILL_SIGNING_KEY_FILE = '<受限用户目录中的私钥文件>'; cargo run --features build-tools --bin build_skill_catalog`；只读复验执行 `cargo run --features build-tools --bin build_skill_catalog -- --check`。三个构建／契约工具位于 `tools/`，需要显式 `build-tools` feature，不能随应用 installer 打包。不要将私钥、seed 或环境变量值写入日志、文档、测试快照或发行资源。提交的 `resources/skills/` 必须经内置 production 公钥复验；仅有本机开发构建通过不等于 installer 已包含并加载该资源。
 

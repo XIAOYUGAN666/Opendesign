@@ -5,7 +5,9 @@ import json
 import os
 import socket
 import sys
+import tempfile
 import uuid
+from pathlib import Path
 
 import uvicorn
 from starlette.applications import Starlette
@@ -27,10 +29,16 @@ async def main() -> None:
     os.environ["AGENT_SERVER_RUNTIME_TOKEN"] = token
     os.environ["AGENT_SERVER_UI_TOKEN"] = uuid.uuid4().hex
     from app.control_api.plugin_runtime import routes
+    from app.control_api.skill_runtime import routes as skill_routes
+    from app.agent.params.skills.registry import SkillRuntimeRegistry
+
+    skill_directory = tempfile.TemporaryDirectory(prefix="plugin-skills-control-fixture-")
+    application = Starlette(routes=[*routes, *skill_routes])
+    application.state.skill_runtime = SkillRuntimeRegistry(Path(skill_directory.name))
 
     server = uvicorn.Server(
         uvicorn.Config(
-            Starlette(routes=routes),
+            application,
             access_log=False,
             log_level="critical",
             timeout_graceful_shutdown=1,
@@ -53,6 +61,7 @@ async def main() -> None:
                 await serving
         finally:
             listener.close()
+            skill_directory.cleanup()
 
 
 if __name__ == "__main__":

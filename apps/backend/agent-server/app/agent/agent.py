@@ -240,6 +240,7 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
                     effective_run_context=execution.effective_run_context,
                     plugin_catalog=plugin_catalog,
                     skills_root=scope.skills.root,
+                    skills_sources=scope.skills.discovery_sources,
                     attachment_backend=AttachmentBackend(attachment_client, attachment_scope),
                     attachment_middleware=AttachmentMiddleware(attachment_client, attachment_scope),
                 )

@@ -423,6 +423,7 @@ mod generic_tests {
                     request_id: fresh(),
                     enabled: true
                 })
+                .await
                 .unwrap_err(),
             PluginError::UnsupportedOperation
         );

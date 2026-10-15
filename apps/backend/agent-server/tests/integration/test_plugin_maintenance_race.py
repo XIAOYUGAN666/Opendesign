@@ -636,7 +636,8 @@ async def test_authoritative_empty_capture_uses_production_adapter(monkeypatch):
         run_scope,
         "get_skill_runtime_registry",
         lambda: SimpleNamespace(
-            make_run_snapshot=lambda: SimpleNamespace(close=lambda: None)
+            make_run_snapshot=lambda sources=(): SimpleNamespace(close=lambda: None),
+            plugin_sources=lambda previews: (),
         ),
     )
     with pytest.raises(PluginRuntimeError, match="leaseExpired"):
@@ -652,7 +653,7 @@ async def test_authoritative_empty_capture_uses_production_adapter(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_r2_pending_capture_does_not_hold_r1_resource(monkeypatch):
+async def test_r2_pending_capture_freezes_desired_configuration_without_r1_callable(monkeypatch, tmp_path):
     from app.agent.plugin_runtime import run_scope
     from app.agent.plugin_runtime.composition import PluginRuntimeComposition
 
@@ -682,9 +683,30 @@ async def test_r2_pending_capture_does_not_hold_r1_resource(monkeypatch):
         ],
     )
     await composition.registry.replace(HostSnapshotV2.model_validate(payload))
-    with pytest.raises(PluginRuntimeError, match="resourceNotReady"):
-        await run_scope.capture_logical_scope(uuid4(), uuid4())
-    assert composition.registry._scopes == {}
+    from contextlib import asynccontextmanager
+    from app.agent.params.skills.registry import SkillRuntimeRegistry
+    from app.agent.plugin_runtime.preferences import StablePreferenceSnapshot
+    from app.agent.plugin_runtime.types import ToolPreferenceV2
+
+    @asynccontextmanager
+    async def preferences():
+        async def read(identity, preview):
+            return StablePreferenceSnapshot(identity=identity, revision=1, tools=[
+                ToolPreferenceV2(nativeToolName=tool.name, semanticFingerprint=tool.semanticFingerprint, permission="ask")
+                for tool in preview.publication.tools])
+        yield SimpleNamespace(read=read)
+
+    monkeypatch.setattr(run_scope, "public_preferences", preferences)
+    monkeypatch.setattr(run_scope, "get_skill_runtime_registry", lambda: SkillRuntimeRegistry(tmp_path))
+    scope = await run_scope.capture_logical_scope(uuid4(), uuid4())
+    try:
+        assert scope._plugins == () and len(scope.configurations) == 1
+        assert scope.configurations[0].configuration_revision == 2
+        assert not composition.registry._known
+        async with run_scope.borrow_logical_catalog(scope) as catalog:
+            assert not catalog.tools_by_adapter_name
+    finally:
+        await run_scope.release_logical_scope(scope.reference, scope.thread_id)
 
 
 @pytest.mark.asyncio
@@ -718,6 +740,7 @@ async def terminal_fixture(
     race=False,
     history=0,
     checkpoint_missing=False,
+    with_plugin=False,
 ):
     from contextlib import asynccontextmanager
 
@@ -735,12 +758,31 @@ async def terminal_fixture(
         run_scope,
         "get_skill_runtime_registry",
         lambda: SimpleNamespace(
-            make_run_snapshot=lambda: SimpleNamespace(close=lambda: None)
+            make_run_snapshot=lambda sources=(): SimpleNamespace(close=lambda: None),
+            plugin_sources=lambda previews: (),
         ),
     )
     payload = snapshot()
-    payload.update(connectors=[], installations=[], executionObservations=[])
+    if with_plugin:
+        await registry.publish(InstalledPluginPublicationV1.model_validate(publication()))
+    else:
+        payload.update(connectors=[], installations=[], executionObservations=[])
     await registry.replace(HostSnapshotV2.model_validate(payload))
+    if with_plugin:
+        installed = HostSnapshotV2.model_validate(payload)
+        await registry.attached(installed.hostGeneration, installed.revision, installed.connectors[0], object())
+        from app.agent.plugin_runtime.preferences import StablePreferenceSnapshot
+        from app.agent.plugin_runtime.types import ToolPreferenceV2
+
+        @asynccontextmanager
+        async def preferences():
+            async def read(identity, preview):
+                return StablePreferenceSnapshot(identity=identity, revision=1, tools=[
+                    ToolPreferenceV2(nativeToolName=tool.name, semanticFingerprint=tool.semanticFingerprint, permission="ask")
+                    for tool in preview.publication.tools])
+            yield SimpleNamespace(read=read)
+
+        monkeypatch.setattr(run_scope, "public_preferences", preferences)
     scope = await run_scope.capture_logical_scope(uuid4(), uuid4())
     token = await registry.register_admission(scope.reference)
     run_id = str(uuid4())

@@ -54,6 +54,8 @@ class PluginRegistry:
         self._attachments: dict[str, Attachment] = {}
         self._publications: dict[str, VerifiedToolPreviewV1] = {}
         self._scopes: dict[str, tuple[str, tuple[Attachment, ...]]] = {}
+        self._scope_assets: dict[str, tuple[PluginResourceReferenceV2, ...]] = {}
+        self._closing_scopes: set[str] = set()
         self._inventory = None
         self._known: dict[str, Attachment] = {}
         self._known_publications = {}
@@ -160,6 +162,11 @@ class PluginRegistry:
             key = self.resource_key(request.resource)
             threads = sorted({thread for thread, entries in self._scopes.values()
                               if any(self.resource(entry.descriptor).identity == request.resource.identity for entry in entries)})
+            if request.action in {"update", "uninstall", "purge", "activate"}:
+                threads = sorted(set(threads) | {
+                    self._scopes[reference][0] for reference, assets in self._scope_assets.items()
+                    if any(asset.identity == request.resource.identity for asset in assets)
+                })
             status = "unverifiable"
             if request.expectedRevision == self.revision and self.clock() < self.expires_at and self._inventory is not None:
                 maintained = any(grant[0].resource.identity == request.resource.identity for grant in self._maintenance.values())
@@ -392,6 +399,9 @@ class PluginRegistry:
                 raise PluginRuntimeError("scopeAlreadyAcquired")
             if expected_previews is not None and tuple(self._publications[item.resource.identity.packageId] for item in self._inventory.values() if item.enabled) != expected_previews:
                 raise PluginRuntimeError("publicationChanged")
+            assets = tuple(self.resource(preview.publication) for preview in expected_previews or ())
+            if any(self._maintained(asset) for asset in assets):
+                raise PluginRuntimeError("resourceInMaintenance")
             entries = []
             for plugin in inputs:
                 if self._publications.get(plugin.preview.publication.identity.packageId) != plugin.preview:
@@ -403,6 +413,7 @@ class PluginRegistry:
                     raise PluginRuntimeError("resourceNotReady")
                 entries.append(entry)
             self._scopes[scope_ref] = (str(thread_id), tuple(entries))
+            self._scope_assets[scope_ref] = assets
             self._scope_epochs[scope_ref] = 0
             self._admissions[scope_ref] = set()
             thread = str(thread_id)
@@ -432,13 +443,15 @@ class PluginRegistry:
     async def release_scope(self, scope_ref: str):
         async with self.lock:
             self._scopes.pop(scope_ref, None)
+            self._scope_assets.pop(scope_ref, None)
+            self._closing_scopes.discard(scope_ref)
             self._scope_epochs.pop(scope_ref, None)
             self._admissions.pop(scope_ref, None)
 
     async def register_admission(self, scope_ref: str) -> str:
         from uuid import uuid4
         async with self.lock:
-            if scope_ref not in self._scopes:
+            if scope_ref not in self._scopes or scope_ref in self._closing_scopes:
                 raise PluginRuntimeError("scopeUnavailable")
             reference = "pa_" + uuid4().hex
             self._admissions[scope_ref].add(reference)
@@ -452,7 +465,22 @@ class PluginRegistry:
             thread, _ = self._scopes[scope_ref]
             return self._thread_epochs[thread], frozenset(self._admissions[scope_ref])
 
-    async def settle_scope(self, scope_ref, epoch, confirmed):
+    async def require_open_scope(self, scope_ref):
+        async with self.lock:
+            if scope_ref not in self._scopes or scope_ref in self._closing_scopes:
+                raise PluginRuntimeError("scopeUnavailable")
+
+    async def scope_closing(self, scope_ref):
+        async with self.lock:
+            return scope_ref in self._closing_scopes
+
+    async def close_scope(self, scope_ref):
+        """Reject-only admission cleanup; caller already owns this scope."""
+        async with self.lock:
+            if scope_ref in self._scopes:
+                self._closing_scopes.add(scope_ref)
+
+    async def settle_scope(self, scope_ref, epoch, confirmed, *, release=True):
         async with self.lock:
             scope = self._scopes.get(scope_ref)
             if scope is None:
@@ -464,9 +492,14 @@ class PluginRegistry:
                 key = self.resource_key(self.resource(entry.descriptor))
                 if entry.revoked or self._known.get(key) is not entry or entry.in_flight or key in self._maintenance or not self._resource_idle(key):
                     return False
-            self._scopes.pop(scope_ref)
-            self._scope_epochs.pop(scope_ref)
-            self._admissions.pop(scope_ref)
+            if release:
+                self._scopes.pop(scope_ref)
+                self._scope_assets.pop(scope_ref, None)
+                self._scope_epochs.pop(scope_ref)
+                self._admissions.pop(scope_ref)
+                self._closing_scopes.discard(scope_ref)
+            else:
+                self._closing_scopes.add(scope_ref)
             return True
 
     @asynccontextmanager
@@ -475,7 +508,7 @@ class PluginRegistry:
             self._live()
             scope = self._scopes.get(scope_ref)
             entry = next((entry for entry in scope[1] if self.resource(entry.descriptor) == self.resource(descriptor)), None) if scope else None
-            if entry is None or entry.revoked:
+            if entry is None or entry.revoked or scope_ref in self._closing_scopes:
                 raise PluginRuntimeError("scopeUnavailable")
             if entry.descriptor != descriptor:
                 raise PluginRuntimeError("generationChanged")
@@ -594,7 +627,8 @@ class PluginRegistry:
                                   and candidate[0].resource.secretRevision <= resource.secretRevision]
                         if len(grants) == 1:
                             key, grant = grants[0]
-                    referenced = any(any(entry.descriptor.identity == resource.identity for entry in entries) for _, entries in self._scopes.values())
+                    referenced = (any(any(entry.descriptor.identity == resource.identity for entry in entries) for _, entries in self._scopes.values())
+                                  or any(asset.identity == resource.identity for assets in self._scope_assets.values() for asset in assets))
                     if (not grant or grant[1] != self.host_generation or grant[0].action not in {"uninstall", "purge"}
                             or referenced or not self._resource_idle(key, observations)
                             or any(not self._resource_idle(old_key, observations)

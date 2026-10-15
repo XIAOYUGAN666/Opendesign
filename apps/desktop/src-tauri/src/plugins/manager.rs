@@ -188,6 +188,7 @@ pub struct PluginManager {
     host_generation: String,
     agent_revision: AtomicU64,
     published_revision: AtomicU64,
+    skill_manager: StdMutex<std::sync::Weak<crate::skills::manager::SkillManager>>,
     reconciliation_started: AtomicBool,
     rhino_listener_started: AtomicBool,
     native_reconcile_attempt: StdMutex<Option<NativeReconcileAttempt>>,
@@ -203,6 +204,12 @@ pub struct PluginManager {
     closed: AtomicBool,
     event_sink: RwLock<Option<LifecycleEventSink>>,
     operation_event_sink: RwLock<Option<OperationEventSink>>,
+}
+
+pub(crate) struct InstalledPluginSkill {
+    pub package_id: String,
+    pub package_version: String,
+    pub skill: super::host::installer::InstalledSkillFiles,
 }
 
 type LifecycleEventSink = Arc<dyn Fn(PluginLifecycleHintV1) + Send + Sync>;
@@ -787,6 +794,44 @@ fn recover_pending_rhino_install(
 }
 
 impl PluginManager {
+    pub(crate) fn bind_skills(
+        &self,
+        manager: &Arc<crate::skills::manager::SkillManager>,
+    ) -> Result<(), PluginError> {
+        *self
+            .skill_manager
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)? = Arc::downgrade(manager);
+        Ok(())
+    }
+
+    pub(crate) fn installed_skills(&self) -> Result<Vec<InstalledPluginSkill>, PluginError> {
+        // Bootstrap cannot advertise plugins before their authoritative inventory is accepted.
+        if self.published_revision.load(Ordering::Acquire) == 0 {
+            return Ok(Vec::new());
+        }
+        let revision = self.installer.records()?.revision;
+        let mut skills = Vec::new();
+        for record in self.installer.package_records()? {
+            if !record.enabled {
+                continue;
+            }
+            for skill in self
+                .installer
+                .package_skill_files(&record, self.market.trust())?
+            {
+                skills.push(InstalledPluginSkill {
+                    package_id: record.release.package_id.clone(),
+                    package_version: record.release.plugin_version.to_string(),
+                    skill,
+                });
+            }
+        }
+        if self.installer.records()?.revision != revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        Ok(skills)
+    }
     pub fn open(root: &Path) -> Result<Arc<Self>, PluginError> {
         let market =
             super::host::marketplace::MarketplaceClient::open(root, PublisherTrust::production())?;
@@ -937,6 +982,7 @@ impl PluginManager {
             host_generation: uuid::Uuid::new_v4().hyphenated().to_string(),
             agent_revision: AtomicU64::new(1),
             published_revision: AtomicU64::new(0),
+            skill_manager: StdMutex::new(std::sync::Weak::new()),
             reconciliation_started: AtomicBool::new(false),
             rhino_listener_started: AtomicBool::new(false),
             native_reconcile_attempt: StdMutex::new(None),
@@ -2953,16 +2999,24 @@ impl PluginManager {
         Ok(view)
     }
 
-    pub fn set_enabled(
+    pub async fn set_enabled(
         &self,
         request: super::commands::SetPluginEnabledRequestV1,
     ) -> Result<super::host::types::PluginViewV2, PluginError> {
+        let _guard = self.mutation.lock().await;
         self.validate_intent(
             &request.package_id,
             request.expected_revision,
             request.request_id,
         )?;
-        Err(PluginError::UnsupportedOperation)
+        self.installer.set_package_enabled(
+            &request.package_id,
+            request.expected_revision,
+            request.enabled,
+            self.market.trust(),
+        )?;
+        self.publish_snapshot().await?;
+        self.get(&request.package_id)
     }
 
     /// Internal generic owner primitive. No generic Stop IPC/DTO is registered by T20.
@@ -5663,8 +5717,28 @@ impl PluginManager {
                 self.published_revision.store(revision, Ordering::Release);
                 let result =
                     self.apply_agent_status_with_expected(status, revision, Some(&expected));
+                drop(_snapshot_guard);
                 if result.is_ok() {
                     self.emit_lifecycle_hint();
+                    let skills = self
+                        .skill_manager
+                        .lock()
+                        .map_err(|_| PluginError::StorageUnavailable)?
+                        .upgrade();
+                    if let Some(skills) = skills {
+                        skills.synchronize_current().await.map_err(|error| {
+                            match error.category.as_str() {
+                                "revisionConflict" => PluginError::RevisionConflict,
+                                "digestMismatch" => PluginError::Tampered,
+                                "trustRequired" => PluginError::UntrustedRelease,
+                                "invalidRequest" | "requestTooLarge" => {
+                                    PluginError::InvalidContract
+                                }
+                                "unavailable" => PluginError::StorageUnavailable,
+                                _ => PluginError::AgentUnavailable,
+                            }
+                        })?;
+                    }
                 }
                 result
             }
@@ -6281,6 +6355,13 @@ while True:
     pub async fn live_control_agent(
         manager: &PluginManager,
     ) -> (tokio::process::Child, tokio::process::ChildStdin) {
+        let (child, stdin, _) = live_control_agent_endpoint(manager).await;
+        (child, stdin)
+    }
+
+    pub async fn live_control_agent_endpoint(
+        manager: &PluginManager,
+    ) -> (tokio::process::Child, tokio::process::ChildStdin, String) {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .ancestors()
             .nth(3)
@@ -6332,7 +6413,7 @@ while True:
         let client =
             AgentPluginClient::new(&format!("http://127.0.0.1:{port}"), token.into()).unwrap();
         *manager.agent.write().await = Some(Arc::new(client));
-        (child, stdin)
+        (child, stdin, format!("http://127.0.0.1:{port}"))
     }
 
     pub async fn agent_with_maintenance(
@@ -6381,6 +6462,28 @@ while True:
         capture_operations: bool,
         lose_first_begin_reply: bool,
         lose_first_completion_reply: bool,
+    ) -> (
+        Arc<std::sync::Mutex<Vec<serde_json::Value>>>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        agent_with_publication_gate(
+            manager,
+            maintenance_status,
+            capture_operations,
+            lose_first_begin_reply,
+            lose_first_completion_reply,
+            None,
+        )
+        .await
+    }
+
+    pub async fn agent_with_publication_gate(
+        manager: &PluginManager,
+        maintenance_status: &'static str,
+        capture_operations: bool,
+        lose_first_begin_reply: bool,
+        lose_first_completion_reply: bool,
+        publication_gate: Option<(Arc<tokio::sync::Notify>, Arc<tokio::sync::Notify>)>,
     ) -> (
         Arc<std::sync::Mutex<Vec<serde_json::Value>>>,
         tokio::task::JoinHandle<()>,
@@ -6478,6 +6581,12 @@ while True:
                     serde_json::json!({"schemaVersion":1,"hostGeneration":host,"revision":value["revision"].as_u64().unwrap_or(1),"leaseActive":true,"connectors":connectors})
                 };
                 let response = serde_json::to_vec(&response).unwrap();
+                if headers.contains("/plugin-runtime/host-snapshot ") {
+                    if let Some((received, release)) = &publication_gate {
+                        received.notify_one();
+                        release.notified().await;
+                    }
+                }
                 stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", response.len()).as_bytes()).await.unwrap();
                 stream.write_all(&response).await.unwrap();
             }
@@ -7368,6 +7477,369 @@ mod generic_package_transaction_tests {
 
     fn setup(native: bool) -> ManagerFixture {
         setup_package(native, "fixture-engineering", false)
+    }
+
+    fn installed_toggle_fixture() -> (tempfile::TempDir, Arc<PluginManager>) {
+        let (directory, manager, verified, bytes, root) = setup(false);
+        manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", "6".repeat(32)),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        (directory, manager)
+    }
+
+    #[tokio::test]
+    async fn skill_toggle_reports_publication_failure_without_rolling_back_desired_fact() {
+        let (_directory, manager) = installed_toggle_fixture();
+        let result = manager
+            .set_enabled(super::super::commands::SetPluginEnabledRequestV1 {
+                package_id: "fixture-engineering".into(),
+                expected_revision: 2,
+                request_id: uuid::Uuid::new_v4(),
+                enabled: false,
+            })
+            .await;
+        assert_eq!(result.unwrap_err(), PluginError::AgentUnavailable);
+        assert!(!manager.installer.package_records().unwrap()[0].enabled);
+    }
+
+    #[tokio::test]
+    async fn skill_toggle_waits_for_agent_ack_before_reporting_success() {
+        let (_directory, manager) = installed_toggle_fixture();
+        let received = Arc::new(tokio::sync::Notify::new());
+        let release = Arc::new(tokio::sync::Notify::new());
+        let (captured, server) = super::process_test_fixture::agent_with_publication_gate(
+            &manager,
+            "busy",
+            true,
+            false,
+            false,
+            Some((received.clone(), release.clone())),
+        )
+        .await;
+        let before = manager.installer.package_records().unwrap().remove(0);
+        let operator = manager.clone();
+        let operation = tokio::spawn(async move {
+            operator
+                .set_enabled(super::super::commands::SetPluginEnabledRequestV1 {
+                    package_id: "fixture-engineering".into(),
+                    expected_revision: 2,
+                    request_id: uuid::Uuid::new_v4(),
+                    enabled: false,
+                })
+                .await
+        });
+        tokio::time::timeout(std::time::Duration::from_secs(5), received.notified())
+            .await
+            .unwrap();
+        assert!(
+            !operation.is_finished(),
+            "disable cannot report success before authoritative Agent ACK"
+        );
+        assert_eq!(
+            captured.lock().unwrap().last().unwrap()["installations"][0]["enabled"],
+            false
+        );
+        release.notify_one();
+        assert!(!operation.await.unwrap().unwrap().enabled);
+        let after = manager.installer.package_records().unwrap().remove(0);
+        assert_eq!(after.generation, before.generation);
+        assert_eq!(after.release, before.release);
+        assert!(manager.package_maintenance.lock().unwrap().is_empty());
+        server.abort();
+    }
+
+    fn install_independent_fixture_skill(
+        skills: &crate::skills::manager::SkillManager,
+        root: &Path,
+    ) {
+        let folder = root.join("local/fixture");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("SKILL.md"), b"---\nname: fixture\ndescription: Independent imported skill\n---\n\nINDEPENDENT_IMPORTED_BODY\n").unwrap();
+        let pending = skills.import_local(&folder).unwrap();
+        let installed = skills
+            .install(
+                &pending.entry.id,
+                &pending.entry.digest,
+                Some(&pending.token),
+            )
+            .unwrap();
+        skills
+            .confirm_local_trust(&installed.id, &installed.digest, installed.revision)
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn signed_plugin_skills_publish_to_real_agent_handler_and_reject_misbound_bytes() {
+        use crate::skills::{agent_connection::AgentSkillClient, manager::SkillManager};
+        use base64::Engine as _;
+        let (directory, manager, verified, bytes, root) =
+            setup_package_with_skill(false, "fixture-engineering", false, true);
+        manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", "5".repeat(32)),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        let skills = Arc::new(
+            SkillManager::new(
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/skills"),
+                directory.path().join("independent-skills"),
+            )
+            .unwrap(),
+        );
+        install_independent_fixture_skill(&skills, directory.path());
+        skills.bind_plugins(&manager).unwrap();
+        manager.bind_skills(&skills).unwrap();
+        let (mut child, stdin, endpoint) =
+            super::process_test_fixture::live_control_agent_endpoint(&manager).await;
+        let client = AgentSkillClient::new(
+            &endpoint,
+            "host-live-control-fixture-0123456789abcdef".into(),
+        )
+        .unwrap();
+        skills
+            .synchronize_bootstrap(client.clone())
+            .await
+            .expect("production skill route accepts imported-only bootstrap");
+        manager.publish_snapshot().await.expect(
+            "accepted real plugin inventory refreshes merged skills through the same route",
+        );
+        let snapshot = skills.host_snapshot().unwrap();
+        assert_eq!(snapshot.skills.len(), 2);
+        assert_eq!(snapshot.skills[0].id.as_str(), "fixture");
+        let plugin = &snapshot.skills[1];
+        let ack = client.publish(&snapshot).await.unwrap();
+        assert_eq!(ack.host_revision.unwrap() as u64, snapshot.revision);
+        assert_eq!(ack.skills[1].digest.as_str(), plugin.digest.as_str());
+        let metadata = serde_json::to_value(plugin).unwrap();
+        assert_eq!(
+            metadata["sourceIdentity"]["pluginIdentity"]["sourceIdentity"],
+            OFFICIAL_REPOSITORY
+        );
+        let mut bad_identity = serde_json::to_value(&snapshot).unwrap();
+        bad_identity["revision"] = serde_json::json!(snapshot.revision + 1);
+        bad_identity["skills"][1]["sourceIdentity"]["sourceId"] = serde_json::json!("plugin-wrong");
+        let bad_identity = serde_json::from_value(bad_identity).unwrap();
+        assert_eq!(
+            client.publish(&bad_identity).await.unwrap_err().category,
+            "invalidRequest"
+        );
+        let mut bad_bytes = serde_json::to_value(&snapshot).unwrap();
+        bad_bytes["revision"] = serde_json::json!(snapshot.revision + 1);
+        bad_bytes["skills"][1]["files"][0]["contentBase64"] =
+            serde_json::json!(base64::engine::general_purpose::STANDARD.encode(b"tampered"));
+        let bad_bytes = serde_json::from_value(bad_bytes).unwrap();
+        assert_eq!(
+            client.publish(&bad_bytes).await.unwrap_err().category,
+            "digestMismatch"
+        );
+        manager
+            .set_enabled(super::super::commands::SetPluginEnabledRequestV1 {
+                package_id: "fixture-engineering".into(),
+                expected_revision: manager.installer.records().unwrap().revision,
+                request_id: uuid::Uuid::new_v4(),
+                enabled: false,
+            })
+            .await
+            .unwrap();
+        let disabled = skills.host_snapshot().unwrap();
+        assert_eq!(disabled.skills.len(), 1);
+        assert_eq!(
+            serde_json::to_value(&disabled.skills[0]).unwrap(),
+            serde_json::to_value(&snapshot.skills[0]).unwrap()
+        );
+        assert_eq!(client.publish(&disabled).await.unwrap().skills.len(), 1);
+        drop(stdin);
+        tokio::time::timeout(std::time::Duration::from_secs(8), child.wait())
+            .await
+            .unwrap()
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn merged_skill_snapshot_tracks_published_plugin_enable_and_preserves_import() {
+        let (directory, manager, verified, bytes, root) = setup(false);
+        let request = super::super::commands::InstallPluginRequestV3 {
+            package_id: "fixture-engineering".into(),
+            expected_revision: 1,
+            request_id: uuid::Uuid::new_v4(),
+        };
+        let operation = manager.create_generic_install(&request, &verified).unwrap();
+        manager
+            .commit_generic_package(
+                &operation.operation_id,
+                &request,
+                &verified,
+                &root,
+                10,
+                bytes,
+            )
+            .await
+            .unwrap();
+        let skills = Arc::new(
+            crate::skills::manager::SkillManager::new(
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/skills"),
+                directory.path().join("independent-skills"),
+            )
+            .unwrap(),
+        );
+        install_independent_fixture_skill(&skills, directory.path());
+        skills.bind_plugins(&manager).unwrap();
+        let bootstrap = skills.host_snapshot().unwrap();
+        assert_eq!(
+            bootstrap.skills.len(),
+            1,
+            "unpublished plugins are not available at bootstrap"
+        );
+        manager.published_revision.store(1, Ordering::Release);
+        let merged = skills.host_snapshot().unwrap();
+        assert_eq!(
+            merged.skills.len(),
+            2,
+            "published signed installed plugin is merged"
+        );
+        let plugin = serde_json::to_value(&merged.skills[1]).unwrap();
+        assert_eq!(plugin["source"], "plugin");
+        assert_eq!(
+            plugin["sourceIdentity"]["pluginIdentity"]["sourceIdentity"],
+            OFFICIAL_REPOSITORY
+        );
+        assert_eq!(plugin["sourceIdentity"]["packageVersion"], "0.1.0");
+        assert_eq!(plugin["sourceIdentity"]["contentDigest"], plugin["digest"]);
+        assert!(merged.revision > bootstrap.revision);
+        assert_eq!(skills.host_snapshot().unwrap().revision, merged.revision);
+        let bootstrap_again = skills.bootstrap_snapshot().unwrap();
+        assert_eq!(
+            bootstrap_again.skills.len(),
+            1,
+            "new Agent bootstrap must not borrow old Agent publication"
+        );
+        manager
+            .installer
+            .set_package_enabled(
+                "fixture-engineering",
+                manager.installer.records().unwrap().revision,
+                false,
+                manager.market.trust(),
+            )
+            .unwrap();
+        let disabled = skills.host_snapshot().unwrap();
+        assert_eq!(disabled.skills.len(), 1);
+        assert_eq!(
+            serde_json::to_value(&disabled.skills[0]).unwrap(),
+            serde_json::to_value(&bootstrap.skills[0]).unwrap()
+        );
+        assert!(disabled.revision > merged.revision);
+    }
+
+    #[tokio::test]
+    async fn skill_source_disable_only_changes_enabled_fact_without_resource_maintenance() {
+        let (_directory, manager, verified, bytes, root) = setup(false);
+        let request = super::super::commands::InstallPluginRequestV3 {
+            package_id: "fixture-engineering".into(),
+            expected_revision: 1,
+            request_id: uuid::Uuid::new_v4(),
+        };
+        let operation = manager.create_generic_install(&request, &verified).unwrap();
+        manager
+            .commit_generic_package(
+                &operation.operation_id,
+                &request,
+                &verified,
+                &root,
+                10,
+                bytes,
+            )
+            .await
+            .unwrap();
+        let before = manager.installer.package_records().unwrap().remove(0);
+        let config = manager
+            .installer
+            .configuration("fixture-engineering")
+            .unwrap();
+        let revision = manager.installer.records().unwrap().revision;
+        let (_, server) = super::process_test_fixture::agent(&manager).await;
+        let disabled = manager
+            .set_enabled(super::super::commands::SetPluginEnabledRequestV1 {
+                package_id: "fixture-engineering".into(),
+                expected_revision: revision,
+                request_id: uuid::Uuid::new_v4(),
+                enabled: false,
+            })
+            .await
+            .unwrap();
+        assert!(!disabled.enabled);
+        let after = manager.installer.package_records().unwrap().remove(0);
+        assert_eq!(after.release, before.release);
+        assert_eq!(after.generation, before.generation);
+        assert_eq!(after.secret_revision, before.secret_revision);
+        assert_eq!(
+            serde_json::to_value(
+                manager
+                    .installer
+                    .configuration("fixture-engineering")
+                    .unwrap()
+            )
+            .unwrap(),
+            serde_json::to_value(config).unwrap()
+        );
+        assert!(manager.package_maintenance.lock().unwrap().is_empty());
+        assert!(manager
+            .installer
+            .package_skill_files(&after, manager.market.trust())
+            .unwrap()
+            .is_empty());
+        let enabled = manager
+            .set_enabled(super::super::commands::SetPluginEnabledRequestV1 {
+                package_id: "fixture-engineering".into(),
+                expected_revision: manager.installer.records().unwrap().revision,
+                request_id: uuid::Uuid::new_v4(),
+                enabled: true,
+            })
+            .await
+            .unwrap();
+        assert!(enabled.enabled && !enabled.engineering_ready && !enabled.mcp_ready);
+        assert_eq!(
+            manager.installer.package_records().unwrap()[0].generation,
+            before.generation
+        );
+        assert!(manager.package_maintenance.lock().unwrap().is_empty());
+        assert_eq!(
+            manager
+                .set_enabled(super::super::commands::SetPluginEnabledRequestV1 {
+                    package_id: "fixture-engineering".into(),
+                    expected_revision: revision,
+                    request_id: uuid::Uuid::new_v4(),
+                    enabled: false,
+                })
+                .await
+                .unwrap_err(),
+            PluginError::RevisionConflict
+        );
+        server.abort();
     }
 
     #[tokio::test]
@@ -8883,7 +9355,16 @@ mod generic_package_transaction_tests {
     }
 
     fn setup_package(native: bool, package_id: &str, required_secret: bool) -> ManagerFixture {
-        let (verified, bytes, root, _, receipt) =
+        setup_package_with_skill(native, package_id, required_secret, false)
+    }
+
+    fn setup_package_with_skill(
+        native: bool,
+        package_id: &str,
+        required_secret: bool,
+        valid_skill: bool,
+    ) -> ManagerFixture {
+        let (mut verified, mut bytes, root, _, mut receipt) =
             super::generic_transaction_fixtures::signed_package(
                 false,
                 native,
@@ -8891,6 +9372,46 @@ mod generic_package_transaction_tests {
                 required_secret,
                 "0.1.0",
             );
+        if valid_skill {
+            use std::io::Write;
+            let mut archive = zip::ZipArchive::new(Cursor::new(&bytes)).unwrap();
+            let mut files = BTreeMap::new();
+            for index in 0..archive.len() {
+                let mut file = archive.by_index(index).unwrap();
+                let mut content = Vec::new();
+                file.read_to_end(&mut content).unwrap();
+                files.insert(file.name().to_owned(), content);
+            }
+            drop(archive);
+            files.insert("skills/fixture/SKILL.md".into(), b"---\nname: fixture\ndescription: Signed static fixture skill\n---\n\nHOST_SIGNED_SKILL_BODY\n".to_vec());
+            let inventory = canonical_bytes(&serde_json::json!({ "schemaVersion": 1, "files": files.iter()
+                .filter(|(path, _)| !matches!(path.as_str(), "files.json" | "release.json"))
+                .map(|(path, content)| serde_json::json!({"path": path, "byteLength": content.len(), "sha256": sha256(content)}))
+                .collect::<Vec<_>>() })).unwrap();
+            receipt.release.files_digest = sha256(&inventory);
+            files.insert("files.json".into(), inventory);
+            files.insert(
+                "release.json".into(),
+                canonical_bytes(&receipt.release).unwrap(),
+            );
+            let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+            for (path, content) in files {
+                writer
+                    .start_file(path, zip::write::SimpleFileOptions::default())
+                    .unwrap();
+                writer.write_all(&content).unwrap();
+            }
+            bytes = writer.finish().unwrap().into_inner();
+            receipt.archive.byte_length = bytes.len() as u64;
+            receipt.archive.sha256 = sha256(&bytes);
+            receipt.signature = SigningKey::from_bytes(&[9; 32])
+                .sign(&receipt.signing_bytes().unwrap())
+                .to_bytes()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect();
+            verified = fixture_trust().verify(&receipt, 10, None).unwrap();
+        }
         let key = SigningKey::from_bytes(&[9; 32]);
         let trust = PublisherTrust::with_scopes(
             [("fixture".into(), key.verifying_key().to_bytes())],
@@ -9951,6 +10472,43 @@ mod generic_package_transaction_tests {
         captured: Arc<StdMutex<Vec<serde_json::Value>>>,
         server: tokio::task::JoinHandle<()>,
         live_control: Option<(tokio::process::Child, tokio::process::ChildStdin)>,
+    }
+
+    #[tokio::test]
+    async fn skill_toggle_preserves_existing_owned_resource_and_requests_no_maintenance() {
+        let fixture = ReplacementFixture::new().await;
+        let captured_before = fixture.captured.lock().unwrap().len();
+        let descriptor_before = serde_json::to_value(&fixture.old.descriptor).unwrap();
+        let result = fixture
+            .manager
+            .set_enabled(super::super::commands::SetPluginEnabledRequestV1 {
+                package_id: "fixture-engineering".into(),
+                expected_revision: fixture.manager.installer.records().unwrap().revision,
+                request_id: uuid::Uuid::new_v4(),
+                enabled: false,
+            })
+            .await;
+        let old_live = fixture
+            .old
+            .process
+            .lock()
+            .await
+            .as_mut()
+            .unwrap()
+            .is_running()
+            .unwrap();
+        let descriptor_after = serde_json::to_value(&fixture.old.descriptor).unwrap();
+        let added_maintenance = fixture.captured.lock().unwrap()[captured_before..]
+            .iter()
+            .any(|request| request.get("maintenance").is_some());
+        fixture.cleanup().await;
+        assert!(!result.unwrap().enabled);
+        assert!(
+            old_live,
+            "turning off new task sources cannot stop an owned resource"
+        );
+        assert_eq!(descriptor_before, descriptor_after);
+        assert!(!added_maintenance);
     }
 
     impl ReplacementFixture {

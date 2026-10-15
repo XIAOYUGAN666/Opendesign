@@ -19,17 +19,29 @@
             "type": "array"
           },
           "id": {
-            "pattern": "^[a-z][a-z0-9-]{0,63}$",
+            "pattern": "^[a-z][a-z0-9-]{0,127}$",
             "title": "Id",
             "type": "string"
           },
           "source": {
             "enum": [
               "bundled",
-              "local"
+              "local",
+              "plugin"
             ],
             "title": "Source",
             "type": "string"
+          },
+          "sourceIdentity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SkillSourceV2"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "trusted": {
             "title": "Trusted",
@@ -46,6 +58,28 @@
         "title": "HostSkillV1",
         "type": "object"
       },
+      "PluginIdentityV2": {
+        "additionalProperties": false,
+        "properties": {
+          "packageId": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+            "title": "Packageid",
+            "type": "string"
+          },
+          "sourceIdentity": {
+            "const": "github:XIAOYUGAN666/opendesign-plugins",
+            "title": "Sourceidentity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceIdentity",
+          "packageId"
+        ],
+        "title": "PluginIdentityV2",
+        "type": "object"
+      },
       "SkillActivationItemV1": {
         "additionalProperties": false,
         "properties": {
@@ -59,7 +93,7 @@
             "type": "boolean"
           },
           "id": {
-            "pattern": "^[a-z][a-z0-9-]{0,63}$",
+            "pattern": "^[a-z][a-z0-9-]{0,127}$",
             "title": "Id",
             "type": "string"
           },
@@ -211,6 +245,66 @@
           "skills"
         ],
         "title": "SkillHostSnapshotV1",
+        "type": "object"
+      },
+      "SkillSourceV2": {
+        "additionalProperties": false,
+        "properties": {
+          "contentDigest": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Contentdigest",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "imported",
+              "plugin"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "packageVersion": {
+            "anyOf": [
+              {
+                "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Packageversion"
+          },
+          "pluginIdentity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PluginIdentityV2"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "skillId": {
+            "pattern": "^[a-z][a-z0-9-]{0,63}$",
+            "title": "Skillid",
+            "type": "string"
+          },
+          "sourceId": {
+            "pattern": "^[a-z][a-z0-9-]{0,63}$",
+            "title": "Sourceid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "sourceId",
+          "skillId",
+          "contentDigest"
+        ],
+        "title": "SkillSourceV2",
         "type": "object"
       }
     }

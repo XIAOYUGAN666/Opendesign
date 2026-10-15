@@ -40,6 +40,13 @@ const MAX_JOURNAL_LOG_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_UNINSTALL_BYTES: u64 = (8 * 1024 * 1024 + 65536) * 4 + 2 * MAX_RECORD_BYTES + 4096;
 const MAX_UNINSTALL_LOG_BYTES: u64 = MAX_UNINSTALL_BYTES * 8;
 
+/// Signed static bytes; never grants permission to execute a skill script.
+#[derive(Debug, PartialEq, Eq)]
+pub struct InstalledSkillFiles {
+    pub id: String,
+    pub files: BTreeMap<String, Vec<u8>>,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ArtifactProfile {
     ProviderOnly,
@@ -1818,6 +1825,132 @@ impl Installer {
             return Err(PluginError::Tampered);
         }
         Ok(bytes)
+    }
+
+    pub fn package_skill_files(
+        &self,
+        record: &InstallationRecordV2,
+        trust: &PublisherTrust,
+    ) -> Result<Vec<InstalledSkillFiles>, PluginError> {
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let current = self
+            .package_records()?
+            .into_iter()
+            .find(|item| item.connector_instance_id == record.connector_instance_id)
+            .ok_or(PluginError::RevisionConflict)?;
+        if current.release != record.release
+            || current.archive_digest != record.archive_digest
+            || current.enabled != record.enabled
+        {
+            return Err(PluginError::RevisionConflict);
+        }
+        if !current.enabled {
+            return Ok(Vec::new());
+        }
+        Self::validate_package_record(&current)?;
+        trust.verify_installed(&current.original_receipt, &current.acceptance)?;
+        let directory = self.package_path(&current.release)?;
+        let inventory_path = checked_existing_path(
+            &directory,
+            Path::new(ArtifactProfile::for_release(&current.release).inventory_file()),
+        )?;
+        let bytes = read_bounded(&inventory_path, MAX_RECORD_BYTES)?;
+        if sha256(&bytes) != current.release.files_digest {
+            return Err(PluginError::Tampered);
+        }
+        let inventory: FilesManifestV1 =
+            serde_json::from_slice(&bytes).map_err(|_| PluginError::Tampered)?;
+        if inventory.schema_version != 1 {
+            return Err(PluginError::Tampered);
+        }
+        let mut skills: BTreeMap<String, BTreeMap<String, Vec<u8>>> = BTreeMap::new();
+        let mut total = 0u64;
+        let mut count = 0usize;
+        for file in inventory.files {
+            let Some(path) = file.path.strip_prefix("skills/") else {
+                continue;
+            };
+            let (id, relative) = path.split_once('/').ok_or(PluginError::InvalidContract)?;
+            if !super::types::valid_domain_id(id) {
+                return Err(PluginError::InvalidContract);
+            }
+            safe_member_path(&file.path)?;
+            count += 1;
+            total = total
+                .checked_add(file.byte_length)
+                .ok_or(PluginError::UnsafeArchive)?;
+            let limit = if relative == "SKILL.md" {
+                512 * 1024
+            } else {
+                8 * 1024 * 1024
+            };
+            if count > 256 || total > 8 * 1024 * 1024 || file.byte_length > limit {
+                return Err(PluginError::UnsafeArchive);
+            }
+            let content = self.package_file(&current, &file.path, limit)?;
+            if skills
+                .entry(id.into())
+                .or_default()
+                .insert(relative.into(), content)
+                .is_some()
+            {
+                return Err(PluginError::Tampered);
+            }
+        }
+        skills
+            .into_iter()
+            .map(|(id, files)| {
+                if !files.contains_key("SKILL.md") {
+                    return Err(PluginError::InvalidContract);
+                }
+                Ok(InstalledSkillFiles { id, files })
+            })
+            .collect()
+    }
+
+    pub(crate) fn set_package_enabled(
+        &self,
+        package_id: &str,
+        expected_revision: u64,
+        enabled: bool,
+        trust: &PublisherTrust,
+    ) -> Result<(), PluginError> {
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let mut stored = self.stored_records()?;
+        if stored.revision != expected_revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        let record = stored
+            .installations
+            .iter_mut()
+            .find_map(|entry| match entry {
+                StoredInstallation::Package(record) if record.release.package_id == package_id => {
+                    Some(record)
+                }
+                _ => None,
+            })
+            .ok_or(PluginError::UnsupportedOperation)?;
+        Self::validate_package_record(record)?;
+        trust.verify_installed(&record.original_receipt, &record.acceptance)?;
+        if enabled {
+            self.verify_package_directory(&self.package_path(&record.release)?, record)?;
+        }
+        if record.enabled == enabled {
+            return Ok(());
+        }
+        record.enabled = enabled;
+        stored.revision = stored
+            .revision
+            .checked_add(1)
+            .filter(|revision| *revision <= super::types::MAX_REVISION)
+            .ok_or(PluginError::RevisionConflict)?;
+        self.save_stored_records(&stored)
     }
 
     /// Both public installation CAS and private configuration CAS share this owner lock.

@@ -193,13 +193,11 @@ pub(crate) async fn sync_skills(
     manager: &SkillManager,
     agent: &AgentServerLifecycleState,
 ) -> Result<(), SkillPublicError> {
-    let snapshot = manager.host_snapshot()?;
     let client = agent
         .skill_runtime_client()
         .await
         .map_err(|_| SkillPublicError::new("agentUnavailable"))?;
-    client.publish(&snapshot).await?;
-    Ok(())
+    manager.synchronize(client).await
 }
 
 #[tauri::command]

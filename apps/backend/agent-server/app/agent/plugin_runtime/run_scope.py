@@ -20,7 +20,7 @@ from app.agent.plugin_runtime.preferences import (
 )
 from app.agent.plugin_runtime.registry import PluginRuntimeError
 from app.workspace_runtime.environment import load_permission_profile_control_environment
-from app.agent.params.skills.registry import get_skill_runtime_registry
+from app.agent.params.skills.registry import get_skill_runtime_registry, SkillSourceV2
 from app.agent.plugin_runtime.types import (
     ConnectorDescriptorV2, VerifiedToolPreviewV1, PluginResourceReferenceV2,
 )
@@ -35,28 +35,33 @@ async def capture_registry_inputs(composition, thread_id, logical_run_id, *, sco
     """Read official preferences, then atomically pin exactly that validated view."""
     registry = composition.registry
     plugins = []
+    configurations = []
     async with composition.writer_lock:
         host, revision, previews = await registry.capture_candidates()
         if previews:
-            for preview in previews:
-                publication = preview.publication
-                resource = registry.resource(publication)
-                if publication.configuration.effectiveResourceRevision != resource.resourceRevision or publication.configuration.pendingApply:
-                    raise PluginRuntimeError("resourceNotReady")
             async with public_preferences() as preferences:
                 for preview in previews:
                     publication = preview.publication
                     resource = registry.resource(publication)
                     selection = await preferences.read(publication.identity, preview)
+                    configurations.append(FrozenPluginConfiguration.capture(preview, selection))
+                    if publication.configuration.pendingApply or publication.configuration.effectiveResourceRevision != resource.resourceRevision:
+                        continue
                     if not any(tool.permission != "disabled" for tool in selection.tools):
                         continue
                     if any(slot.requiredForEngineering and not slot.configured for slot in publication.configuration.secretSlots):
                         continue
-                    descriptor = await registry.resource_connection(resource)
+                    try:
+                        descriptor = await registry.resource_connection(resource)
+                    except PluginRuntimeError as error:
+                        if error.category != "resourceNotReady":
+                            raise
+                        continue
                     plugins.append(CapturedPluginInput(preview, descriptor, selection))
+        sources = get_skill_runtime_registry().plugin_sources(previews)
         await registry.pin_inputs(thread_id, scope_ref, host, revision, plugins, expected_previews=previews)
     try:
-        yield CapturedScopeInputs(tuple(plugins))
+        yield CapturedScopeInputs(tuple(plugins), tuple(configurations), sources)
     finally:
         await _finish_cleanup(asyncio.create_task(registry.release_scope(scope_ref)))
 
@@ -118,12 +123,15 @@ class CapturedScopeInputs:
     """Internal adapter result under its acquisition context, not public schema.
 
     The adapter pins matching actual resources until context exit. No MCP client,
-    cancel scope or registry lock may remain open across its yield. Missing R2
-    must raise resourceNotReady, not yield the available R1 resource. Empty
-    plugins is an explicit authoritative empty selection. T20 owns the adapter.
+    cancel scope or registry lock may remain open across its yield. A missing
+    desired resource never substitutes an older callable; ordinary settings
+    may still freeze without one. Empty plugins is an authoritative empty
+    callable selection. The existing logical scope owns this adapter.
     """
 
     plugins: tuple[CapturedPluginInput, ...]
+    configurations: tuple[FrozenPluginConfiguration, ...] = ()
+    skill_sources: tuple[SkillSourceV2, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,6 +147,7 @@ class LogicalPluginScope:
     _resources: AsyncExitStack = field(repr=False, compare=False)
     _plugins: tuple[CapturedPluginInput, ...] = field(default=(), repr=False)
     permission_profile: object | None = field(default=None, repr=False)
+    _cleanup_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False, compare=False)
 
 
 async def capture_logical_scope(thread_id: UUID, logical_run_id: UUID) -> LogicalPluginScope:
@@ -148,11 +157,15 @@ async def capture_logical_scope(thread_id: UUID, logical_run_id: UUID) -> Logica
         raise PluginRuntimeError("scopePreparationUnavailable")
     stack = AsyncExitStack()
     reference = "ps_" + uuid4().hex
+    skills = None
+    frozen = []
+    plugins = ()
     try:
         inputs = await stack.enter_async_context(adapter(thread_id, logical_run_id, scope_ref=reference))
         if not isinstance(inputs, CapturedScopeInputs):
             raise PluginRuntimeError("scopePreparationUnavailable")
-        frozen = []
+        frozen = list(inputs.configurations)
+        callable_configurations = []
         for plugin in inputs.plugins:
             configuration = FrozenPluginConfiguration.capture(plugin.preview, plugin.preferences)
             descriptor = plugin.descriptor.model_copy(deep=True)
@@ -163,8 +176,12 @@ async def capture_logical_scope(thread_id: UUID, logical_run_id: UUID) -> Logica
                 raise PluginRuntimeError("resourceNotReady")
             if descriptor.ordinaryConfiguration != plugin.preview.publication.configuration.values:
                 raise PluginRuntimeError("publicationConfigurationMismatch")
-            frozen.append(configuration)
-        snapshot = asyncio.create_task(asyncio.to_thread(lambda: get_skill_runtime_registry().make_run_snapshot()))
+            callable_configurations.append(configuration)
+            if not inputs.configurations:
+                frozen.append(configuration)
+        snapshot = asyncio.create_task(asyncio.to_thread(lambda: (
+            get_skill_runtime_registry().make_run_snapshot() if inputs.skill_sources is None
+            else get_skill_runtime_registry().make_run_snapshot(inputs.skill_sources))))
         try:
             skills = await asyncio.shield(snapshot)
         except asyncio.CancelledError:
@@ -172,19 +189,27 @@ async def capture_logical_scope(thread_id: UUID, logical_run_id: UUID) -> Logica
             # created directory is closed before releasing the resource pins.
             try:
                 skills = await _finish_cleanup(snapshot)
-            except Exception:
-                pass
-            else:
-                stack.push_async_callback(_close_skills, skills)
+            except Exception as error:
+                skills = getattr(error, "snapshot", None)
             raise
-        stack.push_async_callback(_close_skills, skills)
         plugins = tuple(CapturedPluginInput(configuration._publication, plugin.descriptor.model_copy(deep=True),
-            configuration.selection) for plugin, configuration in zip(inputs.plugins, frozen, strict=True))
+            configuration.selection) for plugin, configuration in zip(inputs.plugins, callable_configurations, strict=True))
         scope = LogicalPluginScope(reference, thread_id, logical_run_id, tuple(frozen), PluginToolCatalog(), skills, stack, plugins)
         composition.logical_scopes[reference] = scope
         return scope
-    except BaseException:
-        await _finish_cleanup(asyncio.create_task(stack.aclose()))
+    except BaseException as error:
+        skills = skills or getattr(error, "snapshot", None)
+        if skills is not None:
+            retained = LogicalPluginScope(reference, thread_id, logical_run_id, tuple(frozen), PluginToolCatalog(), skills, stack, plugins)
+            # Publish the owner before the first cleanup await, including lock
+            # acquisition. Repeated cancellation cannot orphan its exact path.
+            composition.logical_scopes[reference] = retained
+            async def cleanup_candidate():
+                await composition.registry.close_scope(reference)
+                await _release_scope_resources(retained)
+            await _finish_cleanup(asyncio.create_task(cleanup_candidate()))
+        else:
+            await _finish_cleanup(asyncio.create_task(stack.aclose()))
         raise
 
 
@@ -211,8 +236,18 @@ def resolve_logical_scope(scope_ref: str, thread_id: UUID) -> LogicalPluginScope
 
 async def release_logical_scope(scope_ref: str, thread_id: UUID):
     scope = resolve_logical_scope(scope_ref, thread_id)
-    get_plugin_runtime_composition().logical_scopes.pop(scope_ref)
-    await scope._resources.aclose()
+    await get_plugin_runtime_composition().registry.close_scope(scope_ref)
+    await _finish_cleanup(asyncio.create_task(_release_scope_resources(scope)))
+
+
+async def _release_scope_resources(scope):
+    composition = get_plugin_runtime_composition()
+    async with scope._cleanup_lock:
+        if composition.logical_scopes.get(scope.reference) is not scope:
+            return
+        await _close_skills(scope.skills)
+        await scope._resources.aclose()
+        composition.logical_scopes.pop(scope.reference, None)
 
 
 async def settle_logical_scope(scope_ref: str):
@@ -222,18 +257,20 @@ async def settle_logical_scope(scope_ref: str):
     if scope is None:
         return "unverifiable"
     try:
+        if await composition.registry.scope_closing(scope_ref):
+            await _finish_cleanup(asyncio.create_task(_release_scope_resources(scope)))
+            return "released"
         epoch, admissions = await composition.registry.settlement_boundary(scope_ref)
         environment = load_permission_profile_control_environment(os.environ)
         async with asyncio.timeout(10):
             status, confirmed = await ApprovalStateClient(environment).read_scope_terminal(scope, admissions)
         if status != "terminal":
             return status
-        if not await composition.registry.settle_scope(scope_ref, epoch, confirmed):
+        if not await composition.registry.settle_scope(scope_ref, epoch, confirmed, release=False):
             return "unverifiable"
+        await _finish_cleanup(asyncio.create_task(_release_scope_resources(scope)))
     except Exception:  # noqa: BLE001 - Unverified SDK/read-back outcomes retain references without leaking peer details.
         return "unverifiable"
-    composition.logical_scopes.pop(scope_ref, None)
-    await _finish_cleanup(asyncio.create_task(scope._resources.aclose()))
     return "released"
 
 
@@ -252,8 +289,12 @@ async def borrow_logical_catalog(scope: LogicalPluginScope):
     and exit in this factory's task, never an earlier admission task.
     """
     entries = {}
+    await get_plugin_runtime_composition().registry.require_open_scope(scope.reference)
     async with AsyncExitStack() as clients:
-        for plugin, configuration in zip(scope._plugins, scope.configurations, strict=True):
+        configurations = {item.resource.model_dump_json(): item for item in scope.configurations}
+        for plugin in scope._plugins:
+            configuration = configurations[PluginResourceReferenceV2.model_validate(
+                plugin.descriptor.model_dump(include=set(PluginResourceReferenceV2.model_fields))).model_dump_json()]
             descriptor = await get_plugin_runtime_composition().registry.resource_connection(configuration.resource)
             try:
                 async with asyncio.timeout(10):

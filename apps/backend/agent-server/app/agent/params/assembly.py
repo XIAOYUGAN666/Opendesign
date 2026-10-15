@@ -39,6 +39,7 @@ def assemble_agent_params(
     workspace_scope: object | None = None,
     plugin_catalog: PluginToolCatalog | None = None,
     skills_root: Path | None = None,
+    skills_sources: tuple[str, ...] | None = None,
     attachment_backend: BackendProtocol | None = None,
     attachment_middleware: object | None = None,
     effective_run_context: EffectiveRunContext | None = None,
@@ -59,7 +60,7 @@ def assemble_agent_params(
         "model": create_model_param(model_environment=model_environment),
         "tools": tools,
         "system_prompt": create_system_prompt_param(),
-        "middleware": [RefreshingSkillsMiddleware(backend=backend_param, sources=create_skills_param()), FilesystemMiddleware(
+        "middleware": [RefreshingSkillsMiddleware(backend=backend_param, sources=skills_sources if skills_sources is not None else create_skills_param()), FilesystemMiddleware(
             backend=backend_param,
             tools=_APPROVED_FILESYSTEM_TOOLS,
             _permissions=create_permissions_param(attachments=attachment_backend is not None),
@@ -73,7 +74,7 @@ def assemble_agent_params(
                 if child["name"] == KNOWLEDGE_SUBAGENT_NAME), None),
         ), *([attachment_middleware] if attachment_middleware is not None else [])],
         "subagents": subagents,
-        "skills": create_skills_param(),
+        "skills": list(skills_sources) if skills_sources is not None else create_skills_param(),
         "memory": create_memory_param(),
         "permissions": create_permissions_param(attachments=attachment_backend is not None),
         "backend": backend_param,

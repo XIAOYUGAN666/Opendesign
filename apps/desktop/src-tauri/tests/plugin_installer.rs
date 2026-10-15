@@ -9,6 +9,68 @@ use std::{
 };
 use zip::{write::SimpleFileOptions, ZipWriter};
 
+#[test]
+fn installed_skills_only_project_signed_inventory_bytes_and_reject_tampering() {
+    use desktop_core::plugins::host::installer::PackageInstallOperationContext;
+    for native in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let installer = Installer::open(root.path()).unwrap();
+        let (verified, bytes, raw, trust, _) =
+            transactions::signed_package(false, native, "fixture-engineering", false, "0.1.0");
+        installer
+            .install_package(
+                &verified,
+                &bytes,
+                &PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", "4".repeat(32)),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &raw,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        let record = installer.package_records().unwrap().remove(0);
+        let package = installer.package_path(&record.release).unwrap();
+        fs::create_dir_all(package.join("skills/unlisted")).unwrap();
+        fs::write(
+            package.join("skills/unlisted/SKILL.md"),
+            b"not in signed inventory",
+        )
+        .unwrap();
+        let skills = installer.package_skill_files(&record, &trust).unwrap();
+        assert_eq!(skills.len(), 1, "only the signed skill is projected");
+        assert_eq!(skills[0].id, "fixture");
+        assert_eq!(
+            skills[0].files["SKILL.md"],
+            b"Synthetic fixture skill; engineering runtime not available"
+        );
+        let wrong_trust = desktop_core::plugins::host::trust::PublisherTrust::new([]);
+        assert!(installer
+            .package_skill_files(&record, &wrong_trust)
+            .is_err());
+        let inventory_path = package.join(if native {
+            "file-manifest.json"
+        } else {
+            "files.json"
+        });
+        let inventory = fs::read(&inventory_path).unwrap();
+        fs::write(&inventory_path, b"{}").unwrap();
+        assert_eq!(
+            installer.package_skill_files(&record, &trust),
+            Err(PluginError::Tampered)
+        );
+        fs::write(&inventory_path, inventory).unwrap();
+        fs::write(package.join("skills/fixture/SKILL.md"), b"tampered").unwrap();
+        assert_eq!(
+            installer.package_skill_files(&record, &trust),
+            Err(PluginError::Tampered)
+        );
+    }
+}
+
 #[path = "fixtures/plugins/mod.rs"]
 mod fixtures;
 use desktop_core::plugins::host as transaction_host;

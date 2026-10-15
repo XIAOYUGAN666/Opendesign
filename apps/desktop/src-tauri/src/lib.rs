@@ -142,6 +142,14 @@ pub fn run() {
                 .state::<PluginManagerState>()
                 .manager()
                 .map_err(|error| format!("plugin manager state unavailable: {error:?}"))?;
+            if let Ok(skills) = app.state::<SkillManagerState>().manager() {
+                skills
+                    .bind_plugins(&manager)
+                    .map_err(|error| error.category)?;
+                manager
+                    .bind_skills(&skills)
+                    .map_err(|error| format!("skill source binding failed: {error:?}"))?;
+            }
             let operation_app = app.handle().clone();
             manager.configure_operation_events(std::sync::Arc::new(move |operation| {
                 if let Ok(legacy) = plugins::operation::PluginOperationV2::try_from(operation) {

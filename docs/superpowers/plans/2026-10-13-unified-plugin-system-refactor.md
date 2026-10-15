@@ -915,7 +915,7 @@ assert!(unknown_execution_preserves_credentials_and_evidence);
 - [x] **Step 4：上述target＋installer/secrets/agent_connection分别PASS。** 文件／Yakapply每个提交窗故障注入有补提交/补偿或repair；不承诺跨secret/filesystem原子rollback，不添加持久Agentmaintenance索引。
 - [x] **Step 5：出口／失败：** 安全busy附当前会话引用，任务结束后用户重试才执行；等待native激活用Host现有状态，不长期占Agent维护锁；不删模型/软件/用户独立Skills。
 
-**实际验证（2026-10-15）：** Agent 独立状态目录完整 suite `uv run --frozen python -B -m pytest -p no:cacheprovider -q --tb=short`：1107 passed / 49 skipped / 2 official beta warnings，exit 0，1419.70s；包含受控真实 API owner。Host `cargo test -j1 -- --test-threads=1`：404 passed / 0 failed / 18 ignored，47 个结果摘要，exit 0；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo check` 均 exit 0。卸载 secret fixture 28 passed / 1 native ignored；P 的契约原字节导入与公开源码检查 6 passed。此前默认并行 Host readiness 失败、根 Manifest 篡改回归及 effective resource fixture 失败、Agent Windows 10055 setup 失败均保留原日志；修复后以上完整运行通过，未放宽权限或超时。实际源码哈希复核：Agent 370、Host 179、无关修改 41 均未变化；Sol High scoped reviews 无未结 P1/P2。生成 V3、文档、DAG 36/113、diff 检查通过，graphify AST 已更新。本任务证明确定性安装事务、受控 Agent HTTP 与 native fixture，不替代真实 Credential Manager、Rhino/RFEM 或通用前端验收；这些仍归后续任务。Commit/Push 回执按两仓库独立记录，正式 Stable 未发布。
+**实际验证（2026-10-15）：** Agent 独立状态目录完整 suite `uv run --frozen python -B -m pytest -p no:cacheprovider -q --tb=short`：1107 passed / 49 skipped / 2 official beta warnings，exit 0，1419.70s；包含受控真实 API owner。Host `cargo test -j1 -- --test-threads=1`：404 passed / 0 failed / 18 ignored，47 个结果摘要，exit 0；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo check` 均 exit 0。卸载 secret fixture 28 passed / 1 native ignored；P 的契约原字节导入与公开源码检查 6 passed。此前默认并行 Host readiness 失败、根 Manifest 篡改回归及 effective resource fixture 失败、Agent Windows 10055 setup 失败均保留原日志；修复后以上完整运行通过，未放宽权限或超时。实际源码哈希复核：Agent 370、Host 179、无关修改 41 均未变化；Sol High scoped reviews 无未结 P1/P2。生成 V3、文档、DAG 36/113、diff 检查通过，graphify AST 已更新。本任务证明确定性安装事务、受控 Agent HTTP 与 native fixture，不替代真实 Credential Manager、Rhino/RFEM 或通用前端验收；这些仍归后续任务。两仓库普通 Push 后分别以远程 ref 核实：M `1578408c4132ff2418952658fb7f92d02faf1538`、P `90ccdb46e994318a6501c64e4ef04e088576cd60`。正式 Stable 未发布。
 
 ## 阶段 D：Agent Server 与 MCP
 
@@ -1175,15 +1175,26 @@ assert final_next == () and final_tasks == () and undispatched_calls_are_paired
 **Files:**
 
 - Modify `M/apps/backend/agent-server/app/agent/params/skills/{registry.py,reload.py}`
-- Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/run_scope.py`
-- Modify `M/apps/backend/agent-server/app/control_api/skill_runtime.py`
-- Modify `M/apps/desktop/src-tauri/src/skills/agent_connection.rs`
-- Modify `M/apps/backend/agent-server/tests/agent/test_skill_run_reload.py`
+- Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/{run_scope.py,registry.py}`（静态资产引用与既有 scope 关闭状态，同一 owner）
+- Modify `M/apps/backend/agent-server/app/agent/params/middleware/factory.py`（Composer 按受信稳定 id 查找真实 mount，原导入 id 保留）
+- Read `M/apps/backend/agent-server/app/control_api/skill_runtime.py`（复用原 host-snapshot route 与角色校验）
+- Modify `M/apps/backend/agent-server/app/agent/{agent.py,composition.py,params/assembly.py}`（仅将冻结 snapshot 的可信 discovery sources 透传到原 middleware）
+- Modify `M/apps/backend/agent-server/tests/fixtures/plugin_control_http_server.py`（同一个受控服务器挂载真实 Skills route 与临时 registry）
+- Modify `M/apps/desktop/src-tauri/src/skills/{agent_connection.rs,snapshot.rs,manager.rs,commands.rs,mod.rs}`
+- Modify `M/apps/desktop/src-tauri/src/plugins/{manager.rs,host/installer.rs}`（签名 inventory 静态投影、现有 enable CAS 与发布后的统一同步）
+- Modify `M/apps/desktop/src-tauri/src/agent_server/lifecycle.rs`、`M/apps/desktop/src-tauri/src/lib.rs`（原 startup/bootstrap 与 composition 窄区，不前移 Provider 启动）
+- Modify `M/apps/backend/agent-server/scripts/export_skill_runtime_openapi.py`、`schema/skill-runtime.openapi.json`；Create `M/apps/backend/agent-server/tests/agent/test_skill_contract_export.py`
+- Generate `M/apps/desktop/src-tauri/resources/skill-runtime.schema.json`、`M/apps/desktop/src-tauri/src/skills/agent_contract_generated.rs`（待创建的同 owner 派生产物）；更新现有 `M/apps/desktop/src/lib/skills/generated/agent-contract.ts`
+- Modify 对应 Host Skills／Installer／Manager 与 Agent Composer／maintenance 测试，保持原安全断言；同步 `tests/minimal_ipc_surface.rs` 精确源码白名单与 `tests/integration/test_plugin_logical_scope.py` 快照替身字段。
+- Read `M/apps/backend/agent-server/tests/agent/test_skill_run_reload.py`（保留并运行原回归）
+- Modify `M/apps/backend/agent-server/tests/agent/{test_composer_references.py,test_graph_factory_access_context.py}`、`tests/integration/test_plugin_maintenance_race.py`
 - Create `M/apps/backend/agent-server/tests/agent/test_plugin_skill_scope.py`
 
 **官方接点／Interfaces:** `SkillRuntimeRegistry.make_run_snapshot(sources: tuple[SkillSourceV2,...] | None = None) -> SkillRunSnapshot`；SkillSourceV2 在registry定义kind=imported/plugin、稳定source/package/version/skill/contentdigest；source及bytes经existing有界skill-runtime传输，冻结root归logical scope、factory onlyborrow。官方SkillsMiddleware、read_file只读backend/reload沿旧接点。
 
-- [ ] **Step 1：test_paused_scope_keeps_same_skill_content、test_plugin_disable_preserves_independent_import、test_same_name_skills_use_source_identity、test_read_factory_does_not_allocate_new_run_root。** 原始用户frontmatter内容不修改，重名不按加载顺序覆盖；composer名称与实际metadata/root来源一致。
+**T23 实际接线约束（已验收）：** 当前 Host→Agent Skills 的旧手写 DTO 改由同一个 Agent Pydantic 源导出 JSON Schema 并以既有 typify 生成消费者，不建立第二份 wire owner。插件原始文件只从签名安装 inventory 逐文件读取；普通导入保持自己的启用与旧稳定 id。插件采用受信 source／package 派生稳定来源 id、保留原始 native name 与内容，Composer 只按精确稳定 id 查找，禁止按显示名称或加载顺序替代。插件内部投影使用 `.plugin-sources` 子树与合法用户导入 id 隔离，discovery 只消费该冻结快照的可信来源清单，不按目录名称猜测插件来源。原 startup 先完成已有导入 bootstrap，ready 后沿原 configure_agent 成功发布插件，再用同一合并 builder 同步插件 Skills，不把 Provider 编排前移到 readiness 之前。所有 enabled 插件普通配置均冻结，缺 Key／无软件／全禁用／pending 配置不能伪造 callable；静态包引用在现有 registry 保护更新／卸载。终态证明后在同一 registry 锁内进入 scope closing，拒绝新 admission，Skills 清理成功后才释放引用；失败保留原 scope 与保护供精确清理重试，不新增任务运行时。
+
+- [x] **Step 1：test_paused_scope_keeps_same_skill_content、test_plugin_disable_preserves_independent_import、test_same_name_skills_use_source_identity、test_read_factory_does_not_allocate_new_run_root。** 原始用户frontmatter内容不修改，重名不按加载顺序覆盖；composer名称与实际metadata/root来源一致。
 
 ```python
 assert paused_skill_content_digest == resumed_skill_content_digest
@@ -1191,10 +1202,12 @@ assert imported_source_survives_plugin_disable
 assert skill_roots_created_by_read_factory == 0
 ```
 
-- [ ] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/agent/test_plugin_skill_scope.py tests/agent/test_skill_run_reload.py`；红灯应为factorycleanup丢root/重名覆盖。
-- [ ] **Step 3：实现来源元数据与borrow/release。** 由来源生成稳定mount identity并使用当前官方Skills discovery进行冲突验证，不重写用户已导入包；插件skills内容只在scope引用归零后清理，普通imports独立enabled/state。Host仍只发送可信静态资源，scripts不是本机执行权限；不修改knowledge-researcher的skills/graph/harness。
-- [ ] **Step 4：tests PASS；Run（Tauri）** `cargo test --test skill_agent_connection`；Run（Desktop）`pnpm run check:skill-contracts`。若来源字段扩展，应同owner导出/消费再检测，不能手修schema；标准Skills名称/path解析实测，不只mock数组。
-- [ ] **Step 5：出口／失败：** 不同Thread互不早删root；插件卸载不删用户独立Skills。RFEM工程skill是否附带按T29来源清单决定，不因内容相同批量迁移／删除。
+- [x] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/agent/test_plugin_skill_scope.py tests/agent/test_skill_run_reload.py`；红灯应为factorycleanup丢root/重名覆盖。
+- [x] **Step 3：实现来源元数据与borrow/release。** 由来源生成稳定mount identity并使用当前官方Skills discovery进行冲突验证，不重写用户已导入包；插件skills内容只在scope引用归零后清理，普通imports独立enabled/state。Host仍只发送可信静态资源，scripts不是本机执行权限；不修改knowledge-researcher的skills/graph/harness。
+- [x] **Step 4：tests PASS；Run（Tauri）** `cargo test --test skill_agent_connection`；Run（Desktop）`pnpm run check:skill-contracts`。若来源字段扩展，应同owner导出/消费再检测，不能手修schema；标准Skills名称/path解析实测，不只mock数组。
+- [x] **Step 5：出口／失败：** 不同Thread互不早删root；插件卸载不删用户独立Skills。RFEM工程skill是否附带按T29来源清单决定，不因内容相同批量迁移／删除。
+
+**本任务实际验收（2026-10-15）：** 可信插件 Skills 与独立导入沿唯一 snapshot owner／route 合并，官方 discovery／只读挂载与原 Composer 接点复用；逻辑 scope 冻结全部已开启普通配置和可信来源，静态维护引用、清理失败保留、两次取消与关闭竞争回归通过。Host enable CAS 等待真实发布 ACK，失败保留 desired 并返回错误，旧 owned Provider 保留。Agent 首轮完整测试实际 `1 failed, 1137 passed, 49 skipped, 2 warnings in 1518.26s`，唯一失败为既有测试替身缺少新增字段；仅补 fixture 并增强 identity 断言后，完整失败模块及相关 focused `181 passed, 1 warning in 40.64s`，Sol High 复审关闭该失败，未声称 fresh full 全绿。Host 首轮严格源码白名单遗漏新增生成 consumer，精确补齐一条路径后 focused2通过；新完整串行 `cargo test -j1 -- --test-threads=1` 为411 passed／0 failed／18 ignored（47 summaries），184文件及41受保护文件摘要一致。后续仅生成器输出宏的空白修正，契约测试3通过；fmt／Clippy all-targets -D warnings／cargo check exit0。实际 Host→Agent HTTP 的同名来源、禁用、wrong-source 和篡改拒绝通过；Desktop check:skill-contracts／typecheck及Skills Jest4通过。文档／DAG／diff检查通过，审查无未结P1/P2。未运行真实工程软件、原生UI或Stable发布。Commit／普通Push／远程SHA由交付窗口独立核实。
 
 ## 阶段 E：统一前端 UI
 

@@ -471,46 +471,7 @@ impl LifecycleCore {
                                     launch_config.runtime_token.secret().to_owned(),
                                 );
                             let skill_result = match skill_result {
-                                Ok(client) => {
-                                    let mut outcome =
-                                        Err(crate::skills::types::SkillPublicError::new(
-                                            "revisionConflict",
-                                        ));
-                                    let mut stable = false;
-                                    for _ in 0..3 {
-                                        let snapshot = match manager.host_snapshot() {
-                                            Ok(value) => value,
-                                            Err(error) => {
-                                                outcome = Err(error);
-                                                break;
-                                            }
-                                        };
-                                        outcome = client.publish(&snapshot).await.map(|_| ());
-                                        if outcome.is_err() {
-                                            break;
-                                        }
-                                        match manager.host_snapshot() {
-                                            Ok(current)
-                                                if current.revision == snapshot.revision =>
-                                            {
-                                                stable = true;
-                                                break;
-                                            }
-                                            Ok(_) => continue,
-                                            Err(error) => {
-                                                outcome = Err(error);
-                                                break;
-                                            }
-                                        }
-                                    }
-                                    if stable || outcome.is_err() {
-                                        outcome
-                                    } else {
-                                        Err(crate::skills::types::SkillPublicError::new(
-                                            "revisionConflict",
-                                        ))
-                                    }
-                                }
+                                Ok(client) => manager.synchronize_bootstrap(client).await,
                                 Err(error) => Err(error),
                             };
                             if let Err(error) = skill_result {

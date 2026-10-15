@@ -66,7 +66,7 @@ async def test_factory_finally_keeps_hitl_scope_and_next_message_captures_latest
         root = tmp_path / uuid4().hex
         root.mkdir()
         snapshot_roots.append(root)
-        return SimpleNamespace(root=root, close=lambda: closed.append("skills"))
+        return SimpleNamespace(root=root, discovery_sources=("/skills/",), close=lambda: closed.append("skills"))
 
     monkeypatch.setattr(run_scope, "get_skill_runtime_registry", lambda: SimpleNamespace(make_run_snapshot=make_snapshot))
     server = FastMCP("logical-scope-fixture")
@@ -192,6 +192,7 @@ async def test_factory_finally_keeps_hitl_scope_and_next_message_captures_latest
         effective = kwargs.get("effective_run_context")
         if effective is not None:
             current = run_scope.resolve_logical_scope(effective.plugin_scope_ref, thread)
+            assert kwargs["skills_sources"] is current.skills.discovery_sources
             observations.append((current.logical_run_id, current.configurations[0].configuration_revision,
                 current.configurations[0].values, kwargs["skills_root"]))
         return create_deep_agent(model=model, tools=(kwargs.get("plugin_catalog") or run_scope.PluginToolCatalog()).tools,
