@@ -5,6 +5,50 @@ use std::{
 
 use serde_json::Value;
 
+#[test]
+fn generic_plugin_public_commands_use_the_existing_generic_owner() {
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let commands = fs::read_to_string(manifest.join("src/plugins/commands.rs")).unwrap();
+    let handler = |name: &str| {
+        commands
+            .split(&format!("pub async fn {name}("))
+            .nth(1)
+            .unwrap_or_else(|| panic!("missing {name}"))
+            .split("#[tauri::command]")
+            .next()
+            .unwrap()
+    };
+    for (name, owner) in [
+        ("list_plugins", ".list()"),
+        ("get_plugin", ".get(&package_id)"),
+        ("install_plugin", ".install_generic("),
+        ("retry_plugin", ".retry_generic(request)"),
+        ("uninstall_plugin", ".uninstall_generic(request)"),
+    ] {
+        assert!(handler(name).contains(owner), "{name} must call {owner}");
+    }
+    assert!(handler("set_plugin_enabled").contains(".set_enabled(request).await"));
+    assert!(handler("set_plugin_config").contains(".set_configuration(request).await"));
+    for name in ["get_plugin_operation", "cancel_plugin_operation"] {
+        assert!(
+            !handler(name).contains("try_into"),
+            "{name} drops generic operations"
+        );
+    }
+    let entrypoint = fs::read_to_string(manifest.join("src/lib.rs")).unwrap();
+    let sink = entrypoint
+        .split("manager.configure_operation_events")
+        .nth(1)
+        .unwrap()
+        .split("start_servers_on_app_setup")
+        .next()
+        .unwrap();
+    assert!(sink.contains("emit(\"plugin-operation\", operation)"));
+    assert!(!sink.contains("try_from"));
+    assert!(entrypoint.contains("set_plugin_enabled,"));
+    assert!(commands.contains("PluginLifecycleHintV2 {"));
+}
+
 const ALLOWED_RUST_SOURCE: [&str; 74] = [
     "src/agent_server/client.rs",
     "src/agent_server/commands.rs",
@@ -173,6 +217,7 @@ fn tauri_surface_matches_reviewed_local_commands() {
             "allow-cancel-plugin-operation",
             "allow-get-plugin-operation",
             "allow-set-plugin-config",
+            "allow-set-plugin-enabled",
             "allow-get-plugin-configuration",
             "allow-verify-plugin-connection",
             "allow-set-plugin-secret",
@@ -217,6 +262,7 @@ fn tauri_surface_matches_reviewed_local_commands() {
         "cancel_plugin_operation",
         "get_plugin_operation",
         "set_plugin_config",
+        "set_plugin_enabled",
         "get_plugin_configuration",
         "verify_plugin_connection",
         "set_plugin_secret",

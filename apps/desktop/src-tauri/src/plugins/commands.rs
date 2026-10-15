@@ -86,27 +86,6 @@ pub enum InstallRequest {
     },
 }
 
-impl InstallRequest {
-    fn into_parts(self) -> (&'static str, Option<String>, u64, Uuid) {
-        match self {
-            Self::DlubalRfem {
-                request_id,
-                expected_revision,
-                software_identity,
-            } => (
-                "dlubal-rfem",
-                Some(software_identity),
-                expected_revision,
-                request_id,
-            ),
-            Self::Rhino {
-                request_id,
-                expected_revision,
-            } => ("rhino", None, expected_revision, request_id),
-        }
-    }
-}
-
 #[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RefreshPluginRequestV1 {
@@ -239,7 +218,25 @@ pub struct HostContractV3 {
 }
 
 fn emit(app: &tauri::AppHandle, plugin: &PluginViewV1) {
-    let _ = app.emit("plugin-lifecycle", PluginLifecycleHintV1::from(plugin));
+    let _ = app.emit(
+        "plugin-lifecycle",
+        super::host::types::PluginLifecycleHintV2 {
+            package_id: plugin.package_id.clone(),
+            revision: plugin.revision,
+            operation_id: plugin.operation_id.clone(),
+        },
+    );
+}
+
+fn emit_generic(app: &tauri::AppHandle, plugin: &super::host::types::PluginViewV2) {
+    let _ = app.emit(
+        "plugin-lifecycle",
+        super::host::types::PluginLifecycleHintV2 {
+            package_id: plugin.package_id.clone(),
+            revision: plugin.revision,
+            operation_id: plugin.operation_id.clone(),
+        },
+    );
 }
 
 fn connector(value: &str, revision: u64) -> Result<(), PluginError> {
@@ -252,34 +249,37 @@ fn connector(value: &str, revision: u64) -> Result<(), PluginError> {
 #[tauri::command]
 pub async fn list_plugins(
     state: tauri::State<'_, PluginManagerState>,
-) -> Result<Vec<PluginViewV1>, PluginError> {
-    state.manager()?.list_legacy()
+) -> Result<Vec<super::host::types::PluginViewV2>, PluginError> {
+    state.manager()?.list()
 }
 #[tauri::command]
 pub async fn get_plugin(
     package_id: String,
     state: tauri::State<'_, PluginManagerState>,
-) -> Result<PluginViewV1, PluginError> {
-    state.manager()?.get_legacy(&package_id)
+) -> Result<super::host::types::PluginViewV2, PluginError> {
+    state.manager()?.get(&package_id)
 }
 #[tauri::command]
 pub async fn install_plugin(
-    request: InstallRequest,
+    request: InstallPluginRequestV3,
+    state: tauri::State<'_, PluginManagerState>,
+) -> Result<super::operation::PluginOperationV3, PluginError> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| PluginError::InvalidContract)?
+        .as_secs();
+    state.manager()?.install_generic(&request, now).await
+}
+
+#[tauri::command]
+pub async fn set_plugin_enabled(
+    request: SetPluginEnabledRequestV1,
     state: tauri::State<'_, PluginManagerState>,
     app: tauri::AppHandle,
-) -> Result<PluginOperationV2, PluginError> {
-    let (package_id, software_identity, expected_revision, request_id) = request.into_parts();
-    let manager = state.manager()?;
-    let operation = manager
-        .install_package(
-            package_id,
-            software_identity.as_deref(),
-            expected_revision,
-            request_id,
-        )
-        .await?;
-    emit(&app, &manager.get_legacy(package_id)?);
-    operation.try_into()
+) -> Result<super::host::types::PluginViewV2, PluginError> {
+    let plugin = state.manager()?.set_enabled(request).await?;
+    emit_generic(&app, &plugin);
+    Ok(plugin)
 }
 
 #[tauri::command]
@@ -323,41 +323,34 @@ pub async fn refresh_plugin(
 
 #[tauri::command]
 pub async fn retry_plugin(
-    request: RetryPluginRequestV1,
+    request: RetryPluginRequestV2,
     state: tauri::State<'_, PluginManagerState>,
     app: tauri::AppHandle,
-) -> Result<PluginViewV1, PluginError> {
-    let plugin = state
-        .manager()?
-        .retry(
-            &request.package_id,
-            request.expected_revision,
-            request.request_id,
-        )
-        .await?;
-    emit(&app, &plugin);
+) -> Result<super::host::types::PluginViewV2, PluginError> {
+    let plugin = state.manager()?.retry_generic(request).await?;
+    emit_generic(&app, &plugin);
     Ok(plugin)
 }
 #[tauri::command]
 pub async fn cancel_plugin_operation(
     operation_id: Uuid,
     state: tauri::State<'_, PluginManagerState>,
-) -> Result<PluginOperationV2, PluginError> {
-    state.manager()?.cancel_operation(operation_id)?.try_into()
+) -> Result<super::operation::PluginOperationV3, PluginError> {
+    state.manager()?.cancel_operation(operation_id)
 }
 #[tauri::command]
 pub async fn get_plugin_operation(
     operation_id: Uuid,
     state: tauri::State<'_, PluginManagerState>,
-) -> Result<PluginOperationV2, PluginError> {
-    state.manager()?.get_operation(operation_id)?.try_into()
+) -> Result<super::operation::PluginOperationV3, PluginError> {
+    state.manager()?.get_operation(operation_id)
 }
 #[tauri::command]
 pub async fn set_plugin_config(
     request: SetPluginConfigurationRequestV1,
     state: tauri::State<'_, PluginManagerState>,
 ) -> Result<super::host::types::PluginViewV2, PluginError> {
-    state.manager()?.set_configuration(request)
+    state.manager()?.set_configuration(request).await
 }
 #[tauri::command]
 pub async fn get_plugin_configuration(
@@ -444,22 +437,10 @@ pub async fn activate_plugin_update(
 }
 #[tauri::command]
 pub async fn uninstall_plugin(
-    request: UninstallRequest,
+    request: UninstallPluginRequestV2,
     state: tauri::State<'_, PluginManagerState>,
-    app: tauri::AppHandle,
-) -> Result<PluginViewV1, PluginError> {
-    let _ = request.request_id;
-    connector(&request.connector_instance_id, request.expected_revision)?;
-    let plugin = state
-        .manager()?
-        .uninstall(
-            &request.connector_instance_id,
-            request.expected_revision,
-            request.delete_configuration,
-        )
-        .await?;
-    emit(&app, &plugin);
-    Ok(plugin)
+) -> Result<super::operation::PluginOperationV3, PluginError> {
+    state.manager()?.uninstall_generic(request).await
 }
 #[tauri::command]
 pub async fn export_plugin_diagnostics(

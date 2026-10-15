@@ -37,16 +37,6 @@ function PluginsPageContent() {
   const searchParams = useSearchParams();
   const requestedPackage = searchParams.get("package");
   const agent = useAgentServerRuntime();
-  const fixtureActions = pluginFixtureLabel
-    ? {
-        registerBridge: () =>
-          window.dispatchEvent(new Event("rhino-e2e:bridge-registered")),
-        disconnect: () =>
-          window.dispatchEvent(new Event("rhino-e2e:disconnected")),
-        requireRepair: () =>
-          window.dispatchEvent(new Event("rhino-e2e:repair-required")),
-      }
-    : undefined;
   const selectedPlugin =
     state.phase === "ready"
       ? state.plugins.find((plugin) => plugin.packageId === requestedPackage)
@@ -55,16 +45,13 @@ function PluginsPageContent() {
   const visiblePlugins =
     state.phase === "ready"
       ? state.plugins.filter((plugin) => {
-          const installed = plugin.detail.installationState !== "notInstalled";
-          const running =
-            plugin.detail.kind === "dlubalRfem"
-              ? plugin.detail.processState === "running"
-              : plugin.detail.providerState === "running";
+          const installed = plugin.installationState !== "notInstalled";
+          const running = plugin.enabled && plugin.mcpReady;
           return (
             (filter === "all" ||
               (filter === "installed" && installed) ||
               (filter === "running" && running)) &&
-            `${plugin.displayName} ${plugin.presentation.summary}`
+            `${plugin.displayName} ${plugin.description ?? plugin.presentation.description ?? ""}`
               .toLocaleLowerCase()
               .includes(search.toLocaleLowerCase())
           );
@@ -178,17 +165,8 @@ function PluginsPageContent() {
                 onOperationStarted={registerOperation}
                 onCancelOperation={cancelOperation}
                 onRunQuickAction={runQuickAction}
-                quickActionPending={
-                  quickActions[
-                    selectedPlugin.packageId as "dlubal-rfem" | "rhino"
-                  ]
-                }
-                operation={
-                  operations[
-                    selectedPlugin.packageId as "dlubal-rfem" | "rhino"
-                  ]
-                }
-                fixtureActions={fixtureActions}
+                quickActionPending={quickActions[selectedPlugin.packageId]}
+                operation={operations[selectedPlugin.packageId]}
                 plugin={selectedPlugin}
                 onClose={closeDetail}
               />

@@ -22,6 +22,7 @@ fn main() {
             "cancel_plugin_operation",
             "get_plugin_operation",
             "set_plugin_config",
+            "set_plugin_enabled",
             "get_plugin_configuration",
             "verify_plugin_connection",
             "set_plugin_secret",

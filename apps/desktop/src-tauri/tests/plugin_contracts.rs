@@ -8,6 +8,53 @@ use desktop_core::plugins::{
 use serde_json::json;
 
 #[test]
+fn active_generic_intents_reject_unsafe_identities_revisions_and_extra_authority() {
+    use desktop_core::plugins::commands::{
+        InstallPluginRequestV3, RetryPluginRequestV2, SetPluginEnabledRequestV1,
+        UninstallPluginRequestV2,
+    };
+    fn check<T: serde::de::DeserializeOwned>(valid: serde_json::Value) {
+        assert!(serde_json::from_value::<T>(valid.clone()).is_ok());
+        for (field, value) in [
+            ("packageId", json!("../other")),
+            ("expectedRevision", json!(0)),
+            ("expectedRevision", json!(9007199254740992_u64)),
+            ("requestId", json!(uuid::Uuid::nil())),
+            ("command", json!("client supplied")),
+            ("url", json!("https://untrusted.invalid")),
+            ("softwarePath", json!("private")),
+        ] {
+            let mut invalid = valid.clone();
+            invalid[field] = value;
+            assert!(serde_json::from_value::<T>(invalid).is_err(), "{field}");
+        }
+    }
+    let intent = json!({"packageId":"fixture-engineering","expectedRevision":1,"requestId":uuid::Uuid::new_v4()});
+    check::<InstallPluginRequestV3>(intent.clone());
+    check::<RetryPluginRequestV2>(intent.clone());
+    check::<UninstallPluginRequestV2>(intent.clone());
+    let mut enabled = intent;
+    enabled["enabled"] = json!(false);
+    check::<SetPluginEnabledRequestV1>(enabled);
+}
+
+#[test]
+fn v3_operation_events_preserve_generic_uninstall_and_purge() {
+    use desktop_core::plugins::operation::{PluginOperationV2, PluginOperationV3};
+    for kind in ["uninstall", "purge"] {
+        let input = json!({
+            "schemaVersion":3,"operationId":uuid::Uuid::new_v4(),"packageId":"fixture-engineering",
+            "kind":kind,"state":"succeeded","stage":"completed","revision":5,
+            "bytesCompleted":null,"bytesTotal":null,"cancelRequested":false,"canCancel":false,
+            "startedAtMs":1,"updatedAtMs":2,"error":null
+        });
+        let operation: PluginOperationV3 = serde_json::from_value(input.clone()).unwrap();
+        assert!(PluginOperationV2::try_from(operation.clone()).is_err());
+        assert_eq!(serde_json::to_value(operation).unwrap(), input);
+    }
+}
+
+#[test]
 fn private_control_boundary_rejects_owner_integer_bounds() {
     use desktop_core::plugins::host::agent_contract_generated::{
         HostSnapshotV2, PluginResourceReferenceV2,
@@ -626,4 +673,83 @@ fn generic_operation_registry_preserves_identity_revision_and_rejects_unsafe_rec
             .unwrap_err(),
         desktop_core::plugins::host::types::PluginError::InvalidContract
     );
+}
+
+#[test]
+fn generic_operation_readback_prefers_active_then_newest_start_with_deterministic_ties() {
+    use desktop_core::plugins::operation::{OperationRegistry, OperationTarget, PluginOperationV3};
+    use std::sync::{atomic::AtomicBool, Arc};
+    let root = tempfile::tempdir().unwrap();
+    let registry = OperationRegistry::open(root.path()).unwrap();
+    let create = |id: u128, state: &str, start: u64, updated: u64, revision: u64| {
+        let operation: PluginOperationV3 = serde_json::from_value(json!({
+            "schemaVersion":3,"operationId":uuid::Uuid::from_u128(id),"packageId":"fixture-engineering",
+            "kind":"install","state":state,"stage":if state == "running" {"queued"} else {"completed"},
+            "revision":revision,"bytesCompleted":null,"bytesTotal":null,"cancelRequested":false,
+            "canCancel":state == "running","startedAtMs":start,"updatedAtMs":updated,"error":null
+        })).unwrap();
+        registry
+            .create(
+                operation,
+                OperationTarget {
+                    release_sequence: 1,
+                    plugin_version: semver::Version::new(0, 1, 0),
+                    archive_digest: format!("sha256:{}", "a".repeat(64)),
+                    request_id: None,
+                    expected_revision: None,
+                    software_identity: None,
+                },
+                Arc::new(AtomicBool::new(false)),
+            )
+            .unwrap();
+    };
+    // A late update to an older completed operation cannot mask the active operation.
+    create(1, "running", 20, 20, 1);
+    create(2, "succeeded", 10, 100, 50);
+    assert_eq!(
+        registry
+            .latest_for_package("fixture-engineering")
+            .unwrap()
+            .unwrap()
+            .operation_id,
+        uuid::Uuid::from_u128(1).to_string()
+    );
+    // Once both complete, task start order remains authoritative over callback arrival time.
+    registry
+        .update(&uuid::Uuid::from_u128(1).to_string(), true, |op| {
+            op.state = desktop_core::plugins::operation::PluginOperationStateV2::Succeeded;
+            op.can_cancel = false;
+        })
+        .unwrap();
+    create(3, "succeeded", 30, 30, 1);
+    assert_eq!(
+        registry
+            .latest_for_package("fixture-engineering")
+            .unwrap()
+            .unwrap()
+            .operation_id,
+        uuid::Uuid::from_u128(3).to_string()
+    );
+    create(4, "succeeded", 30, 30, 1);
+    assert_eq!(
+        registry
+            .latest_for_package("fixture-engineering")
+            .unwrap()
+            .unwrap()
+            .operation_id,
+        uuid::Uuid::from_u128(4).to_string()
+    );
+    let reopened = OperationRegistry::open(root.path()).unwrap();
+    assert_eq!(
+        reopened
+            .latest_for_package("fixture-engineering")
+            .unwrap()
+            .unwrap()
+            .operation_id,
+        uuid::Uuid::from_u128(4).to_string()
+    );
+    assert!(reopened
+        .latest_for_package("other-engineering")
+        .unwrap()
+        .is_none());
 }

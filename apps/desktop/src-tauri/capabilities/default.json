@@ -30,6 +30,7 @@
     "allow-cancel-plugin-operation",
     "allow-get-plugin-operation",
     "allow-set-plugin-config",
+    "allow-set-plugin-enabled",
     "allow-get-plugin-configuration",
     "allow-verify-plugin-connection",
     "allow-set-plugin-secret",

@@ -1,12 +1,12 @@
 # 当前状态
 
-通用插件维护后端仍为**部分实现**：Host 的 [Manager](../apps/desktop/src-tauri/src/plugins/manager.rs) 和 [Installer](../apps/desktop/src-tauri/src/plugins/host/installer.rs) 已接入原 Agent 维护 authority，更新使用可信 staging 与最终许可，卸载先确认原资源及原生组件结算，默认保留配置／凭据，独立 purge 需要真实卸载完成回执。丢失控制回执只允许原操作精确重试；损坏／撤销旧包的签名声明可用于禁用元数据及修复准入，不提供工程 callable。已有确定性安装／凭据和受控生产 Agent HTTP 证据；当前组件全量回归为 Agent 1107 passed / 49 skipped、Host 404 passed / 18 ignored；原生 Credential Manager、真实 Rhino／RFEM 维护与通用前端仍待对应任务验收，不能以受控 fixture 替代。详见 [Host 边界](../apps/desktop/docs/tauri-engineering.md#通用插件契约与当前兼容边界)。
+通用插件维护后端仍为**部分实现**：Host 的 [Manager](../apps/desktop/src-tauri/src/plugins/manager.rs) 和 [Installer](../apps/desktop/src-tauri/src/plugins/host/installer.rs) 已接入原 Agent 维护 authority，更新使用可信 staging 与最终许可，卸载先确认原资源及原生组件结算，默认保留配置／凭据，独立 purge 需要真实卸载完成回执。丢失控制回执只允许原操作精确重试；损坏／撤销旧包的签名声明可用于禁用元数据及修复准入，不提供工程 callable。已有确定性安装／凭据和受控生产 Agent HTTP 证据；T16 的组件全量回归曾为 Agent 1107 passed / 49 skipped、Host 404 passed / 18 ignored；T23 的后续证据见下方 Skills 段，不将历史结果冒充最新候选全量。通用前端已接通 V3 typed clients、单一操作投影及最小界面接线，完整市场／配置／结束任务 UI 和原生 Credential Manager、真实 Rhino／RFEM 维护仍待后续任务验收，不能以受控 fixture 替代。详见 [Host 边界](../apps/desktop/docs/tauri-engineering.md#通用插件契约与当前兼容边界)。
 
 2026-10-15，统一插件后端仍为**部分实现**：[逻辑 Run scope](../apps/backend/agent-server/app/agent/plugin_runtime/run_scope.py)、[审批结束 coordinator](../apps/backend/agent-server/app/security/approval_resume.py) 与 [Workspace 草稿 owner](../apps/backend/api-server/src/modules/workspaces/service.py) 已接入既有官方 Runtime／SDK 和安全链。新消息与 Respond／End 共享 Thread guard；半成功结束或外部结果未知时保留原引用，只有图读回、精确草稿／租约及执行环境 owner 结算和 Provider 安全事实都满足后才释放。普通配置仍沿原逻辑 scope 冻结，不使失效凭据或真实工程连接继续有效。
 
 当前 [task-end 测试](../apps/backend/agent-server/tests/integration/test_plugin_task_end.py) 已提供生产 App／Auth／官方 SDK，以及独立 API／真实临时 PostgreSQL 的联合证据；这不代表聊天结束 UI、RFEM／Rhino 迁移或真实工程后条件已经验收。插件 Skills 的后端来源／逻辑生命周期接线见下段，其通用 UI 和实机迁移仍待验收。API 冻结候选完整测试为 575 passed／16 skipped／2 既有 warnings；Agent 最终冻结候选完整测试为 `1058 passed, 49 skipped, 2 warnings in 1163.62s (0:19:23)`，直接 exit0，包含显式真实 API 联验；API／Agent 源码及受保护用户文件运行前后摘要一致。日常应用数据库未因这些测试迁移，应用关闭后的任务恢复不在本轮范围。
 
-插件 Skills 后端为**部分实现**：Host 从已签名安装 inventory 提取有界原始文件，经同一个 Skills snapshot route 与独立导入合并；Agent 将可信来源、普通配置及 revision 冻结到逻辑 scope，缺 Key／软件未就绪不伪造工程 callable。关闭仅撤销新任务来源，旧任务静态资产和连接引用保留；清理失败继续保护更新／卸载。Composer 保留独立导入的旧 ID，插件内部路径隔离且不按目录名推断信任。证据见[来源生命周期测试](../apps/backend/agent-server/tests/agent/test_plugin_skill_scope.py)和[Host 联验](../apps/desktop/src-tauri/src/plugins/manager.rs)；这不代表真实 RFEM／Rhino、原生 UI 或 Stable 发布已完成。
+插件 Skills 后端为**部分实现**：Host 从已签名安装 inventory 提取有界原始文件，经同一个 Skills snapshot route 与独立导入合并；Agent 将可信来源、普通配置及 revision 冻结到逻辑 scope，缺 Key／软件未就绪不伪造工程 callable。关闭仅撤销新任务来源，旧任务静态资产和连接引用保留；清理失败继续保护更新／卸载。Composer 保留独立导入的旧 ID，插件内部路径隔离且不按目录名推断信任。证据见[来源生命周期测试](../apps/backend/agent-server/tests/agent/test_plugin_skill_scope.py)和[Host 联验](../apps/desktop/src-tauri/src/plugins/manager.rs)；这不代表真实 RFEM／Rhino、原生 UI 或 Stable 发布已完成。 T23 Host 串行全量为 411 passed／18 ignored；Agent 首轮全量 1 failed／1137 passed／49 skipped，唯一失败为测试替身字段遗漏，仅补夹具并增强透传断言后，失败模块及相关 focused 181 passed；未声称 fresh Agent full 全绿。
 
 2026-10-13，开发阶段明确只维护当前官方架构：已删除旧知识引用 reader/renderer、旧 Thread 只读展示、前端版本 metadata 镜像及其测试；服务器当前 graph schema 标记、严格运行准入、权限和审批保留，原生子会话 ReadonlyThreadProvider 不属于兼容代码。Task 11 的旧运行兼容／切换验收明确不适用，不再作为迁移完成门槛。此前 scoped views 浏览器修复、唯一 Runtime、TaskCard/TaskTray/RunActivity、并发 3 和安全来源校验保留。本轮只进行受影响的静态/类型、单元和合成浏览器验证，结果见[联合验收清单](../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md)；真实 Tauri/Provider/知识服务、子审批 UI 与长期 checkpoint 暂不执行，不用本轮合成结果替代。未修改真实用户数据或部署。
 
@@ -35,6 +35,8 @@ Agent 广泛定向运行有 547 passed、1 个 Windows 子进程超时；full py
 真实 Tauri 已验证 Auto→Full→刷新→Auto，后端 revision 69→70→71 与界面一致，无旧切换阻塞提示，最终恢复 Auto 和 OpenDesign 项目；该实测未发送模型请求，不能证明真实 MCP/E2B 执行或生产持久恢复。旧 Phase 4–6 记录不追认新实现。
 
 本页只描述当前代码、配置和实际验证结果。目标架构、设计稿、Spec/Plan、deterministic fixture 与一次性 smoke 不能替代当前证据。
+
+插件 typed clients 与公共 handler 接线为**部分实现**：Host 同一 operation registry 提供恢复指针，事件只触发权威读回；普通配置保存等待 Agent 实际发布确认，失败保留 desired 配置且不重放未知写入。T24 最终 Host 串行全量419 passed／18 ignored，前端93 suites／433 tests passed、typecheck／build通过；范围审查及生成契约检查通过。Next构建自动改写的类型路径已单独核对恢复，冻结源码与受保护修改一致。原生WebView IPC、浏览器E2E、配置表单及真实工程后条件仍未由这些测试证明，分别进入后续任务。
 
 ## 状态图例
 

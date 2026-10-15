@@ -1,92 +1,93 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-
 import { PluginDetail } from "@/components/plugins/plugins/plugin-detail";
 import { browserPluginCatalog } from "@/lib/plugins/browser-fixture";
 import { createPluginAgentClient } from "@/lib/plugins/agent-client";
 import type { PluginHostClient } from "@/lib/plugins/client";
-
 jest.mock("@/lib/plugins/agent-client", () => ({
   createPluginAgentClient: jest.fn(),
 }));
-
-it("restores Agent authority after a group preference revision conflict", async () => {
-  const user = userEvent.setup();
-  const base = browserPluginCatalog[0];
-  if (base.detail.kind !== "dlubalRfem") throw new Error("fixture mismatch");
-  const plugin = {
-    ...base,
-    connectorInstanceId: `ci_${"a".repeat(32)}`,
-    generation: 4,
-    detail: { ...base.detail, attachmentState: "attached" as const },
+it("reads Agent preferences back after a revision conflict without optimistic permission", async () => {
+  const identity = {
+    packageId: "rhino",
+    sourceIdentity: "github:XIAOYUGAN666/opendesign-plugins" as const,
   };
+  const fingerprint = `sha256:${"a".repeat(64)}`;
   const tools = {
-    schemaVersion: 1 as const,
-    connectorInstanceId: plugin.connectorInstanceId,
-    generation: 4,
-    revision: 2,
-    toolCatalogDigest: `sha256:${"b".repeat(64)}`,
+    schemaVersion: 2 as const,
+    identity,
+    revision: 1,
+    toolCatalogDigest: fingerprint,
     tools: [
       {
-        name: "rfem_read_a",
-        nativeToolName: "read_a",
-        risk: "read_only" as const,
-        enabled: true,
-        approval: "ask" as const,
+        name: "inspect",
         title: null,
         description: null,
-      },
-      {
-        name: "rfem_read_b",
-        nativeToolName: "read_b",
-        risk: "read_only" as const,
-        enabled: true,
-        approval: "ask" as const,
-        title: null,
-        description: null,
+        semanticFingerprint: fingerprint,
+        inputSchema: {},
+        outputSchema: null,
+        annotations: null,
+        icons: null,
+        execution: null,
+        _meta: null,
       },
     ],
   };
-  const getTools = jest.fn().mockResolvedValue(tools);
-  const setPreferences = jest
+  const preferences = jest
+    .fn()
+    .mockResolvedValue({
+      schemaVersion: 2,
+      identity,
+      revision: 4,
+      tools: [
+        {
+          nativeToolName: "inspect",
+          semanticFingerprint: fingerprint,
+          permission: "ask",
+        },
+      ],
+    });
+  const updatePreferences = jest
     .fn()
     .mockRejectedValue({ category: "preferenceConflict" });
   jest
     .mocked(createPluginAgentClient)
-    .mockReturnValue({ getTools, setPreferences } as ReturnType<
-      typeof createPluginAgentClient
-    >);
-  const client = {
-    get: jest.fn().mockResolvedValue(plugin),
-  } as unknown as PluginHostClient;
-
+    .mockReturnValue({
+      tools: jest.fn().mockResolvedValue(tools),
+      preferences,
+      updatePreferences,
+      endTask: jest.fn(),
+    });
   render(
     <PluginDetail
-      client={client}
+      plugin={browserPluginCatalog[1]}
+      client={{} as PluginHostClient}
       connection={{
         agentServerUrl: "http://127.0.0.1:8123",
         uiAccessToken: "token",
         assistantId: "agent",
       }}
       nativeRuntime={false}
-      onRefresh={jest.fn(async () => undefined)}
-      plugin={plugin}
+      onRefresh={jest.fn()}
     />,
   );
-  await screen.findByRole("button", { name: "禁用只读工具" });
-  await user.click(screen.getByRole("button", { name: "禁用只读工具" }));
-  await waitFor(() => expect(setPreferences).toHaveBeenCalledTimes(1));
-  expect(setPreferences).toHaveBeenCalledWith(
-    plugin.connectorInstanceId,
+  const select = await screen.findByRole("combobox");
+  await userEvent.selectOptions(select, "allow");
+  await waitFor(() => expect(updatePreferences).toHaveBeenCalledTimes(1));
+  expect(updatePreferences).toHaveBeenCalledWith(
+    "rhino",
     expect.objectContaining({
-      expectedRevision: 2,
-      tools: expect.arrayContaining([
-        expect.objectContaining({ nativeToolName: "read_a", enabled: false }),
-        expect.objectContaining({ nativeToolName: "read_b", enabled: false }),
-      ]),
+      expectedRevision: 4,
+      identity,
+      tools: [
+        {
+          nativeToolName: "inspect",
+          semanticFingerprint: fingerprint,
+          permission: "allow",
+        },
+      ],
     }),
   );
-  await waitFor(() => expect(getTools).toHaveBeenCalledTimes(2));
-  expect(screen.getByLabelText("启用 rfem_read_a")).toBeChecked();
-  expect(screen.getByLabelText("启用 rfem_read_b")).toBeChecked();
+  await waitFor(() => expect(preferences).toHaveBeenCalledTimes(2));
+  expect(select).toHaveValue("ask");
 });

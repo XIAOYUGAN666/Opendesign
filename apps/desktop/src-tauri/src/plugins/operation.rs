@@ -357,7 +357,19 @@ impl OperationRegistry {
             .map_err(|_| PluginError::StorageUnavailable)?
             .values()
             .filter(|entry| entry.operation.package_id.as_str() == package_id)
-            .max_by_key(|entry| (entry.operation.updated_at_ms, entry.operation.revision))
+            .max_by_key(|entry| {
+                let operation = &entry.operation;
+                (
+                    matches!(
+                        operation.state,
+                        PluginOperationStateV2::Queued | PluginOperationStateV2::Running
+                    ),
+                    operation.started_at_ms,
+                    operation.updated_at_ms,
+                    operation.revision,
+                    operation.operation_id.clone(),
+                )
+            })
             .map(|entry| entry.operation.clone()))
     }
 

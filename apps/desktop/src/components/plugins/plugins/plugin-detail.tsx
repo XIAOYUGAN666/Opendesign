@@ -1,51 +1,49 @@
 "use client";
-
-import { useEffect, useState } from "react";
-
-import { DlubalRfemDetail } from "@/components/plugins/plugins/dlubal-rfem/detail";
 import {
-  RhinoDetail,
-  type RhinoFixtureActions,
-} from "@/components/plugins/plugins/rhino/detail";
-import { PluginStatus } from "@/components/plugins/plugins/plugin-status";
-import { PluginOperationProgress } from "@/components/plugins/plugins/plugin-operation-progress";
-import { PluginToolsPanel } from "@/components/plugins/plugins/plugin-tools-panel";
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { PluginStatus } from "./plugin-status";
+import { PluginActions } from "./plugin-actions";
+import { PluginOperationProgress } from "./plugin-operation-progress";
+import { PluginToolsPanel } from "./plugin-tools-panel";
 import type { PluginQuickActionRunner } from "@/hooks/use-plugin-lifecycle";
 import type { AgentServerConnection } from "@/lib/agent-server/agent-server-contract";
 import {
   createPluginAgentClient,
   type PluginTools,
+  type ToolPreferences,
 } from "@/lib/plugins/agent-client";
-import {
-  type PluginHostClient,
-  type PluginPackageId,
-} from "@/lib/plugins/client";
+import { newRequestId, type PluginHostClient } from "@/lib/plugins/client";
+import type { components } from "@/lib/plugins/generated/agent-contract";
+import type {
+  PluginViewV2,
+  PluginOperationV3,
+} from "@/lib/plugins/generated/host-contract.v3";
 import { pluginOperationMessage } from "@/lib/plugins/plugin-error-guidance";
-import type { PluginViewV1 } from "@/lib/plugins/generated/host-contract";
-import type { PluginOperationV2 } from "@/lib/plugins/generated/host-contract";
 
-function packageIdFor(plugin: PluginViewV1): PluginPackageId {
-  switch (plugin.detail.kind) {
-    case "dlubalRfem":
-      return "dlubal-rfem";
-    case "rhino":
-      return "rhino";
-  }
-}
-
-function errorCategory(caught: unknown): string {
-  return typeof caught === "object" && caught !== null && "category" in caught
-    ? String((caught as { category: unknown }).category)
-    : "unknown";
-}
-
+type Snapshot = { tools: PluginTools; preferences: ToolPreferences };
 export function PluginDetail({
   plugin,
   client,
   connection,
   nativeRuntime,
   onRefresh,
-  fixtureActions,
   operation,
   onOperationStarted,
   onCancelOperation,
@@ -54,177 +52,133 @@ export function PluginDetail({
   insideDialog = false,
   actionsTarget,
 }: {
-  readonly plugin: PluginViewV1;
+  readonly plugin: PluginViewV2;
   readonly client: PluginHostClient;
   readonly connection?: AgentServerConnection;
   readonly nativeRuntime: boolean;
   readonly onRefresh: () => Promise<void>;
-  readonly fixtureActions?: RhinoFixtureActions;
-  readonly operation?: PluginOperationV2;
-  readonly onOperationStarted?: (operation: PluginOperationV2) => void;
-  readonly onCancelOperation?: (operationId: string) => Promise<unknown>;
+  readonly operation?: PluginOperationV3;
+  readonly onOperationStarted?: (operation: PluginOperationV3) => void;
+  readonly onCancelOperation?: (id: string) => Promise<unknown>;
   readonly onRunQuickAction?: PluginQuickActionRunner;
   readonly quickActionPending?: boolean;
   readonly insideDialog?: boolean;
   readonly actionsTarget?: HTMLDivElement | null;
 }) {
-  const toolStateKey = [
-    packageIdFor(plugin),
-    plugin.connectorInstanceId ?? "detached",
-    plugin.generation ?? "no-generation",
-    plugin.revision,
-    plugin.detail.attachmentState,
-    connection?.agentServerUrl ?? "no-agent",
-  ].join("\u0000");
-  const [toolState, setToolState] = useState<{
-    readonly key: string;
-    readonly value?: PluginTools;
-  }>();
-  const [preferencesBusy, setPreferencesBusy] = useState(false);
-  const [preferenceNotice, setPreferenceNotice] = useState<{
-    readonly key: string;
-    readonly message: string;
-  }>();
-  const tools = toolState?.key === toolStateKey ? toolState.value : undefined;
-  const preferenceMessage =
-    preferenceNotice?.key === toolStateKey
-      ? preferenceNotice.message
-      : undefined;
-  const connector = plugin.connectorInstanceId;
-  const packageId = packageIdFor(plugin);
-
+  const identity = `${plugin.packageId}\0${plugin.revision}\0${connection?.agentServerUrl}\0${connection?.uiAccessToken}`;
+  const currentIdentity = useRef(identity);
+  useLayoutEffect(() => {
+    currentIdentity.current = identity;
+    return () => {
+      currentIdentity.current = "";
+    };
+  }, [identity]);
+  const [snapshot, setSnapshot] = useState<{ key: string; value: Snapshot }>();
+  const [pending, setPending] = useState<{ key: string; token: symbol }>();
+  const [notice, setNotice] = useState<{ key: string; message: string }>();
+  const current = snapshot?.key === identity ? snapshot.value : undefined;
+  const busy =
+    pending?.key === identity ||
+    quickActionPending ||
+    operation?.state === "queued" ||
+    operation?.state === "running";
+  const showError = useCallback(
+    (error: unknown) => {
+      const category =
+        typeof error === "object" && error !== null && "category" in error
+          ? String(error.category)
+          : "resultUnknown";
+      if (currentIdentity.current === identity)
+        setNotice({ key: identity, message: pluginOperationMessage(category) });
+    },
+    [identity],
+  );
   useEffect(() => {
+    if (!connection) return;
     let active = true;
-    if (
-      !connection ||
-      !connector ||
-      plugin.detail.attachmentState !== "attached"
-    ) {
-      return () => {
-        active = false;
-      };
-    }
-    void createPluginAgentClient(connection)
-      .getTools(plugin)
-      .then((value) => {
-        if (active) setToolState({ key: toolStateKey, value });
+    const agent = createPluginAgentClient(connection);
+    void Promise.all([
+      agent.tools(plugin.packageId),
+      agent.preferences(plugin.packageId),
+    ])
+      .then(([tools, preferences]) => {
+        if (active)
+          setSnapshot({ key: identity, value: { tools, preferences } });
       })
-      .catch((caught: unknown) => {
-        if (active) {
-          setToolState({ key: toolStateKey });
-          setPreferenceNotice({
-            key: toolStateKey,
-            message: pluginOperationMessage(errorCategory(caught)),
-          });
-        }
+      .catch((error) => {
+        if (active) showError(error);
       });
     return () => {
       active = false;
     };
-  }, [connection, connector, plugin, toolStateKey]);
-
-  const updatePreferences = (
-    changes: readonly {
-      nativeToolName: string;
-      enabled: boolean;
-      approval: "ask" | "always_allow" | "block";
-    }[],
-  ) => {
-    if (!connection || !connector || !tools || preferencesBusy) return;
-    const current = tools;
-    const byName = new Map(
-      changes.map((change) => [change.nativeToolName, change]),
-    );
-    const nextTools = current.tools.map((tool) =>
-      byName.has(tool.nativeToolName)
-        ? { ...tool, ...byName.get(tool.nativeToolName)! }
-        : tool,
-    );
-    setToolState({
-      key: toolStateKey,
-      value: { ...current, tools: nextTools },
-    });
-    setPreferencesBusy(true);
-    setPreferenceNotice(undefined);
-
-    void (async () => {
-      const agent = createPluginAgentClient(connection);
-      try {
-        await agent.setPreferences(connector, {
-          expectedGeneration: current.generation,
-          expectedRevision: current.revision,
-          tools: nextTools.map((tool) => ({
-            nativeToolName: tool.nativeToolName,
-            enabled: tool.enabled,
-            approval: tool.approval,
-          })),
-        });
-        const authoritative = await agent.getTools(plugin);
-        setToolState({ key: toolStateKey, value: authoritative });
-      } catch (caught) {
-        setPreferenceNotice({
-          key: toolStateKey,
-          message: pluginOperationMessage(errorCategory(caught)),
-        });
-        try {
-          const latestPlugin = await client.get(packageId);
-          const authoritative = await agent.getTools(latestPlugin);
-          setToolState({ key: toolStateKey, value: authoritative });
-        } catch {
-          setToolState({ key: toolStateKey, value: current });
-        }
-      } finally {
-        setPreferencesBusy(false);
-      }
-    })();
-  };
-
-  const updatePreference = (
-    nativeToolName: string,
-    enabled: boolean,
-    approval: "ask" | "always_allow" | "block",
-  ) => updatePreferences([{ nativeToolName, enabled, approval }]);
-
-  let packageDetail;
-  switch (plugin.detail.kind) {
-    case "dlubalRfem":
-      packageDetail = (
-        <DlubalRfemDetail
-          client={client}
-          connection={connection}
-          nativeRuntime={nativeRuntime}
-          onRefresh={onRefresh}
-          onOperationStarted={onOperationStarted}
-          onRunQuickAction={onRunQuickAction}
-          operation={operation}
-          quickActionPending={quickActionPending}
-          actionsTarget={actionsTarget}
-          plugin={{ ...plugin, detail: plugin.detail }}
-        />
-      );
-      break;
-    case "rhino":
-      packageDetail = (
-        <RhinoDetail
-          client={client}
-          fixtureActions={fixtureActions}
-          nativeRuntime={nativeRuntime}
-          onRefresh={onRefresh}
-          onOperationStarted={onOperationStarted}
-          onRunQuickAction={onRunQuickAction}
-          operation={operation}
-          quickActionPending={quickActionPending}
-          actionsTarget={actionsTarget}
-          plugin={{ ...plugin, detail: plugin.detail }}
-        />
-      );
-      break;
-    default: {
-      const exhaustive: never = plugin.detail;
-      return exhaustive;
+  }, [connection, identity, plugin.packageId, showError]);
+  const request = () => ({
+    packageId: plugin.packageId,
+    expectedRevision: plugin.revision,
+    requestId: newRequestId(),
+  });
+  const run = async (action: () => Promise<unknown>) => {
+    if (busy) return;
+    const token = Symbol();
+    setPending({ key: identity, token });
+    setNotice(undefined);
+    try {
+      await (onRunQuickAction
+        ? onRunQuickAction(plugin.packageId, action)
+        : action());
+      if (currentIdentity.current === identity) await onRefresh();
+    } catch (error) {
+      showError(error);
+    } finally {
+      setPending((value) => (value?.token === token ? undefined : value));
     }
-  }
-
+  };
+  const permission = async (
+    change: components["schemas"]["ToolPreferenceV2"],
+  ) => {
+    if (!connection || !current || busy) return;
+    const token = Symbol();
+    setPending({ key: identity, token });
+    const agent = createPluginAgentClient(connection);
+    try {
+      const tools = current.tools.tools
+        .map(
+          (tool) =>
+            current.preferences.tools.find(
+              (item) =>
+                item.nativeToolName === tool.name &&
+                item.semanticFingerprint === tool.semanticFingerprint,
+            ) ?? {
+              nativeToolName: tool.name,
+              semanticFingerprint: tool.semanticFingerprint,
+              permission: "ask" as const,
+            },
+        )
+        .map((item) =>
+          item.nativeToolName === change.nativeToolName ? change : item,
+        );
+      await agent.updatePreferences(plugin.packageId, {
+        identity: current.tools.identity,
+        expectedRevision: current.preferences.revision,
+        tools,
+      });
+    } catch (error) {
+      showError(error);
+    } finally {
+      try {
+        const preferences = await agent.preferences(plugin.packageId);
+        if (currentIdentity.current === identity)
+          setSnapshot({ key: identity, value: { ...current, preferences } });
+      } catch (error) {
+        showError(error);
+      }
+      setPending((value) => (value?.token === token ? undefined : value));
+    }
+  };
+  const register = (value: PluginOperationV3) => {
+    if (currentIdentity.current === identity) onOperationStarted?.(value);
+  };
+  const installed = plugin.installationState !== "notInstalled";
   return (
     <article
       className={
@@ -244,28 +198,103 @@ export function PluginDetail({
         {!insideDialog ? (
           <header>
             <h2 className="text-2xl font-semibold">{plugin.displayName}</h2>
-            {plugin.detail.kind === "dlubalRfem" ? (
-              <p className="text-sm text-muted-foreground">
-                插件版本 {plugin.pluginVersion ?? "尚未安装"}
-              </p>
-            ) : null}
+            <p className="text-sm text-muted-foreground">
+              插件版本 {plugin.pluginVersion ?? "尚未安装"}
+            </p>
           </header>
         ) : null}
         <h3 className="font-medium">概览</h3>
-        <ul className="list-disc space-y-2 pl-5 text-sm text-muted-foreground">
-          {plugin.presentation.overview.map((item) => (
-            <li key={item}>{item}</li>
-          ))}
-        </ul>
-        {plugin.detail.kind === "dlubalRfem" ? (
-          <PluginStatus plugin={plugin} />
-        ) : null}
+        <p className="text-sm text-muted-foreground">
+          {plugin.description ?? plugin.presentation.description}
+        </p>
+        <PluginStatus plugin={plugin} />
         <PluginOperationProgress
-          onCancel={onCancelOperation}
           operation={operation}
-          rhinoReady={plugin.detail.kind === "rhino" && plugin.detail.ready}
+          onCancel={onCancelOperation}
         />
-        {packageDetail}
+        <PluginActions target={actionsTarget}>
+          <div className="flex flex-wrap gap-2">
+            {!installed ? (
+              <Button
+                disabled={!nativeRuntime || busy}
+                onClick={() =>
+                  void run(async () => {
+                    register(await client.install(request()));
+                  })
+                }
+              >
+                安装
+              </Button>
+            ) : (
+              <>
+                <Button
+                  disabled={!nativeRuntime || busy}
+                  onClick={() =>
+                    void run(() =>
+                      client.setEnabled({
+                        ...request(),
+                        enabled: !plugin.enabled,
+                      }),
+                    )
+                  }
+                >
+                  {plugin.enabled ? "禁用" : "启用"}
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={!nativeRuntime || busy}
+                  onClick={() =>
+                    void run(async () => {
+                      register(await client.update(request()));
+                    })
+                  }
+                >
+                  更新
+                </Button>
+                <AlertDialog key={identity}>
+                  <AlertDialogTrigger
+                    render={
+                      <Button
+                        variant="outline"
+                        disabled={!nativeRuntime || busy}
+                      />
+                    }
+                  >
+                    卸载
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>
+                        卸载 {plugin.displayName}？
+                      </AlertDialogTitle>
+                      <AlertDialogDescription>
+                        卸载插件会移除已安装的插件，配置保留。正在使用的资源须先由运行任务释放。
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>取消</AlertDialogCancel>
+                      <AlertDialogAction
+                        disabled={!nativeRuntime || busy}
+                        onClick={() =>
+                          void run(async () => {
+                            register(await client.uninstall(request()));
+                          })
+                        }
+                      >
+                        确认卸载
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </>
+            )}
+          </div>
+        </PluginActions>
+        {notice?.key === identity ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            {notice.message}
+          </p>
+        ) : null}
       </section>
       <div
         className={
@@ -273,26 +302,11 @@ export function PluginDetail({
         }
       >
         <PluginToolsPanel
-          busy={preferencesBusy}
-          onPreference={updatePreference}
-          onGroupPreference={updatePreferences}
-          runtime={
-            connection &&
-            connector &&
-            plugin.detail.attachmentState === "attached"
-              ? tools
-              : undefined
-          }
+          runtime={current?.tools}
+          preferences={current?.preferences}
+          busy={busy}
+          onPreference={(change) => void permission(change)}
         />
-        {preferenceMessage ? (
-          <p
-            aria-live="polite"
-            className="text-sm text-muted-foreground"
-            role="status"
-          >
-            {preferenceMessage}
-          </p>
-        ) : null}
       </div>
     </article>
   );

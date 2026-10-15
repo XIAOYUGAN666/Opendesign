@@ -1219,6 +1219,10 @@ impl PluginManager {
         }
         Ok(PluginViewV2 {
             schema_version: 2,
+            operation_id: self
+                .operations
+                .latest_for_package(package_id)?
+                .map(|operation| operation.operation_id),
             package_id: manifest.identity.package_id,
             display_name: presentation.name.clone(),
             description: presentation.description.clone(),
@@ -2282,10 +2286,11 @@ impl PluginManager {
         })
     }
 
-    pub fn set_configuration(
+    pub async fn set_configuration(
         &self,
         request: super::commands::SetPluginConfigurationRequestV1,
     ) -> Result<super::host::types::PluginViewV2, PluginError> {
+        let _guard = self.mutation.lock().await;
         self.validate_intent(
             &request.package_id,
             request.expected_revision,
@@ -2296,6 +2301,7 @@ impl PluginManager {
             request.expected_revision,
             request.values,
         )?;
+        self.publish_snapshot().await?;
         self.get(&request.package_id)
     }
 
@@ -6530,6 +6536,15 @@ while True:
                 let value: serde_json::Value =
                     serde_json::from_slice(&bytes[header_end..header_end + length]).unwrap();
                 assert!(!headers.contains("/tools/") && !headers.contains("/execute"));
+                if publication_gate.is_some()
+                    && headers.starts_with("put ")
+                    && headers.contains("/plugin-runtime/installations/")
+                {
+                    captured
+                        .lock()
+                        .unwrap()
+                        .push(serde_json::json!({"publication":value}));
+                }
                 let response = if headers.contains("/drain ") {
                     serde_json::json!({"schemaVersion":1,"inFlight":0,"status":"draining"})
                 } else if headers.contains("/maintenance ")
@@ -7498,6 +7513,171 @@ mod generic_package_transaction_tests {
             )
             .unwrap();
         (directory, manager)
+    }
+
+    fn installed_configuration_fixture() -> (tempfile::TempDir, Arc<PluginManager>) {
+        let schema = serde_json::json!({"type":"object","additionalProperties":false,
+            "properties":{"units":{"type":"string"}}});
+        let (verified, bytes, root, _trust, receipt) =
+            super::generic_transaction_fixtures::signed_package_with_configuration(
+                false,
+                false,
+                "fixture-engineering",
+                false,
+                "0.1.0",
+                Some(serde_json::to_vec(&schema).unwrap()),
+            );
+        let directory = tempfile::tempdir().unwrap();
+        let mut market = MarketplaceClient::open(directory.path(), fixture_trust()).unwrap();
+        market
+            .refresh_tree(
+                &OfficialSourceV1::approved(),
+                &"1".repeat(40),
+                market_files(receipt, &bytes, 1, vec![]),
+                10,
+            )
+            .unwrap();
+        let manager = PluginManager::open_with_market(directory.path(), market).unwrap();
+        manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", "6".repeat(32)),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        (directory, manager)
+    }
+
+    #[tokio::test]
+    async fn configuration_save_reports_publication_failure_and_retains_desired_values() {
+        let (_directory, manager) = installed_configuration_fixture();
+        let result = manager
+            .set_configuration(super::super::commands::SetPluginConfigurationRequestV1 {
+                package_id: "fixture-engineering".into(),
+                expected_revision: 2,
+                request_id: uuid::Uuid::new_v4(),
+                values: serde_json::json!({"units":"mm"}),
+            })
+            .await;
+        assert_eq!(result.unwrap_err(), PluginError::AgentUnavailable);
+        let desired = manager.get_configuration("fixture-engineering").unwrap();
+        assert_eq!(desired.values, serde_json::json!({"units":"mm"}));
+        assert_eq!(desired.revision, 1);
+        assert!(desired.pending_apply);
+        assert_eq!(manager.published_revision.load(Ordering::Acquire), 0);
+    }
+
+    #[tokio::test]
+    async fn configuration_save_waits_for_agent_ack_and_publishes_latest_ordinary_values() {
+        let (_directory, manager) = installed_configuration_fixture();
+        let received = Arc::new(tokio::sync::Notify::new());
+        let release = Arc::new(tokio::sync::Notify::new());
+        let (captured, server) = super::process_test_fixture::agent_with_publication_gate(
+            &manager,
+            "busy",
+            true,
+            false,
+            false,
+            Some((received.clone(), release.clone())),
+        )
+        .await;
+        let operator = manager.clone();
+        let mut operation = tokio::spawn(async move {
+            operator
+                .set_configuration(super::super::commands::SetPluginConfigurationRequestV1 {
+                    package_id: "fixture-engineering".into(),
+                    expected_revision: 2,
+                    request_id: uuid::Uuid::new_v4(),
+                    values: serde_json::json!({"units":"mm"}),
+                })
+                .await
+        });
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            tokio::select! {
+                _ = received.notified() => {},
+                _ = &mut operation => panic!("configuration save returned before authoritative Agent ACK"),
+            }
+        }).await.unwrap();
+        assert!(!operation.is_finished());
+        let publication = captured
+            .lock()
+            .unwrap()
+            .iter()
+            .find_map(|request| request.get("publication").cloned())
+            .unwrap();
+        assert_eq!(
+            publication["configuration"]["values"],
+            serde_json::json!({"units":"mm"})
+        );
+        assert_eq!(publication["configuration"]["revision"], 1);
+        assert_eq!(
+            captured.lock().unwrap().last().unwrap()["installations"][0]["resource"]
+                ["configurationRevision"],
+            1
+        );
+        assert_eq!(manager.published_revision.load(Ordering::Acquire), 0);
+        release.notify_one();
+        operation.await.unwrap().unwrap();
+        assert!(manager.published_revision.load(Ordering::Acquire) > 0);
+        assert_eq!(
+            manager
+                .get_configuration("fixture-engineering")
+                .unwrap()
+                .values,
+            serde_json::json!({"units":"mm"})
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn configuration_save_retains_desired_values_when_agent_ack_is_lost() {
+        let (_directory, manager) = installed_configuration_fixture();
+        let received = Arc::new(tokio::sync::Notify::new());
+        let release = Arc::new(tokio::sync::Notify::new());
+        let (_, server) = super::process_test_fixture::agent_with_publication_gate(
+            &manager,
+            "busy",
+            true,
+            false,
+            false,
+            Some((received.clone(), release)),
+        )
+        .await;
+        let operator = manager.clone();
+        let operation = tokio::spawn(async move {
+            operator
+                .set_configuration(super::super::commands::SetPluginConfigurationRequestV1 {
+                    package_id: "fixture-engineering".into(),
+                    expected_revision: 2,
+                    request_id: uuid::Uuid::new_v4(),
+                    values: serde_json::json!({"units":"mm"}),
+                })
+                .await
+        });
+        tokio::time::timeout(std::time::Duration::from_secs(5), received.notified())
+            .await
+            .unwrap();
+        assert!(!operation.is_finished());
+        server.abort();
+        let _ = server.await;
+        assert_eq!(
+            operation.await.unwrap().unwrap_err(),
+            PluginError::AgentUnavailable
+        );
+        let desired = manager.get_configuration("fixture-engineering").unwrap();
+        assert_eq!(desired.values, serde_json::json!({"units":"mm"}));
+        assert_eq!(desired.revision, 1);
+        assert!(desired.pending_apply);
+        assert_eq!(manager.published_revision.load(Ordering::Acquire), 0);
     }
 
     #[tokio::test]
@@ -9589,16 +9769,11 @@ mod generic_package_transaction_tests {
                 },
             )
             .unwrap();
-        let saved =
-            manager.set_configuration(super::super::commands::SetPluginConfigurationRequestV1 {
-                package_id: "fixture-engineering".into(),
-                expected_revision: 2,
-                request_id: uuid::Uuid::new_v4(),
-                values: serde_json::json!({}),
-            });
+        let saved = manager.save_configuration("fixture-engineering", 2, serde_json::json!({}));
         assert!(
             saved.is_ok(),
-            "valid ordinary save must persist without a required key: {saved:?}"
+            "valid ordinary save must persist without a required key: {:?}",
+            saved.as_ref().err()
         );
         let read = manager.get_configuration("fixture-engineering").unwrap();
         assert_eq!(read.revision, 1);

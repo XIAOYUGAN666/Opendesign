@@ -1,256 +1,196 @@
-import { browserPluginCatalog } from "@/lib/plugins/browser-fixture";
 import { createPluginHostClient } from "@/lib/plugins/client";
-import { createPluginHostClient as createE2EPluginHostClient } from "@/lib/plugins/e2e-client";
-import type { PluginViewV1 } from "@/lib/plugins/generated/host-contract";
-import type { PluginOperationV2 } from "@/lib/plugins/generated/host-contract";
 
-function unsafeKeys(value: unknown): string[] {
-  if (Array.isArray(value)) return value.flatMap(unsafeKeys);
-  if (typeof value !== "object" || value === null) return [];
-  return Object.entries(value).flatMap(([key, child]) => [
-    key,
-    ...unsafeKeys(child),
-  ]);
-}
-
-describe("plugin Host client", () => {
-  it("shows both immutable public states in an ordinary browser and closes mutations", async () => {
-    const client = createPluginHostClient({ isTauriRuntime: () => false });
-
-    await expect(client.list()).resolves.toEqual(browserPluginCatalog);
-    expect(browserPluginCatalog.map((plugin) => plugin.packageId)).toEqual([
-      "dlubal-rfem",
-      "rhino",
-    ]);
-    expect(browserPluginCatalog.map((plugin) => plugin.detail.kind)).toEqual([
-      "dlubalRfem",
-      "rhino",
-    ]);
-    await expect(
-      client.retry({
-        requestId: crypto.randomUUID(),
-        packageId: "rhino",
-        expectedRevision: 1,
-      }),
-    ).rejects.toEqual({ category: "nativeUnavailable" });
+it("accepts generic package identities and validates V3 responses", async () => {
+  const view = {
+    schemaVersion: 2,
+    packageId: "analysis-tools",
+    displayName: "Analysis",
+    enabled: true,
+    engineeringReady: false,
+    mcpReady: false,
+    installationState: "installed",
+    revision: 3,
+    presentation: {
+      name: "Analysis",
+      category: "engineering",
+      iconKey: "generic",
+    },
+    connectionSettings: { state: "storedUnverified", secretSlots: [] },
+  };
+  const invokeImpl = jest.fn().mockResolvedValue(view);
+  const client = createPluginHostClient({
+    isTauriRuntime: () => true,
+    invokeImpl,
   });
-
-  it("runtime-validates both details and rejects cross-plugin fields and pairings", async () => {
-    const invokeImpl = jest.fn(
-      async (): Promise<unknown> => browserPluginCatalog,
-    );
-    const client = createPluginHostClient({
-      isTauriRuntime: () => true,
-      invokeImpl: invokeImpl as never,
-    });
-
-    await expect(client.list()).resolves.toEqual(browserPluginCatalog);
-
-    const rhino = browserPluginCatalog.find(
-      (item) => item.packageId === "rhino",
-    )!;
-    const rfem = browserPluginCatalog.find(
-      (item) => item.packageId === "dlubal-rfem",
-    )!;
-    const rhinoWithRfemField = {
-      ...rhino,
-      detail: { ...rhino.detail, credentialConfigured: false },
-    };
-    invokeImpl.mockResolvedValueOnce([rhinoWithRfemField]);
-    await expect(client.list()).rejects.toEqual({
-      category: "contractViolation",
-    });
-
-    invokeImpl.mockResolvedValueOnce([
-      { ...rfem, packageId: "rhino" },
-    ] satisfies readonly PluginViewV1[] as never);
-    await expect(client.list()).rejects.toEqual({
-      category: "contractViolation",
-    });
-
-    invokeImpl.mockResolvedValueOnce([
-      {
-        ...rhino,
-        presentation: { ...rhino.presentation, iconKey: "dlubalRfem" },
-      },
-    ]);
-    await expect(client.list()).rejects.toEqual({
-      category: "contractViolation",
-    });
-
-    invokeImpl.mockResolvedValueOnce([
-      {
-        ...rhino,
-        presentation: {
-          ...rhino.presentation,
-          links: [{ label: "unsafe", url: "javascript:alert(1)" }],
-        },
-      },
-    ]);
-    await expect(client.list()).rejects.toEqual({
-      category: "contractViolation",
-    });
+  await expect(client.get("analysis-tools")).resolves.toEqual(view);
+  invokeImpl.mockResolvedValue({ ...view, value: "secret" });
+  await expect(client.get("analysis-tools")).rejects.toEqual({
+    category: "contractViolation",
   });
+});
 
-  it("sends tagged install requests and narrow refresh/retry commands", async () => {
-    const operation: PluginOperationV2 = {
-      schemaVersion: 2,
-      operationId: "request-id",
-      packageId: "rhino",
-      kind: "install",
-      state: "queued",
-      stage: "queued",
-      revision: 1,
-      bytesCompleted: null,
-      bytesTotal: null,
-      cancelRequested: false,
-      canCancel: true,
-      startedAtMs: 1,
-      updatedAtMs: 1,
-      error: null,
-    };
-    const invokeImpl = jest.fn(async (): Promise<unknown> => operation);
-    const client = createPluginHostClient({
-      isTauriRuntime: () => true,
-      invokeImpl: invokeImpl as never,
-    });
-    const rhino = browserPluginCatalog.find(
-      (item) => item.packageId === "rhino",
-    )!;
-    const requestId = crypto.randomUUID();
-
-    await client.install({
-      packageId: "rhino",
-      requestId,
-      expectedRevision: rhino.revision,
-    });
-    expect(invokeImpl).toHaveBeenLastCalledWith("install_plugin", {
-      request: {
-        packageId: "rhino",
-        requestId,
-        expectedRevision: rhino.revision,
-      },
-    });
-
-    await expect(
-      client.install({
-        packageId: "rhino",
-        requestId,
-        expectedRevision: rhino.revision,
-        softwareIdentity: "not-valid-for-rhino",
-      } as never),
-    ).rejects.toEqual({ category: "contractViolation" });
-
-    invokeImpl.mockResolvedValueOnce(rhino);
-    await client.refresh("rhino");
-    expect(invokeImpl).toHaveBeenLastCalledWith("refresh_plugin", {
-      request: { packageId: "rhino" },
-    });
-
-    invokeImpl.mockResolvedValueOnce(rhino);
-    await client.retry({
-      packageId: "rhino",
-      requestId,
-      expectedRevision: rhino.revision,
-    });
-    expect(invokeImpl).toHaveBeenLastCalledWith("retry_plugin", {
-      request: {
-        packageId: "rhino",
-        requestId,
-        expectedRevision: rhino.revision,
-      },
-    });
+it("validates mutation inputs before invoking native commands", async () => {
+  const invokeImpl = jest.fn();
+  const client = createPluginHostClient({
+    isTauriRuntime: () => true,
+    invokeImpl,
   });
-
-  it("delivers only complete package-aware lifecycle hints", async () => {
-    let handler: ((event: { payload: unknown }) => void) | undefined;
-    const listener = jest.fn();
-    const client = createPluginHostClient({
-      isTauriRuntime: () => true,
-      listenImpl: jest.fn(async (_event, callback) => {
-        handler = callback as (event: { payload: unknown }) => void;
-        return () => undefined;
-      }) as never,
-    });
-    await client.subscribe(listener);
-
-    handler?.({ payload: { revision: 0, secret: "must-not-pass" } });
-    handler?.({ payload: { revision: 2, connectorInstanceId: "rfem-1" } });
-    handler?.({ payload: { packageId: "unknown", revision: 2 } });
-    handler?.({ payload: { packageId: "rhino", revision: 2 } });
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(listener).toHaveBeenCalledWith({ packageId: "rhino", revision: 2 });
-  });
-
-  it("keeps browser fixtures limited to safe public two-package states", async () => {
-    const client = createPluginHostClient({ isTauriRuntime: () => false });
-    const publicStates = await client.list();
-    const forbidden = new Set([
-      "token",
-      "bridgeToken",
-      "processId",
-      "canonicalPath",
-      "path",
-      "port",
-      "workspaceId",
-      "workspacePath",
-      "filePath",
-      "instanceSelector",
-      "tools",
-      "inputSchema",
-      "outputSchema",
-    ]);
-
-    expect(
-      unsafeKeys(publicStates)
-        .filter((key) => forbidden.has(key))
-        .sort(),
-    ).toEqual([]);
-  });
-
-  it("enables deterministic two-package mutation only through the E2E alias", async () => {
-    const client = createE2EPluginHostClient();
-    const initial = await client.list();
-    expect(initial.map((plugin) => plugin.packageId)).toEqual([
-      "dlubal-rfem",
-      "rhino",
-    ]);
-
-    const rhino = initial.find((plugin) => plugin.packageId === "rhino")!;
-    const operation = await client.install({
-      packageId: "rhino",
+  await expect(
+    client.install({
+      packageId: "analysis-tools",
+      expectedRevision: 2,
       requestId: crypto.randomUUID(),
-      expectedRevision: rhino.revision,
-    });
-    expect(operation.state).toBe("queued");
-    let latest = operation;
-    for (let attempt = 0; attempt < 20; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 25));
-      latest = await client.getOperation(operation.operationId);
-      if (latest.state === "succeeded") break;
-    }
-    expect(latest.state).toBe("succeeded");
-    const installed = await client.get("rhino");
-    expect(installed.detail.kind).toBe("rhino");
-    expect(installed.detail.installationState).toBe("activationPending");
-    expect(
-      unsafeKeys(await client.list()).filter((key) =>
-        [
-          "token",
-          "bridgeToken",
-          "processId",
-          "canonicalPath",
-          "path",
-          "port",
-          "workspaceId",
-          "workspacePath",
-          "filePath",
-          "instanceSelector",
-          "tools",
-          "inputSchema",
-          "outputSchema",
-        ].includes(key),
-      ),
-    ).toEqual([]);
+      command: "unsafe",
+    } as never),
+  ).rejects.toEqual({ category: "contractViolation" });
+  expect(invokeImpl).not.toHaveBeenCalled();
+});
+
+it("keeps browser mutations closed and generic catalog metadata immutable", async () => {
+  const { browserPluginCatalog } =
+    await import("@/lib/plugins/browser-fixture");
+  const client = createPluginHostClient({ isTauriRuntime: () => false });
+  expect(Object.isFrozen(browserPluginCatalog)).toBe(true);
+  expect(Object.isFrozen(browserPluginCatalog[0])).toBe(true);
+  await expect(client.list()).resolves.toEqual(browserPluginCatalog);
+  await expect(
+    client.setEnabled({
+      packageId: "rhino",
+      expectedRevision: 1,
+      requestId: crypto.randomUUID(),
+      enabled: true,
+    }),
+  ).rejects.toEqual({ category: "nativeUnavailable" });
+});
+it("uses every narrow mutation command with generated package requests", async () => {
+  const { browserPluginCatalog } =
+    await import("@/lib/plugins/browser-fixture");
+  const view = browserPluginCatalog[0];
+  const base = {
+    packageId: view.packageId,
+    expectedRevision: view.revision,
+    requestId: crypto.randomUUID(),
+  };
+  const operation = {
+    schemaVersion: 3,
+    operationId: base.requestId,
+    packageId: base.packageId,
+    kind: "install",
+    state: "queued",
+    stage: "queued",
+    revision: 1,
+    bytesCompleted: null,
+    bytesTotal: null,
+    cancelRequested: false,
+    canCancel: true,
+    startedAtMs: 1,
+    updatedAtMs: 1,
+    error: null,
+  };
+  const invokeImpl = jest.fn().mockResolvedValue(view);
+  const client = createPluginHostClient({
+    isTauriRuntime: () => true,
+    invokeImpl,
   });
+  for (const [method, command, fields] of [
+    ["setEnabled", "set_plugin_enabled", { enabled: true }],
+    ["setConfiguration", "set_plugin_config", { values: {} }],
+    [
+      "setSecret",
+      "set_plugin_secret",
+      { fieldId: "api-key", value: "test-secret" },
+    ],
+    ["deleteSecret", "delete_plugin_secret", { fieldId: "api-key" }],
+    ["verifyConnection", "verify_plugin_connection", {}],
+    ["retry", "retry_plugin", {}],
+  ] as const) {
+    const request = { ...base, ...fields };
+    await (client[method] as (r: unknown) => Promise<unknown>)(request);
+    expect(invokeImpl).toHaveBeenLastCalledWith(command, { request });
+  }
+  invokeImpl.mockResolvedValue(operation);
+  for (const [method, command] of [
+    ["install", "install_plugin"],
+    ["update", "update_plugin_generic"],
+    ["uninstall", "uninstall_plugin"],
+    ["purge", "purge_plugin"],
+  ] as const) {
+    await client[method](base);
+    expect(invokeImpl).toHaveBeenLastCalledWith(command, { request: base });
+  }
+});
+it("returns safe secret status and never verifies during save", async () => {
+  const { browserPluginCatalog } =
+    await import("@/lib/plugins/browser-fixture");
+  const saved = {
+    ...browserPluginCatalog[0],
+    connectionSettings: {
+      state: "storedUnverified",
+      secretSlots: [
+        {
+          componentId: "provider",
+          fieldId: "api-key",
+          configured: true,
+          revision: 2,
+          requiredForEngineering: true,
+          status: "storedUnverified",
+        },
+      ],
+    },
+  };
+  const invokeImpl = jest.fn().mockResolvedValue(saved);
+  const client = createPluginHostClient({
+    isTauriRuntime: () => true,
+    invokeImpl,
+  });
+  const value = "sentinel-plaintext-key";
+  const output = await client.setSecret({
+    packageId: saved.packageId,
+    expectedRevision: 1,
+    requestId: crypto.randomUUID(),
+    fieldId: "api-key",
+    value,
+  });
+  expect(JSON.stringify(output)).not.toContain(value);
+  expect(output.engineeringReady).toBe(false);
+  expect(invokeImpl).toHaveBeenCalledTimes(1);
+  await client.verifyConnection({
+    packageId: saved.packageId,
+    expectedRevision: 1,
+    requestId: crypto.randomUUID(),
+  });
+  expect(invokeImpl).toHaveBeenLastCalledWith(
+    "verify_plugin_connection",
+    expect.anything(),
+  );
+  invokeImpl.mockRejectedValueOnce(new Error(value));
+  await expect(client.get(saved.packageId)).rejects.toEqual({
+    category: "hostUnavailable",
+  });
+});
+it("rejects wrong operation identity and invalid event payloads", async () => {
+  const invokeImpl = jest.fn().mockResolvedValue({ operationId: "other" });
+  let event: ((value: { payload: unknown }) => void) | undefined;
+  const listenImpl = jest.fn(async (_name, listener) => {
+    event = listener;
+    return () => undefined;
+  });
+  const client = createPluginHostClient({
+    isTauriRuntime: () => true,
+    invokeImpl,
+    listenImpl: listenImpl as never,
+  });
+  await expect(client.getOperation("expected")).rejects.toEqual({
+    category: "contractViolation",
+  });
+  const listener = jest.fn();
+  await client.subscribe(listener);
+  event?.({
+    payload: { packageId: "third-plugin", revision: 2, operationId: null },
+  });
+  expect(listener).toHaveBeenCalledTimes(1);
+  event?.({
+    payload: { packageId: "third-plugin", revision: 3, secret: "unsafe" },
+  });
+  expect(listener).toHaveBeenCalledTimes(1);
 });

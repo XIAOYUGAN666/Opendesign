@@ -443,17 +443,27 @@ jest.mock("@/components/plugins/plugins/plugin-runtime-provider", () => ({
   }),
 }));
 jest.mock("@/lib/plugins/agent-client", () => ({
-  createPluginAgentClient: () => ({ getTools: mockGetTools }),
+  createPluginAgentClient: () => ({
+    tools: mockGetTools,
+    preferences: async () => ({
+      tools: [
+        {
+          nativeToolName: "inspect",
+          semanticFingerprint: "fingerprint",
+          permission: "ask",
+        },
+      ],
+    }),
+  }),
 }));
 
 describe("composer catalog projection", () => {
   const catalog = jest.requireActual("@/lib/plugins/browser-fixture")
-    .browserPluginCatalog as import("@/lib/plugins/generated/host-contract").PluginViewV1[];
+    .browserPluginCatalog as import("@/lib/plugins/generated/host-contract.v3").PluginViewV2[];
   const plugin = (generation: number) => ({
     ...catalog[1]!,
-    connectorInstanceId: "ci_" + "a".repeat(32),
-    generation,
-    detail: { ...catalog[1]!.detail, attachmentState: "attached" as const },
+    revision: generation,
+    enabled: true,
   });
   beforeEach(() => {
     mockSkills = { ...mockSkills, entries: [] };
@@ -479,7 +489,7 @@ describe("composer catalog projection", () => {
     );
     mockPluginState = { phase: "ready", plugins: [plugin(1)] };
     mockGetTools.mockResolvedValue({
-      tools: [{ enabled: true, approval: "block" }],
+      tools: [],
     });
     const { result, rerender } = renderHook(() =>
       useComposerReferenceItems(connection),
@@ -502,7 +512,7 @@ describe("composer catalog projection", () => {
             resolveOld = resolve;
           }),
       )
-      .mockResolvedValue({ tools: [{ enabled: false, approval: "ask" }] });
+      .mockResolvedValue({ tools: [] });
     mockPluginState = { phase: "ready", plugins: [plugin(1)] };
     const { result, rerender } = renderHook(() =>
       useComposerReferenceItems(connection),
@@ -513,7 +523,9 @@ describe("composer catalog projection", () => {
     expect(result.current.pluginItems).toEqual([]);
     await waitFor(() => expect(result.current.pluginsLoading).toBe(false));
     await act(async () =>
-      resolveOld({ tools: [{ enabled: true, approval: "ask" }] }),
+      resolveOld({
+        tools: [{ name: "inspect", semanticFingerprint: "fingerprint" }],
+      }),
     );
     expect(result.current.pluginItems).toEqual([]);
   });
@@ -524,12 +536,14 @@ describe("composer catalog projection", () => {
         plugin(1),
         {
           ...catalog[0]!,
-          detail: { ...catalog[0]!.detail, attachmentState: "attached" },
+          enabled: true,
         },
       ],
     };
     mockGetTools
-      .mockResolvedValueOnce({ tools: [{ enabled: true, approval: "ask" }] })
+      .mockResolvedValueOnce({
+        tools: [{ name: "inspect", semanticFingerprint: "fingerprint" }],
+      })
       .mockRejectedValueOnce(new Error("unavailable"));
     const { result } = renderHook(() => useComposerReferenceItems(connection));
     await waitFor(() => expect(result.current.pluginsLoading).toBe(false));

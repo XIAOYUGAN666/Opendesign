@@ -34,7 +34,7 @@
 
 配置校验采用固定 `jsonschema = "=0.58.6"`，关闭默认 HTTP/file resolver，额外拒绝外部引用并使用拒绝 I/O 的 retriever；这解决 Provider-owned JSON Schema 的离线校验，Tauri plugin 未提供相同的 schema 验证接点。增加的 validator 及必要传递依赖有维护和编译体积成本，不引入网络服务或新 runtime。普通配置 schema 与必需 secret 信息从同一签名 Provider schema 派生；完整 schema 保留工程连接所需 Key，普通配置投影校验拒绝 secret 值，secret 状态不读回明文。密码注解本身不提供安全存储。
 
-从 `apps/desktop/src-tauri` 运行 `cargo run --features build-tools --bin export_plugin_contract -- --v3` 导出新 HostContractV3 声明，`--native`／`--configuration` 分别导出对应 owner schema；默认无参数继续导出当前消费者使用的 HostContractV2。新类型声明不表示新的安装、配置、验证连接或 Agent 控制 handler 已接线；客户端切换须经过相应 owner 联验，当前活动入口继续保留。
+从 `apps/desktop/src-tauri` 运行 `cargo run --features build-tools --bin export_plugin_contract -- --v3` 导出新 HostContractV3 声明，`--native`／`--configuration` 分别导出对应 owner schema；默认无参数继续导出当前消费者使用的 HostContractV2。当前通用 list/get/install、启用、配置、凭据、验证、维护及 operation 查询 handler 已接到各自现有 Manager owner；普通前端消费明确的 V3 契约和 V3 operation event。普通配置保存与启用修改在现有 mutation 锁内等待 Agent publication ACK，成功后新逻辑 Run 才可捕获该配置；发布失败保留已保存 desired 值并返回错误，客户端只读回查、不重放未知写入。旧专属兼容入口仍待完整替代验收后退役。编译后的真实 handler、DTO 和 owner HTTP 测试不等于原生 WebView IPC 或实机工程验收，后两者仍须单独记录。
 
 固定摘要的官方 schema、owner 导出文件、已签名 Skills 资源及其 Agent source 使用 `.gitattributes` 逐文件 `-text` 保留原始字节；签名文件中的 CRLF／混合换行也是文件身份，不能用格式化或自动换行转换改写。2026-10-13 的回归发现既有 Skills source／资源换行漂移，已按原签名 inventory 的长度及 SHA-256 纠正，仅变换换行字节，规范化文本与 HEAD 一致；catalog、签名、publisher 和 Skills 逻辑均未改变。
 

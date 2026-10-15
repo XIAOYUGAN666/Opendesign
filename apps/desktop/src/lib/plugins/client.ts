@@ -1,351 +1,253 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import Ajv2020 from "ajv/dist/2020";
-
-import hostSchema from "./generated/host-contract.schema.json";
+import hostSchema from "./generated/host-contract.v3.schema.json";
 import type {
-  ConnectorRequest,
-  InstallRequest,
-  PluginError,
-  PluginLifecycleHintV1,
-  PluginOperationV2,
-  PluginViewV1,
-  RefreshPluginRequestV1,
-  RetryPluginRequestV1,
-  SecretRequest,
-  StopRequest,
-  UninstallRequest,
-} from "./generated/host-contract";
+  PluginViewV2,
+  PluginOperationV3,
+  PluginConfigurationV1,
+  PluginLifecycleHintV2,
+  InstallPluginRequestV3,
+  SetPluginEnabledRequestV1,
+  SetPluginConfigurationRequestV1,
+  SetPluginSecretRequestV1,
+  DeletePluginSecretRequestV1,
+  VerifyPluginConnectionRequestV1,
+  UpdatePluginRequestV1,
+  UninstallPluginRequestV2,
+  PurgePluginRequestV1,
+  RetryPluginRequestV2,
+} from "./generated/host-contract.v3";
 import { browserPluginCatalog } from "./browser-fixture";
 
-const ajv = new Ajv2020({ allErrors: false, strict: true });
-ajv.addFormat("uuid", {
-  type: "string",
-  validate: (value: string) =>
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(
-      value,
-    ),
-});
-ajv.addFormat("uint32", {
-  type: "number",
-  validate: (value: number) => Number.isSafeInteger(value) && value >= 0,
-});
-ajv.addFormat("uint64", {
-  type: "number",
-  validate: (value: number) => Number.isSafeInteger(value) && value >= 0,
-});
-ajv.addSchema(hostSchema, "host-contract");
-
-export type PluginPackageId = InstallRequest["packageId"];
+export type PluginPackageId = string;
 export type PluginClientError = { readonly category: string };
-export type PluginLifecycleHint = {
-  readonly packageId: PluginPackageId;
-  readonly connectorInstanceId?: string;
-  readonly generation?: number;
-  readonly revision: number;
-  readonly operationId?: string;
-};
-
-export type PluginHostClient = {
-  list(): Promise<readonly PluginViewV1[]>;
-  get(packageId: PluginPackageId): Promise<PluginViewV1>;
-  install(request: InstallRequest): Promise<PluginOperationV2>;
-  setSecret(request: SecretRequest): Promise<PluginViewV1>;
-  deleteSecret(request: ConnectorRequest): Promise<PluginViewV1>;
-  start(request: ConnectorRequest): Promise<PluginViewV1>;
-  stop(request: StopRequest): Promise<PluginViewV1>;
-  reassignPort(request: ConnectorRequest): Promise<PluginViewV1>;
-  uninstall(request: UninstallRequest): Promise<PluginViewV1>;
-  refresh(packageId: PluginPackageId): Promise<PluginViewV1>;
-  retry(request: RetryPluginRequestV1): Promise<PluginViewV1>;
-  getOperation(operationId: string): Promise<PluginOperationV2>;
-  cancelOperation(operationId: string): Promise<PluginOperationV2>;
-  subscribe(listener: (hint: PluginLifecycleHint) => void): Promise<UnlistenFn>;
-  subscribeOperations(
-    listener: (operation: PluginOperationV2) => void,
+export type PluginLifecycleHint = PluginLifecycleHintV2;
+export interface PluginHostClient {
+  list(): Promise<readonly PluginViewV2[]>;
+  get(packageId: string): Promise<PluginViewV2>;
+  install(request: InstallPluginRequestV3): Promise<PluginOperationV3>;
+  setEnabled(request: SetPluginEnabledRequestV1): Promise<PluginViewV2>;
+  getConfiguration(packageId: string): Promise<PluginConfigurationV1>;
+  setConfiguration(
+    request: SetPluginConfigurationRequestV1,
+  ): Promise<PluginViewV2>;
+  setSecret(request: SetPluginSecretRequestV1): Promise<PluginViewV2>;
+  deleteSecret(request: DeletePluginSecretRequestV1): Promise<PluginViewV2>;
+  verifyConnection(
+    request: VerifyPluginConnectionRequestV1,
+  ): Promise<PluginViewV2>;
+  update(request: UpdatePluginRequestV1): Promise<PluginOperationV3>;
+  uninstall(request: UninstallPluginRequestV2): Promise<PluginOperationV3>;
+  purge(request: PurgePluginRequestV1): Promise<PluginOperationV3>;
+  retry(request: RetryPluginRequestV2): Promise<PluginViewV2>;
+  getOperation(operationId: string): Promise<PluginOperationV3>;
+  cancelOperation(operationId: string): Promise<PluginOperationV3>;
+  subscribe(
+    listener: (hint: PluginLifecycleHintV2) => void,
   ): Promise<UnlistenFn>;
-};
-
-type ClientOptions = {
-  readonly invokeImpl?: typeof invoke;
-  readonly listenImpl?: typeof listen;
-  readonly isTauriRuntime?: () => boolean;
-};
-
-type HostCommand =
-  | "list_plugins"
-  | "get_plugin"
-  | "install_plugin"
-  | "set_plugin_secret"
-  | "delete_plugin_secret"
-  | "start_plugin"
-  | "stop_plugin"
-  | "reassign_plugin_port"
-  | "uninstall_plugin"
-  | "refresh_plugin"
-  | "retry_plugin"
-  | "get_plugin_operation"
-  | "cancel_plugin_operation";
-
-const isPackageId = (value: unknown): value is PluginPackageId =>
-  value === "dlubal-rfem" || value === "rhino";
-
-const isPlugin = ajv.compile<PluginViewV1>({
-  $ref: "host-contract#/$defs/PluginViewV1",
-});
-const isOperation = ajv.compile<PluginOperationV2>({
-  $ref: "host-contract#/$defs/PluginOperationV2",
-});
-const isInstallRequest = ajv.compile<InstallRequest>({
-  $ref: "host-contract#/$defs/InstallRequest",
-});
-const isRefreshRequest = ajv.compile<RefreshPluginRequestV1>({
-  $ref: "host-contract#/$defs/RefreshPluginRequestV1",
-});
-const isRetryRequest = ajv.compile<RetryPluginRequestV1>({
-  $ref: "host-contract#/$defs/RetryPluginRequestV1",
-});
-const isLifecycleHint = ajv.compile<PluginLifecycleHintV1>({
-  $ref: "host-contract#/$defs/PluginLifecycleHintV1",
-});
-const pluginErrorValues = new Set(
-  (hostSchema as { $defs: Record<string, { enum?: unknown }> }).$defs
-    .PluginError.enum as string[],
-);
-
-function error(category: string): PluginClientError {
-  return Object.freeze({ category });
+  subscribeOperations(
+    listener: (operation: PluginOperationV3) => void,
+  ): Promise<UnlistenFn>;
 }
-
-function parsePlugin(value: unknown): PluginViewV1 {
-  if (!isPlugin(value)) throw error("contractViolation");
-  if (
-    !isPackageId(value.packageId) ||
-    (value.packageId === "rhino") !== (value.detail.kind === "rhino") ||
-    (value.packageId === "rhino") !==
-      (value.presentation.iconKey === "rhino") ||
-    !value.presentation.summary.trim() ||
-    value.presentation.overview.some((item) => !item.trim()) ||
-    value.presentation.links.some((link) => {
-      try {
-        const url = new URL(link.url);
-        return (
-          !link.label.trim() ||
-          link.url.length > 2048 ||
-          url.protocol !== "https:" ||
-          !url.hostname ||
-          !!url.username ||
-          !!url.password
-        );
-      } catch {
-        return true;
-      }
-    })
-  ) {
-    throw error("contractViolation");
+const ajv = new Ajv2020({ strict: true });
+for (const format of ["uuid", "password", "uri", "email"])
+  ajv.addFormat(format, true);
+for (const format of ["uint32", "uint64"])
+  ajv.addFormat(format, {
+    type: "number",
+    validate: (v: number) => Number.isSafeInteger(v) && v >= 0,
+  });
+ajv.addSchema(hostSchema, "host");
+const validators = new Map<string, ReturnType<typeof ajv.compile>>();
+const failure = (category: string) => Object.freeze({ category });
+function parse<T>(name: string, value: unknown): T {
+  let validator = validators.get(name);
+  if (!validator) {
+    validator = ajv.compile({ $ref: `host#/$defs/${name}` });
+    validators.set(name, validator);
   }
-  return value;
+  if (!validator(value)) throw failure("contractViolation");
+  return value as T;
 }
-
-function parseOperation(value: unknown): PluginOperationV2 {
-  if (!isOperation(value)) throw error("contractViolation");
-  return value;
+const packageIdValid = (id: string) => /^[a-z0-9][a-z0-9_.-]{0,127}$/u.test(id);
+function identity(id: string) {
+  if (typeof id !== "string" || !packageIdValid(id))
+    throw failure("contractViolation");
 }
-
-function parseHint(value: unknown): PluginLifecycleHint {
-  if (!isLifecycleHint(value) || !isPackageId(value.packageId)) {
-    throw error("contractViolation");
-  }
-  return {
-    packageId: value.packageId,
-    revision: value.revision,
-    ...(typeof value.connectorInstanceId === "string"
-      ? { connectorInstanceId: value.connectorInstanceId }
-      : {}),
-    ...(typeof value.generation === "number"
-      ? { generation: value.generation }
-      : {}),
-    ...(typeof value.operationId === "string"
-      ? { operationId: value.operationId }
-      : {}),
-  };
-}
-
-function parseHostError(caught: unknown): PluginClientError {
-  const candidate =
-    typeof caught === "string"
-      ? caught
-      : typeof caught === "object" && caught !== null && "category" in caught
-        ? (caught as { category: unknown }).category
+const categories = new Set(hostSchema.$defs.PluginError.enum);
+function safeError(value: unknown) {
+  const category =
+    typeof value === "string"
+      ? value
+      : value && typeof value === "object" && "category" in value
+        ? value.category
         : undefined;
-  if (typeof candidate === "string" && pluginErrorValues.has(candidate)) {
-    return error(candidate as PluginError);
-  }
-  if (typeof candidate === "string") return error("contractViolation");
-  return error("hostUnavailable");
+  return failure(
+    typeof category === "string" && categories.has(category as never)
+      ? category
+      : "hostUnavailable",
+  );
 }
-
-function requestId() {
-  return globalThis.crypto.randomUUID();
-}
-
+type Options = {
+  invokeImpl?: typeof invoke;
+  listenImpl?: typeof listen;
+  isTauriRuntime?: () => boolean;
+};
 export function createPluginHostClient({
   invokeImpl = invoke,
   listenImpl = listen,
   isTauriRuntime = isTauri,
-}: ClientOptions = {}): PluginHostClient {
-  if (!isTauriRuntime()) {
-    return {
-      async list() {
-        return browserPluginCatalog;
-      },
-      async get(packageId) {
-        if (!isPackageId(packageId)) throw error("invalidContract");
-        const plugin = browserPluginCatalog.find(
-          (item) => item.packageId === packageId,
-        );
-        if (!plugin) throw error("invalidContract");
-        return plugin;
-      },
-      async install() {
-        throw error("nativeUnavailable");
-      },
-      async setSecret() {
-        throw error("nativeUnavailable");
-      },
-      async deleteSecret() {
-        throw error("nativeUnavailable");
-      },
-      async start() {
-        throw error("nativeUnavailable");
-      },
-      async stop() {
-        throw error("nativeUnavailable");
-      },
-      async reassignPort() {
-        throw error("nativeUnavailable");
-      },
-      async uninstall() {
-        throw error("nativeUnavailable");
-      },
-      async refresh(packageId) {
-        if (!isPackageId(packageId)) throw error("invalidContract");
-        const plugin = browserPluginCatalog.find(
-          (item) => item.packageId === packageId,
-        );
-        if (!plugin) throw error("invalidContract");
-        return plugin;
-      },
-      async retry() {
-        throw error("nativeUnavailable");
-      },
-      async getOperation() {
-        throw error("nativeUnavailable");
-      },
-      async cancelOperation() {
-        throw error("nativeUnavailable");
-      },
-      async subscribe() {
-        return () => undefined;
-      },
-      async subscribeOperations() {
-        return () => undefined;
-      },
-    };
-  }
-
-  const call = async <T>(
-    command: HostCommand,
-    args: Record<string, unknown>,
-  ) => {
+}: Options = {}): PluginHostClient {
+  const native = isTauriRuntime();
+  const call = async (command: string, args: Record<string, unknown>) => {
+    if (!native) throw failure("nativeUnavailable");
     try {
-      return await invokeImpl<T>(command, args);
+      return await invokeImpl<unknown>(command, args);
     } catch (caught) {
-      throw parseHostError(caught);
+      throw safeError(caught);
     }
   };
+  const mutation = async <T>(
+    command: string,
+    input: string,
+    output: string,
+    request: { packageId: string },
+  ) => {
+    parse(input, request);
+    identity(request.packageId);
+    const result = parse<T & { packageId: string }>(
+      output,
+      await call(command, { request }),
+    );
+    if (result.packageId !== request.packageId)
+      throw failure("contractViolation");
+    return result;
+  };
+  const get = async (packageId: string) => {
+    identity(packageId);
+    const result = native
+      ? parse<PluginViewV2>(
+          "PluginViewV2",
+          await call("get_plugin", { packageId }),
+        )
+      : browserPluginCatalog.find((p) => p.packageId === packageId);
+    if (!result || result.packageId !== packageId)
+      throw failure("contractViolation");
+    return result;
+  };
+  const operation = async (command: string, operationId: string) => {
+    if (typeof operationId !== "string" || !operationId)
+      throw failure("contractViolation");
+    const result = parse<PluginOperationV3>(
+      "PluginOperationV3",
+      await call(command, { operationId }),
+    );
+    if (result.operationId !== operationId) throw failure("contractViolation");
+    return result;
+  };
+  const subscribe = async <T>(
+    event: string,
+    name: string,
+    listener: (value: T) => void,
+  ) =>
+    native
+      ? listenImpl<unknown>(event, (e) => {
+          try {
+            listener(parse<T>(name, e.payload));
+          } catch {
+            /* Invalid events never enter the projection. */
+          }
+        })
+      : () => undefined;
   return {
     async list() {
-      const value = await call<unknown>("list_plugins", {});
-      if (!Array.isArray(value)) throw error("contractViolation");
-      return value.map(parsePlugin);
+      if (!native) return browserPluginCatalog;
+      const value = await call("list_plugins", {});
+      if (!Array.isArray(value)) throw failure("contractViolation");
+      const result = value.map((v) => parse<PluginViewV2>("PluginViewV2", v));
+      if (new Set(result.map((p) => p.packageId)).size !== result.length)
+        throw failure("contractViolation");
+      return result;
     },
-    async get(packageId) {
-      if (!isPackageId(packageId)) throw error("invalidContract");
-      return parsePlugin(await call("get_plugin", { packageId }));
-    },
-    async install(request) {
-      if (!isInstallRequest(request)) throw error("contractViolation");
-      return parseOperation(await call("install_plugin", { request }));
-    },
-    async setSecret(request) {
-      return parsePlugin(await call("set_plugin_secret", { request }));
-    },
-    async deleteSecret(request) {
-      return parsePlugin(await call("delete_plugin_secret", { request }));
-    },
-    async start(request) {
-      return parsePlugin(await call("start_plugin", { request }));
-    },
-    async stop(request) {
-      return parsePlugin(await call("stop_plugin", { request }));
-    },
-    async reassignPort(request) {
-      return parsePlugin(await call("reassign_plugin_port", { request }));
-    },
-    async uninstall(request) {
-      return parsePlugin(await call("uninstall_plugin", { request }));
-    },
-    async refresh(packageId) {
-      const request: RefreshPluginRequestV1 = { packageId };
-      if (!isPackageId(packageId) || !isRefreshRequest(request)) {
-        throw error("contractViolation");
-      }
-      return parsePlugin(await call("refresh_plugin", { request }));
-    },
-    async retry(request) {
-      if (!isPackageId(request.packageId) || !isRetryRequest(request)) {
-        throw error("contractViolation");
-      }
-      return parsePlugin(await call("retry_plugin", { request }));
-    },
-    async getOperation(operationId) {
-      if (typeof operationId !== "string" || operationId.length === 0) {
-        throw error("invalidContract");
-      }
-      return parseOperation(
-        await call("get_plugin_operation", { operationId }),
+    get,
+    install: (r) =>
+      mutation(
+        "install_plugin",
+        "InstallPluginRequestV3",
+        "PluginOperationV3",
+        r,
+      ),
+    setEnabled: (r) =>
+      mutation(
+        "set_plugin_enabled",
+        "SetPluginEnabledRequestV1",
+        "PluginViewV2",
+        r,
+      ),
+    async getConfiguration(packageId) {
+      identity(packageId);
+      const result = parse<PluginConfigurationV1>(
+        "PluginConfigurationV1",
+        await call("get_plugin_configuration", { packageId }),
       );
+      if (result.packageId !== packageId) throw failure("contractViolation");
+      return result;
     },
-    async cancelOperation(operationId) {
-      if (typeof operationId !== "string" || operationId.length === 0) {
-        throw error("invalidContract");
-      }
-      return parseOperation(
-        await call("cancel_plugin_operation", { operationId }),
-      );
-    },
-    async subscribe(listener) {
-      return listenImpl<unknown>("plugin-lifecycle", (event) => {
-        try {
-          listener(parseHint(event.payload));
-        } catch {
-          // Invalid hints cannot change authoritative Host state.
-        }
-      });
-    },
-    async subscribeOperations(listener) {
-      return listenImpl<unknown>("plugin-operation", (event) => {
-        try {
-          listener(parseOperation(event.payload));
-        } catch {
-          // Invalid operation events cannot change authoritative Host state.
-        }
-      });
-    },
+    setConfiguration: (r) =>
+      mutation(
+        "set_plugin_config",
+        "SetPluginConfigurationRequestV1",
+        "PluginViewV2",
+        r,
+      ),
+    setSecret: (r) =>
+      mutation(
+        "set_plugin_secret",
+        "SetPluginSecretRequestV1",
+        "PluginViewV2",
+        r,
+      ),
+    deleteSecret: (r) =>
+      mutation(
+        "delete_plugin_secret",
+        "DeletePluginSecretRequestV1",
+        "PluginViewV2",
+        r,
+      ),
+    verifyConnection: (r) =>
+      mutation(
+        "verify_plugin_connection",
+        "VerifyPluginConnectionRequestV1",
+        "PluginViewV2",
+        r,
+      ),
+    update: (r) =>
+      mutation(
+        "update_plugin_generic",
+        "UpdatePluginRequestV1",
+        "PluginOperationV3",
+        r,
+      ),
+    uninstall: (r) =>
+      mutation(
+        "uninstall_plugin",
+        "UninstallPluginRequestV2",
+        "PluginOperationV3",
+        r,
+      ),
+    purge: (r) =>
+      mutation("purge_plugin", "PurgePluginRequestV1", "PluginOperationV3", r),
+    retry: (r) =>
+      mutation("retry_plugin", "RetryPluginRequestV2", "PluginViewV2", r),
+    getOperation: (id) => operation("get_plugin_operation", id),
+    cancelOperation: (id) => operation("cancel_plugin_operation", id),
+    subscribe: (listener) =>
+      subscribe("plugin-lifecycle", "PluginLifecycleHintV2", listener),
+    subscribeOperations: (listener) =>
+      subscribe("plugin-operation", "PluginOperationV3", listener),
   };
 }
-
-export const newRequestId = requestId;
+export const newRequestId = () => globalThis.crypto.randomUUID();
 export const isPluginNativeRuntime = () => isTauri();
 export const pluginFixtureLabel: string | null = null;

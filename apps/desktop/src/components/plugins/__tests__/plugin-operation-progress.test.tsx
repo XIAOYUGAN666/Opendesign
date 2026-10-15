@@ -1,11 +1,11 @@
 import { render, screen } from "@testing-library/react";
 
 import { PluginOperationProgress } from "@/components/plugins/plugins/plugin-operation-progress";
-import type { PluginOperationV2 } from "@/lib/plugins/generated/host-contract";
+import type { PluginOperationV3 } from "@/lib/plugins/generated/host-contract.v3";
 
 function operation(
-  overrides: Partial<PluginOperationV2> = {},
-): PluginOperationV2 {
+  overrides: Partial<PluginOperationV3> = {},
+): PluginOperationV3 {
   return {
     schemaVersion: 2,
     operationId: "8b2f6c3d-5a36-4d34-9b93-b2e3ebc5c1e2",
@@ -101,3 +101,17 @@ describe("PluginOperationProgress", () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
+it.each(["uninstall", "purge"] as const)(
+  "labels successful %s without claiming installation",
+  (kind) => {
+    render(
+      <PluginOperationProgress
+        operation={operation({ kind, state: "succeeded", stage: "completed" })}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      kind === "purge" ? "清理完成" : "卸载完成",
+    );
+    expect(screen.getByRole("status")).not.toHaveTextContent("安装完成");
+  },
+);

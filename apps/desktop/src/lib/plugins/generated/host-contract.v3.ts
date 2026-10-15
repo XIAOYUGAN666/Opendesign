@@ -252,6 +252,7 @@ export interface PluginViewV2 {
   error?: PluginError | null;
   installationState: PluginInstallationStateV1;
   mcpReady: boolean;
+  operationId?: string | null;
   packageId: string;
   pluginVersion?: string | null;
   presentation: PluginPresentationV2;

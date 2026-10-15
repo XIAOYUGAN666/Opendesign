@@ -363,6 +363,12 @@
           "markdownDescription": "Enables the set_plugin_config command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_plugin_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-plugin-enabled",
+          "markdownDescription": "Enables the set_plugin_enabled command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_plugin_secret command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-plugin-secret",
@@ -595,6 +601,12 @@
           "type": "string",
           "const": "deny-set-plugin-config",
           "markdownDescription": "Denies the set_plugin_config command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_plugin_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-plugin-enabled",
+          "markdownDescription": "Denies the set_plugin_enabled command without any pre-configured scope."
         },
         {
           "description": "Denies the set_plugin_secret command without any pre-configured scope.",

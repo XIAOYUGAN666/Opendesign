@@ -112,6 +112,7 @@ pub struct PluginViewV2 {
     #[schemars(range(min = 2, max = 2))]
     pub schema_version: u32,
     pub package_id: String,
+    pub operation_id: Option<String>,
     pub display_name: String,
     pub description: Option<String>,
     pub plugin_version: Option<String>,

@@ -1,222 +1,328 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-
 import { usePluginLifecycle } from "@/hooks/use-plugin-lifecycle";
 import { browserPluginCatalog } from "@/lib/plugins/browser-fixture";
 import type { PluginHostClient } from "@/lib/plugins/client";
-import type { PluginOperationV2 } from "@/lib/plugins/generated/host-contract";
+const deferred = <T,>() => {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+};
+const fake = (parts: Partial<PluginHostClient> = {}) =>
+  ({
+    list: jest.fn().mockResolvedValue(browserPluginCatalog),
+    subscribe: jest.fn().mockResolvedValue(() => undefined),
+    subscribeOperations: jest.fn().mockResolvedValue(() => undefined),
+    ...parts,
+  }) as unknown as PluginHostClient;
+it("merges concurrent package reads against latest state and ignores older revisions", async () => {
+  const first = deferred<(typeof browserPluginCatalog)[number]>();
+  const second = deferred<(typeof browserPluginCatalog)[number]>();
+  const get = jest
+    .fn()
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise);
+  const client = fake({ get });
+  const { result } = renderHook(() => usePluginLifecycle(client));
+  await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+  let a!: Promise<void>;
+  let b!: Promise<void>;
+  act(() => {
+    a = result.current.refresh("dlubal-rfem");
+    b = result.current.refresh("rhino");
+  });
+  await act(async () => {
+    second.resolve({ ...browserPluginCatalog[1], revision: 4 });
+    await b;
+  });
+  await act(async () => {
+    first.resolve({ ...browserPluginCatalog[0], revision: 3 });
+    await a;
+  });
+  expect(result.current.state).toMatchObject({
+    plugins: [{ revision: 3 }, { revision: 4 }],
+  });
+});
+it("ignores a response from a replaced client", async () => {
+  const old = deferred<typeof browserPluginCatalog>();
+  const client = fake({ list: jest.fn().mockReturnValue(old.promise) });
+  const next = fake({
+    list: jest
+      .fn()
+      .mockResolvedValue([{ ...browserPluginCatalog[0], revision: 9 }]),
+  });
+  const { result, rerender } = renderHook(
+    ({ current }) => usePluginLifecycle(current),
+    { initialProps: { current: client } },
+  );
+  await waitFor(() => expect(client.list).toHaveBeenCalled());
+  rerender({ current: next });
+  await waitFor(() =>
+    expect(result.current.state).toMatchObject({ plugins: [{ revision: 9 }] }),
+  );
+  await act(async () => old.resolve(browserPluginCatalog));
+  expect(result.current.state).toMatchObject({ plugins: [{ revision: 9 }] });
+});
 
-describe("usePluginLifecycle", () => {
-  it("accepts a new operation with a lower revision and ignores late events from the old one", async () => {
-    const previous: PluginOperationV2 = {
-      schemaVersion: 2,
-      operationId: "11111111-1111-4111-8111-111111111111",
+it("reads configuration once after an unknown write without replaying or verifying", async () => {
+  const configuration = {
+    schemaVersion: 1,
+    packageId: "rhino",
+    revision: 3,
+    configurationSchema: {},
+    ordinarySchema: {},
+    values: {},
+    secretSlots: [],
+    pendingApply: true,
+    effectiveResourceRevision: 1,
+  };
+  const setConfiguration = jest
+    .fn()
+    .mockRejectedValue({ category: "resultUnknown" });
+  const getConfiguration = jest.fn().mockResolvedValue(configuration);
+  const verifyConnection = jest.fn();
+  const client = fake({ setConfiguration, getConfiguration, verifyConnection });
+  const { result } = renderHook(() => usePluginLifecycle(client));
+  await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+  const request = {
+    packageId: "rhino",
+    requestId: crypto.randomUUID(),
+    expectedRevision: 2,
+    values: {},
+  };
+  let saved: unknown;
+  await act(async () => {
+    saved = await result.current.saveConfiguration(request);
+  });
+  expect(saved).toEqual({ configuration, outcome: "unconfirmed" });
+  expect(setConfiguration).toHaveBeenCalledTimes(1);
+  expect(getConfiguration).toHaveBeenCalledTimes(1);
+  expect(verifyConnection).not.toHaveBeenCalled();
+});
+it("preserves unknown outcome when configuration readback fails", async () => {
+  const client = fake({
+    setConfiguration: jest
+      .fn()
+      .mockRejectedValue({ category: "resultUnknown" }),
+    getConfiguration: jest
+      .fn()
+      .mockRejectedValue({ category: "hostUnavailable" }),
+  });
+  const { result } = renderHook(() => usePluginLifecycle(client));
+  await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+  await expect(
+    result.current.saveConfiguration({
       packageId: "rhino",
-      kind: "install",
-      state: "failed",
-      stage: "downloading",
-      revision: 188,
-      bytesCompleted: 9_368_640,
-      bytesTotal: 37_819_711,
-      cancelRequested: false,
-      canCancel: false,
-      startedAtMs: 1_000,
-      updatedAtMs: 2_000,
-      error: "downloadFailed",
-    };
-    const next: PluginOperationV2 = {
-      ...previous,
-      operationId: "22222222-2222-4222-8222-222222222222",
-      state: "queued",
-      stage: "queued",
-      revision: 1,
-      bytesCompleted: null,
-      bytesTotal: null,
-      canCancel: true,
-      startedAtMs: 3_000,
-      updatedAtMs: 3_000,
-      error: null,
-    };
-    let operationEvent: ((operation: PluginOperationV2) => void) | undefined;
-    const plugins = browserPluginCatalog.map((plugin) =>
-      plugin.packageId === "rhino"
-        ? { ...plugin, operationId: previous.operationId }
-        : plugin,
-    );
-    const client: PluginHostClient = {
-      list: jest.fn(async () => plugins),
-      get: jest.fn(),
-      install: jest.fn(),
-      setSecret: jest.fn(),
-      deleteSecret: jest.fn(),
-      start: jest.fn(),
-      stop: jest.fn(),
-      reassignPort: jest.fn(),
-      uninstall: jest.fn(),
-      refresh: jest.fn(),
-      retry: jest.fn(),
-      getOperation: jest.fn(async () => previous),
-      cancelOperation: jest.fn(),
-      subscribe: jest.fn(async () => () => undefined),
-      subscribeOperations: jest.fn(async (listener) => {
-        operationEvent = listener;
-        return () => undefined;
-      }),
-    };
+      requestId: crypto.randomUUID(),
+      expectedRevision: 1,
+      values: {},
+    }),
+  ).rejects.toEqual({ category: "resultUnknown" });
+});
 
-    const { result } = renderHook(() => usePluginLifecycle(client));
-    await waitFor(() => {
-      expect(result.current.operations.rhino?.operationId).toBe(
-        previous.operationId,
-      );
-    });
-
-    act(() => operationEvent?.(next));
-    await waitFor(() => {
-      expect(result.current.operations.rhino?.operationId).toBe(
-        next.operationId,
-      );
-    });
-
-    act(() => operationEvent?.({ ...previous, revision: 189 }));
-    expect(result.current.operations.rhino?.operationId).toBe(next.operationId);
+it("isolates operation revisions and ignores a late terminal operation", async () => {
+  const client = fake({
+    get: jest.fn().mockResolvedValue({
+      ...browserPluginCatalog[0],
+      packageId: "third-plugin",
+      operationId: "new",
+    }),
   });
-
-  it("refetches only the package named by a lifecycle hint and preserves siblings", async () => {
-    let hint:
-      ((value: { packageId: "rhino"; revision: number }) => void) | undefined;
-    const rhino = browserPluginCatalog.find(
-      (item) => item.packageId === "rhino",
-    )!;
-    const updatedRhino = {
-      ...rhino,
-      revision: 2,
-      detail: {
-        ...rhino.detail,
-        installationState: "activationPending" as const,
-      },
-    };
-    const list = jest.fn().mockResolvedValue(browserPluginCatalog);
-    const get = jest.fn(async () => updatedRhino);
-    const client: PluginHostClient = {
-      list,
-      get,
-      install: jest.fn(),
-      setSecret: jest.fn(),
-      deleteSecret: jest.fn(),
-      start: jest.fn(),
-      stop: jest.fn(),
-      reassignPort: jest.fn(),
-      uninstall: jest.fn(),
-      refresh: jest.fn(),
-      retry: jest.fn(),
-      getOperation: jest.fn(),
-      cancelOperation: jest.fn(),
-      subscribe: jest.fn(async (listener) => {
-        hint = (value) =>
-          listener({ packageId: value.packageId, revision: value.revision });
-        return () => undefined;
-      }),
-      subscribeOperations: jest.fn(async () => () => undefined),
-    };
-
-    const { result } = renderHook(() => usePluginLifecycle(client));
-    await waitFor(() => expect(result.current.state.phase).toBe("ready"));
-    act(() => hint?.({ packageId: "rhino", revision: 2 }));
-
-    await waitFor(() => expect(get).toHaveBeenCalledWith("rhino"));
-    expect(list).toHaveBeenCalledTimes(1);
-    await waitFor(() => {
-      if (result.current.state.phase !== "ready") throw new Error("not ready");
-      expect(
-        result.current.state.plugins.find(
-          (plugin) => plugin.packageId === "rhino",
-        )?.revision,
-      ).toBe(2);
+  const { result } = renderHook(() => usePluginLifecycle(client));
+  await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+  const old = {
+    schemaVersion: 3,
+    packageId: "third-plugin",
+    operationId: "old",
+    kind: "install" as const,
+    state: "failed" as const,
+    stage: "downloading" as const,
+    revision: 180,
+    bytesCompleted: null,
+    bytesTotal: null,
+    canCancel: false,
+    cancelRequested: false,
+    startedAtMs: 1,
+    updatedAtMs: 2,
+    error: null,
+  };
+  const next = {
+    ...old,
+    operationId: "new",
+    state: "running" as const,
+    revision: 1,
+    startedAtMs: 3,
+    updatedAtMs: 3,
+  };
+  await act(async () => {
+    await result.current.registerOperation(old);
+    await result.current.registerOperation(next);
+    await result.current.registerOperation({
+      ...old,
+      revision: 181,
+      updatedAtMs: 9,
     });
-    expect(
-      result.current.state.phase === "ready" &&
-        result.current.state.plugins.find(
-          (plugin) => plugin.packageId === "dlubal-rfem",
-        ),
-    ).toEqual(browserPluginCatalog[0]);
-
-    let resolveAction!: () => void;
-    const pendingAction = new Promise<void>((resolve) => {
-      resolveAction = resolve;
-    });
-    let actionTask!: Promise<void>;
-    act(() => {
-      actionTask = result.current.runQuickAction("rhino", () => pendingAction);
-    });
-    await waitFor(() => expect(result.current.quickActions.rhino).toBe(true));
-    await act(async () => {
-      resolveAction();
-      await actionTask;
-    });
-    await waitFor(() => expect(result.current.quickActions.rhino).toBe(false));
+    await result.current.registerOperation({ ...next, revision: 1 });
   });
-
-  it("refreshes the package snapshot when an install operation succeeds", async () => {
-    const rhino = browserPluginCatalog.find(
-      (plugin) => plugin.packageId === "rhino",
-    );
-    if (!rhino || rhino.detail.kind !== "rhino") {
-      throw new Error("Rhino fixture is missing");
-    }
-    const operation: PluginOperationV2 = {
-      schemaVersion: 2,
-      operationId: "33333333-3333-4333-8333-333333333333",
-      packageId: "rhino",
-      kind: "install",
-      state: "succeeded",
-      stage: "completed",
-      revision: 2,
-      bytesCompleted: 37_819_711,
-      bytesTotal: 37_819_711,
-      cancelRequested: false,
-      canCancel: false,
-      startedAtMs: 1_000,
-      updatedAtMs: 2_000,
-      error: null,
-    };
-    const updatedRhino = {
-      ...rhino,
-      revision: rhino.revision + 1,
-      operationId: operation.operationId,
-      pluginVersion: "0.1.0",
-      detail: {
-        ...rhino.detail,
-        installationState: "activationPending" as const,
-        nativePackageVersion: "0.1.0",
-      },
-    };
-    let operationEvent: ((operation: PluginOperationV2) => void) | undefined;
-    const get = jest.fn(async () => updatedRhino);
-    const client = {
-      list: jest.fn(async () => browserPluginCatalog),
-      get,
-      getOperation: jest.fn(async () => operation),
-      subscribe: jest.fn(async () => () => undefined),
-      subscribeOperations: jest.fn(async (listener) => {
-        operationEvent = listener;
-        return () => undefined;
-      }),
-    } as unknown as PluginHostClient;
-
-    const { result } = renderHook(() => usePluginLifecycle(client));
-    await waitFor(() => expect(result.current.state.phase).toBe("ready"));
-    act(() => operationEvent?.(operation));
-
-    await waitFor(() => {
-      expect(get).toHaveBeenCalledWith("rhino");
-      if (result.current.state.phase !== "ready") {
-        throw new Error("plugin state is not ready");
-      }
-      expect(
-        result.current.state.plugins.find(
-          (plugin) => plugin.packageId === "rhino",
-        )?.detail.installationState,
-      ).toBe("activationPending");
-    });
+  expect(result.current.operations["third-plugin"]).toEqual(next);
+});
+it("cleans subscriptions without cancelling owner operations", async () => {
+  const dispose = jest.fn();
+  const cancelOperation = jest.fn();
+  const client = fake({
+    subscribe: jest.fn().mockResolvedValue(dispose),
+    subscribeOperations: jest.fn().mockResolvedValue(dispose),
+    cancelOperation,
   });
+  const { unmount } = renderHook(() => usePluginLifecycle(client));
+  await waitFor(() => expect(client.subscribeOperations).toHaveBeenCalled());
+  unmount();
+  expect(dispose).toHaveBeenCalledTimes(2);
+  expect(cancelOperation).not.toHaveBeenCalled();
+});
+
+it("rehydrates only the exact authoritative package operation", async () => {
+  const plugin = { ...browserPluginCatalog[0], operationId: "known-operation" };
+  const operation = {
+    schemaVersion: 3,
+    packageId: plugin.packageId,
+    operationId: plugin.operationId,
+    kind: "install" as const,
+    state: "running" as const,
+    stage: "downloading" as const,
+    revision: 3,
+    bytesCompleted: null,
+    bytesTotal: null,
+    canCancel: true,
+    cancelRequested: false,
+    startedAtMs: 1,
+    updatedAtMs: 2,
+    error: null,
+  };
+  const getOperation = jest.fn().mockResolvedValue(operation);
+  const client = fake({
+    list: jest.fn().mockResolvedValue([plugin]),
+    getOperation,
+  });
+  const { result } = renderHook(() => usePluginLifecycle(client));
+  await waitFor(() =>
+    expect(result.current.operations[plugin.packageId]).toEqual(operation),
+  );
+  expect(getOperation).toHaveBeenCalledWith(plugin.operationId);
+});
+
+it("rejects a configuration result superseded by a newer request", async () => {
+  const first = deferred<(typeof browserPluginCatalog)[number]>();
+  const setConfiguration = jest
+    .fn()
+    .mockReturnValueOnce(first.promise)
+    .mockResolvedValue(browserPluginCatalog[1]);
+  const configuration = {
+    schemaVersion: 1,
+    packageId: "rhino",
+    revision: 3,
+    configurationSchema: {},
+    ordinarySchema: {},
+    values: {},
+    secretSlots: [],
+    pendingApply: true,
+    effectiveResourceRevision: 1,
+  };
+  const client = fake({
+    setConfiguration,
+    getConfiguration: jest.fn().mockResolvedValue(configuration),
+    get: jest.fn().mockResolvedValue(browserPluginCatalog[1]),
+  });
+  const { result } = renderHook(() => usePluginLifecycle(client));
+  await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+  const base = { packageId: "rhino", expectedRevision: 1, values: {} };
+  const old = result.current
+    .saveConfiguration({ ...base, requestId: "old" })
+    .catch((error) => error);
+  await act(async () => {
+    await result.current.saveConfiguration({ ...base, requestId: "new" });
+  });
+  let output: unknown;
+  await act(async () => {
+    first.resolve(browserPluginCatalog[1]);
+    output = await old;
+  });
+  expect(output).toEqual({ category: "requestSuperseded" });
+});
+
+it("uses the Host operation pointer when same-millisecond operations race", async () => {
+  const old = {
+    schemaVersion: 3,
+    packageId: "rhino",
+    operationId: "old",
+    kind: "install" as const,
+    state: "failed" as const,
+    stage: "completed" as const,
+    revision: 9,
+    bytesCompleted: null,
+    bytesTotal: null,
+    canCancel: false,
+    cancelRequested: false,
+    startedAtMs: 1,
+    updatedAtMs: 9,
+    error: null,
+  };
+  const current = {
+    ...old,
+    operationId: "new",
+    state: "running" as const,
+    revision: 1,
+    updatedAtMs: 2,
+  };
+  const client = fake({
+    get: jest
+      .fn()
+      .mockResolvedValue({ ...browserPluginCatalog[1], operationId: "new" }),
+  });
+  const { result } = renderHook(() => usePluginLifecycle(client));
+  await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+  await act(async () => {
+    await result.current.registerOperation(current);
+    await result.current.registerOperation(old);
+  });
+  expect(result.current.operations.rhino?.operationId).toBe("new");
+});
+
+it("ignores an older owner-pointer response even when package revision is unchanged", async () => {
+  const pending = deferred<(typeof browserPluginCatalog)[number]>();
+  const get = jest
+    .fn()
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValue({ ...browserPluginCatalog[1], operationId: "new" });
+  const client = fake({ get });
+  const { result } = renderHook(() => usePluginLifecycle(client));
+  await waitFor(() => expect(result.current.state.phase).toBe("ready"));
+  const base = {
+    schemaVersion: 3,
+    packageId: "rhino",
+    kind: "install" as const,
+    state: "running" as const,
+    stage: "queued" as const,
+    revision: 1,
+    bytesCompleted: null,
+    bytesTotal: null,
+    canCancel: true,
+    cancelRequested: false,
+    startedAtMs: 1,
+    updatedAtMs: 1,
+    error: null,
+  };
+  const first = result.current.registerOperation({
+    ...base,
+    operationId: "old",
+  });
+  await act(async () => {
+    await result.current.registerOperation({ ...base, operationId: "new" });
+  });
+  await act(async () => {
+    pending.resolve({ ...browserPluginCatalog[1], operationId: "old" });
+    await first;
+  });
+  expect(result.current.operations.rhino?.operationId).toBe("new");
 });

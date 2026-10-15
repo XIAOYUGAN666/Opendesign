@@ -11,8 +11,8 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import type {
   PluginOperationStageV2,
-  PluginOperationV2,
-} from "@/lib/plugins/generated/host-contract";
+  PluginOperationV3,
+} from "@/lib/plugins/generated/host-contract.v3";
 import { pluginOperationMessage } from "@/lib/plugins/plugin-error-guidance";
 
 const stageLabels: Record<PluginOperationStageV2, string> = {
@@ -24,6 +24,8 @@ const stageLabels: Record<PluginOperationStageV2, string> = {
   publishing: "发布受管理插件",
   activating: "安装软件内组件",
   reconciling: "刷新插件状态",
+  removing: "移除插件",
+  purging: "清理插件数据",
   completed: "安装完成",
 };
 
@@ -46,22 +48,31 @@ export function PluginOperationProgress({
   onCancel,
   rhinoReady = false,
 }: {
-  readonly operation?: PluginOperationV2;
+  readonly operation?: PluginOperationV3;
   readonly onCancel?: (operationId: string) => Promise<unknown>;
   readonly rhinoReady?: boolean;
 }) {
   if (!operation) return null;
 
+  const actionLabel = {
+    install: "安装",
+    update: "更新",
+    uninstall: "卸载",
+    purge: "清理",
+  }[operation.kind];
+  const installing =
+    operation.kind === "install" || operation.kind === "update";
   if (operation.state === "succeeded") {
-    if (operation.packageId === "rhino" && rhinoReady) return null;
+    if (installing && operation.packageId === "rhino" && rhinoReady)
+      return null;
     return (
       <p
         aria-live="polite"
         className="text-sm text-muted-foreground"
         role="status"
       >
-        安装完成。
-        {operation.packageId === "rhino"
+        {actionLabel}完成。
+        {installing && operation.packageId === "rhino"
           ? "如需加载 Rhino 内插件，请手动重新启动 Rhino。"
           : null}
       </p>
@@ -69,13 +80,16 @@ export function PluginOperationProgress({
   }
   if (operation.state === "failed") {
     const rhinoYakResultUnknown =
+      installing &&
       operation.packageId === "rhino" &&
       operation.stage === "activating" &&
       operation.error === "invalidContract";
     return (
       <Alert variant="destructive">
         <AlertTitle>
-          {rhinoYakResultUnknown ? "安装结果待确认" : "安装未完成"}
+          {rhinoYakResultUnknown
+            ? `${actionLabel}结果待确认`
+            : `${actionLabel}未完成`}
         </AlertTitle>
         <AlertDescription>
           {rhinoYakResultUnknown
@@ -88,7 +102,7 @@ export function PluginOperationProgress({
   if (operation.state === "cancelled") {
     return (
       <Alert>
-        <AlertTitle>安装已取消</AlertTitle>
+        <AlertTitle>{actionLabel}已取消</AlertTitle>
         <AlertDescription>可以重新点击安装或更新。</AlertDescription>
       </Alert>
     );
@@ -108,7 +122,7 @@ export function PluginOperationProgress({
 
   return (
     <section
-      aria-label="插件安装进度"
+      aria-label={`插件${actionLabel}进度`}
       aria-live="polite"
       className="flex flex-col gap-3 rounded-lg border p-3"
       role="region"
@@ -116,7 +130,7 @@ export function PluginOperationProgress({
       <div className="flex items-center gap-2">
         <Badge variant="secondary">{stageLabels[operation.stage]}</Badge>
         {operation.state === "queued" ? null : (
-          <Spinner aria-label="安装进行中" />
+          <Spinner aria-label={`${actionLabel}进行中`} />
         )}
         <span className="text-sm text-muted-foreground">
           {cancelling ? "正在取消…" : stageLabels[operation.stage]}

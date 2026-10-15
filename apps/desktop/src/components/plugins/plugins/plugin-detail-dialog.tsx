@@ -39,7 +39,8 @@ export function PluginDetailDialog({
               {detail.plugin.displayName}
             </DialogTitle>
             <DialogDescription className="line-clamp-1">
-              {detail.plugin.presentation.summary}
+              {detail.plugin.description ??
+                detail.plugin.presentation.description}
             </DialogDescription>
           </div>
           <div className="flex shrink-0 items-center gap-2">

@@ -1,105 +1,154 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-
 import { PluginDetail } from "@/components/plugins/plugins/plugin-detail";
-import { browserPluginCatalog } from "@/lib/plugins/browser-fixture";
 import type { PluginHostClient } from "@/lib/plugins/client";
-import type { PluginViewV1 } from "@/lib/plugins/generated/host-contract";
-
-function rfemFixture(): PluginViewV1 {
-  const base = browserPluginCatalog.find(
-    (plugin) => plugin.packageId === "dlubal-rfem",
+import type { PluginViewV2 } from "@/lib/plugins/generated/host-contract.v3";
+const plugin: PluginViewV2 = {
+  schemaVersion: 2,
+  packageId: "third-package",
+  displayName: "Third package",
+  description: "Engineering tools",
+  enabled: false,
+  engineeringReady: false,
+  mcpReady: false,
+  installationState: "notInstalled",
+  revision: 3,
+  presentation: {
+    name: "Third package",
+    category: "engineering",
+    iconKey: "generic",
+  },
+  connectionSettings: { state: "unverified", secretSlots: [] },
+};
+it("installs a generic package with its authoritative revision", async () => {
+  const install = jest.fn().mockResolvedValue({ operationId: "op" });
+  const registered = jest.fn();
+  render(
+    <PluginDetail
+      plugin={plugin}
+      client={{ install } as unknown as PluginHostClient}
+      nativeRuntime
+      onRefresh={jest.fn()}
+      onOperationStarted={registered}
+    />,
   );
-  if (!base || base.detail.kind !== "dlubalRfem") {
-    throw new Error("RFEM fixture is missing");
-  }
-  return {
-    ...base,
-    connectorInstanceId: `ci_${"b".repeat(32)}`,
-    pluginVersion: "0.1.0",
-    detail: {
-      ...base.detail,
-      installationState: "installed",
-      softwareState: "compatible",
-      credentialConfigured: false,
-      detectedSoftware: {
-        identities: [
-          {
-            safeIdentity: "rfem-6.14.0013.249-x86_64",
-            product: "RFEM",
-            architecture: "x86_64",
-            compatibility: "compatible",
-            displayName: "Dlubal RFEM 6",
-            exactBuild: "6.14.0013.249",
-          },
-        ],
-      },
-    },
-  };
-}
-
-function rhinoFixture(): PluginViewV1 {
-  const base = browserPluginCatalog.find(
-    (plugin) => plugin.packageId === "rhino",
+  await userEvent.click(screen.getByRole("button", { name: "安装" }));
+  await waitFor(() =>
+    expect(install).toHaveBeenCalledWith({
+      packageId: "third-package",
+      expectedRevision: 3,
+      requestId: expect.any(String),
+    }),
   );
-  if (!base || base.detail.kind !== "rhino") {
-    throw new Error("Rhino fixture is missing");
-  }
-  return base;
-}
-
-describe("PluginDetail", () => {
-  it("keeps the RFEM credential entry manual and clears the value after saving", async () => {
-    const user = userEvent.setup();
-    const setSecret = jest.fn(async () => undefined);
-    const onRefresh = jest.fn(async () => undefined);
-    const plugin = rfemFixture();
-
-    render(
-      <PluginDetail
-        client={{ setSecret } as unknown as PluginHostClient}
-        nativeRuntime
-        onRefresh={onRefresh}
-        plugin={plugin}
-      />,
-    );
-    const input = screen.getByLabelText("Dlubal API 密钥", {
-      selector: "input",
-    });
-    expect(input).toHaveAttribute("type", "password");
-    expect(input).toHaveValue("");
-
-    await user.type(input, "manual-test-key");
-    await user.click(screen.getByRole("button", { name: "保存" }));
-
-    await waitFor(() => expect(input).toHaveValue(""));
-    expect(setSecret).toHaveBeenCalledWith(
+  expect(registered).toHaveBeenCalledWith({ operationId: "op" });
+});
+it("submits the overall enabled intent and reads status back", async () => {
+  const setEnabled = jest.fn().mockResolvedValue(plugin);
+  const refresh = jest.fn();
+  render(
+    <PluginDetail
+      plugin={{ ...plugin, installationState: "installed" }}
+      client={{ setEnabled } as unknown as PluginHostClient}
+      nativeRuntime
+      onRefresh={refresh}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "启用" }));
+  await waitFor(() =>
+    expect(setEnabled).toHaveBeenCalledWith(
       expect.objectContaining({
-        connectorInstanceId: plugin.connectorInstanceId,
-        expectedRevision: plugin.revision,
-        value: "manual-test-key",
+        packageId: "third-package",
+        expectedRevision: 3,
+        enabled: true,
       }),
+    ),
+  );
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+it("does not offer native mutations in browser mode", () => {
+  render(
+    <PluginDetail
+      plugin={plugin}
+      client={{} as PluginHostClient}
+      nativeRuntime={false}
+      onRefresh={jest.fn()}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "安装" })).toBeDisabled();
+  expect(screen.getByText("尚未验证")).toBeVisible();
+});
+it("does not carry pending mutation into a replacement package or clear its newer action", async () => {
+  let resolveOld!: () => void;
+  let resolveNew!: () => void;
+  const setEnabled = jest
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveOld = resolve;
+        }),
+    )
+    .mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveNew = resolve;
+        }),
     );
-    expect(onRefresh).toHaveBeenCalledTimes(1);
-  });
-
-  it("renders the Rhino package detail without RFEM credentials or process controls", () => {
-    render(
-      <PluginDetail
-        client={{} as PluginHostClient}
-        nativeRuntime={false}
-        onRefresh={jest.fn(async () => undefined)}
-        plugin={rhinoFixture()}
-      />,
-    );
-
-    expect(screen.getByRole("heading", { name: "Rhino" })).toBeVisible();
-    expect(screen.getByText("未连接", { exact: true })).toBeVisible();
-    expect(screen.queryByLabelText(/API 密钥/u)).not.toBeInTheDocument();
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /启动|停止|端口/u }),
-    ).not.toBeInTheDocument();
-  });
+  const client = { setEnabled } as unknown as PluginHostClient;
+  const refresh = jest.fn();
+  const props = { client, nativeRuntime: true, onRefresh: refresh };
+  const { rerender } = render(
+    <PluginDetail
+      {...props}
+      plugin={{ ...plugin, installationState: "installed" }}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "启用" }));
+  rerender(
+    <PluginDetail
+      {...props}
+      plugin={{
+        ...plugin,
+        packageId: "next-package",
+        revision: 4,
+        installationState: "installed",
+      }}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "启用" })).toBeEnabled();
+  await userEvent.click(screen.getByRole("button", { name: "启用" }));
+  await act(async () => resolveOld());
+  expect(screen.getByRole("button", { name: "启用" })).toBeDisabled();
+  await act(async () => resolveNew());
+  expect(screen.getByRole("button", { name: "启用" })).toBeEnabled();
+});
+it("closes an old package uninstall confirmation before a replacement can be submitted", async () => {
+  const uninstall = jest.fn();
+  const props = {
+    client: { uninstall } as unknown as PluginHostClient,
+    nativeRuntime: true,
+    onRefresh: jest.fn(),
+  };
+  const { rerender } = render(
+    <PluginDetail
+      {...props}
+      plugin={{ ...plugin, installationState: "installed" }}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "卸载" }));
+  expect(screen.getByRole("alertdialog")).toBeVisible();
+  rerender(
+    <PluginDetail
+      {...props}
+      plugin={{
+        ...plugin,
+        packageId: "replacement",
+        displayName: "Replacement",
+        revision: 4,
+        installationState: "installed",
+      }}
+    />,
+  );
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  expect(uninstall).not.toHaveBeenCalled();
 });

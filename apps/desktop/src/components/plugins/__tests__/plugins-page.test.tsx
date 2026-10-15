@@ -100,10 +100,10 @@ describe("PluginsPage", () => {
     "shows the %s state as %s without a nested action",
     (installationState, marker) => {
       const rhino = browserPluginCatalog[1];
-      if (rhino.detail.kind !== "rhino") throw new Error("fixture mismatch");
+
       render(
         <PluginItem
-          plugin={{ ...rhino, detail: { ...rhino.detail, installationState } }}
+          plugin={{ ...rhino, installationState }}
           onSelect={jest.fn()}
         />,
       );

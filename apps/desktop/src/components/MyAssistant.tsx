@@ -202,9 +202,7 @@ function PermissionProfileComposerAction() {
 function ActivityFooter(props: ComponentProps<typeof RunActivityHost>) {
   return (
     <RunActivityHost {...props}>
-      <ApprovalPresentation>
-        {props.children}
-      </ApprovalPresentation>
+      <ApprovalPresentation>{props.children}</ApprovalPresentation>
     </RunActivityHost>
   );
 }
@@ -980,11 +978,19 @@ export function useComposerReferenceItems(
     void Promise.allSettled(
       plugins.plugins.map(
         async (plugin): Promise<Unstable_Mention | undefined> => {
-          if (plugin.detail.attachmentState !== "attached") return;
-          const catalog = await client.getTools(plugin);
+          if (!plugin.enabled) return;
+          const [catalog, preferences] = await Promise.all([
+            client.tools(plugin.packageId),
+            client.preferences(plugin.packageId),
+          ]);
           if (
             !catalog?.tools.some(
-              (tool) => tool.enabled && tool.approval !== "block",
+              (tool) =>
+                preferences.tools.find(
+                  (item) =>
+                    item.nativeToolName === tool.name &&
+                    item.semanticFingerprint === tool.semanticFingerprint,
+                )?.permission !== "disabled",
             )
           )
             return;
@@ -994,7 +1000,10 @@ export function useComposerReferenceItems(
             label: /[\]\r\n]/u.test(plugin.displayName)
               ? plugin.packageId
               : plugin.displayName,
-            description: plugin.presentation.summary,
+            description:
+              plugin.description ??
+              plugin.presentation.description ??
+              undefined,
             icon: plugin.presentation.iconKey,
           };
         },

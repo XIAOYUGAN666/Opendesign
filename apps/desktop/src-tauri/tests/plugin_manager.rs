@@ -250,6 +250,58 @@ mod generic_tests {
         files.insert(SNAPSHOT_PATH.into(), canonical_bytes(env).unwrap());
     }
 
+    #[test]
+    fn generic_view_rehydrates_operation_identity_from_the_existing_registry() {
+        use desktop_core::plugins::operation::{
+            OperationRegistry, OperationTarget, PluginOperationV3,
+        };
+        use std::sync::{atomic::AtomicBool, Arc};
+        let root = tempfile::tempdir().unwrap();
+        let mut market = MarketplaceClient::open(root.path(), trust()).unwrap();
+        let (_, files) = fixture();
+        market
+            .refresh_tree(&OfficialSourceV1::approved(), COMMIT, files, 150)
+            .unwrap();
+        let registry = OperationRegistry::open(root.path()).unwrap();
+        let operation_id = uuid::Uuid::new_v4();
+        let operation: PluginOperationV3 = serde_json::from_value(serde_json::json!({
+            "schemaVersion":3,"operationId":operation_id,"packageId":"fixture-engineering",
+            "kind":"install","state":"succeeded","stage":"completed","revision":2,
+            "bytesCompleted":null,"bytesTotal":null,"cancelRequested":false,"canCancel":false,
+            "startedAtMs":1,"updatedAtMs":2,"error":null
+        }))
+        .unwrap();
+        registry
+            .create(
+                operation,
+                OperationTarget {
+                    release_sequence: 1,
+                    plugin_version: semver::Version::new(0, 1, 0),
+                    archive_digest: format!("sha256:{}", "a".repeat(64)),
+                    request_id: None,
+                    expected_revision: None,
+                    software_identity: None,
+                },
+                Arc::new(AtomicBool::new(false)),
+            )
+            .unwrap();
+        drop(registry);
+        drop(market);
+        for _ in 0..2 {
+            let mut market = MarketplaceClient::open(root.path(), trust()).unwrap();
+            let (_, files) = fixture();
+            market
+                .refresh_tree(&OfficialSourceV1::approved(), COMMIT, files, 150)
+                .unwrap();
+            let manager = PluginManager::open_with_market(root.path(), market).unwrap();
+            let view = serde_json::to_value(manager.get("fixture-engineering").unwrap()).unwrap();
+            assert_eq!(view["operationId"], operation_id.to_string());
+            let operation = manager.get_operation(operation_id).unwrap();
+            assert_eq!(view["operationId"], operation.operation_id);
+            assert_eq!(view["packageId"], operation.package_id);
+        }
+    }
+
     #[tokio::test]
     async fn unknown_name_uses_verified_root_for_lookup_presentation_and_supported_routine_admission(
     ) {
@@ -320,7 +372,7 @@ mod generic_tests {
             values: serde_json::json!({}),
         };
         assert_eq!(
-            manager.set_configuration(ordinary).unwrap_err(),
+            manager.set_configuration(ordinary).await.unwrap_err(),
             PluginError::UnsupportedOperation
         );
         let verify = desktop_core::plugins::commands::VerifyPluginConnectionRequestV1 {
@@ -460,6 +512,7 @@ mod generic_tests {
                     request_id: fresh(),
                     values: serde_json::json!({"api_key":"forbidden"})
                 })
+                .await
                 .unwrap_err(),
             PluginError::InvalidContract
         );

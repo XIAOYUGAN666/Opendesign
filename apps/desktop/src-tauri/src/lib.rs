@@ -26,8 +26,8 @@ use plugins::{
         activate_plugin_update, cancel_plugin_operation, delete_plugin_secret,
         export_plugin_diagnostics, get_plugin, get_plugin_configuration, get_plugin_operation,
         install_plugin, list_plugins, purge_plugin, reassign_plugin_port, refresh_plugin,
-        retry_plugin, set_plugin_config, set_plugin_secret, start_plugin, stop_plugin,
-        uninstall_plugin, uninstall_plugin_generic, update_plugin_generic,
+        retry_plugin, set_plugin_config, set_plugin_enabled, set_plugin_secret, start_plugin,
+        stop_plugin, uninstall_plugin, uninstall_plugin_generic, update_plugin_generic,
         verify_plugin_connection,
     },
     manager::PluginManagerState,
@@ -80,7 +80,14 @@ fn start_servers_on_app_setup(app: &tauri::AppHandle) {
                     .configure_agent(
                         client,
                         std::sync::Arc::new(move |hint| {
-                            let _ = event_app.emit("plugin-lifecycle", hint);
+                            let _ = event_app.emit(
+                                "plugin-lifecycle",
+                                plugins::host::types::PluginLifecycleHintV2 {
+                                    package_id: hint.package_id,
+                                    revision: hint.revision,
+                                    operation_id: hint.operation_id,
+                                },
+                            );
                         }),
                     )
                     .await;
@@ -152,9 +159,7 @@ pub fn run() {
             }
             let operation_app = app.handle().clone();
             manager.configure_operation_events(std::sync::Arc::new(move |operation| {
-                if let Ok(legacy) = plugins::operation::PluginOperationV2::try_from(operation) {
-                    let _ = operation_app.emit("plugin-operation", legacy);
-                }
+                let _ = operation_app.emit("plugin-operation", operation);
             }));
             start_servers_on_app_setup(app.handle());
             Ok(())
@@ -181,6 +186,7 @@ pub fn run() {
             cancel_plugin_operation,
             get_plugin_operation,
             set_plugin_config,
+            set_plugin_enabled,
             get_plugin_configuration,
             verify_plugin_connection,
             set_plugin_secret,
