@@ -58,6 +58,7 @@ it("shows declarations and submits one of three permissions", async () => {
     semanticFingerprint: tool.semanticFingerprint,
     permission: "allow",
   });
+  expect(screen.getByText(/允许仍受安全硬限制/u)).toBeVisible();
 });
 it("does not apply stale fingerprint permission", () => {
   render(
@@ -76,4 +77,5 @@ it("does not apply stale fingerprint permission", () => {
     />,
   );
   expect(screen.getByRole("combobox")).toHaveValue("ask");
+  expect(screen.getByText(/工具版本或风险已变化/u)).toBeVisible();
 });

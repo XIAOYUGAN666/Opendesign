@@ -135,6 +135,8 @@ function PluginDetailDialogContent({
           }}
           actionsTarget={actionsTarget}
           insideDialog
+          configurationIntent={renderConfiguration ? null : initialIntent}
+          onConfigurationIntentConsumed={() => setInitialIntent(null)}
         />
         {renderConfiguration?.({
           initialIntent:

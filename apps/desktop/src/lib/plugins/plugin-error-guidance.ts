@@ -1,4 +1,38 @@
 import type { PluginError } from "@/lib/plugins/generated/host-contract";
+import type { PluginConnectionStateV1 } from "@/lib/plugins/generated/host-contract.v3";
+
+export function pluginConnectionMessage(
+  state: PluginConnectionStateV1,
+): string {
+  return {
+    unverified: "连接尚未验证",
+    missingSecret: "需要配置必需凭据",
+    storedUnverified: "凭据已保存，待验证",
+    softwareUnavailable: "凭据已保存，等待软件启动或 API Server 可用",
+    unsupportedSoftwareVersion: "软件构建不兼容",
+    verifying: "正在验证连接",
+    authenticationFailed: "认证失败，请检查凭据",
+    authorizationRestricted: "API 授权受限",
+    quotaRestricted: "API 配额受限",
+    apiAccessRestricted: "API 访问受限，原因尚不能进一步区分",
+    connected: "已连接",
+  }[state];
+}
+
+export function pluginConfigurationError(error: unknown): string {
+  const category =
+    error && typeof error === "object" && "category" in error
+      ? error.category
+      : "resultUnknown";
+  if (category === "pluginBusy")
+    return "现有任务仍在使用插件。凭据和资源保持原状，请在原会话结束任务后重试。";
+  if (category === "missingSecret") return "请先保存插件必需凭据，再验证连接。";
+  if (category === "resultUnknown" || category === "hostUnavailable")
+    return "操作结果尚未确认。请读回状态核实，不要重复提交；连接尚未验证。";
+  return pluginOperationMessage(
+    typeof category === "string" ? category : "resultUnknown",
+  );
+}
 
 /** Safe, actionable guidance for the closed Host error union. */
 export const pluginOperationGuidance: Record<PluginError, string> = {

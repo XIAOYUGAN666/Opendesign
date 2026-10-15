@@ -38,6 +38,7 @@ import type {
   PluginOperationV3,
 } from "@/lib/plugins/generated/host-contract.v3";
 import type { InitialConfigurationIntent } from "./plugin-detail-dialog";
+import { PluginConfigurationPanel } from "./plugin-configuration-panel";
 
 type Snapshot = { tools: PluginTools; preferences: ToolPreferences };
 export function PluginDetail({
@@ -57,6 +58,8 @@ export function PluginDetail({
   onInitialConfigurationIntent,
   onInteractivityChange,
   onOpenThread,
+  configurationIntent = null,
+  onConfigurationIntentConsumed,
 }: {
   readonly plugin: PluginViewV2;
   readonly client: PluginHostClient;
@@ -76,6 +79,8 @@ export function PluginDetail({
   ) => void;
   readonly onInteractivityChange?: (interactive: boolean) => void;
   readonly onOpenThread?: (threadId: string) => Promise<void> | void;
+  readonly configurationIntent?: InitialConfigurationIntent | null;
+  readonly onConfigurationIntentConsumed?: () => void;
 }) {
   const installAttempt = useRef<{
     packageId: string;
@@ -151,6 +156,11 @@ export function PluginDetail({
   }, [identity]);
   const [snapshot, setSnapshot] = useState<{ key: string; value: Snapshot }>();
   const [pending, setPending] = useState<{ key: string; token: symbol }>();
+  const [configurationPending, setConfigurationPending] = useState<{
+    key: string;
+    client: PluginHostClient;
+    value: boolean;
+  }>();
   const [notice, setNotice] = useState<{
     key: string;
     message: string;
@@ -160,6 +170,9 @@ export function PluginDetail({
   const current = snapshot?.key === identity ? snapshot.value : undefined;
   const busy =
     pending?.key === identity ||
+    (configurationPending?.key === promptScope &&
+      configurationPending.client === client &&
+      configurationPending.value) ||
     quickActionPending ||
     operation?.state === "queued" ||
     operation?.state === "running";
@@ -342,6 +355,21 @@ export function PluginDetail({
           {plugin.description ?? plugin.presentation.description}
         </p>
         <PluginStatus plugin={plugin} />
+        {installed ? (
+          <PluginConfigurationPanel
+            plugin={plugin}
+            client={client}
+            initialIntent={configurationIntent}
+            onInitialIntentConsumed={() => onConfigurationIntentConsumed?.()}
+            nativeRuntime={nativeRuntime}
+            busy={!!busy}
+            onRefresh={onRefresh}
+            onRunQuickAction={onRunQuickAction}
+            onPendingChange={(value) =>
+              setConfigurationPending({ key: promptScope, client, value })
+            }
+          />
+        ) : null}
         {!plugin.enabled && current?.tools.activeThreadIds.length ? (
           <p role="status" className="text-sm text-muted-foreground">
             已关闭，现有任务仍在使用。关闭仅影响新任务。

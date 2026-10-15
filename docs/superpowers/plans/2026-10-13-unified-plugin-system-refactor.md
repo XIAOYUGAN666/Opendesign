@@ -1348,7 +1348,7 @@ expect(promptIntentsAfterNavigationRehydrateOrRetainedKey).toHaveLength(0);
 
 **官方接点／Interfaces:** `PluginConfigurationPanel({plugin,client,initialIntent,onInitialIntentConsumed}: {plugin:PluginViewV2,client:PluginHostClient,initialIntent:InitialConfigurationIntent|null,onInitialIntentConsumed:()=>void})` 消费T25临时意图，依据T04安全slot/ordinary投影和signedschema呈现；secret输入走独立setSecret，普通字段走setConfiguration。工具Select三值disabled/ask/allow映射T17；官方组件语义/validation/read-back，不建schema权威。
 
-- [ ] **Step 1：test_preview_configurable_before_connection、test_permission_control_has_exact_three_values、test_ordinary_config_saved_for_next_run、test_secret_is_write_only_and_cleared、test_conflict_reads_current_authority、test_first_install_dialog_copy_and_later_keeps_enabled、test_save_and_read_only_verify_report_distinct_states、test_replace_delete_busy_and_safe_retry、test_reinstall_or_rhino_requires_no_key_dialog。** 需要重启的配置显示等待现有任务，失联状态不能假设成功；nofield/schema不支持则准确提示，不猜表单含义。
+- [x] **Step 1：test_preview_configurable_before_connection、test_permission_control_has_exact_three_values、test_ordinary_config_saved_for_next_run、test_secret_is_write_only_and_cleared、test_conflict_reads_current_authority、test_first_install_dialog_copy_and_later_keeps_enabled、test_save_and_read_only_verify_report_distinct_states、test_replace_delete_busy_and_safe_retry、test_reinstall_or_rhino_requires_no_key_dialog。** 需要重启的配置显示等待现有任务，失联状态不能假设成功；nofield/schema不支持则准确提示，不猜表单含义。
 
 ```typescript
 expect(permissionValues).toEqual(["disabled", "ask", "allow"]);
@@ -1363,10 +1363,12 @@ expect(plainConfigurationWithoutKeySaved).toBe(true);
 expect(saveOnlyOrUnavailableShownConnected).toBe(false);
 ```
 
-- [ ] **Step 2：Run（Desktop）** `pnpm test --runTestsByPath src/components/plugins/__tests__/plugin-configuration.test.tsx src/components/plugins/__tests__/plugin-tools.test.tsx src/components/plugins/__tests__/plugin-preference-conflict.test.tsx`；预期attached-only／双权限歧义FAIL。
-- [ ] **Step 3：复用现有Input（type=password）/Select/Form/Button与Base UI Dialog，接T24clients及T25受控意图；不假定存在独立Password组件。配置标题/说明及指南从Provider typed schema的标准title/description注解投影，指南只呈现已验证HTTPS链接、无HTML脚本，不另维护RFEM页面文案表；首次标题/说明用Step1精确文案，按钮“保存并验证连接”“稍后设置”，指南固定 https://apidocs.dlubal.com/access_control.html；打开后消费意图，关闭/提交/失败清输入，不回显旧值。稍后保持installed/enabled/missingSecret及预览，不开放工程操作。连接设置共用同一面板，显示configured安全状态、提供更换/删除/验证；依次提交save、读新revision、verify。Key未保存不验证、不可达不标invalid；明确8.3.1所有真实分类和合并原因，busy保留旧任务与Key、结束后重试。不增RFEM永久leaf/Store。普通表单用ordinary投影，禁止full required Key拒绝空普通配置。** 版本/风险变化逐工具提示重判，稳定工具不清偏好；allow旁文案明确硬限制仍有效。snapshot值不从UIrunConfig传，配置保存在Host、偏好在AgentStore；表单只有临时值，保存结果owner read-back。
-- [ ] **Step 4：上述Jest＋typecheck PASS；失败路径验证过长/未知字段/schema冲突/部分secret清理。** 首次安装事件重复、离页／关闭／启动rehydrate／重连不弹，T25+T26联合组件验证；认证/版本/访问限制/SDKtimeout持续展示，保存成功不连接成功。clipboard/IME/焦点真实native另验；不把密码placeholder当现有密钥值。
-- [ ] **Step 5：出口／失败：** 配置/权限来源与生效时机清楚，旧Run冻结不被前端本地state替代。配置panel不新增业务API或通用JSON编辑器。
+- [x] **Step 2：Run（Desktop）** `pnpm test --runTestsByPath src/components/plugins/__tests__/plugin-configuration.test.tsx src/components/plugins/__tests__/plugin-tools.test.tsx src/components/plugins/__tests__/plugin-preference-conflict.test.tsx`；预期attached-only／双权限歧义FAIL。
+- [x] **Step 3：复用现有Input（type=password）/Select/Form/Button与Base UI Dialog，接T24clients及T25受控意图；不假定存在独立Password组件。配置标题/说明及指南从Provider typed schema的标准title/description注解投影，指南只呈现已验证HTTPS链接、无HTML脚本，不另维护RFEM页面文案表；首次标题/说明用Step1精确文案，按钮“保存并验证连接”“稍后设置”，指南固定 https://apidocs.dlubal.com/access_control.html；打开后消费意图，关闭/提交/失败清输入，不回显旧值。稍后保持installed/enabled/missingSecret及预览，不开放工程操作。连接设置共用同一面板，显示configured安全状态、提供更换/删除/验证；依次提交save、读新revision、verify。Key未保存不验证、不可达不标invalid；明确8.3.1所有真实分类和合并原因，busy保留旧任务与Key、结束后重试。不增RFEM永久leaf/Store。普通表单用ordinary投影，禁止full required Key拒绝空普通配置。** 版本/风险变化逐工具提示重判，稳定工具不清偏好；allow旁文案明确硬限制仍有效。snapshot值不从UIrunConfig传，配置保存在Host、偏好在AgentStore；表单只有临时值，保存结果owner read-back。
+- [x] **Step 4：上述Jest＋typecheck PASS；失败路径验证过长/未知字段/schema冲突/部分secret清理。** 首次安装事件重复、离页／关闭／启动rehydrate／重连不弹，T25+T26联合组件验证；认证/版本/访问限制/SDKtimeout持续展示，保存成功不连接成功。clipboard/IME/焦点真实native另验；不把密码placeholder当现有密钥值。
+- [x] **Step 5：出口／失败：** 配置/权限来源与生效时机清楚，旧Run冻结不被前端本地state替代。配置panel不新增业务API或通用JSON编辑器。
+
+**实施验证（2026-10-15）：** 通用 Schema 表单、独立 secret 写入／安全状态、一次性安装配置引导和三档权限已接通现有 Host／Agent clients。保留安装／开启状态，保存、认证验证及真实连接分开显示；秘密输入不回显、不持久化。客户端／package 切换清临时输入，外部 revision 更新重读字段与 Schema，CAS 绑定配置读取 revision；自有 pending 操作不被自身事件提前取消，写后 view→configuration→view 必须同 revision，交错变化不继续验证。独立 Sol High 审查发现的旧表单＋新 CAS P2 已真实 RED→GREEN，并复审 Approved。最终 focused 5 suites／79 tests、typecheck、scoped ESLint／Prettier／diff-check 全通过。此前前端完整回归94 suites／509 tests通过，发生在这项 P2 修复之前；不作为修复后最终字节的全量证明。实际 WebView、Credential Manager、RFEM／Rhino 及浏览器联合验收仍由 T28／T32–T34 取证，不将组件 mock 当作实机验收。
 
 ### Task 27 / T27：唯一 Runtime 的暂停结束入口
 

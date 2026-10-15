@@ -42,6 +42,9 @@ export function PluginToolsPanel({
           />
         ) : null}
       </header>
+      <p className="text-xs text-muted-foreground">
+        允许仍受安全硬限制、实际连接状态与审批策略约束；权限在下一新任务生效。
+      </p>
       {!runtime ? (
         <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
           连接 Agent 后显示插件声明的工具。
@@ -71,6 +74,14 @@ export function PluginToolsPanel({
                     <p className="font-medium break-words">{tool.title}</p>
                   ) : null}
                   <code className="break-all text-xs">{tool.name}</code>
+                  {!preference &&
+                  preferences?.tools.some(
+                    (item) => item.nativeToolName === tool.name,
+                  ) ? (
+                    <p className="text-xs text-muted-foreground">
+                      工具版本或风险已变化，请重新判断权限。
+                    </p>
+                  ) : null}
                 </div>
                 <p className="break-words text-muted-foreground">
                   {tool.description || "暂无说明"}
