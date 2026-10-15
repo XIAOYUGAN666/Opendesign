@@ -27,6 +27,7 @@ from app.agent.plugin_runtime.types import (
     DrainResponseV1,
     EndTaskRequestV1,
     EndTaskResultV1,
+    EndTaskStateV1,
     ExpectedConnectorV1,
     HostRevisionV1,
     HostSnapshotV2,
@@ -142,6 +143,43 @@ async def end_task(request: Request) -> JSONResponse:
         await _revalidate_binding(binding)
         result = await get_approval_resume_coordinator().end_task(value)
         return response(EndTaskResultV1, result)
+    except PluginRuntimeError as error:
+        return failure(error)
+    except (ApprovalResumeError, ApprovalStateError) as error:
+        return JSONResponse(
+            {"error": {"category": error.category}},
+            status_code=_status_for(error.category),
+        )
+
+
+async def end_task_state(request: Request) -> JSONResponse:
+    if (denied := authorize(request, "ui")) is not None:
+        return denied
+    from app.agent.approval_state import ApprovalStateError
+    from app.security.approval_resume import (
+        ApprovalResumeError,
+        _status_for,
+        get_approval_resume_coordinator,
+    )
+    from app.security.auth import (
+        _bound_thread_metadata,
+        _require_execution_version,
+        _revalidate_binding,
+    )
+
+    try:
+        raw_thread = request.path_params["thread_id"]
+        try:
+            thread_id = UUID(raw_thread)
+        except ValueError as error:
+            raise PluginRuntimeError("invalidRequest") from error
+        if str(thread_id) != raw_thread:
+            raise PluginRuntimeError("invalidRequest")
+        metadata, binding = await _bound_thread_metadata(thread_id)
+        _require_execution_version(metadata)
+        await _revalidate_binding(binding)
+        state = await get_approval_resume_coordinator().read_end_state(thread_id)
+        return response(EndTaskStateV1, state)
     except PluginRuntimeError as error:
         return failure(error)
     except (ApprovalResumeError, ApprovalStateError) as error:
@@ -476,6 +514,7 @@ async def package_preferences(request: Request) -> JSONResponse:
 
 routes = [
     Route("/plugin-runtime/threads/{thread_id}/end", end_task, methods=["POST"]),
+    Route("/plugin-runtime/threads/{thread_id}/end", end_task_state, methods=["GET"]),
     Route("/plugin-runtime/packages/{package_id}/maintenance", maintenance, methods=["POST", "PUT"]),
     Route("/plugin-runtime/connectors/{connector_id}/diagnostics/application-info", diagnostic_v2, methods=["POST"]),
     Route("/plugin-runtime/installations/{package_id}", installation, methods=["PUT"]),

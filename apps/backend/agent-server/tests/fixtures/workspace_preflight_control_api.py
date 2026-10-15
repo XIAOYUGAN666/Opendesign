@@ -155,8 +155,27 @@ async def clear_actionable_state(request: Request) -> Response:
     return Response(status_code=204)
 
 
+async def task_end_state(request: Request) -> Response:
+    """No accepted end intent exists in this presentation-only fixture.
+
+    Production owner continuation is exercised by task_end_browser_agent instead.
+    This route neither ends a graph nor fabricates engineering settlement.
+    """
+    from app.agent.plugin_runtime.types import EndTaskStateV1
+
+    if not _authorized(request):
+        return Response(status_code=403)
+    try:
+        thread_id = str(UUID(request.path_params["thread_id"]))
+    except ValueError:
+        return Response(status_code=422)
+    value = EndTaskStateV1(threadId=thread_id, result=None, continuation=None)
+    return JSONResponse(value.model_dump(mode="json"))
+
+
 app = Starlette(
     routes=[
+        Route("/plugin-runtime/threads/{thread_id}/end", task_end_state, methods=["GET"]),
         Route(
             "/workspace-runtime/workspaces/{workspace_id}/readiness",
             readiness,

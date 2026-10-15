@@ -1,6 +1,9 @@
-param([switch]$KnowledgeFixture)
+param([switch]$KnowledgeFixture, [switch]$TaskEndFixture)
 
 $ErrorActionPreference = "Stop"
+if ($KnowledgeFixture -and $TaskEndFixture) {
+  throw "Choose one browser fixture."
+}
 
 $agentWorkspaceRoot = (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path
 $runRoot = Join-Path `
@@ -20,6 +23,11 @@ if ($KnowledgeFixture) {
     -LiteralPath (Join-Path $PSScriptRoot "knowledge_subagent_agent.py") `
     -Destination $applicationRoot
 }
+if ($TaskEndFixture) {
+  Copy-Item `
+    -LiteralPath (Join-Path $PSScriptRoot "task_end_browser_agent.py") `
+    -Destination $applicationRoot
+}
 
 $config = Get-Content `
   -LiteralPath (Join-Path $PSScriptRoot "workspace_preflight.langgraph.json") `
@@ -30,6 +38,20 @@ if ($env:E2E_FRONTEND_PORT) {
 }
 if ($KnowledgeFixture) {
   $config.graphs.agent = "./knowledge_subagent_agent.py:server_agent"
+}
+if ($TaskEndFixture) {
+  $config.graphs.agent = "./task_end_browser_agent.py:agent"
+  $config.http.app = "./task_end_browser_agent.py:app"
+  $config.auth.path = "./task_end_browser_agent.py:auth"
+  $env:PHASE0_UI_TOKEN = "e2e-development-access-token"
+  $env:PHASE0_INTERNAL_TOKEN = "task-end-test-runtime-token"
+  $env:PHASE0_CONTROL_TOKEN = "task-end-test-control-token"
+  $env:PHASE0_AGENT_SERVER_URL = "http://127.0.0.1:8123"
+  $env:AGENT_SERVER_URL = "http://127.0.0.1:8123"
+  $env:AGENT_SERVER_UI_TOKEN = $env:PHASE0_UI_TOKEN
+  $env:AGENT_SERVER_STATE_DIR = Join-Path $runRoot "state"
+  $env:E2B_API_KEY = ""
+  $env:LANGSMITH_API_KEY = ""
 }
 $config | ConvertTo-Json -Depth 10 | Set-Content `
   -LiteralPath (Join-Path $applicationRoot "workspace_preflight.langgraph.json") `

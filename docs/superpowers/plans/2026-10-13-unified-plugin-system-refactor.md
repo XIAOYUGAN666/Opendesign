@@ -1380,14 +1380,20 @@ expect(saveOnlyOrUnavailableShownConnected).toBe(false);
 
 - Modify `M/apps/desktop/src/components/chat/approval-presentation.tsx`
 - Modify `M/apps/desktop/src/components/MyAssistant.tsx`（仅已有Runtime seam）
-- Modify `M/apps/desktop/src/lib/plugins/agent-client.ts`
+- Modify `M/apps/desktop/src/lib/plugins/agent-client.ts`、`src/lib/plugins/__tests__/agent-client.test.ts`
+- Modify `M/apps/backend/agent-server/app/security/approval_resume.py`、`app/agent/plugin_runtime/types.py`、`app/control_api/plugin_runtime.py`、`scripts/export_plugin_runtime_openapi.py`（仅既有结束意图的同 owner 只读投影）；Create `tests/agent/test_plugin_task_end_recovery.py`，Modify `tests/integration/test_plugin_task_end.py`
+- Generate Agent／Host／Desktop 原有 Agent contract 消费端；Import `P/schemas/{agent-control.schema.json,owner-contracts.json}`（已由原 importer 同源导入；两个仓库分别交付）
 - Modify `M/apps/desktop/src/components/__tests__/MyAssistant.test.tsx`
 - Modify `M/apps/desktop/src/components/chat/__tests__/approval-presentation.test.tsx`
-- Modify `M/apps/desktop/tests/e2e/approval-presentation.spec.ts`
+- Modify `M/apps/desktop/tests/e2e/approval-presentation.spec.ts`、`M/apps/desktop/playwright.config.ts`（仅选择既有隔离 fixture）
+- Create `M/apps/backend/agent-server/tests/fixtures/task_end_browser_agent.py`；Modify `M/apps/backend/agent-server/tests/fixtures/{start_workspace_preflight_e2e.ps1,workspace_preflight_control_api.py}`（测试专属生产 authority 接线，不修改正式鉴权）
+- Modify `M/apps/desktop/src/components/plugins/__tests__/plugin-preference-conflict.test.tsx`（客户端 mock 增加只读结束状态方法）
 
 **官方接点／Interfaces:** `PluginAgentClient.endTask(request: EndTaskRequestV1): Promise<EndTaskResultV1>` 在T24client；审批卡按钮复用Button，批准/拒绝仍useLangChainRespond/respondAll；running Stop仍官方thread.cancelRun/useStreamRuntime取消。end后使用当前锁定core的公开 `runtime.threads.reloadMainThread(): Promise<void>`，在ReadyAssistantRuntime已有context暴露仅委派的refresh回调；当前LangChain adapter无in-place refetch hook时，官方runtime内部负责重建/hydration。测试同Thread、composer/attachment及late-response行为，不调用内部restart方法，不自行setMessages/伪造ToolMessage。
 
-- [ ] **Step 1：test_paused_task_has_end_action、test_end_does_not_submit_reject_as_cancel、test_ending_disables_respond_and_new_message、test_native_parts_remain_single_approval_owner、test_switched_thread_ignores_late_end_result。** mock publicRuntime +真实adapter对照；ending状态仅从服务端response/interrupt读回投影，按钮点击不立即清空审批。
+**已补齐的运行期恢复接线：** 仅组件内保留结束请求不能覆盖切换 Thread 后返回，且 END 可能已清除 interrupts 而资源尚未结清。沿既有 coordinator 锁／内存意图增加同 `/end` 路径的 typed GET，复用 POST 的 UI／Thread／版本／binding authority；只读不写图、不执行或续办任务、不分配新任务索引。`ending` 只返回已接受的原完整请求供用户主动继续；`externalResultUnknown` 不提供 continuation，不自动重放；`ended` 只经官方 Runtime hydration／必要的显式重读。前端导航后一次读回、迟到结果按连接与 Thread 隔离，读取失败诚实锁定恢复入口并允许显式重读；无轮询、新 Store 或退出恢复机制。已验证无 interrupt 的未结清任务仍可恢复、原请求身份不变及成功结束→官方 hydration→同 Thread 新消息的真实 HTTP 闭环。
+
+- [x] **Step 1：test_paused_task_has_end_action、test_end_does_not_submit_reject_as_cancel、test_ending_disables_respond_and_new_message、test_native_parts_remain_single_approval_owner、test_switched_thread_ignores_late_end_result。** mock publicRuntime +真实adapter对照；ending状态仅从服务端response/interrupt读回投影，按钮点击不立即清空审批。
 
 ```typescript
 expect(endRequest.interruptIds).toEqual(fullInterruptGroup);
@@ -1395,10 +1401,12 @@ expect(newMessageAllowedDuringEnding).toBe(false);
 expect(lateEndResultAppliedToAnotherThread).toBe(false);
 ```
 
-- [ ] **Step 2：Run（Desktop）** `pnpm test --runTestsByPath src/components/chat/__tests__/approval-presentation.test.tsx src/components/__tests__/MyAssistant.test.tsx`；先因paused时Stop不可见/无endintentFAIL。
-- [ ] **Step 3：在同审批卡显示“结束任务”，传当前Thread/checkpoint/整群ID/requestId。** 已有批准/拒绝接线不换；EndTaskResult externalResultUnknown 显示真实核实提示，保持busy。刷新沿唯一Runtime，不增加fetch轮询、第二state store或官方生成元素手工改造；MyAssistant保留用户已修改的run activity/task/source composition。
-- [ ] **Step 4：Jest PASS；** `pnpm exec playwright test tests/e2e/approval-presentation.spec.ts`。验证runtime state/interrupt真的消失、新消息真实HTTP被接纳；网络unknown/read-back和repeat按钮安全，不能用UI mock完成代替P02App接线。
-- [ ] **Step 5：出口／失败：** 用户能结束长期待审批任务，再回插件详情重试卸载；跨Thread资源由server判定。官方Runtime未公开所需refresh接点时停该接线验证，禁止自研消息转换/运行轮询。
+- [x] **Step 2：Run（Desktop）** `pnpm test --runTestsByPath src/components/chat/__tests__/approval-presentation.test.tsx src/components/__tests__/MyAssistant.test.tsx`；先因paused时Stop不可见/无endintentFAIL。
+- [x] **Step 3：在同审批卡显示“结束任务”，传当前Thread/checkpoint/整群ID/requestId。** 已有批准/拒绝接线不换；EndTaskResult externalResultUnknown 显示真实核实提示，保持busy。刷新沿唯一Runtime，不增加fetch轮询、第二state store或官方生成元素手工改造；MyAssistant保留用户已修改的run activity/task/source composition。
+- [x] **Step 4：Jest PASS；** `pnpm exec playwright test tests/e2e/approval-presentation.spec.ts`。验证runtime state/interrupt真的消失、新消息真实HTTP被接纳；网络unknown/read-back和repeat按钮安全，不能用UI mock完成代替P02App接线。
+- [x] **Step 5：出口／失败：** 用户能结束长期待审批任务，再回插件详情重试卸载；跨Thread资源由server判定。官方Runtime未公开所需refresh接点时停该接线验证，禁止自研消息转换/运行轮询。
+
+**实际验收及限制（2026-10-15）：** Sol High 后端与前端定向审查均 Approved。恢复回归真实 RED→GREEN，组件两组43项、前端完整94 suites／523 tests、typecheck、scoped ESLint／Prettier、生产静态构建通过；完整前端冻结之后仅修正 E2E 的 POST-only 网络拦截，产品 UI 字节不变。生产 Agent／官方 Runtime 浏览器闭环1项通过，已有审批浏览器回归10 passed／1独立环境用例 skipped；后者已在专用环境单独通过。官方 SDK GET／结束四模式4项通过。Agent 全量实际为1153 passed／49 skipped／2 failed：两项真实 API owner 在 readiness 前超时，当前本地开发 PostgreSQL 不可达，额外恢复既有开发引擎后发现 Secrets Engine 临时 socket 访问受拒，已停止修复，未修改权限、容器／卷／数据库／设置；该两项仍失败，不能计全量通过。T27 所需的真实生产 App／官方 SDK／浏览器闭环、组件与类型检查已通过；实库回归待本地前置恢复后补验，不据此声称 Workspace 实库最新候选已验收。375 Agent 输入与41用户保护项冻结未变；随后 fixture 仅空行／固定测试 graph 的 S102 注释修正，AST 一致、Ruff通过。原生 Host／工程软件不是这些浏览器夹具的证明范围。
 
 ### Task 28 / T28：插件／Skills 通用流程 browser 回归
 

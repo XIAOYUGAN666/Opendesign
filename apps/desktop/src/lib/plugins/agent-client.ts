@@ -8,6 +8,7 @@ export type ToolPreferenceUpdate =
   components["schemas"]["ToolPreferencesUpdateV2"];
 export type EndTaskRequest = components["schemas"]["EndTaskRequestV1"];
 export type EndTaskResult = components["schemas"]["EndTaskResultV1"];
+export type EndTaskState = components["schemas"]["EndTaskStateV1"];
 const ajv = new Ajv2020({ strict: true });
 ajv.addFormat("password", true);
 ajv.addKeyword("x-body-limit");
@@ -145,6 +146,25 @@ export function createPluginAgentClient(
       )
         throw failure("contractViolation");
       return result;
+    },
+    async readEndTask(threadId: string): Promise<EndTaskState> {
+      parse("EndTaskStateV1", { threadId, result: null, continuation: null });
+      const state = parse<EndTaskState>(
+        "EndTaskStateV1",
+        await request(`/plugin-runtime/threads/${threadId}/end`),
+      );
+      const { result, continuation } = state;
+      if (
+        state.threadId !== threadId ||
+        (result !== null && result.threadId !== threadId) ||
+        (result?.status === "ending"
+          ? continuation === null ||
+            continuation.threadId !== threadId ||
+            continuation.requestId !== result.requestId
+          : continuation !== null)
+      )
+        throw failure("contractViolation");
+      return state;
     },
     async endTask(intent: EndTaskRequest): Promise<EndTaskResult> {
       parse("EndTaskRequestV1", intent);

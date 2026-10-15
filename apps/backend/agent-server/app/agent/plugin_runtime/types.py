@@ -656,3 +656,29 @@ class EndTaskResultV1(ExactModel):
     threadId: OperationId
     requestId: OperationId
     status: Literal["ending", "ended", "externalResultUnknown"]
+
+
+class EndTaskStateV1(ExactModel):
+    """Safe read of the existing coordinator intent, never permission to replay."""
+
+    threadId: OperationId
+    result: EndTaskResultV1 | None
+    continuation: EndTaskRequestV1 | None
+
+    @model_validator(mode="after")
+    def matching_intent(self):
+        if self.result is None:
+            if self.continuation is not None:
+                raise ValueError("missingEndResult")
+        elif self.result.threadId != self.threadId:
+            raise ValueError("endThreadMismatch")
+        elif self.result.status == "ending":
+            if (
+                self.continuation is None
+                or self.continuation.threadId != self.threadId
+                or self.continuation.requestId != self.result.requestId
+            ):
+                raise ValueError("endIntentMismatch")
+        elif self.continuation is not None:
+            raise ValueError("endContinuationForbidden")
+        return self

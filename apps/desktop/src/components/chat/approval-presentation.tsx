@@ -1,11 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState, type PropsWithChildren } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PropsWithChildren,
+} from "react";
 import { useAuiState, type ThreadMessage } from "@assistant-ui/react";
 import {
   useLangChainInterrupts,
   useLangChainRespond,
   useLangChainRespondAll,
+  useLangChainStream,
 } from "@assistant-ui/react-langchain";
 import { ApprovalCard } from "@/components/assistant-ui/elements/approval-card";
 import { Button } from "@/components/ui/button";
@@ -15,6 +22,18 @@ import {
   type ApprovalInterrupt,
   type ApprovalOptionId,
 } from "@/lib/agent-server/approval-contract";
+
+import type {
+  EndTaskRequest,
+  EndTaskResult,
+  EndTaskState,
+} from "@/lib/plugins/agent-client";
+
+export type ApprovalTaskRuntime = {
+  readonly endTask: (request: EndTaskRequest) => Promise<EndTaskResult>;
+  readonly readEndTask?: (threadId: string) => Promise<EndTaskState>;
+  readonly refresh: () => Promise<void>;
+};
 
 function parseCurrentInterrupts(
   raw: readonly { readonly id?: string; readonly value?: unknown }[],
@@ -61,36 +80,249 @@ export function getOwnedApprovalToolCallIds(
   return owned;
 }
 
-export function ApprovalPresentation({ children }: PropsWithChildren) {
+export function ApprovalPresentation({
+  children,
+  taskRuntime,
+}: PropsWithChildren<{ taskRuntime?: ApprovalTaskRuntime }>) {
   const raw = useLangChainInterrupts();
   const threadId = useAuiState((s) => s.threadListItem.id);
   const loading = useAuiState((s) => s.thread.isLoading);
-  if (raw.length === 0) return children;
-  if (loading) return <p role="status">正在加载对话…</p>;
-  const interrupts = parseCurrentInterrupts(raw);
+  const remoteId = useAuiState((s) => s.threadListItem.remoteId);
+  const stream = useLangChainStream();
+  const streamThreadId = stream?.threadId;
+  const [heldEnd, setHeldEnd] = useState<{
+    threadId: string;
+    runtime: ApprovalTaskRuntime;
+    request: EndTaskRequest;
+    interrupts: readonly ApprovalInterrupt[];
+  } | null>(null);
+  const [scope, setScope] = useState({ threadId, taskRuntime, revision: 0 });
+  // A connection/Thread transition ends this component-local request lifetime.
+  if (scope.threadId !== threadId || scope.taskRuntime !== taskRuntime) {
+    setScope({ threadId, taskRuntime, revision: scope.revision + 1 });
+    setHeldEnd(null);
+  }
+  const [readRevision, setReadRevision] = useState(0);
+  const [recovery, setRecovery] = useState<{
+    threadId: string;
+    remoteId: string;
+    runtime: ApprovalTaskRuntime;
+    state: EndTaskState | "failed";
+    scopeRevision: number;
+  } | null>(null);
+  const readScope = useRef<{
+    threadId: string;
+    remoteId: string;
+    runtime: ApprovalTaskRuntime;
+    revision: number;
+    scopeRevision: number;
+  } | null>(null);
+  useEffect(() => {
+    if (
+      !taskRuntime?.readEndTask ||
+      loading ||
+      !remoteId ||
+      remoteId !== streamThreadId
+    )
+      return;
+    const previous = readScope.current;
+    if (
+      previous?.threadId === threadId &&
+      previous.remoteId === remoteId &&
+      previous.runtime === taskRuntime &&
+      previous.revision === readRevision &&
+      previous.scopeRevision === scope.revision
+    )
+      return;
+    const readIdentity = {
+      threadId,
+      remoteId,
+      runtime: taskRuntime,
+      revision: readRevision,
+      scopeRevision: scope.revision,
+    };
+    readScope.current = readIdentity;
+    let current = true;
+    let settled = false;
+    void taskRuntime.readEndTask(remoteId).then(
+      (state) => {
+        settled = true;
+        if (current)
+          setRecovery({
+            threadId,
+            remoteId,
+            runtime: taskRuntime,
+            state,
+            scopeRevision: scope.revision,
+          });
+      },
+      () => {
+        settled = true;
+        if (current)
+          setRecovery({
+            threadId,
+            remoteId,
+            runtime: taskRuntime,
+            state: "failed",
+            scopeRevision: scope.revision,
+          });
+      },
+    );
+    return () => {
+      current = false;
+      if (!settled && readScope.current === readIdentity)
+        readScope.current = null;
+    };
+  }, [
+    threadId,
+    remoteId,
+    streamThreadId,
+    taskRuntime,
+    loading,
+    readRevision,
+    scope.revision,
+  ]);
+  const held =
+    heldEnd?.threadId === threadId && heldEnd.runtime === taskRuntime
+      ? heldEnd
+      : null;
+  const currentInterrupts =
+    held?.interrupts ?? (raw.length ? parseCurrentInterrupts(raw) : []);
+  const recovered =
+    recovery?.threadId === threadId &&
+    recovery.remoteId === remoteId &&
+    recovery.runtime === taskRuntime &&
+    recovery.scopeRevision === scope.revision
+      ? recovery.state
+      : null;
+  // Read the existing owner once after Thread hydration. This local readback is
+  // neither a task store nor execution evidence and never dispatches a POST.
+  if (!held && taskRuntime?.readEndTask && remoteId) {
+    if (loading || !remoteId || remoteId !== streamThreadId || !recovered)
+      return <p role="status">正在读取任务状态…</p>;
+    if (recovered === "failed")
+      return (
+        <section aria-label="任务状态">
+          <p role="alert">任务状态读取失败，请核实后继续。</p>
+          <Button
+            onClick={() => {
+              setRecovery(null);
+              setReadRevision((value) => value + 1);
+            }}
+          >
+            重新读取任务状态
+          </Button>
+        </section>
+      );
+    if (recovered.result?.status === "externalResultUnknown")
+      return (
+        <p role="status">
+          任务结束结果待核实，请核实外部结果；不要重复提交结束请求。
+        </p>
+      );
+    if (recovered.result?.status === "ending" && recovered.continuation)
+      return (
+        <ApprovalChoices
+          key={JSON.stringify([
+            scope.revision,
+            threadId,
+            recovered.continuation.requestId,
+          ])}
+          interrupts={[]}
+          taskRuntime={taskRuntime}
+          heldRequest={recovered.continuation}
+          recoveredRequest={recovered.continuation}
+          holdRequest={() => {}}
+          releaseRequest={() =>
+            setRecovery({
+              threadId,
+              remoteId,
+              runtime: taskRuntime,
+              scopeRevision: scope.revision,
+              state: {
+                threadId: remoteId,
+                result: { ...recovered.result!, status: "ended" },
+                continuation: null,
+              },
+            })
+          }
+        />
+      );
+    // An old ended intent is not the state of a later logical Run. The official
+    // current interrupts remain authoritative; do not refresh repeatedly here.
+  }
+  if (raw.length === 0 && !held) return children;
+  if (loading && !held) return <p role="status">正在加载对话…</p>;
+  const interrupts = currentInterrupts;
   if (!interrupts)
     return <p role="status">当前审批信息不可用，请重新打开此对话。</p>;
   // A remount discards presentation-only choices when the authoritative set changes.
   return (
     <ApprovalChoices
-      key={JSON.stringify([threadId, interrupts])}
+      key={JSON.stringify([scope.revision, threadId, interrupts])}
       interrupts={interrupts}
+      taskRuntime={taskRuntime}
+      heldRequest={held?.request}
+      holdRequest={(request) => {
+        if (taskRuntime)
+          setHeldEnd({ threadId, runtime: taskRuntime, request, interrupts });
+      }}
+      releaseRequest={() => setHeldEnd(null)}
     />
   );
 }
 
 function ApprovalChoices({
   interrupts,
+  taskRuntime,
+  heldRequest,
+  recoveredRequest,
+  holdRequest,
+  releaseRequest,
 }: {
   interrupts: readonly ApprovalInterrupt[];
+  taskRuntime?: ApprovalTaskRuntime;
+  heldRequest?: EndTaskRequest;
+  recoveredRequest?: EndTaskRequest;
+  holdRequest: (request: EndTaskRequest) => void;
+  releaseRequest: () => void;
 }) {
+  const stream = useLangChainStream();
+  const remoteId = useAuiState((s) => s.threadListItem.remoteId);
+  const currentIdentity = useRef({
+    taskRuntime,
+    remoteId,
+    threadId: stream?.threadId,
+  });
+  const streamThreadId = stream?.threadId;
+  useLayoutEffect(() => {
+    currentIdentity.current = {
+      taskRuntime,
+      remoteId,
+      threadId: streamThreadId,
+    };
+  }, [taskRuntime, remoteId, streamThreadId]);
   const respond = useLangChainRespond();
   const respondAll = useLangChainRespondAll();
   const [selections, setSelections] = useState<
     ReadonlyMap<string, ApprovalOptionId>
   >(new Map());
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState(Boolean(recoveredRequest));
   const [failed, setFailed] = useState(false);
+  const [endState, setEndState] = useState<
+    | "submitting"
+    | "ending"
+    | "unknown"
+    | "stale"
+    | "refreshing"
+    | "refreshFailed"
+    | null
+  >(recoveredRequest ? "ending" : null);
+  const endRequest = useRef<EndTaskRequest | null>(recoveredRequest ?? null);
+  const requestRuntime = useRef<ApprovalTaskRuntime | undefined>(
+    recoveredRequest ? taskRuntime : undefined,
+  );
+  const continuing = useRef(false);
   const submitted = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -145,6 +377,120 @@ function ApprovalChoices({
       submitted.current = false;
       setPending(false);
       setFailed(true);
+    }
+  }
+
+  function isCurrentEnd(runtime: ApprovalTaskRuntime, threadId: string) {
+    return (
+      mounted.current &&
+      currentIdentity.current.taskRuntime === runtime &&
+      currentIdentity.current.remoteId === threadId &&
+      currentIdentity.current.threadId === threadId
+    );
+  }
+
+  async function refreshEnded(
+    request: EndTaskRequest,
+    runtime: ApprovalTaskRuntime,
+  ) {
+    if (!isCurrentEnd(runtime, request.threadId)) return;
+    setEndState("refreshing");
+    try {
+      await runtime.refresh();
+      if (isCurrentEnd(runtime, request.threadId)) releaseRequest();
+    } catch {
+      if (isCurrentEnd(runtime, request.threadId)) setEndState("refreshFailed");
+    }
+  }
+
+  async function dispatchEnd(
+    request: EndTaskRequest,
+    runtime: ApprovalTaskRuntime,
+  ) {
+    continuing.current = true;
+    setEndState("submitting");
+    try {
+      const result = await runtime.endTask(request);
+      if (!isCurrentEnd(runtime, request.threadId)) return;
+      if (result.status === "ended") await refreshEnded(request, runtime);
+      else
+        setEndState(
+          result.status === "externalResultUnknown" ? "unknown" : "ending",
+        );
+    } catch {
+      // A lost response may follow mutation; never offer a replay for unknown results.
+      if (isCurrentEnd(runtime, request.threadId)) setEndState("unknown");
+    } finally {
+      continuing.current = false;
+    }
+  }
+
+  async function continueEnd() {
+    const request = endRequest.current;
+    if (
+      endState !== "ending" ||
+      continuing.current ||
+      !request ||
+      heldRequest !== request ||
+      !taskRuntime ||
+      requestRuntime.current !== taskRuntime ||
+      !isCurrentEnd(taskRuntime, request.threadId)
+    )
+      return;
+    await dispatchEnd(request, taskRuntime);
+  }
+
+  async function endTask() {
+    if (
+      submitted.current ||
+      !mounted.current ||
+      !taskRuntime ||
+      !stream?.threadId ||
+      remoteId !== stream.threadId
+    )
+      return;
+    submitted.current = true;
+    setPending(true);
+    setFailed(false);
+    setEndState("submitting");
+    const threadId = stream.threadId;
+    const interruptIds = interrupts.map((item) => item.interruptId).sort();
+    try {
+      // Read once through the official SDK; never infer a checkpoint from messages.
+      const state = await stream.client.threads.getState(threadId);
+      if (!isCurrentEnd(taskRuntime, threadId)) return;
+      const currentIds = state.tasks
+        .flatMap((task) => task.interrupts ?? [])
+        .map((item) => item.id);
+      const uniqueIds = [...new Set(currentIds)].sort();
+      const checkpointId = state.checkpoint?.checkpoint_id;
+      if (
+        !checkpointId ||
+        currentIds.length !== uniqueIds.length ||
+        JSON.stringify(uniqueIds) !== JSON.stringify(interruptIds)
+      ) {
+        submitted.current = false;
+        setPending(false);
+        setEndState("stale");
+        return;
+      }
+      const request = {
+        threadId,
+        checkpointId,
+        interruptIds,
+        requestId: crypto.randomUUID(),
+      };
+      endRequest.current = request;
+      requestRuntime.current = taskRuntime;
+      // Local in-flight intent only: keep the existing presentation mounted even
+      // when END has removed interrupts but resource settlement is still ending.
+      holdRequest(request);
+      await dispatchEnd(request, taskRuntime);
+    } catch {
+      if (!isCurrentEnd(taskRuntime, threadId)) return;
+      submitted.current = false;
+      setPending(false);
+      setEndState("stale");
     }
   }
 
@@ -206,7 +552,51 @@ function ApprovalChoices({
           提交审批决定
         </Button>
       )}
-      {pending && (
+      {taskRuntime && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={pending || !stream?.threadId}
+          onClick={() => void endTask()}
+        >
+          结束任务
+        </Button>
+      )}
+      {endState === "ending" && heldRequest && (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => void continueEnd()}
+        >
+          继续结束任务
+        </Button>
+      )}
+      {endState === "refreshFailed" && heldRequest && taskRuntime && (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => void refreshEnded(heldRequest, taskRuntime)}
+        >
+          重新加载任务状态
+        </Button>
+      )}
+      {endState === "stale" && (
+        <p role="alert">
+          当前任务状态已变化或无法读取，请重新打开此对话后核实。
+        </p>
+      )}
+      {endState && endState !== "stale" && (
+        <p role="status" aria-live="polite">
+          {endState === "unknown"
+            ? "任务结束结果待核实，请重新打开此对话核实；不要重复提交结束请求。"
+            : endState === "ending"
+              ? "结束请求已接受，资源尚未结清；可继续结束任务。"
+              : endState === "refreshFailed"
+                ? "任务已结束，但状态加载失败；请重新加载任务状态。"
+                : "正在结束任务，请等待权威状态确认…"}
+        </p>
+      )}
+      {pending && !endState && (
         <p role="status" aria-live="polite">
           正在提交审批决定…
         </p>

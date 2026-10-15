@@ -34,31 +34,28 @@ it("reads Agent preferences back after a revision conflict without optimistic pe
       },
     ],
   };
-  const preferences = jest
-    .fn()
-    .mockResolvedValue({
-      schemaVersion: 2,
-      identity,
-      revision: 4,
-      tools: [
-        {
-          nativeToolName: "inspect",
-          semanticFingerprint: fingerprint,
-          permission: "ask",
-        },
-      ],
-    });
+  const preferences = jest.fn().mockResolvedValue({
+    schemaVersion: 2,
+    identity,
+    revision: 4,
+    tools: [
+      {
+        nativeToolName: "inspect",
+        semanticFingerprint: fingerprint,
+        permission: "ask",
+      },
+    ],
+  });
   const updatePreferences = jest
     .fn()
     .mockRejectedValue({ category: "preferenceConflict" });
-  jest
-    .mocked(createPluginAgentClient)
-    .mockReturnValue({
-      tools: jest.fn().mockResolvedValue(tools),
-      preferences,
-      updatePreferences,
-      endTask: jest.fn(),
-    });
+  jest.mocked(createPluginAgentClient).mockReturnValue({
+    tools: jest.fn().mockResolvedValue(tools),
+    preferences,
+    updatePreferences,
+    endTask: jest.fn(),
+    readEndTask: jest.fn(),
+  });
   render(
     <PluginDetail
       plugin={browserPluginCatalog[1]}

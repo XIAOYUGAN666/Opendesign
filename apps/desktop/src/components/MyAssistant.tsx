@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import {
   ApprovalPresentation,
   getOwnedApprovalToolCallIds,
+  type ApprovalTaskRuntime,
 } from "@/components/chat/approval-presentation";
 import {
   RootAssistantMessage,
@@ -179,6 +180,9 @@ const AgentModelSelectionContext = createContext<
 const ApplicationPermissionProfileContext = createContext<
   ApplicationPermissionProfileController | undefined
 >(undefined);
+const ApprovalTaskRuntimeContext = createContext<
+  ApprovalTaskRuntime | undefined
+>(undefined);
 const WorkspaceComposerFooterContext = createContext<
   WorkspacePreflightBarProps | undefined
 >(undefined);
@@ -200,9 +204,12 @@ function PermissionProfileComposerAction() {
 }
 
 function ActivityFooter(props: ComponentProps<typeof RunActivityHost>) {
+  const taskRuntime = useContext(ApprovalTaskRuntimeContext);
   return (
     <RunActivityHost {...props}>
-      <ApprovalPresentation>{props.children}</ApprovalPresentation>
+      <ApprovalPresentation taskRuntime={taskRuntime}>
+        {props.children}
+      </ApprovalPresentation>
     </RunActivityHost>
   );
 }
@@ -446,6 +453,14 @@ function ReadyAssistantRuntime({
     unstable_threadListAdapter: threadListAdapter,
     adapters: { attachments: attachmentController?.adapter },
   });
+  const taskRuntime = useMemo<ApprovalTaskRuntime>(() => {
+    const client = createPluginAgentClient(connection);
+    return {
+      endTask: client.endTask,
+      readEndTask: client.readEndTask,
+      refresh: () => runtime.threads.reloadMainThread(),
+    };
+  }, [connection, runtime]);
   useEffect(() => {
     attachmentController?.bindRuntime(runtime);
     const unsubscribe = runtime.threads.subscribe(() =>
@@ -459,21 +474,23 @@ function ReadyAssistantRuntime({
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <AttachmentInputContext.Provider value={attachmentController}>
-        <ApplicationPermissionProfileRuntimeProvider>
-          <WorkspaceExecutionRuntimeProvider connection={connection}>
-            <MissingThreadTitleBackfill runtime={runtime} />
-            <AgentModelSelectionProvider>
-              <AssistantThreadListStatusProvider
-                listStatus={listStatus}
-                runtime={runtime}
-              >
-                {children}
-              </AssistantThreadListStatusProvider>
-            </AgentModelSelectionProvider>
-          </WorkspaceExecutionRuntimeProvider>
-        </ApplicationPermissionProfileRuntimeProvider>
-      </AttachmentInputContext.Provider>
+      <ApprovalTaskRuntimeContext.Provider value={taskRuntime}>
+        <AttachmentInputContext.Provider value={attachmentController}>
+          <ApplicationPermissionProfileRuntimeProvider>
+            <WorkspaceExecutionRuntimeProvider connection={connection}>
+              <MissingThreadTitleBackfill runtime={runtime} />
+              <AgentModelSelectionProvider>
+                <AssistantThreadListStatusProvider
+                  listStatus={listStatus}
+                  runtime={runtime}
+                >
+                  {children}
+                </AssistantThreadListStatusProvider>
+              </AgentModelSelectionProvider>
+            </WorkspaceExecutionRuntimeProvider>
+          </ApplicationPermissionProfileRuntimeProvider>
+        </AttachmentInputContext.Provider>
+      </ApprovalTaskRuntimeContext.Provider>
     </AssistantRuntimeProvider>
   );
 }

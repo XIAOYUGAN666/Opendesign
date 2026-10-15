@@ -1,6 +1,9 @@
 import { defineConfig } from "@playwright/test";
 
 const knowledgeFixture = process.env.KNOWLEDGE_E2E_FIXTURE === "1";
+const taskEndFixture = process.env.TASK_END_E2E_FIXTURE === "1";
+if (knowledgeFixture && taskEndFixture)
+  throw new Error("Choose one browser fixture");
 const frontendPort = process.env.E2E_FRONTEND_PORT ?? "3000";
 
 export default defineConfig({
@@ -24,9 +27,11 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: knowledgeFixture
-        ? "pwsh -NoProfile -File start_workspace_preflight_e2e.ps1 -KnowledgeFixture"
-        : "pwsh -NoProfile -File start_workspace_preflight_e2e.ps1",
+      command: taskEndFixture
+        ? "pwsh -NoProfile -File start_workspace_preflight_e2e.ps1 -TaskEndFixture"
+        : knowledgeFixture
+          ? "pwsh -NoProfile -File start_workspace_preflight_e2e.ps1 -KnowledgeFixture"
+          : "pwsh -NoProfile -File start_workspace_preflight_e2e.ps1",
       cwd: "../backend/agent-server/tests/fixtures",
       url: "http://127.0.0.1:8123/ok",
       reuseExistingServer: false,

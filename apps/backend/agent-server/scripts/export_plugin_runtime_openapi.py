@@ -199,6 +199,13 @@ def build_openapi() -> dict:
                 types.EndTaskResultV1,
                 "ui",
             ),
+            (
+                "get",
+                "/plugin-runtime/threads/{thread_id}/end",
+                None,
+                types.EndTaskStateV1,
+                "ui",
+            ),
         ]
     )
     schemas, paths = {}, {}

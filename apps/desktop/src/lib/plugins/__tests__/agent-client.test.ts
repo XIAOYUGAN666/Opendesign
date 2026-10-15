@@ -16,6 +16,70 @@ const response = (value: unknown) =>
     arrayBuffer: async () =>
       new TextEncoder().encode(JSON.stringify(value)).buffer,
   }) as unknown as Response;
+it("reads the existing end intent without submitting or generating a request", async () => {
+  const threadId = crypto.randomUUID();
+  const continuation = {
+    threadId,
+    checkpointId: "accepted-checkpoint",
+    interruptIds: ["pending"],
+    requestId: crypto.randomUUID(),
+  };
+  const body = {
+    threadId,
+    result: { threadId, requestId: continuation.requestId, status: "ending" },
+    continuation,
+  };
+  const fetchImpl = jest.fn().mockResolvedValue(response(body));
+  const client = createPluginAgentClient(connection, fetchImpl);
+  await expect(client.readEndTask(threadId)).resolves.toEqual(body);
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+  expect(fetchImpl).toHaveBeenCalledWith(
+    `${connection.agentServerUrl}/plugin-runtime/threads/${threadId}/end`,
+    expect.objectContaining({ cache: "no-store", redirect: "error" }),
+  );
+  expect(fetchImpl.mock.calls[0][1]).not.toHaveProperty("body");
+});
+it("rejects contradictory end recovery state and unsafe Thread before dispatch", async () => {
+  const threadId = crypto.randomUUID();
+  const requestId = crypto.randomUUID();
+  const continuation = {
+    threadId,
+    requestId,
+    checkpointId: "checkpoint",
+    interruptIds: ["interrupt"],
+  };
+  const valid = {
+    threadId,
+    result: { threadId, requestId, status: "ending" },
+    continuation,
+  };
+  const fetchImpl = jest.fn();
+  const client = createPluginAgentClient(connection, fetchImpl);
+  await expect(client.readEndTask("../private")).rejects.toEqual({
+    category: "contractViolation",
+  });
+  expect(fetchImpl).not.toHaveBeenCalled();
+  for (const invalid of [
+    { ...valid, threadId: crypto.randomUUID() },
+    { ...valid, result: null },
+    { ...valid, continuation: null },
+    {
+      ...valid,
+      continuation: { ...continuation, requestId: crypto.randomUUID() },
+    },
+    {
+      ...valid,
+      continuation: { ...continuation, threadId: crypto.randomUUID() },
+    },
+    { ...valid, result: { ...valid.result, status: "externalResultUnknown" } },
+    { ...valid, result: { ...valid.result, status: "ended" } },
+  ]) {
+    fetchImpl.mockResolvedValue(response(invalid));
+    await expect(client.readEndTask(threadId)).rejects.toEqual({
+      category: "contractViolation",
+    });
+  }
+});
 it("loads signed package tools without an attached Provider", async () => {
   const body = {
     schemaVersion: 2,

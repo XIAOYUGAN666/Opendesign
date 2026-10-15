@@ -205,3 +205,205 @@ test("failed response transport keeps a pending approval retryable", async ({
   await expect(page.getByRole("textbox", { name: "消息输入框" })).toBeVisible();
   expect(attempts).toBe(failedAttempts + 1);
 });
+
+// Transport safety through the real official Runtime and typed client; this does
+// not claim successful server-side settlement (the standard fixture lacks that route).
+test("unknown end transport retains approval and never replays or responds", async ({
+  page,
+}) => {
+  const ends: Record<string, unknown>[] = [];
+  let responds = 0;
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      request.url().endsWith("/commands") &&
+      request.postDataJSON().method === "input.respond"
+    )
+      responds++;
+  });
+  await page.route("**/plugin-runtime/threads/*/end", async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.continue();
+      return;
+    }
+    ends.push(route.request().postDataJSON());
+    await route.abort("failed");
+  });
+  await start(page, "phase6 end transport");
+  await page.getByRole("button", { name: "结束任务", exact: true }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "任务结束结果待核实" }),
+  ).toBeVisible();
+  expect(ends).toEqual([
+    {
+      threadId: expect.any(String),
+      checkpointId: expect.any(String),
+      interruptIds: [expect.any(String)],
+      requestId: expect.any(String),
+    },
+  ]);
+  expect(String(ends[0]!.checkpointId)).not.toHaveLength(0);
+  await expect(
+    page.getByRole("button", { name: "结束任务", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "拒绝", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "允许一次", exact: true }),
+  ).toBeDisabled();
+  await expect(page.getByRole("textbox", { name: "消息输入框" })).toHaveCount(
+    0,
+  );
+  expect(ends).toHaveLength(1);
+  expect(responds).toBe(0);
+});
+
+test("production end hydrates the official Runtime and admits the next same-Thread message", async ({
+  page,
+  request,
+}) => {
+  test.skip(
+    process.env.TASK_END_E2E_FIXTURE !== "1",
+    "Dedicated production-end fixture",
+  );
+  test.setTimeout(120_000);
+  const url = "http://127.0.0.1:8123";
+  const hostHeaders = { authorization: "Bearer task-end-test-runtime-token" };
+  const uiHeaders = { authorization: "Bearer e2e-development-access-token" };
+  const hostGeneration = crypto.randomUUID();
+  const snapshot = await request.put(`${url}/plugin-runtime/host-snapshot`, {
+    headers: hostHeaders,
+    data: {
+      schemaVersion: 2,
+      hostGeneration,
+      revision: 1,
+      leaseTtlSeconds: 30,
+      connectors: [],
+      installations: [],
+      executionObservations: [],
+    },
+  });
+  expect(snapshot.status()).toBe(200);
+  const renewalStatuses: number[] = [];
+  let renewal = Promise.resolve();
+  // Test-owned Host traffic uses the existing renewal API, not a task scheduler.
+  const timer = setInterval(() => {
+    renewal = renewal.then(async () => {
+      const result = await request.post(`${url}/plugin-runtime/renew`, {
+        headers: hostHeaders,
+        data: { schemaVersion: 1, hostGeneration, revision: 1 },
+      });
+      renewalStatuses.push(result.status());
+    });
+  }, 10_000);
+  const ends: Record<string, unknown>[] = [];
+  let hydratedReads = 0;
+  let responds = 0;
+  page.on("request", (event) => {
+    if (event.method() !== "POST") return;
+    if (/\/plugin-runtime\/threads\/[^/]+\/end$/u.test(event.url()))
+      ends.push(event.postDataJSON());
+    if (
+      event.url().endsWith("/commands") &&
+      event.postDataJSON().method === "input.respond"
+    )
+      responds++;
+  });
+  page.on("response", (event) => {
+    if (
+      ends.length &&
+      event.request().method() === "GET" &&
+      event.url() === `${url}/threads/${String(ends[0]!.threadId)}/state` &&
+      event.status() === 200
+    )
+      hydratedReads++;
+  });
+  try {
+    await start(page, "normal");
+    await expect(
+      page.getByRole("region", { name: "待确认的操作" }),
+    ).toBeVisible();
+    const endedResponse = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        /\/plugin-runtime\/threads\/[^/]+\/end$/u.test(response.url()),
+    );
+    await page.getByRole("button", { name: "结束任务", exact: true }).click();
+    const result = await endedResponse;
+    expect(result.status()).toBe(200);
+    const firstStatus = (await result.json()).status;
+    expect(["ending", "ended"]).toContain(firstStatus);
+    if (firstStatus === "ending") {
+      const continuation = page.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" &&
+          /\/plugin-runtime\/threads\/[^/]+\/end$/u.test(response.url()),
+      );
+      const threadId = String(ends[0]!.threadId);
+      await expect
+        .poll(async () => {
+          const pending = await request.get(
+            `${url}/threads/${threadId}/runs?status=pending&limit=1`,
+            { headers: uiHeaders },
+          );
+          const running = await request.get(
+            `${url}/threads/${threadId}/runs?status=running&limit=1`,
+            { headers: uiHeaders },
+          );
+          expect(pending.ok() && running.ok()).toBe(true);
+          return (await pending.json()).length + (await running.json()).length;
+        })
+        .toBe(0);
+      await page
+        .getByRole("button", { name: "继续结束任务", exact: true })
+        .click();
+      const continued = await continuation;
+      expect(continued.status()).toBe(200);
+      expect((await continued.json()).status).toBe("ended");
+      expect(ends).toHaveLength(2);
+      expect(ends[1]).toEqual(ends[0]);
+    }
+    await expect(
+      page.getByRole("region", { name: "待确认的操作" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("textbox", { name: "消息输入框" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "添加附件", exact: true }),
+    ).toBeEnabled();
+    await expect.poll(() => hydratedReads).toBeGreaterThan(0);
+    const threadId = String(ends[0]!.threadId);
+    const state = await request.get(`${url}/threads/${threadId}/state`, {
+      headers: uiHeaders,
+    });
+    expect(state.status()).toBe(200);
+    const values = await state.json();
+    expect(values.next).toEqual([]);
+    expect(values.tasks).toEqual([]);
+    expect(
+      values.values.messages.filter(
+        (message: { type: string }) => message.type === "tool",
+      ),
+    ).toHaveLength(2);
+    const nextMessage = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        response.url() === `${url}/threads/${threadId}/commands` &&
+        response.request().postDataJSON().method === "run.start",
+    );
+    await page.getByRole("textbox", { name: "消息输入框" }).fill("normal");
+    await page.getByRole("button", { name: "发送消息" }).click();
+    expect((await nextMessage).ok()).toBe(true);
+    await expect(
+      page.getByRole("region", { name: "待确认的操作" }),
+    ).toBeVisible();
+    expect(ends).toHaveLength(firstStatus === "ending" ? 2 : 1);
+    expect(responds).toBe(0);
+  } finally {
+    clearInterval(timer);
+    await renewal;
+    expect(renewalStatuses.every((status) => status === 200)).toBe(true);
+  }
+});

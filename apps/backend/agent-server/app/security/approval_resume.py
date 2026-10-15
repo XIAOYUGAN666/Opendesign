@@ -40,7 +40,11 @@ from app.agent.params.middleware.approval.normalizer import (
     action_from_storage,
 )
 from app.agent.params.middleware.approval.types import ActionIdentity
-from app.agent.plugin_runtime.types import EndTaskRequestV1, EndTaskResultV1
+from app.agent.plugin_runtime.types import (
+    EndTaskRequestV1,
+    EndTaskResultV1,
+    EndTaskStateV1,
+)
 from app.agent.run_config import normalize_run_config
 from app.workspace_runtime.environment import (
     load_permission_profile_control_environment,
@@ -270,6 +274,33 @@ class ApprovalResumeCoordinator:
     def is_ending(self, thread_id: UUID) -> bool:
         intent = self._ending.get(thread_id)
         return intent is not None and intent.result != "ended"
+
+    async def read_end_state(self, thread_id: UUID) -> EndTaskStateV1:
+        # Reads do not allocate a task/lock or call the graph. End writes use this
+        # same lock; a navigation read can only expose the accepted owner state.
+        empty = EndTaskStateV1(
+            threadId=str(thread_id), result=None, continuation=None
+        )
+        lock = self._locks.get(thread_id)
+        if lock is None:
+            return empty
+        async with lock:
+            intent = self._ending.get(thread_id)
+            if intent is None:
+                return empty
+            return EndTaskStateV1(
+                threadId=str(thread_id),
+                result=EndTaskResultV1(
+                    threadId=str(thread_id),
+                    requestId=intent.request.requestId,
+                    status=intent.result,
+                ),
+                continuation=(
+                    intent.request.model_copy(deep=True)
+                    if intent.result == "ending"
+                    else None
+                ),
+            )
 
     def blocks_scope_settlement(self, thread_id: UUID) -> bool:
         intent = self._ending.get(thread_id)

@@ -22,12 +22,18 @@ const connection = {
 };
 const retry = jest.fn(async () => undefined);
 const reload = jest.fn(async () => undefined);
+const mockReloadMainThread = jest.fn(async () => undefined);
+const mockEndTask = jest.fn();
+const mockReadEndTask = jest.fn();
+let mockRenderApproval = false;
+let mockApprovalInterrupts: { id: string; value: unknown }[] = [];
 const generateTitle = jest.fn(async () => undefined);
 const runtime = {
   threads: {
     subscribe: () => () => {},
     getItemById: () => ({ generateTitle }),
     reload,
+    reloadMainThread: mockReloadMainThread,
   },
 };
 const threadListAdapter = { adapter: "remote-thread-list" };
@@ -76,13 +82,22 @@ jest.mock("@/components/assistant-ui/elements/thread.aui", () => ({
   Thread: ({
     components,
   }: {
-    components?: { ComposerFooter?: React.ComponentType };
+    components?: {
+      ComposerFooter?: React.ComponentType;
+      ViewportFooterInteraction?: React.ComponentType<React.PropsWithChildren>;
+    };
   }) => {
     mockThreadProps({ components });
     const ComposerFooter = components?.ComposerFooter;
+    const Interaction = components?.ViewportFooterInteraction;
     return (
       <>
         <div>Official Thread</div>
+        {mockRenderApproval && Interaction ? (
+          <Interaction>
+            <textarea aria-label="seam composer" />
+          </Interaction>
+        ) : null}
         {ComposerFooter ? <ComposerFooter /> : null}
       </>
     );
@@ -133,8 +148,22 @@ jest.mock("@/lib/agent-server/thread-list-adapter", () => ({
 
 jest.mock("@assistant-ui/react-langchain", () => ({
   useStreamRuntime: (options: unknown) => mockUseStreamRuntime(options),
-  useLangChainStream: () => ({ client: mockStreamClient }),
-  useLangChainInterrupts: () => [],
+  useLangChainStream: () => ({
+    threadId: "remote-thread",
+    client: {
+      ...mockStreamClient,
+      threads: {
+        ...mockStreamClient.threads,
+        getState: async () => ({
+          checkpoint: { checkpoint_id: "cp-runtime" },
+          tasks: [{ interrupts: mockApprovalInterrupts }],
+        }),
+      },
+    },
+  }),
+  useLangChainInterrupts: () => mockApprovalInterrupts,
+  useLangChainRespond: () => jest.fn(),
+  useLangChainRespondAll: () => jest.fn(),
 }));
 
 jest.mock("@assistant-ui/react", () => ({
@@ -182,6 +211,19 @@ describe("MyAssistant", () => {
   };
 
   beforeEach(() => {
+    mockRenderApproval = false;
+    mockApprovalInterrupts = [];
+    mockReloadMainThread.mockClear();
+    mockReadEndTask.mockClear();
+    mockReadEndTask.mockImplementation(async (threadId) => ({
+      threadId,
+      result: null,
+      continuation: null,
+    }));
+    mockEndTask.mockImplementation(async (request) => ({
+      ...request,
+      status: "ended",
+    }));
     retry.mockClear();
     reload.mockClear();
     mockUseAgentServerLifecycle.mockClear();
@@ -238,6 +280,60 @@ describe("MyAssistant", () => {
         },
       }),
     );
+  });
+
+  it("delegates end read-back to the same public Runtime without replacing its adapters", async () => {
+    mockRenderApproval = true;
+    mockAuiState = {
+      ...newThreadAuiState,
+      threadListItem: { id: "local-thread", remoteId: "remote-thread" },
+    };
+    mockApprovalInterrupts = [
+      {
+        id: "i-runtime",
+        value: {
+          actionRequests: [
+            {
+              name: "execute",
+              args: {
+                tool_call_id: "call-runtime",
+                action_hash: "a".repeat(64),
+                display: { title: "Runtime action", summary: "summary" },
+                reason: "confirm",
+                allowed_options: ["deny", "once"],
+              },
+            },
+          ],
+          reviewConfigs: [
+            { action_name: "execute", allowedDecisions: ["approve", "reject"] },
+          ],
+        },
+      },
+    ];
+    render(
+      <MyAssistantProvider>
+        <MyAssistant />
+      </MyAssistantProvider>,
+    );
+    const adapter = mockUseStreamRuntime.mock.calls[0]![0];
+    const endButton = await screen.findByRole("button", { name: "结束任务" });
+    await act(async () => fireEvent.click(endButton));
+    expect(mockReadEndTask).toHaveBeenCalledTimes(1);
+    expect(mockReadEndTask).toHaveBeenCalledWith("remote-thread");
+    expect(mockEndTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        threadId: "remote-thread",
+        checkpointId: "cp-runtime",
+        interruptIds: ["i-runtime"],
+      }),
+    );
+    expect(mockReloadMainThread).toHaveBeenCalledTimes(1);
+    expect(
+      mockUseStreamRuntime.mock.calls.every(([options]) => options === adapter),
+    ).toBe(true);
+    expect(
+      screen.queryByRole("textbox", { name: "seam composer" }),
+    ).not.toBeInTheDocument();
   });
 
   it("uses the selected native Thread without a second metadata lookup", async () => {
@@ -445,6 +541,8 @@ jest.mock("@/components/plugins/plugins/plugin-runtime-provider", () => ({
 jest.mock("@/lib/plugins/agent-client", () => ({
   createPluginAgentClient: () => ({
     tools: mockGetTools,
+    endTask: mockEndTask,
+    readEndTask: mockReadEndTask,
     preferences: async () => ({
       tools: [
         {

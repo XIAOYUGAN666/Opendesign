@@ -37,6 +37,10 @@ impl super::agent_contract_validation::sealed::Sealed for EndTaskResultV1 {}
 impl super::agent_contract_validation::AgentControlModel for EndTaskResultV1 {
     const SCHEMA_NAME: &'static str = "EndTaskResultV1";
 }
+impl super::agent_contract_validation::sealed::Sealed for EndTaskStateV1 {}
+impl super::agent_contract_validation::AgentControlModel for EndTaskStateV1 {
+    const SCHEMA_NAME: &'static str = "EndTaskStateV1";
+}
 impl super::agent_contract_validation::sealed::Sealed for ExpectedConnectorV1 {}
 impl super::agent_contract_validation::AgentControlModel for ExpectedConnectorV1 {
     const SCHEMA_NAME: &'static str = "ExpectedConnectorV1";

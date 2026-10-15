@@ -142,9 +142,11 @@ Host V2 diagnostic role 已连接固定只读 application-info 接点，仅能�
 
 typify 的原始 Deserialize 不保证 owner 的全部数值边界。Tauri 的 `agent_contract_validation.rs` 用既有官方 JSON Schema validator 在私有 encode/decode 两侧校验同源 bundle，拒绝外部 schema 读取；模型与 Schema 名称由 exporter 生成的 sealed trait 绑定，调用者不能另选 Schema。请求大小来自 Python authority 导出的 `x-body-limit`，按实际 UTF-8 字节计算。Host 配置及 secret slot revision 的 JS 安全整数上界来自 Host typed source，生成到 Python、Rust 与 TypeScript；这种结构校验仍不能替代 Agent 的 publication 上下文及真实连接校验。
 
-新增 publication、完整 V2 snapshot、维护、固定只读诊断及暂停任务结束已有生产 handlers；默认 Desktop 客户端和聊天结束操作的全面接线仍由 Frontend 完成，不能据后端或契约生成成功宣称 UI 已验收。snapshot 携带每个已安装资源的真实 generation 和有界 execution observation；没有已验证 decoder、状态过期或后台结果未知时维护不授予。首次无历史资源的 R0 配置维护可在严格同身份、同 Host 的首次 Key 保存或首次 R1 准备后结算原请求；该例外不解除新 R1 的未知执行保护，不把正 generation 的历史资源当作首次安装。安全凭据值始终留在 Host，不进入这些 Agent 配置与控制结构。
+新增 publication、完整 V2 snapshot、维护、固定只读诊断及暂停任务结束已有生产 handlers；Desktop typed client 与聊天暂停结束入口已接线；确定性生产 App／官方 Runtime 浏览器闭环已验证，不能据此宣称原生 Host 或真实工程软件已验收。snapshot 携带每个已安装资源的真实 generation 和有界 execution observation；没有已验证 decoder、状态过期或后台结果未知时维护不授予。首次无历史资源的 R0 配置维护可在严格同身份、同 Host 的首次 Key 保存或首次 R1 准备后结算原请求；该例外不解除新 R1 的未知执行保护，不把正 generation 的历史资源当作首次安装。安全凭据值始终留在 Host，不进入这些 Agent 配置与控制结构。
 
 正常运行期间，暂停任务结束由既有 [ApprovalResumeCoordinator](../app/security/approval_resume.py) 与 Respond、新消息准入共享 Thread guard。UI 经 [固定 route](../app/control_api/plugin_runtime.py) 提交当前 Thread、精确 checkpoint、完整 interrupt 集合和 request ID；不能提供 state patch、`as_node` 或 `goto`。server-held intent、单次 ticket 和 [请求中间件](../app/security/run_requests.py) 将本次精确更新限定到当前 Thread／checkpoint／阶段／payload，Auth 的请求标记在 finally 清除；runtime principal 仍不能任意写 state 或 supersteps。查询物理 run 仅给 runtime 明确 UUID 绑定的单 Thread search，并保留 Workspace／binding／当前 graph schema 校验，不开放全局 search。
+
+同一 `/end` 路径的 UI-only typed GET 在现有 Thread guard 内只读既有内存意图，不创建索引、更新图或自动推进结算。`ending` 返回原完整请求供用户主动继续；未知工程结果不提供 continuation。前端在远程 Thread hydration 后一次读回，隔离迟到响应；读取失败只允许显式重读，不轮询或自动重放。结束按钮点击时通过官方 stream client 读取当前 checkpoint 和完整 interrupt 群；只有 `ended` 才委托唯一 assistant-ui Runtime 的公开 `reloadMainThread()`，恢复 Composer 与同 Thread 下一条消息。`ending` 继续保护资源及新消息准入，`externalResultUnknown` 保留核实提示；普通 Respond／RespondAll 与运行中的 Stop 保持原官方路径。
 
 coordinator 按最新 AI 工具群和现有 gate 身份核对当前动作，历史同名 tool-call ID 不作当前完成依据。只为已证明未 dispatch 的调用生成稳定 ID 的 error ToolMessage；已完成的并行结果以原消息 ID 保留，claim 与 grant 不改写。官方 `get_state` 可以投影尚未持久化的并行完成结果；首个 `update_state` 显式保留这些既有消息，再经官方 END 更新和两次读回确认。消息核验使用官方 LangChain 转换理解等价序列化，同时保留对真实内容、参数、状态和附加元数据的核验。半成功／丢失读回保持 ending，精确原请求可继续结算；工程结果未知时停止图并保留未知事实，不伪造“未执行”回执，不自动重放。
 

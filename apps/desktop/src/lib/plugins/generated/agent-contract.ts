@@ -604,7 +604,28 @@ export interface paths {
       readonly path?: never;
       readonly cookie?: never;
     };
-    readonly get?: never;
+    readonly get: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path: {
+          readonly thread_id: string;
+        };
+        readonly cookie?: never;
+      };
+      readonly requestBody?: never;
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["EndTaskStateV1"];
+          };
+        };
+      };
+    };
     readonly put?: never;
     readonly post: {
       readonly parameters: {
@@ -846,6 +867,16 @@ export interface components {
        * @enum {string}
        */
       readonly status: "ending" | "ended" | "externalResultUnknown";
+      /** Threadid */
+      readonly threadId: string;
+    };
+    /**
+     * EndTaskStateV1
+     * @description Safe read of the existing coordinator intent, never permission to replay.
+     */
+    readonly EndTaskStateV1: {
+      readonly continuation: components["schemas"]["EndTaskRequestV1"] | null;
+      readonly result: components["schemas"]["EndTaskResultV1"] | null;
       /** Threadid */
       readonly threadId: string;
     };

@@ -355,6 +355,17 @@ def test_real_sdk_end_pairs_receipt_and_clears_graph_without_widening_auth(
                     ],
                     "requestId": str(uuid4()),
                 }
+                read_path = f"/plugin-runtime/threads/{thread_id}/end"
+                absent = await http.get(read_path)
+                assert absent.status_code == 200, absent.text
+                assert absent.json() == {
+                    "threadId": thread_id, "result": None, "continuation": None
+                }
+                wrong_role = await http.get(
+                    read_path,
+                    headers={"authorization": "Bearer " + server.internal_token},
+                )
+                assert wrong_role.status_code == 403
                 respond = {
                     "assistant_id": "agent",
                     "command": {
@@ -422,6 +433,10 @@ def test_real_sdk_end_pairs_receipt_and_clears_graph_without_widening_auth(
                         f"/plugin-runtime/threads/{thread_id}/end", json=intent
                     )
                     assert initial.json()["status"] == "ending"
+                    accepted = await http.get(read_path)
+                    assert accepted.status_code == 200, accepted.text
+                    assert accepted.json()["continuation"] == intent
+                    assert accepted.json()["result"] == initial.json()
                     blocked = await http.post(
                         f"/threads/{thread_id}/runs",
                         json={"assistant_id": "agent", "input": {"messages": []}},
@@ -439,6 +454,13 @@ def test_real_sdk_end_pairs_receipt_and_clears_graph_without_widening_auth(
                     assert result.json()["status"] == "ending"
                     stopped = await client.threads.get_state(thread_id)
                     assert stopped["next"] == [] and stopped["tasks"] == []
+                    # After END removed interrupts, navigation can recover only
+                    # the same accepted owner intent; the read never resumes it.
+                    recovered = await http.get(read_path)
+                    assert recovered.status_code == 200, recovered.text
+                    assert recovered.json()["continuation"] == intent
+                    assert recovered.json()["result"] == result.json()
+                    assert (await client.threads.get_state(thread_id)) == stopped
                     assert (await http.get("/test/scopes")).json()["references"] == [
                         current["values"]["effective_run_context"]["pluginScopeRef"]
                     ]
@@ -454,11 +476,15 @@ def test_real_sdk_end_pairs_receipt_and_clears_graph_without_widening_auth(
                     assert again.json()["status"] == "ending"
                     await http.post("/test/allow-cleanup")
                     result = await http.post(
-                        f"/plugin-runtime/threads/{thread_id}/end", json=intent
+                        read_path, json=recovered.json()["continuation"]
                     )
                     assert (await client.threads.get_state(thread_id)) == stopped
                 if mode == "unknown":
                     assert result.json()["status"] == "externalResultUnknown"
+                    unknown = await http.get(read_path)
+                    assert unknown.status_code == 200, unknown.text
+                    assert unknown.json()["result"] == result.json()
+                    assert unknown.json()["continuation"] is None
                     final = await client.threads.get_state(thread_id)
                     assert final["next"] == [] and final["tasks"] == []
                     assert (
@@ -488,6 +514,10 @@ def test_real_sdk_end_pairs_receipt_and_clears_graph_without_widening_auth(
                     ]
                     return
                 assert result.json()["status"] == "ended", result.text
+                ended = await http.get(read_path)
+                assert ended.status_code == 200, ended.text
+                assert ended.json()["result"] == result.json()
+                assert ended.json()["continuation"] is None
                 if mode == "race-end":
                     rejected = await http.post(
                         f"/threads/{thread_id}/runs", json=respond
