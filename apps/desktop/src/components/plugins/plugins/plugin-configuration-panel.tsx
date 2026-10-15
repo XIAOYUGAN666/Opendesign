@@ -359,6 +359,19 @@ function ConfigurationContent({
     expectedRevision: revision,
     requestId: newRequestId(),
   });
+  const verifyAndReadBack = async (
+    captured: object | null,
+    revision: number,
+  ) => {
+    const verified = await client.verifyConnection(request(revision));
+    await readBack(captured, verified);
+    // This is the result of this explicit diagnostic, not a replacement for
+    // the owner's current connection state or a promise of future readiness.
+    if (valid(captured))
+      setNotice(
+        `本次连接验证结果：${pluginConnectionMessage(verified.connectionSettings.state)}`,
+      );
+  };
   const run = async (action: (captured: object | null) => Promise<void>) => {
     if (pendingRef.current || busy || !nativeRuntime) return;
     const captured = scope.current;
@@ -439,9 +452,7 @@ function ConfigurationContent({
         )
       )
         throw { category: "missingSecret" };
-      await client.verifyConnection(request(current.view.revision));
-      await readBack(captured);
-      if (valid(captured)) setNotice("已读回连接验证结果。");
+      await verifyAndReadBack(captured, current.view.revision);
     }).finally(() => {
       for (const key of Object.keys(entered)) entered[key] = "";
     });
@@ -669,10 +680,10 @@ function ConfigurationContent({
               onClick={() => {
                 setSecrets({});
                 void run(async (captured) => {
-                  await client.verifyConnection(
-                    request(configurationRead!.viewRevision),
+                  await verifyAndReadBack(
+                    captured,
+                    configurationRead!.viewRevision,
                   );
-                  await readBack(captured);
                 });
               }}
             >

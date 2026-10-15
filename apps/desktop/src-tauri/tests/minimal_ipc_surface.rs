@@ -49,7 +49,7 @@ fn generic_plugin_public_commands_use_the_existing_generic_owner() {
     assert!(commands.contains("PluginLifecycleHintV2 {"));
 }
 
-const ALLOWED_RUST_SOURCE: [&str; 74] = [
+const ALLOWED_RUST_SOURCE: [&str; 75] = [
     "src/agent_server/client.rs",
     "src/agent_server/commands.rs",
     "src/agent_server/launcher.rs",
@@ -101,6 +101,7 @@ const ALLOWED_RUST_SOURCE: [&str; 74] = [
     "src/plugins/host/trust.rs",
     "src/plugins/host/types.rs",
     "src/plugins/manager.rs",
+    "src/plugins/manager_installed_tests.rs",
     "src/plugins/mod.rs",
     "src/plugins/operation.rs",
     "src/plugins/presentation.rs",

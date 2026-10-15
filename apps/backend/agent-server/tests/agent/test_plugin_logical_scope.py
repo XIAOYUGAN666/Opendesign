@@ -11,6 +11,99 @@ from app.agent.plugin_runtime.registry import PluginRuntimeError
 
 
 @pytest.mark.asyncio
+async def test_cold_skill_registry_lookup_does_not_block_scope_admission(monkeypatch, tmp_path):
+    import threading
+
+    from blockbuster import blockbuster_ctx
+    from app.agent.params.skills import registry as skill_registry
+    from app.agent.plugin_runtime.types import HostSnapshotV2
+
+    composition = PluginRuntimeComposition()
+    await composition.registry.replace(HostSnapshotV2.model_validate({
+        "schemaVersion": 2, "hostGeneration": str(uuid4()), "revision": 1,
+        "leaseTtlSeconds": 30, "connectors": [], "installations": [],
+        "executionObservations": [],
+    }))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("AGENT_SERVER_STATE_DIR", raising=False)
+    monkeypatch.setattr(skill_registry, "_registry", None)
+    loop_thread = threading.get_ident()
+    lookup_threads = []
+
+    def real_cold_lookup():
+        lookup_threads.append(threading.get_ident())
+        return skill_registry.get_skill_runtime_registry()
+
+    monkeypatch.setattr(run_scope, "get_skill_runtime_registry", real_cold_lookup)
+    scope_ref = "ps_" + uuid4().hex
+    with blockbuster_ctx():
+        async with run_scope.capture_registry_inputs(
+            composition, uuid4(), uuid4(), scope_ref=scope_ref
+        ) as inputs:
+            assert inputs.skill_sources == () and inputs.plugins == ()
+            await composition.registry.require_open_scope(scope_ref)
+
+    assert lookup_threads and all(thread != loop_thread for thread in lookup_threads)
+    assert skill_registry._registry is not None
+    with pytest.raises(PluginRuntimeError, match="scopeUnavailable"):
+        await composition.registry.require_open_scope(scope_ref)
+
+
+@pytest.mark.asyncio
+async def test_cancelled_skill_source_lookup_leaves_no_scope_pins(monkeypatch, tmp_path):
+    import asyncio
+    from threading import Event
+
+    from app.agent.params.skills import registry as skill_registry
+    from app.agent.plugin_runtime.types import HostSnapshotV2
+
+    composition = PluginRuntimeComposition()
+    await composition.registry.replace(HostSnapshotV2.model_validate({
+        "schemaVersion": 2, "hostGeneration": str(uuid4()), "revision": 1,
+        "leaseTtlSeconds": 30, "connectors": [], "installations": [],
+        "executionObservations": [],
+    }))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("AGENT_SERVER_STATE_DIR", raising=False)
+    monkeypatch.setattr(skill_registry, "_registry", None)
+    entered, proceed, finished = Event(), Event(), Event()
+
+    def delayed_real_lookup():
+        entered.set()
+        try:
+            assert proceed.wait(10)
+            return skill_registry.get_skill_runtime_registry()
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(run_scope, "get_skill_runtime_registry", delayed_real_lookup)
+    scope_ref = "ps_" + uuid4().hex
+
+    async def capture():
+        async with run_scope.capture_registry_inputs(
+            composition, uuid4(), uuid4(), scope_ref=scope_ref
+        ):
+            pytest.fail("Cancelled source lookup must never publish a scope.")
+
+    task = asyncio.create_task(capture())
+    try:
+        assert await asyncio.to_thread(entered.wait, 10)
+        assert composition.writer_lock.locked()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert not composition.writer_lock.locked()
+        with pytest.raises(PluginRuntimeError, match="scopeUnavailable"):
+            await composition.registry.require_open_scope(scope_ref)
+    finally:
+        proceed.set()
+        if not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        assert await asyncio.to_thread(finished.wait, 10)
+
+
+@pytest.mark.asyncio
 async def test_missing_authoritative_snapshot_is_explicit_preparation_failure(monkeypatch):
     composition = PluginRuntimeComposition()
     monkeypatch.setattr(run_scope, "get_plugin_runtime_composition", lambda: composition)

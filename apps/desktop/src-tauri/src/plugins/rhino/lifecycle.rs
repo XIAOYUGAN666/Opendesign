@@ -142,6 +142,22 @@ impl RhinoLifecycle {
         Ok(state.phase)
     }
 
+    /// Bridge leases advance independently of committed MCP resource generations.
+    /// The single control-pipe listener authenticates the returned candidate.
+    pub fn next_bridge_generation(&self, resource_candidate: u64) -> Result<u64, PluginError> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let next = state
+            .last_generation
+            .checked_add(1)
+            .map(|next| next.max(resource_candidate))
+            .filter(|next| *next > 0 && *next <= crate::plugins::host::types::MAX_REVISION)
+            .ok_or(PluginError::InvalidContract)?;
+        Ok(next)
+    }
+
     /// Records a Bridge session only after the Windows control-pipe authenticator has validated
     /// its process, registration, signed release, and ready frame.
     pub fn authenticate_bridge(
@@ -196,6 +212,45 @@ impl RhinoLifecycle {
             .map_err(|_| PluginError::StorageUnavailable)?;
         Ok(state.active_generation == Some(generation)
             && state.phase == LifecyclePhase::DiscoveringTools)
+    }
+
+    /// A synchronous commit fence for the existing authenticated native lease.
+    /// The callback must not await or re-enter this lifecycle owner.
+    pub fn with_authenticated_bridge<T>(
+        &self,
+        generation: u64,
+        commit: impl FnOnce() -> Result<T, PluginError>,
+    ) -> Result<T, PluginError> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        if state.active_generation != Some(generation)
+            || !matches!(
+                state.phase,
+                LifecyclePhase::StartingProvider
+                    | LifecyclePhase::DiscoveringTools
+                    | LifecyclePhase::Ready
+            )
+        {
+            return Err(PluginError::AttachmentRejected);
+        }
+        commit()
+    }
+
+    pub fn authenticated_bridge_generation(&self) -> Result<Option<u64>, PluginError> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        Ok(state.active_generation.filter(|_| {
+            matches!(
+                state.phase,
+                LifecyclePhase::StartingProvider
+                    | LifecyclePhase::DiscoveringTools
+                    | LifecyclePhase::Ready
+            )
+        }))
     }
 
     pub fn agent_discovered(&self, generation: u64) -> Result<LifecyclePhase, PluginError> {

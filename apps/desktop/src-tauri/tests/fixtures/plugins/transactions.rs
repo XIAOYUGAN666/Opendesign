@@ -155,33 +155,17 @@ pub fn signed_package_with_configuration_and_slots(
             ("contracts/protocol.json", b"{}".to_vec()),
             ("contracts/provider-build.json", b"{}".to_vec()),
             ("contracts/tool-catalog.json", preview.clone()),
-            ("SBOM.spdx.json", b"{}".to_vec()),
         ]);
         release["providerBuildId"] = serde_json::json!(sha256(b"{}"));
-    } else {
-        files.push(("sbom.spdx.json", b"{}".to_vec()));
     }
+    files.push(("sbom.spdx.json", b"{}".to_vec()));
     let inventory = canonical_bytes(&serde_json::json!({"schemaVersion":1,"files":files.iter().map(|(path,bytes)|serde_json::json!({"path":path,"byteLength":bytes.len(),"sha256":sha256(bytes)})).collect::<Vec<_>>()})).unwrap();
     release["filesDigest"] = serde_json::json!(sha256(&inventory));
     release["sbomDigest"] = serde_json::json!(sha256(b"{}"));
     release["toolCatalogDigest"] = serde_json::json!(sha256(&preview));
     let release = serde_json::from_value(release).unwrap();
-    files.push((
-        if native {
-            "file-manifest.json"
-        } else {
-            "files.json"
-        },
-        inventory,
-    ));
-    files.push((
-        if native {
-            "manifest.json"
-        } else {
-            "release.json"
-        },
-        canonical_bytes(&release).unwrap(),
-    ));
+    files.push(("files.json", inventory));
+    files.push(("release.json", canonical_bytes(&release).unwrap()));
     let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
     for (path, bytes) in files {
         archive

@@ -188,6 +188,7 @@ pub struct PluginManager {
     host_generation: String,
     agent_revision: AtomicU64,
     published_revision: AtomicU64,
+    published_connectors: StdMutex<Vec<(String, u64)>>,
     skill_manager: StdMutex<std::sync::Weak<crate::skills::manager::SkillManager>>,
     reconciliation_started: AtomicBool,
     rhino_listener_started: AtomicBool,
@@ -247,8 +248,52 @@ struct OwnedManagedResource {
     process: Mutex<Option<super::host::runtime::ManagedProviderProcess>>,
     descriptor: super::host::agent_contract_generated::ConnectorDescriptorV2,
     verified: StdMutex<Option<VerifiedConnection>>,
+    attached_revision: AtomicU64,
     terminal: StdMutex<Option<TerminalResource>>,
     retired: StdMutex<Vec<TerminalResource>>,
+    native_lease_generation: Option<u64>,
+}
+
+// An ephemeral private bootstrap value, constructed only from the authenticated lease.
+// It is never a configuration field, descriptor, public DTO or persistent secret owner.
+struct NativeProviderContext {
+    generation: u64,
+    port: u16,
+    token: Zeroizing<String>,
+    provider_build_id: String,
+    contract_digest: String,
+}
+
+impl NativeProviderContext {
+    fn from_session<P>(
+        record: &super::host::installer::InstallationRecordV2,
+        session: &super::rhino::bridge_control::BridgeSession<P>,
+    ) -> Result<Self, PluginError> {
+        let native = record
+            .release
+            .native
+            .as_ref()
+            .ok_or(PluginError::InvalidContract)?;
+        if record.release.provider_build_id != session.provider_build_id()
+            || native.contract_digest != session.contract_digest()
+            || native.capability_digest.as_deref() != Some(session.capability_digest())
+        {
+            return Err(PluginError::AttachmentRejected);
+        }
+        Ok(Self {
+            generation: session.generation(),
+            port: session.port(),
+            token: Zeroizing::new(session.bridge_token().to_owned()),
+            provider_build_id: session.provider_build_id().to_owned(),
+            contract_digest: session.contract_digest().to_owned(),
+        })
+    }
+
+    fn private_value(&self) -> serde_json::Value {
+        serde_json::json!({"host":"127.0.0.1","port":self.port,"token":self.token.as_str(),
+            "generation":self.generation,"providerBuildId":self.provider_build_id,
+            "contractDigest":self.contract_digest})
+    }
 }
 
 #[derive(Clone)]
@@ -263,6 +308,15 @@ struct VerifiedConnection {
     configuration_revision: u64,
     resource_revision: u64,
     secret_revision: u64,
+}
+
+impl VerifiedConnection {
+    fn matches_descriptor(&self, descriptor: &serde_json::Value) -> bool {
+        descriptor["generation"].as_u64() == Some(self.generation)
+            && descriptor["configurationRevision"].as_u64() == Some(self.configuration_revision)
+            && descriptor["resourceRevision"].as_u64() == Some(self.resource_revision)
+            && descriptor["secretRevision"].as_u64() == Some(self.secret_revision)
+    }
 }
 
 fn clear_bootstrap_strings(value: &mut serde_json::Value) {
@@ -794,6 +848,60 @@ fn recover_pending_rhino_install(
 }
 
 impl PluginManager {
+    /// Connection evidence belongs to the resource, not to mutable desired settings.
+    /// Callers separately sample process liveness before publishing readiness.
+    fn managed_connection_verified(
+        &self,
+        record: &super::host::installer::InstallationRecordV2,
+        owned: &OwnedManagedResource,
+    ) -> Result<bool, PluginError> {
+        let descriptor =
+            serde_json::to_value(&owned.descriptor).map_err(|_| PluginError::InvalidContract)?;
+        if !record.software_identity.as_ref().is_some_and(|software| {
+            software.compatibility == Compatibility::Compatible
+                && descriptor["softwareIdentity"].as_str() == Some(software.safe_identity.as_str())
+        }) {
+            return Ok(false);
+        }
+        if record.release.native.is_some() {
+            let live = self.rhino_lifecycle.authenticated_bridge_generation()?;
+            return Ok(live.is_some() && owned.native_lease_generation == live);
+        }
+        let configuration = self.installer.configuration(&record.release.package_id)?;
+        let manifest =
+            super::host::manifest::parse_plugin_manifest(record.trusted_plugin_root.as_bytes())?;
+        let native = manifest
+            .native
+            .as_ref()
+            .ok_or(PluginError::InvalidContract)?;
+        let schema: serde_json::Value = serde_json::from_slice(&self.installer.package_file(
+            record,
+            &native.configuration_schema_path,
+            65536,
+        )?)
+        .map_err(|_| PluginError::InvalidContract)?;
+        let rules =
+            super::host::manifest::derive_configuration_rules(&schema, &native.secret_slots)?;
+        if rules.required_secret_fields.is_empty() {
+            return Ok(true);
+        }
+        let proof = owned
+            .verified
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        Ok(proof.as_ref().is_some_and(|proof| {
+            proof.matches_descriptor(&descriptor)
+                && configuration.credential_bundle_revision().ok() == Some(proof.secret_revision)
+                && rules.required_secret_fields.iter().all(|field| {
+                    configuration.slots.iter().any(|slot| {
+                        slot.field_id == *field
+                            && slot.pending_revision.is_none()
+                            && slot.observed_presence == Some(true)
+                    })
+                })
+        }))
+    }
+
     pub(crate) fn bind_skills(
         &self,
         manager: &Arc<crate::skills::manager::SkillManager>,
@@ -982,6 +1090,7 @@ impl PluginManager {
             host_generation: uuid::Uuid::new_v4().hyphenated().to_string(),
             agent_revision: AtomicU64::new(1),
             published_revision: AtomicU64::new(0),
+            published_connectors: StdMutex::new(Vec::new()),
             skill_manager: StdMutex::new(std::sync::Weak::new()),
             reconciliation_started: AtomicBool::new(false),
             rhino_listener_started: AtomicBool::new(false),
@@ -1168,51 +1277,50 @@ impl PluginManager {
         } else {
             PluginConnectionStateV1::Unverified
         };
-        if package_id == super::dlubal_rfem::Package::ID
-            && state == PluginConnectionStateV1::StoredUnverified
-        {
-            if let Some(record) = &package_record {
-                let owned = self
-                    .owned_managed
-                    .lock()
-                    .map_err(|_| PluginError::StorageUnavailable)?
-                    .get(&record.connector_instance_id)
-                    .cloned();
-                if let Some(owned) = owned {
-                    let current = self.installer.configuration(package_id)?;
-                    let mut verified = owned
-                        .verified
-                        .lock()
-                        .map_err(|_| PluginError::StorageUnavailable)?;
-                    if let Ok(mut process) = owned.process.try_lock() {
-                        let alive = process
-                            .as_mut()
-                            .is_some_and(|process| process.is_running().unwrap_or(false));
-                        let matches = verified.as_ref().is_some_and(|proof| {
-                            proof.generation == record.generation
-                                && proof.configuration_revision == current.revision
-                                && proof.resource_revision == current.effective_resource_revision
-                                && current.credential_bundle_revision().ok()
-                                    == Some(proof.secret_revision)
-                                && record.software_identity.as_ref().is_some_and(|software| {
-                                    software.compatibility
-                                        == super::host::types::Compatibility::Compatible
-                                })
-                                && current
-                                    .slots
-                                    .iter()
-                                    .filter(|slot| slot.observed_presence == Some(true))
-                                    .all(|slot| {
-                                        slot.verified_revision == Some(slot.revision)
-                                            && slot.verified_resource_revision
-                                                == Some(proof.resource_revision)
-                                    })
-                        });
-                        if alive && matches {
-                            state = PluginConnectionStateV1::Connected;
-                        } else {
-                            *verified = None;
-                        }
+        let mut mcp_ready = false;
+        let mut engineering_ready = false;
+        if let Some(record) = &package_record {
+            let owned = self
+                .owned_managed
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .get(&record.connector_instance_id)
+                .cloned();
+            if let Some(owned) = owned {
+                if let Ok(mut process) = owned.process.try_lock() {
+                    let alive = process
+                        .as_mut()
+                        .is_some_and(|process| process.is_running().unwrap_or(false));
+                    let desired = self.installer.configuration(package_id)?;
+                    let descriptor = serde_json::to_value(&owned.descriptor)
+                        .map_err(|_| PluginError::InvalidContract)?;
+                    let publication = self.published_revision.load(Ordering::Acquire);
+                    // A control ACK describes the accepted publication, not a
+                    // Store revision or an engineering authentication result.
+                    mcp_ready = enabled
+                        && alive
+                        && publication > 0
+                        && owned.attached_revision.load(Ordering::Acquire) == publication
+                        && owned.descriptor.generation.get() == record.generation
+                        && Self::same_release_resource(
+                            &descriptor,
+                            &self.installed_resource(record)?,
+                        )
+                        && record.software_identity.as_ref().is_some_and(|software| {
+                            descriptor["softwareIdentity"].as_str()
+                                == Some(software.safe_identity.as_str())
+                        })
+                        && Self::can_reuse_managed_configuration(
+                            &descriptor,
+                            &desired,
+                            owned.native_lease_generation,
+                            owned.native_lease_generation,
+                            None,
+                        )?;
+                    engineering_ready =
+                        mcp_ready && self.managed_connection_verified(record, &owned)?;
+                    if engineering_ready {
+                        state = PluginConnectionStateV1::Connected;
                     }
                 }
             }
@@ -1231,8 +1339,8 @@ impl PluginManager {
             revision: records.revision,
             enabled,
             installation_state,
-            mcp_ready: false,
-            engineering_ready: false,
+            mcp_ready,
+            engineering_ready,
             connection_settings: PluginConnectionSettingsV1 {
                 state,
                 secret_slots: configuration.secret_slots,
@@ -2332,9 +2440,62 @@ impl PluginManager {
         package_id: &str,
         configuration: &super::host::types::PluginConfigurationV1,
     ) -> Result<super::host::agent_contract_generated::ConnectorDescriptorV2, PluginError> {
+        self.ensure_provider_with_native(package_id, configuration, None)
+            .await
+    }
+
+    async fn ensure_provider_with_native(
+        &self,
+        package_id: &str,
+        configuration: &super::host::types::PluginConfigurationV1,
+        native_context: Option<&NativeProviderContext>,
+    ) -> Result<super::host::agent_contract_generated::ConnectorDescriptorV2, PluginError> {
+        // A native session must remain responsive to quiesce while a mutator owns
+        // this lock and waits for its session guard. Retry before acquiring any
+        // maintenance grant or candidate, rather than queue behind that mutator.
+        let _guard = if native_context.is_some() {
+            self.mutation
+                .try_lock()
+                .map_err(|_| PluginError::PluginBusy)?
+        } else {
+            self.mutation.lock().await
+        };
+        let expected_store_revision = self.installer.records()?.revision;
+        self.ensure_provider_under_mutation(
+            package_id,
+            configuration,
+            native_context,
+            None,
+            expected_store_revision,
+            &_guard,
+        )
+        .await
+        .map(|(descriptor, _)| descriptor)
+    }
+
+    // The caller owns the same mutation guard throughout prepare and verify.
+    // Installer lifecycle observations have their own writer, so every Store
+    // transition still uses the caller's exact causal revision, never a reread.
+    async fn ensure_provider_under_mutation(
+        &self,
+        package_id: &str,
+        configuration: &super::host::types::PluginConfigurationV1,
+        native_context: Option<&NativeProviderContext>,
+        software_context: Option<&super::host::types::SoftwareIdentityV1>,
+        mut expected_store_revision: u64,
+        _mutation_guard: &tokio::sync::MutexGuard<'_, ()>,
+    ) -> Result<
+        (
+            super::host::agent_contract_generated::ConnectorDescriptorV2,
+            u64,
+        ),
+        PluginError,
+    > {
         #[cfg(test)]
         let preparation_started = std::time::Instant::now();
-        let _guard = self.mutation.lock().await;
+        if self.installer.records()?.revision != expected_store_revision {
+            return Err(PluginError::RevisionConflict);
+        }
         let installed = self
             .installer
             .package_records()?
@@ -2369,6 +2530,29 @@ impl PluginManager {
             .await
             .map_err(|_| PluginError::StorageUnavailable)??;
         let current = self.installer.configuration(package_id)?;
+        if !installed.enabled {
+            return Err(PluginError::AttachmentRejected);
+        }
+        let manifest =
+            super::host::manifest::parse_plugin_manifest(installed.trusted_plugin_root.as_bytes())?;
+        let routine = super::host::routines::resolve_routine(
+            &manifest
+                .native
+                .as_ref()
+                .ok_or(PluginError::InvalidContract)?
+                .routine,
+        )?;
+        match (routine, native_context) {
+            (super::host::routines::NativeRoutineAdapter::YakBridge, Some(context))
+                if self.rhino_lifecycle.authenticated_bridge_generation()?
+                    == Some(context.generation)
+                    && context.provider_build_id == installed.release.provider_build_id
+                    && installed.release.native.as_ref().is_some_and(|native| {
+                        native.contract_digest == context.contract_digest
+                    }) => {}
+            (super::host::routines::NativeRoutineAdapter::ManagedProvider, None) => {}
+            _ => return Err(PluginError::AttachmentRejected),
+        }
         if configuration.package_id != package_id
             || configuration.schema_version != 1
             || configuration.revision != current.revision
@@ -2387,24 +2571,30 @@ impl PluginManager {
             let descriptor = serde_json::to_value(&existing.descriptor)
                 .map_err(|_| PluginError::InvalidContract)?;
             if Self::same_release_resource(&descriptor, &self.installed_resource(&installed)?)
-                && descriptor["configurationRevision"].as_u64() == Some(current.revision)
-                && descriptor["secretRevision"].as_u64()
-                    == Some(current.credential_bundle_revision()?)
-                && descriptor["ordinaryConfiguration"] == current.values
+                && Self::can_reuse_managed_configuration(
+                    &descriptor,
+                    &current,
+                    existing.native_lease_generation,
+                    native_context.map(|context| context.generation),
+                    software_context,
+                )?
             {
                 let mut process = existing.process.lock().await;
                 if process
                     .as_mut()
                     .is_some_and(|process| process.is_running().unwrap_or(false))
                 {
-                    return Ok(existing.descriptor.clone());
+                    if self.installer.records()?.revision != expected_store_revision {
+                        return Err(PluginError::RevisionConflict);
+                    }
+                    return Ok((existing.descriptor.clone(), expected_store_revision));
                 }
                 return Err(PluginError::ProviderExited);
             }
         }
-        let software = installed
-            .software_identity
-            .clone()
+        let software = software_context
+            .cloned()
+            .or_else(|| installed.software_identity.clone())
             .or_else(|| {
                 self.packages
                     .resolve(package_id)
@@ -2455,11 +2645,15 @@ impl PluginManager {
             super::host::manifest::validate_configuration(&rules.ordinary_schema, &values)?;
             desired = self.installer.save_configuration(
                 package_id,
-                self.installer.records()?.revision,
+                expected_store_revision,
                 0,
                 &rules.ordinary_schema,
                 values,
             )?;
+            expected_store_revision = expected_store_revision
+                .checked_add(1)
+                .filter(|revision| *revision <= super::host::types::MAX_REVISION)
+                .ok_or(PluginError::RevisionConflict)?;
         }
         #[cfg(test)]
         eprintln!(
@@ -2473,7 +2667,7 @@ impl PluginManager {
             self.reserve_preparation(&installed.connector_instance_id, maintenance.clone())?;
         let mut preparation = preparation.lock().await;
         let result = async {
-        let store_revision = self.installer.records()?.revision;
+        let store_revision = expected_store_revision;
         let secret_store = super::host::secrets::SecretStore::new(self.installer.clone(),
             self.packages.dlubal_rfem.native_secret_store());
         let secrets = if existing.is_some() {
@@ -2499,6 +2693,9 @@ impl PluginManager {
             "bind":{"host":"127.0.0.1","port":port,"path":"/mcp"},"bearerToken":bearer.as_str(),
             "providerBuildId":installed.release.provider_build_id,"data":{"stateDirectory":data.to_str().ok_or(PluginError::InvalidContract)?},
             "software":{"safeIdentity":software.safe_identity,"build":software.exact_build}});
+        if let Some(context) = native_context {
+            envelope["nativeContext"] = context.private_value();
+        }
         if startup_schema["properties"].get("configuration").is_some() {
             let mut private_configuration = desired.values.clone();
             for (field, value) in &secrets { private_configuration[field] = serde_json::json!(value.expose_str()); }
@@ -2514,6 +2711,19 @@ impl PluginManager {
         let bytes = bytes?;
         drop(secrets);
         drop(reservation);
+        // A Provider may hold an exclusive lifetime lock on this connector's
+        // execution journal. Hand over that same directory only after Agent
+        // maintenance admission and the exact old owner's terminal proof; do
+        // not start a competing generation or evade the lock with fresh state.
+        if self.installer.records()?.revision != store_revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        if let Some(context) = native_context {
+            self.rhino_lifecycle.with_authenticated_bridge(context.generation, || Ok(()))?;
+        }
+        if let Some(existing) = existing.as_ref() {
+            self.handover_prepared_resource(existing, &maintenance).await?;
+        }
         preparation.spawn_attempted = true;
         let spawned = super::host::runtime::ManagedProviderProcess::spawn_owned(
             &directory.join(&installed.release.entrypoint), &directory, &installed.release.module, generation).await;
@@ -2536,14 +2746,25 @@ impl PluginManager {
         descriptor["url"] = serde_json::json!(format!("http://127.0.0.1:{port}/mcp"));
         descriptor["bearerToken"] = serde_json::json!(bearer.as_str());
         descriptor["softwareIdentity"] = serde_json::json!(software.safe_identity);
-        descriptor["connectionState"] = serde_json::json!("unverified");
+        descriptor["connectionState"] = serde_json::json!(if native_context.is_some() {
+            "connected"
+        } else {
+            "unverified"
+        });
         descriptor["ordinaryConfiguration"] = desired.values.clone();
         let descriptor = super::host::agent_contract_validation::decode_private_control(
             &serde_json::to_vec(&descriptor).map_err(|_| PluginError::InvalidContract)?)?;
-        self.finalize_prepared_resource(&maintenance, (store_revision, &desired),
+        self.finalize_prepared_resource_with_native(&maintenance, (store_revision, &desired),
             (descriptor, &software), &mut preparation.candidate,
             Some(Arc::new(super::host::runtime::SchemaBoundStatusDecoder::new(
-                lifecycle_schema, installed.connector_instance_id.clone())))).await
+                lifecycle_schema, installed.connector_instance_id.clone()))),
+            native_context.map(|context| context.generation)).await
+            .and_then(|descriptor| {
+                let committed_revision = store_revision.checked_add(1)
+                    .filter(|revision| *revision <= super::host::types::MAX_REVISION)
+                    .ok_or(PluginError::RevisionConflict)?;
+                Ok((descriptor, committed_revision))
+            })
         }.await;
         if let Err(error) = &result {
             drop(preparation);
@@ -2557,6 +2778,31 @@ impl PluginManager {
                 .remove(&installed.connector_instance_id);
         }
         result
+    }
+
+    fn can_reuse_managed_configuration(
+        descriptor: &serde_json::Value,
+        current: &super::host::configuration::ConfigurationRecord,
+        native_lease_generation: Option<u64>,
+        target_native_lease_generation: Option<u64>,
+        software_context: Option<&super::host::types::SoftwareIdentityV1>,
+    ) -> Result<bool, PluginError> {
+        Ok(
+            descriptor["configurationRevision"].as_u64() == Some(current.revision)
+                && descriptor["resourceRevision"].as_u64()
+                    == Some(current.effective_resource_revision)
+                && descriptor["secretRevision"].as_u64()
+                    == Some(current.credential_bundle_revision()?)
+                && descriptor
+                    .get("ordinaryConfiguration")
+                    .cloned()
+                    .unwrap_or_else(|| serde_json::json!({}))
+                    == current.values
+                && native_lease_generation == target_native_lease_generation
+                && software_context.is_none_or(|software| {
+                    descriptor["softwareIdentity"].as_str() == Some(software.safe_identity.as_str())
+                }),
+        )
     }
 
     fn check_preparation_capacity(&self, connector: &str) -> Result<(), PluginError> {
@@ -2680,6 +2926,7 @@ impl PluginManager {
         Ok(())
     }
 
+    #[cfg(test)]
     async fn finalize_prepared_resource(
         &self,
         maintenance: &ResourceMaintenance,
@@ -2691,8 +2938,35 @@ impl PluginManager {
         candidate: &mut Option<super::host::runtime::ManagedProviderProcess>,
         decoder: Option<Arc<dyn super::host::runtime::ProviderStatusDecoder>>,
     ) -> Result<super::host::agent_contract_generated::ConnectorDescriptorV2, PluginError> {
+        self.finalize_prepared_resource_with_native(
+            maintenance,
+            expected,
+            target,
+            candidate,
+            decoder,
+            None,
+        )
+        .await
+    }
+
+    async fn finalize_prepared_resource_with_native(
+        &self,
+        maintenance: &ResourceMaintenance,
+        expected: (u64, &super::host::configuration::ConfigurationRecord),
+        target: (
+            super::host::agent_contract_generated::ConnectorDescriptorV2,
+            &super::host::types::SoftwareIdentityV1,
+        ),
+        candidate: &mut Option<super::host::runtime::ManagedProviderProcess>,
+        decoder: Option<Arc<dyn super::host::runtime::ProviderStatusDecoder>>,
+        native_lease_generation: Option<u64>,
+    ) -> Result<super::host::agent_contract_generated::ConnectorDescriptorV2, PluginError> {
         if candidate.is_none() {
             return Err(PluginError::ResultUnknown);
+        }
+        if let Some(generation) = native_lease_generation {
+            self.rhino_lifecycle
+                .with_authenticated_bridge(generation, || Ok(()))?;
         }
         let completion = maintenance.completion("completed")?;
         // Ordinary save has its own synchronous Installer CAS. Recheck before
@@ -2730,26 +3004,37 @@ impl PluginManager {
             // A new R2 configure grant must not be used to stop a different release.
             retired.push(Self::retained_stopped_terminal(&old).await?);
         }
-        self.installer.commit_prepared_resource(
-            &maintenance.request,
-            &maintenance.decision,
-            &completion,
-            expected,
-            (&target.0, target.1),
-        )?;
-        let mut process = candidate.take().ok_or(PluginError::ResultUnknown)?;
-        process.observe(decoder);
-        let owned = Arc::new(OwnedManagedResource {
-            process: Mutex::new(Some(process)),
-            descriptor: target.0,
-            verified: StdMutex::new(None),
-            terminal: StdMutex::new(None),
-            retired: StdMutex::new(retired),
-        });
-        self.owned_managed
-            .lock()
-            .map_err(|_| PluginError::ResultUnknown)?
-            .insert(connector, owned.clone());
+        let commit = || {
+            self.installer.commit_prepared_resource(
+                &maintenance.request,
+                &maintenance.decision,
+                &completion,
+                expected,
+                (&target.0, target.1),
+            )?;
+            let mut process = candidate.take().ok_or(PluginError::ResultUnknown)?;
+            process.observe(decoder);
+            let owned = Arc::new(OwnedManagedResource {
+                process: Mutex::new(Some(process)),
+                descriptor: target.0,
+                verified: StdMutex::new(None),
+                attached_revision: AtomicU64::new(0),
+                terminal: StdMutex::new(None),
+                retired: StdMutex::new(retired),
+                native_lease_generation,
+            });
+            self.owned_managed
+                .lock()
+                .map_err(|_| PluginError::ResultUnknown)?
+                .insert(connector, owned.clone());
+            Ok(owned)
+        };
+        let owned = if let Some(generation) = native_lease_generation {
+            self.rhino_lifecycle
+                .with_authenticated_bridge(generation, commit)?
+        } else {
+            commit()?
+        };
         self.publish_snapshot().await?;
         maintenance.finish("completed").await?;
         Ok(owned.descriptor.clone())
@@ -2812,6 +3097,44 @@ impl PluginManager {
         self.get(package_id)
     }
 
+    // Reuse the existing Host reconcile cadence. This prepares transport only;
+    // it never validates a business key through a vendor API or polls paid APIs.
+    async fn reconcile_installed_managed_providers(&self) -> Result<(), PluginError> {
+        for record in self.installer.package_records()? {
+            if !record.enabled {
+                continue;
+            }
+            let Ok(manifest) =
+                super::host::manifest::parse_plugin_manifest(record.trusted_plugin_root.as_bytes())
+            else {
+                continue;
+            };
+            let Some(native) = manifest.native.as_ref() else {
+                continue;
+            };
+            if super::host::routines::resolve_routine(&native.routine)
+                != Ok(super::host::routines::NativeRoutineAdapter::ManagedProvider)
+            {
+                continue;
+            }
+            let Ok(configuration) = self.get_configuration(&record.release.package_id) else {
+                continue;
+            };
+            if configuration
+                .secret_slots
+                .iter()
+                .any(|slot| slot.required_for_engineering && !slot.configured)
+            {
+                continue;
+            }
+            // One unavailable installation must not prevent other independent packages.
+            let _ = self
+                .ensure_provider(&record.release.package_id, &configuration)
+                .await;
+        }
+        Ok(())
+    }
+
     pub fn observe_provider_status(
         &self,
         package_id: &str,
@@ -2848,7 +3171,7 @@ impl PluginManager {
 
     pub async fn verify_connection(
         &self,
-        request: super::commands::VerifyPluginConnectionRequestV1,
+        mut request: super::commands::VerifyPluginConnectionRequestV1,
     ) -> Result<super::host::types::PluginViewV2, PluginError> {
         let _guard = self.mutation.lock().await;
         self.validate_intent(
@@ -2872,6 +3195,73 @@ impl PluginManager {
         {
             return Err(PluginError::MissingSecret);
         }
+        let record = self
+            .installer
+            .package_records()?
+            .into_iter()
+            .find(|record| record.release.package_id == request.package_id)
+            .ok_or(PluginError::InvalidContract)?;
+        let software = self.packages.dlubal_rfem.detect()?;
+        let selected_software = software.iter().find(|identity| {
+            identity.compatibility == Compatibility::Compatible
+                && identity.product == record.release.software.product
+                && identity.architecture == record.release.platform.architecture
+                && record
+                    .release
+                    .software
+                    .supported_builds
+                    .contains(&identity.exact_build)
+        });
+        if selected_software.is_none() {
+            // Installation and saved credentials survive unavailable software.
+            // Detection is local evidence only: it never authenticates a Key.
+            if self.installer.records()?.revision != request.expected_revision {
+                return Err(PluginError::RevisionConflict);
+            }
+            let owned = self
+                .owned_managed
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .get(&record.connector_instance_id)
+                .cloned();
+            if let Some(owned) = owned {
+                // Revoke readiness, not ownership or settlement protection.
+                // The credentials can still be valid while software is absent.
+                *owned
+                    .verified
+                    .lock()
+                    .map_err(|_| PluginError::StorageUnavailable)? = None;
+                self.publish_snapshot().await?;
+            }
+            let mut view = self.get(&request.package_id)?;
+            view.connection_settings.state = if software
+                .iter()
+                .any(|identity| identity.compatibility == Compatibility::UnsupportedBuild)
+            {
+                super::host::types::PluginConnectionStateV1::UnsupportedSoftwareVersion
+            } else {
+                super::host::types::PluginConnectionStateV1::SoftwareUnavailable
+            };
+            return Ok(view);
+        }
+        let prepare_configuration = self.get_configuration(&request.package_id)?;
+        let (_, committed_revision) = self
+            .ensure_provider_under_mutation(
+                &request.package_id,
+                &prepare_configuration,
+                None,
+                selected_software,
+                request.expected_revision,
+                &_guard,
+            )
+            .await?;
+        request.expected_revision = committed_revision;
+        let configuration = self.installer.configuration(&request.package_id)?;
+        let slot = configuration
+            .slots
+            .iter()
+            .find(|slot| slot.field_id == "dlubal-api-key")
+            .ok_or(PluginError::MissingSecret)?;
         let record = self
             .installer
             .package_records()?
@@ -3014,6 +3404,7 @@ impl PluginManager {
                 secret_revision: configuration.credential_bundle_revision()?,
             });
         }
+        self.publish_snapshot().await?;
         let mut view = self.get(&request.package_id)?;
         if response["status"] != "connected" {
             view.connection_settings.state = serde_json::from_value(response["status"].clone())
@@ -3081,6 +3472,24 @@ impl PluginManager {
         self.publish_snapshot().await?;
         maintenance.finish("completed").await?;
         self.get(package_id)
+    }
+
+    async fn handover_prepared_resource(
+        &self,
+        owned: &Arc<OwnedManagedResource>,
+        maintenance: &ResourceMaintenance,
+    ) -> Result<(), PluginError> {
+        let original =
+            serde_json::to_value(&owned.descriptor).map_err(|_| PluginError::InvalidContract)?;
+        let granted =
+            serde_json::to_value(&maintenance.request).map_err(|_| PluginError::InvalidContract)?;
+        if Self::same_release_resource(&original, &granted["resource"]) {
+            self.stop_owned_under_grant(owned, maintenance).await
+        } else {
+            // An update must already have settled the old release under its
+            // own grant. The new release's configure grant cannot stop it.
+            Self::retained_stopped_terminal(owned).await.map(|_| ())
+        }
     }
 
     async fn stop_owned_under_grant(
@@ -4698,7 +5107,17 @@ impl PluginManager {
         event_sink: LifecycleEventSink,
     ) {
         let client = client.with_registered_packages(self.packages.package_ids());
-        *self.agent.write().await = Some(Arc::new(client));
+        {
+            // An old publisher must finish before a new Agent can own the
+            // accepted revision. Use the same snapshot -> Agent lock order.
+            let _snapshot_guard = self.snapshot_publish.lock().await;
+            *self.agent.write().await = Some(Arc::new(client));
+            self.published_revision.store(0, Ordering::Release);
+            if let Ok(mut published) = self.published_connectors.lock() {
+                published.clear();
+            }
+            let _ = self.invalidate_managed_attachments();
+        }
         let _ = self.packages.rhino.detect();
         if let Ok(state) = self.packages.rhino.state() {
             let _ = self.rhino_lifecycle.update_admission(LifecycleAdmission {
@@ -4712,12 +5131,12 @@ impl PluginManager {
         if let Ok(mut current) = self.event_sink.write() {
             *current = Some(event_sink);
         }
-        self.published_revision.store(0, Ordering::Release);
         if !self.reconciliation_started.swap(true, Ordering::AcqRel) {
             let manager = self.clone();
             tauri::async_runtime::spawn(async move {
                 while !manager.closed.load(Ordering::Acquire) {
                     let _ = manager.publish_snapshot().await;
+                    let _ = manager.reconcile_installed_managed_providers().await;
                     tokio::time::sleep(std::time::Duration::from_secs(10)).await;
                 }
             });
@@ -4852,6 +5271,25 @@ impl PluginManager {
         Ok(record)
     }
 
+    async fn drain_native_admission(&self, connector: &str, bridge_generation: u64) {
+        let owned = self
+            .owned_managed
+            .lock()
+            .ok()
+            .and_then(|managed| managed.get(connector).cloned())
+            .filter(|owned| owned.native_lease_generation == Some(bridge_generation));
+        if let (Some(owned), Some(agent)) = (owned, self.agent.read().await.clone()) {
+            let revision = self.published_revision.load(Ordering::Acquire);
+            if revision > 0 {
+                // Withdraw only new admission; this is not an idle proof and
+                // does not release existing logical scopes or unknown writes.
+                let _ = agent
+                    .drain(connector, owned.descriptor.generation.get(), revision)
+                    .await;
+            }
+        }
+    }
+
     async fn observe_rhino_native_peer<P: tokio::io::AsyncRead + Unpin>(
         &self,
         record: &super::host::installer::InstallationRecordV2,
@@ -4884,13 +5322,74 @@ impl PluginManager {
         {
             return Err(PluginError::AttachmentRejected);
         }
+        self.refresh_rhino_admission().await?;
         self.packages.rhino.observe_native_loaded(&native, true)?;
         if let Err(error) = self.installer.observe_native_loading(record, true) {
             self.packages.rhino.observe_native_loaded(&native, false)?;
             return Err(error);
         }
+        let admission = async {
+            self.rhino_lifecycle.begin_connect()?;
+            self.rhino_lifecycle
+                .authenticate_bridge(AuthenticatedBridge {
+                    release_digest: record.archive_digest.clone(),
+                    generation: bridge.generation(),
+                    port: bridge.port(),
+                    capability_digest: bridge.capability_digest().to_owned(),
+                })?;
+            NativeProviderContext::from_session(record, bridge)
+        }
+        .await;
+        let context = match admission {
+            Ok(context) => context,
+            Err(error) => {
+                let _ = self
+                    .rhino_lifecycle
+                    .bridge_disconnected(bridge.generation());
+                let _ = self.packages.rhino.observe_native_loaded(&native, false);
+                let _ = self.installer.observe_native_loading(record, false);
+                self.emit_lifecycle_hint();
+                return Err(error);
+            }
+        };
         self.emit_lifecycle_hint();
+        let mut next_prepare = tokio::time::Instant::now();
         loop {
+            if tokio::time::Instant::now() >= next_prepare {
+                next_prepare = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+                if let Ok(configuration) = self.get_configuration(&record.release.package_id) {
+                    let preparation = self.ensure_provider_with_native(
+                        &record.release.package_id,
+                        &configuration,
+                        Some(&context),
+                    );
+                    tokio::pin!(preparation);
+                    let disconnected = tokio::select! {
+                        biased;
+                        _ = bridge.wait_for_disconnect() => true,
+                        _ = self.rhino_stop.notified() => true,
+                        result = &mut preparation => {
+                            if result.is_ok() {
+                                let _ = self.rhino_lifecycle.provider_ready(context.generation);
+                                let _ = self.rhino_lifecycle.agent_discovered(context.generation);
+                            }
+                            false
+                        }
+                    };
+                    if disconnected {
+                        // Fence synchronously without waiting for the mutation lock. Let the
+                        // existing preparation owner compensate; do not cancel its grant/future.
+                        let _ = self.rhino_lifecycle.bridge_disconnected(context.generation);
+                        let drain = self.drain_native_admission(
+                            &record.connector_instance_id,
+                            context.generation,
+                        );
+                        let _ = tokio::join!(preparation, drain);
+                        let _ = self.publish_snapshot().await;
+                        break;
+                    }
+                }
+            }
             tokio::select! {
                 _ = bridge.wait_for_disconnect() => break,
                 _ = self.rhino_stop.notified() => break,
@@ -4905,10 +5404,34 @@ impl PluginManager {
                 }
             }
         }
-        self.packages.rhino.observe_native_loaded(&native, false)?;
-        let result = self.installer.observe_native_loading(record, false);
+        let _ = self.rhino_lifecycle.bridge_disconnected(context.generation);
+        self.drain_native_admission(&record.connector_instance_id, context.generation)
+            .await;
+        let package_result = self.packages.rhino.observe_native_loaded(&native, false);
+        // Provider preparation may have advanced the MCP resource generation while
+        // this independent Bridge lease stayed alive. Never clear a replacement release.
+        let result = self.installer.package_records().and_then(|records| {
+            if let Some(current) = records.into_iter().find(|current| {
+                current.connector_instance_id == record.connector_instance_id
+                    && current.release == record.release
+                    && current.archive_digest == record.archive_digest
+                    && current
+                        .software_identity
+                        .as_ref()
+                        .map(|identity| (&identity.safe_identity, &identity.exact_build))
+                        == record
+                            .software_identity
+                            .as_ref()
+                            .map(|identity| (&identity.safe_identity, &identity.exact_build))
+            }) {
+                self.installer.observe_native_loading(&current, false)
+            } else {
+                Ok(())
+            }
+        });
+        let _ = self.publish_snapshot().await;
         self.emit_lifecycle_hint();
-        result
+        package_result.and(result)
     }
 
     #[cfg(windows)]
@@ -4987,10 +5510,11 @@ impl PluginManager {
             let generation = match record
                 .generation
                 .checked_add(1)
-                .filter(|value| *value <= super::host::types::MAX_REVISION)
+                .ok_or(PluginError::InvalidContract)
+                .and_then(|candidate| self.rhino_lifecycle.next_bridge_generation(candidate))
             {
-                Some(generation) => generation,
-                None => continue,
+                Ok(generation) => generation,
+                Err(_) => continue,
             };
             let mut pipe = match create_control_pipe_server() {
                 Ok(pipe) => pipe,
@@ -5551,32 +6075,53 @@ impl PluginManager {
         result
     }
 
+    fn invalidate_managed_attachments(&self) -> Result<(), PluginError> {
+        for owned in self
+            .owned_managed
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .values()
+        {
+            owned.attached_revision.store(0, Ordering::Release);
+        }
+        Ok(())
+    }
+
     async fn renew_published_snapshot(
         &self,
         agent: &AgentPluginClient,
         published_revision: u64,
     ) -> Result<(), PluginError> {
-        // This is the accepted Agent control lease; shutdown keeps its existing
-        // terminal-publication path through the same serialized writer.
-        if published_revision == 0
-            || self.published_revision.load(Ordering::Acquire) != published_revision
-        {
-            return Err(PluginError::AttachmentRejected);
+        let result = async {
+            if published_revision == 0
+                || self.published_revision.load(Ordering::Acquire) != published_revision
+            {
+                return Err(PluginError::AttachmentRejected);
+            }
+            // This set belongs to the accepted snapshot. Disabled/retired
+            // owners may remain retained without being advertised to new Runs.
+            let expected = self
+                .published_connectors
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .clone();
+            let status = agent
+                .renew(&self.host_generation, published_revision)
+                .await?;
+            if self.published_revision.load(Ordering::Acquire) != published_revision {
+                return Err(PluginError::AttachmentRejected);
+            }
+            self.apply_agent_status_with_expected(status, published_revision, Some(&expected))
         }
-        let status = agent
-            .renew(&self.host_generation, published_revision)
-            .await?;
-        if status.schema_version != 1
-            || status.host_generation.as_deref() != Some(&self.host_generation)
-            || status.revision != published_revision
-            || !status.lease_active
-            || self.published_revision.load(Ordering::Acquire) != published_revision
-        {
-            return Err(PluginError::AttachmentRejected);
+        .await;
+        if result.is_err() {
+            let _ = self.invalidate_managed_attachments();
         }
         #[cfg(test)]
-        eprintln!("control Host liveness renewed: revision={published_revision}");
-        Ok(())
+        if result.is_ok() {
+            eprintln!("control Host liveness renewed: revision={published_revision}");
+        }
+        result
     }
 
     async fn publish_snapshot(&self) -> Result<(), PluginError> {
@@ -5656,7 +6201,7 @@ impl PluginManager {
                         .is_ok(),
                 ))
             });
-            let (submission, resource, execution_eligible) = self
+            let (submission, resource, mut execution_eligible) = self
                 .await_publication_preparation(&agent, published_revision, &mut renewal, async {
                     preparation
                         .await
@@ -5665,6 +6210,13 @@ impl PluginManager {
                 .await?;
             if self.installer.records()?.revision != expected_store_revision {
                 return Err(PluginError::RevisionConflict);
+            }
+            if record.release.native.is_some() {
+                let live = self.rhino_lifecycle.authenticated_bridge_generation()?;
+                execution_eligible &= live.is_some()
+                    && managed
+                        .get(&record.connector_instance_id)
+                        .is_some_and(|owned| owned.native_lease_generation == live);
             }
             agent.publish_installation(&submission).await?;
             installations.push(
@@ -5682,15 +6234,25 @@ impl PluginManager {
         // from desired configuration or refreshing a previously sampled frame.
         for (record, resource, execution_eligible) in prepared_records {
             if let Some(owned) = managed.get(&record.connector_instance_id) {
-                let connector = serde_json::to_value(&owned.descriptor)
+                let mut connector = serde_json::to_value(&owned.descriptor)
                     .map_err(|_| PluginError::InvalidContract)?;
                 let mut actual_resource = connector.clone();
                 actual_resource
                     .as_object_mut()
                     .ok_or(PluginError::InvalidContract)?
                     .retain(|field, _| resource.get(field).is_some());
-                let process = owned.process.lock().await;
-                let (view, age, sampled_at) = if let Some(process) = process.as_ref() {
+                let mut process = owned.process.lock().await;
+                let (view, age, sampled_at) = if let Some(process) = process.as_mut() {
+                    let alive = process.is_running()?;
+                    connector["connectionState"] = serde_json::json!(if alive
+                        && self.managed_connection_verified(record, owned)?
+                    {
+                        "connected"
+                    } else {
+                        "unverified"
+                    });
+                    // Retain the resource identity and unknown execution owner even
+                    // after parent exit. Only its connection evidence is withdrawn.
                     if execution_eligible {
                         connectors.push(connector.clone());
                     }
@@ -5830,9 +6392,15 @@ impl PluginManager {
                     "control publication acknowledged: revision={revision}, totalMs={}",
                     publication_started.elapsed().as_millis()
                 );
-                self.published_revision.store(revision, Ordering::Release);
                 let result =
                     self.apply_agent_status_with_expected(status, revision, Some(&expected));
+                if result.is_ok() {
+                    *self
+                        .published_connectors
+                        .lock()
+                        .map_err(|_| PluginError::StorageUnavailable)? = expected;
+                    self.published_revision.store(revision, Ordering::Release);
+                }
                 drop(_snapshot_guard);
                 if result.is_ok() {
                     self.emit_lifecycle_hint();
@@ -5859,6 +6427,7 @@ impl PluginManager {
                 result
             }
             Err(error) => {
+                let _ = self.invalidate_managed_attachments();
                 if let Ok(mut current) = self.runtime.lock() {
                     for state in current.values_mut() {
                         state.attachment_state = if state.process_state == "unknown" {
@@ -5944,6 +6513,7 @@ impl PluginManager {
             || status.revision != revision
             || !status.lease_active
         {
+            self.invalidate_managed_attachments()?;
             return Err(PluginError::AttachmentRejected);
         }
         let mut current = self
@@ -5954,37 +6524,62 @@ impl PluginManager {
             .owned_managed
             .lock()
             .map_err(|_| PluginError::StorageUnavailable)?;
-        let mismatched = if let Some(expected) = expected {
-            status.connectors.len() != expected.len()
-                || status
-                    .connectors
-                    .iter()
-                    .map(|connector| connector.connector_instance_id.as_str())
-                    .collect::<BTreeSet<_>>()
-                    .len()
-                    != expected.len()
-                || status.connectors.iter().any(|connector| {
-                    !expected.iter().any(|(id, generation)| {
-                        id == &connector.connector_instance_id
-                            && *generation == connector.generation
-                    })
-                })
-        } else {
-            status.connectors.len() != current.len() + managed.len()
-                || status.connectors.iter().any(|connector| {
-                    current
-                        .get(&connector.connector_instance_id)
-                        .map(|state| state.generation)
-                        .or_else(|| {
-                            managed
-                                .get(&connector.connector_instance_id)
-                                .map(|owned| owned.descriptor.generation.get())
+        let duplicate = status
+            .connectors
+            .iter()
+            .map(|connector| connector.connector_instance_id.as_str())
+            .collect::<BTreeSet<_>>()
+            .len()
+            != status.connectors.len();
+        let mismatched = duplicate
+            || if let Some(expected) = expected {
+                status.connectors.len() != expected.len()
+                    || status
+                        .connectors
+                        .iter()
+                        .map(|connector| connector.connector_instance_id.as_str())
+                        .collect::<BTreeSet<_>>()
+                        .len()
+                        != expected.len()
+                    || status.connectors.iter().any(|connector| {
+                        !expected.iter().any(|(id, generation)| {
+                            id == &connector.connector_instance_id
+                                && *generation == connector.generation
                         })
-                        != Some(connector.generation)
-                })
-        };
+                    })
+            } else {
+                status.connectors.len() != current.len() + managed.len()
+                    || status.connectors.iter().any(|connector| {
+                        current
+                            .get(&connector.connector_instance_id)
+                            .map(|state| state.generation)
+                            .or_else(|| {
+                                managed
+                                    .get(&connector.connector_instance_id)
+                                    .map(|owned| owned.descriptor.generation.get())
+                            })
+                            != Some(connector.generation)
+                    })
+            };
         if mismatched {
+            for owned in managed.values() {
+                owned.attached_revision.store(0, Ordering::Release);
+            }
             return Err(PluginError::AttachmentRejected);
+        }
+        // Validate the entire status before changing any owner. Missing,
+        // waiting or detached connectors withdraw only attachment readiness.
+        for owned in managed.values() {
+            owned.attached_revision.store(0, Ordering::Release);
+        }
+        for connector in &status.connectors {
+            if let Some(owned) = managed.get(&connector.connector_instance_id) {
+                if connector.status == "attached"
+                    && owned.descriptor.generation.get() == connector.generation
+                {
+                    owned.attached_revision.store(revision, Ordering::Release);
+                }
+            }
         }
         drop(managed);
         for state in current.values_mut() {
@@ -7490,6 +8085,8 @@ mod generic_transaction_fixtures;
 
 #[cfg(test)]
 mod generic_package_transaction_tests {
+    include!("manager_installed_tests.rs");
+
     use super::*;
     use crate::plugins::host::{
         marketplace::{
@@ -8526,14 +9123,14 @@ mod generic_package_transaction_tests {
             format!("native/rhino-mcp-bridge-{version}-rh8-win.yak"),
             yak,
         );
-        files.remove("file-manifest.json");
-        files.remove("manifest.json");
+        files.remove("files.json");
+        files.remove("release.json");
         let inventory = canonical_bytes(&serde_json::json!({"schemaVersion":1,"files":files.iter().map(|(path,bytes)|serde_json::json!({"path":path,"byteLength":bytes.len(),"sha256":sha256(bytes)})).collect::<Vec<_>>()})).unwrap();
         release["filesDigest"] = serde_json::json!(sha256(&inventory));
         receipt.release = serde_json::from_value(release).unwrap();
-        files.insert("file-manifest.json".into(), inventory);
+        files.insert("files.json".into(), inventory);
         files.insert(
-            "manifest.json".into(),
+            "release.json".into(),
             canonical_bytes(&receipt.release).unwrap(),
         );
         let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -9512,6 +10109,53 @@ mod generic_package_transaction_tests {
 
     #[tokio::test]
     #[cfg(windows)]
+    async fn native_bootstrap_context_uses_only_the_authenticated_session_identity() {
+        let (_directory, manager, verified, bytes, root, _runner) = setup_rhino_native();
+        let request = super::super::commands::InstallPluginRequestV3 {
+            package_id: "rhino".into(),
+            expected_revision: 1,
+            request_id: uuid::Uuid::new_v4(),
+        };
+        let operation = manager.create_generic_install(&request, &verified).unwrap();
+        manager
+            .commit_generic_package(
+                &operation.operation_id,
+                &request,
+                &verified,
+                &root,
+                10,
+                bytes,
+            )
+            .await
+            .unwrap();
+        show_rhino_software(&_directory, &manager);
+        let record = manager.installer.package_records().unwrap().remove(0);
+        let (session, _client) = native_peer_fixture(&manager, &record, false).await.unwrap();
+        let context = NativeProviderContext::from_session(&record, &session).unwrap();
+        let value = context.private_value();
+        assert_eq!(value["generation"], session.generation());
+        assert_eq!(value["port"], session.port());
+        assert_eq!(value["token"], session.bridge_token());
+        assert_ne!(value["token"], session.provider_token());
+        assert_eq!(value["providerBuildId"], record.release.provider_build_id);
+        let mut wrong = record.clone();
+        wrong.release.provider_build_id = format!("sha256:{}", "e".repeat(64));
+        assert!(NativeProviderContext::from_session(&wrong, &session).is_err());
+        let configuration = manager.get_configuration("rhino").unwrap();
+        let _mutator = manager.mutation.lock().await;
+        let result = tokio::time::timeout(
+            std::time::Duration::from_millis(100),
+            manager.ensure_provider_with_native("rhino", &configuration, Some(&context)),
+        )
+        .await
+        .expect("native preparation must not queue behind a quiescing mutator");
+        assert!(matches!(result, Err(PluginError::PluginBusy)));
+        assert!(manager.owned_managed.lock().unwrap().is_empty());
+        assert!(manager.failed_preparations.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    #[cfg(windows)]
     async fn test_current_native_peer_is_observed_without_provider_ready_and_loss_returns_pending()
     {
         use super::super::host::installer::NativeActivationStateV2;
@@ -9596,6 +10240,13 @@ mod generic_package_transaction_tests {
             configuration_before.effective_resource_revision
         );
         assert_eq!(runner.installs.load(Ordering::SeqCst), 1);
+        // The authenticated observation survives a complete health-check tick,
+        // independently of a Provider that has not reached ready.
+        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        assert_eq!(
+            manager.installer.package_records().unwrap()[0].native_activation,
+            NativeActivationStateV2::Active
+        );
         assert!(
             captured.lock().unwrap().is_empty(),
             "read-only native observation must not request exclusive maintenance"

@@ -259,7 +259,7 @@ it("test_secret_is_write_only_and_cleared", async () => {
     client.verifyConnection.mock.invocationCallOrder[0],
   );
   expect(
-    await screen.findByText(/等待软件启动或 API Server 可用/u),
+    await screen.findByText("凭据已保存，等待软件启动或 API Server 可用"),
   ).toBeVisible();
   expect(screen.queryByText(/^已连接$/u)).not.toBeInTheDocument();
 });
@@ -384,6 +384,11 @@ it.each([
       revision: 9,
       connectionSettings: { ...plugin.connectionSettings, state },
     });
+    client.verifyConnection.mockResolvedValue({
+      ...plugin,
+      revision: 9,
+      connectionSettings: { ...plugin.connectionSettings, state },
+    });
     mount(client);
     await userEvent.click(
       await screen.findByRole("button", { name: "连接设置" }),
@@ -401,6 +406,75 @@ it.each([
     expect(client.setSecret).not.toHaveBeenCalled();
   },
 );
+it.each(["save", "verify"] as const)(
+  "preserves the explicit diagnostic result after stable generic reads (%s)",
+  async (action) => {
+    const client = host({
+      ...configuration,
+      secretSlots: [{ ...slot, configured: true, status: "storedUnverified" }],
+    });
+    const stored: PluginViewV2 = {
+      ...plugin,
+      revision: 9,
+      connectionSettings: {
+        ...plugin.connectionSettings,
+        state: "storedUnverified",
+      },
+    };
+    client.get.mockResolvedValue(stored);
+    client.setSecret.mockResolvedValue(stored);
+    client.verifyConnection.mockResolvedValue({
+      ...stored,
+      connectionSettings: {
+        ...stored.connectionSettings,
+        state: "quotaRestricted",
+      },
+    });
+    mount(client);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "连接设置" }),
+    );
+    if (action === "save") {
+      await userEvent.type(
+        screen.getByLabelText("Dlubal API Key"),
+        "fixture-only-key",
+      );
+    }
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: action === "save" ? "保存并验证连接" : "验证连接",
+      }),
+    );
+    expect(
+      await screen.findByText("本次连接验证结果：API 配额受限"),
+    ).toBeVisible();
+    expect(client.verifyConnection).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/^已连接$/u)).not.toBeInTheDocument();
+  },
+);
+it("rejects a diagnostic response from a different store revision without replay", async () => {
+  const client = host({
+    ...configuration,
+    secretSlots: [{ ...slot, configured: true, status: "storedUnverified" }],
+  });
+  client.get.mockResolvedValue({ ...plugin, revision: 9 });
+  client.verifyConnection.mockResolvedValue({
+    ...plugin,
+    revision: 8,
+    connectionSettings: { ...plugin.connectionSettings, state: "connected" },
+  });
+  mount(client);
+  await userEvent.click(
+    await screen.findByRole("button", { name: "连接设置" }),
+  );
+  await userEvent.click(screen.getByRole("button", { name: "验证连接" }));
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "验证连接" })).toBeEnabled(),
+  );
+  expect(client.verifyConnection).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(/本次连接验证结果/u)).not.toBeInTheDocument();
+  expect(screen.queryByText(/^已连接$/u)).not.toBeInTheDocument();
+});
 it("keeps an uncertain verification result unverified and clears temporary input", async () => {
   const client = host();
   client.verifyConnection.mockRejectedValueOnce({ category: "resultUnknown" });
@@ -807,7 +881,11 @@ it("retains the secret dialog and verified feedback after its parent refresh pub
     "new-key",
   );
   await userEvent.click(screen.getByRole("button", { name: "保存并验证连接" }));
-  expect(await screen.findByText("已读回连接验证结果。")).toBeVisible();
+  expect(
+    await screen.findByText(
+      "本次连接验证结果：凭据已保存，等待软件启动或 API Server 可用",
+    ),
+  ).toBeVisible();
   expect(screen.getByRole("dialog")).toBeVisible();
   expect(screen.getByLabelText("Dlubal API Key")).toHaveValue("");
   expect(client.setSecret).toHaveBeenCalledTimes(1);

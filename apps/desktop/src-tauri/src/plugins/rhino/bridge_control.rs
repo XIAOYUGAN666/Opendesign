@@ -217,6 +217,8 @@ pub struct BridgeSession<P> {
     generation: u64,
     port: u16,
     capability_digest: String,
+    provider_build_id: String,
+    contract_digest: String,
     bridge_token: Zeroizing<String>,
     provider_token: Zeroizing<String>,
     _claim: BridgeLeaseClaim,
@@ -234,6 +236,14 @@ impl<P> BridgeSession<P> {
 
     pub fn capability_digest(&self) -> &str {
         &self.capability_digest
+    }
+
+    pub fn provider_build_id(&self) -> &str {
+        &self.provider_build_id
+    }
+
+    pub fn contract_digest(&self) -> &str {
+        &self.contract_digest
     }
 
     pub fn bridge_token(&self) -> &str {
@@ -310,6 +320,8 @@ where
         generation,
         port,
         capability_digest,
+        provider_build_id: release.provider_build_id.clone(),
+        contract_digest: release.contract_digest.clone(),
         bridge_token,
         provider_token,
         _claim: claim,

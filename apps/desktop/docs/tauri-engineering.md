@@ -149,6 +149,18 @@ Agent Server 使用标准 MCP discovery 获得实际 Provider tool catalog；`ru
 - `verify_plugin_connection`只允许固定 RFEM application-info 只读意图，在原维护 operation 下借用实际 Provider。缺必需 slot 在 Agent／SDK 请求前返回 `missingSecret`；实际存在为 `storedUnverified`，保存或磁盘验证 marker 不等于 Connected。原 completion、独立 Store/config/slot CAS 及当前进程事实都核实后才产生资源级连接证明，不设置5秒 Connected 失效或付费 SDK 轮询。超时／结果未知保留保护；凭据写删也使用同一维护边界，活动任务或未知执行时零原生修改。密钥只由 native Store 经受控短期 bootstrap 进入 Provider，不从 INI、环境或消息补取，不新增明文读回命令。Windows Credential Manager、真实认证和工程后条件仍须实机验收。
 - Rust `export_plugin_contract --v3/--configuration`拥有契约；Desktop既有官方编译器生成消费者。`generate-plugin-contracts.mjs --host-v3-only`只读写V3输出，默认完整生成保持；可配合`--check`检查同一owner产物，避免覆盖其他owner或当前dirty的V2文件。独立插件仓库只导入原始schema字节和生成摘要，不手工复制字段。
 
+### 统一安装制品与连接证据
+
+统一安装记录 V2 使用公共发行布局 `release.json`、`files.json`、`sbom.spdx.json` 与 `tool-preview.json`，包含原生组件时仍使用同一布局；V1 旧记录保留原校验路径，不能通过磁盘文件名猜测或降级信任。Rhino 原生安装 callback 使用安装事务传入的软件身份进行兼容校验，不要求该事务尚未提交的身份已经落盘。
+
+原生 Bridge 租约与 MCP 资源 generation 分别由现有 owner 管理。只有认证过的 Bridge 会话能提供短期私有 native context；它通过现有匿名管道进入已签名 Provider，不进入普通配置、Agent descriptor 或 UI。MCP bearer 独立生成。资源提交与 Bridge 断连由同一同步租约 fence 仲裁；断连撤回新准入并保留旧资源及未知执行保护，不把 EOF 当作工程任务已结算。
+
+连接证据绑定实际 owned resource 的发行、配置、资源和凭据 revision。普通 desired 配置更新不会抹掉旧 Run 的证据；凭据变更或缺失不继承旧证明。RFEM 的必需 Key 仍要求既有只读诊断，保存 Key 或进程 ready 不等于认证成功；没有必需业务凭据的通用 Provider 不借用 RFEM 专属诊断。首次保存 Key 后的显式验证在同一维护边界内准备必要资源，延续请求原始 Store revision 及自身已知提交增量，不等待后台重连，也不通过读取最新 revision 掩盖竞争。检测到软件缺失或不兼容时撤销该资源的旧连接证明，保留凭据、资源 owner 和未结执行保护。发布执行能力同时核对进程存活，Rhino 另须匹配活动 Bridge 租约。以上机制的隔离制品／控制端验证与真实工程软件后条件分别验收。
+
+`mcpReady` 只投影当前 Agent publication 对精确 connector/generation 的有效附着回执，并核对启用、进程存活和当前资源配置；`engineeringReady` 还要求对应软件与凭据的当前工程连接证明。回执必须整份通过校验，续期失败、失效租约或错误 generation 不得保留附着状态。已接受 publication 的 connector 集合仅保留在现有 Host 内存 owner 中；publication revision 与 Installer Store revision 分开，不新增持久化状态。MCP 元数据仍附着而工程连接未验证时，可以只具备前者。
+
+资源换代沿用同一执行 journal 目录及 Provider 的独占锁。Host 在 Agent 维护授权、配置／凭据与启动契约预检后，先取得精确旧进程的空闲、EOF 和空进程树证明，再启动新代；不通过更换目录或移除锁并发启动。跨发行更新只接受旧发行自身授权下已有的终止证明，新发行的 configure grant 不能停止仍活着的旧发行。准备失败继续保留既有补偿 owner、终止证明及未知结果保护，不自动重放工程操作。
+
 ### 开发态 Tauri MCP bridge
 
 - `tauri-plugin-mcp-bridge = "0.13"` 是独立的开发态诊断依赖。`lib.rs` 只在 `cfg(debug_assertions)` 下注册它，并使用 `Config::localhost_only()`；WebSocket 从 `127.0.0.1:9223` 开始选择可用端口。

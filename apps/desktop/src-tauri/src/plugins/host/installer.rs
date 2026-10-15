@@ -32,12 +32,13 @@ use super::{
 const MAX_MEMBER: u64 = 256 * 1024 * 1024;
 const MAX_EXPANDED: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_RECORD_BYTES: u64 = 1024 * 1024;
+const MAX_INVENTORY_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_RECORD_LOG_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_JOURNAL_BYTES: u64 = 64 * 1024;
 const MAX_JOURNAL_LOG_BYTES: u64 = 2 * 1024 * 1024;
 // Raw inventory/schema are byte arrays (at most four JSON bytes per source byte).
 // Record and configuration are separately bounded to MAX_RECORD_BYTES before capture.
-const MAX_UNINSTALL_BYTES: u64 = (8 * 1024 * 1024 + 65536) * 4 + 2 * MAX_RECORD_BYTES + 4096;
+const MAX_UNINSTALL_BYTES: u64 = (MAX_INVENTORY_BYTES + 65536) * 4 + 2 * MAX_RECORD_BYTES + 4096;
 const MAX_UNINSTALL_LOG_BYTES: u64 = MAX_UNINSTALL_BYTES * 8;
 
 /// Signed static bytes; never grants permission to execute a skill script.
@@ -49,6 +50,8 @@ pub struct InstalledSkillFiles {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ArtifactProfile {
+    /// InstallationRecordV2 always uses the common package builder layout.
+    UnifiedPackage,
     ProviderOnly,
     ProviderWithNative,
 }
@@ -64,21 +67,21 @@ impl ArtifactProfile {
 
     fn manifest_file(self) -> &'static str {
         match self {
-            Self::ProviderOnly => "release.json",
+            Self::UnifiedPackage | Self::ProviderOnly => "release.json",
             Self::ProviderWithNative => "manifest.json",
         }
     }
 
     fn inventory_file(self) -> &'static str {
         match self {
-            Self::ProviderOnly => "files.json",
+            Self::UnifiedPackage | Self::ProviderOnly => "files.json",
             Self::ProviderWithNative => "file-manifest.json",
         }
     }
 
     fn sbom_file(self) -> &'static str {
         match self {
-            Self::ProviderOnly => "sbom.spdx.json",
+            Self::UnifiedPackage | Self::ProviderOnly => "sbom.spdx.json",
             Self::ProviderWithNative => "SBOM.spdx.json",
         }
     }
@@ -825,12 +828,16 @@ impl Installer {
         trust.authenticate_receipt(&record.original_receipt)
     }
 
-    fn verify_package_directory(
+    pub(crate) fn verify_package_directory(
         &self,
         directory: &Path,
         record: &InstallationRecordV2,
     ) -> Result<(), PluginError> {
-        self.verify_directory(directory, &record.release)?;
+        self.verify_directory_with_profile(
+            directory,
+            &record.release,
+            ArtifactProfile::UnifiedPackage,
+        )?;
         let root = read_bounded(&directory.join("plugin.json"), 65536)?;
         if root != record.trusted_plugin_root.as_bytes() {
             return Err(PluginError::ArtifactMismatch);
@@ -1802,12 +1809,8 @@ impl Installer {
         let relative = safe_member_path(name)?;
         let directory = self.package_path(&record.release)?;
         let inventory_bytes = read_bounded(
-            &directory.join(if record.release.native.is_some() {
-                "file-manifest.json"
-            } else {
-                "files.json"
-            }),
-            MAX_RECORD_BYTES,
+            &directory.join(ArtifactProfile::UnifiedPackage.inventory_file()),
+            MAX_INVENTORY_BYTES,
         )?;
         if sha256(&inventory_bytes) != record.release.files_digest {
             return Err(PluginError::Tampered);
@@ -1855,9 +1858,9 @@ impl Installer {
         let directory = self.package_path(&current.release)?;
         let inventory_path = checked_existing_path(
             &directory,
-            Path::new(ArtifactProfile::for_release(&current.release).inventory_file()),
+            Path::new(ArtifactProfile::UnifiedPackage.inventory_file()),
         )?;
-        let bytes = read_bounded(&inventory_path, MAX_RECORD_BYTES)?;
+        let bytes = read_bounded(&inventory_path, MAX_INVENTORY_BYTES)?;
         if sha256(&bytes) != current.release.files_digest {
             return Err(PluginError::Tampered);
         }
@@ -2317,7 +2320,7 @@ impl Installer {
             || journal.expected_store_revision == 0
             || journal.expected_store_revision > super::types::MAX_REVISION
             || !valid_digest(&journal.committed_store_digest)
-            || journal.inventory_bytes.len() > 8 * 1024 * 1024
+            || journal.inventory_bytes.len() as u64 > MAX_INVENTORY_BYTES
             || journal.schema_bytes.len() > 65536
             || canonical_bytes(&journal.record)?.len() as u64 > MAX_RECORD_BYTES
             || canonical_bytes(&journal.configuration)?.len() as u64 > MAX_RECORD_BYTES
@@ -2498,7 +2501,7 @@ impl Installer {
             .iter()
             .map(|entry| (entry.path.as_str(), entry))
             .collect();
-        let profile = ArtifactProfile::for_release(&journal.record.release);
+        let profile = ArtifactProfile::UnifiedPackage;
         fn walk(
             root: &Path,
             current: &Path,
@@ -2524,7 +2527,7 @@ impl Installer {
                     .ok_or(PluginError::UnsafeArchive)?
                     .replace('\\', "/");
                 if relative == profile.inventory_file() {
-                    if read_bounded(&path, 8 * 1024 * 1024)? != journal.inventory_bytes {
+                    if read_bounded(&path, MAX_INVENTORY_BYTES)? != journal.inventory_bytes {
                         return Err(PluginError::Tampered);
                     }
                 } else if relative == profile.manifest_file() {
@@ -2623,9 +2626,9 @@ impl Installer {
             inventory_bytes: read_bounded(
                 &checked_existing_path(
                     &directory,
-                    Path::new(ArtifactProfile::for_release(&record.release).inventory_file()),
+                    Path::new(ArtifactProfile::UnifiedPackage.inventory_file()),
                 )?,
-                8 * 1024 * 1024,
+                MAX_INVENTORY_BYTES,
             )?,
             schema_bytes: read_bounded(
                 &checked_existing_path(
@@ -3084,7 +3087,19 @@ impl Installer {
         directory: &Path,
         release: &ReleaseManifestV1,
     ) -> Result<(), PluginError> {
-        let profile = ArtifactProfile::for_release(release);
+        self.verify_directory_with_profile(
+            directory,
+            release,
+            ArtifactProfile::for_release(release),
+        )
+    }
+
+    fn verify_directory_with_profile(
+        &self,
+        directory: &Path,
+        release: &ReleaseManifestV1,
+        profile: ArtifactProfile,
+    ) -> Result<(), PluginError> {
         checked_existing_path(
             &self.root,
             directory
@@ -3100,7 +3115,10 @@ impl Installer {
         if asset_release != *release {
             return Err(PluginError::Tampered);
         }
-        let inventory = read_bounded(&directory.join(profile.inventory_file()), 8 * 1024 * 1024)?;
+        let inventory = read_bounded(
+            &directory.join(profile.inventory_file()),
+            MAX_INVENTORY_BYTES,
+        )?;
         if sha256(&inventory) != release.files_digest {
             return Err(PluginError::Tampered);
         }
@@ -3176,7 +3194,7 @@ impl Installer {
             return Err(PluginError::Tampered);
         }
         let catalog_file = match profile {
-            ArtifactProfile::ProviderOnly => "tool-preview.json",
+            ArtifactProfile::UnifiedPackage | ArtifactProfile::ProviderOnly => "tool-preview.json",
             ArtifactProfile::ProviderWithNative => "contracts/tool-catalog.json",
         };
         if !expected.contains(catalog_file) {
@@ -3194,67 +3212,65 @@ impl Installer {
         {
             return Err(PluginError::Tampered);
         }
-        match profile {
-            ArtifactProfile::ProviderOnly => {
-                for required in ["configuration.schema.json", "NOTICES.txt"] {
-                    if !expected.contains(required) {
-                        return Err(PluginError::Tampered);
-                    }
-                }
-                let configuration: serde_json::Value = serde_json::from_slice(&read_bounded(
-                    &directory.join("configuration.schema.json"),
-                    65536,
-                )?)
-                .map_err(|_| PluginError::Tampered)?;
-                if configuration["type"] != "object"
-                    || configuration["additionalProperties"] != false
-                    || configuration["properties"]
-                        .as_object()
-                        .is_none_or(|fields| {
-                            fields.len() > 128
-                                || fields.keys().any(|name| {
-                                    name.is_empty()
-                                        || name.len() > 128
-                                        || !name.bytes().all(|byte| {
-                                            byte.is_ascii_alphanumeric()
-                                                || matches!(byte, b'_' | b'-' | b'.')
-                                        })
-                                })
-                        })
-                {
+        if matches!(
+            profile,
+            ArtifactProfile::UnifiedPackage | ArtifactProfile::ProviderOnly
+        ) {
+            if !expected.contains("configuration.schema.json")
+                || ((profile == ArtifactProfile::ProviderOnly || release.native.is_none())
+                    && !expected.contains("NOTICES.txt"))
+            {
+                return Err(PluginError::Tampered);
+            }
+            let configuration: serde_json::Value = serde_json::from_slice(&read_bounded(
+                &directory.join("configuration.schema.json"),
+                65536,
+            )?)
+            .map_err(|_| PluginError::Tampered)?;
+            if configuration["type"] != "object"
+                || configuration["additionalProperties"] != false
+                || configuration["properties"]
+                    .as_object()
+                    .is_none_or(|fields| {
+                        fields.len() > 128
+                            || fields.keys().any(|name| {
+                                name.is_empty()
+                                    || name.len() > 128
+                                    || !name.bytes().all(|byte| {
+                                        byte.is_ascii_alphanumeric()
+                                            || matches!(byte, b'_' | b'-' | b'.')
+                                    })
+                            })
+                    })
+            {
+                return Err(PluginError::Tampered);
+            }
+        }
+        if let Some(native) = release.native.as_ref() {
+            for required in [
+                native.relative_path.as_str(),
+                "contracts/protocol.json",
+                "contracts/provider-build.json",
+            ] {
+                if !expected.contains(required) {
                     return Err(PluginError::Tampered);
                 }
             }
-            ArtifactProfile::ProviderWithNative => {
-                let native = release
-                    .native
-                    .as_ref()
-                    .ok_or(PluginError::InvalidContract)?;
-                for required in [
-                    native.relative_path.as_str(),
-                    "contracts/protocol.json",
-                    "contracts/provider-build.json",
-                ] {
-                    if !expected.contains(required) {
-                        return Err(PluginError::Tampered);
-                    }
-                }
-                let (_, native_digest) = file_digest(
-                    &checked_existing_path(directory, &safe_member_path(&native.relative_path)?)?,
+            let (_, native_digest) = file_digest(
+                &checked_existing_path(directory, &safe_member_path(&native.relative_path)?)?,
+                MAX_MEMBER,
+            )?;
+            if native_digest != native.sha256
+                || sha256(&read_bounded(
+                    &directory.join("contracts/protocol.json"),
                     MAX_MEMBER,
-                )?;
-                if native_digest != native.sha256
-                    || sha256(&read_bounded(
-                        &directory.join("contracts/protocol.json"),
-                        MAX_MEMBER,
-                    )?) != native.contract_digest
-                    || sha256(&read_bounded(
-                        &directory.join("contracts/provider-build.json"),
-                        MAX_MEMBER,
-                    )?) != release.provider_build_id
-                {
-                    return Err(PluginError::Tampered);
-                }
+                )?) != native.contract_digest
+                || sha256(&read_bounded(
+                    &directory.join("contracts/provider-build.json"),
+                    MAX_MEMBER,
+                )?) != release.provider_build_id
+            {
+                return Err(PluginError::Tampered);
             }
         }
         Ok(())

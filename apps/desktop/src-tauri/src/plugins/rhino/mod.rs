@@ -282,8 +282,24 @@ impl Package {
             .lock()
             .map_err(|_| PluginError::StorageUnavailable)?;
         Self::validate_release(&record.release)?;
-        self.installer
-            .verify_directory(directory, &record.release)?;
+        if let Some(package) = self
+            .installer
+            .package_records()?
+            .into_iter()
+            .find(|package| package.connector_instance_id == record.connector_instance_id)
+        {
+            if package.release != record.release
+                || package.archive_digest != record.archive_digest
+                || package.generation != record.generation
+            {
+                return Err(PluginError::RevisionConflict);
+            }
+            self.installer
+                .verify_package_directory(directory, &package)?;
+        } else {
+            self.installer
+                .verify_directory(directory, &record.release)?;
+        }
         let native = record
             .release
             .native

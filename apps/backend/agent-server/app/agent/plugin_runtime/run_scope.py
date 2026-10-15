@@ -58,7 +58,7 @@ async def capture_registry_inputs(composition, thread_id, logical_run_id, *, sco
                             raise
                         continue
                     plugins.append(CapturedPluginInput(preview, descriptor, selection))
-        sources = get_skill_runtime_registry().plugin_sources(previews)
+        sources = await asyncio.to_thread(lambda: get_skill_runtime_registry().plugin_sources(previews))
         await registry.pin_inputs(thread_id, scope_ref, host, revision, plugins, expected_previews=previews)
     try:
         yield CapturedScopeInputs(tuple(plugins), tuple(configurations), sources)

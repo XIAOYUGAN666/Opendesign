@@ -28,6 +28,8 @@ pub struct Package {
     secrets: SecretService,
     lifecycle: ProviderLifecycle,
     salt: [u8; 32],
+    #[cfg(test)]
+    pub(crate) software_evidence: std::sync::Mutex<Option<Vec<software::SoftwareEvidence>>>,
 }
 
 impl Package {
@@ -70,10 +72,24 @@ impl Package {
             secrets: SecretService::new(installer, store),
             lifecycle: ProviderLifecycle::default(),
             salt,
+            #[cfg(test)]
+            software_evidence: std::sync::Mutex::new(None),
         }
     }
 
     pub fn detect(&self) -> Result<Vec<SoftwareIdentityV1>, PluginError> {
+        #[cfg(test)]
+        if let Some(evidence) = self
+            .software_evidence
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .as_ref()
+        {
+            return Ok(evidence
+                .iter()
+                .map(|item| software::assess(item, &self.salt))
+                .collect());
+        }
         software::detect(&self.salt)
     }
 

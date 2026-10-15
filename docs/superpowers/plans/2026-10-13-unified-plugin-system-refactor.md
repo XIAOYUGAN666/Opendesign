@@ -1551,17 +1551,20 @@ assert unknown_write_blocks_release and extracted_native_matches_provider
 
 **Files:**
 
-- Modify `M/apps/desktop/src-tauri/src/plugins/{manager.rs,mod.rs}`
-- Modify `M/apps/desktop/src-tauri/src/lib.rs`（仅插件command/composition注册）
-- Modify `M/apps/desktop/src-tauri/build.rs`（仅插件capability contracts）
-- Modify `M/apps/desktop/src/lib/plugins/{client.ts,agent-client.ts}`
-- Modify `M/apps/backend/agent-server/tests/integration/{test_plugin_graph_factory.py,test_plugin_approval_execution.py,test_rhino_plugin_runtime.py}`
-- Modify `P/tests/test_artifact_binding.py`（目标T07已有）
-- Modify `P/.github/workflows/verify.yml`（目标T08已有）
+- Modify `M/apps/desktop/src-tauri/src/plugins/manager.rs`、`host/installer.rs`、`rhino/{bridge_control.rs,lifecycle.rs,mod.rs}`、`dlubal_rfem/{mod.rs,software.rs}`（该共同前缀下的实际 owner 文件）
+- Create `M/apps/desktop/src-tauri/src/plugins/manager_installed_tests.rs`（仅测试 include；真实制品与受控 Bridge／诊断契约）
+- Modify `M/apps/desktop/src-tauri/tests/{plugin_installer.rs,plugin_software_detection.rs,plugin_rhino_lifecycle.rs,minimal_ipc_surface.rs}`、`M/apps/desktop/src-tauri/tests/fixtures/plugins/transactions.rs`
+- Read `M/apps/desktop/src-tauri/src/{lib.rs,plugins/mod.rs}`、`M/apps/desktop/src-tauri/build.rs`、`M/apps/desktop/src/lib/plugins/{client.ts,agent-client.ts}`（T24–T28 已有默认通用接线，不重复注册或改写）
+- Modify `M/apps/desktop/src/components/plugins/plugins/plugin-configuration-panel.tsx`、`M/apps/desktop/src/components/plugins/__tests__/plugin-configuration.test.tsx`（实际诊断返回值与稳定读回）
+- Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/run_scope.py`、`M/apps/backend/agent-server/tests/agent/test_plugin_logical_scope.py`、`M/apps/backend/agent-server/tests/integration/test_rhino_release_process.py`
+- Create `M/apps/backend/agent-server/tests/integration/test_installed_plugin_artifacts.py`
+- Read `M/apps/backend/agent-server/tests/integration/{test_plugin_graph_factory.py,test_plugin_approval_execution.py,test_rhino_plugin_runtime.py}`（现有回归）
+- Modify `M/apps/desktop/docs/{tauri-engineering.md,frontend-engineering.md}`（当前职责与证据边界）
+- Read `P/tests/test_artifact_binding.py`、`P/.github/workflows/verify.yml`（T07／T08 已有目标；T29／T30 真实独立 CI 已验证，本任务不制造重复修改）
 
 **官方接点／Interfaces:** consume生成typedHost/Agent契约与两真实ZIP；安装只走same Installer/sourcebinding，Agent官方MCP、Frontend唯一Runtime；不把P代码路径作为运行依赖。旧fixedstart/attach/reassign control从normalUI撤出，必要原生routines仍在M。
 
-- [ ] **Step 1：test_installed_artifact_runs_with_source_tree_unavailable、test_both_plugins_share_contract_and_ui、test_new_fixture_name_requires_no_core_enum_change。** 在仓库外临时构建输入快照／隔离安装目录运行；该目录只是测试输入，不是Git工作区或分支，测试不移动/隐藏用户真实M源码；test-onlyfilesystem view不包含provider源码即可验证。
+- [x] **Step 1：test_installed_artifact_runs_with_source_tree_unavailable、test_both_plugins_share_contract_and_ui、test_new_fixture_name_requires_no_core_enum_change。** 在仓库外临时构建输入快照／隔离安装目录运行；该目录只是测试输入，不是Git工作区或分支，测试不移动/隐藏用户真实M源码；test-onlyfilesystem view不包含provider源码即可验证。
 
 ```python
 assert installed_artifact_starts_without_main_repo_provider_sources
@@ -1569,10 +1572,18 @@ assert third_fixture_needs_no_new_core_plugin_name_case
 assert no_cross_repository_runtime_import
 ```
 
-- [ ] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/integration/test_plugin_graph_factory.py tests/integration/test_plugin_approval_execution.py tests/integration/test_rhino_plugin_runtime.py`；红灯应真实source依赖/固定分支，新包验证失败不旁路trust。
-- [ ] **Step 3：统一切换PluginManager的genericcomposition、command注册与T24activeclients。** 切默认入口前先按现有owner核清旧未结Run/审批/unknown与native journal，无法安全结清则保留相关旧链和证据；不清Thread/history或强杀软件。M只保留安装/软件探测/Yak/secret/process/Agent组件；P独立CI调用project，不M跨import。编译内置目录仅明确可信cache种子、T35切正式single来源；不增加第二长期更新市场或普通UI任意asset导入。
-- [ ] **Step 4：合同检查、Agent集成、Tauriowner focused、Desktop完整typecheck/Jest/build通过。** 目标P full suites已通过；安装后的所有依赖来自自包含artifact，当前源目录仅开发／测试目标。独立Skills原流程回归。
-- [ ] **Step 5：出口／失败：** 隔离候选路径完整可测试，但主仓库旧Provider/专属leaf直到T32–T35证据闭合后T36退役；任何失败不覆盖日常用户完整安装/Thread或未结journal。
+- [x] **Step 2：Run（Agent）** `./.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests/integration/test_plugin_graph_factory.py tests/integration/test_plugin_approval_execution.py tests/integration/test_rhino_plugin_runtime.py`；红灯应真实source依赖/固定分支，新包验证失败不旁路trust。
+- [x] **Step 3：统一切换PluginManager的genericcomposition、command注册与T24activeclients。** 切默认入口前先按现有owner核清旧未结Run/审批/unknown与native journal，无法安全结清则保留相关旧链和证据；不清Thread/history或强杀软件。M只保留安装/软件探测/Yak/secret/process/Agent组件；P独立CI调用project，不M跨import。编译内置目录仅明确可信cache种子、T35切正式single来源；不增加第二长期更新市场或普通UI任意asset导入。
+- [x] **Step 4：合同检查、Agent集成、Tauriowner focused、Desktop完整typecheck/Jest/build通过。** 目标P full suites已通过；安装后的所有依赖来自自包含artifact，当前源目录仅开发／测试目标。独立Skills原流程回归。
+- [x] **Step 5：出口／失败：** 隔离候选路径完整可测试，但主仓库旧Provider/专属leaf直到T32–T35证据闭合后T36退役；任何失败不覆盖日常用户完整安装/Thread或未结journal。
+
+**本轮实际验收（T31）：** 默认 composition／typed client 已在 T24–T28 接通，本任务复用而未重复注册。两包使用同一 Installer、PluginManager、通用页面和 MCP discovery；Host 在隔离临时安装根启动制品自带 Python，固定 `-I -s -B` 与清理后的环境不依赖 M／P Provider 源码。Agent 的 `test_installed_artifact_metadata_uses_generic_typed_contract_without_sources` 分别验证 RFEM 8／Rhino 70 工具与发行绑定预览摘要；第三名字 fixture、共享页面和独立 Skills 由对应 Rust／Jest 测试覆盖，不宣称存在三个同名端到端测试，也未移动真实源码树。原生 WebView 与工程软件后条件仍属于 T32–T34。
+
+**实际命令与结果：** `M/apps/backend/agent-server` 的 `uv run --no-sync python -B -m pytest -p no:cacheprovider -q -rs` 最终1182 passed、50 skipped、4条框架 warnings（878.97秒）；包括显式传入两真实候选 ZIP／receipt 的 installed-artifact 测试。50项跳过为28项 PostgreSQL／API 与22项 live model／E2B／RFEM，未算通过。`M/apps/desktop` 完整 Jest 为94 suites／531 tests passed，typecheck 与生产 Next build exit0。`M/apps/desktop/src-tauri` 最终 `cargo test` 为451 passed、24 ignored、47组结果，`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo check` 均通过；最后纯测试字符串借用修正再跑对应替换测试，1 passed。MSVC 库路径仅在命令进程中设置，未改全局环境或依赖。
+
+**实际安装制品与安全交接：** 同一完整 RFEM 候选（SHA256 `5587c07504ac0c391494200113a8dc91829e21f74e32ccb7db750f67d13b59e4`）无 Key 安装／空普通配置回归1 passed（485.28秒），立即配置后 Verify／软件身份换代／软件消失证明撤回回归1 passed（1222.13秒）。Rhino 候选 SHA256 `37291e9fbd19dddd708476ff8da2ca598961b68238690afaf7ca80e3450c1656` 的私有 native context／真实打包 Provider／附着与 EOF 保护回归最终1 passed（133.17秒）。Host 测试只增加临时 publisher trust 并签名绑定同字节制品；诊断、软件观察、凭据与 Bridge 为明确受控输入，不代表真实厂商认证、Rhino 几何或 Stable 发行。生产保留原 journal 和独占锁，在已有维护授权与预检后取得旧进程严格终止证明再启动新代；跨发行只能沿用旧发行自身已取得的 terminal proof。对应跨发行三场景真实受控进程回归先复现 AttachmentRejected，再1 passed（2.17秒）；真实锁双进程探针也确认活 owner 拒绝竞争者、退出后继任者可获得锁，未调用工程 API。
+
+**自审与限制：** 原先立即 Verify 不启动 Provider、RFEM 产品身份不匹配、大 inventory 被错误套1MiB上限、空普通配置省略导致不可复用、附着 ready 固定 false、旧软件证明未撤回、运行目录锁冲突均保留红灯记录后修复；无扩大超时／freshness、删除断言或绕过签名。Agent 冷 Skills 读取复用 `asyncio.to_thread`，不另建运行时；前端显示本次诊断结果而不覆盖 Host 实时状态。最终 Sol High 审查通过。原链接失败、Clippy 测试分配告警与中间借用编译失败均保留，不计通过。本地 SDD 保存实际命令、日志、制品参数和冻结哈希；41个原有修改文件哈希保持不变，未删除旧 Provider／Thread／日常 journal。T35 唯一正式来源及 Stable 最终授权、T36 退役条件继续有效。
 
 ## 阶段 G：真实软件验收、唯一发行切换与清理
 

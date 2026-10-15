@@ -51,11 +51,7 @@ fn installed_skills_only_project_signed_inventory_bytes_and_reject_tampering() {
         assert!(installer
             .package_skill_files(&record, &wrong_trust)
             .is_err());
-        let inventory_path = package.join(if native {
-            "file-manifest.json"
-        } else {
-            "files.json"
-        });
+        let inventory_path = package.join("files.json");
         let inventory = fs::read(&inventory_path).unwrap();
         fs::write(&inventory_path, b"{}").unwrap();
         assert_eq!(
@@ -76,6 +72,98 @@ mod fixtures;
 use desktop_core::plugins::host as transaction_host;
 #[path = "fixtures/plugins/transactions.rs"]
 mod transactions;
+
+#[test]
+fn signed_inventory_larger_than_one_mebibyte_supports_installed_skill_reads() {
+    use desktop_core::plugins::host::{
+        installer::PackageInstallOperationContext,
+        trust::{canonical_bytes, sha256},
+    };
+    use ed25519_dalek::{Signer, SigningKey};
+    use std::{collections::BTreeMap, io::Read};
+
+    let (_, archive, raw, trust, mut receipt) =
+        transactions::signed_package(false, false, "fixture-engineering", false, "0.1.0");
+    let mut source = zip::ZipArchive::new(Cursor::new(archive)).unwrap();
+    let mut files = BTreeMap::new();
+    for index in 0..source.len() {
+        let mut member = source.by_index(index).unwrap();
+        let mut bytes = Vec::new();
+        member.read_to_end(&mut bytes).unwrap();
+        files.insert(member.name().to_owned(), bytes);
+    }
+    // Legal JSON whitespace exercises the real 2 MiB inventory boundary with
+    // the same few signed files, not thousands of artificial filesystem writes.
+    let mut inventory = vec![b' '; 2 * 1024 * 1024];
+    inventory.extend_from_slice(&files["files.json"]);
+    assert!(inventory.len() > 1024 * 1024 && inventory.len() < 8 * 1024 * 1024);
+    serde_json::from_slice::<serde_json::Value>(&inventory).unwrap();
+    receipt.release.files_digest = sha256(&inventory);
+    files.insert("files.json".into(), inventory);
+    files.insert(
+        "release.json".into(),
+        canonical_bytes(&receipt.release).unwrap(),
+    );
+    let mut output = ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, bytes) in files {
+        output
+            .start_file(name, SimpleFileOptions::default())
+            .unwrap();
+        output.write_all(&bytes).unwrap();
+    }
+    let bytes = output.finish().unwrap().into_inner();
+    receipt.archive.byte_length = bytes.len() as u64;
+    receipt.archive.sha256 = sha256(&bytes);
+    receipt.signature = SigningKey::from_bytes(&[9; 32])
+        .sign(&receipt.signing_bytes().unwrap())
+        .to_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let verified = trust.verify(&receipt, 10, None).unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let installer = Installer::open(root.path()).unwrap();
+    installer
+        .install_package(
+            &verified,
+            &bytes,
+            &PackageInstallOperationContext {
+                cancelled: &AtomicBool::new(false),
+                operation_id: uuid::Uuid::new_v4(),
+                connector_id: &format!("ci_{}", "8".repeat(32)),
+                expected_revision: 1,
+                accepted_at: 10,
+                trusted_plugin_root: &raw,
+                report_stage: |_| {},
+            },
+        )
+        .unwrap();
+    let record = installer.package_records().unwrap().remove(0);
+    installer.verify_package_record(&record, &trust).unwrap();
+    // This public API first reads the inventory and then reads each skill via
+    // package_file: both paths must accept the same authenticated inventory.
+    let skills = installer
+        .package_skill_files(&record, &trust)
+        .expect("verified inventory above 1 MiB must support inventory-bound package_file reads");
+    assert_eq!(skills.len(), 1);
+    assert_eq!(
+        skills[0].files["SKILL.md"],
+        b"Synthetic fixture skill; engineering runtime not available"
+    );
+}
+
+#[test]
+fn installation_record_size_limit_remains_one_mebibyte() {
+    let root = tempfile::tempdir().unwrap();
+    let installer = Installer::open(root.path()).unwrap();
+    let mut record = vec![b' '; 1024 * 1024];
+    record.extend_from_slice(br#"{"schemaVersion":1,"revision":1,"installations":[]}"#);
+    fs::write(root.path().join("installations.json"), record).unwrap();
+    assert!(
+        matches!(installer.records(), Err(PluginError::Tampered)),
+        "raising the inventory limit must not raise the installation record limit"
+    );
+}
 
 #[test]
 fn signed_preview_requires_canonical_original_bytes() {
