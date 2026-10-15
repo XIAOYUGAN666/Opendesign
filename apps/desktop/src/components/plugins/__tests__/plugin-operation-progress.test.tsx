@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import { PluginOperationProgress } from "@/components/plugins/plugins/plugin-operation-progress";
 import type { PluginOperationV3 } from "@/lib/plugins/generated/host-contract.v3";
@@ -7,7 +8,7 @@ function operation(
   overrides: Partial<PluginOperationV3> = {},
 ): PluginOperationV3 {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     operationId: "8b2f6c3d-5a36-4d34-9b93-b2e3ebc5c1e2",
     packageId: "rhino",
     kind: "install",
@@ -56,6 +57,51 @@ describe("PluginOperationProgress", () => {
     expect(
       screen.queryByRole("button", { name: "取消" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("submits cancellation for the visible operation only and waits for owner acknowledgement", async () => {
+    const onCancel = jest.fn(async () => undefined);
+    const { rerender } = render(
+      <PluginOperationProgress operation={operation()} onCancel={onCancel} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /^取消$/u }));
+    expect(onCancel).toHaveBeenCalledWith(
+      "8b2f6c3d-5a36-4d34-9b93-b2e3ebc5c1e2",
+    );
+    expect(screen.queryByText("安装已取消")).not.toBeInTheDocument();
+    rerender(
+      <PluginOperationProgress
+        operation={operation({
+          state: "cancelled",
+          canCancel: false,
+          cancelRequested: true,
+        })}
+        onCancel={onCancel}
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("安装已取消");
+    expect(
+      screen.queryByRole("button", { name: /^取消$/u }),
+    ).not.toBeInTheDocument();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("clamps inconsistent download completion while keeping unknown totals indeterminate", () => {
+    const { rerender } = render(
+      <PluginOperationProgress
+        operation={operation({ bytesCompleted: 2048, bytesTotal: 1024 })}
+      />,
+    );
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
+      "aria-valuenow",
+      "100",
+    );
+    rerender(
+      <PluginOperationProgress operation={operation({ bytesTotal: null })} />,
+    );
+    expect(screen.getByRole("progressbar")).not.toHaveAttribute(
+      "aria-valuenow",
+    );
   });
 
   it("keeps interrupted failures visible with safe guidance", () => {

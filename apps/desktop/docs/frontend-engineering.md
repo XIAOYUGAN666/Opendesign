@@ -230,6 +230,10 @@ Todo 展示直接消费同一 runtime 的 `useLangChainState("todos")`。`todo-l
 
 ## 性能改进顺序
 
+配置表单区分首次读取的 revision 与本 scope 已稳定读回的 revision。自身保存／验证完成后的父级刷新或迟到确认不得重挂表单并丢失成功提示；只有同一 client/package/generation 的权威读回能推进确认值。外部更高 revision 仍清除旧草稿并重新读取，CAS 始终使用实际配置读回的 revision。
+
+插件浏览器 fixture 已验证安装缺 Key／软件、一次配置引导、三档权限、冲突与取消，以及四视口三主题的 Dialog。离线目录保留、busy 解除和同名内置 Skill 均为合成状态，不证明 Host 签名缓存、真实任务结束或本机独立导入；真实任务结束另有生产 Agent／官方 Runtime 证据，原生与工程验收仍须独立完成。
+
 以下是审查与后续验收标准，不表示当前已完成测量或优化。
 
 1. **记录基线。** 使用 production static build，在固定 Windows/浏览器版本、视口和数据集测量。分别记录前端首屏、Agent/API ready、页面切换、Composer 输入、长对话滚动；服务启动和模型首 token 耗时不混为 UI 渲染耗时。

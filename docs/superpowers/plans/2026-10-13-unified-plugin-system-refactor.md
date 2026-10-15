@@ -12,7 +12,7 @@
 
 **Status / Authorization:** 用户已正式批准并授权完整 T01–T36 实施；按当前 DAG、Superpowers 实施／TDD／验证及逐任务审查推进。每任务完成验收后独立 Commit、普通 fast-forward Push 并核实远程 SHA，不夹带无关修改或既有未经授权历史。T06 公开仓库创建、必要源码同步和 Actions 验证已授权；正式 Stable Release／市场收录必须等待最后确认。当前阶段任务证据见下表；历史文档轮次的未执行记录不作为当前进度。
 
-### 实施记录（2026-10-13—15）
+### 实施记录（2026-10-13—16）
 
 执行基线：`D:/AI/Opendesign`，分支 `005-desktop-agent-product`，HEAD `97d238637b6ae71054ee2c1c285092aadcebd33d`；工作区／index 干净，`origin/005-desktop-agent-product` 实际远程 SHA 相同。两份批准文档及五角色配置已经存在于该基线；没有新 worktree／分支。当前显式依赖表核对为 36 任务、113 条直接依赖、无环；此前实施记录的 95 是计数错误，依赖边未变，历史文档检查计数不替代当前 DAG。
 
@@ -39,6 +39,7 @@
 | T21 | 稳定 action/claim、真实 registry/MCPAdapter/官方恢复组件验证；focused155／最终 full977 passed、49 skipped、2既有beta warnings；五SHA冻结，Sol High复审批准 | M Commit `6839192247f621e6926a882def513c2fddc996b4` 已普通 Push 到 `origin/005-desktop-agent-product`，实际远程 SHA 精确核实；本任务无 P 源码／契约变更 |
 | T15 | 延迟原生激活及真实 BridgeSession 组件验证；focused10，最终Rust365 passed／18 ignored，fmt／Clippy／check及Sol High审查通过，五SHA冻结 | M Commit `c7b9413fb694f01a9d445556cefb60f001dc282a` 已普通 Push 到 `origin/005-desktop-agent-product`，实际远程 SHA 精确核实；本任务无 P 变更 |
 | T22 | 生产 task-end／整群审批／精确 owner 结算及双模式 API／PG 联验通过；最终 Agent `1058 passed, 49 skipped, 2 warnings in 1163.62s (0:19:23)`，API575／16skip；37源码测试SHA冻结，Sol High复审批准 | M Commit `a7367e46184eb5f8c8240dd245666b12b2848559` 已普通 Push 到 `origin/005-desktop-agent-product`，实际远程 SHA 精确核实；本任务无 P 变更 |
+| T28 | 最终浏览器14 passed／49.5s、完整Jest94 suites／528 passed；typecheck／scoped lint／format／生产build通过，六文件摘要／Sol High Approved；fixture与实机边界见任务正文 | 本任务验收完成；当前提交与远程核实结果记 ignored 交付台账，不宣称尚未发生的Push |
 | 其他任务  | 尚未验收                                                                                                                                                                                                                    | 无任务 Commit／Push                                                                                                                                                                                                                     |
 
 初始实施会话未暴露角色参数时，按已批准 TOML 显式派发模型／强度；当前接口已暴露 `agent_type`，直接使用已加载的 od_explorer／od_deep_analyst／od_implementer／od_reviewer／od_verifier 角色，不静默继承或回退。曾发生 pending_init 名额与模型容量限制，按实际 live 状态恢复任务，不据此声称任务完成。最多 3 子智能体，不含主智能体。
@@ -1418,13 +1419,16 @@ expect(lateEndResultAppliedToAnotherThread).toBe(false);
 
 - Modify `M/apps/desktop/tests/e2e/plugin-management.spec.ts`
 - Modify `M/apps/desktop/tests/e2e/skill-catalog.spec.ts`
-- Modify `M/apps/desktop/src/lib/plugins/browser-fixture.ts`
+- Reuse `M/apps/desktop/src/lib/plugins/browser-fixture.ts`（未修改生产 fallback）
+- Modify `M/apps/desktop/src/lib/plugins/e2e-client.ts`（仅已有显式 E2E alias）
+- Modify `M/apps/desktop/src/components/plugins/plugins/plugin-configuration-panel.tsx`
+- Modify `M/apps/desktop/src/components/plugins/__tests__/plugin-configuration.test.tsx`
 - Modify `M/apps/desktop/src/components/plugins/__tests__/plugin-operation-progress.test.tsx`
 - Reuse `M/apps/desktop/playwright.config.ts`（不改全局并发/marker）
 
 **官方接点／Interfaces:** consumeT09真实shape fixture和现有串行Playwright isolation；produce market/detail/install/navigation/config/三档/nativepending/Stop/busy/更新卸载/独立导入Skills的UI行为证据，不生成另一operation authority。
 
-- [ ] **Step 1：在E2E加入 test无软件先安装、同名native工具、关闭待审批旧任务、结束再卸载、乱序事件、配置冲突、缓存断网、同名独立Skills、无Key一次引导/稍后/后续更换、重装保留Key/Rhino不弹、已保存未启动与真实分类fixture。** assert持续状态和下一实际请求，不是只toast截图。
+- [x] **Step 1：在E2E加入 test无软件先安装、同名native工具、关闭待审批旧任务、结束再卸载、乱序事件、配置冲突、缓存断网、同名独立Skills、无Key一次引导/稍后/后续更换、重装保留Key/Rhino不弹、已保存未启动与真实分类fixture。** assert持续状态和下一实际请求，不是只toast截图。
 
 ```typescript
 expect(requestsAfterPausedUninstall).toHaveLength(0);
@@ -1436,10 +1440,12 @@ expect(noPromptAfterRehydrateOrRhinoInstall).toBe(true);
 expect(savedKeyWithUnavailableSoftwareShownConnected).toBe(false);
 ```
 
-- [ ] **Step 2：Run（Desktop）** `pnpm exec playwright test tests/e2e/plugin-management.spec.ts tests/e2e/skill-catalog.spec.ts`；初始目标断言FAIL，启动/fixture错误单列。
-- [ ] **Step 3：只修目标组件/client/fixture的真实缺口。** 使用现有PluginRuntimeProvider操作投影，保持fixture显式启动/隔离、无生产test权限；用官方Browser skill进行当前页面/console/交互观察，截图放仓库外。
-- [ ] **Step 4：E2E绿灯＋1440×900/1024×768/1920×1080/390×844，light/dark/system，键盘搜索、Dialog focus、权限、密钥输入、取消、卸载。** 每状态对照DesignSystem/现有页面，不改风格；100/125/150%Windows缩放在T34native验证。
-- [ ] **Step 5：出口／失败：** 记录URL/title/console/交互及截图限度，fixture不得声称Yak或工程软件通过。计划发布前production bundle不包含fixturecredential/入口。
+- [x] **Step 2：Run（Desktop）** `pnpm exec playwright test tests/e2e/plugin-management.spec.ts tests/e2e/skill-catalog.spec.ts`；初始目标断言FAIL，启动/fixture错误单列。
+- [x] **Step 3：只修目标组件/client/fixture的真实缺口。** 使用现有PluginRuntimeProvider操作投影，保持fixture显式启动/隔离、无生产test权限；用官方Browser skill进行当前页面/console/交互观察，截图放仓库外。
+- [x] **Step 4：E2E绿灯＋1440×900/1024×768/1920×1080/390×844，light/dark/system，键盘搜索、Dialog focus、权限、密钥输入、取消、卸载。** 每状态对照DesignSystem/现有页面，不改风格；100/125/150%Windows缩放在T34native验证。
+- [x] **Step 5：出口／失败：** 记录URL/title/console/交互及截图限度，fixture不得声称Yak或工程软件通过。计划发布前production bundle不包含fixturecredential/入口。
+
+**实际验收（2026-10-16）：** 初始行为红灯2 failed／1 passed；浏览器进一步暴露自身 revision 确认导致表单重挂，新增组件3项真实失败后修复，配置组件35 passed。最终 Playwright 14 passed／49.5s，四视口三主题12张外部截图；Root复看390暗色及1440暗色无横向溢出。完整 Jest 94 suites／528 passed，typecheck及六文件lint／format通过，Sol High两处范围审查Approved。成功用例JSON附件持久化：无pageerror，唯一console error为冲突测试主动409，其余插件用例无warning/error。命令参数错误及中间失败保留，不计行为红灯。离线仅fixture目录保留、同名Skills仅内置来源身份、busy解除仅合成事实，不替代Host签名缓存／本机导入／真实结束任务；真实END另见T27，原生缩放及工程调用归T34。生产build与最终Git交付另记实施表。
 
 ## 阶段 F：两个 Provider 迁移
 

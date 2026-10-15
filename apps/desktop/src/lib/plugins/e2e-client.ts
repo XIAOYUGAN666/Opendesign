@@ -4,6 +4,7 @@ import type {
   PluginConfigurationV1,
   PluginOperationV3,
   PluginViewV2,
+  PluginConnectionStateV1,
 } from "./generated/host-contract.v3";
 export const pluginFixtureLabel =
   "PLUGIN_E2E_FIXTURE_ONLY：确定性浏览器夹具不会执行原生安装、凭据、MCP 或工程软件操作。";
@@ -15,6 +16,37 @@ const configurations = new Map<string, PluginConfigurationV1>();
 const operations = new Map<string, PluginOperationV3>();
 const lifecycleListeners = new Set<(hint: PluginLifecycleHint) => void>();
 const operationListeners = new Set<(operation: PluginOperationV3) => void>();
+// This module is selected only by the explicit NEXT_PUBLIC_E2E build alias.
+// It models Host replies, never native credentials, signed installation or MCP.
+const commands: { command: string; packageId: string }[] = [];
+const busy = new Set<string>();
+let verificationState: PluginConnectionStateV1 = "softwareUnavailable";
+if (typeof window !== "undefined") {
+  Object.assign(window, {
+    __pluginE2E: {
+      commands,
+      setBusy(id: string, value: boolean) {
+        if (value) busy.add(id);
+        else busy.delete(id);
+      },
+      setVerificationState(state: PluginConnectionStateV1) {
+        verificationState = state;
+      },
+      patch,
+      view(id: string) {
+        return structuredClone(get(id));
+      },
+      emitOperation(operation: PluginOperationV3) {
+        operationListeners.forEach((listener) =>
+          listener(structuredClone(operation)),
+        );
+      },
+      operation(id: string) {
+        return structuredClone(operations.get(id));
+      },
+    },
+  });
+}
 function fail(category: string): never {
   throw Object.freeze({ category });
 }
@@ -36,25 +68,55 @@ function check(r: { packageId: string; expectedRevision: number }) {
 }
 function configuration(id: string): PluginConfigurationV1 {
   const p = get(id);
-  return (
-    configurations.get(id) ?? {
-      packageId: id,
-      schemaVersion: 1,
-      revision: p.revision,
-      configurationSchema: { type: "object", additionalProperties: false },
-      ordinarySchema: { type: "object", additionalProperties: false },
-      effectiveResourceRevision: 0,
-      pendingApply: false,
-      secretSlots: [],
-      values: {},
-    }
-  );
+  const secretProperties =
+    id === "dlubal-rfem"
+      ? {
+          "dlubal-api-key": {
+            type: "string",
+            title: "Dlubal API Key",
+            format: "password",
+            writeOnly: true,
+            minLength: 1,
+            maxLength: 4096,
+            description:
+              "[Dlubal API Key 获取指南](https://apidocs.dlubal.com/access_control.html)",
+          },
+        }
+      : {};
+  const current = configurations.get(id) ?? {
+    packageId: id,
+    schemaVersion: 1,
+    configurationSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: secretProperties,
+      ...(id === "dlubal-rfem"
+        ? {
+            title: "Dlubal RFEM",
+            description:
+              "RFEM 插件已安装。使用建模、计算和结果读取功能前，需要配置 Dlubal API Key。",
+            required: ["dlubal-api-key"],
+          }
+        : {}),
+    },
+    ordinarySchema: { type: "object", additionalProperties: false },
+    effectiveResourceRevision: 0,
+    pendingApply: false,
+    values: {},
+  };
+  return {
+    ...current,
+    revision: p.revision,
+    secretSlots: p.connectionSettings.secretSlots,
+  };
 }
 function begin(
   r: { packageId: string; requestId: string; expectedRevision: number },
   kind: PluginOperationV3["kind"],
 ): PluginOperationV3 {
   check(r);
+  commands.push({ command: kind, packageId: r.packageId });
+  if (kind !== "install" && busy.has(r.packageId)) fail("pluginBusy");
   const now = Date.now();
   const op: PluginOperationV3 = {
     schemaVersion: 3,
@@ -89,12 +151,45 @@ function begin(
     operations.set(op.operationId, completed);
     patch(r.packageId, {
       installationState:
-        kind === "uninstall" || kind === "purge" ? "notInstalled" : "installed",
+        kind === "uninstall" || kind === "purge"
+          ? "notInstalled"
+          : r.packageId === "rhino"
+            ? "activationPending"
+            : "installed",
+      enabled:
+        kind === "install"
+          ? true
+          : kind === "update"
+            ? get(r.packageId).enabled
+            : false,
+      connectionSettings:
+        r.packageId === "dlubal-rfem"
+          ? {
+              state: get(r.packageId).connectionSettings.secretSlots.some(
+                (slot) => slot.configured,
+              )
+                ? "storedUnverified"
+                : "missingSecret",
+              secretSlots: get(r.packageId).connectionSettings.secretSlots
+                .length
+                ? get(r.packageId).connectionSettings.secretSlots
+                : [
+                    {
+                      componentId: "provider",
+                      fieldId: "dlubal-api-key",
+                      configured: false,
+                      requiredForEngineering: true,
+                      revision: 0,
+                      status: "missingSecret",
+                    },
+                  ],
+            }
+          : get(r.packageId).connectionSettings,
       engineeringReady: false,
       mcpReady: false,
     });
     operationListeners.forEach((listener) => listener(completed));
-  }, 50);
+  }, 1000);
   return structuredClone(op);
 }
 export function createPluginHostClient(): PluginHostClient {
@@ -137,6 +232,8 @@ export function createPluginHostClient(): PluginHostClient {
     },
     async setSecret(r) {
       check(r);
+      commands.push({ command: "setSecret", packageId: r.packageId });
+      if (busy.has(r.packageId)) fail("pluginBusy");
       const current = get(r.packageId);
       const slots = current.connectionSettings.secretSlots.filter(
         (s) => s.fieldId !== r.fieldId,
@@ -161,6 +258,8 @@ export function createPluginHostClient(): PluginHostClient {
     },
     async deleteSecret(r) {
       check(r);
+      commands.push({ command: "deleteSecret", packageId: r.packageId });
+      if (busy.has(r.packageId)) fail("pluginBusy");
       const current = get(r.packageId);
       return patch(r.packageId, {
         connectionSettings: {
@@ -176,11 +275,18 @@ export function createPluginHostClient(): PluginHostClient {
     },
     async verifyConnection(r) {
       check(r);
+      commands.push({ command: "verifyConnection", packageId: r.packageId });
+      if (
+        get(r.packageId).connectionSettings.secretSlots.some(
+          (slot) => slot.requiredForEngineering && !slot.configured,
+        )
+      )
+        fail("missingSecret");
       return patch(r.packageId, {
         engineeringReady: false,
         connectionSettings: {
           ...get(r.packageId).connectionSettings,
-          state: "softwareUnavailable",
+          state: verificationState,
         },
       });
     },

@@ -756,3 +756,95 @@ it("does not verify when configuration read-back crosses an external Host revisi
   expect(client.verifyConnection).not.toHaveBeenCalled();
   expect(screen.getByLabelText("Dlubal API Key")).toHaveValue("");
 });
+
+it("retains ordinary save feedback after its parent refresh publishes the saved Host revision", async () => {
+  const client = host();
+  function LiveView() {
+    const [current, setCurrent] = useState(plugin);
+    return (
+      <PluginConfigurationPanel
+        plugin={current}
+        client={client as unknown as PluginHostClient}
+        initialIntent={null}
+        onInitialIntentConsumed={() => {}}
+        onRefresh={async () => setCurrent(await client.get())}
+      />
+    );
+  }
+  render(<LiveView />);
+  await userEvent.selectOptions(
+    await screen.findByRole("combobox", { name: "单位" }),
+    "m",
+  );
+  await userEvent.click(screen.getByRole("button", { name: "保存普通配置" }));
+  expect(
+    await screen.findByText("普通配置已保存，下一新任务生效。"),
+  ).toBeVisible();
+  expect(screen.getByRole("combobox", { name: "单位" })).toHaveValue("m");
+  expect(client.setConfiguration).toHaveBeenCalledTimes(1);
+});
+
+it("retains the secret dialog and verified feedback after its parent refresh publishes the final Host revision", async () => {
+  const client = host();
+  function LiveView() {
+    const [current, setCurrent] = useState(plugin);
+    const [intent, setIntent] = useState<typeof initialIntent | null>(
+      initialIntent,
+    );
+    return (
+      <PluginConfigurationPanel
+        plugin={current}
+        client={client as unknown as PluginHostClient}
+        initialIntent={intent}
+        onInitialIntentConsumed={() => setIntent(null)}
+        onRefresh={async () => setCurrent(await client.get())}
+      />
+    );
+  }
+  render(<LiveView />);
+  await userEvent.type(
+    await screen.findByLabelText("Dlubal API Key"),
+    "new-key",
+  );
+  await userEvent.click(screen.getByRole("button", { name: "保存并验证连接" }));
+  expect(await screen.findByText("已读回连接验证结果。")).toBeVisible();
+  expect(screen.getByRole("dialog")).toBeVisible();
+  expect(screen.getByLabelText("Dlubal API Key")).toHaveValue("");
+  expect(client.setSecret).toHaveBeenCalledTimes(1);
+  expect(client.verifyConnection).toHaveBeenCalledTimes(1);
+});
+
+it("does not reset on a late acknowledged revision but resets a draft on a newer external revision", async () => {
+  const client = host();
+  const view = mount(client);
+  await userEvent.selectOptions(
+    await screen.findByRole("combobox", { name: "单位" }),
+    "m",
+  );
+  await userEvent.click(screen.getByRole("button", { name: "保存普通配置" }));
+  await screen.findByText("普通配置已保存，下一新任务生效。");
+  view.rerender(
+    <PluginConfigurationPanel
+      {...view.props}
+      plugin={{ ...plugin, revision: 4 }}
+    />,
+  );
+  expect(screen.getByText("普通配置已保存，下一新任务生效。")).toBeVisible();
+  await userEvent.selectOptions(
+    screen.getByRole("combobox", { name: "单位" }),
+    "mm",
+  );
+  view.rerender(
+    <PluginConfigurationPanel
+      {...view.props}
+      plugin={{ ...plugin, revision: 5 }}
+    />,
+  );
+  await waitFor(() =>
+    expect(screen.getByRole("combobox", { name: "单位" })).toHaveValue("m"),
+  );
+  expect(
+    screen.queryByText("普通配置已保存，下一新任务生效。"),
+  ).not.toBeInTheDocument();
+  expect(client.setConfiguration).toHaveBeenCalledTimes(1);
+});

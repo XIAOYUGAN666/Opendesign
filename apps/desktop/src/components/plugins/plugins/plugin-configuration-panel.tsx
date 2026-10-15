@@ -162,17 +162,19 @@ export function PluginConfigurationPanel(props: Props) {
     client: props.client,
     packageId: props.plugin.packageId,
     revision: props.plugin.revision,
+    confirmedRevision: props.plugin.revision,
     generation: 0,
   });
   if (
     identity.client !== props.client ||
     identity.packageId !== props.plugin.packageId ||
-    (!pending && identity.revision !== props.plugin.revision)
+    (!pending && props.plugin.revision > identity.confirmedRevision)
   ) {
     setIdentity({
       client: props.client,
       packageId: props.plugin.packageId,
       revision: props.plugin.revision,
+      confirmedRevision: props.plugin.revision,
       generation: identity.generation + 1,
     });
     if (pending) setPending(false);
@@ -182,6 +184,16 @@ export function PluginConfigurationPanel(props: Props) {
       key={`${props.plugin.packageId}:${identity.generation}`}
       {...props}
       readRevision={identity.revision}
+      onConfirmedRevision={(revision) => {
+        setIdentity((current) =>
+          current.client === props.client &&
+          current.packageId === props.plugin.packageId &&
+          current.generation === identity.generation &&
+          revision > current.confirmedRevision
+            ? { ...current, confirmedRevision: revision }
+            : current,
+        );
+      }}
       onPendingChange={(value) => {
         setPending(value);
         props.onPendingChange?.(value);
@@ -200,7 +212,11 @@ function ConfigurationContent({
   onRunQuickAction,
   onPendingChange,
   readRevision,
-}: Props & { readonly readRevision: number }) {
+  onConfirmedRevision,
+}: Props & {
+  readonly readRevision: number;
+  readonly onConfirmedRevision: (revision: number) => void;
+}) {
   const id = useId();
   const scope = useRef<object | null>(null);
   useLayoutEffect(() => {
@@ -332,6 +348,10 @@ function ConfigurationContent({
       throw { category: "revisionConflict" };
     setViewRead({ client, value: nextView });
     accept(config, nextView.revision);
+    // Only this stable owner read acknowledges a revision. Keep the epoch's
+    // initial read seed unchanged, so our own events do not remount the dialog
+    // or start an initial fetch that overwrites a newer draft.
+    onConfirmedRevision(nextView.revision);
     return { view: nextView, configuration: config };
   };
   const request = (revision: number) => ({
