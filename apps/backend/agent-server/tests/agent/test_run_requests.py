@@ -1,11 +1,10 @@
 import pytest
+from app.security.run_requests import RunRequestMiddleware
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.testclient import TestClient
-
-from app.security.run_requests import RunRequestMiddleware
 
 
 async def echo(request: Request):
@@ -101,3 +100,143 @@ def test_default_join_stream_uses_safe_public_modes():
         response = client.get(path)
         assert "debug" not in response.json()["stream_mode"]
         assert "messages-tuple" in response.json()["stream_mode"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "value", [{}, {"thread_id": "not-a-uuid"}, {"thread_id": None}]
+)
+async def test_runtime_search_requires_explicit_uuid_thread(value):
+    from types import SimpleNamespace
+
+    from app.security.auth import allow_thread_search
+
+    assert (
+        await allow_thread_search(
+            SimpleNamespace(user=SimpleNamespace(identity="runtime")), value
+        )
+        is False
+    )
+
+
+@pytest.mark.asyncio
+async def test_runtime_search_revalidates_exact_binding_and_current_schema(monkeypatch):
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    import app.security.auth as security
+    from app.workspaces.thread_binding import ThreadBinding, binding_filter
+    from langgraph_sdk import Auth
+
+    thread, workspace = uuid4(), uuid4()
+    ctx = SimpleNamespace(user=SimpleNamespace(identity="runtime"))
+    bound = ThreadBinding(workspace, 1)
+    calls = []
+
+    async def metadata(requested):
+        assert requested == thread
+        return {"graph_schema_version": security.GRAPH_SCHEMA_VERSION}, bound
+
+    async def validate(binding):
+        calls.append(binding)
+
+    monkeypatch.setattr(security, "_bound_thread_metadata", metadata)
+    monkeypatch.setattr(security, "_revalidate_binding", validate)
+    assert await security.allow_thread_search(
+        ctx, {"thread_id": thread, "metadata": {}}
+    ) == binding_filter(bound)
+    assert calls == [bound]
+    assert (
+        await security.allow_thread_search(
+            ctx, {"thread_id": thread, "metadata": {"workspace_id": str(uuid4())}}
+        )
+        is False
+    )
+
+    async def stale(requested):
+        return {}, bound
+
+    monkeypatch.setattr(security, "_bound_thread_metadata", stale)
+    with pytest.raises(Auth.exceptions.HTTPException):
+        await security.allow_thread_search(ctx, {"thread_id": thread})
+    monkeypatch.setattr(security, "_bound_thread_metadata", metadata)
+
+    async def invalid(binding):
+        raise Auth.exceptions.HTTPException(
+            status_code=409, detail="WORKSPACE_BINDING_CHANGED"
+        )
+
+    monkeypatch.setattr(security, "_revalidate_binding", invalid)
+    with pytest.raises(Auth.exceptions.HTTPException):
+        await security.allow_thread_search(ctx, {"thread_id": thread})
+
+
+@pytest.mark.asyncio
+async def test_cancel_marker_is_exact_and_never_authorizes_state_or_other_runs(
+    monkeypatch,
+):
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    import app.security.auth as security
+    from app.workspaces.thread_binding import ThreadBinding, binding_filter
+
+    thread, run, workspace = uuid4(), uuid4(), uuid4()
+    ctx = SimpleNamespace(user=SimpleNamespace(identity="ui"))
+    bound = ThreadBinding(workspace, 1)
+
+    async def metadata(requested):
+        assert requested == thread
+        return {"graph_schema_version": security.GRAPH_SCHEMA_VERSION}, bound
+
+    async def validate(binding):
+        assert binding == bound
+
+    monkeypatch.setattr(security, "_bound_thread_metadata", metadata)
+    monkeypatch.setattr(security, "_revalidate_binding", validate)
+    value = {
+        "thread_id": thread,
+        "action": "interrupt",
+        "metadata": {"run_ids": [run], "status": None},
+    }
+    assert await security.allow_thread_update(ctx, value) is False
+    marker = security.RUN_CANCEL_CONTEXT.set((thread, run))
+    try:
+        assert await security.allow_thread_update(ctx, value) == binding_filter(bound)
+        for patch in [
+            {"action": "rollback"},
+            {"metadata": {"run_ids": [uuid4()], "status": None}},
+            {"metadata": {"run_ids": [run, run], "status": None}},
+            {"metadata": {"run_ids": [run], "status": "running"}},
+            {"thread_id": uuid4()},
+        ]:
+            assert await security.allow_thread_update(ctx, {**value, **patch}) is False
+        assert await security.allow_thread_update(ctx, {"thread_id": thread}) is False
+        assert (
+            await security.allow_thread_update(
+                SimpleNamespace(user=SimpleNamespace(identity="runtime")), value
+            )
+            is False
+        )
+    finally:
+        security.RUN_CANCEL_CONTEXT.reset(marker)
+    assert await security.allow_thread_update(ctx, value) is False
+
+
+@pytest.mark.asyncio
+async def test_cancel_request_marker_is_cleared_when_downstream_fails(monkeypatch):
+    from uuid import uuid4
+
+    from app.security.auth import RUN_CANCEL_CONTEXT
+
+    thread, run = uuid4(), uuid4()
+    monkeypatch.setenv('AGENT_SERVER_UI_TOKEN','isolated-ui-token')
+    async def downstream(scope, receive, send):
+        assert RUN_CANCEL_CONTEXT.get() == (thread, run)
+        raise RuntimeError('controlled downstream failure')
+    async def receive(): return {'type':'http.request','body':b'', 'more_body':False}
+    async def send(message): pass
+    scope = {'type':'http', 'method':'POST', 'path':f'/threads/{thread}/runs/{run}/cancel', 'query_string':b'wait=1&action=interrupt', 'headers':[(b'authorization',b'Bearer isolated-ui-token')]}
+    with pytest.raises(RuntimeError, match='controlled downstream failure'):
+        await RunRequestMiddleware(downstream)(scope, receive, send)
+    assert RUN_CANCEL_CONTEXT.get() is None

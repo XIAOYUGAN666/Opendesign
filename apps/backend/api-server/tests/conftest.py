@@ -17,7 +17,7 @@ def _test_admin_url() -> str:
     return admin_url
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture
 def postgres_url() -> Iterator[str]:
     admin_url = _test_admin_url()
     database_name = f"api_server_test_{uuid4().hex}"

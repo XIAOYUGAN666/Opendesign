@@ -813,3 +813,335 @@ async def test_heartbeat_failure_aborts_and_kills_before_finish_can_report_succe
     assert error.value.category == "API_SERVER_UNAVAILABLE"
     assert "abort" in api.calls
     assert lifecycle.kill_calls == [lifecycle.record]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "case",
+    [
+        "exact",
+        "wrong-generation",
+        "missing-generation",
+        "wrong-lease",
+        "identity-unknown",
+        "kill-fails",
+    ],
+)
+async def test_end_settlement_requires_exact_environment_identity_and_confirmed_cleanup(
+    monkeypatch, case
+):
+    """Owner boundary simulation; this does not contact or prove live E2B."""
+    import os
+
+    import app.workspace_runtime.api_server_client as api_module
+    import app.workspace_runtime.sandbox.lifecycle as lifecycle_module
+    import httpx
+    import langgraph_sdk
+    from app.agent.approval_state import PendingApprovalSnapshot
+    from app.workspace_runtime.api_server_client import ApiServerWorkspaceClient
+    from app.workspace_runtime.environment import load_workspace_control_environment
+
+    from tests.agent.test_approval_resume_boundary import effective
+
+    thread = uuid4()
+    context = effective(thread)
+    reference = DraftReference(
+        task_id=uuid4(),
+        logical_run_id=context.logical_run_id,
+        interrupt_id="end-draft",
+        overlay_version=1,
+    )
+    context = context.model_copy(
+        update={"workspace_task_id": reference.task_id, "workspace_overlay_version": 1}
+    )
+    lifecycle = FakeLifecycle(
+        kill_error="SANDBOX_CLEANUP_REQUIRED" if case == "kill-fails" else None
+    )
+    record = lifecycle.record.model_copy(
+        update={
+            "workspace_id": context.workspace_id,
+            "thread_id": thread,
+            "workspace_binding_version": 1,
+            "generation": context.sandbox_generation,
+            "lease_id": context.workspace_run_lease_id,
+            "permission_profile_revision": 1,
+            "state": "idle",
+        }
+    )
+    if case == "wrong-generation":
+        record = record.model_copy(update={"generation": 2})
+    if case == "wrong-lease":
+        record = record.model_copy(update={"lease_id": uuid4()})
+    if case == "missing-generation":
+        context = context.model_copy(update={"sandbox_generation": None})
+    pending = PendingApprovalSnapshot(thread, context, (), reference)
+    verified, abandoned = [], []
+
+    async def verify(current):
+        verified.append(current)
+        return case != "identity-unknown"
+
+    lifecycle.verify_provider_identity = verify
+    monkeypatch.setattr(
+        lifecycle_module, "WorkspaceSandboxLifecycle", lambda **kwargs: lifecycle
+    )
+    for key, value in {
+        "AGENT_SERVER_URL": "http://127.0.0.1:8123",
+        "AGENT_SERVER_RUNTIME_TOKEN": "isolated-runtime",
+        "API_SERVER_URL": "http://127.0.0.1:8124",
+        "API_SERVER_AGENT_TOKEN": "isolated-api",
+    }.items():
+        monkeypatch.setenv(key, value)
+
+    async def api_handler(request):
+        if request.url.path.endswith("/unresolved"):
+            return httpx.Response(200, json=[])
+        assert (
+            request.url.path
+            == f"/api/internal/v1/workspace-tasks/{reference.task_id}/drafts/abandon"
+        )
+        abandoned.append(request)
+        return httpx.Response(
+            200,
+            json={
+                **reference.storage_value(),
+                "state": "abandoned",
+                "cleanupComplete": True,
+            },
+        )
+
+    api = ApiServerWorkspaceClient(
+        load_workspace_control_environment(os.environ),
+        transport=httpx.MockTransport(api_handler),
+    )
+    monkeypatch.setattr(api_module, "ApiServerWorkspaceClient", lambda environment: api)
+
+    async def store_handler(request):
+        assert request.method == "GET" and request.url.path == "/store/items"
+        return httpx.Response(200, json={"value": record.storage_value()})
+
+    from langgraph_sdk.client import LangGraphClient
+    def client(**kwargs):
+        return LangGraphClient(httpx.AsyncClient(base_url=kwargs['url'], headers=kwargs['headers'], transport=httpx.MockTransport(store_handler)))
+    monkeypatch.setattr(langgraph_sdk, 'get_client', client)
+    if case == 'kill-fails':
+        with pytest.raises(WorkspaceSandboxLifecycleError): await WorkspaceExecutionSession.abandon_pending_draft(pending)
+        assert len(lifecycle.kill_calls) == 1 and not abandoned
+    else:
+        assert await WorkspaceExecutionSession.abandon_pending_draft(pending) is (case=='exact')
+        assert len(lifecycle.kill_calls) == (1 if case=='exact' else 0)
+        assert len(abandoned) == (1 if case=='exact' else 0)
+    assert len(verified) == (1 if case in {'exact','identity-unknown','kill-fails'} else 0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "case",
+    [
+        "exact",
+        "prior-overlay",
+        "already-aborted",
+        "lost-abort-response",
+        "abort-no-ack",
+        "wrong-workspace",
+        "wrong-thread",
+        "wrong-logical",
+        "wrong-binding",
+        "wrong-generation",
+        "wrong-lease",
+        "missing-lease",
+        "completed",
+        "unsafe-changeset",
+    ],
+)
+async def test_end_without_a_draft_settles_only_the_exact_frozen_lease(
+    monkeypatch, case
+):
+    """Real typed HTTP client/SDK store transport; lifecycle is simulated, not E2B."""
+    import os
+
+    import app.workspace_runtime.api_server_client as api_module
+    import app.workspace_runtime.sandbox.lifecycle as lifecycle_module
+    import httpx
+    import langgraph_sdk
+    from app.agent.approval_state import PendingApprovalSnapshot
+    from app.workspace_runtime.api_server_client import ApiServerWorkspaceClient
+    from app.workspace_runtime.environment import load_workspace_control_environment
+    from langgraph_sdk.client import LangGraphClient
+
+    from tests.agent.test_approval_resume_boundary import effective
+
+    thread = uuid4()
+    context = effective(thread).model_copy(
+        update={
+            "workspace_task_id": uuid4(),
+            "workspace_overlay_version": 7 if case == "prior-overlay" else 0,
+        }
+    )
+    original_lease = context.workspace_run_lease_id
+    lifecycle = FakeLifecycle()
+    record = lifecycle.record.model_copy(
+        update={
+            "workspace_id": context.workspace_id,
+            "thread_id": thread,
+            "workspace_binding_version": 1,
+            "permission_profile_revision": 1,
+            "lease_id": original_lease,
+            "state": "idle",
+        }
+    )
+
+    async def verify(current):
+        return True
+
+    async def kill(current):
+        nonlocal record
+        lifecycle.kill_calls.append(current)
+        record = current.model_copy(
+            update={"state": "disposed", "sandbox_id": None, "lease_id": None}
+        )
+        return record
+
+    lifecycle.verify_provider_identity, lifecycle.kill = verify, kill
+    monkeypatch.setattr(
+        lifecycle_module, "WorkspaceSandboxLifecycle", lambda **kwargs: lifecycle
+    )
+    for key, value in {
+        "AGENT_SERVER_URL": "http://127.0.0.1:8123",
+        "AGENT_SERVER_RUNTIME_TOKEN": "isolated-runtime",
+        "API_SERVER_URL": "http://127.0.0.1:8124",
+        "API_SERVER_AGENT_TOKEN": "isolated-api",
+    }.items():
+        monkeypatch.setenv(key, value)
+    lease = {
+        "schemaVersion": 1,
+        "leaseId": str(original_lease),
+        "workspaceId": str(context.workspace_id),
+        "threadId": str(thread),
+        "runId": str(context.logical_run_id),
+        "workspaceBindingVersion": 1,
+        "workspaceRevision": 1,
+        "syncPolicyVersion": 1,
+        "state": "interrupted",
+        "heartbeatDeadline": None,
+        "sandboxGeneration": 1,
+    }
+    for corruption, key in [
+        ("wrong-workspace", "workspaceId"),
+        ("wrong-thread", "threadId"),
+        ("wrong-logical", "runId"),
+        ("wrong-lease", "leaseId"),
+    ]:
+        if case == corruption:
+            lease[key] = str(uuid4())
+    if case == "wrong-binding":
+        lease["workspaceBindingVersion"] = 2
+    if case == "wrong-generation":
+        lease["sandboxGeneration"] = 2
+    if case == "missing-lease":
+        context = context.model_copy(update={"workspace_run_lease_id": None})
+    if case in {"already-aborted", "completed"}:
+        lease["state"] = "aborted" if case == "already-aborted" else "completed"
+    calls = []
+
+    async def api_handler(request):
+        calls.append((request.method, request.url.path))
+        if request.url.path.endswith("/unresolved"):
+            if lease["state"] in {"aborted", "completed"}:
+                return httpx.Response(200, json=[])
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        key: lease[key]
+                        for key in [
+                            "schemaVersion",
+                            "leaseId",
+                            "workspaceId",
+                            "threadId",
+                            "workspaceBindingVersion",
+                            "state",
+                            "heartbeatDeadline",
+                            "sandboxGeneration",
+                        ]
+                    }
+                    | {
+                        "snapshotId": None,
+                        "changeSetId": str(uuid4())
+                        if case == "unsafe-changeset"
+                        else None,
+                        "changeSetState": "ready"
+                        if case == "unsafe-changeset"
+                        else None,
+                    }
+                ],
+            )
+        if request.method == "POST":
+            assert (
+                request.url.path
+                == f"/api/internal/v1/workspace-run-leases/{original_lease}/abort"
+            )
+            if case != "abort-no-ack":
+                lease["state"] = "aborted"
+            if case == "lost-abort-response":
+                raise httpx.ReadTimeout("lost exact abort response")
+        else:
+            assert (
+                request.url.path
+                == f"/api/internal/v1/workspace-run-leases/{original_lease}"
+            )
+        return httpx.Response(200, json=lease)
+
+    api = ApiServerWorkspaceClient(
+        load_workspace_control_environment(os.environ),
+        transport=httpx.MockTransport(api_handler),
+    )
+    monkeypatch.setattr(api_module, "ApiServerWorkspaceClient", lambda environment: api)
+
+    async def store_handler(request):
+        return httpx.Response(200, json={"value": record.storage_value()})
+
+    monkeypatch.setattr(
+        langgraph_sdk,
+        "get_client",
+        lambda **kwargs: LangGraphClient(
+            httpx.AsyncClient(
+                base_url=kwargs["url"],
+                headers=kwargs["headers"],
+                transport=httpx.MockTransport(store_handler),
+            )
+        ),
+    )
+    pending = PendingApprovalSnapshot(thread, context, ())
+    if case in {
+        "lost-abort-response",
+        "wrong-lease",
+        "wrong-workspace",
+        "wrong-thread",
+    }:
+        with pytest.raises(WorkspaceRuntimeClientError):
+            await WorkspaceExecutionSession.abandon_pending_draft(pending)
+        if case == "lost-abort-response":
+            assert (
+                await WorkspaceExecutionSession.abandon_pending_draft(pending) is True
+            )
+            assert sum(method == "POST" for method, path in calls) == 1
+            assert len(lifecycle.kill_calls) == 1
+    else:
+        assert await WorkspaceExecutionSession.abandon_pending_draft(pending) is (
+            case in {"exact", "prior-overlay", "already-aborted"}
+        )
+    assert all("/workspace-tasks/" not in path for method, path in calls), (
+        "no draft cannot authorize deleting a cumulative task overlay"
+    )
+    if case in {
+        "completed",
+        "wrong-workspace",
+        "wrong-thread",
+        "wrong-logical",
+        "wrong-binding",
+        "wrong-generation",
+        "missing-lease",
+        "unsafe-changeset",
+    }:
+        assert all(method != "POST" for method, path in calls)

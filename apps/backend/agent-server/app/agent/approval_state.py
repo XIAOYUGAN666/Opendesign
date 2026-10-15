@@ -39,6 +39,10 @@ class PendingApprovalSnapshot:
     workspace_draft: DraftReference | None = None
     pending_actions: tuple[dict[str, object], ...] = ()
     thread_grants: tuple[dict[str, object], ...] = ()
+    checkpoint_id: str | None = None
+    messages: tuple[dict[str, object], ...] = ()
+    writer: str | None = None
+    permission_evaluations: tuple[dict[str, object], ...] = ()
 
 
 class ApprovalStateClient:
@@ -47,8 +51,76 @@ class ApprovalStateClient:
     def __init__(self, environment: PermissionProfileControlEnvironment) -> None:
         self._environment = environment
 
+    def _client(self):
+        from langgraph_sdk import get_client
+
+        return get_client(
+            url=self._environment.agent_server_url,
+            api_key=None,
+            timeout=_state_request_timeout(),
+            headers={
+                "authorization": "Bearer "
+                + self._environment.agent_server_runtime_token.get_secret_value()
+            },
+        )
+
+    async def update_for_end(
+        self,
+        thread_id: UUID,
+        checkpoint_id: str,
+        patch: dict[str, object] | None,
+        as_node: str,
+    ) -> dict[str, object]:
+        from app.security.approval_resume import get_approval_resume_coordinator
+
+        coordinator = get_approval_resume_coordinator()
+        payload = {"values": patch, "checkpoint_id": checkpoint_id, "as_node": as_node}
+        ticket = coordinator.issue_end_write(thread_id, payload)
+        try:
+            async with self._client() as client:
+                await client.threads.update_state(
+                    str(thread_id),
+                    patch,
+                    checkpoint_id=checkpoint_id,
+                    as_node=as_node,
+                    headers={"x-task-end-intent": ticket},
+                )
+                return await client.threads.get_state(str(thread_id))
+        finally:
+            coordinator.discard_end_write(ticket)
+
+    async def read_attempt(self, identity):
+        from app.agent.params.middleware.approval.gate import (
+            ATTEMPT_NAMESPACE,
+            ExecutionAttempt,
+            attempt_key,
+        )
+
+        async with self._client() as client:
+            record = await client.store.get_item(
+                ATTEMPT_NAMESPACE + (identity.thread_id,), attempt_key(identity)
+            )
+        if record is None:
+            return None
+        attempt = ExecutionAttempt.model_validate(record["value"])
+        if attempt.identity != identity.storage_value():
+            raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE")
+        return attempt
+
+    async def is_quiescent(self, thread_id: UUID) -> bool:
+        async with self._client() as client:
+            for status in ("pending", "running"):
+                runs = await client.runs.list(str(thread_id), status=status, limit=1)
+                if not isinstance(runs, list) or runs:
+                    return False
+        return True
+
     async def read_scope_terminal(self, scope, admissions):
         """Official acceptance and checkpoint read-back; absence is not rejection."""
+        from app.security.approval_resume import end_blocks_scope_settlement
+
+        if end_blocks_scope_settlement(scope.thread_id):
+            return "retained", set()
         from langgraph_sdk import get_client
 
         from app.agent.params.middleware.approval.gate import (
@@ -60,15 +132,27 @@ class ApprovalStateClient:
             PLUGIN_ADMISSION_KEY,
             PLUGIN_SCOPE_KEY,
         )
+
         thread = str(scope.thread_id)
-        headers = {"authorization": "Bearer " + self._environment.agent_server_runtime_token.get_secret_value()}
-        async with get_client(url=self._environment.agent_server_url, headers=headers) as client:
+        headers = {
+            "authorization": "Bearer "
+            + self._environment.agent_server_runtime_token.get_secret_value()
+        }
+        async with get_client(
+            url=self._environment.agent_server_url, headers=headers
+        ) as client:
             for active_status in ("pending", "running"):
-                active = await client.runs.list(thread, limit=100, offset=0, status=active_status)
+                active = await client.runs.list(
+                    thread, limit=100, offset=0, status=active_status
+                )
                 if not isinstance(active, list):
                     return "unverifiable", set()
-                if any(not isinstance(run, dict) or run.get("thread_id") != thread
-                       or run.get("status") != active_status for run in active):
+                if any(
+                    not isinstance(run, dict)
+                    or run.get("thread_id") != thread
+                    or run.get("status") != active_status
+                    for run in active
+                ):
                     return "unverifiable", set()
                 if active:
                     return "retained", set()
@@ -78,32 +162,53 @@ class ApprovalStateClient:
                 if not isinstance(page, list):
                     raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE")
                 for run in page:
-                    if (not isinstance(run, dict) or run.get("thread_id") != thread
-                            or not isinstance(run.get("metadata"), dict)
-                            or not isinstance(run.get("run_id"), str) or run["run_id"] in seen):
+                    if (
+                        not isinstance(run, dict)
+                        or run.get("thread_id") != thread
+                        or not isinstance(run.get("metadata"), dict)
+                        or not isinstance(run.get("run_id"), str)
+                        or run["run_id"] in seen
+                    ):
                         raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE")
                     seen.add(run["run_id"])
                     records.append(run)
-                accepted = {run["metadata"].get(PLUGIN_ADMISSION_KEY) for run in records
-                            if run["metadata"].get(PLUGIN_SCOPE_KEY) == scope.reference}
+                accepted = {
+                    run["metadata"].get(PLUGIN_ADMISSION_KEY)
+                    for run in records
+                    if run["metadata"].get(PLUGIN_SCOPE_KEY) == scope.reference
+                }
                 if (admissions and admissions.issubset(accepted)) or len(page) < 100:
                     break
             else:
                 raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE")
-            matched = [run for run in records if run["metadata"].get(PLUGIN_SCOPE_KEY) == scope.reference]
+            matched = [
+                run
+                for run in records
+                if run["metadata"].get(PLUGIN_SCOPE_KEY) == scope.reference
+            ]
             if not matched:
                 return "unverifiable", set()
             confirmed = set()
             for run in records:
                 if run.get("status") in {"pending", "running"}:
                     return "retained", set()
-                if run.get("status") not in {"success", "error", "timeout", "interrupted"}:
+                if run.get("status") not in {
+                    "success",
+                    "error",
+                    "timeout",
+                    "interrupted",
+                }:
                     return "unverifiable", set()
             for run in matched:
                 actual = await client.runs.get(thread, run["run_id"])
-                if (not isinstance(actual, dict) or actual.get("thread_id") != thread
-                        or actual.get("run_id") != run["run_id"] or actual.get("metadata") != run["metadata"]
-                        or actual.get("status") not in {"success", "error", "timeout", "interrupted"}):
+                if (
+                    not isinstance(actual, dict)
+                    or actual.get("thread_id") != thread
+                    or actual.get("run_id") != run["run_id"]
+                    or actual.get("metadata") != run["metadata"]
+                    or actual.get("status")
+                    not in {"success", "error", "timeout", "interrupted"}
+                ):
                     return "unverifiable", set()
                 reference = actual["metadata"].get(PLUGIN_ADMISSION_KEY)
                 if reference in admissions:
@@ -111,23 +216,41 @@ class ApprovalStateClient:
             if not admissions.issubset(confirmed):
                 return "unverifiable", confirmed
             state = await client.threads.get_state(thread)
-            if not isinstance(state, dict) or not isinstance(state.get("checkpoint"), dict):
+            if not isinstance(state, dict) or not isinstance(
+                state.get("checkpoint"), dict
+            ):
                 return "unverifiable", confirmed
-            if not isinstance(state["checkpoint"].get("checkpoint_id"), str) or not state["checkpoint"]["checkpoint_id"]:
+            if (
+                not isinstance(state["checkpoint"].get("checkpoint_id"), str)
+                or not state["checkpoint"]["checkpoint_id"]
+            ):
                 return "unverifiable", confirmed
             for key in ("next", "tasks", "interrupts"):
                 if not isinstance(state.get(key), (list, tuple)):
                     return "unverifiable", confirmed
                 if state[key]:
                     return "retained", confirmed
-            response = await client.store.search_items(ATTEMPT_NAMESPACE + (thread,), limit=100, offset=0,
-                filter={"identity": {"logicalRunId": str(scope.logical_run_id)}, "state": {"$ne": "completed"}})
-            if not isinstance(response, dict) or not isinstance(response.get("items"), list):
+            response = await client.store.search_items(
+                ATTEMPT_NAMESPACE + (thread,),
+                limit=100,
+                offset=0,
+                filter={
+                    "identity": {"logicalRunId": str(scope.logical_run_id)},
+                    "state": {"$ne": "completed"},
+                },
+            )
+            if not isinstance(response, dict) or not isinstance(
+                response.get("items"), list
+            ):
                 return "unverifiable", confirmed
             for item in response["items"]:
                 attempt = ExecutionAttempt.model_validate(item["value"])
                 identity = ActionIdentity.from_storage(attempt.identity)
-                if identity.logical_run_id != str(scope.logical_run_id) or identity.thread_id != thread or attempt.state == "completed":
+                if (
+                    identity.logical_run_id != str(scope.logical_run_id)
+                    or identity.thread_id != thread
+                    or attempt.state == "completed"
+                ):
                     return "unverifiable", confirmed
                 return "retained", confirmed
             return "terminal", confirmed
@@ -215,6 +338,17 @@ class ApprovalStateClient:
             workspace_draft,
             tuple(values.get("pending_permission_actions") or []),
             tuple(values.get("thread_approval_grants") or []),
+            (payload.get("checkpoint") or {}).get("checkpoint_id"),
+            tuple(values.get("messages") or []),
+            next(iter(writers))
+            if len(
+                writers := {
+                    task.get("name") for task in tasks if task.get("interrupts")
+                }
+            )
+            == 1
+            else None,
+            tuple(values.get("permission_evaluations") or []),
         )
 
     async def _get_state(self, thread_id: UUID) -> object:

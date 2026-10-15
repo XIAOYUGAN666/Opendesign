@@ -63,7 +63,9 @@ async def test_runtime_cannot_write_arbitrary_state():
     assert observed["guarded_ui_update_status"] == 403
     assert observed["guarded_ui_bulk_initialization_status"] == 403
     assert observed["forged_internal_update_status"] == 403
-    assert observed["production_ui_ordinary_write_allowed"] is True
+    # This P02 observation calls the production hook directly. Actual App/SDK
+    # state-write denial is covered by test_plugin_task_end.py.
+    assert observed["production_ui_ordinary_write_allowed"] is False
     assert observed["production_runtime_allowed"] is False
     assert observed["restricted_write_status"] == 200
 

@@ -1,4 +1,5 @@
-from fastapi.testclient import TestClient
+import pytest
+from httpx import ASGITransport, AsyncClient
 
 from src.infrastructure.app_factory import create_app
 from src.interfaces.api.dependencies import get_knowledge_retrieval
@@ -24,18 +25,21 @@ class _SyntheticSearch:
         )
 
 
-def test_internal_search_accepts_only_agent_principal_and_is_hidden(tmp_path) -> None:
+@pytest.mark.asyncio
+async def test_internal_search_accepts_only_agent_principal_and_is_hidden(tmp_path) -> None:
     app = create_app(make_settings(api_server_data_dir=str(tmp_path)))
     app.dependency_overrides[get_knowledge_retrieval] = _SyntheticSearch
 
-    async def healthy() -> None:
-        return None
+    async def reject_startup() -> None:
+        raise AssertionError("route authorization test must not start application services")
 
-    app.state.database_health_check = healthy
+    app.state.database_health_check = reject_startup
     body = {"query": "synthetic bridge", "scope": {"kind": "all_active_global"}}
     path = "/api/internal/v1/knowledge/search"
-    with TestClient(app) as client:
-        assert path not in client.get("/openapi.json").json()["paths"]
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        assert path not in (await client.get("/openapi.json")).json()["paths"]
         for token, status in (
             (None, 401),
             ("public-token-for-unit-tests", 403),
@@ -43,15 +47,15 @@ def test_internal_search_accepts_only_agent_principal_and_is_hidden(tmp_path) ->
             ("invalid", 401),
         ):
             headers = {"Authorization": f"Bearer {token}"} if token else {}
-            assert client.post(path, json=body, headers=headers).status_code == status
-        response = client.post(
+            assert (await client.post(path, json=body, headers=headers)).status_code == status
+        response = await client.post(
             path,
             json=body,
             headers={"Authorization": "Bearer agent-token-for-unit-tests"},
         )
         assert response.status_code == 200
         assert response.json()["status"] == "no_evidence"
-        invalid = client.post(
+        invalid = await client.post(
             path,
             json={**body, "topK": 100},
             headers={"Authorization": "Bearer agent-token-for-unit-tests"},

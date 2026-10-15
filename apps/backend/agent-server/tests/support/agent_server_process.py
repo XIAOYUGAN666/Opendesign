@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import ctypes
 import json
 import os
 import secrets
@@ -9,12 +10,13 @@ import signal
 import socket
 import subprocess
 import time
+from collections.abc import Iterator, Mapping
+from ctypes import wintypes
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import BinaryIO, Iterator, Mapping
+from typing import BinaryIO
 from urllib.error import URLError
 from urllib.request import Request, urlopen
-
 
 STARTUP_TIMEOUT_SECONDS = 30.0
 STOP_TIMEOUT_SECONDS = 5.0
@@ -27,6 +29,7 @@ class _OwnedProcess:
     parent_pid: int
     name: str
     command_line: str
+    creation_time: int
 
 
 def _decode_windows_process_rows(payload_text: str) -> list[_OwnedProcess]:
@@ -40,6 +43,7 @@ def _decode_windows_process_rows(payload_text: str) -> list[_OwnedProcess]:
             parent_pid=int(row["ParentProcessId"]),
             name=str(row["Name"]),
             command_line=str(row.get("CommandLine") or ""),
+            creation_time=int(row["CreationTime"]),
         )
         for row in rows
     ]
@@ -60,7 +64,8 @@ def _windows_process_rows(wql_filter: str) -> list[_OwnedProcess]:
     return _run_windows_process_query(
         "$rows = Get-CimInstance Win32_Process -Filter '"
         + wql_filter
-        + "' | Select-Object ProcessId, ParentProcessId, Name, CommandLine; "
+        + "' | Select-Object ProcessId, ParentProcessId, Name, CommandLine, "
+        + "@{Name='CreationTime';Expression={$_.CreationDate.ToFileTimeUtc()}}; "
         + "if ($rows) { $rows | ConvertTo-Json -Compress }"
     )
 
@@ -68,7 +73,8 @@ def _windows_process_rows(wql_filter: str) -> list[_OwnedProcess]:
 def _all_windows_process_rows() -> list[_OwnedProcess]:
     return _run_windows_process_query(
         "$rows = Get-CimInstance Win32_Process | "
-        + "Select-Object ProcessId, ParentProcessId, Name, CommandLine; "
+        + "Select-Object ProcessId, ParentProcessId, Name, CommandLine, "
+        + "@{Name='CreationTime';Expression={$_.CreationDate.ToFileTimeUtc()}}; "
         + "if ($rows) { $rows | ConvertTo-Json -Compress }"
     )
 
@@ -83,31 +89,20 @@ def _children_by_parent(
 
 
 def _capture_windows_process_tree(
-    root_pid: int, *, allow_exited_root: bool = False
+    process: subprocess.Popen[bytes], *, allow_exited_root: bool = False
 ) -> tuple[_OwnedProcess, ...]:
+    # Popen retains the handle to the process we created, even after it exits.
+    creation_time = _windows_creation_time(_windows_kernel(), int(process._handle))
     rows = _all_windows_process_rows()
     rows_by_pid = {row.pid: row for row in rows}
-    children = _children_by_parent(rows)
-    root = rows_by_pid.get(root_pid)
-    if root is None:
+    root = rows_by_pid.get(process.pid)
+    if root is None or root.creation_time != creation_time:
         if not allow_exited_root:
-            raise RuntimeError("Test-owned root process disappeared before tree capture.")
-        root_children = children.get(root_pid, [])
-        if not root_children:
-            return ()
-        captured = {row.pid: row for row in root_children}
-        pending = [row.pid for row in root_children]
-    else:
-        captured = {root_pid: root}
-        pending = [root_pid]
-
-    while pending:
-        parent_pid = pending.pop()
-        for child in children.get(parent_pid, []):
-            if child.pid not in captured:
-                captured[child.pid] = child
-                pending.append(child.pid)
-    return tuple(captured.values())
+            raise RuntimeError(
+                "Test-owned root process disappeared before tree capture."
+            )
+        return ()
+    return _extend_windows_process_tree((root,))
 
 
 def _matching_windows_processes(
@@ -123,6 +118,7 @@ def _matching_windows_processes(
         if (observed := current.get(row.pid)) is not None
         and observed.name == row.name
         and observed.command_line == row.command_line
+        and observed.creation_time == row.creation_time
     ]
 
 
@@ -132,12 +128,17 @@ def _extend_windows_process_tree(
     captured = {row.pid: row for row in expected}
     if not captured:
         return ()
-    children = _children_by_parent(_all_windows_process_rows())
+    rows = _all_windows_process_rows()
+    current = {row.pid: row for row in rows}
+    children = _children_by_parent(rows)
     pending = list(captured)
     while pending:
         parent_pid = pending.pop()
+        parent = captured[parent_pid]
+        if current.get(parent_pid) != parent:
+            continue
         for child in children.get(parent_pid, []):
-            if child.pid in captured:
+            if child.pid in captured or child.creation_time < parent.creation_time:
                 continue
             captured[child.pid] = child
             pending.append(child.pid)
@@ -180,18 +181,100 @@ def _wait_for_windows_process_tree(
     return tracked, _matching_windows_processes(tracked)
 
 
+def _windows_kernel():
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    signatures = {
+        "OpenProcess": (
+            [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD],
+            wintypes.HANDLE,
+        ),
+        "GetProcessId": ([wintypes.HANDLE], wintypes.DWORD),
+        "GetProcessTimes": (
+            [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4,
+            wintypes.BOOL,
+        ),
+        "TerminateProcess": ([wintypes.HANDLE, wintypes.UINT], wintypes.BOOL),
+        "CloseHandle": ([wintypes.HANDLE], wintypes.BOOL),
+    }
+    for name, (arguments, result) in signatures.items():
+        function = getattr(kernel, name)
+        function.argtypes, function.restype = arguments, result
+    return kernel
+
+
+def _windows_creation_time(kernel, handle: int) -> int:
+    creation, exit_time, kernel_time, user_time = (
+        wintypes.FILETIME() for _ in range(4)
+    )
+    if not kernel.GetProcessTimes(
+        handle,
+        ctypes.byref(creation),
+        ctypes.byref(exit_time),
+        ctypes.byref(kernel_time),
+        ctypes.byref(user_time),
+    ):
+        raise ctypes.WinError(ctypes.get_last_error())
+    # CIM datetime has microsecond precision; normalize the native 100 ns clock.
+    return ((creation.dwHighDateTime << 32) | creation.dwLowDateTime) // 10 * 10
+
+
 def _force_owned_windows_processes(alive: list[_OwnedProcess]) -> None:
-    alive_by_pid = {row.pid: row for row in alive}
-    roots = [row for row in alive if row.parent_pid not in alive_by_pid]
-    for root in roots:
-        if _matching_windows_processes((root,)) != [root]:
-            continue
-        subprocess.run(
-            ["taskkill", "/PID", str(root.pid), "/T", "/F"],
-            check=False,
-            capture_output=True,
-            timeout=STOP_TIMEOUT_SECONDS,
-        )
+    kernel = _windows_kernel()
+    for row in alive:
+        handle = kernel.OpenProcess(0x1000 | 0x0001, False, row.pid)
+        if not handle:
+            error = ctypes.get_last_error()
+            if error == 87:  # ERROR_INVALID_PARAMETER: process has already exited.
+                continue
+            raise ctypes.WinError(error)
+        try:
+            if _windows_creation_time(kernel, handle) != row.creation_time:
+                continue
+            if not kernel.TerminateProcess(handle, 1):
+                raise ctypes.WinError(ctypes.get_last_error())
+        finally:
+            kernel.CloseHandle(handle)
+
+
+def _signal_owned_windows_root(
+    process: subprocess.Popen[bytes], owned_processes: tuple[_OwnedProcess, ...]
+) -> None:
+    original_handle = getattr(process, "_handle", None)
+    root = next((row for row in owned_processes if row.pid == process.pid), None)
+    if original_handle is None or root is None:
+        return
+    kernel = _windows_kernel()
+    handle_pid = kernel.GetProcessId(int(original_handle))
+    if not handle_pid:
+        raise ctypes.WinError(ctypes.get_last_error())
+    if handle_pid != process.pid:
+        return
+    if _windows_creation_time(kernel, int(original_handle)) != root.creation_time:
+        return
+    if process.poll() is not None:
+        return
+    # The original Popen handle remains open across this signal, retaining the
+    # process object and PID. Only our CREATE_NEW_PROCESS_GROUP root is signalled;
+    # descendants discovered via CIM never supply a console group ID.
+    # https://devblogs.microsoft.com/oldnewthing/20110107-00/?p=11803/
+    process.send_signal(signal.CTRL_BREAK_EVENT)
+
+
+def _terminate_owned_windows_root(process: subprocess.Popen[bytes]) -> None:
+    # This handle is independent of CIM/tree discovery and belongs to our Popen.
+    original_handle = getattr(process, "_handle", None)
+    if original_handle is None:
+        raise RuntimeError("Cannot verify test-owned root without its original handle.")
+    kernel = _windows_kernel()
+    handle_pid = kernel.GetProcessId(int(original_handle))
+    if not handle_pid:
+        raise ctypes.WinError(ctypes.get_last_error())
+    if handle_pid != process.pid:
+        raise RuntimeError("Original test-owned root handle has a different PID.")
+    _windows_creation_time(kernel, int(original_handle))
+    if process.poll() is None and not kernel.TerminateProcess(int(original_handle), 1):
+        raise ctypes.WinError(ctypes.get_last_error())
+    process.wait(timeout=STOP_TIMEOUT_SECONDS)
 
 
 def _stop_process_tree(
@@ -201,22 +284,30 @@ def _stop_process_tree(
     owned_processes: tuple[_OwnedProcess, ...],
 ) -> None:
     if os.name == "nt":
-        tracked = _extend_windows_process_tree(owned_processes)
-        if process.poll() is None:
-            process.send_signal(signal.CTRL_BREAK_EVENT)
+        if not owned_processes:
+            _terminate_owned_windows_root(process)
+            raise RuntimeError(
+                "Test-owned process tree capture is incomplete; root stopped, "
+                "descendant cleanup is unknown."
+            )
+        try:
+            tracked = _extend_windows_process_tree(owned_processes)
+            _signal_owned_windows_root(process, owned_processes)
 
-        tracked, alive = _wait_for_windows_process_tree(
-            tracked, port=port, timeout=STOP_TIMEOUT_SECONDS
-        )
-        if alive or (port is not None and _port_accepts_connections(port)):
-            _force_owned_windows_processes(alive)
             tracked, alive = _wait_for_windows_process_tree(
                 tracked, port=port, timeout=STOP_TIMEOUT_SECONDS
             )
-        if alive or (port is not None and _port_accepts_connections(port)):
-            raise TimeoutError("Test-owned process tree did not stop.")
-        with contextlib.suppress(subprocess.TimeoutExpired):
-            process.wait(timeout=0.1)
+            if alive or (port is not None and _port_accepts_connections(port)):
+                _force_owned_windows_processes(alive)
+                tracked, alive = _wait_for_windows_process_tree(
+                    tracked, port=port, timeout=STOP_TIMEOUT_SECONDS
+                )
+            if alive or (port is not None and _port_accepts_connections(port)):
+                raise TimeoutError("Test-owned process tree did not stop.")
+            process.wait(timeout=STOP_TIMEOUT_SECONDS)
+        except BaseException:
+            _terminate_owned_windows_root(process)
+            raise
         return
 
     if process.poll() is not None:
@@ -255,7 +346,7 @@ class TestAgentServer:
             )
         finally:
             self.output_stream.close()
-            self._stopped = True
+        self._stopped = True
 
 
 def stage_fixture_application(
@@ -346,9 +437,12 @@ def running_agent_server(
     control_token = secrets.token_urlsafe(32)
     creation_flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
     executable_name = "langgraph.exe" if os.name == "nt" else "langgraph"
-    langgraph_executable = workspace_root / ".venv" / (
-        Path("Scripts") if os.name == "nt" else Path("bin")
-    ) / executable_name
+    langgraph_executable = (
+        workspace_root
+        / ".venv"
+        / (Path("Scripts") if os.name == "nt" else Path("bin"))
+        / executable_name
+    )
     if not langgraph_executable.is_file():
         resolved = shutil.which("langgraph")
         if resolved is None:
@@ -377,7 +471,11 @@ def running_agent_server(
             "127.0.0.1",
             "--port",
             str(port),
-            *(["--n-jobs-per-worker", str(jobs_per_worker)] if jobs_per_worker is not None else []),
+            *(
+                ["--n-jobs-per-worker", str(jobs_per_worker)]
+                if jobs_per_worker is not None
+                else []
+            ),
         ],
         cwd=application_dir,
         env=environment,
@@ -399,7 +497,7 @@ def running_agent_server(
     )
     try:
         if os.name == "nt":
-            server.owned_processes = _capture_windows_process_tree(process.pid)
+            server.owned_processes = _capture_windows_process_tree(process)
         _wait_until_ready(server)
         yield server
     finally:
@@ -417,7 +515,12 @@ def run_owned_test_command(
     if os.name == "nt":
         from tests.support.windows_job import run_in_job
 
-        return run_in_job(args, cwd=cwd, env={**(os.environ if inherit_environment else {}), **dict(env)}, timeout=timeout)
+        return run_in_job(
+            args,
+            cwd=cwd,
+            env={**(os.environ if inherit_environment else {}), **dict(env)},
+            timeout=timeout,
+        )
     creation_flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
     process = subprocess.Popen(
         args,
@@ -432,7 +535,7 @@ def run_owned_test_command(
         if os.name == "nt":
             try:
                 owned_processes = _capture_windows_process_tree(
-                    process.pid, allow_exited_root=True
+                    process, allow_exited_root=True
                 )
             except RuntimeError:
                 if process.poll() is None:

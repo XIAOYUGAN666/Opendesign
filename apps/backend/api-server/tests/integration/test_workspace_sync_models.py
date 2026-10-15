@@ -166,6 +166,21 @@ def test_workspace_revision_and_active_lease_constraints(postgres_url: str) -> N
             values["lease_id"] = uuid4()
             values["thread_id"] = uuid4()
             values["run_id"] = uuid4()
+            # Another Thread owns an independent active lease in this Workspace.
+            connection.execute(
+                text("""
+                    INSERT INTO workspace_run_leases (
+                      id, workspace_id, workspace_binding_id, workspace_binding_version,
+                      snapshot_id, thread_id, run_id, state
+                    ) VALUES (
+                      :lease_id, :workspace_id, :binding_id, 1, :snapshot_id,
+                      :thread_id, :run_id, 'active'
+                    )
+                """),
+                values,
+            )
+            values["lease_id"] = uuid4()
+            values["run_id"] = uuid4()
             with pytest.raises(IntegrityError), connection.begin_nested():
                 connection.execute(
                     text(

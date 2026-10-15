@@ -57,9 +57,7 @@ async def test_server_stamps_version_and_rejects_client_version_and_unversioned_
         await boundary.deny_thread_run(ctx, {"thread_id": uuid4()})
     assert rejected.value.status_code == 409
     assert rejected.value.detail == "GRAPH_SCHEMA_VERSION_UNSUPPORTED"
-    with pytest.raises(Auth.exceptions.HTTPException) as rejected_state:
-        await boundary.allow_thread_update(ctx, {"thread_id": uuid4()})
-    assert rejected_state.value.detail == "GRAPH_SCHEMA_VERSION_UNSUPPORTED"
+    assert await boundary.allow_thread_update(ctx, {"thread_id": uuid4()}) is False
     # Metadata edits do not mutate execution state or grant schema authority.
     assert await boundary.allow_thread_update(ctx, {
         "thread_id": uuid4(), "metadata": {"title": "thread title"}})

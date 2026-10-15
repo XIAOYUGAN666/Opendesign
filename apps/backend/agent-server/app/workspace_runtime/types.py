@@ -37,6 +37,18 @@ class WorkspaceRuntimeBinding(_StrictRuntimeModel):
     sync_policy_version: int = Field(alias="syncPolicyVersion", gt=0, strict=True)
 
 
+class WorkspaceDraftAbandonReceipt(_StrictRuntimeModel):
+    schema_version: Literal[1] = Field(alias="schemaVersion")
+    task_id: UUID = Field(alias="taskId")
+    logical_run_id: UUID = Field(alias="logicalRunId")
+    interrupt_id: str = Field(
+        alias="interruptId", min_length=1, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$"
+    )
+    overlay_version: int = Field(alias="overlayVersion", ge=1, strict=True)
+    state: Literal["abandoned"]
+    cleanup_complete: bool = Field(alias="cleanupComplete", strict=True)
+
+
 @dataclass(frozen=True, slots=True)
 class ResolvedWorkspaceRuntime:
     thread: WorkspaceRuntimeThread

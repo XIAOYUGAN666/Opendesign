@@ -123,6 +123,8 @@ from src.modules.workspaces.sync_schemas import (
     WorkspaceSnapshotEntryView,
     WorkspaceSnapshotView,
     WorkspaceTaskCommit,
+    WorkspaceTaskDraftAbandon,
+    WorkspaceTaskDraftAbandonView,
     WorkspaceTaskDraftReference,
     WorkspaceTaskDraftView,
     WorkspaceTaskFileCollection,
@@ -298,6 +300,158 @@ class WorkspaceService:
             await self._validate_task_draft(session, task, reference)
             return WorkspaceTaskDraftView(**reference.model_dump(), state="sealed")
 
+    async def abandon_workspace_task_draft(
+        self,
+        task_id: UUID,
+        request: WorkspaceTaskDraftAbandon,
+    ) -> WorkspaceTaskDraftAbandonView:
+        async with self._session_factory() as session, session.begin():
+            task, workspace, binding = await self._lock_workspace_task(session, task_id)
+            await self._validate_workspace_task(session, task, workspace, binding, self._now())
+            stage = await session.scalar(
+                select(WorkspaceTaskOverlayStage)
+                .where(
+                    WorkspaceTaskOverlayStage.task_id == task.id,
+                    WorkspaceTaskOverlayStage.logical_run_id == request.logical_run_id,
+                    WorkspaceTaskOverlayStage.interrupt_id == request.interrupt_id,
+                    WorkspaceTaskOverlayStage.expected_overlay_version
+                    == request.expected_overlay_version - 1,
+                )
+                .with_for_update()
+            )
+            if stage is None:
+                raise WorkspaceTaskOverlayStageNotFound()
+            if stage.state == WorkspaceTaskOverlayStageState.ABANDONED:
+                if stage.abandoned_blob_keys is None:
+                    raise WorkspaceTaskStageConflict()
+                cleanup_keys = self._validate_abandoned_blob_keys(
+                    task.id, stage.abandoned_blob_keys
+                )
+            else:
+                if task.overlay_version != request.expected_overlay_version:
+                    raise WorkspaceTaskVersionMismatch()
+                if stage.state != WorkspaceTaskOverlayStageState.SEALED:
+                    raise WorkspaceTaskStageConflict()
+                stages = tuple(
+                    (
+                        await session.scalars(
+                            select(WorkspaceTaskOverlayStage)
+                            .where(
+                                WorkspaceTaskOverlayStage.task_id == task.id,
+                                WorkspaceTaskOverlayStage.state
+                                != WorkspaceTaskOverlayStageState.ABANDONED,
+                            )
+                            .with_for_update()
+                        )
+                    ).all()
+                )
+                if any(
+                    item.state != WorkspaceTaskOverlayStageState.SEALED
+                    or item.expected_overlay_version >= task.overlay_version
+                    for item in stages
+                ):
+                    raise WorkspaceTaskStageConflict()
+                leases = tuple(
+                    (
+                        await session.scalars(
+                            select(WorkspaceRunLease)
+                            .where(
+                                WorkspaceRunLease.workspace_id == task.workspace_id,
+                                WorkspaceRunLease.thread_id == task.thread_id,
+                                WorkspaceRunLease.workspace_binding_id == task.workspace_binding_id,
+                                WorkspaceRunLease.workspace_binding_version
+                                == task.workspace_binding_version,
+                            )
+                            .with_for_update()
+                        )
+                    ).all()
+                )
+                exact_lease = next(
+                    (lease for lease in leases if lease.run_id == request.logical_run_id), None
+                )
+                if exact_lease is None or any(
+                    lease.state
+                    not in {
+                        WorkspaceRunLeaseState.INTERRUPTED,
+                        WorkspaceRunLeaseState.ABORTED,
+                        WorkspaceRunLeaseState.COMPLETED,
+                    }
+                    for lease in leases
+                ):
+                    raise WorkspaceRunLeaseStateMismatch()
+                changesets = tuple(
+                    (
+                        await session.scalars(
+                            select(WorkspaceChangeSet)
+                            .where(
+                                WorkspaceChangeSet.lease_id.in_([lease.id for lease in leases]),
+                            )
+                            .with_for_update()
+                        )
+                    ).all()
+                )
+                if any(
+                    changeset.state
+                    not in {
+                        WorkspaceChangeSetState.APPLIED,
+                        WorkspaceChangeSetState.ABANDONED,
+                        WorkspaceChangeSetState.EXPIRED,
+                    }
+                    or changeset.lease_id == exact_lease.id
+                    for changeset in changesets
+                ):
+                    raise WorkspaceTaskStageConflict()
+                entries = await self._task_overlay_entries(session, task.id, for_update=True)
+                cleanup_keys = self._validate_abandoned_blob_keys(
+                    task.id,
+                    sorted({entry.blob_key for entry in entries if entry.blob_key is not None}),
+                )
+                if exact_lease.state == WorkspaceRunLeaseState.INTERRUPTED:
+                    exact_lease.state = WorkspaceRunLeaseState.ABORTED
+                    exact_lease.heartbeat_deadline = None
+                for item in stages:
+                    item.state = WorkspaceTaskOverlayStageState.ABANDONED
+                # NULL is not a receipt. Only the exact requested stage gets even an empty list.
+                stage.abandoned_blob_keys = list(cleanup_keys)
+                await session.execute(
+                    delete(WorkspaceTaskOverlayEntry).where(
+                        WorkspaceTaskOverlayEntry.task_id == task.id,
+                    )
+                )
+                task.overlay_version += 1
+                task.last_activity_at = self._now()
+                # Preserve the existing task expiry; retries cannot renew terminal facts forever.
+                await session.flush()
+
+        cleanup_complete = True
+        for key in cleanup_keys:
+            try:
+                self._snapshot_capturer.blob_store.delete(key)
+            except BlobStoreError:
+                cleanup_complete = False
+        return WorkspaceTaskDraftAbandonView(
+            task_id=task_id,
+            logical_run_id=request.logical_run_id,
+            interrupt_id=request.interrupt_id,
+            overlay_version=request.expected_overlay_version,
+            cleanup_complete=cleanup_complete,
+        )
+
+    @staticmethod
+    def _validate_abandoned_blob_keys(task_id: UUID, keys: list[str]) -> tuple[str, ...]:
+        if len(keys) > WorkspaceLimits().max_files:
+            raise WorkspaceTaskStageConflict()
+        validated: list[str] = []
+        for key in keys:
+            try:
+                operation_id = UUID(key.rsplit("/", 1)[-1].removesuffix(".blob"))
+            except (ValueError, AttributeError) as error:
+                raise WorkspaceTaskStageConflict() from error
+            if key != BlobStore.task_overlay_entry_key(task_id, operation_id):
+                raise WorkspaceTaskStageConflict()
+            validated.append(key)
+        return tuple(validated)
+
     async def refresh_workspace_task(
         self,
         task_id: UUID,
@@ -422,7 +576,10 @@ class WorkspaceService:
                 .with_for_update()
             )
             if existing is not None:
-                if existing.body_sha256 != body_sha256:
+                if (
+                    existing.body_sha256 != body_sha256
+                    or existing.state == WorkspaceTaskOverlayStageState.ABANDONED
+                ):
                     raise WorkspaceTaskStageConflict()
                 operations = await self._task_overlay_stage_operations(session, existing.id)
                 return self._to_task_overlay_stage_view(existing, operations)
@@ -618,6 +775,8 @@ class WorkspaceService:
             if stage is None:
                 raise WorkspaceTaskOverlayStageNotFound()
             snapshot = await self._task_base_snapshot(session, task)
+            if stage.state == WorkspaceTaskOverlayStageState.ABANDONED:
+                raise WorkspaceTaskStageConflict()
             if stage.state == WorkspaceTaskOverlayStageState.SEALED:
                 return self._to_workspace_task_view(task, snapshot)
             if stage.expected_overlay_version != task.overlay_version:
@@ -832,7 +991,7 @@ class WorkspaceService:
                     if (
                         lease.state != WorkspaceRunLeaseState.ACTIVE
                         or lease.snapshot_id is None
-                        or (lease.sandbox_generation is None and request.draft_reference is None)
+                        or lease.sandbox_generation is None
                     ):
                         raise WorkspaceRunLeaseStateMismatch()
                     snapshot = await session.scalar(
@@ -2869,11 +3028,14 @@ class WorkspaceService:
         stage: WorkspaceTaskOverlayStage,
         operations: tuple[WorkspaceTaskOverlayStageOperation, ...],
     ) -> WorkspaceTaskOverlayStageView:
+        state = WorkspaceTaskOverlayStageState(stage.state)
+        if state == WorkspaceTaskOverlayStageState.ABANDONED:
+            raise WorkspaceTaskStageConflict()
         return WorkspaceTaskOverlayStageView(
             stage_id=stage.id,
             task_id=stage.task_id,
             expected_overlay_version=stage.expected_overlay_version,
-            state=stage.state.value,
+            state="sealed" if state == WorkspaceTaskOverlayStageState.SEALED else "staging",
             operations=[
                 WorkspaceTaskOverlayStageOperationView(
                     client_operation_id=operation.client_operation_id,

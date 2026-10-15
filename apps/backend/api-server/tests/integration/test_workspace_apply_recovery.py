@@ -102,6 +102,7 @@ def test_explicit_recovery_restores_the_original_workspace_after_a_crash(
             f"/api/internal/v1/workspace-snapshots/{snapshot.json()['snapshotId']}/files",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
         )
+        client_operation_paths = {str(uuid4()): name for name in sorted(result)}
         staged = client.post(
             f"/api/internal/v1/workspace-run-leases/{lease.json()['leaseId']}/changesets",
             headers={"authorization": f"Bearer {AGENT_TOKEN}"},
@@ -110,7 +111,7 @@ def test_explicit_recovery_restores_the_original_workspace_after_a_crash(
                 "sandboxGeneration": 1,
                 "operations": [
                     {
-                        "clientOperationId": str(uuid4()),
+                        "clientOperationId": client_operation_id,
                         "kind": "modify",
                         "relativePath": name,
                         "baselineSha256": next(
@@ -121,12 +122,12 @@ def test_explicit_recovery_restores_the_original_workspace_after_a_crash(
                         "resultSha256": sha256(result[name]).hexdigest(),
                         "sizeBytes": len(result[name]),
                     }
-                    for name in sorted(result)
+                    for client_operation_id, name in client_operation_paths.items()
                 ],
             },
         )
         for operation in staged.json()["operations"]:
-            content = result[operation["relativePath"]]
+            content = result[client_operation_paths[operation["clientOperationId"]]]
             uploaded = client.put(
                 f"/api/internal/v1/workspace-changesets/{staged.json()['changesetId']}/contents/{operation['operationId']}",
                 headers={

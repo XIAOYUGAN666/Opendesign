@@ -451,3 +451,77 @@ async def test_api_client_verifies_draft_reference_and_sends_it_with_commit() ->
     )
     body = json.loads(observed[1].content)
     assert body["draftReference"] == reference.storage_value()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cleanup", [True, False])
+async def test_exact_draft_abandon_preserves_owner_receipt_and_cleanup_status(cleanup):
+    reference = DraftReference(
+        task_id=uuid4(),
+        logical_run_id=uuid4(),
+        interrupt_id="approval-1",
+        overlay_version=3,
+    )
+
+    async def handler(request):
+        assert request.method == "POST"
+        assert (
+            request.url.path
+            == f"/api/internal/v1/workspace-tasks/{reference.task_id}/drafts/abandon"
+        )
+        assert json.loads(request.content) == {
+            "logicalRunId": str(reference.logical_run_id),
+            "interruptId": reference.interrupt_id,
+            "expectedOverlayVersion": 3,
+        }
+        return httpx.Response(
+            200,
+            json={
+                **reference.storage_value(),
+                "state": "abandoned",
+                "cleanupComplete": cleanup,
+            },
+        )
+
+    client = ApiServerWorkspaceClient(
+        _environment(), transport=httpx.MockTransport(handler)
+    )
+    assert await client.abandon_workspace_task_draft(reference) is cleanup
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("overlayVersion", 4),
+        ("cleanupComplete", "true"),
+        ("state", "sealed"),
+        ("taskId", str(uuid4())),
+    ],
+)
+async def test_draft_abandon_rejects_nonexact_receipt(field, value):
+    reference = DraftReference(
+        task_id=uuid4(),
+        logical_run_id=uuid4(),
+        interrupt_id="approval-1",
+        overlay_version=3,
+    )
+
+    async def handler(request):
+        return httpx.Response(
+            200,
+            json={
+                **reference.storage_value(),
+                "state": "abandoned",
+                "cleanupComplete": True,
+                field: value,
+            },
+        )
+
+    client = ApiServerWorkspaceClient(
+        _environment(), transport=httpx.MockTransport(handler)
+    )
+    with pytest.raises(
+        WorkspaceRuntimeClientError, match="WORKSPACE_RUNTIME_CONTRACT_VIOLATION"
+    ):
+        await client.abandon_workspace_task_draft(reference)

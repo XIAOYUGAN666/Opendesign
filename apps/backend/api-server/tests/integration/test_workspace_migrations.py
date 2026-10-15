@@ -92,6 +92,21 @@ def test_workspace_migration_defines_the_phase_one_database_contract(postgres_ur
         assert columns["created_at"]["type"].timezone is True
 
 
+def test_task_draft_abandon_is_a_forward_migration(postgres_url: str) -> None:
+    config = migration_config(postgres_url)
+    command.upgrade(config, "head")
+    engine = create_engine(postgres_url)
+    try:
+        after = {
+            row["name"]: row["sqltext"]
+            for row in inspect(engine).get_check_constraints("workspace_task_overlay_stages")
+        }
+        assert "abandoned" in after["workspace_task_overlay_stages_state_check"]
+        assert "abandoned" in after["workspace_task_overlay_stages_sealed_at_check"]
+    finally:
+        engine.dispose()
+
+
 def test_workspace_sync_downgrade_removes_only_phase_three_records(
     postgres_url: str,
 ) -> None:

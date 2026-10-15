@@ -104,7 +104,7 @@ Phase 2 的 immutable metadata 与 authorization 继续作为 Phase 3 的 run pr
 
 Agent state Store 中的 schema-v3 mapping 由单一 Agent 生命周期 owner 读取与更新；启动和周期 reconciler 按精确 mapping、Thread checkpoint 与 api-server lease 分类。活动任务、未决审批草稿、未知状态和安全姿态不匹配的实例不会被误杀。正常结束的 offline 实例进入 idle，有实测 policy 时达到对应 grace 后由后台 kill，否则在下一轮安全调和时 kill；online 实例不进入 idle 保留。清理失败只影响后台重试，不延迟已持久化的任务终态。运行时只接受 schema-v3 Thread-keyed mapping；schema-v1/v2 的 model、解析、回收和旧状态别名已退役，不保留兼容读取或自动迁移。旧数据须在停止唯一 Agent owner 后按精确范围清退；不得在线改写开发态 Store，亦不得将旧实例转交新 Thread。
 
-审批 checkpoint 使用同一 logical run/interrupt identity 引用 api-server 私有草稿；恢复前重验 Thread、Workspace binding、权限和动作身份。冻结运行上下文只接受当前 schema-v2；已触及 Workspace 的审批必须通过持久 Task draft 恢复，纯工具审批可保持惰性上下文。依赖旧租约和驻留实例的审批恢复分支已删除。实例可被回收并从 Template 重建，但已 claim 的 MCP/工程软件副作用不自动重放。control API readiness 按所选 Thread 返回 binding 与 actionable workspace conflict/recovery；没有沙箱恢复、清理或放弃路由，provider 生命周期细节留在 Agent 内部修复。
+审批 checkpoint 使用同一 logical run/interrupt identity 引用 api-server 私有草稿；恢复前重验 Thread、Workspace binding、权限和动作身份。冻结运行上下文只接受当前 schema-v2；需要保留未提交 Workspace 更改的审批通过持久 Task draft 恢复，只读或没有文件更改的运行可以没有草稿，纯工具审批可保持惰性上下文。依赖旧租约和驻留实例的审批恢复分支已删除。实例可被回收并从 Template 重建，但已 claim 的 MCP/工程软件副作用不自动重放。control API readiness 按所选 Thread 返回 binding 与 actionable workspace conflict/recovery；没有独立沙箱恢复或清理路由，provider 生命周期细节留在 Agent 内部修复。
 
 ## Todo 状态
 
@@ -136,7 +136,15 @@ Host V2 diagnostic role 已连接固定只读 application-info 接点，仅能�
 
 typify 的原始 Deserialize 不保证 owner 的全部数值边界。Tauri 的 `agent_contract_validation.rs` 用既有官方 JSON Schema validator 在私有 encode/decode 两侧校验同源 bundle，拒绝外部 schema 读取；模型与 Schema 名称由 exporter 生成的 sealed trait 绑定，调用者不能另选 Schema。请求大小来自 Python authority 导出的 `x-body-limit`，按实际 UTF-8 字节计算。Host 配置及 secret slot revision 的 JS 安全整数上界来自 Host typed source，生成到 Python、Rust 与 TypeScript；这种结构校验仍不能替代 Agent 的 publication 上下文及真实连接校验。
 
-新增 publication、完整 V2 snapshot、维护与固定只读诊断已有生产 handlers；默认 Desktop 客户端的全面切换及暂停任务结束入口仍需对应 owner 接线，不能据契约生成成功宣称 UI 或 Workspace 草稿结算已完成。snapshot 携带每个已安装资源的真实 generation 和有界 execution observation；没有已验证 decoder、状态过期或后台结果未知时维护不授予。首次无历史资源的 R0 配置维护可在严格同身份、同 Host 的首次 Key 保存或首次 R1 准备后结算原请求；该例外不解除新 R1 的未知执行保护，不把正 generation 的历史资源当作首次安装。安全凭据值始终留在 Host，不进入这些 Agent 配置与控制结构。
+新增 publication、完整 V2 snapshot、维护、固定只读诊断及暂停任务结束已有生产 handlers；默认 Desktop 客户端和聊天结束操作的全面接线仍由 Frontend 完成，不能据后端或契约生成成功宣称 UI 已验收。snapshot 携带每个已安装资源的真实 generation 和有界 execution observation；没有已验证 decoder、状态过期或后台结果未知时维护不授予。首次无历史资源的 R0 配置维护可在严格同身份、同 Host 的首次 Key 保存或首次 R1 准备后结算原请求；该例外不解除新 R1 的未知执行保护，不把正 generation 的历史资源当作首次安装。安全凭据值始终留在 Host，不进入这些 Agent 配置与控制结构。
+
+正常运行期间，暂停任务结束由既有 [ApprovalResumeCoordinator](../app/security/approval_resume.py) 与 Respond、新消息准入共享 Thread guard。UI 经 [固定 route](../app/control_api/plugin_runtime.py) 提交当前 Thread、精确 checkpoint、完整 interrupt 集合和 request ID；不能提供 state patch、`as_node` 或 `goto`。server-held intent、单次 ticket 和 [请求中间件](../app/security/run_requests.py) 将本次精确更新限定到当前 Thread／checkpoint／阶段／payload，Auth 的请求标记在 finally 清除；runtime principal 仍不能任意写 state 或 supersteps。查询物理 run 仅给 runtime 明确 UUID 绑定的单 Thread search，并保留 Workspace／binding／当前 graph schema 校验，不开放全局 search。
+
+coordinator 按最新 AI 工具群和现有 gate 身份核对当前动作，历史同名 tool-call ID 不作当前完成依据。只为已证明未 dispatch 的调用生成稳定 ID 的 error ToolMessage；已完成的并行结果以原消息 ID 保留，claim 与 grant 不改写。官方 `get_state` 可以投影尚未持久化的并行完成结果；首个 `update_state` 显式保留这些既有消息，再经官方 END 更新和两次读回确认。消息核验使用官方 LangChain 转换理解等价序列化，同时保留对真实内容、参数、状态和附加元数据的核验。半成功／丢失读回保持 ending，精确原请求可继续结算；工程结果未知时停止图并保留未知事实，不伪造“未执行”回执，不自动重放。
+
+[WorkspaceExecutionSession](../app/workspace_runtime/session.py) 复用原环境 repository／lifecycle，核对原 generation、lease、profile 和 binding 后确认环境清理，并经 [typed API client](../app/workspace_runtime/api_server_client.py) 请求 Workspace owner 放弃精确草稿；没有跨项目 import 或直接访问数据库／blob。已经打开 Task 但只读取或没有文件更改、因而没有 DraftReference 的运行，改用现有 lease GET／abort／读回：核对原 logical run、Thread、Workspace、binding、lease 与 generation，仅结算精确 interrupted lease，已 aborted 的精确重试可读回确认；不伪造草稿、不改写 completed lease，也不删除先前 overlay／stage／文件。只有严格的 owner 清理回执与既有图、attempt、Provider observation 终结条件都满足，才能释放原插件 scope。图 END、物理 run success 或 finally 均不能单独证明安全结算；中途失败继续保护引用，其他 Thread 不受影响。对应正常流程与竞争测试位于 [task-end integration](../tests/integration/test_plugin_task_end.py)；它们不能替代真实工程软件和原生 UI 验收。
+
+运行中聊天 Stop 仍使用官方 Run cancel 的 interrupt 行为。[Auth](../app/security/auth.py) 仅接受原 UI 请求绑定的 Thread／Run 和锁定 SDK 发出的内部取消形态；runtime、rollback、伪造 query／body、任意 state 写及跨 Thread Run 均不因此获得权限。暂停审批后的结束和应用关闭后的恢复是不同能力；本流程不新增任务运行时、持久索引或桌面退出恢复。
 
 当前新插件测试包含真实 in-process FastMCP 与 loopback Provider process discovery、审批前零 dispatch、generation/selection/drain 边界；签名安装包、Tauri Host、真实 RFEM 工程操作及完整 Desktop UI 验收仍缺失。
 

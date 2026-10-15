@@ -1,5 +1,9 @@
 # 当前状态
 
+2026-10-15，统一插件后端仍为**部分实现**：[逻辑 Run scope](../apps/backend/agent-server/app/agent/plugin_runtime/run_scope.py)、[审批结束 coordinator](../apps/backend/agent-server/app/security/approval_resume.py) 与 [Workspace 草稿 owner](../apps/backend/api-server/src/modules/workspaces/service.py) 已接入既有官方 Runtime／SDK 和安全链。新消息与 Respond／End 共享 Thread guard；半成功结束或外部结果未知时保留原引用，只有图读回、精确草稿／租约及执行环境 owner 结算和 Provider 安全事实都满足后才释放。普通配置仍沿原逻辑 scope 冻结，不使失效凭据或真实工程连接继续有效。
+
+当前 [task-end 测试](../apps/backend/agent-server/tests/integration/test_plugin_task_end.py) 已提供生产 App／Auth／官方 SDK，以及独立 API／真实临时 PostgreSQL 的联合证据；这不代表聊天结束 UI、完整插件 Skills、RFEM／Rhino 迁移或真实工程后条件已经验收。API 冻结候选完整测试为 575 passed／16 skipped／2 既有 warnings；Agent 最终冻结候选完整测试为 `1058 passed, 49 skipped, 2 warnings in 1163.62s (0:19:23)`，直接 exit0，包含显式真实 API 联验；API／Agent 源码及受保护用户文件运行前后摘要一致。日常应用数据库未因这些测试迁移，应用关闭后的任务恢复不在本轮范围。
+
 2026-10-13，开发阶段明确只维护当前官方架构：已删除旧知识引用 reader/renderer、旧 Thread 只读展示、前端版本 metadata 镜像及其测试；服务器当前 graph schema 标记、严格运行准入、权限和审批保留，原生子会话 ReadonlyThreadProvider 不属于兼容代码。Task 11 的旧运行兼容／切换验收明确不适用，不再作为迁移完成门槛。此前 scoped views 浏览器修复、唯一 Runtime、TaskCard/TaskTray/RunActivity、并发 3 和安全来源校验保留。本轮只进行受影响的静态/类型、单元和合成浏览器验证，结果见[联合验收清单](../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md)；真实 Tauri/Provider/知识服务、子审批 UI 与长期 checkpoint 暂不执行，不用本轮合成结果替代。未修改真实用户数据或部署。
 
 此前旧过程界面的验证记录（不作为此次官方迁移证据）：typecheck、static build、全量 Jest（97 suites / 437 tests）、lint（0 errors / 3 warnings）、文档检查与 diff 检查通过；过程专项标准/browser 两套各 4 项通过。Agent focused 为 578 passed，最终 full pytest 使用独立状态目录为 662 passed / 49 skipped，新增夹具 2 项验证真实消息 chunk 与普通聊天路径隔离。标准 E2E 为 38/44，browser 为 23/24，知识引用为 8/9；剩余失败涉及产物区、复制按钮、旧同名定位与已不存在的 Refresh 预期，不能声称全量 E2E 通过。全量 format check 的未改动文件问题仍开放。Windows Tauri 已实测历史渲染、内层详情和真实运行的处理锁定、回复自动收起及展开保持；该运行仅执行只读目录／技能查询，当前未挂载 Rhino 工具，不能作为真实 Rhino 读取或 Provider 验收证据。验证入口见 [测试](development/testing.md) 与 [过程 E2E](../apps/desktop/tests/e2e/tool-activity.spec.ts)。

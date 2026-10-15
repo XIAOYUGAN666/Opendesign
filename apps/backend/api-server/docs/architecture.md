@@ -24,6 +24,10 @@ Knowledge 边界位于同一 deployable unit 的 `modules/knowledge`，与 `modu
 
 Workspace service 是所有 Workspace、binding、intent 与 Workspace sync 业务不变量和 transaction 的 owner。route 只处理 HTTP 输入/输出，CRUD 不承担跨步骤业务规则。公开 HTTP schema 只返回安全 display data；Tauri 通过 internal API 发送原生 picker 所选的 raw path，且 raw path 不回到 WebView。Agent internal API 将有界 metadata collection 与逐项 raw bytes route 分离，每个接收端重新核对 path、length 和 SHA-256。
 
+结束尚未完成的审批任务时，Agent 只能经受保护的 `POST /api/internal/v1/workspace-tasks/{task_id}/drafts/abandon` 请求 Workspace owner 放弃草稿。请求契约来自 [sync_schemas.py](../src/modules/workspaces/sync_schemas.py)，携带精确 logical Run、interrupt 和原封存 overlay version；它不提交 ChangeSet，也不执行本机工程写入。[service.py](../src/modules/workspaces/service.py) 沿既有 Workspace／binding／task 锁核对当前封存阶段、同 Thread lease 和 ChangeSet，拒绝过期引用、未封存、执行中、apply／recovery 或结果未知状态。它只放弃本 Thread 当前未提交的累计 overlay，保留已经应用的文件与其他 Thread。事务同时记录 abandoned，并仅将对应 logical Run 的 interrupted lease 终止为 aborted，清除该租约 heartbeat；其他 logical Run、Thread 和已有 completed 事实不批量改写。随后删除该旧版本明确拥有的私有 blob key；清理未确认时返回 `cleanupComplete=false`，原精确请求可重试，不复活旧租约，也不通过前缀删除后来生成的数据。回执保留原封存 version，不能当作新的 task version。
+
+前向 migration [0009](../migrations/versions/0009_allow_workspace_task_draft_abandon.py) 为既有 stage 增加 abandoned 状态和受原 Task expiry 约束的清理重试事实；没有新增任务系统。它已在唯一临时 PostgreSQL 数据库通过 [migration](../tests/integration/test_workspace_migrations.py) 和 [真实 HTTP／竞争测试](../tests/integration/test_workspaces_api.py)，不表示日常应用数据库已经迁移。Agent 的图结束、执行环境结算和插件资源释放仍由 Agent owner 分别确认，不能用本 API 回执替代。
+
 Tauri 拥有 api-server lifecycle、loopback readiness、native folder picker、private data-dir provisioning 和 Rust-private internal principal。Agent Server 不 import 本项目、不访问 Workspace database 或 Workspace path；它只通过受限 agent principal 使用 typed HTTP contract。Frontend 只通过受限 public principal 调用 public Workspace API，不接收 snapshot/storage/lease/journal data。
 
 ## 分层
@@ -38,6 +42,8 @@ interfaces -> modules -> infrastructure
 - `modules/workspaces` 拥有 Workspace aggregate 的 schemas、models、CRUD、service、public routes 与 internal routes；`workspace/` 负责 policy、immutable capture、private blob store、ChangeSet validation 和 journaled local apply。internal routes 仅服务 Tauri folder intent 与 Agent runtime binding/sync。
 - `modules/knowledge` 拥有 global knowledge catalog、ingestion checkpoint、artifact、provider integration、coverage、publication 与 deletion rule；其 route 仍保持薄，模块不得迁入 Agent Server、Tauri 或独立 Python server。当前 [qualified provider policy](../src/modules/knowledge/provider_policy.py)、catalog/local-source service、[compatibility probes](../tests/compatibility/knowledge/README.md)、默认 worker composition、deletion coordinator 与独立 dependency lock分别提供配置、source acceptance、provider contract、可恢复 publication 和 verified deletion 证据。
 - `infrastructure` 提供 settings、principal authentication、logging、SQLAlchemy session、migration health 与 database integration；它不依赖具体 Workspace rule。
+
+[app_factory.py](../src/infrastructure/app_factory.py) 的 lifespan 最外层负责释放本 App 创建的 SQLAlchemy AsyncEngine；正常关闭、启动异常或已有 service cleanup 异常都进入该 finally，不改变各服务的清理顺序。[生命周期测试](../tests/integration/test_application_database_lifecycle.py) 使用真实临时 PostgreSQL，确认对应连接和连接池释放。测试夹具按例创建并删除唯一数据库；[跨服务测试 helper](../tests/support/plugin_task_end_server.py) 也只清理自身 UUID 数据库，ready 文件删除失败仍须执行数据库清理并保留原错误，见 [Windows 回归](../tests/integration/test_plugin_task_end_fixture_cleanup.py)。这些隔离测试不迁移日常数据库、不访问在线 Knowledge 服务，也不代表真实工程软件验收。
 
 ## Phase 1–3 边界
 

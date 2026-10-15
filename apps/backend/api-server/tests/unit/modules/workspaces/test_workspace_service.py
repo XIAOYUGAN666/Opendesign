@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 import src.modules.workspaces.service as service_module
 from src.modules.common.exceptions import WorkspaceTaskOverlayStageNotFound
 from src.modules.workspaces.enums import WorkspaceTaskOverlayStageState
+from src.modules.workspaces.models import WorkspaceTaskOverlayStage
 from src.modules.workspaces.schemas import WorkspaceCreate
 from src.modules.workspaces.service import WorkspaceService
 
@@ -30,6 +31,18 @@ class _FailingSession:
 
     async def flush(self) -> None:
         raise RuntimeError("simulated database failure")
+
+
+def test_persisted_overlay_stage_string_is_returned_as_a_valid_stage_view() -> None:
+    stage = WorkspaceTaskOverlayStage(
+        id=uuid4(),
+        task_id=uuid4(),
+        expected_overlay_version=0,
+        logical_run_id=uuid4(),
+        body_sha256="0" * 64,
+        state="staging",
+    )
+    assert WorkspaceService._to_task_overlay_stage_view(stage, ()).state == "staging"
 
 
 @pytest.mark.asyncio

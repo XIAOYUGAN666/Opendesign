@@ -2,17 +2,24 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Mapping
+from contextvars import ContextVar
+from dataclasses import replace
 from secrets import compare_digest
 from typing import Any
-from collections.abc import Mapping
 from uuid import UUID, uuid4
-from dataclasses import replace
 
-from langgraph_sdk import Auth
 from langchain_core.messages import BaseMessage
-from app.agent.params.middleware.knowledge_citations.contract import VERIFIED_SOURCES_ARTIFACT_KEY
-from app.agent.run_config import GRAPH_SCHEMA_VERSION, normalize_run_config, require_graph_schema_version
+from langgraph_sdk import Auth
 
+from app.agent.params.middleware.knowledge_citations.contract import (
+    VERIFIED_SOURCES_ARTIFACT_KEY,
+)
+from app.agent.run_config import (
+    GRAPH_SCHEMA_VERSION,
+    normalize_run_config,
+    require_graph_schema_version,
+)
 from app.permission_profile.types import PROFILE_KEY, PROFILE_NAMESPACE
 from app.workspace_runtime.sandbox.repository import SANDBOX_MAPPING_NAMESPACE
 from app.workspaces.api_client import (
@@ -30,16 +37,31 @@ from app.workspaces.thread_binding import (
 )
 
 auth = Auth()
+RUN_CANCEL_CONTEXT: ContextVar[tuple[UUID, UUID] | None] = ContextVar(
+    "run_cancel_request", default=None
+)
 
 
 async def _capture_permission_profile():
     from app.agent.plugin_runtime.run_scope import public_preferences
-    from app.permission_profile.repository import PermissionProfileRepository, PublicPermissionProfileStoreAdapter
-    from app.permission_profile.composition import get_application_permission_profile_composition
+    from app.permission_profile.composition import (
+        get_application_permission_profile_composition,
+    )
+    from app.permission_profile.repository import (
+        PermissionProfileRepository,
+        PublicPermissionProfileStoreAdapter,
+    )
+
     async with public_preferences() as preferences:
-        return await get_application_permission_profile_composition().service(
-            PermissionProfileRepository(PublicPermissionProfileStoreAdapter(preferences.store.client))
-        ).get_or_initialize()
+        return (
+            await get_application_permission_profile_composition()
+            .service(
+                PermissionProfileRepository(
+                    PublicPermissionProfileStoreAdapter(preferences.store.client)
+                )
+            )
+            .get_or_initialize()
+        )
 
 
 async def _admit_plugin_scope(thread_id, kwargs, value):
@@ -240,7 +262,16 @@ async def deny_all(ctx: Auth.types.AuthContext, value: Any) -> bool:
 async def allow_thread_search(
     ctx: Auth.types.AuthContext, value: Auth.types.on.threads.search.value
 ):
-    del value
+    if _role(ctx) == "runtime":
+        # Official Runs.search emits ThreadsSearch(thread_id=...), distinct from
+        # unbounded Threads.search. Keep runtime reconciliation Thread-bound.
+        thread_id = value.get("thread_id")
+        if not isinstance(thread_id, UUID) or value.get("metadata") not in (None, {}):
+            return False
+        metadata, binding = await _bound_thread_metadata(thread_id)
+        _require_execution_version(metadata)
+        await _revalidate_binding(binding)
+        return binding_filter(binding)
     if _role(ctx) != "ui":
         return False
     return {"graph_id": "agent"}
@@ -277,6 +308,37 @@ async def allow_thread_create(
 async def allow_thread_update(
     ctx: Auth.types.AuthContext, value: Auth.types.on.threads.update.value
 ):
+    from app.security.approval_resume import END_WRITE_CONTEXT
+
+    if value.get("action") is not None:
+        marker = RUN_CANCEL_CONTEXT.get()
+        thread_id = value.get("thread_id")
+        metadata = value.get("metadata")
+        if (
+            _role(ctx) != "ui"
+            or marker is None
+            or marker[0] != thread_id
+            or value.get("action") != "interrupt"
+            or not isinstance(metadata, dict)
+            or set(metadata) != {"run_ids", "status"}
+            or metadata["run_ids"] != [marker[1]]
+            or metadata["status"] is not None
+        ):
+            return False
+        current, binding = await _bound_thread_metadata(thread_id)
+        _require_execution_version(current)
+        await _revalidate_binding(binding)
+        return binding_filter(binding)
+    if "metadata" not in value:
+        if _role(ctx) != "runtime" or END_WRITE_CONTEXT.get() != value.get("thread_id"):
+            return False
+        thread_id = value.get("thread_id")
+        if not isinstance(thread_id, UUID):
+            return False
+        metadata, binding = await _bound_thread_metadata(thread_id)
+        _require_execution_version(metadata)
+        await _revalidate_binding(binding)
+        return binding_filter(binding)
     if _role(ctx) != "ui":
         return False
     thread_id = value.get("thread_id")
@@ -287,11 +349,7 @@ async def allow_thread_update(
         validate_ui_patch(patch)
     except ThreadBindingError as error:
         _raise_thread_error(error)
-    metadata, binding = await _bound_thread_metadata(thread_id)
-    # Official state update/bulk hooks pass only thread_id, whereas metadata
-    # patches explicitly pass metadata. State writes require the current graph schema.
-    if "metadata" not in value:
-        _require_execution_version(metadata)
+    _, binding = await _bound_thread_metadata(thread_id)
     return binding_filter(binding)
 
 

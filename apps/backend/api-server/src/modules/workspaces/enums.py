@@ -59,6 +59,7 @@ class WorkspaceChangeKind(StrEnum):
 class WorkspaceTaskOverlayStageState(StrEnum):
     STAGING = "staging"
     SEALED = "sealed"
+    ABANDONED = "abandoned"
 
 
 class WorkspaceApplyJournalState(StrEnum):

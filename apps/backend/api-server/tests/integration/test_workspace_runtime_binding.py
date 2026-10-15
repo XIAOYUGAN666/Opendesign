@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from uuid import UUID
 
 from alembic import command
 from alembic.config import Config
@@ -33,14 +34,17 @@ def _settings(database_url: str, data_dir: Path) -> Settings:
     )
 
 
-def _clear_workspaces(database_url: str) -> None:
+def _clear_workspace(database_url: str, workspace_id: UUID) -> None:
     from sqlalchemy import create_engine, text
 
     engine = create_engine(database_url)
     try:
         with engine.begin() as connection:
-            connection.execute(text("DELETE FROM workspace_bindings"))
-            connection.execute(text("DELETE FROM workspaces"))
+            connection.execute(
+                text("DELETE FROM workspace_bindings WHERE workspace_id = :id"),
+                {"id": workspace_id},
+            )
+            connection.execute(text("DELETE FROM workspaces WHERE id = :id"), {"id": workspace_id})
     finally:
         engine.dispose()
 
@@ -54,7 +58,6 @@ def test_agent_internal_runtime_binding_contract(
     tmp_path: Path,
 ) -> None:
     command.upgrade(_migration_config(postgres_url), "head")
-    _clear_workspaces(postgres_url)
     app = create_app(_settings(postgres_url, tmp_path))
 
     with TestClient(app) as client:
@@ -138,3 +141,4 @@ def test_agent_internal_runtime_binding_contract(
         openapi = client.get("/openapi.json")
         assert openapi.status_code == 200
         assert all("runtime-binding" not in path for path in openapi.json()["paths"])
+    _clear_workspace(postgres_url, UUID(workspace_id))
