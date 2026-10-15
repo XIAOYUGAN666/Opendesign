@@ -21,6 +21,8 @@ from app.agent.plugin_runtime.types import (
     VerifiedToolPreviewV1,
 )
 
+_MAX_MAINTENANCE_RECEIPTS = 128
+
 
 class PluginRuntimeError(RuntimeError):
     def __init__(self, category: str):
@@ -63,6 +65,8 @@ class PluginRegistry:
         self._required_observations = {}
         self._blocked_resources = set()
         self._removed_publications = {}
+        # Completed control ACKs only: never grants, tool permits or durable state.
+        self._maintenance_receipts: dict[str, tuple[str, str, str]] = {}
 
     @staticmethod
     def resource(descriptor):
@@ -86,7 +90,8 @@ class PluginRegistry:
         identity = self.resource(descriptor).identity
         return any(grant[0].resource.identity == identity for grant in self._maintenance.values())
 
-    def _resource_idle(self, key):
+    def _resource_idle(self, key, observations=None):
+        observations = self._observations if observations is None else observations
         entry = self._known.get(key)
         if entry is None:
             installation = (self._inventory or {}).get(key)
@@ -96,12 +101,14 @@ class PluginRegistry:
                 known.descriptor.identity == installation.resource.identity
                 for known in self._known.values()
             )
-            if installation.generation == 0 and key not in self._observations and no_history:
+            if installation.generation == 0 and key not in observations and no_history:
                 return True
-            observation = self._observations.get(key)
+            if self._unstarted_release_history(key, observations) is not None:
+                return True
+            observation = observations.get(key)
             return bool(no_history and observation and observation[0].generation == installation.generation
                         and observation[0].sequence > 0 and observation[0].state == "idle" and self.clock() < observation[1])
-        observation = self._observations.get(key)
+        observation = observations.get(key)
         required = self._required_observations.get(key, {})
         return bool(not entry.in_flight and observation
                     and observation[0].generation == entry.descriptor.generation
@@ -110,8 +117,46 @@ class PluginRegistry:
                     and all(generation == observation[0].generation and observation[0].sequence > sequence
                             for generation, sequence in required.items()))
 
+    def _unstarted_release_history(self, key, observations=None):
+        """A new signed release may inherit a counter, never an old live process."""
+        observations = self._observations if observations is None else observations
+        installation = (self._inventory or {}).get(key)
+        if installation is None or key in self._known or key in observations or self._required_observations.get(key):
+            return None
+        resource = installation.resource
+        preview = self._publications.get(resource.identity.packageId)
+        if preview is None or self.resource(preview.publication) != resource:
+            return None
+        history = {old_key: entry for old_key, entry in self._known.items()
+                   if entry.descriptor.identity == resource.identity}
+        if not history or installation.generation != max(entry.descriptor.generation for entry in history.values()):
+            return None
+        if any(entry.descriptor.pluginVersion == resource.pluginVersion
+               or not entry.revoked or not self._resource_idle(old_key, observations)
+               for old_key, entry in history.items()):
+            return None
+        if any(entry.descriptor.identity == resource.identity
+               for _, entries in self._scopes.values() for entry in entries):
+            return None
+        return tuple(history)
+
     async def begin_maintenance(self, request: MaintenanceRequestV1):
         async with self.lock:
+            if request.operationId in self._maintenance_receipts:
+                raise PluginRuntimeError("maintenanceOperationMismatch")
+            for original, host, _ in self._maintenance.values():
+                if original.operationId == request.operationId:
+                    self._live()
+                    if original != request or host != self.host_generation:
+                        raise PluginRuntimeError("maintenanceOperationMismatch")
+                    idle = (self._resource_idle(self.resource_key(request.resource))
+                            and all(self._resource_idle(old_key) for old_key, entry in self._known.items()
+                                    if entry.descriptor.identity == request.resource.identity)
+                            and not any(entry.descriptor.identity == request.resource.identity
+                                        for _, entries in self._scopes.values() for entry in entries))
+                    return MaintenanceDecisionV1(operationId=request.operationId, resource=request.resource,
+                                                 revision=request.expectedRevision,
+                                                 status="granted" if idle else "unverifiable", threadIds=[])
             key = self.resource_key(request.resource)
             threads = sorted({thread for thread, entries in self._scopes.values()
                               if any(self.resource(entry.descriptor).identity == request.resource.identity for entry in entries)})
@@ -120,7 +165,9 @@ class PluginRegistry:
                 maintained = any(grant[0].resource.identity == request.resource.identity for grant in self._maintenance.values())
                 if threads or maintained or (key in self._known and self._known[key].in_flight):
                     status = "busy"
-                elif self._resource_idle(key):
+                elif (self._resource_idle(key)
+                      and all(self._resource_idle(old_key) for old_key, entry in self._known.items()
+                              if entry.descriptor.identity == request.resource.identity)):
                     status = "granted"
                     self._maintenance[key] = (request, self.host_generation, self._never_started_grant(request, key))
             return MaintenanceDecisionV1(operationId=request.operationId, resource=request.resource,
@@ -129,6 +176,11 @@ class PluginRegistry:
     async def finish_maintenance(self, completion: MaintenanceCompletionV1):
         async with self.lock:
             self._live()
+            receipt = self._maintenance_receipts.get(completion.operationId)
+            if receipt is not None:
+                if receipt[:2] != (self.host_generation, completion.model_dump_json()):
+                    raise PluginRuntimeError("maintenanceOperationMismatch")
+                return MaintenanceDecisionV1.model_validate_json(receipt[2])
             key = self.resource_key(completion.resource)
             grant = self._maintenance.get(key)
             expected = MaintenanceRequestV1.model_validate(completion.model_dump(exclude={"observed"}))
@@ -138,7 +190,16 @@ class PluginRegistry:
                 raise PluginRuntimeError("resourceBusy")
             removed_never_run = key not in self._known and self._removed_publications.get(key) == grant
             first_configuration = self._never_started_configuration_completion(expected, grant, completion.observed)
-            if not self._resource_idle(key) and not removed_never_run and not first_configuration:
+            unstarted_update = self._never_started_update_completion(expected, grant)
+            if not self._resource_idle(key) and not removed_never_run and not first_configuration and not unstarted_update:
+                raise PluginRuntimeError("resourceUnverifiable")
+            removed = self._removed_publications.get(key) == grant
+            retired = {old_key: entry for old_key, entry in self._known.items()
+                       if entry.descriptor.identity == completion.resource.identity} if removed else {}
+            if removed and (any(not entry.revoked or not self._resource_idle(old_key)
+                                for old_key, entry in retired.items())
+                            or any(entry.descriptor.identity == completion.resource.identity
+                                   for _, entries in self._scopes.values() for entry in entries)):
                 raise PluginRuntimeError("resourceUnverifiable")
             if completion.observed in {"repairRequired", "pendingActivation"}:
                 self._blocked_resources.add(key)
@@ -150,28 +211,52 @@ class PluginRegistry:
                 self._blocked_resources.discard(key)
             self._maintenance.pop(key)
             self._removed_publications.pop(key, None)
-            return MaintenanceDecisionV1(operationId=completion.operationId, resource=completion.resource,
-                                         revision=completion.expectedRevision, status="granted", threadIds=[])
+            if removed and completion.observed == "completed":
+                for old_key in retired:
+                    self._known.pop(old_key)
+                    self._known_publications.pop(old_key, None)
+                    self._observations.pop(old_key, None)
+                    self._required_observations.pop(old_key, None)
+                    self._blocked_resources.discard(old_key)
+            decision = MaintenanceDecisionV1(
+                operationId=completion.operationId,
+                resource=completion.resource,
+                revision=completion.expectedRevision,
+                status="granted",
+                threadIds=[],
+            )
+            if len(self._maintenance_receipts) >= _MAX_MAINTENANCE_RECEIPTS:
+                self._maintenance_receipts.pop(next(iter(self._maintenance_receipts)))
+            self._maintenance_receipts[completion.operationId] = (
+                self.host_generation,
+                completion.model_dump_json(),
+                decision.model_dump_json(),
+            )
+            return decision
 
     def _never_started_grant(self, request, key):
+        if request.action == "update" and self._never_started_update_resource(request.resource):
+            return ("unstartedUpdate",)
         installation = (self._inventory or {}).get(key)
         identity = request.resource.identity
-        never_started = bool(request.action == "configure"
-                    and request.resource.resourceRevision == 0 and installation and installation.generation == 0
+        replacement_history = self._unstarted_release_history(key)
+        never_started = bool(request.action == "configure" and (replacement_history is not None or (
+                    request.resource.resourceRevision == 0 and installation and installation.generation == 0
                     and not any(entry.descriptor.identity == identity for entry in self._known.values())
                     and not any(observation.resource.identity == identity for observation, _ in self._observations.values())
-                    and not self._required_observations.get(key))
+                    and not self._required_observations.get(key))))
         preview = self._publications.get(identity.packageId)
         if not never_started or preview is None or self.resource(preview.publication) != request.resource:
             return None
         config = preview.publication.configuration
-        return tuple(json.dumps(value, sort_keys=True, separators=(",", ":"))
-                     for value in (config.ordinarySchema, config.values))
+        return (*tuple(json.dumps(value, sort_keys=True, separators=(",", ":"))
+                       for value in (config.ordinarySchema, config.values)),
+                installation.generation, replacement_history or ())
 
     def _never_started_configuration_completion(self, request, grant, observed):
         """An existing grant may finish after first-Key metadata replaces its reference."""
         identity = request.resource.identity
-        if not grant[2]:
+        if request.action != "configure" or not grant[2]:
             return False
         current = [item for item in (self._inventory or {}).values() if item.resource.identity == identity]
         if len(current) != 1:
@@ -194,28 +279,62 @@ class PluginRegistry:
         prepared = current[0].resource.resourceRevision > 0 and current[0].resource.configurationRevision > 0
         if prepared:
             target_revision = request.resource.configurationRevision or 1
-            if (current[0].generation != 1 or current[0].resource.configurationRevision != target_revision
+            if (current[0].generation != grant[2][2] + 1 or current[0].resource.configurationRevision != target_revision
                     or current[0].resource.resourceRevision != target_revision
                     or (request.resource.configurationRevision > 0 and values != grant[2][1])):
                 return False
             unchanged = {"configurationRevision", "resourceRevision"}
             if current[0].resource.model_dump(exclude=unchanged) != request.resource.model_dump(exclude=unchanged):
                 return False
-        elif (current[0].generation != 0 or current[0].resource.resourceRevision != 0
+        elif (current[0].generation != grant[2][2] or current[0].resource.resourceRevision != request.resource.resourceRevision
               or observed != "compensated" and (
                 current[0].resource.configurationRevision != request.resource.configurationRevision
                 or values != grant[2][1])):
             return False
+        retired = grant[2][3]
+        if any(old_key not in self._known or not self._known[old_key].revoked
+               or not self._resource_idle(old_key) for old_key in retired):
+            return False
         return (not any(entry.descriptor.identity == identity
+                        and old_key not in retired
                         and (not prepared or self.resource_key(self.resource(entry.descriptor)) != current_key
-                             or entry.descriptor.generation != 1 or entry.in_flight)
-                        for entry in self._known.values())
-                and not any(observation.resource.identity == identity
+                             or entry.descriptor.generation != grant[2][2] + 1 or entry.in_flight)
+                        for old_key, entry in self._known.items())
+                and not any(observation.resource.identity == identity and old_key not in retired
                             and (not prepared or self.resource_key(observation.resource) != current_key
-                                 or observation.generation != 1)
-                            for observation, _ in self._observations.values())
+                                 or observation.generation != grant[2][2] + 1)
+                            for old_key, (observation, _) in self._observations.items())
                 and not any(self.resource(entry.descriptor).identity == identity
                             for _, entries in self._scopes.values() for entry in entries))
+
+    def _never_started_update_resource(self, resource):
+        """Authoritative generation-zero metadata is not an idle Provider observation."""
+        identity = resource.identity
+        current = [item for item in (self._inventory or {}).values() if item.resource.identity == identity]
+        preview = self._publications.get(identity.packageId)
+        return bool(len(current) == 1 and current[0].resource == resource
+                    and current[0].generation == 0 and resource.resourceRevision == 0
+                    and preview is not None and self.resource(preview.publication) == resource
+                    and not any(entry.descriptor.identity == identity for entry in self._known.values())
+                    and not any(observation.resource.identity == identity for observation, _ in self._observations.values())
+                    and not any(PluginResourceReferenceV2.model_validate_json(key).identity == identity
+                                for key, required in self._required_observations.items() if required)
+                    and not any(entry.descriptor.identity == identity
+                                for _, entries in self._scopes.values() for entry in entries))
+
+    def _never_started_update_completion(self, request, grant):
+        if request.action != "update" or grant[2] != ("unstartedUpdate",):
+            return False
+        current = [item for item in (self._inventory or {}).values()
+                   if item.resource.identity == request.resource.identity]
+        if len(current) != 1:
+            return False
+        resource = current[0].resource
+        # Only an update grant may replace release fields. It cannot prepare a
+        # process or silently substitute configuration or credentials.
+        return (self._never_started_update_resource(resource)
+                and resource.configurationRevision == request.resource.configurationRevision
+                and resource.secretRevision == request.resource.secretRevision)
 
     @asynccontextmanager
     async def admit_verification(self, descriptor, *, operation_id):
@@ -435,16 +554,6 @@ class PluginRegistry:
                     inventory[self.resource_key(resource)] = installation
                 missing = set(self._publications) - {item.resource.identity.packageId for item in snapshot.installations}
                 removals = {}
-                for package in missing:
-                    preview = self._publications[package]
-                    resource = self.resource(preview.publication)
-                    key = self.resource_key(resource)
-                    grant = self._maintenance.get(key)
-                    referenced = any(any(self.resource(entry.descriptor) == resource for entry in entries) for _, entries in self._scopes.values())
-                    if (not grant or grant[1] != self.host_generation or grant[0].action not in {"uninstall", "purge"}
-                            or referenced or not self._resource_idle(key)):
-                        raise PluginRuntimeError("incompleteInstallationInventory")
-                    removals[key] = grant
                 for descriptor in snapshot.connectors:
                     key = self.resource_key(self.resource(descriptor))
                     if key not in inventory and key not in self._known:
@@ -469,6 +578,30 @@ class PluginRegistry:
                             raise PluginRuntimeError("staleExecutionObservation")
                         deadline = min(previous[1], deadline)
                     observations[key] = (observation, deadline)
+                for package in missing:
+                    preview = self._publications[package]
+                    resource = self.resource(preview.publication)
+                    key = self.resource_key(resource)
+                    grant = self._maintenance.get(key)
+                    if grant is None:
+                        # Desired configuration and credential revisions can differ from the exact
+                        # live resource being retired. The sole same-identity grant
+                        # still owns removal; metadata is never a running resource.
+                        grants = [(old_key, candidate) for old_key, candidate in self._maintenance.items()
+                                  if candidate[0].resource.model_dump(exclude={"configurationRevision", "secretRevision"})
+                                  == resource.model_dump(exclude={"configurationRevision", "secretRevision"})
+                                  and candidate[0].resource.configurationRevision <= resource.configurationRevision
+                                  and candidate[0].resource.secretRevision <= resource.secretRevision]
+                        if len(grants) == 1:
+                            key, grant = grants[0]
+                    referenced = any(any(entry.descriptor.identity == resource.identity for entry in entries) for _, entries in self._scopes.values())
+                    if (not grant or grant[1] != self.host_generation or grant[0].action not in {"uninstall", "purge"}
+                            or referenced or not self._resource_idle(key, observations)
+                            or any(not self._resource_idle(old_key, observations)
+                                   for old_key, entry in self._known.items()
+                                   if entry.descriptor.identity == resource.identity)):
+                        raise PluginRuntimeError("incompleteInstallationInventory")
+                    removals[key] = grant
             for descriptor in snapshot.connectors:
                 old = self._attachments.get(descriptor.connectorInstanceId)
                 if isinstance(snapshot, HostSnapshotV2) and same_host and old is None:

@@ -14,6 +14,91 @@ from tests.agent.test_plugin_preferences import Store
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("lost_method", ["POST", "PUT"])
+async def test_lost_uninstall_completion_reply_is_retryable_at_http_boundary(
+    application, lost_method,
+):
+    """Production ASGI routes/JSON/auth; no socket, Provider or engineering calls."""
+    from uuid import uuid4
+
+    from tests.agent.test_plugin_contract_schema import publication, snapshot
+
+    class LostCompletionReply(httpx.ASGITransport):
+        lost = False
+
+        async def handle_async_request(self, request):
+            response = await super().handle_async_request(request)
+            if (
+                request.method == lost_method
+                and request.url.path.endswith("/maintenance")
+                and response.status_code == 200
+                and not self.lost
+            ):
+                self.lost = True
+                await response.aread()
+                await response.aclose()
+                raise httpx.ReadError("lost already-committed control reply")
+            return response
+
+    payload = snapshot()
+    resource = payload["installations"][0]["resource"]
+    payload.update(connectors=[], executionObservations=[])
+    payload["installations"][0]["generation"] = 0
+    path = "/plugin-runtime/packages/dlubal-rfem/maintenance"
+    request = {
+        "operationId": str(uuid4()),
+        "resource": resource,
+        "expectedRevision": 1,
+        "action": "uninstall",
+    }
+    async with httpx.AsyncClient(
+        transport=LostCompletionReply(application),
+        base_url="http://127.0.0.1:8199",
+        headers={"authorization": "Bearer runtime-test"},
+    ) as client:
+        assert (
+            await client.put(
+                "/plugin-runtime/installations/dlubal-rfem", json=publication()
+            )
+        ).status_code == 200
+        assert (
+            await client.put("/plugin-runtime/host-snapshot", json=payload)
+        ).status_code == 200
+        if lost_method == "POST":
+            with pytest.raises(httpx.ReadError, match="already-committed"):
+                await client.post(path, json=request)
+        assert (await client.post(path, json=request)).json()["status"] == "granted"
+        payload.update(revision=2, installations=[])
+        assert (
+            await client.put("/plugin-runtime/host-snapshot", json=payload)
+        ).status_code == 200
+        completion = {**request, "observed": "completed"}
+        if lost_method == "PUT":
+            with pytest.raises(httpx.ReadError, match="already-committed"):
+                await client.put(path, json=completion)
+        else:
+            await client.put(path, json=completion)
+        retry = await client.put(path, json=completion)
+        assert retry.status_code == 200
+        assert retry.json() == {
+            "operationId": request["operationId"],
+            "resource": resource,
+            "revision": 1,
+            "status": "granted",
+            "threadIds": [],
+        }
+        denied = await client.put(
+            path, json=completion, headers={"authorization": "Bearer ui-test"}
+        )
+        assert denied.status_code == 403
+        changed = await client.put(path, json={**completion, "observed": "compensated"})
+        assert changed.status_code == 409
+        assert (await client.post(path, json=request)).status_code == 409
+        status = await client.get("/plugin-runtime/status")
+        assert status.status_code == 200 and status.json()["revision"] == 2
+
+
+@pytest.mark.asyncio
 async def test_offline_preview_configurable_without_connector(application, monkeypatch):
     from tests.agent.test_plugin_contract_schema import publication
 

@@ -182,6 +182,8 @@ pub struct PluginManager {
     runtime: StdMutex<BTreeMap<String, RuntimeState>>,
     owned_managed: StdMutex<BTreeMap<String, Arc<OwnedManagedResource>>>,
     failed_preparations: StdMutex<BTreeMap<String, Arc<Mutex<FailedPreparation>>>>,
+    package_maintenance: StdMutex<BTreeMap<String, ResourceMaintenance>>,
+    unconfirmed_maintenance: StdMutex<BTreeMap<uuid::Uuid, MaintenanceAttempt>>,
     agent: tokio::sync::RwLock<Option<Arc<AgentPluginClient>>>,
     host_generation: String,
     agent_revision: AtomicU64,
@@ -218,6 +220,13 @@ struct ResourceMaintenance {
     agent: Arc<AgentPluginClient>,
     request: super::host::agent_contract_generated::MaintenanceRequestV1,
     decision: super::host::agent_contract_generated::MaintenanceDecisionV1,
+}
+
+#[derive(Clone)]
+struct MaintenanceAttempt {
+    agent: Arc<AgentPluginClient>,
+    request: super::host::agent_contract_generated::MaintenanceRequestV1,
+    store_revision: u64,
 }
 
 struct FailedPreparation {
@@ -271,10 +280,16 @@ impl ResourceMaintenance {
         )
     }
     async fn finish(&self, observed: &str) -> Result<(), PluginError> {
+        self.finish_checked(observed).await.map(|_| ())
+    }
+    async fn finish_checked(
+        &self,
+        observed: &str,
+    ) -> Result<super::host::agent_contract_generated::MaintenanceDecisionV1, PluginError> {
         let completion = self.completion(observed)?;
         let decision = self.agent.complete_maintenance(&completion).await?;
         super::host::secrets::checked_maintenance(&self.request, &decision)?;
-        Ok(())
+        Ok(decision)
     }
 }
 
@@ -916,6 +931,8 @@ impl PluginManager {
             runtime: StdMutex::new(BTreeMap::new()),
             owned_managed: StdMutex::new(BTreeMap::new()),
             failed_preparations: StdMutex::new(BTreeMap::new()),
+            package_maintenance: StdMutex::new(BTreeMap::new()),
+            unconfirmed_maintenance: StdMutex::new(BTreeMap::new()),
             agent: tokio::sync::RwLock::new(None),
             host_generation: uuid::Uuid::new_v4().hyphenated().to_string(),
             agent_revision: AtomicU64::new(1),
@@ -1473,9 +1490,94 @@ impl PluginManager {
             request.expected_revision,
             None,
         )? {
+            if !matches!(
+                operation.kind,
+                PluginOperationKindV2::Install | PluginOperationKindV2::Update
+            ) {
+                return Err(PluginError::RevisionConflict);
+            }
+            let retained_update = self
+                .package_maintenance
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .contains_key(&operation.operation_id)
+                || self
+                    .unconfirmed_maintenance
+                    .lock()
+                    .map_err(|_| PluginError::StorageUnavailable)?
+                    .contains_key(
+                        &uuid::Uuid::parse_str(&operation.operation_id)
+                            .map_err(|_| PluginError::InvalidContract)?,
+                    );
+            if operation.kind == PluginOperationKindV2::Update
+                && matches!(
+                    operation.state,
+                    PluginOperationStateV2::Failed | PluginOperationStateV2::Cancelled
+                )
+                && retained_update
+            {
+                drop(_guard);
+                self.repair_package_update(&operation.operation_id).await?;
+                return self.operations.get(&operation.operation_id);
+            }
             return Ok(operation);
         }
         let verified = self.prepare_generic_install(request, now)?;
+        if self
+            .installer
+            .package_records()?
+            .iter()
+            .any(|record| record.release.package_id == request.package_id)
+        {
+            // A short preflight rejects busy users without queuing. It is not the
+            // final asset grant, which is reacquired after verified staging.
+            let retained = self
+                .package_maintenance
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .get(&request.request_id.to_string())
+                .cloned();
+            let maintenance = if let Some(retained) = retained {
+                let original = serde_json::to_value(&retained.request)
+                    .map_err(|_| PluginError::InvalidContract)?;
+                let agent = self
+                    .agent
+                    .read()
+                    .await
+                    .clone()
+                    .ok_or(PluginError::AgentUnavailable)?;
+                if original["action"] != "update"
+                    || original["resource"]["identity"]["packageId"] != request.package_id
+                    || !Arc::ptr_eq(&retained.agent, &agent)
+                {
+                    return Err(PluginError::RevisionConflict);
+                }
+                retained
+            } else {
+                if self
+                    .package_maintenance
+                    .lock()
+                    .map_err(|_| PluginError::StorageUnavailable)?
+                    .len()
+                    >= 32
+                {
+                    return Err(PluginError::PluginBusy);
+                }
+                let grant = self
+                    .acquire_resource_maintenance(&request.package_id, request.request_id, "update")
+                    .await?;
+                self.package_maintenance
+                    .lock()
+                    .map_err(|_| PluginError::StorageUnavailable)?
+                    .insert(request.request_id.to_string(), grant.clone());
+                grant
+            };
+            maintenance.finish("compensated").await?;
+            self.package_maintenance
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .remove(&request.request_id.to_string());
+        }
         let trusted_root = self
             .market
             .cached()
@@ -1502,6 +1604,113 @@ impl PluginManager {
             .map_err(|_| PluginError::StorageUnavailable)?
             .insert(operation.operation_id.clone(), task);
         Ok(operation)
+    }
+
+    async fn repair_package_update(
+        self: &Arc<Self>,
+        operation_id: &str,
+    ) -> Result<(), PluginError> {
+        let guard = self.mutation.lock().await;
+        let entry = self.operations.entry(operation_id)?;
+        let retained = self
+            .package_maintenance
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .get(operation_id)
+            .cloned();
+        let grant = if let Some(retained) = retained {
+            retained
+        } else {
+            if self
+                .package_maintenance
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .len()
+                >= 32
+            {
+                return Err(PluginError::PluginBusy);
+            }
+            let grant = self
+                .acquire_resource_maintenance(
+                    &entry.operation.package_id,
+                    uuid::Uuid::parse_str(operation_id)
+                        .map_err(|_| PluginError::InvalidContract)?,
+                    "update",
+                )
+                .await?;
+            self.package_maintenance
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .insert(operation_id.to_owned(), grant.clone());
+            grant
+        };
+        let current_agent = self
+            .agent
+            .read()
+            .await
+            .clone()
+            .ok_or(PluginError::AgentUnavailable)?;
+        let request =
+            serde_json::to_value(&grant.request).map_err(|_| PluginError::InvalidContract)?;
+        if !Arc::ptr_eq(&current_agent, &grant.agent)
+            || request["action"] != "update"
+            || request["operationId"] != operation_id
+            || request["resource"]["identity"]["packageId"] != entry.operation.package_id
+        {
+            return Err(PluginError::RevisionConflict);
+        }
+        let record = self
+            .installer
+            .package_records()?
+            .into_iter()
+            .find(|record| record.release.package_id == entry.operation.package_id)
+            .ok_or(PluginError::ResultUnknown)?;
+        // Verify the actual asset before classifying a failure. A partially copied
+        // destination is neither a completed update nor safe compensation.
+        self.installer
+            .verify_package_record(&record, self.market.trust())?;
+        let original_revision = entry
+            .target
+            .expected_revision
+            .ok_or(PluginError::InvalidContract)?;
+        let revision = self.installer.records()?.revision;
+        let committed = original_revision.checked_add(1) == Some(revision)
+            && record.archive_digest == entry.target.archive_digest
+            && record.release.plugin_version == entry.target.plugin_version
+            && record.release.release_sequence == entry.target.release_sequence;
+        let unchanged = revision == original_revision
+            && Self::same_release_resource(
+                &self.installed_resource(&record)?,
+                &request["resource"],
+            );
+        if !committed && !unchanged {
+            return Err(PluginError::ResultUnknown);
+        }
+        self.publish_snapshot().await?;
+        grant
+            .finish(if committed {
+                "completed"
+            } else {
+                "compensated"
+            })
+            .await?;
+        self.package_maintenance
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .remove(operation_id);
+        if committed {
+            self.update_operation(operation_id, true, |operation| {
+                operation.state = PluginOperationStateV2::Running;
+                operation.stage = PluginOperationStageV2::Reconciling;
+                operation.error = None;
+            })?;
+            drop(guard);
+            let result = self
+                .activate_generic_native(operation_id, &entry.operation.package_id)
+                .await;
+            self.finish_generic_install(operation_id, result)?;
+        }
+        Ok(())
     }
 
     fn create_generic_install(
@@ -1655,7 +1864,8 @@ impl PluginManager {
             .into_iter()
             .find(|r| r.release.package_id == request.package_id);
         let connector = previous_package
-            .map(|r| r.connector_instance_id)
+            .as_ref()
+            .map(|r| r.connector_instance_id.clone())
             .or_else(|| previous_legacy.map(|r| r.connector_instance_id))
             .unwrap_or_else(|| format!("ci_{}", uuid::Uuid::new_v4().simple()));
         let installer = Arc::clone(&self.installer);
@@ -1667,8 +1877,8 @@ impl PluginManager {
         let manager = Arc::clone(self);
         let key = operation_id.to_owned();
         let cancelled = entry.cancelled.clone();
-        let _installed = tokio::task::spawn_blocking(move || {
-            installer.install_package(
+        let prepared = tokio::task::spawn_blocking(move || {
+            installer.stage_package(
                 &verified,
                 &bytes,
                 &super::host::installer::PackageInstallOperationContext {
@@ -1707,6 +1917,108 @@ impl PluginManager {
         })
         .await
         .map_err(|_| PluginError::StorageUnavailable)??;
+        let _guard = self.mutation.lock().await;
+        let maintenance = if let Some(previous) = previous_package {
+            if self
+                .package_maintenance
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .len()
+                >= 32
+            {
+                let installer = self.installer.clone();
+                tokio::task::spawn_blocking(move || installer.discard_prepared_package(prepared))
+                    .await
+                    .map_err(|_| PluginError::StorageUnavailable)??;
+                return Err(PluginError::PluginBusy);
+            }
+            let granted = self
+                .acquire_resource_maintenance(&request.package_id, operation_uuid, "update")
+                .await;
+            let grant = match granted {
+                Ok(grant) => grant,
+                Err(error) => {
+                    let installer = self.installer.clone();
+                    tokio::task::spawn_blocking(move || {
+                        installer.discard_prepared_package(prepared)
+                    })
+                    .await
+                    .map_err(|_| PluginError::StorageUnavailable)??;
+                    return Err(error);
+                }
+            };
+            self.package_maintenance
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .insert(operation_id.to_owned(), grant.clone());
+            let owned = self
+                .owned_managed
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .get(&previous.connector_instance_id)
+                .cloned();
+            let settled = async {
+                self.validate_mutation_identity(
+                    &request.package_id,
+                    request.expected_revision,
+                    request.request_id,
+                )?;
+                if let Some(owned) = owned {
+                    self.stop_owned_under_grant(&owned, &grant).await?;
+                    self.publish_snapshot().await?;
+                }
+                Ok::<_, PluginError>(())
+            }
+            .await;
+            if let Err(error) = settled {
+                let installer = self.installer.clone();
+                tokio::task::spawn_blocking(move || installer.discard_prepared_package(prepared))
+                    .await
+                    .map_err(|_| PluginError::StorageUnavailable)??;
+                return Err(error);
+            }
+            Some(grant)
+        } else {
+            None
+        };
+        let installer = self.installer.clone();
+        let manager = self.clone();
+        let key = operation_id.to_owned();
+        let cancelled = entry.cancelled.clone();
+        tokio::task::spawn_blocking(move || {
+            installer.commit_staged_package(prepared, &cancelled, |stage| {
+                let _ = manager.update_operation(&key, true, |operation| {
+                    operation.state = PluginOperationStateV2::Running;
+                    operation.stage = match stage {
+                        super::host::installer::InstallProgressStage::Publishing => {
+                            PluginOperationStageV2::Publishing
+                        }
+                        super::host::installer::InstallProgressStage::Activating => {
+                            PluginOperationStageV2::Activating
+                        }
+                        super::host::installer::InstallProgressStage::Extracting => {
+                            PluginOperationStageV2::Extracting
+                        }
+                        super::host::installer::InstallProgressStage::Verifying => {
+                            PluginOperationStageV2::Verifying
+                        }
+                    };
+                    operation.can_cancel = false;
+                });
+            })
+        })
+        .await
+        .map_err(|_| PluginError::StorageUnavailable)??;
+        if let Some(maintenance) = maintenance {
+            // A committed asset is not a completed update until its actual owner ACKs.
+            // Unknown publication/ACK retains the same grant and journal for repair.
+            self.publish_snapshot().await?;
+            maintenance.finish("completed").await?;
+            self.package_maintenance
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .remove(operation_id);
+        }
         self.update_operation(operation_id, true, |operation| {
             operation.stage = PluginOperationStageV2::Reconciling;
             operation.can_cancel = false;
@@ -2022,7 +2334,8 @@ impl PluginManager {
         if let Some(existing) = existing.as_ref() {
             let descriptor = serde_json::to_value(&existing.descriptor)
                 .map_err(|_| PluginError::InvalidContract)?;
-            if descriptor["configurationRevision"].as_u64() == Some(current.revision)
+            if Self::same_release_resource(&descriptor, &self.installed_resource(&installed)?)
+                && descriptor["configurationRevision"].as_u64() == Some(current.revision)
                 && descriptor["secretRevision"].as_u64()
                     == Some(current.credential_bundle_revision()?)
                 && descriptor["ordinaryConfiguration"] == current.values
@@ -2351,14 +2664,16 @@ impl PluginManager {
                 .lock()
                 .map_err(|_| PluginError::ResultUnknown)?
                 .clone();
-            self.stop_owned_under_grant(&old, maintenance).await?;
-            retired.push(
-                old.terminal
-                    .lock()
-                    .map_err(|_| PluginError::ResultUnknown)?
-                    .clone()
-                    .ok_or(PluginError::ResultUnknown)?,
-            );
+            let original =
+                serde_json::to_value(&old.descriptor).map_err(|_| PluginError::InvalidContract)?;
+            let granted = serde_json::to_value(&maintenance.request)
+                .map_err(|_| PluginError::InvalidContract)?;
+            if Self::same_release_resource(&original, &granted["resource"]) {
+                self.stop_owned_under_grant(&old, maintenance).await?;
+            }
+            // A release update already stopped R1 under its own update grant.
+            // A new R2 configure grant must not be used to stop a different release.
+            retired.push(Self::retained_stopped_terminal(&old).await?);
         }
         self.installer.commit_prepared_resource(
             &maintenance.request,
@@ -2708,7 +3023,10 @@ impl PluginManager {
                 return Err(PluginError::AttachmentRejected);
             }
         }
-        if request["action"] != "configure" {
+        if !matches!(
+            request["action"].as_str(),
+            Some("configure" | "update" | "uninstall")
+        ) {
             return Err(PluginError::InvalidContract);
         }
         let mut process = owned.process.lock().await;
@@ -2756,12 +3074,85 @@ impl PluginManager {
         Ok(())
     }
 
+    fn same_release_resource(left: &serde_json::Value, right: &serde_json::Value) -> bool {
+        [
+            "identity",
+            "pluginVersion",
+            "artifactVariantId",
+            "providerBuildId",
+            "toolCatalogDigest",
+        ]
+        .into_iter()
+        .all(|field| {
+            left.get(field)
+                .is_some_and(|value| !value.is_null() && right.get(field) == Some(value))
+        })
+    }
+
+    async fn retained_stopped_terminal(
+        owned: &OwnedManagedResource,
+    ) -> Result<TerminalResource, PluginError> {
+        if owned.process.lock().await.is_some() {
+            return Err(PluginError::ResultUnknown);
+        }
+        let terminal = owned
+            .terminal
+            .lock()
+            .map_err(|_| PluginError::ResultUnknown)?
+            .clone()
+            .ok_or(PluginError::ResultUnknown)?;
+        if serde_json::to_value(&terminal.descriptor).map_err(|_| PluginError::InvalidContract)?
+            != serde_json::to_value(&owned.descriptor).map_err(|_| PluginError::InvalidContract)?
+            || terminal.view.generation != owned.descriptor.generation.get()
+            || terminal.view.sequence == 0
+            || terminal.view.state != super::host::runtime::ExecutionState::Idle
+            || terminal.operation_id.is_nil()
+        {
+            return Err(PluginError::ResultUnknown);
+        }
+        Ok(terminal)
+    }
+
     async fn acquire_resource_maintenance(
         &self,
         package_id: &str,
         operation_id: uuid::Uuid,
         action: &str,
     ) -> Result<ResourceMaintenance, PluginError> {
+        let pending = self
+            .unconfirmed_maintenance
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .get(&operation_id)
+            .cloned();
+        if let Some(pending) = pending {
+            let original =
+                serde_json::to_value(&pending.request).map_err(|_| PluginError::InvalidContract)?;
+            let current = self
+                .agent
+                .read()
+                .await
+                .clone()
+                .ok_or(PluginError::AgentUnavailable)?;
+            if original["resource"]["identity"]["packageId"] != package_id
+                || original["action"] != action
+                || !Arc::ptr_eq(&current, &pending.agent)
+                || self.installer.records()?.revision != pending.store_revision
+            {
+                return Err(PluginError::RevisionConflict);
+            }
+            let decision = pending.agent.request_maintenance(&pending.request).await?;
+            super::host::secrets::checked_maintenance(&pending.request, &decision)?;
+            self.unconfirmed_maintenance
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .remove(&operation_id);
+            return Ok(ResourceMaintenance {
+                agent: pending.agent,
+                request: pending.request,
+                decision,
+            });
+        }
         self.publish_snapshot().await?;
         let record = self
             .installer
@@ -2779,15 +3170,20 @@ impl PluginManager {
             let mut resource = serde_json::to_value(&owned.descriptor)
                 .map_err(|_| PluginError::InvalidContract)?;
             let reference = self.installed_resource(&record)?;
-            resource
-                .as_object_mut()
-                .ok_or(PluginError::InvalidContract)?
-                .retain(|field, _| reference.get(field).is_some());
-            resource
+            if Self::same_release_resource(&resource, &reference) {
+                resource
+                    .as_object_mut()
+                    .ok_or(PluginError::InvalidContract)?
+                    .retain(|field, _| reference.get(field).is_some());
+                resource
+            } else {
+                Self::retained_stopped_terminal(&owned).await?;
+                reference
+            }
         } else {
             self.installed_resource(&record)?
         };
-        let request = super::host::agent_contract_validation::decode_private_control(
+        let request: super::host::agent_contract_generated::MaintenanceRequestV1 = super::host::agent_contract_validation::decode_private_control(
             &serde_json::to_vec(&serde_json::json!({"operationId":operation_id,
                 "resource":resource,"expectedRevision":self.published_revision.load(Ordering::Acquire),
                 "action":action})).map_err(|_| PluginError::InvalidContract)?)?;
@@ -2797,8 +3193,37 @@ impl PluginManager {
             .await
             .clone()
             .ok_or(PluginError::AgentUnavailable)?;
+        {
+            let mut pending = self
+                .unconfirmed_maintenance
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?;
+            if pending.len() >= 64 {
+                return Err(PluginError::PluginBusy);
+            }
+            pending.insert(
+                operation_id,
+                MaintenanceAttempt {
+                    agent: agent.clone(),
+                    request: request.clone(),
+                    store_revision: self.installer.records()?.revision,
+                },
+            );
+        }
         let decision = agent.request_maintenance(&request).await?;
+        if serde_json::to_value(&decision).map_err(|_| PluginError::InvalidContract)?["status"]
+            != "granted"
+        {
+            self.unconfirmed_maintenance
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .remove(&operation_id);
+        }
         super::host::secrets::checked_maintenance(&request, &decision)?;
+        self.unconfirmed_maintenance
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .remove(&operation_id);
         Ok(ResourceMaintenance {
             agent,
             request,
@@ -2920,44 +3345,448 @@ impl PluginManager {
         Ok(())
     }
 
-    pub fn update_generic(
-        &self,
+    pub async fn update_generic(
+        self: &Arc<Self>,
         request: super::commands::UpdatePluginRequestV1,
         now: u64,
     ) -> Result<PluginOperationV3, PluginError> {
-        self.prepare_generic_install(
+        if !self
+            .installer
+            .package_records()?
+            .iter()
+            .any(|record| record.release.package_id == request.package_id)
+        {
+            return Err(PluginError::InvalidContract);
+        }
+        self.install_generic(
             &super::commands::InstallPluginRequestV3 {
                 package_id: request.package_id,
                 expected_revision: request.expected_revision,
                 request_id: request.request_id,
             },
             now,
-        )?;
-        Err(PluginError::UnsupportedOperation)
+        )
+        .await
     }
 
-    pub fn uninstall_generic(
-        &self,
+    pub async fn uninstall_generic(
+        self: &Arc<Self>,
         request: super::commands::UninstallPluginRequestV2,
-    ) -> Result<super::host::types::PluginViewV2, PluginError> {
+    ) -> Result<PluginOperationV3, PluginError> {
+        let _guard = self.mutation.lock().await;
+        if let Some(operation) = self.operations.find_request(
+            &request.package_id,
+            &request.request_id.to_string(),
+            request.expected_revision,
+            None,
+        )? {
+            if operation.kind != PluginOperationKindV2::Uninstall {
+                return Err(PluginError::RevisionConflict);
+            }
+            if operation.state != PluginOperationStateV2::Failed {
+                return Ok(operation);
+            }
+            if !self
+                .package_maintenance
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .contains_key(&operation.operation_id)
+            {
+                return Err(PluginError::ResultUnknown);
+            }
+            self.spawn_package_uninstall(&operation.operation_id)?;
+            return self.operations.get(&operation.operation_id);
+        }
+        let retained = self
+            .package_maintenance
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .get(&request.request_id.to_string())
+            .cloned();
+        if let Some(retained) = retained {
+            // No operation was created: only settle the earlier failed admission.
+            // Never reinterpret a compensation retry as a new removal.
+            let original = serde_json::to_value(&retained.request)
+                .map_err(|_| PluginError::InvalidContract)?;
+            let agent = self
+                .agent
+                .read()
+                .await
+                .clone()
+                .ok_or(PluginError::AgentUnavailable)?;
+            if !Arc::ptr_eq(&agent, &retained.agent)
+                || original["action"] != "uninstall"
+                || original["resource"]["identity"]["packageId"] != request.package_id
+            {
+                return Err(PluginError::RevisionConflict);
+            }
+            retained.finish("compensated").await?;
+            self.package_maintenance
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .remove(&request.request_id.to_string());
+            return Err(PluginError::RevisionConflict);
+        }
         self.validate_intent(
             &request.package_id,
             request.expected_revision,
             request.request_id,
         )?;
-        Err(PluginError::UnsupportedOperation)
+        if self.operations.active_for_package(&request.package_id)?
+            || self
+                .package_maintenance
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .len()
+                >= 32
+        {
+            return Err(PluginError::PluginBusy);
+        }
+        let maintenance = self
+            .acquire_resource_maintenance(&request.package_id, request.request_id, "uninstall")
+            .await?;
+        self.package_maintenance
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .insert(request.request_id.to_string(), maintenance.clone());
+        let prepared = self.installer.prepare_package_uninstall(
+            &request.package_id,
+            request.expected_revision,
+            request.request_id,
+            self.market.trust(),
+        );
+        let journal = match prepared {
+            Ok(journal) => journal,
+            Err(error) => {
+                maintenance.finish("compensated").await?;
+                self.package_maintenance
+                    .lock()
+                    .map_err(|_| PluginError::StorageUnavailable)?
+                    .remove(&request.request_id.to_string());
+                return Err(error);
+            }
+        };
+        let created = self.create_package_removal(
+            journal.record(),
+            PluginOperationKindV2::Uninstall,
+            request.expected_revision,
+            request.request_id,
+        );
+        let operation = match created {
+            Ok(operation) => operation,
+            Err(error) => {
+                maintenance.finish("compensated").await?;
+                self.package_maintenance
+                    .lock()
+                    .map_err(|_| PluginError::StorageUnavailable)?
+                    .remove(&request.request_id.to_string());
+                return Err(error);
+            }
+        };
+        self.package_maintenance
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .insert(operation.operation_id.clone(), maintenance);
+        self.emit_operation(&operation);
+        self.spawn_package_uninstall(&operation.operation_id)?;
+        Ok(operation)
     }
 
-    pub fn purge_generic(
+    fn spawn_package_uninstall(self: &Arc<Self>, operation_id: &str) -> Result<(), PluginError> {
+        let manager = Arc::clone(self);
+        let key = operation_id.to_owned();
+        self.update_operation(operation_id, true, |operation| {
+            operation.state = PluginOperationStateV2::Running;
+            operation.stage = PluginOperationStageV2::Removing;
+            operation.error = None;
+        })?;
+        let task = tauri::async_runtime::spawn(async move {
+            let _guard = manager.mutation.lock().await;
+            let result = manager.run_package_uninstall(&key).await;
+            let _ = manager.finish_generic_install(&key, result);
+        });
+        self.operation_tasks
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .insert(operation_id.to_owned(), task);
+        Ok(())
+    }
+
+    async fn run_package_uninstall(&self, operation_id: &str) -> Result<(), PluginError> {
+        let entry = self.operations.entry(operation_id)?;
+        let maintenance = self
+            .package_maintenance
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .get(operation_id)
+            .cloned()
+            .ok_or(PluginError::ResultUnknown)?;
+        let journal = self
+            .installer
+            .retained_package_uninstall(&entry.operation.package_id, self.market.trust())?
+            .ok_or(PluginError::ResultUnknown)?;
+        if journal.operation_id().to_string() != operation_id
+            || entry.target.archive_digest != journal.record().archive_digest
+        {
+            return Err(PluginError::RevisionConflict);
+        }
+        let record = journal.record().clone();
+        if journal.phase() != super::host::installer::PackageUninstallPhase::Uninstalled {
+            // A cached grant is not evidence that its Agent owner is still live.
+            // Retry the original request; this neither creates a new operation nor
+            // authorizes removal after a Host/Agent attachment has changed.
+            let current = self
+                .agent
+                .read()
+                .await
+                .clone()
+                .ok_or(PluginError::AgentUnavailable)?;
+            if !Arc::ptr_eq(&current, &maintenance.agent) {
+                return Err(PluginError::RevisionConflict);
+            }
+            let decision = current.request_maintenance(&maintenance.request).await?;
+            super::host::secrets::checked_maintenance(&maintenance.request, &decision)?;
+            self.validate_mutation_identity(
+                &entry.operation.package_id,
+                entry
+                    .target
+                    .expected_revision
+                    .ok_or(PluginError::InvalidContract)?,
+                journal.operation_id(),
+            )?;
+            let owned = self
+                .owned_managed
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .get(&record.connector_instance_id)
+                .cloned();
+            if let Some(owned) = owned {
+                self.stop_owned_under_grant(&owned, &maintenance).await?;
+                self.publish_snapshot().await?;
+            }
+            if record.release.native.is_some() {
+                let manifest = super::host::manifest::parse_plugin_manifest(
+                    record.trusted_plugin_root.as_bytes(),
+                )?;
+                if super::host::routines::resolve_routine(
+                    &manifest.native.ok_or(PluginError::InvalidContract)?.routine,
+                )? != super::host::routines::NativeRoutineAdapter::YakBridge
+                {
+                    return Err(PluginError::UnsupportedOperation);
+                }
+                self.quiesce_rhino_session(&record.connector_instance_id)
+                    .await?;
+                let native_record = super::host::installer::InstallationRecordV1 {
+                    connector_instance_id: record.connector_instance_id.clone(),
+                    release: record.release.clone(),
+                    archive_digest: record.archive_digest.clone(),
+                    preferred_port: record.preferred_port,
+                    generation: record.generation,
+                    secret_revision: record.secret_revision,
+                    pending_secret_revision: record.pending_secret_revision,
+                    verified_secret_revision: record.verified_secret_revision,
+                    software_identity: record
+                        .software_identity
+                        .as_ref()
+                        .map(|s| s.safe_identity.clone())
+                        .unwrap_or_default(),
+                };
+                let native = self.packages.rhino.clone();
+                tokio::task::spawn_blocking(move || native.uninstall_native(&native_record))
+                    .await
+                    .map_err(|_| PluginError::StorageUnavailable)??;
+            }
+            let installer = self.installer.clone();
+            let market = self.market.clone();
+            let operation = journal.operation_id();
+            let revision = journal.expected_store_revision();
+            tokio::task::spawn_blocking(move || {
+                installer.commit_package_uninstall(operation, revision, market.trust())
+            })
+            .await
+            .map_err(|_| PluginError::StorageUnavailable)??;
+        }
+        self.publish_snapshot().await?;
+        let acknowledged = maintenance.finish_checked("completed").await?;
+        self.installer.acknowledge_package_uninstall(
+            journal.operation_id(),
+            &maintenance.request,
+            &acknowledged,
+            self.market.trust(),
+        )?;
+        self.owned_managed
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .remove(&record.connector_instance_id);
+        self.package_maintenance
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .remove(operation_id);
+        Ok(())
+    }
+
+    fn create_package_removal(
         &self,
+        record: &super::host::installer::InstallationRecordV2,
+        kind: PluginOperationKindV2,
+        expected_revision: u64,
+        request_id: uuid::Uuid,
+    ) -> Result<PluginOperationV3, PluginError> {
+        self.operations.create(
+            PluginOperationV3 {
+                schema_version: 3,
+                operation_id: request_id.to_string(),
+                package_id: record.release.package_id.clone(),
+                kind,
+                state: PluginOperationStateV2::Queued,
+                stage: PluginOperationStageV2::Queued,
+                revision: 1,
+                bytes_completed: None,
+                bytes_total: None,
+                cancel_requested: false,
+                can_cancel: false,
+                started_at_ms: now_ms()?,
+                updated_at_ms: now_ms()?,
+                error: None,
+            },
+            super::operation::OperationTarget {
+                release_sequence: record.release.release_sequence,
+                plugin_version: record.release.plugin_version.clone(),
+                archive_digest: record.archive_digest.clone(),
+                request_id: Some(request_id.to_string()),
+                expected_revision: Some(expected_revision),
+                software_identity: None,
+            },
+            Arc::new(AtomicBool::new(false)),
+        )
+    }
+
+    pub async fn purge_generic(
+        self: &Arc<Self>,
         request: super::commands::PurgePluginRequestV1,
-    ) -> Result<super::host::types::PluginViewV2, PluginError> {
-        self.validate_intent(
+    ) -> Result<PluginOperationV3, PluginError> {
+        let _guard = self.mutation.lock().await;
+        if let Some(operation) = self.operations.find_request(
+            &request.package_id,
+            &request.request_id.to_string(),
+            request.expected_revision,
+            None,
+        )? {
+            if operation.kind != PluginOperationKindV2::Purge {
+                return Err(PluginError::RevisionConflict);
+            }
+            if operation.state == PluginOperationStateV2::Failed {
+                self.spawn_package_purge(&operation.operation_id)?;
+            }
+            return self.operations.get(&operation.operation_id);
+        }
+        self.validate_mutation_identity(
             &request.package_id,
             request.expected_revision,
             request.request_id,
         )?;
-        Err(PluginError::UnsupportedOperation)
+        if self.operations.active_for_package(&request.package_id)? {
+            return Err(PluginError::PluginBusy);
+        }
+        let retained = self
+            .installer
+            .retained_package_uninstall(&request.package_id, self.market.trust())?
+            .ok_or(PluginError::InvalidContract)?;
+        if !retained.maintenance_acknowledged()
+            || self
+                .installer
+                .package_records()?
+                .iter()
+                .any(|record| record.release.package_id == request.package_id)
+        {
+            return Err(PluginError::PluginBusy);
+        }
+        if self
+            .owned_managed
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .contains_key(&retained.record().connector_instance_id)
+            || self
+                .failed_preparations
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .contains_key(&retained.record().connector_instance_id)
+        {
+            return Err(PluginError::ResultUnknown);
+        }
+        // An absent package cannot obtain another installed-resource grant. Its
+        // exact uninstall ACK and a fresh authoritative absence publication are required.
+        self.publish_snapshot().await?;
+        let operation = self.create_package_removal(
+            retained.record(),
+            PluginOperationKindV2::Purge,
+            request.expected_revision,
+            request.request_id,
+        )?;
+        self.emit_operation(&operation);
+        self.spawn_package_purge(&operation.operation_id)?;
+        Ok(operation)
+    }
+
+    fn spawn_package_purge(self: &Arc<Self>, operation_id: &str) -> Result<(), PluginError> {
+        self.update_operation(operation_id, true, |operation| {
+            operation.state = PluginOperationStateV2::Running;
+            operation.stage = PluginOperationStageV2::Purging;
+            operation.error = None;
+        })?;
+        let manager = Arc::clone(self);
+        let key = operation_id.to_owned();
+        let task = tauri::async_runtime::spawn(async move {
+            let _guard = manager.mutation.lock().await;
+            let result = manager.run_package_purge(&key).await;
+            let _ = manager.finish_generic_install(&key, result);
+        });
+        self.operation_tasks
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .insert(operation_id.to_owned(), task);
+        Ok(())
+    }
+
+    async fn run_package_purge(&self, operation_id: &str) -> Result<(), PluginError> {
+        let entry = self.operations.entry(operation_id)?;
+        let journal = self
+            .installer
+            .retained_package_uninstall(&entry.operation.package_id, self.market.trust())?
+            .ok_or(PluginError::InvalidContract)?;
+        if entry.target.archive_digest != journal.record().archive_digest
+            || self
+                .owned_managed
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .contains_key(&journal.record().connector_instance_id)
+            || self
+                .failed_preparations
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .contains_key(&journal.record().connector_instance_id)
+        {
+            return Err(PluginError::ResultUnknown);
+        }
+        self.publish_snapshot().await?;
+        let installer = self.installer.clone();
+        let market = self.market.clone();
+        let native = self.packages.dlubal_rfem.native_secret_store();
+        let revision = entry
+            .target
+            .expected_revision
+            .ok_or(PluginError::InvalidContract)?;
+        tokio::task::spawn_blocking(move || {
+            installer.purge_retained_package(
+                journal.operation_id(),
+                revision,
+                market.trust(),
+                native.as_ref(),
+            )
+        })
+        .await
+        .map_err(|_| PluginError::StorageUnavailable)??;
+        Ok(())
     }
 
     pub async fn retry_generic(
@@ -4502,7 +5331,14 @@ impl PluginManager {
         record: &super::host::installer::InstallationRecordV2,
     ) -> Result<super::host::agent_contract_generated::InstalledPluginSubmissionV1, PluginError>
     {
-        installer.verify_package_record(record, market.trust())?;
+        // Metadata used to authorize repair is not executable eligibility. Its
+        // receipt/root binding and each schema/preview member remain authenticated,
+        // even if an unrelated old asset is damaged or the archive was revoked.
+        installer.verify_package_history(record, market.trust())?;
+        let root = installer.package_file(record, "plugin.json", 65536)?;
+        if root != record.trusted_plugin_root.as_bytes() {
+            return Err(PluginError::Tampered);
+        }
         let manifest =
             super::host::manifest::parse_plugin_manifest(record.trusted_plugin_root.as_bytes())?;
         let native = manifest
@@ -4546,6 +5382,36 @@ impl PluginManager {
         publication["tools"] = preview["tools"].clone();
         super::host::agent_contract_validation::decode_private_control(
             &serde_json::to_vec(&publication).map_err(|_| PluginError::InvalidContract)?,
+        )
+    }
+
+    fn terminal_observation(
+        terminal: &mut TerminalResource,
+    ) -> Result<serde_json::Value, PluginError> {
+        if terminal.view.generation != terminal.descriptor.generation.get()
+            || terminal.view.state != super::host::runtime::ExecutionState::Idle
+            || terminal.view.sequence == 0
+            || terminal.operation_id.is_nil()
+        {
+            return Err(PluginError::ResultUnknown);
+        }
+        terminal.view.sequence = terminal
+            .view
+            .sequence
+            .checked_add(1)
+            .filter(|value| *value <= super::host::types::MAX_REVISION)
+            .ok_or(PluginError::RevisionConflict)?;
+        let descriptor =
+            serde_json::to_value(&terminal.descriptor).map_err(|_| PluginError::InvalidContract)?;
+        let resource = serde_json::json!({
+            "identity":descriptor["identity"], "pluginVersion":descriptor["pluginVersion"],
+            "artifactVariantId":descriptor["artifactVariantId"], "providerBuildId":descriptor["providerBuildId"],
+            "toolCatalogDigest":descriptor["toolCatalogDigest"], "configurationRevision":descriptor["configurationRevision"],
+            "resourceRevision":descriptor["resourceRevision"], "secretRevision":descriptor["secretRevision"],
+        });
+        Ok(
+            serde_json::json!({"resource":resource, "generation":terminal.view.generation,
+            "sequence":terminal.view.sequence, "state":"idle", "ageMilliseconds":0}),
         )
     }
 
@@ -4623,21 +5489,26 @@ impl PluginManager {
             let installer = self.installer.clone();
             let market = self.market.clone();
             let installed = record.clone();
-            let (submission, resource) = tokio::task::spawn_blocking(move || {
-                let submission = Self::installed_submission_from(&installer, &market, &installed)?;
-                Ok::<_, PluginError>((
-                    submission,
-                    Self::installed_resource_from(&installer, &installed)?,
-                ))
-            })
-            .await
-            .map_err(|_| PluginError::StorageUnavailable)??;
+            let (submission, resource, execution_eligible) =
+                tokio::task::spawn_blocking(move || {
+                    let submission =
+                        Self::installed_submission_from(&installer, &market, &installed)?;
+                    Ok::<_, PluginError>((
+                        submission,
+                        Self::installed_resource_from(&installer, &installed)?,
+                        installer
+                            .verify_package_record(&installed, market.trust())
+                            .is_ok(),
+                    ))
+                })
+                .await
+                .map_err(|_| PluginError::StorageUnavailable)??;
             if self.installer.records()?.revision != expected_store_revision {
                 return Err(PluginError::RevisionConflict);
             }
             agent.publish_installation(&submission).await?;
             installations.push(
-                serde_json::json!({"resource":resource,"enabled":record.enabled,
+                serde_json::json!({"resource":resource,"enabled":record.enabled && execution_eligible,
                 "generation":record.generation}),
             );
             if let Some(owned) = managed.get(&record.connector_instance_id) {
@@ -4650,7 +5521,9 @@ impl PluginManager {
                     .retain(|field, _| resource.get(field).is_some());
                 let process = owned.process.lock().await;
                 let (view, age) = if let Some(process) = process.as_ref() {
-                    connectors.push(connector.clone());
+                    if execution_eligible {
+                        connectors.push(connector.clone());
+                    }
                     process.execution_observation()?
                 } else {
                     let mut terminal = owned
@@ -4723,6 +5596,34 @@ impl PluginManager {
                 // Legacy transport facts have no frozen V2 configuration/resource binding.
                 // Desired configuration must never relabel an already running process.
                 return Err(PluginError::AttachmentRejected);
+            }
+        }
+        // Removed inventory does not erase the process owner's terminal proof.
+        // Keep observing that exact empty tree until Agent acknowledges removal;
+        // never synthesize an idle observation for an absent or live owner.
+        for (connector, owned) in &managed {
+            if records
+                .iter()
+                .any(|record| &record.connector_instance_id == connector)
+            {
+                continue;
+            }
+            if owned.process.lock().await.is_some() {
+                return Err(PluginError::ResultUnknown);
+            }
+            let mut current = owned
+                .terminal
+                .lock()
+                .map_err(|_| PluginError::ResultUnknown)?;
+            let terminal = current.as_mut().ok_or(PluginError::ResultUnknown)?;
+            observations.push(Self::terminal_observation(terminal)?);
+            for terminal in owned
+                .retired
+                .lock()
+                .map_err(|_| PluginError::ResultUnknown)?
+                .iter_mut()
+            {
+                observations.push(Self::terminal_observation(terminal)?);
             }
         }
         let snapshot: super::host::agent_contract_generated::HostSnapshotV2 =
@@ -5452,6 +6353,38 @@ while True:
         Arc<std::sync::Mutex<Vec<serde_json::Value>>>,
         tokio::task::JoinHandle<()>,
     ) {
+        agent_with_maintenance_fault(manager, maintenance_status, capture_operations, false).await
+    }
+
+    pub async fn agent_with_maintenance_fault(
+        manager: &PluginManager,
+        maintenance_status: &'static str,
+        capture_operations: bool,
+        lose_first_begin_reply: bool,
+    ) -> (
+        Arc<std::sync::Mutex<Vec<serde_json::Value>>>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        agent_with_maintenance_faults(
+            manager,
+            maintenance_status,
+            capture_operations,
+            lose_first_begin_reply,
+            false,
+        )
+        .await
+    }
+
+    pub async fn agent_with_maintenance_faults(
+        manager: &PluginManager,
+        maintenance_status: &'static str,
+        capture_operations: bool,
+        lose_first_begin_reply: bool,
+        lose_first_completion_reply: bool,
+    ) -> (
+        Arc<std::sync::Mutex<Vec<serde_json::Value>>>,
+        tokio::task::JoinHandle<()>,
+    ) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let endpoint = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
         let snapshots = Arc::new(std::sync::Mutex::new(Vec::<serde_json::Value>::new()));
@@ -5459,6 +6392,8 @@ while True:
         let host = manager.host_generation.clone();
         let server = tokio::spawn(async move {
             let mut connectors = Vec::new();
+            let mut original_begin: Option<serde_json::Value> = None;
+            let mut original_completion: Option<serde_json::Value> = None;
             loop {
                 let (mut stream, _) = listener.accept().await.unwrap();
                 let mut bytes = Vec::new();
@@ -5503,8 +6438,38 @@ while True:
                             .unwrap()
                             .push(serde_json::json!({"maintenance":value}));
                     }
+                    if lose_first_begin_reply
+                        && headers.starts_with("post ")
+                        && original_begin.is_none()
+                    {
+                        original_begin = Some(value.clone());
+                        // Accepted by this controlled owner, then the TCP response is lost.
+                        drop(stream);
+                        continue;
+                    }
+                    if lose_first_completion_reply
+                        && value.get("observed").is_some()
+                        && original_completion.is_none()
+                    {
+                        original_completion = Some(value.clone());
+                        drop(stream);
+                        continue;
+                    }
+                    if value.get("observed").is_some() {
+                        if let Some(original) = &original_completion {
+                            assert_eq!(original, &value, "completion retry must be exact");
+                        }
+                    }
+                    let status = if lose_first_begin_reply
+                        && headers.starts_with("post ")
+                        && original_begin.as_ref() != Some(&value)
+                    {
+                        "unverifiable"
+                    } else {
+                        maintenance_status
+                    };
                     serde_json::json!({"operationId":value["operationId"],"resource":value["resource"],
-                        "revision":value["expectedRevision"],"status":maintenance_status,"threadIds":[]})
+                        "revision":value["expectedRevision"],"status":status,"threadIds":[]})
                 } else {
                     if let Some(items) = value["connectors"].as_array() {
                         captured.lock().unwrap().push(value.clone());
@@ -6405,6 +7370,349 @@ mod generic_package_transaction_tests {
         setup_package(native, "fixture-engineering", false)
     }
 
+    #[tokio::test]
+    async fn t16_uninstall_prepare_failure_keeps_lost_compensation_owner() {
+        let (_directory, manager, verified, bytes, root) = setup(false);
+        let installed = manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", uuid::Uuid::new_v4().simple()),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        let request_id = uuid::Uuid::new_v4();
+        manager
+            .installer
+            .prepare_package_uninstall("fixture-engineering", 2, request_id, manager.market.trust())
+            .unwrap();
+        manager
+            .save_configuration("fixture-engineering", 2, serde_json::json!({}))
+            .unwrap();
+        let revision = manager.installer.records().unwrap().revision;
+        let (_, server) = super::process_test_fixture::agent_with_maintenance_faults(
+            &manager, "granted", true, false, true,
+        )
+        .await;
+        let request = || super::super::commands::UninstallPluginRequestV2 {
+            package_id: "fixture-engineering".into(),
+            expected_revision: revision,
+            request_id,
+        };
+        assert_eq!(
+            manager.uninstall_generic(request()).await.unwrap_err(),
+            PluginError::AgentUnavailable
+        );
+        assert!(
+            manager
+                .package_maintenance
+                .lock()
+                .unwrap()
+                .contains_key(&request_id.to_string()),
+            "unknown compensation must retain the original grant"
+        );
+        let retried = manager.uninstall_generic(request()).await;
+        server.abort();
+        assert_eq!(retried.unwrap_err(), PluginError::RevisionConflict);
+        assert!(manager.package_maintenance.lock().unwrap().is_empty());
+        assert_eq!(manager.installer.records().unwrap().revision, revision);
+        assert!(manager
+            .installer
+            .package_path(&installed.release)
+            .unwrap()
+            .is_dir());
+    }
+
+    #[tokio::test]
+    async fn t16_lost_agent_before_asset_commit_preserves_installed_package() {
+        let (_directory, manager, verified, bytes, root) = setup(false);
+        let installed = manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", uuid::Uuid::new_v4().simple()),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        let (_requests, server) =
+            super::process_test_fixture::agent_with_maintenance_capture(&manager, "granted", true)
+                .await;
+        let operation = uuid::Uuid::new_v4();
+        let grant = manager
+            .acquire_resource_maintenance("fixture-engineering", operation, "uninstall")
+            .await
+            .unwrap();
+        manager
+            .installer
+            .prepare_package_uninstall("fixture-engineering", 2, operation, manager.market.trust())
+            .unwrap();
+        let queued = manager
+            .create_package_removal(&installed, PluginOperationKindV2::Uninstall, 2, operation)
+            .unwrap();
+        manager
+            .package_maintenance
+            .lock()
+            .unwrap()
+            .insert(queued.operation_id.clone(), grant);
+        *manager.agent.write().await = None;
+        let result = manager.run_package_uninstall(&queued.operation_id).await;
+        server.abort();
+        assert_eq!(result.err(), Some(PluginError::AgentUnavailable));
+        assert_eq!(
+            manager.installer.package_records().unwrap().len(),
+            1,
+            "a cached permit is insufficient after its Agent disappears"
+        );
+        assert!(manager
+            .installer
+            .package_path(&installed.release)
+            .unwrap()
+            .is_dir());
+        assert_eq!(manager.installer.records().unwrap().revision, 2);
+    }
+
+    #[tokio::test]
+    async fn t16_uninstall_settles_real_agent_owner_and_keeps_configuration() {
+        t16_uninstall_fixture(false).await;
+    }
+
+    #[tokio::test]
+    async fn t16_purge_after_real_uninstall_settlement_clears_only_retained_configuration() {
+        t16_uninstall_fixture(true).await;
+    }
+
+    async fn t16_uninstall_fixture(purge: bool) {
+        let (_directory, manager, verified, bytes, root) = setup(false);
+        let connector = format!("ci_{}", uuid::Uuid::new_v4().simple());
+        let installed = manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &connector,
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        manager
+            .save_configuration("fixture-engineering", 2, serde_json::json!({}))
+            .unwrap();
+        let configuration = canonical_bytes(
+            &manager
+                .installer
+                .configuration("fixture-engineering")
+                .unwrap(),
+        )
+        .unwrap();
+        let directory = manager.installer.package_path(&installed.release).unwrap();
+        let (mut child, stdin) = super::process_test_fixture::live_control_agent(&manager).await;
+        let request_id = uuid::Uuid::new_v4();
+        let operation = manager
+            .uninstall_generic(super::super::commands::UninstallPluginRequestV2 {
+                package_id: "fixture-engineering".into(),
+                expected_revision: manager.installer.records().unwrap().revision,
+                request_id,
+            })
+            .await
+            .unwrap();
+        let terminal = tokio::time::timeout(std::time::Duration::from_secs(20), async {
+            loop {
+                let current = manager.operations.get(&operation.operation_id).unwrap();
+                if matches!(
+                    current.state,
+                    PluginOperationStateV2::Succeeded | PluginOperationStateV2::Failed
+                ) {
+                    break current;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            terminal.state,
+            PluginOperationStateV2::Succeeded,
+            "{:?}",
+            terminal.error
+        );
+        assert!(!directory.exists());
+        assert!(manager.installer.package_records().unwrap().is_empty());
+        assert_eq!(
+            canonical_bytes(
+                &manager
+                    .installer
+                    .configuration("fixture-engineering")
+                    .unwrap()
+            )
+            .unwrap(),
+            configuration
+        );
+        assert!(manager.package_maintenance.lock().unwrap().is_empty());
+        assert!(manager
+            .installer
+            .retained_package_uninstall("fixture-engineering", manager.market.trust())
+            .unwrap()
+            .unwrap()
+            .maintenance_acknowledged());
+        if purge {
+            let operation = manager
+                .purge_generic(super::super::commands::PurgePluginRequestV1 {
+                    package_id: "fixture-engineering".into(),
+                    expected_revision: manager.installer.records().unwrap().revision,
+                    request_id: uuid::Uuid::new_v4(),
+                })
+                .await;
+            // Reap our own HTTP fixture even when the entry-point assertion fails.
+            if let Ok(operation) = &operation {
+                tokio::time::timeout(std::time::Duration::from_secs(20), async {
+                    loop {
+                        let current = manager.operations.get(&operation.operation_id).unwrap();
+                        if !matches!(
+                            current.state,
+                            PluginOperationStateV2::Queued | PluginOperationStateV2::Running
+                        ) {
+                            return current;
+                        }
+                        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                    }
+                })
+                .await
+                .unwrap();
+            }
+            drop(stdin);
+            child.wait().await.unwrap();
+            let operation = operation.unwrap();
+            let terminal = manager.operations.get(&operation.operation_id).unwrap();
+            assert_eq!(
+                terminal.state,
+                PluginOperationStateV2::Succeeded,
+                "{:?}",
+                terminal.error
+            );
+            let configuration = manager
+                .installer
+                .configuration("fixture-engineering")
+                .unwrap();
+            assert_eq!(configuration.revision, 0);
+            assert!(configuration.slots.is_empty());
+            assert!(manager
+                .installer
+                .retained_package_uninstall("fixture-engineering", manager.market.trust())
+                .unwrap()
+                .unwrap()
+                .purge_completed());
+        } else {
+            drop(stdin);
+            child.wait().await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn t16_lost_begin_reply_retains_exact_request_before_any_queue_or_side_effect() {
+        let (_directory, manager, verified, bytes, root) = setup(false);
+        manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", uuid::Uuid::new_v4().simple()),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        let (requests, server) = super::process_test_fixture::agent_with_maintenance_fault(
+            &manager, "granted", true, true,
+        )
+        .await;
+        let revision = manager.installer.records().unwrap().revision;
+        let request_id = uuid::Uuid::new_v4();
+        let request = || super::super::commands::UninstallPluginRequestV2 {
+            package_id: "fixture-engineering".into(),
+            expected_revision: revision,
+            request_id,
+        };
+        assert_eq!(
+            manager.uninstall_generic(request()).await.unwrap_err(),
+            PluginError::AgentUnavailable
+        );
+        assert!(manager.operations.get(&request_id.to_string()).is_err());
+        assert_eq!(manager.installer.package_records().unwrap().len(), 1);
+        let retried = manager.uninstall_generic(request()).await;
+        if let Ok(operation) = &retried {
+            tokio::time::timeout(std::time::Duration::from_secs(10), async {
+                loop {
+                    let state = manager
+                        .operations
+                        .get(&operation.operation_id)
+                        .unwrap()
+                        .state;
+                    if !matches!(
+                        state,
+                        PluginOperationStateV2::Queued | PluginOperationStateV2::Running
+                    ) {
+                        break;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+        }
+        server.abort();
+        let operation = retried.unwrap();
+        assert_eq!(
+            manager
+                .operations
+                .get(&operation.operation_id)
+                .unwrap()
+                .state,
+            PluginOperationStateV2::Succeeded
+        );
+        let recorded = requests.lock().unwrap();
+        let maintenance: Vec<_> = recorded
+            .iter()
+            .filter_map(|row| row.get("maintenance"))
+            .filter(|request| request.get("observed").is_none())
+            .collect();
+        assert_eq!(
+            maintenance.len(),
+            3,
+            "lost reply, exact retry, and pre-delete live-owner confirmation"
+        );
+        assert!(
+            maintenance.windows(2).all(|pair| pair[0] == pair[1]),
+            "every retry must use the original Agent revision and resource"
+        );
+    }
+
     type NativeManagerFixture = (
         tempfile::TempDir,
         Arc<PluginManager>,
@@ -6523,6 +7831,7 @@ mod generic_package_transaction_tests {
     struct NativeYakFixture {
         applied: AtomicBool,
         installs: AtomicU64,
+        uninstalls: AtomicU64,
         lists: AtomicU64,
         fail_observation: AtomicBool,
         conflict: AtomicBool,
@@ -6548,6 +7857,10 @@ mod generic_package_transaction_tests {
                     {
                         return Err(PluginError::ResultUnknown);
                     }
+                }
+                Some("uninstall") => {
+                    self.uninstalls.fetch_add(1, Ordering::SeqCst);
+                    self.applied.store(false, Ordering::SeqCst);
                 }
                 _ => panic!("unexpected native mutation"),
             }
@@ -6598,6 +7911,87 @@ mod generic_package_transaction_tests {
                 yak_is_regular_file: true,
                 yak_is_reparse_point: false,
             }]);
+    }
+
+    #[tokio::test]
+    async fn t16_native_uninstall_proves_absence_before_removing_package_assets() {
+        for unknown in [false, true] {
+            let (directory, manager, verified, bytes, root, runner) = setup_rhino_native();
+            let request = super::super::commands::InstallPluginRequestV3 {
+                package_id: "rhino".into(),
+                expected_revision: 1,
+                request_id: uuid::Uuid::new_v4(),
+            };
+            let operation = manager.create_generic_install(&request, &verified).unwrap();
+            manager
+                .commit_generic_package(
+                    &operation.operation_id,
+                    &request,
+                    &verified,
+                    &root,
+                    10,
+                    bytes,
+                )
+                .await
+                .unwrap();
+            show_rhino_software(&directory, &manager);
+            let (mut child, stdin) =
+                super::process_test_fixture::live_control_agent(&manager).await;
+            manager
+                .activate_generic_native(&operation.operation_id, "rhino")
+                .await
+                .unwrap();
+            manager
+                .finish_generic_install(&operation.operation_id, Ok(()))
+                .unwrap();
+            assert!(runner.applied.load(Ordering::SeqCst));
+            let record = manager.installer.package_records().unwrap().remove(0);
+            let asset_path = manager.installer.package_path(&record.release).unwrap();
+            let revision = manager.installer.records().unwrap().revision;
+            let request_id = uuid::Uuid::new_v4();
+            let uninstall = || super::super::commands::UninstallPluginRequestV2 {
+                package_id: "rhino".into(),
+                expected_revision: revision,
+                request_id,
+            };
+            runner.fail_observation.store(unknown, Ordering::SeqCst);
+            let mut removing = manager.uninstall_generic(uninstall()).await.unwrap();
+            for attempt in 0..=usize::from(unknown) {
+                removing = tokio::time::timeout(std::time::Duration::from_secs(20), async {
+                    loop {
+                        let current = manager.operations.get(&removing.operation_id).unwrap();
+                        if matches!(
+                            current.state,
+                            PluginOperationStateV2::Succeeded | PluginOperationStateV2::Failed
+                        ) {
+                            break current;
+                        }
+                        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                    }
+                })
+                .await
+                .unwrap();
+                if unknown && attempt == 0 {
+                    assert_eq!(removing.state, PluginOperationStateV2::Failed);
+                    assert_eq!(removing.error, Some(PluginError::ResultUnknown));
+                    assert!(asset_path.is_dir());
+                    assert_eq!(manager.installer.records().unwrap().revision, revision);
+                    assert_eq!(runner.uninstalls.load(Ordering::SeqCst), 0);
+                    removing = manager.uninstall_generic(uninstall()).await.unwrap();
+                }
+            }
+            drop(stdin);
+            child.wait().await.unwrap();
+            assert_eq!(
+                removing.state,
+                PluginOperationStateV2::Succeeded,
+                "{:?}",
+                removing.error
+            );
+            assert!(!asset_path.exists());
+            assert!(!runner.applied.load(Ordering::SeqCst));
+            assert_eq!(runner.uninstalls.load(Ordering::SeqCst), 1);
+        }
     }
 
     #[tokio::test]
@@ -6833,8 +8227,9 @@ mod generic_package_transaction_tests {
                     },
                     10
                 )
+                .await
                 .unwrap_err(),
-            PluginError::UnsupportedOperation
+            PluginError::AgentUnavailable
         );
         assert_eq!(manager.installer.records().unwrap().revision, revision);
         show_rhino_software(&directory, &manager);
@@ -8720,6 +10115,621 @@ mod generic_package_transaction_tests {
     }
 
     #[tokio::test]
+    async fn t16_lost_final_update_begin_can_compensate_without_asset_replay() {
+        let (_directory, manager, verified, bytes, root) = setup(false);
+        manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", uuid::Uuid::new_v4().simple()),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        let (requests, server) = super::process_test_fixture::agent_with_maintenance_fault(
+            &manager, "granted", true, true,
+        )
+        .await;
+        let request = super::super::commands::InstallPluginRequestV3 {
+            package_id: "fixture-engineering".into(),
+            expected_revision: 2,
+            request_id: uuid::Uuid::new_v4(),
+        };
+        let operation = manager.create_generic_install(&request, &verified).unwrap();
+        let result = manager
+            .commit_generic_package(
+                &operation.operation_id,
+                &request,
+                &verified,
+                &root,
+                10,
+                bytes,
+            )
+            .await;
+        assert_eq!(result.err(), Some(PluginError::AgentUnavailable));
+        manager
+            .finish_generic_install(&operation.operation_id, Err(PluginError::AgentUnavailable))
+            .unwrap();
+        let original_store = canonical_bytes(&manager.installer.records().unwrap()).unwrap();
+        let retried = manager.install_generic(&request, 10).await.unwrap();
+        server.abort();
+        assert_eq!(retried.state, PluginOperationStateV2::Failed);
+        assert!(
+            manager.unconfirmed_maintenance.lock().unwrap().is_empty(),
+            "the original begin must be settled"
+        );
+        assert!(manager.package_maintenance.lock().unwrap().is_empty());
+        assert_eq!(
+            canonical_bytes(&manager.installer.records().unwrap()).unwrap(),
+            original_store
+        );
+        let rows = requests.lock().unwrap();
+        let begins: Vec<_> = rows
+            .iter()
+            .filter_map(|row| row.get("maintenance"))
+            .filter(|value| value.get("observed").is_none())
+            .collect();
+        assert_eq!(begins.len(), 2);
+        assert_eq!(begins[0], begins[1]);
+        assert_eq!(
+            rows.iter()
+                .filter_map(|row| row.get("maintenance"))
+                .filter(|value| value["observed"] == "compensated")
+                .count(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn t16_cancelled_update_compensates_its_retained_grant() {
+        let (_directory, manager, verified, bytes, root) = setup(false);
+        manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", uuid::Uuid::new_v4().simple()),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        let (_, server) =
+            super::process_test_fixture::agent_with_maintenance_capture(&manager, "granted", true)
+                .await;
+        let request = super::super::commands::InstallPluginRequestV3 {
+            package_id: "fixture-engineering".into(),
+            expected_revision: 2,
+            request_id: uuid::Uuid::new_v4(),
+        };
+        let operation = manager.create_generic_install(&request, &verified).unwrap();
+        let grant = manager
+            .acquire_resource_maintenance(
+                "fixture-engineering",
+                uuid::Uuid::parse_str(&operation.operation_id).unwrap(),
+                "update",
+            )
+            .await
+            .unwrap();
+        manager
+            .package_maintenance
+            .lock()
+            .unwrap()
+            .insert(operation.operation_id.clone(), grant);
+        manager
+            .operations
+            .entry(&operation.operation_id)
+            .unwrap()
+            .cancelled
+            .store(true, Ordering::Release);
+        manager
+            .finish_generic_install(
+                &operation.operation_id,
+                Err(PluginError::OperationCancelled),
+            )
+            .unwrap();
+        let retried = manager.install_generic(&request, 10).await.unwrap();
+        server.abort();
+        assert_eq!(retried.state, PluginOperationStateV2::Cancelled);
+        assert!(
+            manager.package_maintenance.lock().unwrap().is_empty(),
+            "cancelled assets still need grant settlement"
+        );
+        assert_eq!(manager.installer.records().unwrap().revision, 2);
+    }
+
+    #[tokio::test]
+    async fn t16_updated_release_prepares_new_resource_using_retained_old_terminal() {
+        let mut fixture = ReplacementFixture::new_with_live_control(true).await;
+        fixture.maintenance.finish("compensated").await.unwrap();
+        let grant = fixture
+            .manager
+            .acquire_resource_maintenance("fixture-engineering", uuid::Uuid::new_v4(), "update")
+            .await
+            .unwrap();
+        fixture
+            .manager
+            .stop_owned_under_grant(&fixture.old, &grant)
+            .await
+            .unwrap();
+        fixture.manager.publish_snapshot().await.unwrap();
+        let (next, bytes, root, _, _) = super::generic_transaction_fixtures::signed_package(
+            false,
+            false,
+            "fixture-engineering",
+            false,
+            "0.2.0",
+        );
+        // The Installer is the signed-release owner; no engineering software is used.
+        let record = fixture
+            .manager
+            .installer
+            .install_package(
+                &next,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &fixture.old.descriptor.connector_instance_id,
+                    expected_revision: fixture.store_revision,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        fixture.manager.publish_snapshot().await.unwrap();
+        grant.finish("completed").await.unwrap();
+        let preparing = fixture
+            .manager
+            .acquire_resource_maintenance("fixture-engineering", uuid::Uuid::new_v4(), "configure")
+            .await;
+        let result = if let Ok(preparing) = preparing {
+            let mut target = serde_json::to_value(&fixture.target).unwrap();
+            let current = fixture.manager.installed_resource(&record).unwrap();
+            for field in [
+                "identity",
+                "pluginVersion",
+                "artifactVariantId",
+                "providerBuildId",
+                "toolCatalogDigest",
+            ] {
+                target[field] = current[field].clone();
+            }
+            fixture.target = super::super::host::agent_contract_validation::decode_private_control(
+                &serde_json::to_vec(&target).unwrap(),
+            )
+            .unwrap();
+            fixture
+                .manager
+                .finalize_prepared_resource(
+                    &preparing,
+                    (
+                        fixture.manager.installer.records().unwrap().revision,
+                        &fixture.desired,
+                    ),
+                    (fixture.target.clone(), &fixture.software),
+                    &mut fixture.candidate,
+                )
+                .await
+        } else {
+            Err(preparing.err().unwrap())
+        };
+        fixture.cleanup().await;
+        assert!(
+            result.is_ok(),
+            "new release must inherit proof, not reuse the old resource: {result:?}"
+        );
+        let descriptor = serde_json::to_value(result.unwrap()).unwrap();
+        assert_eq!(descriptor["pluginVersion"], "0.2.0");
+        assert_eq!(descriptor["generation"], 2);
+    }
+
+    #[tokio::test]
+    async fn t16_update_lost_finish_ack_retries_settlement_without_asset_replay() {
+        let (_directory, manager, verified, bytes, root) = setup(false);
+        manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", uuid::Uuid::new_v4().simple()),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        let (requests, server) = super::process_test_fixture::agent_with_maintenance_faults(
+            &manager, "granted", true, false, true,
+        )
+        .await;
+        let request = super::super::commands::InstallPluginRequestV3 {
+            package_id: "fixture-engineering".into(),
+            expected_revision: 2,
+            request_id: uuid::Uuid::new_v4(),
+        };
+        let operation = manager.create_generic_install(&request, &verified).unwrap();
+        let result = manager
+            .commit_generic_package(
+                &operation.operation_id,
+                &request,
+                &verified,
+                &root,
+                10,
+                bytes,
+            )
+            .await;
+        assert_eq!(result.err(), Some(PluginError::AgentUnavailable));
+        manager
+            .finish_generic_install(&operation.operation_id, Err(PluginError::AgentUnavailable))
+            .unwrap();
+        let committed_store = canonical_bytes(&manager.installer.records().unwrap()).unwrap();
+        let retried = manager.install_generic(&request, 10).await.unwrap();
+        let terminal = tokio::time::timeout(std::time::Duration::from_secs(15), async {
+            loop {
+                let current = manager.operations.get(&retried.operation_id).unwrap();
+                if matches!(
+                    current.state,
+                    PluginOperationStateV2::Succeeded | PluginOperationStateV2::Failed
+                ) {
+                    break current;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        server.abort();
+        assert_eq!(
+            terminal.state,
+            PluginOperationStateV2::Succeeded,
+            "{:?}",
+            terminal.error
+        );
+        assert_eq!(
+            canonical_bytes(&manager.installer.records().unwrap()).unwrap(),
+            committed_store
+        );
+        assert!(manager.package_maintenance.lock().unwrap().is_empty());
+        let rows = requests.lock().unwrap();
+        let completions: Vec<_> = rows
+            .iter()
+            .filter_map(|row| row.get("maintenance"))
+            .filter(|value| value["observed"] == "completed")
+            .collect();
+        assert_eq!(completions.len(), 2);
+        assert_eq!(completions[0], completions[1]);
+    }
+
+    #[tokio::test]
+    async fn t16_never_started_update_settles_with_real_agent() {
+        let (directory, manager, old, old_bytes, old_root) = setup(false);
+        manager
+            .installer
+            .install_package(
+                &old,
+                &old_bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", uuid::Uuid::new_v4().simple()),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &old_root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        drop(manager);
+        let (next, bytes, root, _, receipt) = super::generic_transaction_fixtures::signed_package(
+            false,
+            false,
+            "fixture-engineering",
+            false,
+            "0.2.0",
+        );
+        let mut market = MarketplaceClient::open(directory.path(), fixture_trust()).unwrap();
+        market
+            .refresh_tree(
+                &OfficialSourceV1::approved(),
+                &"2".repeat(40),
+                market_files(receipt, &bytes, 2, vec![]),
+                10,
+            )
+            .unwrap();
+        let manager = PluginManager::open_with_market(directory.path(), market).unwrap();
+        let (mut child, stdin) = super::process_test_fixture::live_control_agent(&manager).await;
+        let request = super::super::commands::InstallPluginRequestV3 {
+            package_id: "fixture-engineering".into(),
+            expected_revision: 2,
+            request_id: uuid::Uuid::new_v4(),
+        };
+        let operation = manager.create_generic_install(&request, &next).unwrap();
+        let result = manager
+            .commit_generic_package(&operation.operation_id, &request, &next, &root, 10, bytes)
+            .await;
+        drop(stdin);
+        child.wait().await.unwrap();
+        assert!(
+            result.is_ok(),
+            "never-started update requires an actual owner ACK: {result:?}"
+        );
+        assert_eq!(
+            manager.installer.package_records().unwrap()[0]
+                .release
+                .plugin_version
+                .to_string(),
+            "0.2.0"
+        );
+        assert!(manager.package_maintenance.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn t16_final_update_grant_precedes_asset_publication() {
+        for status in ["busy", "granted"] {
+            let (directory, manager, old, old_bytes, old_root) = setup(false);
+            manager
+                .installer
+                .install_package(
+                    &old,
+                    &old_bytes,
+                    &super::super::host::installer::PackageInstallOperationContext {
+                        cancelled: &AtomicBool::new(false),
+                        operation_id: uuid::Uuid::new_v4(),
+                        connector_id: &format!("ci_{}", uuid::Uuid::new_v4().simple()),
+                        expected_revision: 1,
+                        accepted_at: 10,
+                        trusted_plugin_root: &old_root,
+                        report_stage: |_| {},
+                    },
+                )
+                .unwrap();
+            drop(manager);
+            let (next, bytes, root, _, receipt) =
+                super::generic_transaction_fixtures::signed_package(
+                    false,
+                    false,
+                    "fixture-engineering",
+                    false,
+                    "0.2.0",
+                );
+            let mut market = MarketplaceClient::open(directory.path(), fixture_trust()).unwrap();
+            market
+                .refresh_tree(
+                    &OfficialSourceV1::approved(),
+                    &"2".repeat(40),
+                    market_files(receipt, &bytes, 2, vec![]),
+                    10,
+                )
+                .unwrap();
+            let manager = PluginManager::open_with_market(directory.path(), market).unwrap();
+            let (requests, server) =
+                super::process_test_fixture::agent_with_maintenance_capture(&manager, status, true)
+                    .await;
+            let request = super::super::commands::InstallPluginRequestV3 {
+                package_id: "fixture-engineering".into(),
+                expected_revision: 2,
+                request_id: uuid::Uuid::new_v4(),
+            };
+            let operation = manager.create_generic_install(&request, &next).unwrap();
+            let result = manager
+                .commit_generic_package(&operation.operation_id, &request, &next, &root, 10, bytes)
+                .await;
+            server.abort();
+            let installed = manager.installer.package_records().unwrap().remove(0);
+            if status == "busy" {
+                assert_eq!(result.err(), Some(PluginError::PluginBusy));
+                assert_eq!(installed.release.plugin_version.to_string(), "0.1.0");
+                assert_eq!(manager.installer.records().unwrap().revision, 2);
+            } else {
+                result.unwrap();
+                assert_eq!(installed.release.plugin_version.to_string(), "0.2.0");
+                let rows = requests.lock().unwrap();
+                assert!(
+                    rows.iter().any(|row| row
+                        .get("maintenance")
+                        .is_some_and(
+                            |value| value["action"] == "update" && value.get("observed").is_none()
+                        )),
+                    "an update cannot publish assets without its final Agent grant"
+                );
+                assert!(rows.iter().any(|row| row
+                    .get("maintenance")
+                    .is_some_and(
+                        |value| value["action"] == "update" && value["observed"] == "completed"
+                    )));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn t16_update_capacity_rejects_before_requesting_another_grant() {
+        let (_directory, manager, verified, bytes, root) = setup(false);
+        manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", uuid::Uuid::new_v4().simple()),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        let (_, first_server) =
+            super::process_test_fixture::agent_with_maintenance_capture(&manager, "granted", true)
+                .await;
+        let grant = manager
+            .acquire_resource_maintenance("fixture-engineering", uuid::Uuid::new_v4(), "update")
+            .await
+            .unwrap();
+        first_server.abort();
+        for _ in 0..32 {
+            manager
+                .package_maintenance
+                .lock()
+                .unwrap()
+                .insert(uuid::Uuid::new_v4().to_string(), grant.clone());
+        }
+        let (requests, server) =
+            super::process_test_fixture::agent_with_maintenance_capture(&manager, "busy", true)
+                .await;
+        let result = manager
+            .update_generic(
+                super::super::commands::UpdatePluginRequestV1 {
+                    package_id: "fixture-engineering".into(),
+                    expected_revision: 2,
+                    request_id: uuid::Uuid::new_v4(),
+                },
+                10,
+            )
+            .await;
+        server.abort();
+        assert_eq!(result.err(), Some(PluginError::PluginBusy));
+        assert!(
+            !requests
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|row| row.get("maintenance").is_some()),
+            "capacity must be checked before acquiring an additional grant"
+        );
+        assert_eq!(manager.package_maintenance.lock().unwrap().len(), 32);
+    }
+
+    #[tokio::test]
+    async fn t16_update_busy_rejects_before_any_operation_is_queued() {
+        let (_directory, manager, verified, bytes, root) = setup(false);
+        manager
+            .installer
+            .install_package(
+                &verified,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", uuid::Uuid::new_v4().simple()),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        let (_requests, server) =
+            super::process_test_fixture::agent_with_maintenance_capture(&manager, "busy", true)
+                .await;
+        let request_id = uuid::Uuid::new_v4();
+        let result = manager
+            .update_generic(
+                super::super::commands::UpdatePluginRequestV1 {
+                    package_id: "fixture-engineering".into(),
+                    expected_revision: 2,
+                    request_id,
+                },
+                10,
+            )
+            .await;
+        server.abort();
+        assert_eq!(result.err(), Some(PluginError::PluginBusy));
+        assert!(!manager
+            .operations
+            .active_for_package("fixture-engineering")
+            .unwrap());
+        assert_eq!(manager.installer.records().unwrap().revision, 2);
+    }
+
+    #[tokio::test]
+    async fn t16_update_and_uninstall_stop_only_the_exact_granted_owned_tree() {
+        for action in ["update", "uninstall"] {
+            let fixture = ReplacementFixture::new().await;
+            fixture.maintenance.finish("compensated").await.unwrap();
+            let grant = fixture
+                .manager
+                .acquire_resource_maintenance("fixture-engineering", uuid::Uuid::new_v4(), action)
+                .await
+                .unwrap();
+            let stopped = fixture
+                .manager
+                .stop_owned_under_grant(&fixture.old, &grant)
+                .await;
+            let terminal = fixture.old.terminal.lock().unwrap().is_some();
+            fixture.cleanup().await;
+            assert!(stopped.is_ok(), "{action}: {stopped:?}");
+            assert!(terminal, "stopping needs a retained exact terminal proof");
+        }
+    }
+
+    #[tokio::test]
+    async fn t16_uninstalled_owned_terminal_survives_slow_asset_removal_publication() {
+        let fixture = ReplacementFixture::new_with_live_control(true).await;
+        fixture.maintenance.finish("compensated").await.unwrap();
+        let operation = uuid::Uuid::new_v4();
+        let grant = fixture
+            .manager
+            .acquire_resource_maintenance("fixture-engineering", operation, "uninstall")
+            .await
+            .unwrap();
+        fixture
+            .manager
+            .stop_owned_under_grant(&fixture.old, &grant)
+            .await
+            .unwrap();
+        fixture.manager.publish_snapshot().await.unwrap();
+        let revision = fixture.manager.installer.records().unwrap().revision;
+        fixture
+            .manager
+            .installer
+            .prepare_package_uninstall(
+                "fixture-engineering",
+                revision,
+                operation,
+                fixture.manager.market.trust(),
+            )
+            .unwrap();
+        fixture
+            .manager
+            .installer
+            .commit_package_uninstall(operation, revision, fixture.manager.market.trust())
+            .unwrap();
+        tokio::time::sleep(std::time::Duration::from_secs(6)).await;
+        let published = fixture.manager.publish_snapshot().await;
+        let finished = if published.is_ok() {
+            Some(grant.finish("completed").await)
+        } else {
+            None
+        };
+        fixture.cleanup().await;
+        assert!(
+            published.is_ok(),
+            "absence must retain its exact terminal observation: {published:?}"
+        );
+        assert!(finished.unwrap().is_ok());
+    }
+
+    #[tokio::test]
     async fn replacement_proves_old_native_tree_terminal_and_publishes_new_unknown_under_exact_grant(
     ) {
         let mut fixture = ReplacementFixture::new().await;
@@ -9676,6 +11686,62 @@ mod generic_package_transaction_tests {
         assert_eq!(state.read_journal().unwrap(), Some(journal));
     }
 
+    #[tokio::test]
+    async fn t16_repair_metadata_rejects_tampered_declarations_before_any_grant() {
+        for preview in [true, false] {
+            let (_directory, manager, verified, bytes, root) = setup(false);
+            let installed = manager
+                .installer
+                .install_package(
+                    &verified,
+                    &bytes,
+                    &super::super::host::installer::PackageInstallOperationContext {
+                        cancelled: &AtomicBool::new(false),
+                        operation_id: uuid::Uuid::new_v4(),
+                        connector_id: &format!("ci_{}", uuid::Uuid::new_v4().simple()),
+                        expected_revision: 1,
+                        accepted_at: 10,
+                        trusted_plugin_root: &root,
+                        report_stage: |_| {},
+                    },
+                )
+                .unwrap();
+            let manifest = super::super::host::manifest::parse_plugin_manifest(&root).unwrap();
+            let path = if preview {
+                "tool-preview.json".to_owned()
+            } else {
+                manifest.native.unwrap().configuration_schema_path
+            };
+            std::fs::write(
+                manager
+                    .installer
+                    .package_path(&installed.release)
+                    .unwrap()
+                    .join(path),
+                b"{}",
+            )
+            .unwrap();
+            let (requests, server) = super::process_test_fixture::agent_with_maintenance_capture(
+                &manager, "granted", true,
+            )
+            .await;
+            let result = manager
+                .acquire_resource_maintenance("fixture-engineering", uuid::Uuid::new_v4(), "update")
+                .await;
+            server.abort();
+            assert!(
+                result.is_err(),
+                "repair metadata still requires each signed declaration"
+            );
+            assert!(!requests
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|row| row.get("maintenance").is_some()));
+            assert_eq!(manager.installer.records().unwrap().revision, 2);
+        }
+    }
+
     async fn replacement_after_old_failure(revoked: bool) {
         let (_directory, mut manager, old, bytes, root) = setup(false);
         let request = super::super::commands::InstallPluginRequestV3 {
@@ -9778,6 +11844,9 @@ mod generic_package_transaction_tests {
         );
         assert_eq!(admitted.archive_digest(), target.archive_digest());
         assert!(manager.prepare_generic_install(&replace, 10000).is_err());
+        let (maintenance_requests, maintenance_server) =
+            super::process_test_fixture::agent_with_maintenance_capture(&manager, "granted", true)
+                .await;
         let operation = manager.create_generic_install(&replace, &admitted).unwrap();
         let result = manager
             .commit_generic_package(
@@ -9789,6 +11858,30 @@ mod generic_package_transaction_tests {
                 new_bytes,
             )
             .await;
+        maintenance_server.abort();
+        assert!(
+            result.is_ok(),
+            "trusted replacement still needs its repair-only maintenance path: {result:?}"
+        );
+        assert!(maintenance_requests.lock().unwrap().iter().any(|row| row
+            .get("maintenance")
+            .is_some_and(|request| request["action"] == "update")));
+        assert!(
+            maintenance_requests
+                .lock()
+                .unwrap()
+                .iter()
+                .any(
+                    |row| row["installations"].as_array().is_some_and(|items| items
+                        .iter()
+                        .any(|item| item["resource"]["pluginVersion"] == "0.1.0"
+                            && item["enabled"] == false))
+                        && row["connectors"]
+                            .as_array()
+                            .is_some_and(|items| items.is_empty())
+                ),
+            "old repair declarations never authorize a callable connection"
+        );
         manager
             .finish_generic_install(&operation.operation_id, result)
             .unwrap();

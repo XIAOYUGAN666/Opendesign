@@ -297,6 +297,12 @@
           "markdownDescription": "Enables the pick_workspace_folder command without any pre-configured scope."
         },
         {
+          "description": "Enables the purge_plugin command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-purge-plugin",
+          "markdownDescription": "Enables the purge_plugin command without any pre-configured scope."
+        },
+        {
           "description": "Enables the read_skill_file command without any pre-configured scope.",
           "type": "string",
           "const": "allow-read-skill-file",
@@ -381,10 +387,22 @@
           "markdownDescription": "Enables the uninstall_plugin command without any pre-configured scope."
         },
         {
+          "description": "Enables the uninstall_plugin_generic command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-uninstall-plugin-generic",
+          "markdownDescription": "Enables the uninstall_plugin_generic command without any pre-configured scope."
+        },
+        {
           "description": "Enables the uninstall_skill command without any pre-configured scope.",
           "type": "string",
           "const": "allow-uninstall-skill",
           "markdownDescription": "Enables the uninstall_skill command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the update_plugin_generic command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-plugin-generic",
+          "markdownDescription": "Enables the update_plugin_generic command without any pre-configured scope."
         },
         {
           "description": "Enables the verify_plugin_connection command without any pre-configured scope.",
@@ -513,6 +531,12 @@
           "markdownDescription": "Denies the pick_workspace_folder command without any pre-configured scope."
         },
         {
+          "description": "Denies the purge_plugin command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-purge-plugin",
+          "markdownDescription": "Denies the purge_plugin command without any pre-configured scope."
+        },
+        {
           "description": "Denies the read_skill_file command without any pre-configured scope.",
           "type": "string",
           "const": "deny-read-skill-file",
@@ -597,10 +621,22 @@
           "markdownDescription": "Denies the uninstall_plugin command without any pre-configured scope."
         },
         {
+          "description": "Denies the uninstall_plugin_generic command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-uninstall-plugin-generic",
+          "markdownDescription": "Denies the uninstall_plugin_generic command without any pre-configured scope."
+        },
+        {
           "description": "Denies the uninstall_skill command without any pre-configured scope.",
           "type": "string",
           "const": "deny-uninstall-skill",
           "markdownDescription": "Denies the uninstall_skill command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the update_plugin_generic command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-plugin-generic",
+          "markdownDescription": "Denies the update_plugin_generic command without any pre-configured scope."
         },
         {
           "description": "Denies the verify_plugin_connection command without any pre-configured scope.",

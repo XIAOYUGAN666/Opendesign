@@ -42,6 +42,470 @@ async def test_background_unknown_stays_busy():
 
 
 @pytest.mark.asyncio
+async def test_uninstall_accepts_fresh_exact_terminal_observation_after_slow_asset_removal():
+    now = [0.0]
+    registry, initial = await ready_registry(clock=lambda: now[0])
+    request = maintenance(registry, initial.connectors[0]).model_copy(update={"action": "uninstall"})
+    assert (await registry.begin_maintenance(request)).status == "granted"
+    now[0] = 6.0
+    terminal = initial.executionObservations[0].model_copy(update={"sequence": 2})
+    await registry.replace(initial.model_copy(update={"revision": 2, "connectors": [],
+        "installations": [], "executionObservations": [terminal]}))
+    completion = MaintenanceCompletionV1(**request.model_dump(), observed="completed")
+    assert (await registry.finish_maintenance(completion)).status == "granted"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("changed,value", [("pluginVersion", "0.2.0"),
+    ("artifactVariantId", "windows-arm64"), ("providerBuildId", "sha256:" + "f" * 64),
+    ("toolCatalogDigest", "sha256:" + "f" * 64), ("resourceRevision", 2)])
+async def test_uninstall_grant_cannot_remove_a_different_release_or_effective_resource(changed, value):
+    registry, initial = await ready_registry()
+    request = maintenance(registry, initial.connectors[0]).model_copy(update={"action": "uninstall"})
+    assert (await registry.begin_maintenance(request)).status == "granted"
+    desired = publication()
+    desired[changed] = value
+    if changed == "toolCatalogDigest":
+        from app.agent.plugin_runtime.discovery import canonical_digest, normalize_tools
+        from mcp.types import Tool
+
+        desired["tools"][0]["name"] = "different_engineering_tool"
+        desired[changed] = canonical_digest({"normalizationVersion": 1,
+            "tools": normalize_tools([Tool.model_validate(tool) for tool in desired["tools"]])})
+    if changed == "resourceRevision":
+        desired["configuration"].update(effectiveResourceRevision=2, revision=2)
+        desired["configurationRevision"] = 2
+    published = InstalledPluginPublicationV1.model_validate(desired)
+    await registry.publish(published)
+    terminal = initial.executionObservations[0].model_copy(update={"sequence": 2})
+    await registry.replace(initial.model_copy(update={"revision": 2, "connectors": [],
+        "installations": [initial.installations[0].model_copy(update={"resource": registry.resource(published)})],
+        "executionObservations": [terminal]}))
+    with pytest.raises(PluginRuntimeError, match="incompleteInstallationInventory"):
+        await registry.replace(initial.model_copy(update={"revision": 3, "connectors": [],
+            "installations": [], "executionObservations": [terminal.model_copy(update={"sequence": 3})]}))
+    assert registry.revision == 2
+
+
+@pytest.mark.asyncio
+async def test_active_begin_ack_retry_does_not_reauthorize_an_unknown_resource():
+    registry, initial = await ready_registry()
+    request = maintenance(registry, initial.connectors[0]).model_copy(update={"action": "uninstall"})
+    assert (await registry.begin_maintenance(request)).status == "granted"
+    await registry.replace(initial.model_copy(update={"revision": 2,
+        "executionObservations": [initial.executionObservations[0].model_copy(update={"sequence": 2, "state": "unknown"})]}))
+    assert (await registry.begin_maintenance(request)).status == "unverifiable"
+    assert registry.resource_key(request.resource) in registry._maintenance
+
+
+@pytest.mark.asyncio
+async def test_maintenance_rejects_unknown_retired_resource_even_when_current_resource_is_idle():
+    registry, initial = await ready_registry()
+    desired = publication()
+    desired.update(configurationRevision=2, resourceRevision=2)
+    desired["configuration"].update(revision=2, effectiveResourceRevision=2)
+    published = InstalledPluginPublicationV1.model_validate(desired)
+    await registry.publish(published)
+    current = initial.connectors[0].model_copy(update={"configurationRevision": 2, "resourceRevision": 2, "generation": 2})
+    resource = registry.resource(current)
+    await registry.replace(initial.model_copy(update={"revision": 2, "connectors": [current],
+        "installations": [initial.installations[0].model_copy(update={"resource": resource, "generation": 2})],
+        "executionObservations": [initial.executionObservations[0].model_copy(update={"sequence": 2, "state": "unknown"}),
+            initial.executionObservations[0].model_copy(update={"resource": resource, "generation": 2})]}))
+    request = maintenance(registry, current).model_copy(update={"action": "uninstall"})
+    assert (await registry.begin_maintenance(request)).status == "unverifiable"
+
+
+@pytest.mark.asyncio
+async def test_uninstall_settles_actual_resource_when_saved_configuration_is_pending():
+    now = [0.0]
+    registry, initial = await ready_registry(clock=lambda: now[0])
+    desired = publication()
+    desired["configurationRevision"] = 2
+    desired["configuration"]["revision"] = 2
+    desired["configuration"]["pendingApply"] = True
+    published = InstalledPluginPublicationV1.model_validate(desired)
+    await registry.publish(published)
+    resource = registry.resource(published)
+    terminal = initial.executionObservations[0].model_copy(update={"sequence": 2})
+    await registry.replace(initial.model_copy(update={"revision": 2,
+        "installations": [initial.installations[0].model_copy(update={"resource": resource})],
+        "executionObservations": [terminal]}))
+    uninstall = maintenance(registry, initial.connectors[0]).model_copy(update={"action": "uninstall"})
+    assert (await registry.begin_maintenance(uninstall)).status == "granted"
+    now[0] = 6.0
+    await registry.replace(initial.model_copy(update={"revision": 3, "connectors": [],
+        "installations": [], "executionObservations": [terminal.model_copy(update={"sequence": 3})]}))
+    completion = MaintenanceCompletionV1(**uninstall.model_dump(), observed="completed")
+    assert (await registry.finish_maintenance(completion)).status == "granted"
+    assert not registry._known
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("configured", [True, False])
+async def test_uninstall_settles_old_resource_after_pending_key_replace_or_delete(configured):
+    registry, initial = await ready_registry()
+    desired = publication()
+    desired.update(configurationRevision=2, secretRevision=2)
+    desired["configuration"].update(revision=2, pendingApply=True)
+    desired["configuration"]["secretSlots"][0].update(
+        revision=2, configured=configured,
+        status="storedUnverified" if configured else "missingSecret",
+    )
+    published = InstalledPluginPublicationV1.model_validate(desired)
+    await registry.publish(published)
+    terminal = initial.executionObservations[0].model_copy(update={"sequence": 2})
+    await registry.replace(initial.model_copy(update={"revision": 2,
+        "installations": [initial.installations[0].model_copy(update={"resource": registry.resource(published)})],
+        "executionObservations": [terminal]}))
+    request = maintenance(registry, initial.connectors[0]).model_copy(update={"action": "uninstall"})
+    assert (await registry.begin_maintenance(request)).status == "granted"
+    await registry.replace(initial.model_copy(update={"revision": 3, "connectors": [],
+        "installations": [], "executionObservations": [terminal.model_copy(update={"sequence": 3})]}))
+    assert (await registry.finish_maintenance(MaintenanceCompletionV1(
+        **request.model_dump(), observed="completed"))).status == "granted"
+    assert not registry._known
+
+
+@pytest.mark.asyncio
+async def test_uninstall_cannot_settle_a_future_secret_revision():
+    registry, initial = await ready_registry()
+    request = maintenance(registry, initial.connectors[0]).model_copy(update={"action": "uninstall"})
+    assert (await registry.begin_maintenance(request)).status == "granted"
+    desired = InstalledPluginPublicationV1.model_validate({**publication(), "secretRevision": 0})
+    await registry.publish(desired)
+    terminal = initial.executionObservations[0].model_copy(update={"sequence": 2})
+    await registry.replace(initial.model_copy(update={"revision": 2, "connectors": [],
+        "installations": [initial.installations[0].model_copy(update={"resource": registry.resource(desired)})],
+        "executionObservations": [terminal]}))
+    with pytest.raises(PluginRuntimeError, match="incompleteInstallationInventory"):
+        await registry.replace(initial.model_copy(update={"revision": 3, "connectors": [],
+            "installations": [], "executionObservations": [terminal.model_copy(update={"sequence": 3})]}))
+    assert registry.revision == 2
+
+
+async def never_started_update_registry():
+    registry = PluginRegistry()
+    old = publication()
+    old.update(configurationRevision=0, resourceRevision=0, secretRevision=0)
+    old["configuration"].update(revision=0, effectiveResourceRevision=0)
+    published = InstalledPluginPublicationV1.model_validate(old)
+    await registry.publish(published)
+    initial = HostSnapshotV2.model_validate({**snapshot(), "connectors": [], "executionObservations": [],
+        "installations": [{"resource": registry.resource(published).model_dump(), "generation": 0, "enabled": True}]})
+    await registry.replace(initial)
+    request = MaintenanceRequestV1(operationId=str(uuid4()), resource=initial.installations[0].resource,
+        expectedRevision=1, action="update")
+    assert (await registry.begin_maintenance(request)).status == "granted"
+    return registry, initial, request, old
+
+
+@pytest.mark.asyncio
+async def test_never_started_update_finishes_after_new_release_metadata_without_fake_idle():
+    registry, initial, request, old = await never_started_update_registry()
+    updated = InstalledPluginPublicationV1.model_validate({**old, "pluginVersion": "0.2.0",
+        "providerBuildId": "sha256:" + "b" * 64})
+    await registry.publish(updated)
+    await registry.replace(initial.model_copy(update={"revision": 2,
+        "installations": [initial.installations[0].model_copy(update={"resource": registry.resource(updated)})]}))
+    assert (await registry.finish_maintenance(MaintenanceCompletionV1(
+        **request.model_dump(), observed="completed"))).status == "granted"
+    assert not registry._known and not registry._observations and not registry._required_observations
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("unsafe", ["generation", "effective", "configuration", "secret", "observation", "required", "scope", "host", "expired", "publication"])
+async def test_never_started_update_cannot_settle_after_resource_or_authority_changes(unsafe):
+    registry, initial, request, old = await never_started_update_registry()
+    updated = {**old, "pluginVersion": "0.2.0"}
+    if unsafe == "effective":
+        updated = {**updated, "configurationRevision": 1, "resourceRevision": 1,
+            "configuration": {**old["configuration"], "revision": 1, "effectiveResourceRevision": 1}}
+    elif unsafe == "configuration":
+        updated = {**updated, "configurationRevision": 1,
+            "configuration": {**old["configuration"], "revision": 1}}
+    elif unsafe == "secret":
+        updated["secretRevision"] = 1
+    published = InstalledPluginPublicationV1.model_validate(updated)
+    await registry.publish(published)
+    resource = registry.resource(published)
+    generation = 1 if unsafe in {"generation", "observation"} else 0
+    observations = [{"resource": resource.model_dump(), "generation": 1, "sequence": 0,
+        "state": "unknown", "ageMilliseconds": 0}] if unsafe == "observation" else []
+    await registry.replace(HostSnapshotV2.model_validate({**initial.model_dump(), "revision": 2,
+        "installations": [{"resource": resource.model_dump(), "generation": generation, "enabled": True}],
+        "executionObservations": observations}))
+    if unsafe == "required":
+        registry._required_observations[registry.resource_key(resource)] = {1: 0}
+    elif unsafe == "scope":
+        registry._scopes["test-only-scope"] = (str(uuid4()), (SimpleNamespace(descriptor=SimpleNamespace(identity=resource.identity)),))
+    elif unsafe == "host":
+        registry.host_generation = str(uuid4())
+    elif unsafe == "expired":
+        registry.expires_at = 0
+    elif unsafe == "publication":
+        await registry.publish(InstalledPluginPublicationV1.model_validate({**updated, "pluginVersion": "0.3.0"}))
+    with pytest.raises(PluginRuntimeError):
+        await registry.finish_maintenance(MaintenanceCompletionV1(**request.model_dump(), observed="completed"))
+    assert registry.resource_key(request.resource) in registry._maintenance
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sequence,state", [(1, "idle"), (2, "unknown"), (2, "running")])
+async def test_uninstall_rejects_replayed_or_unsafe_terminal_observation(sequence, state):
+    now = [0.0]
+    registry, initial = await ready_registry(clock=lambda: now[0])
+    request = maintenance(registry, initial.connectors[0]).model_copy(update={"action": "uninstall"})
+    assert (await registry.begin_maintenance(request)).status == "granted"
+    now[0] = 6.0
+    observation = initial.executionObservations[0].model_copy(update={"sequence": sequence, "state": state})
+    with pytest.raises(PluginRuntimeError, match="incompleteInstallationInventory"):
+        await registry.replace(initial.model_copy(update={"revision": 2, "connectors": [],
+            "installations": [], "executionObservations": [observation]}))
+    assert registry.revision == 1
+
+
+@pytest.mark.asyncio
+async def test_new_release_bootstrap_accepts_only_settled_idle_retired_history():
+    registry, initial = await ready_registry()
+    old = initial.connectors[0]
+    update = maintenance(registry, old).model_copy(update={"action": "update"})
+    assert (await registry.begin_maintenance(update)).status == "granted"
+    next_publication = publication()
+    next_publication["pluginVersion"] = "0.2.0"
+    await registry.publish(InstalledPluginPublicationV1.model_validate(next_publication))
+    new_resource = registry.resource(InstalledPluginPublicationV1.model_validate(next_publication))
+    terminal = initial.executionObservations[0].model_copy(update={"sequence": 2})
+    await registry.replace(initial.model_copy(update={"revision": 2, "connectors": [],
+        "installations": [initial.installations[0].model_copy(update={"resource": new_resource, "generation": 1})],
+        "executionObservations": [terminal]}))
+    assert registry._known[registry.resource_key(registry.resource(old))].revoked
+    await registry.finish_maintenance(MaintenanceCompletionV1(**update.model_dump(), observed="completed"))
+    first = MaintenanceRequestV1(operationId=str(uuid4()), resource=new_resource,
+        expectedRevision=2, action="configure")
+    assert (await registry.begin_maintenance(first)).status == "granted"
+    candidate = old.model_copy(update={"pluginVersion": "0.2.0", "generation": 2})
+    pending = initial.executionObservations[0].model_copy(update={"resource": new_resource,
+        "generation": 2, "sequence": 0, "state": "unknown"})
+    await registry.replace(initial.model_copy(update={"revision": 3, "connectors": [candidate],
+        "installations": [initial.installations[0].model_copy(update={"resource": new_resource, "generation": 2})],
+        "executionObservations": [terminal.model_copy(update={"sequence": 3}), pending]}))
+    assert (await registry.finish_maintenance(MaintenanceCompletionV1(**first.model_dump(), observed="completed"))).status == "granted"
+    assert (await registry.begin_maintenance(first.model_copy(update={"operationId": str(uuid4()),
+        "expectedRevision": 3, "action": "verify"}))).status == "unverifiable"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sequence,state", [(3, "idle"), (2, "idle"), (3, "unknown"), (3, "running")])
+async def test_updated_but_unstarted_release_can_be_uninstalled_with_fresh_retired_proof(sequence, state):
+    now = [0.0]
+    registry, initial = await ready_registry(clock=lambda: now[0])
+    update = maintenance(registry, initial.connectors[0]).model_copy(update={"action": "update"})
+    assert (await registry.begin_maintenance(update)).status == "granted"
+    published = InstalledPluginPublicationV1.model_validate({**publication(), "pluginVersion": "0.2.0"})
+    await registry.publish(published)
+    resource = registry.resource(published)
+    terminal = initial.executionObservations[0].model_copy(update={"sequence": 2})
+    await registry.replace(initial.model_copy(update={"revision": 2, "connectors": [],
+        "installations": [initial.installations[0].model_copy(update={"resource": resource, "generation": 1})],
+        "executionObservations": [terminal]}))
+    await registry.finish_maintenance(MaintenanceCompletionV1(**update.model_dump(), observed="completed"))
+    uninstall = MaintenanceRequestV1(operationId=str(uuid4()), resource=resource,
+        expectedRevision=2, action="uninstall")
+    assert (await registry.begin_maintenance(uninstall)).status == "granted"
+    now[0] = 6.0
+    removal = initial.model_copy(update={"revision": 3, "connectors": [],
+        "installations": [], "executionObservations": [terminal.model_copy(update={"sequence": sequence, "state": state})]})
+    if sequence != 3 or state != "idle":
+        with pytest.raises(PluginRuntimeError, match="incompleteInstallationInventory"):
+            await registry.replace(removal)
+        assert registry.revision == 2
+        return
+    await registry.replace(removal)
+    assert (await registry.finish_maintenance(MaintenanceCompletionV1(
+        **uninstall.model_dump(), observed="completed"))).status == "granted"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("unsafe", ["unknown", "expired", "inFlight", "unrevoked", "scope", "counter"])
+async def test_new_release_bootstrap_preserves_every_unsettled_old_resource(unsafe):
+    now = [0.0]
+    registry, initial = await ready_registry(clock=lambda: now[0])
+    old = initial.connectors[0]
+    update = maintenance(registry, old).model_copy(update={"action": "update"})
+    assert (await registry.begin_maintenance(update)).status == "granted"
+    next_publication = publication()
+    next_publication["pluginVersion"] = "0.2.0"
+    published = InstalledPluginPublicationV1.model_validate(next_publication)
+    await registry.publish(published)
+    new_resource = registry.resource(published)
+    await registry.replace(initial.model_copy(update={"revision": 2, "connectors": [],
+        "installations": [initial.installations[0].model_copy(update={"resource": new_resource, "generation": 1})],
+        "executionObservations": [initial.executionObservations[0].model_copy(update={"sequence": 2})]}))
+    await registry.finish_maintenance(MaintenanceCompletionV1(**update.model_dump(), observed="completed"))
+    key = registry.resource_key(registry.resource(old))
+    entry = registry._known[key]
+    if unsafe == "unknown":
+        observed, deadline = registry._observations[key]
+        registry._observations[key] = (observed.model_copy(update={"state": "unknown"}), deadline)
+    elif unsafe == "expired":
+        now[0] = 6.0
+    elif unsafe == "inFlight":
+        entry.in_flight = 1
+    elif unsafe == "unrevoked":
+        entry.revoked = False
+    elif unsafe == "scope":
+        registry._scopes["ps_old"] = (str(uuid4()), (entry,))
+    else:
+        registry._inventory[registry.resource_key(new_resource)] = initial.installations[0].model_copy(
+            update={"resource": new_resource, "generation": 2})
+    first = MaintenanceRequestV1(operationId=str(uuid4()), resource=new_resource,
+        expectedRevision=2, action="configure")
+    assert (await registry.begin_maintenance(first)).status != "granted"
+
+
+@pytest.mark.asyncio
+async def test_settled_uninstall_retires_old_transport_before_same_version_reinstall():
+    registry, initial = await ready_registry()
+    request = maintenance(registry, initial.connectors[0]).model_copy(update={"action": "uninstall"})
+    assert (await registry.begin_maintenance(request)).status == "granted"
+    await registry.replace(initial.model_copy(update={"revision": 2, "connectors": [],
+        "installations": [], "executionObservations": []}))
+    await registry.finish_maintenance(MaintenanceCompletionV1(**request.model_dump(), observed="completed"))
+    assert not registry._known
+    assert not registry._observations
+    await registry.publish(InstalledPluginPublicationV1.model_validate(publication()))
+    await registry.replace(initial.model_copy(update={"revision": 3, "connectors": [],
+        "installations": [initial.installations[0].model_copy(update={"generation": 0})],
+        "executionObservations": []}))
+    first = MaintenanceRequestV1(operationId=str(uuid4()), resource=request.resource,
+        expectedRevision=3, action="configure")
+    assert (await registry.begin_maintenance(first)).status == "granted"
+
+
+@pytest.mark.asyncio
+async def test_exact_uninstall_completion_retry_preserves_owner_ack():
+    """A lost finish response must not permanently strand retained credentials."""
+    registry, initial = await ready_registry()
+    request = maintenance(registry, initial.connectors[0]).model_copy(
+        update={"action": "uninstall"}
+    )
+    assert (await registry.begin_maintenance(request)).status == "granted"
+    await registry.replace(
+        initial.model_copy(
+            update={
+                "revision": 2,
+                "connectors": [],
+                "installations": [],
+                "executionObservations": [],
+            }
+        )
+    )
+    completion = MaintenanceCompletionV1(**request.model_dump(), observed="completed")
+    acknowledged = await registry.finish_maintenance(completion)
+    assert await registry.finish_maintenance(completion) == acknowledged
+    assert not registry._maintenance
+    assert not registry._removed_publications
+
+
+@pytest.mark.asyncio
+async def test_lost_begin_reply_retries_only_the_exact_current_owner_request():
+    registry, initial = await ready_registry()
+    request = maintenance(registry, initial.connectors[0]).model_copy(update={"action": "uninstall"})
+    granted = await registry.begin_maintenance(request)
+    assert granted.status == "granted"
+    await registry.replace(initial.model_copy(update={"revision": 2}))
+    assert await registry.begin_maintenance(request) == granted
+    with pytest.raises(PluginRuntimeError, match="maintenanceOperationMismatch"):
+        await registry.begin_maintenance(request.model_copy(update={"action": "purge"}))
+    assert len(registry._maintenance) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "changed", ["observed", "operation", "revision", "resource", "host"]
+)
+async def test_completed_maintenance_receipt_rejects_different_authority(changed):
+    registry, initial = await ready_registry()
+    request = maintenance(registry, initial.connectors[0]).model_copy(
+        update={"action": "uninstall"}
+    )
+    assert (await registry.begin_maintenance(request)).status == "granted"
+    empty = initial.model_copy(
+        update={
+            "revision": 2,
+            "connectors": [],
+            "installations": [],
+            "executionObservations": [],
+        }
+    )
+    await registry.replace(empty)
+    completion = MaintenanceCompletionV1(**request.model_dump(), observed="completed")
+    await registry.finish_maintenance(completion)
+    if changed == "host":
+        await registry.replace(
+            empty.model_copy(update={"hostGeneration": str(uuid4()), "revision": 1})
+        )
+    else:
+        value = {
+            "observed": {"observed": "compensated"},
+            "operation": {"operationId": str(uuid4())},
+            "revision": {"expectedRevision": 2},
+            "resource": {
+                "resource": request.resource.model_copy(update={"resourceRevision": 2})
+            },
+        }[changed]
+        completion = completion.model_copy(update=value)
+    with pytest.raises(PluginRuntimeError, match="maintenanceOperationMismatch"):
+        await registry.finish_maintenance(completion)
+
+
+@pytest.mark.asyncio
+async def test_completion_replay_neither_releases_new_grant_nor_reopens_old_grant():
+    registry, initial = await ready_registry()
+    descriptor = initial.connectors[0]
+    old = maintenance(registry, descriptor)
+    assert (await registry.begin_maintenance(old)).status == "granted"
+    completion = MaintenanceCompletionV1(**old.model_dump(), observed="completed")
+    acknowledged = await registry.finish_maintenance(completion)
+    with pytest.raises(PluginRuntimeError, match="maintenanceOperationMismatch"):
+        await registry.begin_maintenance(old)
+    current = maintenance(registry, descriptor)
+    assert (await registry.begin_maintenance(current)).status == "granted"
+    assert await registry.finish_maintenance(completion) == acknowledged
+    async with registry.admit_verification(
+        descriptor, operation_id=current.operationId
+    ):
+        pass
+    with pytest.raises(PluginRuntimeError):
+        async with registry.admit_verification(
+            descriptor, operation_id=old.operationId
+        ):
+            pytest.fail("completion ACK must never restore execution authority")
+
+
+@pytest.mark.asyncio
+async def test_old_completion_receipts_are_bounded_and_expired_owner_still_denies():
+    now = [0.0]
+    registry, initial = await ready_registry(clock=lambda: now[0])
+    completions = []
+    for _ in range(129):
+        request = maintenance(registry, initial.connectors[0])
+        assert (await registry.begin_maintenance(request)).status == "granted"
+        completion = MaintenanceCompletionV1(
+            **request.model_dump(), observed="completed"
+        )
+        await registry.finish_maintenance(completion)
+        completions.append(completion)
+    with pytest.raises(PluginRuntimeError, match="maintenanceOperationMismatch"):
+        await registry.finish_maintenance(completions[0])
+    assert (await registry.finish_maintenance(completions[-1])).status == "granted"
+    now[0] = 31.0
+    with pytest.raises(PluginRuntimeError):
+        await registry.finish_maintenance(completions[-1])
+
+
+@pytest.mark.asyncio
 async def test_key_replace_delete_and_verify_use_same_resource_protection():
     registry, initial = await ready_registry()
     value = initial.connectors[0]
@@ -574,9 +1038,13 @@ async def test_inventory_omission_requires_exact_uninstall_maintenance():
         decision.operationId == request.operationId
         and decision.revision == request.expectedRevision
     )
-    with pytest.raises(PluginRuntimeError):
+    assert await registry.finish_maintenance(
+        MaintenanceCompletionV1(**request.model_dump(), observed="completed")
+    ) == decision
+    assert registry.resource_key(request.resource) not in registry._maintenance
+    with pytest.raises(PluginRuntimeError, match="maintenanceOperationMismatch"):
         await registry.finish_maintenance(
-            MaintenanceCompletionV1(**request.model_dump(), observed="completed")
+            MaintenanceCompletionV1(**request.model_dump(), observed="compensated")
         )
 
 
@@ -706,8 +1174,12 @@ async def test_first_key_completion_preserves_original_grant_after_publication(c
         assert decision.resource == request.resource
         assert decision.operationId == request.operationId
         assert decision.revision == 1
-        with pytest.raises(PluginRuntimeError):
-            await registry.finish_maintenance(completion)
+        assert await registry.finish_maintenance(completion) == decision
+        assert registry.resource_key(request.resource) not in registry._maintenance
+        with pytest.raises(PluginRuntimeError, match="maintenanceOperationMismatch"):
+            await registry.finish_maintenance(
+                completion.model_copy(update={"observed": "compensated"})
+            )
 
 
 @pytest.mark.asyncio

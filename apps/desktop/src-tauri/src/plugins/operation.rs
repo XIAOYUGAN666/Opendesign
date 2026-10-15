@@ -42,6 +42,8 @@ impl PluginPackageIdV2 {
 pub enum PluginOperationKindV2 {
     Install,
     Update,
+    Uninstall,
+    Purge,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -65,6 +67,8 @@ pub enum PluginOperationStageV2 {
     Publishing,
     Activating,
     Reconciling,
+    Removing,
+    Purging,
     Completed,
 }
 
@@ -112,6 +116,15 @@ pub struct PluginOperationV3 {
 impl TryFrom<PluginOperationV3> for PluginOperationV2 {
     type Error = PluginError;
     fn try_from(mut operation: PluginOperationV3) -> Result<Self, Self::Error> {
+        if matches!(
+            operation.kind,
+            PluginOperationKindV2::Uninstall | PluginOperationKindV2::Purge
+        ) || matches!(
+            operation.stage,
+            PluginOperationStageV2::Removing | PluginOperationStageV2::Purging
+        ) {
+            return Err(PluginError::UnsupportedOperation);
+        }
         operation.schema_version = 2;
         serde_json::from_value(
             serde_json::to_value(operation).map_err(|_| PluginError::InvalidContract)?,
@@ -601,6 +614,42 @@ mod tests {
             started_at_ms: now,
             updated_at_ms: now,
             error: None,
+        }
+    }
+
+    #[test]
+    fn removal_operations_reopen_without_entering_the_legacy_facade() {
+        for (kind, stage) in [("uninstall", "removing"), ("purge", "purging")] {
+            let root = tempfile::tempdir().unwrap();
+            let mut value = serde_json::to_value(queued(&Uuid::new_v4().to_string())).unwrap();
+            value["schemaVersion"] = 3.into();
+            value["kind"] = kind.into();
+            value["stage"] = stage.into();
+            let operation: PluginOperationV3 = serde_json::from_value(value).unwrap();
+            let registry = OperationRegistry::open(root.path()).unwrap();
+            registry
+                .create(
+                    operation.clone(),
+                    OperationTarget {
+                        release_sequence: 1,
+                        plugin_version: Version::new(1, 0, 0),
+                        archive_digest: "a".repeat(64),
+                        request_id: None,
+                        expected_revision: None,
+                        software_identity: None,
+                    },
+                    Arc::new(AtomicBool::new(false)),
+                )
+                .unwrap();
+            let reopened = OperationRegistry::open(root.path()).unwrap();
+            let restored = reopened.get(&operation.operation_id).unwrap();
+            let restored_json = serde_json::to_value(&restored).unwrap();
+            assert_eq!(restored_json["kind"], kind);
+            assert_eq!(restored_json["stage"], stage);
+            assert_eq!(
+                PluginOperationV2::try_from(restored).unwrap_err(),
+                PluginError::UnsupportedOperation
+            );
         }
     }
 

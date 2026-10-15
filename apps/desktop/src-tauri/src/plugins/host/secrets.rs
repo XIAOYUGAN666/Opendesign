@@ -69,6 +69,26 @@ pub trait PluginSecretStore: Send + Sync {
     }
 }
 
+pub(crate) fn read_reference(
+    store: &dyn PluginSecretStore,
+    reference: &CredentialReference,
+) -> Result<Option<CredentialValue>, PluginError> {
+    match reference {
+        CredentialReference::OwnedConnector(id) => store.read(id),
+        CredentialReference::StableSlot(target) => store.read_target(target),
+    }
+}
+
+pub(crate) fn delete_reference(
+    store: &dyn PluginSecretStore,
+    reference: &CredentialReference,
+) -> Result<(), PluginError> {
+    match reference {
+        CredentialReference::OwnedConnector(id) => store.delete(id),
+        CredentialReference::StableSlot(target) => store.delete_target(target),
+    }
+}
+
 use std::sync::Arc;
 use CredentialValue as NativeSecretValue;
 
@@ -704,10 +724,7 @@ impl SecretStore {
         &self,
         reference: &CredentialReference,
     ) -> Result<Option<NativeSecretValue>, PluginError> {
-        match reference {
-            CredentialReference::OwnedConnector(id) => self.store.read(id),
-            CredentialReference::StableSlot(target) => self.store.read_target(target),
-        }
+        read_reference(self.store.as_ref(), reference)
     }
     fn write_reference(
         &self,
@@ -720,10 +737,7 @@ impl SecretStore {
         }
     }
     fn delete_reference(&self, reference: &CredentialReference) -> Result<(), PluginError> {
-        match reference {
-            CredentialReference::OwnedConnector(id) => self.store.delete(id),
-            CredentialReference::StableSlot(target) => self.store.delete_target(target),
-        }
+        delete_reference(self.store.as_ref(), reference)
     }
 
     pub fn status(

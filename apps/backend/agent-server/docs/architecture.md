@@ -120,6 +120,8 @@ Desktop 通过现有 LangChain Runtime 的 `useLangChainState("todos")` 读取�
 
 Host-only 安装 publication 与 compact snapshot 分开登记；Agent 验证固定来源、身份、目录摘要、4 MiB 原始请求界限及安全配置元数据，工具声明沿官方 MCP Tool 与现有归一化规则，内部保存脱离可变输入的已验证预览。UI 无 live connector 或业务 Key 也可读取声明和 V2 偏好；该路径不调用 MCP、不启动 Provider、不生成 callable，发行签名与安装可信性仍由 Host 验证。必需 password／writeOnly 字段名属于完整配置 schema 元数据，普通值、普通 schema 和工具元数据中不得注入密钥值；缺 Key 不使普通配置对象无效。MCP 注解仅是声明提示，尚无已验证工程审核的工具保守默认 ask，Rhino 三个危险泛工具默认 disabled；实际只读审核绑定及新执行路径接线仍需后续验证。V2 预览／偏好接口的隔离 HTTP 与官方 SDK Store 验证不代表现有 V1 Run 已切换或真实工程连接已就绪。
 
+更新／卸载维护仍由该 registry 的逻辑引用和实际执行观察共同裁决。原请求的 begin 重试重新检查当前 fresh idle 与 scope；finish 仅接受原 grant、精确身份和实际结算，最多保留128项当前进程完成回执供丢失响应的精确重试，不重新开放许可。更新可在从未启动的 generation/resource revision 均为0且没有历史引用或观察时结算，不伪造 idle；实际旧资源卸载允许普通配置和 secret revision 落后于当前 desired 值，但 effective resource 和发行身份不得变化。发布新发行后，原发行可信元数据只在原维护上下文中保留到结算；卸载完成才移除已结算的旧观察，避免误伤重新安装的同身份资源。元数据禁用不释放旧 Run 引用或隐藏未知执行事实；这些记录不是持久任务索引，也不提供桌面关闭后的恢复。
+
 V2 callable 的基础接点保留官方 `MCPAdapter` 上下文，用公开 `ClientGroup.list_tools` 取得一次实际声明，经公开路由核原始名称、验证完整目录摘要，再由官方 `as_langchain_tool` 转换同一批 Tool；不得在验签后再获取另一批未经完整验证的声明。原始 title、input/output schema、annotations 和 `_meta` 随同其可信声明保留，模型名称独立映射为稳定 `namespace__native`，特殊字符／超长名称使用确定性语义词干及必要哈希，注册前拒绝冲突。V2 wrapper 复制冻结偏好，只调用原官方 coroutine；实时准入仍归 registry。保守的 MCP 执行错误继续传播给既有 ExecutionGate，保留 unknown claim 及防重放；interrupt／cancel 控制异常正常传播。
 
 这些接点当前有真实 in-process／process MCP 组件测试。V2 偏好身份沿官方 MCP `Tool.name` 接受原始 Unicode、标点和长名称，仍核可信目录成员及 semantic fingerprint；V1 保留原 ASCII／128 字符限制。模型可见名称使用上述安全别名，不能把别名重新当作原始工具身份。

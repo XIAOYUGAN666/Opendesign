@@ -1,7 +1,7 @@
 //! Package-neutral immutable artifact installation and recovery journal.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs::{self, File, OpenOptions},
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -35,6 +35,10 @@ const MAX_RECORD_BYTES: u64 = 1024 * 1024;
 const MAX_RECORD_LOG_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_JOURNAL_BYTES: u64 = 64 * 1024;
 const MAX_JOURNAL_LOG_BYTES: u64 = 2 * 1024 * 1024;
+// Raw inventory/schema are byte arrays (at most four JSON bytes per source byte).
+// Record and configuration are separately bounded to MAX_RECORD_BYTES before capture.
+const MAX_UNINSTALL_BYTES: u64 = (8 * 1024 * 1024 + 65536) * 4 + 2 * MAX_RECORD_BYTES + 4096;
+const MAX_UNINSTALL_LOG_BYTES: u64 = MAX_UNINSTALL_BYTES * 8;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ArtifactProfile {
@@ -408,6 +412,102 @@ struct InstallJournalV2 {
     record: InstallationRecordV2,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PackageUninstallPhase {
+    Prepared,
+    RemovingAssets,
+    AssetsRemoved,
+    Uninstalled,
+}
+
+/// Trusted Host metadata only: opaque credential references, never credential values.
+/// Fields cannot be used by external consumers to forge transaction progress.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PackageUninstallJournal {
+    kind: String,
+    schema_version: u32,
+    pub(crate) operation_id: Uuid,
+    pub(crate) phase: PackageUninstallPhase,
+    pub(crate) record: InstallationRecordV2,
+    pub(crate) configuration: super::configuration::ConfigurationRecord,
+    pub(crate) expected_store_revision: u64,
+    committed_store_digest: String,
+    inventory_bytes: Vec<u8>,
+    schema_bytes: Vec<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    settlement: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    purge: Option<RetainedPurgeProgress>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RetainedPurgeProgress {
+    expected_store_revision: u64,
+    original_store_digest: String,
+    target_store_digest: String,
+    slots: Vec<PurgeSlotProgress>,
+    completed: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum PurgeSlotProgress {
+    Pending,
+    Intent,
+    Absent,
+}
+
+impl PackageUninstallJournal {
+    pub fn maintenance_acknowledged(&self) -> bool {
+        self.settlement.is_some()
+    }
+
+    pub fn purge_completed(&self) -> bool {
+        self.purge.as_ref().is_some_and(|p| p.completed)
+    }
+    pub fn operation_id(&self) -> Uuid {
+        self.operation_id
+    }
+
+    pub fn phase(&self) -> PackageUninstallPhase {
+        self.phase
+    }
+
+    pub fn record(&self) -> &InstallationRecordV2 {
+        &self.record
+    }
+
+    pub fn configuration(&self) -> &super::configuration::ConfigurationRecord {
+        &self.configuration
+    }
+
+    pub fn expected_store_revision(&self) -> u64 {
+        self.expected_store_revision
+    }
+}
+
+fn read_journal_value(path: &Path) -> Result<serde_json::Value, PluginError> {
+    let raw: serde_json::Value =
+        read_json_state(path, MAX_UNINSTALL_BYTES, MAX_UNINSTALL_LOG_BYTES)?
+            .ok_or(PluginError::Tampered)?;
+    if raw.get("kind") == Some(&serde_json::json!("packageUninstall")) {
+        return Ok(raw);
+    }
+    // Existing install journals retain their original, smaller limits.
+    read_json_state(path, MAX_JOURNAL_BYTES, MAX_JOURNAL_LOG_BYTES)?.ok_or(PluginError::Tampered)
+}
+
+/// Opaque, single-use package installation preparation.
+pub struct PreparedPackageInstall {
+    installer_root: PathBuf,
+    journal: InstallJournalV2,
+    verified: VerifiedRelease,
+    expected_store_digest: String,
+}
+
 pub struct PackageInstallOperationContext<'a, Stage> {
     pub cancelled: &'a AtomicBool,
     pub operation_id: Uuid,
@@ -743,12 +843,41 @@ impl Installer {
         Ok(())
     }
 
-    pub fn install_package(
+    fn validate_uninstall_settlement(
+        journal: &PackageUninstallJournal,
+        request: &serde_json::Value,
+    ) -> Result<(), PluginError> {
+        let release = &journal.record.release;
+        let resource = &request["resource"];
+        let latest_secret_revision = journal.configuration.credential_bundle_revision()?;
+        if request["operationId"] != journal.operation_id.to_string()
+            || request["action"] != "uninstall"
+            || resource["identity"]["sourceIdentity"] != journal.configuration.source_identity
+            || resource["identity"]["packageId"] != release.package_id
+            || resource["pluginVersion"] != release.plugin_version.to_string()
+            || resource["artifactVariantId"] != release.artifact_variant_id
+            || resource["providerBuildId"] != release.provider_build_id
+            || resource["toolCatalogDigest"] != release.tool_catalog_digest
+            || resource["configurationRevision"]
+                .as_u64()
+                .is_none_or(|r| r > journal.configuration.revision)
+            || resource["resourceRevision"].as_u64()
+                != Some(journal.configuration.effective_resource_revision)
+            || resource["secretRevision"]
+                .as_u64()
+                .is_none_or(|revision| revision > latest_secret_revision)
+        {
+            return Err(PluginError::AttachmentRejected);
+        }
+        Ok(())
+    }
+
+    pub fn stage_package(
         &self,
         verified: &VerifiedRelease,
         bytes: &[u8],
         context: &PackageInstallOperationContext<'_, impl Fn(InstallProgressStage) + Send + Sync>,
-    ) -> Result<InstallationRecordV2, PluginError> {
+    ) -> Result<PreparedPackageInstall, PluginError> {
         let _guard = self
             .mutation
             .lock()
@@ -764,9 +893,24 @@ impl Installer {
         {
             return Err(PluginError::ArtifactMismatch);
         }
-        let mut store = self.stored_records()?;
+        let store = self.stored_records()?;
         if store.revision != context.expected_revision {
             return Err(PluginError::RevisionConflict);
+        }
+        // A crash during credential cleanup must not reuse partially deleted slots.
+        let journals = checked_existing_path(&self.root, Path::new("journals"))?;
+        for path in journal_paths(&journals)? {
+            let raw = read_journal_value(&path)?;
+            if raw.get("kind") == Some(&serde_json::json!("packageUninstall")) {
+                let journal: PackageUninstallJournal =
+                    serde_json::from_value(raw).map_err(|_| PluginError::Tampered)?;
+                Self::validate_uninstall_journal(&journal)?;
+                if journal.record.release.package_id == verified.manifest().package_id
+                    && journal.purge.as_ref().is_some_and(|p| !p.completed)
+                {
+                    return Err(PluginError::SecretStateUnknown);
+                }
+            }
         }
         let mut previous = None;
         let mut enabled = true;
@@ -837,6 +981,13 @@ impl Installer {
         let staging = self.root.join("staging").join(operation.to_string());
         let archive = self.root.join("staging").join(format!("{operation}.zip"));
         let journal_path = self.root.join("journals").join(format!("{operation}.json"));
+        if staging.exists()
+            || archive.exists()
+            || journal_path.exists()
+            || journal_path.with_extension("jsonl").exists()
+        {
+            return Err(PluginError::RevisionConflict);
+        }
         let mut journal = InstallJournalV2 {
             schema_version: 2,
             operation_id: operation,
@@ -849,15 +1000,21 @@ impl Installer {
             MAX_JOURNAL_BYTES,
             MAX_JOURNAL_LOG_BYTES,
         )?;
-        OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&archive)
-            .map_err(io_error)?
-            .write_all(bytes)
-            .map_err(io_error)?;
-        fs::create_dir(&staging).map_err(io_error)?;
+        let prepared = PreparedPackageInstall {
+            installer_root: self.root.clone(),
+            journal: journal.clone(),
+            verified: verified.clone(),
+            expected_store_digest: sha256(&canonical_bytes(&store)?),
+        };
         let result = (|| {
+            OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&archive)
+                .map_err(io_error)?
+                .write_all(bytes)
+                .map_err(io_error)?;
+            fs::create_dir(&staging).map_err(io_error)?;
             journal.phase = "extracting".into();
             write_json_snapshot(
                 &journal_path,
@@ -869,6 +1026,66 @@ impl Installer {
             self.extract(&archive, &staging, context.cancelled)?;
             (context.report_stage)(InstallProgressStage::Verifying);
             self.verify_package_directory(&staging, &record)?;
+            if context.cancelled.load(Ordering::Acquire) {
+                return Err(PluginError::OperationCancelled);
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            self.cleanup_prepared_paths(&prepared)?;
+            self.abort_prepared_journal(&prepared)?;
+            return Err(error);
+        }
+        Ok(PreparedPackageInstall {
+            journal,
+            ..prepared
+        })
+    }
+
+    /// Publish only after the caller has acquired its external maintenance grant.
+    pub fn commit_staged_package(
+        &self,
+        prepared: PreparedPackageInstall,
+        cancelled: &AtomicBool,
+        report_stage: impl Fn(InstallProgressStage) + Send + Sync,
+    ) -> Result<InstallationRecordV2, PluginError> {
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        if prepared.installer_root != self.root {
+            return Err(PluginError::InvalidContract);
+        }
+        let operation = prepared.journal.operation_id;
+        let staging = self.root.join("staging").join(operation.to_string());
+        let archive = self.root.join("staging").join(format!("{operation}.zip"));
+        let journal_path = self.root.join("journals").join(format!("{operation}.json"));
+        let record = &prepared.journal.record;
+        let mut journal = prepared.journal.clone();
+        let mut publication_started = false;
+        let result = (|| {
+            let mut store = self.stored_records()?;
+            if sha256(&canonical_bytes(&store)?) != prepared.expected_store_digest {
+                return Err(PluginError::RevisionConflict);
+            }
+            let persisted: InstallJournalV2 =
+                read_json_state(&journal_path, MAX_JOURNAL_BYTES, MAX_JOURNAL_LOG_BYTES)?
+                    .ok_or(PluginError::Tampered)?;
+            if canonical_bytes(&persisted)? != canonical_bytes(&prepared.journal)?
+                || record.original_receipt != prepared.verified.signed
+            {
+                return Err(PluginError::Tampered);
+            }
+            Self::validate_package_record(record)?;
+            if file_digest(&archive, prepared.verified.archive_length())?
+                != (
+                    prepared.verified.archive_length(),
+                    prepared.verified.archive_digest().to_owned(),
+                )
+            {
+                return Err(PluginError::ArtifactMismatch);
+            }
+            self.verify_package_directory(&staging, record)?;
             journal.phase = "publishing".into();
             write_json_snapshot(
                 &journal_path,
@@ -876,16 +1093,17 @@ impl Installer {
                 MAX_JOURNAL_BYTES,
                 MAX_JOURNAL_LOG_BYTES,
             )?;
-            (context.report_stage)(InstallProgressStage::Publishing);
-            if context.cancelled.load(Ordering::Acquire) {
+            report_stage(InstallProgressStage::Publishing);
+            if cancelled.load(Ordering::Acquire) {
                 return Err(PluginError::OperationCancelled);
             }
+            publication_started = true;
             let destination = self.package_path(&record.release)?;
             if destination.exists() {
-                self.verify_package_directory(&destination, &record)?;
+                self.verify_package_directory(&destination, record)?;
             } else {
                 copy_directory(&staging, &destination)?;
-                if let Err(error) = self.verify_package_directory(&destination, &record) {
+                if let Err(error) = self.verify_package_directory(&destination, record) {
                     self.remove_unreferenced_package(&destination)?;
                     return Err(error);
                 }
@@ -926,18 +1144,78 @@ impl Installer {
                 MAX_JOURNAL_BYTES,
                 MAX_JOURNAL_LOG_BYTES,
             )?;
-            (context.report_stage)(InstallProgressStage::Activating);
+            report_stage(InstallProgressStage::Activating);
             Ok(committed)
         })();
+        self.cleanup_prepared_paths(&prepared)?;
+        // Once publication starts, an error does not prove its partial destination was removed.
+        // Leave that journal recoverable unless absence is positively confirmed.
+        if result.is_err()
+            && (!publication_started
+                || self.package_path(&record.release).is_ok_and(|destination| {
+                    matches!(fs::symlink_metadata(destination), Err(error)
+                        if error.kind() == std::io::ErrorKind::NotFound)
+                }))
+        {
+            self.abort_prepared_journal(&prepared)?;
+        }
+        result
+    }
+
+    /// Explicitly discard only this operation's private staging tree and archive.
+    pub fn discard_prepared_package(
+        &self,
+        prepared: PreparedPackageInstall,
+    ) -> Result<(), PluginError> {
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        self.cleanup_prepared_paths(&prepared)?;
+        self.abort_prepared_journal(&prepared)
+    }
+
+    fn abort_prepared_journal(&self, prepared: &PreparedPackageInstall) -> Result<(), PluginError> {
+        let mut journal = prepared.journal.clone();
+        journal.phase = "aborted".into();
+        write_json_snapshot(
+            &self
+                .root
+                .join("journals")
+                .join(format!("{}.json", journal.operation_id)),
+            &journal,
+            MAX_JOURNAL_BYTES,
+            MAX_JOURNAL_LOG_BYTES,
+        )
+    }
+
+    fn cleanup_prepared_paths(&self, prepared: &PreparedPackageInstall) -> Result<(), PluginError> {
+        if prepared.installer_root != self.root {
+            return Err(PluginError::InvalidContract);
+        }
+        let operation = prepared.journal.operation_id;
+        let staging = self.root.join("staging").join(operation.to_string());
+        let archive = self.root.join("staging").join(format!("{operation}.zip"));
         if staging.exists() {
             checked_child_path(&self.root, &staging)?;
+            ensure_no_reparse_tree(&staging)?;
             fs::remove_dir_all(&staging).map_err(io_error)?;
         }
         if archive.exists() {
             checked_child_path(&self.root, &archive)?;
             fs::remove_file(&archive).map_err(io_error)?;
         }
-        result
+        Ok(())
+    }
+
+    pub fn install_package(
+        &self,
+        verified: &VerifiedRelease,
+        bytes: &[u8],
+        context: &PackageInstallOperationContext<'_, impl Fn(InstallProgressStage) + Send + Sync>,
+    ) -> Result<InstallationRecordV2, PluginError> {
+        let prepared = self.stage_package(verified, bytes, context)?;
+        self.commit_staged_package(prepared, context.cancelled, &context.report_stage)
     }
 
     /// Native failure is a separate result; the trusted package record is retained.
@@ -1716,9 +1994,20 @@ impl Installer {
         let journals = checked_existing_path(&self.root, Path::new("journals"))?;
         let mut candidate = None;
         for path in journal_paths(&journals)? {
-            let raw: serde_json::Value =
-                read_json_state(&path, MAX_JOURNAL_BYTES, MAX_JOURNAL_LOG_BYTES)?
-                    .ok_or(PluginError::Tampered)?;
+            let raw = read_journal_value(&path)?;
+            if raw.get("kind") == Some(&serde_json::json!("packageUninstall")) {
+                let journal: PackageUninstallJournal =
+                    serde_json::from_value(raw).map_err(|_| PluginError::Tampered)?;
+                Self::validate_uninstall_journal(&journal)?;
+                if path.file_stem().and_then(|value| value.to_str())
+                    != Some(&journal.operation_id.to_string())
+                {
+                    return Err(PluginError::Tampered);
+                }
+                // No PublisherTrust or current Manager/native grant is available here.
+                // Preserve the exact resumable cleanup fact; never replay destructive work.
+                continue;
+            }
             if raw.get("schemaVersion") == Some(&serde_json::json!(2)) {
                 let package: InstallJournalV2 =
                     serde_json::from_value(raw).map_err(|_| PluginError::Tampered)?;
@@ -1886,6 +2175,681 @@ impl Installer {
             let _ = fs::remove_dir_all(&legacy);
         }
         Ok(())
+    }
+
+    fn validate_uninstall_journal(journal: &PackageUninstallJournal) -> Result<(), PluginError> {
+        if journal.kind != "packageUninstall"
+            || journal.schema_version != 1
+            || journal.operation_id.is_nil()
+            || journal.expected_store_revision == 0
+            || journal.expected_store_revision > super::types::MAX_REVISION
+            || !valid_digest(&journal.committed_store_digest)
+            || journal.inventory_bytes.len() > 8 * 1024 * 1024
+            || journal.schema_bytes.len() > 65536
+            || canonical_bytes(&journal.record)?.len() as u64 > MAX_RECORD_BYTES
+            || canonical_bytes(&journal.configuration)?.len() as u64 > MAX_RECORD_BYTES
+        {
+            return Err(PluginError::Tampered);
+        }
+        Self::validate_package_record(&journal.record)?;
+        journal.configuration.validate()?;
+        if journal.configuration.package_id != journal.record.release.package_id
+            || sha256(&journal.inventory_bytes) != journal.record.release.files_digest
+        {
+            return Err(PluginError::Tampered);
+        }
+        let root =
+            super::manifest::parse_plugin_manifest(journal.record.trusted_plugin_root.as_bytes())?;
+        let native = root.native.as_ref().ok_or(PluginError::Tampered)?;
+        let inventory: FilesManifestV1 =
+            serde_json::from_slice(&journal.inventory_bytes).map_err(|_| PluginError::Tampered)?;
+        if inventory.schema_version != 1 || inventory.files.len() > 20_000 {
+            return Err(PluginError::Tampered);
+        }
+        let mut names = BTreeSet::new();
+        let mut schema_entry = None;
+        for entry in &inventory.files {
+            safe_member_path(&entry.path)?;
+            if !names.insert(entry.path.to_ascii_lowercase())
+                || !valid_digest(&entry.sha256)
+                || entry.byte_length > MAX_MEMBER
+            {
+                return Err(PluginError::Tampered);
+            }
+            if entry.path == native.configuration_schema_path {
+                schema_entry = Some(entry);
+            }
+        }
+        let entry = schema_entry.ok_or(PluginError::Tampered)?;
+        if entry.byte_length != journal.schema_bytes.len() as u64
+            || entry.sha256 != sha256(&journal.schema_bytes)
+        {
+            return Err(PluginError::Tampered);
+        }
+        let schema =
+            serde_json::from_slice(&journal.schema_bytes).map_err(|_| PluginError::Tampered)?;
+        super::manifest::derive_configuration_rules(&schema, &native.secret_slots)?;
+        if let Some(request) = &journal.settlement {
+            if journal.phase != PackageUninstallPhase::Uninstalled {
+                return Err(PluginError::Tampered);
+            }
+            Self::validate_uninstall_settlement(journal, request)?;
+        }
+        if let Some(purge) = &journal.purge {
+            if journal.settlement.is_none()
+                || purge.expected_store_revision < journal.expected_store_revision
+                || purge.expected_store_revision > super::types::MAX_REVISION
+                || !valid_digest(&purge.original_store_digest)
+                || !valid_digest(&purge.target_store_digest)
+                || purge.slots.len() != journal.configuration.slots.len()
+                || (purge.completed && purge.slots.iter().any(|p| *p != PurgeSlotProgress::Absent))
+            {
+                return Err(PluginError::Tampered);
+            }
+        }
+        Ok(())
+    }
+
+    fn uninstall_path(&self, operation_id: Uuid) -> Result<PathBuf, PluginError> {
+        if operation_id.is_nil() {
+            return Err(PluginError::InvalidContract);
+        }
+        let journals = checked_existing_path(&self.root, Path::new("journals"))?;
+        Ok(journals.join(format!("{operation_id}.json")))
+    }
+
+    fn read_uninstall_journal(
+        &self,
+        operation_id: Uuid,
+        trust: &PublisherTrust,
+    ) -> Result<PackageUninstallJournal, PluginError> {
+        let raw = read_journal_value(&self.uninstall_path(operation_id)?)?;
+        let journal: PackageUninstallJournal =
+            serde_json::from_value(raw).map_err(|_| PluginError::Tampered)?;
+        if journal.operation_id != operation_id {
+            return Err(PluginError::Tampered);
+        }
+        Self::validate_uninstall_journal(&journal)?;
+        self.verify_package_history(&journal.record, trust)?;
+        Ok(journal)
+    }
+
+    fn save_uninstall_journal(&self, journal: &PackageUninstallJournal) -> Result<(), PluginError> {
+        Self::validate_uninstall_journal(journal)?;
+        write_json_snapshot(
+            &self.uninstall_path(journal.operation_id)?,
+            journal,
+            MAX_UNINSTALL_BYTES,
+            MAX_UNINSTALL_LOG_BYTES,
+        )
+    }
+
+    fn uninstall_configuration_matches(
+        store: &InstallationsV2,
+        journal: &PackageUninstallJournal,
+    ) -> Result<bool, PluginError> {
+        let current = store
+            .configurations
+            .iter()
+            .find(|configuration| configuration.package_id == journal.record.release.package_id);
+        let empty =
+            super::configuration::ConfigurationRecord::empty(&journal.record.release.package_id);
+        Ok(canonical_bytes(current.unwrap_or(&empty))? == canonical_bytes(&journal.configuration)?)
+    }
+
+    fn uninstall_store_matches(
+        store: &InstallationsV2,
+        journal: &PackageUninstallJournal,
+    ) -> Result<bool, PluginError> {
+        if store.revision != journal.expected_store_revision
+            || !Self::uninstall_configuration_matches(store, journal)?
+        {
+            return Ok(false);
+        }
+        for item in &store.installations {
+            if let StoredInstallation::Package(record) = item {
+                if record.release.package_id == journal.record.release.package_id {
+                    return Ok(
+                        canonical_bytes(record.as_ref())? == canonical_bytes(&journal.record)?
+                    );
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    fn uninstall_target_store(
+        store: &InstallationsV2,
+        journal: &PackageUninstallJournal,
+    ) -> Result<InstallationsV2, PluginError> {
+        if !Self::uninstall_store_matches(store, journal)? {
+            return Err(PluginError::RevisionConflict);
+        }
+        let mut target = store.clone();
+        target.installations.retain(|item| {
+            !matches!(item, StoredInstallation::Package(record)
+                if record.release.package_id == journal.record.release.package_id)
+        });
+        target.revision = target
+            .revision
+            .checked_add(1)
+            .filter(|revision| *revision <= super::types::MAX_REVISION)
+            .ok_or(PluginError::RevisionConflict)?;
+        Ok(target)
+    }
+
+    fn observe_uninstalled_assets(
+        &self,
+        journal: &PackageUninstallJournal,
+    ) -> Result<(), PluginError> {
+        let packages = checked_existing_path(&self.root, Path::new("packages"))?;
+        let destination = self.package_path(&journal.record.release)?;
+        if destination.parent() != Some(packages.as_path()) {
+            return Err(PluginError::UnsafeArchive);
+        }
+        match fs::symlink_metadata(destination) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(io_error(error)),
+            Ok(_) => Err(PluginError::RevisionConflict),
+        }
+    }
+
+    fn verify_remaining_uninstall_assets(
+        directory: &Path,
+        journal: &PackageUninstallJournal,
+    ) -> Result<(), PluginError> {
+        let inventory: FilesManifestV1 =
+            serde_json::from_slice(&journal.inventory_bytes).map_err(|_| PluginError::Tampered)?;
+        let files: BTreeMap<_, _> = inventory
+            .files
+            .iter()
+            .map(|entry| (entry.path.as_str(), entry))
+            .collect();
+        let profile = ArtifactProfile::for_release(&journal.record.release);
+        fn walk(
+            root: &Path,
+            current: &Path,
+            files: &BTreeMap<&str, &PackageFileV1>,
+            profile: ArtifactProfile,
+            journal: &PackageUninstallJournal,
+        ) -> Result<(), PluginError> {
+            no_reparse(current)?;
+            for entry in fs::read_dir(current).map_err(io_error)? {
+                let path = entry.map_err(io_error)?.path();
+                no_reparse(&path)?;
+                if path.is_dir() {
+                    walk(root, &path, files, profile, journal)?;
+                    continue;
+                }
+                if !path.is_file() {
+                    return Err(PluginError::UnsafeArchive);
+                }
+                let relative = path
+                    .strip_prefix(root)
+                    .map_err(|_| PluginError::UnsafeArchive)?
+                    .to_str()
+                    .ok_or(PluginError::UnsafeArchive)?
+                    .replace('\\', "/");
+                if relative == profile.inventory_file() {
+                    if read_bounded(&path, 8 * 1024 * 1024)? != journal.inventory_bytes {
+                        return Err(PluginError::Tampered);
+                    }
+                } else if relative == profile.manifest_file() {
+                    let release: ReleaseManifestV1 =
+                        serde_json::from_slice(&read_bounded(&path, 65536)?)
+                            .map_err(|_| PluginError::Tampered)?;
+                    if release != journal.record.release {
+                        return Err(PluginError::Tampered);
+                    }
+                } else {
+                    let expected = files.get(relative.as_str()).ok_or(PluginError::Tampered)?;
+                    let (length, digest) = file_digest(&path, expected.byte_length)?;
+                    if length != expected.byte_length || digest != expected.sha256 {
+                        return Err(PluginError::Tampered);
+                    }
+                }
+            }
+            Ok(())
+        }
+        // Missing previously removed files are allowed; every remaining byte still needs
+        // signed ownership. A retry cannot authorize new files added after preparation.
+        walk(directory, directory, &files, profile, journal)
+    }
+
+    /// Captures signed cleanup authority while all package bytes still exist.
+    /// Manager owns dependency/native coordination before invoking commit.
+    pub fn prepare_package_uninstall(
+        &self,
+        package_id: &str,
+        expected_store_revision: u64,
+        operation_id: Uuid,
+        trust: &PublisherTrust,
+    ) -> Result<PackageUninstallJournal, PluginError> {
+        if !super::types::valid_domain_id(package_id) {
+            return Err(PluginError::InvalidContract);
+        }
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let path = self.uninstall_path(operation_id)?;
+        let store = self.stored_records()?;
+        if path.try_exists().map_err(io_error)?
+            || path
+                .with_extension("jsonl")
+                .try_exists()
+                .map_err(io_error)?
+        {
+            let journal = self.read_uninstall_journal(operation_id, trust)?;
+            if journal.record.release.package_id != package_id
+                || expected_store_revision != journal.expected_store_revision
+                || !Self::uninstall_store_matches(&store, &journal)?
+            {
+                return Err(PluginError::RevisionConflict);
+            }
+            return Ok(journal);
+        }
+        if store.revision != expected_store_revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        let record = store
+            .installations
+            .iter()
+            .find_map(|item| match item {
+                StoredInstallation::Package(record) if record.release.package_id == package_id => {
+                    Some(record.as_ref())
+                }
+                _ => None,
+            })
+            .ok_or(PluginError::InvalidContract)?
+            .clone();
+        self.verify_package_record(&record, trust)?;
+        let directory = self.package_path(&record.release)?;
+        let manifest =
+            super::manifest::parse_plugin_manifest(record.trusted_plugin_root.as_bytes())?;
+        let native = manifest
+            .native
+            .as_ref()
+            .ok_or(PluginError::InvalidContract)?;
+        let configuration = store
+            .configurations
+            .iter()
+            .find(|record| record.package_id == package_id)
+            .cloned()
+            .unwrap_or_else(|| super::configuration::ConfigurationRecord::empty(package_id));
+        configuration.credential_bundle_revision()?;
+        let mut journal = PackageUninstallJournal {
+            kind: "packageUninstall".into(),
+            schema_version: 1,
+            operation_id,
+            phase: PackageUninstallPhase::Prepared,
+            record: record.clone(),
+            configuration,
+            expected_store_revision,
+            committed_store_digest: sha256(b"pending"),
+            inventory_bytes: read_bounded(
+                &checked_existing_path(
+                    &directory,
+                    Path::new(ArtifactProfile::for_release(&record.release).inventory_file()),
+                )?,
+                8 * 1024 * 1024,
+            )?,
+            schema_bytes: read_bounded(
+                &checked_existing_path(
+                    &directory,
+                    &safe_member_path(&native.configuration_schema_path)?,
+                )?,
+                65536,
+            )?,
+            settlement: None,
+            purge: None,
+        };
+        let target = Self::uninstall_target_store(&store, &journal)?;
+        journal.committed_store_digest = sha256(&canonical_bytes(&target)?);
+        self.save_uninstall_journal(&journal)?;
+        Ok(journal)
+    }
+
+    /// Trusted Manager calls this only after native removal/absence and execution drain
+    /// have been observed under its current maintenance grant. Recovery never calls it.
+    pub fn commit_package_uninstall(
+        &self,
+        operation_id: Uuid,
+        expected_store_revision: u64,
+        trust: &PublisherTrust,
+    ) -> Result<PackageUninstallJournal, PluginError> {
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let mut journal = self.read_uninstall_journal(operation_id, trust)?;
+        if journal.expected_store_revision != expected_store_revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        let store = self.stored_records()?;
+        // Exact target digest closes the store-commit/terminal-journal crash window.
+        // The revision inside that digest prevents an identical later reinstall matching.
+        if sha256(&canonical_bytes(&store)?) == journal.committed_store_digest {
+            if !Self::uninstall_configuration_matches(&store, &journal)? {
+                return Err(PluginError::RevisionConflict);
+            }
+            self.observe_uninstalled_assets(&journal)?;
+            if journal.phase == PackageUninstallPhase::Uninstalled {
+                return Ok(journal);
+            }
+            if journal.phase != PackageUninstallPhase::AssetsRemoved {
+                return Err(PluginError::RevisionConflict);
+            }
+            journal.expected_store_revision = store.revision;
+            journal.phase = PackageUninstallPhase::Uninstalled;
+            self.save_uninstall_journal(&journal)?;
+            return Ok(journal);
+        }
+        let target = Self::uninstall_target_store(&store, &journal)?;
+        if sha256(&canonical_bytes(&target)?) != journal.committed_store_digest {
+            return Err(PluginError::RevisionConflict);
+        }
+        if journal.phase == PackageUninstallPhase::Uninstalled {
+            return Err(PluginError::RevisionConflict);
+        }
+        let destination = self.package_path(&journal.record.release)?;
+        let packages = checked_existing_path(&self.root, Path::new("packages"))?;
+        if destination.parent() != Some(packages.as_path()) {
+            return Err(PluginError::UnsafeArchive);
+        }
+        if journal.phase == PackageUninstallPhase::Prepared {
+            // No mutation was authorized before this point: first entry still requires intact assets.
+            self.verify_package_record(&journal.record, trust)?;
+            journal.phase = PackageUninstallPhase::RemovingAssets;
+            self.save_uninstall_journal(&journal)?;
+        }
+        // Inspect symlink_metadata rather than exists(), which follows dangling symlinks.
+        match fs::symlink_metadata(&destination) {
+            Ok(_) => {
+                checked_child_path(&self.root, &destination)?;
+                ensure_no_reparse_tree(&destination)?;
+                Self::verify_remaining_uninstall_assets(&destination, &journal)?;
+                let canonical_packages = packages.canonicalize().map_err(io_error)?;
+                let canonical_destination = destination.canonicalize().map_err(io_error)?;
+                if canonical_destination.parent() != Some(canonical_packages.as_path())
+                    || !canonical_packages.starts_with(&self.root)
+                    || canonical_packages == self.root
+                    || !destination.is_dir()
+                {
+                    return Err(PluginError::UnsafeArchive);
+                }
+                // Reject references from any other current installation before removing the tree.
+                for item in &store.installations {
+                    let (release, connector) = match item {
+                        StoredInstallation::Legacy(record) => {
+                            (&record.release, &record.connector_instance_id)
+                        }
+                        StoredInstallation::Package(record) => {
+                            (&record.release, &record.connector_instance_id)
+                        }
+                    };
+                    if self.package_path(release)? == destination
+                        && connector != &journal.record.connector_instance_id
+                    {
+                        return Err(PluginError::RevisionConflict);
+                    }
+                }
+                if !Self::uninstall_store_matches(&self.stored_records()?, &journal)? {
+                    return Err(PluginError::RevisionConflict);
+                }
+                fs::remove_dir_all(&canonical_destination).map_err(io_error)?;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(io_error(error)),
+        }
+        self.observe_uninstalled_assets(&journal)?;
+        if journal.phase != PackageUninstallPhase::AssetsRemoved {
+            journal.phase = PackageUninstallPhase::AssetsRemoved;
+            self.save_uninstall_journal(&journal)?;
+        }
+        if !Self::uninstall_store_matches(&self.stored_records()?, &journal)? {
+            return Err(PluginError::RevisionConflict);
+        }
+        self.save_stored_records(&target)?;
+        journal.expected_store_revision = target.revision;
+        journal.phase = PackageUninstallPhase::Uninstalled;
+        self.save_uninstall_journal(&journal)?;
+        Ok(journal)
+    }
+
+    pub fn acknowledge_package_uninstall(
+        &self,
+        operation_id: Uuid,
+        request: &super::agent_contract_generated::MaintenanceRequestV1,
+        checked_finish_decision: &super::agent_contract_generated::MaintenanceDecisionV1,
+        trust: &PublisherTrust,
+    ) -> Result<PackageUninstallJournal, PluginError> {
+        // Trusted Manager supplies the actual complete-maintenance ACK after absence publication.
+        // A begin grant has the same wire shape and is not itself proof of settlement.
+        let request = super::secrets::checked_maintenance(request, checked_finish_decision)?;
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let mut journal = self.read_uninstall_journal(operation_id, trust)?;
+        Self::validate_uninstall_settlement(&journal, &request)?;
+        if journal.phase != PackageUninstallPhase::Uninstalled {
+            return Err(PluginError::RevisionConflict);
+        }
+        self.observe_uninstalled_assets(&journal)?;
+        let store = self.stored_records()?;
+        if sha256(&canonical_bytes(&store)?) != journal.committed_store_digest
+            || !Self::uninstall_configuration_matches(&store, &journal)?
+        {
+            return Err(PluginError::RevisionConflict);
+        }
+        if let Some(previous) = &journal.settlement {
+            if previous != &request {
+                return Err(PluginError::RevisionConflict);
+            }
+        } else {
+            journal.settlement = Some(request);
+            self.save_uninstall_journal(&journal)?;
+        }
+        Ok(journal)
+    }
+
+    pub fn purge_retained_package(
+        &self,
+        operation_id: Uuid,
+        expected_store_revision: u64,
+        trust: &PublisherTrust,
+        native_store: &dyn super::secrets::PluginSecretStore,
+    ) -> Result<PackageUninstallJournal, PluginError> {
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let mut journal = self.read_uninstall_journal(operation_id, trust)?;
+        if !journal.maintenance_acknowledged()
+            || journal.phase != PackageUninstallPhase::Uninstalled
+        {
+            return Err(PluginError::AttachmentRejected);
+        }
+        self.observe_uninstalled_assets(&journal)?;
+        let store = self.stored_records()?;
+        // Never use an old journal to address an installed connector, even after exact reinstall.
+        for item in &store.installations {
+            let (release, connector) = match item {
+                StoredInstallation::Legacy(r) => (&r.release, &r.connector_instance_id),
+                StoredInstallation::Package(r) => (&r.release, &r.connector_instance_id),
+            };
+            if release.package_id == journal.record.release.package_id
+                || connector == &journal.record.connector_instance_id
+            {
+                return Err(PluginError::RevisionConflict);
+            }
+        }
+        let digest = sha256(&canonical_bytes(&store)?);
+        if let Some(progress) = &journal.purge {
+            if expected_store_revision != progress.expected_store_revision {
+                return Err(PluginError::RevisionConflict);
+            }
+            if digest == progress.target_store_digest {
+                if progress
+                    .slots
+                    .iter()
+                    .any(|p| *p != PurgeSlotProgress::Absent)
+                {
+                    return Err(PluginError::Tampered);
+                }
+                if !progress.completed {
+                    journal.purge.as_mut().unwrap().completed = true;
+                    self.save_uninstall_journal(&journal)?;
+                }
+                return Ok(journal);
+            }
+            if progress.completed || digest != progress.original_store_digest {
+                return Err(PluginError::RevisionConflict);
+            }
+        } else if store.revision != expected_store_revision
+            || store.revision < journal.expected_store_revision
+        {
+            return Err(PluginError::RevisionConflict);
+        }
+        if !Self::uninstall_configuration_matches(&store, &journal)? {
+            return Err(PluginError::RevisionConflict);
+        }
+        let manifest =
+            super::manifest::parse_plugin_manifest(journal.record.trusted_plugin_root.as_bytes())?;
+        let native = manifest.native.as_ref().ok_or(PluginError::Tampered)?;
+        let mut references = BTreeSet::new();
+        for slot in &journal.configuration.slots {
+            slot.validate(
+                &journal.configuration.source_identity,
+                &journal.record.release.package_id,
+            )?;
+            if !native
+                .secret_slots
+                .iter()
+                .any(|s| s.field_id == slot.field_id)
+                || matches!(&slot.reference, super::secrets::CredentialReference::OwnedConnector(id) if id != &journal.record.connector_instance_id)
+                || !references.insert(canonical_bytes(&slot.reference)?)
+                || store
+                    .configurations
+                    .iter()
+                    .filter(|c| c.package_id != journal.configuration.package_id)
+                    .flat_map(|c| &c.slots)
+                    .any(|other| {
+                        canonical_bytes(&other.reference).ok()
+                            == canonical_bytes(&slot.reference).ok()
+                    })
+            {
+                return Err(PluginError::Tampered);
+            }
+        }
+        let mut target = store.clone();
+        target
+            .configurations
+            .retain(|c| c.package_id != journal.configuration.package_id);
+        target.revision = target
+            .revision
+            .checked_add(1)
+            .filter(|r| *r <= super::types::MAX_REVISION)
+            .ok_or(PluginError::RevisionConflict)?;
+        if journal.purge.is_none() {
+            journal.purge = Some(RetainedPurgeProgress {
+                expected_store_revision,
+                original_store_digest: digest,
+                target_store_digest: sha256(&canonical_bytes(&target)?),
+                slots: vec![PurgeSlotProgress::Pending; journal.configuration.slots.len()],
+                completed: false,
+            });
+            self.save_uninstall_journal(&journal)?;
+        }
+        for index in 0..journal.configuration.slots.len() {
+            if sha256(&canonical_bytes(&self.stored_records()?)?)
+                != journal.purge.as_ref().unwrap().original_store_digest
+            {
+                return Err(PluginError::RevisionConflict);
+            }
+            let state = journal.purge.as_ref().unwrap().slots[index];
+            let reference = journal.configuration.slots[index].reference.clone();
+            let present = super::secrets::read_reference(native_store, &reference)
+                .map_err(|_| PluginError::SecretStateUnknown)?
+                .is_some();
+            if state == PurgeSlotProgress::Absent && present {
+                return Err(PluginError::SecretStateUnknown);
+            }
+            if state != PurgeSlotProgress::Absent && present {
+                journal.purge.as_mut().unwrap().slots[index] = PurgeSlotProgress::Intent;
+                self.save_uninstall_journal(&journal)?;
+                super::secrets::delete_reference(native_store, &reference)
+                    .map_err(|_| PluginError::SecretStateUnknown)?;
+            }
+            // Each explicit call may retry this idempotent native delete once after exact CAS.
+            if super::secrets::read_reference(native_store, &reference)
+                .map_err(|_| PluginError::SecretStateUnknown)?
+                .is_some()
+            {
+                return Err(PluginError::SecretStateUnknown);
+            }
+            if state != PurgeSlotProgress::Absent {
+                journal.purge.as_mut().unwrap().slots[index] = PurgeSlotProgress::Absent;
+                self.save_uninstall_journal(&journal)?;
+            }
+        }
+        if sha256(&canonical_bytes(&self.stored_records()?)?)
+            != journal.purge.as_ref().unwrap().original_store_digest
+        {
+            return Err(PluginError::RevisionConflict);
+        }
+        self.save_stored_records(&target)?;
+        journal.purge.as_mut().unwrap().completed = true;
+        self.save_uninstall_journal(&journal)?;
+        Ok(journal)
+    }
+
+    /// Returns retained cleanup authority without treating it as an installed package.
+    pub fn retained_package_uninstall(
+        &self,
+        package_id: &str,
+        trust: &PublisherTrust,
+    ) -> Result<Option<PackageUninstallJournal>, PluginError> {
+        if !super::types::valid_domain_id(package_id) {
+            return Err(PluginError::InvalidContract);
+        }
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let journals = checked_existing_path(&self.root, Path::new("journals"))?;
+        let mut retained: Option<PackageUninstallJournal> = None;
+        for path in journal_paths(&journals)? {
+            let raw = read_journal_value(&path)?;
+            if raw.get("kind") != Some(&serde_json::json!("packageUninstall")) {
+                continue;
+            }
+            let candidate: PackageUninstallJournal =
+                serde_json::from_value(raw).map_err(|_| PluginError::Tampered)?;
+            Self::validate_uninstall_journal(&candidate)?;
+            if path.file_stem().and_then(|value| value.to_str())
+                != Some(&candidate.operation_id.to_string())
+            {
+                return Err(PluginError::Tampered);
+            }
+            if candidate.record.release.package_id != package_id {
+                continue;
+            }
+            self.verify_package_history(&candidate.record, trust)?;
+            if retained
+                .as_ref()
+                .is_none_or(|old| candidate.expected_store_revision > old.expected_store_revision)
+            {
+                retained = Some(candidate);
+            } else if retained
+                .as_ref()
+                .is_some_and(|old| candidate.expected_store_revision == old.expected_store_revision)
+            {
+                return Err(PluginError::RevisionConflict);
+            }
+        }
+        Ok(retained)
     }
 
     pub fn uninstall(
@@ -2174,9 +3138,20 @@ impl Installer {
         let journals = checked_existing_path(&self.root, Path::new("journals"))?;
         let staging_root = checked_existing_path(&self.root, Path::new("staging"))?;
         for path in journal_paths(&journals)? {
-            let raw: serde_json::Value =
-                read_json_state(&path, MAX_JOURNAL_BYTES, MAX_JOURNAL_LOG_BYTES)?
-                    .ok_or(PluginError::Tampered)?;
+            let raw = read_journal_value(&path)?;
+            if raw.get("kind") == Some(&serde_json::json!("packageUninstall")) {
+                let journal: PackageUninstallJournal =
+                    serde_json::from_value(raw).map_err(|_| PluginError::Tampered)?;
+                Self::validate_uninstall_journal(&journal)?;
+                if path.file_stem().and_then(|value| value.to_str())
+                    != Some(&journal.operation_id.to_string())
+                {
+                    return Err(PluginError::Tampered);
+                }
+                // No PublisherTrust or current Manager/native grant is available here.
+                // Preserve the exact resumable cleanup fact; never replay destructive work.
+                continue;
+            }
             if raw.get("schemaVersion") == Some(&serde_json::json!(2)) {
                 let mut journal: InstallJournalV2 =
                     serde_json::from_value(raw).map_err(|_| PluginError::Tampered)?;

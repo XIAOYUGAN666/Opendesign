@@ -472,8 +472,9 @@ mod generic_tests {
                     },
                     150
                 )
+                .await
                 .unwrap_err(),
-            PluginError::UnsupportedOperation
+            PluginError::InvalidContract // Marketplace-only fixture is not installed.
         );
         assert_eq!(
             manager
@@ -482,8 +483,9 @@ mod generic_tests {
                     expected_revision: revision,
                     request_id: fresh()
                 })
+                .await
                 .unwrap_err(),
-            PluginError::UnsupportedOperation
+            PluginError::AgentUnavailable // A removal needs its authority, never a preview.
         );
         assert_eq!(
             manager
@@ -492,8 +494,9 @@ mod generic_tests {
                     expected_revision: revision,
                     request_id: fresh()
                 })
+                .await
                 .unwrap_err(),
-            PluginError::UnsupportedOperation
+            PluginError::InvalidContract // No completed uninstall journal exists.
         );
         assert_eq!(
             manager

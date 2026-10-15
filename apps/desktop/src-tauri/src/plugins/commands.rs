@@ -283,6 +283,34 @@ pub async fn install_plugin(
 }
 
 #[tauri::command]
+pub async fn update_plugin_generic(
+    request: UpdatePluginRequestV1,
+    state: tauri::State<'_, PluginManagerState>,
+) -> Result<super::operation::PluginOperationV3, PluginError> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| PluginError::InvalidContract)?
+        .as_secs();
+    state.manager()?.update_generic(request, now).await
+}
+
+#[tauri::command]
+pub async fn uninstall_plugin_generic(
+    request: UninstallPluginRequestV2,
+    state: tauri::State<'_, PluginManagerState>,
+) -> Result<super::operation::PluginOperationV3, PluginError> {
+    state.manager()?.uninstall_generic(request).await
+}
+
+#[tauri::command]
+pub async fn purge_plugin(
+    request: PurgePluginRequestV1,
+    state: tauri::State<'_, PluginManagerState>,
+) -> Result<super::operation::PluginOperationV3, PluginError> {
+    state.manager()?.purge_generic(request).await
+}
+
+#[tauri::command]
 pub async fn refresh_plugin(
     request: RefreshPluginRequestV1,
     state: tauri::State<'_, PluginManagerState>,

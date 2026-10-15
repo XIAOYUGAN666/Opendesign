@@ -420,6 +420,20 @@ fn grant_at(
     request["expectedRevision"] = serde_json::json!(installer.records().unwrap().revision);
     request["resource"]["secretRevision"] = serde_json::json!(bundle);
     request["action"] = serde_json::json!(action);
+    if action == "uninstall" {
+        // Saving desired configuration does not prepare an execution resource.
+        // Settlement must identify the resource the Installer actually owns,
+        // not the synthetic prospective configure resource in `original`.
+        let package = request["resource"]["identity"]["packageId"]
+            .as_str()
+            .unwrap();
+        request["resource"]["resourceRevision"] = serde_json::json!(
+            installer
+                .configuration(package)
+                .unwrap()
+                .effective_resource_revision
+        );
+    }
     let decision = serde_json::json!({"operationId":request["operationId"],"resource":request["resource"],
         "revision":request["expectedRevision"],"status":"granted","threadIds":[]});
     let mut completion = request.clone();
@@ -429,6 +443,116 @@ fn grant_at(
         decode_private_control(&serde_json::to_vec(&decision).unwrap()).unwrap(),
         decode_private_control(&serde_json::to_vec(&completion).unwrap()).unwrap(),
     )
+}
+
+#[test]
+fn retained_purge_requires_settlement_then_deletes_owned_slots_and_configuration() {
+    let (_root, installer, native, service, original, _) = two_slot_fixture();
+    for (field, bundle) in [("dlubal-api-key", 0), ("secondary-key", 1)] {
+        let (request, decision, _) = grant_at(&installer, &original, bundle, "configure");
+        service
+            .set_slot_with_decision(
+                "fixture-engineering",
+                field,
+                0,
+                &request,
+                &decision,
+                SecretValue::new(b"purge-fixture-only".to_vec()).unwrap(),
+            )
+            .unwrap();
+    }
+    let (_, _, _, trust, _) =
+        transactions::signed_package(false, false, "fixture-engineering", true, "0.1.0");
+    let (request, finish, _) = grant_at(&installer, &original, 2, "uninstall");
+    let operation = uuid::Uuid::parse_str(
+        serde_json::to_value(&request).unwrap()["operationId"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    let before = installer.records().unwrap().revision;
+    installer
+        .prepare_package_uninstall("fixture-engineering", before, operation, &trust)
+        .unwrap();
+    installer
+        .commit_package_uninstall(operation, before, &trust)
+        .unwrap();
+    assert_eq!(
+        native.0.lock().unwrap().len(),
+        2,
+        "default uninstall keeps credentials"
+    );
+    let changes = native.1.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(installer
+        .purge_retained_package(operation, before + 1, &trust, native.as_ref())
+        .is_err());
+    assert_eq!(
+        native.1.load(std::sync::atomic::Ordering::SeqCst),
+        changes,
+        "missing ACK performs zero deletion"
+    );
+    // A mutually matching request/decision cannot authorize a resource revision
+    // that was never prepared. Reject it without touching retained credentials.
+    let mut wrong_request = serde_json::to_value(&request).unwrap();
+    let actual_resource = wrong_request["resource"]["resourceRevision"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(actual_resource, 0);
+    wrong_request["resource"]["resourceRevision"] = serde_json::json!(actual_resource + 1);
+    let mut wrong_finish = serde_json::to_value(&finish).unwrap();
+    wrong_finish["resource"] = wrong_request["resource"].clone();
+    let wrong_request = transaction_host::agent_contract_validation::decode_private_control(
+        &serde_json::to_vec(&wrong_request).unwrap(),
+    )
+    .unwrap();
+    let wrong_finish = transaction_host::agent_contract_validation::decode_private_control(
+        &serde_json::to_vec(&wrong_finish).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        installer
+            .acknowledge_package_uninstall(operation, &wrong_request, &wrong_finish, &trust)
+            .err(),
+        Some(PluginError::AttachmentRejected)
+    );
+    assert!(!installer
+        .retained_package_uninstall("fixture-engineering", &trust)
+        .unwrap()
+        .unwrap()
+        .maintenance_acknowledged());
+    assert!(installer
+        .purge_retained_package(operation, before + 1, &trust, native.as_ref())
+        .is_err());
+    assert_eq!(native.1.load(std::sync::atomic::Ordering::SeqCst), changes);
+    assert_eq!(native.0.lock().unwrap().len(), 2);
+    let acknowledged = installer
+        .acknowledge_package_uninstall(operation, &request, &finish, &trust)
+        .unwrap();
+    assert!(acknowledged.maintenance_acknowledged());
+    let purged = installer
+        .purge_retained_package(operation, before + 1, &trust, native.as_ref())
+        .unwrap();
+    assert!(purged.purge_completed());
+    assert!(native.0.lock().unwrap().is_empty());
+    assert_eq!(
+        native.1.load(std::sync::atomic::Ordering::SeqCst),
+        changes + 2
+    );
+    assert_eq!(
+        installer
+            .configuration("fixture-engineering")
+            .unwrap()
+            .revision,
+        0
+    );
+    installer
+        .purge_retained_package(operation, before + 1, &trust, native.as_ref())
+        .unwrap();
+    assert_eq!(
+        native.1.load(std::sync::atomic::Ordering::SeqCst),
+        changes + 2,
+        "completed retry never deletes again"
+    );
 }
 
 #[test]
@@ -1630,4 +1754,424 @@ fn native_credential_manager_roundtrip_and_exact_cleanup() {
         );
     }
     assert!(store.read(&connector).unwrap().is_none());
+}
+
+struct RetainedPurgeFixture {
+    root: tempfile::TempDir,
+    installer: Arc<Installer>,
+    native: Arc<Store>,
+    trust: transaction_host::trust::PublisherTrust,
+    operation: uuid::Uuid,
+    revision: u64,
+}
+
+fn acknowledged_purge_fixture() -> RetainedPurgeFixture {
+    let (root, installer, native, service, original, _) = two_slot_fixture();
+    for (field, bundle) in [("dlubal-api-key", 0), ("secondary-key", 1)] {
+        let (request, decision, _) = grant_at(&installer, &original, bundle, "configure");
+        service
+            .set_slot_with_decision(
+                "fixture-engineering",
+                field,
+                0,
+                &request,
+                &decision,
+                SecretValue::new(b"purge-fixture-only".to_vec()).unwrap(),
+            )
+            .unwrap();
+    }
+    let (_, _, _, trust, _) =
+        transactions::signed_package(false, false, "fixture-engineering", true, "0.1.0");
+    let (request, finish, _) = grant_at(&installer, &original, 2, "uninstall");
+    let operation = uuid::Uuid::parse_str(
+        serde_json::to_value(&request).unwrap()["operationId"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    let revision = installer.records().unwrap().revision;
+    installer
+        .prepare_package_uninstall("fixture-engineering", revision, operation, &trust)
+        .unwrap();
+    installer
+        .commit_package_uninstall(operation, revision, &trust)
+        .unwrap();
+    installer
+        .acknowledge_package_uninstall(operation, &request, &finish, &trust)
+        .unwrap();
+    RetainedPurgeFixture {
+        root,
+        installer,
+        native,
+        trust,
+        operation,
+        revision: revision + 1,
+    }
+}
+
+struct InterruptedDeleteStore {
+    inner: Arc<Store>,
+    deletes: std::sync::atomic::AtomicU64,
+    fail_after_delete: u64,
+}
+impl PluginSecretStore for InterruptedDeleteStore {
+    fn read(&self, target: &str) -> Result<Option<SecretValue>, PluginError> {
+        self.inner.read(target)
+    }
+    fn write(&self, _: &str, _: &SecretValue) -> Result<(), PluginError> {
+        unreachable!()
+    }
+    fn delete(&self, target: &str) -> Result<(), PluginError> {
+        self.inner.delete(target)?;
+        let count = self
+            .deletes
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            + 1;
+        if count == self.fail_after_delete {
+            Err(PluginError::StorageUnavailable)
+        } else {
+            Ok(())
+        }
+    }
+    fn read_target(&self, target: &str) -> Result<Option<SecretValue>, PluginError> {
+        self.read(target)
+    }
+    fn delete_target(&self, target: &str) -> Result<(), PluginError> {
+        self.delete(target)
+    }
+}
+
+#[test]
+fn retained_purge_partial_delete_keeps_configuration_blocks_reinstall_and_retries_absence() {
+    let f = acknowledged_purge_fixture();
+    let fault = InterruptedDeleteStore {
+        inner: f.native.clone(),
+        deletes: 0.into(),
+        fail_after_delete: 1,
+    };
+    assert_eq!(
+        f.installer
+            .purge_retained_package(f.operation, f.revision, &f.trust, &fault)
+            .err(),
+        Some(PluginError::SecretStateUnknown)
+    );
+    assert_eq!(f.native.0.lock().unwrap().len(), 1);
+    assert_eq!(
+        f.installer
+            .configuration("fixture-engineering")
+            .unwrap()
+            .revision,
+        1
+    );
+    let (verified, bytes, raw, _, _) =
+        transactions::signed_package(false, false, "fixture-engineering", true, "0.1.0");
+    let reinstall = f.installer.install_package(
+        &verified,
+        &bytes,
+        &transaction_host::installer::PackageInstallOperationContext {
+            cancelled: &AtomicBool::new(false),
+            operation_id: uuid::Uuid::new_v4(),
+            connector_id: &format!("ci_{}", "7".repeat(32)),
+            expected_revision: f.revision,
+            accepted_at: 11,
+            trusted_plugin_root: &raw,
+            report_stage: |_| {},
+        },
+    );
+    assert_eq!(reinstall.err(), Some(PluginError::SecretStateUnknown));
+    assert!(f
+        .installer
+        .purge_retained_package(f.operation, f.revision + 1, &f.trust, &fault)
+        .is_err());
+    assert_eq!(fault.deletes.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert!(f
+        .installer
+        .purge_retained_package(f.operation, f.revision, &f.trust, &fault)
+        .unwrap()
+        .purge_completed());
+    assert!(f.native.0.lock().unwrap().is_empty());
+    assert_eq!(
+        fault.deletes.load(std::sync::atomic::Ordering::SeqCst),
+        2,
+        "absent interrupted slot must not be deleted again"
+    );
+}
+
+#[test]
+fn retained_purge_old_journal_rejects_same_version_reinstall_without_native_calls() {
+    let f = acknowledged_purge_fixture();
+    let (verified, bytes, raw, _, _) =
+        transactions::signed_package(false, false, "fixture-engineering", true, "0.1.0");
+    f.installer
+        .install_package(
+            &verified,
+            &bytes,
+            &transaction_host::installer::PackageInstallOperationContext {
+                cancelled: &AtomicBool::new(false),
+                operation_id: uuid::Uuid::new_v4(),
+                connector_id: &format!("ci_{}", "7".repeat(32)),
+                expected_revision: f.revision,
+                accepted_at: 11,
+                trusted_plugin_root: &raw,
+                report_stage: |_| {},
+            },
+        )
+        .unwrap();
+    let changes = f.native.1.load(std::sync::atomic::Ordering::SeqCst);
+    let reads = f.native.2.load(std::sync::atomic::Ordering::SeqCst);
+    for revision in [f.revision, f.revision + 1] {
+        assert_eq!(
+            f.installer
+                .purge_retained_package(f.operation, revision, &f.trust, f.native.as_ref())
+                .err(),
+            Some(PluginError::RevisionConflict)
+        );
+    }
+    assert_eq!(
+        f.native.1.load(std::sync::atomic::Ordering::SeqCst),
+        changes
+    );
+    assert_eq!(f.native.2.load(std::sync::atomic::Ordering::SeqCst), reads);
+    assert_eq!(f.native.0.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn retained_purge_recovers_config_commit_terminal_append_window_without_redeleting() {
+    for before_commit in [true, false] {
+        let f = acknowledged_purge_fixture();
+        f.installer
+            .purge_retained_package(f.operation, f.revision, &f.trust, f.native.as_ref())
+            .unwrap();
+        let log = f
+            .root
+            .path()
+            .join("journals")
+            .join(format!("{}.jsonl", f.operation));
+        let content = fs::read_to_string(&log).unwrap();
+        let lines: Vec<_> = content.lines().collect();
+        fs::write(&log, format!("{}\n", lines[..lines.len() - 1].join("\n"))).unwrap();
+        if before_commit {
+            let path = f.root.path().join("installations.jsonl");
+            let content = fs::read_to_string(&path).unwrap();
+            let lines: Vec<_> = content.lines().collect();
+            fs::write(path, format!("{}\n", lines[..lines.len() - 1].join("\n"))).unwrap();
+        }
+        let changes = f.native.1.load(std::sync::atomic::Ordering::SeqCst);
+        drop(f.installer);
+        let reopened = Installer::open(f.root.path()).unwrap();
+        reopened.recover().unwrap();
+        assert!(reopened
+            .purge_retained_package(f.operation, f.revision, &f.trust, f.native.as_ref())
+            .unwrap()
+            .purge_completed());
+        assert_eq!(
+            f.native.1.load(std::sync::atomic::Ordering::SeqCst),
+            changes
+        );
+        assert_eq!(
+            reopened
+                .configuration("fixture-engineering")
+                .unwrap()
+                .revision,
+            0
+        );
+    }
+}
+
+#[test]
+fn retained_purge_stale_revision_and_slot_definition_mismatch_do_not_touch_native_store() {
+    use transaction_host::trust::{canonical_bytes, sha256};
+    let f = acknowledged_purge_fixture();
+    let reads = f.native.2.load(std::sync::atomic::Ordering::SeqCst);
+    let changes = f.native.1.load(std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        f.installer
+            .purge_retained_package(f.operation, f.revision - 1, &f.trust, f.native.as_ref())
+            .err(),
+        Some(PluginError::RevisionConflict)
+    );
+    // Corrupt local metadata with an internally well-formed but unsigned field/reference.
+    // Local checksums cannot authorize a slot omitted by the retained publisher-signed root.
+    let store_log = f.root.path().join("installations.jsonl");
+    let content = fs::read_to_string(&store_log).unwrap();
+    let mut store: serde_json::Value =
+        serde_json::from_str(content.lines().last().unwrap()).unwrap();
+    store["payload"]["configurations"][0]["slots"][0]["fieldId"] =
+        serde_json::json!("undeclared-key");
+    store["payload"]["configurations"][0]["slots"][0]["reference"] =
+        serde_json::json!({"kind":"ownedConnector","reference":format!("ci_{}", "7".repeat(32))});
+    store["payload"]["configurations"][0]["slots"][0]["ownedPackageId"] =
+        serde_json::json!("fixture-engineering");
+    store["payloadSha256"] =
+        serde_json::json!(sha256(&canonical_bytes(&store["payload"]).unwrap()));
+    let mut bytes = canonical_bytes(&store).unwrap();
+    bytes.push(b'\n');
+    use std::io::Write;
+    fs::OpenOptions::new()
+        .append(true)
+        .open(&store_log)
+        .unwrap()
+        .write_all(&bytes)
+        .unwrap();
+    let journal_log = f
+        .root
+        .path()
+        .join("journals")
+        .join(format!("{}.jsonl", f.operation));
+    let content = fs::read_to_string(&journal_log).unwrap();
+    let mut journal: serde_json::Value =
+        serde_json::from_str(content.lines().last().unwrap()).unwrap();
+    journal["payload"]["configuration"] = store["payload"]["configurations"][0].clone();
+    journal["payload"]["committedStoreDigest"] =
+        serde_json::json!(sha256(&canonical_bytes(&store["payload"]).unwrap()));
+    journal["payloadSha256"] =
+        serde_json::json!(sha256(&canonical_bytes(&journal["payload"]).unwrap()));
+    let mut bytes = canonical_bytes(&journal).unwrap();
+    bytes.push(b'\n');
+    fs::OpenOptions::new()
+        .append(true)
+        .open(&journal_log)
+        .unwrap()
+        .write_all(&bytes)
+        .unwrap();
+    assert_eq!(
+        f.installer
+            .purge_retained_package(f.operation, f.revision, &f.trust, f.native.as_ref())
+            .err(),
+        Some(PluginError::Tampered)
+    );
+    assert_eq!(f.native.2.load(std::sync::atomic::Ordering::SeqCst), reads);
+    assert_eq!(
+        f.native.1.load(std::sync::atomic::Ordering::SeqCst),
+        changes
+    );
+}
+
+struct UnknownReadStore;
+impl PluginSecretStore for UnknownReadStore {
+    fn read(&self, _: &str) -> Result<Option<SecretValue>, PluginError> {
+        Err(PluginError::StorageUnavailable)
+    }
+    fn read_target(&self, target: &str) -> Result<Option<SecretValue>, PluginError> {
+        self.read(target)
+    }
+    fn write(&self, _: &str, _: &SecretValue) -> Result<(), PluginError> {
+        panic!("unknown state must not write")
+    }
+    fn delete(&self, _: &str) -> Result<(), PluginError> {
+        panic!("unknown state must not delete")
+    }
+    fn delete_target(&self, target: &str) -> Result<(), PluginError> {
+        self.delete(target)
+    }
+}
+
+#[test]
+fn retained_purge_unknown_native_read_keeps_configuration_and_evidence() {
+    let f = acknowledged_purge_fixture();
+    assert_eq!(
+        f.installer
+            .purge_retained_package(f.operation, f.revision, &f.trust, &UnknownReadStore)
+            .err(),
+        Some(PluginError::SecretStateUnknown)
+    );
+    assert_eq!(
+        f.installer
+            .configuration("fixture-engineering")
+            .unwrap()
+            .revision,
+        1
+    );
+    assert_eq!(f.native.0.lock().unwrap().len(), 2);
+    let retained = f
+        .installer
+        .retained_package_uninstall("fixture-engineering", &f.trust)
+        .unwrap()
+        .unwrap();
+    assert!(retained.maintenance_acknowledged());
+    assert!(!retained.purge_completed());
+    assert!(f
+        .installer
+        .purge_retained_package(f.operation, f.revision, &f.trust, f.native.as_ref())
+        .unwrap()
+        .purge_completed());
+}
+
+fn assert_unprepared_package_uninstall_can_settle(saved_configuration: bool) {
+    use transaction_host::agent_contract_validation::decode_private_control;
+    let root = tempfile::tempdir().unwrap();
+    let installer = Installer::open(root.path()).unwrap();
+    let (verified, bytes, raw, trust, _) =
+        transactions::signed_package(false, false, "fixture-engineering", true, "0.1.0");
+    installer
+        .install_package(
+            &verified,
+            &bytes,
+            &transaction_host::installer::PackageInstallOperationContext {
+                cancelled: &AtomicBool::new(false),
+                operation_id: uuid::Uuid::new_v4(),
+                connector_id: &format!("ci_{}", "7".repeat(32)),
+                expected_revision: 1,
+                accepted_at: 10,
+                trusted_plugin_root: &raw,
+                report_stage: |_| {},
+            },
+        )
+        .unwrap();
+    if saved_configuration {
+        installer
+            .save_configuration(
+                "fixture-engineering",
+                2,
+                0,
+                &serde_json::json!({"type":"object","additionalProperties":false,"properties":{}}),
+                serde_json::json!({}),
+            )
+            .unwrap();
+    }
+    let configuration_revision = u64::from(saved_configuration);
+    let operation = uuid::Uuid::new_v4();
+    let revision = installer.records().unwrap().revision;
+    let resource = serde_json::json!({
+        "identity":{"sourceIdentity":"github:XIAOYUGAN666/opendesign-plugins","packageId":"fixture-engineering"},
+        "pluginVersion":"0.1.0","artifactVariantId":"windows-x86_64-fixture-engineering-1",
+        "providerBuildId":verified.manifest().provider_build_id,"toolCatalogDigest":verified.manifest().tool_catalog_digest,
+        "configurationRevision":configuration_revision,"resourceRevision":0,"secretRevision":0});
+    let request = decode_private_control(&serde_json::to_vec(&serde_json::json!({"operationId":operation,"resource":resource,"expectedRevision":revision,"action":"uninstall"})).unwrap()).unwrap();
+    let finish = decode_private_control(&serde_json::to_vec(&serde_json::json!({"operationId":operation,"resource":resource,"revision":revision,"status":"granted","threadIds":[]})).unwrap()).unwrap();
+    installer
+        .prepare_package_uninstall("fixture-engineering", revision, operation, &trust)
+        .unwrap();
+    installer
+        .commit_package_uninstall(operation, revision, &trust)
+        .unwrap();
+    let acknowledged = installer
+        .acknowledge_package_uninstall(operation, &request, &finish, &trust)
+        .expect(
+            "missing Key/software must not require a prepared resource before uninstall settlement",
+        );
+    assert!(acknowledged.maintenance_acknowledged());
+    let native = Store::default();
+    assert!(installer
+        .purge_retained_package(operation, revision + 1, &trust, &native)
+        .unwrap()
+        .purge_completed());
+    assert_eq!(native.1.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(
+        installer
+            .configuration("fixture-engineering")
+            .unwrap()
+            .revision,
+        0
+    );
+}
+
+#[test]
+fn retained_purge_metadata_configuration_zero_and_resource_zero_can_settle() {
+    assert_unprepared_package_uninstall_can_settle(false);
+}
+
+#[test]
+fn retained_purge_saved_configuration_one_and_resource_zero_can_settle() {
+    assert_unprepared_package_uninstall_can_settle(true);
 }

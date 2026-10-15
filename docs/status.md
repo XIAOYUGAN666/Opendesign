@@ -1,5 +1,7 @@
 # 当前状态
 
+通用插件维护后端仍为**部分实现**：Host 的 [Manager](../apps/desktop/src-tauri/src/plugins/manager.rs) 和 [Installer](../apps/desktop/src-tauri/src/plugins/host/installer.rs) 已接入原 Agent 维护 authority，更新使用可信 staging 与最终许可，卸载先确认原资源及原生组件结算，默认保留配置／凭据，独立 purge 需要真实卸载完成回执。丢失控制回执只允许原操作精确重试；损坏／撤销旧包的签名声明可用于禁用元数据及修复准入，不提供工程 callable。已有确定性安装／凭据和受控生产 Agent HTTP 证据；当前组件全量回归为 Agent 1107 passed / 49 skipped、Host 404 passed / 18 ignored；原生 Credential Manager、真实 Rhino／RFEM 维护与通用前端仍待对应任务验收，不能以受控 fixture 替代。详见 [Host 边界](../apps/desktop/docs/tauri-engineering.md#通用插件契约与当前兼容边界)。
+
 2026-10-15，统一插件后端仍为**部分实现**：[逻辑 Run scope](../apps/backend/agent-server/app/agent/plugin_runtime/run_scope.py)、[审批结束 coordinator](../apps/backend/agent-server/app/security/approval_resume.py) 与 [Workspace 草稿 owner](../apps/backend/api-server/src/modules/workspaces/service.py) 已接入既有官方 Runtime／SDK 和安全链。新消息与 Respond／End 共享 Thread guard；半成功结束或外部结果未知时保留原引用，只有图读回、精确草稿／租约及执行环境 owner 结算和 Provider 安全事实都满足后才释放。普通配置仍沿原逻辑 scope 冻结，不使失效凭据或真实工程连接继续有效。
 
 当前 [task-end 测试](../apps/backend/agent-server/tests/integration/test_plugin_task_end.py) 已提供生产 App／Auth／官方 SDK，以及独立 API／真实临时 PostgreSQL 的联合证据；这不代表聊天结束 UI、完整插件 Skills、RFEM／Rhino 迁移或真实工程后条件已经验收。API 冻结候选完整测试为 575 passed／16 skipped／2 既有 warnings；Agent 最终冻结候选完整测试为 `1058 passed, 49 skipped, 2 warnings in 1163.62s (0:19:23)`，直接 exit0，包含显式真实 API 联验；API／Agent 源码及受保护用户文件运行前后摘要一致。日常应用数据库未因这些测试迁移，应用关闭后的任务恢复不在本轮范围。

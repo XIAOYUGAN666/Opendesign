@@ -38,7 +38,7 @@
 | T20       | Agent955 passed／49 skipped／2官方beta；Rust354 passed／18 ignored、46 summaries、fmt／Clippy／check；签名fixture＋生产HTTP R1→R2 1PASS221.15s，V2父退出保留1PASS16.14s；Sol High范围审查批准                               | M 0e91541a13e3e260926617311c3ff3e7c94328cc；P 9dcc568fecdbe2f6fb04d5ae2fdcc21af6302e5f，普通Push与GitHub分支SHA均核实；P导入6／完整49通过（641.419s），Actions38602302740 completed/success（精确9dcc SHA），真实Provider未迁入，不声明软件验收                                                                                                                                                                |
 | T21 | 稳定 action/claim、真实 registry/MCPAdapter/官方恢复组件验证；focused155／最终 full977 passed、49 skipped、2既有beta warnings；五SHA冻结，Sol High复审批准 | M Commit `6839192247f621e6926a882def513c2fddc996b4` 已普通 Push 到 `origin/005-desktop-agent-product`，实际远程 SHA 精确核实；本任务无 P 源码／契约变更 |
 | T15 | 延迟原生激活及真实 BridgeSession 组件验证；focused10，最终Rust365 passed／18 ignored，fmt／Clippy／check及Sol High审查通过，五SHA冻结 | M Commit `c7b9413fb694f01a9d445556cefb60f001dc282a` 已普通 Push 到 `origin/005-desktop-agent-product`，实际远程 SHA 精确核实；本任务无 P 变更 |
-| T22 | 生产 task-end／整群审批／精确 owner 结算及双模式 API／PG 联验通过；最终 Agent `1058 passed, 49 skipped, 2 warnings in 1163.62s (0:19:23)`，API575／16skip；37源码测试SHA冻结，Sol High复审批准 | 本地任务验收完成；Commit／普通Push／远程核实进行中，不声明已交付 |
+| T22 | 生产 task-end／整群审批／精确 owner 结算及双模式 API／PG 联验通过；最终 Agent `1058 passed, 49 skipped, 2 warnings in 1163.62s (0:19:23)`，API575／16skip；37源码测试SHA冻结，Sol High复审批准 | M Commit `a7367e46184eb5f8c8240dd245666b12b2848559` 已普通 Push 到 `origin/005-desktop-agent-product`，实际远程 SHA 精确核实；本任务无 P 变更 |
 | 其他任务  | 尚未验收                                                                                                                                                                                                                    | 无任务 Commit／Push                                                                                                                                                                                                                     |
 
 初始实施会话未暴露角色参数时，按已批准 TOML 显式派发模型／强度；当前接口已暴露 `agent_type`，直接使用已加载的 od_explorer／od_deep_analyst／od_implementer／od_reviewer／od_verifier 角色，不静默继承或回退。曾发生 pending_init 名额与模型容量限制，按实际 live 状态恢复任务，不据此声称任务完成。最多 3 子智能体，不含主智能体。
@@ -889,15 +889,20 @@ assert!(!old_loaded_bridge_is_new_engineering_ready);
 **Files:**
 
 - Modify `M/apps/desktop/src-tauri/src/plugins/{manager.rs,commands.rs,operation.rs}`
-- Modify `M/apps/desktop/src-tauri/src/plugins/host/{installer.rs,agent_connection.rs}`
-- Modify `M/apps/desktop/src-tauri/src/plugins/host/configuration.rs`（T13计划新增）
-- Modify `M/apps/desktop/src-tauri/src/plugins/rhino/mod.rs`
+- Modify `M/apps/desktop/src-tauri/src/plugins/host/{installer.rs,secrets.rs}`（复用现有 journal、Credential Manager adapter；不增加运行时）
+- Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/registry.py` 及 `tests/integration/{test_plugin_maintenance_race.py,test_plugin_runtime_control_api.py}`（精确维护 ACK 重试、当前终态观察及新发行元数据过渡）
+- Modify `M/apps/desktop/src-tauri/{src/lib.rs,build.rs,capabilities/default.json}`；生成三条窄 command permissions 与现有 ACL schema
+- Modify `M/apps/desktop/src-tauri/resources/plugins/schemas/host-contract.v3.schema.json`、`M/apps/desktop/src/lib/plugins/generated/host-contract.v3.{schema.json,ts}`（仅 V3 owner exporter；不覆盖既有 V2 修改）
+- Modify `P/schemas/{host-contract.v3.schema.json,owner-contracts.json}`（原字节导入与摘要，不手工维护消费者契约）
 - Create `M/apps/desktop/src-tauri/tests/plugin_maintenance.rs`
-- Modify `M/apps/desktop/src-tauri/tests/{plugin_installer.rs,plugin_secrets.rs}`
+- Modify `M/apps/desktop/src-tauri/tests/{plugin_installer.rs,plugin_secrets.rs,plugin_manager.rs,minimal_ipc_surface.rs}`
+- Modify `M/apps/desktop/docs/tauri-engineering.md`、`M/apps/backend/agent-server/docs/architecture.md`、`M/docs/status.md`（实际维护／清理边界及组件验证限制）
 
-**官方接点／Interfaces:** `update_package(package_id: &str, expected_revision: u64, request_id: Uuid) -> Result<PluginOperationV3,PluginError>`；`uninstall_package(package_id: &str, expected_revision: u64, request_id: Uuid, purge: bool) -> Result<PluginOperationV3,PluginError>`。consume AgentPluginClient.begin_maintenance/finish_maintenance T20/生成Decision；Host operation锁与安装/nativejournal是唯一资产事实。
+**官方接点／Interfaces:** 实际窄入口为 async `update_generic(UpdatePluginRequestV1, now)`、`uninstall_generic(UninstallPluginRequestV2)`、`purge_generic(PurgePluginRequestV1)`，均返回 `Result<PluginOperationV3,PluginError>`；对应 IPC 为 `update_plugin_generic`、`uninstall_plugin_generic`、`purge_plugin`。consume T20 `AgentPluginClient.request_maintenance/complete_maintenance` 与生成 Decision；Host mutation lock、operation owner、安装/native journal 继续拥有资产事实。Installer 以不透明一次性 token 分离 `stage_package/commit_staged_package/discard_prepared_package`，不建立第二安装事务。
 
-- [ ] **Step 1：test_paused_or_between_tools_is_busy、test_maintenance_and_new_capture_are_atomic、test_unknown_background_blocks_purge、test_reinstalled_revision_not_deleted_by_old_purge。** 拒绝时无队列、无secret删除；runtime/Data/native各项归属明确，未安装native直接跳过。
+**T16 实际实现边界：** 更新先做短准入检查，可信 staging 后重新取得最终许可才发布资产；失败保留原 operation/grant，显式重试只核实已提交资产并补原 ACK 或补偿，不重放资产操作。默认卸载保留普通配置和凭据，彻底清理使用独立 intent、既有卸载 journal 及实际 Agent finish ACK。旧 physical resource 与最新 desired 配置/Key revision 分开，卸载仅允许同一签名发行版的单调 metadata revision，effective resource revision 不跨代放宽。新发行版启动承接旧资源的真实终态证明，不复用旧 descriptor，也不用新许可停止旧发行版。
+
+- [x] **Step 1：test_paused_or_between_tools_is_busy、test_maintenance_and_new_capture_are_atomic、test_unknown_background_blocks_purge、test_reinstalled_revision_not_deleted_by_old_purge。** 拒绝时无队列、无secret删除；runtime/Data/native各项归属明确，未安装native直接跳过。
 
 ```rust
 assert!(paused_scope_denies_maintenance && !operation_queued);
@@ -905,10 +910,12 @@ assert!(capture_wins ^ maintenance_wins);
 assert!(unknown_execution_preserves_credentials_and_evidence);
 ```
 
-- [ ] **Step 2：Run（Tauri）** `cargo test --test plugin_maintenance`；预期当前只drain inFlight/先删除key等行为 FAIL。
-- [ ] **Step 3：实现verify/stage→受限维护→drain／背景结算→资产变更→observe/commit→owner确认。** 暂停/busy立即拒绝；permission绑定安装revision/operation/currentAgent身份。默认卸载保留configuration+credential；purge是独立intent按expectedrevision逐项结算，先移组件核实再删除secret，unknown证据保留。每次finish/drain错误处理，HTTP未知结果不假定解除。
-- [ ] **Step 4：上述target＋installer/secrets/agent_connection分别PASS。** 文件／Yakapply每个提交窗故障注入有补提交/补偿或repair；不承诺跨secret/filesystem原子rollback，不添加持久Agentmaintenance索引。
-- [ ] **Step 5：出口／失败：** 安全busy附当前会话引用，任务结束后用户重试才执行；等待native激活用Host现有状态，不长期占Agent维护锁；不删模型/软件/用户独立Skills。
+- [x] **Step 2：Run（Tauri）** `cargo test --test plugin_maintenance`；预期当前只drain inFlight/先删除key等行为 FAIL。
+- [x] **Step 3：实现verify/stage→受限维护→drain／背景结算→资产变更→observe/commit→owner确认。** 暂停/busy立即拒绝；permission绑定安装revision/operation/currentAgent身份。默认卸载保留configuration+credential；purge是独立intent按expectedrevision逐项结算，先移组件核实再删除secret，unknown证据保留。每次finish/drain错误处理，HTTP未知结果不假定解除。
+- [x] **Step 4：上述target＋installer/secrets/agent_connection分别PASS。** 文件／Yakapply每个提交窗故障注入有补提交/补偿或repair；不承诺跨secret/filesystem原子rollback，不添加持久Agentmaintenance索引。
+- [x] **Step 5：出口／失败：** 安全busy附当前会话引用，任务结束后用户重试才执行；等待native激活用Host现有状态，不长期占Agent维护锁；不删模型/软件/用户独立Skills。
+
+**实际验证（2026-10-15）：** Agent 独立状态目录完整 suite `uv run --frozen python -B -m pytest -p no:cacheprovider -q --tb=short`：1107 passed / 49 skipped / 2 official beta warnings，exit 0，1419.70s；包含受控真实 API owner。Host `cargo test -j1 -- --test-threads=1`：404 passed / 0 failed / 18 ignored，47 个结果摘要，exit 0；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo check` 均 exit 0。卸载 secret fixture 28 passed / 1 native ignored；P 的契约原字节导入与公开源码检查 6 passed。此前默认并行 Host readiness 失败、根 Manifest 篡改回归及 effective resource fixture 失败、Agent Windows 10055 setup 失败均保留原日志；修复后以上完整运行通过，未放宽权限或超时。实际源码哈希复核：Agent 370、Host 179、无关修改 41 均未变化；Sol High scoped reviews 无未结 P1/P2。生成 V3、文档、DAG 36/113、diff 检查通过，graphify AST 已更新。本任务证明确定性安装事务、受控 Agent HTTP 与 native fixture，不替代真实 Credential Manager、Rhino/RFEM 或通用前端验收；这些仍归后续任务。Commit/Push 回执按两仓库独立记录，正式 Stable 未发布。
 
 ## 阶段 D：Agent Server 与 MCP
 

@@ -35,7 +35,8 @@ export type PluginError =
   | "bridgeIncompatible"
   | "toolCatalogMismatch"
   | "resultUnknown";
-export type PluginOperationKindV2 = "install" | "update";
+export type PluginOperationKindV2 =
+  "install" | "update" | "uninstall" | "purge";
 export type PluginOperationStageV2 =
   | "queued"
   | "validating"
@@ -45,6 +46,8 @@ export type PluginOperationStageV2 =
   | "publishing"
   | "activating"
   | "reconciling"
+  | "removing"
+  | "purging"
   | "completed";
 export type PluginOperationStateV2 =
   "queued" | "running" | "succeeded" | "failed" | "cancelled";

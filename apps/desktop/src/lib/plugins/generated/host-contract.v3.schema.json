@@ -613,7 +613,7 @@
     },
     "PluginOperationKindV2": {
       "type": "string",
-      "enum": ["install", "update"]
+      "enum": ["install", "update", "uninstall", "purge"]
     },
     "PluginOperationStageV2": {
       "type": "string",
@@ -626,6 +626,8 @@
         "publishing",
         "activating",
         "reconciling",
+        "removing",
+        "purging",
         "completed"
       ]
     },
