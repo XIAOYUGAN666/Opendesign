@@ -41,6 +41,7 @@
 | T22 | 生产 task-end／整群审批／精确 owner 结算及双模式 API／PG 联验通过；最终 Agent `1058 passed, 49 skipped, 2 warnings in 1163.62s (0:19:23)`，API575／16skip；37源码测试SHA冻结，Sol High复审批准 | M Commit `a7367e46184eb5f8c8240dd245666b12b2848559` 已普通 Push 到 `origin/005-desktop-agent-product`，实际远程 SHA 精确核实；本任务无 P 变更 |
 | T28 | 最终浏览器14 passed／49.5s、完整Jest94 suites／528 passed；typecheck／scoped lint／format／生产build通过，六文件摘要／Sol High Approved；fixture与实机边界见任务正文 | M Commit `253cd0a2` 已普通Push至既有005分支并独立核实远程SHA；无P改动 |
 | T29 | Provider159／2skip、P根55、Host427／21ignore、Agent标准1177／51skip通过；候选实际构建验真及Sol High审查通过，真实数据库限制和实机边界见正文 | M `51a4195b`、P源码 `877a0cd` 及CI修正 `0712b1c`／`2235ce9` 均普通Push并独立核实远程SHA；最终Actions `38771048982` 全部成功。此前两次CI失败保留；Rhino当时为notPresent，不属于Rhino验收 |
+| T30 | Rhino Provider442／0skip、native46、P根70及两次完整PS构建／独立验证通过；两个开发ZIP逐字节相同，Sol High审查通过；T31／实机／Stable仍分别待验 | P `7b52b216` 已普通Push并独立核实 `origin/main` 精确SHA；Actions `38777982379` 运行中，未声称CI通过。M本提交记录组件证据与边界 |
 | 其他任务  | 尚未验收                                                                                                                                                                                                                    | 无任务 Commit／Push                                                                                                                                                                                                                     |
 
 初始实施会话未暴露角色参数时，按已批准 TOML 显式派发模型／强度；当前接口已暴露 `agent_type`，直接使用已加载的 od_explorer／od_deep_analyst／od_implementer／od_reviewer／od_verifier 角色，不静默继承或回退。曾发生 pending_init 名额与模型容量限制，按实际 live 状态恢复任务，不据此声称任务完成。最多 3 子智能体，不含主智能体。
@@ -1519,7 +1520,7 @@ assert emitted_background_state == actual_operation_control_state
 
 **官方接点／Interfaces:** create_mcp_server/RhinoConnection/BridgeClient使用当前MCP SDK，不因统一迁入FastMCP重写；StartupEnvelopeV2的schemaVersion及生成native.startupEnvelopeVersion为2，可metadata-start、optional尚未就绪Bridge但分离MCP／Bridgecredentials，ProviderLifecycleStatusV1由该包typed导出。新Provider build增加 `--plugin-root`，native/contracts按该Root读取；supportedBuilds仅8.26.25349.19001，保持net48;net8.0与签名GUID/ABI/capability。
 
-- [ ] **Step 1：基线原suite后test_no_rhino_or_bridge_metadata_is_discoverable、test_late_bridge_connection_preserves_frozen_contract、test_result_unknown_is_not_completed、test_extracted_yak_and_provider_match、test_no_main_repo_import_or_path。** 实际tool census70/resource4（含templates）/prompt2保持，泛命令默认deny/ask风险不放开。
+- [x] **Step 1：基线原suite后test_no_rhino_or_bridge_metadata_is_discoverable、test_late_bridge_connection_preserves_frozen_contract、test_result_unknown_is_not_completed、test_extracted_yak_and_provider_match、test_no_main_repo_import_or_path。** 实际tool census70/resource4（含templates）/prompt2保持，泛命令默认deny/ask风险不放开。
 
 ```python
 assert (tool_count, resource_count, prompt_count) == (70, 4, 2)
@@ -1527,12 +1528,20 @@ assert bridge_connections_during_metadata == 0
 assert unknown_write_blocks_release and extracted_native_matches_provider
 ```
 
-- [ ] **Step 2：Run（P/plugins/rhino/provider）** `uv run --frozen --extra test python -m pytest -q tests/provider/test_metadata_startup.py tests/provider/test_mcp_census.py tests/provider/test_managed_bootstrap.py tests/provider/test_result_unknown.py`；缺Bridge原启动路径应目标FAIL。
-- [ ] **Step 3：实现metadata/lifecycle与新布局参数。** 真实registrations/rawTool目录不伪造；工程调用在Bridge未就绪时现有safe错误。lateBridge用P03已证接点，若需相同artifact/config的安全transport重建必须T14/T21匹配且无未结调用，不变普通配置；Nativeapply仍受logicalrefs约束。Bridge未知dispatch状态向Host/Agent保守保留；T18/T21保留MCP安全unknown类别/标记并让ExecutionAttemptRepository.mark_unknown，不能仅ToolMessage.status=error当完成。根版本生成pyproject/RELEASE_VERSION/Bridge/Yak副本并交叉核验；构建输入只收敛指定软件build，不删除SDK适配。两包原sign_catalog.py在新发行路径仅转为调用T07统一release-tool signing的薄CLI或在T36退役，不保留第二份人工发行数据。
-- [ ] **Step 4：Run包完整pytest/Ruff/mypy/uv lock check；Run（P/plugins/rhino）** `dotnet test native/tests/RhinoMcpBridge.Tests.csproj`、`dotnet build native/RhinoMcpBridge.csproj -c Release --locked-mode`。provider/scripts/build-release.ps1仍接受OutputPath/PythonRuntimeArchive/DotnetExe/UvExe，目标仅加PluginRoot；两次build＋verify-release.ps1 -ArchivePath真实产物验证两个TFM与capability一致，构建不打包软件自带RhinoCommon/Eto等程序集。
-- [ ] **Step 5：出口／失败：** 目标构建／无软件metadata/工具contract通过；不沿旧v0.1.1/0.1.2的历史实机结论声称本轮工具已验。失败保留M旧源/原可信版本，真实Yak/软件T33。
+- [x] **Step 2：Run（P/plugins/rhino/provider）** `uv run --frozen --extra test python -m pytest -q tests/provider/test_metadata_startup.py tests/provider/test_mcp_census.py tests/provider/test_managed_bootstrap.py tests/provider/test_result_unknown.py`；缺Bridge原启动路径应目标FAIL。
+- [x] **Step 3：实现metadata/lifecycle与新布局参数。** 真实registrations/rawTool目录不伪造；工程调用在Bridge未就绪时现有safe错误。lateBridge用P03已证接点，若需相同artifact/config的安全transport重建必须T14/T21匹配且无未结调用，不变普通配置；Nativeapply仍受logicalrefs约束。Bridge未知dispatch状态向Host/Agent保守保留；T18/T21保留MCP安全unknown类别/标记并让ExecutionAttemptRepository.mark_unknown，不能仅ToolMessage.status=error当完成。根版本生成pyproject/RELEASE_VERSION/Bridge/Yak副本并交叉核验；构建输入只收敛指定软件build，不删除SDK适配。两包原sign_catalog.py在新发行路径仅转为调用T07统一release-tool signing的薄CLI或在T36退役，不保留第二份人工发行数据。
+- [x] **Step 4：Run包完整pytest/Ruff/mypy/uv lock check；Run（P/plugins/rhino）** `dotnet test native/tests/RhinoMcpBridge.Tests.csproj`、`dotnet build native/RhinoMcpBridge.csproj -c Release --locked-mode`。provider/scripts/build-release.ps1仍接受OutputPath/PythonRuntimeArchive/DotnetExe/UvExe，目标仅加PluginRoot；两次build＋verify-release.ps1 -ArchivePath真实产物验证两个TFM与capability一致，构建不打包软件自带RhinoCommon/Eto等程序集。
+- [x] **Step 5：出口／失败：** 目标构建／无软件metadata/工具contract通过；不沿旧v0.1.1/0.1.2的历史实机结论声称本轮工具已验。失败保留M旧源/原可信版本，真实Yak/软件T33。
 
 **通用发行接线前置：** T07的实际验收对象仅内部fixture，verifier当前FastMCP版本断言及pending内部risk样式不能被当作两个真实Provider已支持。本任务以本Provider锁定运行依赖、官方MCP ClientSession/public bootstrap及真实typed schema接入同一verifier；Rhino继续现有MCP SDK，不为共享probe强加FastMCP harness或Provider共享环境。声明校验不要求用户提供必需业务Key；实际工程连接仍按其凭据／Bridge门槛。正式安全审核及实机证据必须真实绑定，不能把内部pending记录换文字冒称通过。 应在既有Agent安全默认接点以已验证风险绑定确认只读allow／写入与未知ask／危险泛工具disabled；缺失或矛盾审核不能用readOnlyHint独自授信，T17的保守阶段默认须在G06前完成此验收。
+
+**本轮实际验收（T30）：** 已迁入独立 Provider／native／contracts 与静态 workflow Skill；旧主仓库源码未删除。现有 MCP SDK 的公开 `call_tool` 扩展点统一拦截 metadata 与未知工程结果，包括不带工具 Context 的 guidance；保留70工具、1资源＋3模板、2 prompts。V2 MCP资源代次与真实Bridge租约代次分别冻结，实际同进程 MCP代次2／Bridge代次1的鉴权通过，伪造代次／过期token零工程派发。Host接入真实session属于T31，不能根据native active虚构连接。
+
+**实际命令与结果：** `P/plugins/rhino/provider` 的 `uv run --frozen --extra test python -m pytest -q` 最终442 passed、0 skipped、2条既有RefResolver warnings（49.90秒）；受控真实制品race fixture、已构建BridgeTestHost和native DLL以测试专用环境传入。完整Ruff check／format（105文件）、mypy（61源文件）、`uv lock --check`通过；native locked双TFM build零warning/error，46项native测试通过。P根完整`python -B -m unittest discover -s tests -v`为70项通过（578.026秒），后续公开契约7项及CI契约2项复验通过。初始布局收集错误、两项V1/path失败、格式失败、竞争时438／2fail／1skip均保留为失败证据，不计通过。
+
+**实际制品：** 两次 `pwsh -NoProfile -File scripts/build-release.ps1 -PluginRoot <实际插件根> -OutputPath <独立候选> -PythonRuntimeArchive <固定CPython归档> -DotnetExe <实际dotnet> -UvExe <实际uv>`，各自再执行 `scripts/verify-release.ps1 -PluginRoot <实际插件根> -ArchivePath <实际候选> -ReceiptPath <配对receipt> -Unsigned -DotnetExe <实际dotnet> -UvExe <实际uv>`，四次均exit0；完整实参、cwd和输出保存在本地SDD `task-30-native-build/ps-final-*.json/log`。两ZIP均38,047,581 bytes，SHA256 `37291e9fbd19dddd708476ff8da2ca598961b68238690afaf7ca80e3450c1656`；全部member、Yak、canonical record、preview逐字节相同。receipt包含不同时间，不声称receipt字节相同。独立验证实际解包两个TFM程序集GUID/capability/ProviderBuildID，并拒绝RhinoCommon／Grasshopper／Eto等软件自带程序集。它们是未签名开发候选；未运行真实Rhino，不构成T33或Stable验收。
+
+**安全自审修正：** 同一通用native-build-record验证器闭合冻结源码、部署Provider／contracts、锁定Windows wheel与原生记录，阻止Linux同版本wheel替换；验证先有界读取归档／receipt到私有快照，后续全部使用同字节；显式runtime路径无效立即失败，不回退下载。unknown保持在同一Bridge owner，重连／进程退出不清除。原失败证据保留；未增加第二发行格式、运行时或任务系统。
 
 ### Task 31 / T31：两仓库接线与主程序源码独立性
 
