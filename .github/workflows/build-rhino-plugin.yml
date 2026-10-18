@@ -48,7 +48,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: XIAOYUGAN666/opendesign-plugins
-          ref: 364437832219b80f987b465a1fdadff8942f4c20
+          ref: eb416d206134e67867c222e9c7517c78f2dba02f
           path: official-plugins
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0

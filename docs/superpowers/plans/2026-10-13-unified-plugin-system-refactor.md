@@ -1599,6 +1599,8 @@ assert no_cross_repository_runtime_import
 
 **Command cwd:** `包live脚本=P/plugins/dlubal-rfem/provider；真实UI=M/apps/desktop；工程模型使用隔离测试数据`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
 
+**消费端构建定位（2026-10-19，仍开放）：** 新消费端 Actions `39150618162` 在通用制品构建阶段失败，尚未进入Agent测试；没有改SDK或将其归因为上游缺陷。原入口丢弃具体失败阶段，先新增固定类别诊断，不输出命令、环境或子进程原文；Provider4项RED→GREEN，根类别过滤2项RED→GREEN，Provider新全量467通过／1跳过，根输入7项及公开源码9项通过。诊断源码已推送 `eb416d206134e67867c222e9c7517c78f2dba02f`，主仓库固定引用该提交再次取证；部署内容和build ID保持不变，不能据此声称构建失败已修复。
+
 **消费端 CI 续验（2026-10-19）：** 主仓库原 Actions `39145398899` 在发现前因缺少 `RHINO_RELEASE_TEST_RECEIPT` 失败，旧发布作业跳过，不记为 CI 通过。已复用插件仓库通用构建器，改为固定提交的独立检出、真实 ZIP／receipt 配对及显式协议测试宿主；移除主仓库重复的旧发行路径，保留实际 MCPAdapter 集成断言与 Host 签名拒绝测试。0.1.4实际制品的消费集成1项通过，CI输入边界3项RED→GREEN，Host15项通过／1项忽略；随后新Agent全量1286通过／54跳过、Desktop94套595通过、类型与文档检查通过；新主仓库远端执行结果须另行核实。
 
 **跨仓库交付：** P提交 `76ecaafcd5ecaee2fde9203f64658ec2fd44dd75` 已普通推送并独立核实 `origin/main`，Actions `39144043865` 的四个作业均已实际成功。50个文件包括RFEM实测修复、共用发行器及两个Provider的必要CLI适配；Rhino0.1.4身份、发行输入、新Bridge实现不在该提交中。暂存树验证445通过／1跳过／3项因快照缺少原生测试宿主、已安装自身版本不同及wheel环境条件而明确未运行；同一工作区既有完整Provider检查与实机证据分别保留，不把该快照称为完整环境。新增路径测试核验源码目录／构建目录各自较长的两种情况，未改变生产PathMap。M本任务提交与推送结果由当前ledger记录；完成条件不转移给T33或Stable签字。
