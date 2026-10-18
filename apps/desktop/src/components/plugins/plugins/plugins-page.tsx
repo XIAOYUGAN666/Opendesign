@@ -29,10 +29,15 @@ function PluginsPageContent() {
     state,
     operations,
     quickActions,
+    marketplaceRefreshing,
+    marketplaceError,
+    refreshMarketplace,
     refresh,
     registerOperation,
     cancelOperation,
     runQuickAction,
+    canRetryUninstall,
+    retryUninstall,
   } = usePluginRuntime();
   const router = useRouter();
   const aui = useAui();
@@ -85,12 +90,17 @@ function PluginsPageContent() {
           </div>
           <Button
             aria-label="刷新插件"
-            disabled={Object.values(quickActions).some(Boolean)}
-            onClick={() => void refresh()}
+            title="刷新市场"
+            aria-busy={marketplaceRefreshing}
+            disabled={marketplaceRefreshing}
+            onClick={() => void refreshMarketplace()}
             size="icon"
             variant="outline"
           >
-            <RefreshCw aria-hidden="true" />
+            <RefreshCw
+              aria-hidden="true"
+              className={marketplaceRefreshing ? "animate-spin" : undefined}
+            />
           </Button>
         </header>
         {pluginFixtureLabel ? (
@@ -100,6 +110,9 @@ function PluginsPageContent() {
           >
             {pluginFixtureLabel}
           </p>
+        ) : null}
+        {marketplaceError ? (
+          <p role="alert">市场刷新失败：{marketplaceError.category}</p>
         ) : null}
         {state.phase === "loading" ? (
           <p role="status">正在读取插件目录…</p>
@@ -166,6 +179,14 @@ function PluginsPageContent() {
                 onRefresh={refresh}
                 onOperationStarted={registerOperation}
                 onCancelOperation={cancelOperation}
+                onRetryUninstall={
+                  operations[selectedPlugin.packageId] &&
+                  canRetryUninstall(
+                    operations[selectedPlugin.packageId]!.operationId,
+                  )
+                    ? retryUninstall
+                    : undefined
+                }
                 onRunQuickAction={runQuickAction}
                 quickActionPending={quickActions[selectedPlugin.packageId]}
                 operation={operations[selectedPlugin.packageId]}

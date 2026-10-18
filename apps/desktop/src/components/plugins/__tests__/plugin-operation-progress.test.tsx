@@ -27,6 +27,47 @@ function operation(
 }
 
 describe("PluginOperationProgress", () => {
+  it("offers an explicit original-operation retry only for a retained busy uninstall", async () => {
+    const onRetry = jest.fn(async () => undefined);
+    const failed = operation({
+      kind: "uninstall",
+      state: "failed",
+      stage: "removing",
+      error: "pluginBusy",
+    });
+    const { rerender } = render(
+      <PluginOperationProgress operation={failed} onRetry={onRetry} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "重试本次卸载" }));
+    expect(onRetry).toHaveBeenCalledWith(failed.operationId);
+    rerender(
+      <PluginOperationProgress
+        operation={{ ...failed, error: "resultUnknown" }}
+        onRetry={onRetry}
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: "重试本次卸载" }),
+    ).not.toBeInTheDocument();
+    rerender(<PluginOperationProgress operation={failed} />);
+    expect(
+      screen.queryByRole("button", { name: "重试本次卸载" }),
+    ).not.toBeInTheDocument();
+  });
+  it("offers explicit reconciliation after an uninstall I/O failure without treating it as engineering success", async () => {
+    const onRetry = jest.fn(async () => undefined);
+    const failed = operation({
+      kind: "uninstall",
+      state: "failed",
+      stage: "removing",
+      error: "storageUnavailable",
+    });
+    render(<PluginOperationProgress operation={failed} onRetry={onRetry} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("卸载未完成");
+    await userEvent.click(screen.getByRole("button", { name: "复核本次卸载" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(onRetry).toHaveBeenCalledWith(failed.operationId);
+  });
   it("shows real download bytes and an accessible determinate progress bar", () => {
     render(<PluginOperationProgress operation={operation()} />);
 

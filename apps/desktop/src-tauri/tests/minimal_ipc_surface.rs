@@ -20,6 +20,7 @@ fn generic_plugin_public_commands_use_the_existing_generic_owner() {
     };
     for (name, owner) in [
         ("list_plugins", ".list()"),
+        ("refresh_plugin_marketplace", ".refresh_marketplace().await"),
         ("get_plugin", ".get(&package_id)"),
         ("install_plugin", ".install_generic("),
         ("retry_plugin", ".retry_generic(request)"),
@@ -49,7 +50,7 @@ fn generic_plugin_public_commands_use_the_existing_generic_owner() {
     assert!(commands.contains("PluginLifecycleHintV2 {"));
 }
 
-const ALLOWED_RUST_SOURCE: [&str; 75] = [
+const ALLOWED_RUST_SOURCE: [&str; 76] = [
     "src/agent_server/client.rs",
     "src/agent_server/commands.rs",
     "src/agent_server/launcher.rs",
@@ -76,6 +77,7 @@ const ALLOWED_RUST_SOURCE: [&str; 75] = [
     "src/permission_profile/mod.rs",
     "src/permission_profile/types.rs",
     "src/process_tree.rs",
+    "src/plugins/acceptance.rs",
     "src/plugins/commands.rs",
     "src/plugins/dlubal_rfem/lifecycle.rs",
     "src/plugins/dlubal_rfem/mod.rs",
@@ -208,6 +210,7 @@ fn tauri_surface_matches_reviewed_local_commands() {
             "allow-set-application-permission-profile",
             "allow-reset-application-permission-profile",
             "allow-list-plugins",
+            "allow-refresh-plugin-marketplace",
             "allow-get-plugin",
             "allow-install-plugin",
             "allow-update-plugin-generic",
@@ -253,6 +256,7 @@ fn tauri_surface_matches_reviewed_local_commands() {
         "set_application_permission_profile",
         "reset_application_permission_profile",
         "list_plugins",
+        "refresh_plugin_marketplace",
         "get_plugin",
         "install_plugin",
         "update_plugin_generic",

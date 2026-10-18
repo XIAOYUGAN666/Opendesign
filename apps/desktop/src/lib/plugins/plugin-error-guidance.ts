@@ -8,7 +8,7 @@ export function pluginConnectionMessage(
     unverified: "连接尚未验证",
     missingSecret: "需要配置必需凭据",
     storedUnverified: "凭据已保存，待验证",
-    softwareUnavailable: "凭据已保存，等待软件启动或 API Server 可用",
+    softwareUnavailable: "软件或 API 服务暂不可用，请检查软件状态及网络连接",
     unsupportedSoftwareVersion: "软件构建不兼容",
     verifying: "正在验证连接",
     authenticationFailed: "认证失败，请检查凭据",
@@ -37,7 +37,7 @@ export function pluginConfigurationError(error: unknown): string {
 /** Safe, actionable guidance for the closed Host error union. */
 export const pluginOperationGuidance: Record<PluginError, string> = {
   revisionConflict: "插件状态已变化，请刷新后重试。",
-  missingSecret: "请先保存 Dlubal API 密钥。",
+  missingSecret: "请先保存插件必需凭据。",
   secretStoreUnavailable: "Windows 凭据管理器当前不可用。",
   secretStateUnknown: "无法确认凭据状态，请重试。",
   invalidContract:
@@ -60,9 +60,9 @@ export const pluginOperationGuidance: Record<PluginError, string> = {
   providerStartFailed: "Provider 启动失败，请检查插件状态后重试。",
   providerExited: "Provider 进程已退出，请使用插件页面的重试操作恢复连接。",
   portInUse: "首选端口被占用，可点击“重新分配端口”。",
-  pluginBusy: "插件仍有在途操作，请稍后重试或强制停止。",
+  pluginBusy: "插件仍有在途操作，请稍后重试。",
   agentUnavailable: "Agent Server 未连接，请先恢复 Agent Server 连接。",
-  attachmentRejected: "Rhino 连接校验未通过。请保持 Rhino 打开并显式重试连接。",
+  attachmentRejected: "插件连接安全校验未通过。请检查插件诊断后显式重试连接。",
   catalogUnavailable: "当前环境没有可用的签名发布，请刷新发行目录后重试。",
   unsupportedOperation: "当前插件不支持此操作。",
   unsupportedRhinoVersion:
@@ -78,7 +78,7 @@ export const pluginOperationGuidance: Record<PluginError, string> = {
   toolCatalogMismatch:
     "Agent 发现的工具与签名发布目录不一致，工具已关闭。请刷新插件状态并更新到匹配的签名发布。",
   resultUnknown:
-    "该操作可能已经执行。请先检查 Rhino 模型和文档结果；确认状态前不要再次提交同一操作。",
+    "该操作可能已经执行。请先检查工程软件中的模型和文档结果；确认状态前不要再次提交同一操作。",
 };
 
 const lifecycleGuidance = {

@@ -194,3 +194,50 @@ it("rejects wrong operation identity and invalid event payloads", async () => {
   });
   expect(listener).toHaveBeenCalledTimes(1);
 });
+
+it("refreshes only the fixed Host market command and reuses list response validation", async () => {
+  const { browserPluginCatalog } =
+    await import("@/lib/plugins/browser-fixture");
+  const invokeImpl = jest.fn().mockResolvedValue(browserPluginCatalog);
+  const client = createPluginHostClient({
+    isTauriRuntime: () => true,
+    invokeImpl,
+  });
+  await expect(client.refreshMarketplace()).resolves.toEqual(
+    browserPluginCatalog,
+  );
+  expect(invokeImpl).toHaveBeenCalledWith("refresh_plugin_marketplace", {});
+  invokeImpl.mockResolvedValue([
+    browserPluginCatalog[0],
+    browserPluginCatalog[0],
+  ]);
+  await expect(client.refreshMarketplace()).rejects.toEqual({
+    category: "contractViolation",
+  });
+  invokeImpl.mockResolvedValue([
+    { ...browserPluginCatalog[0], bearerToken: "must-not-project" },
+  ]);
+  await expect(client.refreshMarketplace()).rejects.toEqual({
+    category: "contractViolation",
+  });
+  invokeImpl.mockResolvedValue({ plugins: browserPluginCatalog });
+  await expect(client.refreshMarketplace()).rejects.toEqual({
+    category: "contractViolation",
+  });
+  invokeImpl.mockRejectedValue("downloadFailed");
+  await expect(client.refreshMarketplace()).rejects.toEqual({
+    category: "downloadFailed",
+  });
+});
+
+it("keeps browser market refresh on the existing immutable synthetic catalog", async () => {
+  const { browserPluginCatalog } =
+    await import("@/lib/plugins/browser-fixture");
+  const invokeImpl = jest.fn();
+  const client = createPluginHostClient({
+    isTauriRuntime: () => false,
+    invokeImpl,
+  });
+  await expect(client.refreshMarketplace()).resolves.toBe(browserPluginCatalog);
+  expect(invokeImpl).not.toHaveBeenCalled();
+});

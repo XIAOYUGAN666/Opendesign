@@ -11,6 +11,23 @@ import pytest
 from tests.support.agent_server_process import run_owned_test_command
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows process query encoding")
+def test_windows_process_query_preserves_unicode_identity() -> None:
+    from tests.support import agent_server_process as helper
+
+    rows = helper._run_windows_process_query(
+        "@{ProcessId=101;ParentProcessId=1;CreationTime=100;"
+        "Name=([string][char]0x6D4B+[char]0x8BD5+'.exe');"
+        "CommandLine=([string][char]0x6D4B+[char]0x8BD5+' owned.py')} | "
+        "ConvertTo-Json -Compress"
+    )
+
+    assert len(rows) == 1
+    assert rows[0].name == "测试.exe"
+    assert rows[0].command_line == "测试 owned.py"
+    assert rows[0].creation_time == 100
+
+
 def _child_spawning_script(pid_path: Path, *, sleep_seconds: float) -> str:
     return (
         "import pathlib, subprocess, sys, time; "

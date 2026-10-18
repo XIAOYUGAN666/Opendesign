@@ -327,6 +327,12 @@
           "markdownDescription": "Enables the refresh_plugin command without any pre-configured scope."
         },
         {
+          "description": "Enables the refresh_plugin_marketplace command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-refresh-plugin-marketplace",
+          "markdownDescription": "Enables the refresh_plugin_marketplace command without any pre-configured scope."
+        },
+        {
           "description": "Enables the reset_application_permission_profile command without any pre-configured scope.",
           "type": "string",
           "const": "allow-reset-application-permission-profile",
@@ -565,6 +571,12 @@
           "type": "string",
           "const": "deny-refresh-plugin",
           "markdownDescription": "Denies the refresh_plugin command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the refresh_plugin_marketplace command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-refresh-plugin-marketplace",
+          "markdownDescription": "Denies the refresh_plugin_marketplace command without any pre-configured scope."
         },
         {
           "description": "Denies the reset_application_permission_profile command without any pre-configured scope.",

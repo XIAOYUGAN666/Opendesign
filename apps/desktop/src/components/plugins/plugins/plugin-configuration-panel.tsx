@@ -52,6 +52,7 @@ type Props = {
 };
 type Value = string | number | boolean;
 type Values = Record<string, Value>;
+type PendingConfigurationAction = "ordinary" | "save" | "verify" | "delete";
 type FieldSchema = Record<string, unknown> & {
   type: "string" | "number" | "integer" | "boolean";
 };
@@ -242,7 +243,9 @@ function ConfigurationContent({
   const [values, setValues] = useState<Values>({});
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   const [open, setOpen] = useState(false);
-  const [pending, setPending] = useState(false);
+  const [pendingAction, setPendingAction] =
+    useState<PendingConfigurationAction | null>(null);
+  const pending = pendingAction !== null;
   const pendingRef = useRef(false);
   const [notice, setNotice] = useState<string>();
   const [loadingError, setLoadingError] = useState<string>();
@@ -372,11 +375,14 @@ function ConfigurationContent({
         `本次连接验证结果：${pluginConnectionMessage(verified.connectionSettings.state)}`,
       );
   };
-  const run = async (action: (captured: object | null) => Promise<void>) => {
+  const run = async (
+    action: (captured: object | null) => Promise<void>,
+    kind: PendingConfigurationAction = "ordinary",
+  ) => {
     if (pendingRef.current || busy || !nativeRuntime) return;
     const captured = scope.current;
     pendingRef.current = true;
-    setPending(true);
+    setPendingAction(kind);
     onPendingChange?.(true);
     setNotice(undefined);
     try {
@@ -396,7 +402,7 @@ function ConfigurationContent({
     } finally {
       if (valid(captured)) {
         pendingRef.current = false;
-        setPending(false);
+        setPendingAction(null);
         setSecrets({});
         onPendingChange?.(false);
       }
@@ -453,7 +459,7 @@ function ConfigurationContent({
       )
         throw { category: "missingSecret" };
       await verifyAndReadBack(captured, current.view.revision);
-    }).finally(() => {
+    }, "save").finally(() => {
       for (const key of Object.keys(entered)) entered[key] = "";
     });
   };
@@ -594,7 +600,13 @@ function ConfigurationContent({
             </DialogDescription>
           </DialogHeader>
           <p role="status">
-            {pluginConnectionMessage(view.connectionSettings.state)}
+            {pendingAction === "save"
+              ? "正在保存并验证连接…"
+              : pendingAction === "verify"
+                ? "正在验证连接…"
+                : pendingAction === "delete"
+                  ? "正在更新凭据…"
+                  : pluginConnectionMessage(view.connectionSettings.state)}
           </p>
           {!slots ? (
             <p role="status">凭据 Schema 与安全 slot 不一致，无法配置连接。</p>
@@ -640,7 +652,7 @@ function ConfigurationContent({
                               fieldId: field.fieldId,
                             });
                             await readBack(captured, saved);
-                          });
+                          }, "delete");
                         }}
                       >
                         删除 {text(field.schema.title) ?? field.fieldId}
@@ -684,7 +696,7 @@ function ConfigurationContent({
                     captured,
                     configurationRead!.viewRevision,
                   );
-                });
+                }, "verify");
               }}
             >
               验证连接

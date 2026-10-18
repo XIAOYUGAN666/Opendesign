@@ -1045,3 +1045,92 @@ fn authenticated_tombstone_cannot_expand_its_signer_to_another_package_digest() 
     let loaded = MarketplaceClient::open(dir.path(), two_package_trust()).unwrap();
     assert!(loaded.trust().verify_installed(&other, &accepted).is_ok());
 }
+
+#[test]
+fn shared_market_retains_authenticated_revocation_after_failed_tree() {
+    use desktop_core::plugins::host::marketplace::SharedMarketplace;
+    let dir = tempfile::tempdir().unwrap();
+    let shared = std::sync::Arc::new(SharedMarketplace::new(client(&dir)));
+    let pending_owner = shared.clone();
+    let (mut envelope, mut files) = fixture();
+    let receipt = envelope.releases[0].clone();
+    shared
+        .refresh_tree(&OfficialSourceV1::approved(), COMMIT, files.clone(), 150)
+        .unwrap();
+    let root = shared
+        .cached()
+        .unwrap()
+        .plugin_root_bytes("fixture-engineering")
+        .unwrap()
+        .to_vec();
+    envelope.sequence = 2;
+    envelope.releases[0].revoked = true;
+    resign_release(&mut envelope.releases[0]);
+    seal(&mut envelope, &mut files);
+    files.insert(MARKET_PATH.into(), b"{}".to_vec());
+    assert!(shared
+        .refresh_tree(&OfficialSourceV1::approved(), COMMIT, files, 150)
+        .is_err());
+    assert!(pending_owner.cached().unwrap().is_stale(150));
+    let published = std::sync::atomic::AtomicBool::new(false);
+    assert!(pending_owner
+        .with_install_authority(
+            &receipt,
+            &root,
+            || Ok(150),
+            || {
+                published.store(true, std::sync::atomic::Ordering::SeqCst);
+                Ok(())
+            }
+        )
+        .is_err());
+    assert!(!published.load(std::sync::atomic::Ordering::SeqCst));
+    assert_eq!(
+        pending_owner
+            .trust()
+            .unwrap()
+            .verify(&receipt, 150, None)
+            .err(),
+        Some(PluginError::ReleaseRevoked)
+    );
+    assert_eq!(
+        client(&dir).trust().verify(&receipt, 150, None).err(),
+        Some(PluginError::ReleaseRevoked)
+    );
+}
+
+#[test]
+fn shared_market_final_authority_rechecks_time_and_exact_root() {
+    use desktop_core::plugins::host::marketplace::SharedMarketplace;
+    let dir = tempfile::tempdir().unwrap();
+    let shared = SharedMarketplace::new(client(&dir));
+    let (envelope, files) = fixture();
+    shared
+        .refresh_tree(&OfficialSourceV1::approved(), COMMIT, files, 150)
+        .unwrap();
+    let receipt = &envelope.releases[0];
+    let root = shared
+        .cached()
+        .unwrap()
+        .plugin_root_bytes("fixture-engineering")
+        .unwrap()
+        .to_vec();
+    assert_eq!(
+        shared
+            .with_install_authority(receipt, b"different-root", || Ok(150), || Ok(()))
+            .err(),
+        Some(PluginError::ArtifactMismatch)
+    );
+    assert_eq!(
+        shared
+            .with_install_authority(receipt, &root, || Ok(201), || Ok(()))
+            .err(),
+        Some(PluginError::ReleaseExpired)
+    );
+    assert_eq!(
+        shared
+            .with_install_authority(receipt, &root, || Ok(150), || Ok(7))
+            .unwrap(),
+        7
+    );
+}

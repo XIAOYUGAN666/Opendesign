@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from uuid import UUID
@@ -13,11 +14,16 @@ from app.workspace_runtime.api_server_client import UnresolvedWorkspaceLease
 
 
 @pytest.fixture(autouse=True)
-def _agent_server_runtime_environment(monkeypatch):
+def _agent_server_runtime_environment(monkeypatch, tmp_path):
+    monkeypatch.setenv("AGENT_SERVER_STATE_DIR", str(tmp_path / ".langgraph_api"))
     monkeypatch.setenv("API_SERVER_URL", "http://127.0.0.1:8124")
     monkeypatch.setenv("API_SERVER_AGENT_TOKEN", "api-token")
     monkeypatch.setenv("AGENT_SERVER_URL", "http://127.0.0.1:8123")
     monkeypatch.setenv("AGENT_SERVER_RUNTIME_TOKEN", "runtime-token")
+
+
+def test_control_api_fixture_never_uses_development_state(tmp_path):
+    assert os.environ.get("AGENT_SERVER_STATE_DIR") == str(tmp_path / ".langgraph_api")
 
 
 class FakeControlApi:

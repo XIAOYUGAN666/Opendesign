@@ -43,6 +43,42 @@ def _environment():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("unowned_field", [False, True])
+async def test_thread_client_accepts_agent_schema_metadata_but_rejects_unowned_fields(
+    unowned_field: bool,
+) -> None:
+    from app.agent.run_config import GRAPH_SCHEMA_VERSION
+
+    thread_id = uuid4()
+    metadata = {
+        "graph_id": "agent",
+        "workspace_id": str(uuid4()),
+        "workspace_binding_version": 1,
+        "graph_schema_version": GRAPH_SCHEMA_VERSION,
+        "archived": False,
+        "title": "Native plugin acceptance",
+    }
+    if unowned_field:
+        metadata["privatePath"] = "must-not-cross-boundary"
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json={"thread_id": str(thread_id), "metadata": metadata}
+        )
+
+    client = AgentRuntimeThreadClient(
+        _environment(), transport=httpx.MockTransport(handler)
+    )
+    if unowned_field:
+        with pytest.raises(WorkspaceRuntimeClientError) as failure:
+            await client.get_workspace_thread(thread_id)
+        assert failure.value.category == "WORKSPACE_RUNTIME_CONTRACT_VIOLATION"
+    else:
+        thread = await client.get_workspace_thread(thread_id)
+        assert thread.metadata.graph_schema_version == GRAPH_SCHEMA_VERSION
+
+
+@pytest.mark.asyncio
 async def test_thread_client_uses_only_the_runtime_bearer_and_exact_loopback_thread_path() -> None:
     thread_id = uuid4()
     assistant_id = uuid4()
@@ -74,6 +110,64 @@ async def test_thread_client_uses_only_the_runtime_bearer_and_exact_loopback_thr
         "url": f"http://127.0.0.1:8123/threads/{thread_id}",
         "authorization": "Bearer runtime-secret",
     }
+
+
+@pytest.mark.asyncio
+async def test_thread_binding_read_accepts_chat_state_larger_than_metadata_budget() -> (
+    None
+):
+    thread_id = uuid4()
+    workspace_id = uuid4()
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "thread_id": str(thread_id),
+                "metadata": {
+                    "graph_id": "agent",
+                    "workspace_id": str(workspace_id),
+                    "workspace_binding_version": 1,
+                },
+                "values": {"messages": [{"content": "history" * 10000}]},
+            },
+        )
+
+    client = AgentRuntimeThreadClient(
+        _environment(), transport=httpx.MockTransport(handler)
+    )
+    thread = await client.get_workspace_thread(thread_id)
+    assert thread.thread_id == thread_id
+    assert thread.metadata.workspace_id == workspace_id
+    assert not hasattr(thread, "values")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("oversized_field", ["metadata", "values"])
+async def test_thread_binding_read_retains_separate_metadata_and_wire_budgets(
+    oversized_field: str,
+) -> None:
+    thread_id = uuid4()
+    metadata = {
+        "graph_id": "agent",
+        "workspace_id": str(uuid4()),
+        "workspace_binding_version": 1,
+    }
+    payload = {"thread_id": str(thread_id), "metadata": metadata, "values": {}}
+    if oversized_field == "metadata":
+        metadata["title"] = "x" * (64 * 1024)
+    else:
+        payload["values"] = {"messages": [{"content": "x" * (8 * 1024 * 1024)}]}
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=payload)
+
+    client = AgentRuntimeThreadClient(
+        _environment(), transport=httpx.MockTransport(handler)
+    )
+    with pytest.raises(WorkspaceRuntimeClientError) as failure:
+        await client.get_workspace_thread(thread_id)
+    assert failure.value.category == "WORKSPACE_RUNTIME_CONTRACT_VIOLATION"
 
 
 @pytest.mark.asyncio

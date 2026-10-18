@@ -42,6 +42,7 @@
 | T28 | 最终浏览器14 passed／49.5s、完整Jest94 suites／528 passed；typecheck／scoped lint／format／生产build通过，六文件摘要／Sol High Approved；fixture与实机边界见任务正文 | M Commit `253cd0a2` 已普通Push至既有005分支并独立核实远程SHA；无P改动 |
 | T29 | Provider159／2skip、P根55、Host427／21ignore、Agent标准1177／51skip通过；候选实际构建验真及Sol High审查通过，真实数据库限制和实机边界见正文 | M `51a4195b`、P源码 `877a0cd` 及CI修正 `0712b1c`／`2235ce9` 均普通Push并独立核实远程SHA；最终Actions `38771048982` 全部成功。此前两次CI失败保留；Rhino当时为notPresent，不属于Rhino验收 |
 | T30 | Rhino Provider442／0skip、native46、P根70及两次完整PS构建／独立验证通过；两个开发ZIP逐字节相同，Sol High审查通过；T31／实机／Stable仍分别待验 | P 源码 `7b52b216`、CI修正 `4d6388b1`、Manifest字节绑定修正 `26c3f50f` 均普通Push并独立核实 `origin/main` 精确SHA；Actions `38779961600` 在 `26c3f50f` 全部成功：P根70、RFEM159／2skip、Rhino441／1skip／native46、内部fixture6。远端Rhino跳过可选本地候选竞态测试，本地442／0skip另有证据；早期两次CI失败保留，不冒充实机验收 |
+| T32       | RFEM精确构建、当前制品八工具与工程后条件、原生安装／凭据／审批／结束／资源结算已验收；最新前端595、浏览器22及专用EndTask1通过，生产构建通过 | P `76ecaaf` 已推送核实且Actions四作业成功；M本次提交交付，精确Commit／Push回执见任务ledger；T33–T36仍开放 |
 | 其他任务  | 尚未验收                                                                                                                                                                                                                    | 无任务 Commit／Push                                                                                                                                                                                                                     |
 
 初始实施会话未暴露角色参数时，按已批准 TOML 显式派发模型／强度；当前接口已暴露 `agent_type`，直接使用已加载的 od_explorer／od_deep_analyst／od_implementer／od_reviewer／od_verifier 角色，不静默继承或回退。曾发生 pending_init 名额与模型容量限制，按实际 live 状态恢复任务，不据此声称任务完成。最多 3 子智能体，不含主智能体。
@@ -104,6 +105,7 @@ P01/P02/P03分别在T01/T02/T03，未通过对应probe不修改其关键路径�
 
 ## Global Constraints
 
+- 开发期采用直接 Breaking Refactor：每任务在测试后检查并删除已完成替代验证、无有效调用者且无后续依赖的旧实现，再清理过期可再生产物、做必要回归、审查 diff、Commit／Push。T36 负责最终退役核查，不是唯一清理时间点；T32／T33 尚需对照验收的新旧工程实现继续保留。清理前核实绝对路径、reparse 边界、活动进程及引用，不删除未结 journal／unknown、当前候选与信任证据、用户源码或凭据；保留有效缓存，不无条件 clean／重装，不新增清理服务或任务阶段。
 - 首批工程软件只支持 RFEM `6.14.0013.249` 与 Rhino 8 `8.26.25349.19001`；两包独立版本、锁、环境、构建与验收。
 - 一个团队维护的公开 GitHub 插件仓库、一个官方 Stable 市场；P固定为 `D:/AI/opendesign-plugins` → `https://github.com/XIAOYUGAN666/opendesign-plugins`（Public、main、独立历史）。身份与创建权限已确定；T06已创建并核实Public/main源码仓库，不虚构插件发行／Stable结果。
 - 正式Stable的source.path固定为同一main中生成的 `./published/<id>`；从批准制品生成完整根/Skills及静态资源，视图和market/snapshot同一Git tree发布、按提交标识读取。开发plugins根的新候选不更新正式视图，Host仍使用签名WindowsRelease；无第二人工身份、无新分支。
@@ -1589,9 +1591,19 @@ assert no_cross_repository_runtime_import
 
 ### Task 32 / T32：RFEM 精确构建与八工具实机验收
 
+**Native31 收尾（2026-10-19，Git 交付核对中）：** 新 Host 正常重启后保留原132消息与 checkpoint。一次保存并验证完成 Key slot2→3、Provider generation4→5，普通配置／资源 revision 均保持1；只有原只读诊断及维护结算完成后，Host revision39 与 UI 才同时显示 Connected，密码为空、操作恢复可用。独立两次读回一致；保存自身准备导致的 CAS 冲突已在真实路径闭合。新增脚本审批正常拒绝，原 execution ID 在两个现有日志中均零记录，官方136消息／next/tasks/interrupts空。正常关闭再开启插件实际完成 revision40→41；既有官方终态核验释放全部 Thread 引用，无手工释放或状态清空。随后仅正常关闭本轮 OpenDesign 测试进程，官方 flush loop 退出、进程 exit0；RFEM／Rhino／TUN不变。最新补跑 Host四组集成54通过、RFEM216通过／2跳过、Ruff与mypy通过；此前 Host240通过／21忽略、Agent1283通过／54跳过、Desktop593通过仍分别记录。未人为耗尽配额或停掉用户工程软件；未触发的认证负例／软件不可用原生组合不计实机通过，以已有确定性分类／真实制品无软件测试补充。跨 Thread 全组合属T34，正式发行信任及Stable授权属T35。共用发行器的显式sequence参数必须与两个Provider的CLI适配配套交付，不能只推RFEM调用方；Rhino新版本／新Bridge实机验收仍属T33，不能据此勾选T33。
+
+**2026-10-18 Native30 增量（T32 仍开放）：** 原 Thread 保留历史并继续新任务；同一当前候选完成十对象写入、计算、独立 SDK 输入读回、typed 结果读取和精确模型不保存关闭。模型 `7f00de40…86ad` 的 Node 2／LC901 `u_z=-0.199835404753685 m`；四项工程操作均 succeeded，未重放。另两项新待审批写入分别正常 Deny／结束任务，均有明确未执行回执及 Provider 零执行记录；结束后插件 activeThreadIds 为空。暂停期间删除 Key 被 pluginBusy 拒绝且凭据不变。后续更换 Key 保存 slot2 成功，但后台传输准备推进 CAS 导致认证前拒绝；正在修复并验证 Host 自身准备与最终返回版本的顺序，不放宽 UI CAS。最新 Agent 全库1283通过／54跳过、Desktop94套593通过；详见现有实机清单及任务 ledger。
+
+**2026-10-18 Native29 增量（整体 T32 仍开放）：** 同一 `0.1.1`／序列2、ZIP `6bc365e8…32eaf` 完成无 Key 安装、默认开启、一次首次配置引导与稍后设置、8项签名预览、空普通配置保存；完整 Schema 的必需 Key 未移除。通过现有密码 UI 单次保存并只读验证，先 storedUnverified，原维护结算／快照 ACK 后才显示 Connected，TUN 全程开启。正常卸载 `e4dbd41c…29b0` 成功并取得 ACK、Provider 退出，Key slot revision1 保留；重装 `58a6fbf7…df64` 成功、默认开启、不重复首次弹窗、MCP就绪，新工程资源如实待验证。独立最新制品八工具驱动 574 退出0：模型 `a8911a1a…8083` 的输入／写／算／脚本读回、结果和不保存关闭校验通过，节点2／LC901 `u_z=-0.199835404753685 m`，四原执行 ID 均 succeeded。首次驱动567在任何工程派发前拒绝，失败证据保留；修复的是测试驱动等待原生命周期流的新 idle 样本，5秒／unknown／防重放门槛保留，未改 SDK 或产品运行模块。Provider 当前216通过／2跳过、驱动安全41通过、Ruff/mypy通过。正常 UI 的独立模型列表核查和剩余审批／生命周期组合继续验收，不把驱动通过等同全部原生 Gate 完成。
+
 **Command cwd:** `包live脚本=P/plugins/dlubal-rfem/provider；真实UI=M/apps/desktop；工程模型使用隔离测试数据`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
 
-**目标／依赖：** T31；用户已具备真实RFEM6.14.0013.249；实施核实际身份/API可用条件、用户手动密钥、独立Windows测试用户/隔离模型与当前开发态API/Agent。不部署新基础设施。
+**跨仓库交付：** P提交 `76ecaafcd5ecaee2fde9203f64658ec2fd44dd75` 已普通推送并独立核实 `origin/main`，Actions `39144043865` 的四个作业均已实际成功。50个文件包括RFEM实测修复、共用发行器及两个Provider的必要CLI适配；Rhino0.1.4身份、发行输入、新Bridge实现不在该提交中。暂存树验证445通过／1跳过／3项因快照缺少原生测试宿主、已安装自身版本不同及wheel环境条件而明确未运行；同一工作区既有完整Provider检查与实机证据分别保留，不把该快照称为完整环境。新增路径测试核验源码目录／构建目录各自较长的两种情况，未改变生产PathMap。M本任务提交与推送结果由当前ledger记录；完成条件不转移给T33或Stable签字。
+
+**提交前浏览器回归修正：** 初跑17通过／1跳过／5失败如实保留；两个权限用例补齐真实“先安装再设置”的前置、两个凭据用例核对当前软件不可用分类文案，未删除断言或放宽凭据／执行门槛。剩余失败复现传输错误后无条件重建Runtime抹掉错误提示；新增两项RED后，删除重复的无条件恢复分支，统一使用已有官方checkpoint核对，权威审批相同时保留失败提示，状态变化或错误后投影清空才经原owner重新水合。组件60通过，完整Desktop94套595通过，普通浏览器22通过／1专用用例跳过，另用专用fixture实际运行production EndTask 1通过；类型、scoped ESLint／Prettier通过。没有重发审批或工程动作，没有新增Runtime／Store。失主的三天未变空index.lock在确认无写入者、独占打开成功后原样归档，内容和元数据保留，index字节未变；非清理或覆盖Git数据。
+
+**目标／依赖：** T31；用户已具备真实RFEM6.14.0013.249；实施核实际身份/API可用条件、本轮临时凭据及当前本机开发态API/Agent。2026-10-16用户授权本机直接测试，不以独立Windows用户为前提；仍以专用新模型和精确ID读回记录本轮后条件。不部署新基础设施。
 
 **Files:**
 
@@ -1599,10 +1611,23 @@ assert no_cross_repository_runtime_import
 - Modify `P/plugins/dlubal-rfem/provider/scripts/run-live-contract.ps1`（目标T29复制）
 - Modify `M/apps/desktop/tests/e2e/dlubal-rfem-plugin-tauri-checklist.md`
 - Create `P/plugins/dlubal-rfem/provider/tests/live/test_unified_plugin_lifecycle.py`（目标）
+- Modify `P/plugins/dlubal-rfem/provider/tests/test_metadata_startup.py`（仅适配受控 lifecycle 观察并补断言）
+- Repair `P/plugins/dlubal-rfem/provider/dlubal_rfem_mcp/{core/config.py,core/server.py,managed_bootstrap.py,rfem/execution.py}`；Create `P/plugins/dlubal-rfem/provider/tests/test_lifecycle_observation.py`：无凭据状态观察仅打开原执行日志，不构造 SDK session；缺失或未知记录不能当作空闲。内部 fixture 的相同启动模式及其测试只验证 Host 协作，不替代 RFEM journal 或工程验收。
+- Repair `M/apps/desktop/src-tauri/src/plugins/{host/marketplace.rs,host/installer.rs,host/trust.rs,host/agent_connection.rs,manager.rs,manager_installed_tests.rs,commands.rs}`、`M/apps/desktop/src-tauri/{src/lib.rs,build.rs,capabilities/default.json}` 与生成的 `permissions/autogenerated/refresh_plugin_marketplace.toml`：实机准备发现官方市场下载器尚无生产调用，接入同一可信 owner，不增第二市场；debug 复用既有有界、白名单控制错误类别日志，不记录响应正文或 token。
+- Modify `M/apps/desktop/src-tauri/tests/{plugin_marketplace.rs,minimal_ipc_surface.rs}`：暂存安装遇撤销／过期必须在最终发布锁内拒绝，失败树保留已认证撤销。
+- Modify `M/apps/desktop/src-tauri/{Cargo.toml,src/lib.rs,src/plugins/mod.rs,src/plugins/manager.rs,tests/minimal_ipc_surface.rs}`，Create `M/apps/desktop/src-tauri/src/plugins/acceptance.rs`：经 2026-10-16 用户授权，显式 debug／`plugin-acceptance` 构建从固定本地候选制品生成临时签名目录，复用正常 UI／IPC／安装事务。普通构建不启用；测试磁盘状态及 Windows Credential Manager 目标均与正式入口隔离，不增加路径／公钥 IPC，不以临时签名证明生产发行可信。
+- Modify `M/apps/backend/agent-server/app/agent/plugin_runtime/registry.py`、`M/apps/backend/agent-server/tests/integration/test_plugin_maintenance_race.py` 与现有架构说明：硬撤销使用既有 drain，覆盖同 Host 的 retained scope；不把普通关闭等同硬撤销，不释放未知结果或另建审批／执行协议。
+- Repair `M/apps/backend/agent-server/app/agent/plugin_runtime/execution_gate.py`、`M/apps/backend/agent-server/app/agent/params/middleware/approval/middleware.py`，扩充 `M/apps/backend/agent-server/tests/integration/test_plugin_approval_execution.py`：仅将本地 MCP 派发前的类型化准入拒绝记录为明确未执行；handler／退出阶段失败继续为 unknown，不改历史记录或防重放。测试辅助 `tests/support/agent_server_process.py` 与 `tests/agent/test_agent_server_process.py` 固定 Windows 查询的 UTF-8 输出／解码，真实后台中文进程身份红绿验证；不修改系统编码或框架依赖。
+- Modify `M/apps/desktop/tests/e2e/plugin-management.spec.ts`：区分当前状态与本次验证诊断的精确文本，保留两项独立断言。
+- Repair `M/apps/desktop/src/components/plugins/plugins/plugin-configuration-panel.tsx`，扩充 `M/apps/desktop/src/components/plugins/__tests__/plugin-configuration.test.tsx`：复用现有 pending owner 显示保存／验证／删除期间的真实操作状态，不继续显示旧资源的已连接；保留严格 CAS 与未知结果不重放。
+- Modify `M/apps/desktop/src/lib/plugins/{client.ts,e2e-client.ts,__tests__/client.test.ts}`、`M/apps/desktop/src/hooks/{use-plugin-lifecycle.ts,__tests__/use-plugin-lifecycle.test.tsx}`、`M/apps/desktop/src/components/plugins/{plugins/plugins-page.tsx,__tests__/plugins-page.test.tsx}`：显式刷新调用固定、无参数 Host command，离线保留已确认目录，不新增 Store 或轮询。
+- Modify `M/apps/desktop/src/lib/plugins/{plugin-error-guidance.ts,__tests__/plugin-error-guidance.test.ts}`：共享错误不误指 Rhino／Dlubal，不建议不存在的强制停止；保留连接安全拒绝及未知工程结果禁止重放的提示。
 
-**官方接点／Interfaces:** existing secure interactive script＋真实Provider/MCPAdapter／Tauri IPC＋官方审批；`run-live-contract.ps1 -ArtifactRoot $verifiedRfemArtifactRoot` 参数是已验证解压目录，不是源码或秘密。live新增test用真实模型GUID、version和executionID核实际后条件。
+**原生验证中的定向修复：** 实际安装及一次凭据保存后，Host 的串行 publication／reconcile 扫描导致维护完成返回 `leaseExpired`；保存状态为 `storedUnverified`，不能据此判断 API Key 无效。沿现有 Manager 为同一 reconcile future 维护续租，慢验真移出 async worker 并复核 CAS，不延长租期或执行观察期限。仅精确的 renew 过期响应允许准备完整新快照；同 Host 的精确 V2 transport／resource 恢复不得清除 scope、维护、未知结果或防重放状态。该修复及其原生复验归 T32，尚未完成的实机项目保持未勾选。
 
-- [ ] **Step 1：列实机前置与隔离标记，按八工具逐项写后条件。** health/application/exactversion、typed inspect、写模型、计算、脚本、get_execution、结果读取；审批拒绝zero effect、批准exactone dispatch，临时模型留出baseline/readback，never覆盖用户模型。Key案例包括无Key安装默认开启/一次引导/稍后、八工具零分发、普通空配置保存、手动保存待验证、软件停止/API未开不报Key错误、只读验证无写/计算/脚本、Key更换不卸载及busy保护。错误分类实机仅用合法隔离凭据和真实可得响应，不能为配额场景耗尽团队额度；未触发明确未执行，用deterministic分类作为补充，不能代替真实工程验收。
+**官方接点／Interfaces:** existing secure interactive script＋真实Provider/MCPAdapter／Tauri IPC＋官方审批；`run-live-contract.ps1 -ArtifactRoot $verifiedRfemArtifactRoot -ArtifactArchive $verifiedRfemArtifactArchive` 显式绑定已验证解压目录与原始 ZIP，不是源码或秘密，也不以目录通配符猜测制品。live新增test用真实模型GUID、version和executionID核实际后条件。
+
+- [x] **Step 1：列实机前置与隔离标记，按八工具逐项写后条件。** health/application/exactversion、typed inspect、写模型、计算、脚本、get_execution、结果读取；审批拒绝zero effect、批准exactone dispatch，临时模型留出baseline/readback，never覆盖用户模型。Key案例包括无Key安装默认开启/一次引导/稍后、八工具零分发、普通空配置保存、手动保存待验证、软件停止/API未开不报Key错误、只读验证无写/计算/脚本、Key更换不卸载及busy保护。错误分类实机仅用合法隔离凭据和真实可得响应，不能为配额场景耗尽团队额度；未触发明确未执行，用deterministic分类作为补充，不能代替真实工程验收。
 
 ```python
 assert actual_software_build == "6.14.0013.249"
@@ -1612,10 +1637,34 @@ assert saved_key_then_software_unavailable_is_not_invalid_key
 assert read_only_verification_has_zero_engineering_effects and no_paid_api_polling
 ```
 
-- [ ] **Step 2：先运行T29所有deterministic package gates与T31集成PASS。** 未满足精确软件/手动key/隔离环境则本live gate未执行，不把skip计通过。
-- [ ] **Step 3：用真实新制品在测试用户运行当前Tauri dev并手动供key；** Run（P/provider）`pwsh -NoProfile -File scripts/run-live-contract.ps1 -ArtifactRoot $verifiedRfemArtifactRoot`，不在命令/日志传key。通过真实UI开启／关闭／普通配置／权限／批准／拒绝／Stop／更新卸载；模型/计算结果独立读取验证。
-- [ ] **Step 4：逐工具、实际软件、实际后条件、permit/claim/后台settlement记录通过/失败/未执行。** running返回不等完成，get_execution确认后release；unknown保守核实，不换callID重发。版本不符不能临时扩大supportedBuilds。
-- [ ] **Step 5：出口／失败：** RFEM新完整链PASS才可退役/Stable；failed保留旧源与安装。真实模型/工程正确性限度分开记录，不让RFEM通过替Rhino签字。
+- [x] **Step 2：先运行T29所有deterministic package gates与T31集成PASS。** 未满足精确软件／本轮有效凭据／专用测试模型与未结操作保护则本 live gate 未执行，不把 skip 计通过；当前本机已获开发测试授权，不要求独立 Windows 用户。
+- [x] **Step 3：用真实新制品在当前本机运行显式测试构建的Tauri dev，经现有UI／Host安全保存本轮Key；** Run（P/provider）`pwsh -NoProfile -File scripts/run-live-contract.ps1 -ArtifactRoot $verifiedRfemArtifactRoot -ArtifactArchive $verifiedRfemArtifactArchive`，不在命令/日志传key。通过真实UI开启／关闭／普通配置／权限／批准／拒绝／Stop／更新卸载；模型/计算结果独立读取验证。
+- [x] **Step 4：逐工具、实际软件、实际后条件、permit/claim/后台settlement记录通过/失败/未执行。** running返回不等完成，get_execution确认后release；unknown保守核实，不换callID重发。版本不符不能临时扩大supportedBuilds。
+- [x] **Step 5：出口／失败：** RFEM新完整链PASS才可退役/Stable；failed保留旧源与安装。真实模型/工程正确性限度分开记录，不让RFEM通过替Rhino签字。T32实际后条件与正常UI链通过；T34联合配置矩阵、T35正式发行授权、T36最终替代核查仍各自开放，不因本项勾选而自动发布或删除旧链。
+
+**实施中记录（2026-10-16，未验收）：** RFEM live driver 已补原 execution ID 结算、因果空闲证明、结果未知时保留现场及安全交互输入；主智能体独立复跑 Provider 完整测试 194 passed／2 skipped，不能据此声称真实工程调用通过。市场刷新缺口的 UI 行为红灯与 Host 缺 command 红灯均已复现；主智能体复跑 UI 94 suites／539 passed、浏览器 14 passed、typecheck／build 通过。硬撤销保留 scope 的 Agent 源码通过全量 1184 passed／53 skipped／4 warnings；后补续租断言的维护文件独立复跑 107 passed。Host 最终发布撤销／过期、更新补偿、drain ACK 与共享市场短锁均有红绿证据；主智能体独立完整 Cargo 测试 463 passed／24 ignored／0 failed；随后仅修复 lint（大枚举装箱、冗余借用及测试类型格式化），通用事务重新运行 102 passed／7 ignored、Installer 40 passed，fmt 和 all-targets Clippy 均通过，Sol High 复审批准。正式市场按授权保持空目录；2026-10-16 用户确认当前本机及 OpenDesign 会话全部为开发测试环境，不要求独立 Windows 测试用户，并明确允许仅测试构建的候选入口。当前增加显式 debug／feature 双门、本地真实 ZIP 与临时测试签名，复用同一 UI／IPC／Host 安装链；不修改 production trust 或正式 Stable。用户已提供本轮临时凭据，值不进入文档／源码／环境／日志，仍经现有 UI 和 Host Credential Manager 使用。临时签名不能代替生产信任／正式市场／网络下载证据。原生 UI 与实际工程后条件尚须完成，本任务所有实机出口保持未勾选，未公开 Stable。
+
+**本机实测补充（2026-10-16，T32 仍未验收）：** 当前应用数据库从已验收的 T22 前向迁移 `0008` 升至 `0009_task_draft_abandon` 并读回一致，未改迁移源码，真实 API／Agent 随后就绪。真实窗口安装 RFEM 候选成功，保持已安装、默认开启及缺少凭据；无 Key 时显示签名八工具预览，普通空配置保存及“稍后设置”均已实测。第一次安装期间窗口曾被导航，故自动首次弹窗仍不作为已通过证据；用户随后确认暂不操作。凭据通过正常通用密码 UI 单次提交，Host 读回 configured／revision 1／storedUnverified，输入框已清空，不记录或读回明文。保存后维护请求实际返回 `leaseExpired`，不能据此判断 Key 错误，也尚未取得 SDK 认证或工程读写证据。候选凭据与正式 Windows 凭据目标隔离已完成红绿测试及 Sol High 复审。
+
+纯展示查询原先重复扫描整个 runtime，现已改为同源签名元数据定向校验，真实窗口查询约 326 毫秒；实际执行、配置修改与维护仍保留完整资产验真。随后发现后台串行 reconcile 的慢扫描阻止续租；33 秒真实控制服务回归先复现过期，修复后原维护请求可完成且 accepted revision 不变。过期后的精确同 Host／transport／resource 恢复另有真实进程 owner 回归，确认不更换 generation；未知执行和旧 idle 期限不因恢复而重置。该版本完整 Agent 回归 1199 passed／53 skipped／4 warnings，Host 串行 all-targets 回归 479 passed／24 ignored／0 failed；随后仅调整测试条件编译及测试模块位置，feature all-targets Clippy、fmt、三项租约响应分类、实际凭据控制回归及十项候选入口测试通过。默认并行九项子进程启动超时保留为失败记录，未修改断言或超时。
+
+第四次原生启动保留已安装、默认开启及已保存未验证 Key，详情查询约 341 毫秒，但显式验证仍返回 `PluginBusy`，尚未进入 SDK 认证。根因是正 generation 的旧 Provider 缺少当前进程／状态观察，原 Agent 维护准入正确拒绝，启动观察又被放在该准入之后。T32 定向修复沿现有 Provider typed startup 增加无 Key、data-only 的 `observation` 模式，复用原独占锁、执行日志和状态帧；原日志缺失／不可读、未知未结写入均不证明空闲。Host 不发布该探针的 connector；仅取得 fresh idle、受保护停止、完整 EOF 和 owned tree 归零后，保存有界内存终态观察，再请求原维护许可。普通凭据读写、Agent scope、ExecutionGate 和工程连接门槛均不放宽；不引入退出 Run 恢复或终态数据库。旧候选不支持该模式时保持拒绝；测试候选归档重装仅属夹具准备，不能算产品恢复验收。Provider 的独立完整测试已通过 203 项、跳过 2 项；候选由真实构建器生成，尚未安装。Host 的真实私有观察／原 Agent 配置许可及缺失或未知记录保护测试通过，确认丢失故障测试先红后绿；安全审查发现的快照／回执并发排序、观察／租约超期恢复以及后台结算后原调用方重取精确回执均已先红后绿；最终 Host 冷观察组 5 项通过（446.05 秒），真实子进程与受控 Agent 路由证据不替代 RFEM 认证。Agent 的真实受控时钟覆盖观察与租约到期，最终维护文件通过 136 项；此前全量通过 1210 项、跳过 53 项，该全量早于最终 revision 边界 guard。新制品原生认证、工程后条件及完整生命周期仍待实测，T32 保持未验收。
+
+**本轮原生与修复记录（2026-10-17，T32 仍未验收）：** observation05 候选在真实 UI 成功安装、默认开启，并在原详情仍可交互时自动出现首次 Key 引导；密码提交即清空，后续 Host 确认凭据 revision 1／storedUnverified，8 项签名预览可见。详情离开后共享 quick-action 未读回 Host 真相的问题已通过 hook 的成功／失败／客户端切换红绿测试修复，仍使用唯一 PluginRuntimeProvider。保存不是认证：一次验证 CAS 拒绝后，另一显式只读验证得到 resultUnknown，未分发建模、计算或脚本，也未重发诊断。审计发现 Host 丢失该原维护 owner；用户明确批准结束／重启本轮测试进程修复，同时保留 unknown 证据和 RFEM／Rhino 本体。正常关闭测试进程后，原请求不伪造补结算。修复沿现有 package_maintenance 保留原 grant／真实资源 Arc，冻结原完成回执，经原 publication 周期和 Agent fresh idle／sequence／in-flight 门禁完成；旧 cold observer 不接管新 generation。Host 的保留、无重放、running／unknown 阻断、原 ACK 重试及冷观察干扰均已先红后绿，Agent 侧相关测试由根复跑 149 项通过（1 项上游 beta warning），安全复审通过；完整 Host／Agent 回归和新实机认证正在验证，不能提前计通过。新增测试涉及既有 `M/apps/desktop/src-tauri/tests/fixtures/plugins/transactions.rs` 和 `M/apps/backend/agent-server/tests/agent/test_plugin_maintenance_projection.py`，无新运行模块、IPC、数据库或任务。
+
+**后续验证（2026-10-17，仍未验收）：** Host 完整回归 491 passed／28 ignored，feature Clippy 通过；该结果早于随后只读诊断预算修正，最新 Host 全量正在重跑。Agent 全量实际为 1213 passed／53 skipped／7 failed，七项均在 Workspace 测试进入 HTTP 断言前与原生 Agent 的默认状态目录 owner 锁冲突；仅给测试子进程独立目录后，原七项全部通过，未修改 Workspace 测试、owner 或移除锁，原全量失败记录保留。独立目录的新全量待结果。新原生会话保留已保存 Key，单次显式 Verify 返回 attachmentRejected，观察到控制超时及维护完成拒绝，尚不能证明 SDK 分发或认证；没有重发原诊断。另一个确定性用例确认 Host 默认 10 秒提前截断 Agent 15 秒诊断预算内的响应，先红后仅固定只读请求改为 20 秒、无重试，直接控制客户端 5 项通过；此修复不自动解释前述原生失败。新增测试位于既有 `M/apps/desktop/src-tauri/tests/plugin_agent_connection.rs`，debug 固定阶段标记不含凭据或响应正文。T32 出口保持开放。
+
+**验证补充（2026-10-17，T32 仍开放）：** 前述独立状态目录 Agent 全量已实际结束：1220 passed／53 skipped／4 warnings，原 owner-lock 失败保留；Host 在固定只读超时修正后全量 492 passed／28 ignored，该全量早于后补的结果保留和 connected publication ACK 门禁。延期诊断超过五秒观察窗口的回归先复现原维护拒绝，再通过原 publication writer 刷新真实生命周期观察后结算原请求；五种定向场景通过，未重复 SDK 诊断。原结果、负向错误分类和延期 ACK 结果恢复均绑定原资源及已存验证 revision，只有真实 connected 快照 ACK 才提升 engineeringReady；旧快照续租不能提升。Sol High 定向复审无新增阻断。原生会话的 SDK 认证、工程后条件和完整生命周期仍待新候选实测，未勾选任务。
+
+**T32 最新原生结果（2026-10-17）：** 旧临时凭据的只读诊断保留 `apiAccessRestricted`，原维护请求结算成功；用户随后提供新临时凭据，经当前 Host 安全保存后，新只读诊断返回 `Connected`，原生 UI 与 Host 最终均为 connected／engineeringReady（revision12），无模型写入、计算或脚本。旧 unknown 证据不追认为已结算。显式固定 debug 原生复测 profile 将磁盘和 CM 分区一并隔离，在包恢复前注入；不读取原密钥、不清除旧unknown，不替代旧候选升级或新版真实重连证明。新逻辑 Thread 的实机发送另暴露 Workspace reader 缺少现有 Auth 的 `graph_schema_version` 字段：仅补元数据读取，Auth 版本准入和未知字段拒绝不变；真实六字段回归先红后绿，相关18项通过，完整 Agent 回归及原生复验在进行。T32 工程后条件与整体任务仍未验收。
+
+**2026-10-17 候选更新修复（未完成 T32）：** 实际固定候选验证拒绝同发行序列的不同 ZIP（`ArtifactMismatch`），证明市场快照序号不能代替 package／variant 发行序列。保持 Host 防回退及不可变版本检查；发行工具改为必填 `--release-sequence`，同次生成根与 Provider 的派生输入，并在构建前拒绝漂移、验包时复核嵌入输入。RFEM root／项目版本升至 0.1.1，锁文件仅更新本地项目版本；新候选发行序列 2、调试市场序号 3，继续沿用现有测试凭据与信任历史。生成器、公共构建 CLI 及测试归本任务的实机更新缺陷修复；独立测试和候选构建通过后仍须实际 Host 更新与工程复验，不能将旧 ZIP 的八工具通过转记到新包。
+
+**2026-10-18 checkpoint／原生增量（T32 仍开放）：** 先检查应用生命周期和真实存储，不从缓存消息重建 checkpoint。两条已确认缺少 checkpoint 的终态开发测试 Thread 经官方 DELETE 删除，其他存储、信任、凭据和工程证据保留。独立、无应用 import 的锁定运行库测试及实际 CLI 的 state/history 读取后周期写盘测试均先失败；经用户有条件授权，安装脚本仅对 `langgraph-runtime-inmem==0.34.0` 两行已证实缺陷作完整源码摘要校验的修补，不更新依赖、不替换官方 Runtime／存储格式，不增加兼容恢复层。新增 `M/apps/backend/agent-server/scripts/patch_dev_runtime.py`、`tests/integration/test_checkpoint_flush_registration.py`、`tests/settings/test_dev_runtime_patch.py`，修改原 `tests/integration/test_agent_server_persistence.py`、`M/scripts/sync-python-environments.ps1` 和开发／架构说明；安装环境验证实际 9 passed／1 Windows symlink-permission skipped，当前原生 Thread 在关闭前已写入三个 checkpoint 分片。原 Native16 退出超时原因仍未证实，不归因于官方缺陷；Native18 正常退出观察到官方 flush loop 停止和 exit 0。
+
+应用侧另修复 `M/apps/desktop/src/components/chat/approval-presentation.tsx` 原 `hadPending` 标记跨用户轮次存活、误把后续发送错误当作旧审批恢复失败的问题；沿官方消息身份重置既有 ref，2 RED→55 focused passed，Desktop 全量 94 suites／577 passed。`M/apps/backend/agent-server/tests/integration/test_workspace_runtime_control_api.py` 的 TestClient fixture 原先使用实际开发 state directory；新增隔离断言先失败，再用每测试 tmp_path 修正，8 passed，不放宽运行 owner 锁。Agent 最终全量另按实际输出记录。
+
+同一 RFEM 0.1.1／发行序列 2 候选、同一 Credential Manager slot revision 2、TUN 开启：Native19 新 Thread 真实批准只读核验全部模型输入后，新明确计算 `bd2282cd-4543-474e-aed5-116327d0e2f3` 成功，独立 Node 2／LC901 结果 `u_z=-0.199835404753685 m`，精确模型／软件构建一致、checkpoint next/tasks 为空。关闭原专用模型的调用已执行，但后置 `all()` 校验不在受限 builtins 内导致终态 failed；不重放关闭，另一次只读枚举成功返回空列表，RFEM 保持运行。原 live helper 改用显式循环，其测试改为真实 sandbox 执行，2 RED→38 passed。此为验收脚本修正，不扩大工程执行权限或改动已安装制品。原始失败和当前结果分别留证；完整 T32／T33 出口仍未勾选。
 
 ### Task 33 / T33：Rhino 精确构建、Yak／Bridge 与全部能力实机验收
 

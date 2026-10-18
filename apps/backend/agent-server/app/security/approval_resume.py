@@ -268,6 +268,9 @@ class ApprovalResumeCoordinator:
         self._state_client = state_client
         self._locks: dict[UUID, asyncio.Lock] = {}
         self._claimed: set[tuple[UUID, tuple[str, ...]]] = set()
+        self._accepted_resumes: dict[
+            tuple[UUID, tuple[str, ...]], tuple[UUID, str | None]
+        ] = {}
         self._ending: dict[UUID, _EndIntent] = {}
         self._end_writes: dict[str, tuple[UUID, str, str, str]] = {}
 
@@ -384,8 +387,30 @@ class ApprovalResumeCoordinator:
                 ):
                     raise ApprovalResumeError("APPROVAL_INTERRUPT_STALE")
                 expected = tuple(i.interrupt_id for i in pending.interrupts)
-                if (thread_id, expected) in self._claimed:
-                    raise ApprovalResumeError("APPROVAL_RESPONSE_CONFLICT")
+                key = (thread_id, expected)
+                if key in self._claimed:
+                    accepted = self._accepted_resumes.get(key)
+                    try:
+                        if (
+                            accepted is None
+                            or accepted[1] != pending.checkpoint_id
+                            or not await self._state_client.resume_failed_before_dispatch(
+                                thread_id, accepted[0]
+                            )
+                        ):
+                            raise ValueError("resume not proven terminal")
+                        _, identities, completed = _end_group(pending)
+                        for identity in identities:
+                            attempt = await self._state_client.read_attempt(identity)
+                            if identity.tool_call_id in completed:
+                                if attempt is None or attempt.state != "completed":
+                                    raise ValueError("completed sibling is unverified")
+                            elif attempt is not None:
+                                raise ValueError("action may have dispatched")
+                    except Exception as error:
+                        # Keep the claim: never replay Respond or manufacture a
+                        # not-executed receipt from missing/unreadable evidence.
+                        raise ApprovalResumeError("APPROVAL_RESPONSE_CONFLICT") from error
                 effective = pending.effective_run_context
                 try:
                     calls, identities, completed = _end_group(pending)
@@ -620,6 +645,10 @@ class ApprovalResumeCoordinator:
                 self._claimed = {
                     entry for entry in self._claimed if entry[0] != thread_id
                 }
+                self._accepted_resumes = {
+                    key: value for key, value in self._accepted_resumes.items()
+                    if key in self._claimed
+                }
                 raise ApprovalResumeError("APPROVAL_INTERRUPT_STALE")
             expected = tuple(
                 interrupt.interrupt_id for interrupt in snapshot.interrupts
@@ -628,6 +657,10 @@ class ApprovalResumeCoordinator:
                 entry
                 for entry in self._claimed
                 if entry[0] != thread_id or entry[1] == expected
+            }
+            self._accepted_resumes = {
+                key: value for key, value in self._accepted_resumes.items()
+                if key in self._claimed
             }
             if set(responses) != set(expected) or len(responses) != len(expected):
                 raise ApprovalResumeError("APPROVAL_RESPONSE_INVALID")
@@ -716,6 +749,24 @@ class ApprovalResumeCoordinator:
                 thread_id, snapshot, dict(responses), tuple(grants)
             )
 
+    async def bind_accepted_resume(self, claim: ApprovalResumeClaim, location: str | None) -> None:
+        # Official durable Run creation supplies this exact relative resource
+        # location. A command id, arbitrary URL, or absent location is no proof.
+        prefix = f"/threads/{claim.thread_id}/runs/"
+        if not isinstance(location, str) or not location.startswith(prefix):
+            return
+        value = location.removeprefix(prefix)
+        try:
+            run_id = UUID(value)
+        except ValueError:
+            return
+        if value != str(run_id):
+            return
+        async with self._locks.setdefault(claim.thread_id, asyncio.Lock()):
+            key = (claim.thread_id, tuple(i.interrupt_id for i in claim.snapshot.interrupts))
+            if key in self._claimed and not self.is_ending(claim.thread_id):
+                self._accepted_resumes[key] = (run_id, claim.snapshot.checkpoint_id)
+
     async def release_rejected(self, claim: ApprovalResumeClaim) -> None:
         lock = self._locks.setdefault(claim.thread_id, asyncio.Lock())
         async with lock:
@@ -724,6 +775,7 @@ class ApprovalResumeCoordinator:
                 tuple(item.interrupt_id for item in claim.snapshot.interrupts),
             )
             self._claimed.discard(key)
+            self._accepted_resumes.pop(key, None)
 
     async def has_pending(self, thread_id: UUID) -> bool:
         if self.is_ending(thread_id):
@@ -857,6 +909,9 @@ class ApprovalResumeMiddleware(BaseHTTPMiddleware):
         if response.status_code >= 400:
             await self._coordinator.release_rejected(claim)
             return response
+        await self._coordinator.bind_accepted_resume(
+            claim, response.headers.get("content-location")
+        )
         if not is_protocol_command:
             return response
         async for _ in response.body_iterator:

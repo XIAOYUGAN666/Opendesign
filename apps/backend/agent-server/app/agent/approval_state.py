@@ -115,6 +115,27 @@ class ApprovalStateClient:
                     return False
         return True
 
+    async def resume_failed_before_dispatch(self, thread_id: UUID, run_id: UUID) -> bool:
+        """A terminal physical error is necessary, never sufficient, to end a claim."""
+        try:
+            async with self._client() as client:
+                actual = await client.runs.get(str(thread_id), str(run_id))
+                if (
+                    not isinstance(actual, dict)
+                    or actual.get("thread_id") != str(thread_id)
+                    or actual.get("run_id") != str(run_id)
+                    or actual.get("status") != "error"
+                ):
+                    return False
+                for status in ("pending", "running"):
+                    runs = await client.runs.list(str(thread_id), status=status, limit=1)
+                    if not isinstance(runs, list) or runs:
+                        return False
+            return True
+        except (httpx.HTTPError, TimeoutError, ValueError, TypeError, KeyError):
+            # No absence inference from an SDK/transport/validation failure.
+            return False
+
     async def read_scope_terminal(self, scope, admissions):
         """Official acceptance and checkpoint read-back; absence is not rejection."""
         from app.security.approval_resume import end_blocks_scope_settlement

@@ -9,6 +9,7 @@ import {
 } from "react";
 import { useAuiState, type ThreadMessage } from "@assistant-ui/react";
 import {
+  useLangChainError,
   useLangChainInterrupts,
   useLangChainRespond,
   useLangChainRespondAll,
@@ -87,9 +88,52 @@ export function ApprovalPresentation({
   const raw = useLangChainInterrupts();
   const threadId = useAuiState((s) => s.threadListItem.id);
   const loading = useAuiState((s) => s.thread.isLoading);
+  const running = useAuiState((s) => s.thread.isRunning);
+  const userMessageId = useAuiState(
+    (s) =>
+      s.thread.messages.filter((message) => message.role === "user").at(-1)?.id,
+  );
+  const composerEmpty = useAuiState((s) => s.composer.isEmpty);
   const remoteId = useAuiState((s) => s.threadListItem.remoteId);
   const stream = useLangChainStream();
   const streamThreadId = stream?.threadId;
+  const streamClient = stream?.client;
+  const streamLoading = stream?.isLoading ?? false;
+  const runError = useLangChainError();
+  const failedResume = useRef<{
+    threadId: string;
+    runtime: ApprovalTaskRuntime | undefined;
+    userMessageId: string | undefined;
+    hadPending: boolean;
+    handledError: unknown;
+  }>({
+    threadId,
+    runtime: taskRuntime,
+    userMessageId,
+    hadPending: false,
+    handledError: undefined,
+  });
+  useLayoutEffect(() => {
+    if (
+      failedResume.current.threadId !== threadId ||
+      failedResume.current.runtime !== taskRuntime
+    )
+      failedResume.current = {
+        threadId,
+        runtime: taskRuntime,
+        userMessageId,
+        hadPending: false,
+        handledError: undefined,
+      };
+    if (failedResume.current.userMessageId !== userMessageId) {
+      // A new official user message retires the previous approval attempt,
+      // even if a failed send later rolls that optimistic message back.
+      failedResume.current.userMessageId = userMessageId;
+      failedResume.current.hadPending = false;
+      failedResume.current.handledError = runError;
+    }
+    if (raw.length > 0) failedResume.current.hadPending = true;
+  }, [threadId, taskRuntime, userMessageId, runError, raw.length]);
   const [heldEnd, setHeldEnd] = useState<{
     threadId: string;
     runtime: ApprovalTaskRuntime;
@@ -195,6 +239,102 @@ export function ApprovalPresentation({
     recovery.scopeRevision === scope.revision
       ? recovery.state
       : null;
+  const interruptKey = JSON.stringify(raw.map((item) => item.id).sort());
+  const endBlocksReconciliation =
+    recovered === "failed" ||
+    Boolean(recovered?.continuation) ||
+    recovered?.result?.status === "externalResultUnknown";
+  const checkpointRead = useRef<{
+    threadId: string;
+    remoteId: string;
+    runtime: ApprovalTaskRuntime;
+    key: string;
+    error: unknown;
+  } | null>(null);
+  useEffect(() => {
+    const recoverCleared = Boolean(
+      interruptKey === "[]" &&
+      runError &&
+      failedResume.current.hadPending &&
+      failedResume.current.handledError !== runError,
+    );
+    if (interruptKey === "[]" && !recoverCleared) {
+      checkpointRead.current = null;
+      return;
+    }
+    if (
+      loading ||
+      running ||
+      streamLoading ||
+      !composerEmpty ||
+      held ||
+      endBlocksReconciliation ||
+      !taskRuntime ||
+      !streamClient ||
+      !remoteId ||
+      remoteId !== streamThreadId
+    )
+      return;
+    const previous = checkpointRead.current;
+    if (
+      previous?.threadId === threadId &&
+      previous.remoteId === remoteId &&
+      previous.runtime === taskRuntime &&
+      previous.key === interruptKey &&
+      previous.error === runError
+    )
+      return;
+    const identity = {
+      threadId,
+      remoteId,
+      runtime: taskRuntime,
+      key: interruptKey,
+      error: runError,
+    };
+    checkpointRead.current = identity;
+    if (runError) failedResume.current.handledError = runError;
+    let current = true;
+    let settled = false;
+    // Reconcile replayed or optimistically cleared approvals through one official
+    // read. A matching current approval must retain its submission error and UI;
+    // rebuilding that Runtime would erase the failure without resolving it.
+    void streamClient.threads.getState(remoteId).then(
+      (state) => {
+        settled = true;
+        if (!current || checkpointRead.current !== identity) return;
+        const ids = state.tasks
+          .flatMap((task) => task.interrupts ?? [])
+          .map((item) => item.id);
+        if (
+          recoverCleared ||
+          JSON.stringify([...new Set(ids)].sort()) !== interruptKey
+        )
+          void taskRuntime.refresh().catch(() => {});
+      },
+      () => {
+        settled = true;
+      }, // An unavailable read cannot discard an approval.
+    );
+    return () => {
+      current = false;
+      if (!settled && checkpointRead.current === identity)
+        checkpointRead.current = null;
+    };
+  }, [
+    threadId,
+    remoteId,
+    streamThreadId,
+    streamClient,
+    taskRuntime,
+    interruptKey,
+    runError,
+    loading,
+    running,
+    streamLoading,
+    composerEmpty,
+    held,
+    endBlocksReconciliation,
+  ]);
   // Read the existing owner once after Thread hydration. This local readback is
   // neither a task store nor execution evidence and never dispatches a POST.
   if (!held && taskRuntime?.readEndTask && remoteId) {
@@ -251,7 +391,20 @@ export function ApprovalPresentation({
     // An old ended intent is not the state of a later logical Run. The official
     // current interrupts remain authoritative; do not refresh repeatedly here.
   }
-  if (raw.length === 0 && !held) return children;
+  if (raw.length === 0 && !held)
+    return (
+      <>
+        {Boolean(runError) && !loading && !running && !streamLoading && (
+          <p role="alert">
+            {runError instanceof Error &&
+            runError.message === "409: leaseExpired"
+              ? "插件连接状态已过期，当前请求未完成。请先核实连接与任务状态，不要重复提交工程操作。"
+              : "运行请求失败，请先核实任务状态；工程结果未知时不要重复操作。"}
+          </p>
+        )}
+        {children}
+      </>
+    );
   if (loading && !held) return <p role="status">正在加载对话…</p>;
   const interrupts = currentInterrupts;
   if (!interrupts)

@@ -1,7 +1,11 @@
 "use client";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPluginHostClient } from "plugin-host-client";
-import type { PluginClientError, PluginHostClient } from "@/lib/plugins/client";
+import {
+  newRequestId,
+  type PluginClientError,
+  type PluginHostClient,
+} from "@/lib/plugins/client";
 import type {
   PluginOperationV3,
   PluginViewV2,
@@ -39,6 +43,12 @@ export function usePluginLifecycle(clientOverride?: PluginHostClient) {
   const [quickActions, setQuickActions] = useState<
     Readonly<Record<string, boolean>>
   >({});
+  const [marketplaceRefreshing, setMarketplaceRefreshing] = useState(false);
+  const [marketplaceError, setMarketplaceError] = useState<PluginClientError>();
+  const marketplaceRequest = useRef<{
+    scope: { client: PluginHostClient; disposed: boolean };
+    promise: Promise<void>;
+  } | null>(null);
   const stateRef = useRef(state);
   const operationsRef = useRef(operations);
   const nextRead = useRef(0);
@@ -100,8 +110,8 @@ export function usePluginLifecycle(clientOverride?: PluginHostClient) {
     },
     [client, mergeOperation],
   );
-  const refresh = useCallback(
-    async (packageId?: string) => {
+  const readProjection = useCallback(
+    async (packageId?: string, marketplace = false) => {
       const scope = active.current;
       const read = ++nextRead.current;
       if (packageId !== undefined) packageReads.current.set(packageId, read);
@@ -122,7 +132,7 @@ export function usePluginLifecycle(clientOverride?: PluginHostClient) {
       try {
         const incoming =
           packageId === undefined
-            ? await client.list()
+            ? await (marketplace ? client.refreshMarketplace() : client.list())
             : [await client.get(packageId)];
         if (!valid() || !currentRead()) return;
         if (packageId !== undefined && incoming[0]?.packageId !== packageId)
@@ -185,12 +195,35 @@ export function usePluginLifecycle(clientOverride?: PluginHostClient) {
           }),
         );
       } catch (caught) {
-        if (valid() && currentRead())
-          publish({ phase: "failed", error: safeError(caught) });
+        if (valid() && currentRead()) {
+          if (marketplace) setMarketplaceError(safeError(caught));
+          else publish({ phase: "failed", error: safeError(caught) });
+        }
       }
     },
     [client, publish, mergeOperation],
   );
+  const refresh = useCallback(
+    (packageId?: string) => readProjection(packageId),
+    [readProjection],
+  );
+  const refreshMarketplace = useCallback(() => {
+    const scope = active.current;
+    if (!scope || scope.disposed || scope.client !== client)
+      return Promise.resolve();
+    if (marketplaceRequest.current?.scope === scope)
+      return marketplaceRequest.current.promise;
+    setMarketplaceRefreshing(true);
+    setMarketplaceError(undefined);
+    const promise = readProjection(undefined, true).finally(() => {
+      if (active.current === scope && !scope.disposed) {
+        marketplaceRequest.current = null;
+        setMarketplaceRefreshing(false);
+      }
+    });
+    marketplaceRequest.current = { scope, promise };
+    return promise;
+  }, [client, readProjection]);
   const configurationRequests = useRef(new Map<string, string>());
   const saveConfiguration = useCallback(
     async (request: SetPluginConfigurationRequestV1) => {
@@ -250,6 +283,58 @@ export function usePluginLifecycle(clientOverride?: PluginHostClient) {
     [client, registerOperation],
   );
   const pending = useRef(new Map<string, number>());
+  const canRetryUninstall = useCallback(
+    (operationId: string) => {
+      const scope = active.current;
+      if (
+        !scope ||
+        scope.disposed ||
+        scope.client !== client ||
+        stateRef.current.phase !== "ready"
+      )
+        return false;
+      return stateRef.current.plugins.some((plugin) => {
+        const operation = operationsRef.current[plugin.packageId];
+        return (
+          plugin.operationId === operationId &&
+          operation?.operationId === operationId &&
+          operation.kind === "uninstall" &&
+          operation.state === "failed" &&
+          (operation.error === "pluginBusy" ||
+            operation.error === "storageUnavailable")
+        );
+      });
+    },
+    [client],
+  );
+  const retryUninstall = useCallback(
+    async (operationId: string) => {
+      if (!canRetryUninstall(operationId) || stateRef.current.phase !== "ready")
+        throw { category: "resultUnknown" };
+      const plugin = stateRef.current.plugins.find(
+        (view) => view.operationId === operationId,
+      );
+      if (!plugin) throw { category: "resultUnknown" };
+      const scope = active.current;
+      // Host resolves the saved original operation/journal. This is a new retry
+      // intent with current CAS, never a reconstructed original uninstall request.
+      const view = await client.retry({
+        packageId: plugin.packageId,
+        expectedRevision: plugin.revision,
+        requestId: newRequestId(),
+      });
+      if (scope !== active.current || scope?.disposed)
+        throw { category: "connectionChanged" };
+      if (
+        view.packageId !== plugin.packageId ||
+        view.operationId !== operationId
+      )
+        throw { category: "contractViolation" };
+      await refresh(plugin.packageId);
+      return view;
+    },
+    [client, canRetryUninstall, refresh],
+  );
   const runQuickAction = useCallback<PluginQuickActionRunner>(
     async (packageId, action) => {
       const scope = active.current;
@@ -259,21 +344,36 @@ export function usePluginLifecycle(clientOverride?: PluginHostClient) {
         return await action();
       } finally {
         if (active.current === scope && !scope?.disposed) {
-          const count = Math.max(0, (pending.current.get(packageId) ?? 1) - 1);
-          pending.current.set(packageId, count);
-          setQuickActions((current) => ({
-            ...current,
-            [packageId]: count > 0,
-          }));
+          // The Host mutation can settle after its detail was closed. Refresh
+          // the shared projection even when that detail rejects its late reply.
+          await refresh(packageId);
+          if (active.current === scope && !scope?.disposed) {
+            const count = Math.max(
+              0,
+              (pending.current.get(packageId) ?? 1) - 1,
+            );
+            pending.current.set(packageId, count);
+            setQuickActions((current) => ({
+              ...current,
+              [packageId]: count > 0,
+            }));
+          }
         }
       }
     },
-    [],
+    [refresh],
   );
   useLayoutEffect(() => {
     const scope = { client, disposed: false };
     active.current = scope;
     operationsRef.current = {};
+    marketplaceRequest.current = null;
+    queueMicrotask(() => {
+      if (!scope.disposed) {
+        setMarketplaceRefreshing(false);
+        setMarketplaceError(undefined);
+      }
+    });
     queueMicrotask(() => {
       if (!scope.disposed) setOperations(operationsRef.current);
     });
@@ -317,22 +417,32 @@ export function usePluginLifecycle(clientOverride?: PluginHostClient) {
       state,
       operations,
       quickActions,
+      marketplaceRefreshing,
+      marketplaceError,
+      refreshMarketplace,
       refresh,
       registerOperation,
       cancelOperation,
       runQuickAction,
       saveConfiguration,
+      canRetryUninstall,
+      retryUninstall,
     }),
     [
       client,
       state,
       operations,
       quickActions,
+      marketplaceRefreshing,
+      marketplaceError,
+      refreshMarketplace,
       refresh,
       registerOperation,
       cancelOperation,
       runQuickAction,
       saveConfiguration,
+      canRetryUninstall,
+      retryUninstall,
     ],
   );
 }

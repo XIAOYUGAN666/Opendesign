@@ -109,6 +109,17 @@ fn client_and_snapshot_reject_noncanonical_authority() {
 
 #[tokio::test]
 async fn fixed_verification_submits_generated_request_and_checks_response() {
+    check_fixed_verification_response_after(std::time::Duration::ZERO).await;
+}
+
+#[tokio::test]
+async fn fixed_verification_waits_for_the_bounded_agent_diagnostic_without_replay() {
+    // Agent allows 15 seconds for discovery plus the one read-only operation.
+    // A response inside that budget must not be cut off by the generic 10s client.
+    check_fixed_verification_response_after(std::time::Duration::from_secs(11)).await;
+}
+
+async fn check_fixed_verification_response_after(delay: std::time::Duration) {
     use desktop_core::plugins::host::{
         agent_contract_generated::RfemDiagnosticV2,
         agent_contract_validation::decode_private_control,
@@ -125,6 +136,7 @@ async fn fixed_verification_submits_generated_request_and_checks_response() {
         let request = String::from_utf8_lossy(&request[..length]);
         assert!(request.starts_with(&format!("POST /plugin-runtime/connectors/{expected_connector}/diagnostics/application-info HTTP/1.1")));
         assert!(request.contains("\"expectedResourceRevision\":1"));
+        tokio::time::sleep(delay).await;
         let body = r#"{"schemaVersion":2,"operationId":"123e4567-e89b-12d3-a456-426614174000","generation":1,"revision":1,"secretRevision":1,"resourceRevision":1,"kind":"applicationInfo","status":"connected","failureCategory":null}"#;
         let response = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",

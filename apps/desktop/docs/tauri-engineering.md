@@ -38,6 +38,28 @@
 
 固定摘要的官方 schema、owner 导出文件、已签名 Skills 资源及其 Agent source 使用 `.gitattributes` 逐文件 `-text` 保留原始字节；签名文件中的 CRLF／混合换行也是文件身份，不能用格式化或自动换行转换改写。2026-10-13 的回归发现既有 Skills source／资源换行漂移，已按原签名 inventory 的长度及 SHA-256 纠正，仅变换换行字节，规范化文本与 HEAD 一致；catalog、签名、publisher 和 Skills 逻辑均未改变。
 
+### 官方市场刷新与安装授权
+
+官方市场通过同一个长期存在的 verifier/cache owner 刷新：启动时进行一次有界后台刷新，用户显式刷新使用无参数 `refresh_plugin_marketplace` IPC；普通 list/get 和 lifecycle event 不触发网络请求。IPC 不接受 URL、公钥或信任根。已认证 header 的撤销及 checkpoint 先保留，再下载同一不可变 commit 的完整 Stable 视图；后续下载失败不能恢复旧授权，也不能抹掉仍可用的离线目录。
+
+安装在异步下载、暂存及维护等待结束后，由 Installer 事务锁保护校验及资产准备；哈希、复制、Yak、完整读回和清理不持市场锁。最终 records 保存回调才短暂取得同一信任 owner 锁，重新读取当前时间、校验精确 receipt／根字节并同步保存。锁序固定为 Installer → market，回调不得重入这两个 owner。校验拒绝只有在原 records 未变、本操作新建资产与暂存已安全清理、aborted journal 已保存时才证明可补偿；预存目标目录与结果未知均保留原有保护。普通插件关闭保留旧 Run 的资源；已知硬撤销则使用现有 Agent drain 阻止新调用，保留在途执行、scope 与结果未知的结算责任，不以重启或重放工程操作代替结算。Host fixture、浏览器测试和编译通过仍不等于生产签名制品的原生 UI 或真实工程软件验收。
+
+目录、详情与配置的只读投影复用同一安装记录，只定向读取签名 inventory 绑定的 Manifest、配置 Schema 和工具 preview，并在返回前重新校验当前硬信任。Manifest 必须与已接受的根原文精确一致；这些查询不遍历整个 Python runtime，也不创建 Provider 或授予执行资格。实际启动、配置修改、资源准备、publication 和维护仍使用完整资产校验；界面可读不代表损坏 runtime 可以执行。debug 控制诊断只记录有界响应中固定白名单的错误类别，不记录响应正文、描述符或凭据。
+
+显式 RFEM application-info 诊断复用同一控制客户端，但单独采用 20 秒请求上限，以接收 Agent 内部 15 秒 discovery／只读操作预算的结果与清理；其他控制请求保留原上限。超时仍是未知结果，不自动重发、续作认证或推断 Key 错误。debug 构建只记录固定阶段标记以区分资源准备、维护准入与诊断返回，不记录密钥、参数或返回正文。
+
+同一 Manager 在等待后台 reconcile 时继续核实已确认 Host revision 的存活；定时 tick 只尝试短暂取得 publication 锁，忙则由现有 publisher 自身续租，不能等待被暂停 reconcile 持有的锁。续租失败撤回 attachment 证明，但不取消或重启尚未结算的维护 future。命令的慢资产验真使用 blocking worker，返回后复核原 Store revision；secret-slot 检查复用本次已验证 Manifest，不建立长期信任缓存。租期与工程观察的新鲜度是不同约束，不能用 Host 存活刷新旧 idle 或未知执行结果。
+
+原生安装完成后，Manager 先通过既有 publication writer 采样并发布实际资源观察，再用原 maintenance operation 结算安装结果。Yak／资产验证可能超过原观察期限；顺序不能反过来，也不能靠续租将旧 idle 视为新证据。安装记录提交、等待用户正常重启、Agent 接受维护结算和工程连接就绪是不同事实；结算失败保留错误，不重新执行已完成的原生安装或工程动作。
+
+Yak 卸载命令返回错误后仍须独立运行官方 `list` 读回：目标包已缺席时，结算原原生安装记录，不重发卸载；仍存在或读回失败时保留错误与 journal，不宣称完成。包清单中的移除与当前 Rhino 进程卸载已加载程序集是不同事实；[McNeel 官方说明](https://developer.rhino3d.com/guides/yak/installing-and-managing-packages/)要求下次正常启动才识别卸载，Host 不强制重启软件。
+
+### 显式候选验收构建
+
+固定调试 fixture 配置的 `marketplaceSequence` 缺省为1，只接受1至 `MAX_REVISION`。更换候选集合时显式递增，签名快照沿现有市场缓存与反回滚 journal 验证，不清空信任记录；旧序号会被拒绝。它与每个 package／variant 的 `releaseSequence` 是两个独立计数器：新资产必须使用递增的发行序列，改变内容的插件版本也必须提升，再走正常更新事务。卸载／重装不能绕过已认证发行历史对同序列不同摘要的拒绝。调试字段不改变标准插件身份或正式 Stable 发布权限；不得清理信任记录来接受变更后的同版本 ZIP。
+
+`plugin-acceptance` 仅允许 debug 构建显式启用，非 debug 启用会编译失败。该入口从编译时确定的本地 fixture 目录读取真实候选 ZIP 与 receipt，校验长度和摘要后生成临时签名市场；仍走现有 UI、IPC、安装事务及 Provider 生命周期。候选状态使用独立目录，凭据仍由 Windows Credential Manager 管理，测试目标必须与正式凭据目标隔离。普通构建不启用此来源，不提供运行时路径、公钥或信任根覆盖接口。候选窗口标识临时签名；其验收证据不证明正式下载、生产签名或 Stable 发布。 固定 fixture 配置可显式选择 `stateProfile: nativeDispatchV2` 进行原生候选复测；缺省 `original` 保持原有目录及凭据目标不变。两种枚举同时选择固定状态目录和 Credential Manager 目标分区，在构造包及恢复安装事务前注入，不读取、复制或清理另一分区的密钥；未知值、空值及路径值拒绝。Profile 在启动时固定，不随市场刷新切换。此隔离不包含全机 Yak、Rhino 或控制管道，新状态初装不能替代旧状态恢复、升级或真实断连重连验收。
+
 ## 当前结构与依赖
 
 ```text
@@ -144,18 +166,33 @@ Agent Server 使用标准 MCP discovery 获得实际 Provider tool catalog；`ru
 - 字段 revision 用于 slot CAS；资源的 `secretRevision`从整个凭据集合的字段 revisions 作有界 checked sum 派生。任一 pending intent 都保持集合 unknown，并阻止再次写删、配置应用及验证标记；恢复只沿同一 journal 作明确 read-back、结算观察到的存在性，不重放写入或宣称原新 Key 已保存／已认证。真实资源引用必须消费同一集合 revision。
 - `host/runtime.rs`复用同一owned process tree；内部 spawn／bootstrap 两阶段让 Manager 在匿名 stdin 或 ready 可能超时之前持有真实句柄，写入与读取共享 deadline。同一 BufReader 继续消费每帧至多16KiB的状态资料，失效后保留 unknown 并有界排空至真实 EOF；取消或 I/O 错误不冒充 EOF。Host observation 与受信 Provider decoder 不定义第二份 wire schema；当前两生产 Provider 的执行状态 decoder 仍待迁移，不能从 ready、child 存活或 inFlight=0 推断 idle。固定 routine 只按签名 kind/version 选择，探测与 crash 预算不派发业务 API 或重放动作。
 - Host 发布完整 V2 安装 inventory、真实 owned descriptor 与有界执行观察，由 Agent 同一逻辑引用／in-flight owner 授予原 resource 的维护许可。已有可信 publication 在一次完整校验期间仅沿既有私有 renew route 核实同一 Host／Agent／已确认 revision 的存活，首次零 revision 不 renew；原租期时长不修改，grant 和执行观察期限不延长。内部受保护 Stop 连续核实 idle 到 EOF，并等待父进程和 Windows Job 后代归零；不注册通用 Stop IPC。新配置候选 ready 后才在原 grant 下停旧资源、再次 CAS、提交新 descriptor，旧终结事实与新资源 Unknown 分别发布。可信不可逆终结事实由 Host 重新观测时递增受限 sequence，同一旧序号不刷新期限；全局观察容量在停旧前校验。未结候选由同一 Manager 每 connector 一项、全局最多64项的 volatile owner 保留句柄与原 grant；reconcile 只重核同一句柄清理并精确补偿，不重新启动。应用退出回收自有进程树，不停止工程软件或承诺 Run 恢复。
+- 正 generation 的已安装资源若没有本进程 owned handle，只有签名 startup Schema 明确支持时，才允许私有、无凭据、data-only 的 observation 启动；Provider 使用原独占锁和原日志只读报告，Host 不读取工程日志、不发布该探针 connector。缺日志、解析失败、未知未结操作均不证明 idle。fresh idle 经受保护停止、完整 EOF 及 owned tree 归零后，终态只保存在同一 Manager 的有界内存 owner。该观察仍须经过原 Agent 维护准入，不能代替运行、审批、凭据或连接证明。冷资源 completion 与快照采样至 replace ACK 共用现有发布锁；丢失确认只保留并重试精确原回执。控制拒绝时可有界恢复 Host 租约，再由原 Agent grant 校验精确旧资源的新鲜终态；不延长观察期限、不重放凭据变更或工程动作。实机认证和工程后条件另行验收。
 - 通用 update／uninstall／purge 复用同一 operation、Installer journal 和 Agent 维护 authority。更新先在现有 staging 验真，取得最终许可并安全停止精确旧资源后才发布资产；卸载在破坏性步骤前重新确认原许可、当前 Agent owner 与 Store CAS，原生组件先确认移除，再删除包。丢失 begin／finish 回执保留有界原请求，显式重试只核实同一操作，不把缓存许可当作新授权或盲目重复未知工程动作。默认卸载保留普通配置与凭据；独立 purge 必须已有卸载完成回执，逐项确认 Credential Manager 删除和配置结算。旧凭据集合 revision 可落后于已保存 desired 值，但 effective resource、发行身份与实际旧资源仍须精确匹配。
 - 旧包修复更新可从原接受事实及签名文件清单逐文件验证配置和工具预览；完整资产损坏或已撤销的旧包只发布禁用元数据，不提供可执行 connector。声明本身篡改仍拒绝维护准入。上述链路已有受控 Host／生产 Agent HTTP 与原生 runner fixture 证据；客户端切换、真实 RFEM／Rhino、Yak 和生产 Provider 后台状态仍待后续验收。
 - `verify_plugin_connection`只允许固定 RFEM application-info 只读意图，在原维护 operation 下借用实际 Provider。缺必需 slot 在 Agent／SDK 请求前返回 `missingSecret`；实际存在为 `storedUnverified`，保存或磁盘验证 marker 不等于 Connected。原 completion、独立 Store/config/slot CAS 及当前进程事实都核实后才产生资源级连接证明，不设置5秒 Connected 失效或付费 SDK 轮询。超时／结果未知保留保护；凭据写删也使用同一维护边界，活动任务或未知执行时零原生修改。密钥只由 native Store 经受控短期 bootstrap 进入 Provider，不从 INI、环境或消息补取，不新增明文读回命令。Windows Credential Manager、真实认证和工程后条件仍须实机验收。
 - Rust `export_plugin_contract --v3/--configuration`拥有契约；Desktop既有官方编译器生成消费者。`generate-plugin-contracts.mjs --host-v3-only`只读写V3输出，默认完整生成保持；可配合`--check`检查同一owner产物，避免覆盖其他owner或当前dirty的V2文件。独立插件仓库只导入原始schema字节和生成摘要，不手工复制字段。
 
+固定只读验证的已确认维护请求保留在既有 package 维护表中，并引用该次真实 managed resource owner。验证不借用同 resource reference 的历史冷观察，因为 reference 本身不含进程 generation。未知诊断、取消和完成 ACK 丢失均保留原请求；新的验证意图不能覆盖或重放。完成回执首次发送前固定，确认丢失只重传同一 observed。现有 publication 周期先发布当前进程的真实 observation 并取得 ACK，再尝试结算；活跃 mutation、替换后的 owner、非 idle 或过期帧均不用于结算。Agent 继续权威检查原 operation、同 generation 的新序号、freshness 和 in-flight；拒绝或控制传输失败继续保留 owner，不调用工程诊断、不读取凭据、不停止进程。此内存修复路径不提供关闭应用后恢复 Run 的能力，确定性验证也不证明真实认证已成功。
+
+已返回的固定只读诊断可能超过 Agent 的观察窗口；Host 先通过同一 publication writer 发布当前真实生命周期观察，再完成原维护请求，不重发认证。延期 ACK 结算后的正向证明只从原精确资源已保存的验证 revision 恢复；负向 typed 状态保留在原资源 owner。工程就绪还要求当前 connected 快照已实际取得 replace ACK，旧 revision 的续租不能替代该确认。
+
+完整 snapshot 的待确认 payload 由既有 publication writer 持有。PUT 响应丢失后先用同一路径的 Host-only POST 获取精确回执；它不重发旧观察。Agent 的负回执原子拒绝该 revision 的迟到 PUT，Host 才能重新采样并提交更高 revision。成功回执仍校验 Host、revision、connector 集合和 generation；lease 已过期时仅记录提交身份，不恢复就绪。业务 Key 不进入 payload，generation bearer 仍经私有控制序列化传输。
+
+Rhino 私有 ReadyV2 由 Host 的 `bridge_control.rs` typed source 导出（`export_plugin_contract -- --bridge-control`），通过既有 importer 原样复制到插件仓库。它区分旧原生 executor session 已闭合与 unknown；不表示工程成功或允许重放。executor 的排队撤销、已进入 callback 的真实返回屏障和固定大小摘要只为明确审计的闭合处理器提供证明；脚本、泛命令及 Grasshopper 默认保守。Host 在现有冷观察 owner 绑定精确安装资源、旧 generation 和当前认证 Bridge lease；断连撤回为递增序号 unknown。native 明确 unknown 时统一阻止新 Provider 准入，不能被 generation-zero、新安装记录、旧 Provider idle 或受保护停止覆盖。不新增退出 Run 恢复、观察数据库或独立任务运行时。
+
+未结卸载的观察专用连接不调用 Provider bootstrap，其新执行凭据从未交付 Provider。仅在旧 executor 明确 Quiescent、当前原卸载授权及 cold-owner／resource／generation 精确匹配、同一 Agent、无受管或失败进程、显式停止且物理 Bridge 已关闭时，可将既有 idle 证明保留为闭合 owner，再让 Agent 正常核查完整库存移除及结算。此路径不恢复 unknown、不清 scope／grant 或延长期限；普通断连、旧 unknown、缺授权及 Agent 更换仍撤回为 unknown。正常 Provider 会话继续使用它自己的受保护停止和真实终态证明。
+
 ### 统一安装制品与连接证据
+
+未完成卸载由原 operation 与 Installer journal 共同定位。会话收尾先关闭实际 Bridge 并释放 listener activity，再等待慢发布；卸载仍自行发布并取得 ACK，不放宽执行观察期限。仅允许协调原 Prepared journal 对应的唯一 `Active→PendingStart`／Store revision 加1观察变化；还原该投影后的完整目标 Store 摘要、配置和发行记录必须匹配，其他变化仍拒绝。Host 重启后的原失败操作只能在制品仍完整、上述只读核查通过后向当前 Agent 重新申请维护授权；不继承旧 grant，busy／unknown／失联仍保留原 journal。未结卸载期间不启动新的 Provider 或激活原生组件；现有认证 Bridge 握手仍可用于观察旧执行代是否闭合，该路径不修改安装 revision、不暴露 callable，也不把 unknown 变成 idle。断连仍撤回观察证明，实际卸载须取得当前维护授权。安装事务恢复不等于桌面退出后的工程 Run 恢复。
+
+原生安装完成后的发布若遭遇 Store revision 变化，只在同一 Agent 下最多重新采样三次；不重放 Yak 或重新申请维护授权。超过预算或 completion 未取得 ACK，原 activate grant 留在现有 `package_maintenance`，后续显式重试先核对同一 Agent、资源和已知原生终态，再补发布与原请求结算；不得因已经 PendingStart／Active 而跳过未结授权。卸载取得真实 ACK 后才将原生 lifecycle admission 置为 NotInstalled，避免同版本重装继承旧手动停止状态。普通断连与 unknown 不产生卸载许可。
 
 统一安装记录 V2 使用公共发行布局 `release.json`、`files.json`、`sbom.spdx.json` 与 `tool-preview.json`，包含原生组件时仍使用同一布局；V1 旧记录保留原校验路径，不能通过磁盘文件名猜测或降级信任。Rhino 原生安装 callback 使用安装事务传入的软件身份进行兼容校验，不要求该事务尚未提交的身份已经落盘。
 
 原生 Bridge 租约与 MCP 资源 generation 分别由现有 owner 管理。只有认证过的 Bridge 会话能提供短期私有 native context；它通过现有匿名管道进入已签名 Provider，不进入普通配置、Agent descriptor 或 UI。MCP bearer 独立生成。资源提交与 Bridge 断连由同一同步租约 fence 仲裁；断连撤回新准入并保留旧资源及未知执行保护，不把 EOF 当作工程任务已结算。
 
-连接证据绑定实际 owned resource 的发行、配置、资源和凭据 revision。普通 desired 配置更新不会抹掉旧 Run 的证据；凭据变更或缺失不继承旧证明。RFEM 的必需 Key 仍要求既有只读诊断，保存 Key 或进程 ready 不等于认证成功；没有必需业务凭据的通用 Provider 不借用 RFEM 专属诊断。首次保存 Key 后的显式验证在同一维护边界内准备必要资源，延续请求原始 Store revision 及自身已知提交增量，不等待后台重连，也不通过读取最新 revision 掩盖竞争。检测到软件缺失或不兼容时撤销该资源的旧连接证明，保留凭据、资源 owner 和未结执行保护。发布执行能力同时核对进程存活，Rhino 另须匹配活动 Bridge 租约。以上机制的隔离制品／控制端验证与真实工程软件后条件分别验收。
+连接证据绑定实际 owned resource 的发行、配置、资源和凭据 revision。普通 desired 配置更新不会抹掉旧 Run 的证据；凭据变更或缺失不继承旧证明。RFEM 的必需 Key 仍要求既有只读诊断，保存 Key 或进程 ready 不等于认证成功；没有必需业务凭据的通用 Provider 不借用 RFEM 专属诊断。保存凭据在原 mutation owner 内结算 secret-write grant；已开启、必需 slots 齐备且本机软件兼容时，接着复用既有独立 prepare grant／资源准备，再返回最终 Store revision，防止后台准备跨过本命令的返回版本。保存不调用业务 SDK；缺软件时保留已保存、待验证状态，准备失败／unknown 原样返回且不回滚密钥或重放。显式验证仍能在其原维护边界内准备必要资源，延续请求原始 Store revision 及自身已知提交增量，不等待后台重连，也不通过读取最新 revision 掩盖竞争。检测到软件缺失或不兼容时撤销该资源的旧连接证明，保留凭据、资源 owner 和未结执行保护。发布执行能力同时核对进程存活，Rhino 另须匹配活动 Bridge 租约。以上机制的隔离制品／控制端验证与真实工程软件后条件分别验收。
 
 `mcpReady` 只投影当前 Agent publication 对精确 connector/generation 的有效附着回执，并核对启用、进程存活和当前资源配置；`engineeringReady` 还要求对应软件与凭据的当前工程连接证明。回执必须整份通过校验，续期失败、失效租约或错误 generation 不得保留附着状态。已接受 publication 的 connector 集合仅保留在现有 Host 内存 owner 中；publication revision 与 Installer Store revision 分开，不新增持久化状态。MCP 元数据仍附着而工程连接未验证时，可以只具备前者。
 
@@ -203,9 +240,11 @@ main window 显式设置 `dragDropEnabled: false`。锁定的 Tauri 2.11.2 会�
 cd apps\desktop\src-tauri
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
-cargo test
+cargo test --all-targets -j 1 -- --test-threads=1
 cargo check
 ```
+
+Windows 全量回归包含多个真实 Python 子进程启动探针，串行运行测试 harness 避免同时启动造成 readiness 资源争用；测试内部显式构造的竞争和并发场景仍正常执行。不延长原超时或削弱断言来代替验证，失败命令和串行复跑结果分别记录。
 
 bridge 的 focused policy test：
 

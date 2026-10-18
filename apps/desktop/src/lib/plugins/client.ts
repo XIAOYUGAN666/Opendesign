@@ -25,6 +25,7 @@ export type PluginClientError = { readonly category: string };
 export type PluginLifecycleHint = PluginLifecycleHintV2;
 export interface PluginHostClient {
   list(): Promise<readonly PluginViewV2[]>;
+  refreshMarketplace(): Promise<readonly PluginViewV2[]>;
   get(packageId: string): Promise<PluginViewV2>;
   install(request: InstallPluginRequestV3): Promise<PluginOperationV3>;
   setEnabled(request: SetPluginEnabledRequestV1): Promise<PluginViewV2>;
@@ -160,16 +161,18 @@ export function createPluginHostClient({
           }
         })
       : () => undefined;
+  const catalog = async (command: string): Promise<readonly PluginViewV2[]> => {
+    if (!native) return browserPluginCatalog;
+    const value = await call(command, {});
+    if (!Array.isArray(value)) throw failure("contractViolation");
+    const result = value.map((v) => parse<PluginViewV2>("PluginViewV2", v));
+    if (new Set(result.map((p) => p.packageId)).size !== result.length)
+      throw failure("contractViolation");
+    return result;
+  };
   return {
-    async list() {
-      if (!native) return browserPluginCatalog;
-      const value = await call("list_plugins", {});
-      if (!Array.isArray(value)) throw failure("contractViolation");
-      const result = value.map((v) => parse<PluginViewV2>("PluginViewV2", v));
-      if (new Set(result.map((p) => p.packageId)).size !== result.length)
-        throw failure("contractViolation");
-      return result;
-    },
+    list: () => catalog("list_plugins"),
+    refreshMarketplace: () => catalog("refresh_plugin_marketplace"),
     get,
     install: (r) =>
       mutation(

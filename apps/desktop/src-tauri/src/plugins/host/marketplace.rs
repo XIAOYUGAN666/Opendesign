@@ -1,4 +1,4 @@
-//! Protected official market verification; manager and transaction integration belong to later tasks.
+//! Protected official market verification and the shared trust/cache owner.
 use super::{
     catalog::SignedReleaseV1,
     manifest::parse_plugin_manifest,
@@ -14,7 +14,9 @@ use super::{
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
+    ops::Deref,
     path::{Path, PathBuf},
+    sync::{Mutex, MutexGuard},
 };
 pub const OFFICIAL_REPOSITORY: &str = "github:XIAOYUGAN666/opendesign-plugins";
 pub const MARKET_PATH: &str = ".agents/plugins/marketplace.json";
@@ -235,6 +237,141 @@ pub struct MarketplaceClient {
     checkpoint: TrustCheckpoint,
     cached: Option<VerifiedMarketSnapshot>,
     cache_error: Option<PluginError>,
+}
+
+/// Stable access to the existing verifier, cache and monotonic trust journal.
+/// Process/resource owners keep this handle when the official market changes.
+pub struct SharedMarketplace {
+    client: Mutex<MarketplaceClient>,
+    refresh_gate: tokio::sync::Mutex<()>,
+}
+
+pub struct MarketTrustGuard<'a>(MutexGuard<'a, MarketplaceClient>);
+impl Deref for MarketTrustGuard<'_> {
+    type Target = PublisherTrust;
+
+    fn deref(&self) -> &Self::Target {
+        self.0.trust()
+    }
+}
+
+impl super::trust::ReleaseAuthority for SharedMarketplace {
+    fn authenticate_receipt(&self, receipt: &SignedReleaseV1) -> Result<(), PluginError> {
+        self.trust()?.authenticate_receipt(receipt)
+    }
+    fn verify_installed(
+        &self,
+        receipt: &SignedReleaseV1,
+        acceptance: &InstallationAcceptanceV1,
+    ) -> Result<super::trust::VerifiedRelease, PluginError> {
+        self.trust()?.verify_installed(receipt, acceptance)
+    }
+}
+
+impl SharedMarketplace {
+    pub fn new(client: MarketplaceClient) -> Self {
+        Self {
+            client: Mutex::new(client),
+            refresh_gate: tokio::sync::Mutex::new(()),
+        }
+    }
+
+    fn lock(&self) -> Result<MutexGuard<'_, MarketplaceClient>, PluginError> {
+        self.client
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)
+    }
+
+    pub fn cached(&self) -> Option<VerifiedMarketSnapshot> {
+        self.lock().ok()?.cached().cloned()
+    }
+
+    pub fn cache_error(&self) -> Option<PluginError> {
+        match self.lock() {
+            Ok(client) => client.cache_error(),
+            Err(error) => Some(error),
+        }
+    }
+
+    /// Only borrow during synchronous validation; do not reenter this owner.
+    pub fn trust(&self) -> Result<MarketTrustGuard<'_>, PluginError> {
+        Ok(MarketTrustGuard(self.lock()?))
+    }
+
+    pub fn authorize_install(
+        &self,
+        receipt: &SignedReleaseV1,
+        now: u64,
+    ) -> Result<VerifiedRelease, PluginError> {
+        self.lock()?.authorize_install(receipt, now)
+    }
+
+    pub fn refresh_tree(
+        &self,
+        source: &OfficialSourceV1,
+        commit: &str,
+        files: BTreeMap<String, Vec<u8>>,
+        now: u64,
+    ) -> Result<VerifiedMarketSnapshot, PluginError> {
+        self.lock()?.refresh_tree(source, commit, files, now)
+    }
+
+    /// Linearize final synchronous publication with current market authority.
+    pub fn with_install_authority<T>(
+        &self,
+        receipt: &SignedReleaseV1,
+        root: &[u8],
+        current_time: impl FnOnce() -> Result<u64, PluginError>,
+        publish: impl FnOnce() -> Result<T, PluginError>,
+    ) -> Result<T, PluginError> {
+        let client = self.lock()?;
+        client.authorize_install(receipt, current_time()?)?;
+        if client
+            .cached()
+            .and_then(|snapshot| snapshot.plugin_root_bytes(&receipt.release.package_id))
+            != Some(root)
+        {
+            return Err(PluginError::ArtifactMismatch);
+        }
+        publish()
+    }
+
+    pub async fn refresh(
+        &self,
+        source: &OfficialSourceV1,
+    ) -> Result<VerifiedMarketSnapshot, PluginError> {
+        self.refresh_with_authority(source, || async { Ok(()) })
+            .await
+    }
+
+    /// Apply authenticated safety facts before slower tree requests. The hook
+    /// uses the existing Host/Agent control owner, outside the verifier lock.
+    pub async fn refresh_with_authority<F, Fut>(
+        &self,
+        source: &OfficialSourceV1,
+        after_header: F,
+    ) -> Result<VerifiedMarketSnapshot, PluginError>
+    where
+        F: FnOnce() -> Fut,
+        Fut: std::future::Future<Output = Result<(), PluginError>>,
+    {
+        let _refresh = self.refresh_gate.lock().await;
+        let header = download_market_header(source).await?;
+        let authorization = (|| {
+            let mut client = self.lock()?;
+            client.authenticate_market_provenance(source, &header.envelope, header.now)?;
+            client.retain_authenticated(&header.envelope, header.now)?;
+            client.validate_install_authorization(&header.envelope, header.now)?;
+            client.verify_release_progress(&header.envelope)
+        })();
+        // Retention can change in-memory safety facts even if its journal/tree
+        // subsequently fails. Never keep advertising old execution eligibility.
+        after_header().await?;
+        authorization?;
+        let files = download_market_files(&header).await?;
+        self.lock()?
+            .refresh_tree(source, &header.commit, files, now()?)
+    }
 }
 impl MarketplaceClient {
     pub fn open(root: &Path, trust: PublisherTrust) -> Result<Self, PluginError> {
@@ -512,68 +649,13 @@ impl MarketplaceClient {
         &mut self,
         source: &OfficialSourceV1,
     ) -> Result<VerifiedMarketSnapshot, PluginError> {
-        if source.repository_identity != OFFICIAL_REPOSITORY {
-            return Err(PluginError::InvalidContract);
-        }
-        let client = super::download::client()?;
-        let bytes = source_bytes(
-            &client,
-            "https://api.github.com/repos/XIAOYUGAN666/opendesign-plugins/commits/main",
-            MAX_FILE,
-        )
-        .await?;
-        #[derive(Deserialize)]
-        struct Commit {
-            sha: String,
-        }
-        let commit: Commit =
-            serde_json::from_slice(&bytes).map_err(|_| PluginError::DownloadRejected)?;
-        if !valid_commit(&commit.sha) {
-            return Err(PluginError::DownloadRejected);
-        }
-        let snapshot_url = raw_url(&commit.sha, SNAPSHOT_PATH)?;
-        let snapshot = source_bytes(&client, &snapshot_url, MAX_FILE).await?;
-        let envelope: SignedMarketplaceV1 =
-            serde_json::from_slice(&snapshot).map_err(|_| PluginError::InvalidContract)?;
-        let now = now()?;
-        // Commit authentic trust facts before potentially failing later source/tree reads.
-        self.authenticate_market_provenance(source, &envelope, now)?;
-        self.retain_authenticated(&envelope, now)?;
-        self.validate_install_authorization(&envelope, now)?;
-        self.verify_release_progress(&envelope)?;
-        let tree_url = format!(
-            "https://api.github.com/repos/XIAOYUGAN666/opendesign-plugins/git/trees/{}?recursive=1",
-            commit.sha
-        );
-        let tree = source_bytes(&client, &tree_url, 2 * MAX_FILE).await?;
-        let paths = published_tree_paths(&tree)?;
-        let mut files = BTreeMap::from([(SNAPSHOT_PATH.into(), snapshot)]);
-        let raw = source_bytes(&client, &raw_url(&commit.sha, MARKET_PATH)?, MAX_FILE).await?;
-        files.insert(MARKET_PATH.into(), raw);
-        let expected: BTreeSet<_> = envelope
-            .views
-            .iter()
-            .flat_map(|v| {
-                v.files
-                    .iter()
-                    .map(move |f| format!("published/{}/{}", v.package_id, f.path))
-            })
-            .collect();
-        if paths != expected {
-            return Err(PluginError::ArtifactMismatch);
-        }
-        let mut total = files.values().map(Vec::len).sum::<usize>();
-        for path in paths {
-            let bytes = source_bytes(&client, &raw_url(&commit.sha, &path)?, MAX_FILE).await?;
-            total = total
-                .checked_add(bytes.len())
-                .ok_or(PluginError::DownloadRejected)?;
-            if total > MAX_TREE {
-                return Err(PluginError::DownloadRejected);
-            }
-            files.insert(path, bytes);
-        }
-        self.refresh_tree(source, &commit.sha, files, now)
+        let header = download_market_header(source).await?;
+        self.authenticate_market_provenance(source, &header.envelope, header.now)?;
+        self.retain_authenticated(&header.envelope, header.now)?;
+        self.validate_install_authorization(&header.envelope, header.now)?;
+        self.verify_release_progress(&header.envelope)?;
+        let files = download_market_files(&header).await?;
+        self.refresh_tree(source, &header.commit, files, now()?)
     }
 
     fn retain_authenticated(
@@ -694,6 +776,93 @@ impl MarketplaceClient {
         }
         Ok(())
     }
+}
+
+struct MarketHeader {
+    client: reqwest::Client,
+    commit: String,
+    snapshot: Vec<u8>,
+    envelope: SignedMarketplaceV1,
+    now: u64,
+}
+
+async fn download_market_header(source: &OfficialSourceV1) -> Result<MarketHeader, PluginError> {
+    if source.repository_identity != OFFICIAL_REPOSITORY {
+        return Err(PluginError::InvalidContract);
+    }
+    let client = super::download::client()?;
+    let bytes = source_bytes(
+        &client,
+        "https://api.github.com/repos/XIAOYUGAN666/opendesign-plugins/commits/main",
+        MAX_FILE,
+    )
+    .await?;
+    #[derive(Deserialize)]
+    struct Commit {
+        sha: String,
+    }
+    let commit: Commit =
+        serde_json::from_slice(&bytes).map_err(|_| PluginError::DownloadRejected)?;
+    if !valid_commit(&commit.sha) {
+        return Err(PluginError::DownloadRejected);
+    }
+    let snapshot_url = raw_url(&commit.sha, SNAPSHOT_PATH)?;
+    let snapshot = source_bytes(&client, &snapshot_url, MAX_FILE).await?;
+    let envelope: SignedMarketplaceV1 =
+        serde_json::from_slice(&snapshot).map_err(|_| PluginError::InvalidContract)?;
+    let now = now()?;
+    Ok(MarketHeader {
+        client,
+        commit: commit.sha,
+        snapshot,
+        envelope,
+        now,
+    })
+}
+
+async fn download_market_files(
+    header: &MarketHeader,
+) -> Result<BTreeMap<String, Vec<u8>>, PluginError> {
+    let tree_url = format!(
+        "https://api.github.com/repos/XIAOYUGAN666/opendesign-plugins/git/trees/{}?recursive=1",
+        header.commit
+    );
+    let tree = source_bytes(&header.client, &tree_url, 2 * MAX_FILE).await?;
+    let paths = published_tree_paths(&tree)?;
+    let mut files = BTreeMap::from([(SNAPSHOT_PATH.into(), header.snapshot.clone())]);
+    let raw = source_bytes(
+        &header.client,
+        &raw_url(&header.commit, MARKET_PATH)?,
+        MAX_FILE,
+    )
+    .await?;
+    files.insert(MARKET_PATH.into(), raw);
+    let expected: BTreeSet<_> = header
+        .envelope
+        .views
+        .iter()
+        .flat_map(|v| {
+            v.files
+                .iter()
+                .map(move |f| format!("published/{}/{}", v.package_id, f.path))
+        })
+        .collect();
+    if paths != expected {
+        return Err(PluginError::ArtifactMismatch);
+    }
+    let mut total = files.values().map(Vec::len).sum::<usize>();
+    for path in paths {
+        let bytes =
+            source_bytes(&header.client, &raw_url(&header.commit, &path)?, MAX_FILE).await?;
+        total = total
+            .checked_add(bytes.len())
+            .ok_or(PluginError::DownloadRejected)?;
+        if total > MAX_TREE {
+            return Err(PluginError::DownloadRejected);
+        }
+        files.insert(path, bytes);
+    }
+    Ok(files)
 }
 
 fn raw_url(commit: &str, path: &str) -> Result<String, PluginError> {

@@ -161,7 +161,17 @@ test("RFEM installs enabled without software or Key and opens configuration only
   await guide.getByLabel("Dlubal API Key").fill("fixture-not-a-business-key");
   await guide.getByRole("button", { name: "保存并验证连接" }).click();
   await expect(
-    guide.getByText("凭据已保存，等待软件启动或 API Server 可用"),
+    guide.getByText("软件或 API 服务暂不可用，请检查软件状态及网络连接", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    guide.getByText(
+      "本次连接验证结果：软件或 API 服务暂不可用，请检查软件状态及网络连接",
+      {
+        exact: true,
+      },
+    ),
   ).toBeVisible();
   await expect(guide.getByLabel("Dlubal API Key")).toHaveValue("");
   await expect(
@@ -196,6 +206,11 @@ test("same native tool names retain package identity and all three permissions",
   page,
 }) => {
   await openPlugin(page);
+  await page.getByRole("button", { name: "安装", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "配置 Dlubal RFEM", exact: true })
+    .getByRole("button", { name: "稍后设置" })
+    .click();
   const select = page.getByRole("combobox", { name: "inspect 审批偏好" });
   await expect(select).toHaveValue("ask");
   for (const permission of ["disabled", "allow", "ask"]) {
@@ -215,6 +230,7 @@ test("same native tool names retain package identity and all three permissions",
   await expect(select).toHaveValue("allow");
   await page.getByRole("button", { name: "关闭详情" }).click();
   await page.getByRole("button", { name: /^Rhino/u }).click();
+  await page.getByRole("button", { name: "安装", exact: true }).click();
   await expect(select).toHaveValue("ask");
   await page.getByRole("button", { name: "关闭详情" }).click();
   await page.getByRole("button", { name: /^Dlubal RFEM/u }).click();
@@ -233,7 +249,17 @@ test("saved credentials preserve real error categories without claiming readines
   await guide.getByLabel("Dlubal API Key").fill("fixture-only-value");
   await guide.getByRole("button", { name: "保存并验证连接" }).click();
   await expect(
-    guide.getByText("凭据已保存，等待软件启动或 API Server 可用"),
+    guide.getByText("软件或 API 服务暂不可用，请检查软件状态及网络连接", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    guide.getByText(
+      "本次连接验证结果：软件或 API 服务暂不可用，请检查软件状态及网络连接",
+      {
+        exact: true,
+      },
+    ),
   ).toBeVisible();
   for (const [state, message] of [
     ["authenticationFailed", "认证失败，请检查凭据"],
@@ -435,6 +461,11 @@ test("a conflicting permission save is read back without automatic replay", asyn
     },
   );
   await openPlugin(page);
+  await page.getByRole("button", { name: "安装", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "配置 Dlubal RFEM", exact: true })
+    .getByRole("button", { name: "稍后设置" })
+    .click();
   const preference = page.getByRole("combobox", { name: "inspect 审批偏好" });
   await preference.selectOption("allow");
   await expect(preference).toHaveValue("ask");

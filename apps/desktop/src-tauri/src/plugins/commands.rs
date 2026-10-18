@@ -252,6 +252,23 @@ pub async fn list_plugins(
 ) -> Result<Vec<super::host::types::PluginViewV2>, PluginError> {
     state.manager()?.list()
 }
+/// Refresh the protected official source; callers cannot supply a URL or trust root.
+#[tauri::command]
+pub async fn refresh_plugin_marketplace(
+    state: tauri::State<'_, PluginManagerState>,
+    app: tauri::AppHandle,
+) -> Result<Vec<super::host::types::PluginViewV2>, PluginError> {
+    let manager = state.manager()?;
+    let result = manager.refresh_marketplace().await;
+    // A failed tree can still authenticate a revocation. Notify the UI to reread
+    // the same owner even when the usable catalog must remain cached.
+    if let Ok(plugins) = manager.list() {
+        for plugin in plugins {
+            emit_generic(&app, &plugin);
+        }
+    }
+    result
+}
 #[tauri::command]
 pub async fn get_plugin(
     package_id: String,

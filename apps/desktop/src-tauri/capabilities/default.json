@@ -20,6 +20,7 @@
     "allow-set-application-permission-profile",
     "allow-reset-application-permission-profile",
     "allow-list-plugins",
+    "allow-refresh-plugin-marketplace",
     "allow-get-plugin",
     "allow-install-plugin",
     "allow-update-plugin-generic",

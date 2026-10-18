@@ -58,7 +58,7 @@ it("reads Agent preferences back after a revision conflict without optimistic pe
   });
   render(
     <PluginDetail
-      plugin={browserPluginCatalog[1]}
+      plugin={{ ...browserPluginCatalog[1], installationState: "installed" }}
       client={{} as PluginHostClient}
       connection={{
         agentServerUrl: "http://127.0.0.1:8123",

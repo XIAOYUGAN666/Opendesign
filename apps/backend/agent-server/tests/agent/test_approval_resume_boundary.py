@@ -232,6 +232,138 @@ class FakeStateClient:
         return self.snapshot
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fault", [None, "completed-sibling", "running", "attempt", "unreadable", "checkpoint", "unbound"])
+async def test_failed_resume_claim_can_end_only_with_exact_pre_dispatch_proof(monkeypatch, fault):
+    from types import SimpleNamespace
+
+    import app.security.approval_resume as resume
+    from app.agent.plugin_runtime.types import EndTaskRequestV1
+
+    thread = uuid4()
+    snapshot = PendingApprovalSnapshot(
+        thread, effective(thread),
+        (PendingApprovalInterrupt("real-interrupt", payload()),),
+        checkpoint_id="pending-checkpoint",
+    )
+    identity = SimpleNamespace(tool_call_id="call-1")
+    checked = []
+
+    class State(FakeStateClient):
+        async def resume_failed_before_dispatch(self, thread_id, run_id):
+            checked.append((thread_id, run_id))
+            return fault != "running"
+
+        async def read_attempt(self, action):
+            assert action is identity
+            if fault == "unreadable":
+                raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE")
+            return SimpleNamespace(state="completed") if fault in {"attempt", "completed-sibling"} else None
+
+        async def _get_state(self, thread_id):
+            # Reaching the existing intent is enough here: no graph write or
+            # engineering action is allowed in this boundary test.
+            raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE")
+
+    monkeypatch.setattr(resume, "_end_group", lambda pending: ({"call-1"}, (identity,), {"call-1"} if fault == "completed-sibling" else set()))
+    coordinator = ApprovalResumeCoordinator(State(snapshot))
+    claim = await coordinator.validate_and_claim(thread, {"real-interrupt": response()})
+    run_id = uuid4()
+    if fault != "unbound":
+        await coordinator.bind_accepted_resume(claim, f"/threads/{thread}/runs/{run_id}")
+    if fault == "checkpoint":
+        coordinator._state_client.snapshot = PendingApprovalSnapshot(
+            thread, snapshot.effective_run_context, snapshot.interrupts,
+            checkpoint_id="different-checkpoint",
+        )
+    request = EndTaskRequestV1(
+        threadId=str(thread), checkpointId=coordinator._state_client.snapshot.checkpoint_id,
+        interruptIds=["real-interrupt"], requestId=str(uuid4()),
+    )
+    if fault not in {None, "completed-sibling"}:
+        with pytest.raises(ApprovalResumeError, match="APPROVAL_RESPONSE_CONFLICT"):
+            await coordinator.end_task(request)
+        assert not coordinator._ending
+    else:
+        # A deliberately incomplete presentation snapshot retains an unverifiable
+        # end intent; the accepted Respond is never replayable.
+        result = await coordinator.end_task(request)
+        assert result.status == "ending"
+        assert thread in coordinator._ending
+        with pytest.raises(ApprovalResumeError):
+            await coordinator.validate_and_claim(thread, {"real-interrupt": response()})
+    assert (thread, ("real-interrupt",)) in coordinator._claimed
+    if fault not in {"unbound", "checkpoint"}:
+        assert checked == [(thread, run_id)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fault", [None, "thread", "run", "success", "timeout", "interrupted", "pending", "running", "unreadable"])
+async def test_failed_resume_proof_reads_exact_official_run_and_requires_quiescence(fault):
+    from types import SimpleNamespace
+
+    thread, run_id = uuid4(), uuid4()
+    calls = []
+
+    class Client:
+        async def __aenter__(self): return self
+        async def __aexit__(self, *args): pass
+        async def get(self, thread_id, requested_run):
+            calls.append((thread_id, requested_run))
+            if fault == "unreadable":
+                raise TimeoutError()
+            return {"thread_id": str(uuid4()) if fault == "thread" else str(thread),
+                    "run_id": str(uuid4()) if fault == "run" else str(run_id),
+                    "status": fault if fault in {"success", "timeout", "interrupted"} else "error"}
+        async def list(self, thread_id, *, status, limit):
+            return [{"status":status}] if fault == status else []
+
+    client = Client()
+    client.runs = client
+    state = ApprovalStateClient(SimpleNamespace())
+    state._client = lambda: client
+    assert await state.resume_failed_before_dispatch(thread, run_id) is (fault is None)
+    assert calls == [(str(thread), str(run_id))]
+
+
+@pytest.mark.asyncio
+async def test_resume_binding_accepts_a_later_task_after_old_end_and_prunes_stale_claims():
+    from types import SimpleNamespace
+
+    thread = uuid4()
+    state = FakeStateClient(PendingApprovalSnapshot(
+        thread, effective(thread), (PendingApprovalInterrupt("later", payload()),),
+        checkpoint_id="later-checkpoint",
+    ))
+    coordinator = ApprovalResumeCoordinator(state)
+    coordinator._ending[thread] = SimpleNamespace(result="ended")
+    claim = await coordinator.validate_and_claim(thread, {"later":response()})
+    run_id = uuid4()
+    await coordinator.bind_accepted_resume(claim, f"/threads/{thread}/runs/{run_id}")
+    assert coordinator._accepted_resumes[(thread, ("later",))] == (run_id, "later-checkpoint")
+    state.snapshot = None
+    with pytest.raises(ApprovalResumeError, match="APPROVAL_INTERRUPT_STALE"):
+        await coordinator.validate_and_claim(thread, {"later":response()})
+    assert not coordinator._accepted_resumes
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("location", [None, "37", "https://invalid.test/threads/{thread}/runs/{run}", "/threads/{other}/runs/{run}", "/threads/{thread}/runs/{run}?retry=1", "/threads/{thread}/runs/{run}/stream"])
+async def test_resume_binding_does_not_infer_a_run_from_invalid_official_location(location):
+    thread, run_id = uuid4(), uuid4()
+    state = FakeStateClient(PendingApprovalSnapshot(
+        thread, effective(thread), (PendingApprovalInterrupt("pending", payload()),),
+        checkpoint_id="checkpoint",
+    ))
+    coordinator = ApprovalResumeCoordinator(state)
+    claim = await coordinator.validate_and_claim(thread, {"pending":response()})
+    if location:
+        location = location.format(thread=thread, run=run_id, other=uuid4())
+    await coordinator.bind_accepted_resume(claim, location)
+    assert not coordinator._accepted_resumes
+    assert (thread, ("pending",)) in coordinator._claimed
+
+
 def response() -> ApprovalInterruptResponse:
     return ApprovalInterruptResponse.model_validate(
         {

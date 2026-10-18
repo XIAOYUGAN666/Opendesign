@@ -9,7 +9,8 @@ use std::{
     time::Duration,
 };
 
-use serde::Deserialize;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use zeroize::Zeroizing;
 
@@ -213,6 +214,7 @@ pub trait BridgeControlIo: AsyncRead + AsyncWrite + Unpin {
 }
 
 pub struct BridgeSession<P> {
+    previous_session_state: PreviousSessionStateV2,
     pipe: P,
     generation: u64,
     port: u16,
@@ -226,6 +228,9 @@ pub struct BridgeSession<P> {
 }
 
 impl<P> BridgeSession<P> {
+    pub fn previous_session_state(&self) -> PreviousSessionStateV2 {
+        self.previous_session_state
+    }
     pub fn generation(&self) -> u64 {
         self.generation
     }
@@ -312,10 +317,11 @@ where
     write_control_frame(&mut pipe, &lease).await?;
 
     let ready = read_control_frame(&mut pipe).await?;
-    let (port, capability_digest) =
+    let (port, capability_digest, previous_session_state) =
         validate_bridge_ready(&ready, generation, &release.capability_digest)?;
 
     Ok(BridgeSession {
+        previous_session_state,
         pipe,
         generation,
         port,
@@ -377,28 +383,47 @@ pub fn validate_registration(
     Ok(())
 }
 
-#[derive(Deserialize)]
+/// Native executor evidence, never an engineering result or replay permission.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PreviousSessionStateV2 {
+    Quiescent,
+    Unknown,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+enum BridgeReadyKindV2 {
+    #[serde(rename = "bridgeReady")]
+    BridgeReady,
+}
+
+/// Host-owned private control schema, exported for native producer validation.
+#[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct BridgeReadyV1 {
+pub struct BridgeReadyV2 {
+    #[schemars(range(min = 2, max = 2))]
     schema_version: u32,
-    kind: String,
+    kind: BridgeReadyKindV2,
+    #[schemars(range(min = 1, max = MAX_REVISION))]
     generation: u64,
+    #[schemars(range(min = 1, max = 65535))]
     port: u16,
+    #[schemars(length(min = 71, max = 71), regex(pattern = r"^sha256:[0-9a-f]{64}$"))]
     capability_digest: String,
+    previous_session_state: PreviousSessionStateV2,
 }
 
 pub fn validate_bridge_ready(
     bytes: &[u8],
     expected_generation: u64,
     expected_capability_digest: &str,
-) -> Result<(u16, String), PluginError> {
+) -> Result<(u16, String, PreviousSessionStateV2), PluginError> {
     if bytes.is_empty() || bytes.len() > MAX_CONTROL_FRAME_SIZE {
         return Err(PluginError::AttachmentRejected);
     }
-    let ready: BridgeReadyV1 =
+    let ready: BridgeReadyV2 =
         serde_json::from_slice(bytes).map_err(|_| PluginError::AttachmentRejected)?;
-    if ready.schema_version != 1
-        || ready.kind != "bridgeReady"
+    if ready.schema_version != 2
         || ready.generation != expected_generation
         || ready.port == 0
         || ready.capability_digest != expected_capability_digest
@@ -406,7 +431,11 @@ pub fn validate_bridge_ready(
     {
         return Err(PluginError::AttachmentRejected);
     }
-    Ok((ready.port, ready.capability_digest))
+    Ok((
+        ready.port,
+        ready.capability_digest,
+        ready.previous_session_state,
+    ))
 }
 
 async fn read_control_frame<R: AsyncRead + Unpin>(reader: &mut R) -> Result<Vec<u8>, PluginError> {
@@ -955,3 +984,158 @@ mod windows {
 pub use windows::{
     create_control_pipe_server, inspect_process, validate_control_pipe_acl, ControlPipeServer,
 };
+
+#[cfg(test)]
+mod readiness_tests {
+    use super::*;
+
+    struct OfflineOnly;
+
+    impl jsonschema::Retrieve for OfflineOnly {
+        fn retrieve(
+            &self,
+            _: &jsonschema::Uri<String>,
+        ) -> Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>> {
+            Err("externalSchemaRejected".into())
+        }
+    }
+
+    fn ready_schema_validator() -> jsonschema::Validator {
+        let schema = serde_json::to_value(schemars::schema_for!(BridgeReadyV2)).unwrap();
+        jsonschema::options()
+            .with_retriever(OfflineOnly)
+            .build(&schema)
+            .expect("typed ready schema must compile offline")
+    }
+
+    fn ready_value() -> serde_json::Value {
+        serde_json::json!({
+            "schemaVersion": 2,
+            "kind": "bridgeReady",
+            "generation": 9,
+            "port": 45001,
+            "capabilityDigest": format!("sha256:{}", "a".repeat(64)),
+            "previousSessionState": "quiescent",
+        })
+    }
+
+    #[test]
+    fn generated_ready_schema_accepts_runtime_ready_shapes() {
+        let validator = ready_schema_validator();
+        for state in ["quiescent", "unknown"] {
+            let mut value = ready_value();
+            value["previousSessionState"] = serde_json::json!(state);
+            let digest = value["capabilityDigest"].as_str().unwrap();
+            assert!(validate_bridge_ready(&serde_json::to_vec(&value).unwrap(), 9, digest).is_ok());
+            assert!(
+                validator.is_valid(&value),
+                "valid runtime shape rejected: {state}"
+            );
+        }
+    }
+
+    #[test]
+    fn generated_ready_schema_rejects_wrong_message_kind() {
+        let validator = ready_schema_validator();
+        for kind in ["", "lease", "bridgeReady ", "BridgeReady"] {
+            let mut value = ready_value();
+            value["kind"] = serde_json::json!(kind);
+            let digest = value["capabilityDigest"].as_str().unwrap();
+            assert!(
+                validate_bridge_ready(&serde_json::to_vec(&value).unwrap(), 9, digest).is_err()
+            );
+            assert!(
+                !validator.is_valid(&value),
+                "schema accepted invalid kind: {kind:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn generated_ready_schema_rejects_malformed_capability_digests() {
+        let validator = ready_schema_validator();
+        for digest in [
+            String::new(),
+            format!("sha256:{}", "a".repeat(63)),
+            format!("sha256:{}", "a".repeat(65)),
+            format!("sha256:{}", "A".repeat(64)),
+            format!("sha256:{}", "g".repeat(64)),
+            format!("SHA256:{}", "a".repeat(64)),
+            format!("sha256:{}\n", "a".repeat(64)),
+        ] {
+            let mut value = ready_value();
+            value["capabilityDigest"] = serde_json::json!(digest);
+            // Match the expected value deliberately, so rejection proves digest syntax validation.
+            assert!(
+                validate_bridge_ready(&serde_json::to_vec(&value).unwrap(), 9, &digest).is_err()
+            );
+            assert!(
+                !validator.is_valid(&value),
+                "schema accepted invalid digest: {digest:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn generated_ready_schema_rejects_wrong_version_state_and_extra_fields() {
+        let validator = ready_schema_validator();
+        for (field, invalid) in [
+            ("schemaVersion", serde_json::json!(1)),
+            ("schemaVersion", serde_json::json!(3)),
+            ("schemaVersion", serde_json::json!("2")),
+            ("previousSessionState", serde_json::Value::Null),
+            ("previousSessionState", serde_json::json!(true)),
+            ("previousSessionState", serde_json::json!("idle")),
+            ("unexpected", serde_json::json!(true)),
+        ] {
+            let mut value = ready_value();
+            value[field] = invalid;
+            let digest = value["capabilityDigest"].as_str().unwrap();
+            assert!(
+                validate_bridge_ready(&serde_json::to_vec(&value).unwrap(), 9, digest).is_err()
+            );
+            assert!(
+                !validator.is_valid(&value),
+                "schema accepted invalid field: {field}"
+            );
+        }
+        let mut missing = ready_value();
+        missing
+            .as_object_mut()
+            .unwrap()
+            .remove("previousSessionState");
+        assert!(!validator.is_valid(&missing));
+    }
+
+    #[test]
+    fn native_ready_carries_explicit_previous_session_evidence() {
+        let digest = format!("sha256:{}", "a".repeat(64));
+        for status in ["quiescent", "unknown"] {
+            let value = serde_json::json!({"schemaVersion":2,"kind":"bridgeReady",
+                "generation":9,"port":45001,"capabilityDigest":digest,
+                "previousSessionState":status});
+            assert!(validate_bridge_ready(&serde_json::to_vec(&value).unwrap(),9,&digest).is_ok(),
+                "authenticated readiness must preserve explicit {status} evidence without inventing idle");
+            for invalid in [
+                serde_json::Value::Null,
+                serde_json::json!(true),
+                serde_json::json!("idle"),
+            ] {
+                let mut wrong = value.clone();
+                wrong["previousSessionState"] = invalid;
+                assert!(
+                    validate_bridge_ready(&serde_json::to_vec(&wrong).unwrap(), 9, &digest)
+                        .is_err()
+                );
+            }
+            let mut absent = value;
+            absent
+                .as_object_mut()
+                .unwrap()
+                .remove("previousSessionState");
+            assert!(
+                validate_bridge_ready(&serde_json::to_vec(&absent).unwrap(), 9, &digest).is_err()
+            );
+        }
+    }
+}

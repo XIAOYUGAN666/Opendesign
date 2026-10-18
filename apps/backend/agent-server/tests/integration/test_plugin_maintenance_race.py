@@ -35,6 +35,345 @@ def maintenance(registry, descriptor):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("state", ["idle", "running", "unknown"])
+@pytest.mark.parametrize("age", [0, 5000])
+async def test_same_sequence_can_withdraw_execution_proof_without_renewing_it(state, age):
+    now = [0.0]
+    registry, initial = await ready_registry(clock=lambda: now[0], state=state)
+    original = initial.executionObservations[0]
+    key = registry.resource_key(original.resource)
+    deadline = registry._observations[key][1]
+    now[0] = 1.0
+    withdrawn = original.model_copy(update={"state": "unverifiable", "ageMilliseconds": age})
+    replacement = initial.model_copy(update={"revision": 2, "executionObservations": [withdrawn]})
+    await registry.replace(replacement)
+    await registry.require_snapshot_receipt(replacement)
+    assert registry._observations[key][0] == withdrawn
+    assert registry._observations[key][1] <= deadline
+    assert not registry._resource_idle(key)
+    request = maintenance(registry, initial.connectors[0])
+    assert (await registry.begin_maintenance(request)).status == "unverifiable"
+
+    # Neither a lower sequence nor a same-sequence idle can restore authority.
+    for sequence in [original.sequence - 1, original.sequence]:
+        restored = original.model_copy(update={"sequence": sequence, "state": "idle"})
+        with pytest.raises(PluginRuntimeError, match="staleExecutionObservation"):
+            await registry.replace(initial.model_copy(update={
+                "revision": 3, "executionObservations": [restored],
+            }))
+        assert registry.revision == 2
+        assert registry._observations[key][0] == withdrawn
+        await registry.require_snapshot_receipt(replacement)
+
+    fresh = original.model_copy(update={"sequence": original.sequence + 1, "state": "idle"})
+    await registry.replace(initial.model_copy(update={"revision": 3, "executionObservations": [fresh]}))
+    assert registry._resource_idle(key)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", ["running", "unknown"])
+async def test_same_sequence_cannot_claim_a_different_provider_state(state):
+    registry, initial = await ready_registry()
+    changed = initial.executionObservations[0].model_copy(update={"state": state})
+    with pytest.raises(PluginRuntimeError, match="staleExecutionObservation"):
+        await registry.replace(initial.model_copy(update={"revision": 2, "executionObservations": [changed]}))
+    assert registry.revision == 1
+    await registry.require_snapshot_receipt(initial)
+
+
+async def cold_configuration_registry(now, *, effective_revision=1):
+    registry = PluginRegistry(clock=lambda: now[0])
+    old = publication()
+    old["resourceRevision"] = effective_revision
+    old["configuration"]["effectiveResourceRevision"] = effective_revision
+    old["secretRevision"] = 0
+    old["configuration"]["secretSlots"][0].update(
+        revision=0, configured=False, status="missingSecret"
+    )
+    published = InstalledPluginPublicationV1.model_validate(old)
+    await registry.publish(published)
+    payload = snapshot()
+    payload["connectors"] = []
+    payload["installations"][0]["resource"] = registry.resource(published).model_dump()
+    payload["executionObservations"][0]["resource"] = registry.resource(published).model_dump()
+    initial = HostSnapshotV2.model_validate(payload)
+    await registry.replace(initial)
+    request = MaintenanceRequestV1(
+        operationId=str(uuid4()), resource=initial.installations[0].resource,
+        expectedRevision=1, action="configure",
+    )
+    return registry, initial, request
+
+
+async def cold_configuration_replacement(registry, initial):
+    desired = publication()
+    desired.update(configurationRevision=2, resourceRevision=2, secretRevision=1)
+    desired["configuration"].update(revision=2, effectiveResourceRevision=2)
+    published = InstalledPluginPublicationV1.model_validate(desired)
+    await registry.publish(published)
+    return initial.model_copy(update={
+        "revision": 2,
+        "installations": [initial.installations[0].model_copy(update={"resource": registry.resource(published)})],
+        "executionObservations": [initial.executionObservations[0].model_copy(update={"sequence": 2})],
+    })
+
+
+@pytest.mark.asyncio
+async def test_cold_completion_after_idle_expiry_refreshes_only_original_grant():
+    now = [0.0]
+    registry, initial, request = await cold_configuration_registry(now)
+    assert (await registry.begin_maintenance(request)).status == "granted"
+    replacement = await cold_configuration_replacement(registry, initial)
+    await registry.replace(replacement)
+    completion = MaintenanceCompletionV1(**request.model_dump(), observed="completed")
+    now[0] = 6.0
+    with pytest.raises(PluginRuntimeError, match="resourceUnverifiable"):
+        await registry.finish_maintenance(completion)
+    # A normal inventory-only publication renews Host liveness, never idle proof.
+    await registry.replace(replacement.model_copy(update={
+        "revision": 3, "executionObservations": [],
+    }))
+    with pytest.raises(PluginRuntimeError, match="resourceUnverifiable"):
+        await registry.finish_maintenance(completion)
+    refreshed = replacement.model_copy(update={
+        "revision": 4,
+        "executionObservations": [replacement.executionObservations[0].model_copy(
+            update={"sequence": 3, "ageMilliseconds": 0},
+        )],
+    })
+    await registry.replace(refreshed)
+    assert (await registry.finish_maintenance(completion)).status == "granted"
+    assert not registry._maintenance and not registry._known and not registry._scopes
+    # Neither the accepted frame nor its old grant survives as new authority.
+    with pytest.raises(PluginRuntimeError, match="unknownExecutionResource"):
+        await registry.replace(refreshed.model_copy(update={"revision": 5}))
+
+
+@pytest.mark.asyncio
+async def test_cold_completed_receipt_after_lease_expiry_uses_inventory_only_recovery():
+    now = [0.0]
+    registry, initial, request = await cold_configuration_registry(now)
+    assert (await registry.begin_maintenance(request)).status == "granted"
+    replacement = await cold_configuration_replacement(registry, initial)
+    await registry.replace(replacement)
+    completion = MaintenanceCompletionV1(**request.model_dump(), observed="completed")
+    original = await registry.finish_maintenance(completion)
+    now[0] = 31.0
+    with pytest.raises(PluginRuntimeError, match="leaseExpired"):
+        await registry.finish_maintenance(completion)
+    await registry.replace(replacement.model_copy(update={
+        "revision": 3, "executionObservations": [],
+    }))
+    assert await registry.finish_maintenance(completion) == original
+    assert not registry._maintenance and not registry._known and not registry._scopes
+    competing = request.model_copy(update={"operationId": str(uuid4()), "expectedRevision": 3})
+    assert (await registry.begin_maintenance(competing)).status == "unverifiable"
+    with pytest.raises(PluginRuntimeError, match="unknownExecutionResource"):
+        await registry.replace(replacement.model_copy(update={"revision": 4}))
+
+
+@pytest.mark.asyncio
+async def test_cold_configuration_settles_original_grant_after_desired_resource_changes():
+    registry, initial, request = await cold_configuration_registry([0.0])
+    assert (await registry.begin_maintenance(request)).status == "granted"
+    replacement = await cold_configuration_replacement(registry, initial)
+    await registry.replace(replacement)
+    assert not registry._known and not registry._attachments
+    competing = request.model_copy(update={"operationId": str(uuid4()), "expectedRevision": 2})
+    assert (await registry.begin_maintenance(competing)).status == "busy"
+    completion = MaintenanceCompletionV1(**request.model_dump(), observed="completed")
+    assert (await registry.finish_maintenance(completion)).status == "granted"
+    # Exact ACK retries are receipts; neither old nor new desired resource gains a grant.
+    assert (await registry.finish_maintenance(completion)).status == "granted"
+    assert (await registry.begin_maintenance(competing)).status == "unverifiable"
+    desired_request = competing.model_copy(update={"resource": replacement.installations[0].resource})
+    assert (await registry.begin_maintenance(desired_request)).status == "unverifiable"
+    with pytest.raises(PluginRuntimeError, match="unknownExecutionResource"):
+        await registry.replace(replacement.model_copy(update={"revision": 3}))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("unsafe,error", [
+    ("noGrant", "unknownExecutionResource"),
+    ("foreignHost", "unknownExecutionResource"),
+    ("unknownResource", "unknownExecutionResource"),
+    ("generation", "generationChanged"),
+    ("olderSequence", "staleExecutionObservation"),
+])
+async def test_cold_configuration_observation_cannot_create_its_own_anchor(unsafe, error):
+    registry, initial, request = await cold_configuration_registry([0.0])
+    if unsafe != "noGrant":
+        assert (await registry.begin_maintenance(request)).status == "granted"
+    replacement = await cold_configuration_replacement(registry, initial)
+    terminal = replacement.executionObservations[0]
+    if unsafe == "foreignHost":
+        replacement = replacement.model_copy(update={"hostGeneration": str(uuid4())})
+    elif unsafe == "unknownResource":
+        terminal = terminal.model_copy(update={"resource": terminal.resource.model_copy(update={"resourceRevision": 3})})
+    elif unsafe == "generation":
+        terminal = terminal.model_copy(update={"generation": 2})
+    elif unsafe == "olderSequence":
+        terminal = terminal.model_copy(update={"sequence": 0})
+    replacement = replacement.model_copy(update={"executionObservations": [terminal]})
+    with pytest.raises(PluginRuntimeError, match=error):
+        await registry.replace(replacement)
+    assert registry.revision == 1
+
+
+@pytest.mark.asyncio
+async def test_cold_configuration_unprepared_resource_is_not_a_settlement_anchor():
+    registry, initial, request = await cold_configuration_registry([0.0], effective_revision=0)
+    assert (await registry.begin_maintenance(request)).status == "granted"
+    replacement = await cold_configuration_replacement(registry, initial)
+    with pytest.raises(PluginRuntimeError, match="unknownExecutionResource"):
+        await registry.replace(replacement)
+    assert registry.revision == 1
+
+
+@pytest.mark.asyncio
+async def test_cold_configuration_effective_revision_cannot_exceed_saved_configuration():
+    registry, initial, request = await cold_configuration_registry([0.0], effective_revision=2)
+    assert (await registry.begin_maintenance(request)).status == "granted"
+    replacement = await cold_configuration_replacement(registry, initial)
+    with pytest.raises(PluginRuntimeError, match="unknownExecutionResource"):
+        await registry.replace(replacement)
+    assert registry.revision == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("unsafe", ["staleSameSequence", "unknown", "requiredSequence", "requiredGeneration"])
+async def test_cold_configuration_completion_requires_fresh_terminal_proof(unsafe):
+    now = [0.0]
+    registry, initial, request = await cold_configuration_registry(now)
+    assert (await registry.begin_maintenance(request)).status == "granted"
+    replacement = await cold_configuration_replacement(registry, initial)
+    terminal = replacement.executionObservations[0]
+    if unsafe == "staleSameSequence":
+        now[0] = 5.0
+        terminal = terminal.model_copy(update={"sequence": 1})
+    elif unsafe == "unknown":
+        terminal = terminal.model_copy(update={"state": "unknown"})
+    else:
+        registry._required_observations[registry.resource_key(request.resource)] = {
+            1 if unsafe == "requiredSequence" else 2: 2,
+        }
+    await registry.replace(replacement.model_copy(update={"executionObservations": [terminal]}))
+    with pytest.raises(PluginRuntimeError, match="resourceUnverifiable"):
+        await registry.finish_maintenance(MaintenanceCompletionV1(**request.model_dump(), observed="completed"))
+
+
+@pytest.mark.asyncio
+async def test_expired_v2_replacement_restores_exact_attachment_without_losing_protection():
+    now = [0.0]
+    registry, initial = await ready_registry(clock=lambda: now[0])
+    value = initial.connectors[0]
+    resource = registry.resource(value)
+    key = registry.resource_key(resource)
+    entry = registry._known[key]
+    catalog = entry.catalog
+    preview = await registry.preview(resource.identity.packageId)
+    await registry.pin_inputs(uuid4(), "ps_lease", initial.hostGeneration, 1,
+        (SimpleNamespace(descriptor=value, preview=preview),), expected_previews=(preview,))
+    # A pre-existing owner must survive recovery, along with blocked/unknown state.
+    request = maintenance(registry, value)
+    registry._maintenance[key] = (request, initial.hostGeneration, False)
+    registry._blocked_resources.add(key)
+    registry._required_observations[key] = {1: 1}
+    unknown = initial.executionObservations[0].model_copy(update={"state": "unknown", "sequence": 2})
+    await registry.replace(initial.model_copy(update={"revision": 2, "executionObservations": [unknown]}))
+    observation = registry._observations[key]
+    now[0] = 30.0
+    with pytest.raises(PluginRuntimeError, match="leaseExpired"):
+        await registry.renew(initial.hostGeneration, 2)
+    await registry.replace(initial.model_copy(update={"revision": 3, "executionObservations": [unknown]}))
+    assert registry._attachments[value.connectorInstanceId] is entry
+    assert registry._known[key] is entry
+    assert entry.catalog is catalog and entry.status == "attached"
+    assert registry._scopes["ps_lease"][1][0] is entry
+    assert registry._scope_assets["ps_lease"] == (resource,)
+    assert registry._maintenance[key][0] is request
+    assert key in registry._blocked_resources
+    assert registry._required_observations[key] == {1: 1}
+    assert registry._observations[key] == observation
+    assert not registry._resource_idle(key)
+    assert registry.expires_at == 60.0
+
+
+@pytest.mark.asyncio
+async def test_expired_v2_replacement_requires_fresh_idle_proof_for_maintenance():
+    now = [0.0]
+    registry, initial = await ready_registry(clock=lambda: now[0])
+    value = initial.connectors[0]
+    key = registry.resource_key(registry.resource(value))
+    now[0] = 30.0
+    await registry.replace(initial.model_copy(update={"revision": 2}))
+    assert registry._observations[key][1] == 5.0
+    assert (await registry.begin_maintenance(maintenance(registry, value))).status == "unverifiable"
+    fresh = initial.executionObservations[0].model_copy(update={"sequence": 2})
+    await registry.replace(initial.model_copy(update={"revision": 3, "executionObservations": [fresh]}))
+    assert (await registry.begin_maintenance(maintenance(registry, value))).status == "granted"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("unsafe", ["port", "bearer", "software", "generation", "resource",
+    "configuration", "secret", "revoked", "draining", "host", "revision", "retiredHost"])
+async def test_expired_v2_replacement_rejects_changed_authority(unsafe):
+    from pydantic import SecretStr
+
+    now = [0.0]
+    registry, initial = await ready_registry(clock=lambda: now[0])
+    value = initial.connectors[0]
+    entry = registry._attachments[value.connectorInstanceId]
+    changes = {"port": {"url": "http://127.0.0.1:45824/mcp"},
+        "bearer": {"bearerToken": SecretStr("y" * 64)},
+        "software": {"softwareIdentity": "si_" + "f" * 32},
+        "generation": {"generation": 0}, "resource": {"resourceRevision": 2},
+        "configuration": {"configurationRevision": 2}, "secret": {"secretRevision": 2}}
+    replacement = initial.model_copy(update={"revision": 2,
+        "connectors": [value.model_copy(update=changes.get(unsafe, {}))]})
+    if unsafe in {"resource", "configuration", "secret"}:
+        desired = publication()
+        desired.update(changes[unsafe])
+        if unsafe == "resource":
+            desired["configuration"].update(effectiveResourceRevision=2)
+        elif unsafe == "configuration":
+            desired["configuration"].update(revision=2)
+        published = InstalledPluginPublicationV1.model_validate(desired)
+        await registry.publish(published)
+        replacement = replacement.model_copy(update={
+            "installations": [initial.installations[0].model_copy(update={"resource": registry.resource(published)})],
+            "executionObservations": [],
+        })
+    if unsafe in {"revoked", "draining"}:
+        setattr(entry, unsafe, True)
+    elif unsafe == "host":
+        replacement = replacement.model_copy(update={"hostGeneration": str(uuid4())})
+    elif unsafe == "revision":
+        replacement = replacement.model_copy(update={"revision": 1})
+    elif unsafe == "retiredHost":
+        registry._retired_hosts.add(initial.hostGeneration)
+    now[0] = 30.0
+    error = {"revision": "staleRevision", "retiredHost": "hostRevoked"}.get(unsafe, "generationChanged")
+    with pytest.raises(PluginRuntimeError, match=error):
+        await registry.replace(replacement)
+    assert registry.revision == 1 and registry.expires_at == 30.0
+    assert registry._attachments[value.connectorInstanceId] is entry
+
+
+@pytest.mark.asyncio
+async def test_expired_v1_replacement_still_requires_new_generation():
+    from tests.agent.test_plugin_registry import snapshot as v1_snapshot
+
+    now = [0.0]
+    registry = PluginRegistry(clock=lambda: now[0])
+    initial = v1_snapshot()
+    await registry.replace(initial)
+    now[0] = 30.0
+    with pytest.raises(PluginRuntimeError, match="generationChanged"):
+        await registry.replace(initial.model_copy(update={"revision": 2}))
+
+
+@pytest.mark.asyncio
 async def test_background_unknown_stays_busy():
     registry, initial = await ready_registry(state="unknown")
     request = maintenance(registry, initial.connectors[0])
@@ -556,6 +895,160 @@ async def test_disable_does_not_revoke_retained_descriptor():
 
 
 @pytest.mark.asyncio
+async def test_hard_drain_blocks_retained_scopes_without_releasing_or_canceling_calls():
+    registry, initial = await ready_registry()
+    value = initial.connectors[0]
+    scopes = [
+        SimpleNamespace(
+            reference=f"ps_drain_{i}",
+            thread_id=uuid4(),
+            _plugins=(SimpleNamespace(descriptor=value),),
+        )
+        for i in range(2)
+    ]
+    for scope in scopes:
+        await registry.acquire_scope(scope)
+    key = registry.resource_key(registry.resource(value))
+    entry = registry._known[key]
+    catalog = entry.catalog
+    async with registry.admit_scope(value, scope_ref=scopes[0].reference):
+        await registry.replace(
+            initial.model_copy(update={"revision": 2, "connectors": []})
+        )
+        # Ordinary disable keeps the already-running logical scope usable.
+        async with registry.admit_scope(value, scope_ref=scopes[1].reference):
+            pass
+        assert (
+            await registry.drain(
+                value.connectorInstanceId, value.generation, expected_revision=2
+            )
+            == 1
+        )
+        await registry.renew(initial.hostGeneration, 2)
+        assert entry.draining
+        assert entry.in_flight == 1
+        assert entry.catalog is catalog
+        assert registry._known[key] is entry
+        assert not entry.revoked
+        for scope in scopes:
+            assert registry._scopes[scope.reference][1] == (entry,)
+            with pytest.raises(PluginRuntimeError, match="connectorUnavailable"):
+                async with registry.admit_scope(value, scope_ref=scope.reference):
+                    pytest.fail("hard-drained retained scope admitted a new call")
+        # Repeated drain is idempotent, not a second dispatch or reference release.
+        assert (
+            await registry.drain(
+                value.connectorInstanceId, value.generation, expected_revision=2
+            )
+            == 1
+        )
+    assert entry.in_flight == 0
+    assert all(scope.reference in registry._scopes for scope in scopes)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "generation,revision,error",
+    [
+        (2, 2, "generationChanged"),
+        (1, 1, "staleRevision"),
+    ],
+)
+async def test_failed_hard_drain_leaves_retained_scope_available(
+    generation, revision, error
+):
+    registry, initial = await ready_registry()
+    value = initial.connectors[0]
+    scope = SimpleNamespace(
+        reference="ps_drain_rejected",
+        thread_id=uuid4(),
+        _plugins=(SimpleNamespace(descriptor=value),),
+    )
+    await registry.acquire_scope(scope)
+    await registry.replace(initial.model_copy(update={"revision": 2, "connectors": []}))
+    with pytest.raises(PluginRuntimeError, match=error):
+        await registry.drain(
+            value.connectorInstanceId, generation, expected_revision=revision
+        )
+    async with registry.admit_scope(value, scope_ref=scope.reference):
+        pass
+
+
+@pytest.mark.asyncio
+async def test_hard_drain_cannot_target_known_entries_from_a_retired_host():
+    registry, initial = await ready_registry()
+    value = initial.connectors[0]
+    # A removed connection without a scope remains in resource accounting.
+    await registry.replace(initial.model_copy(update={"revision": 2, "connectors": []}))
+    entry = registry._known[registry.resource_key(registry.resource(value))]
+    await registry.replace(
+        initial.model_copy(
+            update={
+                "hostGeneration": str(uuid4()),
+                "connectors": [],
+            }
+        )
+    )
+    with pytest.raises(PluginRuntimeError, match="generationChanged"):
+        await registry.drain(
+            value.connectorInstanceId, value.generation, expected_revision=1
+        )
+    assert not entry.draining
+
+
+@pytest.mark.asyncio
+async def test_hard_drain_preserves_other_plugin_and_same_host_known_accounting():
+    registry, initial = await ready_registry()
+    value = initial.connectors[0]
+    other_publication = publication()
+    other_publication["identity"]["packageId"] = "rhino"
+    other_publication["configuration"]["packageId"] = "rhino"
+    other_publication["configuration"]["secretSlots"][0]["componentId"] = "rhino"
+    published = InstalledPluginPublicationV1.model_validate(other_publication)
+    await registry.publish(published)
+    other = value.model_copy(
+        update={"identity": published.identity, "connectorInstanceId": "ci_" + "a" * 32}
+    )
+    other_resource = registry.resource(other)
+    updated = initial.model_copy(
+        update={
+            "revision": 2,
+            "connectors": [value, other],
+            "installations": [
+                *initial.installations,
+                initial.installations[0].model_copy(
+                    update={"resource": other_resource}
+                ),
+            ],
+            "executionObservations": [
+                *initial.executionObservations,
+                initial.executionObservations[0].model_copy(
+                    update={"resource": other_resource}
+                ),
+            ],
+        }
+    )
+    await registry.replace(updated)
+    await registry.attached(updated.hostGeneration, 2, other, object())
+    # The first connector has no scope; its known entry still belongs to this Host.
+    await registry.replace(
+        updated.model_copy(update={"revision": 3, "connectors": [other]})
+    )
+    entry = registry._known[registry.resource_key(registry.resource(value))]
+    assert (
+        await registry.drain(
+            value.connectorInstanceId, value.generation, expected_revision=3
+        )
+        == 0
+    )
+    await registry.renew(updated.hostGeneration, 3)
+    assert entry.draining
+    async with registry.admit(other):
+        pass
+    assert not registry._attachments[other.connectorInstanceId].draining
+
+
+@pytest.mark.asyncio
 async def test_two_threads_release_independently():
     registry = PluginRegistry()
     await registry.publish(InstalledPluginPublicationV1.model_validate(publication()))
@@ -684,6 +1177,7 @@ async def test_r2_pending_capture_freezes_desired_configuration_without_r1_calla
     )
     await composition.registry.replace(HostSnapshotV2.model_validate(payload))
     from contextlib import asynccontextmanager
+
     from app.agent.params.skills.registry import SkillRuntimeRegistry
     from app.agent.plugin_runtime.preferences import StablePreferenceSnapshot
     from app.agent.plugin_runtime.types import ToolPreferenceV2

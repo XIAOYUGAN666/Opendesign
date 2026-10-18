@@ -180,6 +180,68 @@ function mount(client = host(), intent: typeof initialIntent | null = null) {
   };
 }
 
+it.each([
+  ["save", "保存并验证连接", "正在保存并验证连接…", "setSecret"],
+  ["verify", "验证连接", "正在验证连接…", "verifyConnection"],
+  ["delete", "删除 Dlubal API Key", "正在更新凭据…", "deleteSecret"],
+] as const)(
+  "does not present a previous connection as the pending %s result",
+  async (action, button, progress, method) => {
+    const configuredSlot = {
+      ...slot,
+      configured: true,
+      revision: 1,
+      status: "storedUnverified" as const,
+    };
+    const client = host({ ...configuration, secretSlots: [configuredSlot] });
+    const connected: PluginViewV2 = {
+      ...plugin,
+      engineeringReady: true,
+      mcpReady: true,
+      connectionSettings: { state: "connected", secretSlots: [configuredSlot] },
+    };
+    client.get.mockResolvedValue(connected);
+    let rejectPending!: (reason: unknown) => void;
+    client[method].mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          rejectPending = reject;
+        }),
+    );
+    render(
+      <PluginConfigurationPanel
+        plugin={connected}
+        client={client as unknown as PluginHostClient}
+        initialIntent={null}
+        onInitialIntentConsumed={jest.fn()}
+      />,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "连接设置" }),
+    );
+    expect(screen.getByText(/^已连接$/u)).toBeVisible();
+    if (action === "save")
+      await userEvent.type(
+        screen.getByLabelText("Dlubal API Key"),
+        "fixture-only-key",
+      );
+    await userEvent.click(screen.getByRole("button", { name: button }));
+    await waitFor(() => expect(client[method]).toHaveBeenCalledTimes(1));
+    try {
+      expect(screen.getByText(progress)).toBeVisible();
+      expect(screen.queryByText(/^已连接$/u)).not.toBeInTheDocument();
+    } finally {
+      await act(async () => {
+        rejectPending({ category: "pluginBusy" });
+      });
+    }
+    expect(await screen.findByText(/现有任务仍在使用插件/u)).toBeVisible();
+    expect(screen.getByText(/^已连接$/u)).toBeVisible();
+    expect(screen.getByLabelText("Dlubal API Key")).toHaveValue("");
+    expect(client[method]).toHaveBeenCalledTimes(1);
+  },
+);
+
 it("test_preview_configurable_before_connection", async () => {
   mount();
   expect(await screen.findByRole("combobox", { name: "单位" })).toHaveValue(
@@ -259,7 +321,9 @@ it("test_secret_is_write_only_and_cleared", async () => {
     client.verifyConnection.mock.invocationCallOrder[0],
   );
   expect(
-    await screen.findByText("凭据已保存，等待软件启动或 API Server 可用"),
+    await screen.findByText(
+      "软件或 API 服务暂不可用，请检查软件状态及网络连接",
+    ),
   ).toBeVisible();
   expect(screen.queryByText(/^已连接$/u)).not.toBeInTheDocument();
 });
@@ -883,7 +947,7 @@ it("retains the secret dialog and verified feedback after its parent refresh pub
   await userEvent.click(screen.getByRole("button", { name: "保存并验证连接" }));
   expect(
     await screen.findByText(
-      "本次连接验证结果：凭据已保存，等待软件启动或 API Server 可用",
+      "本次连接验证结果：软件或 API 服务暂不可用，请检查软件状态及网络连接",
     ),
   ).toBeVisible();
   expect(screen.getByRole("dialog")).toBeVisible();

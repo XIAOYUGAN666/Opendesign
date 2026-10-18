@@ -92,6 +92,12 @@ pub fn signed_package_with_configuration_and_slots(
     if let Some(slots) = slots {
         extension["secretSlots"] = serde_json::to_value(slots).unwrap();
     }
+    // A synthetic RFEM policy fixture must still declare the real software
+    // admission requirement. Bytes/processes remain test doubles, never SDK evidence.
+    if package_id == "dlubal-rfem" && !native {
+        extension["software"] = serde_json::json!({"product":"dlubal-rfem","major":6,
+            "supportedBuilds":["6.14.0013.249"]});
+    }
     if native {
         extension["routine"]["kind"] = serde_json::json!("rhino-yak-bridge");
         extension["software"] =
@@ -149,6 +155,17 @@ pub fn signed_package_with_configuration_and_slots(
             b"Synthetic fixture skill; engineering runtime not available".to_vec(),
         ),
     ];
+    if package_id == "dlubal-rfem" && !native {
+        // Policy tests reuse a controlled native process; these declarations
+        // allow the real preparation/readback path, not an SDK bootstrap claim.
+        files.extend([
+            (
+                "startup-envelope.schema.json",
+                br#"{"type":"object"}"#.to_vec(),
+            ),
+            ("lifecycle.schema.json", br#"{"type":"object"}"#.to_vec()),
+        ]);
+    }
     if native {
         files.extend([
             ("native/fixture-bridge.yak", b"synthetic-yak".to_vec()),

@@ -64,6 +64,30 @@ pub(crate) fn archive_is_revoked(archives: &RevokedArchives, package: &str, dige
         .is_some_and(|digests| digests.contains(digest))
 }
 
+/// Local Rust authority seam. Shared owners authenticate each call under a
+/// short lock; callers must never retain that lock while doing file/native IO.
+pub trait ReleaseAuthority {
+    fn authenticate_receipt(&self, receipt: &SignedReleaseV1) -> Result<(), PluginError>;
+    fn verify_installed(
+        &self,
+        receipt: &SignedReleaseV1,
+        acceptance: &super::marketplace::InstallationAcceptanceV1,
+    ) -> Result<VerifiedRelease, PluginError>;
+}
+
+impl ReleaseAuthority for PublisherTrust {
+    fn authenticate_receipt(&self, receipt: &SignedReleaseV1) -> Result<(), PluginError> {
+        PublisherTrust::authenticate_receipt(self, receipt)
+    }
+    fn verify_installed(
+        &self,
+        receipt: &SignedReleaseV1,
+        acceptance: &super::marketplace::InstallationAcceptanceV1,
+    ) -> Result<VerifiedRelease, PluginError> {
+        PublisherTrust::verify_installed(self, receipt, acceptance)
+    }
+}
+
 pub struct PublisherTrust {
     keys: BTreeMap<String, [u8; 32]>,
     scopes: Option<BTreeMap<String, PublisherScope>>,

@@ -139,7 +139,7 @@ async def seed(state, config, runtime: Runtime):
         reference = {'schemaVersion':1,'taskId':str(uuid4()),'logicalRunId':str(scope.logical_run_id),'interruptId':'draft-owner-false','overlayVersion':1}
     effective = EffectiveRunContext(thread_id=thread, logical_run_id=scope.logical_run_id, workspace_id=UUID(owner.get('workspaceId', '11111111-1111-4111-8111-111111111111')), workspace_binding_version=1, permission_profile='ask_user', permission_profile_revision=1, reviewer_route='human', plugin_scope_ref=scope.reference, workspace_task_id=UUID(reference['taskId']) if reference else UUID(owner['taskId']) if owner.get('emptyTask') else None, workspace_overlay_version=reference['overlayVersion'] if reference else 0 if owner.get('emptyTask') else None, workspace_run_lease_id=UUID(owner['leaseId']) if owner.get('emptyTask') else None)
     calls = [{'id':'call-1','name':'execute','args':{'command':'echo end-test'}}]
-    if mode in {'mixed', 'mixed-completed', 'pending-result'}:
+    if mode in {'mixed', 'mixed-completed', 'pending-result', 'resume-factory-error-mixed'}:
         calls.append({'id':'call-2','name':'read_file','args':{'file_path':'/workspace/readme.md'}})
     evaluations = []
     for call in calls:
@@ -155,7 +155,7 @@ async def seed(state, config, runtime: Runtime):
     if state['messages'][-1].content == 'unknown':
         await ExecutionAttemptRepository(runtime.store).claim(identity=identity, permit_id=uuid4())
     history = [AIMessage(id=str(uuid4()), content='', tool_calls=[calls[0]]), ToolMessage(id=str(uuid4()), content='prior-completed', tool_call_id='call-1', status='success'), AIMessage(id=str(uuid4()), content='', tool_calls=calls)]
-    if state['messages'][-1].content == 'mixed-completed':
+    if mode in {'mixed-completed', 'resume-factory-error-mixed'}:
         completed = ActionIdentity.from_storage(evaluations[1]['identity'])
         attempt = await repository.claim(identity=completed, permit_id=uuid4())
         await repository.complete(identity=completed, attempt=attempt, result_status='succeeded')
@@ -198,7 +198,19 @@ builder.add_edge(START, 'seed')
 builder.add_conditional_edges('seed', lambda state:['pause','sibling'] if state['test_mode']=='pending-result' else ['pause'])
 builder.add_edge('pause', END)
 builder.add_edge('sibling', END)
-agent = builder.compile()
+compiled_agent = builder.compile()
+async def fail_factory(request):
+    app.state.factory_failures = {request.path_params['thread']}
+    return JSONResponse({})
+app.router.routes.append(Route('/test/fail-factory/{thread}', fail_factory, methods=['POST']))
+from contextlib import asynccontextmanager
+from langgraph_sdk.runtime import ServerRuntime
+from langchain_core.runnables import RunnableConfig
+@asynccontextmanager
+async def agent(config: RunnableConfig, runtime: ServerRuntime):
+    if runtime.execution_runtime is not None and str(config['configurable']['thread_id']) in getattr(app.state, 'factory_failures', set()):
+        raise RuntimeError('controlled pre-dispatch factory failure')
+    yield compiled_agent
 auth = security.auth
 """
 
@@ -215,6 +227,8 @@ auth = security.auth
         "owner-false",
         "race-respond",
         "race-end",
+        "resume-factory-error",
+        "resume-factory-error-mixed",
     ],
 )
 def test_real_sdk_end_pairs_receipt_and_clears_graph_without_widening_auth(
@@ -379,6 +393,44 @@ def test_real_sdk_end_pairs_receipt_and_clears_graph_without_widening_auth(
                     },
                     "durability": "sync",
                 }
+                if mode.startswith("resume-factory-error"):
+                    await http.post(f"/test/fail-factory/{thread_id}")
+                    accepted = await http.post(
+                        f"/threads/{thread_id}/commands",
+                        json={"id":37, "method":"input.respond", "params":{
+                            "namespace":[], "interrupt_id":intent["interruptIds"][0],
+                            "response":{"decisions":[{"type":"approve"}]},
+                        }},
+                    )
+                    assert accepted.status_code == 200, accepted.text
+                    assert accepted.json()["id"] == 37
+                    for _ in range(200):
+                        runs = await client.runs.list(thread_id, limit=10)
+                        failed = [r for r in runs if r["run_id"] != run["run_id"]]
+                        if failed and failed[0]["status"] == "error":
+                            break
+                        await asyncio.sleep(.05)
+                    else:
+                        pytest.fail(f"controlled physical resume did not fail: {failed}")
+                    assert (await client.threads.get_state(thread_id)) == current
+                    ended = await http.post(read_path, json=intent)
+                    assert ended.status_code == 200, ended.text
+                    assert ended.json()["status"] == "ended", ended.text
+                    final = await client.threads.get_state(thread_id)
+                    assert final["next"] == [] and final["tasks"] == []
+                    receipts = [m for m in final["values"]["messages"] if m["type"] == "tool"]
+                    expected_results = ["prior-completed"]
+                    if mode.endswith("-mixed"):
+                        expected_results.append("current-completed")
+                    assert [m["content"] for m in receipts] == [*expected_results, "User abandoned; not executed"]
+                    after_attempts = await runtime.store.search_items(
+                        ("approval", "execution-attempts", thread_id), limit=100, offset=0
+                    )
+                    assert after_attempts == before_attempts
+                    rejected = await http.post(f"/threads/{thread_id}/runs", json=respond)
+                    assert rejected.status_code == 409, rejected.text
+                    assert (await http.get("/test/scopes")).json()["references"] == []
+                    return
                 if mode == "race-respond":
                     accepted = await http.post(
                         f"/threads/{thread_id}/runs", json=respond

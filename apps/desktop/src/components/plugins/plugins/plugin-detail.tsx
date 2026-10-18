@@ -50,6 +50,7 @@ export function PluginDetail({
   operation,
   onOperationStarted,
   onCancelOperation,
+  onRetryUninstall,
   onRunQuickAction,
   quickActionPending,
   insideDialog = false,
@@ -69,6 +70,7 @@ export function PluginDetail({
   readonly operation?: PluginOperationV3;
   readonly onOperationStarted?: (operation: PluginOperationV3) => void;
   readonly onCancelOperation?: (id: string) => Promise<unknown>;
+  readonly onRetryUninstall?: (id: string) => Promise<unknown>;
   readonly onRunQuickAction?: PluginQuickActionRunner;
   readonly quickActionPending?: boolean;
   readonly insideDialog?: boolean;
@@ -165,9 +167,12 @@ export function PluginDetail({
     key: string;
     message: string;
     threadIds?: readonly string[];
+    source?: "metadata";
   }>();
   const noticeToken = useRef<symbol | null>(null);
   const current = snapshot?.key === identity ? snapshot.value : undefined;
+  const removalFailed =
+    operation?.kind === "uninstall" && operation.state === "failed";
   const busy =
     pending?.key === identity ||
     (configurationPending?.key === promptScope &&
@@ -177,7 +182,7 @@ export function PluginDetail({
     operation?.state === "queued" ||
     operation?.state === "running";
   const showError = useCallback(
-    (error: unknown) => {
+    (error: unknown, source?: "metadata") => {
       if (currentIdentity.current !== identity) return;
       const token = Symbol();
       noticeToken.current = token;
@@ -188,8 +193,9 @@ export function PluginDetail({
       setNotice({
         key: identity,
         message: pluginDetailErrorMessage(category),
+        source,
       });
-      if (category === "pluginBusy") {
+      if (category === "pluginBusy" && source !== "metadata") {
         const read = connection
           ? createPluginAgentClient(connection).tools(plugin.packageId)
           : Promise.reject();
@@ -233,7 +239,10 @@ export function PluginDetail({
     showError,
   ]);
   useEffect(() => {
-    if (!connection) return;
+    // Host CAS does not version Agent inventory. A fresh Host readback may
+    // follow its publication; retry failed metadata only, without a timer.
+    if (!connection || plugin.installationState === "notInstalled" || current)
+      return;
     let active = true;
     const agent = createPluginAgentClient(connection);
     void Promise.all([
@@ -241,16 +250,22 @@ export function PluginDetail({
       agent.preferences(plugin.packageId),
     ])
       .then(([tools, preferences]) => {
-        if (active)
+        if (active) {
           setSnapshot({ key: identity, value: { tools, preferences } });
+          setNotice((previous) =>
+            previous?.key === identity && previous.source === "metadata"
+              ? undefined
+              : previous,
+          );
+        }
       })
       .catch((error) => {
-        if (active) showError(error);
+        if (active) showError(error, "metadata");
       });
     return () => {
       active = false;
     };
-  }, [connection, identity, plugin.packageId, showError]);
+  }, [connection, current, identity, plugin, showError]);
   const request = () => ({
     packageId: plugin.packageId,
     expectedRevision: plugin.revision,
@@ -362,7 +377,7 @@ export function PluginDetail({
             initialIntent={configurationIntent}
             onInitialIntentConsumed={() => onConfigurationIntentConsumed?.()}
             nativeRuntime={nativeRuntime}
-            busy={!!busy}
+            busy={!!busy || removalFailed}
             onRefresh={onRefresh}
             onRunQuickAction={onRunQuickAction}
             onPendingChange={(value) =>
@@ -378,12 +393,18 @@ export function PluginDetail({
         <PluginOperationProgress
           operation={operation}
           onCancel={onCancelOperation}
+          onRetry={
+            onRetryUninstall
+              ? (id) => run(() => onRetryUninstall(id))
+              : undefined
+          }
+          retryDisabled={!nativeRuntime || !!busy}
         />
         <PluginActions target={actionsTarget}>
           <div className="flex flex-wrap gap-2">
             {!installed ? (
               <Button
-                disabled={!nativeRuntime || busy}
+                disabled={!nativeRuntime || busy || removalFailed}
                 onClick={() =>
                   void run(async () => {
                     const intent = request();
@@ -409,7 +430,7 @@ export function PluginDetail({
                   启用插件
                   <Switch
                     checked={plugin.enabled}
-                    disabled={!nativeRuntime || busy}
+                    disabled={!nativeRuntime || busy || removalFailed}
                     onCheckedChange={() =>
                       void run(() =>
                         client.setEnabled({
@@ -420,9 +441,20 @@ export function PluginDetail({
                     }
                   />
                 </Label>
+                {!removalFailed &&
+                (plugin.installationState === "repairRequired" ||
+                  plugin.installationState === "activationPending") ? (
+                  <Button
+                    variant="outline"
+                    disabled={!nativeRuntime || busy || removalFailed}
+                    onClick={() => void run(() => client.retry(request()))}
+                  >
+                    重试激活
+                  </Button>
+                ) : null}
                 <Button
                   variant="outline"
-                  disabled={!nativeRuntime || busy}
+                  disabled={!nativeRuntime || busy || removalFailed}
                   onClick={() =>
                     void run(async () => {
                       register(await client.update(request()));
@@ -442,7 +474,7 @@ export function PluginDetail({
                     render={
                       <Button
                         variant="outline"
-                        disabled={!nativeRuntime || busy}
+                        disabled={!nativeRuntime || busy || removalFailed}
                       />
                     }
                   >
@@ -460,7 +492,7 @@ export function PluginDetail({
                     <AlertDialogFooter>
                       <AlertDialogCancel>取消</AlertDialogCancel>
                       <AlertDialogAction
-                        disabled={!nativeRuntime || busy}
+                        disabled={!nativeRuntime || busy || removalFailed}
                         onClick={() =>
                           void run(async () => {
                             register(await client.uninstall(request()));

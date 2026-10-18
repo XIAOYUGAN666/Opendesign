@@ -44,7 +44,7 @@ const mockStreamClient = { threads: { get: mockGetThread } };
 let mockAuiState: Record<string, unknown>;
 const mockUseAuiState = jest.fn(
   (selector: (state: Record<string, unknown>) => unknown) =>
-    selector(mockAuiState),
+    selector({ composer: { isEmpty: true }, ...mockAuiState }),
 );
 const mockUseAgentServerLifecycle = jest.fn(() => ({
   state: { phase: "ready" as const, connection },
@@ -162,6 +162,7 @@ jest.mock("@assistant-ui/react-langchain", () => ({
     },
   }),
   useLangChainInterrupts: () => mockApprovalInterrupts,
+  useLangChainError: () => undefined,
   useLangChainRespond: () => jest.fn(),
   useLangChainRespondAll: () => jest.fn(),
 }));

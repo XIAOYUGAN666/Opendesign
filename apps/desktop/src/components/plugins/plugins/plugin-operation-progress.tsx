@@ -46,10 +46,14 @@ function formatBytes(value: number | null | undefined) {
 export function PluginOperationProgress({
   operation,
   onCancel,
+  onRetry,
+  retryDisabled = false,
   rhinoReady = false,
 }: {
   readonly operation?: PluginOperationV3;
   readonly onCancel?: (operationId: string) => Promise<unknown>;
+  readonly onRetry?: (operationId: string) => Promise<unknown>;
+  readonly retryDisabled?: boolean;
   readonly rhinoReady?: boolean;
 }) {
   if (!operation) return null;
@@ -96,6 +100,20 @@ export function PluginOperationProgress({
             ? "Rhino 安装器已执行，但管理器未能确认安装结果。请刷新 Rhino 状态；若仍未安装，请更新 OpenDesign 后重试。"
             : pluginOperationMessage(operation.error ?? "resultUnknown")}
         </AlertDescription>
+        {operation.kind === "uninstall" &&
+        (operation.error === "pluginBusy" ||
+          operation.error === "storageUnavailable") &&
+        onRetry ? (
+          <Button
+            variant="outline"
+            disabled={retryDisabled}
+            onClick={() => void onRetry(operation.operationId)}
+          >
+            {operation.error === "storageUnavailable"
+              ? "复核本次卸载"
+              : "重试本次卸载"}
+          </Button>
+        ) : null}
       </Alert>
     );
   }

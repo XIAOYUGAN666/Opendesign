@@ -117,6 +117,120 @@ it("test_installed_without_software_is_not_install_failure", () => {
   expect(screen.getAllByRole("switch")).toHaveLength(1);
   expect(screen.queryByText(/安装失败/u)).not.toBeInTheDocument();
 });
+it("does not request removed tool metadata or report a disconnected Agent after successful uninstall", async () => {
+  const tools = jest.fn().mockRejectedValue({ category: "agentUnavailable" });
+  const preferences = jest.fn().mockResolvedValue({ tools: [], revision: 0 });
+  jest
+    .mocked(createPluginAgentClient)
+    .mockReturnValue({ tools, preferences } as unknown as ReturnType<
+      typeof createPluginAgentClient
+    >);
+  render(
+    <PluginDetail
+      plugin={plugin}
+      operation={{ ...installOperation, kind: "uninstall" }}
+      client={{} as PluginHostClient}
+      nativeRuntime
+      connection={connection}
+      onRefresh={jest.fn()}
+    />,
+  );
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(tools).not.toHaveBeenCalled();
+  expect(preferences).not.toHaveBeenCalled();
+  expect(screen.getByText("卸载完成。")).toBeVisible();
+  expect(screen.queryByText(/Agent Server 未连接/u)).not.toBeInTheDocument();
+});
+it.each([false, true])(
+  "retries failed metadata on the same Host CAS, preserving action errors: %s",
+  async (actionError) => {
+    let finish!: (value: typeof runtimeTools) => void;
+    const tools = jest
+      .fn()
+      .mockRejectedValueOnce({ category: "agentUnavailable" })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+    jest.mocked(createPluginAgentClient).mockReturnValue({
+      tools,
+      preferences: jest.fn().mockResolvedValue({ tools: [], revision: 0 }),
+    } as unknown as ReturnType<typeof createPluginAgentClient>);
+    const props = {
+      client: {
+        update: jest.fn().mockRejectedValue({ category: "resultUnknown" }),
+      } as unknown as PluginHostClient,
+      nativeRuntime: true,
+      connection,
+      onRefresh: jest.fn(),
+    };
+    const view = render(
+      <PluginDetail {...props} plugin={missingSecretPlugin} />,
+    );
+    expect(await screen.findByText(/Agent Server 未连接/u)).toBeVisible();
+    view.rerender(
+      <PluginDetail {...props} plugin={{ ...missingSecretPlugin }} />,
+    );
+    await waitFor(() => expect(tools).toHaveBeenCalledTimes(2));
+    if (actionError) {
+      await userEvent.click(screen.getByRole("button", { name: "更新" }));
+      expect(await screen.findByText(/不要重复提交/u)).toBeVisible();
+    }
+    await act(async () => {
+      finish(runtimeTools);
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryByText(/Agent Server 未连接/u),
+      ).not.toBeInTheDocument(),
+    );
+    if (actionError) expect(screen.getByText(/不要重复提交/u)).toBeVisible();
+    view.rerender(
+      <PluginDetail {...props} plugin={{ ...missingSecretPlugin }} />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(tools).toHaveBeenCalledTimes(2);
+  },
+);
+it("keeps a failed removal separate from activation and new mutation intents", async () => {
+  const retry = jest.fn(async () => undefined);
+  render(
+    <PluginDetail
+      plugin={{
+        ...plugin,
+        enabled: true,
+        installationState: "activationPending",
+        operationId: "removal",
+      }}
+      operation={{
+        ...installOperation,
+        operationId: "removal",
+        kind: "uninstall",
+        state: "failed",
+        stage: "removing",
+        error: "pluginBusy",
+      }}
+      client={{} as PluginHostClient}
+      nativeRuntime
+      onRefresh={jest.fn()}
+      onRetryUninstall={retry}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "重试本次卸载" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "更新" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: /^卸载$/u })).toBeDisabled();
+  expect(
+    screen.queryByRole("button", { name: "重试激活" }),
+  ).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "重试本次卸载" }));
+  expect(retry).toHaveBeenCalledWith("removal");
+});
 it("keeps authoritative package errors visible", () => {
   render(
     <PluginDetail
@@ -722,6 +836,75 @@ it("installs a generic package with its authoritative revision", async () => {
     }),
   );
   expect(registered).toHaveBeenCalledWith({ operationId: "op" });
+});
+it.each(["repairRequired", "activationPending"] as const)(
+  "retries %s activation explicitly with the current package revision",
+  async (installationState) => {
+    let complete!: (value: PluginViewV2) => void;
+    const retry = jest.fn().mockImplementation(
+      () =>
+        new Promise<PluginViewV2>((resolve) => {
+          complete = resolve;
+        }),
+    );
+    const refresh = jest.fn();
+    render(
+      <PluginDetail
+        plugin={{ ...plugin, enabled: true, installationState }}
+        client={{ retry } as unknown as PluginHostClient}
+        nativeRuntime
+        onRefresh={refresh}
+      />,
+    );
+    expect(retry).not.toHaveBeenCalled();
+    const button = screen.getByRole("button", { name: "重试激活" });
+    await userEvent.click(button);
+    expect(retry).toHaveBeenCalledWith({
+      packageId: "third-package",
+      expectedRevision: 3,
+      requestId: expect.any(String),
+    });
+    expect(button).toBeDisabled();
+    await userEvent.click(button);
+    expect(retry).toHaveBeenCalledTimes(1);
+    await act(async () =>
+      complete({ ...plugin, installationState: "installed", revision: 4 }),
+    );
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(button).toBeEnabled();
+  },
+);
+it("shows a refused activation retry without replaying it", async () => {
+  const retry = jest.fn().mockRejectedValue({ category: "pluginBusy" });
+  render(
+    <PluginDetail
+      plugin={{ ...plugin, enabled: true, installationState: "repairRequired" }}
+      client={{ retry } as unknown as PluginHostClient}
+      nativeRuntime
+      onRefresh={jest.fn()}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "重试激活" }));
+  await waitFor(() =>
+    expect(screen.getByText(/现有任务仍在使用插件/u)).toBeVisible(),
+  );
+  expect(retry).toHaveBeenCalledTimes(1);
+});
+it("disables activation retry outside the native runtime", async () => {
+  render(
+    <PluginDetail
+      plugin={{ ...plugin, installationState: "activationPending" }}
+      client={{} as PluginHostClient}
+      nativeRuntime={false}
+      onRefresh={jest.fn()}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "重试激活" })).toBeDisabled();
+  await waitFor(() =>
+    expect(
+      screen.getByText("无法读取插件配置，请刷新插件状态后重试。"),
+    ).toBeVisible(),
+  );
 });
 it("submits the overall enabled intent and reads status back", async () => {
   const setEnabled = jest.fn().mockResolvedValue(plugin);

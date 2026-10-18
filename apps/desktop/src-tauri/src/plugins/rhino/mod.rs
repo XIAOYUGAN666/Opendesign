@@ -467,21 +467,27 @@ impl Package {
             .native
             .as_ref()
             .ok_or(PluginError::InvalidContract)?;
-        if exact_package_present(&installed, &native.package_id, &native.version) {
-            client.uninstall()?;
-        } else if installed
-            .iter()
-            .any(|item| item.package_id == native.package_id)
-        {
-            self.state
-                .set_installation(InstallationStateV1::RepairRequired)?;
-            return Err(PluginError::ArtifactMismatch);
-        }
+        let uninstall_result =
+            if exact_package_present(&installed, &native.package_id, &native.version) {
+                client.uninstall()
+            } else if installed
+                .iter()
+                .any(|item| item.package_id == native.package_id)
+            {
+                self.state
+                    .set_installation(InstallationStateV1::RepairRequired)?;
+                return Err(PluginError::ArtifactMismatch);
+            } else {
+                Ok(())
+            };
+        // Yak can fail after removing its package. Observe the official
+        // inventory before deciding the outcome; never repeat the mutation.
         let after = client.list()?;
         if after
             .iter()
             .any(|item| item.package_id == native.package_id)
         {
+            uninstall_result?;
             self.state
                 .set_installation(InstallationStateV1::RepairRequired)?;
             return Err(PluginError::ArtifactMismatch);

@@ -105,7 +105,19 @@ src/
 
 ## 插件长任务与页面导航
 
+审批呈现还在 Thread 静止、Composer 无草稿、绑定仍匹配且无待结 EndTask 时，对变化的 SDK interrupt ID 集合做一次官方 `threads.getState()` 核对。只有权威 `tasks[].interrupts` 集合不一致才调用既有公开 runtime reload；读取失败保留卡片，迟到响应在 Thread／配置连接／投影变化后丢弃，不轮询、不发 Respond／EndTask、不推断消息中的执行结果。此为官方 SDK 投影重放的窄呈现修复，未建立审批 store 或替代运行时。
+
+通用详情复用 typed `retry_plugin`，提交当前 package、页面 revision 与新的重试意图标识；Host 在同一 mutation owner 内解析当前状态。最新操作为匹配的失败卸载时，`pluginBusy` 提供“重试本次卸载”，`storageUnavailable` 提供“复核本次卸载”；两者都先由 Host 核查原事务与真实原生安装结果，禁止新安装、更新、卸载、配置和激活意图。Host 从已保存的原 operation／journal 取回原 requestId 与原 CAS；新重试 UUID 不替换操作身份。页面关闭或重载后复用 Host 状态水合，不增加原始请求副本或凭据状态 Store。不存在未结卸载时，`repairRequired`／`activationPending` 才展示“重试激活”。两者均复用既有 quick-action pending、错误展示和状态读回，不自行运行 Yak、重启工程软件或重放工程工具；unknown 不作为普通 busy 重试展示，最终维护和签名检查仍由 Host 决定。
+
 插件安装/更新的权威状态属于 Tauri Host 的 `PluginOperationV3`。`PluginRuntimeProvider` 是唯一的前端运行时投影，负责建立一个 `PluginHostClient`、订阅 `plugin-lifecycle`/`plugin-operation`、在同一 operation ID 内按 revision 丢弃乱序事件，并在 `PluginViewV2.operationId` 存在时重新查询 operation。不同 operation ID 的 revision 独立计数；同 package 的新活动任务替换旧终态，旧任务的迟到事件不能覆盖新任务。收到有效的操作终态后，Provider 还会重新获取对应 package 的 Host 快照，避免页面同时显示“安装完成”和旧的“未安装”状态。它保存 package 级 quick-action pending，避免页面切换后 启用、配置、retry、secret 或 uninstall 错误恢复为可点击。`PluginsPage`、Rhino 与 RFEM detail 只消费该 Provider，不创建页面级 client/store，也不把组件级 `busy` 当作安装事实源；表单输入、密码可见性和确认框仍可使用局部 UI state。 当前客户端明确消费 Host V3 生成契约及 Agent package tools/preferences 路由，全部外部响应与事件经过同源 Schema 校验；工具预览无需已连接的 connector，但不生成工程 callable。配置保存仍返回实际 PluginView，再显式读回配置；未知写入只读回并保留未确认结果，不自动重复写入。凭据写入、状态读回与连接验证是分开的意图。通用详情只保留现有布局和真实通用操作；通用详情已产生仅内存中的首次配置意图：仅自身明确安装成功且仍可交互、必需 secret 未配置时一次触发；关闭、导航、同级或嵌套弹窗中断即丢弃。`PluginConfigurationPanel` 消费同一详情的临时引导与已签名配置投影：普通字段使用 ordinarySchema，writeOnly secret 经独立 Host API 写入，密码仅短暂保留并在关闭／提交／失败／连接切换清除。无必需 secret 或已有保留凭据不自动提示。表单 CAS 绑定读取时 revision，外部 revision 更新重读字段／Schema；自身 pending 操作保留原 scope，写后按 view→configuration→view 核对一致 revision，再使用真实新 revision 发起验证。读回交错不重复写入或继续验证。保存、待验证、软件不可用、认证／构建／额度错误分别呈现。显式验证返回的安全结果经过同插件、同 revision 的稳定读回与当前组件 scope 校验后，以“本次连接验证结果”反馈保留；当前连接状态仍由 Host 读回，单次诊断不覆盖后续断连，也不因读回失败重放验证。组件与类型检查不证明原生 IPC 或真实工程连接；聊天暂停结束复用同一审批 presentation 和唯一 Runtime：点击时经官方 client 读取 checkpoint／整群 interrupts，typed END 返回 `ended` 后才调用公开 `reloadMainThread()`。切回远程 Thread 时一次 GET 读回既有结束意图；`ending` 仅显式继续原请求，未知结果不重放，读取失败可显式重读，不增加轮询或第二 Store。确定性生产 Agent 浏览器闭环已验证，原生及真实软件验收另行取证。
+
+Host 已确认 `notInstalled` 时，通用详情不再请求该包的 Agent 工具与权限库存；已移除的包没有运行时库存，不得据此将健康的 Agent 报为未连接。已安装但缺软件或凭据的工具预览仍走原有可信声明路径。Host CAS 不代表 Agent 库存版本；安装收尾时失败的元数据读取可在现有 Host 通知带来的新状态读回后重试，成功后停止重复读取，不新增轮询。成功只清除该元数据读取自己的错误，不能清除配置、维护或未知结果的操作错误。
+
+配置弹窗沿用当前请求的本地 pending 状态，区分保存并验证、只读验证和凭据删除；请求期间显示正在处理的操作，不继续展示上一资源的“已连接”结论。请求结束后仍以严格 CAS 读回的 Host 状态为准，不增加凭据 Store、不推断认证成功，也不自动重放保存或验证。
+
+审批响应后官方 Runtime 会乐观清除 interrupts。`ApprovalPresentation` 在曾展示该 Thread 审批、物理运行错误、加载及运行均结束、Composer 没有未发送草稿且当前 Thread/Runtime 仍匹配时，通过官方 `useLangChainError()` 触发一次既有 refresh；同一错误去重。该标记只属于当前官方用户消息：下一轮消息出现或乐观消息回退时重置，不把普通发送错误当作上轮审批失败。已显示的旧 interrupts 同样需要权威重读，不能因为卡片仍可见而跳过。当前官方 Remote Thread List 的公开 `reloadMainThread()` 会重挂载该 Thread runtime 并 hydrate；自动恢复不能清除未发送草稿或替换活动运行。只有权威 checkpoint 重新呈现才能恢复结束入口，不自行生成审批状态或重放 Respond。无当前审批、运行已停止但请求失败时，同一官方错误 hook 提供安全提示；仅对实际确认的精确 lease 到期错误解释插件连接状态，不输出原始错误、自动重试或宣称工程动作未执行。实际调用链与确定性 Runtime 探针支持上述重载行为；原生错误恢复仍须单独验收。
+
+共享 quick action 无论成功或失败，结束时均由同一 `PluginRuntimeProvider` 读回对应 package 的 Host 快照，再解除自身 pending；详情已关闭也不能遗漏已提交的凭据／配置事实。此读回不重放写入或连接验证，也不改变原动作的错误结果。读取前后均检查 client scope，旧 client 的迟到结果不得覆盖新 client 的状态或解除其 pending。
 
 安装/更新通过 Host Command 立即得到 queued operation，真实下载字节和阶段由 Host event 驱动。共享 `PluginOperationProgress` 使用现有 shadcn/Base UI `Progress`、`Spinner`、`Alert`、`Badge`：下载阶段展示签名长度对应的 determinate bytes，解压/校验/发布/激活/刷新阶段传 `value={null}` 展示不确定进度，不伪造百分比；终态不自动消失。取消只有在 Host 确认后台任务退出后才显示 cancelled。浏览器 E2E client 可以模拟延迟任务与恢复，但不能证明真实 Tauri 或工程软件状态。
 
@@ -275,3 +287,5 @@ pnpm run test:e2e
 权限选择器修改新运行的默认策略，已运行/待审批任务保留冻结权限。Hook 对首次读取、refresh 和 mutation 统一使用 request generation，保存中刷新等待同一 mutation；失败后读取权威 `{record}`，不保留全局资源恢复状态。读回成功可发送并显示保存未确认提示，读回失败提供重新读取。
 
 审批使用官方 HITL envelope 与 `approve/reject`；Python wire 经官方 SDK 映射为 `actionRequests/reviewConfigs` 后交给 UI parser，本对话允许通过独立 `grant_requests` 请求服务端签发。安全展示和权限记录类型由 `pnpm generate:approval-contracts` 从 Agent Python/官方依赖生成；`pnpm check:approval-contracts` 检查漂移。旧应用审批协议不再解析。
+
+审批传输失败与旧 interrupt 重放共用现有官方 checkpoint 核对路径。权威 interrupt 身份仍匹配时保留当前控件与提交失败提示；只有身份不同，或失败后官方投影已被乐观清空需要重新水合时，才通过既有 Runtime owner 重载。活动 stream、未发送草稿及未结 EndTask 阻止自动重载；读取失败保留审批，不轮询、不重发 Respond，也不增加消息或审批 Store。

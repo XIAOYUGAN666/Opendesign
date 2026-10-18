@@ -20,6 +20,10 @@ class WorkspaceRuntimeThreadMetadata(_StrictRuntimeModel):
     # mutable Workspace binding, but its known wire shape is accepted here so a
     # run can re-read its own public Thread resource.
     assistant_id: UUID | None = None
+    # Auth owns graph-version admission. This reader must accept the version
+    # Auth writes without becoming a second version policy or dropping strict
+    # validation of unrelated metadata.
+    graph_schema_version: str | None = None
     archived: bool | None = None
     title: str | None = None
 

@@ -13,6 +13,7 @@ import time
 from collections.abc import Iterator, Mapping
 from ctypes import wintypes
 from dataclasses import dataclass, field
+from http.client import HTTPException
 from pathlib import Path
 from typing import BinaryIO
 from urllib.error import URLError
@@ -50,11 +51,17 @@ def _decode_windows_process_rows(payload_text: str) -> list[_OwnedProcess]:
 
 
 def _run_windows_process_query(script: str) -> list[_OwnedProcess]:
+    # A hidden runner has no inherited console code page. Match the explicit
+    # decoder without losing non-ASCII process identities during ownership checks.
+    script = (
+        "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); " + script
+    )
     result = subprocess.run(
         ["powershell.exe", "-NoProfile", "-Command", script],
         check=True,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=STOP_TIMEOUT_SECONDS,
     )
     return _decode_windows_process_rows(result.stdout)
@@ -410,7 +417,7 @@ def _wait_until_ready(server: TestAgentServer) -> None:
             with urlopen(request, timeout=0.25) as response:
                 if response.status == 200:
                     return
-        except (OSError, URLError):
+        except (OSError, URLError, HTTPException):
             time.sleep(0.05)
 
     server.stop()

@@ -13,8 +13,14 @@ import {
 let mockInterrupts: { id: string; value: unknown }[] = [];
 let mockThreadId = "thread-a";
 let mockLoading = false;
+let mockRunning = false;
+let mockStreamLoading = false;
+let mockComposerEmpty = true;
+let mockRunError: Error | undefined;
+let mockMessages = [{ id: "user-a", role: "user" }];
 let mockRemoteId: string | undefined;
 const mockGetState = jest.fn();
+const mockStreamClient = { threads: { getState: mockGetState } };
 const mockEndTask = jest.fn();
 const mockRefresh = jest.fn();
 const taskRuntime = { endTask: mockEndTask, refresh: mockRefresh };
@@ -23,16 +29,23 @@ const mockRespondAll = jest.fn();
 jest.mock("@assistant-ui/react-langchain", () => ({
   useLangChainStream: () => ({
     threadId: mockThreadId,
-    client: { threads: { getState: mockGetState } },
+    client: mockStreamClient,
+    isLoading: mockStreamLoading,
   }),
   useLangChainInterrupts: () => mockInterrupts,
+  useLangChainError: () => mockRunError,
   useLangChainRespond: () => mockRespond,
   useLangChainRespondAll: () => mockRespondAll,
 }));
 jest.mock("@assistant-ui/react", () => ({
   useAuiState: (selector: (state: unknown) => unknown) =>
     selector({
-      thread: { isLoading: mockLoading },
+      thread: {
+        isLoading: mockLoading,
+        isRunning: mockRunning,
+        messages: mockMessages,
+      },
+      composer: { isEmpty: mockComposerEmpty },
       threadListItem: {
         id: mockThreadId,
         remoteId: mockRemoteId ?? mockThreadId,
@@ -64,6 +77,11 @@ const view = () => (
 beforeEach(() => {
   mockThreadId = "thread-a";
   mockLoading = false;
+  mockRunning = false;
+  mockStreamLoading = false;
+  mockComposerEmpty = true;
+  mockRunError = undefined;
+  mockMessages = [{ id: "user-a", role: "user" }];
   mockRemoteId = undefined;
   mockInterrupts = [];
   jest.clearAllMocks();
@@ -89,6 +107,262 @@ it("keeps children only without current interrupts", () => {
   expect(
     screen.queryByRole("button", { name: /在本对话/ }),
   ).not.toBeInTheDocument();
+});
+
+it("shows a failed ordinary request without exposing its raw error or retrying", () => {
+  mockRunError = new Error("private credential and server path");
+  render(view());
+  expect(screen.getByRole("alert")).toHaveTextContent("运行请求失败");
+  expect(screen.getByRole("textbox")).toBeEnabled();
+  expect(screen.queryByText(/private credential/)).not.toBeInTheDocument();
+  expect(mockRefresh).not.toHaveBeenCalled();
+  expect(mockRespond).not.toHaveBeenCalled();
+  expect(mockEndTask).not.toHaveBeenCalled();
+});
+
+it("explains an expired plugin lease without claiming an engineering outcome", () => {
+  mockRunError = new Error("409: leaseExpired");
+  render(view());
+  expect(screen.getByRole("alert")).toHaveTextContent("插件连接状态已过期");
+  expect(screen.getByRole("alert")).toHaveTextContent("不要重复提交工程操作");
+  expect(screen.queryByText(/未执行|leaseExpired/)).not.toBeInTheDocument();
+  expect(mockRefresh).not.toHaveBeenCalled();
+});
+
+it("hides an earlier request error while the official stream is loading", () => {
+  mockRunError = new Error("409: leaseExpired");
+  mockStreamLoading = true;
+  render(view());
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(mockRefresh).not.toHaveBeenCalled();
+});
+
+it("rehydrates a stale replayed approval set from the official checkpoint without responding", async () => {
+  mockInterrupts = [
+    pending("ended-health"),
+    pending("current-point", ["point"]),
+  ];
+  mockGetState.mockResolvedValue({
+    tasks: [{ interrupts: [{ id: "current-point" }] }],
+  });
+  const result = render(view());
+  await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+  result.rerender(view());
+  expect(mockGetState).toHaveBeenCalledTimes(1);
+  expect(mockRespond).not.toHaveBeenCalled();
+  expect(mockRespondAll).not.toHaveBeenCalled();
+  expect(mockEndTask).not.toHaveBeenCalled();
+});
+
+it("does not reload a checkpoint whose approval ID set matches in another order", async () => {
+  mockInterrupts = [pending("i2"), pending("i1", ["call-2"])];
+  mockGetState.mockResolvedValue({
+    tasks: [{ interrupts: [{ id: "i1" }, { id: "i2" }] }],
+  });
+  render(view());
+  await waitFor(() => expect(mockGetState).toHaveBeenCalledTimes(1));
+  expect(mockRefresh).not.toHaveBeenCalled();
+});
+
+it("retains visible approval when its authoritative read fails without polling", async () => {
+  mockInterrupts = [pending("i1")];
+  mockGetState.mockRejectedValue(new Error("private response unavailable"));
+  const result = render(view());
+  await act(async () => {});
+  result.rerender(view());
+  expect(mockGetState).toHaveBeenCalledTimes(1);
+  expect(mockRefresh).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "允许一次" })).toBeEnabled();
+  expect(screen.queryByText(/private response/)).not.toBeInTheDocument();
+});
+
+it("checks the same interrupt identity again after the official projection was cleared", async () => {
+  mockInterrupts = [pending("i1")];
+  const result = render(view());
+  await act(async () => {});
+  mockInterrupts = [];
+  result.rerender(view());
+  mockGetState.mockResolvedValue({ tasks: [] });
+  mockInterrupts = [pending("i1")];
+  result.rerender(view());
+  await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+  expect(mockGetState).toHaveBeenCalledTimes(2);
+});
+
+it.each(["running", "stream", "draft", "loading", "unbound"])(
+  "defers checkpoint reconciliation while %s",
+  async (guard) => {
+    mockInterrupts = [pending("old")];
+    mockGetState.mockResolvedValue({ tasks: [] });
+    if (guard === "running") mockRunning = true;
+    if (guard === "stream") mockStreamLoading = true;
+    if (guard === "draft") mockComposerEmpty = false;
+    if (guard === "loading") mockLoading = true;
+    if (guard === "unbound") mockRemoteId = "another-thread";
+    const result = render(view());
+    expect(mockGetState).not.toHaveBeenCalled();
+    mockRunning = false;
+    mockStreamLoading = false;
+    mockComposerEmpty = true;
+    mockLoading = false;
+    mockRemoteId = undefined;
+    result.rerender(view());
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+  },
+);
+
+it.each(["thread", "interrupts", "running", "stream", "draft", "unmount"])(
+  "discards a delayed checkpoint response after %s changes",
+  async (change) => {
+    let finish!: (state: unknown) => void;
+    mockInterrupts = [pending("old")];
+    mockGetState.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const result = render(view());
+    await waitFor(() => expect(mockGetState).toHaveBeenCalledTimes(1));
+    const finishOriginal = finish;
+    if (change === "thread") mockThreadId = "thread-b";
+    if (change === "interrupts") mockInterrupts = [pending("new")];
+    if (change === "running") mockRunning = true;
+    if (change === "stream") mockStreamLoading = true;
+    if (change === "draft") mockComposerEmpty = false;
+    if (change === "unmount") result.unmount();
+    else result.rerender(view());
+    await act(async () => finishOriginal({ tasks: [] }));
+    expect(mockRefresh).not.toHaveBeenCalled();
+  },
+);
+
+it("rehydrates the authoritative pending checkpoint once after a resume run error", async () => {
+  mockInterrupts = [pending("i1")];
+  const result = render(view());
+  fireEvent.click(screen.getByRole("button", { name: "允许一次" }));
+  await waitFor(() => expect(mockRespond).toHaveBeenCalledTimes(1));
+  mockInterrupts = []; // Official respond optimistically clears interrupts.
+  mockRunError = new Error("factory failed before dispatch");
+  result.rerender(view());
+  await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+  result.rerender(view());
+  expect(mockRefresh).toHaveBeenCalledTimes(1);
+  expect(mockRespond).toHaveBeenCalledTimes(1);
+  expect(mockEndTask).not.toHaveBeenCalled();
+  mockInterrupts = [pending("i1")]; // Only authoritative reload restores choices.
+  result.rerender(view());
+  expect(screen.getByRole("button", { name: "结束任务" })).toBeInTheDocument();
+});
+
+it("does not refresh an unbound or still-loading thread error", () => {
+  mockRunError = new Error("run error");
+  mockLoading = true;
+  const result = render(view());
+  expect(mockRefresh).not.toHaveBeenCalled();
+  mockLoading = false;
+  mockRemoteId = "different-thread";
+  result.rerender(view());
+  expect(mockRefresh).not.toHaveBeenCalled();
+});
+
+it.each([false, true])(
+  "does not treat a later user message error as an old approval resume (rollback=%s)",
+  async (rollback) => {
+    mockInterrupts = [pending("approval-from-task-a")];
+    const result = render(view());
+    mockInterrupts = [];
+    mockRunning = true;
+    result.rerender(view());
+    mockRunning = false;
+    result.rerender(view());
+
+    // Official optimistic messages establish a new user turn before a failed
+    // command can roll them back. The earlier approval must stay retired.
+    mockMessages = [
+      { id: "user-a", role: "user" },
+      { id: "user-b", role: "user" },
+    ];
+    mockRunning = true;
+    result.rerender(view());
+    if (rollback) mockMessages = [{ id: "user-a", role: "user" }];
+    mockRunning = false;
+    mockRunError = new Error("new message request rejected");
+    result.rerender(view());
+    await act(async () => {});
+
+    expect(mockRefresh).not.toHaveBeenCalled();
+    expect(mockRespond).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox")).toBeInTheDocument();
+  },
+);
+
+it("refreshes stale visible approval after a terminal run error without replaying it", async () => {
+  mockInterrupts = [pending("old-ended-interrupt")];
+  mockGetState.mockResolvedValue({ tasks: [] });
+  mockRunError = new Error("model transport failed before any new tool call");
+  const result = render(view());
+  await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+  expect(mockRespond).not.toHaveBeenCalled();
+  expect(mockEndTask).not.toHaveBeenCalled();
+  mockInterrupts = [];
+  result.rerender(view());
+  expect(screen.getByRole("textbox")).toBeInTheDocument();
+  expect(mockRefresh).toHaveBeenCalledTimes(1);
+});
+
+it("preserves a failed submission when the official checkpoint still owns the same approval", async () => {
+  mockInterrupts = [pending("i1")];
+  mockRespond.mockRejectedValueOnce(new Error("transport unavailable"));
+  const result = render(view());
+  fireEvent.click(screen.getByRole("button", { name: "拒绝" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("审批提交失败");
+  mockRunError = new Error("transport unavailable");
+  result.rerender(view());
+  await waitFor(() => expect(mockGetState).toHaveBeenCalledTimes(2));
+  expect(mockRefresh).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert")).toHaveTextContent("审批提交失败");
+  expect(screen.getByRole("button", { name: "拒绝" })).toBeEnabled();
+  expect(mockRespond).toHaveBeenCalledTimes(1);
+});
+
+it("does not replace a failed approval when authoritative checkpoint reading fails", async () => {
+  mockInterrupts = [pending("i1")];
+  const result = render(view());
+  await waitFor(() => expect(mockGetState).toHaveBeenCalledTimes(1));
+  mockGetState.mockRejectedValueOnce(new Error("read unavailable"));
+  mockRunError = new Error("transport unavailable");
+  result.rerender(view());
+  await waitFor(() => expect(mockGetState).toHaveBeenCalledTimes(2));
+  expect(mockRefresh).not.toHaveBeenCalled();
+  expect(mockRespond).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "拒绝" })).toBeEnabled();
+});
+
+it("does not retire an active official runtime when an earlier error is still visible", async () => {
+  mockInterrupts = [pending("i1")];
+  const result = render(view());
+  mockInterrupts = [];
+  mockRunning = true;
+  mockRunError = new Error("earlier physical run error");
+  result.rerender(view());
+  expect(mockRefresh).not.toHaveBeenCalled();
+  mockRunning = false;
+  result.rerender(view());
+  await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+});
+
+it("defers automatic runtime replacement while an unsent draft exists", async () => {
+  mockInterrupts = [pending("stale-interrupt")];
+  mockGetState.mockResolvedValue({ tasks: [] });
+  mockRunError = new Error("terminal model error");
+  mockComposerEmpty = false;
+  const result = render(view());
+  expect(mockRefresh).not.toHaveBeenCalled();
+  mockComposerEmpty = true;
+  result.rerender(view());
+  await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+  expect(mockRespond).not.toHaveBeenCalled();
 });
 it("renders children without interrupts even when Thread is loading", () => {
   mockInterrupts = [];
@@ -330,9 +604,11 @@ it.each(["read", "end"])(
       resolve = done;
     });
     mockInterrupts = [pending("i1")];
+    const result = render(view());
+    // Complete the read-only SDK-projection check before delaying EndTask's own read.
+    await act(async () => {});
     if (stage === "read") mockGetState.mockReturnValueOnce(delayed);
     else mockEndTask.mockReturnValueOnce(delayed);
-    const result = render(view());
     await act(async () =>
       fireEvent.click(screen.getByRole("button", { name: "结束任务" })),
     );
@@ -421,7 +697,8 @@ it.each([false, true])(
     });
     expect(mockEndTask).toHaveBeenCalledTimes(2);
     expect(mockEndTask.mock.calls[1]![0]).toBe(request);
-    expect(mockGetState).toHaveBeenCalledTimes(1);
+    // One projection check and one exact EndTask admission read; Continue adds none.
+    expect(mockGetState).toHaveBeenCalledTimes(2);
     expect(mockRefresh).toHaveBeenCalledTimes(1);
     mockInterrupts = [];
     result.rerender(view());

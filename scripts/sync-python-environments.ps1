@@ -114,6 +114,11 @@ function Install-RfemDevDependencies {
 
 New-UvVenv -Path $devAgent -Prompt "agent-server"
 Sync-UvProject -ProjectPath (Join-Path $root "apps\backend\agent-server")
+if ($LASTEXITCODE -ne 0) { throw "Agent Server dependency sync failed" }
+Invoke-InDirectory -Path (Join-Path $root "apps\backend\agent-server") -Script {
+    & (Join-Path $devAgent "Scripts\python.exe") -m scripts.patch_dev_runtime --apply
+    if ($LASTEXITCODE -ne 0) { throw "Agent Server dev runtime backport failed" }
+}
 
 New-UvVenv -Path $devRfem -Prompt "dlubal-rfem-mcp"
 Install-RfemDevDependencies

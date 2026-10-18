@@ -1,11 +1,18 @@
 import {
   pluginLifecycleMessage,
+  pluginConnectionMessage,
   pluginOperationGuidance,
   pluginOperationMessage,
 } from "@/lib/plugins/plugin-error-guidance";
 import hostSchema from "@/lib/plugins/generated/host-contract.schema.json";
 
 describe("plugin error guidance", () => {
+  it("reports unavailable API services as availability/network without blaming credentials", () => {
+    const message = pluginConnectionMessage("softwareUnavailable");
+    expect(message).toMatch(/软件|API/u);
+    expect(message).toContain("网络");
+    expect(message).not.toMatch(/认证失败|授权受限|额度受限/u);
+  });
   it("covers every category in the generated Host contract", () => {
     const categories = (
       hostSchema as { $defs: Record<string, { enum?: unknown }> }
@@ -26,6 +33,45 @@ describe("plugin error guidance", () => {
     expect(pluginOperationMessage("somethingNew")).toBe(
       "操作未完成：请重试或查看插件诊断。",
     );
+  });
+
+  it.each([
+    "attachmentRejected",
+    "resultUnknown",
+    "missingSecret",
+    "pluginBusy",
+  ])(
+    "keeps shared %s guidance independent of engineering software",
+    (category) => {
+      expect(pluginOperationMessage(category)).not.toMatch(
+        /Rhino|Dlubal|RFEM/iu,
+      );
+    },
+  );
+
+  it("explains attachment security denial without assuming software availability", () => {
+    const message = pluginOperationMessage("attachmentRejected");
+    expect(message).toMatch(/安全.*校验.*未通过/u);
+    expect(message).toMatch(/诊断/u);
+    expect(message).not.toMatch(/保持.*打开/u);
+  });
+
+  it("requires checking unknown engineering results before resubmission", () => {
+    const message = pluginOperationMessage("resultUnknown");
+    expect(message).toMatch(/可能(已|已经)执行/u);
+    expect(message).toMatch(/检查.*模型.*文档/u);
+    expect(message).toMatch(/确认状态前不要再次提交同一操作/u);
+  });
+
+  it("asks for required plugin credentials before continuing", () => {
+    expect(pluginOperationMessage("missingSecret")).toMatch(/保存.*必需凭据/u);
+  });
+
+  it("waits for in-flight work without suggesting an unavailable force stop", () => {
+    const message = pluginOperationMessage("pluginBusy");
+    expect(message).toMatch(/在途操作/u);
+    expect(message).toMatch(/稍后重试/u);
+    expect(message).not.toMatch(/强制停止/u);
   });
 
   it("gives safe next steps for every Rhino public error category", () => {

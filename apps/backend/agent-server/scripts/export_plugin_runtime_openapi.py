@@ -145,6 +145,13 @@ def build_openapi() -> dict:
             ),
             (
                 "post",
+                "/plugin-runtime/host-snapshot",
+                types.HostSnapshotV2,
+                types.RegistryStatusV1,
+                "host",
+            ),
+            (
+                "post",
                 "/plugin-runtime/connectors/{connector_id}/diagnostics/application-info",
                 types.RFEMDiagnosticV2,
                 types.DiagnosticResponseV2,

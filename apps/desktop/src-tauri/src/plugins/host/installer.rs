@@ -23,7 +23,7 @@ use super::{
     marketplace::InstallationAcceptanceV1,
     snapshot::{append_json_snapshot, read_json_snapshot},
     trust::{
-        canonical_bytes, encode_digest, sha256, validate_release_structure, PublisherTrust,
+        canonical_bytes, encode_digest, sha256, validate_release_structure, ReleaseAuthority,
         VerifiedRelease,
     },
     types::{valid_connector_id, valid_digest, PluginError, ReleaseManifestV1},
@@ -510,6 +510,13 @@ fn read_journal_value(path: &Path) -> Result<serde_json::Value, PluginError> {
     read_json_state(path, MAX_JOURNAL_BYTES, MAX_JOURNAL_LOG_BYTES)?.ok_or(PluginError::Tampered)
 }
 
+/// A rejected publication is compensatable only after this Installer proves
+/// exact original Store state and persists cleanup plus an aborted journal.
+pub enum PackageCommitOutcome {
+    Committed(Box<InstallationRecordV2>),
+    SafelyUnpublished(PluginError),
+}
+
 /// Opaque, single-use package installation preparation.
 pub struct PreparedPackageInstall {
     installer_root: PathBuf,
@@ -810,11 +817,13 @@ impl Installer {
     pub fn verify_package_record(
         &self,
         record: &InstallationRecordV2,
-        trust: &PublisherTrust,
+        trust: &dyn ReleaseAuthority,
     ) -> Result<(), PluginError> {
         Self::validate_package_record(record)?;
         trust.verify_installed(&record.original_receipt, &record.acceptance)?;
-        self.verify_package_directory(&self.package_path(&record.release)?, record)
+        self.verify_package_directory(&self.package_path(&record.release)?, record)?;
+        trust.verify_installed(&record.original_receipt, &record.acceptance)?;
+        Ok(())
     }
 
     /// Original signature and historical acceptance are replacement metadata,
@@ -822,7 +831,7 @@ impl Installer {
     pub(crate) fn verify_package_history(
         &self,
         record: &InstallationRecordV2,
-        trust: &PublisherTrust,
+        trust: &dyn ReleaseAuthority,
     ) -> Result<(), PluginError> {
         Self::validate_package_record(record)?;
         trust.authenticate_receipt(&record.original_receipt)
@@ -1063,6 +1072,26 @@ impl Installer {
         cancelled: &AtomicBool,
         report_stage: impl Fn(InstallProgressStage) + Send + Sync,
     ) -> Result<InstallationRecordV2, PluginError> {
+        match self.commit_staged_package_with_publication(
+            prepared,
+            cancelled,
+            report_stage,
+            |save| save(),
+        )? {
+            PackageCommitOutcome::Committed(record) => Ok(*record),
+            PackageCommitOutcome::SafelyUnpublished(error) => Err(error),
+        }
+    }
+
+    pub fn commit_staged_package_with_publication(
+        &self,
+        prepared: PreparedPackageInstall,
+        cancelled: &AtomicBool,
+        report_stage: impl Fn(InstallProgressStage) + Send + Sync,
+        final_publish: impl FnOnce(
+            &mut dyn FnMut() -> Result<(), PluginError>,
+        ) -> Result<(), PluginError>,
+    ) -> Result<PackageCommitOutcome, PluginError> {
         let _guard = self
             .mutation
             .lock()
@@ -1076,7 +1105,13 @@ impl Installer {
         let journal_path = self.root.join("journals").join(format!("{operation}.json"));
         let record = &prepared.journal.record;
         let mut journal = prepared.journal.clone();
-        let mut publication_started = false;
+        let destination = self.package_path(&record.release)?;
+        let destination_preexisting = match fs::symlink_metadata(&destination) {
+            Ok(_) => true,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+            Err(error) => return Err(io_error(error)),
+        };
+        let mut created_destination = false;
         let result = (|| {
             let mut store = self.stored_records()?;
             if sha256(&canonical_bytes(&store)?) != prepared.expected_store_digest {
@@ -1111,16 +1146,12 @@ impl Installer {
             if cancelled.load(Ordering::Acquire) {
                 return Err(PluginError::OperationCancelled);
             }
-            publication_started = true;
-            let destination = self.package_path(&record.release)?;
-            if destination.exists() {
+            if destination_preexisting {
                 self.verify_package_directory(&destination, record)?;
             } else {
                 copy_directory(&staging, &destination)?;
-                if let Err(error) = self.verify_package_directory(&destination, record) {
-                    self.remove_unreferenced_package(&destination)?;
-                    return Err(error);
-                }
+                created_destination = true;
+                self.verify_package_directory(&destination, record)?;
             }
             // Publication crossed the asset boundary. Cancellation can no longer erase this fact.
             store.schema_version = 2;
@@ -1140,7 +1171,20 @@ impl Installer {
                 .checked_add(1)
                 .filter(|r| *r <= super::types::MAX_REVISION)
                 .ok_or(PluginError::RevisionConflict)?;
-            self.save_stored_records(&store)?;
+            // This is the sole final market critical section. The caller may
+            // authorize and invoke this save, but cannot wrap hashing/copying,
+            // progress callbacks or readback while holding market authority.
+            let mut save_invoked = false;
+            final_publish(&mut || {
+                if save_invoked {
+                    return Err(PluginError::InvalidContract);
+                }
+                save_invoked = true;
+                self.save_stored_records(&store)
+            })?;
+            if !save_invoked {
+                return Err(PluginError::ResultUnknown);
+            }
             // Read back the committed record and every asset before reporting package success.
             let committed = self
                 .package_records()?
@@ -1161,19 +1205,43 @@ impl Installer {
             report_stage(InstallProgressStage::Activating);
             Ok(committed)
         })();
-        self.cleanup_prepared_paths(&prepared)?;
-        // Once publication starts, an error does not prove its partial destination was removed.
-        // Leave that journal recoverable unless absence is positively confirmed.
-        if result.is_err()
-            && (!publication_started
-                || self.package_path(&record.release).is_ok_and(|destination| {
-                    matches!(fs::symlink_metadata(destination), Err(error)
+        match result {
+            Ok(committed) => {
+                self.cleanup_prepared_paths(&prepared)?;
+                Ok(PackageCommitOutcome::Committed(Box::new(committed)))
+            }
+            Err(error) => {
+                // A save error can follow a real commit. Exact canonical
+                // readback, under this mutation owner, is the only absence proof.
+                let current = self.stored_records()?;
+                if sha256(&canonical_bytes(&current)?) != prepared.expected_store_digest {
+                    self.cleanup_prepared_paths(&prepared)?;
+                    return Err(error);
+                }
+                if created_destination {
+                    for item in &current.installations {
+                        let release = match item {
+                            StoredInstallation::Legacy(record) => &record.release,
+                            StoredInstallation::Package(record) => &record.release,
+                        };
+                        if self.package_path(release)? == destination {
+                            return Err(PluginError::ResultUnknown);
+                        }
+                    }
+                    self.remove_unreferenced_package(&destination)?;
+                } else if !destination_preexisting
+                    && !matches!(fs::symlink_metadata(&destination), Err(error)
                         if error.kind() == std::io::ErrorKind::NotFound)
-                }))
-        {
-            self.abort_prepared_journal(&prepared)?;
+                {
+                    // A failed copy without positive ownership/absence proof
+                    // must retain its journal and maintenance grant.
+                    return Err(PluginError::ResultUnknown);
+                }
+                self.cleanup_prepared_paths(&prepared)?;
+                self.abort_prepared_journal(&prepared)?;
+                Ok(PackageCommitOutcome::SafelyUnpublished(error))
+            }
         }
-        result
     }
 
     /// Explicitly discard only this operation's private staging tree and archive.
@@ -1237,7 +1305,7 @@ impl Installer {
         &self,
         connector: &str,
         software: super::types::SoftwareIdentityV1,
-        trust: &PublisherTrust,
+        trust: &dyn ReleaseAuthority,
         cancelled: &AtomicBool,
         activate: impl FnOnce(&InstallationRecordV1, &Path) -> Result<(), PluginError>,
     ) -> Result<InstallationRecordV2, PluginError> {
@@ -1280,7 +1348,11 @@ impl Installer {
         }
         item.software_identity = Some(software.clone());
         let native_record = Self::legacy_native_record(item, &software.safe_identity);
-        let result = activate(&native_record, &self.package_path(&item.release)?);
+        let result = activate(&native_record, &self.package_path(&item.release)?).and_then(|()| {
+            trust
+                .verify_installed(&item.original_receipt, &item.acceptance)
+                .map(|_| ())
+        });
         item.native_activation = if result.is_ok() {
             NativeActivationStateV2::PendingStart
         } else {
@@ -1766,6 +1838,20 @@ impl Installer {
         self.save_stored_records(&stored)
     }
 
+    pub(crate) fn existing_resource_data_directory(
+        &self,
+        connector: &str,
+    ) -> Result<PathBuf, PluginError> {
+        if !valid_connector_id(connector) {
+            return Err(PluginError::InvalidContract);
+        }
+        let path = checked_existing_path(&self.root, &Path::new("runtime-state").join(connector))?;
+        if !path.is_dir() {
+            return Err(PluginError::StorageUnavailable);
+        }
+        Ok(path)
+    }
+
     pub(crate) fn prepare_resource_data_directory(
         &self,
         connector: &str,
@@ -1833,7 +1919,7 @@ impl Installer {
     pub fn package_skill_files(
         &self,
         record: &InstallationRecordV2,
-        trust: &PublisherTrust,
+        trust: &dyn ReleaseAuthority,
     ) -> Result<Vec<InstalledSkillFiles>, PluginError> {
         let _guard = self
             .mutation
@@ -1903,7 +1989,7 @@ impl Installer {
                 return Err(PluginError::Tampered);
             }
         }
-        skills
+        let files = skills
             .into_iter()
             .map(|(id, files)| {
                 if !files.contains_key("SKILL.md") {
@@ -1911,7 +1997,9 @@ impl Installer {
                 }
                 Ok(InstalledSkillFiles { id, files })
             })
-            .collect()
+            .collect::<Result<Vec<_>, PluginError>>()?;
+        trust.verify_installed(&current.original_receipt, &current.acceptance)?;
+        Ok(files)
     }
 
     pub(crate) fn set_package_enabled(
@@ -1919,7 +2007,7 @@ impl Installer {
         package_id: &str,
         expected_revision: u64,
         enabled: bool,
-        trust: &PublisherTrust,
+        trust: &dyn ReleaseAuthority,
     ) -> Result<(), PluginError> {
         let _guard = self
             .mutation
@@ -1944,6 +2032,7 @@ impl Installer {
         if enabled {
             self.verify_package_directory(&self.package_path(&record.release)?, record)?;
         }
+        trust.verify_installed(&record.original_receipt, &record.acceptance)?;
         if record.enabled == enabled {
             return Ok(());
         }
@@ -2397,7 +2486,7 @@ impl Installer {
     fn read_uninstall_journal(
         &self,
         operation_id: Uuid,
-        trust: &PublisherTrust,
+        trust: &dyn ReleaseAuthority,
     ) -> Result<PackageUninstallJournal, PluginError> {
         let raw = read_journal_value(&self.uninstall_path(operation_id)?)?;
         let journal: PackageUninstallJournal =
@@ -2559,7 +2648,7 @@ impl Installer {
         package_id: &str,
         expected_store_revision: u64,
         operation_id: Uuid,
-        trust: &PublisherTrust,
+        trust: &dyn ReleaseAuthority,
     ) -> Result<PackageUninstallJournal, PluginError> {
         if !super::types::valid_domain_id(package_id) {
             return Err(PluginError::InvalidContract);
@@ -2646,13 +2735,127 @@ impl Installer {
         Ok(journal)
     }
 
+    /// Reconcile only the native-loading projection produced by this removal's
+    /// peer teardown. The original request identity remains immutable in OperationStore.
+    /// Every other byte of the prepared target Store/configuration must match.
+    pub(crate) fn reconcile_uninstall_native_observation(
+        &self,
+        operation_id: Uuid,
+        original_revision: u64,
+        trust: &dyn ReleaseAuthority,
+    ) -> Result<PackageUninstallJournal, PluginError> {
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let journal = self.read_uninstall_journal(operation_id, trust)?;
+        if journal.phase != PackageUninstallPhase::Prepared {
+            return Ok(journal);
+        }
+        let original_store_revision = journal.expected_store_revision;
+        let journal = Self::checked_uninstall_native_observation(
+            journal,
+            &self.stored_records()?,
+            original_revision,
+        )?;
+        if journal.expected_store_revision != original_store_revision {
+            self.save_uninstall_journal(&journal)?;
+        }
+        Ok(journal)
+    }
+
+    /// Read-only eligibility before asking the CURRENT Agent for new authority.
+    /// A retained journal alone is never a maintenance grant.
+    pub(crate) fn inspect_prepared_uninstall_retry(
+        &self,
+        package_id: &str,
+        operation_id: Uuid,
+        original_revision: u64,
+        archive_digest: &str,
+        trust: &dyn ReleaseAuthority,
+    ) -> Result<(), PluginError> {
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let journal = self.read_uninstall_journal(operation_id, trust)?;
+        if journal.phase != PackageUninstallPhase::Prepared {
+            return Err(PluginError::ResultUnknown);
+        }
+        if journal.record.release.package_id != package_id
+            || journal.record.archive_digest != archive_digest
+        {
+            return Err(PluginError::RevisionConflict);
+        }
+        let journal = Self::checked_uninstall_native_observation(
+            journal,
+            &self.stored_records()?,
+            original_revision,
+        )?;
+        self.verify_package_record(&journal.record, trust)
+    }
+
+    fn checked_uninstall_native_observation(
+        mut journal: PackageUninstallJournal,
+        store: &InstallationsV2,
+        original_revision: u64,
+    ) -> Result<PackageUninstallJournal, PluginError> {
+        let next_revision = original_revision
+            .checked_add(1)
+            .ok_or(PluginError::RevisionConflict)?;
+        if journal.expected_store_revision != original_revision
+            && journal.expected_store_revision != next_revision
+        {
+            return Err(PluginError::RevisionConflict);
+        }
+        if Self::uninstall_store_matches(store, &journal)? {
+            return Ok(journal);
+        }
+        if journal.expected_store_revision != original_revision
+            || store.revision != next_revision
+            || journal.record.native_activation != NativeActivationStateV2::Active
+        {
+            return Err(PluginError::RevisionConflict);
+        }
+        let mut normalized = store.clone();
+        normalized.revision = original_revision;
+        let current = normalized
+            .installations
+            .iter_mut()
+            .find_map(|item| match item {
+                StoredInstallation::Package(record)
+                    if record.connector_instance_id == journal.record.connector_instance_id =>
+                {
+                    Some(record)
+                }
+                _ => None,
+            })
+            .ok_or(PluginError::RevisionConflict)?;
+        if current.native_activation != NativeActivationStateV2::PendingStart {
+            return Err(PluginError::RevisionConflict);
+        }
+        let observed = current.as_ref().clone();
+        current.native_activation = NativeActivationStateV2::Active;
+        // Also binds all OTHER installations/configurations, not only this plugin.
+        let target = Self::uninstall_target_store(&normalized, &journal)?;
+        if sha256(&canonical_bytes(&target)?) != journal.committed_store_digest {
+            return Err(PluginError::RevisionConflict);
+        }
+        journal.record = observed;
+        journal.expected_store_revision = store.revision;
+        journal.committed_store_digest = sha256(&canonical_bytes(&Self::uninstall_target_store(
+            store, &journal,
+        )?)?);
+        Ok(journal)
+    }
+
     /// Trusted Manager calls this only after native removal/absence and execution drain
     /// have been observed under its current maintenance grant. Recovery never calls it.
     pub fn commit_package_uninstall(
         &self,
         operation_id: Uuid,
         expected_store_revision: u64,
-        trust: &PublisherTrust,
+        trust: &dyn ReleaseAuthority,
     ) -> Result<PackageUninstallJournal, PluginError> {
         let _guard = self
             .mutation
@@ -2758,7 +2961,7 @@ impl Installer {
         operation_id: Uuid,
         request: &super::agent_contract_generated::MaintenanceRequestV1,
         checked_finish_decision: &super::agent_contract_generated::MaintenanceDecisionV1,
-        trust: &PublisherTrust,
+        trust: &dyn ReleaseAuthority,
     ) -> Result<PackageUninstallJournal, PluginError> {
         // Trusted Manager supplies the actual complete-maintenance ACK after absence publication.
         // A begin grant has the same wire shape and is not itself proof of settlement.
@@ -2794,7 +2997,7 @@ impl Installer {
         &self,
         operation_id: Uuid,
         expected_store_revision: u64,
-        trust: &PublisherTrust,
+        trust: &dyn ReleaseAuthority,
         native_store: &dyn super::secrets::PluginSecretStore,
     ) -> Result<PackageUninstallJournal, PluginError> {
         let _guard = self
@@ -2945,7 +3148,7 @@ impl Installer {
     pub fn retained_package_uninstall(
         &self,
         package_id: &str,
-        trust: &PublisherTrust,
+        trust: &dyn ReleaseAuthority,
     ) -> Result<Option<PackageUninstallJournal>, PluginError> {
         if !super::types::valid_domain_id(package_id) {
             return Err(PluginError::InvalidContract);

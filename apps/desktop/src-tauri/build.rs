@@ -12,6 +12,7 @@ fn main() {
             "set_application_permission_profile",
             "reset_application_permission_profile",
             "list_plugins",
+            "refresh_plugin_marketplace",
             "get_plugin",
             "install_plugin",
             "update_plugin_generic",

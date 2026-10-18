@@ -2425,6 +2425,35 @@
       }
     },
     "/plugin-runtime/host-snapshot": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HostSnapshotV2"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryStatusV1"
+                }
+              }
+            },
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "hostBearer": []
+          }
+        ]
+      },
       "put": {
         "requestBody": {
           "content": {

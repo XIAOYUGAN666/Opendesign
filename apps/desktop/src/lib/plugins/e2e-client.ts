@@ -197,6 +197,9 @@ export function createPluginHostClient(): PluginHostClient {
     async list() {
       return [...plugins.values()].map((p) => structuredClone(p));
     },
+    async refreshMarketplace() {
+      return [...plugins.values()].map((p) => structuredClone(p));
+    },
     async get(id) {
       return structuredClone(get(id));
     },

@@ -235,6 +235,18 @@ async def host_status(request: Request) -> JSONResponse:
     )
 
 
+async def host_snapshot_receipt(request: Request) -> JSONResponse:
+    if (denied := authorize(request, "host")) is not None:
+        return denied
+    try:
+        registry = get_plugin_runtime_composition().registry
+        snapshot = await body(request, HostSnapshotV2, context=await registry.snapshot_context())
+        await registry.require_snapshot_receipt(snapshot)
+        return response(RegistryStatusV1, await registry.status())
+    except PluginRuntimeError as error:
+        return failure(error)
+
+
 async def renew(request: Request) -> JSONResponse:
     if (denied := authorize(request, "host")) is not None:
         return denied
@@ -527,6 +539,7 @@ routes = [
         methods=["GET", "PUT"],
     ),
     Route("/plugin-runtime/host-snapshot", host_snapshot, methods=["PUT"]),
+    Route("/plugin-runtime/host-snapshot", host_snapshot_receipt, methods=["POST"]),
     Route("/plugin-runtime/status", host_status, methods=["GET"]),
     Route("/plugin-runtime/renew", renew, methods=["POST"]),
     Route("/plugin-runtime/connectors/{connector_id}/drain", drain, methods=["POST"]),

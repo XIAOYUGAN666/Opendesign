@@ -66,6 +66,13 @@ pub struct RegistryStatus {
     pub connectors: Vec<ConnectorStatus>,
 }
 
+/// Liveness only; expiry never authorizes replay of a maintenance or tool request.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum LeaseRenewal {
+    Active(RegistryStatus),
+    Expired,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConnectorStatus {
@@ -151,6 +158,101 @@ impl AgentPluginClient {
                 }),
         )
         .await
+    }
+
+    pub(crate) async fn renew_liveness(
+        &self,
+        host_generation: &str,
+        revision: u64,
+    ) -> Result<LeaseRenewal, PluginError> {
+        validate_host(host_generation, revision)?;
+        let response = self
+            .send_request(
+                self.client
+                    .post(format!("{}/plugin-runtime/renew", self.endpoint))
+                    .json(&HostRevision {
+                        schema_version: 1,
+                        host_generation,
+                        revision,
+                    }),
+            )
+            .await?;
+        if response.status() == StatusCode::CONFLICT {
+            let category = Self::conflict_category(response).await?;
+            #[cfg(debug_assertions)]
+            eprintln!(
+                "[plugins][publication] renewRejected revision={revision}, category={}",
+                match category.as_str() {
+                    "leaseExpired" => "leaseExpired",
+                    "staleRevision" => "staleRevision",
+                    _ => "other",
+                }
+            );
+            return match category.as_str() {
+                "leaseExpired" => Ok(LeaseRenewal::Expired),
+                _ => Err(PluginError::AttachmentRejected),
+            };
+        }
+        self.decode_response(response)
+            .await
+            .map(LeaseRenewal::Active)
+    }
+
+    // The two recovery routes recognize only their exact, bounded error shape;
+    // malformed/oversized errors and arbitrary stale revisions stay rejected.
+    async fn conflict_category(mut response: reqwest::Response) -> Result<String, PluginError> {
+        if response
+            .content_length()
+            .is_some_and(|length| length > 1024)
+        {
+            return Err(PluginError::AttachmentRejected);
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|_| PluginError::AgentUnavailable)?
+        {
+            if bytes.len() + chunk.len() > 1024 {
+                return Err(PluginError::AttachmentRejected);
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Failure {
+            error: Category,
+        }
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Category {
+            category: String,
+        }
+        serde_json::from_slice::<Failure>(&bytes)
+            .map(|value| value.error.category)
+            .map_err(|_| PluginError::AttachmentRejected)
+    }
+
+    pub(crate) async fn snapshot_receipt(
+        &self,
+        snapshot: &super::agent_contract_generated::HostSnapshotV2,
+    ) -> Result<Option<RegistryStatus>, PluginError> {
+        let bytes = super::agent_contract_validation::encode_private_control(snapshot)?;
+        let response = self
+            .send_request(
+                self.client
+                    .post(format!("{}/plugin-runtime/host-snapshot", self.endpoint))
+                    .header("Content-Type", "application/json")
+                    .body(bytes),
+            )
+            .await?;
+        if response.status() == StatusCode::CONFLICT {
+            return match Self::conflict_category(response).await?.as_str() {
+                "snapshotNotAccepted" => Ok(None),
+                _ => Err(PluginError::AttachmentRejected),
+            };
+        }
+        self.decode_response(response).await.map(Some)
     }
 
     pub async fn publish_installation(
@@ -286,6 +388,10 @@ impl AgentPluginClient {
                         "{}/plugin-runtime/connectors/{connector_id}/diagnostics/application-info",
                         self.endpoint
                     ))
+                    // The Agent bounds discovery plus this one read at 15s.
+                    // Allow its typed outcome and cleanup to return before the
+                    // caller records transport uncertainty. No request is retried.
+                    .timeout(Duration::from_secs(20))
                     .json(request),
             )
             .await?;
@@ -340,12 +446,20 @@ impl AgentPluginClient {
         &self,
         request: reqwest::RequestBuilder,
     ) -> Result<T, PluginError> {
-        let response = request
+        self.decode_response(self.send_request(request).await?)
+            .await
+    }
+
+    async fn send_request(
+        &self,
+        request: reqwest::RequestBuilder,
+    ) -> Result<reqwest::Response, PluginError> {
+        request
             .bearer_auth(&self.runtime_token)
             .send()
             .await
             .map_err(|_error| {
-                #[cfg(test)]
+                #[cfg(any(test, debug_assertions))]
                 {
                     let error = &_error;
                     let mut source = std::error::Error::source(&error);
@@ -363,10 +477,16 @@ impl AgentPluginClient {
                         error.is_timeout(), error.is_connect(), error.is_body(), error.is_request());
                 }
                 PluginError::AgentUnavailable
-            })?;
+            })
+    }
+
+    async fn decode_response<T: for<'de> Deserialize<'de>>(
+        &self,
+        response: reqwest::Response,
+    ) -> Result<T, PluginError> {
         if response.status() != StatusCode::OK {
             let server_error = response.status().is_server_error();
-            #[cfg(test)]
+            #[cfg(any(test, debug_assertions))]
             {
                 let mut response = response;
                 let status = response.status().as_u16();
@@ -399,7 +519,7 @@ impl AgentPluginClient {
                         )
                     });
                 eprintln!(
-                    "control test failure: status={status}, safeCategory={}",
+                    "[plugins][agent-control] status={status}, safeCategory={}",
                     category.as_deref().unwrap_or("unclassified")
                 );
             }
@@ -479,4 +599,86 @@ fn validate_snapshot(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod lease_renewal_tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    async fn reply(status: u16, body: &str) -> Result<LeaseRenewal, PluginError> {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let body = body.to_owned();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = vec![0; 65536];
+            let length = stream.read(&mut request).await.unwrap();
+            let request = String::from_utf8_lossy(&request[..length]);
+            assert!(request.starts_with("POST /plugin-runtime/renew HTTP/1.1"));
+            assert!(request.contains("\"revision\":7"));
+            stream.write_all(format!("HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
+        });
+        let client = AgentPluginClient::new(
+            &endpoint,
+            "test-runtime-token-0123456789abcdef0123456789".into(),
+        )
+        .unwrap();
+        let result = client
+            .renew_liveness("123e4567-e89b-12d3-a456-426614174000", 7)
+            .await;
+        server.await.unwrap();
+        result
+    }
+
+    #[tokio::test]
+    async fn exact_conflict_expiry_is_a_liveness_outcome_only() {
+        assert_eq!(
+            reply(409, r#"{"error":{"category":"leaseExpired"}}"#).await,
+            Ok(LeaseRenewal::Expired)
+        );
+    }
+
+    #[tokio::test]
+    async fn other_denials_and_malformed_expiry_cannot_enable_recovery() {
+        for body in [
+            r#"{"error":{"category":"staleRevision"}}"#,
+            r#"{"error":{"category":"hostRevoked"}}"#,
+            r#"{"error":{"category":"leaseExpired","unexpected":true}}"#,
+            r#"{"error":{"category":"leaseExpired"},"unexpected":true}"#,
+            r#"{"error":{"category":"leaseExpired"}} trailing"#,
+        ] {
+            assert_eq!(reply(409, body).await, Err(PluginError::AttachmentRejected));
+        }
+        assert_eq!(
+            reply(403, r#"{"error":{"category":"leaseExpired"}}"#).await,
+            Err(PluginError::AttachmentRejected)
+        );
+        assert_eq!(
+            reply(503, r#"{"error":{"category":"leaseExpired"}}"#).await,
+            Err(PluginError::AgentUnavailable)
+        );
+        let oversized = format!(
+            "{}{}",
+            r#"{"error":{"category":"leaseExpired"}}"#,
+            " ".repeat(1024)
+        );
+        assert_eq!(
+            reply(409, &oversized).await,
+            Err(PluginError::AttachmentRejected)
+        );
+    }
+
+    #[tokio::test]
+    async fn successful_renewal_preserves_registry_status() {
+        let result = reply(200, r#"{"schemaVersion":1,"hostGeneration":"123e4567-e89b-12d3-a456-426614174000","revision":7,"leaseActive":true,"connectors":[]}"#).await.unwrap();
+        assert!(matches!(
+            result,
+            LeaseRenewal::Active(RegistryStatus {
+                revision: 7,
+                lease_active: true,
+                ..
+            })
+        ));
+    }
 }

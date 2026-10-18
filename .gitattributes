@@ -4,6 +4,7 @@ apps/desktop/src-tauri/resources/plugins/schemas/agent-plugins-1.0.0.schema.json
 apps/desktop/src-tauri/resources/plugins/schemas/host-contract.v3.schema.json -text
 apps/desktop/src-tauri/resources/plugins/schemas/native-extension-v1.schema.json -text
 apps/desktop/src-tauri/resources/plugins/schemas/plugin-configuration.schema.json -text
+apps/desktop/src-tauri/resources/plugins/schemas/bridge-control-v2.schema.json -text
 # Agent owner bundles and their private Host mirror have byte-bound identities.
 apps/backend/agent-server/schema/plugin-runtime.openapi.json -text
 apps/backend/agent-server/schema/plugin-runtime.schema.json -text

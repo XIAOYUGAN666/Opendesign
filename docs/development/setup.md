@@ -25,6 +25,21 @@ pnpm install --frozen-lockfile
 
 Desktop 使用 pnpm 的 isolated linker；不要创建仓库根 Python environment，也不要混用 deployable unit 的 interpreter。
 
+### Agent 本地开发运行库修补
+
+初始化脚本在 Agent 的 `uv sync --frozen` 后运行 `scripts.patch_dev_runtime --apply`，仅对锁定的 `langgraph-runtime-inmem==0.34.0` 安装两行写盘登记修补：保留仍存活的空分片，避免临时 state/history reader 替换实际分片的周期写盘登记。脚本校验两个源码文件修改前后完整 SHA-256；版本或源码不匹配时拒绝，不猜测兼容其他版本。依据是[上游问题 #8298](https://github.com/langchain-ai/langgraph/issues/8298)及独立 CLI 回归测试，不改变 checkpoint 格式、审批或 Agent Runtime。
+
+单独重装 Agent 环境后，先停止 Desktop、独立 Agent CLI 和使用该环境的测试，再执行：
+
+```powershell
+cd apps\backend\agent-server
+uv sync --frozen
+.\.venv\Scripts\python.exe -m scripts.patch_dev_runtime --apply
+.\.venv\Scripts\python.exe -m scripts.patch_dev_runtime
+```
+
+最后一条仅校验。正常启动不修补依赖、不扫描或迁移历史数据；官方版本提供等价修复并通过回归后删除这项安装步骤。该修补保留开发运行库的周期写盘窗口，不承诺任意硬杀零丢失，也不能恢复原本没有写入磁盘的 checkpoint。正常退出仍须等待官方 shutdown 和持久化关闭完成。
+
 ## 配置 owner
 
 ### 聊天附件提取

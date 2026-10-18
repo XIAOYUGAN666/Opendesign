@@ -13,6 +13,7 @@ from app.agent.plugin_runtime.preferences import (
 )
 from app.agent.plugin_runtime.registry import PluginRegistry
 from app.agent.plugin_runtime.types import ToolPreferenceV1
+from app.agent.run_context import EffectiveRunContext
 from fastmcp import Client, FastMCP
 from langchain_core.messages import HumanMessage
 from tests.agent.test_approval_middleware import (
@@ -185,6 +186,59 @@ async def test_matching_generation_reconnect_preserves_action_hash(monkeypatch):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("stage", ["unverified", "admission", "handler", "exit"])
+async def test_plugin_admission_refusal_is_not_an_unknown_engineering_dispatch(monkeypatch, stage):
+    from contextlib import asynccontextmanager
+    from app.agent.plugin_runtime.registry import PluginRuntimeError
+    from app.agent.plugin_runtime.types import ToolPreferenceV2
+    from tests.agent.test_plugin_discovery import v2_descriptor
+
+    scope, context, entry, call = frozen_fixture(monkeypatch)
+    calls = []
+
+    class Admission:
+        @asynccontextmanager
+        async def admit_scope(self, descriptor, *, scope_ref):
+            if stage == "admission":
+                raise PluginRuntimeError("scopeUnavailable")
+            yield
+            if stage == "exit":
+                raise PluginRuntimeError("resultUnknown")
+
+    async def invoke():
+        calls.append(call["id"])
+        if stage == "handler":
+            # The same category after invocation is not a pre-dispatch receipt.
+            raise PluginRuntimeError("engineeringConnectionUnavailable")
+        return "synthetic"
+
+    wrapped = wrap_plugin_tool(entry.tool.model_copy(update={"coroutine": invoke}),
+        descriptor=v2_descriptor(connectionState="storedUnverified" if stage == "unverified" else "connected"),
+        native_name=entry.native_tool_name, scope_ref=scope.reference, registry=Admission(),
+        frozen_selection=ToolPreferenceV2(nativeToolName=entry.native_tool_name, permission="ask", semanticFingerprint="sha256:" + "a" * 64))
+    entry = replace(entry, tool=wrapped)
+    middleware = ApprovalPolicyMiddleware(registry_service=PluginToolCatalog({entry.adapter_tool_name: entry}))
+    runtime = Runtime(ApprovalStore())
+    state = {"effective_run_context": context, "messages": [HumanMessage(content="fixture")]}
+    response = await middleware.awrap_model_call(ModelRequest(state, runtime, [wrapped]), lambda _: model_handler(call))
+    permitted = {**state, **response.command.update}
+
+    async def handler(request):
+        return await wrapped.ainvoke({**request.tool_call, "type": "tool_call"})
+
+    result = await middleware.awrap_tool_call(ToolRequest(permitted, runtime, call), handler)
+    assert result.status == "error" and result.tool_call_id == call["id"]
+    attempts = [value for (namespace, _), value in runtime.store.values.items() if namespace[:2] == ("approval", "execution-attempts")]
+    assert len(attempts) == 1
+    if stage in {"unverified", "admission"}:
+        assert result.content == ("engineeringConnectionUnavailable" if stage == "unverified" else "scopeUnavailable")
+        assert calls == [] and attempts[0]["state"] == "completed" and attempts[0]["resultStatus"] == "tool_error"
+    else:
+        assert result.content == "EXECUTION_RESULT_UNKNOWN"
+        assert calls == [call["id"]] and attempts[0]["state"] == "unknown"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("unknown", [False, True])
 async def test_prior_claim_never_dispatches_twice_after_matching_reconnect(monkeypatch, unknown):
     scope, context, entry, call = frozen_fixture(monkeypatch)
@@ -335,7 +389,7 @@ async def test_real_mcp_discovery_matching_generation_keeps_original_claim(monke
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("outcome", ["completed", "unknown", "reject", "harddeny", "contract"])
+@pytest.mark.parametrize("outcome", ["completed", "unknown", "reject", "harddeny", "contract", "next-run"])
 async def test_production_borrow_reconnect_official_resume_and_existing_claim(monkeypatch, outcome):
     from contextlib import asynccontextmanager
     from uuid import UUID, uuid4
@@ -463,6 +517,34 @@ async def test_production_borrow_reconnect_official_resume_and_existing_claim(mo
                         permit=ExecutionPermit.issue(permit_id=uuid4(), identity=identity), handler=handler)
                 assert calls == ([] if outcome == "harddeny" else [1])
             assert discoveries == [1, 2]
+        if outcome == "next-run":
+            previous_context = dict(context)
+            await registry.release_scope(scope.reference)
+            composition.logical_scopes.pop(scope.reference)
+            scope = replace(scope, reference="ps_" + uuid4().hex, logical_run_id=uuid4(),
+                _plugins=(run_scope.CapturedPluginInput(preview, descriptor2, selected),))
+            await registry.acquire_scope(scope)
+            composition.logical_scopes[scope.reference] = scope
+            context = {**context, "logicalRunId": str(scope.logical_run_id), "pluginScopeRef": scope.reference}
+            async with run_scope.borrow_logical_catalog(scope) as next_catalog:
+                next_call = {**call, "id": "next-logical-call"}
+                model.responses = [AIMessage(content="", tool_calls=[next_call]), AIMessage(content="next done")]
+                model.i = 0
+                next_graph = graph_for(next_catalog)
+                next_state = await next_graph.ainvoke(
+                    {"messages": [{"role": "user", "content": "next logical task"}]}, config)
+                next_pending = next_state["pending_permission_actions"][0]
+                assert next_state["effective_run_context"] == context != previous_context
+                assert next_pending["identity"]["logicalRunId"] == str(scope.logical_run_id)
+                assert next_pending["identity"]["toolCallId"] == next_call["id"]
+                assert calls == [1]
+                ended = await next_graph.ainvoke(Command(resume={next_state["__interrupt__"][0].id:
+                    {"decisions": [{"type": "approve"}]}}), config)
+                assert calls == [1, 1]
+                assert not ended.get("pending_permission_actions")
+                with pytest.raises(PluginRuntimeError, match="scopeUnavailable"):
+                    ApprovalPolicyMiddleware._scope_registry(next_catalog,
+                        EffectiveRunContext.model_validate(previous_context))
     finally:
         await registry.release_scope(scope.reference)
         composition.logical_scopes.pop(scope.reference, None)

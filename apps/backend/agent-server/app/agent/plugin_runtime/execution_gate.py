@@ -15,6 +15,10 @@ from app.agent.plugin_runtime.types import (
 )
 
 
+class PluginAdmissionError(PluginRuntimeError):
+    """Local refusal before the MCP coroutine starts; never a peer outcome."""
+
+
 def wrap_plugin_tool(
     tool: BaseTool,
     *,
@@ -39,15 +43,19 @@ def wrap_plugin_tool(
 
         async def guarded_frozen(**arguments: Any):
             if choice.permission == "disabled":
-                raise PluginRuntimeError("toolBlocked")
+                raise PluginAdmissionError("toolBlocked")
             if descriptor.connectionState != "connected":
-                raise PluginRuntimeError("engineeringConnectionUnavailable")
+                raise PluginAdmissionError("engineeringConnectionUnavailable")
             admit_scope = getattr(registry, "admit_scope", None)
             if admit_scope is None:
                 # T20 owns real retained-scope membership and live safety admission.
                 # Never weaken this into the V1 ordinary attachment gate.
-                raise PluginRuntimeError("unsupportedScopeAdmission")
-            async with admit_scope(descriptor, scope_ref=scope_ref):
+                raise PluginAdmissionError("unsupportedScopeAdmission")
+            async with AsyncExitStack() as stack:
+                try:
+                    await stack.enter_async_context(admit_scope(descriptor, scope_ref=scope_ref))
+                except PluginRuntimeError as error:
+                    raise PluginAdmissionError(error.category) from None
                 try:
                     return await invoke(**arguments)
                 except (GraphInterrupt, ToolException, PluginRuntimeError):

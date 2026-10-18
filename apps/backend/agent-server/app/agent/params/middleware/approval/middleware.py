@@ -41,6 +41,7 @@ from app.agent.params.middleware.approval.types import (
     NormalizedAction,
 )
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
+from app.agent.plugin_runtime.execution_gate import PluginAdmissionError
 from app.agent.plugin_runtime.registry import PluginRuntimeError
 from app.agent.params.model.environment import ModelEnvironment
 from app.agent.run_context import EffectiveRunContext
@@ -231,7 +232,11 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
         registry = await self.registry_service.get_registry_for_runtime(request.runtime)
         try:
             registry = self._scope_registry(registry, effective)
-        except PluginRuntimeError:
+        except PluginRuntimeError as error:
+            category = error.category if error.category in {
+                "scopeUnavailable", "capabilityDrift", "toolIdentityMismatch", "toolBlocked",
+            } else "scopeUnavailable"
+            self.logger.warning("permission evaluation denied stage=scope category=%s", category)
             registry = PluginToolCatalog()
         evaluations: list[dict[str, object]] = []
         pending: list[dict[str, object]] = []
@@ -267,7 +272,11 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                     network_mode=effective.sandbox_network_mode,
                 )
                 identity = self._identity(effective, tool_call, action)
-            except (ActionNormalizationError, ValueError):
+            except (ActionNormalizationError, ValueError) as error:
+                category = error.category if isinstance(error, ActionNormalizationError) and error.category in {
+                    "ACTION_UNREGISTERED", "ACTION_ARGUMENTS_INVALID", "ACTION_PATH_INVALID", "ACTION_UNNORMALIZABLE",
+                } else "ACTION_UNNORMALIZABLE"
+                self.logger.warning("permission evaluation denied stage=normalization category=%s", category)
                 evaluations.append(
                     self._evaluation(
                         tool_call=tool_call,
@@ -526,6 +535,15 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
         permit = self._permit_for(request.state, identity)
         if permit is None:
             return _safe_tool_error(tool_call, "PERMISSION_REVIEW_REQUIRED")
+
+        async def invoke_admitted_tool():
+            try:
+                return await handler(request)
+            except PluginAdmissionError as error:
+                # Only the local wrapper can issue this before MCP dispatch.
+                # Peer errors and failures after admission retain unknown semantics.
+                return _safe_tool_error(tool_call, error.category)
+
         try:
             return await ExecutionGate(
                 ExecutionAttemptRepository(request.runtime.store)
@@ -533,7 +551,7 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                 action=action,
                 identity=identity,
                 permit=permit,
-                handler=lambda: handler(request),
+                handler=invoke_admitted_tool,
             )
         except ExecutionGateError as error:
             return _safe_tool_error(tool_call, error.category)

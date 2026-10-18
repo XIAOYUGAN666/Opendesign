@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import logging
 import time
 from collections.abc import Callable
 from contextlib import asynccontextmanager
@@ -23,6 +25,8 @@ from app.agent.plugin_runtime.types import (
 )
 
 _MAX_MAINTENANCE_RECEIPTS = 128
+_MAX_PENDING_SNAPSHOT_HOSTS = 128
+logger = logging.getLogger(__name__)
 
 
 class PluginRuntimeError(RuntimeError):
@@ -34,6 +38,7 @@ class PluginRuntimeError(RuntimeError):
 @dataclass(slots=True)
 class Attachment:
     descriptor: ConnectorDescriptorV1
+    host_generation: str
     catalog: Any = None
     status: str = "attaching"
     draining: bool = False
@@ -70,6 +75,20 @@ class PluginRegistry:
         self._removed_publications = {}
         # Completed control ACKs only: never grants, tool permits or durable state.
         self._maintenance_receipts: dict[str, tuple[str, str, str]] = {}
+        # One accepted control publication, not a replay grant or a live lease.
+        self._snapshot_receipt: bytes | None = None
+        # A negative ACK abandons that request before a late PUT can commit.
+        self._abandoned_snapshot_revisions: dict[str, int] = {}
+
+    @staticmethod
+    def _snapshot_digest(snapshot: HostSnapshotV2) -> bytes:
+        payload = snapshot.model_dump(mode="json")
+        # SecretStr fields are excluded from normal serialization. Include the
+        # exact transport credential in this private digest, never in output.
+        for item, descriptor in zip(payload["connectors"], snapshot.connectors, strict=True):
+            item["bearerToken"] = descriptor.bearerToken.get_secret_value()
+        return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False,
+            separators=(",", ":"), allow_nan=False).encode("utf-8")).digest()
 
     @staticmethod
     def resource(descriptor):
@@ -93,13 +112,32 @@ class PluginRegistry:
         identity = self.resource(descriptor).identity
         return any(grant[0].resource.identity == identity for grant in self._maintenance.values())
 
+    def _maintenance_observation_anchor(self, key):
+        """An original grant may settle its already-observed cold resource."""
+        grant = self._maintenance.get(key)
+        prior = self._observations.get(key)
+        if (grant and grant[1] == self.host_generation and prior
+                and 0 < grant[0].resource.resourceRevision <= grant[0].resource.configurationRevision
+                and grant[0].resource == prior[0].resource
+                and prior[0].generation > 0 and prior[0].sequence > 0):
+            return prior[0]
+        return None
+
     def _resource_idle(self, key, observations=None):
         observations = self._observations if observations is None else observations
         entry = self._known.get(key)
         if entry is None:
             installation = (self._inventory or {}).get(key)
             if not installation:
-                return False
+                anchor = self._maintenance_observation_anchor(key)
+                observation = observations.get(key)
+                required = self._required_observations.get(key, {})
+                return bool(anchor and observation
+                            and observation[0].generation == anchor.generation
+                            and observation[0].sequence > 0 and observation[0].state == "idle"
+                            and self.clock() < observation[1]
+                            and all(generation == observation[0].generation and observation[0].sequence > sequence
+                                    for generation, sequence in required.items()))
             no_history = not any(
                 known.descriptor.identity == installation.resource.identity
                 for known in self._known.values()
@@ -588,10 +626,13 @@ class PluginRegistry:
         return entry
 
     async def replace(self, snapshot: HostSnapshotV1):
+        receipt = self._snapshot_digest(snapshot) if isinstance(snapshot, HostSnapshotV2) else None
         async with self.lock:
             same_host = snapshot.hostGeneration == self.host_generation
             if snapshot.hostGeneration in self._retired_hosts:
                 raise PluginRuntimeError("hostRevoked")
+            if snapshot.revision <= self._abandoned_snapshot_revisions.get(snapshot.hostGeneration, 0):
+                raise PluginRuntimeError("staleRevision")
             if same_host and snapshot.revision <= self.revision:
                 raise PluginRuntimeError("staleRevision")
             if isinstance(snapshot, HostSnapshotV2):
@@ -614,17 +655,30 @@ class PluginRegistry:
                     descriptor = next((item for item in snapshot.connectors if self.resource(item) == observation.resource), None)
                     known = self._known.get(key)
                     installed = inventory.get(key)
+                    anchor = self._maintenance_observation_anchor(key) if same_host else None
                     if descriptor is None and known is None and installed is None:
-                        raise PluginRuntimeError("unknownExecutionResource")
-                    generation = descriptor.generation if descriptor else known.descriptor.generation if known else installed.generation
+                        if anchor is None:
+                            raise PluginRuntimeError("unknownExecutionResource")
+                        generation = anchor.generation
+                    else:
+                        generation = descriptor.generation if descriptor else known.descriptor.generation if known else installed.generation
                     if observation.generation != generation:
                         raise PluginRuntimeError("generationChanged")
                     deadline = self.clock() + (5000 - observation.ageMilliseconds) / 1000
                     previous = observations.get(key)
                     if previous and observation.generation == previous[0].generation and observation.sequence < previous[0].sequence:
+                        logger.warning("Execution observation sequence rejected: package=%s generation=%s previousSequence=%s sequence=%s previousState=%s state=%s",
+                            observation.resource.identity.packageId, observation.generation,
+                            previous[0].sequence, observation.sequence, previous[0].state, observation.state)
                         raise PluginRuntimeError("staleExecutionObservation")
                     if previous and observation.generation == previous[0].generation and observation.sequence == previous[0].sequence:
-                        if observation.state != previous[0].state or observation.generation != previous[0].generation:
+                        # The Host can withdraw a sampled frame after ageing or
+                        # losing its transport proof, without inventing a Provider
+                        # sequence. Only a newer frame can restore execution proof.
+                        if observation.state != previous[0].state and observation.state != "unverifiable":
+                            logger.warning("Execution observation state rejected: package=%s generation=%s sequence=%s previousState=%s state=%s",
+                                observation.resource.identity.packageId, observation.generation,
+                                observation.sequence, previous[0].state, observation.state)
                             raise PluginRuntimeError("staleExecutionObservation")
                         deadline = min(previous[1], deadline)
                     observations[key] = (observation, deadline)
@@ -666,7 +720,9 @@ class PluginRegistry:
                     and not old.revoked
                     and not old.draining
                     and self.same_transport(descriptor, old.descriptor)
-                    and self.clock() < self.expires_at
+                    and (self.clock() < self.expires_at
+                         or (isinstance(snapshot, HostSnapshotV2)
+                             and self.resource(descriptor) == self.resource(old.descriptor)))
                 ):
                     raise PluginRuntimeError("generationChanged")
             next_entries = {}
@@ -688,7 +744,7 @@ class PluginRegistry:
                     next_entries[descriptor.connectorInstanceId] = old
                 else:
                     next_entries[descriptor.connectorInstanceId] = Attachment(
-                        descriptor
+                        descriptor, snapshot.hostGeneration
                     )
                 self._highest_generation[descriptor.connectorInstanceId] = (
                     descriptor.generation
@@ -703,6 +759,7 @@ class PluginRegistry:
                     for entry in entries:
                         entry.revoked = True
                 self._retired_hosts.add(self.host_generation)
+                self._abandoned_snapshot_revisions.pop(self.host_generation, None)
             self._attachments = next_entries
             self.host_generation = snapshot.hostGeneration
             self.revision = snapshot.revision
@@ -725,6 +782,23 @@ class PluginRegistry:
                         self._known_publications[key] = self._publications[entry.descriptor.identity.packageId].publication
             else:
                 self._inventory = None
+            self._snapshot_receipt = receipt
+
+    async def require_snapshot_receipt(self, snapshot: HostSnapshotV2):
+        """Acknowledge a commit or atomically abandon its still-uncommitted PUT."""
+        receipt = self._snapshot_digest(snapshot)
+        async with self.lock:
+            if snapshot.hostGeneration in self._retired_hosts:
+                raise PluginRuntimeError("hostRevoked")
+            if snapshot.hostGeneration != self.host_generation or snapshot.revision > self.revision:
+                host = snapshot.hostGeneration
+                if host not in self._abandoned_snapshot_revisions and len(self._abandoned_snapshot_revisions) >= _MAX_PENDING_SNAPSHOT_HOSTS:
+                    raise PluginRuntimeError("snapshotReceiptUnavailable")
+                self._abandoned_snapshot_revisions[host] = max(
+                    snapshot.revision, self._abandoned_snapshot_revisions.get(host, 0))
+                raise PluginRuntimeError("snapshotNotAccepted")
+            if snapshot.revision != self.revision or receipt != self._snapshot_receipt:
+                raise PluginRuntimeError("staleRevision")
 
     async def attached(
         self,
@@ -767,11 +841,21 @@ class PluginRegistry:
         async with self.lock:
             if expected_revision is not None and self.revision != expected_revision:
                 raise PluginRuntimeError("staleRevision")
-            entry = self._attachments.get(connector_id)
-            if not entry or entry.descriptor.generation != generation:
+            candidates = [*self._attachments.values(), *self._known.values()]
+            for _, retained in self._scopes.values():
+                candidates.extend(retained)
+            entries = {
+                id(entry): entry
+                for entry in candidates
+                if entry.host_generation == self.host_generation
+                and entry.descriptor.connectorInstanceId == connector_id
+                and entry.descriptor.generation == generation
+            }
+            if not entries:
                 raise PluginRuntimeError("generationChanged")
-            entry.draining = True
-            return entry.in_flight
+            for entry in entries.values():
+                entry.draining = True
+            return sum(entry.in_flight for entry in entries.values())
 
     async def eligible(self) -> tuple[ConnectorDescriptorV1, ...]:
         async with self.lock:

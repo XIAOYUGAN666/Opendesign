@@ -111,6 +111,30 @@ async def model_handler(call: dict[str, object]):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("stage,category", [
+    ("scope", "scopeUnavailable"),
+    ("normalization", "ACTION_UNREGISTERED"),
+])
+async def test_denied_evaluation_logs_only_safe_failure_category(monkeypatch, caplog, stage, category):
+    from app.agent.plugin_runtime.registry import PluginRuntimeError
+
+    middleware = ApprovalPolicyMiddleware(registry_service=Registry())
+    if stage == "scope":
+        def unavailable(*_args):
+            raise PluginRuntimeError("scopeUnavailable")
+        monkeypatch.setattr(middleware, "_scope_registry", unavailable)
+    call = {"id": "private-call-marker", "name": "private-tool-marker",
+        "args": {"secret": "private-argument-marker"}}
+    request = ModelRequest(state={"effective_run_context": effective()}, runtime=Runtime(Store()), tools=[])
+    with caplog.at_level("WARNING"):
+        response = await middleware.awrap_model_call(request, lambda _: model_handler(call))
+    assert response.command.update["execution_permits"] == []
+    assert response.command.update["permission_evaluations"][0]["route"] == "deny"
+    assert f"permission evaluation denied stage={stage} category={category}" in caplog.text
+    assert "private-" not in caplog.text
+
+
+@pytest.mark.asyncio
 async def test_baseline_allow_is_checkpointed_before_the_tool_gate() -> None:
     middleware = ApprovalPolicyMiddleware(registry_service=Registry())
     request = ModelRequest(
