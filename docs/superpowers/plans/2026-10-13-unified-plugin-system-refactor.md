@@ -1672,7 +1672,9 @@ assert read_only_verification_has_zero_engineering_effects and no_paid_api_polli
 
 ### Task 33 / T33：Rhino 精确构建、Yak／Bridge 与全部能力实机验收
 
-**2026-10-19 构建及 CI 续验（T33 仍开放）：** 当前待验候选为0.1.5／发行序列4；0.1.4／序列3保留为先前证据，不覆盖同版本制品。两次完整通用构建生成同一 ZIP，SHA-256 `b05b21e860aad8bead9e775c1a52b55a2b4355e68a900921ca61485ba55f32dc`、38,054,690字节。确定性测试先复现隐式 Git 元数据影响 RHP，再在现有项目关闭未声明的 Source Link／SCM 查询；global.json 固定已安装8.0.425并禁用滚动，未修补 SDK。双 TFM 构建及原生104项通过；生产固定管道测试须待 Host／Rhino 正常释放后验证。已验证组件源码已提交并推送至插件仓库 `364437832219b80f987b465a1fdadff8942f4c20`，主仓库 CI 按该真实 SHA 消费；对应 Actions `39149521090` 的四个作业均实际成功（包括原生105项及Provider463通过／1跳过）；Provider新全量463通过／1跳过，新制品消费集成及CI边界4通过；这不勾选T33，不替代正常 Host 更新、用户正常启动 Rhino 后的全部工程能力和生命周期验收。
+**2026-10-19 最新候选及构建根因（T33仍开放）：** `39151344445` 的固定类别诊断确认 nativeBindingMismatch。实际构建仅改变调用方界面语言，两个RHP摘要变化、其余28文件一致；应用未固定MSBuild生成源码的语言。使用[官方支持的子进程语言设置](https://learn.microsoft.com/en-us/dotnet/core/compatibility/sdk/8.0/msbuild-language)固定en-US，3项实际SDK／Git上下文／双语言构建验证通过；没有修补SDK或改变机器设置。最新候选推进至0.1.6／发行序列5，保留原0.1.5及失败证据，不覆盖原摘要。两次完整ZIP均38,054,720字节、SHA-256 `05218370e407992ed22a6d401e4597874bc53f06258c3d2f96a1d80cc8f8ea29`；native摘要 `b9a601f445f06a5f1dce0a26eafc1b24af2116bcfa4f9de2c9f8694227f86716`。Provider468通过／1跳过、Ruff check／109文件format／mypy53文件通过，原生104通过（仅本机固定管道测试等待Rhino正常释放），新制品消费集成及CI边界4通过。六个本任务此前版本测试／打包脚本的格式问题已收敛，未改断言或MCP声明。源码已提交推送 `252aea80b9c2f14d6f71b7aa2e940f611572b205`，远端新构建仍须验证；原生安装、Rhino实际能力及后条件未完成，不勾选T33。
+
+**2026-10-19 构建及 CI 续验（T33 仍开放）：** 当时待验候选为0.1.5／发行序列4；0.1.4／序列3保留为先前证据，不覆盖同版本制品。两次完整通用构建生成同一 ZIP，SHA-256 `b05b21e860aad8bead9e775c1a52b55a2b4355e68a900921ca61485ba55f32dc`、38,054,690字节。确定性测试先复现隐式 Git 元数据影响 RHP，再在现有项目关闭未声明的 Source Link／SCM 查询；global.json 固定已安装8.0.425并禁用滚动，未修补 SDK。双 TFM 构建及原生104项通过；生产固定管道测试须待 Host／Rhino 正常释放后验证。已验证组件源码已提交并推送至插件仓库 `364437832219b80f987b465a1fdadff8942f4c20`，主仓库 CI 按该真实 SHA 消费；对应 Actions `39149521090` 的四个作业均实际成功（包括原生105项及Provider463通过／1跳过）；Provider新全量463通过／1跳过，新制品消费集成及CI边界4通过；这不勾选T33，不替代正常 Host 更新、用户正常启动 Rhino 后的全部工程能力和生命周期验收。
 
 **2026-10-18 Native30／候选增量（T33 仍开放）：** 正常重开的 Rhino 精确构建不变，`测试文件.3dm` 的原 BOX／图层／颜色／属性独立读回保留；另六项只读调用真实成功，均已终态。源码审计和分类测试先复现三个同步只读 handler、再复现22个普通同步 handler 被错误留为 unknown；连同既有10项，35个 handler 逐项声明 Bridge 自身 callback 已返回。该声明不证明工程后条件或第三方事件的后继效果；脚本、泛命令和 GH 仍保守。Release 双 TFM 构建及53项生命周期测试通过，固定控制管道全套须在 Host／Rhino 正常释放后单独验证。Brep 分析不再输出曲线专属的假 is_closed=false，保留实际 is_solid；新 Bridge 实机复验尚未完成。0.1.4／发行序列3完整候选已构建、验包并绑定真实 native 摘要，Provider460通过／1跳过、仓库77通过；未替换当前已加载0.1.3／序列2或旧证据。发行文件名及 SBOM 的旧版本常量已移除，2 RED→11通过；公共构建器仅补回 .NET 实际必需的 ProgramFiles(x86) 环境项，禁止业务密钥继承的红绿测试保留。正常 Host 安装及用户正常启动后验证仍须单独验收。
 
@@ -1807,7 +1809,7 @@ assert unpublished_main_candidate_never_changes_stable_source_view
 
 - Retire `M/apps/backend/plugins/dlubal-rfem/`、`M/apps/backend/plugins/rhino/` 的Provider/native/contracts/build/test源码（准确副本已在P且独立通过；不是只按目录名删除）
 - Modify `M/apps/backend/plugins/{AGENTS.md,docs/architecture.md,docs/README.md}` 为迁出后owner/契约发行边界（不可声称仍有本地Provider运行源码）
-- Remove被替代 `M/apps/desktop/src/components/plugins/plugins/{dlubal-rfem/detail.tsx,dlubal-rfem/credential-panel.tsx,rhino/detail.tsx,rhino/connection-panel.tsx}`
+- 已提前移除 `M/apps/desktop/src/components/plugins/plugins/{dlubal-rfem/detail.tsx,dlubal-rfem/credential-panel.tsx,rhino/detail.tsx,rhino/connection-panel.tsx}`（T36只复核无残留引用）
 - Modify `M/apps/desktop/src-tauri/src/plugins/{manager.rs,commands.rs,operation.rs,presentation.rs}`（清固定名单/专属产品编排与旧控制，保留安全adapter）
 - Modify `M/apps/backend/agent-server/tests/integration/test_plugin_graph_factory.py`（源码独立性替代测试）
 - Modify `M/apps/desktop/src-tauri/tests/plugin_manager.rs`（第三稳定名字的真实通用接入）
