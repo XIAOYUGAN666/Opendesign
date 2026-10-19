@@ -173,6 +173,12 @@ export function PluginDetail({
   const current = snapshot?.key === identity ? snapshot.value : undefined;
   const removalFailed =
     operation?.kind === "uninstall" && operation.state === "failed";
+  const updateIncomplete =
+    operation?.packageId === plugin.packageId &&
+    operation?.operationId === plugin.operationId &&
+    operation?.kind === "update" &&
+    operation.state === "failed" &&
+    (operation.stage === "activating" || operation.stage === "reconciling");
   const busy =
     pending?.key === identity ||
     (configurationPending?.key === promptScope &&
@@ -449,7 +455,7 @@ export function PluginDetail({
                     disabled={!nativeRuntime || busy || removalFailed}
                     onClick={() => void run(() => client.retry(request()))}
                   >
-                    重试激活
+                    {updateIncomplete ? "继续本次更新" : "重试激活"}
                   </Button>
                 ) : null}
                 <Button

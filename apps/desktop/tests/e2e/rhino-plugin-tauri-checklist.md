@@ -1,40 +1,61 @@
 # Rhino 8 Tauri live acceptance checklist
 
-状态：部分验证；此清单逐项区分当前机器盘点、真实 Tauri 安装证据与尚未运行的真实系统验收。未运行项不能由 deterministic tests、私有 runtime package、Yak archive、HTTP readiness 或打开端口推断通过。
+状态：T33 工程功能及生命周期证据已汇总，交付核验中；T34 联合验收、T35 正式签名／Stable 与 T36 最终退役另行验收。下列结论不等于 70 项工具在同一候选全部重新执行，也不等于正式发布通过。
 
-## 机器盘点
+## 当前基线与证明边界（2026-10-20）
 
-- 日期：2026-09-20（Asia/Shanghai）。
-- 命令：Windows PowerShell 只读查询 `HKLM\SOFTWARE\McNeel\Rhinoceros\8.0\Install` 的 `InstallPath`/`Path`，在进程内构造 `Rhino.exe` 与 `Yak.exe` 路径并检查文件存在；输出只保留路径关系布尔值、文件版本、Yak 存在性和 Rhino 是否运行，不输出原始路径或 PID。
-- 结果：Rhino 8 `8.26.25349.19001`；`Path` 与 `InstallPath\System` 一致；`Rhino.exe` 与同目录 `Yak.exe` 均存在；检查时 Rhino 未运行。
-- 安全限制：未启动、关闭或控制 Rhino；未创建 Rhino 文档；未采集进程/文件/网络 trace。Yak 安装 slice 已由真实 Tauri 安装流程验证，但这不等于 Rhino 已加载 Bridge。
-- Production release（2026-09-21）：[`plugin-rhino-v0.1.0`](https://github.com/XIAOYUGAN666/rhino-mcp-releases/releases/tag/plugin-rhino-v0.1.0) 已由独立 `rhino-publisher-v1` key 签名并公开发布；archive SHA-256 为 `6a363ffa98aeaa55645a3e1e27a07aeee09c054ae88bd75370b0b8c6ae8de494`，catalog SHA-256 为 `b31d215b029da2cb30b148efdda587abfb88e63742db9352e3dbbb0edc415915`。
-- 匿名复验：未附认证凭据请求公开 release 页面与两个固定 asset URL；页面 HTTP 200，匿名下载 archive/catalog 的 SHA-256 与签名发布资产一致。Archive 独立 verifier 与 Tauri production signature verifier 均通过；bundled catalog 已包含 Rhino 条目，RFEM 原签名条目字节保持不变。
-- 安全限制：以上是发布资产/目录证据，不代表 Rhino 已加载 Bridge 或真实软件调用成功。
+- 真实软件文件构建为 `8.26.25349.19001`。当前正常 Host 更新到 `0.1.14`／发行序列13，操作 `2d32c9b5-59a1-4823-a45f-e9f60f4759a3` succeeded/completed；官方 Yak 独立列表一致。仅正常重启本轮测试 Rhino 后，真实 MCP 确认 Provider／Bridge 均为0.1.14且匹配，Host MCP／工程连接 ready。
+- 不可变 ZIP 为38,068,606字节，SHA-256 `c71547d00cea931066007700daef9b763bfec174d7d43960aa88dba8dc6d0747`；filesDigest 为 `ebea31c0d53659aa91712d40abbec21a5cea1513b828c41d63297e1a88257cd7`，Provider build 为 `0162a809ed898d90e889b9efefc2298818dcad8711a6cbe86c91c07508dcad3a`。仅测试构建入口和临时签名，不替代 production trust、匿名 Release 下载或正式 Stable Marketplace。
+- 取证仅使用已授权的专用小模型／GH文档，经唯一 assistant-ui Runtime、官方 LangGraph Run／审批、Host 管理的实际 Provider 和 Bridge 完成。TUN保持开启，未操作用户其他大模型；原日常测试文件摘要保持不变。
+- 本计划忽略工作目录的 `task-32-preflight/native44-tool-evidence1155.json` 列出70项各自的实际回执、调用ID、独立后条件或限制。67项有真实成功回执；三项泛命令／脚本保持禁用、未执行。该索引不是运行协议，也不能单凭 success 证明工程正确。
+- 证据累计跨开发候选；变更过的关键路径另在最新候选复验。源码测试、静态 MCP、真实 Host、实际工程后条件分别报告。旧失败、unknown、安装 journal、会话和原工程文件未清零、重建或追认成功。
 
-## Spec 中的 18 项 live cases
+## 真实工具与独立后条件
 
-截至 2026-09-24，Case 1 是 2026-09-20 只读机器盘点；Case 2–3 已在真实 Tauri 进程中完成安装 slice 的部分验证。Case 4 的 Bridge/Provider/Agent 连接已通过；Case 5 的 70 tools discovery 已通过；Case 6 的 v0.1.1 四次只读调用均触发能力声明的 response contract 错误，v0.1.2 已签名发布，尚待本机安装与复验。其余项目继续开放。
+下列工具名称省略统一 `rhino__` 前缀。详细调用ID、具体制品及原始结果保留在上述本地取证目录；表中编号只定位证据，不代表新增运行接口。
 
-1. **Rhino/Yak 安装身份** — `PARTIAL`。执行上述只读注册表/文件版本检查，结果见“机器盘点”；没有把本机真实安装路径写入证据文件。
-2. **安装最终签名 Yak** — `PARTIAL`。真实 Tauri 安装请求已下载、解压、校验并恢复 journal；Yak 列表实际发现 `rhino-mcp-bridge (0.1.0)`。尚未在 Rhino 中加载 Bridge。
-3. **activationPending 且不启动 Rhino** — `PARTIAL`。安装完成后真实 `list_plugins` 观察到 `nativePackageVersion=0.1.0`、`installationState=activationPending`，并保持等待 Rhino；未启动 Rhino。
-4. **人工启动后 Bridge 注册与 Agent attach** — `PARTIAL`。用户授权重启后，真实 Rhino Bridge 注册、Provider `running`、Agent `attached`、Host `ready=true`；尚未执行关闭/重连等生命周期验收。
-5. **70-tool digest、4 Resource、2 Prompt 的真实 MCP discovery** — `PARTIAL`。真实 Agent 发现 70 个工具；4 Resource、2 Prompt 的实际读取尚未核对。
-6. **真实 Rhino/Grasshopper 几何操作与状态核对** — `FAILED / OPEN`。v0.1.1 已安装且 Host/Agent ready，但真实聊天的 `describe_capabilities`、`get_document_summary`、`gh_get_document_info` 和 `get_objects` 均触发 `invalidContract`。根因是原生能力声明中的 `perception` 布尔值违反对象契约，其他调用在兼容性预检时被同一错误拦截。v0.1.2 已修正能力声明及物体响应字段并签名发布，仍待本机安装和真实复验；未创建或修改几何，也未操作 Grasshopper。
-7. **高风险工具默认关闭及 permission/approval** — `OPEN / NOT RUN`。尚无真实 Agent attachment 与用户 approval session。
-8. **跨文档切换期间 RequestContext 固定** — `OPEN / NOT RUN`。未运行暂停中的真实 Rhino/Grasshopper 操作或切换活动文档。
-9. **人工关闭 Rhino 后撤销工具并清理 Provider** — `OPEN / NOT RUN`。没有启动真实连接，未执行关闭操作。
-10. **人工重启 Rhino 后自动恢复** — `OPEN / NOT RUN`。没有真实连接，未重启 Rhino。
-11. **Desktop 关闭时保留 Rhino、回收 Provider/pipe** — `OPEN / NOT RUN`。没有真实连接；未关闭 Desktop/Rhino。
-12. **Provider 一次自动重启、第二次等待显式 retry** — `OPEN / NOT RUN`。仅有 deterministic lifecycle/process tests；没有通过真实 Rhino 的崩溃注入与重试观察。
-13. **更新/卸载后拒绝旧内存 Bridge 重连** — `OPEN / NOT RUN`。尚未在真实 Tauri/Yak 安装状态中执行更新或卸载，也没有真实旧 Bridge 重连观察。
-14. **真实进程/文件/网络 trace 的秘密与路径检查** — `OPEN / NOT RUN`。没有启动 Provider/Rhino；未采集 trace，故不作“未泄露”的 live 声明。
-15. **安装中跨页面导航仍保留 operation** — `OPEN / NOT RUN`。真实 Tauri 中点击 Rhino 安装后切换“知识库/新对话/插件”，返回详情页核对同一 operation ID、阶段、真实字节进度和终态；浏览器 fixture 只能作为 deterministic 辅助证据。
-16. **取消只在后台任务退出后完成** — `OPEN / NOT RUN`。下载阶段点击取消，观察 `正在取消…`、下载停止、临时 archive/staging 清理及最终 `cancelled`；不可逆 publishing/activating 阶段需观察安全拒绝。
-17. **Desktop 重启恢复未完成 operation** — `OPEN / NOT RUN`。关闭并重新打开 OpenDesign，确认未提交 operation 显示 `operationInterrupted` 并可重试，不能永久 busy，也不能删除已提交插件。
-18. **Agent 不可用时仍显示 Host 安装进度** — `OPEN / NOT RUN`。在 Agent Server 未 ready 或断开时启动安装，确认进度仍来自 Tauri Host；Agent attachment/lifecycle 失败不得把安装进度隐藏为不可用。
+| 功能范围         | 实际工具                                                                                                                                                                                                                                                                                              | 独立后条件与限度                                                                                                                                                                                                 |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 基础建模／属性   | create_layer、create_object、create_objects、update_object_attributes                                                                                                                                                                                                                                 | 最新014的1150–1154：1个有效BOX、原6模板层加1测试层；真实移层、颜色和user string改变，名称／可见／锁定／几何保持。混合审批拒绝的另一图层有明确未执行回执且独立读回不存在。批量创建另有历史实际对象与几何读回。    |
+| Boolean          | boolean_union、boolean_intersection、boolean_difference                                                                                                                                                                                                                                               | 真实写入ID与866独立分析关联，实体体积分别12000／4000／4000，源对象保留；1133固定审计通过。                                                                                                                       |
+| 曲线／曲面       | extrude_curve、pipe、loft、offset_curve、split_curve、intersect_curves、project_curve、sweep1                                                                                                                                                                                                         | 真实ID及873／884／886／913／999独立几何：挤出500π、管10π、Loft面积20√1000、偏移2且长30、拆分5+20+5、封闭Sweep体积120／面积248；曲线交点／投影返回与真实曲线读回关联。旧挤出空指标不计通过，使用后续913明确读回。 |
+| 平面区域         | create_planar_region                                                                                                                                                                                                                                                                                  | 最新014的1143–1147：有效单面两边界环域，面积96π、包围盒正确，原30对象保持。显式外部内孔负例仍为unknown；后续独立快照确认没有新对象或误Undo，不把unknown改成“确定未执行”。                                        |
+| 删除／当前层     | delete_object、delete_layer、get_or_set_current_layer                                                                                                                                                                                                                                                 | 新建自有点删除后消失且原30对象不变；空测试层删除后原两层、30对象及GH图保持；当前层设置后真实读回。旧删除unknown未重试。                                                                                          |
+| 修改／选择／撤销 | modify_object、modify_objects、select_objects、undo、redo                                                                                                                                                                                                                                             | 单／批修改均按实际对象读取。976／980确认新点位置和属性，原28对象精确保持；983独立选择读回。969–974真实单步Undo仅移除新点，Redo恢复同GUID及位置，原对象不变。                                                     |
+| Rhino只读／文档  | analyze_objects、describe_capabilities、get_commands、get_document_summary、get_object_attributes、get_object_info、get_objects、get_selected_objects_info、measure_objects、section_profile                                                                                                          | 真实文档／对象／几何／选中项读回；最新1153确认双方014、有效solid、6面12边、体积约24000、面积5200及不变包围盒。能力声明65项native命令不等于70项MCP工程功能全部通过。                                              |
+| 静态工具参考     | get_modeling_guidance、get_module_functions、get_rhinoscript_docs、list_rhinoscript_modules、search_rhinoscript_functions                                                                                                                                                                             | 实际 MCP 文档查询响应；不据参考文档宣称任意脚本已执行。                                                                                                                                                          |
+| GH查询／类型     | gh_batch_get_component_type_info、gh_batch_search_components、gh_get_available_components、gh_get_canvas_state、gh_get_component_info、gh_get_component_type_info、gh_get_document_info、gh_get_graph、gh_get_parameter_value、gh_list_component_categories、gh_list_components、gh_search_components | 实际组件声明与画布／文档读取；命名Addition有真实歧义时失败，使用明确已发现GUID的新读取。最新014六组件三线、端口索引及Sphere真实值已独立读回。                                                                    |
+| GH文档／图       | gh_create_document、gh_build_graph、gh_add_component、gh_layout_components、gh_update_component、gh_connect_components、gh_disconnect_components、gh_mutate_graph                                                                                                                                     | 1046零对象基线；1048独立2+3=5／Panel5／四组件三线；断线、重接和原子图修改分别独立读回，1061得到11，1065恢复2+3=5及独立C。Rhino模型不变。Panel不支持preview更新的旧unknown与成功兄弟操作保留，回滚后条件已读回。  |
+| GH值／求解       | gh_set_parameter_value、gh_expire_solution、gh_run_solution                                                                                                                                                                                                                                           | 最新014的1138–1141：仅按名称R设置11，正常单独求解后Radius仅[11]、单一有效球面包围盒±11、is_modified=true，其他五组件／三线／数学和5及Rhino30对象保持。                                                           |
+| GH清理           | gh_delete_component、gh_clear_graph、gh_clear_canvas                                                                                                                                                                                                                                                  | 1090／1093逐步审批及独立读取：自有C消失→只留Sphere→零对象／零线／零别名，Rhino30对象保持。recompute=false时需正常画布重绘，不宣称强制刷新已实现。                                                                |
+| 图像             | capture_viewport、gh_capture_preview                                                                                                                                                                                                                                                                  | 实际PNG已由Codex查看；GH预览480×360。当前产品模型不支持图像输入，不能称产品模型已理解图片；GH targets仅限定取景边界，不是其他几何可见性隔离。                                                                    |
+| 明确禁用／未执行 | execute_rhinocommon_csharp_code、execute_rhinoscript_python_code、run_command                                                                                                                                                                                                                         | 实际工具偏好revision3保持三项disabled；不为了覆盖率放开高风险泛入口，不宣称正向工程验收通过。                                                                                                                    |
 
-## 关闭条件
+## 安装、审批和资源生命周期
 
-每项 OPEN case 需要在具备 production-signed release 的受控机器上重跑，并仅记录安全版本、结果、日期与脱敏证据引用。任何失败、跳过或尚未发生的动作继续保持 OPEN；完成前 `docs/status.md` 必须保持 Rhino real Tauri/Rhino capability 为部分实现/未验收。
+| 场景                   | 本轮实际证据与当前限制                                                                                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 包安装与原生激活分离   | Rhino尚未运行时包已装、默认开启、不出现Key弹窗；等待正常启动／重启加载Bridge。真正“机器完全未装Rhino”的分支有deterministic检测／Installer验证，没有另一台无软件机器的实证。                 |
+| 更新与加载分离         | 0.1.10、0.1.11、0.1.13、0.1.14的正常Host更新及Yak记录分别保留；新DLL须正常重启Rhino，不能以安装记录推断已加载。最新1135／1136／1153核对实际014。                                            |
+| 卸载与进程内程序集分离 | Native29正常UI卸载成功，精确维护ACK、Yak包不存在；同一候选正常重装默认开启并真实连接。原失败卸载journal保留，未追认；卸包不代表已经卸载Rhino内存中的程序集。                                |
+| 审批／结束任务         | Native23及最新1152混合批准／拒绝回执和独立后条件；Native13／15待审批任务经现有EndTask及同请求继续完成、未执行图层不存在。原失败恢复保留，不换callID重试。                                   |
+| Run与引用              | Native13／23暂停期间关闭插件、另一Thread新任务零调用、旧任务沿冻结配置批准完成并释放引用；busy更新／卸载被安全门拒绝。完整模型工具请求及普通配置的联合矩阵由T34补齐，不冒称当前已完整取证。 |
+| 正常重连／会话保留     | 多次仅正常关闭／重开自有Host与Rhino；旧Thread终态state/history、checkpoint及工具结果保持，未重建。1097对129消息和七项结果逐字核验。此项不是退出桌面后的未完成Run恢复能力。                  |
+| 取消／进程故障         | 受控Provider／Host生命周期和工程unknown回归通过；尚未作最新014真实Provider崩溃注入／安装取消全组合，T34按影响范围补验，不凭Mock升级为实机通过。                                             |
+| Desktop退出            | launcher exit0，但Agent graceful shutdown曾超时；未将其写为优雅退出通过。不强行关闭用户RFEM／Rhino，也不因此增加本期退出Run恢复。                                                           |
+| 市场／发行             | 当前仅测试构建临时签名入口；正式Stable、签名身份、真实Release资产、匿名下载和published视图由T35验收并等待最后确认。                                                                         |
+
+## 应用修复及真实复验
+
+六处关键应用适配修复均留有真实RED→GREEN，未修改官方SDK：删除回执读取、Bridge错误交给官方MCP错误owner、类型端口索引、命名端口不被默认索引覆盖、持久参数替换而非追加、成功修改标记GH文档dirty。平面区域严格边界、Undo归属／逆记录关闭及部分失败回滚也有实际后条件。旧不正确半径[1,5]的GH文件保留；新半径9／11文件分别正常保存，不覆盖原失败证据。
+
+1124原生完整122通过／零跳过（Host和Rhino正常关闭时独占固定管道）；1128 Provider完整498通过／4跳过／2项既有RefResolver警告。四跳过包含实际候选竞争opt-in和三项显式重现构建opt-in；1134再以实际014不可变候选单独运行竞争3项通过，三项重现构建仍未执行。身份1130有14项通过；Ruff／格式／mypy按原始输出记录，不能用这些替代工程验收。
+
+当前Host修复的Rust全库990为237通过／20忽略，正常关闭条件下44集成目标1016共273通过／7忽略；Clippy、check、fmt通过。初次被活跃资源占用或本地旧TFM输出导致的失败分别保留，没有修改断言、超时或安全门来取得通过。
+
+## 保留证据与后续出口
+
+- 本轮BOX已正常另存独立`native44-box-acceptance.3dm`（72,716字节，SHA-256 `631eccf7e2a243e5b4475f7fd6fbe202f7b19fe1cd8679cc2c169182192d48e2`）；31对象Planar模型、此前30对象模型、GH半径11／9／失败文件及所有unknown证据分别保留。原测试文件摘要保持`c01a30a42a08819f8f4e7134e9678e89b1394826d84c16e1098a98d054bd1409`。
+- 最新014打包静态MCP验证1149经官方ClientSession／内存传输实际读取1项resource和3项template代表的四类资源、两个Prompt。它不启动工程Provider、不替代Host认证或工程调用；真实callable仍由MCPAdapter发现。
+- T34补齐联合Run／普通配置／安全结算／离线／UI矩阵；明确记录fixture、真实Host、真实工程层次和未执行项。T35正式公开Stable及市场收录须最后确认，T36旧源码仅按充分替代证据退役。
+- 清理遵循精确路径／引用／活动资源核查。此前27个旧编译目录已删，不重复计空间；当前一次75.83MiB旧展开目录的删除被自动审批拒绝，未执行、未回收，不改用其他手段绕过。当前候选、签名／receipt、会话、工程模型、未知结果和安装journal继续保留。

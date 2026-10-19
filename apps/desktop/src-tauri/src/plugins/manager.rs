@@ -186,6 +186,7 @@ pub struct PluginManager {
     cold_observations: StdMutex<BTreeMap<String, Arc<Mutex<ColdResourceObservation>>>>,
     failed_preparations: StdMutex<BTreeMap<String, Arc<Mutex<FailedPreparation>>>>,
     package_maintenance: StdMutex<BTreeMap<String, ResourceMaintenance>>,
+    native_update_observation: StdMutex<Option<NativeUpdateObservation>>,
     unconfirmed_maintenance: StdMutex<BTreeMap<uuid::Uuid, MaintenanceAttempt>>,
     agent: tokio::sync::RwLock<Option<Arc<AgentPluginClient>>>,
     host_generation: String,
@@ -256,6 +257,13 @@ struct ColdResourceObservation {
 }
 
 #[derive(Clone)]
+struct NativeUpdateObservation {
+    operation_id: String,
+    previous: super::host::installer::InstallationRecordV2,
+    closed: bool,
+}
+
+#[derive(Clone)]
 struct ColdMaintenanceCompletion {
     agent: Arc<AgentPluginClient>,
     request: super::host::agent_contract_generated::MaintenanceRequestV1,
@@ -303,6 +311,7 @@ struct OwnedManagedResource {
 // An ephemeral private bootstrap value, constructed only from the authenticated lease.
 // It is never a configuration field, descriptor, public DTO or persistent secret owner.
 struct NativeProviderContext {
+    execution_credential_exported: AtomicBool,
     previous_session_state: super::rhino::bridge_control::PreviousSessionStateV2,
     generation: u64,
     port: u16,
@@ -328,6 +337,7 @@ impl NativeProviderContext {
             return Err(PluginError::AttachmentRejected);
         }
         Ok(Self {
+            execution_credential_exported: AtomicBool::new(false),
             previous_session_state: session.previous_session_state(),
             generation: session.generation(),
             port: session.port(),
@@ -1235,6 +1245,7 @@ impl PluginManager {
             cold_observations: StdMutex::new(BTreeMap::new()),
             failed_preparations: StdMutex::new(BTreeMap::new()),
             package_maintenance: StdMutex::new(BTreeMap::new()),
+            native_update_observation: StdMutex::new(None),
             unconfirmed_maintenance: StdMutex::new(BTreeMap::new()),
             agent: tokio::sync::RwLock::new(None),
             host_generation: uuid::Uuid::new_v4().hyphenated().to_string(),
@@ -1892,6 +1903,9 @@ impl PluginManager {
         request_id: uuid::Uuid,
         scan: impl FnOnce() -> Result<T, PluginError> + Send + 'static,
     ) -> Result<T, PluginError> {
+        if self.native_update_in_progress(package_id)? {
+            return Err(PluginError::PluginBusy);
+        }
         self.validate_mutation_identity(package_id, revision, request_id)?;
         let result = tokio::task::spawn_blocking(scan)
             .await
@@ -1926,6 +1940,9 @@ impl PluginManager {
         request: &super::commands::InstallPluginRequestV3,
         now: u64,
     ) -> Result<super::host::trust::VerifiedRelease, PluginError> {
+        if self.native_update_in_progress(&request.package_id)? {
+            return Err(PluginError::PluginBusy);
+        }
         self.validate_mutation_identity(
             &request.package_id,
             request.expected_revision,
@@ -2144,7 +2161,7 @@ impl PluginManager {
         self: &Arc<Self>,
         operation_id: &str,
     ) -> Result<(), PluginError> {
-        let guard = self.mutation.lock().await;
+        let mut guard = self.mutation.lock().await;
         let entry = self.operations.entry(operation_id)?;
         let retained = self
             .package_maintenance
@@ -2155,6 +2172,30 @@ impl PluginManager {
         let grant = if let Some(retained) = retained {
             retained
         } else {
+            let current = self
+                .installer
+                .package_records()?
+                .into_iter()
+                .find(|record| record.release.package_id == entry.operation.package_id)
+                .ok_or(PluginError::ResultUnknown)?;
+            if current.release.native.is_some()
+                && current.archive_digest == entry.target.archive_digest
+            {
+                self.begin_native_update_observation(operation_id).await?;
+                let previous = self
+                    .native_update_observation_record(&entry.operation.package_id)?
+                    .ok_or(PluginError::ResultUnknown)?;
+                if previous.generation > 0 {
+                    // The listener owns authentication. Do not hold its mutation
+                    // lock while awaiting fresh observation, and never start an
+                    // execution Provider to investigate the historical owner.
+                    drop(guard);
+                    self.wait_for_native_update_observation(&previous).await?;
+                    guard = self.mutation.lock().await;
+                    // Recheck the same signed transaction after the wait.
+                    self.begin_native_update_observation(operation_id).await?;
+                }
+            }
             if self
                 .package_maintenance
                 .lock()
@@ -2199,18 +2240,46 @@ impl PluginManager {
             .into_iter()
             .find(|record| record.release.package_id == entry.operation.package_id)
             .ok_or(PluginError::ResultUnknown)?;
-        // Verify the actual asset before classifying a failure. A partially copied
-        // destination is neither a completed update nor safe compensation.
-        Self::verify_shared_package(&self.installer, &self.market, &record)?;
         let original_revision = entry
             .target
             .expected_revision
             .ok_or(PluginError::InvalidContract)?;
-        let revision = self.installer.records()?.revision;
-        let committed = original_revision.checked_add(1) == Some(revision)
-            && record.archive_digest == entry.target.archive_digest
+        let target_matches = record.archive_digest == entry.target.archive_digest
             && record.release.plugin_version == entry.target.plugin_version
             && record.release.release_sequence == entry.target.release_sequence;
+        let installer = self.installer.clone();
+        let market = self.market.clone();
+        let checked = record.clone();
+        let id = uuid::Uuid::parse_str(operation_id).map_err(|_| PluginError::InvalidContract)?;
+        // Full immutable-asset/history scans must not block the async lifecycle
+        // owner. A partially copied destination is never safe compensation.
+        let previous = tokio::task::spawn_blocking(move || {
+            Self::verify_shared_package(&installer, &market, &checked)?;
+            if target_matches && checked.release.native.is_some() {
+                installer
+                    .previous_package_for_committed_update(
+                        &checked.release.package_id,
+                        id,
+                        original_revision,
+                        &checked.archive_digest,
+                        &*market,
+                    )
+                    .map(Some)
+            } else {
+                Ok(None)
+            }
+        })
+        .await
+        .map_err(|_| PluginError::StorageUnavailable)??;
+        let revision = self.installer.records()?.revision;
+        let committed = if let Some(previous) = previous {
+            if request["resource"] != self.installed_resource(&previous)? {
+                return Err(PluginError::RevisionConflict);
+            }
+            true
+        } else {
+            target_matches && original_revision.checked_add(1) == Some(revision)
+        };
         let unchanged = revision == original_revision
             && Self::same_release_resource(
                 &self.installed_resource(&record)?,
@@ -2219,18 +2288,35 @@ impl PluginManager {
         if !committed && !unchanged {
             return Err(PluginError::ResultUnknown);
         }
-        self.publish_snapshot().await?;
-        grant
-            .finish(if committed {
-                "completed"
-            } else {
-                "compensated"
-            })
-            .await?;
-        self.package_maintenance
-            .lock()
-            .map_err(|_| PluginError::StorageUnavailable)?
-            .remove(operation_id);
+        if committed && record.release.native.is_some() {
+            self.quiesce_rhino_session(&record.connector_instance_id)
+                .await?;
+            if let Some(observation) = self
+                .native_update_observation
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .as_mut()
+            {
+                if observation.operation_id != operation_id {
+                    return Err(PluginError::RevisionConflict);
+                }
+                observation.closed = true;
+            }
+        }
+        if !committed || record.release.native.is_none() {
+            self.publish_snapshot().await?;
+            grant
+                .finish(if committed {
+                    "completed"
+                } else {
+                    "compensated"
+                })
+                .await?;
+            self.package_maintenance
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .remove(operation_id);
+        }
         if committed {
             self.update_operation(operation_id, true, |operation| {
                 operation.state = PluginOperationStateV2::Running;
@@ -2244,6 +2330,156 @@ impl PluginManager {
             self.finish_generic_install(operation_id, result)?;
         }
         Ok(())
+    }
+
+    async fn begin_native_update_observation(&self, operation_id: &str) -> Result<(), PluginError> {
+        let entry = self.operations.entry(operation_id)?;
+        if entry.operation.kind != PluginOperationKindV2::Update
+            || entry.operation.state != PluginOperationStateV2::Failed
+            || self.agent.read().await.is_none()
+        {
+            return Err(PluginError::PluginBusy);
+        }
+        let installer = self.installer.clone();
+        let market = self.market.clone();
+        let id = uuid::Uuid::parse_str(operation_id).map_err(|_| PluginError::InvalidContract)?;
+        let revision = entry
+            .target
+            .expected_revision
+            .ok_or(PluginError::InvalidContract)?;
+        let previous = tokio::task::spawn_blocking(move || {
+            installer.previous_package_for_committed_update(
+                &entry.operation.package_id,
+                id,
+                revision,
+                &entry.target.archive_digest,
+                &*market,
+            )
+        })
+        .await
+        .map_err(|_| PluginError::StorageUnavailable)??;
+        if previous.release.native.is_none()
+            || self
+                .owned_managed
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .contains_key(&previous.connector_instance_id)
+            || self
+                .failed_preparations
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .contains_key(&previous.connector_instance_id)
+            || self
+                .runtime
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .contains_key(&previous.connector_instance_id)
+        {
+            return Err(PluginError::PluginBusy);
+        }
+        let mut observation = self
+            .native_update_observation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        if observation
+            .as_ref()
+            .is_some_and(|existing| existing.operation_id != operation_id)
+        {
+            return Err(PluginError::PluginBusy);
+        }
+        if observation.is_none() {
+            *observation = Some(NativeUpdateObservation {
+                operation_id: operation_id.to_owned(),
+                previous,
+                closed: false,
+            });
+        }
+        self.rhino_retry.notify_one();
+        Ok(())
+    }
+
+    fn native_update_observation_record(
+        &self,
+        package_id: &str,
+    ) -> Result<Option<super::host::installer::InstallationRecordV2>, PluginError> {
+        Ok(self
+            .native_update_observation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .as_ref()
+            .filter(|observation| {
+                !observation.closed && observation.previous.release.package_id == package_id
+            })
+            .map(|observation| observation.previous.clone()))
+    }
+
+    fn native_update_in_progress(&self, package_id: &str) -> Result<bool, PluginError> {
+        if self
+            .native_update_observation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .as_ref()
+            .is_some_and(|observation| observation.previous.release.package_id == package_id)
+        {
+            return Ok(true);
+        }
+        let Some(operation) = self.operations.latest_for_package(package_id)? else {
+            return Ok(false);
+        };
+        if operation.kind != PluginOperationKindV2::Update
+            || !matches!(
+                operation.state,
+                PluginOperationStateV2::Running | PluginOperationStateV2::Failed
+            )
+        {
+            return Ok(false);
+        }
+        let entry = self.operations.entry(&operation.operation_id)?;
+        Ok(self.installer.package_records()?.iter().any(|record| {
+            record.release.package_id == package_id
+                && record.release.native.is_some()
+                && record.archive_digest == entry.target.archive_digest
+                && record.release.plugin_version == entry.target.plugin_version
+                && record.release.release_sequence == entry.target.release_sequence
+        }))
+    }
+
+    async fn wait_for_native_update_observation(
+        &self,
+        previous: &super::host::installer::InstallationRecordV2,
+    ) -> Result<(), PluginError> {
+        let resource = self.installed_resource(previous)?;
+        tokio::time::timeout(std::time::Duration::from_secs(30), async {
+            loop {
+                let owner = self
+                    .cold_observations
+                    .lock()
+                    .map_err(|_| PluginError::StorageUnavailable)?
+                    .get(&previous.connector_instance_id)
+                    .cloned();
+                if let Some(owner) = owner {
+                    let owner = owner.lock().await;
+                    if owner.resource == resource
+                        && owner.generation == previous.generation
+                        && owner.candidate.is_none()
+                        && owner.maintenance_operation.is_none()
+                        && owner.pending_completion.is_none()
+                        && owner.native_lease_generation.is_some()
+                        && owner.native_lease_generation
+                            == self.rhino_lifecycle.authenticated_bridge_generation()?
+                        && owner.terminal.is_some_and(|terminal| {
+                            terminal.sequence > 0
+                                && terminal.state == super::host::runtime::ExecutionState::Idle
+                        })
+                    {
+                        return Ok(());
+                    }
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .map_err(|_| PluginError::PluginBusy)?
     }
 
     fn create_generic_install(
@@ -2424,6 +2660,7 @@ impl PluginManager {
                 .verify_package_history(record, &*self.market)?;
         }
         let expected_previous = previous_package.clone();
+        let target_has_native = verified.manifest().native.is_some();
         let previous_legacy = self
             .installer
             .records()?
@@ -2536,6 +2773,12 @@ impl PluginManager {
                     self.stop_owned_under_grant(&owned, &grant).await?;
                     self.publish_snapshot().await?;
                 }
+                if previous.release.native.is_some() {
+                    // The old native lease must close under this exact grant
+                    // before the new package can replace its installation fact.
+                    self.quiesce_rhino_session(&previous.connector_instance_id)
+                        .await?;
+                }
                 Ok::<_, PluginError>(())
             }
             .await;
@@ -2633,12 +2876,14 @@ impl PluginManager {
         if let Some(maintenance) = maintenance {
             // A committed asset is not a completed update until its actual owner ACKs.
             // Unknown publication/ACK retains the same grant and journal for repair.
-            self.publish_snapshot().await?;
-            maintenance.finish("completed").await?;
-            self.package_maintenance
-                .lock()
-                .map_err(|_| PluginError::StorageUnavailable)?
-                .remove(operation_id);
+            if !target_has_native {
+                self.publish_snapshot().await?;
+                maintenance.finish("completed").await?;
+                self.package_maintenance
+                    .lock()
+                    .map_err(|_| PluginError::StorageUnavailable)?
+                    .remove(operation_id);
+            }
         }
         self.update_operation(operation_id, true, |operation| {
             operation.stage = PluginOperationStageV2::Reconciling;
@@ -2657,6 +2902,104 @@ impl PluginManager {
             .await
     }
 
+    async fn retained_update_for_native_activation(
+        &self,
+        operation_id: Option<&str>,
+        record: &super::host::installer::InstallationRecordV2,
+    ) -> Result<Option<(String, ResourceMaintenance)>, PluginError> {
+        let Some(operation_id) = operation_id else {
+            if self
+                .package_maintenance
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .values()
+                .any(|grant| {
+                    serde_json::to_value(&grant.request).is_ok_and(|request| {
+                        request["action"] == "update"
+                            && request["resource"]["identity"]["packageId"]
+                                == record.release.package_id
+                    })
+                })
+            {
+                return Err(PluginError::PluginBusy);
+            }
+            return Ok(None);
+        };
+        let entry = self.operations.entry(operation_id)?;
+        if entry.operation.kind != PluginOperationKindV2::Update {
+            return Ok(None);
+        }
+        let grant = self
+            .package_maintenance
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .get(operation_id)
+            .cloned()
+            .ok_or(PluginError::PluginBusy)?;
+        let agent = self
+            .agent
+            .read()
+            .await
+            .clone()
+            .ok_or(PluginError::AgentUnavailable)?;
+        let request = super::host::secrets::checked_maintenance(&grant.request, &grant.decision)?;
+        if !Arc::ptr_eq(&agent, &grant.agent)
+            || request["action"] != "update"
+            || request["operationId"] != operation_id
+            || request["resource"]["identity"] != self.installed_resource(record)?["identity"]
+            || entry.operation.package_id != record.release.package_id
+            || entry.target.archive_digest != record.archive_digest
+            || entry.target.plugin_version != record.release.plugin_version
+            || entry.target.release_sequence != record.release.release_sequence
+        {
+            return Err(PluginError::RevisionConflict);
+        }
+        Ok(Some((operation_id.to_owned(), grant)))
+    }
+
+    async fn finish_native_update(
+        &self,
+        operation_id: &str,
+        grant: &ResourceMaintenance,
+        record: &super::host::installer::InstallationRecordV2,
+    ) -> Result<(), PluginError> {
+        if record.native_activation == super::host::installer::NativeActivationStateV2::Repair {
+            // Package presence cannot settle an unresolved native apply.
+            // Retain the exact grant and journal for read-back, without replay.
+            return Err(record.native_error.unwrap_or(PluginError::ResultUnknown));
+        }
+        self.publish_native_observation().await?;
+        grant.finish("completed").await?;
+        self.package_maintenance
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .remove(operation_id);
+        {
+            let mut observation = self
+                .native_update_observation
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?;
+            if observation
+                .as_ref()
+                .is_some_and(|observation| observation.operation_id == operation_id)
+            {
+                *observation = None;
+            }
+        }
+        // Rearm only after the update owner ACK. The normal listener still
+        // checks actual software readiness and the desired enabled flag.
+        self.rhino_lifecycle.replace_release(
+            Some(ReleaseIdentityV1 {
+                package_id: record.release.package_id.clone(),
+                version: record.release.plugin_version.clone(),
+                sha256: record.archive_digest.clone(),
+            }),
+            self.packages.rhino.state()?.installation_state,
+        )?;
+        self.rhino_retry.notify_one();
+        Ok(())
+    }
+
     /// One route for post-install, the existing Rhino listener, and explicit retry.
     async fn reconcile_native(
         &self,
@@ -2666,7 +3009,13 @@ impl PluginManager {
     ) -> Result<(), PluginError> {
         use super::host::installer::NativeActivationStateV2;
         let _guard = self.mutation.lock().await;
+        if operation_id.is_none() && self.native_update_in_progress(package_id)? {
+            return Err(PluginError::PluginBusy);
+        }
         if self.pending_package_removal(package_id)? {
+            return Err(PluginError::PluginBusy);
+        }
+        if self.native_update_observation_record(package_id)?.is_some() {
             return Err(PluginError::PluginBusy);
         }
         if let Some(expected) = expected_revision {
@@ -2692,16 +3041,25 @@ impl PluginManager {
             .into_iter()
             .find(|record| record.release.package_id == package_id)
             .ok_or(PluginError::InvalidContract)?;
+        if installed.release.native.is_none() {
+            return Ok(());
+        }
+        let update = self
+            .retained_update_for_native_activation(operation_id, &installed)
+            .await?;
         if self.settle_retained_native_activation(&installed).await? {
             return Ok(());
         }
-        if installed.release.native.is_none()
-            || cancelled.load(Ordering::Acquire)
-            || matches!(
-                installed.native_activation,
-                NativeActivationStateV2::PendingStart | NativeActivationStateV2::Active
-            )
-        {
+        if cancelled.load(Ordering::Acquire) {
+            return Err(PluginError::PluginBusy);
+        }
+        if matches!(
+            installed.native_activation,
+            NativeActivationStateV2::PendingStart | NativeActivationStateV2::Active
+        ) {
+            if let Some((id, grant)) = &update {
+                self.finish_native_update(id, grant, &installed).await?;
+            }
             return Ok(());
         }
         let identities = match self.packages.rhino.detect() {
@@ -2712,10 +3070,15 @@ impl PluginManager {
                     NativeActivationStateV2::PendingSoftware,
                     error,
                 )?;
-                return Ok(());
+                // Initial package installation may wait for software, but an
+                // admitted update still owes settlement on its original grant.
+                return if update.is_some() { Err(error) } else { Ok(()) };
             }
         };
         let Some(software) = self.observe_native_install_condition(&installed, identities)? else {
+            if let Some((id, grant)) = &update {
+                self.finish_native_update(id, grant, &installed).await?;
+            }
             return Ok(());
         };
         let installer = self.installer.clone();
@@ -2772,14 +3135,22 @@ impl PluginManager {
                 values,
             )?;
         }
-        let maintenance_id = uuid::Uuid::new_v4();
-        let maintenance = self
-            .acquire_resource_maintenance(package_id, maintenance_id, "activate")
-            .await?;
-        self.package_maintenance
-            .lock()
-            .map_err(|_| PluginError::StorageUnavailable)?
-            .insert(maintenance_id.to_string(), maintenance.clone());
+        let (maintenance_id, maintenance) = if let Some((id, grant)) = &update {
+            (
+                uuid::Uuid::parse_str(id).map_err(|_| PluginError::InvalidContract)?,
+                grant.clone(),
+            )
+        } else {
+            let id = uuid::Uuid::new_v4();
+            let grant = self
+                .acquire_resource_maintenance(package_id, id, "activate")
+                .await?;
+            self.package_maintenance
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .insert(id.to_string(), grant.clone());
+            (id, grant)
+        };
         let installer = self.installer.clone();
         let native = self.packages.rhino.clone();
         let market = self.market.clone();
@@ -2799,10 +3170,19 @@ impl PluginManager {
                 // Native installation and asset verification may outlast the
                 // Agent's execution-observation deadline. Sample the existing
                 // owners after that work; Host liveness cannot refresh old idle.
-                self.settle_retained_native_activation(&record).await?;
+                if let Some((id, grant)) = &update {
+                    self.finish_native_update(id, grant, &record).await?;
+                } else {
+                    self.settle_retained_native_activation(&record).await?;
+                }
                 Ok(())
             }
             Err(error) => {
+                if update.is_some() {
+                    // Keep the exact update grant and native journal. A failed
+                    // native apply is not a completed or compensatable update.
+                    return Err(error);
+                }
                 self.publish_native_observation().await?;
                 maintenance.finish("repairRequired").await?;
                 self.package_maintenance
@@ -3051,6 +3431,9 @@ impl PluginManager {
         if self.pending_package_removal(package_id)? {
             return Err(PluginError::PluginBusy);
         }
+        if self.native_update_in_progress(package_id)? {
+            return Err(PluginError::PluginBusy);
+        }
         let installed = self
             .installer
             .package_records()?
@@ -3290,6 +3673,11 @@ impl PluginManager {
             &directory.join(&installed.release.entrypoint), &directory, &installed.release.module, generation).await;
         if matches!(spawned, Err(PluginError::ProviderStartFailed)) { preparation.spawn_attempted = false; }
         preparation.candidate = Some(spawned?);
+        if let Some(context) = native_context {
+            // Any partial stdin write can expose this lease's execution token.
+            // Failed preflight/spawn alone never transfers that credential.
+            context.execution_credential_exported.store(true, Ordering::Release);
+        }
         let ready = preparation.candidate.as_mut().ok_or(PluginError::ResultUnknown)?
             .bootstrap(&bytes, std::time::Duration::from_secs(30)).await?;
         drop(bytes);
@@ -4318,10 +4706,12 @@ impl PluginManager {
         }
         let store_revision = self.installer.records()?.revision;
         let record = self
-            .installer
-            .package_records()?
-            .into_iter()
-            .find(|record| record.release.package_id == package_id)
+            .native_update_observation_record(package_id)?
+            .or(self
+                .installer
+                .package_records()?
+                .into_iter()
+                .find(|record| record.release.package_id == package_id))
             .ok_or(PluginError::InvalidContract)?;
         let connector = &record.connector_instance_id;
         if record.generation == 0
@@ -4615,10 +5005,12 @@ impl PluginManager {
         self.observe_cold_resource(package_id).await?;
         self.publish_snapshot().await?;
         let record = self
-            .installer
-            .package_records()?
-            .into_iter()
-            .find(|record| record.release.package_id == package_id)
+            .native_update_observation_record(package_id)?
+            .or(self
+                .installer
+                .package_records()?
+                .into_iter()
+                .find(|record| record.release.package_id == package_id))
             .ok_or(PluginError::InvalidContract)?;
         let owned = self
             .owned_managed
@@ -5425,6 +5817,22 @@ impl PluginManager {
             request.request_id,
         )?;
         if let Some(operation) = self.operations.latest_for_package(&request.package_id)? {
+            if operation.kind == PluginOperationKindV2::Update
+                && operation.state == PluginOperationStateV2::Failed
+            {
+                let entry = self.operations.entry(&operation.operation_id)?;
+                if self.installer.package_records()?.iter().any(|record| {
+                    record.release.package_id == request.package_id
+                        && record.release.native.is_some()
+                        && record.archive_digest == entry.target.archive_digest
+                        && record.release.plugin_version == entry.target.plugin_version
+                        && record.release.release_sequence == entry.target.release_sequence
+                }) {
+                    drop(guard);
+                    self.repair_package_update(&operation.operation_id).await?;
+                    return self.get(&request.package_id);
+                }
+            }
             if operation.kind == PluginOperationKindV2::Uninstall
                 && operation.state == PluginOperationStateV2::Failed
                 && matches!(
@@ -6383,7 +6791,10 @@ impl PluginManager {
         &self,
     ) -> Result<Option<super::host::installer::InstallationRecordV1>, PluginError> {
         use super::host::installer::NativeActivationStateV2;
-        let removing = self.pending_package_removal(super::rhino::Package::ID)?;
+        let update_observation =
+            self.native_update_observation_record(super::rhino::Package::ID)?;
+        let removing = self.pending_package_removal(super::rhino::Package::ID)?
+            || update_observation.is_some();
         let detected = self.packages.rhino.detect()?;
         for record in self.installer.package_records()? {
             if !removing
@@ -6452,11 +6863,11 @@ impl PluginManager {
                 }
             }
         }
-        let generic = self
+        let generic = update_observation.or(self
             .installer
             .package_records()?
             .into_iter()
-            .find(|record| record.release.package_id == super::rhino::Package::ID);
+            .find(|record| record.release.package_id == super::rhino::Package::ID));
         let record = if let Some(generic) = generic {
             if !removing && generic.native_activation == NativeActivationStateV2::Active {
                 // Disk markers cannot prove that this app lifetime has an authenticated peer.
@@ -6528,6 +6939,9 @@ impl PluginManager {
         // Previous unknown, ordinary loss and a replacement Agent remain unknown.
         if context.previous_session_state
             != super::rhino::bridge_control::PreviousSessionStateV2::Quiescent
+            || context
+                .execution_credential_exported
+                .load(Ordering::Acquire)
             || self.closed.load(Ordering::Acquire)
             || !self.rhino_lifecycle.manually_stopped()
             || self
@@ -6585,7 +6999,7 @@ impl PluginManager {
                 .cold_observation
                 .as_ref()
                 .is_some_and(|held| Arc::ptr_eq(held, &owner))
-            || request["action"] != "uninstall"
+            || !matches!(request["action"].as_str(), Some("uninstall" | "update"))
             || request["operationId"] != operation.to_string()
             || request["resource"] != value.resource
             || value.resource["identity"]["packageId"] != record.release.package_id
@@ -6605,6 +7019,65 @@ impl PluginManager {
         // No unknown result, scope, grant, deadline or execution state is reset.
         value.native_lease_generation = None;
         Ok(())
+    }
+
+    async fn native_update_controls_close(
+        &self,
+        record: &super::host::installer::InstallationRecordV2,
+    ) -> Result<bool, PluginError> {
+        if !self.rhino_lifecycle.manually_stopped() {
+            return Ok(false);
+        }
+        let Some(agent) = self.agent.read().await.clone() else {
+            return Ok(false);
+        };
+        let resource = self.installed_resource(record)?;
+        let grants: Vec<_> = self
+            .package_maintenance
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .values()
+            .cloned()
+            .collect();
+        for grant in grants {
+            let request =
+                super::host::secrets::checked_maintenance(&grant.request, &grant.decision)?;
+            if Arc::ptr_eq(&agent, &grant.agent)
+                && request["action"] == "update"
+                && request["resource"] == resource
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn native_peer_record_is_current(
+        &self,
+        record: &super::host::installer::InstallationRecordV2,
+        observation_only: bool,
+    ) -> Result<bool, PluginError> {
+        let matches = |current: &super::host::installer::InstallationRecordV2| {
+            current.connector_instance_id == record.connector_instance_id
+                && current.release == record.release
+                && current.archive_digest == record.archive_digest
+                && current.software_identity.as_ref().is_some_and(|identity| {
+                    record.software_identity.as_ref().is_some_and(|expected| {
+                        identity.safe_identity == expected.safe_identity
+                            && identity.exact_build == expected.exact_build
+                    })
+                })
+                && (current.native_activation
+                    == super::host::installer::NativeActivationStateV2::Active
+                    || (observation_only && current.native_activation == record.native_activation))
+        };
+        if let Some(previous) = self.native_update_observation_record(&record.release.package_id)? {
+            // The signed predecessor belongs to the retained update window,
+            // not to the already committed target installation. Closing that
+            // window immediately restores the ordinary current-Store check.
+            return Ok(observation_only && matches(&previous));
+        }
+        Ok(self.installer.package_records()?.iter().any(matches))
     }
 
     async fn observe_rhino_native_peer<P: tokio::io::AsyncRead + Unpin>(
@@ -6641,7 +7114,10 @@ impl PluginManager {
             return Err(PluginError::AttachmentRejected);
         }
         self.refresh_rhino_admission().await?;
-        let removal_observation = self.pending_package_removal(&record.release.package_id)?;
+        let removal_observation = self.pending_package_removal(&record.release.package_id)?
+            || self
+                .native_update_observation_record(&record.release.package_id)?
+                .is_some();
         if !removal_observation {
             self.packages.rhino.observe_native_loaded(&native, true)?;
             if let Err(error) = self.installer.observe_native_loading(record, true) {
@@ -6681,9 +7157,8 @@ impl PluginManager {
         self.emit_lifecycle_hint();
         #[cfg(debug_assertions)]
         let mut last_preparation_error = None;
-        // Conservative, lease-local fact: once preparation was attempted we
-        // cannot claim that its execution credential stayed inside this Host.
-        let mut provider_preparation_attempted = false;
+        // Credential exposure is recorded at the actual anonymous-stdin
+        // handoff, independently of a refused preparation attempt.
         let mut next_prepare = tokio::time::Instant::now();
         loop {
             if tokio::time::Instant::now() >= next_prepare {
@@ -6724,7 +7199,6 @@ impl PluginManager {
                             }
                             self.get_configuration(&record.release.package_id)?
                         };
-                        provider_preparation_attempted = true;
                         self.ensure_provider_with_native(
                             &record.release.package_id,
                             &configuration,
@@ -6774,11 +7248,7 @@ impl PluginManager {
                 _ = tokio::time::sleep(std::time::Duration::from_millis(500)) => {
                     if self.closed.load(Ordering::Acquire)
                         || !self.packages.rhino.detect().is_ok_and(|identities| identities.iter().any(|identity| identity.safe_identity == software.safe_identity && identity.exact_build == software.exact_build && identity.compatibility == Compatibility::Compatible))
-                        || !self.installer.package_records().is_ok_and(|records| records.iter().any(|current| current.connector_instance_id == record.connector_instance_id
-                            && current.release == record.release && current.archive_digest == record.archive_digest
-                            && current.software_identity.as_ref().is_some_and(|identity| identity.safe_identity == software.safe_identity && identity.exact_build == software.exact_build)
-                            && (current.native_activation == super::host::installer::NativeActivationStateV2::Active
-                                || (removal_observation && current.native_activation == record.native_activation))))
+                        || !self.native_peer_record_is_current(record, removal_observation).unwrap_or(false)
                     { break; }
                 }
             }
@@ -6789,7 +7259,7 @@ impl PluginManager {
         let package_result = self.packages.rhino.observe_native_loaded(&native, false);
         // Provider preparation may have advanced the MCP resource generation while
         // this independent Bridge lease stayed alive. Never clear a replacement release.
-        let result = if removal_observation {
+        let result = if removal_observation || self.native_update_controls_close(record).await? {
             // Observation-only admission did not mark this transaction active.
             // Do not turn its retained repair/loading projection into a write.
             Ok(())
@@ -6817,7 +7287,10 @@ impl PluginManager {
         // The physical peer and listener ownership end before slow publication.
         // Quiescence still publishes/ACKs through its own existing safety path.
         drop(bridge);
-        if !provider_preparation_attempted {
+        if !context
+            .execution_credential_exported
+            .load(Ordering::Acquire)
+        {
             self.retain_closed_native_observation(record, &context)
                 .await?;
         }
@@ -6866,11 +7339,15 @@ impl PluginManager {
                 &self.rhino_session_active,
                 &self.rhino_session_changed,
             );
-            let generic = match self.installer.package_records() {
-                Ok(records) => records
-                    .into_iter()
-                    .find(|current| current.connector_instance_id == record.connector_instance_id),
+            let generic = match self.native_update_observation_record(super::rhino::Package::ID) {
+                Ok(Some(record)) => Some(record),
                 Err(_) => continue,
+                Ok(None) => match self.installer.package_records() {
+                    Ok(records) => records.into_iter().find(|current| {
+                        current.connector_instance_id == record.connector_instance_id
+                    }),
+                    Err(_) => continue,
+                },
             };
             if let Some(generic) = &generic {
                 if generic.release != record.release
@@ -7448,8 +7925,18 @@ impl PluginManager {
                     // its lock while suspending the future that owns that lock.
                     if let Ok(_publication) = self.snapshot_publish.try_lock() {
                         let agent = self.agent.read().await.clone();
-                        let revision = self.published_revision.load(Ordering::Acquire);
-                        if let Some(agent) = agent.filter(|_| revision != 0) {
+                        if let Some(agent) = agent {
+                            // A timed-out PUT may already be committed. Recover
+                            // only its exact receipt before choosing the revision
+                            // to renew; the old ACK is no longer live authority.
+                            if self.acknowledge_pending_snapshot(&agent).await.is_err() {
+                                let _ = self.invalidate_managed_attachments();
+                                continue;
+                            }
+                            let revision = self.published_revision.load(Ordering::Acquire);
+                            if revision == 0 {
+                                continue;
+                            }
                             // A failed liveness check withdraws attachment evidence,
                             // but must not cancel an in-progress maintenance action.
                             let _ = self.renew_published_snapshot(&agent, revision).await;
@@ -7966,11 +8453,18 @@ impl PluginManager {
         };
         self.acknowledge_pending_snapshot(&agent).await?;
         let installer = self.installer.clone();
-        let (records, expected_store_revision) = tokio::task::spawn_blocking(move || {
+        let (mut records, expected_store_revision) = tokio::task::spawn_blocking(move || {
             Ok::<_, PluginError>((installer.package_records()?, installer.records()?.revision))
         })
         .await
         .map_err(|_| PluginError::StorageUnavailable)??;
+        for record in &mut records {
+            if let Some(previous) =
+                self.native_update_observation_record(&record.release.package_id)?
+            {
+                *record = previous;
+            }
+        }
         let published_revision = self.published_revision.load(Ordering::Acquire);
         let mut lease_active = published_revision > 0;
         if lease_active {
@@ -12731,10 +13225,22 @@ mod generic_package_transaction_tests {
                     .unwrap_err(),
                 PluginError::RevisionConflict
             );
-            manager
+            let activation = manager
                 .activate_generic_native(&operation.operation_id, "rhino")
-                .await
-                .unwrap();
+                .await;
+            if unknown_previous_apply {
+                assert!(
+                    matches!(activation, Err(PluginError::ResultUnknown)),
+                    "an unresolved native apply must not complete the update grant"
+                );
+                assert!(manager
+                    .package_maintenance
+                    .lock()
+                    .unwrap()
+                    .contains_key(&operation.operation_id));
+            } else {
+                activation.unwrap();
+            }
             #[cfg(windows)]
             {
                 let current = manager.installer.package_records().unwrap().remove(0);
@@ -12793,6 +13299,799 @@ mod generic_package_transaction_tests {
             assert!(!manager.get("rhino").unwrap().engineering_ready);
             server.abort();
         }
+    }
+
+    #[tokio::test]
+    async fn native_update_holds_the_original_grant_until_native_installation_settles() {
+        for enabled in [true, false] {
+            let (directory, mut manager, verified, bytes, root, runner) = setup_rhino_native();
+            let initial = super::super::commands::InstallPluginRequestV3 {
+                package_id: "rhino".into(),
+                expected_revision: 1,
+                request_id: uuid::Uuid::new_v4(),
+            };
+            let first = manager.create_generic_install(&initial, &verified).unwrap();
+            manager
+                .commit_generic_package(&first.operation_id, &initial, &verified, &root, 10, bytes)
+                .await
+                .unwrap();
+            manager
+                .finish_generic_install(&first.operation_id, Ok(()))
+                .unwrap();
+            show_rhino_software(&directory, &manager);
+            let (captured, server) = super::process_test_fixture::agent_with_maintenance_capture(
+                &manager, "granted", true,
+            )
+            .await;
+            manager
+                .activate_generic_native(&first.operation_id, "rhino")
+                .await
+                .unwrap();
+            if !enabled {
+                manager
+                    .installer
+                    .set_package_enabled(
+                        "rhino",
+                        manager.installer.records().unwrap().revision,
+                        false,
+                        &*manager.market,
+                    )
+                    .unwrap();
+            }
+            let (_, _, target, target_bytes, target_root, _) = setup_rhino_native_version("0.2.0");
+            let market = Arc::get_mut(&mut Arc::get_mut(&mut manager).unwrap().market).unwrap();
+            market
+                .refresh_tree(
+                    &OfficialSourceV1::approved(),
+                    &"2".repeat(40),
+                    market_files(target.signed.clone(), &target_bytes, 2, vec![]),
+                    10,
+                )
+                .unwrap();
+            let request = super::super::commands::InstallPluginRequestV3 {
+                package_id: "rhino".into(),
+                expected_revision: manager.installer.records().unwrap().revision,
+                request_id: uuid::Uuid::new_v4(),
+            };
+            let operation = manager.create_generic_install(&request, &target).unwrap();
+            manager
+                .commit_generic_package(
+                    &operation.operation_id,
+                    &request,
+                    &target,
+                    &target_root,
+                    10,
+                    target_bytes,
+                )
+                .await
+                .unwrap();
+            assert_eq!(runner.installs.load(Ordering::SeqCst), 1);
+            assert!(
+                captured.lock().unwrap().iter().all(|row| {
+                    let receipt = &row["maintenance"];
+                    receipt["operationId"] != operation.operation_id
+                        || receipt["observed"] != "completed"
+                }),
+                "the original update grant must not complete before the new native installation"
+            );
+            manager
+                .activate_generic_native(&operation.operation_id, "rhino")
+                .await
+                .unwrap();
+            assert_eq!(runner.installs.load(Ordering::SeqCst), 2);
+            let rows = captured.lock().unwrap();
+            assert_eq!(
+                rows.iter()
+                    .filter(|row| {
+                        let receipt = &row["maintenance"];
+                        receipt["operationId"] == operation.operation_id
+                            && receipt["action"] == "update"
+                            && receipt["observed"] == "completed"
+                    })
+                    .count(),
+                1
+            );
+            assert!(rows.iter().all(|row| {
+            let request = &row["maintenance"];
+            request["action"] != "activate" || request["resource"]["pluginVersion"] != "0.2.0"
+        }), "the original update grant covers native replacement; do not acquire a new unobserved resource grant");
+            assert!(
+                !manager.rhino_lifecycle.manually_stopped(),
+                "only a settled update may rearm normal automatic connection"
+            );
+            server.abort();
+        }
+    }
+
+    #[tokio::test]
+    async fn native_update_does_not_publish_a_new_package_before_its_old_session_closes() {
+        let (directory, mut manager, verified, bytes, root, runner) = setup_rhino_native();
+        let initial = super::super::commands::InstallPluginRequestV3 {
+            package_id: "rhino".into(),
+            expected_revision: 1,
+            request_id: uuid::Uuid::new_v4(),
+        };
+        let first = manager.create_generic_install(&initial, &verified).unwrap();
+        manager
+            .commit_generic_package(&first.operation_id, &initial, &verified, &root, 10, bytes)
+            .await
+            .unwrap();
+        manager
+            .finish_generic_install(&first.operation_id, Ok(()))
+            .unwrap();
+        show_rhino_software(&directory, &manager);
+        let (_, server) =
+            super::process_test_fixture::agent_with_maintenance(&manager, "granted").await;
+        manager
+            .activate_generic_native(&first.operation_id, "rhino")
+            .await
+            .unwrap();
+        let previous = manager.installer.package_records().unwrap().remove(0);
+        let (_, _, target, target_bytes, target_root, _) = setup_rhino_native_version("0.2.0");
+        let market = Arc::get_mut(&mut Arc::get_mut(&mut manager).unwrap().market).unwrap();
+        market
+            .refresh_tree(
+                &OfficialSourceV1::approved(),
+                &"2".repeat(40),
+                market_files(target.signed.clone(), &target_bytes, 2, vec![]),
+                10,
+            )
+            .unwrap();
+        let request = super::super::commands::InstallPluginRequestV3 {
+            package_id: "rhino".into(),
+            expected_revision: manager.installer.records().unwrap().revision,
+            request_id: uuid::Uuid::new_v4(),
+        };
+        let operation = manager.create_generic_install(&request, &target).unwrap();
+        // The native owner remains active and cannot acknowledge closure. A
+        // maintenance grant cannot substitute for that local lifecycle fact.
+        let activity = RhinoSessionActivityGuard::enter(
+            &manager.rhino_session_active,
+            &manager.rhino_session_changed,
+        );
+        let result = manager
+            .commit_generic_package(
+                &operation.operation_id,
+                &request,
+                &target,
+                &target_root,
+                10,
+                target_bytes,
+            )
+            .await;
+        assert!(
+            matches!(result, Err(PluginError::PluginBusy)),
+            "a native session without closure acknowledgement must prevent package replacement"
+        );
+        assert_eq!(
+            canonical_bytes(&manager.installer.package_records().unwrap()[0]).unwrap(),
+            canonical_bytes(&previous).unwrap()
+        );
+        assert_eq!(runner.installs.load(Ordering::SeqCst), 1);
+        drop(activity);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn committed_update_history_binds_the_original_transaction_and_signed_predecessor() {
+        let (directory, mut manager, verified, bytes, root, _) = setup_rhino_native();
+        let initial = super::super::commands::InstallPluginRequestV3 {
+            package_id: "rhino".into(),
+            expected_revision: 1,
+            request_id: uuid::Uuid::new_v4(),
+        };
+        let first = manager.create_generic_install(&initial, &verified).unwrap();
+        manager
+            .commit_generic_package(&first.operation_id, &initial, &verified, &root, 10, bytes)
+            .await
+            .unwrap();
+        manager
+            .finish_generic_install(&first.operation_id, Ok(()))
+            .unwrap();
+        let previous = manager.installer.package_records().unwrap().remove(0);
+        let (_, _, target, target_bytes, target_root, _) = setup_rhino_native_version("0.2.0");
+        let market = Arc::get_mut(&mut Arc::get_mut(&mut manager).unwrap().market).unwrap();
+        market
+            .refresh_tree(
+                &OfficialSourceV1::approved(),
+                &"2".repeat(40),
+                market_files(target.signed.clone(), &target_bytes, 2, vec![]),
+                10,
+            )
+            .unwrap();
+        let (captured, server) =
+            super::process_test_fixture::agent_with_maintenance(&manager, "granted").await;
+        let request = super::super::commands::InstallPluginRequestV3 {
+            package_id: "rhino".into(),
+            expected_revision: manager.installer.records().unwrap().revision,
+            request_id: uuid::Uuid::new_v4(),
+        };
+        let operation = manager.create_generic_install(&request, &target).unwrap();
+        manager
+            .commit_generic_package(
+                &operation.operation_id,
+                &request,
+                &target,
+                &target_root,
+                10,
+                target_bytes,
+            )
+            .await
+            .unwrap();
+        manager
+            .finish_generic_install(
+                &operation.operation_id,
+                Err(PluginError::AttachmentRejected),
+            )
+            .unwrap();
+        let operation_id = uuid::Uuid::parse_str(&operation.operation_id).unwrap();
+        let current = manager.installer.package_records().unwrap().remove(0);
+        let state_path = directory.path().join("installations.jsonl");
+        let state_before = std::fs::read(&state_path).unwrap();
+        let recovered = manager
+            .installer
+            .previous_package_for_committed_update(
+                "rhino",
+                operation_id,
+                request.expected_revision,
+                &current.archive_digest,
+                &*manager.market,
+            )
+            .unwrap();
+        assert_eq!(
+            canonical_bytes(&recovered).unwrap(),
+            canonical_bytes(&previous).unwrap()
+        );
+        assert_ne!(
+            recovered.release.plugin_version,
+            current.release.plugin_version
+        );
+        for (package, id, revision, digest) in [
+            (
+                "rhino",
+                uuid::Uuid::new_v4(),
+                request.expected_revision,
+                current.archive_digest.clone(),
+            ),
+            (
+                "rhino",
+                operation_id,
+                request.expected_revision + 1,
+                current.archive_digest.clone(),
+            ),
+            (
+                "rhino",
+                operation_id,
+                request.expected_revision,
+                format!("sha256:{}", "0".repeat(64)),
+            ),
+            (
+                "other-package",
+                operation_id,
+                request.expected_revision,
+                current.archive_digest.clone(),
+            ),
+        ] {
+            assert!(
+                manager
+                    .installer
+                    .previous_package_for_committed_update(
+                        package,
+                        id,
+                        revision,
+                        &digest,
+                        &*manager.market,
+                    )
+                    .is_err(),
+                "mismatched transaction evidence must not authorize recovery"
+            );
+        }
+        assert_eq!(std::fs::read(state_path).unwrap(), state_before);
+        manager
+            .begin_native_update_observation(&operation.operation_id)
+            .await
+            .unwrap();
+        manager.publish_snapshot().await.unwrap();
+        // Metadata may identify the signed old native owner; it must never roll
+        // back the installed package or make a callable from historical bytes.
+        assert_eq!(
+            manager.installer.package_records().unwrap()[0].archive_digest,
+            current.archive_digest
+        );
+        let rows = captured.lock().unwrap();
+        let snapshot = rows
+            .iter()
+            .rev()
+            .find(|row| row.get("installations").is_some())
+            .unwrap();
+        assert_eq!(
+            snapshot["installations"][0]["resource"]["pluginVersion"],
+            previous.release.plugin_version.to_string()
+        );
+        assert_eq!(snapshot["installations"][0]["enabled"], false);
+        assert!(snapshot["connectors"].as_array().unwrap().is_empty());
+        assert!(
+            snapshot["executionObservations"]
+                .as_array()
+                .unwrap()
+                .is_empty(),
+            "history metadata cannot manufacture an idle execution observation"
+        );
+        drop(rows);
+        manager
+            .installer
+            .set_package_enabled(
+                "rhino",
+                manager.installer.records().unwrap().revision,
+                false,
+                &*manager.market,
+            )
+            .unwrap();
+        assert!(matches!(manager.installer.previous_package_for_committed_update(
+            "rhino", operation_id, request.expected_revision, &current.archive_digest, &*manager.market,
+        ), Err(PluginError::RevisionConflict)),
+            "native reconciliation fields may advance; an unrelated enabled/configuration change must not be adopted");
+        server.abort();
+    }
+
+    #[cfg(windows)]
+    async fn native_update_fixture() -> (
+        NativeManagerFixture,
+        super::super::host::installer::InstallationRecordV2,
+    ) {
+        let (directory, mut manager, verified, bytes, root, runner) = setup_rhino_native();
+        let initial = super::super::commands::InstallPluginRequestV3 {
+            package_id: "rhino".into(),
+            expected_revision: 1,
+            request_id: uuid::Uuid::new_v4(),
+        };
+        let first = manager.create_generic_install(&initial, &verified).unwrap();
+        manager
+            .commit_generic_package(&first.operation_id, &initial, &verified, &root, 10, bytes)
+            .await
+            .unwrap();
+        show_rhino_software(&directory, &manager);
+        let (_, setup_server) =
+            super::process_test_fixture::agent_with_maintenance(&manager, "granted").await;
+        manager
+            .activate_generic_native(&first.operation_id, "rhino")
+            .await
+            .unwrap();
+        manager
+            .finish_generic_install(&first.operation_id, Ok(()))
+            .unwrap();
+        setup_server.abort();
+        let _ = setup_server.await;
+        // Fixture-only historical resource: no process or engine is started.
+        let store = directory.path().join("installations.jsonl");
+        let content = std::fs::read_to_string(&store).unwrap();
+        let mut lines: Vec<_> = content.lines().map(str::to_owned).collect();
+        let mut last: serde_json::Value = serde_json::from_str(lines.last().unwrap()).unwrap();
+        last["payload"]["installations"][0]["record"]["generation"] = serde_json::json!(7);
+        last["payloadSha256"] =
+            serde_json::json!(sha256(&canonical_bytes(&last["payload"]).unwrap()));
+        *lines.last_mut().unwrap() = String::from_utf8(canonical_bytes(&last).unwrap()).unwrap();
+        std::fs::write(&store, format!("{}\n", lines.join("\n"))).unwrap();
+        let previous = manager.installer.package_records().unwrap().remove(0);
+        let (_, _, target, target_bytes, target_root, _) = setup_rhino_native_version("0.2.0");
+        let market = Arc::get_mut(&mut Arc::get_mut(&mut manager).unwrap().market).unwrap();
+        market
+            .refresh_tree(
+                &OfficialSourceV1::approved(),
+                &"2".repeat(40),
+                market_files(target.signed.clone(), &target_bytes, 2, vec![]),
+                10,
+            )
+            .unwrap();
+        (
+            (
+                directory,
+                manager,
+                target,
+                target_bytes,
+                target_root,
+                runner,
+            ),
+            previous,
+        )
+    }
+
+    #[tokio::test]
+    #[cfg(windows)]
+    async fn native_partial_update_reauthenticates_old_peer_before_finishing_original_transaction()
+    {
+        let ((_directory, manager, target, target_bytes, target_root, runner), previous) =
+            native_update_fixture().await;
+        let request = super::super::commands::InstallPluginRequestV3 {
+            package_id: "rhino".into(),
+            expected_revision: manager.installer.records().unwrap().revision,
+            request_id: uuid::Uuid::new_v4(),
+        };
+        let operation = manager.create_generic_install(&request, &target).unwrap();
+        // Reproduce the old incomplete transaction through the fixture Installer:
+        // package commit exists, native still old, no surviving Host grant.
+        manager
+            .installer
+            .install_package(
+                &target,
+                &target_bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::parse_str(&operation.operation_id).unwrap(),
+                    connector_id: &previous.connector_instance_id,
+                    expected_revision: request.expected_revision,
+                    accepted_at: 10,
+                    trusted_plugin_root: &target_root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        manager
+            .finish_generic_install(
+                &operation.operation_id,
+                Err(PluginError::AttachmentRejected),
+            )
+            .unwrap();
+        assert!(
+            matches!(
+                manager
+                    .validate_intent(
+                        "rhino",
+                        manager.installer.records().unwrap().revision,
+                        uuid::Uuid::new_v4()
+                    )
+                    .await,
+                Err(PluginError::PluginBusy)
+            ),
+            "a committed but unsettled native update must reject competing configuration intents"
+        );
+        let (captured, server) =
+            super::process_test_fixture::agent_with_maintenance_capture(&manager, "granted", true)
+                .await;
+        let repair_manager = manager.clone();
+        let retry_request = super::super::commands::RetryPluginRequestV2 {
+            package_id: "rhino".into(),
+            expected_revision: manager.installer.records().unwrap().revision,
+            request_id: uuid::Uuid::new_v4(),
+        };
+        let repair = tokio::spawn(async move { repair_manager.retry_generic(retry_request).await });
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while manager.native_update_observation_record("rhino").unwrap().is_none() {
+                assert!(!repair.is_finished(), "repair must authenticate the signed predecessor, not probe the unobserved target");
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        }).await.unwrap();
+        // A concurrent mutation may prevent the first cold observation. The
+        // authenticated predecessor must stay alive while this exact update
+        // owns its observation window, even though the Store already has target.
+        assert!(manager
+            .native_peer_record_is_current(&previous, true)
+            .unwrap());
+        let committed_target = manager.installer.package_records().unwrap().remove(0);
+        assert!(
+            !manager
+                .native_peer_record_is_current(&committed_target, true)
+                .unwrap(),
+            "the predecessor window does not authenticate the new target"
+        );
+        assert!(
+            !manager
+                .native_peer_record_is_current(&previous, false)
+                .unwrap(),
+            "historical observation is never callable admission"
+        );
+        let mut unrelated = previous.clone();
+        unrelated.archive_digest = format!("sha256:{}", "f".repeat(64));
+        assert!(!manager
+            .native_peer_record_is_current(&unrelated, true)
+            .unwrap());
+        let observation_gate = manager.mutation.lock().await;
+        let (peer, _client) = native_peer_fixture(&manager, &previous, false)
+            .await
+            .unwrap();
+        let observer = manager.clone();
+        let observed = previous.clone();
+        let observation = tokio::spawn(async move {
+            let activity = RhinoSessionActivityGuard::enter(
+                &observer.rhino_session_active,
+                &observer.rhino_session_changed,
+            );
+            observer
+                .observe_rhino_native_peer(&observed, peer, activity)
+                .await
+        });
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while manager
+                .rhino_lifecycle
+                .authenticated_bridge_generation()
+                .unwrap()
+                .is_none()
+            {
+                assert!(!observation.is_finished());
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(750)).await;
+        assert!(!observation.is_finished(), "signed predecessor observation must survive one missed preparation; target Store identity is intentionally different");
+        drop(observation_gate);
+        tokio::time::timeout(std::time::Duration::from_secs(25), repair)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(5), observation)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert_eq!(runner.installs.load(Ordering::SeqCst), 2);
+        assert_eq!(
+            manager
+                .operations
+                .get(&operation.operation_id)
+                .unwrap()
+                .state,
+            PluginOperationStateV2::Succeeded
+        );
+        assert_eq!(
+            manager.installer.package_records().unwrap()[0]
+                .release
+                .plugin_version
+                .to_string(),
+            "0.2.0"
+        );
+        assert!(manager.native_update_observation.lock().unwrap().is_none());
+        assert!(
+            !manager
+                .native_peer_record_is_current(&previous, true)
+                .unwrap(),
+            "completed window must not keep predecessor admission alive"
+        );
+        assert!(manager.owned_managed.lock().unwrap().is_empty());
+        let rows = captured.lock().unwrap();
+        let completions: Vec<_> = rows
+            .iter()
+            .filter_map(|row| row.get("maintenance"))
+            .filter(|request| request.get("observed").is_some())
+            .collect();
+        assert_eq!(completions.len(), 1);
+        assert_eq!(completions[0]["operationId"], operation.operation_id);
+        assert_eq!(completions[0]["resource"]["pluginVersion"], "0.1.0");
+        assert_eq!(completions[0]["observed"], "completed");
+        assert!(
+            rows.iter()
+                .all(|row| row["connectors"].as_array().is_none_or(Vec::is_empty)),
+            "historical observation must never launch a callable Provider"
+        );
+        drop(rows);
+        server.abort();
+    }
+
+    #[tokio::test]
+    #[cfg(windows)]
+    async fn native_update_controlled_close_preserves_the_staged_store_revision() {
+        for (rejected_completions, detection_failure) in [(0, false), (1, false), (0, true)] {
+            let ((_directory, manager, target, target_bytes, target_root, runner), previous) =
+                native_update_fixture().await;
+            let (_, server) = super::process_test_fixture::agent_with_completion_rejections(
+                &manager,
+                "granted",
+                true,
+                false,
+                false,
+                None,
+                rejected_completions,
+            )
+            .await;
+            let (peer, _client) = native_peer_fixture(&manager, &previous, false)
+                .await
+                .unwrap();
+            let observer = manager.clone();
+            let observed = previous.clone();
+            let observation = tokio::spawn(async move {
+                let activity = RhinoSessionActivityGuard::enter(
+                    &observer.rhino_session_active,
+                    &observer.rhino_session_changed,
+                );
+                observer
+                    .observe_rhino_native_peer(&observed, peer, activity)
+                    .await
+            });
+            tokio::time::timeout(
+                std::time::Duration::from_secs(5),
+                manager.wait_for_native_update_observation(&previous),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            let request = super::super::commands::InstallPluginRequestV3 {
+                package_id: "rhino".into(),
+                expected_revision: manager.installer.records().unwrap().revision,
+                request_id: uuid::Uuid::new_v4(),
+            };
+            let operation = manager.create_generic_install(&request, &target).unwrap();
+            manager
+                .commit_generic_package(
+                    &operation.operation_id,
+                    &request,
+                    &target,
+                    &target_root,
+                    10,
+                    target_bytes,
+                )
+                .await
+                .unwrap();
+            assert_eq!(manager.installer.records().unwrap().revision, request.expected_revision + 1,
+            "controlled native closure must not introduce an unrelated Store revision between staging and commit");
+            if detection_failure {
+                let poisoned = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let _evidence = manager.packages.rhino.software_evidence.lock().unwrap();
+                    panic!("test-only unavailable software detector");
+                }));
+                assert!(poisoned.is_err());
+            }
+            let activated = manager
+                .activate_generic_native(&operation.operation_id, "rhino")
+                .await;
+            if detection_failure {
+                assert!(matches!(activated, Err(PluginError::StorageUnavailable)), "update detection failure must remain retryable, not report success with an unacknowledged grant: {activated:?}");
+                assert_eq!(runner.installs.load(Ordering::SeqCst), 1);
+                manager
+                    .finish_generic_install(&operation.operation_id, activated)
+                    .unwrap();
+                manager.packages.rhino.software_evidence.clear_poison();
+                manager
+                    .retry_generic(super::super::commands::RetryPluginRequestV2 {
+                        package_id: "rhino".into(),
+                        expected_revision: manager.installer.records().unwrap().revision,
+                        request_id: uuid::Uuid::new_v4(),
+                    })
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    manager
+                        .operations
+                        .get(&operation.operation_id)
+                        .unwrap()
+                        .state,
+                    PluginOperationStateV2::Succeeded
+                );
+                assert!(!manager
+                    .package_maintenance
+                    .lock()
+                    .unwrap()
+                    .contains_key(&operation.operation_id));
+            } else if rejected_completions == 0 {
+                activated.unwrap();
+            } else {
+                assert!(matches!(activated, Err(PluginError::AttachmentRejected)));
+                assert_eq!(runner.installs.load(Ordering::SeqCst), 2);
+                manager
+                    .finish_generic_install(&operation.operation_id, activated)
+                    .unwrap();
+                manager
+                    .retry_generic(super::super::commands::RetryPluginRequestV2 {
+                        package_id: "rhino".into(),
+                        expected_revision: manager.installer.records().unwrap().revision,
+                        request_id: uuid::Uuid::new_v4(),
+                    })
+                    .await
+                    .unwrap();
+            }
+            tokio::time::timeout(std::time::Duration::from_secs(5), observation)
+                .await
+                .unwrap()
+                .unwrap()
+                .unwrap();
+            assert_eq!(runner.installs.load(Ordering::SeqCst), 2);
+            server.abort();
+        }
+    }
+
+    #[tokio::test]
+    #[cfg(windows)]
+    async fn native_partial_update_refuses_unknown_peer_without_native_replay() {
+        let ((_directory, manager, target, target_bytes, target_root, runner), previous) =
+            native_update_fixture().await;
+        let request = super::super::commands::InstallPluginRequestV3 {
+            package_id: "rhino".into(),
+            expected_revision: manager.installer.records().unwrap().revision,
+            request_id: uuid::Uuid::new_v4(),
+        };
+        let operation = manager.create_generic_install(&request, &target).unwrap();
+        manager
+            .installer
+            .install_package(
+                &target,
+                &target_bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: uuid::Uuid::parse_str(&operation.operation_id).unwrap(),
+                    connector_id: &previous.connector_instance_id,
+                    expected_revision: request.expected_revision,
+                    accepted_at: 10,
+                    trusted_plugin_root: &target_root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        manager
+            .finish_generic_install(
+                &operation.operation_id,
+                Err(PluginError::AttachmentRejected),
+            )
+            .unwrap();
+        let (captured, server) =
+            super::process_test_fixture::agent_with_maintenance_capture(&manager, "granted", true)
+                .await;
+        let repair_manager = manager.clone();
+        let retry_request = super::super::commands::RetryPluginRequestV2 {
+            package_id: "rhino".into(),
+            expected_revision: manager.installer.records().unwrap().revision,
+            request_id: uuid::Uuid::new_v4(),
+        };
+        let repair = tokio::spawn(async move { repair_manager.retry_generic(retry_request).await });
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while manager
+                .native_update_observation_record("rhino")
+                .unwrap()
+                .is_none()
+            {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        let (peer, _client) = native_peer_fixture_with_state(&manager, &previous, false, "unknown")
+            .await
+            .unwrap();
+        let observer = manager.clone();
+        let observed = previous.clone();
+        let observation = tokio::spawn(async move {
+            let activity = RhinoSessionActivityGuard::enter(
+                &observer.rhino_session_active,
+                &observer.rhino_session_changed,
+            );
+            observer
+                .observe_rhino_native_peer(&observed, peer, activity)
+                .await
+        });
+        let refused = tokio::time::timeout(std::time::Duration::from_secs(35), repair)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(matches!(refused, Err(PluginError::PluginBusy)));
+        assert_eq!(runner.installs.load(Ordering::SeqCst), 1);
+        assert!(manager.package_maintenance.lock().unwrap().is_empty());
+        assert!(manager.owned_managed.lock().unwrap().is_empty());
+        assert!(
+            captured
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|row| row.get("maintenance").is_none()),
+            "metadata and an unknown native peer cannot authorize a maintenance grant"
+        );
+        manager
+            .quiesce_rhino_session(&previous.connector_instance_id)
+            .await
+            .unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(5), observation)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            manager
+                .operations
+                .get(&operation.operation_id)
+                .unwrap()
+                .state,
+            PluginOperationStateV2::Failed
+        );
+        server.abort();
     }
 
     #[tokio::test]
@@ -13236,6 +14535,116 @@ mod generic_package_transaction_tests {
             if let Some((_, replacement_server)) = replacement {
                 replacement_server.abort();
             }
+            server.abort();
+        }
+    }
+
+    #[tokio::test]
+    #[cfg(windows)]
+    async fn native_update_keeps_a_never_exposed_observer_terminal_after_controlled_close() {
+        for credential_was_exported in [false, true] {
+            let (directory, manager, verified, bytes, root, _) = setup_rhino_native();
+            let request = super::super::commands::InstallPluginRequestV3 {
+                package_id: "rhino".into(),
+                expected_revision: 1,
+                request_id: uuid::Uuid::new_v4(),
+            };
+            let operation = manager.create_generic_install(&request, &verified).unwrap();
+            manager
+                .commit_generic_package(
+                    &operation.operation_id,
+                    &request,
+                    &verified,
+                    &root,
+                    10,
+                    bytes,
+                )
+                .await
+                .unwrap();
+            manager
+                .finish_generic_install(&operation.operation_id, Ok(()))
+                .unwrap();
+            show_rhino_software(&directory, &manager);
+            let (_, activation_server) =
+                super::process_test_fixture::agent_with_maintenance(&manager, "granted").await;
+            manager
+                .activate_generic_native(&operation.operation_id, "rhino")
+                .await
+                .unwrap();
+            activation_server.abort();
+
+            // Fixture only: represent a resource used in the previous Host lifetime.
+            let store = directory.path().join("installations.jsonl");
+            let content = std::fs::read_to_string(&store).unwrap();
+            let mut lines: Vec<_> = content.lines().map(str::to_owned).collect();
+            let mut last: serde_json::Value = serde_json::from_str(lines.last().unwrap()).unwrap();
+            last["payload"]["installations"][0]["record"]["generation"] = serde_json::json!(7);
+            last["payloadSha256"] =
+                serde_json::json!(sha256(&canonical_bytes(&last["payload"]).unwrap()));
+            *lines.last_mut().unwrap() =
+                String::from_utf8(canonical_bytes(&last).unwrap()).unwrap();
+            std::fs::write(store, format!("{}\n", lines.join("\n"))).unwrap();
+            let record = manager.installer.package_records().unwrap().remove(0);
+            let (captured, server) =
+                super::process_test_fixture::agent_with_maintenance(&manager, "granted").await;
+            manager.refresh_rhino_admission().await.unwrap();
+            let (peer, _client) = native_peer_fixture(&manager, &record, false).await.unwrap();
+            manager.rhino_lifecycle.begin_connect().unwrap();
+            manager
+                .rhino_lifecycle
+                .authenticate_bridge(AuthenticatedBridge {
+                    release_digest: record.archive_digest.clone(),
+                    generation: peer.generation(),
+                    port: peer.port(),
+                    capability_digest: peer.capability_digest().to_owned(),
+                })
+                .unwrap();
+            let context = NativeProviderContext::from_session(&record, &peer).unwrap();
+            manager
+                .observe_native_cold_resource(&record, &context)
+                .await
+                .unwrap();
+            let update_id = uuid::Uuid::new_v4();
+            let maintenance = manager
+                .acquire_resource_maintenance("rhino", update_id, "update")
+                .await
+                .unwrap();
+            manager
+                .package_maintenance
+                .lock()
+                .unwrap()
+                .insert(update_id.to_string(), maintenance);
+            assert!(manager.owned_managed.lock().unwrap().is_empty());
+            assert!(manager.failed_preparations.lock().unwrap().is_empty());
+            context
+                .execution_credential_exported
+                .store(credential_was_exported, Ordering::Release);
+
+            // The authenticated, observation-only session is closed under its exact
+            // update grant. This is not ordinary disconnect or engineering success.
+            // Match the listener's close callback: stop admission, drop the peer,
+            // retain its proof, then publish. The outer quiesce method publishes
+            // only after this callback releases its activity guard.
+            manager.rhino_lifecycle.stop_by_user().unwrap();
+            drop(peer);
+            manager
+                .retain_closed_native_observation(&record, &context)
+                .await
+                .unwrap();
+            manager.publish_snapshot().await.unwrap();
+            let after = captured
+                .lock()
+                .unwrap()
+                .iter()
+                .rev()
+                .find_map(|row| {
+                    row["executionObservations"].as_array().and_then(|items| {
+                        items.iter().find(|item| item["generation"] == 7).cloned()
+                    })
+                })
+                .unwrap();
+            assert_eq!(after["state"], if credential_was_exported { "unknown" } else { "idle" },
+            "only an authenticated never-exposed observer closed under its update grant may retain terminal proof");
             server.abort();
         }
     }
@@ -14844,6 +16253,48 @@ mod generic_package_transaction_tests {
         assert_eq!(observations[1]["state"], "idle");
         assert!(observations[1]["ageMilliseconds"].as_u64().unwrap() < 5000);
         assert_eq!(observations[2]["ageMilliseconds"], 0);
+    }
+
+    #[tokio::test]
+    async fn actual_reconciliation_recovers_exact_pending_ack_before_renewing_lease() {
+        let (_directory, manager, _verified, _bytes, _root) = setup(false);
+        let (mut child, stdin) = super::process_test_fixture::live_control_agent(&manager).await;
+        manager.publish_snapshot().await.unwrap();
+        let client = manager.agent.read().await.clone().unwrap();
+        let old_revision = manager.published_revision.load(Ordering::Acquire);
+        let revision = old_revision + 1;
+        let snapshot = super::super::host::agent_contract_validation::decode_private_control(
+            &serde_json::to_vec(&serde_json::json!({
+                "schemaVersion": 2, "hostGeneration": manager.host_generation,
+                "revision": revision, "leaseTtlSeconds": 30,
+                "connectors": [], "installations": [], "executionObservations": []
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        // The real Agent committed the replacement, but the Host did not get
+        // its ACK. Preserve the exact request as the normal timeout path does.
+        client.replace_v2(&snapshot).await.unwrap();
+        manager.agent_revision.store(revision, Ordering::Release);
+        *manager.pending_snapshot.lock().unwrap() = Some(snapshot);
+        assert_eq!(
+            manager.published_revision.load(Ordering::Acquire),
+            old_revision
+        );
+        manager
+            .await_reconciliation(tokio::time::sleep(std::time::Duration::from_secs(31)))
+            .await;
+        let renewed = client.renew(&manager.host_generation, revision).await;
+        let accepted = manager.published_revision.load(Ordering::Acquire);
+        let pending = manager.pending_snapshot.lock().unwrap().is_some();
+        drop(stdin);
+        child.wait().await.unwrap();
+        assert!(
+            renewed.is_ok(),
+            "reconciliation must recover the exact ACK and keep that committed lease live: {renewed:?}"
+        );
+        assert_eq!(accepted, revision);
+        assert!(!pending);
     }
 
     #[tokio::test]

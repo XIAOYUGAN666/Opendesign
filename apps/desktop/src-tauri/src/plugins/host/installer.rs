@@ -21,7 +21,7 @@ use zip::ZipArchive;
 use super::{
     catalog::SignedReleaseV1,
     marketplace::InstallationAcceptanceV1,
-    snapshot::{append_json_snapshot, read_json_snapshot},
+    snapshot::{append_json_snapshot, read_json_snapshot, visit_json_snapshots},
     trust::{
         canonical_bytes, encode_digest, sha256, validate_release_structure, ReleaseAuthority,
         VerifiedRelease,
@@ -639,6 +639,105 @@ impl Installer {
                 StoredInstallation::Legacy(_) => None,
             })
             .collect())
+    }
+
+    pub(crate) fn previous_package_for_committed_update(
+        &self,
+        package_id: &str,
+        operation_id: Uuid,
+        previous_revision: u64,
+        target_digest: &str,
+        trust: &dyn ReleaseAuthority,
+    ) -> Result<InstallationRecordV2, PluginError> {
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        if !super::types::valid_domain_id(package_id)
+            || operation_id.is_nil()
+            || !valid_digest(target_digest)
+        {
+            return Err(PluginError::InvalidContract);
+        }
+        let committed_revision = previous_revision
+            .checked_add(1)
+            .filter(|revision| *revision <= super::types::MAX_REVISION)
+            .ok_or(PluginError::InvalidContract)?;
+        let before = self
+            .stored_records_at_revision(previous_revision)?
+            .ok_or(PluginError::ResultUnknown)?;
+        let committed = self
+            .stored_records_at_revision(committed_revision)?
+            .ok_or(PluginError::ResultUnknown)?;
+        let current = self.stored_records()?;
+        let package = |store: &InstallationsV2| {
+            store
+                .installations
+                .iter()
+                .find_map(|item| match item {
+                    StoredInstallation::Package(record)
+                        if record.release.package_id == package_id =>
+                    {
+                        Some(record.as_ref().clone())
+                    }
+                    _ => None,
+                })
+                .ok_or(PluginError::ResultUnknown)
+        };
+        let previous = package(&before)?;
+        let published = package(&committed)?;
+        let actual = package(&current)?;
+        // Native reconciliation may advance only these observation fields after
+        // the immutable package commit. No configuration, generation, enabled
+        // flag, receipt or asset identity change is covered by this transaction.
+        let mut comparable = actual.clone();
+        comparable.software_identity = published.software_identity.clone();
+        comparable.native_activation = published.native_activation;
+        comparable.native_error = published.native_error;
+        let journal: InstallJournalV2 = read_json_state(
+            &self
+                .root
+                .join("journals")
+                .join(format!("{operation_id}.json")),
+            MAX_JOURNAL_BYTES,
+            MAX_JOURNAL_LOG_BYTES,
+        )?
+        .ok_or(PluginError::ResultUnknown)?;
+        if journal.schema_version != 2
+            || journal.operation_id != operation_id
+            || journal.phase != "complete"
+            || published.archive_digest != target_digest
+            || previous.connector_instance_id != published.connector_instance_id
+            || previous.generation != published.generation
+            || previous.archive_digest == published.archive_digest
+            || canonical_bytes(&journal.record)? != canonical_bytes(&published)?
+            || canonical_bytes(&comparable)? != canonical_bytes(&published)?
+        {
+            return Err(PluginError::RevisionConflict);
+        }
+        let configuration = |store: &InstallationsV2| {
+            canonical_bytes(
+                &store
+                    .configurations
+                    .iter()
+                    .find(|configuration| configuration.package_id == package_id),
+            )
+        };
+        if configuration(&before)? != configuration(&committed)?
+            || configuration(&current)? != configuration(&committed)?
+        {
+            return Err(PluginError::RevisionConflict);
+        }
+        // History identifies a predecessor; only current trust plus intact
+        // immutable assets allow it to enter an observation-only recovery path.
+        // This does not restore an execution scope, grant or idle observation.
+        for record in [&previous, &actual] {
+            self.verify_package_history(record, trust)?;
+            trust.verify_installed(&record.original_receipt, &record.acceptance)?;
+            self.verify_package_directory(&self.package_path(&record.release)?, record)?;
+            trust.verify_installed(&record.original_receipt, &record.acceptance)?;
+        }
+        Ok(previous)
     }
 
     fn legacy_native_record(record: &InstallationRecordV2, identity: &str) -> InstallationRecordV1 {
@@ -1369,12 +1468,44 @@ impl Installer {
         Ok(updated)
     }
 
+    fn stored_records_at_revision(
+        &self,
+        revision: u64,
+    ) -> Result<Option<InstallationsV2>, PluginError> {
+        if revision == 0 || revision > super::types::MAX_REVISION {
+            return Err(PluginError::InvalidContract);
+        }
+        let mut previous_revision = 0;
+        let mut selected = None;
+        visit_json_snapshots::<serde_json::Value>(
+            &self.root.join("installations.jsonl"),
+            MAX_RECORD_BYTES,
+            MAX_RECORD_LOG_BYTES,
+            |raw| {
+                let records = Self::decode_stored_records(raw)?;
+                if records.revision <= previous_revision {
+                    return Err(PluginError::Tampered);
+                }
+                previous_revision = records.revision;
+                if records.revision == revision {
+                    selected = Some(records);
+                }
+                Ok(())
+            },
+        )?;
+        Ok(selected)
+    }
+
     fn stored_records(&self) -> Result<InstallationsV2, PluginError> {
         let path = self.root.join("installations.json");
         let raw: serde_json::Value =
             read_json_state(&path, MAX_RECORD_BYTES, MAX_RECORD_LOG_BYTES)?.unwrap_or_else(
                 || serde_json::json!({"schemaVersion":1,"revision":1,"installations":[]}),
             );
+        Self::decode_stored_records(raw)
+    }
+
+    fn decode_stored_records(raw: serde_json::Value) -> Result<InstallationsV2, PluginError> {
         let records = match raw.get("schemaVersion").and_then(serde_json::Value::as_u64) {
             Some(1) => {
                 let legacy: InstallationsV1 =
@@ -3819,5 +3950,58 @@ impl Installer {
             fs::remove_dir_all(&staging).map_err(io_error)?;
         }
         result
+    }
+}
+
+#[cfg(test)]
+mod installation_history_tests {
+    use super::*;
+
+    fn append_history(installer: &Installer, revision: u64) {
+        write_json_snapshot(
+            &installer.root.join("installations.json"),
+            &InstallationsV2 {
+                schema_version: 2,
+                revision,
+                installations: Vec::new(),
+                configurations: Vec::new(),
+            },
+            MAX_RECORD_BYTES,
+            MAX_RECORD_LOG_BYTES,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn installation_history_reads_only_the_unique_verified_revision() {
+        let directory = tempfile::tempdir().unwrap();
+        let installer = Installer::open(directory.path()).unwrap();
+        append_history(&installer, 44);
+        append_history(&installer, 45);
+        let path = installer.root.join("installations.jsonl");
+        let before = fs::read(&path).unwrap();
+        let previous = installer.stored_records_at_revision(44).unwrap().unwrap();
+        assert_eq!(previous.revision, 44);
+        assert_eq!(installer.records().unwrap().revision, 45);
+        assert!(installer.stored_records_at_revision(46).unwrap().is_none());
+        assert_eq!(fs::read(&path).unwrap(), before);
+    }
+
+    #[test]
+    fn installation_history_rejects_ambiguous_or_invalid_revision_chains() {
+        for revisions in [[44, 44, 45], [44, 43, 45], [44, 0, 45]] {
+            let directory = tempfile::tempdir().unwrap();
+            let installer = Installer::open(directory.path()).unwrap();
+            for revision in revisions {
+                append_history(&installer, revision);
+            }
+            let path = installer.root.join("installations.jsonl");
+            let before = fs::read(&path).unwrap();
+            assert!(matches!(
+                installer.stored_records_at_revision(44),
+                Err(PluginError::Tampered)
+            ));
+            assert_eq!(fs::read(&path).unwrap(), before);
+        }
     }
 }

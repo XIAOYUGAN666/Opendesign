@@ -874,6 +874,38 @@ it.each(["repairRequired", "activationPending"] as const)(
     expect(button).toBeEnabled();
   },
 );
+it("continues an incomplete native update through the existing typed retry intent", async () => {
+  const retry = jest.fn().mockResolvedValue({ ...plugin, revision: 4 });
+  const update = jest.fn();
+  render(
+    <PluginDetail
+      plugin={{
+        ...plugin,
+        enabled: true,
+        installationState: "activationPending",
+        operationId: installOperation.operationId,
+      }}
+      operation={{
+        ...installOperation,
+        kind: "update",
+        state: "failed",
+        stage: "activating",
+        error: "attachmentRejected",
+      }}
+      client={{ retry, update } as unknown as PluginHostClient}
+      nativeRuntime
+      onRefresh={jest.fn()}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "继续本次更新" }));
+  expect(retry).toHaveBeenCalledTimes(1);
+  expect(retry).toHaveBeenCalledWith({
+    packageId: "third-package",
+    expectedRevision: 3,
+    requestId: expect.any(String),
+  });
+  expect(update).not.toHaveBeenCalled();
+});
 it("shows a refused activation retry without replaying it", async () => {
   const retry = jest.fn().mockRejectedValue({ category: "pluginBusy" });
   render(
