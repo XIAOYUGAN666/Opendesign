@@ -250,7 +250,10 @@ export function ApprovalPresentation({
     runtime: ApprovalTaskRuntime;
     key: string;
     error: unknown;
+    userMessageId: string | undefined;
   } | null>(null);
+  const [staleCheckpoint, setStaleCheckpoint] =
+    useState<typeof checkpointRead.current>(null);
   useEffect(() => {
     const recoverCleared = Boolean(
       interruptKey === "[]" &&
@@ -281,7 +284,8 @@ export function ApprovalPresentation({
       previous.remoteId === remoteId &&
       previous.runtime === taskRuntime &&
       previous.key === interruptKey &&
-      previous.error === runError
+      previous.error === runError &&
+      previous.userMessageId === userMessageId
     )
       return;
     const identity = {
@@ -290,6 +294,7 @@ export function ApprovalPresentation({
       runtime: taskRuntime,
       key: interruptKey,
       error: runError,
+      userMessageId,
     };
     checkpointRead.current = identity;
     if (runError) failedResume.current.handledError = runError;
@@ -302,6 +307,22 @@ export function ApprovalPresentation({
       (state) => {
         settled = true;
         if (!current || checkpointRead.current !== identity) return;
+        setStaleCheckpoint(null);
+        const values = state.values;
+        const messages =
+          values && !Array.isArray(values) ? values.messages : undefined;
+        if (userMessageId && Array.isArray(messages)) {
+          const latestUserMessage = messages.findLast(
+            (message) => message?.type === "human" || message?.role === "user",
+          );
+          // A newly submitted turn can still read the previous turn's terminal
+          // checkpoint while its own Run starts. That older snapshot must not
+          // dispose the current official stream before its approval arrives.
+          if (latestUserMessage?.id !== userMessageId) {
+            setStaleCheckpoint(identity);
+            return;
+          }
+        }
         const ids = state.tasks
           .flatMap((task) => task.interrupts ?? [])
           .map((item) => item.id);
@@ -327,6 +348,7 @@ export function ApprovalPresentation({
     streamClient,
     taskRuntime,
     interruptKey,
+    userMessageId,
     runError,
     loading,
     running,
@@ -335,6 +357,16 @@ export function ApprovalPresentation({
     held,
     endBlocksReconciliation,
   ]);
+  if (
+    !held &&
+    staleCheckpoint &&
+    staleCheckpoint.threadId === threadId &&
+    staleCheckpoint.remoteId === remoteId &&
+    staleCheckpoint.runtime === taskRuntime &&
+    staleCheckpoint.userMessageId === userMessageId &&
+    staleCheckpoint.key === interruptKey
+  )
+    return <p role="status">正在同步当前任务的审批…</p>;
   // Read the existing owner once after Thread hydration. This local readback is
   // neither a task store nor execution evidence and never dispatches a POST.
   if (!held && taskRuntime?.readEndTask && remoteId) {

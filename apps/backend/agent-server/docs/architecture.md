@@ -26,6 +26,8 @@ UI 的“项目”在 Agent 代码中统一为 Workspace。`app/workspaces/` 校
 
 ## 插件维护的会话导航投影
 
+逻辑 scope 的资源结算先经官方 SDK 排除 pending/running Run，再查既有 Store 的未结 ExecutionAttempt。已知未结 attempt 直接保留引用，不重复扫描历史和构建 checkpoint 读取图；空查询不证明可释放，仍须完整官方 Run／checkpoint 终态核验，并在其后再次检查 attempt，最后执行原有 admission／epoch／资源空闲校验。查询失败或结果未知继续保留，不通过重发工程动作核实。
+
 UI 授权的 package tools 读接口返回最多64个排序去重的 `activeThreadIds`，与预览的完整插件身份在同一个 registry 锁内核对；计算复用现有 logical scope／插件 assets 的引用事实。已关闭插件的旧 scope、正在结算的引用实际释放前仍保留。它只为现有聊天导航提供安全提示，不是新的任务索引，也不授权维护：后台执行可能没有可定位 Thread，空列表不能证明 Provider 空闲。工具偏好仍由原 Agent owner 保存；未知 publication 或身份不匹配继续拒绝，不回退到旧引用。
 
 硬安全限制使用既有 Host-authenticated `drain` 撤销后续准入；这与普通插件关闭不同。registry 按当前 Host、connector 和 generation 精确查找当前连接、已知资源和旧 logical scope 保留的同一 Attachment，并按对象去重统计在途调用。drain 不释放 scope、不取消已经派发的调用、不制造终态；后续 `admit_scope` 拒绝，原调用仍沿 ExecutionGate 与资源观察结算。旧 Host、错误 generation 或 revision 不得命中当前资源；普通配置变化继续保留旧 Run 的冻结语义。

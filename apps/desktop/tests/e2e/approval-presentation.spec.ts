@@ -395,10 +395,71 @@ test("production end hydrates the official Runtime and admits the next same-Thre
     );
     await page.getByRole("textbox", { name: "消息输入框" }).fill("normal");
     await page.getByRole("button", { name: "发送消息" }).click();
-    expect((await nextMessage).ok()).toBe(true);
-    await expect(
-      page.getByRole("region", { name: "待确认的操作" }),
-    ).toBeVisible();
+    const acceptedNextMessage = await nextMessage;
+    expect(acceptedNextMessage.ok()).toBe(true);
+    const acceptedNextBody = await acceptedNextMessage.json();
+    try {
+      // Admission is not checkpoint completion. Require the new Run's own
+      // authoritative interrupt before testing the UI's presentation deadline.
+      await expect
+        .poll(
+          async () => {
+            const response = await request.get(
+              `${url}/threads/${threadId}/state`,
+              { headers: uiHeaders },
+            );
+            expect(response.ok()).toBe(true);
+            const state = await response.json();
+            return (
+              state.metadata?.run_id === acceptedNextBody.result?.run_id &&
+              state.checkpoint?.checkpoint_id !==
+                values.checkpoint?.checkpoint_id &&
+              state.tasks?.some(
+                (task: { interrupts?: unknown[] }) =>
+                  (task.interrupts?.length ?? 0) > 0,
+              )
+            );
+          },
+          { timeout: 20_000 },
+        )
+        .toBe(true);
+      await expect(
+        page.getByRole("region", { name: "待确认的操作" }),
+      ).toBeVisible();
+    } catch (error) {
+      const runId = acceptedNextBody.result?.run_id;
+      const runResponse = runId
+        ? await request.get(
+            `${url}/threads/${threadId}/runs/${String(runId)}`,
+            {
+              headers: uiHeaders,
+            },
+          )
+        : undefined;
+      const run = runResponse?.ok() ? await runResponse.json() : undefined;
+      const stateResponse = await request.get(
+        `${url}/threads/${threadId}/state`,
+        { headers: uiHeaders },
+      );
+      const state = stateResponse.ok() ? await stateResponse.json() : undefined;
+      await test.info().attach("next-run-approval-diagnostic", {
+        contentType: "application/json",
+        body: Buffer.from(
+          JSON.stringify({
+            runId,
+            runHttpStatus: runResponse?.status(),
+            runStatus: run?.status,
+            runError: run?.error,
+            stateHttpStatus: stateResponse.status(),
+            checkpoint: state?.checkpoint,
+            next: state?.next,
+            taskCount: state?.tasks?.length,
+            messageCount: state?.values?.messages?.length,
+          }),
+        ),
+      });
+      throw error;
+    }
     expect(ends).toHaveLength(firstStatus === "ending" ? 2 : 1);
     expect(responds).toBe(0);
   } finally {

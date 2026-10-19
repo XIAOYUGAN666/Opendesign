@@ -151,6 +151,9 @@ Runtime 停止不能代替根 terminal，缺失终态显示中断，不伪造完
 
 审批只有 `ApprovalPresentation` 提交；对应根工具／task 通过公开组件省略重复动作，原生子会话
 沿官方只读作用域。来源增强在装配层注册，仅展示后端已校验的真实 sources，不推导任务成败。
+
+同一 Thread 新消息提交后，审批回读还须核对官方 checkpoint 中最新 human message 的 ID 与当前 Runtime 用户消息 ID。上一轮的 `next=[]`／空 interrupts 不能证明新 Run 已终止，也不能据此重建 Runtime、取消正在等待新审批的订阅；用户消息变化同时使此前回读失效。确认回读仍属旧用户消息时，局部同步提示暂时替代旧审批按钮和 Composer，等待官方新投影，不保留可操作的旧审批。消息 ID 由官方 LangChain adapter 提交并保留，不新增消息或审批 Store。当前轮身份一致后的审批核对及结束任务仍走原有官方 Runtime 与服务端安全门。
+
 开发阶段仅维护当前 sources / SourcePresentation / sourceId；旧引用 reader/renderer、版本 metadata 镜像和 historyReadOnly props/提示/操作分支已删除。正常历史加载、失败提示、真实权限和审批继续由官方 Runtime 与现有 owner 处理。原生子会话 ReadonlyThreadProvider 保留。服务器独立校验当前 graph_schema_version，Frontend 不为旧版本建立只读 UI；不改写或删除真实用户记录。旧运行兼容／切换验收明确不适用。
 
 真实 Runtime 组件、合并来源、原生子会话、TaskTray、唯一审批和旧只读门禁已由 focused Jest 验证；

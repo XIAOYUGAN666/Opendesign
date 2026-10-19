@@ -1750,6 +1750,8 @@ assert actual_geometry_readback_matches_write and unknown_write_not_replayed
 
 ### Task 34 / T34：A/B/C、配置资源、离线与失败的联合native验收
 
+**2026-10-20 当前进度（T34未完成，T32／T33已按各自范围提交并推送）：** Native44 的 Rhino0.1.14 实测旧 A 在普通配置 revision2／权限 revision4／关闭插件后，仍以原 logical scope 审批恢复并创建指定图层；跨 Thread B 和同 Thread 下一消息 C 均无 Rhino 调用，原模型与新图层已正常另存并独立核对。Rhino 无非空普通配置字段，该深冻结仍由官方 Server fixture 证明。已修复同 Thread 新消息期间用上一用户消息的终态 checkpoint 重建 Runtime、取消新审批订阅的问题；消息 ID 校验与迟到回读失效沿现有官方 Runtime，不改依赖、不增消息 Store。Agent 完整1288通过／54跳过，Desktop94套598通过，常规浏览器22通过／1专用场景跳过，专用生产 End／下一消息场景另行通过；构建、类型及定向格式检查通过，完整 lint 无错误／4警告，完整格式检查223文件未通过且不格式化无关内容。已知 unknown 的早期正向保留读取保留末尾重查与全部释放证明，原生配置发布／卸载的 `AgentUnavailable` 仍须部署后复验，不能记作已通过 busy；原 unknown 不清除、不重放。A01–A24证据映射已建立，125%／150%原生 DPR 与详情／连接弹窗可见性已实际检查；其余实机组合按映射继续，T35／T36仍开放。
+
 **Native23 最新增量（2026-10-18，T32／T33仍开放）：** Rhino0.1.3／序列2已正常加载，实机混合审批按原调用身份执行属性修改、拒绝图层创建；暂停期间关闭插件并禁用属性工具，原任务仍沿冻结配置完成，跨Thread新任务无Rhino调用，之后引用释放。独立只读任务确认属性／图层后条件、拒绝图层不存在及原BOX几何不变。完整模型工具请求未单独导出，普通非敏感配置修改的完整原生组合仍未据此宣称通过。Provider458通过1跳过；native80通过，固定生产管道1项未执行。原操作卸载仍失败且保留Prepared journal／原ID，应用层会话收尾发布和Store观察CAS问题正在修复及实机复验；未勾选完成，不进行完成Commit／Push。27个无引用旧编译目录已删除，唯一当前候选和未结工程／安装证据保留。详见当前Rhino原生清单及本计划ledger。
 
 **2026-10-18 最新增量（T32／T33仍开放）：** Agent 完整回归1278项通过、54项跳过；保守同序撤回的当前定向144项通过。Native21 实际 Rhino 新只读任务回读原 BOX／图层及几何后条件；Native22 重启后官方 state/history 保留同一终态 checkpoint、51消息、next/tasks 空。Rhino0.1.3／发行序列2候选通过 Provider445项（1跳过）与 native身份／生命周期定向31项，正常 Host 更新已提交包与原生安装记录，最终 reconciliation 返回 resourceUnverifiable／attachmentRejected，更新操作为 failed，不能算生命周期通过。新版正常加载和更新结算仍待实测；保留唯一候选与失败证据。完整 native 固定管道测试与真实 Host 冲突仍须在正确条件下复验，不将定向绿灯替代全套或真实工程验收。T32／T33不勾选完成，不进行完成 Commit／Push；不改变既定 DAG、安全门或 Stable 最后确认。
@@ -1768,7 +1770,7 @@ assert actual_geometry_readback_matches_write and unknown_write_not_replayed
 
 **官方接点／Interfaces:** 复用T01/T02case顺序，live打真实工具／Bridge；测试只能故障注入自有Provider/安装worker／受控transport，不杀用户软件或修改日常Agent。结果证据包含logicalID/configrevision/artifact/Thread/claim与操作次数，不泄漏路径/token。
 
-- [ ] **Step 1：按SpecA01–A24写验收勾选映射。** 必含同Thread新消息、HITL改普通配置/权限、并发Thread关闭、调用间隙busy、pendingR2不早杀R1、结束待审批再卸载、背景返回running仍busy；包含A04/A06/A11/A21的新凭据子场景、一次弹窗与Rhino不弹、HITL/busy更换/删除零副作用，secret迟到验证不改变当前revision。
+- [x] **Step 1：按SpecA01–A24写验收勾选映射。** 必含同Thread新消息、HITL改普通配置/权限、并发Thread关闭、调用间隙busy、pendingR2不早杀R1、结束待审批再卸载、背景返回running仍busy；包含A04/A06/A11/A21的新凭据子场景、一次弹窗与Rhino不弹、HITL/busy更换/删除零副作用，secret迟到验证不改变当前revision。
 
 ```python
 assert a_revision == resumed_a_revision and b_revision == saved_latest_revision

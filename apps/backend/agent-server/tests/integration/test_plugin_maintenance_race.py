@@ -1235,6 +1235,7 @@ async def terminal_fixture(
     history=0,
     checkpoint_missing=False,
     with_plugin=False,
+    late_attempt=False,
 ):
     from contextlib import asynccontextmanager
 
@@ -1351,7 +1352,9 @@ async def terminal_fixture(
                 "normalizedActionHash": "a" * 64,
             },
             permitId=uuid4(),
-            state=attempt,
+            state=(
+                "unknown" if late_attempt and calls.count("attempts") > 1 else attempt
+            ),
             claimedAt=datetime.now(UTC),
         ).storage_value()
         memory = InMemoryStore()
@@ -1409,7 +1412,7 @@ async def test_official_terminal_readback_releases_only_this_scope(monkeypatch, 
     other = SimpleNamespace(reference="ps_other", thread_id=uuid4(), _plugins=())
     await composition.registry.acquire_scope(other)
     assert await run_scope.settle_logical_scope(scope.reference) == "released"
-    assert calls == ["list", "list", "list", "get", "state", "attempts"]
+    assert calls == ["list", "list", "attempts", "list", "get", "state", "attempts"]
     assert other.reference in composition.registry._scopes
 
 
@@ -1448,7 +1451,37 @@ async def test_recent_scope_and_filtered_attempts_settle_with_over_1000_old_reco
 
     _, scope, calls = await terminal_fixture(monkeypatch, history=1001, attempt=attempt)
     assert await run_scope.settle_logical_scope(scope.reference) == expected
-    assert calls == ["list", "list", "list", "get", "state", "attempts"]
+    assert calls == (
+        ["list", "list", "attempts"]
+        if attempt == "unknown"
+        else ["list", "list", "attempts", "list", "get", "state", "attempts"]
+    )
+
+
+@pytest.mark.asyncio
+async def test_known_unknown_retains_resource_without_reading_history(monkeypatch):
+    from app.agent.plugin_runtime import run_scope
+
+    composition, scope, calls = await terminal_fixture(
+        monkeypatch, attempt="unknown", with_plugin=True
+    )
+    assert await run_scope.settle_logical_scope(scope.reference) == "retained"
+    assert scope.reference in composition.logical_scopes
+    assert scope.reference in composition.registry._scopes
+    assert calls == ["list", "list", "attempts"]
+
+
+@pytest.mark.asyncio
+async def test_attempt_created_during_terminal_readback_still_retains_resource(monkeypatch):
+    from app.agent.plugin_runtime import run_scope
+
+    composition, scope, calls = await terminal_fixture(
+        monkeypatch, late_attempt=True, with_plugin=True
+    )
+    assert await run_scope.settle_logical_scope(scope.reference) == "retained"
+    assert scope.reference in composition.logical_scopes
+    assert scope.reference in composition.registry._scopes
+    assert calls == ["list", "list", "attempts", "list", "get", "state", "attempts"]
 
 
 @pytest.mark.asyncio

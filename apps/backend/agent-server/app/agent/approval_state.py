@@ -159,6 +159,33 @@ class ApprovalStateClient:
             "authorization": "Bearer "
             + self._environment.agent_server_runtime_token.get_secret_value()
         }
+
+        async def unsettled_attempt_status(client) -> str | None:
+            response = await client.store.search_items(
+                ATTEMPT_NAMESPACE + (thread,),
+                limit=100,
+                offset=0,
+                filter={
+                    "identity": {"logicalRunId": str(scope.logical_run_id)},
+                    "state": {"$ne": "completed"},
+                },
+            )
+            if not isinstance(response, dict) or not isinstance(
+                response.get("items"), list
+            ):
+                return "unverifiable"
+            for item in response["items"]:
+                attempt = ExecutionAttempt.model_validate(item["value"])
+                identity = ActionIdentity.from_storage(attempt.identity)
+                if (
+                    identity.logical_run_id != str(scope.logical_run_id)
+                    or identity.thread_id != thread
+                    or attempt.state == "completed"
+                ):
+                    return "unverifiable"
+                return "retained"
+            return None
+
         async with get_client(
             url=self._environment.agent_server_url, headers=headers
         ) as client:
@@ -177,6 +204,11 @@ class ApprovalStateClient:
                     return "unverifiable", set()
                 if active:
                     return "retained", set()
+            # A known outstanding attempt already forbids release. Avoid the
+            # expensive history/checkpoint reads for that positive evidence;
+            # an empty search never authorizes release and is checked again.
+            if (attempt_status := await unsettled_attempt_status(client)) is not None:
+                return attempt_status, set()
             records, seen = [], set()
             for offset in range(0, 1000, 100):
                 page = await client.runs.list(thread, limit=100, offset=offset)
@@ -251,30 +283,9 @@ class ApprovalStateClient:
                     return "unverifiable", confirmed
                 if state[key]:
                     return "retained", confirmed
-            response = await client.store.search_items(
-                ATTEMPT_NAMESPACE + (thread,),
-                limit=100,
-                offset=0,
-                filter={
-                    "identity": {"logicalRunId": str(scope.logical_run_id)},
-                    "state": {"$ne": "completed"},
-                },
-            )
-            if not isinstance(response, dict) or not isinstance(
-                response.get("items"), list
-            ):
-                return "unverifiable", confirmed
-            for item in response["items"]:
-                attempt = ExecutionAttempt.model_validate(item["value"])
-                identity = ActionIdentity.from_storage(attempt.identity)
-                if (
-                    identity.logical_run_id != str(scope.logical_run_id)
-                    or identity.thread_id != thread
-                    or attempt.state == "completed"
-                ):
-                    return "unverifiable", confirmed
-                return "retained", confirmed
-            return "terminal", confirmed
+            # Preserve the final claim read after official terminal evidence:
+            # an attempt may have appeared during those SDK calls.
+            return (await unsettled_attempt_status(client)) or "terminal", confirmed
 
     async def read_pending(self, thread_id: UUID) -> PendingApprovalSnapshot | None:
         payload = await self._get_state(thread_id)

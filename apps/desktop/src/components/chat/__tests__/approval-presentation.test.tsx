@@ -164,6 +164,61 @@ it("does not reload a checkpoint whose approval ID set matches in another order"
   expect(mockRefresh).not.toHaveBeenCalled();
 });
 
+it("does not remount the new Run stream using a checkpoint from the previous user turn", async () => {
+  mockMessages = [{ id: "next-user-message", role: "user" }];
+  mockInterrupts = [pending("previous-run")];
+  mockGetState.mockResolvedValue({
+    values: { messages: [{ id: "previous-user-message", type: "human" }] },
+    tasks: [],
+  });
+  const result = render(view());
+  await waitFor(() => expect(mockGetState).toHaveBeenCalledTimes(1));
+  expect(
+    await screen.findByText("正在同步当前任务的审批…"),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "允许一次" }),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  expect(mockRefresh).not.toHaveBeenCalled();
+
+  mockInterrupts = [pending("next-run")];
+  mockGetState.mockResolvedValue({
+    values: { messages: [{ id: "next-user-message", type: "human" }] },
+    tasks: [{ interrupts: [{ id: "next-run" }] }],
+  });
+  result.rerender(view());
+  expect(await screen.findByRole("button", { name: "允许一次" })).toBeEnabled();
+  expect(mockRefresh).not.toHaveBeenCalled();
+  expect(mockRespond).not.toHaveBeenCalled();
+  expect(mockEndTask).not.toHaveBeenCalled();
+});
+
+it("discards an earlier checkpoint read when a new user turn starts in the same Thread", async () => {
+  let resolve!: (state: unknown) => void;
+  mockInterrupts = [pending("previous-run")];
+  mockGetState.mockImplementationOnce(
+    () =>
+      new Promise((done) => {
+        resolve = done;
+      }),
+  );
+  const result = render(view());
+  await waitFor(() => expect(mockGetState).toHaveBeenCalledTimes(1));
+  mockMessages = [{ id: "next-user-message", role: "user" }];
+  result.rerender(view());
+  await waitFor(() => expect(mockGetState).toHaveBeenCalledTimes(2));
+  await act(async () =>
+    resolve({
+      values: { messages: [{ id: "user-a", type: "human" }] },
+      tasks: [],
+    }),
+  );
+  expect(mockRefresh).not.toHaveBeenCalled();
+  expect(mockRespond).not.toHaveBeenCalled();
+  expect(mockEndTask).not.toHaveBeenCalled();
+});
+
 it("retains visible approval when its authoritative read fails without polling", async () => {
   mockInterrupts = [pending("i1")];
   mockGetState.mockRejectedValue(new Error("private response unavailable"));
