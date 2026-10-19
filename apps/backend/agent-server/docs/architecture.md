@@ -10,6 +10,8 @@ UI 的“项目”在 Agent 代码中统一为 Workspace。`app/workspaces/` 校
 
 开发态 checkpoint 继续由官方 Agent Server 拥有。锁定的 in-memory runtime 只在[开发安装步骤](../../../../docs/development/setup.md#agent-本地开发运行库修补)接受两行、版本和源码摘要固定的写盘登记修补；应用运行时没有第二个 saver、flush loop 或历史重建逻辑。`tests/integration/test_checkpoint_flush_registration.py` 覆盖空分片与临时 reader 登记，`test_agent_server_persistence.py` 通过官方 CLI 验证 state/history 读取后运行中落盘以及磁盘快照重启读回。测试使用独立目录和确定性 graph，不打开真实会话或工程软件，也不证明硬杀零丢失或桌面退出后恢复未完成任务。
 
+这些测试复制自己的临时磁盘状态前，使用 `tests/support/agent_server_process.py` 的有界 barrier，等待当前 checkpoint、对应 channel values 和必要 pending writes 均写入各自分片；只发现 Thread ID 或 checkpoint header 不能证明整份快照可复制。该检查仅属于独立 fixture，不读取真实应用私有数据，也不替代重启后通过官方 state/history 接口验证完整 values、审批和授权。
+
 项目列表可见性归 API 所有，Agent 不以 `isListed` 判断绑定或执行权限。隐藏入口不会改变 Thread metadata、checkpoint、binding version 或正在运行的任务。升级必须保持旧会话历史和授权范围；已结束的审计原始记录不全文替换。迁移流程与边界见[开发环境](../../../../docs/development/setup.md#workspace-命名升级)。
 
 ## 聊天附件边界

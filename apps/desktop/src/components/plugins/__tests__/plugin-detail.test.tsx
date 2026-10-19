@@ -906,6 +906,49 @@ it("continues an incomplete native update through the existing typed retry inten
   });
   expect(update).not.toHaveBeenCalled();
 });
+it.each(["install", "update"] as const)(
+  "continues a committed %s whose final reconciliation failed after activation",
+  async (kind) => {
+    const retry = jest.fn().mockResolvedValue({ ...plugin, revision: 4 });
+    const install = jest.fn();
+    const update = jest.fn();
+    await act(async () => {
+      render(
+        <PluginDetail
+          plugin={{
+            ...plugin,
+            enabled: true,
+            installationState: "installed",
+            operationId: installOperation.operationId,
+          }}
+          operation={{
+            ...installOperation,
+            kind,
+            state: "failed",
+            stage: "reconciling",
+            error: "attachmentRejected",
+          }}
+          client={{ retry, install, update } as unknown as PluginHostClient}
+          nativeRuntime
+          onRefresh={jest.fn()}
+        />,
+      );
+    });
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: kind === "install" ? "继续本次安装" : "继续本次更新",
+      }),
+    );
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(retry).toHaveBeenCalledWith({
+      packageId: "third-package",
+      expectedRevision: 3,
+      requestId: expect.any(String),
+    });
+    expect(install).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  },
+);
 it("shows a refused activation retry without replaying it", async () => {
   const retry = jest.fn().mockRejectedValue({ category: "pluginBusy" });
   render(

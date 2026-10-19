@@ -287,6 +287,8 @@ struct MaintenanceAttempt {
     agent: Arc<AgentPluginClient>,
     request: super::host::agent_contract_generated::MaintenanceRequestV1,
     store_revision: u64,
+    connector_instance_id: String,
+    generation: u64,
 }
 
 struct FailedPreparation {
@@ -4922,18 +4924,26 @@ impl PluginManager {
     async fn retain_cold_maintenance(
         &self,
         request: &super::host::agent_contract_generated::MaintenanceRequestV1,
+        connector: &str,
+        generation: u64,
     ) -> Result<Option<Arc<Mutex<ColdResourceObservation>>>, PluginError> {
         let request = serde_json::to_value(request).map_err(|_| PluginError::InvalidContract)?;
-        let owners: Vec<_> = self
+        let owner = self
             .cold_observations
             .lock()
             .map_err(|_| PluginError::StorageUnavailable)?
-            .values()
-            .cloned()
-            .collect();
-        for owner in owners {
+            .get(connector)
+            .cloned();
+        if let Some(owner) = owner {
             let mut value = owner.lock().await;
-            if value.resource == request["resource"] && value.terminal.is_some() {
+            // ResourceRef omits connector/generation. A same-release reinstall
+            // must never borrow a terminal owner from the removed installation.
+            if value.resource == request["resource"]
+                && value.generation == generation
+                && value
+                    .terminal
+                    .is_some_and(|view| view.generation == generation)
+            {
                 value.maintenance_operation = Some(
                     uuid::Uuid::parse_str(
                         request["operationId"]
@@ -4989,7 +4999,12 @@ impl PluginManager {
                 cold_observation: if action == "verify" {
                     None
                 } else {
-                    self.retain_cold_maintenance(&pending.request).await?
+                    self.retain_cold_maintenance(
+                        &pending.request,
+                        &pending.connector_instance_id,
+                        pending.generation,
+                    )
+                    .await?
                 },
                 agent: pending.agent,
                 request: pending.request,
@@ -5059,6 +5074,8 @@ impl PluginManager {
                     agent: agent.clone(),
                     request: request.clone(),
                     store_revision: self.installer.records()?.revision,
+                    connector_instance_id: record.connector_instance_id.clone(),
+                    generation: record.generation,
                 },
             );
         }
@@ -5085,7 +5102,12 @@ impl PluginManager {
             cold_observation: if action == "verify" {
                 None
             } else {
-                self.retain_cold_maintenance(&request).await?
+                self.retain_cold_maintenance(
+                    &request,
+                    &record.connector_instance_id,
+                    record.generation,
+                )
+                .await?
             },
             agent,
             request,
@@ -5832,6 +5854,54 @@ impl PluginManager {
                     self.repair_package_update(&operation.operation_id).await?;
                     return self.get(&request.package_id);
                 }
+            }
+            if operation.kind == PluginOperationKindV2::Install
+                && operation.state == PluginOperationStateV2::Failed
+                && matches!(
+                    operation.stage,
+                    PluginOperationStageV2::Activating | PluginOperationStageV2::Reconciling
+                )
+            {
+                let entry = self.operations.entry(&operation.operation_id)?;
+                let record = self
+                    .installer
+                    .package_records()?
+                    .into_iter()
+                    .find(|record| record.release.package_id == request.package_id)
+                    .ok_or(PluginError::ResultUnknown)?;
+                if record.archive_digest != entry.target.archive_digest
+                    || record.release.plugin_version != entry.target.plugin_version
+                    || record.release.release_sequence != entry.target.release_sequence
+                {
+                    return Err(PluginError::ArtifactMismatch);
+                }
+                let installer = self.installer.clone();
+                let market = self.market.clone();
+                self.validate_intent_scan(
+                    &request.package_id,
+                    request.expected_revision,
+                    request.request_id,
+                    move || Self::verify_shared_package(&installer, &market, &record),
+                )
+                .await?;
+                self.update_operation(&operation.operation_id, true, |current| {
+                    current.state = PluginOperationStateV2::Running;
+                    current.stage = PluginOperationStageV2::Reconciling;
+                    current.error = None;
+                })?;
+                drop(guard);
+                // The package already committed. Resume its existing native
+                // observation/receipt path, never download or install it again.
+                let result = async {
+                    self.activate_generic_native(&operation.operation_id, &request.package_id)
+                        .await?;
+                    self.publish_snapshot().await
+                }
+                .await;
+                self.finish_generic_install(&operation.operation_id, result)?;
+                result?;
+                self.rhino_retry.notify_one();
+                return self.get(&request.package_id);
             }
             if operation.kind == PluginOperationKindV2::Uninstall
                 && operation.state == PluginOperationStateV2::Failed
@@ -8192,39 +8262,52 @@ impl PluginManager {
             if !current.is_some_and(|current| Arc::ptr_eq(&current, &pending.agent)) {
                 return Err(PluginError::AgentUnavailable);
             }
-            let decision = match pending
-                .agent
-                .complete_maintenance(&pending.completion)
-                .await
-            {
-                Ok(decision) => decision,
-                Err(PluginError::AttachmentRejected) => {
-                    // A completed receipt may be hidden behind an expired Host
-                    // lease. Recover normal inventory first, omitting obsolete
-                    // pending observations whose grant may already be gone.
-                    self.publish_snapshot_locked(None).await?;
-                    match pending
-                        .agent
-                        .complete_maintenance(&pending.completion)
-                        .await
-                    {
-                        Ok(decision) => decision,
-                        Err(PluginError::AttachmentRejected) => {
-                            // An original grant can instead still be active with
-                            // an expired idle sample. Only that Agent grant and
-                            // its prior observation may admit this exact refresh.
-                            let original = serde_json::to_value(&pending.request)
-                                .map_err(|_| PluginError::InvalidContract)?;
-                            self.publish_snapshot_locked(Some(&original["resource"]))
-                                .await?;
-                            pending
-                                .agent
-                                .complete_maintenance(&pending.completion)
-                                .await?
+            let decision = async {
+                let decision = match pending
+                    .agent
+                    .complete_maintenance(&pending.completion)
+                    .await
+                {
+                    Ok(decision) => decision,
+                    Err(PluginError::AttachmentRejected) => {
+                        // A completed receipt may be hidden behind an expired Host
+                        // lease. Recover normal inventory first, omitting obsolete
+                        // pending observations whose grant may already be gone.
+                        self.publish_snapshot_locked(None).await?;
+                        match pending
+                            .agent
+                            .complete_maintenance(&pending.completion)
+                            .await
+                        {
+                            Ok(decision) => decision,
+                            Err(PluginError::AttachmentRejected) => {
+                                // An original grant can instead still be active with
+                                // an expired idle sample. Only that Agent grant and
+                                // its prior observation may admit this exact refresh.
+                                let original = serde_json::to_value(&pending.request)
+                                    .map_err(|_| PluginError::InvalidContract)?;
+                                self.publish_snapshot_locked(Some(&original["resource"]))
+                                    .await?;
+                                pending
+                                    .agent
+                                    .complete_maintenance(&pending.completion)
+                                    .await?
+                            }
+                            Err(error) => return Err(error),
                         }
-                        Err(error) => return Err(error),
                     }
-                }
+                    Err(error) => return Err(error),
+                };
+                Ok::<_, PluginError>(decision)
+            }
+            .await;
+            let decision = match decision {
+                Ok(decision) => decision,
+                // An exact receipt refusal keeps this owner's original grant
+                // and completion. It must not prevent unrelated installations
+                // and connectors from publishing their normal inventory.
+                // No refusal constitutes idle proof or releases this fence.
+                Err(PluginError::AttachmentRejected) => continue,
                 Err(error) => return Err(error),
             };
             super::host::secrets::checked_maintenance(&pending.request, &decision)?;
@@ -8635,31 +8718,18 @@ impl PluginManager {
                     .lock()
                     .map_err(|_| PluginError::ResultUnknown)?
                     .iter_mut()
+                    .rev()
                 {
-                    if terminal.view.generation != terminal.descriptor.generation.get()
-                        || terminal.view.state != super::host::runtime::ExecutionState::Idle
-                        || terminal.view.sequence == 0
-                        || terminal.operation_id.is_nil()
+                    // Generation changes alone do not create a new ResourceRef.
+                    // Keep every local stop proof, but publish the current owner
+                    // (even unknown) or the newest retired generation only once.
+                    let observation = Self::terminal_observation(terminal)?;
+                    if !observations
+                        .iter()
+                        .any(|(value, _)| value["resource"] == observation["resource"])
                     {
-                        return Err(PluginError::ResultUnknown);
+                        observations.push((observation, None));
                     }
-                    terminal.view.sequence = terminal
-                        .view
-                        .sequence
-                        .checked_add(1)
-                        .filter(|sequence| *sequence <= super::host::types::MAX_REVISION)
-                        .ok_or(PluginError::RevisionConflict)?;
-                    let mut retired = serde_json::to_value(&terminal.descriptor)
-                        .map_err(|_| PluginError::InvalidContract)?;
-                    retired
-                        .as_object_mut()
-                        .ok_or(PluginError::InvalidContract)?
-                        .retain(|field, _| resource.get(field).is_some());
-                    observations.push((
-                        serde_json::json!({"resource":retired,"generation":terminal.view.generation,
-                        "sequence":terminal.view.sequence,"state":"idle","ageMilliseconds":0}),
-                        None,
-                    ));
                 }
             } else if record.generation > 0 {
                 observations.push((serde_json::json!({"resource":resource,
@@ -8690,8 +8760,15 @@ impl PluginManager {
                 .lock()
                 .map_err(|_| PluginError::ResultUnknown)?
                 .iter_mut()
+                .rev()
             {
-                observations.push((Self::terminal_observation(terminal)?, None));
+                let observation = Self::terminal_observation(terminal)?;
+                if !observations
+                    .iter()
+                    .any(|(value, _)| value["resource"] == observation["resource"])
+                {
+                    observations.push((observation, None));
+                }
             }
         }
         // A cold probe has no callable descriptor. Keep its exact terminal fact

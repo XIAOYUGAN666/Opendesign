@@ -173,6 +173,80 @@ async def test_cold_completed_receipt_after_lease_expiry_uses_inventory_only_rec
 
 
 @pytest.mark.asyncio
+async def test_refused_rfem_completion_keeps_fence_while_rhino_attachment_advances():
+    # Synthetic declarations exercise the production registry, not either
+    # vendor's actual tool schema, credentials or engineering readiness.
+    now = [0.0]
+    registry = PluginRegistry(clock=lambda: now[0])
+    rfem = InstalledPluginPublicationV1.model_validate(publication())
+    rhino_payload = publication()
+    rhino_payload["identity"]["packageId"] = "rhino"
+    rhino_payload["configuration"]["packageId"] = "rhino"
+    rhino_payload["configuration"]["secretSlots"][0]["componentId"] = "rhino"
+    rhino = InstalledPluginPublicationV1.model_validate(rhino_payload)
+    await registry.publish(rfem)
+    await registry.publish(rhino)
+    payload = snapshot()
+    rhino_connector = dict(payload["connectors"][0])
+    rhino_connector.update(
+        identity=rhino.identity.model_dump(),
+        connectorInstanceId="ci_" + "f" * 32,
+        url="http://127.0.0.1:45824/mcp",
+    )
+    payload["connectors"].append(rhino_connector)
+    payload["installations"].append({
+        "resource": registry.resource(rhino).model_dump(),
+        "enabled": True, "generation": 1,
+    })
+    initial = HostSnapshotV2.model_validate(payload)
+    await registry.replace(initial)
+    request = maintenance(registry, initial.connectors[0])
+    assert (await registry.begin_maintenance(request)).status == "granted"
+    completion = MaintenanceCompletionV1(**request.model_dump(), observed="completed")
+    now[0] = 6.0
+    with pytest.raises(PluginRuntimeError, match="resourceUnverifiable"):
+        await registry.finish_maintenance(completion)
+    key = registry.resource_key(request.resource)
+    grant = registry._maintenance[key]
+    observation = registry._observations[key]
+    replacement = initial.model_copy(update={
+        "revision": 2, "connectors": [initial.connectors[1]],
+        "executionObservations": [],
+    })
+    await registry.replace(replacement)
+    await registry.attached(initial.hostGeneration, 2, initial.connectors[1], object())
+    assert await registry.eligible() == (initial.connectors[1],)
+    assert registry._maintenance[key] == grant
+    assert registry._observations[key] == observation
+    assert key in registry._inventory
+    with pytest.raises(PluginRuntimeError, match="resourceUnverifiable"):
+        await registry.finish_maintenance(completion)
+    host, revision, previews = await registry.capture_candidates()
+    with pytest.raises(PluginRuntimeError, match="resourceInMaintenance"):
+        await registry.pin_inputs("thread", "scope", host, revision, (), expected_previews=previews)
+    assert "scope" not in registry._scopes
+    disabled = replacement.model_copy(update={
+        "revision": 3,
+        "installations": [
+            initial.installations[0].model_copy(update={"enabled": False}),
+            initial.installations[1],
+        ],
+    })
+    await registry.replace(disabled)
+    host, revision, previews = await registry.capture_candidates()
+    await registry.pin_inputs("thread", "independent", host, revision, (), expected_previews=previews)
+    assert registry._scope_assets["independent"] == (registry.resource(rhino),)
+    assert registry._maintenance[key] == grant
+    await registry.release_scope("independent")
+    fresh = initial.executionObservations[0].model_copy(update={"sequence": 2})
+    await registry.replace(disabled.model_copy(update={
+        "revision": 4, "executionObservations": [fresh],
+    }))
+    assert (await registry.finish_maintenance(completion)).status == "granted"
+    assert key not in registry._maintenance
+
+
+@pytest.mark.asyncio
 async def test_cold_configuration_settles_original_grant_after_desired_resource_changes():
     registry, initial, request = await cold_configuration_registry([0.0])
     assert (await registry.begin_maintenance(request)).status == "granted"

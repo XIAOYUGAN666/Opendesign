@@ -38,6 +38,10 @@
 
 固定摘要的官方 schema、owner 导出文件、已签名 Skills 资源及其 Agent source 使用 `.gitattributes` 逐文件 `-text` 保留原始字节；签名文件中的 CRLF／混合换行也是文件身份，不能用格式化或自动换行转换改写。2026-10-13 的回归发现既有 Skills source／资源换行漂移，已按原签名 inventory 的长度及 SHA-256 纠正，仅变换换行字节，规范化文本与 HEAD 一致；catalog、签名、publisher 和 Skills 逻辑均未改变。
 
+冷探测维护的原 completion 被 Agent 拒绝时，Host 保留该 owner 的原请求、operation 与待结算回执；正常快照仍可发布完整安装清单及其他插件的连接。该隔离不提供空闲证明、不移除原维护栅栏，也不吞掉契约或全局 Agent 不可用错误。Agent 仍独立校验原 observation 的时效与精确资源；被维护的已开启资源继续阻止新逻辑任务准入，用户关闭该插件后，其他插件的新任务才可按最新配置正常准入，旧资源保护不变。
+
+维护请求关联冷观察时还须匹配原安装的 connector、generation 和 resource；仅资源引用相同不能把已卸载安装的终态观察借给同版本重装。未确认的 begin 请求在既有 `MaintenanceAttempt` 中保留最初 connector/generation，重试只沿原身份核对，不重新按资源猜测 owner；Agent 的 generation 与维护回执校验保持有效。
+
 ### 官方市场刷新与安装授权
 
 官方市场通过同一个长期存在的 verifier/cache owner 刷新：启动时进行一次有界后台刷新，用户显式刷新使用无参数 `refresh_plugin_marketplace` IPC；普通 list/get 和 lifecycle event 不触发网络请求。IPC 不接受 URL、公钥或信任根。已认证 header 的撤销及 checkpoint 先保留，再下载同一不可变 commit 的完整 Stable 视图；后续下载失败不能恢复旧授权，也不能抹掉仍可用的离线目录。
@@ -189,6 +193,8 @@ Rhino 私有 ReadyV2 由 Host 的 `bridge_control.rs` typed source 导出（`exp
 
 原生安装完成后的发布若遭遇 Store revision 变化，只在同一 Agent 下最多重新采样三次；不重放 Yak 或重新申请维护授权。超过预算或 completion 未取得 ACK，原 activate grant 留在现有 `package_maintenance`，后续显式重试先核对同一 Agent、资源和已知原生终态，再补发布与原请求结算；不得因已经 PendingStart／Active 而跳过未结授权。卸载取得真实 ACK 后才将原生 lifecycle admission 置为 NotInstalled，避免同版本重装继承旧手动停止状态。普通断连与 unknown 不产生卸载许可。
 
+包已提交但安装 operation 在激活或收尾发布阶段失败时，通用 `retry_plugin` 校验当前 CAS、原版本／发行序列／archive 摘要和完整受信制品，再复用既有原生观察／completion 路径，补当前安装库存发布 ACK，最后向原 operation 追加成功终态；不创建第二次安装或重下制品。Agent 不可用、目标不匹配或原生观察仍不确定时保留原失败／维护状态，不能因磁盘存在或工程连接已就绪就推定事务完成。
+
 统一安装记录 V2 使用公共发行布局 `release.json`、`files.json`、`sbom.spdx.json` 与 `tool-preview.json`，包含原生组件时仍使用同一布局；V1 旧记录保留原校验路径，不能通过磁盘文件名猜测或降级信任。Rhino 原生安装 callback 使用安装事务传入的软件身份进行兼容校验，不要求该事务尚未提交的身份已经落盘。
 
 原生 Bridge 租约与 MCP 资源 generation 分别由现有 owner 管理。只有认证过的 Bridge 会话能提供短期私有 native context；它通过现有匿名管道进入已签名 Provider，不进入普通配置、Agent descriptor 或 UI。MCP bearer 独立生成。资源提交与 Bridge 断连由同一同步租约 fence 仲裁；断连撤回新准入并保留旧资源及未知执行保护，不把 EOF 当作工程任务已结算。
@@ -198,6 +204,8 @@ Rhino 私有 ReadyV2 由 Host 的 `bridge_control.rs` typed source 导出（`exp
 `mcpReady` 只投影当前 Agent publication 对精确 connector/generation 的有效附着回执，并核对启用、进程存活和当前资源配置；`engineeringReady` 还要求对应软件与凭据的当前工程连接证明。回执必须整份通过校验，续期失败、失效租约或错误 generation 不得保留附着状态。已接受 publication 的 connector 集合仅保留在现有 Host 内存 owner 中；publication revision 与 Installer Store revision 分开，不新增持久化状态。MCP 元数据仍附着而工程连接未验证时，可以只具备前者。
 
 资源换代沿用同一执行 journal 目录及 Provider 的独占锁。Host 在 Agent 维护授权、配置／凭据与启动契约预检后，先取得精确旧进程的空闲、EOF 和空进程树证明，再启动新代；不通过更换目录或移除锁并发启动。跨发行更新只接受旧发行自身授权下已有的终止证明，新发行的 configure grant 不能停止仍活着的旧发行。准备失败继续保留既有补偿 owner、终止证明及未知结果保护，不自动重放工程操作。
+
+物理 Provider 重连可以只改变 generation，而不改变配置资源引用。Host 保留各代本地终止证明；对 Agent 的同一资源引用只发布当前 owner 的真实观测，移除库存时则发布该 owner 的有效终态。不同资源引用仍分别发布；仅剩退休记录的引用采用最近一代已验证终态。旧代 idle 不得替代当前代 unknown，也不放宽 Agent 的资源唯一性、维护授权或执行门槛。
 
 ### 开发态 Tauri MCP bridge
 

@@ -1,6 +1,413 @@
 // Included inside generic_package_transaction_tests: real installed candidate,
 // test-only trust/software/Yak/control-pipe evidence, never a real Rhino session.
 
+#[tokio::test]
+async fn committed_install_retry_finishes_original_operation_without_native_replay() {
+    for native in [false, true] {
+        let (directory, manager, verified, bytes, root, runner) = if native {
+            let (d, m, v, b, r, runner) = setup_rhino_native();
+            (d, m, v, b, r, Some(runner))
+        } else {
+            let (d, m, v, b, r) = setup(false);
+            (d, m, v, b, r, None)
+        };
+        let package_id = if native {
+            "rhino"
+        } else {
+            "fixture-engineering"
+        };
+        let request = super::super::commands::InstallPluginRequestV3 {
+            package_id: package_id.into(),
+            expected_revision: 1,
+            request_id: uuid::Uuid::new_v4(),
+        };
+        let operation = manager.create_generic_install(&request, &verified).unwrap();
+        manager
+            .commit_generic_package(
+                &operation.operation_id,
+                &request,
+                &verified,
+                &root,
+                10,
+                bytes,
+            )
+            .await
+            .unwrap();
+        if native {
+            show_rhino_software(&directory, &manager);
+        }
+        let (mut child, stdin) = super::process_test_fixture::live_control_agent(&manager).await;
+        let activated = manager
+            .activate_generic_native(&operation.operation_id, package_id)
+            .await;
+        if let Err(error) = activated {
+            manager.shutdown().await;
+            drop(stdin);
+            child.wait().await.unwrap();
+            panic!("fixture must activate once before injected reconciliation failure: {error:?}");
+        }
+        manager
+            .update_operation(&operation.operation_id, true, |value| {
+                value.stage = PluginOperationStageV2::Reconciling;
+            })
+            .unwrap();
+        manager
+            .finish_generic_install(
+                &operation.operation_id,
+                Err(PluginError::AttachmentRejected),
+            )
+            .unwrap();
+        let before = manager.installer.package_records().unwrap().remove(0);
+        let original_agent = manager.agent.write().await.take();
+        let refused = manager
+            .retry_generic(super::super::commands::RetryPluginRequestV2 {
+                package_id: package_id.into(),
+                expected_revision: manager.installer.records().unwrap().revision,
+                request_id: uuid::Uuid::new_v4(),
+            })
+            .await;
+        let still_failed = manager.operations.get(&operation.operation_id).unwrap();
+        *manager.agent.write().await = original_agent;
+        let retried = manager
+            .retry_generic(super::super::commands::RetryPluginRequestV2 {
+                package_id: package_id.into(),
+                expected_revision: manager.installer.records().unwrap().revision,
+                request_id: uuid::Uuid::new_v4(),
+            })
+            .await;
+        let original = manager.operations.get(&operation.operation_id).unwrap();
+        let after = manager.installer.package_records().unwrap().remove(0);
+        manager.shutdown().await;
+        drop(stdin);
+        child.wait().await.unwrap();
+        assert_eq!(refused.unwrap_err(), PluginError::AgentUnavailable);
+        assert_eq!(still_failed.state, PluginOperationStateV2::Failed);
+        assert!(retried.is_ok(), "explicit retry failed: {retried:?}");
+        assert_eq!(original.state, PluginOperationStateV2::Succeeded);
+        assert_eq!(original.stage, PluginOperationStageV2::Completed);
+        if let Some(runner) = runner {
+            assert_eq!(runner.installs.load(Ordering::SeqCst), 1);
+        }
+        assert_eq!(before.archive_digest, after.archive_digest);
+        assert_eq!(before.connector_instance_id, after.connector_instance_id);
+        assert_eq!(
+            retried.unwrap().operation_id.as_deref(),
+            Some(operation.operation_id.as_str())
+        );
+    }
+}
+
+#[tokio::test]
+async fn completed_uninstall_allows_same_release_reinstall_with_new_connector() {
+    let mut fixture = ReplacementFixture::new_with_live_control(true).await;
+    fixture
+        .candidate
+        .take()
+        .unwrap()
+        .stop(std::time::Duration::from_secs(3))
+        .await
+        .unwrap();
+    fixture.candidate =
+        Some(super::super::host::runtime::shutdown_tests::owned_native_fixture(2, false).await);
+    fixture.finish().await.unwrap();
+    let result = async {
+        let manager = &fixture.manager;
+        let previous = manager.installer.package_records()?.remove(0);
+        // The cold observation coexists with the matching currently-owned R2.
+        // This is an injected policy fact, not a real engineering idle proof.
+        let cold = Arc::new(Mutex::new(ColdResourceObservation {
+            native_lease_generation: None,
+            publication: manager.snapshot_publish.clone(),
+            resource: manager.installed_resource(&previous)?,
+            generation: previous.generation,
+            candidate: None,
+            terminal: Some(super::super::host::runtime::ProviderExecutionViewV1 {
+                generation: previous.generation,
+                sequence: 1,
+                state: super::super::host::runtime::ExecutionState::Idle,
+            }),
+            maintenance_operation: None,
+            pending_completion: None,
+        }));
+        manager
+            .cold_observations
+            .lock()
+            .unwrap()
+            .insert(previous.connector_instance_id.clone(), cold);
+        let operation = manager
+            .uninstall_generic(super::super::commands::UninstallPluginRequestV2 {
+                package_id: "fixture-engineering".into(),
+                expected_revision: manager.installer.records()?.revision,
+                request_id: uuid::Uuid::new_v4(),
+            })
+            .await?;
+        let terminal = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+            loop {
+                let current = manager.operations.get(&operation.operation_id)?;
+                if matches!(
+                    current.state,
+                    PluginOperationStateV2::Succeeded | PluginOperationStateV2::Failed
+                ) {
+                    return Ok::<_, PluginError>(current);
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap()?;
+        assert_eq!(
+            terminal.state,
+            PluginOperationStateV2::Succeeded,
+            "{:?}",
+            terminal.error
+        );
+        assert!(manager.installer.package_records()?.is_empty());
+        assert!(manager.owned_managed.lock().unwrap().is_empty());
+        let (_unused, _unused_manager, verified, bytes, root) = setup(false);
+        let connector = format!("ci_{}", uuid::Uuid::new_v4().simple());
+        let record = manager.installer.install_package(
+            &verified,
+            &bytes,
+            &super::super::host::installer::PackageInstallOperationContext {
+                cancelled: &AtomicBool::new(false),
+                operation_id: uuid::Uuid::new_v4(),
+                connector_id: &connector,
+                expected_revision: manager.installer.records()?.revision,
+                accepted_at: 10,
+                trusted_plugin_root: &root,
+                report_stage: |_| {},
+            },
+        )?;
+        assert_eq!(record.generation, 0);
+        assert_ne!(
+            record.connector_instance_id,
+            fixture.old.descriptor.connector_instance_id.as_str()
+        );
+        manager.publish_snapshot().await?;
+        let activation = manager
+            .acquire_resource_maintenance("fixture-engineering", uuid::Uuid::new_v4(), "activate")
+            .await?;
+        assert!(
+            activation.cold_observation.is_none(),
+            "new installation must not borrow the removed connector's cold owner"
+        );
+        let previous_cold = manager
+            .cold_observations
+            .lock()
+            .unwrap()
+            .get(&previous.connector_instance_id)
+            .unwrap()
+            .clone();
+        assert!(previous_cold.lock().await.maintenance_operation.is_none());
+        let published = manager.publish_snapshot().await;
+        if published.is_ok() {
+            activation.finish("compensated").await?;
+        }
+        published
+    }
+    .await;
+    fixture.cleanup().await;
+    assert!(
+        result.is_ok(),
+        "same-release reinstall must not republish retired generation: {result:?}"
+    );
+}
+
+#[tokio::test]
+async fn unchanged_configuration_reconnects_publish_unique_resources_and_allow_uninstall() {
+    use super::super::host::{
+        agent_contract_validation::decode_private_control, runtime::shutdown_tests,
+    };
+    let mut fixture = ReplacementFixture::new_with_live_control(true).await;
+    fixture
+        .candidate
+        .take()
+        .unwrap()
+        .stop(std::time::Duration::from_secs(3))
+        .await
+        .unwrap();
+    fixture.candidate = Some(shutdown_tests::owned_native_fixture(2, false).await);
+    fixture.finish().await.unwrap();
+    let result = async {
+        let manager = &fixture.manager;
+        for generation in [3, 4] {
+            let grant = manager
+                .acquire_resource_maintenance(
+                    "fixture-engineering",
+                    uuid::Uuid::new_v4(),
+                    "configure",
+                )
+                .await?;
+            let mut descriptor = serde_json::to_value(&fixture.target).unwrap();
+            descriptor["generation"] = serde_json::json!(generation);
+            descriptor["url"] =
+                serde_json::json!(format!("http://127.0.0.1:{}/mcp", 8764 + generation));
+            let target = decode_private_control(&serde_json::to_vec(&descriptor).unwrap()).unwrap();
+            let mut candidate = Some(shutdown_tests::owned_native_fixture(generation, false).await);
+            let prepared = manager
+                .finalize_prepared_resource(
+                    &grant,
+                    (manager.installer.records()?.revision, &fixture.desired),
+                    (target, &fixture.software),
+                    &mut candidate,
+                    None,
+                )
+                .await;
+            if let Some(candidate) = candidate {
+                candidate.stop(std::time::Duration::from_secs(3)).await?;
+            }
+            let descriptor = prepared?;
+            assert_eq!(descriptor.generation.get(), generation);
+            assert_eq!(
+                serde_json::to_value(&descriptor).unwrap()["resourceRevision"],
+                2
+            );
+        }
+        // A later ordinary configuration change must retain the latest R2 proof,
+        // without publishing both R2's retired generations under the same key.
+        let desired = manager.installer.save_configuration(
+            "fixture-engineering",
+            manager.installer.records()?.revision,
+            2,
+            &serde_json::json!({"type":"object","additionalProperties":false,"properties":{}}),
+            serde_json::json!({}),
+        )?;
+        let grant = manager
+            .acquire_resource_maintenance("fixture-engineering", uuid::Uuid::new_v4(), "configure")
+            .await?;
+        let mut descriptor = serde_json::to_value(&fixture.target).unwrap();
+        descriptor["generation"] = serde_json::json!(5);
+        descriptor["configurationRevision"] = serde_json::json!(3);
+        descriptor["resourceRevision"] = serde_json::json!(3);
+        descriptor["url"] = serde_json::json!("http://127.0.0.1:8769/mcp");
+        let target = decode_private_control(&serde_json::to_vec(&descriptor).unwrap()).unwrap();
+        let mut candidate = Some(shutdown_tests::owned_native_fixture(5, false).await);
+        let prepared = manager
+            .finalize_prepared_resource(
+                &grant,
+                (manager.installer.records()?.revision, &desired),
+                (target, &fixture.software),
+                &mut candidate,
+                None,
+            )
+            .await;
+        if let Some(candidate) = candidate {
+            candidate.stop(std::time::Duration::from_secs(3)).await?;
+        }
+        prepared?;
+        let current = manager
+            .owned_managed
+            .lock()
+            .unwrap()
+            .values()
+            .next()
+            .unwrap()
+            .clone();
+        // Local protected-stop evidence remains intact for every retired process.
+        let retired = current.retired.lock().unwrap().clone();
+        assert_eq!(retired.len(), 4);
+        assert!(retired
+            .iter()
+            .all(|terminal| !terminal.operation_id.is_nil()
+                && terminal.view.sequence > 0
+                && terminal.view.state == super::super::host::runtime::ExecutionState::Idle));
+        let operation = manager
+            .uninstall_generic(super::super::commands::UninstallPluginRequestV2 {
+                package_id: "fixture-engineering".into(),
+                expected_revision: manager.installer.records()?.revision,
+                request_id: uuid::Uuid::new_v4(),
+            })
+            .await?;
+        let terminal = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+            loop {
+                let current = manager.operations.get(&operation.operation_id)?;
+                if matches!(
+                    current.state,
+                    PluginOperationStateV2::Succeeded | PluginOperationStateV2::Failed
+                ) {
+                    return Ok::<_, PluginError>(current);
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap()?;
+        assert_eq!(
+            terminal.state,
+            PluginOperationStateV2::Succeeded,
+            "{:?}",
+            terminal.error
+        );
+        Ok::<_, PluginError>(())
+    }
+    .await;
+    fixture.cleanup().await;
+    assert!(
+        result.is_ok(),
+        "same-resource physical reconnect must retain unique wire observations: {result:?}"
+    );
+}
+
+#[tokio::test]
+async fn current_unknown_observation_is_not_replaced_by_retired_same_resource_idle() {
+    let mut fixture = ReplacementFixture::new().await;
+    fixture.finish().await.unwrap();
+    let manager = &fixture.manager;
+    let current = manager
+        .owned_managed
+        .lock()
+        .unwrap()
+        .values()
+        .next()
+        .unwrap()
+        .clone();
+    let mut descriptor = serde_json::to_value(&current.descriptor).unwrap();
+    descriptor["generation"] = serde_json::json!(1);
+    current.retired.lock().unwrap().push(TerminalResource {
+        descriptor: super::super::host::agent_contract_validation::decode_private_control(
+            &serde_json::to_vec(&descriptor).unwrap(),
+        )
+        .unwrap(),
+        view: super::super::host::runtime::ProviderExecutionViewV1 {
+            generation: 1,
+            sequence: 1,
+            state: super::super::host::runtime::ExecutionState::Idle,
+        },
+        operation_id: uuid::Uuid::new_v4(),
+    });
+    let published = manager.publish_snapshot().await;
+    let snapshot = fixture
+        .captured
+        .lock()
+        .unwrap()
+        .iter()
+        .rev()
+        .find(|value| value.get("executionObservations").is_some())
+        .cloned()
+        .unwrap();
+    let observations = snapshot["executionObservations"]
+        .as_array()
+        .unwrap()
+        .clone();
+    let retained_count = current.retired.lock().unwrap().len();
+    fixture.cleanup().await;
+    published.unwrap();
+    assert_eq!(retained_count, 2);
+    assert_eq!(observations.len(), 2);
+    let current = observations
+        .iter()
+        .find(|value| value["resource"]["resourceRevision"] == 2)
+        .unwrap();
+    assert_eq!(current["generation"], 2);
+    assert_eq!(current["state"], "unknown");
+    let previous = observations
+        .iter()
+        .find(|value| value["resource"]["resourceRevision"] == 1)
+        .unwrap();
+    assert_eq!(previous["generation"], 1);
+    assert_eq!(previous["state"], "idle");
+}
+
 // A control publication commits before its reply is lost. No Provider, vendor
 // API, maintenance grant or engineering operation is involved in this fixture.
 #[tokio::test]
@@ -4601,6 +5008,103 @@ async fn cold_completion_rejection_recovers_lease_then_refreshes_only_original_t
         "settled obsolete resource must disappear"
     );
     assert!(owner.lock().await.maintenance_operation.is_none());
+}
+
+#[tokio::test]
+async fn refused_cold_completion_retains_owner_without_blocking_normal_publication() {
+    use super::super::host::agent_contract_validation::decode_private_control;
+    // A refusal is not an idle receipt. Exercise the real Host publication
+    // path while the control fixture refuses every exact completion attempt.
+    let (_directory, manager, record, _owned) = managed_connection_policy_fixture(None);
+    let (captured, server) = super::process_test_fixture::agent_with_completion_rejections(
+        &manager,
+        "granted",
+        true,
+        false,
+        false,
+        None,
+        usize::MAX,
+    )
+    .await;
+    let operation = uuid::Uuid::new_v4();
+    let resource = manager.installed_resource(&record).unwrap();
+    let request = decode_private_control(
+        &serde_json::to_vec(&serde_json::json!({"operationId":operation,
+            "resource":resource,"expectedRevision":1,"action":"configure"}))
+        .unwrap(),
+    )
+    .unwrap();
+    let agent = manager.agent.read().await.clone().unwrap();
+    let decision = agent.request_maintenance(&request).await.unwrap();
+    let owner = Arc::new(Mutex::new(ColdResourceObservation {
+        native_lease_generation: None,
+        publication: manager.snapshot_publish.clone(),
+        resource: resource.clone(),
+        generation: 1,
+        candidate: None,
+        terminal: None,
+        maintenance_operation: Some(operation),
+        pending_completion: None,
+    }));
+    manager
+        .cold_observations
+        .lock()
+        .unwrap()
+        .insert(record.connector_instance_id.clone(), owner.clone());
+    let grant = ResourceMaintenance {
+        verification_owner: None,
+        verification_completion: Arc::new(StdMutex::new(None)),
+        agent,
+        request,
+        decision,
+        cold_observation: Some(owner.clone()),
+    };
+    assert_eq!(
+        grant.finish_checked("completed").await.err(),
+        Some(PluginError::AttachmentRejected)
+    );
+    let original = serde_json::to_value(grant.completion("completed").unwrap()).unwrap();
+    captured.lock().unwrap().clear();
+    let published = manager.publish_snapshot().await;
+    server.abort();
+    let _ = server.await;
+    let retained = owner.lock().await;
+    assert_eq!(retained.maintenance_operation, Some(operation));
+    assert_eq!(retained.resource, resource);
+    assert_eq!(
+        serde_json::to_value(&retained.pending_completion.as_ref().unwrap().completion).unwrap(),
+        original
+    );
+    assert!(
+        published.is_ok(),
+        "an unsettled resource must not abort an independent inventory publication: {published:?}"
+    );
+    let trace = captured.lock().unwrap();
+    let snapshots: Vec<_> = trace
+        .iter()
+        .filter(|v| v.get("installations").is_some())
+        .collect();
+    assert!(!snapshots.is_empty());
+    assert!(snapshots
+        .iter()
+        .all(|v| v["installations"].as_array().unwrap().len() == 1));
+    assert!(
+        snapshots
+            .iter()
+            .all(|v| v["executionObservations"] == serde_json::json!([])),
+        "no terminal proof may be invented"
+    );
+    let completions: Vec<_> = trace
+        .iter()
+        .filter_map(|v| v.get("maintenance"))
+        .filter(|v| v.get("observed").is_some())
+        .collect();
+    assert_eq!(
+        completions.len(),
+        3,
+        "bounded original receipt recovery only"
+    );
+    assert!(completions.iter().all(|v| **v == original));
 }
 
 // Transport fault only: the initial grant/probe is real; the loopback server below

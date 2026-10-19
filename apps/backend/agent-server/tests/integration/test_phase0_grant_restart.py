@@ -6,7 +6,11 @@ from pathlib import Path
 import httpx
 from langgraph_sdk import get_sync_client
 
-from tests.support.agent_server_process import TestAgentServer, running_agent_server
+from tests.support.agent_server_process import (
+    TestAgentServer,
+    running_agent_server,
+    wait_for_fixture_checkpoint,
+)
 
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
@@ -57,6 +61,12 @@ def test_server_generated_grant_survives_pending_and_completed_restart(
         )
         pending = client.threads.get_state(thread_id)
         interrupt_id = _interrupt_id(pending)
+        wait_for_fixture_checkpoint(
+            first,
+            pending["checkpoint"]["checkpoint_id"],
+            blob_markers=(b"probe", b"start"),
+            write_markers=(interrupt_id.encode(),),
+        )
 
     with running_agent_server(
         phase0_application,
@@ -74,7 +84,8 @@ def test_server_generated_grant_survives_pending_and_completed_restart(
             },
             durability="sync",
         )
-        before = client.threads.get_state(thread_id)["values"]
+        completed = client.threads.get_state(thread_id)
+        before = completed["values"]
         assert before["completed"] is True
         assert before["grants"] == [
             {
@@ -82,6 +93,11 @@ def test_server_generated_grant_survives_pending_and_completed_restart(
                 "descriptor_hash": "fixed-server-descriptor",
             }
         ]
+        wait_for_fixture_checkpoint(
+            second,
+            completed["checkpoint"]["checkpoint_id"],
+            blob_markers=(b"fixed-server-descriptor", b"completed"),
+        )
 
     with running_agent_server(
         phase0_application,

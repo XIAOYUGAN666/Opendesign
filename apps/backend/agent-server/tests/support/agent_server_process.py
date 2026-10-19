@@ -356,6 +356,41 @@ class TestAgentServer:
         self._stopped = True
 
 
+def wait_for_fixture_checkpoint(
+    server: TestAgentServer,
+    checkpoint_id: str,
+    *,
+    blob_markers: tuple[bytes, ...],
+    write_markers: tuple[bytes, ...] = (),
+) -> None:
+    """Wait for this disposable fixture's actual dev flush, not just shard 1.
+
+    The local runtime commits its checkpoint and channel shards separately.
+    Logical sync durability and a thread ID in shard 1 are not a disk-copy
+    barrier. Never use this test helper to inspect application-owned state.
+    """
+    if not checkpoint_id or not blob_markers:
+        raise ValueError("explicit fixture checkpoint and channel markers required")
+    directory = server.output_path.parent / ".langgraph_api"
+    deadline = time.monotonic() + 25
+    while True:
+        try:
+            storage = (directory / ".langgraph_checkpoint.1.pckl").read_bytes()
+            blobs = (directory / ".langgraph_checkpoint.3.pckl").read_bytes()
+            writes = (directory / ".langgraph_checkpoint.2.pckl").read_bytes()
+            if (
+                checkpoint_id.encode() in storage
+                and all(marker in blobs for marker in blob_markers)
+                and all(marker in writes for marker in write_markers)
+            ):
+                return
+        except FileNotFoundError:
+            pass
+        if time.monotonic() >= deadline:
+            raise AssertionError("test-owned checkpoint/channel flush did not complete")
+        time.sleep(0.1)
+
+
 def stage_fixture_application(
     destination: Path,
     *,

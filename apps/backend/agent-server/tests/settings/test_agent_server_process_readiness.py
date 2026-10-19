@@ -57,3 +57,60 @@ def test_readiness_requires_real_http_success_after_malformed_reply(
             listener.shutdown()
             thread.join(timeout=2)
             assert not thread.is_alive()
+
+
+@pytest.mark.parametrize("missing", ["checkpoint", "blobs", "writes"])
+def test_fixture_flush_waits_for_every_current_shard(tmp_path, monkeypatch, missing):
+    directory = tmp_path / ".langgraph_api"
+    directory.mkdir()
+    values = {
+        "checkpoint": b"checkpoint-2",
+        "blobs": b"final value",
+        "writes": b"interrupt-2",
+    }
+    paths = {
+        name: directory / f".langgraph_checkpoint.{index}.pckl"
+        for name, index in [("checkpoint", 1), ("writes", 2), ("blobs", 3)]
+    }
+    for name, path in paths.items():
+        path.write_bytes(b"older fixture state" if name == missing else values[name])
+    polls = []
+
+    def flush(_seconds):
+        polls.append(missing)
+        paths[missing].write_bytes(values[missing])
+
+    monkeypatch.setattr(
+        owner, "time", SimpleNamespace(monotonic=lambda: 0, sleep=flush)
+    )
+    owner.wait_for_fixture_checkpoint(
+        SimpleNamespace(output_path=tmp_path / "server.log"),
+        "checkpoint-2",
+        blob_markers=(b"final value",),
+        write_markers=(b"interrupt-2",),
+    )
+    assert polls == [missing], "a current checkpoint header alone cannot admit a disk copy"
+
+
+def test_fixture_flush_never_accepts_missing_channel_values(tmp_path, monkeypatch):
+    directory = tmp_path / ".langgraph_api"
+    directory.mkdir()
+    for index, value in [
+        (1, b"checkpoint-2"), (2, b"interrupt-2"), (3, b"older values")
+    ]:
+        (directory / f".langgraph_checkpoint.{index}.pckl").write_bytes(value)
+    now = [0.0]
+
+    def advance(_seconds):
+        now[0] = 26.0
+
+    monkeypatch.setattr(
+        owner, "time", SimpleNamespace(monotonic=lambda: now[0], sleep=advance)
+    )
+    with pytest.raises(AssertionError, match="flush did not complete"):
+        owner.wait_for_fixture_checkpoint(
+            SimpleNamespace(output_path=tmp_path / "server.log"),
+            "checkpoint-2",
+            blob_markers=(b"final value",),
+            write_markers=(b"interrupt-2",),
+        )

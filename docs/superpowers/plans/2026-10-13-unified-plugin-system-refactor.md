@@ -1750,7 +1750,11 @@ assert actual_geometry_readback_matches_write and unknown_write_not_replayed
 
 ### Task 34 / T34：A/B/C、配置资源、离线与失败的联合native验收
 
-**2026-10-20 当前进度（T34未完成，T32／T33已按各自范围提交并推送）：** Native44 的 Rhino0.1.14 实测旧 A 在普通配置 revision2／权限 revision4／关闭插件后，仍以原 logical scope 审批恢复并创建指定图层；跨 Thread B 和同 Thread 下一消息 C 均无 Rhino 调用，原模型与新图层已正常另存并独立核对。Rhino 无非空普通配置字段，该深冻结仍由官方 Server fixture 证明。已修复同 Thread 新消息期间用上一用户消息的终态 checkpoint 重建 Runtime、取消新审批订阅的问题；消息 ID 校验与迟到回读失效沿现有官方 Runtime，不改依赖、不增消息 Store。Agent 完整1288通过／54跳过，Desktop94套598通过，常规浏览器22通过／1专用场景跳过，专用生产 End／下一消息场景另行通过；构建、类型及定向格式检查通过，完整 lint 无错误／4警告，完整格式检查223文件未通过且不格式化无关内容。已知 unknown 的早期正向保留读取保留末尾重查与全部释放证明，原生配置发布／卸载的 `AgentUnavailable` 仍须部署后复验，不能记作已通过 busy；原 unknown 不清除、不重放。A01–A24证据映射已建立，125%／150%原生 DPR 与详情／连接弹窗可见性已实际检查；其余实机组合按映射继续，T35／T36仍开放。
+**2026-10-20 当前进度（T34未完成，T32／T33已按各自范围提交并推送）：** Native44 实测 A 沿原 logical scope／资源在普通配置 revision2、权限 revision4和关闭插件后审批恢复；跨 Thread B 与同 Thread 下一消息 C 均无 Rhino 调用。Rhino 无非空普通配置字段，该深冻结仍由官方 Server fixture 证明。Native46 待审批卸载准确返回 pluginBusy；正常“结束任务”给同一调用“未执行”回执，独立 BOX／8图层未变，之后卸载成功。原 D 的 unknown、所有会话及工程证据保留，不重放、不以模型未变判其已结算。125%／150%原生 DPR、详情／连接弹窗可见性已检查并恢复100%；原生完整组合仍按 A01–A24 映射继续。
+
+**已验证的应用修正与范围：** 上一消息终态 checkpoint 误取消新审批订阅、独立插件冷维护拒绝传播、重装时误绑定旧 connector/gen 的冷观察均已有先失败后通过回归。Native48 经现有“继续本次安装”使原 e635 安装操作成功；同一 Host／Agent 内正常卸载26b、同版本0.1.14重装465亦成功，未另建安装运行时或清理安全状态。Agent1273完整1295通过／52跳过（真实 disposable Business API owner 启用），Desktop1293为94套600通过、plugin浏览器1296为12通过，类型／构建／定向格式检查通过；lint0错误／4已有警告，完整格式检查223无关文件未通过并保留。Rust1297完整513通过／27忽略，Clippy1300通过；这些 Rust 结果早于下一段的新修正，不能代替其复验。测试持久化复制屏障修正只针对 disposable fixture，保留恢复断言，未新增依赖修补或清理真实数据。
+
+**重连修正的最新实证：** Native48 同一 ResourceRef 的重复 generation 观测被 Agent 正确拒绝；生产控制 fixture1313先复现，Host仅修正投影并保留全部本地终止证明，1319重复重连／后续配置换代／卸载通过，1320证明旧 idle 不覆盖当前 unknown。最终 Rust1322为515通过／27忽略、Clippy1330通过。Native49同一 Host／Agent 内，正常 Rhino 重连使 Host144已连接→145撤回→147重新已连接，配置／资源仍为2，无422；正常聊天 H 只调用两次真实只读工具，各成功一次，独立确认1BOX／8图层／体积约24000／面积5200，终态 state/history 同一 checkpoint、6消息、next/tasks 空。原生拼音 ni 候选及 Enter 组合提交已实测，仅留草稿、不发送，之后清除本轮草稿；模型摘要未变。日志中的一次缓存载入警告保留，实际终态历史不为空，未据此新增依赖修补或删除数据。当前连接弹窗仍显示配置生成类名，待在 Provider Schema 唯一来源修正并验证；T34保持未完成，T35／T36开放。不提前发布 Stable，不移除当前候选、原 journal／unknown、模型或独立 Skills。
 
 **Native23 最新增量（2026-10-18，T32／T33仍开放）：** Rhino0.1.3／序列2已正常加载，实机混合审批按原调用身份执行属性修改、拒绝图层创建；暂停期间关闭插件并禁用属性工具，原任务仍沿冻结配置完成，跨Thread新任务无Rhino调用，之后引用释放。独立只读任务确认属性／图层后条件、拒绝图层不存在及原BOX几何不变。完整模型工具请求未单独导出，普通非敏感配置修改的完整原生组合仍未据此宣称通过。Provider458通过1跳过；native80通过，固定生产管道1项未执行。原操作卸载仍失败且保留Prepared journal／原ID，应用层会话收尾发布和Store观察CAS问题正在修复及实机复验；未勾选完成，不进行完成Commit／Push。27个无引用旧编译目录已删除，唯一当前候选和未结工程／安装证据保留。详见当前Rhino原生清单及本计划ledger。
 
@@ -1778,7 +1782,7 @@ assert old_thread_keeps_rhino and new_thread_has_no_disabled_rhino
 assert paused_or_background_execution_blocks_uninstall
 ```
 
-- [ ] **Step 2：对应deterministic tests和T28浏览器先PASS。** live不具备软件或当前owner不能核结算时标未执行／待核实，不自动放资源。
+- [x] **Step 2：对应deterministic tests和T28浏览器先PASS。** live不具备软件或当前owner不能核结算时标未执行／待核实，不自动放资源。
 - [ ] **Step 3：真实场景执行：** A保持旧revision，B用最新；B关闭无能力、A仍可用；parallel结束不再dispatch；providercrash同发行可重建且旧action不重发；离线坏市场保留已验cache/已安装；无软件先装→激活；资产commit/Yak失败observed修复。只验当前运行和安装事务，不验桌面退出后继续Run。
 - [ ] **Step 4：native100/125/150%缩放、light/dark、中文IME、Dialog焦点、“保存并验证连接”/“稍后设置”/后续更换与删除、密钥清理、busy会话导航与真实错误持续状态核查。** 记录真正通过与mock/native/live层次，已知撤销/损坏文件不能靠cache绕过。
 - [ ] **Step 5：出口／失败：** Spec本期六Gate闭合或明确未支持范围；unknown写次数受控、无静默重放，owned测试资源结算读回。任何核心A/B/C失败则不切Stable/删旧代码，不重复整个测试直到有新改动／未解疑点。

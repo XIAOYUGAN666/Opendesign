@@ -13,6 +13,7 @@ from langgraph_sdk import get_sync_client
 from tests.support.agent_server_process import (
     running_agent_server,
     stage_fixture_application,
+    wait_for_fixture_checkpoint,
 )
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
@@ -137,19 +138,15 @@ def test_state_history_reads_preserve_periodic_checkpoint_flush(tmp_path: Path) 
         expected_checkpoint = expected["checkpoint"]["checkpoint_id"]
         assert client.threads.get_history(thread_id, limit=3)
 
-        checkpoint_file = application / ".langgraph_api" / ".langgraph_checkpoint.1.pckl"
-        deadline = time.monotonic() + 25
-        while time.monotonic() < deadline:
-            if (
-                checkpoint_file.exists()
-                and thread_id.encode() in checkpoint_file.read_bytes()
-            ):
-                break
-            time.sleep(0.1)
-        else:
-            raise AssertionError(
-                "state/history reads disabled mid-session checkpoint flush"
-            )
+        wait_for_fixture_checkpoint(
+            first,
+            expected_checkpoint,
+            blob_markers=(
+                b"periodic flush proof",
+                b"OpenDesign deterministic streamed answer for chat verification.",
+                b"fault_pending",
+            ),
+        )
 
         # No real state directory or running engineering process is involved.
         shutil.copytree(

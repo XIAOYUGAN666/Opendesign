@@ -173,10 +173,10 @@ export function PluginDetail({
   const current = snapshot?.key === identity ? snapshot.value : undefined;
   const removalFailed =
     operation?.kind === "uninstall" && operation.state === "failed";
-  const updateIncomplete =
+  const installationIncomplete =
     operation?.packageId === plugin.packageId &&
     operation?.operationId === plugin.operationId &&
-    operation?.kind === "update" &&
+    (operation?.kind === "install" || operation?.kind === "update") &&
     operation.state === "failed" &&
     (operation.stage === "activating" || operation.stage === "reconciling");
   const busy =
@@ -449,13 +449,18 @@ export function PluginDetail({
                 </Label>
                 {!removalFailed &&
                 (plugin.installationState === "repairRequired" ||
-                  plugin.installationState === "activationPending") ? (
+                  plugin.installationState === "activationPending" ||
+                  installationIncomplete) ? (
                   <Button
                     variant="outline"
                     disabled={!nativeRuntime || busy || removalFailed}
                     onClick={() => void run(() => client.retry(request()))}
                   >
-                    {updateIncomplete ? "继续本次更新" : "重试激活"}
+                    {installationIncomplete
+                      ? operation.kind === "update"
+                        ? "继续本次更新"
+                        : "继续本次安装"
+                      : "重试激活"}
                   </Button>
                 ) : null}
                 <Button
