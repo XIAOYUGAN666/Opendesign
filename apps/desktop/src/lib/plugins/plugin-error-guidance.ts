@@ -46,7 +46,8 @@ export const pluginOperationGuidance: Record<PluginError, string> = {
   releaseExpired: "该发布已过期，请等待新的签名发布。",
   releaseRevoked: "该发布已被撤销，请刷新发行目录。",
   downgradeRejected: "该发布低于已安装版本，已拒绝降级。",
-  artifactMismatch: "收到的安装包与签名目录不一致，已丢弃。",
+  artifactMismatch:
+    "插件制品或原生组件与已验证的发行记录不一致，请检查插件状态。",
   unsafeArchive: "安装包结构不安全，已拒绝解压。",
   tampered: "已安装内容与发布记录不一致，请使用明确的修复操作。",
   storageUnavailable: "无法写入插件数据目录，请检查磁盘空间与权限。",

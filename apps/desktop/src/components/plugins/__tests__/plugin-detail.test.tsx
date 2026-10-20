@@ -198,6 +198,49 @@ it.each([false, true])(
     expect(tools).toHaveBeenCalledTimes(2);
   },
 );
+it("refreshes failed metadata when the same installation operation completes", async () => {
+  const tools = jest
+    .fn()
+    .mockRejectedValueOnce({ category: "agentUnavailable" })
+    .mockResolvedValue(runtimeTools);
+  jest.mocked(createPluginAgentClient).mockReturnValue({
+    tools,
+    preferences: jest.fn().mockResolvedValue({ tools: [], revision: 0 }),
+  } as unknown as ReturnType<typeof createPluginAgentClient>);
+  const props = {
+    plugin: missingSecretPlugin,
+    client: {} as PluginHostClient,
+    nativeRuntime: true,
+    connection,
+    onRefresh: jest.fn(),
+  };
+  const view = render(
+    <PluginDetail
+      {...props}
+      operation={{
+        ...installOperation,
+        state: "running",
+        stage: "reconciling",
+      }}
+    />,
+  );
+  expect(await screen.findByText(/Agent Server 未连接/u)).toBeVisible();
+  view.rerender(<PluginDetail {...props} operation={installOperation} />);
+  await waitFor(() => expect(tools).toHaveBeenCalledTimes(2));
+  await waitFor(() =>
+    expect(screen.queryByText(/Agent Server 未连接/u)).not.toBeInTheDocument(),
+  );
+  view.rerender(
+    <PluginDetail
+      {...props}
+      operation={{ ...installOperation, revision: 3 }}
+    />,
+  );
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(tools).toHaveBeenCalledTimes(2);
+});
 it("keeps a failed removal separate from activation and new mutation intents", async () => {
   const retry = jest.fn(async () => undefined);
   render(

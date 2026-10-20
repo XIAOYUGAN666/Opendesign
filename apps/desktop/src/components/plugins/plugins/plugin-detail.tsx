@@ -246,7 +246,8 @@ export function PluginDetail({
   ]);
   useEffect(() => {
     // Host CAS does not version Agent inventory. A fresh Host readback may
-    // follow its publication; retry failed metadata only, without a timer.
+    // precede publication ACK; retry failed metadata on the operation's final
+    // state/readback, without a timer or replaying an install/action.
     if (!connection || plugin.installationState === "notInstalled" || current)
       return;
     let active = true;
@@ -271,7 +272,15 @@ export function PluginDetail({
     return () => {
       active = false;
     };
-  }, [connection, current, identity, plugin, showError]);
+  }, [
+    connection,
+    current,
+    identity,
+    plugin,
+    operation?.operationId,
+    operation?.state,
+    showError,
+  ]);
   const request = () => ({
     packageId: plugin.packageId,
     expectedRevision: plugin.revision,

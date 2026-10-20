@@ -57,6 +57,38 @@ use desktop_core::plugins::host::{
 use std::collections::{BTreeMap, BTreeSet};
 const COMMIT: &str = "1111111111111111111111111111111111111111";
 
+#[tokio::test]
+#[ignore = "requires explicitly published Stable marketplace and its exact main commit"]
+async fn published_stable_market_refreshes_from_one_commit_and_reopens_offline() {
+    let expected =
+        std::env::var("STABLE_MARKET_COMMIT").expect("reviewed public marketplace commit");
+    let directory = tempfile::tempdir().unwrap();
+    let mut client =
+        MarketplaceClient::open(directory.path(), PublisherTrust::production()).unwrap();
+    let snapshot = client.refresh(&OfficialSourceV1::approved()).await.unwrap();
+    assert_eq!(snapshot.commit, expected);
+    let packages: BTreeSet<_> = snapshot
+        .releases()
+        .map(|r| r.release.package_id.as_str())
+        .collect();
+    assert_eq!(packages, BTreeSet::from(["dlubal-rfem", "rhino"]));
+    for receipt in snapshot.releases() {
+        let root: serde_json::Value = serde_json::from_slice(
+            snapshot
+                .plugin_root_bytes(&receipt.release.package_id)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(root["name"], receipt.release.package_id);
+        assert_eq!(root["version"], receipt.release.plugin_version.to_string());
+    }
+    // Reopening the existing verifier reads the verified cache without a network request.
+    drop(client);
+    let reopened = MarketplaceClient::open(directory.path(), PublisherTrust::production()).unwrap();
+    assert_eq!(reopened.cached().unwrap().digest, snapshot.digest);
+    assert_eq!(reopened.cached().unwrap().commit, expected);
+}
+
 #[test]
 #[ignore = "requires the exact remotely signed T35 first-market review artifact"]
 fn real_first_market_candidate_verifies_with_current_host_roots() {

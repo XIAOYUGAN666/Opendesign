@@ -137,6 +137,38 @@ fn no_reparse(path: &Path) -> Result<(), PluginError> {
     Ok(())
 }
 
+#[cfg(windows)]
+fn locked_storage_root(owner_lock: &File) -> Result<PathBuf, PluginError> {
+    use std::os::windows::{ffi::OsStringExt, io::AsRawHandle};
+    use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
+
+    let mut buffer = vec![0_u16; 32768];
+    // SAFETY: the owned handle is live, the bounded UTF-16 buffer is writable,
+    // and the API retains neither the handle nor the buffer.
+    let length = unsafe {
+        GetFinalPathNameByHandleW(
+            owner_lock.as_raw_handle(),
+            buffer.as_mut_ptr(),
+            buffer.len() as u32,
+            0,
+        )
+    } as usize;
+    if length == 0 || length >= buffer.len() {
+        return Err(PluginError::StorageUnavailable);
+    }
+    let path = PathBuf::from(std::ffi::OsString::from_wide(&buffer[..length]));
+    if !path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.eq_ignore_ascii_case("host.lock"))
+    {
+        return Err(PluginError::UnsafeArchive);
+    }
+    path.parent()
+        .map(Path::to_path_buf)
+        .ok_or(PluginError::UnsafeArchive)
+}
+
 fn checked_existing_path(root: &Path, relative: &Path) -> Result<PathBuf, PluginError> {
     no_reparse(root)?;
     let mut current = root.to_path_buf();
@@ -210,6 +242,30 @@ fn ensure_no_reparse_tree(path: &Path) -> Result<(), PluginError> {
         }
     }
     Ok(())
+}
+
+#[cfg(all(test, windows))]
+mod redirected_storage_tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "requires an explicitly selected redirected development plugin storage root"]
+    fn redirected_storage_is_bound_to_the_exclusive_owner_lock_directory() {
+        let logical = PathBuf::from(std::env::var_os("PLUGIN_STORAGE_TEST_PARENT").unwrap());
+        let physical = logical
+            .join("host.lock")
+            .canonicalize()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf();
+        let installer = Installer::open(&logical).unwrap();
+        assert_eq!(installer.root, physical);
+        assert_eq!(
+            Installer::open(&physical).err(),
+            Some(PluginError::HostAlreadyRunning)
+        );
+    }
 }
 
 #[cfg(all(test, windows))]
@@ -593,14 +649,36 @@ impl Installer {
         fs::create_dir_all(root).map_err(io_error)?;
         no_reparse(root)?;
         let root = root.canonicalize().map_err(io_error)?;
-        let owner_lock = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(root.join("host.lock"))
-            .map_err(io_error)?;
+        let lock_path = root.join("host.lock");
+        let mut options = OpenOptions::new();
+        options.read(true).write(true).create(true).truncate(false);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            options.custom_flags(
+                windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT,
+            );
+        }
+        let owner_lock = options.open(&lock_path).map_err(io_error)?;
+        no_reparse(&lock_path)?;
+        let metadata = owner_lock.metadata().map_err(io_error)?;
+        if !metadata.is_file() {
+            return Err(PluginError::UnsafeArchive);
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if metadata.file_attributes() & 0x400 != 0 {
+                return Err(PluginError::UnsafeArchive);
+            }
+        }
         fs4::FileExt::try_lock(&owner_lock).map_err(|_| PluginError::HostAlreadyRunning)?;
+        // A redirected Windows AppData directory can resolve differently from
+        // its newly created files. The already locked file identifies our one
+        // physical storage owner; every later confinement check uses that root.
+        #[cfg(windows)]
+        let root = locked_storage_root(&owner_lock)?;
+        no_reparse(&root)?;
         checked_directory(&root, Path::new("staging"))?;
         checked_directory(&root, Path::new("journals"))?;
         checked_directory(&root, Path::new("packages"))?;
@@ -2880,7 +2958,10 @@ impl Installer {
             .lock()
             .map_err(|_| PluginError::StorageUnavailable)?;
         let journal = self.read_uninstall_journal(operation_id, trust)?;
-        if journal.phase != PackageUninstallPhase::Prepared {
+        if !matches!(
+            journal.phase,
+            PackageUninstallPhase::Prepared | PackageUninstallPhase::RemovingAssets
+        ) {
             return Ok(journal);
         }
         let original_store_revision = journal.expected_store_revision;
@@ -2890,6 +2971,12 @@ impl Installer {
             original_revision,
         )?;
         if journal.expected_store_revision != original_store_revision {
+            // A changed native projection requires intact signed assets. An
+            // unchanged original transaction may already have removed files:
+            // its retained grant continues through remaining-asset validation.
+            if journal.phase == PackageUninstallPhase::RemovingAssets {
+                self.verify_package_record(&journal.record, trust)?;
+            }
             self.save_uninstall_journal(&journal)?;
         }
         Ok(journal)
@@ -2897,7 +2984,7 @@ impl Installer {
 
     /// Read-only eligibility before asking the CURRENT Agent for new authority.
     /// A retained journal alone is never a maintenance grant.
-    pub(crate) fn inspect_prepared_uninstall_retry(
+    pub(crate) fn inspect_intact_uninstall_retry(
         &self,
         package_id: &str,
         operation_id: Uuid,
@@ -2910,7 +2997,10 @@ impl Installer {
             .lock()
             .map_err(|_| PluginError::StorageUnavailable)?;
         let journal = self.read_uninstall_journal(operation_id, trust)?;
-        if journal.phase != PackageUninstallPhase::Prepared {
+        if !matches!(
+            journal.phase,
+            PackageUninstallPhase::Prepared | PackageUninstallPhase::RemovingAssets
+        ) {
             return Err(PluginError::ResultUnknown);
         }
         if journal.record.release.package_id != package_id
@@ -2923,6 +3013,9 @@ impl Installer {
             &self.stored_records()?,
             original_revision,
         )?;
+        // Even if the phase advanced before a path/I/O guard refused removal,
+        // reacquiring authority requires the COMPLETE signed package. Partial
+        // removal cannot be inferred safe from a retained journal.
         self.verify_package_record(&journal.record, trust)
     }
 

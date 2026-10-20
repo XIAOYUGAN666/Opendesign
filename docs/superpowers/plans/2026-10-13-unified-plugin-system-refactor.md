@@ -1828,7 +1828,7 @@ assert paused_or_background_execution_blocks_uninstall
 
 **官方接点／Interfaces:** GitHubActions/Releases/API与既有Ed25519信任；OfficialSourceV1来自**实际获批仓库身份**，签名批准plugin/source范围。Stable市场更新使用固定repo的main中完整published视图及两市场文件原子Git tree（官方discovery＋signedsnapshot），不要用混合插件tag仓库的releases/latest来猜市场最新asset。下载源区分批准的GitHub/raw origin和固定assetCDN，仍只一个来源。
 
-- [ ] **Step 1：准备具体审阅包。** localP源码/NOTICES/排除敏感扫描、两包确切版本/tag/构建hash/真实验收、signer公共身份与scope、市场序号/digest；没有新版本授权不复用旧immutabletag改bytes，不能填假值。
+- [x] **Step 1：准备具体审阅包。** localP源码/NOTICES/排除敏感扫描、两包确切版本/tag/构建hash/真实验收、signer公共身份与scope、市场序号/digest；没有新版本授权不复用旧immutabletag改bytes，不能填假值。
 
 ```python
 assert anonymous_download_digest == signed_release_digest
@@ -1838,10 +1838,18 @@ assert published_root_and_static_files_match_approved_artifact_inventory
 assert unpublished_main_candidate_never_changes_stable_source_view
 ```
 
-- [ ] **Step 2：提交完整Stable候选与验收报告，等待最后确认。** 已确定XIAOYUGAN666/opendesign-plugins身份和建库/普通Commit/Push许可，不再申请。先运行实际verify/release candidate workflow（仅draft）、签名与安全检查、认证下载draft资产复验，并从实际已验制品预生成完整Stable视图与两market文件、签名视图inventory（全部只放忽略的候选输出，不提交正式published）；检查标准包相对资源闭合、无假mcp endpoint，native入口仍只在Windows安装资产内执行。报告视图逐文件hash、根与receipt一致、候选main不影响正式路径；批准后只公开这些字节；两软件及G01–G06逐项状态报告（G06退役子项待T36，不假称全部完成，不把它反向设成T35前置）；明确哪些公开下载检查只能在发布后完成。报告精确版本/tag、commit、签名身份、全部asset hash/length、拟市场sequence/digest及发布后验证方案。未确认前保持draft，不公开Stable，不把候选版本提交正式marketplace；CI环境批准只有在与用户本次具体候选确认绑定时才是发布许可。
-- [ ] **Step 3：取得候选最终确认后，公开同一StableRelease并核匿名资产，再提交正式市场。** 使用T06已创建远端、既有团队批准signer和candidate assets；不重复创建仓库、不重新生成不同bytes覆盖获批hash。匿名HTTPS复验通过后，核对预生成marketplace候选仍绑定同一制品根/receipt/有效签名，公开同一published视图及两市场文件、在P/main单commit正常Push；main上其他候选源码不自动进入Stable。M保护source只固定已批准仓库和正式main市场，tag只标独立发行、不新增开发分支。公开资产复验失败则不更新市场并报告真实状态，不伪称已回滚公开Release。
-- [ ] **Step 4：Run localP生成/签名/完整archive verifier；实际同一main提交下视图/market/snapshot读取与来源绑定、匿名HTTPS安装、独立更新、市场离线cache和Roottrust验证PASS；再修改开发根为未发布候选的隔离生成fixture，正式路径/内容保持已批准Stable，不能在正式发布中改动批准制品。** 包版本互相独立，signer变更沿已有受信链／必要宿主升级，不接受目录自带的新根。
-- [ ] **Step 5：出口／失败：** 目录最后发布，失败保留旧可信快照；report明确远程操作实际结果。早期建库／CI与Stable发布结果分别报告；用户最后确认未到则本任务停在已验证draft候选、T36相关旧链退役等待实际替代证据。旧远程repos仅退出正常更新来源，归档/删除需另行具体授权，本任务不删除历史Releases。
+- [x] **Step 2：提交完整Stable候选与验收报告，等待最后确认。** 已确定XIAOYUGAN666/opendesign-plugins身份和建库/普通Commit/Push许可，不再申请。先运行实际verify/release candidate workflow（仅draft）、签名与安全检查、认证下载draft资产复验，并从实际已验制品预生成完整Stable视图与两market文件、签名视图inventory（全部只放忽略的候选输出，不提交正式published）；检查标准包相对资源闭合、无假mcp endpoint，native入口仍只在Windows安装资产内执行。报告视图逐文件hash、根与receipt一致、候选main不影响正式路径；批准后只公开这些字节；两软件及G01–G06逐项状态报告（G06退役子项待T36，不假称全部完成，不把它反向设成T35前置）；明确哪些公开下载检查只能在发布后完成。报告精确版本/tag、commit、签名身份、全部asset hash/length、拟市场sequence/digest及发布后验证方案。未确认前保持draft，不公开Stable，不把候选版本提交正式marketplace；CI环境批准只有在与用户本次具体候选确认绑定时才是发布许可。
+- [x] **Step 3：取得候选最终确认后，公开同一StableRelease并核匿名资产，再提交正式市场。** 使用T06已创建远端、既有团队批准signer和candidate assets；不重复创建仓库、不重新生成不同bytes覆盖获批hash。匿名HTTPS复验通过后，核对预生成marketplace候选仍绑定同一制品根/receipt/有效签名，公开同一published视图及两市场文件、在P/main单commit正常Push；main上其他候选源码不自动进入Stable。M保护source只固定已批准仓库和正式main市场，tag只标独立发行、不新增开发分支。公开资产复验失败则不更新市场并报告真实状态，不伪称已回滚公开Release。
+- [x] **Step 4：Run localP生成/签名/完整archive verifier；实际同一main提交下视图/market/snapshot读取与来源绑定、匿名HTTPS安装、独立更新、市场离线cache和Roottrust验证PASS；再修改开发根为未发布候选的隔离生成fixture，正式路径/内容保持已批准Stable，不能在正式发布中改动批准制品。** 包版本互相独立，signer变更沿已有受信链／必要宿主升级，不接受目录自带的新根。
+- [x] **Step 5：出口／失败：** 目录最后发布，失败保留旧可信快照；report明确远程操作实际结果。早期建库／CI与Stable发布结果分别报告；用户最后确认未到则本任务停在已验证draft候选、T36相关旧链退役等待实际替代证据。旧远程repos仅退出正常更新来源，归档/删除需另行具体授权，本任务不删除历史Releases。
+
+**T35 正式发布进展（2026-10-20）：** 用户已明确批准 RFEM 0.1.1、Rhino 0.1.15、市场序号 1。原 draft 原字节公开为 Stable，两个 tag 均固定 `b53f9f3cda654075d8041c7052bcaeb1fe72592b`，未重建或替换资产。匿名 GET 两 ZIP／收据、当前生产 Host downloader、Ed25519 验签及完整制品／metadata 复验全部通过。13 个已批准视图／市场文件原字节以 P `af517f7007d40622f40f2338194ed1a43b10cd1a` 单一 Git tree 发布，四项实际 CI 成功；真实生产 Host 同 commit 市场刷新、两个版本及离线缓存重开通过。市场摘要 `b7ace5924034b15387f0d8fb8a847e83b357369221fc007243a481382b28c8ba`，签名快照摘要 `89fb191ac24c86632b7516eba87a4fada2776e0298f54ed55af675de630dc848`。五步验收已完成；正常 Host 安装及最终回归证据与检查限制如下。T36 旧实现退役仍单独开放。
+
+正式默认 Host 安装复验暴露 AppData 重定向造成的物理根不一致，严格删除边界正确拒绝操作。T35 定向修复将唯一存储根绑定到已取得的独占锁文件实际句柄；不放宽路径、签名、维护或防重放检查。完整制品的原卸载在当前 Agent 重新授权后完成；新签名 Rhino 0.1.15 正常下载／安装／原生处理并结算成功，Rhino 未运行时如实等待激活。RFEM 两次下载中断如实保留失败记录，未接受残缺包；后续复验继续使用同一正式 URL 及普通 Host 流程。旧 native journal 的缺漏已由正常卸载清除，不以手工删除活动事务解决。
+
+RFEM 后续正式安装 `d35206a6-16f8-450a-82ee-fc08a1c72853` 已完成：默认开启、缺少 Key、不开放工程调用，真实首次密码框为空，选择“稍后设置”后安装保留。真实 Agent 返回 RFEM 8／Rhino 70 项预览、活动引用均为空。安装登记先于 Agent 声明发布时，详情曾保留一次失败的元数据提示；`plugin-detail.tsx` 沿原 operation ID／状态变化重新读取失败元数据，未增加 timer／Store 或重放安装。对应 `plugin-detail.test.tsx` 先红后绿，相关 60 项与 Desktop 完整 94 套／602 项通过，生产静态构建通过。最终修复后完整 Rust 529 通过／31 忽略，Clippy 全 targets、fmt、类型、scoped ESLint／Prettier、根文档检查通过；94 套／602 项 Jest 与静态构建通过。完整浏览器初跑 58 通过／1 专用 fixture 跳过／1 旧 Rhino helper 失败；helper 迁为当前通用安装和 package-v2 契约后 focused 4 项与完整重跑的全部插件／Composer 用例通过。完整重跑仍为 58 通过／1 跳过／1 无关任务列表历史定位失败；隔离重复首轮通过，后两轮因共享 fixture 同名历史严格定位失败，未修改断言、清空数据或改写 Workspace owner。全量格式检查仍有 223 个既有文件失败；文档 checker 自测 fixture 缺少三个既有必需 ADR，归 T36 文档退役接线时修正。上述限制不记为全仓通过。
+
+独立安全审查发现 RemovingAssets 的完整包校验会阻断原维护授权下的部分删除续作，新增 README 缺失用例亲见 RED 后修复：仅实际原生 Store 投影归一化和重新获权要求完整签名制品，原 Store 精确不变时保留原授权并验证所有剩余资产。定向 1 项及上述最终完整 Rust 通过；复审无剩余 Important／Critical。旧失败日志、原卸载 ID 与结算证据保留。清理仅移除已校验原候选存在的两份重复匿名 ZIP，文件字节合计 209,862,048（200.14 MiB），未删除当前候选、凭据或会话。43 个受保护工作区文件哈希未变。
 
 ### Task 36 / T36：替代验证后退役旧源码／固定注册与长期文档
 

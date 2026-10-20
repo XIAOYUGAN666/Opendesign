@@ -7,6 +7,11 @@ import {
 import hostSchema from "@/lib/plugins/generated/host-contract.schema.json";
 
 describe("plugin error guidance", () => {
+  it("does not claim an installed package was discarded when native records mismatch", () => {
+    const message = pluginOperationMessage("artifactMismatch");
+    expect(message).toMatch(/原生组件/u);
+    expect(message).not.toMatch(/已丢弃|已卸载/u);
+  });
   it("reports unavailable API services as availability/network without blaming credentials", () => {
     const message = pluginConnectionMessage("softwareUnavailable");
     expect(message).toMatch(/软件|API/u);

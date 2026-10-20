@@ -5352,7 +5352,7 @@ impl PluginManager {
                 .contains_key(&operation.operation_id)
             {
                 // Install-transaction recovery, not a persisted execution grant.
-                // Only an intact Prepared journal can request CURRENT authority.
+                // Only an intact signed package can request CURRENT authority.
                 if self
                     .package_maintenance
                     .lock()
@@ -5370,7 +5370,7 @@ impl PluginManager {
                 let revision = request.expected_revision;
                 let digest = entry.target.archive_digest;
                 tokio::task::spawn_blocking(move || {
-                    installer.inspect_prepared_uninstall_retry(
+                    installer.inspect_intact_uninstall_retry(
                         &package_id,
                         operation_id,
                         revision,
@@ -5907,7 +5907,11 @@ impl PluginManager {
                 && operation.state == PluginOperationStateV2::Failed
                 && matches!(
                     operation.error,
-                    Some(PluginError::PluginBusy | PluginError::StorageUnavailable)
+                    Some(
+                        PluginError::PluginBusy
+                            | PluginError::StorageUnavailable
+                            | PluginError::UnsafeArchive
+                    )
                 )
             {
                 let entry = self.operations.entry(&operation.operation_id)?;
@@ -12415,6 +12419,7 @@ mod generic_package_transaction_tests {
         for status in [
             "busy",
             "granted",
+            "removing-intact",
             "already-absent",
             "io-error-already-absent",
         ] {
@@ -12492,6 +12497,8 @@ mod generic_package_transaction_tests {
                     &removing.operation_id,
                     Err(if status == "io-error-already-absent" {
                         PluginError::StorageUnavailable
+                    } else if status == "removing-intact" {
+                        PluginError::UnsafeArchive
                     } else {
                         PluginError::PluginBusy
                     }),
@@ -12505,6 +12512,73 @@ mod generic_package_transaction_tests {
                 .unwrap()
                 .clone();
             let old_host = manager.host_generation.clone();
+            if status == "removing-intact" {
+                // A path guard refused deletion after the durable phase advanced.
+                // Only fixture journal state changes; all signed assets remain intact.
+                let journal = directory
+                    .path()
+                    .join("journals")
+                    .join(format!("{}.jsonl", original.request_id));
+                let content = std::fs::read_to_string(&journal).unwrap();
+                let mut lines: Vec<_> = content.lines().map(str::to_owned).collect();
+                let mut last: serde_json::Value =
+                    serde_json::from_str(lines.last().unwrap()).unwrap();
+                last["payload"]["phase"] = serde_json::json!("removingAssets");
+                last["payloadSha256"] =
+                    serde_json::json!(sha256(&canonical_bytes(&last["payload"]).unwrap()));
+                *lines.last_mut().unwrap() =
+                    String::from_utf8(canonical_bytes(&last).unwrap()).unwrap();
+                std::fs::write(journal, format!("{}\n", lines.join("\n"))).unwrap();
+                let package = manager
+                    .installer
+                    .package_path(&active_record.release)
+                    .unwrap();
+                let readme = package.join("README.md");
+                let readme_bytes = std::fs::read(&readme).unwrap();
+                std::fs::remove_file(&readme).unwrap();
+                // The SAME retained grant may continue its original partial deletion.
+                // No Store/native projection changes: remaining signed bytes are
+                // checked by commit_package_uninstall, not full install validation.
+                manager
+                    .installer
+                    .reconcile_uninstall_native_observation(
+                        original.request_id,
+                        original.expected_revision,
+                        &*manager.market,
+                    )
+                    .expect("retained authority can continue exact partial removal");
+                assert!(
+                    manager
+                        .installer
+                        .inspect_intact_uninstall_retry(
+                            "rhino",
+                            original.request_id,
+                            original.expected_revision,
+                            &active_record.archive_digest,
+                            &*manager.market,
+                        )
+                        .is_err(),
+                    "partial removal cannot reacquire authority"
+                );
+                std::fs::write(readme, readme_bytes).unwrap();
+                let manifest = package.join("plugin.json");
+                let intact = std::fs::read(&manifest).unwrap();
+                std::fs::remove_file(&manifest).unwrap();
+                assert!(
+                    manager
+                        .installer
+                        .inspect_intact_uninstall_retry(
+                            "rhino",
+                            original.request_id,
+                            original.expected_revision,
+                            &active_record.archive_digest,
+                            &*manager.market,
+                        )
+                        .is_err(),
+                    "partial removal cannot acquire a new maintenance grant"
+                );
+                std::fs::write(manifest, intact).unwrap();
+            }
             if status == "io-error-already-absent" {
                 // Removal happened BEFORE the new Host opened. Install recovery
                 // must not reinterpret that owned uninstall as a broken install.

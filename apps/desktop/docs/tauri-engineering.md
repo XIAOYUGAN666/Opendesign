@@ -44,6 +44,8 @@
 
 ### 官方市场刷新与安装授权
 
+Windows 安装存储以独占 `host.lock` 的实际文件句柄解析物理根目录；AppData 文件重定向不能造成锁文件与包删除边界分属不同目录。锁文件拒绝 reparse point 和非普通文件，包路径仍逐级检查并严格限制在该唯一根下。卸载中断后的 journal 不构成维护授权：仅 Prepared，或已进入 RemovingAssets 但完整签名制品仍可复验的事务，允许沿原操作身份向当前 Agent 重新申请维护；部分移除继续拒绝重新授权；同一 Host 保留原维护授权且 Store／原生投影精确不变时，原事务可沿现有剩余资产验签继续删除。实际原生投影归一化仍要求完整签名制品。原生卸载、资产移除和维护结算均经现有 owner，不清空 journal 来修复状态。
+
 Stable 静态视图可包含已签名制品中的根级 Markdown 文档（如 README 引用的 ORIGIN.md）；构建端保留原字节并验证链接闭合，Host 仍要求签名 inventory、路径／大小／摘要与 Manifest 绑定。运行目录或二进制不会因文档规则获得发布或执行权限。
 
 官方市场通过同一个长期存在的 verifier/cache owner 刷新：启动时进行一次有界后台刷新，用户显式刷新使用无参数 `refresh_plugin_marketplace` IPC；普通 list/get 和 lifecycle event 不触发网络请求。IPC 不接受 URL、公钥或信任根。已认证 header 的撤销及 checkpoint 先保留，再下载同一不可变 commit 的完整 Stable 视图；后续下载失败不能恢复旧授权，也不能抹掉仍可用的离线目录。
