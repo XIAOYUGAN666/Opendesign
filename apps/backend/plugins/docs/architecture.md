@@ -8,6 +8,8 @@ The unified RFEM migration now has an independent source project at `D:/AI/opend
 
 The common Host now consumes signed plugin Skills and supports protected staged update/uninstall through its existing journal and Agent maintenance authority; the earlier P2/P3 statement above describes the legacy delivery milestone, not the current common Host. Real engineering and native replacement acceptance remain separate gates.
 
+The current protected Host uses only `rfem-publisher-v1` and `rhino-publisher-v1` with independently rotated keys. The old bundled release entries and the unused positive fixture for the retired Rhino production key were removed after normal Host uninstall and maintenance settlement. Historical release status above does not authorize installation with old keys; current public draft receipts verify under the new roots. Stable publication remains a separate final approval. Migration/alias and retained-key support are not part of the development baseline.
+
 `plugins/<package-id>` is a delivery/source boundary with its own Python environment. Tauri supervises one self-contained Provider process and its process tree; Agent Server calls it directly using authenticated standard MCP. Frontend never calls engineering tools through IPC. API Server has no role in installation, attachment or Provider lifecycle.
 
 Provider owns typed tools, validation, engineering session, durable execution and engineering errors. It does not own Agent orchestration, user tool preferences, approval, business data or installation. It cannot import sibling projects. Authoritative tool schema, description and annotations come from Provider types and docstrings, while the signed release digest attests to the discovered catalog rather than supplying an alternate schema.

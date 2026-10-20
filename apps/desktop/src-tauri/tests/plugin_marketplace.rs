@@ -56,6 +56,72 @@ use desktop_core::plugins::host::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 const COMMIT: &str = "1111111111111111111111111111111111111111";
+
+#[test]
+#[ignore = "requires the exact remotely signed T35 first-market review artifact"]
+fn real_first_market_candidate_verifies_with_current_host_roots() {
+    fn collect(
+        root: &std::path::Path,
+        directory: &std::path::Path,
+        files: &mut BTreeMap<String, Vec<u8>>,
+    ) {
+        for entry in std::fs::read_dir(directory).unwrap() {
+            let entry = entry.unwrap();
+            let path = entry.path();
+            assert!(!entry.file_type().unwrap().is_symlink());
+            if path.is_dir() {
+                collect(root, &path, files);
+            } else if path.file_name().unwrap() != "review.json" {
+                files.insert(
+                    path.strip_prefix(root)
+                        .unwrap()
+                        .to_str()
+                        .unwrap()
+                        .replace('\\', "/"),
+                    std::fs::read(&path).unwrap(),
+                );
+            }
+        }
+    }
+    let root = std::path::PathBuf::from(std::env::var("CANDIDATE_MARKET_ROOT").unwrap());
+    let report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(root.join("review.json")).unwrap()).unwrap();
+    assert_eq!(report["stablePublication"], false);
+    assert_eq!(report["finalApprovalRequired"], true);
+    let mut files = BTreeMap::new();
+    collect(&root, &root, &mut files);
+    assert_eq!(sha256(&files[MARKET_PATH]), report["marketplaceSha256"]);
+    assert_eq!(sha256(&files[SNAPSHOT_PATH]), report["snapshotSha256"]);
+    let directory = tempfile::tempdir().unwrap();
+    let mut client =
+        MarketplaceClient::open(directory.path(), PublisherTrust::production()).unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let snapshot = client
+        .refresh_tree(
+            &OfficialSourceV1::approved(),
+            report["sourceCommit"].as_str().unwrap(),
+            files.clone(),
+            now,
+        )
+        .unwrap();
+    let mut packages: Vec<_> = snapshot
+        .releases()
+        .map(|r| r.release.package_id.as_str())
+        .collect();
+    packages.sort_unstable();
+    assert_eq!(packages, ["dlubal-rfem", "rhino"]);
+    for package in packages {
+        assert_eq!(
+            snapshot.plugin_root_bytes(package).unwrap(),
+            files[&format!("published/{package}/plugin.json")]
+        );
+    }
+    assert_eq!(client.cached().unwrap().digest, snapshot.digest);
+}
+
 fn trust() -> PublisherTrust {
     PublisherTrust::with_scopes(
         [(

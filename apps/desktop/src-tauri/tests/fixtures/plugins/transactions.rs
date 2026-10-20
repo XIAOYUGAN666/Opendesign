@@ -7,6 +7,17 @@ use ed25519_dalek::{Signer, SigningKey};
 use std::io::{Cursor, Write};
 use zip::{write::SimpleFileOptions, ZipWriter};
 
+/// Retired input for refusal/retention tests; never a trusted installation source.
+#[allow(dead_code)]
+pub fn untrusted_legacy_rfem_receipt() -> SignedReleaseV1 {
+    let receipts: Vec<SignedReleaseV1> =
+        serde_json::from_slice(include_bytes!("publisher-retired.receipts.json")).unwrap();
+    receipts
+        .into_iter()
+        .find(|receipt| receipt.release.package_id == "dlubal-rfem")
+        .unwrap()
+}
+
 pub fn signed_package(
     modified_asset_root: bool,
     native: bool,

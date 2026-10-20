@@ -1,4 +1,4 @@
-use desktop_core::plugins::host::{catalog::CatalogV1, trust::PublisherTrust};
+use desktop_core::plugins::host::{catalog::SignedReleaseV1, trust::PublisherTrust};
 use serde::Deserialize;
 use std::{fs, path::Path};
 
@@ -14,11 +14,10 @@ struct FrozenRfemManifest {
 #[test]
 fn rfem_signed_manifest_bytes_and_signature_outcome_remain_exact() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let catalog_bytes = fs::read(root.join("resources/plugins/catalog.v1.json")).unwrap();
-    let catalog = CatalogV1::decode(&catalog_bytes).unwrap();
-    let release = catalog
-        .select("dlubal-rfem", "0.1.0", "6.14.0013.249")
-        .unwrap();
+    let release: SignedReleaseV1 = serde_json::from_slice(
+        &fs::read(root.join("tests/fixtures/plugins/publisher-current.rfem.json")).unwrap(),
+    )
+    .unwrap();
     let frozen: FrozenRfemManifest = serde_json::from_slice(
         &fs::read(root.join("tests/fixtures/plugins/rfem_manifest_canonical.json")).unwrap(),
     )
@@ -29,7 +28,7 @@ fn rfem_signed_manifest_bytes_and_signature_outcome_remain_exact() {
     assert_eq!(release.signature, frozen.signature);
     assert_eq!(frozen.verification_outcome, "verified");
     assert!(PublisherTrust::production()
-        .verify(release, frozen.verification_timestamp, None)
+        .verify(&release, frozen.verification_timestamp, None)
         .is_ok());
 }
 

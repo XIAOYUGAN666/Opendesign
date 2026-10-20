@@ -17,17 +17,15 @@ fn evidence() -> SoftwareEvidence {
 fn detected_rfem_software_matches_the_signed_release_requirement() {
     use desktop_core::plugins::{
         dlubal_rfem::Package,
-        host::{catalog::CatalogV1, trust::PublisherTrust},
+        host::{catalog::SignedReleaseV1, trust::PublisherTrust},
     };
-    let catalog: CatalogV1 =
-        serde_json::from_slice(include_bytes!("../resources/plugins/catalog.v1.json")).unwrap();
-    let signed = catalog
-        .releases
-        .iter()
-        .find(|release| release.release.package_id == Package::ID)
-        .expect("the existing signed RFEM release is the software requirement authority");
+    let signed: SignedReleaseV1 = serde_json::from_slice(include_bytes!(
+        "fixtures/plugins/publisher-current.rfem.json"
+    ))
+    .unwrap();
+    assert_eq!(signed.release.package_id, Package::ID);
     let verified = PublisherTrust::production()
-        .verify(signed, signed.not_before + 1, None)
+        .verify(&signed, signed.not_before + 1, None)
         .expect("verify the release at its recorded validity window");
     let release = verified.manifest();
     let detected = assess(&evidence(), &[7; 32]);

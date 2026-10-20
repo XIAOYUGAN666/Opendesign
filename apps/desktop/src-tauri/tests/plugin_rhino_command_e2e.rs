@@ -34,8 +34,8 @@ fn installed_packages(root: &Path) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn manager_rhino_commands_reject_stale_mutations_with_a_published_release() {
-    assert!(has_rhino_release(BUNDLED_CATALOG));
+async fn manager_rhino_commands_reject_stale_mutations_without_a_bundled_release() {
+    assert!(!has_rhino_release(BUNDLED_CATALOG));
 
     let root = tempfile::tempdir().unwrap();
     let manager = PluginManager::open(root.path()).unwrap();

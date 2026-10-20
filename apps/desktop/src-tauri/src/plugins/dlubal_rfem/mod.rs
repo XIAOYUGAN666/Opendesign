@@ -11,7 +11,7 @@ use std::{path::Path, sync::Arc};
 use crate::plugins::host::{
     catalog::SignedReleaseV1,
     installer::Installer,
-    trust::PUBLISHER_V1_KEY_ID,
+    trust::PUBLISHER_RFEM_V1_KEY_ID,
     types::{ComponentV1, PluginError, ReleaseManifestV1},
 };
 
@@ -48,7 +48,7 @@ impl Package {
     }
     pub const ID: &'static str = "dlubal-rfem";
     pub const DISPLAY_NAME: &'static str = "Dlubal RFEM";
-    pub const PUBLISHER_KEY_ID: &'static str = PUBLISHER_V1_KEY_ID;
+    pub const PUBLISHER_KEY_ID: &'static str = PUBLISHER_RFEM_V1_KEY_ID;
     pub const SUPPORTED_BUILD: &'static str = "6.14.0013.249";
 
     #[cfg(windows)]

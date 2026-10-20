@@ -14,7 +14,9 @@
 
 use std::sync::atomic::AtomicBool;
 
-use desktop_core::plugins::host::{catalog::CatalogV1, download::download, trust::PublisherTrust};
+use desktop_core::plugins::host::{
+    catalog::SignedReleaseV1, download::download, trust::PublisherTrust,
+};
 
 #[tokio::test]
 #[ignore = "downloads the real release over the network; opt in with PLUGIN_DOWNLOAD_NETWORK_SMOKE=1"]
@@ -23,11 +25,12 @@ async fn the_signed_release_downloads_over_the_host_network() {
         eprintln!("PLUGIN_DOWNLOAD_NETWORK_SMOKE is not 1; skipping");
         return;
     }
-    let catalog = CatalogV1::decode(include_bytes!("../resources/plugins/catalog.v1.json"))
-        .expect("production catalog");
-    let release = catalog.releases.first().expect("production release");
+    let release: SignedReleaseV1 = serde_json::from_slice(include_bytes!(
+        "fixtures/plugins/publisher-current.rfem.json"
+    ))
+    .expect("current signed receipt; run only after final Stable publication approval");
     let verified = PublisherTrust::production()
-        .verify(release, release.not_before + 1, None)
+        .verify(&release, release.not_before + 1, None)
         .expect("verified release");
     let directory = tempfile::tempdir().expect("temp directory");
     let archive = download(&verified, directory.path(), &AtomicBool::new(false))

@@ -10290,17 +10290,13 @@ mod rhino_attachment_tests {
         std::fs::create_dir(&fixture).unwrap();
         let manager = PluginManager::open(root.path()).unwrap();
         let mut launch = super::process_test_fixture::launch(&fixture);
-        let release = manager
-            .catalog
-            .releases
-            .iter()
-            .find(|r| r.release.package_id == "dlubal-rfem")
-            .unwrap();
-        launch.provider_build_id = release.release.provider_build_id.clone();
+        let receipt = super::generic_transaction_fixtures::untrusted_legacy_rfem_receipt();
+        let release = &receipt.release;
+        launch.provider_build_id = release.provider_build_id.clone();
         let connector = launch.connector_instance_id.clone();
         std::fs::write(root.path().join("installations.json"), serde_json::to_vec(&serde_json::json!({
-            "schemaVersion":1,"revision":1,"installations":[{"connectorInstanceId":connector,"release":release.release,
-                "archiveDigest":release.archive.sha256,"preferredPort":8765,"generation":1,"secretRevision":1,
+            "schemaVersion":1,"revision":1,"installations":[{"connectorInstanceId":connector,"release":release,
+                "archiveDigest":receipt.archive.sha256,"preferredPort":8765,"generation":1,"secretRevision":1,
                 "pendingSecretRevision":null,"verifiedSecretRevision":null,"softwareIdentity":"si_fixture"}]
         })).unwrap()).unwrap();
         let key = CredentialValue::new(b"fixture-only-not-an-engineering-key".to_vec()).unwrap();
@@ -18100,15 +18096,11 @@ mod generic_package_transaction_tests {
             [0; 32],
         ));
         let connector = format!("ci_{}", "b".repeat(32));
-        let release = manager
-            .catalog
-            .releases
-            .iter()
-            .find(|r| r.release.package_id == "dlubal-rfem")
-            .unwrap();
+        let receipt = super::generic_transaction_fixtures::untrusted_legacy_rfem_receipt();
+        let release = &receipt.release;
         std::fs::write(directory.path().join("installations.json"), serde_json::to_vec(&serde_json::json!({
             "schemaVersion":1,"revision":1,"installations":[{"connectorInstanceId":connector,
-                "release":release.release,"archiveDigest":release.archive.sha256,"preferredPort":8765,"generation":1,
+                "release":release,"archiveDigest":receipt.archive.sha256,"preferredPort":8765,"generation":1,
                 "secretRevision":0,"pendingSecretRevision":null,"verifiedSecretRevision":null,"softwareIdentity":"si_fixture"}]
         })).unwrap()).unwrap();
         let revision = manager.installer.records().unwrap().revision;
@@ -18140,15 +18132,12 @@ mod generic_package_transaction_tests {
     async fn stop_without_authority_preserves_retained_transport_even_when_forced() {
         let (directory, manager, _, _, _) = setup_package(false, "dlubal-rfem", true);
         let connector = format!("ci_{}", "c".repeat(32));
-        let release = manager
-            .catalog
-            .releases
-            .iter()
-            .find(|r| r.release.package_id == "dlubal-rfem")
-            .unwrap();
+        // A retired record is a refusal input, never installation authority.
+        let receipt = super::generic_transaction_fixtures::untrusted_legacy_rfem_receipt();
+        let release = &receipt.release;
         std::fs::write(directory.path().join("installations.json"), serde_json::to_vec(&serde_json::json!({
             "schemaVersion":1,"revision":1,"installations":[{"connectorInstanceId":connector,
-                "release":release.release,"archiveDigest":release.archive.sha256,"preferredPort":8765,"generation":1,
+                "release":release,"archiveDigest":receipt.archive.sha256,"preferredPort":8765,"generation":1,
                 "secretRevision":0,"pendingSecretRevision":null,"verifiedSecretRevision":null,"softwareIdentity":"si_fixture"}]
         })).unwrap()).unwrap();
         manager.runtime.lock().unwrap().insert(

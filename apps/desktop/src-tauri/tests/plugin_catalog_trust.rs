@@ -56,143 +56,6 @@ fn signature_covers_manifest_archive_and_validity() {
 }
 
 #[test]
-fn protected_signer_id_migration_preserves_original_installation_and_update_authority() {
-    use desktop_core::plugins::host::marketplace::InstallationAcceptanceV1;
-    let rfem = SigningKey::from_bytes(&[7; 32]);
-    let rhino = SigningKey::from_bytes(&[8; 32]);
-    let encode = |key: &SigningKey| {
-        key.verifying_key()
-            .to_bytes()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>()
-    };
-    let publisher = |key: &SigningKey, package: &str| {
-        serde_json::json!({
-            "publicKey": encode(key), "scope": {
-                "repositoryIdentity": "github:XIAOYUGAN666/opendesign-plugins",
-                "releasePackages": [package], "marketplacePackages": []
-            }
-        })
-    };
-    let mut policy = serde_json::json!({"schemaVersion": 1, "publishers": {
-        "publisher-v1": publisher(&rfem, "dlubal-rfem"),
-        "rhino-publisher-v1": publisher(&rhino, "rhino")
-    }});
-    let initial =
-        PublisherTrust::from_protected_policy(&serde_json::to_vec(&policy).unwrap()).unwrap();
-    let (_, mut old) = signed();
-    old.publisher_key_id = "publisher-v1".into();
-    let resign = |release: &mut SignedReleaseV1| {
-        release.signature = rfem
-            .sign(&release.signing_bytes().unwrap())
-            .to_bytes()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-    };
-    resign(&mut old);
-    let verified = initial.verify(&old, 150, None).unwrap();
-    let acceptance = InstallationAcceptanceV1::accept(&verified, 150, "6.14.0013.249").unwrap();
-    let original_bytes = canonical_bytes(&old).unwrap();
-
-    // Reviewed protected policy only: same public key/scope, no downloaded alias.
-    policy["publishers"]["rfem-publisher-v1"] = publisher(&rfem, "dlubal-rfem");
-    let transition = PublisherTrust::from_protected_policy(&serde_json::to_vec(&policy).unwrap())
-        .expect(
-            "protected same-key identity migration must not require dropping the installed signer",
-        );
-    assert!(transition.verify_installed(&old, &acceptance).is_ok());
-    let mut updated = old.clone();
-    updated.publisher_key_id = "rfem-publisher-v1".into();
-    assert!(
-        transition.verify(&updated, 150, None).is_err(),
-        "changing ID is signature tampering"
-    );
-    resign(&mut updated);
-    assert!(
-        initial.verify(&updated, 150, None).is_err(),
-        "no new ID before protected Host update"
-    );
-    assert!(transition
-        .verify(
-            &updated,
-            150,
-            Some((old.release.release_sequence, &old.archive.sha256))
-        )
-        .is_ok());
-    assert!(
-        transition.verify_installed(&updated, &acceptance).is_err(),
-        "old acceptance cannot authorize rewritten receipt"
-    );
-    assert_eq!(canonical_bytes(&old).unwrap(), original_bytes);
-
-    // Removing the old entry while old acceptances remain would break settlement.
-    policy["publishers"]
-        .as_object_mut()
-        .unwrap()
-        .remove("publisher-v1");
-    let final_policy =
-        PublisherTrust::from_protected_policy(&serde_json::to_vec(&policy).unwrap()).unwrap();
-    assert!(final_policy.verify_installed(&old, &acceptance).is_err());
-    assert!(final_policy.verify(&updated, 150, None).is_ok());
-    updated.release.package_id = "rhino".into();
-    resign(&mut updated);
-    assert!(
-        transition.verify(&updated, 150, None).is_err(),
-        "RFEM key never gains Rhino release scope"
-    );
-}
-
-#[test]
-fn protected_key_rotation_retains_old_receipt_under_the_same_signed_id() {
-    use desktop_core::plugins::host::marketplace::InstallationAcceptanceV1;
-    let old_key = SigningKey::from_bytes(&[7; 32]);
-    let new_key = SigningKey::from_bytes(&[9; 32]);
-    let hex = |key: &SigningKey| {
-        key.verifying_key()
-            .to_bytes()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>()
-    };
-    let policy = serde_json::json!({"schemaVersion": 1, "publishers": {
-        "test-key": {"publicKey": hex(&new_key), "previousPublicKeys": [hex(&old_key)],
-            "scope": {"repositoryIdentity": "github:XIAOYUGAN666/opendesign-plugins",
-                "releasePackages": ["dlubal-rfem"], "marketplacePackages": []}}
-    }});
-    let (old_trust, old) = signed();
-    let accepted = InstallationAcceptanceV1::accept(
-        &old_trust.verify(&old, 150, None).unwrap(),
-        150,
-        "6.14.0013.249",
-    )
-    .unwrap();
-    let rotated = PublisherTrust::from_protected_policy(&serde_json::to_vec(&policy).unwrap())
-        .expect("protected previous verification key must preserve original receipts");
-    assert!(rotated.verify_installed(&old, &accepted).is_ok());
-    let mut new = old.clone();
-    new.signature = new_key
-        .sign(&new.signing_bytes().unwrap())
-        .to_bytes()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    assert!(rotated.verify(&new, 150, None).is_ok());
-    assert!(old_trust.verify(&new, 150, None).is_err());
-    assert!(rotated.verify_installed(&new, &accepted).is_err());
-    for previous in [
-        serde_json::json!([hex(&new_key)]),
-        serde_json::json!(["invalid"]),
-        serde_json::json!([hex(&old_key), hex(&SigningKey::from_bytes(&[8; 32]))]),
-    ] {
-        let mut bad = policy.clone();
-        bad["publishers"]["test-key"]["previousPublicKeys"] = previous;
-        assert!(PublisherTrust::from_protected_policy(&serde_json::to_vec(&bad).unwrap()).is_err());
-    }
-}
-
-#[test]
 #[ignore = "requires exact T35 remotely signed receipts and original candidate archives"]
 fn rotated_real_candidate_receipts_match_protected_host_roots() {
     use desktop_core::plugins::host::trust::sha256;
@@ -243,22 +106,25 @@ fn scoped_host_release_trust_rejects_a_valid_signature_for_another_package() {
 }
 
 #[test]
-fn compiled_publisher_policy_is_typed_closed_and_contains_both_existing_roots() {
+fn compiled_publisher_policy_is_typed_closed_and_contains_both_current_roots() {
     let raw = include_bytes!("../resources/plugins/publisher-trust.v1.json");
     assert!(PublisherTrust::from_protected_policy(raw).is_ok());
     let base: serde_json::Value = serde_json::from_slice(raw).unwrap();
-    assert!(base["publishers"].get("publisher-v1").is_some());
+    assert!(base["publishers"].get("rfem-publisher-v1").is_some());
     assert!(base["publishers"].get("rhino-publisher-v1").is_some());
     for kind in 0..5 {
         let mut bad = base.clone();
         match kind {
             0 => bad["publishers"] = serde_json::json!({}),
             1 => {
-                bad["publishers"]["publisher-v1"]["scope"]["repositoryIdentity"] =
+                bad["publishers"]["rfem-publisher-v1"]["scope"]["repositoryIdentity"] =
                     serde_json::json!("github:attacker/repo")
             }
-            2 => bad["publishers"]["publisher-v1"]["publicKey"] = serde_json::json!("invalid"),
-            3 => bad["publishers"]["publisher-v1"]["scope"]["unexpected"] = serde_json::json!(true),
+            2 => bad["publishers"]["rfem-publisher-v1"]["publicKey"] = serde_json::json!("invalid"),
+            3 => {
+                bad["publishers"]["rfem-publisher-v1"]["scope"]["unexpected"] =
+                    serde_json::json!(true)
+            }
             _ => bad["schemaVersion"] = serde_json::json!(2),
         };
         assert!(
@@ -270,7 +136,7 @@ fn compiled_publisher_policy_is_typed_closed_and_contains_both_existing_roots() 
     let publisher = invalid_id["publishers"]
         .as_object_mut()
         .unwrap()
-        .remove("publisher-v1")
+        .remove("rfem-publisher-v1")
         .unwrap();
     invalid_id["publishers"]["../publisher"] = publisher;
     assert!(
@@ -279,7 +145,7 @@ fn compiled_publisher_policy_is_typed_closed_and_contains_both_existing_roots() 
     let mut oversized = base.clone();
     for index in 0..63 {
         oversized["publishers"][format!("test-publisher-{index}")] =
-            base["publishers"]["publisher-v1"].clone();
+            base["publishers"]["rfem-publisher-v1"].clone();
     }
     assert!(
         PublisherTrust::from_protected_policy(&serde_json::to_vec(&oversized).unwrap()).is_err()
@@ -385,94 +251,6 @@ fn resolver_selects_the_highest_stable_compatible_release() {
 }
 
 #[test]
-fn production_publisher_key_verifies_the_python_signer_contract() {
-    use desktop_core::plugins::host::catalog::CatalogV1;
-
-    let catalog =
-        CatalogV1::decode(include_bytes!("../resources/plugins/catalog.v1.json")).unwrap();
-    let release = catalog.releases.first().expect("production release");
-
-    assert!(PublisherTrust::production()
-        .verify(release, release.not_before + 1, None)
-        .is_ok());
-}
-
-#[test]
-fn bundled_catalog_selects_the_signed_rhino_update_without_losing_existing_releases() {
-    use desktop_core::plugins::host::catalog::CatalogV1;
-
-    let catalog =
-        CatalogV1::decode(include_bytes!("../resources/plugins/catalog.v1.json")).unwrap();
-    assert_eq!(catalog.releases.len(), 4);
-    assert!(catalog
-        .select("dlubal-rfem", "0.1.0", "6.14.0013.249")
-        .is_ok());
-    assert!(catalog.select("rhino", "0.1.0", "8.26.25349.19001").is_ok());
-    let update = catalog.select_latest("rhino", "8.26.25349.19001").unwrap();
-    assert_eq!(update.release.plugin_version.to_string(), "0.1.2");
-    assert_eq!(update.release.release_sequence, 3);
-    for release in &catalog.releases {
-        assert!(PublisherTrust::production()
-            .verify(release, release.not_before + 1, None)
-            .is_ok());
-    }
-}
-
-#[test]
-fn production_rhino_publisher_key_verifies_its_fixed_signer_fixture() {
-    use desktop_core::plugins::host::catalog::CatalogV1;
-
-    let catalog = CatalogV1::decode(include_bytes!(
-        "../../../backend/plugins/rhino/tests/fixtures/rhino_catalog_production_key_v1.json"
-    ))
-    .unwrap();
-    let release = catalog.releases.first().expect("production Rhino fixture");
-
-    assert_eq!(release.release.package_id, "rhino");
-    assert_eq!(release.publisher_key_id, "rhino-publisher-v1");
-    assert!(PublisherTrust::production()
-        .verify(release, release.not_before + 1, None)
-        .is_ok());
-}
-
-#[test]
-fn package_owners_reject_each_others_production_publisher_key() {
-    use desktop_core::plugins::{
-        dlubal_rfem::Package as DlubalRfemPackage,
-        host::{catalog::CatalogV1, types::PluginError},
-        rhino::Package as RhinoPackage,
-    };
-
-    let rfem_catalog =
-        CatalogV1::decode(include_bytes!("../resources/plugins/catalog.v1.json")).unwrap();
-    let rfem = rfem_catalog
-        .select("dlubal-rfem", "0.1.0", "6.14.0013.249")
-        .unwrap();
-    let rhino_catalog = CatalogV1::decode(include_bytes!(
-        "../../../backend/plugins/rhino/tests/fixtures/rhino_catalog_production_key_v1.json"
-    ))
-    .unwrap();
-    let rhino = rhino_catalog.releases.first().unwrap();
-
-    assert!(DlubalRfemPackage::validate_signed_release(rfem).is_ok());
-    assert!(RhinoPackage::validate_signed_release(rhino).is_ok());
-
-    let mut rfem_signed_by_rhino_key = rfem.clone();
-    rfem_signed_by_rhino_key.publisher_key_id = "rhino-publisher-v1".into();
-    let mut rhino_signed_by_rfem_key = rhino.clone();
-    rhino_signed_by_rfem_key.publisher_key_id = "publisher-v1".into();
-
-    assert_eq!(
-        DlubalRfemPackage::validate_signed_release(&rfem_signed_by_rhino_key).err(),
-        Some(PluginError::UntrustedRelease)
-    );
-    assert_eq!(
-        RhinoPackage::validate_signed_release(&rhino_signed_by_rfem_key).err(),
-        Some(PluginError::UntrustedRelease)
-    );
-}
-
-#[test]
 fn package_asset_formatter_is_closed_and_preserves_both_registered_urls() {
     use desktop_core::plugins::{
         dlubal_rfem::Package as DlubalRfemPackage, rhino::Package as RhinoPackage,
@@ -526,36 +304,71 @@ fn python_rhino_signer_fixture_verifies_with_the_rust_publisher_contract() {
 }
 
 #[test]
-#[ignore = "run only in the protected Rhino release workflow with downloaded publication assets"]
-fn production_publisher_key_verifies_external_rhino_publication_assets() {
+fn production_policy_accepts_only_current_publisher_roots_and_rejects_retired_receipts() {
+    let policy: serde_json::Value = serde_json::from_slice(include_bytes!(
+        "../resources/plugins/publisher-trust.v1.json"
+    ))
+    .unwrap();
+    let publishers = policy["publishers"].as_object().unwrap();
+    assert_eq!(
+        publishers.keys().map(String::as_str).collect::<Vec<_>>(),
+        vec!["rfem-publisher-v1", "rhino-publisher-v1"]
+    );
+    assert!(publishers
+        .values()
+        .all(|publisher| publisher.get("previousPublicKeys").is_none()));
+    let trust = PublisherTrust::production();
+    for bytes in [
+        include_bytes!("fixtures/plugins/publisher-current.rfem.json").as_slice(),
+        include_bytes!("fixtures/plugins/publisher-current.rhino.json").as_slice(),
+    ] {
+        let receipt: SignedReleaseV1 = serde_json::from_slice(bytes).unwrap();
+        assert!(trust.verify(&receipt, receipt.not_before + 1, None).is_ok());
+        let mut other_publisher = receipt.clone();
+        other_publisher.publisher_key_id = if receipt.release.package_id == "rhino" {
+            "rfem-publisher-v1"
+        } else {
+            "rhino-publisher-v1"
+        }
+        .into();
+        assert_eq!(
+            trust
+                .verify(&other_publisher, other_publisher.not_before + 1, None)
+                .err(),
+            Some(PluginError::UntrustedRelease)
+        );
+        let mut old_id = receipt.clone();
+        old_id.publisher_key_id = "publisher-v1".into();
+        assert_eq!(
+            trust.verify(&old_id, old_id.not_before + 1, None).err(),
+            Some(PluginError::UntrustedRelease)
+        );
+    }
+    let retired: Vec<SignedReleaseV1> = serde_json::from_slice(include_bytes!(
+        "fixtures/plugins/publisher-retired.receipts.json"
+    ))
+    .unwrap();
+    for receipt in retired {
+        assert_eq!(
+            trust.verify(&receipt, receipt.not_before + 1, None).err(),
+            Some(PluginError::UntrustedRelease)
+        );
+    }
+    let mut unsupported = policy;
+    unsupported["publishers"]["rhino-publisher-v1"]["previousPublicKeys"] = serde_json::json!([]);
+    assert!(
+        PublisherTrust::from_protected_policy(&serde_json::to_vec(&unsupported).unwrap()).is_err()
+    );
+}
+
+#[test]
+fn retired_bundled_catalog_cannot_discover_or_install_old_releases() {
     use desktop_core::plugins::host::catalog::CatalogV1;
-    use std::{fs, time::SystemTime};
-
-    let catalog_path = std::env::var_os("RHINO_SIGNED_CATALOG_PATH")
-        .expect("release workflow must set RHINO_SIGNED_CATALOG_PATH");
-    let archive_path = std::env::var_os("RHINO_SIGNED_ARCHIVE_PATH")
-        .expect("release workflow must set RHINO_SIGNED_ARCHIVE_PATH");
-    let catalog = CatalogV1::decode(&fs::read(catalog_path).unwrap()).unwrap();
-    assert_eq!(catalog.releases.len(), 1);
-    let signed = catalog.releases.first().unwrap();
-    assert_eq!(signed.release.package_id, "rhino");
-    assert_eq!(
-        signed.archive.url,
-        desktop_core::plugins::rhino::Package::expected_asset_url(&signed.release).unwrap()
-    );
-
-    let archive = fs::read(archive_path).unwrap();
-    assert_eq!(signed.archive.byte_length, archive.len() as u64);
-    assert_eq!(
-        signed.archive.sha256,
-        desktop_core::plugins::host::trust::sha256(&archive)
-    );
-
-    let now = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .expect("system clock must be after Unix epoch")
-        .as_secs();
-    PublisherTrust::production()
-        .verify(signed, now, None)
-        .unwrap();
+    let catalog =
+        CatalogV1::decode(include_bytes!("../resources/plugins/catalog.v1.json")).unwrap();
+    assert!(catalog.releases.is_empty());
+    assert!(catalog
+        .select_latest("dlubal-rfem", "6.14.0013.249")
+        .is_err());
+    assert!(catalog.select_latest("rhino", "8.26.25349.19001").is_err());
 }

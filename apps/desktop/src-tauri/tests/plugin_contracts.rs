@@ -506,17 +506,16 @@ fn shared_software_identity_contract_accepts_rhino_without_rfem_owner_types() {
 #[test]
 fn rfem_manifest_round_trip_omits_native_and_keeps_production_signature_valid() {
     use desktop_core::plugins::host::{
-        catalog::CatalogV1,
+        catalog::SignedReleaseV1,
         trust::{canonical_bytes, PublisherTrust},
     };
 
-    let catalog =
-        CatalogV1::decode(include_bytes!("../resources/plugins/catalog.v1.json")).unwrap();
-    let signed = catalog
-        .select("dlubal-rfem", "0.1.0", "6.14.0013.249")
-        .unwrap();
+    let signed: SignedReleaseV1 = serde_json::from_slice(include_bytes!(
+        "fixtures/plugins/publisher-current.rfem.json"
+    ))
+    .unwrap();
     let before = canonical_bytes(&signed.release).unwrap();
-    let parsed = ReleaseManifestV1::decode(&before).unwrap();
+    let parsed: ReleaseManifestV1 = serde_json::from_slice(&before).unwrap();
     let after = canonical_bytes(&parsed).unwrap();
 
     assert_eq!(after, before);
@@ -525,7 +524,7 @@ fn rfem_manifest_round_trip_omits_native_and_keeps_production_signature_valid() 
         .get("native")
         .is_none());
     assert!(PublisherTrust::production()
-        .verify(signed, signed.not_before + 1, None)
+        .verify(&signed, signed.not_before + 1, None)
         .is_ok());
 }
 #[test]

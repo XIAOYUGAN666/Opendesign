@@ -155,7 +155,7 @@ Agent Server 使用标准 MCP discovery 获得实际 Provider tool catalog；`ru
 - `plugins/host/marketplace.rs` 提供固定官方仓库的签名市场验证／缓存基础能力。刷新只解析一次 `main` 提交，再从该不可变提交读取标准市场、签名 snapshot 和完整 `published/` portable 视图；开发中的插件根不能替代 Stable 视图。同一manager的通用V2投影／安装准入使用该验证结果，并将原签名与接受事实传入startup2安装事务；旧active WebView命令仍显式使用legacy facade，客户端切换归后续接线。
 - `resources/plugins/publisher-trust.v1.json` 是编译进 Host 的单一受保护签名策略：公钥、发行插件范围与市场签名用途在同一 typed policy 中校验。它不注册 Provider、软件 routine 或插件身份，不接受下载内容提供的新信任根。测试签名根不进入 production 策略。
 
-签名 ID 迁移只经上述受保护策略进行：parser 接受有界、有效 ID 的策略条目，不把两个历史 key ID 硬编码为唯一允许集合。每个 ID 有一个当前公钥，协调轮换时可显式保留至多一个 `previousPublicKeys` 验签公钥；其用途范围与当前公钥完全相同，只由受保护文件决定，不能从下载内容学习旧根或别名。已授权轮换后的新签名使用 `rfem-publisher-v1`／`rhino-publisher-v1`；旧 RFEM `publisher-v1` 条目和 Rhino 旧验签公钥暂留，以保护仍存在的旧安装、缓存与事务。不能原地改写收据中的 ID、沿用旧 acceptance 授权新收据，或在旧引用未结清时移除旧登记。更新／卸载继续通过同一信任 owner 与安全结算。独立插件仓库的公钥导出仅用于签名工具核对，不向 Host 注入信任；私钥只由受控签名流程持有，不进入 Host、安装记录或仓库。
+签名只接受受保护 Host 策略中的当前公钥。开发期旧安装已通过正常 Host 卸载和维护结算退役，现仅使用两把独立 Ed25519 公钥：`rfem-publisher-v1`／`rhino-publisher-v1`；旧 RFEM ID、Rhino 旧公钥与 `previousPublicKeys` 支持已删除，不提供 alias、fallback 或宽限期。parser 验证有界合法 ID、固定官方仓库及软件包用途范围，不能从下载内容学习信任根。旧签名负例仅作拒绝回归，不构成受信配置或兼容安装。旧 bundled catalog 已无发行条目，正式发行仍由单一签名市场决定。独立插件仓库的公钥导出仅用于签名工具核对，不向 Host 注入信任；私钥只由受控签名流程持有，不进入 Host、安装记录或仓库。后续变更信任根需显式授权；不得原地改写收据或接受目录自带公钥。
 - 市场 cache 与已认证信任 checkpoint 复用既有 snapshot journal，职责分别是展示已验证字节与保留已知授权版本／撤销。已知新版本的视图刷新失败，不能让旧 cache 继续授权新安装／更新；原字节可保留供展示。仅 cache 损坏不丢弃已经认证的撤销，trust 自身不可验证则拒绝授权。撤销仅匹配已认证插件身份与制品摘要；旧安装授权 TTL 到期不抹掉真实撤销。
 - 市场签名证明 portable 视图字节及根发行字段／工具预览绑定；它不代替安装制品的完整 `files.json` 验证。安装事务验证全部制品文件后，将资产 `plugin.json` 与市场已验证根的原字节核对；复用目录、copy后read-back及恢复也不能跳过此检查。离线已安装信任需要 Host 原接受记录、原签名、实际目录完整性与当前兼容检查；cache 中存在条目不能表述为已安装或已连接。
 
