@@ -89,7 +89,7 @@ impl ReleaseAuthority for PublisherTrust {
 }
 
 pub struct PublisherTrust {
-    keys: BTreeMap<String, [u8; 32]>,
+    keys: BTreeMap<String, Vec<[u8; 32]>>,
     scopes: Option<BTreeMap<String, PublisherScope>>,
     revoked_archives: RevokedArchives,
 }
@@ -155,6 +155,8 @@ impl PublisherTrust {
         #[serde(rename_all = "camelCase", deny_unknown_fields)]
         struct Publisher {
             public_key: String,
+            #[serde(default)]
+            previous_public_keys: BTreeSet<String>,
             scope: PublisherScope,
         }
         if bytes.len() > 65536 {
@@ -163,9 +165,9 @@ impl PublisherTrust {
         let policy: Policy =
             serde_json::from_slice(bytes).map_err(|_| PluginError::InvalidContract)?;
         if policy.schema_version != 1
-            || policy.publishers.len() != 2
-            || !policy.publishers.contains_key(PUBLISHER_V1_KEY_ID)
-            || !policy.publishers.contains_key(PUBLISHER_RHINO_V1_KEY_ID)
+            || policy.publishers.is_empty()
+            || policy.publishers.len() > 64
+            || policy.publishers.keys().any(|id| !valid_domain_id(id))
         {
             return Err(PluginError::InvalidContract);
         }
@@ -185,22 +187,36 @@ impl PublisherTrust {
             {
                 return Err(PluginError::InvalidContract);
             }
-            let encoded = publisher.public_key.as_bytes();
-            if encoded.len() != 64
-                || !encoded
-                    .iter()
-                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b))
+            if publisher.previous_public_keys.len() > 1
+                || publisher
+                    .previous_public_keys
+                    .contains(&publisher.public_key)
             {
                 return Err(PluginError::InvalidContract);
             }
-            let mut key = [0_u8; 32];
-            for (index, pair) in encoded.chunks_exact(2).enumerate() {
-                let hex = std::str::from_utf8(pair).map_err(|_| PluginError::InvalidContract)?;
-                key[index] =
-                    u8::from_str_radix(hex, 16).map_err(|_| PluginError::InvalidContract)?;
+            let mut verification_keys = Vec::new();
+            for public in
+                std::iter::once(&publisher.public_key).chain(&publisher.previous_public_keys)
+            {
+                let encoded = public.as_bytes();
+                if encoded.len() != 64
+                    || !encoded
+                        .iter()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b))
+                {
+                    return Err(PluginError::InvalidContract);
+                }
+                let mut key = [0_u8; 32];
+                for (index, pair) in encoded.chunks_exact(2).enumerate() {
+                    let hex =
+                        std::str::from_utf8(pair).map_err(|_| PluginError::InvalidContract)?;
+                    key[index] =
+                        u8::from_str_radix(hex, 16).map_err(|_| PluginError::InvalidContract)?;
+                }
+                VerifyingKey::from_bytes(&key).map_err(|_| PluginError::InvalidContract)?;
+                verification_keys.push(key);
             }
-            VerifyingKey::from_bytes(&key).map_err(|_| PluginError::InvalidContract)?;
-            keys.insert(id.clone(), key);
+            keys.insert(id.clone(), verification_keys);
             scopes.insert(id, scope);
         }
         let released: BTreeSet<_> = scopes
@@ -229,7 +245,7 @@ impl PublisherTrust {
 
     pub fn new(keys: impl IntoIterator<Item = (String, [u8; 32])>) -> Self {
         Self {
-            keys: keys.into_iter().collect(),
+            keys: keys.into_iter().map(|(id, key)| (id, vec![key])).collect(),
             scopes: None,
             revoked_archives: BTreeMap::new(),
         }
@@ -240,7 +256,7 @@ impl PublisherTrust {
         scopes: impl IntoIterator<Item = (String, PublisherScope)>,
     ) -> Self {
         Self {
-            keys: keys.into_iter().collect(),
+            keys: keys.into_iter().map(|(id, key)| (id, vec![key])).collect(),
             scopes: Some(scopes.into_iter().collect()),
             revoked_archives: BTreeMap::new(),
         }
@@ -303,8 +319,7 @@ impl PublisherTrust {
         payload: &[u8],
         signature: &str,
     ) -> Result<(), PluginError> {
-        let key = self.keys.get(key_id).ok_or(PluginError::UntrustedRelease)?;
-        let key = VerifyingKey::from_bytes(key).map_err(|_| PluginError::UntrustedRelease)?;
+        let keys = self.keys.get(key_id).ok_or(PluginError::UntrustedRelease)?;
         let encoded = signature.as_bytes();
         if encoded.len() != 128
             || !encoded
@@ -319,8 +334,15 @@ impl PublisherTrust {
             bytes[index] =
                 u8::from_str_radix(hex, 16).map_err(|_| PluginError::UntrustedRelease)?;
         }
-        key.verify_strict(payload, &Signature::from_bytes(&bytes))
-            .map_err(|_| PluginError::UntrustedRelease)
+        let signature = Signature::from_bytes(&bytes);
+        if keys.iter().any(|key| {
+            VerifyingKey::from_bytes(key)
+                .is_ok_and(|key| key.verify_strict(payload, &signature).is_ok())
+        }) {
+            Ok(())
+        } else {
+            Err(PluginError::UntrustedRelease)
+        }
     }
 
     pub fn verify_installed(

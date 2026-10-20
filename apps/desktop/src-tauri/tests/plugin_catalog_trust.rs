@@ -56,6 +56,170 @@ fn signature_covers_manifest_archive_and_validity() {
 }
 
 #[test]
+fn protected_signer_id_migration_preserves_original_installation_and_update_authority() {
+    use desktop_core::plugins::host::marketplace::InstallationAcceptanceV1;
+    let rfem = SigningKey::from_bytes(&[7; 32]);
+    let rhino = SigningKey::from_bytes(&[8; 32]);
+    let encode = |key: &SigningKey| {
+        key.verifying_key()
+            .to_bytes()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    };
+    let publisher = |key: &SigningKey, package: &str| {
+        serde_json::json!({
+            "publicKey": encode(key), "scope": {
+                "repositoryIdentity": "github:XIAOYUGAN666/opendesign-plugins",
+                "releasePackages": [package], "marketplacePackages": []
+            }
+        })
+    };
+    let mut policy = serde_json::json!({"schemaVersion": 1, "publishers": {
+        "publisher-v1": publisher(&rfem, "dlubal-rfem"),
+        "rhino-publisher-v1": publisher(&rhino, "rhino")
+    }});
+    let initial =
+        PublisherTrust::from_protected_policy(&serde_json::to_vec(&policy).unwrap()).unwrap();
+    let (_, mut old) = signed();
+    old.publisher_key_id = "publisher-v1".into();
+    let resign = |release: &mut SignedReleaseV1| {
+        release.signature = rfem
+            .sign(&release.signing_bytes().unwrap())
+            .to_bytes()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+    };
+    resign(&mut old);
+    let verified = initial.verify(&old, 150, None).unwrap();
+    let acceptance = InstallationAcceptanceV1::accept(&verified, 150, "6.14.0013.249").unwrap();
+    let original_bytes = canonical_bytes(&old).unwrap();
+
+    // Reviewed protected policy only: same public key/scope, no downloaded alias.
+    policy["publishers"]["rfem-publisher-v1"] = publisher(&rfem, "dlubal-rfem");
+    let transition = PublisherTrust::from_protected_policy(&serde_json::to_vec(&policy).unwrap())
+        .expect(
+            "protected same-key identity migration must not require dropping the installed signer",
+        );
+    assert!(transition.verify_installed(&old, &acceptance).is_ok());
+    let mut updated = old.clone();
+    updated.publisher_key_id = "rfem-publisher-v1".into();
+    assert!(
+        transition.verify(&updated, 150, None).is_err(),
+        "changing ID is signature tampering"
+    );
+    resign(&mut updated);
+    assert!(
+        initial.verify(&updated, 150, None).is_err(),
+        "no new ID before protected Host update"
+    );
+    assert!(transition
+        .verify(
+            &updated,
+            150,
+            Some((old.release.release_sequence, &old.archive.sha256))
+        )
+        .is_ok());
+    assert!(
+        transition.verify_installed(&updated, &acceptance).is_err(),
+        "old acceptance cannot authorize rewritten receipt"
+    );
+    assert_eq!(canonical_bytes(&old).unwrap(), original_bytes);
+
+    // Removing the old entry while old acceptances remain would break settlement.
+    policy["publishers"]
+        .as_object_mut()
+        .unwrap()
+        .remove("publisher-v1");
+    let final_policy =
+        PublisherTrust::from_protected_policy(&serde_json::to_vec(&policy).unwrap()).unwrap();
+    assert!(final_policy.verify_installed(&old, &acceptance).is_err());
+    assert!(final_policy.verify(&updated, 150, None).is_ok());
+    updated.release.package_id = "rhino".into();
+    resign(&mut updated);
+    assert!(
+        transition.verify(&updated, 150, None).is_err(),
+        "RFEM key never gains Rhino release scope"
+    );
+}
+
+#[test]
+fn protected_key_rotation_retains_old_receipt_under_the_same_signed_id() {
+    use desktop_core::plugins::host::marketplace::InstallationAcceptanceV1;
+    let old_key = SigningKey::from_bytes(&[7; 32]);
+    let new_key = SigningKey::from_bytes(&[9; 32]);
+    let hex = |key: &SigningKey| {
+        key.verifying_key()
+            .to_bytes()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    };
+    let policy = serde_json::json!({"schemaVersion": 1, "publishers": {
+        "test-key": {"publicKey": hex(&new_key), "previousPublicKeys": [hex(&old_key)],
+            "scope": {"repositoryIdentity": "github:XIAOYUGAN666/opendesign-plugins",
+                "releasePackages": ["dlubal-rfem"], "marketplacePackages": []}}
+    }});
+    let (old_trust, old) = signed();
+    let accepted = InstallationAcceptanceV1::accept(
+        &old_trust.verify(&old, 150, None).unwrap(),
+        150,
+        "6.14.0013.249",
+    )
+    .unwrap();
+    let rotated = PublisherTrust::from_protected_policy(&serde_json::to_vec(&policy).unwrap())
+        .expect("protected previous verification key must preserve original receipts");
+    assert!(rotated.verify_installed(&old, &accepted).is_ok());
+    let mut new = old.clone();
+    new.signature = new_key
+        .sign(&new.signing_bytes().unwrap())
+        .to_bytes()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    assert!(rotated.verify(&new, 150, None).is_ok());
+    assert!(old_trust.verify(&new, 150, None).is_err());
+    assert!(rotated.verify_installed(&new, &accepted).is_err());
+    for previous in [
+        serde_json::json!([hex(&new_key)]),
+        serde_json::json!(["invalid"]),
+        serde_json::json!([hex(&old_key), hex(&SigningKey::from_bytes(&[8; 32]))]),
+    ] {
+        let mut bad = policy.clone();
+        bad["publishers"]["test-key"]["previousPublicKeys"] = previous;
+        assert!(PublisherTrust::from_protected_policy(&serde_json::to_vec(&bad).unwrap()).is_err());
+    }
+}
+
+#[test]
+#[ignore = "requires exact T35 remotely signed receipts and original candidate archives"]
+fn rotated_real_candidate_receipts_match_protected_host_roots() {
+    use desktop_core::plugins::host::trust::sha256;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let trust = PublisherTrust::production();
+    for (prefix, package, key_id) in [
+        ("RFEM", "dlubal-rfem", "rfem-publisher-v1"),
+        ("RHINO", "rhino", "rhino-publisher-v1"),
+    ] {
+        let receipt: SignedReleaseV1 = serde_json::from_slice(
+            &std::fs::read(std::env::var(format!("CANDIDATE_{prefix}_RECEIPT")).unwrap()).unwrap(),
+        )
+        .unwrap();
+        let archive =
+            std::fs::read(std::env::var(format!("CANDIDATE_{prefix}_ARCHIVE")).unwrap()).unwrap();
+        assert_eq!(receipt.release.package_id, package);
+        assert_eq!(receipt.publisher_key_id, key_id);
+        assert_eq!(receipt.archive.sha256, sha256(&archive));
+        assert_eq!(receipt.archive.byte_length, archive.len() as u64);
+        assert!(trust.verify(&receipt, now, None).is_ok());
+    }
+}
+
+#[test]
 fn scoped_host_release_trust_rejects_a_valid_signature_for_another_package() {
     use desktop_core::plugins::host::trust::PublisherScope;
     use std::collections::BTreeSet;
@@ -83,15 +247,12 @@ fn compiled_publisher_policy_is_typed_closed_and_contains_both_existing_roots() 
     let raw = include_bytes!("../resources/plugins/publisher-trust.v1.json");
     assert!(PublisherTrust::from_protected_policy(raw).is_ok());
     let base: serde_json::Value = serde_json::from_slice(raw).unwrap();
+    assert!(base["publishers"].get("publisher-v1").is_some());
+    assert!(base["publishers"].get("rhino-publisher-v1").is_some());
     for kind in 0..5 {
         let mut bad = base.clone();
         match kind {
-            0 => bad["publishers"]
-                .as_object_mut()
-                .unwrap()
-                .remove("publisher-v1")
-                .map(|_| ())
-                .unwrap(),
+            0 => bad["publishers"] = serde_json::json!({}),
             1 => {
                 bad["publishers"]["publisher-v1"]["scope"]["repositoryIdentity"] =
                     serde_json::json!("github:attacker/repo")
@@ -105,6 +266,24 @@ fn compiled_publisher_policy_is_typed_closed_and_contains_both_existing_roots() 
             "policy mutation {kind} must fail closed"
         );
     }
+    let mut invalid_id = base.clone();
+    let publisher = invalid_id["publishers"]
+        .as_object_mut()
+        .unwrap()
+        .remove("publisher-v1")
+        .unwrap();
+    invalid_id["publishers"]["../publisher"] = publisher;
+    assert!(
+        PublisherTrust::from_protected_policy(&serde_json::to_vec(&invalid_id).unwrap()).is_err()
+    );
+    let mut oversized = base.clone();
+    for index in 0..63 {
+        oversized["publishers"][format!("test-publisher-{index}")] =
+            base["publishers"]["publisher-v1"].clone();
+    }
+    assert!(
+        PublisherTrust::from_protected_policy(&serde_json::to_vec(&oversized).unwrap()).is_err()
+    );
 }
 
 #[test]

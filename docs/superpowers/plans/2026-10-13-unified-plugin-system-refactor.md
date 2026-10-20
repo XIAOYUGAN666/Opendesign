@@ -45,7 +45,7 @@
 | T32       | RFEM精确构建、当前制品八工具与工程后条件、原生安装／凭据／审批／结束／资源结算已验收；最新前端595、浏览器22及专用EndTask1通过，生产构建通过                                                                                 | P `76ecaaf` 与 M `ba59fb3ba47dc4c59b32765d0dd2bdd7ed273563` 均已推送并精确核实；P原Actions四作业成功；M消费端CI旧输入失败的修复及最新结果另记，T33–T36仍开放                                                                                                                                                                  |
 | T33       | 精确Rhino及正常Host更新／加载、累计67工具与3项禁用限制、混合审批及工程后条件验收；最新原生122、Provider498／4skip、精确SDK16、身份14、详情42通过；T34联合矩阵另验                                                           | P `9a0c047c40b7ab44da3941b267f52419d7894b43` 已普通推送并精确核实；M本任务提交及远程核验见ledger，不公开Stable                                                                                                                                                                                                                |
 | T34       | A/B/C、结束审批／busy、原安装继续／同进程卸载重装、最新015只读工程及同Host重连、原生UI分层验收；Agent161定向／完整1295、Desktop600、Rust515等按实测记录，未执行组合明确保留                                                 | P增量79b2225及四项Actions成功；M运行修复fd3072e0已推送，本任务验收文档Commit／Push核验见ledger；T35／T36开放                                                                                                                                                                                                                  |
-| T35       | 进行中：P `b9e2d1f503a6ef2748032d0fa602763a0d9a0fe8` 已推送；根契约Actions `39378686943` 与RFEM／Rhino候选Actions `39379165885`／`39379260241` 全部成功。候选流程仅独立验证unsigned制品，不代表可信签名或Stable；本地RFEM `0.1.1` seq2 unsigned候选复核PASS，SHA256 `4aa905b4896f97a2e80135238472344668d0eeff74d6b586b2450050b76afbe3`。 | T35未完成：P当前无GitHub Environment及签名Secret；尚无可信生产签名、draft Release／匿名资产复验或Stable视图候选。未发布Tag／Release／marketplace／published，T36保持依赖未启。 |
+| T35       | 进行中：用户确认旧私钥不可用并授权协调轮换；两把独立Ed25519新密钥已写入既有plugin-signing Environment的两个指定Secret，本地临时私钥已删除。受保护Host公钥策略已增加rfem-publisher-v1新根，并为rhino-publisher-v1保留上一公钥用于现有收据验证；Environment仍仅允许main。 | 四组Host focused测试91 passed／2 ignored，fmt及all-target Clippy通过；生产新密钥的Actions匹配、真实候选签名与Host交叉验签继续验证。未发布Stable／正式市场；旧安装仍依赖的旧公钥不退役，T36相关删除保持依赖未启。 |
 | 其他任务  | 尚未验收                                                                                                                                                                                                                    | 无任务 Commit／Push                                                                                                                                                                                                                                                                                                           |
 
 初始实施会话未暴露角色参数时，按已批准 TOML 显式派发模型／强度；当前接口已暴露 `agent_type`，直接使用已加载的 od_explorer／od_deep_analyst／od_implementer／od_reviewer／od_verifier 角色，不静默继承或回退。曾发生 pending_init 名额与模型容量限制，按实际 live 状态恢复任务，不据此声称任务完成。最多 3 子智能体，不含主智能体。
@@ -1795,6 +1795,12 @@ assert paused_or_background_execution_blocks_uninstall
 
 ### Task 35 / T35：正式发行候选、签名资产／Actions验收与Stable最后确认
 
+**2026-10-20 签名轮换与迁移接线：** 用户确认没有原私钥并明确授权分别生成两把独立Ed25519密钥，使用 `rfem-publisher-v1`、`rhino-publisher-v1`。既有 `plugin-signing` Environment只读确认唯一main部署分支、没有reviewer；未更改Environment规则。新私钥仅在owner-only临时目录生成，通过匿名stdin传给 `gh secret set` 写入两个指定Environment Secret；私钥不进入参数／日志／仓库，临时文件和目录已删除。Host保护公钥策略SHA256从 `c2efee8b7f8f08479bb1ec831e576661e5bd4b39f16191c22f64be0bf857dacb` 更新为 `e37e0b2b3b225542f30e6bb00daf437ec21554f21c10f9c6ffa8c6bc8d12ad5a`；P通过既有owner导入工具取得公钥副本及摘要，不产生第二权威源。手动verify-keys／sign-draft只在main＋Environment下串行，token保持contents:read；仅签名step注入Secret，入口移出环境后派生公钥核对Host主公钥，Provider子进程不继承Secret，并拒绝tracked文件内出现任一真实私钥的原字节／Base64／hex。缺失／错配／共用密钥fail-closed。签名只绑定实际draft、精确source commit、已审核archive摘要和下载字节；draft临时untagged URL不作为正式地址，最终tag地址待发布后匿名下载复核，不预称可公开访问。Actions仅保存公开候选receipt，不发布Release／Stable视图或市场。
+
+**迁移边界及实际验证：** 不全局替换旧ID或改写收据。受保护Host策略允许有界的合法ID及每ID主公钥＋最多一个上一公钥；唯一编译保护来源、仓库／软件包用途范围与签名验证保持。RFEM原 `publisher-v1` 及其原范围保留，新RFEM主根使用新ID；Rhino原ID主根替换但显式保留上一公钥。只有现有安装／cache／journal不再依赖旧验证材料且替代安全结算证据成立，才退役旧ID／上一公钥。两组确定性测试均先RED再GREEN：旧installation acceptance保持、ID篡改失败、新签名需要受保护授权、旧acceptance不能复用给新receipt、提前撤旧根破坏旧安装、RFEM不获得Rhino发行权限、同ID轮换保持原收据验证。最终四组focused测试91 passed／2 ignored，fmt及all-target Clippy通过；ignored真实候选验签需待Actions产出后显式执行。此证据不代表实际安装已迁移、新私钥已由Actions匹配或新签名候选已验收；后两项继续在本任务记录。
+
+**只读现场盘点：** 默认app-data存在两条V1安装记录；不能因为它们没有V2 originalReceipt便推定无旧信任依赖。当前nativeRetirementV3验收profile保留RFEM0.1.1／Rhino0.1.15、revision161、`acceptance-fixture`原始收据；18条安装journal最新均complete或uninstalled，operation有17 succeeded／1 failed，原失败证据保留；Provider持久执行表只读统计为4 succeeded，未据此清除原Thread unknown或推定活动软件已经结算。当前没有运行的OpenDesign进程，未开启工程窗口、清空状态或重放调用。正式旧catalog、Rhino签名fixtures以及历史cache/journal均保留，公钥改名候选不能倒改这些签名。现场明细与命令证据保存在本任务忽略的task-35-preflight目录。
+
 **Command cwd:** `Git／gh／发行编排=P/；Host配置验证=M/apps/desktop/src-tauri；各Provider构建仍用各自P/project`。本任务未另标cwd的命令用此位置；多owner命令分别运行。
 
 **目标／依赖：** T31–T34、localP内容/制品全部审阅；远端在T06已创建，CI在T08开始验证；本任务核实际Release候选／签名／资产／Actions与完整真实验收报告，只在公开StableRelease／加入正式市场前等待用户最后确认。此前阶段不因此停建库／CI。
@@ -1802,6 +1808,8 @@ assert paused_or_background_execution_blocks_uninstall
 **Files:**
 
 - Modify `P/.github/workflows/{verify.yml,release-plugin.yml}`（目标T08创建）
+- Modify `M/apps/desktop/src-tauri/src/plugins/host/trust.rs`、`M/apps/desktop/src-tauri/tests/plugin_catalog_trust.rs`、`M/apps/desktop/src-tauri/resources/plugins/publisher-trust.v1.json`、`M/apps/desktop/docs/tauri-engineering.md`（用户追加授权协调轮换；保护现有签名验证）
+- Modify `P/scripts/{publisher_signing.py,import_contracts.py}`、`P/tests/{test_publisher_signing.py,test_contract_import.py}`、`P/schemas/{host-publisher-policy.json,owner-contracts.json}`、`P/docs/releasing.md`（公钥单向导出、受控签名及验证）
 - Modify `P/scripts/{generate_marketplace.py,sign_marketplace.py,generate_stable_view.py}`（目标T08创建）
 - Modify `P/.agents/plugins/marketplace.json`（目标T08创建）
 - Create `P/.agents/plugins/marketplace.snapshot.json`（目标，生成签名资料）
