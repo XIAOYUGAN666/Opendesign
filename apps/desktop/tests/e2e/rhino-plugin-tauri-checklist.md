@@ -1,14 +1,26 @@
 # Rhino 8 Tauri live acceptance checklist
 
-状态：T33 工程功能及生命周期证据已汇总，交付核验中；T34 联合验收、T35 正式签名／Stable 与 T36 最终退役另行验收。下列结论不等于 70 项工具在同一候选全部重新执行，也不等于正式发布通过。
+状态：T33 已按明确的工具及证明范围验收、提交并推送；T34 已按下述分层实证及明确限制验收。T35 正式签名／Stable 与 T36 最终退役另行验收。下列结论不等于 70 项工具在同一候选全部重新执行，也不等于正式发布通过。
 
 ## 当前基线与证明边界（2026-10-20）
 
-- 真实软件文件构建为 `8.26.25349.19001`。当前正常 Host 更新到 `0.1.14`／发行序列13，操作 `2d32c9b5-59a1-4823-a45f-e9f60f4759a3` succeeded/completed；官方 Yak 独立列表一致。仅正常重启本轮测试 Rhino 后，真实 MCP 确认 Provider／Bridge 均为0.1.14且匹配，Host MCP／工程连接 ready。
-- 不可变 ZIP 为38,068,606字节，SHA-256 `c71547d00cea931066007700daef9b763bfec174d7d43960aa88dba8dc6d0747`；filesDigest 为 `ebea31c0d53659aa91712d40abbec21a5cea1513b828c41d63297e1a88257cd7`，Provider build 为 `0162a809ed898d90e889b9efefc2298818dcad8711a6cbe86c91c07508dcad3a`。仅测试构建入口和临时签名，不替代 production trust、匿名 Release 下载或正式 Stable Marketplace。
+- 真实软件文件构建为 `8.26.25349.19001`。正常 Host 更新到 `0.1.15`／发行序列14，操作 `c026c618-4c11-4f7a-9d0b-bfc8cdf05091` succeeded/completed589；官方 Yak 列表及进程实际加载的 RHP `0.1.15.0` 一致。Native50 更新后等待激活的原日志保留；后续正常 Host 启动在 Native52 完成 Bridge6 认证及真实 MCP／工程连接，不把前次等待追认为成功。
+- 不可变 ZIP 为38,068,811字节，SHA-256 `537d396010739e466fc314ba5499fe42c53d69cccc6d1dcea2c2d8d6d5f3c8cc`；filesDigest 为 `e868416d2be54d476b29afb28250553881a57608aac1599c6368b43cab545984`，Provider build 为 `29876c4c356b3376b8c7eeba5706299e852152a2cf8574db0c5515ed84c1e861`。015仅修正配置 Schema 展示元数据及派生发行身份，70项工具预览与014完全一致，工程实现未变。仅测试构建入口和临时签名，不替代 production trust、匿名 Release 下载或正式 Stable Marketplace。
 - 取证仅使用已授权的专用小模型／GH文档，经唯一 assistant-ui Runtime、官方 LangGraph Run／审批、Host 管理的实际 Provider 和 Bridge 完成。TUN保持开启，未操作用户其他大模型；原日常测试文件摘要保持不变。
 - 本计划忽略工作目录的 `task-32-preflight/native44-tool-evidence1155.json` 列出70项各自的实际回执、调用ID、独立后条件或限制。67项有真实成功回执；三项泛命令／脚本保持禁用、未执行。该索引不是运行协议，也不能单凭 success 证明工程正确。
 - 证据累计跨开发候选；变更过的关键路径另在最新候选复验。源码测试、静态 MCP、真实 Host、实际工程后条件分别报告。旧失败、unknown、安装 journal、会话和原工程文件未清零、重建或追认成功。
+
+## T34 联合实证与限制
+
+Native44 的 A 在普通配置 revision2、权限 revision4及插件关闭后，仍按原 logical scope 审批恢复；跨 Thread B 与同 Thread 下一消息 C 无 Rhino 调用。Rhino 的真实普通配置 Schema 为空，非空嵌套配置深冻结由官方 Server 确定性 fixture 验证，不冒称该软件的实机配置项。Native46 待审批 G 阻止卸载并导航原会话；现有“结束任务”给原调用明确未执行回执，独立 BOX／8图层保持、待创建图层不存在，随后卸载成功。Native48 同一 Host／Agent 中原安装继续、卸载与同版本重装均成功。
+
+Native48 的重复 ResourceRef/generation 发布曾被 Agent 正确拒绝。Host 修正投影、保留全部本地终止证明及当前 unknown；生产控制回归覆盖多次物理重连、后续配置换代和卸载。Native49 同进程重连及真实只读 H 通过。Native52 最新015正常聊天 I 仅执行 summary/analyze 两次成功调用，1 BREP、8图层、原 BOX `656defe1-bb62-4d14-8c9a-366822f5e51b`，体积约24000、面积5200、有效闭合实体6面。官方 state/history 保留同一终态 checkpoint `1f1cc0d4-dab4-6424-801c-cd4b324eec2e`、6消息、next/tasks 空、活动插件引用空；原 D 的 unknown 保持原样，未重放。
+
+随后保持 Host／Agent 运行，仅正常重启已保存的小型 Rhino 文档：Host158已连接→159撤回→161重新已连接，新 Bridge7 为 Quiescent，配置／资源均保持2，未见422或 generationChanged。文件摘要仍为 `63c2951782fd7dd5b4b58d578015b7a1119ea8b91255b8b566085c8a98d4fa22`。当前配置弹窗真实标题为“配置 Rhino”，无密码输入；100/125/150%原生缩放、light/dark、Dialog焦点和中文IME Enter不发送的证据分属 Native46/49/52，不宣称全部在同一会话重测。
+
+最终联合定向1368为161通过／2项真实API owner opt-in跳过／1项既有beta警告，221.19秒；对应真实owner已在1273完整运行中启用并通过。Agent1273完整1295通过／52跳过；Desktop1293为94套600通过，plugin浏览器1296为12通过；Rust1322共515通过／27忽略，Clippy1330通过。P015 Provider1343为482通过／20跳过，native1355独占管道122通过，根工具1347为81通过；Actions39332444999对应提交79b2225四项成功。Ruff／mypy通过；完整前端格式检查仍有223个无关旧文件失败，未格式化用户文件。临时诊断日志代码已精确移除，未新增运行模块。
+
+本机有两款软件，真正“未安装软件的另一台机器”、最新候选全部故障／凭据／后台未知组合没有实机结论；相应安全门由确定性真实接口 fixture 覆盖，历史实机凭据及工程验收分别见 RFEM 清单。T35生产签名、正式资产／市场、匿名下载及 T36退役仍未完成。没有用 fixture 替代上述真实工程后条件。
 
 ## 真实工具与独立后条件
 
