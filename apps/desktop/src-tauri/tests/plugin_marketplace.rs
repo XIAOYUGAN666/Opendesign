@@ -227,6 +227,48 @@ fn seal(env: &mut SignedMarketplaceV1, files: &mut BTreeMap<String, Vec<u8>>) {
 fn client(dir: &tempfile::TempDir) -> MarketplaceClient {
     MarketplaceClient::open(dir.path(), trust()).unwrap()
 }
+
+#[test]
+fn signed_root_markdown_is_portable_but_runtime_paths_and_binary_files_are_not() {
+    for (path, allowed) in [
+        ("ORIGIN.md", true),
+        ("provider/ORIGIN.md", false),
+        ("ORIGIN.md.dll", false),
+    ] {
+        let (mut envelope, mut files) = fixture();
+        let bytes = b"Signed provenance document.".to_vec();
+        files.insert(
+            format!("published/fixture-engineering/{path}"),
+            bytes.clone(),
+        );
+        envelope.views[0].files.push(StableViewFileV1 {
+            path: path.into(),
+            byte_length: bytes.len() as u64,
+            sha256: sha256(&bytes),
+        });
+        seal(&mut envelope, &mut files);
+        let directory = tempfile::tempdir().unwrap();
+        let mut client = client(&directory);
+        let result = client.refresh_tree(&OfficialSourceV1::approved(), COMMIT, files.clone(), 150);
+        if allowed {
+            let snapshot = result.unwrap();
+            assert_eq!(
+                snapshot.portable_file_bytes("fixture-engineering", path),
+                Some(bytes.as_slice())
+            );
+            files.insert(
+                format!("published/fixture-engineering/{path}"),
+                b"tampered".to_vec(),
+            );
+            assert!(client
+                .refresh_tree(&OfficialSourceV1::approved(), COMMIT, files, 150)
+                .is_err());
+        } else {
+            assert_eq!(result.err(), Some(PluginError::UnsafeArchive));
+        }
+    }
+}
+
 #[test]
 fn test_bad_market_keeps_verified_cache() {
     let dir = tempfile::tempdir().unwrap();

@@ -1135,6 +1135,7 @@ fn verify_tree(
                 *path,
                 "plugin.json" | "README.md" | "tool-preview.json" | "hooks.json"
             ) || *path == native.configuration_schema_path
+                || (!path.contains('/') && path.ends_with(".md"))
                 || matches!(
                     path.split('/').next(),
                     Some("skills" | "assets" | "agents" | "commands" | "hooks")

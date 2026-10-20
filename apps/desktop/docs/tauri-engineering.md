@@ -44,6 +44,8 @@
 
 ### 官方市场刷新与安装授权
 
+Stable 静态视图可包含已签名制品中的根级 Markdown 文档（如 README 引用的 ORIGIN.md）；构建端保留原字节并验证链接闭合，Host 仍要求签名 inventory、路径／大小／摘要与 Manifest 绑定。运行目录或二进制不会因文档规则获得发布或执行权限。
+
 官方市场通过同一个长期存在的 verifier/cache owner 刷新：启动时进行一次有界后台刷新，用户显式刷新使用无参数 `refresh_plugin_marketplace` IPC；普通 list/get 和 lifecycle event 不触发网络请求。IPC 不接受 URL、公钥或信任根。已认证 header 的撤销及 checkpoint 先保留，再下载同一不可变 commit 的完整 Stable 视图；后续下载失败不能恢复旧授权，也不能抹掉仍可用的离线目录。
 
 安装在异步下载、暂存及维护等待结束后，由 Installer 事务锁保护校验及资产准备；哈希、复制、Yak、完整读回和清理不持市场锁。最终 records 保存回调才短暂取得同一信任 owner 锁，重新读取当前时间、校验精确 receipt／根字节并同步保存。锁序固定为 Installer → market，回调不得重入这两个 owner。校验拒绝只有在原 records 未变、本操作新建资产与暂存已安全清理、aborted journal 已保存时才证明可补偿；预存目标目录与结果未知均保留原有保护。普通插件关闭保留旧 Run 的资源；已知硬撤销则使用现有 Agent drain 阻止新调用，保留在途执行、scope 与结果未知的结算责任，不以重启或重放工程操作代替结算。Host fixture、浏览器测试和编译通过仍不等于生产签名制品的原生 UI 或真实工程软件验收。
@@ -156,6 +158,7 @@ Agent Server 使用标准 MCP discovery 获得实际 Provider tool catalog；`ru
 - `resources/plugins/publisher-trust.v1.json` 是编译进 Host 的单一受保护签名策略：公钥、发行插件范围与市场签名用途在同一 typed policy 中校验。它不注册 Provider、软件 routine 或插件身份，不接受下载内容提供的新信任根。测试签名根不进入 production 策略。
 
 签名只接受受保护 Host 策略中的当前公钥。开发期旧安装已通过正常 Host 卸载和维护结算退役，现仅使用两把独立 Ed25519 公钥：`rfem-publisher-v1`／`rhino-publisher-v1`；旧 RFEM ID、Rhino 旧公钥与 `previousPublicKeys` 支持已删除，不提供 alias、fallback 或宽限期。parser 验证有界合法 ID、固定官方仓库及软件包用途范围，不能从下载内容学习信任根。旧签名负例仅作拒绝回归，不构成受信配置或兼容安装。旧 bundled catalog 已无发行条目，正式发行仍由单一签名市场决定。独立插件仓库的公钥导出仅用于签名工具核对，不向 Host 注入信任；私钥只由受控签名流程持有，不进入 Host、安装记录或仓库。后续变更信任根需显式授权；不得原地改写收据或接受目录自带公钥。
+
 - 市场 cache 与已认证信任 checkpoint 复用既有 snapshot journal，职责分别是展示已验证字节与保留已知授权版本／撤销。已知新版本的视图刷新失败，不能让旧 cache 继续授权新安装／更新；原字节可保留供展示。仅 cache 损坏不丢弃已经认证的撤销，trust 自身不可验证则拒绝授权。撤销仅匹配已认证插件身份与制品摘要；旧安装授权 TTL 到期不抹掉真实撤销。
 - 市场签名证明 portable 视图字节及根发行字段／工具预览绑定；它不代替安装制品的完整 `files.json` 验证。安装事务验证全部制品文件后，将资产 `plugin.json` 与市场已验证根的原字节核对；复用目录、copy后read-back及恢复也不能跳过此检查。离线已安装信任需要 Host 原接受记录、原签名、实际目录完整性与当前兼容检查；cache 中存在条目不能表述为已安装或已连接。
 
