@@ -72,3 +72,16 @@ def test_consumer_ci_has_no_release_or_signing_authority():
     assert "gh release" not in text
     assert "secrets." not in text
     assert "apps/backend/plugins/rhino" not in text
+
+
+def test_consumer_host_test_targets_exist_after_retirement():
+    root = WORKFLOW.parents[2]
+    targets = [
+        target
+        for step in document()["jobs"]["build-and-verify"]["steps"]
+        if "cargo test" in step.get("run", "")
+        for target in re.findall(r"--test\s+([a-z0-9_]+)", step["run"])
+    ]
+    assert targets, "consumer must validate current Host trust boundaries"
+    for target in targets:
+        assert (root / "apps/desktop/src-tauri/tests" / f"{target}.rs").is_file(), target

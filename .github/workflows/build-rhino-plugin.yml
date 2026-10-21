@@ -11,7 +11,8 @@ on:
       - apps/backend/agent-server/tests/settings/test_plugin_consumer_workflow.py
       - apps/desktop/src-tauri/src/plugins/host/trust.rs
       - apps/desktop/src-tauri/tests/plugin_catalog_trust.rs
-      - apps/desktop/src-tauri/tests/plugin_rhino_command_e2e.rs
+      - apps/desktop/src-tauri/tests/plugin_host_boundaries.rs
+      - apps/desktop/src-tauri/tests/plugin_agent_connection.rs
   pull_request:
     paths:
       - .github/workflows/build-rhino-plugin.yml
@@ -20,7 +21,8 @@ on:
       - apps/backend/agent-server/tests/settings/test_plugin_consumer_workflow.py
       - apps/desktop/src-tauri/src/plugins/host/trust.rs
       - apps/desktop/src-tauri/tests/plugin_catalog_trust.rs
-      - apps/desktop/src-tauri/tests/plugin_rhino_command_e2e.rs
+      - apps/desktop/src-tauri/tests/plugin_host_boundaries.rs
+      - apps/desktop/src-tauri/tests/plugin_agent_connection.rs
   workflow_dispatch:
 
 permissions:
@@ -48,7 +50,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: XIAOYUGAN666/opendesign-plugins
-          ref: 252aea80b9c2f14d6f71b7aa2e940f611572b205
+          ref: 06178775c2f65ee4fdd9cd85b6df626aba38c009
           path: official-plugins
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -107,4 +109,4 @@ jobs:
           .venv/Scripts/python.exe -B -m pytest -q tests/integration/test_rhino_release_process.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify Host signer contracts and fail-closed handling
-        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --test plugin_catalog_trust --test plugin_rhino_command_e2e
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --test plugin_catalog_trust --test plugin_host_boundaries --test plugin_agent_connection

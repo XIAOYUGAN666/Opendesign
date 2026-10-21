@@ -1869,6 +1869,8 @@ RFEM 后续正式安装 `d35206a6-16f8-450a-82ee-fc08a1c72853` 已完成：默�
 - Modify `M/apps/desktop/src-tauri/src/plugins/{manager.rs,commands.rs,operation.rs,presentation.rs}`（清固定名单/专属产品编排与旧控制，保留安全adapter）
 - Create `M/apps/backend/agent-server/tests/settings/test_plugin_retirement.py`（源码／固定注册／旧凭据 facade 的退役守卫）；Modify `M/apps/backend/agent-server/tests/agent/test_plugin_discovery.py`，Create `M/apps/backend/agent-server/tests/fixtures/approved-plugin-tool-names.json`（保留已批准 Stable 的 8／70 工具别名断言，消除主仓库 Provider 源码测试依赖）
 - Modify `M/apps/desktop/src-tauri/tests/plugin_manager.rs`（第三稳定名字的真实通用接入）
+- Modify `M/.github/workflows/build-rhino-plugin.yml`、`M/apps/backend/agent-server/tests/settings/test_plugin_consumer_workflow.py`（CI必须引用真实存在的当前Host测试目标，独立P checkout固定到已验证的最终契约提交）
+- Generate `P/schemas/host-contract.v3.schema.json`、`P/schemas/owner-contracts.json`（既有import_contracts导入M权威原字节，其他六输入摘要保持不变）；Modify `P/tests/test_contract_import.py`（禁止退役previous/fixed facade再次进入消费端）
 - Modify `M/apps/desktop/src/components/plugins/__tests__/{plugin-detail.test.tsx,rhino-detail.test.tsx}`（替换旧入口断言，保留安全与回归case）
 - Modify `M/docs/{status.md,development/setup.md,development/testing.md,architecture/overview.md,architecture/target-architecture.md,CHANGELOG.md,README.md}`
 - Modify `M/apps/desktop/docs/architecture.md`；`M/apps/backend/agent-server/docs/architecture.md`（只编辑本任务区域并保护dirty改动）
@@ -1894,6 +1896,8 @@ assert safety_and_independent_skill_regressions_pass
 完整回归：Agent1296通过／54跳过；Desktop94套602通过，类型、插件／Skills契约、lint（4既有warning）、生产构建通过；Rust499通过／31忽略，fmt、全targetClippy、check及Host构建通过；原生CM精确目标读写清理1通过。P根89通过，RFEM216通过／2跳过，Rhino482通过／20跳过，两个Provider锁/Ruff/mypy通过，Rhino原生122通过。文档checker及28个自测通过，graphify已更新。完整Playwright58通过／1跳过／1既有无关Todo历史定位失败；全仓格式220个既有文件失败，不修改无关模块或断言制造全绿。最后追加Agent退役与声明focused34通过。
 
 独立最终审查无Critical／Minor，一项Important（外部删除凭据后缓存存在性仍可能就绪）已3项RED→GREEN并完整Rust499复验；审查者模型元数据未能核验，不声称SolHigh派发成功。原T32–T35工程／发行证据保持原证明层级，本轮预览不替代工程验收。当前分支普通提交／推送及精确远程SHA另记ledger；不合并、不创建PR、不删除保留的工程证据。
+
+**跨仓库／CI补查修正：** P消费端旧HostV3副本由既有import_contracts原字节同步，根契约回归先RED后GREEN，完整P根90项通过；修正以 P `06178775c2f65ee4fdd9cd85b6df626aba38c009` 普通Push并核验，其他6份导出摘要不变。M首笔T36提交的CI因已删除Cargo目标失败；新增workflow目标存在性守卫RED→GREEN，改为当前trust／boundaries／agent-connection三个目标（本机19通过／1忽略），并固定消费上述P提交。追加完整Agent1297通过／54跳过／4warnings（1103.27秒）；P该修正提交四项CI实际成功，最终MCI状态见ledger，不将排队或运行状态记为通过；正式Stable与published字节未修改。
 
 ## 需求、Gate 与验收映射
 
