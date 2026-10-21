@@ -98,6 +98,8 @@ describe("formatThreadTime", () => {
     const pad = (n: number) => n.toString().padStart(2, "0");
     const expectedTime = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
     const expectedDate = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-    expect(formatThreadTime(date, fixedNow)).toBe(`${expectedDate} ${expectedTime}`);
+    expect(formatThreadTime(date, fixedNow)).toBe(
+      `${expectedDate} ${expectedTime}`,
+    );
   });
 });

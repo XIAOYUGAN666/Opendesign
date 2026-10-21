@@ -432,7 +432,7 @@ mod generic_tests {
                 })
                 .await
                 .unwrap_err(),
-            PluginError::UnsupportedOperation
+            PluginError::UnsupportedOperation // Marketplace preview is not an installed Provider.
         );
         assert_eq!(
             manager

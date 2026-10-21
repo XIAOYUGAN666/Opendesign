@@ -19,7 +19,8 @@ const connection = {
 
 const workspace = {
   id: workspaceId,
-  isListed: true,  systemKey: null,
+  isListed: true,
+  systemKey: null,
   name: "结构审查",
   kind: "managed" as const,
   status: "active" as const,
@@ -74,9 +75,9 @@ describe("API Server and Workspace contracts", () => {
     expect(() => parseWorkspaceSummary({ ...workspace, status: "*" })).toThrow(
       "Invalid Workspace summary",
     );
-    expect(() => parseWorkspaceSummary({ ...workspace, kind: "other" })).toThrow(
-      "Invalid Workspace summary",
-    );
+    expect(() =>
+      parseWorkspaceSummary({ ...workspace, kind: "other" }),
+    ).toThrow("Invalid Workspace summary");
     expect(() =>
       parseWorkspaceSummary({
         ...workspace,

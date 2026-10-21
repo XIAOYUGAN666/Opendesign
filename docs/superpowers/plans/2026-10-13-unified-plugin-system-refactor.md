@@ -858,7 +858,7 @@ assert!(reader_eof_is_unverifiable && dispatch_count <= 1);
 
 **T14交付时未完成的生产接线（T20对应接线现已通过其独立验收）：** 本段记录T14交付当时的状态；真实维护、只读SDK诊断／合并、自动重连和生产状态输出当时尚未完成，未提前勾选。T20接通权威资源adapter、Host实际caller和V2固定验证；T21接通retained rebind；T29／T30随Provider唯一typed source提供真实bootstrap／状态decoder；T24联验IPC。T14交付时generic ensure为Unsupported、reconcile仅view、observe为Unknown；缺必需Key零工程启动／RPC，普通desired保存独立。未保存配置revision0不能伪造AgentResourceRef≥1，首次资源准备须先经同一snapshot/CAS保存已验证defaults。后续联合验收后才完成对应未勾选产品行为。
 
-**最终联合关闭（2026-10-21）：** T20／T21／T24／T29／T30及T32–T35已分别完成实际接线和验收，T36完整Rust499（含生命周期／边界／连接与当前generic owner测试）及真实Host冷启动／缺Key预览补齐其交付时保留的产品接线项。复选框现按这些累计证据关闭，不将T14早期fixture追认为实机通过。Spec8.3的退避表明确为推荐目标默认值；当前实际后台调和沿既有10秒周期，保持原maintenance／unknown／retained-owner准入和零工程重放，不另建调度器。本期没有宣称推荐jitter／10分钟5次策略已实际生效；若要把精确节流参数提升为强制运行契约，须在同一owner接线并以时钟／崩溃负例及生产caller测试验收，现有primitive测试单独通过不足以证明该点。
+**最终联合关闭（2026-10-21）：** T20／T21／T24／T29／T30及T32–T35已分别完成实际接线和验收，T36完整Rust499（含生命周期／边界／连接与当前generic owner测试）及真实Host冷启动／缺Key预览补齐其交付时保留的产品接线项。复选框现按这些累计证据关闭，不将T14早期fixture追认为实机通过。T36原验收时，Spec8.3的推荐退避尚未接线，后台沿既有10秒周期；此历史限制由下文“追加修复”按用户授权处理。追加修复沿同一Host owner接入jitter／10分钟5次崩溃预算，仍保持原maintenance／unknown／retained-owner准入和零工程重放；最终状态以追加修复的实际验证记录为准，primitive测试单独通过不足以证明生产caller接线。
 
 ### Task 15 / T15：Rhino 延迟 Yak 安装、加载与 retry
 
@@ -1898,6 +1898,10 @@ assert safety_and_independent_skill_regressions_pass
 独立最终审查无Critical／Minor，一项Important（外部删除凭据后缓存存在性仍可能就绪）已3项RED→GREEN并完整Rust499复验；审查者模型元数据未能核验，不声称SolHigh派发成功。原T32–T35工程／发行证据保持原证明层级，本轮预览不替代工程验收。当前分支普通提交／推送及精确远程SHA另记ledger；不合并、不创建PR、不删除保留的工程证据。
 
 **跨仓库／CI补查修正：** P消费端旧HostV3副本由既有import_contracts原字节同步，根契约回归先RED后GREEN，完整P根90项通过；修正以 P `06178775c2f65ee4fdd9cd85b6df626aba38c009` 普通Push并核验，其他6份导出摘要不变。M首笔T36提交的CI因已删除Cargo目标失败；新增workflow目标存在性守卫RED→GREEN，改为当前trust／boundaries／agent-connection三个目标（本机19通过／1忽略），并固定消费上述P提交。追加完整Agent1297通过／54跳过／4warnings（1103.27秒）；P该修正提交四项CI实际成功，最终MCI状态见ledger，不将排队或运行状态记为通过；正式Stable与published字节未修改。
+
+**T36 追加修复（2026-10-21，验证完成）：** 按用户追加要求，将既有 transport jitter／崩溃预算接入 Host 原有调和和原生会话准备入口，不新增调度器、兼容层或持久化状态。自动重试在原维护准入之前限流，未知结果仍保留原 owner；显式重试保留原 revision／mutation guard，正常卸载 ACK 后才清除预算。软件缺失／构建不兼容分别展示，只重查本机条件，不做业务认证轮询。新增重试策略5项及生产入口定向回归通过；晚退出和首次配置身份绑定竞争分别先失败后通过，首次观察不重复计数，失败的替代启动独立计数。冻结源码后的完整 Rust 44个测试目标合计508通过／31忽略／0失败，Clippy全targets／plugin-acceptance、fmt及cargo check通过；忽略项没有冒充实机恢复通过。
+
+Todo 新会话在官方 Runtime 尚未水合创建时间时不再被当作时间0挤出20项预览；回归先失败后通过，完整浏览器59通过／1专用fixture跳过，Jest603通过，类型及静态构建通过。修正 Prettier 未自动加载的配置文件名，保留平台换行／Markdown人工断行，仅修复8处实际排版；全量 format:check 通过，lint零错误／4既有warnings。原35份已有修改摘要不变，P及已批准Stable字节未修改。自动审批拒绝删除新出现的0字节 index.lock 后，用户已手动删除，Host核验该锁不存在；本次只精确提交20个任务路径，按当前005-desktop-agent-product分支普通推送；提交与远程SHA核实记录见本轮ledger。会话、工程证据和TUN保持不变，未新增工程调用或Stable发布。
 
 ## 需求、Gate 与验收映射
 

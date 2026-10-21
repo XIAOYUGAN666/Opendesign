@@ -280,6 +280,10 @@ pnpm run build
 pnpm run test:e2e
 ```
 
+Prettier 的唯一配置入口是 Desktop 根 `.prettierrc.json`；保留当前平台换行及 Markdown 人工断行，格式检查不因 Git 的 Windows CRLF 检出而要求重写全仓。生成／官方 registry source 的排除范围继续由 `.prettierignore` 声明。
+
+会话树以服务端创建时间倒序展示；官方 Runtime 新建项在 `initialize()` 返回 ID 后、`fetch/list` 带回创建时间前，保留 Runtime 的新项优先顺序。不得用时间 0 将新会话挤出分页预览，也不为修复排序复制会话状态或清空历史。
+
 `next build` 必须生成 `out/index.html`、`out/_next/` 与本地 `.woff2`，且 `out/` 不得包含 Google Fonts 运行时 URL。Jest/fixture E2E 可验证 typed plugin client 与 RFEM/Rhino detail presentation；deterministic E2E 不证明真实 Tauri WebView、Credential Manager、Yak、Rhino/Grasshopper calls 或生产 release。Rhino live 状态以 [真实系统 checklist](../tests/e2e/rhino-plugin-tauri-checklist.md) 为准。
 
 ### 权限设置与审批契约

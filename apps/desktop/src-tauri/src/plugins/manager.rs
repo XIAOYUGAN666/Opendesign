@@ -60,6 +60,8 @@ pub struct PluginManager {
     operations: OperationRegistry,
     operation_tasks: StdMutex<BTreeMap<String, tauri::async_runtime::JoinHandle<()>>>,
     owned_managed: StdMutex<BTreeMap<String, Arc<OwnedManagedResource>>>,
+    provider_retries: StdMutex<BTreeMap<String, super::host::runtime::ProviderRetry>>,
+    retry_epoch: std::time::Instant,
     cold_observations: StdMutex<BTreeMap<String, Arc<Mutex<ColdResourceObservation>>>>,
     failed_preparations: StdMutex<BTreeMap<String, Arc<Mutex<FailedPreparation>>>>,
     package_maintenance: StdMutex<BTreeMap<String, ResourceMaintenance>>,
@@ -672,6 +674,8 @@ impl PluginManager {
             operations,
             operation_tasks: StdMutex::new(BTreeMap::new()),
             owned_managed: StdMutex::new(BTreeMap::new()),
+            provider_retries: StdMutex::new(BTreeMap::new()),
+            retry_epoch: std::time::Instant::now(),
             cold_observations: StdMutex::new(BTreeMap::new()),
             failed_preparations: StdMutex::new(BTreeMap::new()),
             package_maintenance: StdMutex::new(BTreeMap::new()),
@@ -972,6 +976,27 @@ impl PluginManager {
                 }
             }
         }
+        let (retry_error, software_pending, unsupported_software) = {
+            let retries = self
+                .provider_retries
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?;
+            let retry = package_record
+                .as_ref()
+                .and_then(|_| retries.get(package_id));
+            (
+                retry.and_then(|retry| retry.error()),
+                retry.is_some_and(|retry| retry.software_pending()),
+                retry.is_some_and(|retry| retry.unsupported_software()),
+            )
+        };
+        if !mcp_ready && software_pending && state != PluginConnectionStateV1::MissingSecret {
+            state = if unsupported_software {
+                PluginConnectionStateV1::UnsupportedSoftwareVersion
+            } else {
+                PluginConnectionStateV1::SoftwareUnavailable
+            };
+        }
         let view = PluginViewV2 {
             schema_version: 2,
             operation_id: self
@@ -992,10 +1017,12 @@ impl PluginManager {
                 state,
                 secret_slots: configuration.secret_slots,
             },
-            error: package_record
-                .as_ref()
-                .and_then(|r| r.native_error)
-                .or_else(|| (record.is_some()).then_some(PluginError::UnsupportedOperation)),
+            error: retry_error.or_else(|| {
+                package_record
+                    .as_ref()
+                    .and_then(|r| r.native_error)
+                    .or_else(|| (record.is_some()).then_some(PluginError::UnsupportedOperation))
+            }),
         };
         if let Some(record) = package_record.as_ref() {
             Self::verify_projection_authority(&self.installer, &self.market, package_id, record)?;
@@ -2756,16 +2783,66 @@ impl PluginManager {
             self.mutation.lock().await
         };
         let expected_store_revision = self.installer.records()?.revision;
-        self.ensure_provider_under_mutation(
-            package_id,
-            configuration,
-            native_context,
-            None,
-            expected_store_revision,
-            &_guard,
-        )
-        .await
-        .map(|(descriptor, _)| descriptor)
+        let record = self
+            .installer
+            .package_records()?
+            .into_iter()
+            .find(|record| record.release.package_id == package_id)
+            .ok_or(PluginError::InvalidContract)?;
+        let context = format!(
+            "{}:{}:{}:{}:{}:{:?}:{:?}",
+            record.connector_instance_id,
+            record.archive_digest,
+            record.enabled,
+            configuration.revision,
+            configuration.effective_resource_revision,
+            native_context.map(|context| context.generation),
+            configuration
+                .secret_slots
+                .iter()
+                .map(|slot| slot.revision)
+                .collect::<Vec<_>>()
+        );
+        let observed_before = {
+            let mut retries = self
+                .provider_retries
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?;
+            let retry = retries.entry(package_id.to_owned()).or_default();
+            retry.check(&context, self.retry_epoch.elapsed())?;
+            retry.observed_crash_generation()
+        };
+        let result = self
+            .ensure_provider_under_mutation(
+                package_id,
+                configuration,
+                native_context,
+                None,
+                expected_store_revision,
+                &_guard,
+            )
+            .await
+            .map(|(descriptor, _)| descriptor);
+        {
+            let mut retries = self
+                .provider_retries
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?;
+            let retry = retries.entry(package_id.to_owned()).or_default();
+            match &result {
+                Ok(_) => retry.ready(self.retry_epoch.elapsed()),
+                // The authoritative reuse check already charged a newly observed
+                // parent exit. A later failed bootstrap still spends its own attempt.
+                Err(PluginError::ProviderExited)
+                    if retry.observed_crash_generation() != observed_before => {}
+                Err(error) => retry.failed(
+                    *error,
+                    self.retry_epoch.elapsed(),
+                    super::host::runtime::retry_jitter(),
+                ),
+            }
+        }
+        result
     }
 
     // The caller owns the same mutation guard throughout prepare and verify.
@@ -2890,31 +2967,53 @@ impl PluginManager {
                     if self.installer.records()?.revision != expected_store_revision {
                         return Err(PluginError::RevisionConflict);
                     }
+                    self.provider_retries
+                        .lock()
+                        .map_err(|_| PluginError::StorageUnavailable)?
+                        .entry(package_id.to_owned())
+                        .or_default()
+                        .ready(self.retry_epoch.elapsed());
                     return Ok((existing.descriptor.clone(), expected_store_revision));
                 }
-                return Err(PluginError::ProviderExited);
+                self.provider_retries
+                    .lock()
+                    .map_err(|_| PluginError::StorageUnavailable)?
+                    .entry(package_id.to_owned())
+                    .or_default()
+                    .admit_crash(
+                        existing.descriptor.generation.get(),
+                        self.retry_epoch.elapsed(),
+                        super::host::runtime::retry_jitter(),
+                    )?;
+                // A dead child still belongs to this exact owner. Recovery must
+                // acquire the normal maintenance grant and prove idle/empty tree
+                // below; an EOF/unknown observation never authorizes replacement.
             }
         }
+        let detected = if software_context.is_none() && installed.software_identity.is_none() {
+            self.packages.detect(&installed.release)?
+        } else {
+            Vec::new()
+        };
         let software = software_context
             .cloned()
             .or_else(|| installed.software_identity.clone())
-            .or_else(|| {
-                self.packages
-                    .detect(&installed.release)
-                    .ok()
-                    .and_then(|software| {
-                        software.into_iter().find(|software| {
-                            software.compatibility == Compatibility::Compatible
-                                && software.product == installed.release.software.product
-                                && installed
-                                    .release
-                                    .software
-                                    .supported_builds
-                                    .contains(&software.exact_build)
-                        })
-                    })
-            })
-            .ok_or(PluginError::InvalidContract)?;
+            .or_else(|| Self::compatible_resource_software(&installed.release, &detected).cloned());
+        let Some(software) = software else {
+            self.provider_retries
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .entry(package_id.to_owned())
+                .or_default()
+                .software_unavailable(
+                    self.retry_epoch.elapsed(),
+                    super::host::runtime::retry_jitter(),
+                    detected
+                        .iter()
+                        .any(|identity| identity.product == installed.release.software.product),
+                );
+            return Err(PluginError::InvalidContract);
+        };
         if software.compatibility != Compatibility::Compatible
             || software.product != installed.release.software.product
             || software.architecture != installed.release.platform.architecture
@@ -3087,6 +3186,12 @@ impl PluginManager {
                 .lock()
                 .map_err(|_| PluginError::ResultUnknown)?
                 .remove(&installed.connector_instance_id);
+            self.provider_retries
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .entry(package_id.to_owned())
+                .or_default()
+                .ready(self.retry_epoch.elapsed());
         }
         result
     }
@@ -3415,6 +3520,15 @@ impl PluginManager {
     async fn reconcile_installed_managed_providers(&self) -> Result<(), PluginError> {
         for record in self.installer.package_records()? {
             if !record.enabled {
+                continue;
+            }
+            if self
+                .provider_retries
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .get(&record.release.package_id)
+                .is_some_and(|retry| retry.healthy_wait(self.retry_epoch.elapsed()))
+            {
                 continue;
             }
             let Ok(manifest) =
@@ -4995,6 +5109,10 @@ impl PluginManager {
             &acknowledged,
             &*self.market,
         )?;
+        self.provider_retries
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .remove(&record.release.package_id);
         if record.release.native.is_some() {
             // The signed native routine was quiesced above. Retire its existing
             // admission only after the actual removal ACK, so reinstalling the
@@ -5308,15 +5426,50 @@ impl PluginManager {
             request.request_id,
         )
         .await?;
-        drop(guard);
-        if !self.installer.package_records()?.iter().any(|record| {
-            record.release.package_id == request.package_id && record.release.native.is_some()
-        }) {
-            return Err(PluginError::UnsupportedOperation);
-        }
         if self.operations.active_for_package(&request.package_id)? {
             return Err(PluginError::PluginBusy);
         }
+        self.provider_retries
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .remove(&request.package_id);
+        let configuration = self.get_configuration(&request.package_id)?;
+        let installed = self
+            .installer
+            .package_records()?
+            .into_iter()
+            .find(|record| record.release.package_id == request.package_id)
+            .ok_or(PluginError::UnsupportedOperation)?;
+        if installed.release.native.is_none() {
+            if configuration
+                .secret_slots
+                .iter()
+                .any(|slot| slot.required_for_engineering && !slot.configured)
+            {
+                return Err(PluginError::MissingSecret);
+            }
+            let connector = installed.connector_instance_id.clone();
+            if self
+                .failed_preparations
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .contains_key(&connector)
+            {
+                self.settle_failed_preparation(&connector, std::time::Duration::from_secs(5))
+                    .await?;
+            }
+            self.ensure_provider_under_mutation(
+                &request.package_id,
+                &configuration,
+                None,
+                None,
+                request.expected_revision,
+                &guard,
+            )
+            .await?;
+            return self.get(&request.package_id);
+        }
+        drop(guard);
         self.reconcile_native(&request.package_id, None, Some(request.expected_revision))
             .await?;
         self.rhino_retry.notify_one();
@@ -5409,12 +5562,17 @@ impl PluginManager {
         if !self.reconciliation_started.swap(true, Ordering::AcqRel) {
             let manager = self.clone();
             tauri::async_runtime::spawn(async move {
+                let mut next_publication = tokio::time::Instant::now();
                 while !manager.closed.load(Ordering::Acquire) {
-                    let _ = manager.publish_snapshot().await;
+                    if tokio::time::Instant::now() >= next_publication {
+                        let _ = manager.publish_snapshot().await;
+                        next_publication =
+                            tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+                    }
                     let _ = manager
                         .await_reconciliation(manager.reconcile_installed_managed_providers())
                         .await;
-                    tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+                    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
                 }
             });
         }
@@ -5797,10 +5955,14 @@ impl PluginManager {
         let mut last_preparation_error = None;
         // Credential exposure is recorded at the actual anonymous-stdin
         // handoff, independently of a refused preparation attempt.
-        let mut next_prepare = tokio::time::Instant::now();
         loop {
-            if tokio::time::Instant::now() >= next_prepare {
-                next_prepare = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+            if !self
+                .provider_retries
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?
+                .get(&record.release.package_id)
+                .is_some_and(|retry| retry.healthy_wait(self.retry_epoch.elapsed()))
+            {
                 {
                     let preparation = async {
                         // Native execution evidence belongs to this authenticated

@@ -1,6 +1,4 @@
-import {
-  parseSourcePresentation,
-} from "@/lib/agent-server/source-contract";
+import { parseSourcePresentation } from "@/lib/agent-server/source-contract";
 
 const uuid = "00000000-0000-0000-0000-000000000001";
 const source = {

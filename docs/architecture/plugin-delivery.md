@@ -33,6 +33,8 @@ RFEM 0.1.1、Rhino 0.1.15、市场序号 1 已最终批准并公开，匿名下�
 
 当前 Agent 维护授权与 Host 资源 owner 保护活动 Run、审批暂停、后台执行和更新／卸载。操作保留原 request／operation 身份及 CAS；journal 不构成维护或执行授权。原生安装、进程退出和 Agent attachment 分别结算，工具回执不能替代工程后条件。
 
+Provider 自动重试归现有 Host 调和循环所有，内存策略只控制下次准入时间：软件未就绪和短暂准入／transport 争用采用 5/10/20/30 秒退避及 ±20% jitter；崩溃重建采用 1/2/4/8/30 秒及同等 jitter，滚动十分钟最多五次。成功启动不清空窗口预算，超限等待显式重试或新 Host lifetime；正常卸载结算后清除该安装的重试状态。信任错误、缺凭据和未知结果不盲重试；已认证的软件／配置身份变化仍必须重新经过原安全门。显式重试保持原请求 revision 与 mutation guard，未结 preparation 先走原结算路径。健康资源可以复用，计时器不授权销毁活动资源或重放工程动作；后台不进行 Dlubal 业务认证轮询。
+
 工程写入前记录 attempt；未知结果保留证据并阻止重放。拒绝、停止和结束任务复用官方运行／审批机制与 ExecutionGate。Thread、checkpoint、独立导入 Skills、工程模型和未结结果不属于旧源码清理范围。
 
 ## 验证与范围

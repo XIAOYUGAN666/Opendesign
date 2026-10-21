@@ -51,6 +51,27 @@ const secondWorkspace = makeWorkspace(
 );
 
 describe("workspaceThreadProjection", () => {
+  test("keeps newly initialized runtime items visible before server creation metadata arrives", () => {
+    const recent = makeThread("new-runtime-item", {
+      workspaceId: firstWorkspace.id,
+    });
+    const history = Array.from({ length: 21 }, (_, index) =>
+      makeThread(`saved-${index}`, {
+        workspaceId: firstWorkspace.id,
+        createdAt: "2026-01-01T10:00:00Z",
+      }),
+    );
+    const result = workspaceThreadProjection({
+      workspaces: [firstWorkspace],
+      threadItems: [recent, ...history],
+      expandedWorkspaceIds: new Set([firstWorkspace.id]),
+    });
+    expect(result.activeGroups[0]?.visibleThreads[0]?.id).toBe(
+      "new-runtime-item",
+    );
+    expect(result.activeGroups[0]?.visibleThreads).toHaveLength(20);
+  });
+
   test("keeps workspaces closed independently, then previews twenty rows before step expansion", () => {
     const threads = Array.from({ length: 25 }, (_, index) =>
       makeThread(`thread-${index}`, { workspaceId: firstWorkspace.id }),

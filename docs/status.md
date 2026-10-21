@@ -129,7 +129,9 @@ Prettier、static build 及 knowledge Playwright 通过；Rust format/test/Clipp
 
 指定 RFEM `6.14.0013.249`、Rhino 8 `8.26.25349.19001` 已在新链路完成工程验收。RFEM 实际建模、计算与结果后条件已经核实；Rhino 实际工具与工程对象／图层后条件已经核实。Rhino 三个高风险泛执行入口仍默认禁用。T35 本身未新增工程调用，制品／UI 安装复验不能充作另一轮真实工程测试；详细软件证据继续保留在既有验收记录。
 
-T35 修复后 Rust 529 通过／31 忽略、Clippy、前端 602 项 Jest、类型及静态构建通过；完整浏览器重跑有 1 项无关任务历史定位失败／1 专用 fixture 跳过，全量格式仍有既有失败，均未记为通过。T36 已移除主仓库 Provider 旧源码、固定注册及旧控制入口；独立审查发现的外部凭据删除后状态失真已修复，新增三项测试分别先失败后通过。最新完整 Agent 1296 passed／54 skipped、Desktop Jest 602 passed、Rust 499 passed／31 ignored；Clippy、类型、静态构建及当前契约检查通过。完整 Playwright 为 58 passed／1 skipped／1 无关 Todo 历史定位失败，全仓格式仍有 220 个既有文件失败。2026-10-21 用户精确删除已核实无当前安全引用的10份旧schema2终结UI日志后，默认Host冷启动通过，API／Agent ready；安装revision8与RFEM0.1.1／Rhino0.1.15保持不变，缺Key／待激活如实展示，Agent工具预览8／70及空活动引用读回成功，测试应用正常关闭。本轮没有工程调用或付费认证，启动同步完整性校验约3分钟。T36在批准的开发范围内完成；既有完整浏览器／格式失败仍为检查限制，不声明全仓全绿。工程 journal、unknown 证据、Thread／checkpoint、独立 Skills 和工程模型不因退役而删除。现有检查命令见[测试](development/testing.md)，边界见[插件架构](architecture/plugin-delivery.md)。
+T35 修复后 Rust 529 通过／31 忽略、Clippy、前端 602 项 Jest、类型及静态构建通过；完整浏览器重跑有 1 项无关任务历史定位失败／1 专用 fixture 跳过，全量格式仍有既有失败，均未记为通过。T36 已移除主仓库 Provider 旧源码、固定注册及旧控制入口；独立审查发现的外部凭据删除后状态失真已修复，新增三项测试分别先失败后通过。最新完整 Agent 1296 passed／54 skipped、Desktop Jest 602 passed、Rust 499 passed／31 ignored；Clippy、类型、静态构建及当前契约检查通过。完整 Playwright 为 58 passed／1 skipped／1 无关 Todo 历史定位失败，全仓格式仍有 220 个既有文件失败。2026-10-21 用户精确删除已核实无当前安全引用的10份旧schema2终结UI日志后，默认Host冷启动通过，API／Agent ready；安装revision8与RFEM0.1.1／Rhino0.1.15保持不变，缺Key／待激活如实展示，Agent工具预览8／70及空活动引用读回成功，测试应用正常关闭。本轮没有工程调用或付费认证，启动同步完整性校验约3分钟。T36在批准的开发范围内完成；既有完整浏览器／格式失败仍为检查限制，不声明全仓全绿。工程 journal、unknown 证据、Thread／checkpoint、独立 Skills 和工程模型不因退役而删除。
+
+2026-10-21 后续修复：Todo 新建会话的服务端创建时间未水合时保留官方 Runtime 新项优先顺序，避免超过20项时被时间0排序挤出预览；新增回归先失败后通过，完整浏览器59通过／1专用fixture跳过，Jest603通过，类型与静态构建通过。Prettier配置改为可自动识别的 `.prettierrc.json`，保留平台换行和Markdown人工断行，修复8处排版后全量格式检查通过；原有用户修改未格式化。Host原有生命周期已接入jitter和滚动十分钟最多五次崩溃重建，晚退出／首次身份绑定竞争均由负例覆盖；冻结源码完整Rust508通过／31忽略／0失败，Clippy、fmt、cargo check通过，未新增调度器。以上确定性测试与浏览器结果不替代新的实机恢复证明。现有检查命令见[测试](development/testing.md)，边界见[插件架构](architecture/plugin-delivery.md)。
 
 ## Phase 6 当前边界（已实现并接通）
 

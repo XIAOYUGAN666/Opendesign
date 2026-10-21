@@ -56,6 +56,153 @@ impl RecoveryBudget {
     }
 }
 
+/// Volatile retry policy owned by the existing Host lifecycle. A deadline is
+/// only permission to try admission again, never permission to replay a tool or
+/// dispose of an unknown resource. No state survives the Host process.
+#[derive(Default)]
+pub(crate) struct ProviderRetry {
+    context: String,
+    budget: RecoveryBudget,
+    transport_attempt: u32,
+    retry_at: Option<Duration>,
+    blocked: bool,
+    exhausted: bool,
+    error: Option<PluginError>,
+    crashed_generation: Option<u64>,
+    waiting_for_software: bool,
+    unsupported_software: bool,
+}
+
+impl ProviderRetry {
+    pub fn check(&mut self, context: &str, now: Duration) -> Result<(), PluginError> {
+        if self.context != context {
+            // Direct, mutation-guarded preparation can observe a crash before
+            // the background caller first binds its configuration identity.
+            // That first binding must preserve the already charged deadline.
+            if !self.context.is_empty() {
+                self.transport_attempt = 0;
+                self.retry_at = None;
+                if !(self.exhausted && self.blocked) {
+                    self.blocked = false;
+                    self.error = None;
+                }
+            }
+            self.context = context.to_owned();
+            // Configuration changes do not replenish the crash budget.
+        }
+        self.check_deadline(now)
+    }
+
+    fn check_deadline(&mut self, now: Duration) -> Result<(), PluginError> {
+        if self.blocked || (self.error.is_some() && self.retry_at.is_some_and(|at| now < at)) {
+            return Err(self.error.unwrap_or(PluginError::PluginBusy));
+        }
+        self.waiting_for_software = false;
+        Ok(())
+    }
+
+    pub fn observe_crash(&mut self, generation: u64, now: Duration, jitter: i16) {
+        if self.crashed_generation != Some(generation) {
+            self.crashed_generation = Some(generation);
+            self.failed(PluginError::ProviderExited, now, jitter);
+        }
+    }
+
+    pub fn observed_crash_generation(&self) -> Option<u64> {
+        self.crashed_generation
+    }
+
+    pub fn admit_crash(
+        &mut self,
+        generation: u64,
+        now: Duration,
+        jitter: i16,
+    ) -> Result<(), PluginError> {
+        self.observe_crash(generation, now, jitter);
+        self.check_deadline(now)
+    }
+
+    pub fn failed(&mut self, error: PluginError, now: Duration, jitter: i16) {
+        if self.waiting_for_software && error == PluginError::InvalidContract {
+            return;
+        }
+        self.error = Some(error);
+        match error {
+            PluginError::ProviderStartFailed | PluginError::ProviderExited => {
+                self.retry_at = self
+                    .budget
+                    .crash_delay(now, jitter)
+                    .map(|delay| now + delay);
+                self.blocked = self.retry_at.is_none();
+                self.exhausted = self.blocked;
+            }
+            // Admission contention is neither a crash nor an unsafe-resource
+            // recovery signal. Retry the same normal gate, without new grants.
+            PluginError::PluginBusy
+            | PluginError::AgentUnavailable
+            | PluginError::PortInUse
+            | PluginError::RevisionConflict => {
+                self.retry_at = Some(now + transport_probe_delay(self.transport_attempt, jitter));
+                self.transport_attempt = self.transport_attempt.saturating_add(1);
+            }
+            _ => {
+                self.blocked = true;
+                self.retry_at = None;
+            }
+        }
+    }
+
+    pub fn ready(&mut self, now: Duration) {
+        self.transport_attempt = 0;
+        self.retry_at = Some(now + Duration::from_secs(10));
+        self.error = None;
+        self.blocked = false;
+        self.waiting_for_software = false;
+        // Successful starts do not erase crashes in the rolling window.
+    }
+
+    pub fn error(&self) -> Option<PluginError> {
+        if self.waiting_for_software {
+            None
+        } else {
+            self.error
+        }
+    }
+
+    pub fn software_pending(&self) -> bool {
+        self.waiting_for_software
+    }
+
+    pub fn unsupported_software(&self) -> bool {
+        self.waiting_for_software && self.unsupported_software
+    }
+
+    pub fn healthy_wait(&self, now: Duration) -> bool {
+        self.error.is_none() && self.retry_at.is_some_and(|at| now < at)
+    }
+
+    pub fn software_unavailable(&mut self, now: Duration, jitter: i16, unsupported: bool) {
+        self.waiting_for_software = true;
+        self.unsupported_software = unsupported;
+        self.blocked = self.exhausted && self.blocked;
+        self.retry_at = Some(now + transport_probe_delay(self.transport_attempt, jitter));
+        self.transport_attempt = self.transport_attempt.saturating_add(1);
+        // Public error remains the existing software-unavailable projection;
+        // this internal refusal must not turn into a permanent contract block.
+        self.error = Some(PluginError::InvalidContract);
+    }
+}
+
+pub(crate) fn retry_jitter() -> i16 {
+    // UUID v4 already uses the OS random source. This jitter is not a secret.
+    let value = u16::from_le_bytes(
+        uuid::Uuid::new_v4().as_bytes()[..2]
+            .try_into()
+            .unwrap_or([0; 2]),
+    );
+    (u32::from(value) * 401 / 65536) as i16 - 200
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExecutionState {
     Idle,
@@ -1202,5 +1349,137 @@ mod tests {
         );
         assert_eq!(std::fs::read_dir(&state).unwrap().count(), 0);
         process.stop(Duration::from_secs(5)).await.unwrap();
+    }
+}
+#[cfg(test)]
+mod retry_tests {
+    use super::*;
+
+    #[test]
+    fn initial_context_binding_preserves_direct_entrypoint_crash_deadline() {
+        let mut retry = ProviderRetry::default();
+        assert_eq!(
+            retry.admit_crash(1, Duration::ZERO, 0),
+            Err(PluginError::ProviderExited)
+        );
+        assert_eq!(
+            retry.check("first bound configuration", Duration::from_millis(250)),
+            Err(PluginError::ProviderExited)
+        );
+        assert!(retry
+            .check("first bound configuration", Duration::from_secs(1))
+            .is_ok());
+    }
+
+    #[test]
+    fn late_crash_admission_charges_once_and_failed_replacement_spends_next_attempt() {
+        let mut retry = ProviderRetry::default();
+        retry.check("a", Duration::ZERO).unwrap();
+        let before = retry.observed_crash_generation();
+        assert_eq!(
+            retry.admit_crash(1, Duration::ZERO, 0),
+            Err(PluginError::ProviderExited)
+        );
+        assert_ne!(retry.observed_crash_generation(), before);
+        assert_eq!(
+            retry.admit_crash(1, Duration::from_millis(999), 0),
+            Err(PluginError::ProviderExited)
+        );
+        retry.admit_crash(1, Duration::from_secs(1), 0).unwrap();
+        // A replacement bootstrap exits after admission. No new owned parent
+        // generation was observed, so this separate failure consumes attempt 2.
+        let before = retry.observed_crash_generation();
+        retry.failed(PluginError::ProviderExited, Duration::from_secs(1), 0);
+        assert_eq!(retry.observed_crash_generation(), before);
+        assert!(retry.check("a", Duration::from_millis(2999)).is_err());
+        assert!(retry.check("a", Duration::from_secs(3)).is_ok());
+    }
+
+    #[test]
+    fn crash_rebuilds_are_capped_across_success_and_configuration_changes() {
+        let mut retry = ProviderRetry::default();
+        let mut now = Duration::ZERO;
+        for (generation, delay) in [(1, 1), (2, 2), (3, 4), (4, 8), (5, 30)] {
+            assert!(retry.check("a", now).is_ok());
+            retry.observe_crash(generation, now, 0);
+            assert_eq!(retry.check("a", now), Err(PluginError::ProviderExited));
+            // Reobserving the same dead handle must not spend another attempt.
+            retry.observe_crash(generation, now, 0);
+            assert!(retry
+                .check(
+                    "a",
+                    now + Duration::from_secs(delay) - Duration::from_millis(1)
+                )
+                .is_err());
+            now += Duration::from_secs(delay);
+            assert!(retry.check("a", now).is_ok());
+            retry.ready(now);
+            now += Duration::from_secs(10);
+        }
+        retry.observe_crash(6, now, 0);
+        assert_eq!(
+            retry.check("a", now + Duration::from_secs(1000)),
+            Err(PluginError::ProviderExited)
+        );
+        assert_eq!(
+            retry.check("changed configuration", now + Duration::from_secs(1000)),
+            Err(PluginError::ProviderExited)
+        );
+        // An explicitly admitted successful recovery can reuse its healthy
+        // resource; it does not buy another automatic crash rebuild.
+        retry.ready(now);
+        assert!(retry.check("changed configuration", now).is_ok());
+        retry.observe_crash(7, now, 0);
+        assert_eq!(
+            retry.check("changed configuration", now),
+            Err(PluginError::ProviderExited)
+        );
+        // Only explicit retry/new Host lifetime creates a fresh budget.
+        assert!(ProviderRetry::default().check("a", now).is_ok());
+    }
+
+    #[test]
+    fn admission_backoff_has_jitter_and_never_retries_unknown_or_trust_failures() {
+        let mut retry = ProviderRetry::default();
+        let mut now = Duration::ZERO;
+        retry.check("a", now).unwrap();
+        for delay in [4, 8, 16, 24, 24] {
+            retry.failed(PluginError::PluginBusy, now, -200);
+            assert_eq!(retry.check("a", now), Err(PluginError::PluginBusy));
+            now += Duration::from_secs(delay);
+            assert!(retry.check("a", now).is_ok());
+        }
+        for error in [
+            PluginError::ResultUnknown,
+            PluginError::Tampered,
+            PluginError::MissingSecret,
+        ] {
+            retry.failed(error, now, 200);
+            assert_eq!(
+                retry.check("a", now + Duration::from_secs(10000)),
+                Err(error)
+            );
+            assert!(retry.check("new revision", now).is_ok());
+            retry.check("a", now).unwrap();
+        }
+    }
+
+    #[test]
+    fn software_probes_resume_after_deadline_without_exposing_a_contract_failure() {
+        let mut retry = ProviderRetry::default();
+        retry.check("a", Duration::ZERO).unwrap();
+        retry.software_unavailable(Duration::ZERO, 200, false);
+        retry.failed(PluginError::InvalidContract, Duration::ZERO, 0);
+        assert_eq!(retry.error(), None);
+        assert!(retry.software_pending());
+        assert!(!retry.unsupported_software());
+        assert!(retry.check("a", Duration::from_millis(5999)).is_err());
+        assert!(retry.check("a", Duration::from_secs(6)).is_ok());
+        retry.ready(Duration::from_secs(6));
+        assert!(!retry.software_pending());
+        assert_eq!(retry.error(), None);
+        retry.software_unavailable(Duration::from_secs(6), 0, true);
+        assert!(retry.unsupported_software());
+        assert_eq!(retry.error(), None);
     }
 }

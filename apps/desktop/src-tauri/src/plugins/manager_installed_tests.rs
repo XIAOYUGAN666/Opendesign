@@ -114,6 +114,19 @@ async fn completed_uninstall_allows_same_release_reinstall_with_new_connector() 
     let result = async {
         let manager = &fixture.manager;
         let previous = manager.installer.package_records()?.remove(0);
+        let mut exhausted = super::super::host::runtime::ProviderRetry::default();
+        for now in [0, 1, 3, 7, 15, 45] {
+            exhausted.failed(
+                PluginError::ProviderStartFailed,
+                std::time::Duration::from_secs(now),
+                0,
+            );
+        }
+        manager
+            .provider_retries
+            .lock()
+            .unwrap()
+            .insert(previous.release.package_id.clone(), exhausted);
         // The cold observation coexists with the matching currently-owned R2.
         // This is an injected policy fact, not a real engineering idle proof.
         let cold = Arc::new(Mutex::new(ColdResourceObservation {
@@ -164,6 +177,15 @@ async fn completed_uninstall_allows_same_release_reinstall_with_new_connector() 
         );
         assert!(manager.installer.package_records()?.is_empty());
         assert!(manager.owned_managed.lock().unwrap().is_empty());
+        assert!(
+            manager
+                .provider_retries
+                .lock()
+                .unwrap()
+                .get(&previous.release.package_id)
+                .is_none(),
+            "only a completed normal uninstall retires the installation's retry budget"
+        );
         let (_unused, _unused_manager, verified, bytes, root) = setup(false);
         let connector = format!("ci_{}", uuid::Uuid::new_v4().simple());
         let record = manager.installer.install_package(
@@ -4473,6 +4495,10 @@ async fn readonly_plugin_projection_does_not_open_locked_runtime_but_prepare_and
         })
         .await;
     drop(locked);
+    assert!(matches!(
+        manager.ensure_provider("fixture-engineering", &configuration).await,
+        Err(PluginError::StorageUnavailable)
+    ), "automatic reconciliation must retain a non-transport failure until explicit retry or relevant configuration change");
     assert!(
         matches!(full, Err(PluginError::StorageUnavailable)),
         "controlled exclusive runtime lock must really deny complete package validation"
@@ -5560,4 +5586,364 @@ async fn cold_probe_lost_completion_ack_retries_exact_receipt_before_any_new_sna
         "completed obsolete resource must not poison the next snapshot"
     );
     assert_eq!(credentials.0.load(Ordering::SeqCst), 0);
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn managed_retry_deadline_and_exhaustion_precede_real_artifact_preparation() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let (_directory, mut manager) = installed_toggle_fixture();
+    let configuration = manager.get_configuration("fixture-engineering").unwrap();
+    let record = manager.installer.package_records().unwrap().remove(0);
+    let context = format!(
+        "{}:{}:{}:{}:{}:{:?}:{:?}",
+        record.connector_instance_id,
+        record.archive_digest,
+        record.enabled,
+        configuration.revision,
+        configuration.effective_resource_revision,
+        None::<u64>,
+        configuration
+            .secret_slots
+            .iter()
+            .map(|slot| slot.revision)
+            .collect::<Vec<_>>()
+    );
+    let mut retry = super::super::host::runtime::ProviderRetry::default();
+    retry.check(&context, std::time::Duration::ZERO).unwrap();
+    retry.failed(
+        PluginError::ProviderStartFailed,
+        std::time::Duration::ZERO,
+        200,
+    );
+    manager
+        .provider_retries
+        .lock()
+        .unwrap()
+        .insert("fixture-engineering".into(), retry);
+    let locked = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(
+            manager
+                .installer
+                .package_path(&record.release)
+                .unwrap()
+                .join("runtime/python/python.exe"),
+        )
+        .unwrap();
+    // A real package-read failure would be StorageUnavailable, so this proves
+    // the existing preparation entrypoint did not touch the artifact early.
+    assert!(matches!(
+        manager
+            .ensure_provider("fixture-engineering", &configuration)
+            .await,
+        Err(PluginError::ProviderStartFailed)
+    ));
+    Arc::get_mut(&mut manager).unwrap().retry_epoch =
+        std::time::Instant::now() - std::time::Duration::from_secs(2);
+    assert!(matches!(
+        manager
+            .ensure_provider("fixture-engineering", &configuration)
+            .await,
+        Err(PluginError::StorageUnavailable)
+    ));
+    let mut retry = super::super::host::runtime::ProviderRetry::default();
+    retry.check(&context, std::time::Duration::ZERO).unwrap();
+    for now in [0, 1, 3, 7, 15, 45] {
+        retry.failed(
+            PluginError::ProviderStartFailed,
+            std::time::Duration::from_secs(now),
+            0,
+        );
+    }
+    manager
+        .provider_retries
+        .lock()
+        .unwrap()
+        .insert("fixture-engineering".into(), retry);
+    Arc::get_mut(&mut manager).unwrap().retry_epoch =
+        std::time::Instant::now() - std::time::Duration::from_secs(1000);
+    assert!(matches!(
+        manager
+            .ensure_provider("fixture-engineering", &configuration)
+            .await,
+        Err(PluginError::ProviderStartFailed)
+    ));
+    assert!(manager.owned_managed.lock().unwrap().is_empty());
+    drop(locked);
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn missing_software_is_a_delayed_probe_not_a_permanent_contract_failure() {
+    use std::os::windows::fs::OpenOptionsExt;
+    // Use the existing complete bootstrap/schema fixture. The smaller toggle
+    // fixture intentionally lacks these files and never reaches software admission.
+    let (_directory, mut manager, verified, bytes, root) =
+        setup_package(false, "dlubal-rfem", false);
+    manager
+        .installer
+        .install_package(
+            &verified,
+            &bytes,
+            &super::super::host::installer::PackageInstallOperationContext {
+                cancelled: &AtomicBool::new(false),
+                operation_id: uuid::Uuid::new_v4(),
+                connector_id: &format!("ci_{}", "6".repeat(32)),
+                expected_revision: 1,
+                accepted_at: 10,
+                trusted_plugin_root: &root,
+                report_stage: |_| {},
+            },
+        )
+        .unwrap();
+    let detector = Arc::new(dlubal_rfem::SoftwareDetector::new([0; 32]));
+    *detector.software_evidence.lock().unwrap() = Some(vec![]);
+    Arc::get_mut(&mut manager).unwrap().packages.dlubal_rfem = detector;
+    let configuration = manager.get_configuration("dlubal-rfem").unwrap();
+    assert!(matches!(
+        manager.ensure_provider("dlubal-rfem", &configuration).await,
+        Err(PluginError::InvalidContract)
+    ));
+    let view = manager.get("dlubal-rfem").unwrap();
+    assert_eq!(
+        view.connection_settings.state,
+        super::super::host::types::PluginConnectionStateV1::SoftwareUnavailable
+    );
+    assert_eq!(view.error, None);
+    let record = manager.installer.package_records().unwrap().remove(0);
+    let locked = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(
+            manager
+                .installer
+                .package_path(&record.release)
+                .unwrap()
+                .join("runtime/python/python.exe"),
+        )
+        .unwrap();
+    assert!(matches!(
+        manager.ensure_provider("dlubal-rfem", &configuration).await,
+        Err(PluginError::InvalidContract)
+    ));
+    Arc::get_mut(&mut manager).unwrap().retry_epoch =
+        std::time::Instant::now() - std::time::Duration::from_secs(7);
+    assert!(
+        matches!(
+            manager.ensure_provider("dlubal-rfem", &configuration).await,
+            Err(PluginError::StorageUnavailable)
+        ),
+        "after the probe delay normal trusted preparation must be retried"
+    );
+    assert!(manager.owned_managed.lock().unwrap().is_empty());
+    drop(locked);
+}
+
+#[tokio::test]
+async fn incompatible_build_is_reported_and_new_compatible_identity_reaches_normal_admission() {
+    let (_directory, mut manager, verified, bytes, root) =
+        setup_package(false, "dlubal-rfem", false);
+    manager
+        .installer
+        .install_package(
+            &verified,
+            &bytes,
+            &super::super::host::installer::PackageInstallOperationContext {
+                cancelled: &AtomicBool::new(false),
+                operation_id: uuid::Uuid::new_v4(),
+                connector_id: &format!("ci_{}", "6".repeat(32)),
+                expected_revision: 1,
+                accepted_at: 10,
+                trusted_plugin_root: &root,
+                report_stage: |_| {},
+            },
+        )
+        .unwrap();
+    let detector = Arc::new(dlubal_rfem::SoftwareDetector::new([0; 32]));
+    let evidence = |version: &str| dlubal_rfem::software::SoftwareEvidence {
+        registry_identity: "isolated-test-observation".into(),
+        canonical_executable: "C:/isolated-test/RFEM6.exe".into(),
+        registry_version: version.into(),
+        file_version: version.into(),
+        product_version: version.into(),
+        architecture: "x86_64".into(),
+        executable_digest: sha256(b"isolated-test-software-evidence"),
+        trusted_publisher: true,
+    };
+    *detector.software_evidence.lock().unwrap() = Some(vec![evidence("6.13.0001.1")]);
+    Arc::get_mut(&mut manager).unwrap().packages.dlubal_rfem = detector.clone();
+    let configuration = manager.get_configuration("dlubal-rfem").unwrap();
+    assert!(matches!(
+        manager.ensure_provider("dlubal-rfem", &configuration).await,
+        Err(PluginError::InvalidContract)
+    ));
+    let view = manager.get("dlubal-rfem").unwrap();
+    assert_eq!(
+        view.connection_settings.state,
+        super::super::host::types::PluginConnectionStateV1::UnsupportedSoftwareVersion
+    );
+    assert_eq!(view.error, None);
+    assert!(manager.failed_preparations.lock().unwrap().is_empty());
+    *detector.software_evidence.lock().unwrap() = Some(vec![evidence("6.14.0013.249")]);
+    Arc::get_mut(&mut manager).unwrap().retry_epoch =
+        std::time::Instant::now() - std::time::Duration::from_secs(7);
+    assert!(
+        matches!(
+            manager.ensure_provider("dlubal-rfem", &configuration).await,
+            Err(PluginError::AgentUnavailable)
+        ),
+        "compatible software must reach, not bypass, the existing Agent maintenance gate"
+    );
+    assert!(manager.owned_managed.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn preparation_rechecks_crash_after_earlier_live_observation_before_any_handover() {
+    use super::super::host::{
+        agent_contract_validation::decode_private_control, runtime::shutdown_tests,
+    };
+    let (_directory, manager, verified, bytes, root) = setup_package(false, "dlubal-rfem", false);
+    let connector = format!("ci_{}", "7".repeat(32));
+    manager
+        .installer
+        .install_package(
+            &verified,
+            &bytes,
+            &super::super::host::installer::PackageInstallOperationContext {
+                cancelled: &AtomicBool::new(false),
+                operation_id: uuid::Uuid::new_v4(),
+                connector_id: &connector,
+                expected_revision: 1,
+                accepted_at: 10,
+                trusted_plugin_root: &root,
+                report_stage: |_| {},
+            },
+        )
+        .unwrap();
+    let desired = manager
+        .installer
+        .save_configuration(
+            "dlubal-rfem",
+            2,
+            0,
+            &serde_json::json!({"type":"object","additionalProperties":false,"properties":{}}),
+            serde_json::json!({}),
+        )
+        .unwrap();
+    let (captured, server) =
+        super::process_test_fixture::agent_with_maintenance_capture(&manager, "granted", true)
+            .await;
+    let grant = manager
+        .acquire_resource_maintenance("dlubal-rfem", uuid::Uuid::new_v4(), "configure")
+        .await
+        .unwrap();
+    let record = manager.installer.package_records().unwrap().remove(0);
+    let software = SoftwareIdentityV1 {
+        safe_identity: format!("si_{}", "a".repeat(32)),
+        display_name: "Synthetic RFEM software evidence".into(),
+        product: "dlubal-rfem".into(),
+        exact_build: "6.14.0013.249".into(),
+        architecture: "x86_64".into(),
+        compatibility: Compatibility::Compatible,
+    };
+    let mut descriptor = manager.installed_resource(&record).unwrap();
+    descriptor["connectorInstanceId"] = serde_json::json!(connector);
+    descriptor["generation"] = serde_json::json!(1);
+    descriptor["resourceRevision"] = serde_json::json!(1);
+    descriptor["url"] = serde_json::json!("http://127.0.0.1:8765/mcp");
+    descriptor["bearerToken"] = serde_json::json!("internal-fixture-only-bearer-0123456789abcdef");
+    descriptor["softwareIdentity"] = serde_json::json!(software.safe_identity);
+    descriptor["ordinaryConfiguration"] = serde_json::json!({});
+    descriptor["connectionState"] = serde_json::json!("unverified");
+    let descriptor = decode_private_control(&serde_json::to_vec(&descriptor).unwrap()).unwrap();
+    let heartbeat = tempfile::tempdir().unwrap();
+    let mut process =
+        Some(shutdown_tests::owned_native_heartbeat_fixture(1, heartbeat.path()).await);
+    manager
+        .finalize_prepared_resource(
+            &grant,
+            (3, &desired),
+            (descriptor, &software),
+            &mut process,
+            None,
+        )
+        .await
+        .unwrap();
+    let owned = manager
+        .owned_managed
+        .lock()
+        .unwrap()
+        .get(&connector)
+        .unwrap()
+        .clone();
+    // Model the earlier caller's live observation, followed by parent exit while
+    // other local metadata work runs. The descendant keeps the status pipe open.
+    assert!(owned
+        .process
+        .lock()
+        .await
+        .as_mut()
+        .unwrap()
+        .is_running()
+        .unwrap());
+    std::fs::write(
+        heartbeat.path().join("exit-parent"),
+        b"controlled fixture exit",
+    )
+    .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(3), async {
+        while owned
+            .process
+            .lock()
+            .await
+            .as_mut()
+            .unwrap()
+            .is_running()
+            .unwrap()
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let before = captured.lock().unwrap().len();
+    let configuration = manager.get_configuration("dlubal-rfem").unwrap();
+    let guard = manager.mutation.lock().await;
+    let result = manager
+        .ensure_provider_under_mutation(
+            "dlubal-rfem",
+            &configuration,
+            None,
+            None,
+            manager.installer.records().unwrap().revision,
+            &guard,
+        )
+        .await;
+    drop(guard);
+    let unchanged_generation = manager.installer.package_records().unwrap()[0].generation;
+    let same_owner = Arc::ptr_eq(
+        manager
+            .owned_managed
+            .lock()
+            .unwrap()
+            .get(&connector)
+            .unwrap(),
+        &owned,
+    );
+    let after = captured.lock().unwrap().len();
+    manager.shutdown().await;
+    server.abort();
+    assert!(
+        matches!(result, Err(PluginError::ProviderExited)),
+        "late crash must enter recovery delay before maintenance: {:?}",
+        result.err()
+    );
+    assert_eq!(
+        after, before,
+        "no new maintenance/grant is allowed before the delay"
+    );
+    assert_eq!(unchanged_generation, 1);
+    assert!(same_owner);
 }

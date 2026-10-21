@@ -51,18 +51,18 @@ const payload = {
   sourceMessageId: "actual-AI",
   sources: [first, second],
 };
-function message(
-  text: string,
-  data: unknown[] = [payload],
-  id = "actual-AI",
-) {
+function message(text: string, data: unknown[] = [payload], id = "actual-AI") {
   const result = fromThreadMessageLike(
     {
       id,
       role: "assistant",
       content: [
         { type: "text", text },
-        ...data.map((item) => ({ type: "data" as const, name: "sources", data: item })),
+        ...data.map((item) => ({
+          type: "data" as const,
+          name: "sources",
+          data: item,
+        })),
       ],
     },
     id,
