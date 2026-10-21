@@ -55,7 +55,7 @@ pub fn assess(evidence: &SoftwareEvidence, salt: &[u8; 32]) -> SoftwareIdentityV
     SoftwareIdentityV1 {
         safe_identity: format!("si_{}", &sha256(&identity)[7..39]),
         display_name: "Dlubal RFEM".into(),
-        product: super::Package::ID.into(),
+        product: super::SoftwareDetector::PRODUCT.into(),
         exact_build: if valid_build {
             evidence.file_version.clone()
         } else {

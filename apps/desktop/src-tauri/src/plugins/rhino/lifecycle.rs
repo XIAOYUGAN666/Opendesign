@@ -205,15 +205,6 @@ impl RhinoLifecycle {
         Ok(state.phase)
     }
 
-    pub(crate) fn accepts_provider_commit(&self, generation: u64) -> Result<bool, PluginError> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| PluginError::StorageUnavailable)?;
-        Ok(state.active_generation == Some(generation)
-            && state.phase == LifecyclePhase::DiscoveringTools)
-    }
-
     /// A synchronous commit fence for the existing authenticated native lease.
     /// The callback must not await or re-enter this lifecycle owner.
     pub fn with_authenticated_bridge<T>(

@@ -55,18 +55,9 @@ impl CredentialValue {
 }
 
 pub trait PluginSecretStore: Send + Sync {
-    fn read(&self, connector: &str) -> Result<Option<CredentialValue>, PluginError>;
-    fn write(&self, connector: &str, value: &CredentialValue) -> Result<(), PluginError>;
-    fn delete(&self, connector: &str) -> Result<(), PluginError>;
-    fn read_target(&self, _target: &str) -> Result<Option<CredentialValue>, PluginError> {
-        Err(PluginError::UnsupportedOperation)
-    }
-    fn write_target(&self, _target: &str, _value: &CredentialValue) -> Result<(), PluginError> {
-        Err(PluginError::UnsupportedOperation)
-    }
-    fn delete_target(&self, _target: &str) -> Result<(), PluginError> {
-        Err(PluginError::UnsupportedOperation)
-    }
+    fn read_target(&self, target: &str) -> Result<Option<CredentialValue>, PluginError>;
+    fn write_target(&self, target: &str, value: &CredentialValue) -> Result<(), PluginError>;
+    fn delete_target(&self, target: &str) -> Result<(), PluginError>;
 }
 
 pub(crate) fn read_reference(
@@ -74,7 +65,6 @@ pub(crate) fn read_reference(
     reference: &CredentialReference,
 ) -> Result<Option<CredentialValue>, PluginError> {
     match reference {
-        CredentialReference::OwnedConnector(id) => store.read(id),
         CredentialReference::StableSlot(target) => store.read_target(target),
     }
 }
@@ -84,7 +74,6 @@ pub(crate) fn delete_reference(
     reference: &CredentialReference,
 ) -> Result<(), PluginError> {
     match reference {
-        CredentialReference::OwnedConnector(id) => store.delete(id),
         CredentialReference::StableSlot(target) => store.delete_target(target),
     }
 }
@@ -101,7 +90,6 @@ use CredentialValue as NativeSecretValue;
     deny_unknown_fields
 )]
 pub enum CredentialReference {
-    OwnedConnector(String),
     StableSlot(String),
 }
 
@@ -116,7 +104,7 @@ pub(crate) fn valid_slot_target(target: &str) -> bool {
         })
 }
 
-fn slot_reference(source: &str, package: &str, field: &str) -> CredentialReference {
+pub(crate) fn slot_reference(source: &str, package: &str, field: &str) -> CredentialReference {
     let bytes = super::trust::canonical_bytes(&serde_json::json!([source, package, field]))
         .expect("fixed scalar encoding");
     CredentialReference::StableSlot(format!(
@@ -130,8 +118,6 @@ fn slot_reference(source: &str, package: &str, field: &str) -> CredentialReferen
 pub struct CredentialSlotRecord {
     pub field_id: String,
     pub reference: CredentialReference,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub owned_package_id: Option<String>,
     pub revision: u64,
     pub pending_revision: Option<u64>,
     pub verified_revision: Option<u64>,
@@ -159,12 +145,6 @@ impl CredentialSlotRecord {
             return Err(PluginError::Tampered);
         }
         match &self.reference {
-            CredentialReference::OwnedConnector(id)
-                if super::types::valid_connector_id(id)
-                    && self.owned_package_id.as_deref() == Some(package) =>
-            {
-                Ok(())
-            }
             CredentialReference::StableSlot(target)
                 if serde_json::to_value(&self.reference).ok()
                     == serde_json::to_value(slot_reference(source, package, &self.field_id))
@@ -186,25 +166,6 @@ pub struct SecretStore {
 impl SecretStore {
     pub fn new(installer: Arc<Installer>, store: Arc<dyn PluginSecretStore>) -> Self {
         Self { installer, store }
-    }
-
-    pub fn set_slot(
-        &self,
-        _package_id: &str,
-        _field_id: &str,
-        _expected_revision: u64,
-        _value: NativeSecretValue,
-    ) -> Result<SecretSlotStatusV1, PluginError> {
-        Err(PluginError::UnsupportedOperation)
-    }
-
-    pub fn delete_slot(
-        &self,
-        _package_id: &str,
-        _field_id: &str,
-        _expected_revision: u64,
-    ) -> Result<SecretSlotStatusV1, PluginError> {
-        Err(PluginError::UnsupportedOperation)
     }
 
     pub fn set_slot_with_decision(
@@ -639,7 +600,6 @@ impl SecretStore {
                 let mut record = original.clone().unwrap_or_else(|| CredentialSlotRecord {
                     field_id: field_id.into(),
                     reference: slot_reference(&configuration.source_identity, package_id, field_id),
-                    owned_package_id: None,
                     revision: 0,
                     pending_revision: None,
                     verified_revision: None,
@@ -650,16 +610,6 @@ impl SecretStore {
                     return Err(PluginError::RevisionConflict);
                 }
                 record.validate(&configuration.source_identity, package_id)?;
-                if let CredentialReference::OwnedConnector(id) = &record.reference {
-                    // Retired references stay bound to their recorded package; a live foreign owner is never accepted.
-                    if self.installer.package_records()?.iter().any(|r| {
-                        &r.connector_instance_id == id && r.release.package_id != package_id
-                    }) || self.installer.records()?.installations.iter().any(|r| {
-                        &r.connector_instance_id == id && r.release.package_id != package_id
-                    }) {
-                        return Err(PluginError::InvalidContract);
-                    }
-                }
                 let previous = self.read_reference(&record.reference)?;
                 for slot in &mut configuration.slots {
                     slot.verified_revision = None;
@@ -732,22 +682,11 @@ impl SecretStore {
         value: &NativeSecretValue,
     ) -> Result<(), PluginError> {
         match reference {
-            CredentialReference::OwnedConnector(id) => self.store.write(id, value),
             CredentialReference::StableSlot(target) => self.store.write_target(target, value),
         }
     }
     fn delete_reference(&self, reference: &CredentialReference) -> Result<(), PluginError> {
         delete_reference(self.store.as_ref(), reference)
-    }
-
-    pub fn status(
-        &self,
-        package_id: &str,
-        field_id: &str,
-        component_id: &str,
-        required: bool,
-    ) -> Result<SecretSlotStatusV1, PluginError> {
-        self.status_with_owned_reference(package_id, field_id, component_id, required, None)
     }
 
     /// Accepts only a bounded exact result from the future read-only verifier owner.
@@ -831,13 +770,12 @@ impl SecretStore {
         )
     }
 
-    pub(crate) fn status_with_owned_reference(
+    pub fn status(
         &self,
         package_id: &str,
         field_id: &str,
         component_id: &str,
         required: bool,
-        owned: Option<(CredentialReference, u64)>,
     ) -> Result<SecretSlotStatusV1, PluginError> {
         let configuration = self.installer.configuration(package_id)?;
         configuration.credential_bundle_revision()?;
@@ -847,20 +785,14 @@ impl SecretStore {
         }
         let configured = match slot {
             Some(s) => self.read_reference(&s.reference)?.is_some(),
-            None => match owned.as_ref() {
-                Some((reference, _)) => self.read_reference(reference)?.is_some(),
-                None => false,
-            },
+            None => false,
         };
         Ok(SecretSlotStatusV1 {
             field_id: field_id.into(),
             component_id: component_id.into(),
             required_for_engineering: required,
             configured,
-            revision: slot.map_or_else(
-                || owned.as_ref().map_or(0, |(_, revision)| *revision),
-                |s| s.revision,
-            ),
+            revision: slot.map_or(0, |s| s.revision),
             status: if configured {
                 super::types::PluginConnectionStateV1::StoredUnverified
             } else if required {

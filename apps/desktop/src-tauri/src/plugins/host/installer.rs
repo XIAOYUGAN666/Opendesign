@@ -687,7 +687,6 @@ impl Installer {
             _owner_lock: owner_lock,
             mutation: Mutex::new(()),
         };
-        installer.migrate_legacy_packages()?;
         Ok(installer)
     }
 
@@ -1715,90 +1714,6 @@ impl Installer {
             .unwrap_or_else(|| super::configuration::ConfigurationRecord::empty(package_id)))
     }
 
-    /// Records an existing business-adapter-owned reference, without touching native credentials.
-    pub(crate) fn retain_owned_slot_reference(
-        &self,
-        package_id: &str,
-        field_id: &str,
-        connector: &str,
-    ) -> Result<(), PluginError> {
-        let _guard = self
-            .mutation
-            .lock()
-            .map_err(|_| PluginError::StorageUnavailable)?;
-        let mut stored = self.stored_records()?;
-        let revision = stored
-            .installations
-            .iter()
-            .find_map(|item| match item {
-                StoredInstallation::Legacy(r)
-                    if r.release.package_id == package_id
-                        && r.connector_instance_id == connector =>
-                {
-                    Some((r.secret_revision, r.pending_secret_revision))
-                }
-                StoredInstallation::Package(r)
-                    if r.release.package_id == package_id
-                        && r.connector_instance_id == connector =>
-                {
-                    Some((r.secret_revision, r.pending_secret_revision))
-                }
-                _ => None,
-            })
-            .ok_or(PluginError::InvalidContract)?;
-        if revision.1.is_some() {
-            return Err(PluginError::SecretStateUnknown);
-        }
-        let mut configuration = stored
-            .configurations
-            .iter()
-            .find(|r| r.package_id == package_id)
-            .cloned()
-            .unwrap_or_else(|| super::configuration::ConfigurationRecord::empty(package_id));
-        if let Some(slot) = configuration
-            .slots
-            .iter_mut()
-            .find(|s| s.field_id == field_id)
-        {
-            match &slot.reference {
-                super::secrets::CredentialReference::StableSlot(_) => return Ok(()),
-                super::secrets::CredentialReference::OwnedConnector(id)
-                    if id == connector && slot.owned_package_id.as_deref() == Some(package_id) =>
-                {
-                    if slot.revision == revision.0 {
-                        return Ok(());
-                    }
-                    slot.revision = revision.0;
-                    slot.pending_revision = None;
-                    slot.verified_revision = None;
-                    slot.verified_resource_revision = None;
-                }
-                _ => return Ok(()), // A retained target must never follow a new connector generation.
-            }
-        } else {
-            configuration
-                .slots
-                .push(super::secrets::CredentialSlotRecord {
-                    field_id: field_id.into(),
-                    reference: super::secrets::CredentialReference::OwnedConnector(
-                        connector.into(),
-                    ),
-                    owned_package_id: Some(package_id.into()),
-                    revision: revision.0,
-                    pending_revision: None,
-                    verified_revision: None,
-                    verified_resource_revision: None,
-                    observed_presence: None,
-                });
-        }
-        configuration.validate()?;
-        stored.configurations.retain(|r| r.package_id != package_id);
-        stored.configurations.push(configuration);
-        stored.schema_version = 2;
-        // This is a representation of an already committed fact, not a new desired/secret revision.
-        self.save_stored_records(&stored)
-    }
-
     pub(crate) fn mutate_configuration<T>(
         &self,
         package_id: &str,
@@ -2568,49 +2483,6 @@ impl Installer {
         Ok(candidate.clone())
     }
 
-    fn legacy_package_path(&self, release: &ReleaseManifestV1) -> PathBuf {
-        self.root
-            .join("packages")
-            .join(&release.package_id)
-            .join(release.plugin_version.to_string())
-            .join(&release.artifact_variant_id)
-    }
-
-    fn migrate_legacy_packages(&self) -> Result<(), PluginError> {
-        let packages_root = checked_existing_path(&self.root, Path::new("packages"))?;
-        for record in self.records()?.installations {
-            let legacy = self.legacy_package_path(&record.release);
-            if !legacy.exists() {
-                continue;
-            }
-            checked_child_path(&packages_root, &legacy)?;
-            let destination = self.package_path(&record.release)?;
-            if destination.exists() {
-                if self.verify_directory(&destination, &record.release).is_ok() {
-                    checked_child_path(&packages_root, &legacy)?;
-                    let _ = fs::remove_dir_all(&legacy);
-                    continue;
-                }
-                checked_child_path(&packages_root, &destination)?;
-                fs::remove_dir_all(&destination).map_err(io_error)?;
-            }
-            self.verify_directory(&legacy, &record.release)?;
-            if let Err(error) = copy_directory(&legacy, &destination) {
-                if destination.exists() {
-                    let _ = fs::remove_dir_all(&destination);
-                }
-                return Err(error);
-            }
-            if let Err(error) = self.verify_directory(&destination, &record.release) {
-                let _ = fs::remove_dir_all(&destination);
-                return Err(error);
-            }
-            checked_child_path(&packages_root, &legacy)?;
-            let _ = fs::remove_dir_all(&legacy);
-        }
-        Ok(())
-    }
-
     fn validate_uninstall_journal(journal: &PackageUninstallJournal) -> Result<(), PluginError> {
         if journal.kind != "packageUninstall"
             || journal.schema_version != 1
@@ -3291,7 +3163,6 @@ impl Installer {
                 .secret_slots
                 .iter()
                 .any(|s| s.field_id == slot.field_id)
-                || matches!(&slot.reference, super::secrets::CredentialReference::OwnedConnector(id) if id != &journal.record.connector_instance_id)
                 || !references.insert(canonical_bytes(&slot.reference)?)
                 || store
                     .configurations

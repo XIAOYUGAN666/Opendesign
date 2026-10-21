@@ -7,7 +7,7 @@
 ## 职责
 
 - Tauri 当前是 window/local permission 与开发态 Agent/API lifecycle host：先启动固定的 `apps/backend/api-server`，再启动固定的 `apps/backend/agent-server`，分别分配/探测 loopback readiness，保留 bounded 脱敏日志，并在退出时回收自己拥有的 process tree。
-- Tauri 同时管理 `apps/backend/plugins` 发布的签名自包含 Provider artifact、Credential Manager、固定 Provider process/port/generation 与 Agent attachment；不写 MCP config，不暴露通用 shell/process API。
+- Tauri 同时管理 独立官方 `opendesign-plugins` 仓库发布的签名自包含 Provider artifact、Credential Manager、固定 Provider process/port/generation 与 Agent attachment；不写 MCP config，不暴露通用 shell/process API。
 - 不拥有 model/tool execution、Agent orchestration、business rule、LangGraph state 或 MCP tool schema。
 - React 不得获得 general shell/process execution。
 

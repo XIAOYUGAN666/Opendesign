@@ -20,11 +20,6 @@ pub const STATUS_FRAME_LIMIT: usize = 16 * 1024;
 const STARTUP_LIMIT: usize = 64 * 1024;
 const STATUS_FRESHNESS: Duration = Duration::from_secs(5);
 
-/// Production maintenance admission is owned by Agent; no local count can replace it.
-pub(crate) fn require_resource_maintenance() -> Result<(), PluginError> {
-    Err(PluginError::UnsupportedOperation)
-}
-
 /// Transport probes carry no engineering request and never replay an action.
 pub fn transport_probe_delay(attempt: u32, jitter_permille: i16) -> Duration {
     let base = 5_u64.saturating_mul(1_u64 << attempt.min(3)).min(30);

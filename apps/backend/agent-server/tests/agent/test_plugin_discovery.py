@@ -414,15 +414,17 @@ def test_actual_eight_and_seventy_native_declarations_have_unique_model_aliases(
 
     from app.agent.plugin_runtime.catalog import stable_tool_name, validate_tool_aliases
 
-    plugins = Path(__file__).resolve().parents[3] / "plugins"
+    # Frozen names are generated from the approved signed Stable previews. The
+    # Agent's test environment must not depend on a Provider source checkout.
+    fixture = Path(__file__).resolve().parents[1] / "fixtures/approved-plugin-tool-names.json"
+    declared = json.loads(fixture.read_text(encoding="utf-8"))["plugins"]
     entries = []
-    for package, path, count in (
-        ("dlubal-rfem", "dlubal-rfem/tests/fixtures/tool-catalog-v1.json", 8),
-        ("rhino", "rhino/tests/fixtures/expected_mcp_catalog.json", 70),
-    ):
-        tools = json.loads((plugins / path).read_text(encoding="utf-8"))["tools"]
-        assert len(tools) == count
-        entries.extend(SimpleNamespace(adapter_tool_name=stable_tool_name(v2_descriptor(package).identity, tool["name"])) for tool in tools)
+    assert {plugin["packageId"] for plugin in declared} == {"dlubal-rfem", "rhino"}
+    for plugin in declared:
+        package = plugin["packageId"]
+        tools = plugin["tools"]
+        assert len(tools) == {"dlubal-rfem": 8, "rhino": 70}[package]
+        entries.extend(SimpleNamespace(adapter_tool_name=stable_tool_name(v2_descriptor(package).identity, name)) for name in tools)
     validate_tool_aliases(entries, frozenset())
     assert len({entry.adapter_tool_name for entry in entries}) == 78
 

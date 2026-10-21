@@ -86,7 +86,7 @@ Approval Card/user resume 仍属于未实现的后续能力。
 
 - assistant-ui/React：message、composer、attachment 和 run presentation。
 - Agent Server/LangGraph：thread、run、checkpoint、Runtime Context、model call、tool registry、Thread-scoped offline/online E2B generation、profile admission/transition、interrupt/resume 与自动生命周期 reconciliation。
-- Tauri：开发态 Agent/API child process、readiness、port、原生 folder/knowledge-file picker、启动期 runtime reconcile 与退出清理；同时管理签名插件 Host、RFEM/Rhino sibling package lifecycle、Provider process 和 Agent attachment。Rhino Yak/Bridge 不授予 Tauri 启动或停止 Rhino 的职责。
+- Tauri：开发态 Agent/API child process、readiness、port、原生 folder/knowledge-file picker、启动期 runtime reconcile 与退出清理；同时管理签名插件 Host、通用插件资源生命周期、Provider process 和 Agent attachment。Rhino Yak/Bridge 不授予 Tauri 启动或停止 Rhino 的职责。
 - api-server：Workspace / WorkspaceBinding identity、Knowledge catalog/job/version/deletion、immutable artifacts、Qdrant index、Workspace task/overlay、snapshot、短期文件操作 lease、staged ChangeSet、apply journal、本机 mutation、PostgreSQL state 与安全 API error。
 - Provider：工程软件 session、tool contract、adapter state 与真实软件 error。
 
@@ -94,11 +94,13 @@ Approval Card/user resume 仍属于未实现的后续能力。
 
 ## 当前 MCP 链
 
-Agent Server 通过 `langchain-mcp-adapters` 在 runtime 发现工具；Provider 以 MCP SDK 声明 schema、description、annotation 和软件 error。Rhino 的平铺包 `apps/backend/plugins/rhino/rhino_mcp/` 包含 70 tools、4 resources、2 prompts、authenticated managed Streamable HTTP、Bridge framing/auth 与 contract validation；Provider 全量测试为 `386 passed`，Ruff、mypy 和锁检查通过。Rhino-loaded native Bridge 按 McNeel 当前 Rhino 8 Windows 指引 multi-target `net48;net8.0`，native deterministic suite 为 `45 passed`；Tauri Yak/Bridge/Provider lifecycle、Agent attachment 与 Desktop UI 的确定性代码/测试均已接入。Agent final full suite 为 `579 passed, 43 skipped, 1 warning`；前一轮一个 Phase 0 profile-persistence 用例失败，单测与随后完整复跑通过。Release artifact 双构建摘要一致并经独立 verifier 接受；Rhino v0.1.0 已由独立 `rhino-publisher-v1` key 签名，发布至[中性公开仓库](https://github.com/XIAOYUGAN666/rhino-mcp-releases/releases/tag/plugin-rhino-v0.1.0)，并从匿名下载的 archive/catalog 完成摘要与生产签名复验，签名条目已进入 bundled catalog。真实 Tauri WebView、Rhino/Grasshopper 载入与操作及真实 cleanup 仍未验证，自动测试不能替代真实软件 E2E。当前逐项证据在 [Rhino checklist](../../apps/desktop/tests/e2e/rhino-plugin-tauri-checklist.md)。
+官方插件源码、独立 Provider 环境、Skills、Bridge 和发行工具属于独立 [opendesign-plugins](https://github.com/XIAOYUGAN666/opendesign-plugins) 仓库。主程序从唯一官方 Stable 市场获取已批准的 `published/` 视图，实际安装使用签名 Release binding；已安装插件不依赖源码 checkout。
 
-Desktop 另有一个开发态调试例外：`tauri-plugin-mcp-bridge` 仅在 debug build 注册，绑定 `127.0.0.1` 的 9223+ WebSocket，并由本机 `npx -y @hypothesi/tauri-mcp-server` 客户端连接。它只检查和自动化正在运行的 Tauri WebView/IPC/backend，不拥有 Agent Server MCP discovery、Provider lifecycle、tool schema 或业务 state；release build 不启用该 bridge。
+Tauri Host 拥有签名、下载、安全解压、journal、凭据、原生例程、Provider 进程与 Agent attachment。它只保留必要的 Windows 软件检测、Yak、Bridge pipe 和进程树适配，不维护每个插件的工具注册逻辑。Agent Server 使用官方 MCPAdapter 真实发现 callable；签名预览支持未连接时配置权限，但不产生工程连接或执行工具。
 
-Phase 6 的真实 Tauri 验收另使用 debug-only temporary Agent state seam：只有经验证的 `%TEMP%\\opendesign-phase6-agent-<run-id>` 直接子目录和其中的 config 才能改变 Agent CWD；该 seam 不读取或覆盖仓库 `.langgraph_api`。验收结果与限制记录在 Desktop approval checklist 中。
+新逻辑 Run 冻结插件、工具、普通权限、非敏感配置及 revision 和 Skills；审批恢复保持同一配置。硬限制、凭据失效和断连仍实时有效。Host 与 Agent 的现有维护准入保护活动 Run、审批暂停和未结工程操作，不能用旧 journal 代替授权，也不能在 unknown 时重放工程动作。
+
+RFEM 0.1.1、Rhino 0.1.15 与正式市场序号 1 已公开并通过匿名下载和生产 Host 验签／安装复验。安装、连接与原生激活分离；RFEM 缺 Key 保持已安装并阻止工程调用，Rhino 未运行时等待激活。真实工程验收、当前退役进度和检查限制见[当前状态](../status.md)，详细边界见[插件交付架构](plugin-delivery.md)。
 
 ## 已知缺口
 

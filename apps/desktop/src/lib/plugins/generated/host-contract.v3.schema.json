@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "HostContractV3",
-  "description": "Aggregate used only to export the new authoritative Host contract.\nLegacy V2 views and operations remain behind their explicit facade during cutover.",
+  "description": "Aggregate used only to export the authoritative generic Host contract.",
   "type": "object",
   "properties": {
     "delete_secret_request": { "$ref": "#/$defs/DeletePluginSecretRequestV1" },
@@ -12,7 +12,6 @@
     "operation": { "$ref": "#/$defs/PluginOperationV3" },
     "plugin": { "$ref": "#/$defs/PluginViewV2" },
     "plugin_configuration": { "$ref": "#/$defs/PluginConfigurationV1" },
-    "previous": { "$ref": "#/$defs/HostContractV2" },
     "purge_request": { "$ref": "#/$defs/PurgePluginRequestV1" },
     "retry_request": { "$ref": "#/$defs/RetryPluginRequestV2" },
     "set_plugin_configuration_request": {
@@ -28,7 +27,6 @@
     }
   },
   "required": [
-    "previous",
     "standard_manifest",
     "native_extension",
     "plugin_configuration",
@@ -109,10 +107,6 @@
       "additionalProperties": false,
       "required": ["url", "byteLength", "sha256"]
     },
-    "Compatibility": {
-      "type": "string",
-      "enum": ["compatible", "unsupportedBuild", "invalidInstallation"]
-    },
     "ComponentV1": {
       "type": "object",
       "properties": {
@@ -121,30 +115,6 @@
       },
       "additionalProperties": false,
       "required": ["kind", "id"]
-    },
-    "ConnectionStateV1": {
-      "type": "string",
-      "enum": [
-        "waitingForRhino",
-        "connecting",
-        "connected",
-        "reconnecting",
-        "error"
-      ]
-    },
-    "ConnectorRequest": {
-      "type": "object",
-      "properties": {
-        "connectorInstanceId": { "type": "string" },
-        "expectedRevision": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
-        "requestId": { "type": "string", "format": "uuid" }
-      },
-      "additionalProperties": false,
-      "required": ["requestId", "connectorInstanceId", "expectedRevision"]
     },
     "ContractRange": {
       "type": "object",
@@ -171,45 +141,6 @@
       "additionalProperties": false,
       "required": ["packageId", "expectedRevision", "requestId", "fieldId"]
     },
-    "DetectedSoftwareV1": {
-      "type": "object",
-      "properties": {
-        "identities": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/SoftwareIdentityV1" }
-        }
-      },
-      "additionalProperties": false,
-      "required": ["identities"]
-    },
-    "HostContractV2": {
-      "description": "Aggregate used only to export the current Host IPC JSON Schema.",
-      "type": "object",
-      "properties": {
-        "connector_request": { "$ref": "#/$defs/ConnectorRequest" },
-        "install_request": { "$ref": "#/$defs/InstallRequest" },
-        "lifecycle_hint": { "$ref": "#/$defs/PluginLifecycleHintV1" },
-        "operation": { "$ref": "#/$defs/PluginOperationV2" },
-        "plugin": { "$ref": "#/$defs/PluginViewV1" },
-        "refresh_plugin_request": { "$ref": "#/$defs/RefreshPluginRequestV1" },
-        "retry_plugin_request": { "$ref": "#/$defs/RetryPluginRequestV1" },
-        "secret_request": { "$ref": "#/$defs/SecretRequest" },
-        "stop_request": { "$ref": "#/$defs/StopRequest" },
-        "uninstall_request": { "$ref": "#/$defs/UninstallRequest" }
-      },
-      "required": [
-        "install_request",
-        "refresh_plugin_request",
-        "retry_plugin_request",
-        "connector_request",
-        "secret_request",
-        "stop_request",
-        "uninstall_request",
-        "plugin",
-        "operation",
-        "lifecycle_hint"
-      ]
-    },
     "InstallPluginRequestV3": {
       "type": "object",
       "properties": {
@@ -224,44 +155,6 @@
       },
       "additionalProperties": false,
       "required": ["packageId", "expectedRevision", "requestId"]
-    },
-    "InstallRequest": {
-      "oneOf": [
-        {
-          "type": "object",
-          "properties": {
-            "expectedRevision": {
-              "type": "integer",
-              "format": "uint64",
-              "minimum": 0
-            },
-            "packageId": { "type": "string", "const": "dlubal-rfem" },
-            "requestId": { "type": "string", "format": "uuid" },
-            "softwareIdentity": { "type": "string" }
-          },
-          "additionalProperties": false,
-          "required": [
-            "packageId",
-            "requestId",
-            "expectedRevision",
-            "softwareIdentity"
-          ]
-        },
-        {
-          "type": "object",
-          "properties": {
-            "expectedRevision": {
-              "type": "integer",
-              "format": "uint64",
-              "minimum": 0
-            },
-            "packageId": { "type": "string", "const": "rhino" },
-            "requestId": { "type": "string", "format": "uuid" }
-          },
-          "additionalProperties": false,
-          "required": ["packageId", "requestId", "expectedRevision"]
-        }
-      ]
     },
     "McpTransportV1": {
       "type": "object",
@@ -388,10 +281,6 @@
       "additionalProperties": false,
       "required": ["os", "architecture"]
     },
-    "PluginAttachmentStateV1": {
-      "type": "string",
-      "enum": ["detached", "discovering", "attached", "error"]
-    },
     "PluginConfigurationV1": {
       "description": "Ordinary values are accepted only after validation against the derived schema.",
       "type": "object",
@@ -464,70 +353,6 @@
         "connected"
       ]
     },
-    "PluginDetailV1": {
-      "oneOf": [
-        {
-          "type": "object",
-          "properties": {
-            "attachmentState": { "$ref": "#/$defs/PluginAttachmentStateV1" },
-            "credentialConfigured": { "type": "boolean" },
-            "detectedSoftware": {
-              "anyOf": [
-                { "$ref": "#/$defs/DetectedSoftwareV1" },
-                { "type": "null" }
-              ]
-            },
-            "installationState": {
-              "$ref": "#/$defs/PluginInstallationStateV1"
-            },
-            "kind": { "type": "string", "const": "dlubalRfem" },
-            "processState": { "$ref": "#/$defs/PluginProcessStateV1" },
-            "secretRevision": {
-              "type": ["integer", "null"],
-              "format": "uint64",
-              "minimum": 0
-            },
-            "softwareState": { "$ref": "#/$defs/PluginSoftwareStateV1" }
-          },
-          "additionalProperties": false,
-          "required": [
-            "kind",
-            "softwareState",
-            "installationState",
-            "processState",
-            "attachmentState",
-            "credentialConfigured"
-          ]
-        },
-        {
-          "type": "object",
-          "properties": {
-            "activationRequired": { "type": "boolean" },
-            "attachmentState": { "$ref": "#/$defs/PluginAttachmentStateV1" },
-            "connectionState": { "$ref": "#/$defs/ConnectionStateV1" },
-            "installationState": {
-              "$ref": "#/$defs/PluginInstallationStateV1"
-            },
-            "kind": { "type": "string", "const": "rhino" },
-            "nativePackageVersion": { "type": ["string", "null"] },
-            "providerState": { "$ref": "#/$defs/PluginProcessStateV1" },
-            "ready": { "type": "boolean" },
-            "softwareState": { "$ref": "#/$defs/PluginSoftwareStateV1" }
-          },
-          "additionalProperties": false,
-          "required": [
-            "kind",
-            "softwareState",
-            "installationState",
-            "connectionState",
-            "providerState",
-            "attachmentState",
-            "activationRequired",
-            "ready"
-          ]
-        }
-      ]
-    },
     "PluginError": {
       "type": "string",
       "enum": [
@@ -566,7 +391,6 @@
         "resultUnknown"
       ]
     },
-    "PluginIconV1": { "type": "string", "enum": ["dlubalRfem", "rhino"] },
     "PluginInstallationStateV1": {
       "type": "string",
       "enum": [
@@ -575,22 +399,6 @@
         "installed",
         "repairRequired"
       ]
-    },
-    "PluginLifecycleHintV1": {
-      "type": "object",
-      "properties": {
-        "connectorInstanceId": { "type": ["string", "null"] },
-        "generation": {
-          "type": ["integer", "null"],
-          "format": "uint64",
-          "minimum": 0
-        },
-        "operationId": { "type": ["string", "null"] },
-        "packageId": { "type": "string" },
-        "revision": { "type": "integer", "format": "uint64", "minimum": 0 }
-      },
-      "additionalProperties": false,
-      "required": ["packageId", "revision"]
     },
     "PluginLifecycleHintV2": {
       "type": "object",
@@ -601,15 +409,6 @@
       },
       "additionalProperties": false,
       "required": ["packageId", "revision"]
-    },
-    "PluginLinkV1": {
-      "type": "object",
-      "properties": {
-        "label": { "type": "string" },
-        "url": { "type": "string" }
-      },
-      "additionalProperties": false,
-      "required": ["label", "url"]
     },
     "PluginOperationKindV2": {
       "type": "string",
@@ -634,53 +433,6 @@
     "PluginOperationStateV2": {
       "type": "string",
       "enum": ["queued", "running", "succeeded", "failed", "cancelled"]
-    },
-    "PluginOperationV2": {
-      "type": "object",
-      "properties": {
-        "bytesCompleted": {
-          "type": ["integer", "null"],
-          "format": "uint64",
-          "minimum": 0
-        },
-        "bytesTotal": {
-          "type": ["integer", "null"],
-          "format": "uint64",
-          "minimum": 0
-        },
-        "canCancel": { "type": "boolean" },
-        "cancelRequested": { "type": "boolean" },
-        "error": {
-          "anyOf": [{ "$ref": "#/$defs/PluginError" }, { "type": "null" }]
-        },
-        "kind": { "$ref": "#/$defs/PluginOperationKindV2" },
-        "operationId": { "type": "string" },
-        "packageId": { "$ref": "#/$defs/PluginPackageIdV2" },
-        "revision": { "type": "integer", "format": "uint64", "minimum": 0 },
-        "schemaVersion": {
-          "type": "integer",
-          "format": "uint32",
-          "minimum": 0
-        },
-        "stage": { "$ref": "#/$defs/PluginOperationStageV2" },
-        "startedAtMs": { "type": "integer", "format": "uint64", "minimum": 0 },
-        "state": { "$ref": "#/$defs/PluginOperationStateV2" },
-        "updatedAtMs": { "type": "integer", "format": "uint64", "minimum": 0 }
-      },
-      "additionalProperties": false,
-      "required": [
-        "schemaVersion",
-        "operationId",
-        "packageId",
-        "kind",
-        "state",
-        "stage",
-        "revision",
-        "cancelRequested",
-        "canCancel",
-        "startedAtMs",
-        "updatedAtMs"
-      ]
     },
     "PluginOperationV3": {
       "type": "object",
@@ -735,22 +487,6 @@
         "updatedAtMs"
       ]
     },
-    "PluginPackageIdV2": { "type": "string", "enum": ["dlubal-rfem", "rhino"] },
-    "PluginPresentationV1": {
-      "type": "object",
-      "properties": {
-        "iconKey": { "$ref": "#/$defs/PluginIconV1" },
-        "links": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/PluginLinkV1" }
-        },
-        "overview": { "type": "array", "items": { "type": "string" } },
-        "publisher": { "type": ["string", "null"] },
-        "summary": { "type": "string" }
-      },
-      "additionalProperties": false,
-      "required": ["iconKey", "summary", "overview", "links"]
-    },
     "PluginPresentationV2": {
       "type": "object",
       "properties": {
@@ -763,45 +499,6 @@
       },
       "additionalProperties": false,
       "required": ["name", "category", "iconKey"]
-    },
-    "PluginProcessStateV1": {
-      "type": "string",
-      "enum": ["stopped", "starting", "running", "stopping", "failed"]
-    },
-    "PluginSoftwareStateV1": {
-      "type": "string",
-      "enum": ["notDetected", "compatible", "unsupported"]
-    },
-    "PluginViewV1": {
-      "type": "object",
-      "properties": {
-        "connectorInstanceId": { "type": ["string", "null"] },
-        "detail": { "$ref": "#/$defs/PluginDetailV1" },
-        "displayName": { "type": "string" },
-        "error": {
-          "anyOf": [{ "$ref": "#/$defs/PluginError" }, { "type": "null" }]
-        },
-        "generation": {
-          "type": ["integer", "null"],
-          "format": "uint64",
-          "minimum": 0
-        },
-        "operationId": { "type": ["string", "null"] },
-        "packageId": { "type": "string" },
-        "pluginVersion": { "type": ["string", "null"] },
-        "presentation": { "$ref": "#/$defs/PluginPresentationV1" },
-        "revision": { "type": "integer", "format": "uint64", "minimum": 0 },
-        "schemaVersion": { "type": "integer", "format": "uint32", "minimum": 0 }
-      },
-      "additionalProperties": false,
-      "required": [
-        "schemaVersion",
-        "packageId",
-        "displayName",
-        "presentation",
-        "revision",
-        "detail"
-      ]
     },
     "PluginViewV2": {
       "description": "Generic safe view. Legacy callers retain their explicit V1 facade.",
@@ -862,12 +559,6 @@
       },
       "additionalProperties": false,
       "required": ["packageId", "expectedRevision", "requestId"]
-    },
-    "RefreshPluginRequestV1": {
-      "type": "object",
-      "properties": { "packageId": { "type": "string" } },
-      "additionalProperties": false,
-      "required": ["packageId"]
     },
     "ReleaseManifestV1": {
       "type": "object",
@@ -939,20 +630,6 @@
         "sbomDigest"
       ]
     },
-    "RetryPluginRequestV1": {
-      "type": "object",
-      "properties": {
-        "expectedRevision": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
-        "packageId": { "type": "string" },
-        "requestId": { "type": "string", "format": "uuid" }
-      },
-      "additionalProperties": false,
-      "required": ["requestId", "packageId", "expectedRevision"]
-    },
     "RetryPluginRequestV2": {
       "type": "object",
       "properties": {
@@ -967,26 +644,6 @@
       },
       "additionalProperties": false,
       "required": ["packageId", "expectedRevision", "requestId"]
-    },
-    "SecretRequest": {
-      "type": "object",
-      "properties": {
-        "connectorInstanceId": { "type": "string" },
-        "expectedRevision": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
-        "requestId": { "type": "string", "format": "uuid" },
-        "value": { "type": "string" }
-      },
-      "additionalProperties": false,
-      "required": [
-        "requestId",
-        "connectorInstanceId",
-        "expectedRevision",
-        "value"
-      ]
     },
     "SecretSlotStatusV1": {
       "description": "Safe state only. This DTO has no credential value or opaque secret reference.",
@@ -1139,26 +796,6 @@
         "signature"
       ]
     },
-    "SoftwareIdentityV1": {
-      "type": "object",
-      "properties": {
-        "architecture": { "type": "string" },
-        "compatibility": { "$ref": "#/$defs/Compatibility" },
-        "displayName": { "type": "string" },
-        "exactBuild": { "type": "string" },
-        "product": { "type": "string" },
-        "safeIdentity": { "type": "string" }
-      },
-      "additionalProperties": false,
-      "required": [
-        "safeIdentity",
-        "displayName",
-        "product",
-        "exactBuild",
-        "architecture",
-        "compatibility"
-      ]
-    },
     "SoftwareRequirementV1": {
       "type": "object",
       "properties": {
@@ -1192,27 +829,6 @@
       "additionalProperties": false,
       "required": ["packageId", "sourcePath", "files"]
     },
-    "StopMode": { "type": "string", "enum": ["graceful", "force"] },
-    "StopRequest": {
-      "type": "object",
-      "properties": {
-        "connectorInstanceId": { "type": "string" },
-        "expectedRevision": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
-        "mode": { "$ref": "#/$defs/StopMode" },
-        "requestId": { "type": "string", "format": "uuid" }
-      },
-      "additionalProperties": false,
-      "required": [
-        "requestId",
-        "connectorInstanceId",
-        "expectedRevision",
-        "mode"
-      ]
-    },
     "UninstallPluginRequestV2": {
       "type": "object",
       "properties": {
@@ -1227,26 +843,6 @@
       },
       "additionalProperties": false,
       "required": ["packageId", "expectedRevision", "requestId"]
-    },
-    "UninstallRequest": {
-      "type": "object",
-      "properties": {
-        "connectorInstanceId": { "type": "string" },
-        "deleteConfiguration": { "type": "boolean" },
-        "expectedRevision": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
-        "requestId": { "type": "string", "format": "uuid" }
-      },
-      "additionalProperties": false,
-      "required": [
-        "requestId",
-        "connectorInstanceId",
-        "expectedRevision",
-        "deleteConfiguration"
-      ]
     },
     "UpdatePluginRequestV1": {
       "type": "object",

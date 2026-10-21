@@ -132,7 +132,7 @@ src-tauri/
 
 ## MCP config 与 Provider
 
-- Tauri 不写 Agent Server MCP config。它只管理 `apps/backend/plugins` 发布出来的签名自包含 artifact，并通过 Agent 固定 Host snapshot/renew/drain route 发布运行中的 connector descriptor。
+- Tauri 不写 Agent Server MCP config。它只管理 独立官方 `opendesign-plugins` 仓库发布出来的签名自包含 artifact，并通过 Agent 固定 Host snapshot/renew/drain route 发布运行中的 connector descriptor。
 - Shared Host 的安装记录、Host install journal 与 Rhino-native journal 使用带 SHA-256 的 append-only JSONL snapshots：每条完整换行记录是一次可恢复提交，读取忽略未完成尾部、下次写入只截去该尾部；旧版单 JSON 文件仍可读。发布不可变 package 时从 staging 复制到 digest 路径并重新验证，不依赖文件/目录 rename 或 hard link；启动 recovery 只清除未被 active record 引用且未完整验证的本次 partial package。
 - Agent Server 通过标准 MCP discovery 读取 Provider capability，拥有每 run tool catalog、偏好、approval 与 execution admission；Tauri 不写 tool manifest、allowedTools/disabledTools 或 approval decision。
 - Provider visibility 是 server-level control；Agent run approval 归 Agent Server。

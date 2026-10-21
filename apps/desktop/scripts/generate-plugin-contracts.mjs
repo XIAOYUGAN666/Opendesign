@@ -56,7 +56,15 @@ if (!agentOnly) {
     desktopRoot,
     "src-tauri/resources/plugins/schemas/host-contract.v3.schema.json",
   );
-  const hostV3Schema = JSON.parse(await readFile(hostV3SchemaPath, "utf8"));
+  const hostV3Schema = hostV3Only
+    ? JSON.parse(await readFile(hostV3SchemaPath, "utf8"))
+    : hostSchema;
+  if (!hostV3Only) {
+    outputs.set(
+      hostV3SchemaPath,
+      await format(JSON.stringify(hostV3Schema), { parser: "json" }),
+    );
+  }
   const hostV3Types = await format(
     banner +
       (await compile(hostV3Schema, "HostContractV3", {
@@ -76,24 +84,6 @@ if (!agentOnly) {
     [path.join(generatedRoot, "host-contract.v3.ts"), hostV3Types],
   ]))
     outputs.set(output, content);
-}
-
-if (!hostV3Only && !agentOnly) {
-  const hostTypes = await format(
-    banner +
-      (await compile(hostSchema, "HostContractV2", {
-        bannerComment: "",
-        additionalProperties: false,
-        style: { singleQuote: false, semi: true, tabWidth: 2 },
-      })),
-    { parser: "typescript" },
-  );
-
-  outputs.set(path.join(generatedRoot, "host-contract.ts"), hostTypes);
-  outputs.set(
-    path.join(generatedRoot, "host-contract.schema.json"),
-    await format(JSON.stringify(hostSchema), { parser: "json" }),
-  );
 }
 
 if (!hostV3Only) {

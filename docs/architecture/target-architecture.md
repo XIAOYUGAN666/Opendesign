@@ -10,7 +10,7 @@
 
 ## 目标运行单元
 
-以下是目标 ownership，不是当前完整实现清单。Phase 1 当前让 Tauri 管理开发态 `apps/backend/api-server`、`apps/backend/agent-server` 与 `apps/backend/plugins/<package-id>` 发布的签名自包含 Provider artifact。[ADR 0013](adr/0013-use-tauri-hosted-plugin-runtime.md) 的 Host 托管方向已由首个 Dlubal RFEM 插件落地；技能交付和 staged update/revocation 仍是后续阶段。
+以下是目标 ownership，不是当前完整实现清单。Phase 1 当前让 Tauri 管理开发态 `apps/backend/api-server`、`apps/backend/agent-server` 与 独立官方插件仓库发布的签名自包含 Provider artifact。[ADR 0013](adr/0013-use-tauri-hosted-plugin-runtime.md) 的 Host 托管方向已由首个 Dlubal RFEM 插件落地；技能交付和 staged update/revocation 仍是后续阶段。
 
 | 单元                                                 | 目标职责                                                                                                                                   | 明确不负责                                                                         |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
@@ -22,7 +22,7 @@
 
 ## Desktop 目标目录
 
-插件页面位于 `src/app/(plugin)/plugins/page.tsx`，URL 为 `/plugins`。Frontend 只表达安装、配置与生命周期意图；Host 经 typed IPC 返回安全状态。Tauri 直接监督自包含 Provider，Agent 通过 MCP 直连；不新增插件 FastAPI 服务或 Business API 插件模块。Dlubal RFEM 密钥只由用户手动输入，经 Credential Manager 和一次性匿名管道传递；允许未修改的官方 SDK 在直接传值路径内部读取 `config.ini`，不新增 Host/UI 导入入口，也不在缺少手动密钥时回退至 INI。详见 [Provider 目标边界](../../apps/backend/plugins/docs/architecture.md)。
+插件页面位于 `src/app/(plugin)/plugins/page.tsx`，URL 为 `/plugins`。Frontend 只表达安装、配置与生命周期意图；Host 经 typed IPC 返回安全状态。Tauri 直接监督自包含 Provider，Agent 通过 MCP 直连；不新增插件 FastAPI 服务或 Business API 插件模块。Dlubal RFEM 密钥只由用户手动输入，经 Credential Manager 和一次性匿名管道传递；允许未修改的官方 SDK 在直接传值路径内部读取 `config.ini`，不新增 Host/UI 导入入口，也不在缺少手动密钥时回退至 INI。详见 [Provider 目标边界](plugin-delivery.md)。
 
 ```text
 apps/desktop/

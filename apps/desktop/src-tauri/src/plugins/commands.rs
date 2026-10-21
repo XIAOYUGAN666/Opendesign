@@ -59,113 +59,9 @@ intent_request!(PurgePluginRequestV1);
 intent_request!(RetryPluginRequestV2);
 
 use super::{
-    host::types::{valid_connector_id, PluginError, MAX_REVISION},
-    manager::{
-        PluginLifecycleHintV1, PluginManagerState, PluginOperationV1, PluginOperationV2,
-        PluginViewV1,
-    },
+    host::types::{PluginError, MAX_REVISION},
+    manager::PluginManagerState,
 };
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(
-    tag = "packageId",
-    rename_all_fields = "camelCase",
-    deny_unknown_fields
-)]
-pub enum InstallRequest {
-    #[serde(rename = "dlubal-rfem")]
-    DlubalRfem {
-        request_id: Uuid,
-        expected_revision: u64,
-        software_identity: String,
-    },
-    #[serde(rename = "rhino")]
-    Rhino {
-        request_id: Uuid,
-        expected_revision: u64,
-    },
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct RefreshPluginRequestV1 {
-    pub package_id: String,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct RetryPluginRequestV1 {
-    pub request_id: Uuid,
-    pub package_id: String,
-    pub expected_revision: u64,
-}
-#[derive(Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConnectorRequest {
-    pub request_id: Uuid,
-    pub connector_instance_id: String,
-    pub expected_revision: u64,
-}
-#[derive(Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SecretRequest {
-    pub request_id: Uuid,
-    pub connector_instance_id: String,
-    pub expected_revision: u64,
-    pub value: String,
-}
-#[derive(Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct StopRequest {
-    pub request_id: Uuid,
-    pub connector_instance_id: String,
-    pub expected_revision: u64,
-    pub mode: StopMode,
-}
-#[derive(Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct UninstallRequest {
-    pub request_id: Uuid,
-    pub connector_instance_id: String,
-    pub expected_revision: u64,
-    pub delete_configuration: bool,
-}
-#[derive(Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub enum StopMode {
-    Graceful,
-    Force,
-}
-
-/// Aggregate used only to export the authoritative Host IPC JSON Schema.
-#[derive(JsonSchema)]
-pub struct HostContractV1 {
-    pub install_request: InstallRequest,
-    pub refresh_plugin_request: RefreshPluginRequestV1,
-    pub retry_plugin_request: RetryPluginRequestV1,
-    pub connector_request: ConnectorRequest,
-    pub secret_request: SecretRequest,
-    pub stop_request: StopRequest,
-    pub uninstall_request: UninstallRequest,
-    pub plugin: PluginViewV1,
-    pub operation: PluginOperationV1,
-    pub lifecycle_hint: PluginLifecycleHintV1,
-}
-
-/// Aggregate used only to export the current Host IPC JSON Schema.
-#[derive(JsonSchema)]
-pub struct HostContractV2 {
-    pub install_request: InstallRequest,
-    pub refresh_plugin_request: RefreshPluginRequestV1,
-    pub retry_plugin_request: RetryPluginRequestV1,
-    pub connector_request: ConnectorRequest,
-    pub secret_request: SecretRequest,
-    pub stop_request: StopRequest,
-    pub uninstall_request: UninstallRequest,
-    pub plugin: PluginViewV1,
-    pub operation: PluginOperationV2,
-    pub lifecycle_hint: PluginLifecycleHintV1,
-}
 
 /// Narrow connection intent; actual verification is integrated by its runtime owner.
 #[derive(Deserialize, JsonSchema)]
@@ -193,11 +89,9 @@ pub struct SetPluginConfigurationRequestV1 {
     pub values: serde_json::Value,
 }
 
-/// Aggregate used only to export the new authoritative Host contract.
-/// Legacy V2 views and operations remain behind their explicit facade during cutover.
+/// Aggregate used only to export the authoritative generic Host contract.
 #[derive(JsonSchema)]
 pub struct HostContractV3 {
-    pub previous: HostContractV2,
     pub standard_manifest: super::host::manifest::StandardPluginManifest,
     pub native_extension: super::host::types::NativeExtensionV1,
     pub plugin_configuration: super::host::types::PluginConfigurationV1,
@@ -217,17 +111,6 @@ pub struct HostContractV3 {
     pub lifecycle_hint: super::host::types::PluginLifecycleHintV2,
 }
 
-fn emit(app: &tauri::AppHandle, plugin: &PluginViewV1) {
-    let _ = app.emit(
-        "plugin-lifecycle",
-        super::host::types::PluginLifecycleHintV2 {
-            package_id: plugin.package_id.clone(),
-            revision: plugin.revision,
-            operation_id: plugin.operation_id.clone(),
-        },
-    );
-}
-
 fn emit_generic(app: &tauri::AppHandle, plugin: &super::host::types::PluginViewV2) {
     let _ = app.emit(
         "plugin-lifecycle",
@@ -237,13 +120,6 @@ fn emit_generic(app: &tauri::AppHandle, plugin: &super::host::types::PluginViewV
             operation_id: plugin.operation_id.clone(),
         },
     );
-}
-
-fn connector(value: &str, revision: u64) -> Result<(), PluginError> {
-    if !valid_connector_id(value) || revision == 0 || revision > MAX_REVISION {
-        return Err(PluginError::InvalidContract);
-    }
-    Ok(())
 }
 
 #[tauri::command]
@@ -312,30 +188,11 @@ pub async fn update_plugin_generic(
 }
 
 #[tauri::command]
-pub async fn uninstall_plugin_generic(
-    request: UninstallPluginRequestV2,
-    state: tauri::State<'_, PluginManagerState>,
-) -> Result<super::operation::PluginOperationV3, PluginError> {
-    state.manager()?.uninstall_generic(request).await
-}
-
-#[tauri::command]
 pub async fn purge_plugin(
     request: PurgePluginRequestV1,
     state: tauri::State<'_, PluginManagerState>,
 ) -> Result<super::operation::PluginOperationV3, PluginError> {
     state.manager()?.purge_generic(request).await
-}
-
-#[tauri::command]
-pub async fn refresh_plugin(
-    request: RefreshPluginRequestV1,
-    state: tauri::State<'_, PluginManagerState>,
-    app: tauri::AppHandle,
-) -> Result<PluginViewV1, PluginError> {
-    let plugin = state.manager()?.refresh(&request.package_id).await?;
-    emit(&app, &plugin);
-    Ok(plugin)
 }
 
 #[tauri::command]
@@ -398,74 +255,9 @@ pub async fn delete_plugin_secret(
     state.manager()?.delete_secret_generic(request).await
 }
 #[tauri::command]
-pub async fn start_plugin(
-    request: ConnectorRequest,
-    state: tauri::State<'_, PluginManagerState>,
-    app: tauri::AppHandle,
-) -> Result<PluginViewV1, PluginError> {
-    let _ = request.request_id;
-    connector(&request.connector_instance_id, request.expected_revision)?;
-    let plugin = state
-        .manager()?
-        .start(&request.connector_instance_id, request.expected_revision)
-        .await?;
-    emit(&app, &plugin);
-    Ok(plugin)
-}
-#[tauri::command]
-pub async fn stop_plugin(
-    request: StopRequest,
-    state: tauri::State<'_, PluginManagerState>,
-    app: tauri::AppHandle,
-) -> Result<PluginViewV1, PluginError> {
-    let _ = request.request_id;
-    connector(&request.connector_instance_id, request.expected_revision)?;
-    let plugin = state
-        .manager()?
-        .stop(
-            &request.connector_instance_id,
-            request.expected_revision,
-            matches!(request.mode, StopMode::Force),
-        )
-        .await?;
-    emit(&app, &plugin);
-    Ok(plugin)
-}
-#[tauri::command]
-pub async fn reassign_plugin_port(
-    request: ConnectorRequest,
-    state: tauri::State<'_, PluginManagerState>,
-    app: tauri::AppHandle,
-) -> Result<PluginViewV1, PluginError> {
-    let _ = request.request_id;
-    connector(&request.connector_instance_id, request.expected_revision)?;
-    let plugin = state
-        .manager()?
-        .reassign_port(&request.connector_instance_id, request.expected_revision)
-        .await?;
-    emit(&app, &plugin);
-    Ok(plugin)
-}
-#[tauri::command]
-pub async fn activate_plugin_update(
-    _request: ConnectorRequest,
-) -> Result<PluginViewV1, PluginError> {
-    Err(PluginError::InvalidContract)
-}
-#[tauri::command]
 pub async fn uninstall_plugin(
     request: UninstallPluginRequestV2,
     state: tauri::State<'_, PluginManagerState>,
 ) -> Result<super::operation::PluginOperationV3, PluginError> {
     state.manager()?.uninstall_generic(request).await
-}
-#[tauri::command]
-pub async fn export_plugin_diagnostics(
-    connector_instance_id: String,
-    state: tauri::State<'_, PluginManagerState>,
-) -> Result<String, PluginError> {
-    if !valid_connector_id(&connector_instance_id) {
-        return Err(PluginError::InvalidContract);
-    }
-    state.manager()?.export_diagnostics(&connector_instance_id)
 }

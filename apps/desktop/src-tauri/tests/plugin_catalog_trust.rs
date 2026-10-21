@@ -251,45 +251,11 @@ fn resolver_selects_the_highest_stable_compatible_release() {
 }
 
 #[test]
-fn package_asset_formatter_is_closed_and_preserves_both_registered_urls() {
-    use desktop_core::plugins::{
-        dlubal_rfem::Package as DlubalRfemPackage, rhino::Package as RhinoPackage,
-    };
-
-    let rfem =
-        ReleaseManifestV1::decode(&serde_json::to_vec(&fixtures::release()).unwrap()).unwrap();
-    let rhino =
-        ReleaseManifestV1::decode(&serde_json::to_vec(&rhino_release::release()).unwrap()).unwrap();
-
-    assert_eq!(
-        DlubalRfemPackage::expected_asset_url(&rfem).unwrap(),
-        "https://github.com/XIAOYUGAN666/opendesign-plugin-releases/releases/download/plugin-dlubal-rfem-v0.1.0/dlubal-rfem-0.1.0-windows-x86_64-rfem-6.14.0013.249-dlubal-api-2.14.13.zip"
-    );
-    assert_eq!(
-        RhinoPackage::expected_asset_url(&rhino).unwrap(),
-        "https://github.com/XIAOYUGAN666/rhino-mcp-releases/releases/download/plugin-rhino-v0.1.0/rhino-0.1.0-windows-x86_64.zip"
-    );
-
-    let mut unknown = rhino.clone();
-    unknown.package_id = "unregistered".into();
-    assert_eq!(
-        RhinoPackage::expected_asset_url(&unknown),
-        Err(PluginError::InvalidContract)
-    );
-    let mut unsafe_artifact = rhino;
-    unsafe_artifact.artifact_variant_id = "../attacker".into();
-    assert_eq!(
-        RhinoPackage::expected_asset_url(&unsafe_artifact),
-        Err(PluginError::InvalidContract)
-    );
-}
-
-#[test]
 fn python_rhino_signer_fixture_verifies_with_the_rust_publisher_contract() {
     use desktop_core::plugins::host::catalog::CatalogV1;
 
     let catalog = CatalogV1::decode(include_bytes!(
-        "../../../backend/plugins/rhino/tests/fixtures/rhino_catalog_signer_v1.json"
+        "fixtures/plugins/python-release-signer.json"
     ))
     .unwrap();
     let signing_key = SigningKey::from_bytes(&[7; 32]);
@@ -363,12 +329,13 @@ fn production_policy_accepts_only_current_publisher_roots_and_rejects_retired_re
 
 #[test]
 fn retired_bundled_catalog_cannot_discover_or_install_old_releases() {
-    use desktop_core::plugins::host::catalog::CatalogV1;
-    let catalog =
-        CatalogV1::decode(include_bytes!("../resources/plugins/catalog.v1.json")).unwrap();
-    assert!(catalog.releases.is_empty());
-    assert!(catalog
-        .select_latest("dlubal-rfem", "6.14.0013.249")
-        .is_err());
-    assert!(catalog.select_latest("rhino", "8.26.25349.19001").is_err());
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    assert!(!root.join("resources/plugins/catalog.v1.json").exists());
+    let config: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(root.join("tauri.conf.json")).unwrap()).unwrap();
+    assert!(!config["bundle"]["resources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|path| path == "resources/plugins/catalog.v1.json"));
 }

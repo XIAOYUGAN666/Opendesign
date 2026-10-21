@@ -1,10 +1,4 @@
-use desktop_core::plugins::{
-    commands::InstallRequest,
-    dlubal_rfem::Package as DlubalRfemPackage,
-    host::types::{Compatibility, ReleaseManifestV1, SoftwareIdentityV1},
-    manager::PluginViewV1,
-    presentation::presentation_for,
-};
+use desktop_core::plugins::host::types::{Compatibility, ReleaseManifestV1, SoftwareIdentityV1};
 use serde_json::json;
 
 #[test]
@@ -40,7 +34,7 @@ fn active_generic_intents_reject_unsafe_identities_revisions_and_extra_authority
 
 #[test]
 fn v3_operation_events_preserve_generic_uninstall_and_purge() {
-    use desktop_core::plugins::operation::{PluginOperationV2, PluginOperationV3};
+    use desktop_core::plugins::operation::PluginOperationV3;
     for kind in ["uninstall", "purge"] {
         let input = json!({
             "schemaVersion":3,"operationId":uuid::Uuid::new_v4(),"packageId":"fixture-engineering",
@@ -49,7 +43,6 @@ fn v3_operation_events_preserve_generic_uninstall_and_purge() {
             "startedAtMs":1,"updatedAtMs":2,"error":null
         });
         let operation: PluginOperationV3 = serde_json::from_value(input.clone()).unwrap();
-        assert!(PluginOperationV2::try_from(operation.clone()).is_err());
         assert_eq!(serde_json::to_value(operation).unwrap(), input);
     }
 }
@@ -334,152 +327,6 @@ fn release_never_substitutes_an_incompatible_runtime_or_prerelease() {
 }
 
 #[test]
-fn install_request_is_package_tagged_and_only_rfem_accepts_a_software_selector() {
-    let rfem = json!({
-        "packageId": "dlubal-rfem",
-        "requestId": "00000000-0000-0000-0000-000000000001",
-        "expectedRevision": 1,
-        "softwareIdentity": "si_0123456789abcdef0123456789abcdef"
-    });
-    assert!(serde_json::from_value::<InstallRequest>(rfem.clone()).is_ok());
-
-    let mut missing_rfem_identity = rfem;
-    missing_rfem_identity
-        .as_object_mut()
-        .unwrap()
-        .remove("softwareIdentity");
-    assert!(serde_json::from_value::<InstallRequest>(missing_rfem_identity).is_err());
-
-    let rhino = json!({
-        "packageId": "rhino",
-        "requestId": "00000000-0000-0000-0000-000000000002",
-        "expectedRevision": 1
-    });
-    assert!(serde_json::from_value::<InstallRequest>(rhino.clone()).is_ok());
-    for (field, value) in [
-        (
-            "softwareIdentity",
-            json!("si_0123456789abcdef0123456789abcdef"),
-        ),
-        ("path", json!("C:\\Users\\private\\Rhino.exe")),
-        ("port", json!(45823)),
-        ("processId", json!(4242)),
-    ] {
-        let mut unsafe_rhino = rhino.clone();
-        unsafe_rhino[field] = value;
-        assert!(
-            serde_json::from_value::<InstallRequest>(unsafe_rhino).is_err(),
-            "Rhino install request must reject {field}"
-        );
-    }
-}
-
-#[test]
-fn plugin_detail_variants_reject_fields_owned_by_the_other_package() {
-    let rfem = json!({
-        "schemaVersion": 1,
-        "packageId": "dlubal-rfem",
-        "displayName": "Dlubal RFEM",
-        "presentation": presentation_for("dlubal-rfem").unwrap(),
-        "pluginVersion": null,
-        "connectorInstanceId": null,
-        "generation": null,
-        "revision": 1,
-        "operationId": null,
-        "error": null,
-        "detail": {
-            "kind": "dlubalRfem",
-            "softwareState": "notDetected",
-            "installationState": "notInstalled",
-            "processState": "stopped",
-            "attachmentState": "detached",
-            "credentialConfigured": false,
-            "secretRevision": 0,
-            "detectedSoftware": null
-        }
-    });
-    let rhino = json!({
-        "schemaVersion": 1,
-        "packageId": "rhino",
-        "displayName": "Rhino",
-        "presentation": presentation_for("rhino").unwrap(),
-        "pluginVersion": null,
-        "connectorInstanceId": null,
-        "generation": null,
-        "revision": 1,
-        "operationId": null,
-        "error": null,
-        "detail": {
-            "kind": "rhino",
-            "softwareState": "notDetected",
-            "installationState": "notInstalled",
-            "connectionState": "waitingForRhino",
-            "providerState": "stopped",
-            "attachmentState": "detached",
-            "nativePackageVersion": null,
-            "activationRequired": false,
-            "ready": false
-        }
-    });
-
-    assert!(serde_json::from_value::<PluginViewV1>(rfem.clone()).is_ok());
-    assert!(serde_json::from_value::<PluginViewV1>(rhino.clone()).is_ok());
-
-    let mut rfem_with_rhino_field = rfem;
-    rfem_with_rhino_field["detail"]["connectionState"] = json!("waitingForRhino");
-    assert!(serde_json::from_value::<PluginViewV1>(rfem_with_rhino_field).is_err());
-
-    let mut rhino_with_rfem_field = rhino;
-    rhino_with_rfem_field["detail"]["credentialConfigured"] = json!(false);
-    assert!(serde_json::from_value::<PluginViewV1>(rhino_with_rfem_field).is_err());
-}
-
-#[test]
-fn generic_host_accepts_valid_package_metadata_but_rfem_policy_rejects_incompatible_builds() {
-    for (key, value) in [
-        (
-            "adapter",
-            json!({"distribution":"dlubal.api", "version":"2.15.0"}),
-        ),
-        (
-            "software",
-            json!({"product":"dlubal-rfem", "major":6, "supportedBuilds":["6.14.0013.250"]}),
-        ),
-    ] {
-        let mut changed = release();
-        changed[key] = value;
-        let generic = ReleaseManifestV1::decode(&serde_json::to_vec(&changed).unwrap())
-            .expect("package-neutral Host must not enforce RFEM version policy");
-
-        assert!(
-            DlubalRfemPackage::validate_release(&generic).is_err(),
-            "RFEM package policy must reject {key} changes"
-        );
-    }
-}
-
-#[test]
-fn rfem_package_rejects_native_payloads_even_when_the_generic_host_accepts_them() {
-    let mut value = release();
-    value["components"] = json!([
-        {"kind":"provider", "id":"dlubal-rfem"},
-        {"kind":"native", "id":"test-native"}
-    ]);
-    value["native"] = json!({
-        "packageId":"test-native",
-        "version":"1.0.0",
-        "relativePath":"native/test-native-1.0.0.yak",
-        "sha256":format!("sha256:{}", "e".repeat(64)),
-        "contractVersion":1,
-        "contractDigest":format!("sha256:{}", "f".repeat(64)),
-        "pluginId":"74a1e8f4-1134-4686-a3e5-ee8bf393dec9"
-    });
-    let generic = ReleaseManifestV1::decode(&serde_json::to_vec(&value).unwrap()).unwrap();
-
-    assert!(DlubalRfemPackage::validate_release(&generic).is_err());
-}
-
-#[test]
 fn shared_software_identity_contract_accepts_rhino_without_rfem_owner_types() {
     let rhino = SoftwareIdentityV1 {
         safe_identity: "si_0123456789abcdef0123456789abcdef".into(),
@@ -534,6 +381,9 @@ fn generic_host_contract_accepts_third_identity_without_client_execution_fields(
     ))
     .unwrap();
     let definitions = schema["$defs"].as_object().unwrap();
+    assert!(schema["properties"].get("previous").is_none());
+    assert!(!definitions.contains_key("HostContractV2"));
+    assert!(!definitions.contains_key("PluginPackageIdV2"));
     for name in [
         "InstallPluginRequestV3",
         "PluginOperationV3",
@@ -558,6 +408,9 @@ fn generic_host_contract_accepts_third_identity_without_client_execution_fields(
         "downloadUrl",
         "command",
         "softwarePath",
+        "softwareIdentity",
+        "port",
+        "processId",
         "tool",
         "sdkParameters",
     ] {
@@ -578,6 +431,9 @@ fn generic_host_contract_accepts_third_identity_without_client_execution_fields(
         "downloadUrl",
         "command",
         "softwarePath",
+        "softwareIdentity",
+        "port",
+        "processId",
         "tool",
         "sdkParameters",
     ] {
@@ -620,9 +476,7 @@ fn standard_root_is_sufficient_for_generic_presentation_without_optional_extensi
 
 #[test]
 fn generic_operation_registry_preserves_identity_revision_and_rejects_unsafe_records() {
-    use desktop_core::plugins::operation::{
-        OperationRegistry, OperationTarget, PluginOperationV2, PluginOperationV3,
-    };
+    use desktop_core::plugins::operation::{OperationRegistry, OperationTarget, PluginOperationV3};
     use std::sync::{atomic::AtomicBool, Arc};
     let root = tempfile::tempdir().unwrap();
     let registry = OperationRegistry::open(root.path()).unwrap();
@@ -653,7 +507,7 @@ fn generic_operation_registry_preserves_identity_revision_and_rejects_unsafe_rec
     let changed = registry.cancel_requested(&id.to_string()).unwrap();
     assert_eq!(changed.package_id, "fixture-engineering");
     assert_eq!(changed.revision, 2);
-    assert!(PluginOperationV2::try_from(changed).is_err());
+    assert_eq!(changed.schema_version, 3);
     let reopened = OperationRegistry::open(root.path()).unwrap();
     assert_eq!(
         reopened

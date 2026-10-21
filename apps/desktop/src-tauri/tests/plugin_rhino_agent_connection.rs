@@ -1,8 +1,5 @@
 use desktop_core::plugins::{
-    host::{
-        agent_connection::{AgentPluginClient, ConnectorDescriptor, HostSnapshot},
-        types::PluginError,
-    },
+    host::agent_connection::AgentPluginClient,
     rhino::{
         lifecycle::{
             AuthenticatedBridge, LifecycleAction, LifecycleAdmission, LifecyclePhase,
@@ -32,42 +29,6 @@ fn lifecycle() -> RhinoLifecycle {
             agent_credential_available: true,
         },
     )
-}
-
-#[tokio::test]
-async fn host_snapshot_rejects_unregistered_package_ids_before_network_access() {
-    let client = AgentPluginClient::new(
-        "http://127.0.0.1:1",
-        "runtime-token-0123456789abcdef0123456789".into(),
-    )
-    .unwrap();
-    let connector = format!("ci_{}", "a".repeat(32));
-    let build = format!("sha256:{}", "b".repeat(64));
-    let catalog = format!("sha256:{}", "c".repeat(64));
-    let software = format!("si_{}", "d".repeat(32));
-    let snapshot = HostSnapshot {
-        schema_version: 1,
-        host_generation: "123e4567-e89b-12d3-a456-426614174000",
-        revision: 1,
-        lease_ttl_seconds: 30,
-        connectors: vec![ConnectorDescriptor {
-            connector_instance_id: &connector,
-            package_id: "not-registered",
-            plugin_version: "0.1.0",
-            artifact_variant_id: "windows-x86_64-test",
-            provider_build_id: &build,
-            generation: 1,
-            url: "http://127.0.0.1:8765/mcp".into(),
-            bearer_token: "provider-token-0123456789abcdef0123456789",
-            tool_catalog_digest: &catalog,
-            software_identity: &software,
-        }],
-    };
-
-    assert_eq!(
-        client.replace(&snapshot).await.unwrap_err(),
-        PluginError::InvalidContract
-    );
 }
 
 #[tokio::test]

@@ -21,24 +21,6 @@ const MAX_OPERATION_RECORDS: usize = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub enum PluginPackageIdV2 {
-    #[serde(rename = "dlubal-rfem")]
-    DlubalRfem,
-    #[serde(rename = "rhino")]
-    Rhino,
-}
-
-impl PluginPackageIdV2 {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::DlubalRfem => "dlubal-rfem",
-            Self::Rhino => "rhino",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
 pub enum PluginOperationKindV2 {
     Install,
     Update,
@@ -74,25 +56,6 @@ pub enum PluginOperationStageV2 {
 
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PluginOperationV2 {
-    pub schema_version: u32,
-    pub operation_id: String,
-    pub package_id: PluginPackageIdV2,
-    pub kind: PluginOperationKindV2,
-    pub state: PluginOperationStateV2,
-    pub stage: PluginOperationStageV2,
-    pub revision: u64,
-    pub bytes_completed: Option<u64>,
-    pub bytes_total: Option<u64>,
-    pub cancel_requested: bool,
-    pub can_cancel: bool,
-    pub started_at_ms: u64,
-    pub updated_at_ms: u64,
-    pub error: Option<PluginError>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginOperationV3 {
     #[schemars(range(min = 3, max = 3))]
     pub schema_version: u32,
@@ -113,29 +76,9 @@ pub struct PluginOperationV3 {
     pub error: Option<PluginError>,
 }
 
-impl TryFrom<PluginOperationV3> for PluginOperationV2 {
-    type Error = PluginError;
-    fn try_from(mut operation: PluginOperationV3) -> Result<Self, Self::Error> {
-        if matches!(
-            operation.kind,
-            PluginOperationKindV2::Uninstall | PluginOperationKindV2::Purge
-        ) || matches!(
-            operation.stage,
-            PluginOperationStageV2::Removing | PluginOperationStageV2::Purging
-        ) {
-            return Err(PluginError::UnsupportedOperation);
-        }
-        operation.schema_version = 2;
-        serde_json::from_value(
-            serde_json::to_value(operation).map_err(|_| PluginError::InvalidContract)?,
-        )
-        .map_err(|_| PluginError::UnsupportedOperation)
-    }
-}
-
 impl PluginOperationV3 {
     fn validate(&self) -> Result<(), PluginError> {
-        if !matches!(self.schema_version, 2 | 3)
+        if self.schema_version != 3
             || !super::host::types::valid_domain_id(&self.package_id)
             || Uuid::parse_str(&self.operation_id).is_err()
             || self.revision == 0
@@ -211,7 +154,7 @@ impl OperationRegistry {
                 return Err(PluginError::Tampered);
             };
             let operation_id = Uuid::parse_str(file_stem).map_err(|_| PluginError::Tampered)?;
-            let mut persisted = read_json_snapshot::<PersistedOperationV3>(
+            let persisted = read_json_snapshot::<PersistedOperationV3>(
                 &path,
                 None,
                 MAX_OPERATION_BYTES,
@@ -222,8 +165,8 @@ impl OperationRegistry {
                 .operation
                 .validate()
                 .map_err(|_| PluginError::Tampered)?;
-            if !matches!(persisted.schema_version, 2 | 3)
-                || !matches!(persisted.operation.schema_version, 2 | 3)
+            if persisted.schema_version != 3
+                || persisted.operation.schema_version != 3
                 || persisted.schema_version != persisted.operation.schema_version
                 || !super::host::types::valid_domain_id(&persisted.operation.package_id)
                 || persisted.operation.operation_id != operation_id.to_string()
@@ -237,7 +180,6 @@ impl OperationRegistry {
             if let Some(request_id) = persisted.target_request_id.as_deref() {
                 Uuid::parse_str(request_id).map_err(|_| PluginError::Tampered)?;
             }
-            persisted.operation.schema_version = 3;
             entries.insert(
                 persisted.operation.operation_id.clone(),
                 OperationEntry {
@@ -265,12 +207,11 @@ impl OperationRegistry {
 
     pub fn create(
         &self,
-        mut operation: PluginOperationV3,
+        operation: PluginOperationV3,
         target: OperationTarget,
         cancelled: Arc<AtomicBool>,
     ) -> Result<PluginOperationV3, PluginError> {
         operation.validate()?;
-        operation.schema_version = 3;
         let entry = OperationEntry {
             operation: operation.clone(),
             target,
@@ -612,7 +553,7 @@ mod tests {
     fn queued(operation_id: &str) -> PluginOperationV3 {
         let now = now_ms().unwrap();
         PluginOperationV3 {
-            schema_version: 2,
+            schema_version: 3,
             operation_id: operation_id.into(),
             package_id: "rhino".into(),
             kind: PluginOperationKindV2::Install,
@@ -630,7 +571,7 @@ mod tests {
     }
 
     #[test]
-    fn removal_operations_reopen_without_entering_the_legacy_facade() {
+    fn removal_operations_reopen_with_generic_identity() {
         for (kind, stage) in [("uninstall", "removing"), ("purge", "purging")] {
             let root = tempfile::tempdir().unwrap();
             let mut value = serde_json::to_value(queued(&Uuid::new_v4().to_string())).unwrap();
@@ -658,10 +599,7 @@ mod tests {
             let restored_json = serde_json::to_value(&restored).unwrap();
             assert_eq!(restored_json["kind"], kind);
             assert_eq!(restored_json["stage"], stage);
-            assert_eq!(
-                PluginOperationV2::try_from(restored).unwrap_err(),
-                PluginError::UnsupportedOperation
-            );
+            assert_eq!(restored.schema_version, 3);
         }
     }
 
@@ -748,9 +686,10 @@ mod tests {
     }
 
     #[test]
-    fn legacy_v2_record_reopens_as_generic_and_keeps_the_v2_facade() {
+    fn retired_v2_record_is_rejected_without_migration() {
         let root = tempfile::tempdir().unwrap();
-        let operation = queued(&Uuid::new_v4().to_string());
+        let mut operation = queued(&Uuid::new_v4().to_string());
+        operation.schema_version = 2;
         let record = PersistedOperationV3 {
             schema_version: 2,
             operation: operation.clone(),
@@ -770,13 +709,9 @@ mod tests {
             MAX_OPERATION_LOG_BYTES,
         )
         .unwrap();
-        let registry = OperationRegistry::open(root.path()).unwrap();
-        let generic = registry.get(&operation.operation_id).unwrap();
-        assert_eq!(generic.schema_version, 3);
-        assert_eq!(generic.package_id, "rhino");
-        let legacy = PluginOperationV2::try_from(generic).unwrap();
-        assert_eq!(legacy.schema_version, 2);
-        assert_eq!(legacy.package_id, PluginPackageIdV2::Rhino);
-        assert_eq!(legacy.revision, operation.revision);
+        match OperationRegistry::open(root.path()) {
+            Err(error) => assert_eq!(error, PluginError::Tampered),
+            Ok(_) => panic!("retired operation schema was accepted"),
+        }
     }
 }

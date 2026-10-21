@@ -45,8 +45,8 @@
 | T32       | RFEM精确构建、当前制品八工具与工程后条件、原生安装／凭据／审批／结束／资源结算已验收；最新前端595、浏览器22及专用EndTask1通过，生产构建通过                                                                                                         | P `76ecaaf` 与 M `ba59fb3ba47dc4c59b32765d0dd2bdd7ed273563` 均已推送并精确核实；P原Actions四作业成功；M消费端CI旧输入失败的修复及最新结果另记，T33–T36仍开放                                                                                                                                                                  |
 | T33       | 精确Rhino及正常Host更新／加载、累计67工具与3项禁用限制、混合审批及工程后条件验收；最新原生122、Provider498／4skip、精确SDK16、身份14、详情42通过；T34联合矩阵另验                                                                                   | P `9a0c047c40b7ab44da3941b267f52419d7894b43` 已普通推送并精确核实；M本任务提交及远程核验见ledger，不公开Stable                                                                                                                                                                                                                |
 | T34       | A/B/C、结束审批／busy、原安装继续／同进程卸载重装、最新015只读工程及同Host重连、原生UI分层验收；Agent161定向／完整1295、Desktop600、Rust515等按实测记录，未执行组合明确保留                                                                         | P增量79b2225及四项Actions成功；M运行修复fd3072e0已推送，本任务验收文档Commit／Push核验见ledger；T35／T36开放                                                                                                                                                                                                                  |
-| T35       | 进行中：两把独立新密钥及Environment已验证；真实draft签名Actions39390100855／39390108909成功，Rust生产Host对两原ZIP交叉验签通过。当前验收RFEM0.1.1／Rhino0.1.15已由正常Host卸载成功且维护ACK完成，Yak已无rhino-mcp-bridge；111项旧残留清理4.271GiB。 | 现仅两个新ID／公钥，旧RFEM ID、Rhino旧公钥及previousPublicKeys／签名fallback均删除；旧catalog零条目。新签名通过／旧签名拒绝回归已RED→GREEN；完整Rust及冷启动继续验证。正式Stable／市场仍未发布，T35整体不提前完成。                                                                                                           |
-| 其他任务  | 尚未验收                                                                                                                                                                                                                                            | 无任务 Commit／Push                                                                                                                                                                                                                                                                                                           |
+| T35 | 已完成：RFEM 0.1.1、Rhino 0.1.15、正式市场序号 1 经用户批准公开；原字节匿名下载、生产 Host 验签、同 commit 市场及离线缓存、实际安装／配置入口复验通过 | P `af517f7007d40622f40f2338194ed1a43b10cd1a`、M `8ff46fa797eefc55125c8b26c52c37bd67335369` 均已普通 Push 并核实；P 四项 CI 成功；精确发行摘要见本任务正文 |
+| T36 | 已完成代码退役与最终验收：旧 Provider 父目录删除，通用凭据／V3 操作为唯一当前入口；Agent1296、Jest602、Rust499通过，真实默认 Host 冷启动及8／70预览复验通过 | 既有格式220文件及无关Todo历史E2E1失败如实保留；两仓库提交／普通Push／远程SHA核验记入ledger，不改变已批准Stable字节 |
 
 初始实施会话未暴露角色参数时，按已批准 TOML 显式派发模型／强度；当前接口已暴露 `agent_type`，直接使用已加载的 od_explorer／od_deep_analyst／od_implementer／od_reviewer／od_verifier 角色，不静默继承或回退。曾发生 pending_init 名额与模型容量限制，按实际 live 状态恢复任务，不据此声称任务完成。最多 3 子智能体，不含主智能体。
 
@@ -281,7 +281,7 @@ T01/T02 共用probe helper/fixture，写这些文件时串行；只在各自独�
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Desktop `M/apps/desktop`                             | `pnpm test --runTestsByPath <该任务列出的真实__tests__文件>`；pnpm直接传script参数，不额外插入`--`。Jest30/Next配置testMatch为src下__tests__；错误path／collect不算有效红灯                                                                                                                                       |
 | Desktop browser `M/apps/desktop`                     | `pnpm exec playwright test tests/e2e/plugin-management.spec.ts tests/e2e/skill-catalog.spec.ts`；审批专项 `pnpm exec playwright test tests/e2e/approval-presentation.spec.ts`。当前playwright.config.ts workers=1/fullyParallel=false，并启动现有Agent/API fixture；不套knowledge专用配置                         |
-| Agent `M/apps/backend/agent-server`                  | 每Task的`.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q <files>`；full=`uv run --frozen python -m pytest -q`。T34重复测试的三个integration文件分别由T19/T20/T22创建；T36源码独立性断言归现有test_plugin_graph_factory.py                                                                            |
+| Agent `M/apps/backend/agent-server`                  | 每Task的`.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q <files>`；full=`uv run --frozen python -m pytest -q`。T34重复测试的三个integration文件分别由T19/T20/T22创建；T36源码独立性断言归 Agent 自有 tests/settings/test_plugin_retirement.py；工具别名 inventory 使用 tests/fixtures/approved-plugin-tool-names.json（已批准 Stable preview 的测试专用派生，非运行时目录）                                                                            |
 | Tauri `M/apps/desktop/src-tauri`                     | `cargo test --test <该任务.rs去扩展名>`；owner full依次`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`、`cargo check`。共享dirty文件的fmt失败只定位，不全目录write格式化                                                                                                           |
 | P根 `D:/AI/opendesign-plugins`（未来）               | stdlib unittest的-s tests／-p参数对应T06/T07/T08 Files；无根Python项目／共享venv。crypto验证通过T09独立fixture环境的工具CLI，后续真实Provider仍独立                                                                                                                                                               |
 | RFEM Python `P/plugins/dlubal-rfem/provider`（未来） | `uv lock --check`；`uv run --frozen --extra test python -m pytest -q`；`uv run --frozen --extra test ruff format --check dlubal_rfem_mcp tests scripts`；`uv run --frozen --extra test ruff check dlubal_rfem_mcp tests scripts`；`uv run --frozen --extra test mypy dlubal_rfem_mcp`。T03此前在M当前RFEM项目验证 |
@@ -840,7 +840,7 @@ assert!(busy_replace_and_delete_leave_key_and_old_resource_unchanged);
 
 **官方接点／Interfaces:** `ensure_provider(package_id: &str, configuration: &PluginConfigurationV1) -> Result<ConnectorDescriptorV2,PluginError>`；`reconcile_provider(package_id: &str) -> Result<PluginViewV2,PluginError>`。现有 owned process_tree、IPv4 loopback、safe generation bearer、bounded ready仍同一Host；receipt入口只能是受信包内固定python/module，不通用shell；T14在runtime定义 `observe_provider_status(package_id: &str) -> Result<ProviderExecutionViewV1,PluginError>`，仅解析已签名Provider lifecycle schema的有界状态帧（每帧≤16KiB，generation/递增sequence校验）；直到fresh状态被确认才把idle视为结清，丢帧/EOF/stale为unverifiable，不从错误字符串推断idle。native routines table按kind/version，实现已支持Windows适配；AgentPluginClient.consume T05 RFEMDiagnosticV2/DiagnosticResponseV2；T18已有只读primitive，实际维护借用／固定V2 handler联验归T20，不向仍为V1的diagnostics/rfem路径投V2请求。
 
-- [ ] **Step 1：test_install_default_enable_without_key_keeps_signed_preview、test_missing_required_secret_does_not_start_engineering_provider、test_read_only_verification_is_bounded_and_non_billable_probe_is_separate、test_unreachable_is_not_authentication_failure、test_disabled_plugin_keeps_retained_scope_transport、test_matching_transport_reconnect_does_not_change_configuration、test_recovery_is_bounded_and_never_replays_action。** 无依赖关闭才停服务，软件断连返回连接状态；metadata→软件就绪不更普通配置；错误bearer/endpoint拒绝。
+- [x] **Step 1：test_install_default_enable_without_key_keeps_signed_preview、test_missing_required_secret_does_not_start_engineering_provider、test_read_only_verification_is_bounded_and_non_billable_probe_is_separate、test_unreachable_is_not_authentication_failure、test_disabled_plugin_keeps_retained_scope_transport、test_matching_transport_reconnect_does_not_change_configuration、test_recovery_is_bounded_and_never_replays_action。** 无依赖关闭才停服务，软件断连返回连接状态；metadata→软件就绪不更普通配置；错误bearer/endpoint拒绝。
 
 ```rust
 assert!(installed_enabled_without_key && signed_preview_visible);
@@ -849,14 +849,16 @@ assert!(disabled_but_retained_transport_alive);
 assert!(reader_eof_is_unverifiable && dispatch_count <= 1);
 ```
 
-- [ ] **Step 2：Run（Tauri）** `cargo test --test plugin_lifecycle`、`cargo test --test plugin_host_boundaries`；先因手动start/attach及早停旧资源断言 FAIL。
-- [ ] **Step 3：实现共同runtime/routines并从两lifecycle收敛通用过程。** 5秒退避至30秒±20%jitter仅本机软件/端口/transport检测，零Dlubal业务RPC；crash恢复10分钟最多5次、1/2/4/8/30秒jitter。启动工程模式前校验 required slots 和实际软件条件，无Key只发布安装/预览状态；保存不认证，工程session仍由Provider连接。新Key／显式验证／软件首次可达可触发一次只读验证，按既有operation/requestId与secret/resource revision合并；认证/授权/配额/不兼容停止自动RPC重试。consume T11 verify请求，在现有operation／维护保护下经固定Agent诊断／实际Provider验证，禁止任意工具代理；T18真诊断接线未完成时保持unverified/unsupported，不以list_tools充当认证。验证15秒预算、同步RPC尚未结束保留busy，确认纯只读且无其他依赖时才允许已有owned process-tree清理，不能杀RFEM或新增worker。把现有一次ready stdout reader续为单一bounded状态reader，ready/status schema来自Provider typed发行资料，Host不解释tool业务结果；RFEM从OperationControl真实摘要输出，Rhino不确定dispatch保持unknown。构建用 metadata-only 不作为正常缺Key启动策略，也不标工程ready；声明→真实连接采用P03确认的bootstrap/连接接点，状态区分storedUnverified/softwareUnavailable/verifying/authenticationFailed/authorizationRestricted/quotaRestricted/apiAccessRestricted/connected；同artifact/build/catalog/普通config可安全重建transport，先确认无未结调用／后台写，保留logical引用，T21重绑定；重启型普通R2不可借此绕过R1引用。
-- [ ] **Step 4：lifecycle/boundary tests PASS＋agent_connection目标测试。** 构造端口冲突/错误ready/owned tree失败；标准tool error与Hostprocess error区别，token不经proxy、不写MCP config，无软件无需全局Python。
-- [ ] **Step 5：出口／失败：** 共享process机制可用现有routine服务第三名字；无真实metadata包时只fixture验，T29/T30绿灯前不声称RFEM/Rhino无软件已接通。用户软件从不被停/重启。
+- [x] **Step 2：Run（Tauri）** `cargo test --test plugin_lifecycle`、`cargo test --test plugin_host_boundaries`；先因手动start/attach及早停旧资源断言 FAIL。
+- [x] **Step 3：实现共同runtime/routines并从两lifecycle收敛通用过程。** 实现沿已有10秒Host调和周期进行本机transport准备，零Dlubal业务RPC；推荐5–30秒jitter及10分钟5次crash计数仅有独立策略primitive，尚未接入生产调和调用，不将其测试通过表述为真实节流生效（最终ruling见下）。启动工程模式前校验 required slots 和实际软件条件，无Key只发布安装/预览状态；保存不认证，工程session仍由Provider连接。新Key／显式验证／软件首次可达可触发一次只读验证，按既有operation/requestId与secret/resource revision合并；认证/授权/配额/不兼容停止自动RPC重试。consume T11 verify请求，在现有operation／维护保护下经固定Agent诊断／实际Provider验证，禁止任意工具代理；T18真诊断接线未完成时保持unverified/unsupported，不以list_tools充当认证。验证15秒预算、同步RPC尚未结束保留busy，确认纯只读且无其他依赖时才允许已有owned process-tree清理，不能杀RFEM或新增worker。把现有一次ready stdout reader续为单一bounded状态reader，ready/status schema来自Provider typed发行资料，Host不解释tool业务结果；RFEM从OperationControl真实摘要输出，Rhino不确定dispatch保持unknown。构建用 metadata-only 不作为正常缺Key启动策略，也不标工程ready；声明→真实连接采用P03确认的bootstrap/连接接点，状态区分storedUnverified/softwareUnavailable/verifying/authenticationFailed/authorizationRestricted/quotaRestricted/apiAccessRestricted/connected；同artifact/build/catalog/普通config可安全重建transport，先确认无未结调用／后台写，保留logical引用，T21重绑定；重启型普通R2不可借此绕过R1引用。
+- [x] **Step 4：lifecycle/boundary tests PASS＋agent_connection目标测试。** 构造端口冲突/错误ready/owned tree失败；标准tool error与Hostprocess error区别，token不经proxy、不写MCP config，无软件无需全局Python。
+- [x] **Step 5：出口／失败：** 共享process机制可用现有routine服务第三名字；无真实metadata包时只fixture验，T29/T30绿灯前不声称RFEM/Rhino无软件已接通。用户软件从不被停/重启。
 
 **已执行的组件验收：** 2026-10-14 最终冻结11源码，官方VS环境单job `cargo test -j1 --no-fail-fast` 实际exit0，46 summaries／323 passed／0 failed／11既有ignored、零warning；fmt／Clippy／check／scoped diff-check通过，Sol High两轮scoped复审批准。保留原真实Provider bootstrap，第三内部插件使用原独立builder与真实embedded runtime、issued typed schema，零tool dispatch。已发表RFEM父退出仍保留Job／descriptor和descendant，拒绝新generation，actual shutdown回收；Rhino候选readiness通过后才提交／发表，CAS失败清除活动generation，旧owner不覆写。原319／fix1-v1 322各版本全量、所有行为RED及两次LNK1104环境失败独立保留，不套用到新源码。
 
-**T14交付时未完成的生产接线（T20对应接线现已通过其独立验收）：** 上述Step中的真实维护、15秒SDK诊断／合并、自动重连、生产状态输出尚未因此完成，不将五个复选框整体提前勾选。T20接通权威资源adapter、Host实际caller和V2固定验证；T21接通retained rebind；T29／T30随Provider唯一typed source提供真实bootstrap／状态decoder；T24联验IPC。T14交付时generic ensure为Unsupported、reconcile仅view、observe为Unknown；缺必需Key零工程启动／RPC，普通desired保存独立。未保存配置revision0不能伪造AgentResourceRef≥1，首次资源准备须先经同一snapshot/CAS保存已验证defaults。后续联合验收后才完成对应未勾选产品行为。
+**T14交付时未完成的生产接线（T20对应接线现已通过其独立验收）：** 本段记录T14交付当时的状态；真实维护、只读SDK诊断／合并、自动重连和生产状态输出当时尚未完成，未提前勾选。T20接通权威资源adapter、Host实际caller和V2固定验证；T21接通retained rebind；T29／T30随Provider唯一typed source提供真实bootstrap／状态decoder；T24联验IPC。T14交付时generic ensure为Unsupported、reconcile仅view、observe为Unknown；缺必需Key零工程启动／RPC，普通desired保存独立。未保存配置revision0不能伪造AgentResourceRef≥1，首次资源准备须先经同一snapshot/CAS保存已验证defaults。后续联合验收后才完成对应未勾选产品行为。
+
+**最终联合关闭（2026-10-21）：** T20／T21／T24／T29／T30及T32–T35已分别完成实际接线和验收，T36完整Rust499（含生命周期／边界／连接与当前generic owner测试）及真实Host冷启动／缺Key预览补齐其交付时保留的产品接线项。复选框现按这些累计证据关闭，不将T14早期fixture追认为实机通过。Spec8.3的退避表明确为推荐目标默认值；当前实际后台调和沿既有10秒周期，保持原maintenance／unknown／retained-owner准入和零工程重放，不另建调度器。本期没有宣称推荐jitter／10分钟5次策略已实际生效；若要把精确节流参数提升为强制运行契约，须在同一owner接线并以时钟／崩溃负例及生产caller测试验收，现有primitive测试单独通过不足以证明该点。
 
 ### Task 15 / T15：Rhino 延迟 Yak 安装、加载与 retry
 
@@ -1861,11 +1863,11 @@ RFEM 后续正式安装 `d35206a6-16f8-450a-82ee-fc08a1c72853` 已完成：默�
 
 **Files:**
 
-- Retire `M/apps/backend/plugins/dlubal-rfem/`、`M/apps/backend/plugins/rhino/` 的Provider/native/contracts/build/test源码（准确副本已在P且独立通过；不是只按目录名删除）
-- Modify `M/apps/backend/plugins/{AGENTS.md,docs/architecture.md,docs/README.md}` 为迁出后owner/契约发行边界（不可声称仍有本地Provider运行源码）
+- Retire 整个 `M/apps/backend/plugins/`（用户追加明确授权）：已迁往 P 的 Provider/native/contracts/build/test 源码、过期构建产物及旧说明；准确副本与替代路径须有验证证据，不保留空目录或旧开发入口。
+- Create `M/docs/architecture/plugin-delivery.md`，承接有效的 owner／契约发行边界；更新根规则、文档地图和文档检查入口，不重建已退役的 `M/apps/backend/plugins/`。
 - 已提前移除 `M/apps/desktop/src/components/plugins/plugins/{dlubal-rfem/detail.tsx,dlubal-rfem/credential-panel.tsx,rhino/detail.tsx,rhino/connection-panel.tsx}`（T36只复核无残留引用）
 - Modify `M/apps/desktop/src-tauri/src/plugins/{manager.rs,commands.rs,operation.rs,presentation.rs}`（清固定名单/专属产品编排与旧控制，保留安全adapter）
-- Modify `M/apps/backend/agent-server/tests/integration/test_plugin_graph_factory.py`（源码独立性替代测试）
+- Create `M/apps/backend/agent-server/tests/settings/test_plugin_retirement.py`（源码／固定注册／旧凭据 facade 的退役守卫）；Modify `M/apps/backend/agent-server/tests/agent/test_plugin_discovery.py`，Create `M/apps/backend/agent-server/tests/fixtures/approved-plugin-tool-names.json`（保留已批准 Stable 的 8／70 工具别名断言，消除主仓库 Provider 源码测试依赖）
 - Modify `M/apps/desktop/src-tauri/tests/plugin_manager.rs`（第三稳定名字的真实通用接入）
 - Modify `M/apps/desktop/src/components/plugins/__tests__/{plugin-detail.test.tsx,rhino-detail.test.tsx}`（替换旧入口断言，保留安全与回归case）
 - Modify `M/docs/{status.md,development/setup.md,development/testing.md,architecture/overview.md,architecture/target-architecture.md,CHANGELOG.md,README.md}`
@@ -1874,7 +1876,7 @@ RFEM 后续正式安装 `d35206a6-16f8-450a-82ee-fc08a1c72853` 已完成：默�
 
 **官方接点／Interfaces:** 没有新增运行API。删除前referencegraph/rg确认：M无Provider跨import/源码路径依赖、P不导入Mruntime；Native Windows软件检测/Yak/pipe/JobObject、Host trust/secret/installationjournal、Agent approval/claim/Skills/唯一Runtime全部仍被保留。当前RFEM-timber独立Skill与对应验证不按内容相同删除。
 
-- [ ] **Step 1：写 test_main_repo_has_no_provider_source_dependency、test_core_has_no_plugin_name_registration，并将固定leaf回归case迁成genericcase。** 未结oldexecution/unknown/审批先由现有owner结束并核实，用户数据/Thread/checkpoints/独立Skills不删；不能迁旧数据为新权威或删除未知证据。
+- [x] **Step 1：写 test_main_repo_has_no_provider_source_dependency、test_core_has_no_plugin_name_registration，并将固定leaf回归case迁成genericcase。** 未结oldexecution/unknown/审批先由现有owner结束并核实，用户数据/Thread/checkpoints/独立Skills不删；不能迁旧数据为新权威或删除未知证据。
 
 ```python
 assert no_main_repo_provider_source_dependency
@@ -1882,10 +1884,16 @@ assert no_new_plugin_name_requires_core_registration
 assert safety_and_independent_skill_regressions_pass
 ```
 
-- [ ] **Step 2：先运行T31源码不可见／T09第三名字／T32–T35替代证据。** 未通过相关软件不能删其旧树；旧Schema/currentdocumentation不一致先确认owner，而非批量format用户改动。
-- [ ] **Step 3：只删除已列且引用为零的旧源码/专属注册，更新最近长期文档与测试入口。** Windows递归删除前核实际绝对路径在已批准workspace内，用同一PowerShell LiteralPath处理；不删除apps/backend整体、用户安装数据、旧远程资源或运行进程。稳定长期决定若需ADR，按现有最大编号新增，不预占用户正在编辑编号，内容仅本期owner／singleformat与范围。
-- [ ] **Step 4：运行各owner要求的完整checks。** M/Desktop：check:plugin-contracts、check:skill-contracts、typecheck、pnpm test、lint、format:check、build、test:e2e；M/Tauri：cargo fmt --check、cargo clippy --all-targets -- -D warnings、cargo test、cargo check；M/Agent：uv run --frozen python -m pytest -q；P两个project各uv lock --check、fullpytest/Ruffformat/Ruffcheck/mypy、nativebuild/verifier；M根文档checker/selftests/diff-check和code修改后的graphify update .。环境/旧失败/skip逐项报告，不为“全绿”动无关模块。
-- [ ] **Step 5：整体review与停止。** SpecR01–R21（R19延后）/G01–G06/A01–A24有真实出口；新Provider源码只在P、单一市场、无固定名字新增分支，KB/child/Workspace业务无改。完成可审diff／验证后仅Commit本任务已验证hunks并核staged diff；P/main必要Push沿已定许可，无Force Push／历史改写／无关改动。PR不属本任务必要交付。不自动扩到生产部署、退出恢复或商业许可。
+- [x] **Step 2：先运行T31源码不可见／T09第三名字／T32–T35替代证据。** 未通过相关软件不能删其旧树；旧Schema/currentdocumentation不一致先确认owner，而非批量format用户改动。
+- [x] **Step 3：只删除已列且引用为零的旧源码/专属注册，更新最近长期文档与测试入口。** Windows递归删除前核实际绝对路径在已批准workspace内，用同一PowerShell LiteralPath处理；不删除apps/backend整体、用户安装数据、旧远程资源或运行进程。稳定长期决定若需ADR，按现有最大编号新增，不预占用户正在编辑编号，内容仅本期owner／singleformat与范围。
+- [x] **Step 4：运行各owner要求的完整checks。** M/Desktop：check:plugin-contracts、check:skill-contracts、typecheck、pnpm test、lint、format:check、build、test:e2e；M/Tauri：cargo fmt --check、cargo clippy --all-targets -- -D warnings、cargo test、cargo check；M/Agent：uv run --frozen python -m pytest -q；P两个project各uv lock --check、fullpytest/Ruffformat/Ruffcheck/mypy、nativebuild/verifier；M根文档checker/selftests/diff-check和code修改后的graphify update .。环境/旧失败/skip逐项报告，不为“全绿”动无关模块。
+- [x] **Step 5：整体review与停止。** SpecR01–R21（R19延后）/G01–G06/A01–A24有真实出口；新Provider源码只在P、单一市场、无固定名字新增分支，KB/child/Workspace业务无改。完成可审diff／验证后仅Commit本任务已验证hunks并核staged diff；P/main必要Push沿已定许可，无Force Push／历史改写／无关改动。PR不属本任务必要交付。不自动扩到生产部署、退出恢复或商业许可。
+
+**T36 最终验收（2026-10-21）：** 整个旧 Provider 父目录已删除，P 为唯一源码 owner；保留通用 Host、必要原生适配、稳定凭据槽、安装／原生 journal、ExecutionGate、审批、防重放、Workspace owner 与独立 Skills。用户精确删除十份已核实无当前安全引用的 schema2 终结 UI 日志后，默认 Host 冷启动通过，API／Agent ready；现有安装 revision8 不变：RFEM0.1.1 已开启／missingSecret，Rhino0.1.15 已开启／activationPending。真实 Agent HTTP Bearer 接口返回工具预览8／70、活动引用均为空，RFEM详情及权限可见，无重复首次配置弹窗、工程调用或付费认证；测试 Host 随后正常关闭。启动同步完整性校验约3分钟，未省略检查。
+
+完整回归：Agent1296通过／54跳过；Desktop94套602通过，类型、插件／Skills契约、lint（4既有warning）、生产构建通过；Rust499通过／31忽略，fmt、全targetClippy、check及Host构建通过；原生CM精确目标读写清理1通过。P根89通过，RFEM216通过／2跳过，Rhino482通过／20跳过，两个Provider锁/Ruff/mypy通过，Rhino原生122通过。文档checker及28个自测通过，graphify已更新。完整Playwright58通过／1跳过／1既有无关Todo历史定位失败；全仓格式220个既有文件失败，不修改无关模块或断言制造全绿。最后追加Agent退役与声明focused34通过。
+
+独立最终审查无Critical／Minor，一项Important（外部删除凭据后缓存存在性仍可能就绪）已3项RED→GREEN并完整Rust499复验；审查者模型元数据未能核验，不声称SolHigh派发成功。原T32–T35工程／发行证据保持原证明层级，本轮预览不替代工程验收。当前分支普通提交／推送及精确远程SHA另记ledger；不合并、不创建PR、不删除保留的工程证据。
 
 ## 需求、Gate 与验收映射
 

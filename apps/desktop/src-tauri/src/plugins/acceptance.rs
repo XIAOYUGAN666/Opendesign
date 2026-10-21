@@ -33,7 +33,7 @@ pub(crate) fn native_credential_backing(
     #[cfg(windows)]
     {
         Ok(std::sync::Arc::new(
-            super::dlubal_rfem::secrets::WindowsCredentialStore::new()?,
+            super::host::credential_store::WindowsCredentialStore::new()?,
         ))
     }
     #[cfg(not(windows))]
@@ -67,20 +67,12 @@ struct AcceptanceCredentialStore(
     FixtureStateProfile,
 );
 impl AcceptanceCredentialStore {
-    fn target(&self, connector: bool, id: &str) -> Result<String, PluginError> {
-        let valid = if connector {
-            super::host::types::valid_connector_id(id)
-        } else {
-            super::host::secrets::valid_slot_target(id)
-        };
+    fn target(&self, id: &str) -> Result<String, PluginError> {
+        let valid = super::host::secrets::valid_slot_target(id);
         if !valid {
             return Err(PluginError::InvalidContract);
         }
-        let kind = if connector {
-            "connector"
-        } else {
-            "stable-slot"
-        };
+        let kind = "stable-slot";
         let digest = sha256(&canonical_bytes(&serde_json::json!([
             match self.1 {
                 FixtureStateProfile::Original => "plugin-acceptance-v1",
@@ -97,34 +89,21 @@ impl AcceptanceCredentialStore {
     }
 }
 impl super::host::secrets::PluginSecretStore for AcceptanceCredentialStore {
-    fn read(&self, id: &str) -> Result<Option<super::host::secrets::CredentialValue>, PluginError> {
-        self.0.read_target(&self.target(true, id)?)
-    }
-    fn write(
-        &self,
-        id: &str,
-        value: &super::host::secrets::CredentialValue,
-    ) -> Result<(), PluginError> {
-        self.0.write_target(&self.target(true, id)?, value)
-    }
-    fn delete(&self, id: &str) -> Result<(), PluginError> {
-        self.0.delete_target(&self.target(true, id)?)
-    }
     fn read_target(
         &self,
         target: &str,
     ) -> Result<Option<super::host::secrets::CredentialValue>, PluginError> {
-        self.0.read_target(&self.target(false, target)?)
+        self.0.read_target(&self.target(target)?)
     }
     fn write_target(
         &self,
         target: &str,
         value: &super::host::secrets::CredentialValue,
     ) -> Result<(), PluginError> {
-        self.0.write_target(&self.target(false, target)?, value)
+        self.0.write_target(&self.target(target)?, value)
     }
     fn delete_target(&self, target: &str) -> Result<(), PluginError> {
-        self.0.delete_target(&self.target(false, target)?)
+        self.0.delete_target(&self.target(target)?)
     }
 }
 const FIXTURE_RELATIVE: &str =
@@ -697,10 +676,7 @@ mod tests {
         let old = AcceptanceCredentialStore(backend.clone(), previous.state_profile);
         let new = AcceptanceCredentialStore(backend, next.state_profile);
         let id = format!("plugin-runtime/slot/{}", "a".repeat(64));
-        assert_ne!(
-            old.target(false, &id).unwrap(),
-            new.target(false, &id).unwrap()
-        );
+        assert_ne!(old.target(&id).unwrap(), new.target(&id).unwrap());
         assert_eq!(
             std::fs::read(evidence).unwrap(),
             b"original failed operation is not acknowledged"
@@ -762,10 +738,9 @@ mod tests {
         let backend = std::sync::Arc::new(MemoryCredentials::default());
         let baseline = original.credential_realm(backend.clone());
         let retest = native.credential_realm(backend.clone());
-        for reference in [
-            CredentialReference::StableSlot(format!("plugin-runtime/slot/{}", "a".repeat(64))),
-            CredentialReference::OwnedConnector(format!("ci_{}", "a".repeat(32))),
-        ] {
+        {
+            let reference =
+                CredentialReference::StableSlot(format!("plugin-runtime/slot/{}", "a".repeat(64)));
             let write = |store: &dyn super::super::host::secrets::PluginSecretStore,
                          value: &[u8]| {
                 let value = CredentialValue::new(value.to_vec()).unwrap();
@@ -773,7 +748,6 @@ mod tests {
                     CredentialReference::StableSlot(target) => {
                         store.write_target(target, &value).unwrap()
                     }
-                    CredentialReference::OwnedConnector(id) => store.write(id, &value).unwrap(),
                 }
             };
             write(baseline.as_ref(), b"original-fixture-sentinel");
@@ -969,22 +943,6 @@ mod tests {
     #[derive(Default)]
     struct MemoryCredentials(std::sync::Mutex<BTreeMap<String, Vec<u8>>>);
     impl super::super::host::secrets::PluginSecretStore for MemoryCredentials {
-        fn read(
-            &self,
-            id: &str,
-        ) -> Result<Option<super::super::host::secrets::CredentialValue>, PluginError> {
-            self.read_target(&format!("legacy:{id}"))
-        }
-        fn write(
-            &self,
-            id: &str,
-            value: &super::super::host::secrets::CredentialValue,
-        ) -> Result<(), PluginError> {
-            self.write_target(&format!("legacy:{id}"), value)
-        }
-        fn delete(&self, id: &str) -> Result<(), PluginError> {
-            self.delete_target(&format!("legacy:{id}"))
-        }
         fn read_target(
             &self,
             target: &str,
@@ -1013,39 +971,25 @@ mod tests {
             Ok(())
         }
     }
-    fn assert_acceptance_realm_isolation(connector: bool) {
+    impl MemoryCredentials {}
+
+    fn assert_acceptance_realm_isolation() {
         use super::super::host::secrets::{
             delete_reference, read_reference, CredentialReference, CredentialValue,
             PluginSecretStore,
         };
         let backend = std::sync::Arc::new(MemoryCredentials::default());
-        let id = if connector {
-            format!("ci_{}", "a".repeat(32))
-        } else {
-            format!("plugin-runtime/slot/{}", "b".repeat(64))
-        };
-        let reference = if connector {
-            CredentialReference::OwnedConnector(id.clone())
-        } else {
-            CredentialReference::StableSlot(id.clone())
-        };
+        let id = format!("plugin-runtime/slot/{}", "b".repeat(64));
+        let reference = CredentialReference::StableSlot(id.clone());
         let production = CredentialValue::new(b"production-fixture-sentinel".to_vec()).unwrap();
         let candidate = CredentialValue::new(b"acceptance-fixture-sentinel".to_vec()).unwrap();
-        if connector {
-            backend.write(&id, &production).unwrap();
-        } else {
-            backend.write_target(&id, &production).unwrap();
-        }
+        backend.write_target(&id, &production).unwrap();
         let acceptance = AcceptanceCredentialStore(backend.clone(), FixtureStateProfile::Original);
         assert!(
             read_reference(&acceptance, &reference).unwrap().is_none(),
             "a fresh acceptance realm must not read production credentials"
         );
-        if connector {
-            acceptance.write(&id, &candidate).unwrap();
-        } else {
-            acceptance.write_target(&id, &candidate).unwrap();
-        }
+        acceptance.write_target(&id, &candidate).unwrap();
         let restarted = AcceptanceCredentialStore(backend.clone(), FixtureStateProfile::Original);
         assert!(
             read_reference(&restarted, &reference)
@@ -1054,22 +998,14 @@ mod tests {
                 .expose()
                 == candidate.expose()
         );
-        let current = if connector {
-            backend.read(&id).unwrap()
-        } else {
-            backend.read_target(&id).unwrap()
-        };
+        let current = backend.read_target(&id).unwrap();
         assert!(
             current.unwrap().expose() == production.expose(),
             "acceptance write must leave production unchanged"
         );
         delete_reference(&restarted, &reference).unwrap();
         assert!(read_reference(&restarted, &reference).unwrap().is_none());
-        let current = if connector {
-            backend.read(&id).unwrap()
-        } else {
-            backend.read_target(&id).unwrap()
-        };
+        let current = backend.read_target(&id).unwrap();
         assert!(
             current.unwrap().expose() == production.expose(),
             "acceptance delete must leave production unchanged"
@@ -1077,13 +1013,8 @@ mod tests {
     }
     #[test]
     fn acceptance_secret_stable_target_realm_isolates_all_operations_and_restart_consumer() {
-        assert_acceptance_realm_isolation(false);
+        assert_acceptance_realm_isolation();
     }
-    #[test]
-    fn acceptance_secret_connector_realm_isolates_all_operations_and_restart_consumer() {
-        assert_acceptance_realm_isolation(true);
-    }
-
     #[cfg(windows)]
     #[test]
     fn native_retest_profile_rejects_junction_state_leaf() {

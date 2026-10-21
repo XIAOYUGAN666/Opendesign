@@ -23,12 +23,10 @@ use permission_profile::commands::{
 };
 use plugins::{
     commands::{
-        activate_plugin_update, cancel_plugin_operation, delete_plugin_secret,
-        export_plugin_diagnostics, get_plugin, get_plugin_configuration, get_plugin_operation,
-        install_plugin, list_plugins, purge_plugin, reassign_plugin_port, refresh_plugin,
+        cancel_plugin_operation, delete_plugin_secret, get_plugin, get_plugin_configuration,
+        get_plugin_operation, install_plugin, list_plugins, purge_plugin,
         refresh_plugin_marketplace, retry_plugin, set_plugin_config, set_plugin_enabled,
-        set_plugin_secret, start_plugin, stop_plugin, uninstall_plugin, uninstall_plugin_generic,
-        update_plugin_generic, verify_plugin_connection,
+        set_plugin_secret, uninstall_plugin, update_plugin_generic, verify_plugin_connection,
     },
     manager::PluginManagerState,
 };
@@ -214,9 +212,7 @@ pub fn run() {
             get_plugin,
             install_plugin,
             update_plugin_generic,
-            uninstall_plugin_generic,
             purge_plugin,
-            refresh_plugin,
             retry_plugin,
             cancel_plugin_operation,
             get_plugin_operation,
@@ -226,12 +222,7 @@ pub fn run() {
             verify_plugin_connection,
             set_plugin_secret,
             delete_plugin_secret,
-            start_plugin,
-            stop_plugin,
-            reassign_plugin_port,
-            activate_plugin_update,
             uninstall_plugin,
-            export_plugin_diagnostics,
             list_skills,
             get_skill,
             read_skill_file,

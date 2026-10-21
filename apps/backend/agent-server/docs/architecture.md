@@ -136,9 +136,9 @@ Desktop 通过现有 LangChain Runtime 的 `useLangChainState("todos")` 读取�
 
 执行观察的序号来自 Provider，Host 不因采样过期或传输证明失效而伪造新序号。同 generation、同序号的状态只允许保持原值或降为 `unverifiable`；后者撤回证明，不是新的执行状态帧，不能授予维护许可或延长原观察期限。恢复 idle 必须收到更高序号的新帧，序号回退及同序号改为其他状态仍拒绝。该规则由 `tests/integration/test_plugin_maintenance_race.py` 覆盖，保留 snapshot revision／receipt 原子校验及工程未知结果保护。
 
-工具偏好使用官方 SDK Store namespace `("plugin-runtime", "tool-preferences")`，只有 runtime principal 可访问精确授权 key，UI 经固定 custom routes 使用它。当前 V1 执行路径仍使用 connector key；新增 V2 使用规范 `sourceIdentity:packageId` key 和逐工具 semantic fingerprint，不读取或迁移 V1 记录。V2 同源 GET／PUT 提供 disabled／ask／allow、revision 校验、单进程写锁及权威读回，未知写入结果不自动重写。generation、目录摘要、参数和偏好 revision 进入现有 V1 action digest；已有审批通过后才进入 Plugin gate。drain 拒绝新调用，撤销中的在途成功结果降为 `resultUnknown`，不自动重放。`always_allow` 是 V1 偏好值，不绕过现有全局 action-bound policy/permit；`block` 优先拒绝。诊断仅提供 MCP fresh discovery、RFEM health 与 application-info 固定读操作，不暴露 raw Provider 结果。请求/响应使用 Pydantic authority，契约由 `scripts/export_plugin_runtime_openapi.py` 生成。
+工具偏好由官方 SDK Store namespace `("plugin-runtime", "tool-preferences")` 保存，正常统一插件路径以 `sourceIdentity:packageId` 和逐工具 semantic fingerprint 绑定身份；UI 经受保护 custom route 使用 disabled／ask／allow、revision 校验、单进程写锁及权威读回，不读取或迁移旧偏好作为新权限。generation、完整目录摘要、参数和偏好 revision 进入既有 action digest；审批之后仍须通过 ExecutionGate，硬限制不被普通快照或 allow 覆盖。诊断限于 fresh MCP discovery 和固定只读验证，不暴露 Provider 原始结果。请求／响应契约来自 Pydantic authority，由 `scripts/export_plugin_runtime_openapi.py` 生成。
 
-Host-only 安装 publication 与 compact snapshot 分开登记；Agent 验证固定来源、身份、目录摘要、4 MiB 原始请求界限及安全配置元数据，工具声明沿官方 MCP Tool 与现有归一化规则，内部保存脱离可变输入的已验证预览。UI 无 live connector 或业务 Key 也可读取声明和 V2 偏好；该路径不调用 MCP、不启动 Provider、不生成 callable，发行签名与安装可信性仍由 Host 验证。必需 password／writeOnly 字段名属于完整配置 schema 元数据，普通值、普通 schema 和工具元数据中不得注入密钥值；缺 Key 不使普通配置对象无效。MCP 注解仅是声明提示，尚无已验证工程审核的工具保守默认 ask，Rhino 三个危险泛工具默认 disabled；实际只读审核绑定及新执行路径接线仍需后续验证。V2 预览／偏好接口的隔离 HTTP 与官方 SDK Store 验证不代表现有 V1 Run 已切换或真实工程连接已就绪。
+Host-only 安装 publication 与 compact snapshot 分开登记；Agent 验证固定来源、身份、目录摘要、4 MiB 原始请求界限及安全配置元数据，工具声明沿官方 MCP Tool 与现有归一化规则，内部保存脱离可变输入的已验证预览。UI 无 live connector 或业务 Key 也可读取声明和 V2 偏好；该路径不调用 MCP、不启动 Provider、不生成 callable，发行签名与安装可信性仍由 Host 验证。必需 password／writeOnly 字段名属于完整配置 schema 元数据，普通值、普通 schema 和工具元数据中不得注入密钥值；缺 Key 不使普通配置对象无效。MCP 注解仅是声明提示；只读审核与具体签名声明绑定，未审核工具保守默认 ask，Rhino 三个危险泛工具默认 disabled。预览／偏好读接口与工程 callable 是不同路径；安装或读取预览均不能证明凭据有效、工程连接就绪或工程动作完成。
 
 更新／卸载维护仍由该 registry 的逻辑引用和实际执行观察共同裁决。原请求的 begin 重试重新检查当前 fresh idle 与 scope；finish 仅接受原 grant、精确身份和实际结算，最多保留128项当前进程完成回执供丢失响应的精确重试，不重新开放许可。更新可在从未启动的 generation/resource revision 均为0且没有历史引用或观察时结算，不伪造 idle；实际旧资源卸载允许普通配置和 secret revision 落后于当前 desired 值，但 effective resource 和发行身份不得变化。发布新发行后，原发行可信元数据只在原维护上下文中保留到结算；卸载完成才移除已结算的旧观察，避免误伤重新安装的同身份资源。元数据禁用不释放旧 Run 引用或隐藏未知执行事实；这些记录不是持久任务索引，也不提供桌面关闭后的恢复。
 
@@ -176,7 +176,7 @@ coordinator 按最新 AI 工具群和现有 gate 身份核对当前动作，历�
 
 运行中聊天 Stop 仍使用官方 Run cancel 的 interrupt 行为。[Auth](../app/security/auth.py) 仅接受原 UI 请求绑定的 Thread／Run 和锁定 SDK 发出的内部取消形态；runtime、rollback、伪造 query／body、任意 state 写及跨 Thread Run 均不因此获得权限。暂停审批后的结束和应用关闭后的恢复是不同能力；本流程不新增任务运行时、持久索引或桌面退出恢复。
 
-当前新插件测试包含真实 in-process FastMCP 与 loopback Provider process discovery、审批前零 dispatch、generation/selection/drain 边界；签名安装包、Tauri Host、真实 RFEM 工程操作及完整 Desktop UI 验收仍缺失。
+Agent 测试区分真实 in-process／loopback MCP 组件验证、deterministic 官方 Server 流程和外部工程软件验收。声明名称回归使用从已批准 Stable 预览生成、带公开 commit／摘要来源的本地测试 fixture，不导入或读取 Provider 源码，也不将 fixture 转成 callable。实际 Tauri、RFEM 建模／计算／读回、Rhino 工程后条件以及正式发行／安装分别由 T32–T35 证据支持，检查限制见[当前状态](../../../../docs/status.md)。
 
 `ApprovalPolicyMiddleware` 对 Deep Agents built-in file/execute、application internal action 以及启用时的 runtime MCP tool 使用同一 normalizer。`("application", "permission-profile")/current` 是唯一 profile record；旧 `("approval", "settings")` 和 tool-wide policy/grant namespace 不被 runtime 读取。human decision 只接受 server-held action batch 的 官方 `approve/reject` 和独立 `grant_requests`，而 automatic reviewer 的 denied/failed/timed-out/aborted outcome 不会降级为人工批准。旧设置迁移脚本已删除；缺失记录由权限服务初始化 Ask，不再读取旧 namespace 或迁移旧 mode/tool-wide grant。
 

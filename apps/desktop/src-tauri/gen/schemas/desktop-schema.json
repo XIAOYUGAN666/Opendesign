@@ -177,12 +177,6 @@
       "description": "Permission identifier",
       "oneOf": [
         {
-          "description": "Enables the activate_plugin_update command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-activate-plugin-update",
-          "markdownDescription": "Enables the activate_plugin_update command without any pre-configured scope."
-        },
-        {
           "description": "Enables the cancel_plugin_operation command without any pre-configured scope.",
           "type": "string",
           "const": "allow-cancel-plugin-operation",
@@ -199,12 +193,6 @@
           "type": "string",
           "const": "allow-delete-plugin-secret",
           "markdownDescription": "Enables the delete_plugin_secret command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the export_plugin_diagnostics command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-export-plugin-diagnostics",
-          "markdownDescription": "Enables the export_plugin_diagnostics command without any pre-configured scope."
         },
         {
           "description": "Enables the get_agent_server_status command without any pre-configured scope.",
@@ -309,22 +297,10 @@
           "markdownDescription": "Enables the read_skill_file command without any pre-configured scope."
         },
         {
-          "description": "Enables the reassign_plugin_port command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-reassign-plugin-port",
-          "markdownDescription": "Enables the reassign_plugin_port command without any pre-configured scope."
-        },
-        {
           "description": "Enables the reconcile_skills command without any pre-configured scope.",
           "type": "string",
           "const": "allow-reconcile-skills",
           "markdownDescription": "Enables the reconcile_skills command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the refresh_plugin command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-refresh-plugin",
-          "markdownDescription": "Enables the refresh_plugin command without any pre-configured scope."
         },
         {
           "description": "Enables the refresh_plugin_marketplace command without any pre-configured scope.",
@@ -381,28 +357,10 @@
           "markdownDescription": "Enables the set_plugin_secret command without any pre-configured scope."
         },
         {
-          "description": "Enables the start_plugin command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-start-plugin",
-          "markdownDescription": "Enables the start_plugin command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the stop_plugin command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-stop-plugin",
-          "markdownDescription": "Enables the stop_plugin command without any pre-configured scope."
-        },
-        {
           "description": "Enables the uninstall_plugin command without any pre-configured scope.",
           "type": "string",
           "const": "allow-uninstall-plugin",
           "markdownDescription": "Enables the uninstall_plugin command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the uninstall_plugin_generic command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-uninstall-plugin-generic",
-          "markdownDescription": "Enables the uninstall_plugin_generic command without any pre-configured scope."
         },
         {
           "description": "Enables the uninstall_skill command without any pre-configured scope.",
@@ -423,12 +381,6 @@
           "markdownDescription": "Enables the verify_plugin_connection command without any pre-configured scope."
         },
         {
-          "description": "Denies the activate_plugin_update command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-activate-plugin-update",
-          "markdownDescription": "Denies the activate_plugin_update command without any pre-configured scope."
-        },
-        {
           "description": "Denies the cancel_plugin_operation command without any pre-configured scope.",
           "type": "string",
           "const": "deny-cancel-plugin-operation",
@@ -445,12 +397,6 @@
           "type": "string",
           "const": "deny-delete-plugin-secret",
           "markdownDescription": "Denies the delete_plugin_secret command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the export_plugin_diagnostics command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-export-plugin-diagnostics",
-          "markdownDescription": "Denies the export_plugin_diagnostics command without any pre-configured scope."
         },
         {
           "description": "Denies the get_agent_server_status command without any pre-configured scope.",
@@ -555,22 +501,10 @@
           "markdownDescription": "Denies the read_skill_file command without any pre-configured scope."
         },
         {
-          "description": "Denies the reassign_plugin_port command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-reassign-plugin-port",
-          "markdownDescription": "Denies the reassign_plugin_port command without any pre-configured scope."
-        },
-        {
           "description": "Denies the reconcile_skills command without any pre-configured scope.",
           "type": "string",
           "const": "deny-reconcile-skills",
           "markdownDescription": "Denies the reconcile_skills command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the refresh_plugin command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-refresh-plugin",
-          "markdownDescription": "Denies the refresh_plugin command without any pre-configured scope."
         },
         {
           "description": "Denies the refresh_plugin_marketplace command without any pre-configured scope.",
@@ -627,28 +561,10 @@
           "markdownDescription": "Denies the set_plugin_secret command without any pre-configured scope."
         },
         {
-          "description": "Denies the start_plugin command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-start-plugin",
-          "markdownDescription": "Denies the start_plugin command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the stop_plugin command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-stop-plugin",
-          "markdownDescription": "Denies the stop_plugin command without any pre-configured scope."
-        },
-        {
           "description": "Denies the uninstall_plugin command without any pre-configured scope.",
           "type": "string",
           "const": "deny-uninstall-plugin",
           "markdownDescription": "Denies the uninstall_plugin command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the uninstall_plugin_generic command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-uninstall-plugin-generic",
-          "markdownDescription": "Denies the uninstall_plugin_generic command without any pre-configured scope."
         },
         {
           "description": "Denies the uninstall_skill command without any pre-configured scope.",

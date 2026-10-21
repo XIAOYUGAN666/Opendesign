@@ -1,4 +1,4 @@
-import type { PluginError } from "@/lib/plugins/generated/host-contract";
+import type { PluginError } from "@/lib/plugins/generated/host-contract.v3";
 import type { PluginConnectionStateV1 } from "@/lib/plugins/generated/host-contract.v3";
 
 export function pluginConnectionMessage(

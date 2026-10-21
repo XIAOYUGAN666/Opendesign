@@ -5,6 +5,7 @@ pub mod agent_contract_generated;
 pub mod agent_contract_validation;
 pub mod catalog;
 pub mod configuration;
+pub mod credential_store;
 pub(crate) mod diagnostics;
 pub mod download;
 pub mod installer;

@@ -46,4 +46,4 @@ Accepted — 2026-08-28
 
 ## 当前实现范围（2026-09-03）
 
-后续 [ADR 0013](0013-use-tauri-hosted-plugin-runtime.md) 将插件安装、credential 与 Provider process lifecycle 明确交给 Tauri Host。首个 Dlubal RFEM package 已迁入 `apps/backend/plugins/dlubal-rfem`，由签名自包含 artifact 启动并经标准 MCP 向 Agent 暴露能力；原实验 Provider tree 已在新链路取得真实证据后删除。本变更保留本 ADR 的 deployable-unit ownership，不把 Provider schema 或工程状态迁入 Desktop。
+后续 [ADR 0013](0013-use-tauri-hosted-plugin-runtime.md) 将插件安装、credential 与 Provider process lifecycle 明确交给 Tauri Host。首个 Dlubal RFEM package 曾迁入主仓库；统一插件重构后，其唯一源码归属为独立官方仓库的 `plugins/dlubal-rfem/provider`，由签名自包含 artifact 启动并经标准 MCP 向 Agent 暴露能力；原实验 Provider tree 已在新链路取得真实证据后删除。本变更保留本 ADR 的 deployable-unit ownership，不把 Provider schema 或工程状态迁入 Desktop。

@@ -65,57 +65,9 @@ export type PluginConnectionStateV1 =
   | "connected";
 export type PluginInstallationStateV1 =
   "notInstalled" | "activationPending" | "installed" | "repairRequired";
-export type InstallRequest =
-  | {
-      expectedRevision: number;
-      packageId: "dlubal-rfem";
-      requestId: string;
-      softwareIdentity: string;
-    }
-  | {
-      expectedRevision: number;
-      packageId: "rhino";
-      requestId: string;
-    };
-export type PluginPackageIdV2 = "dlubal-rfem" | "rhino";
-export type PluginDetailV1 =
-  | {
-      attachmentState: PluginAttachmentStateV1;
-      credentialConfigured: boolean;
-      detectedSoftware?: DetectedSoftwareV1 | null;
-      installationState: PluginInstallationStateV1;
-      kind: "dlubalRfem";
-      processState: PluginProcessStateV1;
-      secretRevision?: number | null;
-      softwareState: PluginSoftwareStateV1;
-    }
-  | {
-      activationRequired: boolean;
-      attachmentState: PluginAttachmentStateV1;
-      connectionState: ConnectionStateV1;
-      installationState: PluginInstallationStateV1;
-      kind: "rhino";
-      nativePackageVersion?: string | null;
-      providerState: PluginProcessStateV1;
-      ready: boolean;
-      softwareState: PluginSoftwareStateV1;
-    };
-export type PluginAttachmentStateV1 =
-  "detached" | "discovering" | "attached" | "error";
-export type Compatibility =
-  "compatible" | "unsupportedBuild" | "invalidInstallation";
-export type PluginProcessStateV1 =
-  "stopped" | "starting" | "running" | "stopping" | "failed";
-export type PluginSoftwareStateV1 =
-  "notDetected" | "compatible" | "unsupported";
-export type ConnectionStateV1 =
-  "waitingForRhino" | "connecting" | "connected" | "reconnecting" | "error";
-export type PluginIconV1 = "dlubalRfem" | "rhino";
-export type StopMode = "graceful" | "force";
 
 /**
- * Aggregate used only to export the new authoritative Host contract.
- * Legacy V2 views and operations remain behind their explicit facade during cutover.
+ * Aggregate used only to export the authoritative generic Host contract.
  */
 export interface HostContractV3 {
   delete_secret_request: DeletePluginSecretRequestV1;
@@ -126,7 +78,6 @@ export interface HostContractV3 {
   operation: PluginOperationV3;
   plugin: PluginViewV2;
   plugin_configuration: PluginConfigurationV1;
-  previous: HostContractV2;
   purge_request: PurgePluginRequestV1;
   retry_request: RetryPluginRequestV2;
   set_plugin_configuration_request: SetPluginConfigurationRequestV1;
@@ -295,111 +246,6 @@ export interface PluginConfigurationV1 {
   schemaVersion: number;
   secretSlots: SecretSlotStatusV1[];
   values: unknown;
-}
-/**
- * Aggregate used only to export the current Host IPC JSON Schema.
- */
-export interface HostContractV2 {
-  connector_request: ConnectorRequest;
-  install_request: InstallRequest;
-  lifecycle_hint: PluginLifecycleHintV1;
-  operation: PluginOperationV2;
-  plugin: PluginViewV1;
-  refresh_plugin_request: RefreshPluginRequestV1;
-  retry_plugin_request: RetryPluginRequestV1;
-  secret_request: SecretRequest;
-  stop_request: StopRequest;
-  uninstall_request: UninstallRequest;
-  [k: string]: unknown;
-}
-export interface ConnectorRequest {
-  connectorInstanceId: string;
-  expectedRevision: number;
-  requestId: string;
-}
-export interface PluginLifecycleHintV1 {
-  connectorInstanceId?: string | null;
-  generation?: number | null;
-  operationId?: string | null;
-  packageId: string;
-  revision: number;
-}
-export interface PluginOperationV2 {
-  bytesCompleted?: number | null;
-  bytesTotal?: number | null;
-  canCancel: boolean;
-  cancelRequested: boolean;
-  error?: PluginError | null;
-  kind: PluginOperationKindV2;
-  operationId: string;
-  packageId: PluginPackageIdV2;
-  revision: number;
-  schemaVersion: number;
-  stage: PluginOperationStageV2;
-  startedAtMs: number;
-  state: PluginOperationStateV2;
-  updatedAtMs: number;
-}
-export interface PluginViewV1 {
-  connectorInstanceId?: string | null;
-  detail: PluginDetailV1;
-  displayName: string;
-  error?: PluginError | null;
-  generation?: number | null;
-  operationId?: string | null;
-  packageId: string;
-  pluginVersion?: string | null;
-  presentation: PluginPresentationV1;
-  revision: number;
-  schemaVersion: number;
-}
-export interface DetectedSoftwareV1 {
-  identities: SoftwareIdentityV1[];
-}
-export interface SoftwareIdentityV1 {
-  architecture: string;
-  compatibility: Compatibility;
-  displayName: string;
-  exactBuild: string;
-  product: string;
-  safeIdentity: string;
-}
-export interface PluginPresentationV1 {
-  iconKey: PluginIconV1;
-  links: PluginLinkV1[];
-  overview: string[];
-  publisher?: string | null;
-  summary: string;
-}
-export interface PluginLinkV1 {
-  label: string;
-  url: string;
-}
-export interface RefreshPluginRequestV1 {
-  packageId: string;
-}
-export interface RetryPluginRequestV1 {
-  expectedRevision: number;
-  packageId: string;
-  requestId: string;
-}
-export interface SecretRequest {
-  connectorInstanceId: string;
-  expectedRevision: number;
-  requestId: string;
-  value: string;
-}
-export interface StopRequest {
-  connectorInstanceId: string;
-  expectedRevision: number;
-  mode: StopMode;
-  requestId: string;
-}
-export interface UninstallRequest {
-  connectorInstanceId: string;
-  deleteConfiguration: boolean;
-  expectedRevision: number;
-  requestId: string;
 }
 export interface PurgePluginRequestV1 {
   expectedRevision: number;

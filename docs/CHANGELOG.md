@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-10-20 — 统一官方插件与 Stable 市场
+
+- 已批准并发布 RFEM 0.1.1、Rhino 0.1.15 和市场序号 1；正式发现使用生成的 Stable 视图，Windows 安装使用独立签名制品。匿名下载、Host 验签、正式来源刷新和安装均有独立证据。
+- Provider、Bridge、构建与独立测试迁入官方插件仓库，主程序保留通用 Host／Agent／UI 和必要 Windows 适配；退役重复 Provider 树、旧专属安装与控制入口。安装与业务 Key／工程连接分离，Run 配置冻结、审批及未知结果保护继续有效。
+- 工程后条件、原生安装、组件检查与全仓检查限制分别见[当前状态](status.md)；未来 Stable 更新仍需最终批准。
+
 ## 2026-10-12 — 知识子智能体使用官方原生编译图
 
 - 删除 PrivateVisualRunnable、private_visual_invocation、wrapped_graph 与测试测量 Runnable，保留官方 create_agent / CompiledSubAgent 原生图；私有字节生命周期改由已有业务 wrap_tool_call 的 finally 承担，没有新任务协议或消息链。

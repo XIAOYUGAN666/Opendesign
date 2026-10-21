@@ -33,7 +33,7 @@ fn rfem_signed_manifest_bytes_and_signature_outcome_remain_exact() {
 }
 
 #[test]
-fn host_is_package_neutral_and_rfem_operations_have_a_closed_owner() {
+fn host_is_package_neutral_and_software_adapters_do_not_register_plugins() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let plugins = root.join("src/plugins");
     let host = plugins.join("host");
@@ -77,37 +77,15 @@ fn host_is_package_neutral_and_rfem_operations_have_a_closed_owner() {
     let generic_secrets = fs::read_to_string(host.join("secrets.rs")).unwrap();
     assert!(generic_secrets.contains("pub struct CredentialValue"));
     assert!(generic_secrets.contains("pub trait PluginSecretStore"));
-    let legacy_secrets = fs::read_to_string(rfem.join("secrets.rs")).unwrap();
-    assert!(legacy_secrets.contains("pub use crate::plugins::host::secrets::"));
-    assert!(legacy_secrets.contains("CredentialValue as SecretValue"));
-    assert!(!legacy_secrets.contains("pub struct SecretValue"));
-
-    let modules = fs::read_to_string(plugins.join("mod.rs")).unwrap();
-    assert!(modules.contains("pub mod host;"));
-    assert!(modules.contains("pub mod dlubal_rfem;"));
-
+    assert!(
+        !rfem.join("secrets.rs").exists(),
+        "credentials have one generic owner"
+    );
+    assert!(host.join("credential_store.rs").is_file());
     let manager = fs::read_to_string(plugins.join("manager.rs")).unwrap();
-    assert!(manager.contains("enum PackageRef"));
-    assert!(manager.contains("struct PackageRegistry"));
-    assert!(manager.contains("DlubalRfem"));
-    assert!(manager.contains("dlubal_rfem"));
-    assert!(manager.contains("Package::ID => Ok(PackageRef::DlubalRfem"));
-    for operation in [
-        "detect",
-        "compatible_identity",
-        "validate_release",
-        "validate_signed_release",
-        "delete_secret",
-        "read_secret_for_start",
-        "start_provider",
-        "stop_provider",
-        "provider_is_running",
-    ] {
-        assert!(
-            manager.contains(&format!(".{}(", operation)),
-            "closed PackageRef dispatch no longer delegates {operation}"
-        );
-    }
+    assert!(!manager.contains("enum PackageRef"));
+    assert!(!manager.contains("struct PackageRegistry"));
+    assert!(!manager.contains("native_secret_store"));
 }
 
 fn collect_rust_sources(directory: &Path, output: &mut Vec<std::path::PathBuf>) {

@@ -1,5 +1,5 @@
 use desktop_core::plugins::{
-    dlubal_rfem::secrets::{credential_target, PluginSecretStore, SecretService, SecretValue},
+    host::secrets::{CredentialValue as SecretValue, PluginSecretStore},
     host::{installer::Installer, types::PluginError},
 };
 use std::{
@@ -30,6 +30,8 @@ impl PluginSecretStore for Store {
     fn delete_target(&self, target: &str) -> Result<(), PluginError> {
         self.delete(target)
     }
+}
+impl Store {
     fn read(&self, connector: &str) -> Result<Option<SecretValue>, PluginError> {
         self.2.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.0
@@ -663,6 +665,17 @@ struct FaultStore {
     fail_read: AtomicBool,
 }
 impl PluginSecretStore for FaultStore {
+    fn read_target(&self, id: &str) -> Result<Option<SecretValue>, PluginError> {
+        self.read(id)
+    }
+    fn write_target(&self, id: &str, value: &SecretValue) -> Result<(), PluginError> {
+        self.write(id, value)
+    }
+    fn delete_target(&self, id: &str) -> Result<(), PluginError> {
+        self.delete(id)
+    }
+}
+impl FaultStore {
     fn read(&self, id: &str) -> Result<Option<SecretValue>, PluginError> {
         if self.fail_read.load(std::sync::atomic::Ordering::SeqCst) {
             self.native
@@ -690,15 +703,6 @@ impl PluginSecretStore for FaultStore {
         } else {
             self.native.delete(id)
         }
-    }
-    fn read_target(&self, id: &str) -> Result<Option<SecretValue>, PluginError> {
-        self.read(id)
-    }
-    fn write_target(&self, id: &str, value: &SecretValue) -> Result<(), PluginError> {
-        self.write(id, value)
-    }
-    fn delete_target(&self, id: &str) -> Result<(), PluginError> {
-        self.delete(id)
     }
 }
 
@@ -1267,17 +1271,6 @@ fn test_active_or_unknown_resource_rejects_key_replace_and_delete() {
             &mismatch
         )
         .is_err());
-    assert!(service
-        .set_slot(
-            "fixture-engineering",
-            "dlubal-api-key",
-            0,
-            SecretValue::new(b"missing-proof-only".to_vec()).unwrap()
-        )
-        .is_err());
-    assert!(service
-        .delete_slot("fixture-engineering", "dlubal-api-key", 0)
-        .is_err());
     assert_eq!(native.1.load(std::sync::atomic::Ordering::SeqCst), 0);
     assert_eq!(installer.records().unwrap().revision, before);
     assert!(installer
@@ -1441,15 +1434,17 @@ fn test_save_returns_stored_unverified() {
     assert_eq!(status.status, PluginConnectionStateV1::StoredUnverified);
     assert!(status.configured);
     assert_eq!(status.revision, 1);
-    let saved = service.set_slot(
+    let saved = service.set_slot_with_decision(
         "fixture-engineering",
         "dlubal-api-key",
         1,
+        &request,
+        &decision,
         SecretValue::new(b"blocked-fixture-only".to_vec()).unwrap(),
     );
     assert!(
         saved.is_err(),
-        "without a maintenance proof replacement is blocked"
+        "a stale maintenance proof cannot replace the saved key"
     );
     let stored = installer.configuration("fixture-engineering").unwrap();
     assert_eq!(stored.slots[0].revision, 1);
@@ -1458,302 +1453,77 @@ fn test_save_returns_stored_unverified() {
     assert!(!serde_json::to_string(&stored)
         .unwrap()
         .contains("manual-fixture-only"));
-}
-
-#[test]
-fn retained_secret_presence_is_not_inferred_from_revision() {
-    let root = tempfile::tempdir().unwrap();
-    let installer = Arc::new(Installer::open(root.path()).unwrap());
-    let (verified, bytes) = fixtures::signed_archive();
-    let archive = root.path().join("download.zip");
-    fs::write(&archive, bytes).unwrap();
-    let connector = format!("ci_{}", "9".repeat(32));
-    installer
-        .install(
-            &archive,
-            &verified,
-            &connector,
-            "si_fixture",
-            &AtomicBool::new(false),
+    native.0.lock().unwrap().clear();
+    let missing = service
+        .status(
+            "fixture-engineering",
+            "dlubal-api-key",
+            "fixture-engineering",
+            true,
         )
         .unwrap();
-    let store = Arc::new(Store::default());
-    store
-        .write(
-            &connector,
-            &SecretValue::new(b"retained-fixture-only".to_vec()).unwrap(),
-        )
-        .unwrap();
-    let service = SecretService::new(installer.clone(), store.clone());
     assert!(
-        service.read_for_start(&connector).is_ok(),
-        "actual retained presence survives a zero bookkeeping revision"
+        !missing.configured,
+        "revision is not native credential presence"
     );
-    store.delete(&connector).unwrap();
-    installer
-        .update_record(&connector, |r| {
-            r.secret_revision = 5;
-            Ok(())
-        })
-        .unwrap();
-    assert!(matches!(
-        service.read_for_start(&connector),
-        Err(PluginError::MissingSecret)
-    ));
-}
-
-#[test]
-fn same_connector_v2_replacement_reconciles_retained_key_without_plaintext() {
-    use desktop_core::plugins::host::installer::PackageInstallOperationContext;
-    let root = tempfile::tempdir().unwrap();
-    let installer = Arc::new(Installer::open(root.path()).unwrap());
-    let (legacy, bytes) = fixtures::signed_archive();
-    let archive = root.path().join("legacy.zip");
-    fs::write(&archive, bytes).unwrap();
-    let connector = format!("ci_{}", "8".repeat(32));
-    installer
-        .install(
-            &archive,
-            &legacy,
-            &connector,
-            "si_fixture",
-            &AtomicBool::new(false),
-        )
-        .unwrap();
-    let store = Arc::new(Store::default());
-    let service = SecretService::new(installer.clone(), store.clone());
-    service
-        .save(
-            &connector,
-            0,
-            &SecretValue::new(b"retained-v2-fixture-only".to_vec()).unwrap(),
-        )
-        .unwrap();
-    let (verified, bytes, trusted_root, _, _) =
-        transactions::signed_package(false, false, "dlubal-rfem", true, "0.2.0");
-    let installed = installer
-        .install_package(
-            &verified,
-            &bytes,
-            &PackageInstallOperationContext {
-                cancelled: &AtomicBool::new(false),
-                operation_id: uuid::Uuid::new_v4(),
-                connector_id: &connector,
-                expected_revision: installer.records().unwrap().revision,
-                accepted_at: 10,
-                trusted_plugin_root: &trusted_root,
-                report_stage: |_| {},
-            },
-        )
-        .unwrap();
-    assert!(installed.enabled && installed.software_identity.is_none());
-    assert!(installer.records().unwrap().installations.is_empty());
-    assert!(service.configured(&connector).unwrap());
-    assert!(
-        !serde_json::to_string(&installer.package_records().unwrap())
-            .unwrap()
-            .contains("retained-v2-fixture-only")
-    );
-    store.delete(&connector).unwrap();
-    assert!(!service.configured(&connector).unwrap());
-    assert!(installer.package_records().unwrap()[0].enabled);
-    assert!(service
-        .configured(&format!("ci_{}", "f".repeat(32)))
-        .is_err());
-}
-
-#[test]
-fn owned_reference_survives_uninstall_and_different_connector_reinstall() {
-    let root = tempfile::tempdir().unwrap();
-    let installer = Arc::new(Installer::open(root.path()).unwrap());
-    let (verified, bytes) = fixtures::signed_archive();
-    let archive = root.path().join("legacy.zip");
-    fs::write(&archive, bytes).unwrap();
-    let old = format!("ci_{}", "6".repeat(32));
-    installer
-        .install(
-            &archive,
-            &verified,
-            &old,
-            "si_fixture",
-            &AtomicBool::new(false),
-        )
-        .unwrap();
-    let native = Arc::new(Store::default());
-    let legacy = SecretService::new(installer.clone(), native.clone());
-    legacy
-        .save(
-            &old,
-            0,
-            &SecretValue::new(b"retained-owner-fixture-only".to_vec()).unwrap(),
-        )
-        .unwrap();
-    let before =
-        serde_json::to_value(installer.configuration("dlubal-rfem").unwrap().slots).unwrap();
-    installer
-        .uninstall(&old, installer.records().unwrap().revision, false)
-        .unwrap();
-    assert_eq!(
-        serde_json::to_value(installer.configuration("dlubal-rfem").unwrap().slots).unwrap(),
-        before
-    );
-    let (verified, bytes, trusted_root, _, _) =
-        transactions::signed_package(false, false, "dlubal-rfem", true, "0.2.0");
-    let new = format!("ci_{}", "5".repeat(32));
-    installer
-        .install_package(
-            &verified,
-            &bytes,
-            &transaction_host::installer::PackageInstallOperationContext {
-                cancelled: &AtomicBool::new(false),
-                operation_id: uuid::Uuid::new_v4(),
-                connector_id: &new,
-                expected_revision: installer.records().unwrap().revision,
-                accepted_at: 10,
-                trusted_plugin_root: &trusted_root,
-                report_stage: |_| {},
-            },
-        )
-        .unwrap();
-    let host = transaction_host::secrets::SecretStore::new(installer.clone(), native.clone());
-    assert!(
-        host.status("dlubal-rfem", "dlubal-api-key", "dlubal-rfem", true)
-            .unwrap()
-            .configured
-    );
-    assert_eq!(
-        serde_json::to_value(installer.configuration("dlubal-rfem").unwrap().slots).unwrap(),
-        before
-    );
-    assert!(native.0.lock().unwrap().contains_key(&old));
-    assert!(!native.0.lock().unwrap().contains_key(&new));
+    assert_eq!(missing.revision, 1);
+    assert_eq!(missing.status, PluginConnectionStateV1::MissingSecret);
 }
 
 #[test]
 fn target_and_secret_validation_are_fixed_and_private() {
-    let connector = format!("ci_{}", "1".repeat(32));
-    assert_eq!(
-        credential_target(&connector).unwrap(),
-        format!("plugin-runtime/connector/{connector}/field/dlubal-api-key")
-    );
-    assert!(credential_target("../other").is_err());
     assert!(SecretValue::new(vec![]).is_err());
     assert!(SecretValue::new(b"a\nb".to_vec()).is_err());
-}
-
-#[test]
-fn manual_credential_revision_replace_and_delete_preserve_public_boundary() {
-    let root = tempfile::tempdir().unwrap();
-    let installer = Arc::new(Installer::open(root.path()).unwrap());
-    let (verified, bytes) = fixtures::signed_archive();
-    let archive = root.path().join("download.zip");
-    fs::write(&archive, bytes).unwrap();
-    let connector = format!("ci_{}", "2".repeat(32));
-    installer
-        .install(
-            &archive,
-            &verified,
-            &connector,
-            "si_fixture",
-            &AtomicBool::new(false),
-        )
-        .unwrap();
-    let service = SecretService::new(installer.clone(), Arc::new(Store::default()));
-    let secret = SecretValue::new(b"manual-test-key-only".to_vec()).unwrap();
-    assert_eq!(service.save(&connector, 0, &secret).unwrap(), 1);
-    assert_eq!(
-        service.read_for_start(&connector).unwrap().expose(),
-        secret.expose()
-    );
-    assert_eq!(
-        service.save(&connector, 0, &secret).unwrap_err(),
-        PluginError::RevisionConflict
-    );
-    assert!(!serde_json::to_string(&installer.records().unwrap())
-        .unwrap()
-        .contains("manual-test-key-only"));
-    assert_eq!(service.delete(&connector, 1).unwrap(), 2);
-    assert_eq!(
-        service.read_for_start(&connector).err().unwrap(),
-        PluginError::MissingSecret
-    );
-}
-
-#[test]
-fn interrupted_native_write_fences_start_until_explicit_replacement() {
-    let root = tempfile::tempdir().unwrap();
-    let installer = Arc::new(Installer::open(root.path()).unwrap());
-    let (verified, bytes) = fixtures::signed_archive();
-    let archive = root.path().join("download.zip");
-    fs::write(&archive, bytes).unwrap();
-    let connector = format!("ci_{}", "3".repeat(32));
-    installer
-        .install(
-            &archive,
-            &verified,
-            &connector,
-            "si_fixture",
-            &AtomicBool::new(false),
-        )
-        .unwrap();
-    let service = SecretService::new(installer.clone(), Arc::new(Store::default()));
-    installer
-        .update_record(&connector, |record| {
-            record.pending_secret_revision = Some(1);
-            Ok(())
-        })
-        .unwrap();
-    assert_eq!(
-        service.read_for_start(&connector).err().unwrap(),
-        PluginError::SecretStateUnknown
-    );
-    assert_eq!(
-        service
-            .save(
-                &connector,
-                0,
-                &SecretValue::new(b"replacement".to_vec()).unwrap()
-            )
-            .unwrap(),
-        1
-    );
-    assert!(service.read_for_start(&connector).is_ok());
 }
 
 #[cfg(windows)]
 #[test]
 #[ignore = "writes only a unique test-owned native Credential Manager target"]
 fn native_credential_manager_roundtrip_and_exact_cleanup() {
-    use desktop_core::plugins::dlubal_rfem::secrets::WindowsCredentialStore;
+    use desktop_core::plugins::host::credential_store::WindowsCredentialStore;
     let store = WindowsCredentialStore::new().unwrap();
-    let connector = format!("ci_{}", uuid::Uuid::new_v4().simple());
-    assert!(store.read(&connector).unwrap().is_none());
+    assert!(matches!(
+        store.read_target("../foreign"),
+        Err(PluginError::InvalidContract)
+    ));
+    assert!(matches!(
+        store.delete_target("plugin-runtime/slot/not-a-digest"),
+        Err(PluginError::InvalidContract)
+    ));
+    let connector = format!(
+        "plugin-runtime/slot/{}",
+        transaction_host::trust::sha256(uuid::Uuid::new_v4().as_bytes())
+            .trim_start_matches("sha256:")
+    );
+    assert!(store.read_target(&connector).unwrap().is_none());
     struct Cleanup<'a>(&'a WindowsCredentialStore, &'a str);
     impl Drop for Cleanup<'_> {
         fn drop(&mut self) {
-            self.0.delete(self.1).expect("delete test-owned target");
+            self.0
+                .delete_target(self.1)
+                .expect("delete test-owned target");
         }
     }
     {
         let _cleanup = Cleanup(&store, &connector);
         let secret = SecretValue::new(b"credential-manager-test-only".to_vec()).unwrap();
-        store.write(&connector, &secret).unwrap();
+        store.write_target(&connector, &secret).unwrap();
         assert_eq!(
-            store.read(&connector).unwrap().unwrap().expose(),
+            store.read_target(&connector).unwrap().unwrap().expose(),
             secret.expose()
         );
         store
-            .write(
+            .write_target(
                 &connector,
                 &SecretValue::new(b"replacement-test-only".to_vec()).unwrap(),
             )
             .unwrap();
         assert_eq!(
-            store.read(&connector).unwrap().unwrap().expose(),
+            store.read_target(&connector).unwrap().unwrap().expose(),
             b"replacement-test-only"
         );
     }
-    assert!(store.read(&connector).unwrap().is_none());
+    assert!(store.read_target(&connector).unwrap().is_none());
 }
 
 struct RetainedPurgeFixture {
@@ -1815,14 +1585,30 @@ struct InterruptedDeleteStore {
     fail_after_delete: u64,
 }
 impl PluginSecretStore for InterruptedDeleteStore {
+    fn read_target(&self, target: &str) -> Result<Option<SecretValue>, PluginError> {
+        self.read(target)
+    }
+    fn delete_target(&self, target: &str) -> Result<(), PluginError> {
+        self.delete(target)
+    }
+
+    fn write_target(
+        &self,
+        target: &str,
+        value: &desktop_core::plugins::host::secrets::CredentialValue,
+    ) -> Result<(), desktop_core::plugins::host::types::PluginError> {
+        self.write(target, value)
+    }
+}
+impl InterruptedDeleteStore {
     fn read(&self, target: &str) -> Result<Option<SecretValue>, PluginError> {
-        self.inner.read(target)
+        self.inner.read_target(target)
     }
     fn write(&self, _: &str, _: &SecretValue) -> Result<(), PluginError> {
         unreachable!()
     }
     fn delete(&self, target: &str) -> Result<(), PluginError> {
-        self.inner.delete(target)?;
+        self.inner.delete_target(target)?;
         let count = self
             .deletes
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
@@ -1832,12 +1618,6 @@ impl PluginSecretStore for InterruptedDeleteStore {
         } else {
             Ok(())
         }
-    }
-    fn read_target(&self, target: &str) -> Result<Option<SecretValue>, PluginError> {
-        self.read(target)
-    }
-    fn delete_target(&self, target: &str) -> Result<(), PluginError> {
-        self.delete(target)
     }
 }
 
@@ -2049,20 +1829,31 @@ fn retained_purge_stale_revision_and_slot_definition_mismatch_do_not_touch_nativ
 
 struct UnknownReadStore;
 impl PluginSecretStore for UnknownReadStore {
-    fn read(&self, _: &str) -> Result<Option<SecretValue>, PluginError> {
-        Err(PluginError::StorageUnavailable)
-    }
     fn read_target(&self, target: &str) -> Result<Option<SecretValue>, PluginError> {
         self.read(target)
+    }
+
+    fn delete_target(&self, target: &str) -> Result<(), PluginError> {
+        self.delete(target)
+    }
+
+    fn write_target(
+        &self,
+        target: &str,
+        value: &desktop_core::plugins::host::secrets::CredentialValue,
+    ) -> Result<(), desktop_core::plugins::host::types::PluginError> {
+        self.write(target, value)
+    }
+}
+impl UnknownReadStore {
+    fn read(&self, _: &str) -> Result<Option<SecretValue>, PluginError> {
+        Err(PluginError::StorageUnavailable)
     }
     fn write(&self, _: &str, _: &SecretValue) -> Result<(), PluginError> {
         panic!("unknown state must not write")
     }
     fn delete(&self, _: &str) -> Result<(), PluginError> {
         panic!("unknown state must not delete")
-    }
-    fn delete_target(&self, target: &str) -> Result<(), PluginError> {
-        self.delete(target)
     }
 }
 

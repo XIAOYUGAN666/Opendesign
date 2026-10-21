@@ -4,7 +4,7 @@ import {
   pluginOperationGuidance,
   pluginOperationMessage,
 } from "@/lib/plugins/plugin-error-guidance";
-import hostSchema from "@/lib/plugins/generated/host-contract.schema.json";
+import hostSchema from "@/lib/plugins/generated/host-contract.v3.schema.json";
 
 describe("plugin error guidance", () => {
   it("does not claim an installed package was discarded when native records mismatch", () => {

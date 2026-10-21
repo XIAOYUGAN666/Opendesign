@@ -896,7 +896,7 @@ fn package_directory_is_content_addressed_and_short_enough_for_nested_sdk_module
 }
 
 #[test]
-fn opening_an_existing_installation_migrates_the_legacy_deep_package_path() {
+fn opening_does_not_adopt_retired_deep_package_paths() {
     let root = tempfile::tempdir().unwrap();
     let installer = Installer::open(root.path()).unwrap();
     let (verified, archive) = fixtures::signed_archive();
@@ -924,12 +924,12 @@ fn opening_an_existing_installation_migrates_the_legacy_deep_package_path() {
     drop(installer);
 
     let reopened = Installer::open(root.path()).unwrap();
-    let migrated = reopened.package_path(&record.release).unwrap();
-    assert!(migrated.exists());
-    assert!(!legacy.exists());
-    reopened
-        .verify_directory(&migrated, &record.release)
-        .unwrap();
+    let current = reopened.package_path(&record.release).unwrap();
+    assert!(!current.exists(), "opening must not migrate retired assets");
+    assert!(legacy.exists(), "opening must not delete unowned evidence");
+    assert!(reopened
+        .verify_directory(&current, &record.release)
+        .is_err());
 }
 
 #[test]
@@ -1952,6 +1952,17 @@ fn uninstall_settlement_accepts_owned_secret_epoch_and_requires_exact_effective_
     #[derive(Default)]
     struct MemoryCredential(Mutex<Option<Vec<u8>>>);
     impl PluginSecretStore for MemoryCredential {
+        fn read_target(&self, target: &str) -> Result<Option<CredentialValue>, PluginError> {
+            self.read(target)
+        }
+        fn write_target(&self, target: &str, value: &CredentialValue) -> Result<(), PluginError> {
+            self.write(target, value)
+        }
+        fn delete_target(&self, target: &str) -> Result<(), PluginError> {
+            self.delete(target)
+        }
+    }
+    impl MemoryCredential {
         fn read(&self, _: &str) -> Result<Option<CredentialValue>, PluginError> {
             self.0
                 .lock()
@@ -1968,16 +1979,8 @@ fn uninstall_settlement_accepts_owned_secret_epoch_and_requires_exact_effective_
             *self.0.lock().unwrap() = None;
             Ok(())
         }
-        fn read_target(&self, target: &str) -> Result<Option<CredentialValue>, PluginError> {
-            self.read(target)
-        }
-        fn write_target(&self, target: &str, value: &CredentialValue) -> Result<(), PluginError> {
-            self.write(target, value)
-        }
-        fn delete_target(&self, target: &str) -> Result<(), PluginError> {
-            self.delete(target)
-        }
     }
+
     for delete in [false, true] {
         let root = tempfile::tempdir().unwrap();
         let installer = Arc::new(Installer::open(root.path()).unwrap());

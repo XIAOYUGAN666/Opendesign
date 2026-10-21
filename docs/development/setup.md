@@ -98,44 +98,13 @@ Tauri `beforeDevCommand` 在 `http://localhost:3000` 启动 Next dev。Desktop a
 
 Workspace UX 的正常路径是：仅在初始空 Thread 的 Composer 下方以轻量 `WorkspacePreflightBar` 选择或创建 managed/linked Workspace；它只显示项目选择、类型和需要用户处理的 Thread 文件冲突/恢复操作。linked Workspace 通过 Tauri native picker 产生一次性 intent 并使用安全 display name，原始路径只在 Rust/API internal boundary 使用。选择会随新 Thread 写入不可变 Workspace/binding metadata；New 清空 draft selection，对话开始后不再显示该栏。Workspace/binding/profile 校验通过即可发送普通消息；只有 Agent 首次调用文件或 shell tool 时才创建或复用该 Thread 的 E2B 工作环境。api-server 保存 Thread overlay，并在 ChangeSet apply 时按路径 hash 处理冲突。前端不显示 E2B 创建、关闭或清理操作，也没有额外沙箱等待文案。Ask/Auto 的执行网络 posture 为 offline，Full Access 为 online；不提供本机 shell fallback。
 
-## Rhino MCP 开发验证
+## 官方插件开发与安装
 
-确定性 Provider/native 验证不要求安装或运行 Rhino：
+正常运行已安装插件只需要 Host 验证的自包含资产，不要求本地插件源码仓库或 Provider 开发环境。RFEM／Rhino 从正式插件市场安装；无 RFEM API Key 或 Rhino 尚未就绪时，安装保留，按详情中的连接设置或原生激活状态继续。
 
-```powershell
-cd apps\backend\plugins\rhino
-uv lock --check
-uv sync --frozen --extra test --python 3.12.10
-uv run --frozen --extra test pytest -q
-uv run --frozen --extra test ruff format --check rhino_mcp tests
-uv run --frozen --extra test ruff check rhino_mcp tests
-uv run --frozen --extra test mypy rhino_mcp
-dotnet build native/RhinoMcpBridge.sln -c Release
-dotnet test native/RhinoMcpBridge.sln -c Release
-pwsh -NoProfile -File scripts/build-release.ps1
-pwsh -NoProfile -File scripts/verify-release.ps1
-```
+Provider、Bridge 和独立构建在 `D:\AI\opendesign-plugins` 中开发。各自的依赖、锁文件、环境和验证命令以[官方插件源码](https://github.com/XIAOYUGAN666/opendesign-plugins/tree/main/plugins)及[发行说明](https://github.com/XIAOYUGAN666/opendesign-plugins/blob/main/docs/releasing.md)为准。主仓库的 `scripts/sync-python-environments.ps1` 不再创建重复 RFEM 开发环境。
 
-当前 Rhino 8 Windows Bridge 使用 `net48;net8.0`，遵循 [McNeel 的 multi-target 指引](https://developer.rhino3d.com/guides/rhinocommon/moving-to-dotnet-core/)。v0.1.1 production-signed release 已在本机安装；真实 Tauri Host 与 Agent 能连接，但能力声明返回值违反 Provider 契约，工具调用仍不可用。v0.1.2 已签名公开发布并通过匿名下载复验，仍须完成本机更新和真实工具调用，才可宣称工具可用。Rhino 下次启动时才加载 Yak 安装的 package；Desktop 不自动启动或关闭 Rhino。剩余 live case 见 [Rhino Tauri checklist](../../apps/desktop/tests/e2e/rhino-plugin-tauri-checklist.md)。
-
-Tauri 共享 Host 与 Rhino package 的 Rust gates：
-
-```powershell
-cd apps\desktop\src-tauri
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
-cargo check
-```
-
-生产构建：
-
-```powershell
-cd apps\desktop
-pnpm run build
-```
-
-该命令生成 `out/`；`apps/desktop/src-tauri/tauri.conf.json` 的 `frontendDist` 为 `../out`。当前不运行 Next Node server。
+真实 Rhino Bridge 在用户正常启动／重新启动 Rhino 后加载。Host 不强行关闭软件；更新或卸载必须先由当前资源 owner 和 Agent 安全结算。模型、执行 journal 与未知工程结果不属于开发源码清理范围。验证层级与限制见[测试说明](testing.md)。
 
 ## 独立 Frontend 与 Agent Server
 

@@ -1,3 +1,4 @@
+use crate::plugins::rhino::lifecycle::LifecyclePhase;
 // Included inside generic_package_transaction_tests: real installed candidate,
 // test-only trust/software/Yak/control-pipe evidence, never a real Rhino session.
 
@@ -1149,8 +1150,22 @@ fn managed_connection_optional_unconfigured_secret_does_not_block_connection() {
 
 #[test]
 fn managed_connection_required_secret_proof_survives_ordinary_edits_but_not_key_changes() {
-    let (_directory, manager, record, owned) = managed_connection_policy_fixture(Some(true));
+    let (_directory, mut manager, record, owned) = managed_connection_policy_fixture(Some(true));
+    use super::super::host::secrets::{
+        slot_reference, CredentialReference, CredentialValue, PluginSecretStore,
+    };
+    let credentials = Arc::new(VerifyFixtureCredentials::default());
+    Arc::get_mut(&mut manager).unwrap().packages.credentials = credentials.clone();
     let package = record.release.package_id.as_str();
+    let configuration = manager.installer.configuration(package).unwrap();
+    let reference = slot_reference(&configuration.source_identity, package, "dlubal-api-key");
+    let CredentialReference::StableSlot(target) = &reference;
+    credentials
+        .write_target(
+            target,
+            &CredentialValue::new(b"presence-fixture-only".to_vec()).unwrap(),
+        )
+        .unwrap();
     assert!(!manager
         .managed_connection_verified(&record, &owned)
         .unwrap());
@@ -1165,10 +1180,8 @@ fn managed_connection_required_secret_proof_survives_ordinary_edits_but_not_key_
                     .slots
                     .push(super::super::host::secrets::CredentialSlotRecord {
                         field_id: "dlubal-api-key".into(),
-                        reference: super::super::host::secrets::CredentialReference::OwnedConnector(
-                            record.connector_instance_id.clone(),
-                        ),
-                        owned_package_id: Some(package.into()),
+                        reference: reference.clone(),
+
                         revision: 1,
                         pending_revision: None,
                         verified_revision: None,
@@ -1247,6 +1260,157 @@ fn managed_connection_required_secret_proof_survives_ordinary_edits_but_not_key_
             .unwrap(),
         "changed credential bundle invalidates old proof"
     );
+}
+
+// Presence is a current native-store fact, never the cached verification result.
+fn externally_changed_credential_fixture() -> (
+    tempfile::TempDir,
+    Arc<PluginManager>,
+    super::super::host::installer::InstallationRecordV2,
+    OwnedManagedResource,
+    Arc<VerifyFixtureCredentials>,
+) {
+    use super::super::host::secrets::{
+        slot_reference, CredentialReference, CredentialSlotRecord, CredentialValue,
+        PluginSecretStore,
+    };
+    let (directory, mut manager, record, owned) = managed_connection_policy_fixture(Some(true));
+    let credentials = Arc::new(VerifyFixtureCredentials::default());
+    Arc::get_mut(&mut manager).unwrap().packages.credentials = credentials.clone();
+    let configuration = manager.installer.configuration("dlubal-rfem").unwrap();
+    let reference = slot_reference(
+        &configuration.source_identity,
+        "dlubal-rfem",
+        "dlubal-api-key",
+    );
+    let CredentialReference::StableSlot(target) = &reference;
+    credentials
+        .write_target(
+            target,
+            &CredentialValue::new(b"presence-fixture-only".to_vec()).unwrap(),
+        )
+        .unwrap();
+    manager
+        .installer
+        .mutate_configuration(
+            "dlubal-rfem",
+            manager.installer.records().unwrap().revision,
+            1,
+            |configuration, persist| {
+                configuration.slots.push(CredentialSlotRecord {
+                    field_id: "dlubal-api-key".into(),
+                    reference: reference.clone(),
+                    revision: 1,
+                    pending_revision: None,
+                    verified_revision: None,
+                    verified_resource_revision: None,
+                    observed_presence: Some(true),
+                });
+                persist(configuration)
+            },
+        )
+        .unwrap();
+    *owned.verified.lock().unwrap() = Some(VerifiedConnection {
+        generation: 1,
+        configuration_revision: 1,
+        resource_revision: 1,
+        secret_revision: 1,
+    });
+    assert!(manager
+        .managed_connection_verified(&record, &owned)
+        .unwrap());
+    (directory, manager, record, owned, credentials)
+}
+
+#[test]
+fn external_secret_removal_invalidates_readiness_without_releasing_the_resource() {
+    let (_directory, manager, record, owned, credentials) = externally_changed_credential_fixture();
+    let before = manager.installer.records().unwrap().revision;
+    credentials.0.lock().unwrap().clear();
+    assert!(
+        !manager
+            .get_configuration("dlubal-rfem")
+            .unwrap()
+            .secret_slots[0]
+            .configured
+    );
+    assert!(!manager
+        .managed_connection_verified(&record, &owned)
+        .unwrap());
+    assert!(
+        owned.verified.lock().unwrap().is_some(),
+        "absence must not erase the owned authentication/settlement evidence"
+    );
+    assert!(owned.process.try_lock().unwrap().is_none());
+    assert_eq!(manager.installer.records().unwrap().revision, before);
+}
+
+#[test]
+fn external_secret_removal_is_missing_in_the_next_agent_publication() {
+    let (_directory, manager, record, _owned, credentials) =
+        externally_changed_credential_fixture();
+    credentials.0.lock().unwrap().clear();
+    let publication = PluginManager::installed_submission_from(
+        &manager.installer,
+        &manager.market,
+        &record,
+        manager.packages.credentials.as_ref(),
+    )
+    .unwrap();
+    let publication = serde_json::to_value(publication).unwrap();
+    assert_eq!(
+        publication["configuration"]["secretSlots"][0]["configured"],
+        false
+    );
+    assert_eq!(
+        publication["configuration"]["secretSlots"][0]["status"],
+        "missingSecret"
+    );
+    assert_eq!(
+        publication["secretRevision"], 1,
+        "presence query must not fabricate an epoch"
+    );
+}
+
+#[test]
+fn unreadable_credentials_cannot_leave_new_run_publication_configured() {
+    use super::super::host::secrets::{CredentialValue, PluginSecretStore};
+    struct Unreadable;
+    impl PluginSecretStore for Unreadable {
+        fn read_target(&self, _: &str) -> Result<Option<CredentialValue>, PluginError> {
+            Err(PluginError::SecretStoreUnavailable)
+        }
+        fn write_target(&self, _: &str, _: &CredentialValue) -> Result<(), PluginError> {
+            panic!("projection must not write")
+        }
+        fn delete_target(&self, _: &str) -> Result<(), PluginError> {
+            panic!("projection must not delete")
+        }
+    }
+    let (_directory, mut manager, record, owned, _credentials) =
+        externally_changed_credential_fixture();
+    Arc::get_mut(&mut manager).unwrap().packages.credentials = Arc::new(Unreadable);
+    assert!(matches!(
+        manager.managed_connection_verified(&record, &owned),
+        Err(PluginError::SecretStoreUnavailable)
+    ));
+    let publication = PluginManager::installed_submission_from(
+        &manager.installer,
+        &manager.market,
+        &record,
+        manager.packages.credentials.as_ref(),
+    )
+    .unwrap();
+    let publication = serde_json::to_value(publication).unwrap();
+    assert_eq!(
+        publication["configuration"]["secretSlots"][0]["configured"],
+        false
+    );
+    assert_eq!(
+        publication["configuration"]["secretSlots"][0]["status"], "unverified",
+        "unreadable is not evidence of a missing or invalid Key"
+    );
+    assert!(owned.verified.lock().unwrap().is_some());
 }
 
 #[test]
@@ -1968,10 +2132,26 @@ async fn installed_rfem_candidate_without_key_keeps_enabled_installation_and_sig
         writes: AtomicU64,
     }
     impl PluginSecretStore for EmptyFixtureCredentials {
-        fn read(&self, _: &str) -> Result<Option<CredentialValue>, PluginError> {
+        fn read_target(&self, _: &str) -> Result<Option<CredentialValue>, PluginError> {
             self.reads.fetch_add(1, Ordering::SeqCst);
             Ok(None)
         }
+
+        fn write_target(
+            &self,
+            target: &str,
+            value: &crate::plugins::host::secrets::CredentialValue,
+        ) -> Result<(), crate::plugins::host::types::PluginError> {
+            self.write(target, value)
+        }
+        fn delete_target(
+            &self,
+            target: &str,
+        ) -> Result<(), crate::plugins::host::types::PluginError> {
+            self.delete(target)
+        }
+    }
+    impl EmptyFixtureCredentials {
         fn write(&self, _: &str, _: &CredentialValue) -> Result<(), PluginError> {
             self.writes.fetch_add(1, Ordering::SeqCst);
             Err(PluginError::UnsupportedOperation)
@@ -1979,10 +2159,6 @@ async fn installed_rfem_candidate_without_key_keeps_enabled_installation_and_sig
         fn delete(&self, _: &str) -> Result<(), PluginError> {
             self.writes.fetch_add(1, Ordering::SeqCst);
             Err(PluginError::UnsupportedOperation)
-        }
-        fn read_target(&self, _: &str) -> Result<Option<CredentialValue>, PluginError> {
-            self.reads.fetch_add(1, Ordering::SeqCst);
-            Ok(None)
         }
     }
 
@@ -2033,11 +2209,8 @@ async fn installed_rfem_candidate_without_key_keeps_enabled_installation_and_sig
     let mut manager = PluginManager::open_with_market(directory.path(), market).unwrap();
     let credentials = Arc::new(EmptyFixtureCredentials::default());
     let owner = Arc::get_mut(&mut manager).unwrap();
-    owner.packages.dlubal_rfem = Arc::new(dlubal_rfem::Package::with_store(
-        owner.installer.clone(),
-        credentials.clone(),
-        [0; 32],
-    ));
+    owner.packages.credentials = credentials.clone();
+    owner.packages.dlubal_rfem = Arc::new(dlubal_rfem::SoftwareDetector::new([0; 32]));
     let mut zip = zip::ZipArchive::new(Cursor::new(&bytes)).unwrap();
     let mut root = Vec::new();
     zip.by_name("plugin.json")
@@ -2126,7 +2299,6 @@ async fn installed_rfem_candidate_without_key_keeps_enabled_installation_and_sig
     );
     assert!(manager.owned_managed.lock().unwrap().is_empty());
     assert!(manager.failed_preparations.lock().unwrap().is_empty());
-    assert!(manager.runtime.lock().unwrap().is_empty());
     assert_eq!(credentials.writes.load(Ordering::SeqCst), 0);
     manager.shutdown().await;
 }
@@ -2134,6 +2306,24 @@ async fn installed_rfem_candidate_without_key_keeps_enabled_installation_and_sig
 #[derive(Default)]
 struct VerifyFixtureCredentials(StdMutex<BTreeMap<String, Vec<u8>>>);
 impl super::super::host::secrets::PluginSecretStore for VerifyFixtureCredentials {
+    fn read_target(
+        &self,
+        target: &str,
+    ) -> Result<Option<super::super::host::secrets::CredentialValue>, PluginError> {
+        self.read(target)
+    }
+    fn write_target(
+        &self,
+        target: &str,
+        value: &super::super::host::secrets::CredentialValue,
+    ) -> Result<(), PluginError> {
+        self.write(target, value)
+    }
+    fn delete_target(&self, target: &str) -> Result<(), PluginError> {
+        self.delete(target)
+    }
+}
+impl VerifyFixtureCredentials {
     fn read(
         &self,
         target: &str,
@@ -2159,22 +2349,6 @@ impl super::super::host::secrets::PluginSecretStore for VerifyFixtureCredentials
     fn delete(&self, target: &str) -> Result<(), PluginError> {
         self.0.lock().unwrap().remove(target);
         Ok(())
-    }
-    fn read_target(
-        &self,
-        target: &str,
-    ) -> Result<Option<super::super::host::secrets::CredentialValue>, PluginError> {
-        self.read(target)
-    }
-    fn write_target(
-        &self,
-        target: &str,
-        value: &super::super::host::secrets::CredentialValue,
-    ) -> Result<(), PluginError> {
-        self.write(target, value)
-    }
-    fn delete_target(&self, target: &str) -> Result<(), PluginError> {
-        self.delete(target)
     }
 }
 
@@ -2325,8 +2499,7 @@ async fn verify_fixture_control_with_failure(
         &endpoint,
         "verify-fixture-private-control-0123456789abcdef".into(),
     )
-    .unwrap()
-    .with_registered_packages(manager.packages.package_ids());
+    .unwrap();
     *manager.agent.write().await = Some(Arc::new(client));
     (diagnostics, task)
 }
@@ -2344,8 +2517,8 @@ async fn unknown_verification_retains_exact_maintenance_without_replaying_diagno
             managed_connection_policy_fixture(Some(true));
         let credentials = Arc::new(VerifyFixtureCredentials::default());
         let owner = Arc::get_mut(&mut manager).unwrap();
-        let package =
-            dlubal_rfem::Package::with_store(owner.installer.clone(), credentials, [0; 32]);
+        owner.packages.credentials = credentials;
+        let package = dlubal_rfem::SoftwareDetector::new([0; 32]);
         *package.software_evidence.lock().unwrap() =
             Some(vec![dlubal_rfem::software::SoftwareEvidence {
                 registry_identity: "isolated-verification-policy".into(),
@@ -2371,8 +2544,13 @@ async fn unknown_verification_retains_exact_maintenance_without_replaying_diagno
         // This policy fixture injects an owned controlled process below; its
         // synthetic archive is not an executable Provider. Seed the credential
         // before software detection, then restore the exact verification evidence.
-        let software_evidence = manager.packages.dlubal_rfem.software_evidence
-            .lock().unwrap().replace(vec![]);
+        let software_evidence = manager
+            .packages
+            .dlubal_rfem
+            .software_evidence
+            .lock()
+            .unwrap()
+            .replace(vec![]);
         let seeded = manager
             .set_secret_generic(super::super::commands::SetPluginSecretRequestV1 {
                 package_id: "dlubal-rfem".into(),
@@ -2382,7 +2560,12 @@ async fn unknown_verification_retains_exact_maintenance_without_replaying_diagno
                 value: "isolated-not-a-real-api-key".into(),
             })
             .await;
-        *manager.packages.dlubal_rfem.software_evidence.lock().unwrap() = software_evidence;
+        *manager
+            .packages
+            .dlubal_rfem
+            .software_evidence
+            .lock()
+            .unwrap() = software_evidence;
         seeded.unwrap();
         let maintenance = manager
             .acquire_resource_maintenance("dlubal-rfem", uuid::Uuid::new_v4(), "configure")
@@ -2643,8 +2826,8 @@ async fn saved_key_immediate_verify_without_software_is_typed_and_does_not_dispa
         setup_package(false, "dlubal-rfem", true);
     let credentials = Arc::new(VerifyFixtureCredentials::default());
     let owner = Arc::get_mut(&mut manager).unwrap();
-    let package =
-        dlubal_rfem::Package::with_store(owner.installer.clone(), credentials.clone(), [0; 32]);
+    owner.packages.credentials = credentials.clone();
+    let package = dlubal_rfem::SoftwareDetector::new([0; 32]);
     *package.software_evidence.lock().unwrap() = Some(vec![]);
     owner.packages.dlubal_rfem = Arc::new(package);
     manager
@@ -2713,8 +2896,8 @@ async fn unavailable_software_verification_revokes_old_proof_without_releasing_i
             managed_connection_policy_fixture(Some(true));
         let credentials = Arc::new(VerifyFixtureCredentials::default());
         let owner = Arc::get_mut(&mut manager).unwrap();
-        let package =
-            dlubal_rfem::Package::with_store(owner.installer.clone(), credentials.clone(), [0; 32]);
+        owner.packages.credentials = credentials.clone();
+        let package = dlubal_rfem::SoftwareDetector::new([0; 32]);
         let evidence = if case == "missing" {
             vec![]
         } else {
@@ -2879,8 +3062,8 @@ async fn saved_key_immediate_verify_starts_installed_provider_without_background
 
     let credentials = Arc::new(VerifyFixtureCredentials::default());
     let owner = Arc::get_mut(&mut manager).unwrap();
-    let package =
-        dlubal_rfem::Package::with_store(owner.installer.clone(), credentials.clone(), [0; 32]);
+    owner.packages.credentials = credentials.clone();
+    let package = dlubal_rfem::SoftwareDetector::new([0; 32]);
     *package.software_evidence.lock().unwrap() =
         Some(vec![dlubal_rfem::software::SoftwareEvidence {
             registry_identity: "isolated-test-observation".into(),
@@ -2939,9 +3122,19 @@ async fn saved_key_immediate_verify_starts_installed_provider_without_background
                 .await
                 .expect("save isolated fixture Key and finish transport preparation");
             assert!(saved.mcp_ready && !saved.engineering_ready);
-            assert_eq!(saved.connection_settings.state, PluginConnectionStateV1::StoredUnverified);
-            assert_eq!(diagnostics.load(Ordering::SeqCst), 0, "saving must not authenticate");
-            manager.reconcile_installed_managed_providers().await.unwrap();
+            assert_eq!(
+                saved.connection_settings.state,
+                PluginConnectionStateV1::StoredUnverified
+            );
+            assert_eq!(
+                diagnostics.load(Ordering::SeqCst),
+                0,
+                "saving must not authenticate"
+            );
+            manager
+                .reconcile_installed_managed_providers()
+                .await
+                .unwrap();
             assert_eq!(saved.revision, manager.get("dlubal-rfem").unwrap().revision);
             let verified = manager
                 .verify_connection(super::super::commands::VerifyPluginConnectionRequestV1 {
@@ -2980,27 +3173,58 @@ async fn saved_key_immediate_verify_starts_installed_provider_without_background
                     .unwrap();
                 assert!(old.verified.lock().unwrap().is_some());
                 let ordinary = manager.get_configuration("dlubal-rfem").unwrap();
-                let replaced = manager.set_secret_generic(super::super::commands::SetPluginSecretRequestV1 {
-                    package_id: "dlubal-rfem".into(), expected_revision: first.revision,
-                    request_id: uuid::Uuid::new_v4(), field_id: "dlubal-api-key".into(),
-                    value: "isolated-replacement-not-a-real-api-key".into(),
-                }).await.expect("saved replacement must return its completed transport revision");
+                let replaced = manager
+                    .set_secret_generic(super::super::commands::SetPluginSecretRequestV1 {
+                        package_id: "dlubal-rfem".into(),
+                        expected_revision: first.revision,
+                        request_id: uuid::Uuid::new_v4(),
+                        field_id: "dlubal-api-key".into(),
+                        value: "isolated-replacement-not-a-real-api-key".into(),
+                    })
+                    .await
+                    .expect("saved replacement must return its completed transport revision");
                 assert!(replaced.mcp_ready && !replaced.engineering_ready);
-                assert_eq!(diagnostics.load(Ordering::SeqCst), 1, "replacement must not authenticate");
-                manager.reconcile_installed_managed_providers().await.unwrap();
-                assert_eq!(replaced.revision, manager.get("dlubal-rfem").unwrap().revision);
-                assert_eq!(replaced.revision, manager.get("dlubal-rfem").unwrap().revision);
+                assert_eq!(
+                    diagnostics.load(Ordering::SeqCst),
+                    1,
+                    "replacement must not authenticate"
+                );
+                manager
+                    .reconcile_installed_managed_providers()
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    replaced.revision,
+                    manager.get("dlubal-rfem").unwrap().revision
+                );
+                assert_eq!(
+                    replaced.revision,
+                    manager.get("dlubal-rfem").unwrap().revision
+                );
                 let configuration = manager.get_configuration("dlubal-rfem").unwrap();
                 assert_eq!(configuration.revision, ordinary.revision);
-                assert_eq!(configuration.effective_resource_revision, ordinary.effective_resource_revision);
+                assert_eq!(
+                    configuration.effective_resource_revision,
+                    ordinary.effective_resource_revision
+                );
                 assert_eq!(configuration.values, ordinary.values);
                 assert_eq!(configuration.secret_slots[0].revision, 2);
-                assert_eq!(configuration.secret_slots[0].status, PluginConnectionStateV1::StoredUnverified);
-                assert_eq!(manager.installer.package_records().unwrap()[0].generation, 2);
-                manager.verify_connection(super::super::commands::VerifyPluginConnectionRequestV1 {
-                    package_id: "dlubal-rfem".into(), expected_revision: replaced.revision,
-                    request_id: uuid::Uuid::new_v4(),
-                }).await.expect("only explicit verification authenticates the new credential resource");
+                assert_eq!(
+                    configuration.secret_slots[0].status,
+                    PluginConnectionStateV1::StoredUnverified
+                );
+                assert_eq!(
+                    manager.installer.package_records().unwrap()[0].generation,
+                    2
+                );
+                manager
+                    .verify_connection(super::super::commands::VerifyPluginConnectionRequestV1 {
+                        package_id: "dlubal-rfem".into(),
+                        expected_revision: replaced.revision,
+                        request_id: uuid::Uuid::new_v4(),
+                    })
+                    .await
+                    .expect("only explicit verification authenticates the new credential resource");
                 {
                     let mut evidence = manager
                         .packages
@@ -3083,14 +3307,25 @@ async fn saved_key_immediate_verify_starts_installed_provider_without_background
                     "software refusal must not kill an unsettled owned Provider"
                 );
                 drop(process);
-                let saved_without_software = manager.set_secret_generic(super::super::commands::SetPluginSecretRequestV1 {
-                    package_id: "dlubal-rfem".into(), expected_revision: public.revision,
-                    request_id: uuid::Uuid::new_v4(), field_id: "dlubal-api-key".into(),
-                    value: "isolated-unavailable-software-key".into(),
-                }).await.expect("software unavailability must not roll back a saved Key");
+                let saved_without_software = manager
+                    .set_secret_generic(super::super::commands::SetPluginSecretRequestV1 {
+                        package_id: "dlubal-rfem".into(),
+                        expected_revision: public.revision,
+                        request_id: uuid::Uuid::new_v4(),
+                        field_id: "dlubal-api-key".into(),
+                        value: "isolated-unavailable-software-key".into(),
+                    })
+                    .await
+                    .expect("software unavailability must not roll back a saved Key");
                 assert!(!saved_without_software.engineering_ready);
-                assert_eq!(saved_without_software.connection_settings.secret_slots[0].revision, 3);
-                assert_eq!(manager.installer.package_records().unwrap()[0].generation, 3);
+                assert_eq!(
+                    saved_without_software.connection_settings.secret_slots[0].revision,
+                    3
+                );
+                assert_eq!(
+                    manager.installer.package_records().unwrap()[0].generation,
+                    3
+                );
             }
             (verified, live)
         }
@@ -4268,7 +4503,6 @@ async fn readonly_plugin_projection_does_not_open_locked_runtime_but_prepare_and
         before
     );
     assert!(manager.owned_managed.lock().unwrap().is_empty());
-    assert!(manager.runtime.lock().unwrap().is_empty());
     assert!(manager.operation_tasks.lock().unwrap().is_empty());
 }
 
@@ -4311,15 +4545,6 @@ fn readonly_plugin_projection_rechecks_revocation_after_secret_presence() {
         release: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
     }
     impl PluginSecretStore for PresenceBarrier {
-        fn read(&self, _: &str) -> Result<Option<CredentialValue>, PluginError> {
-            Err(PluginError::UnsupportedOperation)
-        }
-        fn write(&self, _: &str, _: &CredentialValue) -> Result<(), PluginError> {
-            Err(PluginError::UnsupportedOperation)
-        }
-        fn delete(&self, _: &str) -> Result<(), PluginError> {
-            Err(PluginError::UnsupportedOperation)
-        }
         fn read_target(&self, _: &str) -> Result<Option<CredentialValue>, PluginError> {
             self.entered
                 .send(())
@@ -4331,7 +4556,30 @@ fn readonly_plugin_projection_rechecks_revocation_after_secret_presence() {
                 .map_err(|_| PluginError::StorageUnavailable)?;
             Ok(None)
         }
+
+        fn write_target(
+            &self,
+            target: &str,
+            value: &crate::plugins::host::secrets::CredentialValue,
+        ) -> Result<(), crate::plugins::host::types::PluginError> {
+            self.write(target, value)
+        }
+        fn delete_target(
+            &self,
+            target: &str,
+        ) -> Result<(), crate::plugins::host::types::PluginError> {
+            self.delete(target)
+        }
     }
+    impl PresenceBarrier {
+        fn write(&self, _: &str, _: &CredentialValue) -> Result<(), PluginError> {
+            Err(PluginError::UnsupportedOperation)
+        }
+        fn delete(&self, _: &str) -> Result<(), PluginError> {
+            Err(PluginError::UnsupportedOperation)
+        }
+    }
+
     for configuration_only in [true, false] {
         let (_directory, mut manager, verified, bytes, root) =
             setup_package(false, "fixture-engineering", true);
@@ -4379,7 +4627,7 @@ fn readonly_plugin_projection_rechecks_revocation_after_secret_presence() {
                     configuration.slots.push(CredentialSlotRecord {
                         field_id: field,
                         reference: CredentialReference::StableSlot(target),
-                        owned_package_id: None,
+
                         revision: 1,
                         pending_revision: None,
                         verified_revision: None,
@@ -4393,14 +4641,11 @@ fn readonly_plugin_projection_rechecks_revocation_after_secret_presence() {
         let (entered_tx, entered_rx) = std::sync::mpsc::channel();
         let (release_tx, release_rx) = std::sync::mpsc::channel();
         let owner = Arc::get_mut(&mut manager).unwrap();
-        owner.packages.dlubal_rfem = Arc::new(dlubal_rfem::Package::with_store(
-            owner.installer.clone(),
-            Arc::new(PresenceBarrier {
-                entered: entered_tx,
-                release: std::sync::Mutex::new(release_rx),
-            }),
-            [0; 32],
-        ));
+        owner.packages.credentials = Arc::new(PresenceBarrier {
+            entered: entered_tx,
+            release: std::sync::Mutex::new(release_rx),
+        });
+        owner.packages.dlubal_rfem = Arc::new(dlubal_rfem::SoftwareDetector::new([0; 32]));
         let reader = manager.clone();
         let worker = std::thread::spawn(move || {
             if configuration_only {
@@ -4625,6 +4870,27 @@ async fn intent_scan_preserves_full_installed_directory_verification() {
 #[derive(Default)]
 struct ColdProbeCredentials(AtomicU64);
 impl super::super::host::secrets::PluginSecretStore for ColdProbeCredentials {
+    fn read_target(
+        &self,
+        target: &str,
+    ) -> Result<
+        Option<crate::plugins::host::secrets::CredentialValue>,
+        crate::plugins::host::types::PluginError,
+    > {
+        self.read(target)
+    }
+    fn write_target(
+        &self,
+        target: &str,
+        value: &crate::plugins::host::secrets::CredentialValue,
+    ) -> Result<(), crate::plugins::host::types::PluginError> {
+        self.write(target, value)
+    }
+    fn delete_target(&self, target: &str) -> Result<(), crate::plugins::host::types::PluginError> {
+        self.delete(target)
+    }
+}
+impl ColdProbeCredentials {
     fn read(
         &self,
         _: &str,
@@ -4703,11 +4969,8 @@ fn cold_probe_installed_fixture(
     let mut manager = PluginManager::open_with_market(directory.path(), market).unwrap();
     let credentials = Arc::new(ColdProbeCredentials::default());
     let owner = Arc::get_mut(&mut manager).unwrap();
-    owner.packages.dlubal_rfem = Arc::new(dlubal_rfem::Package::with_store(
-        owner.installer.clone(),
-        credentials.clone(),
-        [0; 32],
-    ));
+    owner.packages.credentials = credentials.clone();
+    owner.packages.dlubal_rfem = Arc::new(dlubal_rfem::SoftwareDetector::new([0; 32]));
     let mut zip = zip::ZipArchive::new(Cursor::new(&bytes)).unwrap();
     let mut root = Vec::new();
     zip.by_name("plugin.json")
