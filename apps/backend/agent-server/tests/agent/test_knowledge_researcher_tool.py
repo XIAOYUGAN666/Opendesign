@@ -5,10 +5,11 @@ import pytest
 from langchain.tools import ToolRuntime
 from langchain_core.messages import ToolMessage
 
-from app.agent.params.subagents.knowledge_researcher.registry import KnowledgeToolArtifact
-from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeSearchResponse, SafeEvidence
+from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeSearchArtifact
+from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeSearchResponse, SafeEvidence, VisualPart
 from app.agent.params.subagents.knowledge_researcher.scope import KnowledgeResearchContext
 from app.agent.params.subagents.knowledge_researcher.tools import create_search_knowledge_tool
+from app.agent.params.subagents.knowledge_researcher.visuals import private_visual_session, visual_cache as cache
 
 
 class FakeClient:
@@ -33,7 +34,7 @@ class FakeClient:
 @pytest.mark.asyncio
 async def test_only_query_is_model_visible_and_artifact_is_safe() -> None:
     client = FakeClient()
-    tool, _cache = create_search_knowledge_tool(client=client, context=KnowledgeResearchContext())
+    tool = create_search_knowledge_tool(client=client, context=KnowledgeResearchContext())
     assert set(tool.tool_call_schema.model_fields) == {"query"}
     assert "runtime" not in tool.tool_call_schema.model_fields
     runtime = ToolRuntime(state={"messages": []}, context=None, config={}, stream_writer=lambda _: None, tool_call_id="call-1", store=None)
@@ -41,9 +42,9 @@ async def test_only_query_is_model_visible_and_artifact_is_safe() -> None:
     result = await tool.coroutine(query=" question ", runtime=runtime)
     assert isinstance(result, tuple)
     content, artifact = result
-    assert "[E1]" in content
+    assert "[" + "a" * 64 + ":key1]" in content
     assert "known" in content
-    assert isinstance(artifact, KnowledgeToolArtifact)
+    assert isinstance(artifact, KnowledgeSearchArtifact)
     assert "dataBase64" not in artifact.model_dump_json(by_alias=True)
     assert client.expected_snapshot_id is None
 
@@ -58,7 +59,7 @@ async def test_merged_evidence_shows_full_page_span_to_researcher() -> None:
             )
             return result.model_copy(update={"evidence": (evidence,)})
 
-    tool, _cache = create_search_knowledge_tool(
+    tool = create_search_knowledge_tool(
         client=MergedClient(), context=KnowledgeResearchContext()
     )
     runtime = ToolRuntime(
@@ -75,10 +76,10 @@ async def test_merged_evidence_shows_full_page_span_to_researcher() -> None:
 @pytest.mark.asyncio
 async def test_next_search_pins_snapshot_from_toolmessage_artifact() -> None:
     client = FakeClient()
-    tool, _cache = create_search_knowledge_tool(client=client, context=KnowledgeResearchContext())
+    tool = create_search_knowledge_tool(client=client, context=KnowledgeResearchContext())
     prior = ToolMessage(
         content="safe", name="search_knowledge", tool_call_id="call-1",
-        artifact=KnowledgeToolArtifact(snapshot_id="a" * 64, evidence=()).model_dump(mode="json"),
+        artifact=KnowledgeSearchArtifact(snapshot_id="a" * 64, sources=()).model_dump(mode="json"),
     )
     runtime = ToolRuntime(state={"messages": [prior]}, context=None, config={}, stream_writer=lambda _: None, tool_call_id="call-2", store=None)
     await tool.ainvoke({"query": "second", "runtime": runtime})
@@ -88,7 +89,7 @@ async def test_next_search_pins_snapshot_from_toolmessage_artifact() -> None:
 @pytest.mark.asyncio
 async def test_content_and_artifact_tool_call_keeps_the_artifact_out_of_content() -> None:
     client = FakeClient()
-    tool, _cache = create_search_knowledge_tool(client=client, context=KnowledgeResearchContext())
+    tool = create_search_knowledge_tool(client=client, context=KnowledgeResearchContext())
     runtime = ToolRuntime(state={"messages": []}, context=None, config={}, stream_writer=lambda _: None, tool_call_id="call-1", store=None)
     result = await tool.ainvoke({
         "name": "search_knowledge",
@@ -96,8 +97,8 @@ async def test_content_and_artifact_tool_call_keeps_the_artifact_out_of_content(
         "id": "call-1", "type": "tool_call",
     })
     assert isinstance(result, ToolMessage)
-    assert "[E1]" in str(result.content)
-    assert isinstance(result.artifact, KnowledgeToolArtifact)
+    assert "[" + "a" * 64 + ":key1]" in str(result.content)
+    assert isinstance(result.artifact, KnowledgeSearchArtifact)
     assert "dataBase64" not in str(result.content)
 
 
@@ -114,24 +115,26 @@ async def test_private_visual_response_never_enters_tool_message_or_shared_cache
             return response.model_copy(
                 update={
                     "evidence": (item,),
-                    "visual_parts": ({
+                    "visual_parts": (VisualPart.model_validate({
                         "evidenceKey": "key1", "mimeType": "image/png",
                         "dataBase64": base64.b64encode(sentinel).decode("ascii"),
-                    },),
+                    }),),
                 }
             )
 
-    tool, cache = create_search_knowledge_tool(
+    tool = create_search_knowledge_tool(
         client=VisualClient(), context=KnowledgeResearchContext()
     )
     runtime = ToolRuntime(
         state={"messages": []}, context=None, config={}, stream_writer=lambda _: None,
         tool_call_id="call-visual", store=None,
     )
-    message = await tool.ainvoke({
-        "name": "search_knowledge", "args": {"query": "visual", "runtime": runtime},
-        "id": "call-visual", "type": "tool_call",
-    })
+    with private_visual_session():
+        message = await tool.ainvoke({
+            "name": "search_knowledge", "args": {"query": "visual", "runtime": runtime},
+            "id": "call-visual", "type": "tool_call",
+        })
+        assert cache.peek("call-visual")
     assert isinstance(message, ToolMessage)
     assert "PRIVATE_VISUAL_SENTINEL" not in str(message)
     assert base64.b64encode(sentinel).decode("ascii") not in str(message)

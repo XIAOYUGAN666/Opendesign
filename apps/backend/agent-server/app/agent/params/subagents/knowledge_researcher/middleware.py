@@ -6,6 +6,7 @@ import re
 import time
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Annotated, NotRequired
+from uuid import uuid4
 
 from langchain.agents.middleware import (
     AgentMiddleware,
@@ -19,8 +20,9 @@ from langchain.agents.middleware.types import (
 )
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.runnables.config import ensure_config, set_config_context
-from langgraph.channels.untracked_value import UntrackedValue
 from langsmith.run_helpers import tracing_context
+from openai import APIError
+from pydantic import ValidationError
 
 from app.agent.params.subagents.knowledge_researcher.client import (
     KnowledgeSearchClientError,
@@ -31,19 +33,17 @@ from app.agent.params.subagents.knowledge_researcher.observability import (
 from app.agent.params.subagents.knowledge_researcher.page_claims import (
     citation_page_claims_match,
 )
-from app.agent.params.subagents.knowledge_researcher.registry import (
-    EvidenceRegistryError,
-    KnowledgeToolArtifact,
-    build_registry,
-)
 from app.agent.params.subagents.knowledge_researcher.schemas import (
     KnowledgeResearchDraft,
     KnowledgeResearchResult,
-    ResearchAttempts,
+    KnowledgeSearchArtifact,
+    KnowledgeSource,
+    source_id_for,
 )
-from app.agent.params.subagents.knowledge_researcher.tools import EphemeralVisualCache
+from app.agent.params.subagents.knowledge_researcher.visuals import visual_cache
+from app.agent.params.middleware.runtime.model import invoke_without_streaming
 
-_CITATION_RE = re.compile(r"\[E[1-9][0-9]*\]")
+_CITATION_RE = re.compile(r"\[([0-9a-f]{64}:[A-Za-z0-9_-]+)\]")
 _VISUAL_CLAIM_RE = re.compile(
     r"\b(?:image|picture|photograph|chart|diagram)\b|(?:图像|图片|图表|照片)",
     re.IGNORECASE,
@@ -119,27 +119,27 @@ def _sanitize_child_model_response(response, visual_parts=()):
 
 
 class KnowledgeDeadlineState(AgentState):
-    knowledge_deadline: NotRequired[Annotated[float, UntrackedValue, PrivateStateAttr]]
+    knowledge_deadline: NotRequired[Annotated[float, PrivateStateAttr]]
 
 
 class KnowledgeDeadlineMiddleware(AgentMiddleware):
-    """One invocation-local clock, following pinned LangChain's run-limit state pattern."""
+    """A private persisted cutoff; approval resume must not reset the budget."""
 
     state_schema = KnowledgeDeadlineState
 
-    def __init__(self, visual_cache: EphemeralVisualCache | None = None) -> None:
+    def __init__(self) -> None:
         self.visual_cache = visual_cache
 
     def before_agent(
         self, state: Mapping[str, object], runtime: object
     ) -> dict[str, float]:
         del state, runtime
-        return {"knowledge_deadline": time.monotonic() + 180.0}
+        return {"knowledge_deadline": time.time() + 180.0}
 
     async def awrap_model_call(self, request, handler):
         state = request.state if isinstance(request.state, Mapping) else {}
         deadline = state.get("knowledge_deadline")
-        if not isinstance(deadline, float) or deadline <= time.monotonic():
+        if not isinstance(deadline, float) or deadline <= time.time():
             if self.visual_cache is not None:
                 self.visual_cache.clear()
             return AIMessage(content=_SAFE_FAILURE)
@@ -161,9 +161,11 @@ class KnowledgeDeadlineMiddleware(AgentMiddleware):
         )
         if parts:
             try:
-                registry = build_registry(request.messages)
-                labels = tuple(registry.id_for_key(part.evidence_key) for part in parts)
-                if any(label is None for label in labels):
+                artifacts = search_artifacts(request.messages)
+                snapshot = artifacts[0].snapshot_id if artifacts else None
+                labels = tuple(source_id_for(snapshot, part.evidence_key) for part in parts) if snapshot else ()
+                available = {source.source_id for artifact in artifacts for source in artifact.sources}
+                if len(labels) != len(parts) or any(label not in available for label in labels):
                     raise ValueError("unmapped visual evidence")
             except ValueError:
                 self.visual_cache.clear()
@@ -216,7 +218,7 @@ class KnowledgeDeadlineMiddleware(AgentMiddleware):
         visual_started = time.monotonic() if parts else None
         visual_ok = False
         try:
-            async with asyncio.timeout_at(deadline):
+            async with asyncio.timeout(max(0.0, deadline - time.time())):
                 if parts:
                     with tracing_context(enabled=False):
                         # The pinned task wrapper also forwards explicit parent
@@ -236,7 +238,7 @@ class KnowledgeDeadlineMiddleware(AgentMiddleware):
                 return response
         except TimeoutError:
             return AIMessage(content=_SAFE_FAILURE)
-        except Exception as error:
+        except APIError as error:
             # Provider/model exception objects can contain serialized prompts.
             # No prompt or image bytes cross the task error boundary.
             _LOGGER.warning(
@@ -262,7 +264,7 @@ class KnowledgeDeadlineMiddleware(AgentMiddleware):
     async def awrap_tool_call(self, request, handler):
         state = request.state if isinstance(request.state, Mapping) else {}
         deadline = state.get("knowledge_deadline")
-        if not isinstance(deadline, float) or deadline <= time.monotonic():
+        if not isinstance(deadline, float) or deadline <= time.time():
             if self.visual_cache is not None:
                 self.visual_cache.clear()
             return ToolMessage(
@@ -272,30 +274,10 @@ class KnowledgeDeadlineMiddleware(AgentMiddleware):
                 status="error",
             )
         try:
-            async with asyncio.timeout_at(deadline):
+            async with asyncio.timeout(max(0.0, deadline - time.time())):
                 return await handler(request)
-        except (TimeoutError, KnowledgeSearchClientError, ValueError) as error:
-            category = (
-                error.code
-                if isinstance(error, KnowledgeSearchClientError)
-                and error.code
-                in {
-                    "knowledge_scope_invalid",
-                    "knowledge_scope_empty",
-                    "snapshot_unstable",
-                    "embedding_unavailable",
-                    "qdrant_unavailable",
-                    "qdrant_schema_mismatch",
-                    "artifact_unavailable",
-                    "invalid_visual_asset",
-                    "request_timeout",
-                    "internal_failure",
-                }
-                else "request_timeout"
-                if isinstance(error, TimeoutError)
-                else "tool_contract_error"
-            )
-            _LOGGER.warning("knowledge search call failed category=%s", category)
+        except TimeoutError:
+            _LOGGER.warning("knowledge search call failed category=request_timeout")
             if self.visual_cache is not None:
                 self.visual_cache.clear()
             return ToolMessage(
@@ -306,230 +288,153 @@ class KnowledgeDeadlineMiddleware(AgentMiddleware):
             )
 
 
-def _invalid_result(
-    result: KnowledgeResearchResult, *, category: str = "evidence_contract"
-) -> KnowledgeResearchResult:
-    # Only fixed categories cross the log boundary; never log answer/evidence.
+def search_artifacts(messages: Iterable[object]) -> tuple[KnowledgeSearchArtifact, ...]:
+    """Read authoritative search artifacts, excluding real failed tool results."""
+    artifacts = []
+    snapshot = None
+    for message in messages:
+        if not isinstance(message, ToolMessage) or message.name != "search_knowledge" or message.status == "error":
+            continue
+        try:
+            artifact = KnowledgeSearchArtifact.model_validate(message.artifact)
+        except ValidationError:
+            raise KnowledgeSearchClientError("internal_failure") from None
+        if snapshot is not None and snapshot != artifact.snapshot_id:
+            raise KnowledgeSearchClientError("snapshot_unstable")
+        if any(source.search_tool_call_id != message.tool_call_id for source in artifact.sources):
+            raise KnowledgeSearchClientError("internal_failure")
+        snapshot = artifact.snapshot_id
+        artifacts.append(artifact)
+    return tuple(artifacts)
+
+
+def _failed_result(category: str = "evidence_contract") -> KnowledgeResearchResult:
     _LOGGER.warning("knowledge research validation failed category=%s", category)
-    return result.model_copy(
-        update={
-            "status": "failed",
-            "answer": _SAFE_FAILURE,
-            "cited_evidence_ids": (),
-            "evidence": (),
-            "limitations": ("知识库证据未通过验证。",),
-            "termination_reason": "invalid_evidence_result",
-        }
-    )
+    return KnowledgeResearchResult(outcome="failed", summary=_SAFE_FAILURE,
+        cited_source_ids=(), sources=(), limitations=("知识库证据未通过验证。",))
 
 
 def validate_research_result(
-    result: KnowledgeResearchResult,
-    messages: Iterable[object],
-    *,
-    inspected_visual_keys: Iterable[str] = (),
+    draft: KnowledgeResearchDraft,
+    messages: Sequence[object],
+    *, inspected_visual_keys: Iterable[str] = (),
 ) -> KnowledgeResearchResult:
     try:
-        registry = build_registry(messages)
-    except EvidenceRegistryError as error:
-        return _invalid_result(result, category=f"registry_{error.category}")
-    except ValueError:
-        return _invalid_result(result, category="registry")
-    cited = tuple(f"[{item}]" for item in result.cited_evidence_ids)
-    found = tuple(dict.fromkeys(_CITATION_RE.findall(result.answer)))
-    inspected = set(inspected_visual_keys)
-    pages_match = citation_page_claims_match(result.answer, registry.evidence)
-    if (
-        result.snapshot_id != registry.snapshot_id
-        or len(set(cited)) != len(cited)
-        or cited != found
-        or any(item not in registry.evidence for item in result.cited_evidence_ids)
-        or not pages_match
-        or result.evidence
-        != tuple(
-            registry.evidence[item]
-            for item in result.cited_evidence_ids
-            if item in registry.evidence
-        )
-        or (result.status in {"success", "partial"} and not cited)
-        or (result.status == "no_evidence" and (cited or result.evidence))
-        or (result.status == "no_evidence" and registry.evidence)
-        or (result.status in {"failed", "stopped"} and (cited or result.evidence))
-        # An image metadata flag does not show the child model actually saw it.
-        or (
-            _VISUAL_CLAIM_RE.search(result.answer) is not None
-            and not any(
-                item.has_visual and item.evidence_key in inspected
-                for item in result.evidence
-            )
-        )
+        artifacts = search_artifacts(messages)
+    except KnowledgeSearchClientError as error:
+        return _failed_result(error.code)
+    sources: dict[str, KnowledgeSource] = {}
+    limitations = list(draft.limitations)
+    for artifact in artifacts:
+        limitations.extend(artifact.limitations)
+        for source in artifact.sources:
+            prior = sources.get(source.source_id)
+            # Query branches/MIME and the search invocation are not document identity.
+            exclude = {"retrieval_branches", "mime_type", "search_tool_call_id"}
+            if prior is not None and prior.model_dump(exclude=exclude) != source.model_dump(exclude=exclude):
+                return _failed_result("conflicting_source")
+            sources.setdefault(source.source_id, source)
+    failed_searches = any(isinstance(message, ToolMessage) and message.name == "search_knowledge"
+                          and message.status == "error" for message in messages)
+    if not sources:
+        if not artifacts or failed_searches or draft.cited_source_ids:
+            return _failed_result("retrieval_failed")
+        return KnowledgeResearchResult(outcome="no_evidence",
+            summary="知识库中未找到可引用的证据，无法给出可靠结论。",
+            cited_source_ids=(), sources=(), limitations=("没有可引用证据。",))
+    found = tuple(dict.fromkeys(_CITATION_RE.findall(draft.summary)))
+    if not found or found != draft.cited_source_ids or any(key not in sources for key in found):
+        return _failed_result()
+    if not citation_page_claims_match(draft.summary, sources):
+        return _failed_result("page_claim")
+    cited_sources = tuple(sources[key] for key in found)
+    if _VISUAL_CLAIM_RE.search(draft.summary) and not any(
+        source.has_visual and source.evidence_key in set(inspected_visual_keys) for source in cited_sources
     ):
-        return _invalid_result(
-            result, category="page_claim" if not pages_match else "evidence_contract"
-        )
-    if result.status in {"failed", "stopped"}:
-        return result.model_copy(
-            update={
-                "answer": "知识库研究未完成，暂不提供结论。",
-                "limitations": ("研究未完成。",),
-                "termination_reason": (
-                    "stopped"
-                    if result.status == "stopped"
-                    else "invalid_evidence_result"
-                    if result.termination_reason == "invalid_evidence_result"
-                    else "reported_failure"
-                ),
-            }
-        )
-    if result.status == "no_evidence":
-        return result.model_copy(
-            update={
-                "answer": "知识库中未找到可引用的证据，无法给出可靠结论。",
-                "limitations": ("没有可引用证据。",),
-                "termination_reason": "no_evidence",
-            }
-        )
-    return result
+        return _failed_result("visual_claim")
+    if failed_searches:
+        limitations.append("部分检索未完成。")
+    return KnowledgeResearchResult(outcome="answered", summary=draft.summary,
+        cited_source_ids=found, sources=cited_sources,
+        limitations=tuple(dict.fromkeys(limitations)))
 
 
 class KnowledgeEvidenceValidationMiddleware(AgentMiddleware):
-    def __init__(self, visual_cache: EphemeralVisualCache | None = None) -> None:
+    def __init__(self) -> None:
         self.visual_cache = visual_cache
 
-    def after_agent(
-        self, state: Mapping[str, object], runtime: object
-    ) -> dict[str, KnowledgeResearchResult]:
+    async def awrap_model_call(self, request, handler) -> ModelResponse:
+        # This child is registered with ToolStrategy(KnowledgeResearchDraft).
+        # That trusted configuration, known before invocation, defines the hold.
+        response = await invoke_without_streaming(request, handler)
+        ai = next((m for m in response.result if isinstance(m, AIMessage)), None)
+        if ai is None:
+            raise ValueError("knowledge model returned no AI message")
+        structured_calls = [call for call in ai.tool_calls if call["name"] == "KnowledgeResearchDraft"]
+        if response.structured_response is None and ai.tool_calls and not structured_calls:
+            return response  # Ordinary tool observations are process output.
+        raw = response.structured_response
+        try:
+            draft = KnowledgeResearchDraft.model_validate(raw)
+        except ValidationError:
+            validated = _failed_result("model_contract")
+        else:
+            update = self.after_agent({**request.state, "structured_response": draft,
+                "messages": request.messages,
+                # after_model has not counted this invocation yet.
+                "run_model_call_count": request.state.get("run_model_call_count", 0) + 1}, None)
+            validated = update["structured_response"]
+        safe_draft = KnowledgeResearchDraft(summary=validated.summary,
+            cited_source_ids=validated.cited_source_ids, limitations=validated.limitations)
+        cleaned = []
+        for message in response.result:
+            if isinstance(message, AIMessage):
+                calls = [{**call, "args": safe_draft.model_dump(mode="json")}
+                         for call in message.tool_calls if call["name"] == "KnowledgeResearchDraft"]
+                cleaned.append(message.model_copy(update={"id": message.id or str(uuid4()),
+                    "content": validated.summary, "additional_kwargs": {},
+                    "tool_calls": calls, "invalid_tool_calls": []}))
+            elif isinstance(message, ToolMessage):
+                cleaned.append(message.model_copy(update={"content": "Knowledge result validated.", "artifact": None}))
+        return ModelResponse(result=cleaned, structured_response=validated)
+
+    def after_agent(self, state: Mapping[str, object], runtime: object) -> dict[str, KnowledgeResearchResult]:
         del runtime
         messages = state.get("messages", ())
-        try:
-            registry = build_registry(
-                messages if isinstance(messages, Sequence) else ()
-            )
-        except ValueError:
-            registry = None
+        messages = messages if isinstance(messages, Sequence) else ()
         raw = state.get("structured_response")
         try:
-            result = KnowledgeResearchResult.model_validate(
-                raw.model_dump() if isinstance(raw, KnowledgeResearchDraft) else raw
-            )
-        except Exception:
-            result = KnowledgeResearchResult(
-                status="failed",
-                answer=_SAFE_FAILURE,
-                cited_evidence_ids=(),
-                evidence=(),
-                limitations=("知识库结果未通过验证。",),
-                termination_reason="invalid_evidence_result",
-                snapshot_id=registry.snapshot_id if registry else None,
-                attempts=ResearchAttempts(
-                    logical_searches=0, physical_searches=0, model_calls=0
-                ),
-                elapsed_ms=0,
-            )
-        actual_tool_messages = (
-            tuple(
-                message
-                for message in messages
-                if isinstance(message, ToolMessage)
-                and message.name == "search_knowledge"
-            )
-            if isinstance(messages, Sequence)
-            else ()
-        )
-        physical = 0
+            draft = KnowledgeResearchDraft.model_validate(raw)
+        except ValidationError:
+            # A previously validated result is the same business output, not a second channel.
+            if isinstance(raw, KnowledgeResearchResult):
+                draft = KnowledgeResearchDraft(summary=raw.summary,
+                    cited_source_ids=raw.cited_source_ids, limitations=raw.limitations)
+            else:
+                return {"structured_response": _failed_result("model_contract")}
         try:
-            for message in actual_tool_messages:
-                physical += KnowledgeToolArtifact.model_validate(
-                    message.artifact
-                ).physical_attempts
-        except Exception:
-            physical = 7
+            artifacts = search_artifacts(messages)
+        except KnowledgeSearchClientError:
+            return {"structured_response": _failed_result("artifact_contract")}
+        search_count = sum(isinstance(message, ToolMessage) and message.name == "search_knowledge" for message in messages)
         model_count = state.get("run_model_call_count", 0)
         deadline = state.get("knowledge_deadline")
-        elapsed = (
-            round((time.monotonic() - (deadline - 180.0)) * 1000)
-            if isinstance(deadline, float)
-            else 0
-        )
-        valid_budget = (
-            len(actual_tool_messages) <= 3
-            and physical <= 6
-            and isinstance(model_count, int)
-            and 0 <= model_count <= 4
-            and 0 <= elapsed <= 180_000
-        )
-        attempts = ResearchAttempts(
-            logical_searches=min(3, len(actual_tool_messages)),
-            physical_searches=min(6, physical),
-            model_calls=model_count
-            if isinstance(model_count, int) and 0 <= model_count <= 4
-            else 0,
-        )
-        mapped = tuple(
-            registry.evidence[item]
-            for item in result.cited_evidence_ids
-            if registry is not None and item in registry.evidence
-        )
-        model_evidence_valid = not result.evidence or result.evidence == mapped
-        model_snapshot_valid = result.snapshot_id is None or (
-            registry is not None and result.snapshot_id == registry.snapshot_id
-        )
-        result = result.model_copy(
-            update={
-                "attempts": attempts,
-                "elapsed_ms": min(180_000, max(0, elapsed)),
-                "evidence": mapped if model_evidence_valid else result.evidence,
-                "snapshot_id": (
-                    registry.snapshot_id
-                    if model_snapshot_valid and registry is not None
-                    else result.snapshot_id
-                ),
-            }
-        )
-        if not valid_budget:
-            reason = (
-                "budget_searches" if len(actual_tool_messages) > 3
-                else "budget_physical" if physical > 6
-                else "budget_model_calls" if not isinstance(model_count, int) or not 0 <= model_count <= 4
-                else "budget_elapsed"
-            )
-            result = _invalid_result(result, category=reason)
-        validated = validate_research_result(
-            result,
-            messages if isinstance(messages, Sequence) else (),
-            inspected_visual_keys=(
-                self.visual_cache.consumed_keys if self.visual_cache is not None else ()
-            ),
-        )
-        safe_reason = (
-            validated.termination_reason
-            if validated.termination_reason
-            in {
-                "completed",
-                "invalid_evidence_result",
-                "stopped",
-                "no_evidence",
-                "reported_failure",
-            }
-            else "other"
-        )
-        _LOGGER.info(
-            "knowledge research result status=%s reason=%s searches=%s model_calls=%s",
-            validated.status,
-            safe_reason,
-            validated.attempts.logical_searches,
-            validated.attempts.model_calls,
-        )
-        return {"structured_response": validated}
+        if (search_count > 3 or sum(artifact.physical_attempts for artifact in artifacts) > 6
+                or type(model_count) is not int or not 0 <= model_count <= 4
+                or (isinstance(deadline, float) and deadline < time.time())):
+            return {"structured_response": _failed_result("budget")}
+        result = raw if isinstance(raw, KnowledgeResearchResult) else validate_research_result(draft, messages,
+            inspected_visual_keys=self.visual_cache.consumed_keys if self.visual_cache else ())
+        _LOGGER.info("knowledge research result outcome=%s searches=%s model_calls=%s",
+                     result.outcome, search_count, model_count)
+        return {"structured_response": result}
 
 
-def create_knowledge_middleware(
-    visual_cache: EphemeralVisualCache | None = None,
-) -> list[object]:
-    """Pinned official call limits and private monotonic clock; visuals remain gated."""
+def create_knowledge_middleware() -> list[object]:
+    """Official call limits and private persisted deadline; visuals remain gated."""
     return [
-        KnowledgeDeadlineMiddleware(visual_cache),
+        KnowledgeEvidenceValidationMiddleware(),
+        KnowledgeDeadlineMiddleware(),
         ModelCallLimitMiddleware(run_limit=4, exit_behavior="end"),
         ToolCallLimitMiddleware(run_limit=3, exit_behavior="end"),
-        KnowledgeEvidenceValidationMiddleware(visual_cache),
     ]

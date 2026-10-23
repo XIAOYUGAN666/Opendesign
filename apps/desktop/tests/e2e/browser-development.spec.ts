@@ -30,7 +30,9 @@ test("browser development mode loads history and streams through the explicit Ag
   await sendButton.click();
 
   await expect(
-    conversation.getByText("浏览器模式历史验证", { exact: true }),
+    conversation
+      .locator(".aui-user-message-content")
+      .getByText("浏览器模式历史验证", { exact: true }),
   ).toBeVisible();
   await expect(
     conversation.getByText(FULL_ANSWER, { exact: true }),

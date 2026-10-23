@@ -7,7 +7,7 @@ from collections.abc import Mapping
 
 from app.agent.params.subagents.knowledge_researcher.schemas import SafeEvidence
 
-_CITATION_RE = re.compile(r"\[(E[1-9][0-9]*)\]")
+_CITATION_RE = re.compile(r"\[([0-9a-f]{64}:[A-Za-z0-9_-]+)\]")
 _PAGE_RE = re.compile(r"第\s*(\d{1,6})\s*(?:(?:至|到|[-—])\s*(\d{1,6}))?\s*页")
 _PAGE_INDEX_RE = re.compile(r"\bpage_index\s*=\s*(\d{1,6})\b", re.IGNORECASE)
 _BOUNDARY_RE = re.compile(r"[。；;\n]")

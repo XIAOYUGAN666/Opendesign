@@ -232,6 +232,138 @@ class FakeStateClient:
         return self.snapshot
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fault", [None, "completed-sibling", "running", "attempt", "unreadable", "checkpoint", "unbound"])
+async def test_failed_resume_claim_can_end_only_with_exact_pre_dispatch_proof(monkeypatch, fault):
+    from types import SimpleNamespace
+
+    import app.security.approval_resume as resume
+    from app.agent.plugin_runtime.types import EndTaskRequestV1
+
+    thread = uuid4()
+    snapshot = PendingApprovalSnapshot(
+        thread, effective(thread),
+        (PendingApprovalInterrupt("real-interrupt", payload()),),
+        checkpoint_id="pending-checkpoint",
+    )
+    identity = SimpleNamespace(tool_call_id="call-1")
+    checked = []
+
+    class State(FakeStateClient):
+        async def resume_failed_before_dispatch(self, thread_id, run_id):
+            checked.append((thread_id, run_id))
+            return fault != "running"
+
+        async def read_attempt(self, action):
+            assert action is identity
+            if fault == "unreadable":
+                raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE")
+            return SimpleNamespace(state="completed") if fault in {"attempt", "completed-sibling"} else None
+
+        async def _get_state(self, thread_id):
+            # Reaching the existing intent is enough here: no graph write or
+            # engineering action is allowed in this boundary test.
+            raise ApprovalStateError("APPROVAL_STATE_UNAVAILABLE")
+
+    monkeypatch.setattr(resume, "_end_group", lambda pending: ({"call-1"}, (identity,), {"call-1"} if fault == "completed-sibling" else set()))
+    coordinator = ApprovalResumeCoordinator(State(snapshot))
+    claim = await coordinator.validate_and_claim(thread, {"real-interrupt": response()})
+    run_id = uuid4()
+    if fault != "unbound":
+        await coordinator.bind_accepted_resume(claim, f"/threads/{thread}/runs/{run_id}")
+    if fault == "checkpoint":
+        coordinator._state_client.snapshot = PendingApprovalSnapshot(
+            thread, snapshot.effective_run_context, snapshot.interrupts,
+            checkpoint_id="different-checkpoint",
+        )
+    request = EndTaskRequestV1(
+        threadId=str(thread), checkpointId=coordinator._state_client.snapshot.checkpoint_id,
+        interruptIds=["real-interrupt"], requestId=str(uuid4()),
+    )
+    if fault not in {None, "completed-sibling"}:
+        with pytest.raises(ApprovalResumeError, match="APPROVAL_RESPONSE_CONFLICT"):
+            await coordinator.end_task(request)
+        assert not coordinator._ending
+    else:
+        # A deliberately incomplete presentation snapshot retains an unverifiable
+        # end intent; the accepted Respond is never replayable.
+        result = await coordinator.end_task(request)
+        assert result.status == "ending"
+        assert thread in coordinator._ending
+        with pytest.raises(ApprovalResumeError):
+            await coordinator.validate_and_claim(thread, {"real-interrupt": response()})
+    assert (thread, ("real-interrupt",)) in coordinator._claimed
+    if fault not in {"unbound", "checkpoint"}:
+        assert checked == [(thread, run_id)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fault", [None, "thread", "run", "success", "timeout", "interrupted", "pending", "running", "unreadable"])
+async def test_failed_resume_proof_reads_exact_official_run_and_requires_quiescence(fault):
+    from types import SimpleNamespace
+
+    thread, run_id = uuid4(), uuid4()
+    calls = []
+
+    class Client:
+        async def __aenter__(self): return self
+        async def __aexit__(self, *args): pass
+        async def get(self, thread_id, requested_run):
+            calls.append((thread_id, requested_run))
+            if fault == "unreadable":
+                raise TimeoutError()
+            return {"thread_id": str(uuid4()) if fault == "thread" else str(thread),
+                    "run_id": str(uuid4()) if fault == "run" else str(run_id),
+                    "status": fault if fault in {"success", "timeout", "interrupted"} else "error"}
+        async def list(self, thread_id, *, status, limit):
+            return [{"status":status}] if fault == status else []
+
+    client = Client()
+    client.runs = client
+    state = ApprovalStateClient(SimpleNamespace())
+    state._client = lambda: client
+    assert await state.resume_failed_before_dispatch(thread, run_id) is (fault is None)
+    assert calls == [(str(thread), str(run_id))]
+
+
+@pytest.mark.asyncio
+async def test_resume_binding_accepts_a_later_task_after_old_end_and_prunes_stale_claims():
+    from types import SimpleNamespace
+
+    thread = uuid4()
+    state = FakeStateClient(PendingApprovalSnapshot(
+        thread, effective(thread), (PendingApprovalInterrupt("later", payload()),),
+        checkpoint_id="later-checkpoint",
+    ))
+    coordinator = ApprovalResumeCoordinator(state)
+    coordinator._ending[thread] = SimpleNamespace(result="ended")
+    claim = await coordinator.validate_and_claim(thread, {"later":response()})
+    run_id = uuid4()
+    await coordinator.bind_accepted_resume(claim, f"/threads/{thread}/runs/{run_id}")
+    assert coordinator._accepted_resumes[(thread, ("later",))] == (run_id, "later-checkpoint")
+    state.snapshot = None
+    with pytest.raises(ApprovalResumeError, match="APPROVAL_INTERRUPT_STALE"):
+        await coordinator.validate_and_claim(thread, {"later":response()})
+    assert not coordinator._accepted_resumes
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("location", [None, "37", "https://invalid.test/threads/{thread}/runs/{run}", "/threads/{other}/runs/{run}", "/threads/{thread}/runs/{run}?retry=1", "/threads/{thread}/runs/{run}/stream"])
+async def test_resume_binding_does_not_infer_a_run_from_invalid_official_location(location):
+    thread, run_id = uuid4(), uuid4()
+    state = FakeStateClient(PendingApprovalSnapshot(
+        thread, effective(thread), (PendingApprovalInterrupt("pending", payload()),),
+        checkpoint_id="checkpoint",
+    ))
+    coordinator = ApprovalResumeCoordinator(state)
+    claim = await coordinator.validate_and_claim(thread, {"pending":response()})
+    if location:
+        location = location.format(thread=thread, run=run_id, other=uuid4())
+    await coordinator.bind_accepted_resume(claim, location)
+    assert not coordinator._accepted_resumes
+    assert (thread, ("pending",)) in coordinator._claimed
+
+
 def response() -> ApprovalInterruptResponse:
     return ApprovalInterruptResponse.model_validate(
         {
@@ -348,8 +480,10 @@ async def test_state_client_reads_only_a_task_bound_draft_reference() -> None:
     assert snapshot.workspace_draft == reference
 
 
+@pytest.mark.parametrize("config", [None, {"max_concurrency": 99, "tags": ["protocol-resume"]}])
 def test_auth_first_middleware_rejects_normal_send_and_forwards_one_valid_resume_with_sync_durability(
     monkeypatch: pytest.MonkeyPatch,
+    config,
 ) -> None:
     thread_id = uuid4()
     state = FakeStateClient(
@@ -391,6 +525,8 @@ def test_auth_first_middleware_rejects_normal_send_and_forwards_one_valid_resume
             "response": response().official_response(),
         },
     }
+    if config is not None:
+        valid["params"]["config"] = config
     with TestClient(app) as client:
         blocked = client.post(
             f"/threads/{thread_id}/commands",
@@ -421,6 +557,7 @@ def test_auth_first_middleware_rejects_normal_send_and_forwards_one_valid_resume
                     "update": {"thread_approval_grants": []},
                 },
                 "durability": "sync",
+                "config": {"max_concurrency": 3, **({"tags": ["protocol-resume"]} if config else {})},
             },
         }
     ]
@@ -527,6 +664,7 @@ def test_official_runs_cannot_bypass_pending_validation(monkeypatch, suffix) -> 
         "assistant_id": "agent",
         "command": {"resume": {"real-interrupt": response().official_response()}},
         "durability": "sync",
+        "config": {"max_concurrency": 99, "tags": ["resume"], "recursion_limit": 41},
     }
     with TestClient(app, headers={"Authorization": "Bearer ui-token"}) as http:
         assert (
@@ -560,11 +698,14 @@ def test_official_runs_cannot_bypass_pending_validation(monkeypatch, suffix) -> 
             == 422
         )
         assert http.post(url, json=valid).status_code == 200
+        assert accepted[-1]["config"] == {
+            "max_concurrency": 3, "tags": ["resume"], "recursion_limit": 41}
         assert http.post(url, json=valid).status_code == 409
     assert accepted == [
         {
             **valid,
             "command": {**valid["command"], "update": {"thread_approval_grants": []}},
+            "config": {**valid["config"], "max_concurrency": 3},
         }
     ]
 
@@ -632,3 +773,286 @@ def test_run_input_cannot_inject_permission_authority(monkeypatch, key, protocol
             ).status_code
             == 422
         )
+
+
+@pytest.mark.parametrize(
+    "corruption", [None, "logical-run", "profile", "args", "missing-identity"]
+)
+def test_end_group_uses_latest_whole_ai_and_current_gate_authority(corruption):
+    from app.agent.params.middleware.approval.normalizer import ActionNormalizer
+    from app.agent.params.middleware.approval.types import ActionIdentity
+    from app.security.approval_resume import _end_group
+
+    thread = uuid4()
+    context = effective(thread)
+    calls = [
+        {"id": "call-1", "name": "execute", "args": {"command": "echo end-test"}},
+        {
+            "id": "call-2",
+            "name": "read_file",
+            "args": {"file_path": "/workspace/readme.md"},
+        },
+    ]
+    evaluations = []
+    for call in calls:
+        action = ActionNormalizer().normalize(call)
+        identity = ActionIdentity(
+            str(context.logical_run_id),
+            str(thread),
+            call["id"],
+            str(context.workspace_id),
+            1,
+            1,
+            action.normalized_action_hash,
+        )
+        evaluations.append(
+            {"identity": identity.storage_value(), "action": action.storage_value()}
+        )
+    public = payload().model_dump(mode="json")
+    public["action_requests"][0]["args"]["action_hash"] = evaluations[0]["identity"][
+        "normalizedActionHash"
+    ]
+    if corruption == "logical-run":
+        evaluations[1]["identity"]["logicalRunId"] = str(uuid4())
+    if corruption == "profile":
+        evaluations[1]["identity"]["permissionProfileRevision"] = 2
+    if corruption == "args":
+        calls[1] = {**calls[1], "args": {"file_path": "/workspace/another.md"}}
+    if corruption == "missing-identity":
+        evaluations[1]["identity"] = None
+    snapshot = PendingApprovalSnapshot(
+        thread,
+        context,
+        (
+            PendingApprovalInterrupt(
+                "current-interrupt", ApprovalInterruptPayload.model_validate(public)
+            ),
+        ),
+        pending_actions=(evaluations[0],),
+        messages=(
+            {"type": "ai", "tool_calls": [calls[0]]},
+            {"type": "tool", "tool_call_id": "call-1", "content": "historical-success"},
+            {"type": "ai", "tool_calls": calls},
+        ),
+        permission_evaluations=tuple(evaluations),
+    )
+    if corruption:
+        with pytest.raises(ValueError):
+            _end_group(snapshot)
+    else:
+        group, identities, completed = _end_group(snapshot)
+        assert group == {"call-1", "call-2"}
+        assert {identity.tool_call_id for identity in identities} == {
+            "call-1",
+            "call-2",
+        }
+        assert completed == set()
+
+
+@pytest.mark.asyncio
+async def test_new_message_admission_waits_for_the_existing_coordinator_guard(
+    monkeypatch,
+):
+    import asyncio
+
+    thread = uuid4()
+    state = FakeStateClient(None)
+    coordinator = ApprovalResumeCoordinator(state)
+    lock = coordinator._locks.setdefault(thread, asyncio.Lock())
+    reached = asyncio.Event()
+
+    async def accept(request):
+        reached.set()
+        return JSONResponse({})
+
+    app = Starlette(routes=[Route(f"/threads/{thread}/runs", accept, methods=["POST"])])
+    app.add_middleware(ApprovalResumeMiddleware, coordinator=coordinator)
+    monkeypatch.setenv("AGENT_SERVER_UI_TOKEN", "isolated-ui")
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app), base_url="http://127.0.0.1:2024"
+    ) as client:
+        await lock.acquire()
+        task = asyncio.create_task(
+            client.post(
+                f"/threads/{thread}/runs",
+                json={"input": {"messages": []}},
+                headers={"authorization": "Bearer isolated-ui"},
+            )
+        )
+        try:
+            try:
+                await asyncio.wait_for(reached.wait(), timeout=0.1)
+            except TimeoutError:
+                pass
+            assert not reached.is_set(), (
+                "ordinary admission bypassed the end/Respond guard"
+            )
+        finally:
+            lock.release()
+            assert (await task).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        None,
+        "id",
+        "content",
+        "tool-args",
+        "reasoning",
+        "response-metadata",
+        "extra-metadata",
+        "tool-status",
+        "artifact",
+    ],
+)
+def test_end_history_uses_official_message_normalization_without_losing_facts(changed):
+    from copy import deepcopy
+    from types import SimpleNamespace
+
+    from app.security.approval_resume import _verified_history
+
+    context = effective(uuid4())
+    before = {
+        "type": "ai",
+        "id": "stable-ai",
+        "content": "answer",
+        "additional_kwargs": {
+            "invalid_tool_calls": [],
+            "usage_metadata": None,
+            "reasoning_content": "keep reasoning",
+        },
+        "response_metadata": {},
+        "tool_calls": [
+            {
+                "id": "call-1",
+                "name": "execute",
+                "args": {"command": "echo original"},
+                "type": "tool_call",
+            }
+        ],
+        "invalid_tool_calls": [],
+        "usage_metadata": None,
+    }
+    after = deepcopy(before)
+    after["additional_kwargs"] = {"reasoning_content": "keep reasoning"}
+    if changed == "content":
+        after["content"] = "changed"
+    if changed == "tool-args":
+        after["tool_calls"][0]["args"] = {"command": "changed"}
+    if changed == "reasoning":
+        after["additional_kwargs"]["reasoning_content"] = "lost"
+    if changed == "id":
+        after["id"] = "different-ai"
+    if changed == "response-metadata":
+        after["response_metadata"] = {"changed": "fact"}
+    if changed == "extra-metadata":
+        after["additional_kwargs"]["vendor_fact"] = {"changed": True}
+    if changed in {"tool-status", "artifact"}:
+        before = {
+            "type": "tool",
+            "id": "stable-tool",
+            "tool_call_id": "call-1",
+            "content": "completed",
+            "status": "success",
+            "artifact": {"result": "original"},
+        }
+        after = deepcopy(before)
+        if changed == "tool-status":
+            after["status"] = "error"
+        else:
+            after["artifact"] = {"result": "changed"}
+    intent = SimpleNamespace(
+        snapshot=SimpleNamespace(
+            effective_run_context=context, messages=(before,), thread_grants=()
+        )
+    )
+    state = {
+        "values": {
+            "effective_run_context": context.storage_value(),
+            "messages": [after],
+            "thread_approval_grants": [],
+        }
+    }
+    assert _verified_history(intent, state) is (changed is None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("own_receipt", [False, True])
+async def test_completed_error_text_does_not_identify_an_end_receipt(
+    monkeypatch, own_receipt
+):
+    from types import SimpleNamespace
+    from uuid import NAMESPACE_URL, uuid5
+
+    from app.agent.params.middleware.approval.types import ActionIdentity
+    from app.agent.plugin_runtime.types import EndTaskRequestV1
+    from app.security.approval_resume import _EndIntent
+    from app.workspace_runtime.session import WorkspaceExecutionSession
+
+    thread = uuid4()
+    context = effective(thread)
+    request = EndTaskRequestV1(
+        threadId=str(thread),
+        checkpointId="original-checkpoint",
+        interruptIds=["interrupt"],
+        requestId=str(uuid4()),
+    )
+    message_id = (
+        str(
+            uuid5(
+                NAMESPACE_URL,
+                f"task-end:{thread}:{context.logical_run_id}:{request.checkpointId}:call-1",
+            )
+        )
+        if own_receipt
+        else str(uuid4())
+    )
+    completed = {
+        "type": "tool",
+        "id": message_id,
+        "content": "User abandoned; not executed",
+        "tool_call_id": "call-1",
+        "status": "error",
+    }
+    snapshot = PendingApprovalSnapshot(
+        thread,
+        context,
+        (),
+        messages=(completed,),
+        checkpoint_id=request.checkpointId,
+        writer="pause",
+    )
+    identity = ActionIdentity(
+        str(context.logical_run_id),
+        str(thread),
+        "call-1",
+        str(context.workspace_id),
+        1,
+        1,
+        "a" * 64,
+    )
+    values = {
+        "messages": [completed],
+        "effective_run_context": context.storage_value(),
+        "thread_approval_grants": [],
+        "pending_permission_actions": [],
+        "execution_permits": [],
+    }
+    writes = []
+
+    class Client:
+        async def _get_state(self, thread_id):
+            return {'checkpoint':{'checkpoint_id':request.checkpointId},'values':values,'next':[],'tasks':[],'interrupts':[]}
+        async def is_quiescent(self, thread_id): return True
+        async def read_attempt(self, identity): return SimpleNamespace(state='completed')
+        async def update_for_end(self, thread_id, checkpoint, patch, as_node):
+            writes.append(patch)
+            return {'checkpoint':{'checkpoint_id':'next-checkpoint'},'values':values,'next':[],'tasks':[],'interrupts':[]}
+    async def incomplete_owner(pending): return False
+    monkeypatch.setattr(WorkspaceExecutionSession, 'abandon_pending_draft', incomplete_owner)
+    coordinator = ApprovalResumeCoordinator(Client())
+    coordinator._ending[thread] = _EndIntent(request, snapshot, {'messages':[completed],'pending_permission_actions':[],'execution_permits':[]}, request.checkpointId, (identity,))
+    result = await coordinator.end_task(request)
+    assert (writes[0] is None) is own_receipt
+    assert result.status == ('externalResultUnknown' if own_receipt else 'ending')

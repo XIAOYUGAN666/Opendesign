@@ -113,8 +113,27 @@ fn read_json_snapshot_log<T>(
 where
     T: DeserializeOwned,
 {
+    let mut latest = None;
+    let committed = visit_json_snapshots(path, max_snapshot_bytes, max_log_bytes, |snapshot| {
+        latest = Some(snapshot);
+        Ok(())
+    })?;
+    Ok((latest, committed))
+}
+
+/// Visits checksum-verified complete snapshots without changing the log.
+/// Callers collect candidates in memory and act only after this returns Ok.
+pub(crate) fn visit_json_snapshots<T>(
+    path: &Path,
+    max_snapshot_bytes: u64,
+    max_log_bytes: u64,
+    mut visit: impl FnMut(T) -> Result<(), PluginError>,
+) -> Result<u64, PluginError>
+where
+    T: DeserializeOwned,
+{
     if !path_exists(path)? {
-        return Ok((None, 0));
+        return Ok(0);
     }
     reject_reparse(path)?;
     let bytes = read_bounded(path, max_log_bytes)?;
@@ -123,14 +142,13 @@ where
         .rposition(|byte| *byte == b'\n')
         .map_or(0, |index| index as u64 + 1);
     if valid_length == 0 {
-        return Ok((None, 0));
+        return Ok(0);
     }
 
     let committed = &bytes[..valid_length as usize - 1];
     if committed.is_empty() {
         return Err(PluginError::Tampered);
     }
-    let mut latest = None;
     for line in committed.split(|byte| *byte == b'\n') {
         if line.is_empty() {
             return Err(PluginError::Tampered);
@@ -147,9 +165,9 @@ where
             return Err(PluginError::Tampered);
         }
         let snapshot = serde_json::from_value(stored.payload).map_err(|_| PluginError::Tampered)?;
-        latest = Some(snapshot);
+        visit(snapshot)?;
     }
-    Ok((latest, valid_length))
+    Ok(valid_length)
 }
 
 fn read_bounded(path: &Path, maximum: u64) -> Result<Vec<u8>, PluginError> {
@@ -211,6 +229,50 @@ mod tests {
     #[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     struct TestSnapshot {
         revision: u64,
+    }
+
+    #[test]
+    fn visits_verified_installation_history_without_mutating_an_incomplete_tail() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("records.jsonl");
+        append_json_snapshot(&path, &TestSnapshot { revision: 44 }, 1024, 4096).unwrap();
+        append_json_snapshot(&path, &TestSnapshot { revision: 45 }, 1024, 4096).unwrap();
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap()
+            .write_all(br#"{"unfinished":true"#)
+            .unwrap();
+        let before = std::fs::read(&path).unwrap();
+        let mut revisions = Vec::new();
+        let committed = super::visit_json_snapshots::<TestSnapshot>(&path, 1024, 4096, |value| {
+            revisions.push(value.revision);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(revisions, [44, 45]);
+        assert!(committed > 0 && committed < before.len() as u64);
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    #[test]
+    fn installation_history_rejects_corruption_before_a_valid_latest_snapshot() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("records.jsonl");
+        append_json_snapshot(&path, &TestSnapshot { revision: 44 }, 1024, 4096).unwrap();
+        append_json_snapshot(&path, &TestSnapshot { revision: 45 }, 1024, 4096).unwrap();
+        let original = std::fs::read_to_string(&path).unwrap();
+        // Preserve the second snapshot; corrupt the older payload without
+        // changing its checksum. Recovery must validate the entire chain.
+        std::fs::write(
+            &path,
+            original.replacen("\"revision\":44", "\"revision\":43", 1),
+        )
+        .unwrap();
+        assert_eq!(
+            super::visit_json_snapshots::<TestSnapshot>(&path, 1024, 4096, |_| Ok(())).unwrap_err(),
+            crate::plugins::host::types::PluginError::Tampered
+        );
     }
 
     #[test]

@@ -115,7 +115,10 @@ def test_expiry_deletes_only_inactive_task_owned_overlay_data(
                 connection.execute(
                     update(WorkspaceTask)
                     .where(WorkspaceTask.id.in_([expired_task_id, active_task_id]))
-                    .values(expires_at=datetime.now(UTC) - timedelta(days=1))
+                    .values(
+                        created_at=datetime.now(UTC) - timedelta(days=2),
+                        expires_at=datetime.now(UTC) - timedelta(days=1),
+                    )
                 )
         finally:
             engine.dispose()

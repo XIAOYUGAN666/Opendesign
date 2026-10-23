@@ -519,6 +519,35 @@ class ApiServerWorkspaceClient:
             raise WorkspaceRuntimeClientError("WORKSPACE_RUNTIME_CONTRACT_VIOLATION")
         return task
 
+    async def abandon_workspace_task_draft(self, reference: DraftReference) -> bool:
+        from app.workspace_runtime.types import WorkspaceDraftAbandonReceipt
+
+        response = await self._request(
+            "POST",
+            f"/api/internal/v1/workspace-tasks/{reference.task_id}/drafts/abandon",
+            json={
+                "logicalRunId": str(reference.logical_run_id),
+                "interruptId": reference.interrupt_id,
+                "expectedOverlayVersion": reference.overlay_version,
+            },
+        )
+        try:
+            receipt = WorkspaceDraftAbandonReceipt.model_validate(
+                await _read_json(response)
+            )
+        except ValidationError as error:
+            raise WorkspaceRuntimeClientError(
+                "WORKSPACE_RUNTIME_CONTRACT_VIOLATION"
+            ) from error
+        if (
+            receipt.task_id != reference.task_id
+            or receipt.logical_run_id != reference.logical_run_id
+            or receipt.interrupt_id != reference.interrupt_id
+            or receipt.overlay_version != reference.overlay_version
+        ):
+            raise WorkspaceRuntimeClientError("WORKSPACE_RUNTIME_CONTRACT_VIOLATION")
+        return receipt.cleanup_complete
+
     async def commit_workspace_task(
         self,
         task_id: UUID,

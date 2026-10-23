@@ -1,162 +1,133 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from collections.abc import Mapping, Sequence
 from typing import Annotated
+from uuid import uuid4
 
-from langchain.agents.middleware import AgentMiddleware, AgentState
+from langchain.agents.middleware import AgentMiddleware, AgentState, ModelResponse
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.graph.ui import AnyUIMessage, push_ui_message, ui_message_reducer
+from langgraph.types import Command
 from pydantic import ValidationError
 
 from app.agent.params.middleware.knowledge_citations.contract import (
-    KnowledgeCitationsV1,
-    KnowledgeCitationV1,
+    SourcePresentation, ValidatedSource, VERIFIED_SOURCES_ARTIFACT_KEY,
 )
-from app.agent.params.subagents.knowledge_researcher.page_claims import (
-    citation_page_claims_match,
-)
-from app.agent.params.subagents.knowledge_researcher.schemas import (
-    KnowledgeResearchResult,
-)
+from app.agent.params.middleware.runtime.model import invoke_without_streaming
+from app.agent.params.subagents.knowledge_researcher.page_claims import citation_page_claims_match
+from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeResearchResult
+from app.agent.params.subagents.knowledge_researcher.visuals import private_visual_session
 
 
 class KnowledgeCitationsState(AgentState):
     ui: Annotated[list[AnyUIMessage], ui_message_reducer]
 
 
-_CITATION_RE = re.compile(r"\[E[1-9][0-9]*\]")
+_CITATION_RE = re.compile(r"\[([0-9a-f]{64}:[A-Za-z0-9_-]+)\]")
 _SAFE_FAILURE = "无法验证知识库引用，暂不提供结论。"
 
 
 def _current_turn(messages: Sequence[object]) -> Sequence[object]:
     for index in range(len(messages) - 1, -1, -1):
         if isinstance(messages[index], HumanMessage):
-            return messages[index + 1 :]
+            return messages[index + 1:]
     return ()
-
-
-def _knowledge_task_ids(message: object) -> tuple[str, ...]:
-    if not isinstance(message, AIMessage):
-        return ()
-    matched: list[str] = []
-    for call in message.tool_calls:
-        if call.get("name") != "task":
-            continue
-        args = call.get("args")
-        if (
-            not isinstance(args, Mapping)
-            or args.get("subagent_type") != "knowledge-researcher"
-        ):
-            continue
-        identifier = call.get("id")
-        if not isinstance(identifier, str) or not identifier or len(identifier) > 512:
-            matched.append("")
-        else:
-            matched.append(identifier)
-    return tuple(matched)
-
-
-def _safe_final(final: AIMessage) -> AIMessage:
-    return final.model_copy(update={"content": _SAFE_FAILURE})
 
 
 class KnowledgeCitationsMiddleware(AgentMiddleware[KnowledgeCitationsState, object]):
     state_schema = KnowledgeCitationsState
 
-    def after_agent(self, state, runtime):
-        del runtime
-        messages = state.get("messages") or ()
-        if not isinstance(messages, Sequence):
-            return None
-        current = _current_turn(messages)
-        if (
-            not current
-            or not isinstance(current[-1], AIMessage)
-            or current[-1].tool_calls
-        ):
-            return None
-        final = current[-1]
-        final_text = final.text
-        tasks = [id_ for message in current for id_ in _knowledge_task_ids(message)]
-        if not tasks:
-            return None
-        if (
-            len(tasks) != 1
-            or not tasks[0]
-            or not isinstance(final_text, str)
-            or not final.id
-        ):
-            return {"messages": [_safe_final(final)]}
-        task_id = tasks[0]
-        responses = [
-            message
-            for message in current
-            if isinstance(message, ToolMessage) and message.tool_call_id == task_id
-        ]
-        if len(responses) != 1 or not isinstance(responses[0].content, str):
-            return {"messages": [_safe_final(final)]}
+    def __init__(self, *, knowledge_subagent_name: str | None = None):
+        self.knowledge_subagent_name = knowledge_subagent_name
+
+    def _is_knowledge_call(self, call) -> bool:
+        args = call.get("args")
+        return (self.knowledge_subagent_name is not None and call.get("name") == "task"
+                and isinstance(args, Mapping) and args.get("subagent_type") == self.knowledge_subagent_name)
+
+    async def awrap_tool_call(self, request, handler):
+        # Trust comes from this registered handler invocation, not JSON shape.
+        if self._is_knowledge_call(request.tool_call):
+            with private_visual_session():
+                returned = await handler(request)
+        else:
+            returned = await handler(request)
+        update = returned.update if isinstance(returned, Command) else None
+        messages = update.get("messages", ()) if isinstance(update, Mapping) else [returned]
+        if not self._is_knowledge_call(request.tool_call):
+            cleaned = []
+            for message in messages:
+                if (isinstance(message, ToolMessage) and isinstance(message.artifact, Mapping)
+                        and VERIFIED_SOURCES_ARTIFACT_KEY in message.artifact):
+                    artifact = {key: value for key, value in message.artifact.items() if key != VERIFIED_SOURCES_ARTIFACT_KEY}
+                    message = message.model_copy(update={"artifact": artifact})
+                cleaned.append(message)
+            if isinstance(returned, Command) and isinstance(update, Mapping) and "messages" in update:
+                return replace(returned, update={**update, "messages": cleaned})
+            return cleaned[0] if cleaned else returned
+        matching = [message for message in messages if isinstance(message, ToolMessage)
+                    and message.tool_call_id == request.tool_call["id"]]
+        if len(matching) != 1:
+            raise ValueError("registered knowledge task returned unexpected message identity")
+        message = matching[0]
+        result = KnowledgeResearchResult.model_validate_json(message.content)
+        sources = [ValidatedSource(**item.model_dump(), task_tool_call_id=message.tool_call_id).model_dump(mode="json")
+                   for item in result.sources]
+        artifact = dict(message.artifact) if isinstance(message.artifact, Mapping) else {}
+        artifact[VERIFIED_SOURCES_ARTIFACT_KEY] = sources
+        validated = message.model_copy(update={"artifact": artifact,
+            "status": "error" if result.outcome == "failed" else "success"})
+        if isinstance(returned, Command):
+            return replace(returned, update={**update, "messages": [validated if item is message else item for item in messages]})
+        return validated
+
+    async def awrap_model_call(self, request, handler) -> ModelResponse:
+        current = _current_turn(request.messages)
+        tasks = [message for message in current if isinstance(message, ToolMessage)
+                 and isinstance(message.artifact, Mapping)
+                 and VERIFIED_SOURCES_ARTIFACT_KEY in message.artifact]
+        delegated = any(isinstance(message, AIMessage) and any(self._is_knowledge_call(call) for call in message.tool_calls)
+                        for message in current)
+        if not tasks and not delegated:
+            return await handler(request)
+        response = await invoke_without_streaming(request, handler)
+        entries = []
+        ledger = {}
+        valid_sources = True
         try:
-            result = KnowledgeResearchResult.model_validate_json(responses[0].content)
-        except ValidationError:
-            return {"messages": [_safe_final(final)]}
-        if (
-            result.status not in {"success", "partial", "no_evidence"}
-            or result.snapshot_id is None
-            or len(result.cited_evidence_ids) != len(result.evidence)
-            or len(set(result.cited_evidence_ids)) != len(result.cited_evidence_ids)
-            or (result.status in {"success", "partial"} and not result.evidence)
-            or (result.status == "no_evidence" and result.evidence)
-        ):
-            return {"messages": [_safe_final(final)]}
-        ledger = dict(zip(result.cited_evidence_ids, result.evidence, strict=True))
-        found = tuple(
-            dict.fromkeys(item[1:-1] for item in _CITATION_RE.findall(final_text))
-        )
-        if any(item not in ledger for item in found):
-            return {"messages": [_safe_final(final)]}
-        if not citation_page_claims_match(final_text, ledger):
-            return {"messages": [_safe_final(final)]}
-        if result.status in {"success", "partial"} and not found:
-            return {"messages": [_safe_final(final)]}
-        if result.status == "no_evidence":
-            return {
-                "messages": [
-                    final.model_copy(
-                        update={
-                            "content": "知识库中未找到可引用的证据，无法给出可靠结论。"
-                        }
-                    )
-                ]
-            }
-        citations = tuple(
-            KnowledgeCitationV1(
-                evidence_id=evidence_id,
-                knowledge_base_id=ledger[evidence_id].knowledge_base_id,
-                knowledge_base_name=ledger[evidence_id].knowledge_base_name,
-                document_id=ledger[evidence_id].document_id,
-                document_name=ledger[evidence_id].document_name,
-                version_id=ledger[evidence_id].version_id,
-                point_id=ledger[evidence_id].point_id,
-                point_kind=ledger[evidence_id].point_kind,
-                page_index=ledger[evidence_id].page_index,
-                page_range=ledger[evidence_id].page_range,
-                excerpt=ledger[evidence_id].excerpt,
-                retrieval_branches=ledger[evidence_id].retrieval_branches,
-                has_visual=ledger[evidence_id].has_visual,
-            )
-            for evidence_id in found
-        )
-        payload = KnowledgeCitationsV1(
-            task_tool_call_id=task_id,
-            snapshot_id=result.snapshot_id,
-            citations=citations,
-        )
-        push_ui_message(
-            "knowledge_citations",
-            payload.model_dump(by_alias=True, mode="json"),
-            id=f"knowledge-citations:{final.id}:{task_id}",
-            message=final,
-            state_key="ui",
-        )
-        return None
+            for task in tasks:
+                for raw in task.artifact[VERIFIED_SOURCES_ARTIFACT_KEY]:
+                    item = ValidatedSource.model_validate(raw)
+                    if item.task_tool_call_id != task.tool_call_id:
+                        raise ValueError("source task association mismatch")
+                    prior = ledger.get(item.source_id)
+                    exclude = {"task_tool_call_id", "search_tool_call_id", "retrieval_branches", "mime_type"}
+                    if prior is not None and prior.model_dump(exclude=exclude) != item.model_dump(exclude=exclude):
+                        raise ValueError("conflicting sources")
+                    ledger.setdefault(item.source_id, item)
+                    entries.append(item)
+        except (ValidationError, ValueError, TypeError):
+            valid_sources = False
+        result = []
+        for message in response.result:
+            if not isinstance(message, AIMessage) or message.tool_calls:
+                result.append(message)
+                continue
+            final = message.model_copy(update={"id": message.id or str(uuid4())})
+            cited = tuple(dict.fromkeys(_CITATION_RE.findall(final.text)))
+            if (not valid_sources or not tasks or any(key not in ledger for key in cited)
+                    or not citation_page_claims_match(final.text, ledger)
+                    or (ledger and not cited)):
+                final = final.model_copy(update={"content": _SAFE_FAILURE, "additional_kwargs": {}})
+                cited = ()
+            elif not ledger:
+                final = final.model_copy(update={"content": _SAFE_FAILURE if any(task.status == "error" for task in tasks)
+                    else "知识库中未找到可引用的证据，无法给出可靠结论。", "additional_kwargs": {}})
+            payload = SourcePresentation(source_message_id=final.id,
+                sources=tuple(item for item in entries if item.source_id in cited))
+            push_ui_message("sources", payload.model_dump(by_alias=True, mode="json"),
+                id=f"sources:{final.id}", message=final, state_key="ui")
+            result.append(final)
+        return ModelResponse(result=result, structured_response=response.structured_response)

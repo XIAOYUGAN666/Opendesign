@@ -1,4 +1,4 @@
-use desktop_core::plugins::host::{catalog::CatalogV1, trust::PublisherTrust};
+use desktop_core::plugins::host::{catalog::SignedReleaseV1, trust::PublisherTrust};
 use serde::Deserialize;
 use std::{fs, path::Path};
 
@@ -14,11 +14,10 @@ struct FrozenRfemManifest {
 #[test]
 fn rfem_signed_manifest_bytes_and_signature_outcome_remain_exact() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let catalog_bytes = fs::read(root.join("resources/plugins/catalog.v1.json")).unwrap();
-    let catalog = CatalogV1::decode(&catalog_bytes).unwrap();
-    let release = catalog
-        .select("dlubal-rfem", "0.1.0", "6.14.0013.249")
-        .unwrap();
+    let release: SignedReleaseV1 = serde_json::from_slice(
+        &fs::read(root.join("tests/fixtures/plugins/publisher-current.rfem.json")).unwrap(),
+    )
+    .unwrap();
     let frozen: FrozenRfemManifest = serde_json::from_slice(
         &fs::read(root.join("tests/fixtures/plugins/rfem_manifest_canonical.json")).unwrap(),
     )
@@ -29,12 +28,12 @@ fn rfem_signed_manifest_bytes_and_signature_outcome_remain_exact() {
     assert_eq!(release.signature, frozen.signature);
     assert_eq!(frozen.verification_outcome, "verified");
     assert!(PublisherTrust::production()
-        .verify(release, frozen.verification_timestamp, None)
+        .verify(&release, frozen.verification_timestamp, None)
         .is_ok());
 }
 
 #[test]
-fn host_is_package_neutral_and_rfem_operations_have_a_closed_owner() {
+fn host_is_package_neutral_and_software_adapters_do_not_register_plugins() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let plugins = root.join("src/plugins");
     let host = plugins.join("host");
@@ -58,7 +57,7 @@ fn host_is_package_neutral_and_rfem_operations_have_a_closed_owner() {
         };
         let lowered = source.to_ascii_lowercase();
         for forbidden in [
-            "super::secrets",
+            "dlubal_rfem::",
             "software_detection",
             "software_windows",
             "dlubal-rfem",
@@ -75,33 +74,18 @@ fn host_is_package_neutral_and_rfem_operations_have_a_closed_owner() {
         }
     }
 
-    let modules = fs::read_to_string(plugins.join("mod.rs")).unwrap();
-    assert!(modules.contains("pub mod host;"));
-    assert!(modules.contains("pub mod dlubal_rfem;"));
-
+    let generic_secrets = fs::read_to_string(host.join("secrets.rs")).unwrap();
+    assert!(generic_secrets.contains("pub struct CredentialValue"));
+    assert!(generic_secrets.contains("pub trait PluginSecretStore"));
+    assert!(
+        !rfem.join("secrets.rs").exists(),
+        "credentials have one generic owner"
+    );
+    assert!(host.join("credential_store.rs").is_file());
     let manager = fs::read_to_string(plugins.join("manager.rs")).unwrap();
-    assert!(manager.contains("enum PackageRef"));
-    assert!(manager.contains("struct PackageRegistry"));
-    assert!(manager.contains("DlubalRfem"));
-    assert!(manager.contains("dlubal_rfem"));
-    assert!(manager.contains("Package::ID => Ok(PackageRef::DlubalRfem"));
-    for operation in [
-        "detect",
-        "compatible_identity",
-        "validate_release",
-        "validate_signed_release",
-        "save_secret",
-        "delete_secret",
-        "read_secret_for_start",
-        "start_provider",
-        "stop_provider",
-        "provider_is_running",
-    ] {
-        assert!(
-            manager.contains(&format!(".{}(", operation)),
-            "closed PackageRef dispatch no longer delegates {operation}"
-        );
-    }
+    assert!(!manager.contains("enum PackageRef"));
+    assert!(!manager.contains("struct PackageRegistry"));
+    assert!(!manager.contains("native_secret_store"));
 }
 
 fn collect_rust_sources(directory: &Path, output: &mut Vec<std::path::PathBuf>) {
@@ -134,4 +118,29 @@ fn decode_base64(input: &str) -> Vec<u8> {
         }
     }
     output
+}
+
+#[test]
+fn third_internal_package_uses_closed_routine_kind_and_version() {
+    use desktop_core::plugins::host::{
+        routines::{resolve_routine, NativeRoutineAdapter},
+        types::{NativeRoutineKindV1, NativeRoutineV1, PluginError},
+    };
+    // A routine contains no package ID: a third trusted internal package takes the same path.
+    assert_eq!(
+        resolve_routine(&NativeRoutineV1 {
+            kind: NativeRoutineKindV1::ManagedProvider,
+            version: 1
+        })
+        .unwrap(),
+        NativeRoutineAdapter::ManagedProvider
+    );
+    assert_eq!(
+        resolve_routine(&NativeRoutineV1 {
+            kind: NativeRoutineKindV1::ManagedProvider,
+            version: 2
+        })
+        .unwrap_err(),
+        PluginError::UnsupportedOperation
+    );
 }

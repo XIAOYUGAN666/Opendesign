@@ -5,17 +5,20 @@ import {
   ReasoningRoot,
   ReasoningText,
   ReasoningTrigger,
+  type ReasoningRootProps,
 } from "@/components/assistant-ui/elements/reasoning";
 
 function ReasoningFixture({
   active = false,
   streaming = false,
+  variant,
 }: {
   active?: boolean;
   streaming?: boolean;
+  variant?: ReasoningRootProps["variant"];
 }) {
   return (
-    <ReasoningRoot streaming={streaming}>
+    <ReasoningRoot streaming={streaming} variant={variant}>
       <ReasoningTrigger active={active} />
       <ReasoningContent>
         <ReasoningText>Checking the model.</ReasoningText>
@@ -33,8 +36,8 @@ describe("ReasoningRoot", () => {
     ).toHaveClass("shimmer");
   });
 
-  it("uses the borderless ghost surface by default", () => {
-    const view = render(<ReasoningFixture />);
+  it("supports the official borderless ghost variant explicitly", () => {
+    const view = render(<ReasoningFixture variant="ghost" />);
     const root = view.container.querySelector('[data-slot="reasoning-root"]');
 
     if (!root) throw new Error("Reasoning root was not rendered");
@@ -43,7 +46,7 @@ describe("ReasoningRoot", () => {
     expect(root).not.toHaveClass("border");
   });
 
-  it("opens while a stream is running even if the reader had collapsed it", () => {
+  it("preserves the reader's collapsed choice while a stream is running", () => {
     const view = render(<ReasoningFixture />);
     const root = view.container.querySelector('[data-slot="reasoning-root"]');
 
@@ -54,10 +57,10 @@ describe("ReasoningRoot", () => {
     expect(root).toHaveAttribute("data-closed");
 
     view.rerender(<ReasoningFixture streaming />);
-    expect(root).toHaveAttribute("data-open");
+    expect(root).toHaveAttribute("data-closed");
   });
 
-  it("automatically collapses after a stream settles, even if the reader had opened it", () => {
+  it("preserves the reader's expanded choice when a stream settles", () => {
     const view = render(<ReasoningFixture />);
     const root = view.container.querySelector('[data-slot="reasoning-root"]');
 
@@ -70,6 +73,16 @@ describe("ReasoningRoot", () => {
     expect(root).toHaveAttribute("data-open");
 
     view.rerender(<ReasoningFixture />);
-    expect(root).toHaveAttribute("data-closed");
+    expect(root).toHaveAttribute("data-open");
+  });
+
+  it("follows streaming until the reader makes an explicit choice", () => {
+    const view = render(<ReasoningFixture />);
+    const trigger = screen.getByRole("button", { name: "Reasoning" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    view.rerender(<ReasoningFixture streaming />);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    view.rerender(<ReasoningFixture />);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
   });
 });

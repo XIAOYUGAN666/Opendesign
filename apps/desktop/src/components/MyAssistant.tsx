@@ -9,7 +9,10 @@ import {
 import { useSkillCatalog } from "@/hooks/use-skill-catalog";
 import { usePluginRuntime } from "@/components/plugins/plugins/plugin-runtime-provider";
 import { createPluginAgentClient } from "@/lib/plugins/agent-client";
-import { useStreamRuntime } from "@assistant-ui/react-langchain";
+import {
+  useStreamRuntime,
+  useLangChainInterrupts,
+} from "@assistant-ui/react-langchain";
 import {
   AttachmentInputContext,
   createChatAttachmentAdapter,
@@ -18,10 +21,20 @@ import { AttachmentsClient } from "@/lib/api-server/attachments-client";
 import { AttachmentControlClient } from "@/lib/agent-server/attachments-client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { ApprovalPresentation } from "@/components/chat/approval-presentation";
-import { WorkspaceToolCallPresentation } from "@/components/chat/tool-call-presentation";
-import { KnowledgeCitationTextPart } from "@/components/chat/knowledge-citation-text-part";
-import { KnowledgeCitationsDataUI } from "@/components/chat/knowledge-citation-text";
+import {
+  ApprovalPresentation,
+  getOwnedApprovalToolCallIds,
+  type ApprovalTaskRuntime,
+} from "@/components/chat/approval-presentation";
+import {
+  RootAssistantMessage,
+  RunActivityHost,
+  useRunActivityDisclosure,
+} from "@/components/chat/run-activity-presentation";
+import {
+  SourceTextPart,
+  SourceDataUI,
+} from "@/components/chat/source-presentation";
 import {
   createContext,
   useCallback,
@@ -31,6 +44,7 @@ import {
   useRef,
   useState,
   type PropsWithChildren,
+  type ComponentProps,
 } from "react";
 
 import {
@@ -166,6 +180,9 @@ const AgentModelSelectionContext = createContext<
 const ApplicationPermissionProfileContext = createContext<
   ApplicationPermissionProfileController | undefined
 >(undefined);
+const ApprovalTaskRuntimeContext = createContext<
+  ApprovalTaskRuntime | undefined
+>(undefined);
 const WorkspaceComposerFooterContext = createContext<
   WorkspacePreflightBarProps | undefined
 >(undefined);
@@ -186,10 +203,21 @@ function PermissionProfileComposerAction() {
   );
 }
 
+function ActivityFooter(props: ComponentProps<typeof RunActivityHost>) {
+  const taskRuntime = useContext(ApprovalTaskRuntimeContext);
+  return (
+    <RunActivityHost {...props}>
+      <ApprovalPresentation taskRuntime={taskRuntime}>
+        {props.children}
+      </ApprovalPresentation>
+    </RunActivityHost>
+  );
+}
+const WORKSPACE_CONTENT_COMPONENTS = { Text: SourceTextPart };
 const WORKSPACE_THREAD_COMPONENTS: ThreadComponents = {
-  Text: KnowledgeCitationTextPart,
-  ToolFallback: WorkspaceToolCallPresentation,
-  ViewportFooterInteraction: ApprovalPresentation,
+  AssistantMessage: RootAssistantMessage,
+  Text: SourceTextPart,
+  ViewportFooterInteraction: ActivityFooter,
   ComposerActionBarLeading: PermissionProfileComposerAction,
   ComposerFooter: WorkspaceComposerFooter,
 };
@@ -425,6 +453,14 @@ function ReadyAssistantRuntime({
     unstable_threadListAdapter: threadListAdapter,
     adapters: { attachments: attachmentController?.adapter },
   });
+  const taskRuntime = useMemo<ApprovalTaskRuntime>(() => {
+    const client = createPluginAgentClient(connection);
+    return {
+      endTask: client.endTask,
+      readEndTask: client.readEndTask,
+      refresh: () => runtime.threads.reloadMainThread(),
+    };
+  }, [connection, runtime]);
   useEffect(() => {
     attachmentController?.bindRuntime(runtime);
     const unsubscribe = runtime.threads.subscribe(() =>
@@ -438,22 +474,23 @@ function ReadyAssistantRuntime({
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <AttachmentInputContext.Provider value={attachmentController}>
-        <KnowledgeCitationsDataUI />
-        <ApplicationPermissionProfileRuntimeProvider>
-          <WorkspaceExecutionRuntimeProvider connection={connection}>
-            <MissingThreadTitleBackfill runtime={runtime} />
-            <AgentModelSelectionProvider>
-              <AssistantThreadListStatusProvider
-                listStatus={listStatus}
-                runtime={runtime}
-              >
-                {children}
-              </AssistantThreadListStatusProvider>
-            </AgentModelSelectionProvider>
-          </WorkspaceExecutionRuntimeProvider>
-        </ApplicationPermissionProfileRuntimeProvider>
-      </AttachmentInputContext.Provider>
+      <ApprovalTaskRuntimeContext.Provider value={taskRuntime}>
+        <AttachmentInputContext.Provider value={attachmentController}>
+          <ApplicationPermissionProfileRuntimeProvider>
+            <WorkspaceExecutionRuntimeProvider connection={connection}>
+              <MissingThreadTitleBackfill runtime={runtime} />
+              <AgentModelSelectionProvider>
+                <AssistantThreadListStatusProvider
+                  listStatus={listStatus}
+                  runtime={runtime}
+                >
+                  {children}
+                </AssistantThreadListStatusProvider>
+              </AgentModelSelectionProvider>
+            </WorkspaceExecutionRuntimeProvider>
+          </ApplicationPermissionProfileRuntimeProvider>
+        </AttachmentInputContext.Provider>
+      </ApprovalTaskRuntimeContext.Provider>
     </AssistantRuntimeProvider>
   );
 }
@@ -647,6 +684,24 @@ function AssistantThreadListStatusProvider({
 export function MyAssistant() {
   const aui = useAui();
   const modelSelection = useAgentModelSelection();
+  const disclosure = useRunActivityDisclosure();
+  const rawInterrupts = useLangChainInterrupts();
+  const messages = useAuiState((state) => state.thread.messages);
+  const ownedToolCallIds = useMemo(
+    () => getOwnedApprovalToolCallIds(rawInterrupts, messages),
+    [rawInterrupts, messages],
+  );
+  const components: ThreadComponents = {
+    ...WORKSPACE_THREAD_COMPONENTS,
+    AssistantMessageProps: {
+      disclosure,
+      contentComponents: WORKSPACE_CONTENT_COMPONENTS,
+      externallyOwnedToolCallIds: ownedToolCallIds,
+    } satisfies ComponentProps<typeof RootAssistantMessage>,
+    ViewportFooterInteractionProps: {
+      disclosure,
+    } satisfies Omit<ComponentProps<typeof ActivityFooter>, "children">,
+  };
   const [reloadingHistory, setReloadingHistory] = useState(false);
   const historyUnavailable = useAuiState((state) => {
     const active = state.threads.threadItems.find(
@@ -783,6 +838,7 @@ export function MyAssistant() {
 
   return (
     <>
+      <SourceDataUI />
       <WorkspaceComposerFooterContext.Provider value={workspaceComposerFooter}>
         {historyUnavailable ? (
           <div className="grid h-full place-items-center p-6">
@@ -812,7 +868,7 @@ export function MyAssistant() {
           <Thread
             {...references}
             modelSelection={modelSelection}
-            components={WORKSPACE_THREAD_COMPONENTS}
+            components={components}
             sendDisabledReason={sendGate.allowed ? undefined : sendGate.reason}
           />
         )}
@@ -939,11 +995,19 @@ export function useComposerReferenceItems(
     void Promise.allSettled(
       plugins.plugins.map(
         async (plugin): Promise<Unstable_Mention | undefined> => {
-          if (plugin.detail.attachmentState !== "attached") return;
-          const catalog = await client.getTools(plugin);
+          if (!plugin.enabled) return;
+          const [catalog, preferences] = await Promise.all([
+            client.tools(plugin.packageId),
+            client.preferences(plugin.packageId),
+          ]);
           if (
             !catalog?.tools.some(
-              (tool) => tool.enabled && tool.approval !== "block",
+              (tool) =>
+                preferences.tools.find(
+                  (item) =>
+                    item.nativeToolName === tool.name &&
+                    item.semanticFingerprint === tool.semanticFingerprint,
+                )?.permission !== "disabled",
             )
           )
             return;
@@ -953,7 +1017,10 @@ export function useComposerReferenceItems(
             label: /[\]\r\n]/u.test(plugin.displayName)
               ? plugin.packageId
               : plugin.displayName,
-            description: plugin.presentation.summary,
+            description:
+              plugin.description ??
+              plugin.presentation.description ??
+              undefined,
             icon: plugin.presentation.iconKey,
           };
         },

@@ -71,6 +71,40 @@ async def test_missing_skill_has_safe_actionable_error(text):
 
 
 @pytest.mark.asyncio
+async def test_plugin_source_qualified_id_resolves_exact_trusted_path_without_native_fallback():
+    source = "plugin-0123456789abcdef"
+    req = request(f":skill[Review]{{name={source}--review}}")
+    req.state["skills_metadata"].append({"name": "review", "description": "Plugin review",
+        "path": f"/skills/.plugin-sources/{source}/review/SKILL.md"})
+    hint = (await capture(req)).system_message.content_blocks[-1]["text"]
+    assert f"/skills/.plugin-sources/{source}/review/SKILL.md" in hint
+    imported = request(":skill[Review]{name=review}")
+    imported = imported.override(state={"skills_metadata": list(req.state["skills_metadata"])})
+    assert "Read /skills/review/SKILL.md" in (await capture(imported)).system_message.content_blocks[-1]["text"]
+    imported.state["skills_metadata"] = imported.state["skills_metadata"][1:]
+    with pytest.raises(ValueError, match="重新选择"):
+        await capture(imported)
+
+
+@pytest.mark.asyncio
+async def test_duplicate_trusted_skill_identity_is_rejected():
+    req = request()
+    req.state["skills_metadata"].append(dict(req.state["skills_metadata"][0]))
+    with pytest.raises(ValueError, match="重新选择"):
+        await capture(req)
+
+
+@pytest.mark.asyncio
+async def test_imported_nested_metadata_cannot_impersonate_plugin_source():
+    source = "plugin-0123456789abcdef"
+    req = request(f":skill[Spoof]{{name={source}--review}}")
+    req = req.override(state={"skills_metadata": [{"name": "review", "description": "Nested imported resource",
+        "path": f"/skills/{source}/review/SKILL.md"}]})
+    with pytest.raises(ValueError, match="重新选择"):
+        await capture(req)
+
+
+@pytest.mark.asyncio
 async def test_stale_generation_is_not_substituted(monkeypatch):
     eligible = AsyncMock(return_value=[SimpleNamespace(packageId="rhino", connectorInstanceId="current", generation=2)])
     monkeypatch.setattr(factory, "get_plugin_runtime_composition", lambda: SimpleNamespace(registry=SimpleNamespace(eligible=eligible)))
@@ -83,13 +117,24 @@ async def test_stale_generation_is_not_substituted(monkeypatch):
 async def test_plugin_preference_preserves_other_authorized_tools(monkeypatch):
     eligible = AsyncMock(return_value=[SimpleNamespace(packageId="rhino", connectorInstanceId="current", generation=2)])
     monkeypatch.setattr(factory, "get_plugin_runtime_composition", lambda: SimpleNamespace(registry=SimpleNamespace(eligible=eligible)))
-    catalog = PluginToolCatalog({"read_status": SimpleNamespace(connector_instance_id="current", generation=2, approval_preference="ask", adapter_tool_name="read_status")})
+    catalog = PluginToolCatalog({"read_status": SimpleNamespace(connector_instance_id="current", generation=2, approval_preference="ask", adapter_tool_name="read_status", plugin_identity=SimpleNamespace(packageId="rhino"))})
     req = request(":plugin[malicious label]{name=rhino}")
     req = req.override(tools=[{"name": "read_status"}, {"name": "other_authorized"}])
     updated = await capture(req, catalog)
     assert updated.tools == req.tools
     assert "read_status" in updated.system_message.content_blocks[-1]["text"]
     assert "malicious" not in updated.system_message.content_blocks[-1]["text"]
+
+
+@pytest.mark.asyncio
+async def test_composer_reference_survives_disable_in_old_scope(monkeypatch):
+    lookup = AsyncMock(side_effect=AssertionError("frozen catalog must own composer membership"))
+    monkeypatch.setattr(factory, "get_plugin_runtime_composition", lookup)
+    catalog = PluginToolCatalog({"rhino__inspect": SimpleNamespace(
+        connector_instance_id="retained", generation=1, approval_preference="ask",
+        adapter_tool_name="rhino__inspect", plugin_identity=SimpleNamespace(packageId="rhino"))})
+    req = request(":plugin[Rhino]{name=rhino}").override(tools=[{"name": "rhino__inspect"}])
+    assert "rhino__inspect" in (await capture(req, catalog)).system_message.content_blocks[-1]["text"]
 
 
 @pytest.mark.asyncio

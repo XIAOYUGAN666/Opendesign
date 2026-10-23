@@ -132,9 +132,21 @@ export interface components {
        * Source
        * @enum {string}
        */
-      readonly source: "bundled" | "local";
+      readonly source: "bundled" | "local" | "plugin";
+      /** @default null */
+      readonly sourceIdentity: components["schemas"]["SkillSourceV2"] | null;
       /** Trusted */
       readonly trusted: boolean;
+    };
+    /** PluginIdentityV2 */
+    readonly PluginIdentityV2: {
+      /** Packageid */
+      readonly packageId: string;
+      /**
+       * Sourceidentity
+       * @constant
+       */
+      readonly sourceIdentity: "github:XIAOYUGAN666/opendesign-plugins";
     };
     /** SkillActivationItemV1 */
     readonly SkillActivationItemV1: {
@@ -192,6 +204,27 @@ export interface components {
       readonly schemaVersion: 1;
       /** Skills */
       readonly skills: readonly components["schemas"]["HostSkillV1"][];
+    };
+    /** SkillSourceV2 */
+    readonly SkillSourceV2: {
+      /** Contentdigest */
+      readonly contentDigest: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      readonly kind: "imported" | "plugin";
+      /**
+       * Packageversion
+       * @default null
+       */
+      readonly packageVersion: string | null;
+      /** @default null */
+      readonly pluginIdentity: components["schemas"]["PluginIdentityV2"] | null;
+      /** Skillid */
+      readonly skillId: string;
+      /** Sourceid */
+      readonly sourceId: string;
     };
   };
   responses: never;

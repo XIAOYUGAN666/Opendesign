@@ -1,1 +1,0 @@
-"""Rhino MCP tool implementations."""

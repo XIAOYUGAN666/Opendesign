@@ -92,7 +92,7 @@ Tauri application setup 在每个 Desktop process lifetime 中初始化唯一 `P
 - `plugins/layout.tsx` 以静态 Link 提供“插件／技能”二级导航；`plugins/page.tsx` 与 `plugins/skills/page.tsx` 分别形成 `/plugins`、`/plugins/skills`。两页继续使用 Root Layout 的唯一 `MyAssistantProvider` 与 SidebarProvider，不创建第二 assistant runtime。详情分别由插件与技能专属 Dialog 组合，目录均默认两列，窄屏一列。
 - `(knowledge)/knowledge/page.tsx` 在静态 `Suspense` 边界内组合 `KnowledgePage` 并形成 `/knowledge`；可恢复选择只使用已校验的 `?base=<uuid>`。`ApiServerProvider` 是 Workspace 与 Knowledge 共用的唯一 API lifecycle owner，Knowledge route 不创建 assistant runtime、API state 副本或 Qdrant client。
 
-知识库引用仍位于父 AI 消息内，由既有 citation data part 和引用卡片呈现；严格 parser 兼容旧单页消息，并只接受经校验的可选 `pageRange`，跨页证据显示完整 1-based 页范围。Frontend 不查询 Qdrant 或推断页码，未知字段和不一致页范围不会成为可点击引用。
+知识库引用位于父 AI 消息的当前 sources data part，按 SourcePresentation / sourceId 呈现；严格 parser 只接受经校验的 pageIndex/pageRange，跨页证据显示完整 1-based 页范围。Frontend 不查询 Qdrant 或推断页码，未知字段和不一致页范围不会成为可点击引用。
 
 子代理使用 assistant-ui LangChain runtime 的 subagent/subgraph discovery 和 view，在同一父 AI 消息活动区显示“知识库研究员 · 子代理”卡片；它与工具步骤相邻，但语义仍是独立子代理，不以通用 handoff 元素替代真实 graph 状态。2026-09-16 原生隔离手册单题观察到该卡片完成及父 AI 最终答案，[E3] 引用卡来自手册 PDF 第 24 页；Frontend 不自行映射 E 编号或构造页码。开发态权威 activity 完成边界缺失而 assistant-ui 消息流停止时，展示停止无期限计时并标注“状态未确认”，不将没有 completion 的运行显示为已结束；首次审批状态自读超时及重启后会话回放仍需另行验证。
 
@@ -131,23 +131,33 @@ persistence/lifecycle 验收，不由 Phase 6 的受控重启证据代替。
 再次提交不依赖已被清空的隐式 target；服务器仍对当前 checkpoint 做完整校验。
 请求完成不是动作执行成功，只有 runtime 清除 interrupt 才恢复 Composer。
 
-## Assistant 过程与回复展示（已实现并接通）
+## Assistant 过程与回复展示（代码已接通，联合验收待执行）
 
-唯一 `useStreamRuntime` 提供权威消息与状态；`MyAssistant.tsx` 使用 `thread.aui.tsx`
-默认消息和官方 `MessagePrimitive.GroupedParts`。`groupPartByType` 将 reasoning／工具归组，
-前端 `chain-of-thought.aui.tsx` 补充过程文字归组与外层受控 Collapsible，内层使用官方
-Reasoning 与 ToolGroup。普通文字在最后一个过程 part 之前属于过程；无活动过程或待审批时，
-所有尾部文字作为外部流式回复候选。新过程事件到达后及时归回，不能提前预测未来事件。
-处理阶段外层展开锁定，回复开始收起一次并允许用户展开，后续 token 保留用户选择；
-停止、错误和审批暂停保留实际状态。该判断只改变展示，不写回 checkpoint。
+`MyAssistant.tsx` 保留唯一 `useStreamRuntime` / `AssistantRuntimeProvider`，在原 Thread 插槽装配
+`chat/run-activity-presentation.tsx`、`chat/task-presentation.tsx` 与可选 `chat/source-presentation.tsx`。
+官方 Run Activity、Reasoning、Tool Group / Tool Fallback 展示主过程；官方 Task Card 基础组件和
+公开 scoped view／只读 primitives 展示原生委派，TaskTray 位于折叠区外，仅概览当前对话／分支
+官方 runtime 提供的任务。通用任务组件不依赖子智能体名称、知识 schema 或业务 API。
 
-通用 `ThreadComponents.Text` 采用官方 `TextMessagePartComponent`；MyAssistant 注入知识引用
-renderer，同消息 task／data 校验与回答门禁位于 `KnowledgeCitationTextPart`。过程文字使用
-普通 Markdown；工具 fallback、data、图片、文件和消息操作保留。审批决定仍完全由独立
-`ApprovalPresentation` 拥有，tool fallback 不提供批准或 resume action。
-验证入口为 `chain-of-thought.aui.test.tsx` 与 `tests/e2e/tool-activity.spec.ts`；
-浏览器夹具使用真实 LangGraph streaming 和官方 runtime。Windows Tauri、真实 Provider 与
-production persistence 的验收不能由浏览器夹具代替，实际执行范围见仓库当前状态。
+实际消费者是 `MyAssistant.tsx` 的 `components.AssistantMessage: RootAssistantMessage` → `Segment` → `TaskGroupContent` → 官方 TaskCard 基础组件 → `TaskTranscript/ScopedTaskMessages`。`ThreadMessage` 优先选择该消息组件，不进入 `DefaultAssistantMessage` 的 TaskGroup 插槽；死注册与错误 mock 已删除。registry 高层 TaskGroup / bound TaskCard 仅暴露 group/part、className，私有 NestedMessage 缺少 reasoning／可选内容与动作插槽，因此保留公开最小组合：官方分组的原索引经 PartByIndex 维持原作用域；同一根 useLangChainStream 与 useLangChainSubagents 按真实 task call ID 提供详情 target；展开时才挂载官方 useMessages。转换调用公开 convertLangChainBaseMessage / useExternalMessageConverter，渲染由 ReadonlyThreadProvider / ThreadPrimitive.Messages / Parts 完成，原内容 renderer 与审批 owner 保持。useValues 的真实 ToolMessage.status 补充消息通道没有携带的工具错误字段，按同一 child call ID 读取，不推断业务成败。Context 只传官方 stream、snapshot map 与状态消息引用；没有应用 converter、消息累计器、任务状态或业务查询。其他 adapter／既有只读附加记录保留 Messages primitive 的单一渲染入口。TaskTray 继续读取 thread.tasks，RunActivity 接收最小权威标记投影。
+
+2026-10-13 已证明触发边界：快速任务的自动 transcript 订阅可能在首次读取前被 terminal 暂停，或先收到完整快照后收到旧 replay。官方 ChatOpenAI＋HTTP I/O double、标准 dictionary SubAgent、纯公开 primitives、无应用装配／观测的对照仍可复现；同依赖改用官方 scoped 详情后连续 20 次通过。生产页面去除观测后的完整 11 例各重复 5 次，55 passed；知识成功、安全错误、inspector 的真实参数／返回与历史关联均覆盖。其余 owner 门禁见[联合验收清单](../tests/e2e/official-assistant-ui-tauri-checklist.md)。10 秒写盘不是该丢失的发布门槛；SDK、后端保护与并发配置均未为展示而修改。原生 Tauri、真实 Provider／知识服务仍是独立未完成门槛；旧运行兼容／切换验收开发阶段明确不适用。
+
+根标记由 Agent Server 的 `run_activity.py` 提供。前端以真实 source message 身份和原消息作用域
+投影内容，不按文字位置或消息数量推断阶段；未分类内容暂留外部，权威分类后可进入历史。
+最终答案与真实待审批事项保持可见。分段 GroupedParts 使用 `indicator="never"`，唯一整轮提示仍在
+viewport control；用户折叠选择按 Thread／branch／logical run 保存于局部 UI 状态。
+Runtime 停止不能代替根 terminal，缺失终态显示中断，不伪造完成或耗时。
+
+审批只有 `ApprovalPresentation` 提交；对应根工具／task 通过公开组件省略重复动作，原生子会话
+沿官方只读作用域。来源增强在装配层注册，仅展示后端已校验的真实 sources，不推导任务成败。
+
+同一 Thread 新消息提交后，审批回读还须核对官方 checkpoint 中最新 human message 的 ID 与当前 Runtime 用户消息 ID。上一轮的 `next=[]`／空 interrupts 不能证明新 Run 已终止，也不能据此重建 Runtime、取消正在等待新审批的订阅；用户消息变化同时使此前回读失效。确认回读仍属旧用户消息时，局部同步提示暂时替代旧审批按钮和 Composer，等待官方新投影，不保留可操作的旧审批。消息 ID 由官方 LangChain adapter 提交并保留，不新增消息或审批 Store。当前轮身份一致后的审批核对及结束任务仍走原有官方 Runtime 与服务端安全门。
+
+开发阶段仅维护当前 sources / SourcePresentation / sourceId；旧引用 reader/renderer、版本 metadata 镜像和 historyReadOnly props/提示/操作分支已删除。正常历史加载、失败提示、真实权限和审批继续由官方 Runtime 与现有 owner 处理。原生子会话 ReadonlyThreadProvider 保留。服务器独立校验当前 graph_schema_version，Frontend 不为旧版本建立只读 UI；不改写或删除真实用户记录。旧运行兼容／切换验收明确不适用。
+
+真实 Runtime 组件、合并来源、原生子会话、TaskTray、唯一审批和旧只读门禁已由 focused Jest 验证；
+真实 Server / 浏览器联合验证、Windows Tauri、真实模型／知识服务仍需分别记录，不能互相代替。
 
 ## Phase 4–5 profile control（已接通）
 
@@ -167,11 +177,11 @@ Frontend 在 `MyAssistantProvider` 下以一个 global authority mirror 向每�
 
 `src/hooks/use-agent-server-lifecycle.ts` 将 client selection、当前 lifecycle snapshot、失败和显式 retry 转为共享 provider 可呈现状态；mount/refresh 不发启动命令，它也不拥有 process supervision 或复制 Agent Server state。production connection 由 Tauri 校验后交给 `MyAssistantProvider`，Playwright 与 browser development mode 才能使用显式 loopback connection。
 
-`src-tauri/src/plugins/` 将 package-neutral `host/` 与 `dlubal_rfem/`、`rhino/` 并列。共享 Host owns 签名/反回滚校验、通用事务安装、固定 Provider supervision、generation、Agent snapshot/renew/drain 与安全 IPC；每个软件包拥有自己的 release identity、软件检测及软件 lifecycle。RFEM 继续使用其已发布 artifact 和既有真实 WebView/软件证据。Rhino 包额外由 package owner 调用固定 Yak 操作、持久化 Yak/签名 release reconciliation，并通过同用户命名管道核验 Rhino PID/image/build 和签名 Bridge identity；认证 Bridge 后才启动单个 Provider 并接入标准 Agent MCP snapshot。安装/更新后为 `activationPending` 时，用户自行启动或重启 Rhino；Tauri 不启动、关闭或重启 Rhino。代码没有 Rhino Workspace/file binding 或多实例选择路径。
+`src-tauri/src/plugins/host/` 统一拥有可信市场、签名与反回滚校验、事务安装、通用配置与 Credential Manager、Provider process／generation 及 Agent attachment。`dlubal_rfem/` 仅保留 Windows RFEM 软件检测；`rhino/` 保留必要的软件检测、固定 Yak routine、同用户命名管道、原生租约与 journal 结算。Provider／Bridge 源码、独立项目、锁与发行构建只由官方插件仓库维护，主程序消费自包含签名制品，不依赖相邻源码 checkout。安装与缺 Key／软件未就绪分离；Tauri 不强制启动、关闭或重启工程软件。完整边界见[插件交付](../../../docs/architecture/plugin-delivery.md)。
 
-插件安装/更新是共享 Host 的长任务边界：`PluginManager` 持有 `OperationRegistry`、取消 token 和后台任务，`PluginOperationV2` 持久化到 app data 的 `operations/<operation-id>.json`，并以 revision 递增事件投影到 WebView。Command 负责创建、查询和取消，`plugin-operation` event 只发送小型状态快照；React 不把页面级 `busy` 当作事实源。Root Layout 中 `PluginRuntimeProvider` 位于 `ApiServerProvider` 内、`MyAssistantProvider` 外，唯一维护插件快照、operation rehydrate 和按 revision 去重，因此切换知识库/对话/插件页面不会丢失安装状态。应用重启先恢复 Installer journal，再把精确提交的操作置为成功，其他活动操作置为 `operationInterrupted`；不续传下载，也不删除已提交插件。Agent 未连接不阻断安装进度事件。
+插件安装、更新与卸载使用同一个 `PluginManager`／`OperationRegistry`，当前 `PluginOperationV3` 按通用 package ID 和递增 revision 持久化并投影到 UI。Command 负责提交、查询与取消，event 只通知小型状态；`PluginRuntimeProvider` 复用原详情 Dialog 和 typed client，页面 busy 不是安装事实。当前 Host DTO 不嵌入旧 V2 facade，不保留固定插件注册名单或旧控制 IPC。启动协调重读已验证安装 journal，原操作 CAS、取消及未知状态继续保留；不续传旧下载，也不把 journal 当作 Agent 维护授权。
 
-Rhino release 采用签名的复合 Provider + Yak archive。构建器分别读取两个已编译 Bridge registry 的 capability digest 并要求一致；独立 verifier 从 Yak 内的两个程序集重新计算并匹配 manifest 值。两个独立 release build 字节一致并经 verifier 接受；v0.1.0 由独立 `rhino-publisher-v1` key 签名并公开发布，匿名下载、生产签名复验和 bundled catalog 集成均已通过。真实 Tauri + Rhino 8 收口见 [Rhino checklist](../tests/e2e/rhino-plugin-tauri-checklist.md)，真实安装或 Rhino 会话仍未执行。
+RFEM 0.1.1、Rhino 0.1.15 和市场序号 1 已最终批准并公开，匿名制品下载、生产 Host 验签、正式市场刷新／离线缓存与正常安装分别留有证据。Rhino 制品包含双目标 Bridge Yak，发行 verifier 独立核对原生库存和 capability digest；已安装但尚需正常重启时保留 activationPending。实际工程与原生验收见[当前状态](../../../docs/status.md)，不能用构建或 MCP 成功回执替代。
 
 Release 下载读取操作系统代理；origin 固定且只允许一跳 credential-free CDN 跳转，请求不带凭据，解压前校验签名长度与 SHA-256。固定 loopback Agent/API/control client 显式绕过系统代理，避免本机 bearer-auth control 请求经过外部代理。`downloadFailed`、`downloadRejected` 与 `artifactMismatch` 保持为独立安全错误类别。Frontend command 不接受 URL、路径、命令、环境或任意 tool input；Provider tool schema 来自标准 MCP discovery，而不是 Tauri 维护的私有 tool contract。
 

@@ -48,7 +48,10 @@ test("streams the plan and restores it through thread switching and page reload"
 
   const navigation = page.getByRole("navigation", { name: "主导航" });
   await trigger.click();
-  await navigation.getByRole("button", { name: "新对话", exact: true }).click();
+  await navigation
+    .getByRole("button", { name: "新对话", exact: true })
+    .and(navigation.locator('[data-slot="sidebar-menu-button"]'))
+    .click();
   await expect(trigger).toHaveCount(0);
   await expect(popup).toHaveCount(0);
   await selectBrowserWorkspace(page);
@@ -159,6 +162,7 @@ test("keeps the unfinished plan visible after stop and a failed run", async ({
   await page
     .getByRole("navigation", { name: "主导航" })
     .getByRole("button", { name: "新对话", exact: true })
+    .and(page.locator('[data-slot="sidebar-menu-button"]'))
     .click();
   await selectBrowserWorkspace(page);
   await composer.fill("验证任务列表 保留中断文本");

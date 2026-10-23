@@ -173,22 +173,41 @@ async def test_rhino_digest_mismatch_has_no_callable_catalog_and_keeps_rfem_atta
     rfem = rfem_unbound.model_copy(
         update={"toolCatalogDigest": await catalog_digest(rfem_server, rfem_unbound)}
     )
-    snapshot = HostSnapshotV1.model_validate(
-        {
-            "schemaVersion": 1,
-            "hostGeneration": str(uuid4()),
-            "revision": 1,
-            "leaseTtlSeconds": 30,
-            "connectors": [descriptor_payload(rfem), descriptor_payload(rhino_unbound)],
-        }
-    )
+    from copy import deepcopy
+    from app.agent.plugin_runtime.discovery import normalize_tools, canonical_digest
+    from tests.agent.test_plugin_contract_schema import publication
+
+    submissions, connector_payloads, installations = [], [], []
+    for original, server in ((rfem, rfem_server), (rhino_unbound, rhino_server)):
+        async with Client(server) as native:
+            declarations = normalize_tools(await native.list_tools())
+        assert len(declarations) == (8 if original.packageId == "dlubal-rfem" else 70)
+        if original.packageId == "rhino":
+            # The signed fixture preview and actual MCP directory differ while
+            # retaining the same 70 native names. No claimed fingerprint enters HTTP.
+            declarations[0] = {**declarations[0], "description": "Declared preview differs from the live fixture."}
+        declared_digest = canonical_digest({"normalizationVersion": 1, "tools": declarations})
+        submission = publication()
+        submission["identity"]["packageId"] = original.packageId
+        submission.update(pluginVersion=original.pluginVersion, artifactVariantId=original.artifactVariantId,
+                          providerBuildId=original.providerBuildId, toolCatalogDigest=declared_digest, tools=declarations)
+        submission["configuration"].update(packageId=original.packageId,
+            configurationSchema={"type": "object", "properties": {}, "additionalProperties": False}, secretSlots=[])
+        resource = {key: deepcopy(submission[key]) for key in (
+            "identity", "pluginVersion", "artifactVariantId", "providerBuildId", "toolCatalogDigest", "configurationRevision", "resourceRevision", "secretRevision")}
+        connector_payloads.append({**resource, "connectorInstanceId": original.connectorInstanceId,
+            "generation": original.generation, "url": original.url, "bearerToken": original.bearerToken.get_secret_value(),
+            "softwareIdentity": original.softwareIdentity, "connectionState": "connected", "ordinaryConfiguration": {}})
+        submissions.append(submission)
+        installations.append({"resource": resource, "enabled": True, "generation": original.generation})
     servers = {rfem.connectorInstanceId: rfem_server, rhino_unbound.connectorInstanceId: rhino_server}
 
     @asynccontextmanager
-    async def discover(descriptor, *, cache_mode="refresh"):
+    async def discover(descriptor, *, cache_mode="refresh", expected_digest=None):
         async with discover_connector(
             descriptor,
             cache_mode=cache_mode,
+            expected_digest=expected_digest,
             client_factory=lambda _: Client(servers[descriptor.connectorInstanceId]),
         ) as result:
             yield result
@@ -199,9 +218,13 @@ async def test_rhino_digest_mismatch_has_no_callable_catalog_and_keeps_rfem_atta
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8199"
     ) as client:
-        payload = snapshot.model_dump(mode="json", by_alias=True)
-        for item, connector in zip(payload["connectors"], snapshot.connectors):
-            item["bearerToken"] = connector.bearerToken.get_secret_value()
+        for submission in submissions:
+            published = await client.put("/plugin-runtime/installations/" + submission["identity"]["packageId"], json=submission, headers=headers)
+            assert published.status_code == 200
+        payload = {"schemaVersion": 2, "hostGeneration": str(uuid4()), "revision": 1,
+            "leaseTtlSeconds": 30, "connectors": connector_payloads, "installations": installations,
+            "executionObservations": [{"resource": item["resource"], "generation": 1, "sequence": 0,
+                "state": "unknown", "ageMilliseconds": 0} for item in installations]}
         response = await client.put(
             "/plugin-runtime/host-snapshot",
             json=payload,

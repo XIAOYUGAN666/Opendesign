@@ -110,6 +110,17 @@ class WorkspaceTaskRefresh(WorkspaceSchema):
     lease_id: UUID
 
 
+class WorkspaceTaskDraftAbandon(WorkspaceSchema):
+    logical_run_id: UUID
+    interrupt_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
+    expected_overlay_version: int = Field(ge=1)
+
+
+class WorkspaceTaskDraftAbandonView(WorkspaceTaskDraftReference):
+    state: Literal["abandoned"] = "abandoned"
+    cleanup_complete: bool
+
+
 class WorkspaceTaskCommit(WorkspaceSchema):
     lease_id: UUID
     expected_overlay_version: int = Field(ge=0)

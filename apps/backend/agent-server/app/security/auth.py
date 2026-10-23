@@ -2,12 +2,24 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Mapping
+from contextvars import ContextVar
+from dataclasses import replace
 from secrets import compare_digest
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
+from langchain_core.messages import BaseMessage
 from langgraph_sdk import Auth
 
+from app.agent.params.middleware.knowledge_citations.contract import (
+    VERIFIED_SOURCES_ARTIFACT_KEY,
+)
+from app.agent.run_config import (
+    GRAPH_SCHEMA_VERSION,
+    normalize_run_config,
+    require_graph_schema_version,
+)
 from app.permission_profile.types import PROFILE_KEY, PROFILE_NAMESPACE
 from app.workspace_runtime.sandbox.repository import SANDBOX_MAPPING_NAMESPACE
 from app.workspaces.api_client import (
@@ -25,6 +37,120 @@ from app.workspaces.thread_binding import (
 )
 
 auth = Auth()
+RUN_CANCEL_CONTEXT: ContextVar[tuple[UUID, UUID] | None] = ContextVar(
+    "run_cancel_request", default=None
+)
+
+
+async def _capture_permission_profile():
+    from app.agent.plugin_runtime.run_scope import public_preferences
+    from app.permission_profile.composition import (
+        get_application_permission_profile_composition,
+    )
+    from app.permission_profile.repository import (
+        PermissionProfileRepository,
+        PublicPermissionProfileStoreAdapter,
+    )
+
+    async with public_preferences() as preferences:
+        return (
+            await get_application_permission_profile_composition()
+            .service(
+                PermissionProfileRepository(
+                    PublicPermissionProfileStoreAdapter(preferences.store.client)
+                )
+            )
+            .get_or_initialize()
+        )
+
+
+async def _admit_plugin_scope(thread_id, kwargs, value):
+    from app.agent.approval_state import ApprovalStateClient
+    from app.agent.plugin_runtime.run_scope import (
+        PLUGIN_ADMISSION_KEY,
+        PLUGIN_SCOPE_KEY,
+        capture_logical_scope,
+        get_plugin_runtime_composition,
+        release_logical_scope,
+        resolve_logical_scope,
+        settle_existing_scopes,
+    )
+    from app.workspace_runtime.environment import (
+        load_permission_profile_control_environment,
+    )
+
+    configurable = kwargs["config"].setdefault("configurable", {})
+    metadata = value.get("metadata")
+    if metadata is None:
+        metadata = {}
+        value["metadata"] = metadata
+    if not isinstance(metadata, dict):
+        raise ValueError("INVALID_RUN_CONFIG")
+    command = kwargs.get("command")
+    if isinstance(command, Mapping) and "resume" in command:
+        pending = await ApprovalStateClient(load_permission_profile_control_environment(os.environ)).read_pending(thread_id)
+        if pending is None or not pending.effective_run_context.plugin_scope_ref:
+            from app.agent.plugin_runtime.registry import PluginRuntimeError
+            raise PluginRuntimeError("scopeUnavailable")
+        scope = resolve_logical_scope(pending.effective_run_context.plugin_scope_ref, thread_id)
+        if scope.logical_run_id != pending.effective_run_context.logical_run_id:
+            from app.agent.plugin_runtime.registry import PluginRuntimeError
+            raise PluginRuntimeError("scopeUnavailable")
+    else:
+        await settle_existing_scopes(thread_id)
+        profile = await _capture_permission_profile()
+        scope = await capture_logical_scope(thread_id, uuid4())
+        try:
+            scope = replace(scope, permission_profile=profile)
+            get_plugin_runtime_composition().logical_scopes[scope.reference] = scope
+        except BaseException:
+            await release_logical_scope(scope.reference, thread_id)
+            raise
+    configurable[PLUGIN_SCOPE_KEY] = scope.reference
+    # Official admission metadata allows later reconciliation of rejected or
+    # unknown acceptance without releasing a prior Thread's active scope.
+    metadata[PLUGIN_SCOPE_KEY] = scope.reference
+    metadata[PLUGIN_ADMISSION_KEY] = await get_plugin_runtime_composition().registry.register_admission(scope.reference)
+
+
+def validate_public_plugin_scope(value: Any) -> None:
+    """Reject server authority in every writable public envelope."""
+    if isinstance(value, Mapping):
+        if {"plugin_scope_ref", "pluginScopeRef", "plugin_admission_ref", "pluginAdmissionRef", "logical_run_id", "logicalRunId", "effective_run_context"}.intersection(value):
+            raise ValueError("SERVER_PLUGIN_SCOPE_FORBIDDEN")
+        for child in value.values():
+            validate_public_plugin_scope(child)
+    elif isinstance(value, (tuple, list)):
+        for child in value:
+            validate_public_plugin_scope(child)
+
+
+def validate_client_presentation_state(state: Any) -> None:
+    """Server presentation facts cannot be seeded through writable graph input."""
+    if isinstance(state, Mapping):
+        if {"ui", "structured_response", VERIFIED_SOURCES_ARTIFACT_KEY}.intersection(state):
+            raise ValueError("SERVER_PRESENTATION_STATE_FORBIDDEN")
+        messages = state.get("messages") or ()
+    else:
+        messages = state if isinstance(state, (list, tuple)) else ()
+    if isinstance(messages, (Mapping, BaseMessage)):
+        messages = [messages]
+    if not isinstance(messages, (list, tuple)):
+        return  # The official input validator owns malformed message shapes.
+    for message in messages:
+        artifact = message.artifact if isinstance(message, BaseMessage) and hasattr(message, "artifact") else message.get("artifact") if isinstance(message, Mapping) else None
+        if isinstance(artifact, Mapping) and VERIFIED_SOURCES_ARTIFACT_KEY in artifact:
+            raise ValueError("SERVER_PRESENTATION_STATE_FORBIDDEN")
+
+
+def validate_public_stream_mode(mode: Any) -> None:
+    if mode is None:
+        return
+    modes = [mode] if isinstance(mode, str) else mode
+    # Native v2 uses these public domain modes too. events/debug are raw paths.
+    allowed = {"values", "updates", "messages", "messages-tuple", "custom", "tools", "lifecycle", "tasks", "checkpoints"}
+    if not isinstance(modes, list) or not modes or any(not isinstance(item, str) or item not in allowed for item in modes):
+        raise ValueError("INVALID_PUBLIC_STREAM_MODE")
 
 
 def _bearer_token(authorization: str | None) -> str:
@@ -119,6 +245,13 @@ async def _bound_thread_metadata(
     return metadata, binding
 
 
+def _require_execution_version(metadata: dict[str, Any]) -> None:
+    try:
+        require_graph_schema_version(metadata)
+    except ValueError as error:
+        raise Auth.exceptions.HTTPException(status_code=409, detail=str(error)) from error
+
+
 @auth.on
 async def deny_all(ctx: Auth.types.AuthContext, value: Any) -> bool:
     del ctx, value
@@ -129,7 +262,16 @@ async def deny_all(ctx: Auth.types.AuthContext, value: Any) -> bool:
 async def allow_thread_search(
     ctx: Auth.types.AuthContext, value: Auth.types.on.threads.search.value
 ):
-    del value
+    if _role(ctx) == "runtime":
+        # Official Runs.search emits ThreadsSearch(thread_id=...), distinct from
+        # unbounded Threads.search. Keep runtime reconciliation Thread-bound.
+        thread_id = value.get("thread_id")
+        if not isinstance(thread_id, UUID) or value.get("metadata") not in (None, {}):
+            return False
+        metadata, binding = await _bound_thread_metadata(thread_id)
+        _require_execution_version(metadata)
+        await _revalidate_binding(binding)
+        return binding_filter(binding)
     if _role(ctx) != "ui":
         return False
     return {"graph_id": "agent"}
@@ -156,6 +298,9 @@ async def allow_thread_create(
     except ThreadBindingError as error:
         _raise_thread_error(error)
     await _revalidate_binding(binding)
+    # The official Threads.put contract keeps this metadata object through auth
+    # and persists it afterwards. Clients cannot submit this key themselves.
+    value["metadata"]["graph_schema_version"] = GRAPH_SCHEMA_VERSION
     return binding_filter(binding)
 
 
@@ -163,6 +308,37 @@ async def allow_thread_create(
 async def allow_thread_update(
     ctx: Auth.types.AuthContext, value: Auth.types.on.threads.update.value
 ):
+    from app.security.approval_resume import END_WRITE_CONTEXT
+
+    if value.get("action") is not None:
+        marker = RUN_CANCEL_CONTEXT.get()
+        thread_id = value.get("thread_id")
+        metadata = value.get("metadata")
+        if (
+            _role(ctx) != "ui"
+            or marker is None
+            or marker[0] != thread_id
+            or value.get("action") != "interrupt"
+            or not isinstance(metadata, dict)
+            or set(metadata) != {"run_ids", "status"}
+            or metadata["run_ids"] != [marker[1]]
+            or metadata["status"] is not None
+        ):
+            return False
+        current, binding = await _bound_thread_metadata(thread_id)
+        _require_execution_version(current)
+        await _revalidate_binding(binding)
+        return binding_filter(binding)
+    if "metadata" not in value:
+        if _role(ctx) != "runtime" or END_WRITE_CONTEXT.get() != value.get("thread_id"):
+            return False
+        thread_id = value.get("thread_id")
+        if not isinstance(thread_id, UUID):
+            return False
+        metadata, binding = await _bound_thread_metadata(thread_id)
+        _require_execution_version(metadata)
+        await _revalidate_binding(binding)
+        return binding_filter(binding)
     if _role(ctx) != "ui":
         return False
     thread_id = value.get("thread_id")
@@ -199,12 +375,42 @@ async def deny_thread_run(
     thread_id = value.get("thread_id")
     if not isinstance(thread_id, UUID):
         raise Auth.exceptions.HTTPException(status_code=422, detail="INVALID_THREAD_ID")
-    _, binding = await _bound_thread_metadata(thread_id)
+    metadata, binding = await _bound_thread_metadata(thread_id)
+    _require_execution_version(metadata)
     await _revalidate_binding(binding)
+    kwargs = value.get("kwargs")
+    if not isinstance(kwargs, dict):
+        raise Auth.exceptions.HTTPException(status_code=422, detail="INVALID_RUN_CONFIG")
+    try:
+        validate_public_plugin_scope(kwargs)
+        validate_public_plugin_scope(value.get("metadata"))
+        validate_client_presentation_state(kwargs.get("input"))
+        command = kwargs.get("command")
+        if isinstance(command, Mapping):
+            validate_client_presentation_state(command.get("update"))
+        validate_public_stream_mode(kwargs.get("stream_mode"))
+    except ValueError as error:
+        raise Auth.exceptions.HTTPException(status_code=422, detail=str(error)) from error
+    config = kwargs.setdefault("config", {})
+    try:
+        normalized = normalize_run_config(config)
+    except ValueError as error:
+        raise Auth.exceptions.HTTPException(status_code=422, detail=str(error)) from error
+    # Runs.put retains this reference before calling auth; replacing only the
+    # kwargs field would leave its earlier config reference unsanitized.
+    if isinstance(config, dict):
+        config.update(normalized)
+    else:
+        kwargs["config"] = normalized
     if not os.environ.get("E2B_API_KEY", ""):
         raise Auth.exceptions.HTTPException(
             status_code=503, detail="E2B_CREDENTIAL_MISSING"
         )
+    try:
+        await _admit_plugin_scope(thread_id, kwargs, value)
+    except Exception as error:
+        category = getattr(error, "category", "scopePreparationUnavailable")
+        raise Auth.exceptions.HTTPException(status_code=409, detail=category) from None
     return binding_filter(binding)
 
 
@@ -219,17 +425,38 @@ async def allow_workspace_runtime_store(
     ctx: Auth.types.AuthContext,
     value: Auth.types.on.store.value,
 ) -> bool:
-    """Grant runtime only the sandbox mapping and exact global profile record."""
+    """Grant runtime owned records and exact bound-thread ExecutionAttempt reads."""
 
     namespace = value.get("namespace")
     if _role(ctx) != "runtime":
         return False
+    from app.agent.params.middleware.approval.gate import ATTEMPT_NAMESPACE
+    candidate_namespace = tuple(namespace or ())
+    if candidate_namespace[:2] == ATTEMPT_NAMESPACE:
+        action = getattr(ctx, "action", None)
+        if action not in {"get", "search"} or len(candidate_namespace) != 3:
+            return False
+        if action == "get" and (not isinstance(value.get("key"), str) or not re.fullmatch(r"[0-9a-f]{64}", value["key"])):
+            return False
+        try:
+            thread_id = UUID(candidate_namespace[2])
+            if str(thread_id) != candidate_namespace[2]:
+                return False
+            metadata, binding = await _bound_thread_metadata(thread_id)
+            _require_execution_version(metadata)
+            await _revalidate_binding(binding)
+        except (ValueError, TypeError, Auth.exceptions.HTTPException):
+            return False
+        return True
     if tuple(namespace or ()) == SANDBOX_MAPPING_NAMESPACE:
         return True
     if tuple(namespace or ()) == ("plugin-runtime", "tool-preferences"):
+        from app.agent.plugin_runtime.preferences import is_stable_preference_key
+
         key = value.get("key")
-        return isinstance(key, str) and re.fullmatch(r"ci_[0-9a-f]{32}", key) is not None
+        return is_stable_preference_key(key) or (
+            isinstance(key, str) and re.fullmatch(r"ci_[0-9a-f]{32}", key) is not None
+        )
     return (
-        tuple(namespace or ()) == PROFILE_NAMESPACE
-        and value.get("key") == PROFILE_KEY
+        tuple(namespace or ()) == PROFILE_NAMESPACE and value.get("key") == PROFILE_KEY
     )

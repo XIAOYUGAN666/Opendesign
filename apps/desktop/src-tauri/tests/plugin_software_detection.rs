@@ -14,6 +14,34 @@ fn evidence() -> SoftwareEvidence {
 }
 
 #[test]
+fn detected_rfem_software_matches_the_signed_release_requirement() {
+    use desktop_core::plugins::{
+        dlubal_rfem::SoftwareDetector,
+        host::{catalog::SignedReleaseV1, trust::PublisherTrust},
+    };
+    let signed: SignedReleaseV1 = serde_json::from_slice(include_bytes!(
+        "fixtures/plugins/publisher-current.rfem.json"
+    ))
+    .unwrap();
+    assert_eq!(signed.release.software.product, SoftwareDetector::PRODUCT);
+    let verified = PublisherTrust::production()
+        .verify(&signed, signed.not_before + 1, None)
+        .expect("verify the release at its recorded validity window");
+    let release = verified.manifest();
+    let detected = assess(&evidence(), &[7; 32]);
+    assert_eq!(detected.compatibility, Compatibility::Compatible);
+    assert_eq!(
+        detected.product, release.software.product,
+        "compatible detection must satisfy the product requirement used by Host admission"
+    );
+    assert_eq!(detected.architecture, release.platform.architecture);
+    assert!(release
+        .software
+        .supported_builds
+        .contains(&detected.exact_build));
+}
+
+#[test]
 fn exact_build_signature_and_architecture_are_required_and_private() {
     let value = evidence();
     let result = assess(&value, &[7; 32]);

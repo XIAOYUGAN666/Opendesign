@@ -9,12 +9,15 @@
 //! cargo test --test plugin_download_network -- --ignored --nocapture
 //! ```
 //!
-//! It streams the ~164 MiB release into a temporary directory and asserts the signed digest. It
+//! It streams both approved releases (~200 MiB total) into temporary directories and checks their
+//! signed digests. It
 //! writes no production state.
 
 use std::sync::atomic::AtomicBool;
 
-use desktop_core::plugins::host::{catalog::CatalogV1, download::download, trust::PublisherTrust};
+use desktop_core::plugins::host::{
+    catalog::SignedReleaseV1, download::download, trust::PublisherTrust,
+};
 
 #[tokio::test]
 #[ignore = "downloads the real release over the network; opt in with PLUGIN_DOWNLOAD_NETWORK_SMOKE=1"]
@@ -23,16 +26,24 @@ async fn the_signed_release_downloads_over_the_host_network() {
         eprintln!("PLUGIN_DOWNLOAD_NETWORK_SMOKE is not 1; skipping");
         return;
     }
-    let catalog = CatalogV1::decode(include_bytes!("../resources/plugins/catalog.v1.json"))
-        .expect("production catalog");
-    let release = catalog.releases.first().expect("production release");
-    let verified = PublisherTrust::production()
-        .verify(release, release.not_before + 1, None)
-        .expect("verified release");
-    let directory = tempfile::tempdir().expect("temp directory");
-    let archive = download(&verified, directory.path(), &AtomicBool::new(false))
-        .await
-        .expect("download the signed release");
-    let metadata = std::fs::metadata(archive.path()).expect("read downloaded archive");
-    assert_eq!(metadata.len(), verified.archive_length());
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    for bytes in [
+        include_bytes!("fixtures/plugins/publisher-current.rfem.json").as_slice(),
+        include_bytes!("fixtures/plugins/publisher-current.rhino.json").as_slice(),
+    ] {
+        let release: SignedReleaseV1 = serde_json::from_slice(bytes)
+            .expect("current signed receipt; run only after final Stable publication approval");
+        let verified = PublisherTrust::production()
+            .verify(&release, now, None)
+            .expect("verified release");
+        let directory = tempfile::tempdir().expect("temp directory");
+        let archive = download(&verified, directory.path(), &AtomicBool::new(false))
+            .await
+            .expect("download the signed release");
+        let metadata = std::fs::metadata(archive.path()).expect("read downloaded archive");
+        assert_eq!(metadata.len(), verified.archive_length());
+    }
 }

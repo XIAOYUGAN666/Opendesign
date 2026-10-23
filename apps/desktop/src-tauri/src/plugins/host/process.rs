@@ -6,9 +6,18 @@ use std::{
 };
 
 use tokio::process::Command;
+use zeroize::{Zeroize, Zeroizing};
 
 use super::types::PluginError;
 use crate::process_tree::ProcessTreeGuard;
+
+pub(crate) fn generation_bearer() -> Result<Zeroizing<String>, PluginError> {
+    let mut bytes = Zeroizing::new([0_u8; 32]);
+    getrandom::fill(bytes.as_mut()).map_err(|_| PluginError::ProviderStartFailed)?;
+    let token = Zeroizing::new(bytes.iter().map(|byte| format!("{byte:02x}")).collect());
+    bytes.zeroize();
+    Ok(token)
+}
 
 pub(crate) fn provider_command(
     executable: &Path,

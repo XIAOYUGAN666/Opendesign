@@ -12,6 +12,7 @@ from app.agent.params import assemble_agent_params
 from app.agent.params.middleware.workspace_session import create_workspace_session_middleware
 from app.agent.params.model import ModelEnvironment, load_model_environment
 from app.agent.run_context import EffectiveRunContext
+from app.agent.run_config import normalize_run_config
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
 
 
@@ -25,6 +26,7 @@ def build_agent_graph(
     logger: logging.Logger | None = None,
     plugin_catalog: PluginToolCatalog | None = None,
     skills_root: Path | None = None,
+    skills_sources: tuple[str, ...] | None = None,
     attachment_backend: BackendProtocol | None = None,
     attachment_middleware: object | None = None,
 ) -> Any:
@@ -39,8 +41,10 @@ def build_agent_graph(
         backend=backend,
         workspace_execution=workspace_session is not None,
         workspace_scope=workspace_session,
+        effective_run_context=effective_run_context,
         plugin_catalog=plugin_catalog,
         skills_root=skills_root,
+        skills_sources=skills_sources,
         attachment_backend=attachment_backend,
         attachment_middleware=attachment_middleware,
     )
@@ -49,4 +53,4 @@ def build_agent_graph(
             *params["middleware"],
             create_workspace_session_middleware(workspace_session, effective_run_context),
         ]
-    return create_deep_agent(**params)
+    return create_deep_agent(**params).with_config(normalize_run_config(None))

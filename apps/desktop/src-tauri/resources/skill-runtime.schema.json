@@ -1,0 +1,316 @@
+{
+  "$defs": {
+    "HostSkillV1": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/SkillFileV1"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9-]{0,127}$",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "bundled",
+            "local",
+            "plugin"
+          ],
+          "type": "string"
+        },
+        "sourceIdentity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SkillSourceV2"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "trusted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "digest",
+        "source",
+        "trusted",
+        "files"
+      ],
+      "title": "HostSkillV1",
+      "type": "object"
+    },
+    "PluginIdentityV2": {
+      "additionalProperties": false,
+      "properties": {
+        "packageId": {
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+          "type": "string"
+        },
+        "sourceIdentity": {
+          "enum": [
+            "github:XIAOYUGAN666/opendesign-plugins"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "sourceIdentity",
+        "packageId"
+      ],
+      "title": "PluginIdentityV2",
+      "type": "object"
+    },
+    "SkillActivationItemV1": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9-]{0,127}$",
+          "type": "string"
+        },
+        "synced": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "digest",
+        "synced",
+        "enabled"
+      ],
+      "title": "SkillActivationItemV1",
+      "type": "object"
+    },
+    "SkillActivationStatusV1": {
+      "additionalProperties": false,
+      "properties": {
+        "hostGeneration": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hostRevision": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "revision": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "schemaVersion": {
+          "enum": [
+            1
+          ],
+          "type": "integer"
+        },
+        "skills": {
+          "items": {
+            "$ref": "#/$defs/SkillActivationItemV1"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "revision",
+        "hostGeneration",
+        "hostRevision",
+        "skills"
+      ],
+      "title": "SkillActivationStatusV1",
+      "type": "object"
+    },
+    "SkillActivationUpdateV1": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "expectedRevision": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "expectedRevision",
+        "enabled"
+      ],
+      "title": "SkillActivationUpdateV1",
+      "type": "object"
+    },
+    "SkillFileV1": {
+      "additionalProperties": false,
+      "properties": {
+        "contentBase64": {
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "relativePath": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "relativePath",
+        "digest",
+        "contentBase64"
+      ],
+      "title": "SkillFileV1",
+      "type": "object"
+    },
+    "SkillHostSnapshotV1": {
+      "additionalProperties": false,
+      "properties": {
+        "hostGeneration": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9-]{0,63}$",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "schemaVersion": {
+          "enum": [
+            1
+          ],
+          "type": "integer"
+        },
+        "skills": {
+          "items": {
+            "$ref": "#/$defs/HostSkillV1"
+          },
+          "maxItems": 256,
+          "type": "array"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "hostGeneration",
+        "revision",
+        "skills"
+      ],
+      "title": "SkillHostSnapshotV1",
+      "type": "object"
+    },
+    "SkillSourceV2": {
+      "additionalProperties": false,
+      "properties": {
+        "contentDigest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "imported",
+            "plugin"
+          ],
+          "type": "string"
+        },
+        "packageVersion": {
+          "anyOf": [
+            {
+              "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pluginIdentity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PluginIdentityV2"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "skillId": {
+          "pattern": "^[a-z][a-z0-9-]{0,63}$",
+          "type": "string"
+        },
+        "sourceId": {
+          "pattern": "^[a-z][a-z0-9-]{0,63}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "sourceId",
+        "skillId",
+        "contentDigest"
+      ],
+      "title": "SkillSourceV2",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "HostSkillV1": {
+      "$ref": "#/$defs/HostSkillV1"
+    },
+    "PluginIdentityV2": {
+      "$ref": "#/$defs/PluginIdentityV2"
+    },
+    "SkillActivationItemV1": {
+      "$ref": "#/$defs/SkillActivationItemV1"
+    },
+    "SkillActivationStatusV1": {
+      "$ref": "#/$defs/SkillActivationStatusV1"
+    },
+    "SkillActivationUpdateV1": {
+      "$ref": "#/$defs/SkillActivationUpdateV1"
+    },
+    "SkillFileV1": {
+      "$ref": "#/$defs/SkillFileV1"
+    },
+    "SkillHostSnapshotV1": {
+      "$ref": "#/$defs/SkillHostSnapshotV1"
+    },
+    "SkillSourceV2": {
+      "$ref": "#/$defs/SkillSourceV2"
+    }
+  },
+  "title": "SkillRuntimeContractV1",
+  "type": "object"
+}

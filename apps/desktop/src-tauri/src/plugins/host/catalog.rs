@@ -4,7 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    trust::canonical_bytes,
+    trust::{canonical_bytes, validate_release_structure},
     types::{PluginError, ReleaseManifestV1},
 };
 
@@ -71,13 +71,17 @@ impl CatalogV1 {
             return Err(PluginError::InvalidContract);
         }
         let mut identities = std::collections::BTreeSet::new();
+        let mut archives = std::collections::BTreeSet::new();
         for release in &value.releases {
-            release.release.validate()?;
-            if !identities.insert((
-                &release.release.package_id,
-                &release.release.plugin_version,
-                &release.release.artifact_variant_id,
-            )) {
+            validate_release_structure(&release.release)?;
+            if !archives.insert(&release.archive.sha256)
+                || (!release.revoked
+                    && !identities.insert((
+                        &release.release.package_id,
+                        &release.release.plugin_version,
+                        &release.release.artifact_variant_id,
+                    )))
+            {
                 return Err(PluginError::InvalidContract);
             }
         }
@@ -113,7 +117,8 @@ impl CatalogV1 {
         self.releases
             .iter()
             .filter(|entry| {
-                entry.release.package_id == package
+                !entry.revoked
+                    && entry.release.package_id == package
                     && entry.release.plugin_version.pre.is_empty()
                     && entry.release.plugin_version.build.is_empty()
                     && entry

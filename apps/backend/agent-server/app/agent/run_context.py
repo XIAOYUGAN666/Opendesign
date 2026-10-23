@@ -41,11 +41,12 @@ class EffectiveRunContext(BaseModel):
         alias="permissionProfileRevision", gt=0, strict=True
     )
     reviewer_route: Literal["human", "automatic", "none"] = Field(alias="reviewerRoute")
+    plugin_scope_ref: str | None = Field(default=None, alias="pluginScopeRef", pattern=r"^ps_[0-9a-f]{32}$")
 
     def storage_value(self) -> dict[str, object]:
         """Safe persistence view: no sandbox id, host path or credential."""
 
-        return {
+        value = {
             "schemaVersion": self.schema_version,
             "threadId": str(self.thread_id),
             "logicalRunId": str(self.logical_run_id),
@@ -71,6 +72,9 @@ class EffectiveRunContext(BaseModel):
             "permissionProfileRevision": self.permission_profile_revision,
             "reviewerRoute": self.reviewer_route,
         }
+        if self.plugin_scope_ref is not None:
+            value["pluginScopeRef"] = self.plugin_scope_ref
+        return value
 
 
 def reviewer_route_for_profile(

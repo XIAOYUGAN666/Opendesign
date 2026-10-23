@@ -105,9 +105,23 @@ src/
 
 ## 插件长任务与页面导航
 
-插件安装/更新的权威状态属于 Tauri Host 的 `PluginOperationV2`。`PluginRuntimeProvider` 是唯一的前端运行时投影，负责建立一个 `PluginHostClient`、订阅 `plugin-lifecycle`/`plugin-operation`、在同一 operation ID 内按 revision 丢弃乱序事件，并在 `PluginViewV1.operationId` 存在时重新查询 operation。不同 operation ID 的 revision 独立计数；同 package 的新活动任务替换旧终态，旧任务的迟到事件不能覆盖新任务。收到有效的操作终态后，Provider 还会重新获取对应 package 的 Host 快照，避免页面同时显示“安装完成”和旧的“未安装”状态。它保存 package 级 quick-action pending，避免页面切换后 refresh、retry、start/stop、secret 或 uninstall 错误恢复为可点击。`PluginsPage`、Rhino 与 RFEM detail 只消费该 Provider，不创建页面级 client/store，也不把组件级 `busy` 当作安装事实源；表单输入、密码可见性和确认框仍可使用局部 UI state。
+审批呈现还在 Thread 静止、Composer 无草稿、绑定仍匹配且无待结 EndTask 时，对变化的 SDK interrupt ID 集合做一次官方 `threads.getState()` 核对。只有权威 `tasks[].interrupts` 集合不一致才调用既有公开 runtime reload；读取失败保留卡片，迟到响应在 Thread／配置连接／投影变化后丢弃，不轮询、不发 Respond／EndTask、不推断消息中的执行结果。此为官方 SDK 投影重放的窄呈现修复，未建立审批 store 或替代运行时。
+
+通用详情复用 typed `retry_plugin`，提交当前 package、页面 revision 与新的重试意图标识；Host 在同一 mutation owner 内解析当前状态。最新操作为匹配的失败卸载时，`pluginBusy` 提供“重试本次卸载”，`storageUnavailable` 提供“复核本次卸载”；两者都先由 Host 核查原事务与真实原生安装结果，禁止新安装、更新、卸载、配置和激活意图。Host 从已保存的原 operation／journal 取回原 requestId 与原 CAS；新重试 UUID 不替换操作身份。页面关闭或重载后复用 Host 状态水合，不增加原始请求副本或凭据状态 Store。不存在未结卸载时，`repairRequired`／`activationPending` 展示“重试激活”；匹配当前 package／operation 的安装或更新在激活、收尾发布阶段失败时，即使包已安装，也保留“继续本次安装／更新”，只提交既有 retry 意图。Host 核实原制品与原生事务后补结算原 operation，发布失败继续保留失败状态。两者均复用既有 quick-action pending、错误展示和状态读回，不自行运行 Yak、重启工程软件或重放工程工具；unknown 不作为普通 busy 重试展示，最终维护和签名检查仍由 Host 决定。
+
+插件安装/更新的权威状态属于 Tauri Host 的 `PluginOperationV3`。`PluginRuntimeProvider` 是唯一的前端运行时投影，负责建立一个 `PluginHostClient`、订阅 `plugin-lifecycle`/`plugin-operation`、在同一 operation ID 内按 revision 丢弃乱序事件，并在 `PluginViewV2.operationId` 存在时重新查询 operation。不同 operation ID 的 revision 独立计数；同 package 的新活动任务替换旧终态，旧任务的迟到事件不能覆盖新任务。收到有效的操作终态后，Provider 还会重新获取对应 package 的 Host 快照，避免页面同时显示“安装完成”和旧的“未安装”状态。它保存 package 级 quick-action pending，避免页面切换后 启用、配置、retry、secret 或 uninstall 错误恢复为可点击。`PluginsPage`、Rhino 与 RFEM detail 只消费该 Provider，不创建页面级 client/store，也不把组件级 `busy` 当作安装事实源；表单输入、密码可见性和确认框仍可使用局部 UI state。 当前客户端明确消费 Host V3 生成契约及 Agent package tools/preferences 路由，全部外部响应与事件经过同源 Schema 校验；工具预览无需已连接的 connector，但不生成工程 callable。配置保存仍返回实际 PluginView，再显式读回配置；未知写入只读回并保留未确认结果，不自动重复写入。凭据写入、状态读回与连接验证是分开的意图。通用详情只保留现有布局和真实通用操作；通用详情已产生仅内存中的首次配置意图：仅自身明确安装成功且仍可交互、必需 secret 未配置时一次触发；关闭、导航、同级或嵌套弹窗中断即丢弃。`PluginConfigurationPanel` 消费同一详情的临时引导与已签名配置投影：普通字段使用 ordinarySchema，writeOnly secret 经独立 Host API 写入，密码仅短暂保留并在关闭／提交／失败／连接切换清除。无必需 secret 或已有保留凭据不自动提示。表单 CAS 绑定读取时 revision，外部 revision 更新重读字段／Schema；自身 pending 操作保留原 scope，写后按 view→configuration→view 核对一致 revision，再使用真实新 revision 发起验证。读回交错不重复写入或继续验证。保存、待验证、软件不可用、认证／构建／额度错误分别呈现。显式验证返回的安全结果经过同插件、同 revision 的稳定读回与当前组件 scope 校验后，以“本次连接验证结果”反馈保留；当前连接状态仍由 Host 读回，单次诊断不覆盖后续断连，也不因读回失败重放验证。组件与类型检查不证明原生 IPC 或真实工程连接；聊天暂停结束复用同一审批 presentation 和唯一 Runtime：点击时经官方 client 读取 checkpoint／整群 interrupts，typed END 返回 `ended` 后才调用公开 `reloadMainThread()`。切回远程 Thread 时一次 GET 读回既有结束意图；`ending` 仅显式继续原请求，未知结果不重放，读取失败可显式重读，不增加轮询或第二 Store。确定性生产 Agent 浏览器闭环已验证，原生及真实软件验收另行取证。
+
+Host 已确认 `notInstalled` 时，通用详情不再请求该包的 Agent 工具与权限库存；已移除的包没有运行时库存，不得据此将健康的 Agent 报为未连接。已安装但缺软件或凭据的工具预览仍走原有可信声明路径。Host CAS 不代表 Agent 库存版本；安装收尾时失败的元数据读取可在现有 Host 通知带来的新状态读回后重试，成功后停止重复读取，不新增轮询。成功只清除该元数据读取自己的错误，不能清除配置、维护或未知结果的操作错误。
+
+配置弹窗沿用当前请求的本地 pending 状态，区分保存并验证、只读验证和凭据删除；请求期间显示正在处理的操作，不继续展示上一资源的“已连接”结论。请求结束后仍以严格 CAS 读回的 Host 状态为准，不增加凭据 Store、不推断认证成功，也不自动重放保存或验证。
+
+审批响应后官方 Runtime 会乐观清除 interrupts。`ApprovalPresentation` 在曾展示该 Thread 审批、物理运行错误、加载及运行均结束、Composer 没有未发送草稿且当前 Thread/Runtime 仍匹配时，通过官方 `useLangChainError()` 触发一次既有 refresh；同一错误去重。该标记只属于当前官方用户消息：下一轮消息出现或乐观消息回退时重置，不把普通发送错误当作上轮审批失败。已显示的旧 interrupts 同样需要权威重读，不能因为卡片仍可见而跳过。当前官方 Remote Thread List 的公开 `reloadMainThread()` 会重挂载该 Thread runtime 并 hydrate；自动恢复不能清除未发送草稿或替换活动运行。只有权威 checkpoint 重新呈现才能恢复结束入口，不自行生成审批状态或重放 Respond。无当前审批、运行已停止但请求失败时，同一官方错误 hook 提供安全提示；仅对实际确认的精确 lease 到期错误解释插件连接状态，不输出原始错误、自动重试或宣称工程动作未执行。实际调用链与确定性 Runtime 探针支持上述重载行为；原生错误恢复仍须单独验收。
+
+共享 quick action 无论成功或失败，结束时均由同一 `PluginRuntimeProvider` 读回对应 package 的 Host 快照，再解除自身 pending；详情已关闭也不能遗漏已提交的凭据／配置事实。此读回不重放写入或连接验证，也不改变原动作的错误结果。读取前后均检查 client scope，旧 client 的迟到结果不得覆盖新 client 的状态或解除其 pending。
 
 安装/更新通过 Host Command 立即得到 queued operation，真实下载字节和阶段由 Host event 驱动。共享 `PluginOperationProgress` 使用现有 shadcn/Base UI `Progress`、`Spinner`、`Alert`、`Badge`：下载阶段展示签名长度对应的 determinate bytes，解压/校验/发布/激活/刷新阶段传 `value={null}` 展示不确定进度，不伪造百分比；终态不自动消失。取消只有在 Host 确认后台任务退出后才显示 cancelled。浏览器 E2E client 可以模拟延迟任务与恢复，但不能证明真实 Tauri 或工程软件状态。
+
+忙碌提示只使用 Agent package tools 的安全 `activeThreadIds` 导航投影，经官方 assistant-ui Thread 切换进入现有聊天。该列表来自同一 registry 的完整身份引用快照；没有 Thread ID 时准确显示无法定位，不把后台忙碌误判为空闲，不构造任务中心。详情异步错误先校验当前身份，再替换提示 token，防止旧 revision 失败吞掉当前任务入口。
 
 ## 字体与排版边界
 
@@ -138,21 +152,21 @@ function RootLayoutShell() {
 
 `TypingIndicator` 使用同一 assistant-ui runtime 的 `thread.isRunning` 与最新 message parts：仅在 run 已开始且最新 assistant message 还没有 content 时，显示在 Composer 正上方的 viewport footer control slot；首个 content 到达后立即消失，并把该位置还给 `ThreadPrimitive.ScrollToBottom`。它不创建第二份 loading state。
 
-`MyAssistant.tsx` 使用 `thread.aui.tsx` 的默认助手消息；不再覆盖整个消息组件。默认消息按官方 [Chain of thought](https://www.assistant-ui.com/docs/guides/chain-of-thought) 组合 `MessagePrimitive.GroupedParts`、`groupPartByType`、Reasoning 与 ToolGroup。分组树、part scope 和工具／data UI 由官方 primitive 管理。专用 tool renderer 优先，只读 `WorkspaceToolCallPresentation` fallback 不含 approval callback、按钮、`addResult` 或 resume；审批仍由独立 `ApprovalPresentation` 提交。
+`MyAssistant.tsx` 在原 Thread 插槽中装配唯一根过程、通用原生任务和可选来源 renderer。
+官方组件保持在 `components/assistant-ui/elements/`，来源与版本记录见
+[设计记录](../../../docs/superpowers/specs/2026-10-09-official-assistant-ui-run-activity-design.md)。
+`chat/run-activity-presentation.tsx` 负责后端根标记到原消息作用域的只读投影和局部折叠选择；
+`chat/task-presentation.tsx` 只消费官方 parts/messages/tasks，不读取知识业务或补查 Business API；
+`chat/source-presentation.tsx` 是可卸下的业务内容增强，移除后 Task Card / TaskTray 仍展示任务。
 
-本地展示扩展位于 `elements/chain-of-thought.aui.tsx`：最后一个 reasoning／tool-call 之前的 text 按原序归入过程，活动中的思考／工具或待审批状态阻止尾部文字成为回复。否则所有非空尾部 text 都是外部流式回复候选；后续过程事件到达后立即重分组。该契约不能预测未来事件，不宣称候选必然是最终回答。处理阶段外层 Base UI Collapsible 强制展开并禁用触发器；内部详情独立可操作。进入回复阶段自动收起一次，后续 token 保留用户选择；新过程活动重新展开锁定，停止／错误／审批暂停保留 runtime 状态与内容。
+依赖从应用装配指向通用组合／可选业务内容，再指向官方组件和公开 runtime API；Thread 不反向
+导入 chat 或 MyAssistant。一个职责只有一个 owner，单消费者 helper 就近放置，不加转发 wrapper、
+任务状态副本、私有 converter 或来源总线。原始 part 只渲染一次；子会话与正式返回是不同来源，
+允许在官方布局分别保留，不按相似文字隐藏结果。审批动作由独立 owner 提交，正常根详情不强套
+只读 provider；旧运行的准入由后端 metadata/version guard 最终判定，前端只做失败关闭的 UI 镜像。
 
-助手消息的 `MessageActions` 独立位于 `elements/message-actions.tsx`，使用官方 `ActionBarPrimitive.Copy` 连接当前消息 runtime。动作栏只包含复制，默认透明且不接收指针；悬停整条助手消息或键盘聚焦按钮时显示，生成中沿用 `hideWhenRunning`。复制成功态由 assistant-ui runtime 管理；分支导航与用户消息编辑仍由各自 primitive 提供。每条用户消息的 `ActionBarPrimitive.Edit` 放在消息右下方固定预留的操作区，按钮与消息气泡的右边缘对齐；默认透明且不接收指针，悬停该条消息或键盘聚焦时显示，显隐不会改变消息间距。
-
-`ThreadComponents.Text?: TextMessagePartComponent` 是经批准的通用文本组合 seam，默认使用官方 `MarkdownText`。`MyAssistant.tsx` 配置 `KnowledgeCitationTextPart`，该业务 renderer 从同消息的知识 task 与 data part 校验引用和回答门禁；过程文字始终使用普通 Markdown。保留 data、图片、文件和消息操作，不创建 Text adapter、第二 runtime、流式词动画或 caret。无内容等待沿用 viewport TypingIndicator。
-
-内层 reasoning 直接组合官方 `ReasoningRoot/Trigger/Content/Text`；旧 Static 面板和 ToolTimeline 已安装组件不再是生产消息入口。`assistant-message.tsx` 与 `session-timeline.tsx` 已移除。折叠选择只存在于组件实例，不写入 Thread/checkpoint，也不与 Composer 的 `reasoning_effort` 选择混用。
-
-Agent/API Server 的正常启动属于 Tauri application setup 和 Tauri process lifetime。Frontend mount/refresh 只订阅 lifecycle event 并查询当前 snapshot；用户点击失败界面的“重试”时，hook 才经 typed client 调用相应 retry command。`components/app-title-bar.tsx` 只负责标题栏 UI，`lib/desktop/window.ts` 与 `lib/desktop/workspace.ts` 是跨组件复用的 Tauri 能力适配层；组件不得直接导入 Tauri Window API。Frontend 不调用 raw Tauri command、不复制 thread/run/checkpoint、也不监督 process。
-
-已有标题的远端 Thread 若完成 hydration 后仍为空，`MyAssistant` 显示消息不可读取状态并停止该 Thread 的输入；用户重试经 assistant-ui `threads.reloadMainThread()` 重新向 Agent Server 读取。初始新对话保留官方 EmptyState。这个判断只消费官方 Thread store，不把 Thread List 中的缓存 `values` 当作消息权威源。
-
-所有外部 response/event 必须 runtime validation。错误保留 owner/category，只向用户暴露安全 message，不泄露 secret、credential、raw command、environment、control token 或不必要 local path。
+验证入口是 `run-activity-presentation.test.tsx`、`task-presentation.test.tsx`、
+`source-presentation.test.tsx` 与装配／审批／Thread 测试。Browser、Tauri 和真实 Provider 证据分别报告。
 
 ## Plugin management
 
@@ -228,6 +242,10 @@ Todo 展示直接消费同一 runtime 的 `useLangChainState("todos")`。`todo-l
 
 ## 性能改进顺序
 
+配置表单区分首次读取的 revision 与本 scope 已稳定读回的 revision。自身保存／验证完成后的父级刷新或迟到确认不得重挂表单并丢失成功提示；只有同一 client/package/generation 的权威读回能推进确认值。外部更高 revision 仍清除旧草稿并重新读取，CAS 始终使用实际配置读回的 revision。
+
+插件浏览器 fixture 已验证安装缺 Key／软件、一次配置引导、三档权限、冲突与取消，以及四视口三主题的 Dialog。离线目录保留、busy 解除和同名内置 Skill 均为合成状态，不证明 Host 签名缓存、真实任务结束或本机独立导入；真实任务结束另有生产 Agent／官方 Runtime 证据，原生与工程验收仍须独立完成。
+
 以下是审查与后续验收标准，不表示当前已完成测量或优化。
 
 1. **记录基线。** 使用 production static build，在固定 Windows/浏览器版本、视口和数据集测量。分别记录前端首屏、Agent/API ready、页面切换、Composer 输入、长对话滚动；服务启动和模型首 token 耗时不混为 UI 渲染耗时。
@@ -262,6 +280,10 @@ pnpm run build
 pnpm run test:e2e
 ```
 
+Prettier 的唯一配置入口是 Desktop 根 `.prettierrc.json`；保留当前平台换行及 Markdown 人工断行，格式检查不因 Git 的 Windows CRLF 检出而要求重写全仓。生成／官方 registry source 的排除范围继续由 `.prettierignore` 声明。
+
+会话树以服务端创建时间倒序展示；官方 Runtime 新建项在 `initialize()` 返回 ID 后、`fetch/list` 带回创建时间前，保留 Runtime 的新项优先顺序。不得用时间 0 将新会话挤出分页预览，也不为修复排序复制会话状态或清空历史。
+
 `next build` 必须生成 `out/index.html`、`out/_next/` 与本地 `.woff2`，且 `out/` 不得包含 Google Fonts 运行时 URL。Jest/fixture E2E 可验证 typed plugin client 与 RFEM/Rhino detail presentation；deterministic E2E 不证明真实 Tauri WebView、Credential Manager、Yak、Rhino/Grasshopper calls 或生产 release。Rhino live 状态以 [真实系统 checklist](../tests/e2e/rhino-plugin-tauri-checklist.md) 为准。
 
 ### 权限设置与审批契约
@@ -269,3 +291,5 @@ pnpm run test:e2e
 权限选择器修改新运行的默认策略，已运行/待审批任务保留冻结权限。Hook 对首次读取、refresh 和 mutation 统一使用 request generation，保存中刷新等待同一 mutation；失败后读取权威 `{record}`，不保留全局资源恢复状态。读回成功可发送并显示保存未确认提示，读回失败提供重新读取。
 
 审批使用官方 HITL envelope 与 `approve/reject`；Python wire 经官方 SDK 映射为 `actionRequests/reviewConfigs` 后交给 UI parser，本对话允许通过独立 `grant_requests` 请求服务端签发。安全展示和权限记录类型由 `pnpm generate:approval-contracts` 从 Agent Python/官方依赖生成；`pnpm check:approval-contracts` 检查漂移。旧应用审批协议不再解析。
+
+审批传输失败与旧 interrupt 重放共用现有官方 checkpoint 核对路径。权威 interrupt 身份仍匹配时保留当前控件与提交失败提示；只有身份不同，或失败后官方投影已被乐观清空需要重新水合时，才通过既有 Runtime owner 重载。活动 stream、未发送草稿及未结 EndTask 阻止自动重载；读取失败保留审批，不轮询、不重发 Respond，也不增加消息或审批 Store。

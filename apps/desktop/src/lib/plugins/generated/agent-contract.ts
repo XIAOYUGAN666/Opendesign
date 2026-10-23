@@ -36,6 +36,47 @@ export interface paths {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly "/plugin-runtime/connectors/{connector_id}/diagnostics/application-info": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    readonly post: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path: {
+          readonly connector_id: string;
+        };
+        readonly cookie?: never;
+      };
+      readonly requestBody: {
+        readonly content: {
+          readonly "application/json": components["schemas"]["RFEMDiagnosticV2"];
+        };
+      };
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["DiagnosticResponseV2"];
+          };
+        };
+      };
+    };
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly "/plugin-runtime/connectors/{connector_id}/diagnostics/mcp": {
     readonly parameters: {
       readonly query?: never;
@@ -254,7 +295,7 @@ export interface paths {
       };
       readonly requestBody: {
         readonly content: {
-          readonly "application/json": components["schemas"]["HostSnapshotV1"];
+          readonly "application/json": components["schemas"]["HostSnapshotV2"];
         };
       };
       readonly responses: {
@@ -269,6 +310,235 @@ export interface paths {
         };
       };
     };
+    readonly post: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path?: never;
+        readonly cookie?: never;
+      };
+      readonly requestBody: {
+        readonly content: {
+          readonly "application/json": components["schemas"]["HostSnapshotV2"];
+        };
+      };
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["RegistryStatusV1"];
+          };
+        };
+      };
+    };
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/plugin-runtime/installations/{package_id}": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path: {
+          readonly package_id: string;
+        };
+        readonly cookie?: never;
+      };
+      readonly requestBody: {
+        readonly content: {
+          readonly "application/json": components["schemas"]["InstalledPluginSubmissionV1"];
+        };
+      };
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["RegistryStatusV1"];
+          };
+        };
+      };
+    };
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/plugin-runtime/packages/{package_id}/maintenance": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path: {
+          readonly package_id: string;
+        };
+        readonly cookie?: never;
+      };
+      readonly requestBody: {
+        readonly content: {
+          readonly "application/json": components["schemas"]["MaintenanceCompletionV1"];
+        };
+      };
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["MaintenanceDecisionV1"];
+          };
+        };
+      };
+    };
+    readonly post: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path: {
+          readonly package_id: string;
+        };
+        readonly cookie?: never;
+      };
+      readonly requestBody: {
+        readonly content: {
+          readonly "application/json": components["schemas"]["MaintenanceRequestV1"];
+        };
+      };
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["MaintenanceDecisionV1"];
+          };
+        };
+      };
+    };
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/plugin-runtime/packages/{package_id}/tool-preferences": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path: {
+          readonly package_id: string;
+        };
+        readonly cookie?: never;
+      };
+      readonly requestBody?: never;
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["PreferenceResponseV2"];
+          };
+        };
+      };
+    };
+    readonly put: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path: {
+          readonly package_id: string;
+        };
+        readonly cookie?: never;
+      };
+      readonly requestBody: {
+        readonly content: {
+          readonly "application/json": components["schemas"]["ToolPreferencesUpdateV2"];
+        };
+      };
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["PreferenceResponseV2"];
+          };
+        };
+      };
+    };
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/plugin-runtime/packages/{package_id}/tools": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path: {
+          readonly package_id: string;
+        };
+        readonly cookie?: never;
+      };
+      readonly requestBody?: never;
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["PluginToolsV2"];
+          };
+        };
+      };
+    };
+    readonly put?: never;
     readonly post?: never;
     readonly delete?: never;
     readonly options?: never;
@@ -350,6 +620,68 @@ export interface paths {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly "/plugin-runtime/threads/{thread_id}/end": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path: {
+          readonly thread_id: string;
+        };
+        readonly cookie?: never;
+      };
+      readonly requestBody?: never;
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["EndTaskStateV1"];
+          };
+        };
+      };
+    };
+    readonly put?: never;
+    readonly post: {
+      readonly parameters: {
+        readonly query?: never;
+        readonly header?: never;
+        readonly path: {
+          readonly thread_id: string;
+        };
+        readonly cookie?: never;
+      };
+      readonly requestBody: {
+        readonly content: {
+          readonly "application/json": components["schemas"]["EndTaskRequestV1"];
+        };
+      };
+      readonly responses: {
+        /** @description Successful response */
+        readonly 200: {
+          headers: {
+            readonly [name: string]: unknown;
+          };
+          content: {
+            readonly "application/json": components["schemas"]["EndTaskResultV1"];
+          };
+        };
+      };
+    };
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -373,6 +705,57 @@ export interface components {
       readonly pluginVersion: string;
       /** Providerbuildid */
       readonly providerBuildId: string;
+      /** Softwareidentity */
+      readonly softwareIdentity: string;
+      /** Toolcatalogdigest */
+      readonly toolCatalogDigest: string;
+      /** Url */
+      readonly url: string;
+    };
+    /** ConnectorDescriptorV2 */
+    readonly ConnectorDescriptorV2: {
+      /** Artifactvariantid */
+      readonly artifactVariantId: string;
+      /**
+       * Bearertoken
+       * Format: password
+       */
+      readonly bearerToken: string;
+      /** Configurationrevision */
+      readonly configurationRevision: number;
+      /**
+       * Connectionstate
+       * @enum {string}
+       */
+      readonly connectionState:
+        | "unverified"
+        | "missingSecret"
+        | "storedUnverified"
+        | "softwareUnavailable"
+        | "unsupportedSoftwareVersion"
+        | "verifying"
+        | "authenticationFailed"
+        | "authorizationRestricted"
+        | "quotaRestricted"
+        | "apiAccessRestricted"
+        | "connected";
+      /** Connectorinstanceid */
+      readonly connectorInstanceId: string;
+      /** Generation */
+      readonly generation: number;
+      readonly identity: components["schemas"]["PluginIdentityV2"];
+      /** Ordinaryconfiguration */
+      readonly ordinaryConfiguration?: {
+        readonly [key: string]: unknown;
+      };
+      /** Pluginversion */
+      readonly pluginVersion: string;
+      /** Providerbuildid */
+      readonly providerBuildId: string;
+      /** Resourcerevision */
+      readonly resourceRevision: number;
+      /** Secretrevision */
+      readonly secretRevision: number;
       /** Softwareidentity */
       readonly softwareIdentity: string;
       /** Toolcatalogdigest */
@@ -415,6 +798,62 @@ export interface components {
        */
       readonly toolCatalogDigest: string | null;
     };
+    /** DiagnosticResponseV2 */
+    readonly DiagnosticResponseV2: {
+      /**
+       * Failurecategory
+       * @default null
+       */
+      readonly failureCategory:
+        | (
+            | "authenticationFailed"
+            | "authorizationRestricted"
+            | "quotaRestricted"
+            | "apiAccessRestricted"
+            | "softwareUnavailable"
+            | "unsupportedSoftwareVersion"
+            | "transportUnavailable"
+            | "resultUnknown"
+          )
+        | null;
+      /** Generation */
+      readonly generation: number;
+      /**
+       * Kind
+       * @constant
+       */
+      readonly kind: "applicationInfo";
+      /** Operationid */
+      readonly operationId: string;
+      /** Resourcerevision */
+      readonly resourceRevision: number;
+      /** Revision */
+      readonly revision: number;
+      /**
+       * Schemaversion
+       * @default 2
+       * @constant
+       */
+      readonly schemaVersion: 2;
+      /** Secretrevision */
+      readonly secretRevision: number;
+      /**
+       * Status
+       * @enum {string}
+       */
+      readonly status:
+        | "unverified"
+        | "missingSecret"
+        | "storedUnverified"
+        | "softwareUnavailable"
+        | "unsupportedSoftwareVersion"
+        | "verifying"
+        | "authenticationFailed"
+        | "authorizationRestricted"
+        | "quotaRestricted"
+        | "apiAccessRestricted"
+        | "connected";
+    };
     /** DrainResponseV1 */
     readonly DrainResponseV1: {
       /** Inflight */
@@ -431,12 +870,72 @@ export interface components {
        */
       readonly status: "draining";
     };
+    /** EndTaskRequestV1 */
+    readonly EndTaskRequestV1: {
+      /** Checkpointid */
+      readonly checkpointId: string;
+      /** Interruptids */
+      readonly interruptIds: readonly string[];
+      /** Requestid */
+      readonly requestId: string;
+      /** Threadid */
+      readonly threadId: string;
+    };
+    /** EndTaskResultV1 */
+    readonly EndTaskResultV1: {
+      /** Requestid */
+      readonly requestId: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      readonly status: "ending" | "ended" | "externalResultUnknown";
+      /** Threadid */
+      readonly threadId: string;
+    };
+    /**
+     * EndTaskStateV1
+     * @description Safe read of the existing coordinator intent, never permission to replay.
+     */
+    readonly EndTaskStateV1: {
+      readonly continuation: components["schemas"]["EndTaskRequestV1"] | null;
+      readonly result: components["schemas"]["EndTaskResultV1"] | null;
+      /** Threadid */
+      readonly threadId: string;
+    };
     /** ExpectedConnectorV1 */
     readonly ExpectedConnectorV1: {
       /** Expectedgeneration */
       readonly expectedGeneration: number;
       /** Expectedrevision */
       readonly expectedRevision: number;
+    };
+    /**
+     * HostExecutionObservationV1
+     * @description Host safety projection, not the Provider's lifecycle wire protocol.
+     */
+    readonly HostExecutionObservationV1: {
+      /** Agemilliseconds */
+      readonly ageMilliseconds: number;
+      /** Generation */
+      readonly generation: number;
+      readonly resource: components["schemas"]["PluginResourceReferenceV2"];
+      /** Sequence */
+      readonly sequence: number;
+      /**
+       * State
+       * @enum {string}
+       */
+      readonly state:
+        "idle" | "running" | "unknown" | "draining" | "unverifiable";
+    };
+    /** HostInstallationViewV1 */
+    readonly HostInstallationViewV1: {
+      /** Enabled */
+      readonly enabled: boolean;
+      /** Generation */
+      readonly generation: number;
+      readonly resource: components["schemas"]["PluginResourceReferenceV2"];
     };
     /** HostRevisionV1 */
     readonly HostRevisionV1: {
@@ -469,6 +968,29 @@ export interface components {
        */
       readonly schemaVersion: 1;
     };
+    /** HostSnapshotV2 */
+    readonly HostSnapshotV2: {
+      /** Connectors */
+      readonly connectors: readonly components["schemas"]["ConnectorDescriptorV2"][];
+      /** Executionobservations */
+      readonly executionObservations: readonly components["schemas"]["HostExecutionObservationV1"][];
+      /** Hostgeneration */
+      readonly hostGeneration: string;
+      /** Installations */
+      readonly installations: readonly components["schemas"]["HostInstallationViewV1"][];
+      /**
+       * Leasettlseconds
+       * @constant
+       */
+      readonly leaseTtlSeconds: 30;
+      /** Revision */
+      readonly revision: number;
+      /**
+       * Schemaversion
+       * @constant
+       */
+      readonly schemaVersion: 2;
+    };
     /**
      * Icon
      * @description An optionally-sized icon for display in a user interface (2025-11-25+).
@@ -492,6 +1014,203 @@ export interface components {
        */
       readonly theme: ("light" | "dark") | null;
     };
+    /** InstalledPluginPublicationV1 */
+    readonly InstalledPluginPublicationV1: {
+      /** Artifactvariantid */
+      readonly artifactVariantId: string;
+      readonly configuration: components["schemas"]["PluginConfigurationV1"];
+      /** Configurationrevision */
+      readonly configurationRevision: number;
+      readonly identity: components["schemas"]["PluginIdentityV2"];
+      /** Pluginversion */
+      readonly pluginVersion: string;
+      /** Providerbuildid */
+      readonly providerBuildId: string;
+      /** Resourcerevision */
+      readonly resourceRevision: number;
+      /**
+       * Schemaversion
+       * @constant
+       */
+      readonly schemaVersion: 1;
+      /** Secretrevision */
+      readonly secretRevision: number;
+      /** Toolcatalogdigest */
+      readonly toolCatalogDigest: string;
+      /** Tools */
+      readonly tools: readonly components["schemas"]["PluginDeclarationV1"][];
+    };
+    /**
+     * InstalledPluginSubmissionV1
+     * @description Host submits the signed raw MCP declaration; Agent derives semantics.
+     */
+    readonly InstalledPluginSubmissionV1: {
+      /** Artifactvariantid */
+      readonly artifactVariantId: string;
+      readonly configuration: components["schemas"]["PluginConfigurationV1"];
+      /** Configurationrevision */
+      readonly configurationRevision: number;
+      readonly identity: components["schemas"]["PluginIdentityV2"];
+      /** Pluginversion */
+      readonly pluginVersion: string;
+      /** Providerbuildid */
+      readonly providerBuildId: string;
+      /** Resourcerevision */
+      readonly resourceRevision: number;
+      /**
+       * Schemaversion
+       * @constant
+       */
+      readonly schemaVersion: 1;
+      /** Secretrevision */
+      readonly secretRevision: number;
+      /** Toolcatalogdigest */
+      readonly toolCatalogDigest: string;
+      /** Tools */
+      readonly tools: readonly components["schemas"]["Tool"][];
+    };
+    /** MaintenanceCompletionV1 */
+    readonly MaintenanceCompletionV1: {
+      /**
+       * Action
+       * @enum {string}
+       */
+      readonly action:
+        "update" | "uninstall" | "purge" | "configure" | "verify" | "activate";
+      /** Expectedrevision */
+      readonly expectedRevision: number;
+      /**
+       * Observed
+       * @enum {string}
+       */
+      readonly observed:
+        "completed" | "compensated" | "repairRequired" | "pendingActivation";
+      /** Operationid */
+      readonly operationId: string;
+      readonly resource: components["schemas"]["PluginResourceReferenceV2"];
+    };
+    /** MaintenanceDecisionV1 */
+    readonly MaintenanceDecisionV1: {
+      /** Operationid */
+      readonly operationId: string;
+      readonly resource: components["schemas"]["PluginResourceReferenceV2"];
+      /** Revision */
+      readonly revision: number;
+      /**
+       * Status
+       * @enum {string}
+       */
+      readonly status: "granted" | "busy" | "unverifiable";
+      /** Threadids */
+      readonly threadIds: readonly string[];
+    };
+    /** MaintenanceRequestV1 */
+    readonly MaintenanceRequestV1: {
+      /**
+       * Action
+       * @enum {string}
+       */
+      readonly action:
+        "update" | "uninstall" | "purge" | "configure" | "verify" | "activate";
+      /** Expectedrevision */
+      readonly expectedRevision: number;
+      /** Operationid */
+      readonly operationId: string;
+      readonly resource: components["schemas"]["PluginResourceReferenceV2"];
+    };
+    /** PluginConfigurationV1 */
+    readonly PluginConfigurationV1: {
+      /** Configurationschema */
+      readonly configurationSchema: unknown;
+      /** Effectiveresourcerevision */
+      readonly effectiveResourceRevision: number;
+      /** Ordinaryschema */
+      readonly ordinarySchema: unknown;
+      /** Packageid */
+      readonly packageId: string;
+      /** Pendingapply */
+      readonly pendingApply: boolean;
+      /** Revision */
+      readonly revision: number;
+      /** Schemaversion */
+      readonly schemaVersion: number;
+      /** Secretslots */
+      readonly secretSlots: readonly components["schemas"]["SecretSlotStatusV1"][];
+      /** Values */
+      readonly values: unknown;
+    };
+    /** PluginDeclarationV1 */
+    readonly PluginDeclarationV1: {
+      /**
+       * Meta
+       * @default null
+       */
+      readonly _meta: {
+        readonly [key: string]: unknown;
+      } | null;
+      /** @default null */
+      readonly annotations: components["schemas"]["ToolAnnotations"] | null;
+      /**
+       * Description
+       * @default null
+       */
+      readonly description: string | null;
+      /** @default null */
+      readonly execution: components["schemas"]["ToolExecution"] | null;
+      /**
+       * Icons
+       * @default null
+       */
+      readonly icons: readonly components["schemas"]["Icon"][] | null;
+      /** Inputschema */
+      readonly inputSchema: {
+        readonly [key: string]: unknown;
+      };
+      /** Name */
+      readonly name: string;
+      /**
+       * Outputschema
+       * @default null
+       */
+      readonly outputSchema: {
+        readonly [key: string]: unknown;
+      } | null;
+      /** Semanticfingerprint */
+      readonly semanticFingerprint: string;
+      /**
+       * Title
+       * @default null
+       */
+      readonly title: string | null;
+    };
+    /** PluginIdentityV2 */
+    readonly PluginIdentityV2: {
+      /** Packageid */
+      readonly packageId: string;
+      /**
+       * Sourceidentity
+       * @constant
+       */
+      readonly sourceIdentity: "github:XIAOYUGAN666/opendesign-plugins";
+    };
+    /** PluginResourceReferenceV2 */
+    readonly PluginResourceReferenceV2: {
+      /** Artifactvariantid */
+      readonly artifactVariantId: string;
+      /** Configurationrevision */
+      readonly configurationRevision: number;
+      readonly identity: components["schemas"]["PluginIdentityV2"];
+      /** Pluginversion */
+      readonly pluginVersion: string;
+      /** Providerbuildid */
+      readonly providerBuildId: string;
+      /** Resourcerevision */
+      readonly resourceRevision: number;
+      /** Secretrevision */
+      readonly secretRevision: number;
+      /** Toolcatalogdigest */
+      readonly toolCatalogDigest: string;
+    };
     /** PluginToolsV1 */
     readonly PluginToolsV1: {
       /** Connectorinstanceid */
@@ -510,6 +1229,24 @@ export interface components {
       readonly toolCatalogDigest: string;
       /** Tools */
       readonly tools: readonly components["schemas"]["PluginToolView"][];
+    };
+    /** PluginToolsV2 */
+    readonly PluginToolsV2: {
+      /** Activethreadids */
+      readonly activeThreadIds: readonly string[];
+      readonly identity: components["schemas"]["PluginIdentityV2"];
+      /** Revision */
+      readonly revision: number;
+      /**
+       * Schemaversion
+       * @default 2
+       * @constant
+       */
+      readonly schemaVersion: 2;
+      /** Toolcatalogdigest */
+      readonly toolCatalogDigest: string;
+      /** Tools */
+      readonly tools: readonly components["schemas"]["PluginDeclarationV1"][];
     };
     /** PluginToolView */
     readonly PluginToolView: {
@@ -586,6 +1323,20 @@ export interface components {
       /** Tools */
       readonly tools: readonly components["schemas"]["ToolPreferenceV1"][];
     };
+    /** PreferenceResponseV2 */
+    readonly PreferenceResponseV2: {
+      readonly identity: components["schemas"]["PluginIdentityV2"];
+      /** Revision */
+      readonly revision: number;
+      /**
+       * Schemaversion
+       * @default 2
+       * @constant
+       */
+      readonly schemaVersion: 2;
+      /** Tools */
+      readonly tools: readonly components["schemas"]["ToolPreferenceV2"][];
+    };
     /** RegistryStatusV1 */
     readonly RegistryStatusV1: {
       /** Connectors */
@@ -614,6 +1365,98 @@ export interface components {
        * @enum {string}
        */
       readonly kind: "health" | "applicationInfo";
+    };
+    /** RFEMDiagnosticV2 */
+    readonly RFEMDiagnosticV2: {
+      /** Expectedgeneration */
+      readonly expectedGeneration: number;
+      /** Expectedresourcerevision */
+      readonly expectedResourceRevision: number;
+      /** Expectedrevision */
+      readonly expectedRevision: number;
+      /** Expectedsecretrevision */
+      readonly expectedSecretRevision: number;
+      /**
+       * Kind
+       * @constant
+       */
+      readonly kind: "applicationInfo";
+      /** Operationid */
+      readonly operationId: string;
+    };
+    /** SecretSlotStatusV1 */
+    readonly SecretSlotStatusV1: {
+      /** Componentid */
+      readonly componentId: string;
+      /** Configured */
+      readonly configured: boolean;
+      /** Fieldid */
+      readonly fieldId: string;
+      /** Requiredforengineering */
+      readonly requiredForEngineering: boolean;
+      /** Revision */
+      readonly revision: number;
+      /**
+       * Status
+       * @enum {string}
+       */
+      readonly status:
+        | "unverified"
+        | "missingSecret"
+        | "storedUnverified"
+        | "softwareUnavailable"
+        | "unsupportedSoftwareVersion"
+        | "verifying"
+        | "authenticationFailed"
+        | "authorizationRestricted"
+        | "quotaRestricted"
+        | "apiAccessRestricted"
+        | "connected";
+    };
+    /**
+     * Tool
+     * @description Definition for a tool the client can call.
+     */
+    readonly Tool: {
+      /**
+       * Meta
+       * @default null
+       */
+      readonly _meta: {
+        readonly [key: string]: unknown;
+      } | null;
+      /** @default null */
+      readonly annotations: components["schemas"]["ToolAnnotations"] | null;
+      /**
+       * Description
+       * @default null
+       */
+      readonly description: string | null;
+      /** @default null */
+      readonly execution: components["schemas"]["ToolExecution"] | null;
+      /**
+       * Icons
+       * @default null
+       */
+      readonly icons: readonly components["schemas"]["Icon"][] | null;
+      /** Inputschema */
+      readonly inputSchema: {
+        readonly [key: string]: unknown;
+      };
+      /** Name */
+      readonly name: string;
+      /**
+       * Outputschema
+       * @default null
+       */
+      readonly outputSchema: {
+        readonly [key: string]: unknown;
+      } | null;
+      /**
+       * Title
+       * @default null
+       */
+      readonly title: string | null;
     };
     /**
      * ToolAnnotations
@@ -673,6 +1516,14 @@ export interface components {
       /** Tools */
       readonly tools: readonly components["schemas"]["ToolPreferenceV1"][];
     };
+    /** ToolPreferencesUpdateV2 */
+    readonly ToolPreferencesUpdateV2: {
+      /** Expectedrevision */
+      readonly expectedRevision: number;
+      readonly identity: components["schemas"]["PluginIdentityV2"];
+      /** Tools */
+      readonly tools: readonly components["schemas"]["ToolPreferenceV2"][];
+    };
     /** ToolPreferenceV1 */
     readonly ToolPreferenceV1: {
       /**
@@ -684,6 +1535,18 @@ export interface components {
       readonly enabled: boolean;
       /** Nativetoolname */
       readonly nativeToolName: string;
+    };
+    /** ToolPreferenceV2 */
+    readonly ToolPreferenceV2: {
+      /** Nativetoolname */
+      readonly nativeToolName: string;
+      /**
+       * Permission
+       * @enum {string}
+       */
+      readonly permission: "disabled" | "ask" | "allow";
+      /** Semanticfingerprint */
+      readonly semanticFingerprint: string;
     };
   };
   responses: never;

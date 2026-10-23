@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from alembic import command
 from alembic.config import Config
@@ -104,10 +104,24 @@ def test_workspace_tasks_are_idempotent_per_thread_and_never_capture_on_open(
 
     async def workspace_record_counts() -> tuple[int, int]:
         async with app.state.session_factory() as session:
-            tasks = await session.scalar(select(func.count()).select_from(WorkspaceTask))
-            leases = await session.scalar(select(func.count()).select_from(WorkspaceRunLease))
-            snapshots = await session.scalar(select(func.count()).select_from(WorkspaceSnapshot))
-            return int(tasks or 0), int(leases or 0) + int(snapshots or 0)
+            tasks = await session.scalar(
+                select(func.count())
+                .select_from(WorkspaceTask)
+                .where(WorkspaceTask.workspace_id == UUID(workspace_id))
+            )
+            leases = await session.scalar(
+                select(func.count())
+                .select_from(WorkspaceRunLease)
+                .where(WorkspaceRunLease.workspace_id == UUID(workspace_id))
+            )
+            snapshots = await session.scalar(
+                select(func.count())
+                .select_from(WorkspaceSnapshot)
+                .where(WorkspaceSnapshot.workspace_id == UUID(workspace_id))
+            )
+            counts = int(tasks or 0), int(leases or 0) + int(snapshots or 0)
+        await app.state.session_factory.kw["bind"].dispose()
+        return counts
 
     task_count, execution_record_count = asyncio.run(workspace_record_counts())
     assert task_count == 2

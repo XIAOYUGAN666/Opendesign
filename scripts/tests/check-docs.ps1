@@ -34,7 +34,8 @@ function Invoke-Checker {
 
 $requiredDocuments = @(
   "README.md", "AGENTS.md", "docs/README.md", "docs/product.md", "docs/status.md", "docs/roadmap.md", "docs/CHANGELOG.md", "docs/governance.md",
-  "docs/architecture/overview.md", "docs/architecture/target-architecture.md", "docs/architecture/target-api-server.md", "docs/architecture/adr/README.md",
+  "docs/architecture/overview.md",
+  "docs/architecture/plugin-delivery.md", "docs/architecture/target-architecture.md", "docs/architecture/target-api-server.md", "docs/architecture/adr/README.md",
   "docs/architecture/adr/0001-separate-desktop-agent-and-provider-runtime-boundaries.md",
   "docs/architecture/adr/0002-use-runtime-mcp-discovery-and-provider-owned-schemas.md",
   "docs/architecture/adr/0003-project-workspace-api-ownership.md",
@@ -48,7 +49,9 @@ $requiredDocuments = @(
   "docs/architecture/adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md",
   "docs/architecture/adr/0012-gate-model-tools-with-action-bound-permits.md",
   "docs/architecture/adr/0013-use-tauri-hosted-plugin-runtime.md",
-  "apps/backend/plugins/AGENTS.md", "apps/backend/plugins/docs/README.md", "apps/backend/plugins/docs/architecture.md", "apps/backend/plugins/dlubal-rfem/README.md",
+  "docs/architecture/adr/0014-use-managed-rhino-bridge-and-yak-lifecycle.md",
+  "docs/architecture/adr/0015-use-thread-scoped-execution-environments.md",
+  "docs/architecture/adr/0016-use-local-chat-attachments.md",
   "docs/development/setup.md", "docs/development/testing.md", "docs/development/troubleshooting.md", "apps/desktop/AGENTS.md", "apps/desktop/README.md", "apps/desktop/src/AGENTS.md", "apps/desktop/src-tauri/AGENTS.md",
   "apps/desktop/docs/README.md", "apps/desktop/docs/architecture.md", "apps/desktop/docs/design-system.md", "apps/desktop/docs/frontend-engineering.md", "apps/desktop/docs/tauri-engineering.md", "apps/backend/agent-server/AGENTS.md", "apps/backend/agent-server/memories/AGENTS.md", "apps/backend/api-server/AGENTS.md",
   "apps/backend/agent-server/docs/README.md", "apps/backend/agent-server/docs/architecture.md", "apps/backend/agent-server/app/agent/params/README.md"
@@ -103,17 +106,17 @@ try {
   }
   Test-Case "plugin architecture is required" {
     $root = New-ValidFixture
-    Remove-Item -LiteralPath (Join-Path $root "apps/backend/plugins/docs/architecture.md")
+    Remove-Item -LiteralPath (Join-Path $root "docs/architecture/plugin-delivery.md")
     $result = Invoke-Checker $root
     Assert-Equal $result.ExitCode 1 "Missing plugin architecture exit code."
-    Assert-Contains $result.Output "required document missing: apps/backend/plugins/docs/architecture.md" "Missing plugin architecture output."
+    Assert-Contains $result.Output "required document missing: docs/architecture/plugin-delivery.md" "Missing plugin architecture output."
   }
   Test-Case "plugin permanent documentation is governed" {
     $root = New-ValidFixture
-    Set-Content -LiteralPath (Join-Path $root "apps/backend/plugins/docs/unregistered.md") -Value "# Unregistered"
+    Set-Content -LiteralPath (Join-Path $root "docs/architecture/plugin-unregistered.md") -Value "# Unregistered"
     $result = Invoke-Checker $root
     Assert-Equal $result.ExitCode 1 "Unregistered plugin document exit code."
-    Assert-Contains $result.Output "unregistered permanent document: apps/backend/plugins/docs/unregistered.md" "Unregistered plugin document output."
+    Assert-Contains $result.Output "unregistered permanent document: docs/architecture/plugin-unregistered.md" "Unregistered plugin document output."
   }
   Test-Case "non-portable file URI" {
     $root = New-ValidFixture; Add-Content (Join-Path $root "docs/product.md") "[private](file:///D:/private/doc.md)"

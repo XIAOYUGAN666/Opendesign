@@ -68,6 +68,10 @@ pub struct SkillManager {
     bundled: Vec<BundledSkillV1>,
     state: Mutex<State>,
     host_generation: String,
+    plugins: Mutex<std::sync::Weak<crate::plugins::manager::PluginManager>>,
+    snapshot_revision: Mutex<(String, u64)>,
+    snapshot_publish: tokio::sync::Mutex<()>,
+    agent: Mutex<Option<std::sync::Arc<super::agent_connection::AgentSkillClient>>>,
 }
 
 fn file_id(skill: &BundledSkillV1, relative: &str) -> String {
@@ -242,6 +246,77 @@ fn view(
 }
 
 impl SkillManager {
+    pub(crate) fn bind_plugins(
+        &self,
+        plugins: &std::sync::Arc<crate::plugins::manager::PluginManager>,
+    ) -> Result<(), SkillPublicError> {
+        *self
+            .plugins
+            .lock()
+            .map_err(|_| SkillPublicError::new("unavailable"))? =
+            std::sync::Arc::downgrade(plugins);
+        Ok(())
+    }
+
+    pub(crate) async fn synchronize(
+        &self,
+        client: super::agent_connection::AgentSkillClient,
+    ) -> Result<(), SkillPublicError> {
+        self.synchronize_snapshot(client, true).await
+    }
+
+    pub(crate) async fn synchronize_bootstrap(
+        &self,
+        client: super::agent_connection::AgentSkillClient,
+    ) -> Result<(), SkillPublicError> {
+        self.synchronize_snapshot(client, false).await
+    }
+
+    async fn synchronize_snapshot(
+        &self,
+        client: super::agent_connection::AgentSkillClient,
+        include_plugins: bool,
+    ) -> Result<(), SkillPublicError> {
+        let _guard = self.snapshot_publish.lock().await;
+        *self
+            .agent
+            .lock()
+            .map_err(|_| SkillPublicError::new("unavailable"))? =
+            Some(std::sync::Arc::new(client.clone()));
+        self.publish_stable(&client, include_plugins).await
+    }
+
+    pub(crate) async fn synchronize_current(&self) -> Result<(), SkillPublicError> {
+        let _guard = self.snapshot_publish.lock().await;
+        let client = self
+            .agent
+            .lock()
+            .map_err(|_| SkillPublicError::new("unavailable"))?
+            .clone();
+        if let Some(client) = client {
+            self.publish_stable(&client, true).await?;
+        }
+        Ok(())
+    }
+
+    async fn publish_stable(
+        &self,
+        client: &super::agent_connection::AgentSkillClient,
+        include_plugins: bool,
+    ) -> Result<(), SkillPublicError> {
+        for _ in 0..3 {
+            let snapshot = if include_plugins {
+                self.host_snapshot()?
+            } else {
+                self.bootstrap_snapshot()?
+            };
+            client.publish(&snapshot).await?;
+            if self.build_host_snapshot(include_plugins)?.revision == snapshot.revision {
+                return Ok(());
+            }
+        }
+        Err(SkillPublicError::new("revisionConflict"))
+    }
     fn record_view(&self, record: &InstalledRecord) -> SkillCatalogEntryV1 {
         let valid = installed_path(&self.data_root, &record.skill)
             .ok()
@@ -273,10 +348,25 @@ impl SkillManager {
                 persisted,
             }),
             host_generation: Uuid::new_v4().to_string(),
+            plugins: Mutex::new(std::sync::Weak::new()),
+            snapshot_revision: Mutex::new((String::new(), 0)),
+            snapshot_publish: tokio::sync::Mutex::new(()),
+            agent: Mutex::new(None),
         })
     }
 
     pub fn host_snapshot(&self) -> Result<SkillHostSnapshotV1, SkillPublicError> {
+        self.build_host_snapshot(true)
+    }
+
+    pub(crate) fn bootstrap_snapshot(&self) -> Result<SkillHostSnapshotV1, SkillPublicError> {
+        self.build_host_snapshot(false)
+    }
+
+    fn build_host_snapshot(
+        &self,
+        include_plugins: bool,
+    ) -> Result<SkillHostSnapshotV1, SkillPublicError> {
         let state = self
             .state
             .lock()
@@ -293,25 +383,129 @@ impl SkillManager {
                 return Err(SkillPublicError::new("digestMismatch"));
             }
             skills.push(SkillSnapshotEntryV1 {
-                id: record.skill.id.clone(),
-                digest: record.skill.digest.clone(),
-                source: record.source,
+                id: record
+                    .skill
+                    .id
+                    .clone()
+                    .try_into()
+                    .map_err(|_| SkillPublicError::new("invalidRequest"))?,
+                digest: record
+                    .skill
+                    .digest
+                    .clone()
+                    .try_into()
+                    .map_err(|_| SkillPublicError::new("digestMismatch"))?,
+                source: match record.source {
+                    SkillSourceV1::Bundled => {
+                        super::agent_contract_generated::HostSkillV1Source::Bundled
+                    }
+                    SkillSourceV1::Local => {
+                        super::agent_contract_generated::HostSkillV1Source::Local
+                    }
+                },
+                source_identity: None,
                 trusted: record.source == SkillSourceV1::Bundled
                     || record.trust_state == SkillTrustStateV1::Confirmed,
                 files: files
                     .into_iter()
-                    .map(|(relative_path, bytes)| SkillSnapshotFileV1 {
-                        relative_path,
-                        digest: sha256_bytes(&bytes),
-                        content_base64: STANDARD.encode(bytes),
+                    .map(|(relative_path, bytes)| {
+                        Ok(SkillSnapshotFileV1 {
+                            relative_path: relative_path
+                                .try_into()
+                                .map_err(|_| SkillPublicError::new("invalidRequest"))?,
+                            digest: sha256_bytes(&bytes)
+                                .try_into()
+                                .map_err(|_| SkillPublicError::new("digestMismatch"))?,
+                            content_base64: STANDARD.encode(bytes),
+                        })
                     })
-                    .collect(),
+                    .collect::<Result<_, SkillPublicError>>()?,
             });
         }
+        let imported_revision = state.persisted.revision;
+        drop(state);
+        let plugins = self
+            .plugins
+            .lock()
+            .map_err(|_| SkillPublicError::new("unavailable"))?
+            .upgrade();
+        if let Some(plugins) = plugins.filter(|_| include_plugins) {
+            for item in plugins.installed_skills().map_err(|error| {
+                SkillPublicError::new(match error {
+                    crate::plugins::host::types::PluginError::RevisionConflict => {
+                        "revisionConflict"
+                    }
+                    crate::plugins::host::types::PluginError::UntrustedRelease
+                    | crate::plugins::host::types::PluginError::ReleaseRevoked => "trustRequired",
+                    crate::plugins::host::types::PluginError::StorageUnavailable => "unavailable",
+                    crate::plugins::host::types::PluginError::InvalidContract
+                    | crate::plugins::host::types::PluginError::UnsafeArchive => "invalidRequest",
+                    _ => "digestMismatch",
+                })
+            })? {
+                let source = crate::plugins::host::marketplace::OFFICIAL_REPOSITORY;
+                let source_id = format!(
+                    "plugin-{}",
+                    &sha256_bytes(format!("{source}\0{}", item.package_id).as_bytes())[7..23]
+                );
+                let inventory: Vec<_> = item
+                    .skill
+                    .files
+                    .iter()
+                    .map(|(path, bytes)| super::catalog::SkillFileV1 {
+                        relative_path: path.clone(),
+                        sha256: sha256_bytes(bytes),
+                        size_bytes: bytes.len() as u64,
+                    })
+                    .collect();
+                let digest = sha256_bytes(
+                    &serde_json::to_vec(&inventory)
+                        .map_err(|_| SkillPublicError::new("invalidRequest"))?,
+                );
+                let files: Vec<_> = item.skill.files.into_iter().map(|(path, bytes)| serde_json::json!({
+                    "relativePath": path, "digest": sha256_bytes(&bytes), "contentBase64": STANDARD.encode(bytes),
+                })).collect();
+                skills.push(serde_json::from_value(serde_json::json!({
+                    "id": format!("{source_id}--{}", item.skill.id), "digest": digest,
+                    "source": "plugin", "trusted": true, "files": files,
+                    "sourceIdentity": { "kind": "plugin", "sourceId": source_id, "skillId": item.skill.id,
+                        "pluginIdentity": { "sourceIdentity": source, "packageId": item.package_id },
+                        "packageVersion": item.package_version, "contentDigest": digest },
+                })).map_err(|_| SkillPublicError::new("invalidRequest"))?);
+            }
+        }
+        if skills.len() > 256 {
+            return Err(SkillPublicError::new("requestTooLarge"));
+        }
+        let fingerprint = sha256_bytes(
+            &serde_json::to_vec(&skills).map_err(|_| SkillPublicError::new("invalidRequest"))?,
+        );
+        let mut owner = self
+            .snapshot_revision
+            .lock()
+            .map_err(|_| SkillPublicError::new("unavailable"))?;
+        if owner.0 != fingerprint {
+            owner.1 = if owner.0.is_empty() {
+                imported_revision
+            } else {
+                owner
+                    .1
+                    .checked_add(1)
+                    .ok_or_else(|| SkillPublicError::new("revisionConflict"))?
+                    .max(imported_revision)
+            };
+            owner.0 = fingerprint;
+        }
         Ok(SkillHostSnapshotV1 {
-            schema_version: 1,
-            host_generation: self.host_generation.clone(),
-            revision: state.persisted.revision,
+            schema_version: 1
+                .try_into()
+                .map_err(|_| SkillPublicError::new("invalidRequest"))?,
+            host_generation: self
+                .host_generation
+                .clone()
+                .try_into()
+                .map_err(|_| SkillPublicError::new("invalidRequest"))?,
+            revision: owner.1,
             skills,
         })
     }

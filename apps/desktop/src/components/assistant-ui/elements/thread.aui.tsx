@@ -23,7 +23,6 @@ import { ThreadFollowupSuggestions } from "@/components/assistant-ui/elements/fo
 import { Image } from "@/components/assistant-ui/elements/image";
 import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
 import { MessageActions } from "@/components/assistant-ui/elements/message-actions";
-import { ChainOfThought, chainOfThoughtPresentation } from "./chain-of-thought.aui";
 import { Reasoning, ReasoningRoot, ReasoningTrigger, ReasoningContent, ReasoningText } from "@/components/assistant-ui/elements/reasoning.aui";
 import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
 import { TodoListPopover } from "@/components/assistant-ui/elements/todo-list";
@@ -51,6 +50,7 @@ import {
   ComposerPrimitive,
   ErrorPrimitive,
   MessagePrimitive,
+  groupPartByType,
   ThreadPrimitive,
   type FileMessagePartComponent,
   type ImageMessagePartComponent,
@@ -81,6 +81,7 @@ import {
   useEffectEvent,
   useSyncExternalStore,
   type ComponentType,
+  type ElementType,
   type FC,
   type PropsWithChildren,
   type ReactNode,
@@ -96,11 +97,14 @@ export type ThreadGroupPart = MessagePrimitive.GroupedParts.GroupPart;
  * `ToolFallback`.
  */
 export type ThreadComponents = {
-  AssistantMessage?: ComponentType | undefined;
+  AssistantMessage?: ElementType | undefined;
+  AssistantMessageProps?: object;
   Welcome?: ComponentType | undefined;
   ComposerFooter?: ComponentType | undefined;
   ComposerActionBarLeading?: ComponentType | undefined;
-  ViewportFooterInteraction?: ComponentType<PropsWithChildren> | undefined;
+  ViewportFooterInteraction?: ElementType | undefined;
+  ViewportFooterInteractionProps?: object;
+  TaskGroup?: ComponentType<{group: ThreadGroupPart}>;
   ToolFallback?: ToolCallMessagePartComponent | undefined;
   Text?: TextMessagePartComponent | undefined;
   ToolGroup?:
@@ -192,6 +196,35 @@ const MODEL_OPTIONS: readonly {
   },
 ];
 
+const messageGroupBy = groupPartByType({
+  reasoning: ["group-chainOfThought", "group-reasoning"],
+  "tool-call": ["group-chainOfThought", "group-tool"],
+  "standalone-tool-call": [],
+});
+
+type ThreadGroupKey =
+  | "group-chainOfThought"
+  | "group-reasoning"
+  | "group-tool"
+  | "group-task";
+
+const TASK_GROUP_PATH: readonly ThreadGroupKey[] = [
+  "group-chainOfThought",
+  "group-task",
+];
+
+const taskAwareGroupBy = (
+  part: Parameters<typeof messageGroupBy>[0],
+  context?: Parameters<typeof messageGroupBy>[1],
+): readonly ThreadGroupKey[] => {
+  const path = messageGroupBy(part, context);
+  return part.type === "tool-call" &&
+    part.messages !== undefined &&
+    path.length > 0 &&
+    !context?.toolUIs?.[part.toolName]?.length
+    ? TASK_GROUP_PATH
+    : path;
+};
 const EMPTY_COMPONENTS: ThreadComponents = {};
 
 const ThreadComponentsContext =
@@ -264,6 +297,7 @@ const ThreadRoot: FC<ReferenceProps & {
     ComposerFooter: ComposerFooterComponent,
     ComposerActionBarLeading,
     ViewportFooterInteraction = Fragment,
+    ViewportFooterInteractionProps,
   } = useContext(ThreadComponentsContext);
 
   return (
@@ -314,7 +348,7 @@ const ThreadRoot: FC<ReferenceProps & {
             <AuiIf condition={(s) => s.thread.isEmpty}>
               <EmptyState className="mx-auto w-full min-w-(--composer-min-width) max-w-(--composer-max-width)">
                 <Welcome />
-                <ViewportFooterInteraction>
+                <ViewportFooterInteraction {...ViewportFooterInteractionProps}>
                   <Composer
                   {...references}
                   autoFocus={autoFocus}
@@ -329,7 +363,8 @@ const ThreadRoot: FC<ReferenceProps & {
             <AuiIf condition={(s) => !s.thread.isEmpty}>
               <>
                 <ThreadViewportControl />
-                <ViewportFooterInteraction>
+                <ViewportFooterInteraction {...ViewportFooterInteractionProps}>
+                <>
                 <ThreadFollowupSuggestions />
                 <Composer
                   {...references}
@@ -337,7 +372,7 @@ const ThreadRoot: FC<ReferenceProps & {
                   modelSelection={modelSelection}
                   sendDisabledReason={sendDisabledReason}
                   actionBarLeading={ComposerActionBarLeading}
-                />
+                /></>
                 </ViewportFooterInteraction>
               </>
             </AuiIf>
@@ -349,14 +384,14 @@ const ThreadRoot: FC<ReferenceProps & {
 };
 
 const ThreadMessage: FC<ReferenceProps & Pick<ThreadProps, "sendDisabledReason">> = (props) => {
-  const { AssistantMessage: AssistantMessageComponent = DefaultAssistantMessage } =
+  const { AssistantMessage: AssistantMessageComponent = DefaultAssistantMessage, AssistantMessageProps } =
     useContext(ThreadComponentsContext);
   const role = useAuiState((s) => s.message.role);
   const isEditing = useAuiState((s) => s.message.composer.isEditing);
 
   if (isEditing) return <EditComposer {...props} />;
   if (role === "user") return <UserMessage />;
-  return <AssistantMessageComponent />;
+  return <AssistantMessageComponent {...AssistantMessageProps} />;
 };
 
 const ThreadViewportControl: FC = () => {
@@ -653,7 +688,8 @@ const MessageError: FC = () => {
 export function AssistantMessageShell({
   children,
   afterContent,
-}: PropsWithChildren<{ afterContent?: ReactNode }>) {
+  actions,
+}: PropsWithChildren<{ afterContent?: ReactNode; actions?: ReactNode }>) {
   const ACTION_BAR_PT = "pt-1.5";
   const ACTION_BAR_HEIGHT = `min-h-7.5 ${ACTION_BAR_PT}`;
   return (
@@ -675,7 +711,7 @@ export function AssistantMessageShell({
         className={cn("ms-2 flex items-center", ACTION_BAR_HEIGHT)}
       >
         <BranchPicker />
-        <MessageActions />
+        {actions === undefined ? <MessageActions /> : actions}
       </div>
     </MessagePrimitive.Root>
   );
@@ -685,21 +721,24 @@ export const DefaultAssistantMessage: FC = () => {
   const {
     ToolFallback: ToolFallbackComponent = ToolFallback,
     ToolGroup,
+    TaskGroup,
     Text: TextComponent = MarkdownText,
   } = useContext(ThreadComponentsContext);
-  const parts = useAuiState((s) => s.message.parts);
-  const status = useAuiState((s) => s.message.status);
-  const presentation = chainOfThoughtPresentation(parts, status);
+  const groupBy = TaskGroup ? taskAwareGroupBy : messageGroupBy;
+
 
   return (
     <AssistantMessageShell>
         <MessagePrimitive.GroupedParts
-          groupBy={presentation.groupBy}
+          indicator="never"
+          groupBy={groupBy}
         >
           {({ part, children }) => {
             switch (part.type) {
               case "group-chainOfThought":
-                return <ChainOfThought phase={presentation.phase} status={status}>{children}</ChainOfThought>;
+                return <>{children}</>;
+              case "group-task":
+                return TaskGroup ? <TaskGroup group={part} /> : <>{children}</>;
               case "group-tool":
                 if (ToolGroup) {
                   return <ToolGroup group={part}>{children}</ToolGroup>;
@@ -721,7 +760,7 @@ export const DefaultAssistantMessage: FC = () => {
                 </ReasoningRoot>;
               }
               case "text":
-                return presentation.processText.has(part) ? <MarkdownText /> : <TextComponent {...part} />;
+                return <TextComponent {...part} />;
               case "reasoning":
                 return <Reasoning {...part} />;
               case "tool-call":

@@ -3,6 +3,7 @@
 import { RefreshCw } from "lucide-react";
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useAui } from "@assistant-ui/react";
 
 import { useAgentServerRuntime } from "@/components/MyAssistant";
 import { PluginItem } from "@/components/plugins/plugins/plugin-item";
@@ -28,25 +29,21 @@ function PluginsPageContent() {
     state,
     operations,
     quickActions,
+    marketplaceRefreshing,
+    marketplaceError,
+    refreshMarketplace,
     refresh,
     registerOperation,
     cancelOperation,
     runQuickAction,
+    canRetryUninstall,
+    retryUninstall,
   } = usePluginRuntime();
   const router = useRouter();
+  const aui = useAui();
   const searchParams = useSearchParams();
   const requestedPackage = searchParams.get("package");
   const agent = useAgentServerRuntime();
-  const fixtureActions = pluginFixtureLabel
-    ? {
-        registerBridge: () =>
-          window.dispatchEvent(new Event("rhino-e2e:bridge-registered")),
-        disconnect: () =>
-          window.dispatchEvent(new Event("rhino-e2e:disconnected")),
-        requireRepair: () =>
-          window.dispatchEvent(new Event("rhino-e2e:repair-required")),
-      }
-    : undefined;
   const selectedPlugin =
     state.phase === "ready"
       ? state.plugins.find((plugin) => plugin.packageId === requestedPackage)
@@ -55,16 +52,13 @@ function PluginsPageContent() {
   const visiblePlugins =
     state.phase === "ready"
       ? state.plugins.filter((plugin) => {
-          const installed = plugin.detail.installationState !== "notInstalled";
-          const running =
-            plugin.detail.kind === "dlubalRfem"
-              ? plugin.detail.processState === "running"
-              : plugin.detail.providerState === "running";
+          const installed = plugin.installationState !== "notInstalled";
+          const running = plugin.enabled && plugin.mcpReady;
           return (
             (filter === "all" ||
               (filter === "installed" && installed) ||
               (filter === "running" && running)) &&
-            `${plugin.displayName} ${plugin.presentation.summary}`
+            `${plugin.displayName} ${plugin.description ?? plugin.presentation.description ?? ""}`
               .toLocaleLowerCase()
               .includes(search.toLocaleLowerCase())
           );
@@ -96,12 +90,17 @@ function PluginsPageContent() {
           </div>
           <Button
             aria-label="刷新插件"
-            disabled={Object.values(quickActions).some(Boolean)}
-            onClick={() => void refresh()}
+            title="刷新市场"
+            aria-busy={marketplaceRefreshing}
+            disabled={marketplaceRefreshing}
+            onClick={() => void refreshMarketplace()}
             size="icon"
             variant="outline"
           >
-            <RefreshCw aria-hidden="true" />
+            <RefreshCw
+              aria-hidden="true"
+              className={marketplaceRefreshing ? "animate-spin" : undefined}
+            />
           </Button>
         </header>
         {pluginFixtureLabel ? (
@@ -111,6 +110,9 @@ function PluginsPageContent() {
           >
             {pluginFixtureLabel}
           </p>
+        ) : null}
+        {marketplaceError ? (
+          <p role="alert">市场刷新失败：{marketplaceError.category}</p>
         ) : null}
         {state.phase === "loading" ? (
           <p role="status">正在读取插件目录…</p>
@@ -177,20 +179,23 @@ function PluginsPageContent() {
                 onRefresh={refresh}
                 onOperationStarted={registerOperation}
                 onCancelOperation={cancelOperation}
+                onRetryUninstall={
+                  operations[selectedPlugin.packageId] &&
+                  canRetryUninstall(
+                    operations[selectedPlugin.packageId]!.operationId,
+                  )
+                    ? retryUninstall
+                    : undefined
+                }
                 onRunQuickAction={runQuickAction}
-                quickActionPending={
-                  quickActions[
-                    selectedPlugin.packageId as "dlubal-rfem" | "rhino"
-                  ]
-                }
-                operation={
-                  operations[
-                    selectedPlugin.packageId as "dlubal-rfem" | "rhino"
-                  ]
-                }
-                fixtureActions={fixtureActions}
+                quickActionPending={quickActions[selectedPlugin.packageId]}
+                operation={operations[selectedPlugin.packageId]}
                 plugin={selectedPlugin}
                 onClose={closeDetail}
+                onOpenThread={async (threadId) => {
+                  await aui.threads().switchToThread(threadId);
+                  router.push("/");
+                }}
               />
             ) : null}
           </section>

@@ -135,10 +135,15 @@ def test_phase4_profile_routes_commands_and_admission_order_are_locked() -> None
         if f"fn {name}(" in command_source
     ]
 
+    from app.security import auth as authorization
+    profile_source = inspect.getsource(authorization._capture_permission_profile)
+    assert ".get_or_initialize()" in profile_source
+    admission_source = inspect.getsource(authorization._admit_plugin_scope)
+    assert admission_source.index("await _capture_permission_profile()") < admission_source.index(
+        "await capture_logical_scope(")
     execution_source = inspect.getsource(agent_module.open_workspace_execution)
-    assert execution_source.index(".get_or_initialize()") < execution_source.index(
-        "resolver.resolve"
-    )
+    assert execution_source.index("resolve_logical_scope(") < execution_source.index("resolver.resolve")
+    assert execution_source.index("profile = scope.permission_profile") < execution_source.index("resolver.resolve")
 
 
 def test_offline_execute_identity_is_locked() -> None:

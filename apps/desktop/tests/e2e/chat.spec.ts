@@ -270,6 +270,18 @@ test.describe("Next.js App Router chat", () => {
       0,
     );
     await expect(stopButton).toBeVisible();
+    const activity = conversation.locator('[data-slot="run-activity"]');
+    await activity.getByRole("button").first().click();
+    await expect(activity.getByText("OpenD", { exact: true })).toBeVisible();
+    await expect(
+      conversation.locator('[data-slot="streaming-text"]'),
+    ).toHaveCount(0);
+    expect(runStartRequestCount).toBe(1);
+    await stopButton.click();
+    await expect(stopButton).toHaveCount(0);
+    await expect(composer).toBeEnabled();
+
+    await page.getByRole("button", { name: "打开产物区域" }).click();
     await expect(artifact).toBeVisible();
     await expect(artifact).toContainText(
       "对话产生的文件和可审查结果将在这里显示。",
@@ -284,21 +296,6 @@ test.describe("Next.js App Router chat", () => {
       .poll(async () => (await artifact.boundingBox())?.width)
       .not.toBe(widthBefore);
 
-    await expect
-      .poll(async () => {
-        const text = (await conversation.textContent()) ?? "";
-        return text.includes("OpenD") && !text.includes(FULL_ANSWER);
-      })
-      .toBe(true);
-    await expect(
-      conversation.locator('[data-slot="streaming-text"]'),
-    ).toHaveCount(0);
-    expect(runStartRequestCount).toBe(1);
-
-    await stopButton.click();
-    await expect(stopButton).toHaveCount(0);
-    await expect(composer).toBeEnabled();
-
     await composer.fill("取消后再次发送");
     await sendButton.click();
     await expect(
@@ -307,6 +304,12 @@ test.describe("Next.js App Router chat", () => {
     await expect(
       conversation.getByText(FULL_ANSWER, { exact: true }),
     ).toBeVisible();
+    await expect(activity).toHaveCount(2);
+    await expect(activity.first()).not.toHaveAttribute(
+      "data-status",
+      "complete",
+    );
+    await expect(activity.last()).toHaveAttribute("data-status", "complete");
     await expect(composer).toHaveText("");
     await expect.poll(() => runStartRequestCount).toBe(2);
   });
@@ -356,8 +359,8 @@ test.describe("Next.js App Router chat", () => {
     await composer.fill("复制动作第二轮");
     await sendButton.click();
     await expect(
-      conversation.getByText(FULL_ANSWER, { exact: true }).last(),
-    ).toBeVisible();
+      conversation.getByText(FULL_ANSWER, { exact: true }),
+    ).toHaveCount(2);
 
     const messages = conversation.locator(
       '[data-slot="aui_assistant-message-root"]',
@@ -428,7 +431,10 @@ test.describe("Next.js App Router chat", () => {
     });
     await expect(historyItem).toBeVisible();
 
-    await navigation.getByRole("button", { name: "新对话" }).click();
+    await navigation
+      .getByRole("button", { name: "新对话", exact: true })
+      .and(navigation.locator('[data-slot="sidebar-menu-button"]'))
+      .click();
     await expect(
       conversation
         .locator('[data-slot="aui_user-message-root"]')
@@ -491,7 +497,10 @@ test.describe("Next.js App Router chat", () => {
       name: /缺失状态测试/u,
     });
     await expect(historyItem).toBeVisible();
-    await navigation.getByRole("button", { name: "新对话" }).click();
+    await navigation
+      .getByRole("button", { name: "新对话", exact: true })
+      .and(navigation.locator('[data-slot="sidebar-menu-button"]'))
+      .click();
 
     let suppressedStates = 0;
     await page.route("**/threads/*/state", async (route) => {

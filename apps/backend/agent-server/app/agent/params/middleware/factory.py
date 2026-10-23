@@ -11,9 +11,11 @@ from langchain.agents.middleware import (
     wrap_model_call,
     ModelCallLimitMiddleware,
     TodoListMiddleware,
-    ToolCallLimitMiddleware,
 )
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
+
+from app.agent.run_context import EffectiveRunContext
+from app.agent.params.middleware.run_activity import RunActivityMiddleware
 
 from app.agent.params.middleware.retry import (
     create_model_retry_middleware,
@@ -35,7 +37,6 @@ from app.agent.plugin_runtime.catalog import PluginToolCatalog
 from app.agent.plugin_runtime.composition import get_plugin_runtime_composition
 
 _MAX_MODEL_CALLS_PER_RUN = 24
-_MAX_SUBAGENT_DELEGATIONS_PER_RUN = 1
 
 
 def _parse_composer_references(text: str) -> list[tuple[str, str]]:
@@ -77,13 +78,12 @@ def create_composer_reference_middleware(*, plugin_catalog: PluginToolCatalog) -
             return await handler(request)
         skills = {}
         for skill in request.state.get("skills_metadata", []) or []:
-            match = re.fullmatch(r"/skills/([a-z][a-z0-9-]{0,63})/SKILL\.md", skill["path"])
+            match = re.fullmatch(r"/skills/(?:\.plugin-sources/(plugin-[0-9a-f]{16})/)?([a-z][a-z0-9-]{0,63})/SKILL\.md", skill["path"])
             if match:
-                skills[match[1]] = skill
-        descriptors = (
-            await get_plugin_runtime_composition().registry.eligible()
-            if any(kind == "plugin" for kind, _ in references) else ()
-        )
+                identifier = f"{match[1]}--{match[2]}" if match[1] else match[2]
+                # A trusted ID must designate exactly one actual metadata path.
+                # Never resolve a missing ID by native/display name.
+                skills[identifier] = None if identifier in skills else skill
         available_tools = {
             tool.get("name") if isinstance(tool, dict) else tool.name
             for tool in request.tools
@@ -98,10 +98,8 @@ def create_composer_reference_middleware(*, plugin_catalog: PluginToolCatalog) -
             else:
                 tools = [
                     entry.adapter_tool_name
-                    for descriptor in descriptors if descriptor.packageId == identifier
                     for entry in plugin_catalog.tools_by_adapter_name.values()
-                    if entry.connector_instance_id == descriptor.connectorInstanceId
-                    and entry.generation == descriptor.generation
+                    if getattr(getattr(entry, "plugin_identity", None), "packageId", None) == identifier
                     and entry.approval_preference != "block"
                     and entry.adapter_tool_name in available_tools
                 ]
@@ -124,6 +122,8 @@ def create_middleware_param(
     logger: logging.Logger,
     plugin_catalog: PluginToolCatalog | None = None,
     workspace_scope: object | None = None,
+    knowledge_subagent_name: str | None = None,
+    effective_run_context: EffectiveRunContext | None = None,
 ) -> list:
     approval = create_approval_middleware(
         registry_service=plugin_catalog,
@@ -132,20 +132,13 @@ def create_middleware_param(
         workspace_scope=workspace_scope,
     )
     middleware = [
+        RunActivityMiddleware(effective_run_context=effective_run_context),
         TodoListMiddleware(),
         create_runtime_tool_selection_middleware(),
-        # A task tool invokes a Deep Agents subagent. One delegation is enough for
-        # the current single-researcher setup; additional attempts return a
-        # ToolMessage so the parent can produce a response instead of looping.
-        ToolCallLimitMiddleware(
-            tool_name="task",
-            run_limit=_MAX_SUBAGENT_DELEGATIONS_PER_RUN,
-            exit_behavior="continue",
-        ),
         create_tool_retry_middleware(),
         approval,
-        KnowledgeCitationsMiddleware(),
         create_runtime_model_middleware(model_environment, logger),
+        KnowledgeCitationsMiddleware(knowledge_subagent_name=knowledge_subagent_name),
         create_model_retry_middleware(),
         # Final circuit breaker: ending emits an AI message and lets the LangGraph
         # stream complete when provider failures would otherwise cause a loop.

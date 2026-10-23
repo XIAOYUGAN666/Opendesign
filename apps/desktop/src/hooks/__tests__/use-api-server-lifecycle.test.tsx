@@ -69,7 +69,8 @@ describe("useApiServerLifecycle", () => {
 
   test("does not let a stale initial status overwrite a newer lifecycle event", async () => {
     let listener: ((snapshot: ApiServerLifecycleSnapshot) => void) | undefined;
-    let resolveStatus: ((snapshot: ApiServerLifecycleSnapshot) => void) | undefined;
+    let resolveStatus:
+      ((snapshot: ApiServerLifecycleSnapshot) => void) | undefined;
     const status = new Promise<ApiServerLifecycleSnapshot>((resolve) => {
       resolveStatus = resolve;
     });

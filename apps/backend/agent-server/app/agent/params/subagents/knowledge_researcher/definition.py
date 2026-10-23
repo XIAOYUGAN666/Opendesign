@@ -4,6 +4,7 @@ from deepagents.middleware.subagents import CompiledSubAgent
 from langchain.agents import create_agent
 from langchain.agents.structured_output import ToolStrategy
 from langchain_openai import ChatOpenAI
+from langchain_core.language_models.chat_models import BaseChatModel
 
 from app.agent.params.model.catalog import MODEL_INIT_KWARGS
 from app.agent.params.model.environment import ModelEnvironment
@@ -14,8 +15,9 @@ from app.agent.params.subagents.knowledge_researcher.middleware import (
 from app.agent.params.subagents.knowledge_researcher.prompts import DESCRIPTION, SYSTEM_PROMPT
 from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeResearchDraft
 from app.agent.params.subagents.knowledge_researcher.scope import KnowledgeResearchContext
-from app.agent.params.subagents.knowledge_researcher.tools import create_search_knowledge_tool
-from app.agent.params.subagents.knowledge_researcher.visuals import private_visual_invocation
+from app.agent.params.subagents.knowledge_researcher.tools import SearchClient, create_search_knowledge_tool
+
+KNOWLEDGE_SUBAGENT_NAME = "knowledge-researcher"
 
 
 def create_luna_research_model(model_environment: ModelEnvironment) -> ChatOpenAI:
@@ -30,24 +32,23 @@ def create_luna_research_model(model_environment: ModelEnvironment) -> ChatOpenA
 
 
 def create_knowledge_researcher(
-    *, model_environment: ModelEnvironment, context: KnowledgeResearchContext
+    *, model_environment: ModelEnvironment, context: KnowledgeResearchContext,
+    model: BaseChatModel | None = None, client: SearchClient | None = None,
 ) -> CompiledSubAgent:
-    """Compile a child without constructor-time API, Qdrant or provider calls.
+    """Use a native graph with only the authorized retrieval tool.
 
+    Declarative SubAgent adds filesystem tools in Deep Agents 0.7.18;
+    this business scope must not inherit those capabilities.
     Production registration remains gated on the real retrieval/Luna checks.
     """
-    model = create_luna_research_model(model_environment)
-    client = KnowledgeSearchClient()
-    search_tool, visual_cache = create_search_knowledge_tool(client=client, context=context)
+    model = model if model is not None else create_luna_research_model(model_environment)
+    client = client if client is not None else KnowledgeSearchClient()
     runnable = create_agent(
+        name=KNOWLEDGE_SUBAGENT_NAME,
         model=model,
-        tools=[search_tool],
+        tools=[create_search_knowledge_tool(client=client, context=context)],
         system_prompt=SYSTEM_PROMPT,
-        middleware=create_knowledge_middleware(visual_cache),
+        middleware=create_knowledge_middleware(),
         response_format=ToolStrategy(KnowledgeResearchDraft),
     )
-    return CompiledSubAgent(
-        name="knowledge-researcher",
-        description=DESCRIPTION,
-        runnable=private_visual_invocation(runnable, visual_cache),
-    )
+    return CompiledSubAgent(name=KNOWLEDGE_SUBAGENT_NAME, description=DESCRIPTION, runnable=runnable)

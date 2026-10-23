@@ -1,9 +1,43 @@
-import type { PluginError } from "@/lib/plugins/generated/host-contract";
+import type { PluginError } from "@/lib/plugins/generated/host-contract.v3";
+import type { PluginConnectionStateV1 } from "@/lib/plugins/generated/host-contract.v3";
+
+export function pluginConnectionMessage(
+  state: PluginConnectionStateV1,
+): string {
+  return {
+    unverified: "连接尚未验证",
+    missingSecret: "需要配置必需凭据",
+    storedUnverified: "凭据已保存，待验证",
+    softwareUnavailable: "软件或 API 服务暂不可用，请检查软件状态及网络连接",
+    unsupportedSoftwareVersion: "软件构建不兼容",
+    verifying: "正在验证连接",
+    authenticationFailed: "认证失败，请检查凭据",
+    authorizationRestricted: "API 授权受限",
+    quotaRestricted: "API 配额受限",
+    apiAccessRestricted: "API 访问受限，原因尚不能进一步区分",
+    connected: "已连接",
+  }[state];
+}
+
+export function pluginConfigurationError(error: unknown): string {
+  const category =
+    error && typeof error === "object" && "category" in error
+      ? error.category
+      : "resultUnknown";
+  if (category === "pluginBusy")
+    return "现有任务仍在使用插件。凭据和资源保持原状，请在原会话结束任务后重试。";
+  if (category === "missingSecret") return "请先保存插件必需凭据，再验证连接。";
+  if (category === "resultUnknown" || category === "hostUnavailable")
+    return "操作结果尚未确认。请读回状态核实，不要重复提交；连接尚未验证。";
+  return pluginOperationMessage(
+    typeof category === "string" ? category : "resultUnknown",
+  );
+}
 
 /** Safe, actionable guidance for the closed Host error union. */
 export const pluginOperationGuidance: Record<PluginError, string> = {
   revisionConflict: "插件状态已变化，请刷新后重试。",
-  missingSecret: "请先保存 Dlubal API 密钥。",
+  missingSecret: "请先保存插件必需凭据。",
   secretStoreUnavailable: "Windows 凭据管理器当前不可用。",
   secretStateUnknown: "无法确认凭据状态，请重试。",
   invalidContract:
@@ -12,7 +46,8 @@ export const pluginOperationGuidance: Record<PluginError, string> = {
   releaseExpired: "该发布已过期，请等待新的签名发布。",
   releaseRevoked: "该发布已被撤销，请刷新发行目录。",
   downgradeRejected: "该发布低于已安装版本，已拒绝降级。",
-  artifactMismatch: "收到的安装包与签名目录不一致，已丢弃。",
+  artifactMismatch:
+    "插件制品或原生组件与已验证的发行记录不一致，请检查插件状态。",
   unsafeArchive: "安装包结构不安全，已拒绝解压。",
   tampered: "已安装内容与发布记录不一致，请使用明确的修复操作。",
   storageUnavailable: "无法写入插件数据目录，请检查磁盘空间与权限。",
@@ -26,9 +61,9 @@ export const pluginOperationGuidance: Record<PluginError, string> = {
   providerStartFailed: "Provider 启动失败，请检查插件状态后重试。",
   providerExited: "Provider 进程已退出，请使用插件页面的重试操作恢复连接。",
   portInUse: "首选端口被占用，可点击“重新分配端口”。",
-  pluginBusy: "插件仍有在途操作，请稍后重试或强制停止。",
+  pluginBusy: "插件仍有在途操作，请稍后重试。",
   agentUnavailable: "Agent Server 未连接，请先恢复 Agent Server 连接。",
-  attachmentRejected: "Rhino 连接校验未通过。请保持 Rhino 打开并显式重试连接。",
+  attachmentRejected: "插件连接安全校验未通过。请检查插件诊断后显式重试连接。",
   catalogUnavailable: "当前环境没有可用的签名发布，请刷新发行目录后重试。",
   unsupportedOperation: "当前插件不支持此操作。",
   unsupportedRhinoVersion:
@@ -44,7 +79,7 @@ export const pluginOperationGuidance: Record<PluginError, string> = {
   toolCatalogMismatch:
     "Agent 发现的工具与签名发布目录不一致，工具已关闭。请刷新插件状态并更新到匹配的签名发布。",
   resultUnknown:
-    "该操作可能已经执行。请先检查 Rhino 模型和文档结果；确认状态前不要再次提交同一操作。",
+    "该操作可能已经执行。请先检查工程软件中的模型和文档结果；确认状态前不要再次提交同一操作。",
 };
 
 const lifecycleGuidance = {

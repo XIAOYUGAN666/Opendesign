@@ -16,6 +16,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -413,13 +414,18 @@ class WorkspaceTaskOverlayStage(Base):
             name="workspace_task_overlay_stages_body_sha256",
         ),
         CheckConstraint(
-            "state IN ('staging', 'sealed')",
+            "state IN ('staging', 'sealed', 'abandoned')",
             name="workspace_task_overlay_stages_state_check",
         ),
         CheckConstraint(
             "(state = 'staging' AND sealed_at IS NULL) OR "
-            "(state = 'sealed' AND sealed_at IS NOT NULL)",
+            "(state IN ('sealed', 'abandoned') AND sealed_at IS NOT NULL)",
             name="workspace_task_overlay_stages_sealed_at_check",
+        ),
+        CheckConstraint(
+            "abandoned_blob_keys IS NULL OR "
+            "(state = 'abandoned' AND jsonb_typeof(abandoned_blob_keys) = 'array')",
+            name="workspace_task_overlay_stages_abandon_receipt_check",
         ),
     )
 
@@ -434,6 +440,9 @@ class WorkspaceTaskOverlayStage(Base):
         String(16), nullable=False, default=WorkspaceTaskOverlayStageState.STAGING
     )
     sealed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    abandoned_blob_keys: Mapped[list[str] | None] = mapped_column(
+        JSONB(none_as_null=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

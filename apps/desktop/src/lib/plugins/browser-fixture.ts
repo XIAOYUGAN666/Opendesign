@@ -1,61 +1,27 @@
-import type { PluginViewV1 } from "./generated/host-contract";
-
-export const browserPluginCatalog: readonly PluginViewV1[] = Object.freeze([
-  Object.freeze({
-    schemaVersion: 1,
-    packageId: "dlubal-rfem",
-    displayName: "Dlubal RFEM",
-    presentation: Object.freeze({
-      iconKey: "dlubalRfem" as const,
-      summary: "连接本机 RFEM 6，向 Agent 提供工程分析能力。",
-      overview: ["检测本机 RFEM 6 的兼容状态。"],
-      publisher: null,
-      links: [],
-    }),
-    pluginVersion: null,
-    connectorInstanceId: null,
-    generation: null,
-    revision: 1,
-    operationId: null,
-    error: null,
-    detail: Object.freeze({
-      kind: "dlubalRfem" as const,
-      softwareState: "notDetected" as const,
+import type { PluginViewV2 } from "./generated/host-contract.v3";
+export const browserPluginCatalog: readonly PluginViewV2[] = Object.freeze(
+  [
+    ["dlubal-rfem", "Dlubal RFEM"],
+    ["rhino", "Rhino"],
+  ].map(([packageId, displayName]) =>
+    Object.freeze({
+      schemaVersion: 2,
+      packageId,
+      displayName,
+      enabled: false,
+      engineeringReady: false,
+      mcpReady: false,
       installationState: "notInstalled" as const,
-      processState: "stopped" as const,
-      attachmentState: "detached" as const,
-      credentialConfigured: false,
-      secretRevision: 0,
-      detectedSoftware: null,
+      revision: 1,
+      presentation: Object.freeze({
+        name: displayName,
+        category: "engineering",
+        iconKey: packageId,
+      }),
+      connectionSettings: Object.freeze({
+        state: "unverified" as const,
+        secretSlots: [],
+      }),
     }),
-  }),
-  Object.freeze({
-    schemaVersion: 1,
-    packageId: "rhino",
-    displayName: "Rhino",
-    presentation: Object.freeze({
-      iconKey: "rhino" as const,
-      summary: "连接本机 Rhino 8 与 Grasshopper 建模能力。",
-      overview: ["检测本机 Rhino 8 与 Bridge 状态。"],
-      publisher: null,
-      links: [],
-    }),
-    pluginVersion: null,
-    connectorInstanceId: null,
-    generation: null,
-    revision: 1,
-    operationId: null,
-    error: null,
-    detail: Object.freeze({
-      kind: "rhino" as const,
-      softwareState: "notDetected" as const,
-      installationState: "notInstalled" as const,
-      connectionState: "waitingForRhino" as const,
-      providerState: "stopped" as const,
-      attachmentState: "detached" as const,
-      nativePackageVersion: null,
-      activationRequired: false,
-      ready: false,
-    }),
-  }),
-]);
+  ),
+);

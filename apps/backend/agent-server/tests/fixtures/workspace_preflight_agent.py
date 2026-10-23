@@ -3,6 +3,11 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timezone
 from typing import Annotated
+from uuid import UUID
+import inspect
+
+from langchain_core.runnables import ensure_config
+from app.agent.params.middleware.run_activity import RunSummaryRecord, SourceActivityRecord
 
 from langchain.agents.middleware.todo import Todo
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, RemoveMessage, ToolMessage
@@ -64,6 +69,11 @@ def _prompt(state: ChatState) -> str:
         ),
         "",
     )
+
+
+def _answer_id(state: ChatState, suffix: str) -> str:
+    user = next(message for message in reversed(state["messages"]) if message.type == "human")
+    return f"{user.id}:{suffix}"
 
 
 def chain_prelude_node(state: ChatState) -> dict[str, object]:
@@ -146,7 +156,7 @@ async def answer_node(state: ChatState) -> dict[str, object]:
     global _consumed_fault_inputs
     user_text = " ".join(str(message.content) for message in state["messages"])
     if "验证工具活动" in user_text or "phase6 工具审批" in user_text or "验证思维链" in user_text:
-        await asyncio.sleep(1.2)
+        await asyncio.sleep(3 if "取消" in user_text else 1.2)
         tool_ai = next(
             message
             for message in state["messages"]
@@ -174,7 +184,7 @@ async def answer_node(state: ChatState) -> dict[str, object]:
 
     await asyncio.sleep(0.08)
     update: dict[str, object] = {
-        "messages": [AIMessage(id="workbench-answer", content=FULL_ANSWER[:5])],
+        "messages": [AIMessage(id=_answer_id(state, "workbench-answer"), content=FULL_ANSWER[:5])],
         "fault_pending": fault_pending,
     }
     if "验证任务列表" in user_text:
@@ -204,14 +214,14 @@ async def complete_node(state: ChatState) -> dict[str, object]:
     if "验证工具活动" in user_text or "phase6 工具审批" in user_text:
         await asyncio.sleep(0.4)
         return {
-            "messages": [AIMessage(id="workbench-answer-final", content=FULL_ANSWER)],
+            "messages": [AIMessage(id=_answer_id(state, "workbench-answer-final"), content=FULL_ANSWER)],
         }
     await asyncio.sleep(5 if state.get("todos") else 1.5)
     answer = PARTIAL_ANSWER if state.get("fault_pending", False) else FULL_ANSWER
     update: dict[str, object] = {
         "messages": [
-            RemoveMessage(id="workbench-answer"),
-            AIMessage(id="workbench-answer-final", content=answer),
+            RemoveMessage(id=_answer_id(state, "workbench-answer")),
+            AIMessage(id=_answer_id(state, "workbench-answer-final"), content=answer),
         ],
     }
     if state.get("todos") and not state.get("fault_pending", False):
@@ -273,20 +283,64 @@ def fault_node(state: ChatState) -> dict[str, list[BaseMessage]]:
     return {}
 
 
+def _fixture_run(state: ChatState, *, create=False):
+    cfg = ensure_config().get("configurable", {})
+    try:
+        thread_id, transport_id = UUID(str(cfg["thread_id"])), UUID(str(cfg["run_id"]))
+    except (KeyError, ValueError):
+        return None
+    prior = next((item for item in reversed(state.get("ui", [])) if item.get("name") == "run_activity" and item["props"].get("recordKind") == "run" and not item["props"].get("terminal")), None)
+    if prior and not create:
+        return RunSummaryRecord.model_validate(prior["props"]).model_copy(update={"transport_run_id": transport_id})
+    return RunSummaryRecord(thread_id=thread_id, logical_run_id=transport_id, transport_run_id=transport_id, started_at=datetime.now(timezone.utc)) if create else None
+
+
+def fixture_start(state: ChatState):
+    record = _fixture_run(state, create=True)
+    if record:
+        push_ui_message("run_activity", record.model_dump(mode="json", by_alias=True, exclude_none=True), id=f"run:{record.thread_id}:{record.logical_run_id}")
+    return {}
+
+
+def annotated_node(function, classification):
+    async def invoke(state: ChatState):
+        result = function(state)
+        if inspect.isawaitable(result): result = await result
+        record = _fixture_run(state)
+        if record:
+            for message in result.get("messages", []):
+                if not isinstance(message, AIMessage): continue
+                source = SourceActivityRecord(thread_id=record.thread_id, logical_run_id=record.logical_run_id, transport_run_id=record.transport_run_id, source_message_id=message.id, classification=classification)
+                push_ui_message("run_activity", source.model_dump(mode="json", by_alias=True, exclude_none=True), id=f"run-source:{record.logical_run_id}:{message.id}", message=message)
+        return result
+    return invoke
+
+
+def fixture_finish(state: ChatState):
+    result = fault_node(state)  # An exception cannot publish a successful terminal.
+    record = _fixture_run(state)
+    if record:
+        terminal = record.model_copy(update={"terminal": "complete", "terminal_at": datetime.now(timezone.utc)})
+        push_ui_message("run_activity", terminal.model_dump(mode="json", by_alias=True, exclude_none=True), id=f"run:{record.thread_id}:{record.logical_run_id}")
+    return result
+
+
 builder = StateGraph(ChatState)
-builder.add_node("chain_prelude", chain_prelude_node)
-builder.add_node("activity", activity_node)
+builder.add_node("chain_prelude", annotated_node(chain_prelude_node, "commentary"))
+builder.add_node("activity", annotated_node(activity_node, "commentary"))
 builder.add_node("approval", approval_node)
-builder.add_node("answer", answer_node)
-builder.add_node("complete", complete_node)
-builder.add_node("fault", fault_node)
-builder.add_node("chain_reply", chain_reply_node)
-builder.add_node("chain_growth", chain_growth_node)
-builder.add_node("chain_tool", chain_tool_node)
-builder.add_node("chain_finish", chain_finish_node)
-builder.add_node("chain_final_growth", chain_final_growth_node)
+builder.add_node("answer", annotated_node(answer_node, "commentary"))
+builder.add_node("complete", annotated_node(complete_node, "answer"))
+builder.add_node("fault", fixture_finish)
+builder.add_node("chain_reply", annotated_node(chain_reply_node, "commentary"))
+builder.add_node("chain_growth", annotated_node(chain_growth_node, "commentary"))
+builder.add_node("chain_tool", annotated_node(chain_tool_node, "commentary"))
+builder.add_node("chain_finish", annotated_node(chain_finish_node, "answer"))
+builder.add_node("chain_final_growth", annotated_node(chain_final_growth_node, "answer"))
+builder.add_node("fixture_start", fixture_start)
+builder.add_edge(START, "fixture_start")
 builder.add_conditional_edges(
-    START,
+    "fixture_start",
     lambda state: "chain_prelude" if "验证思维链" in _prompt(state) else "activity",
     {"chain_prelude": "chain_prelude", "activity": "activity"},
 )

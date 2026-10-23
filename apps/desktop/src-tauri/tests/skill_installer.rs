@@ -20,7 +20,7 @@ fn install_is_idempotent_and_digest_bound() {
     let installed = host.install(&original.id, &original.digest, None).unwrap();
     let snapshot = host.host_snapshot().unwrap();
     assert_eq!(snapshot.skills.len(), 1);
-    assert_eq!(snapshot.skills[0].digest, installed.digest);
+    assert_eq!(snapshot.skills[0].digest.as_str(), installed.digest);
     assert!(snapshot.skills[0].trusted);
     assert_eq!(snapshot.skills[0].files.len(), installed.files.len());
     assert_eq!(installed.install_state, SkillInstallStateV1::Installed);
@@ -60,7 +60,7 @@ fn local_install_requires_separate_digest_bound_trust() {
             .unwrap()
             .skills
             .iter()
-            .find(|skill| skill.id == installed.id)
+            .find(|skill| skill.id.as_str() == installed.id)
             .unwrap()
             .trusted
     );
@@ -76,7 +76,7 @@ fn local_install_requires_separate_digest_bound_trust() {
             .unwrap()
             .skills
             .iter()
-            .find(|skill| skill.id == confirmed.id)
+            .find(|skill| skill.id.as_str() == confirmed.id)
             .unwrap()
             .trusted
     );

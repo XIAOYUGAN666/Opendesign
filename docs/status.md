@@ -1,8 +1,16 @@
 # 当前状态
 
-2026-10-07，助手过程展示已实现并接通官方 Chain of thought：生产入口为 [默认 Thread 消息](../apps/desktop/src/components/assistant-ui/elements/thread.aui.tsx)，通过官方 GroupedParts 管理 part scope，并用[展示组合](../apps/desktop/src/components/assistant-ui/elements/chain-of-thought.aui.tsx) 补充文字归组与外层锁定；旧 assistant-message/session-timeline 已移除。过程文字随新思考／工具立即归位，回复开始收起一次，后续 token 保留手动展开选择；未来事件未到达时，尾部文字仍只能是回复候选。知识引用门禁保留在同消息文本 renderer。
+2026-10-20，插件正式发行与市场为**已发布并接通**：经明确批准，官方插件仓库公开 RFEM 0.1.1、Rhino 0.1.15，正式 Marketplace 序号 1 使用发行流程生成的 `published/` 签名视图。两份公开 ZIP 与收据匿名下载、当前 Host 公钥验签及完整制品复验通过；真实 Host 市场刷新固定同一 Git commit，并可重新打开已验证离线缓存。对应源码和四项 CI 见[正式市场提交](https://github.com/XIAOYUGAN666/opendesign-plugins/commit/af517f7007d40622f40f2338194ed1a43b10cd1a)。这项发行证据不替代工程后条件验收，T36 旧实现退役与最终复验已于 2026-10-21 完成（检查限制见下文）；下方带任务编号的测试数字是各阶段历史证据。
 
-本轮 typecheck、static build、全量 Jest（97 suites / 437 tests）、lint（0 errors / 3 warnings）、文档检查与 diff 检查通过；过程专项标准/browser 两套各 4 项通过。Agent focused 为 578 passed，最终 full pytest 使用独立状态目录为 662 passed / 49 skipped，新增夹具 2 项验证真实消息 chunk 与普通聊天路径隔离。标准 E2E 为 38/44，browser 为 23/24，知识引用为 8/9；剩余失败涉及产物区、复制按钮、旧同名定位与已不存在的 Refresh 预期，不能声称全量 E2E 通过。全量 format check 的未改动文件问题仍开放。Windows Tauri 已实测历史渲染、内层详情和真实运行的处理锁定、回复自动收起及展开保持；该运行仅执行只读目录／技能查询，当前未挂载 Rhino 工具，不能作为真实 Rhino 读取或 Provider 验收证据。验证入口见 [测试](development/testing.md) 与 [过程 E2E](../apps/desktop/tests/e2e/tool-activity.spec.ts)。
+统一插件维护、配置与前端为**已实现并接通**：[Manager](../apps/desktop/src-tauri/src/plugins/manager.rs)／[Installer](../apps/desktop/src-tauri/src/plugins/host/installer.rs) 沿原 Agent 维护 authority 完成可信 staging、最终许可、更新／卸载及精确 ACK；默认保留配置与凭据，purge 要求真实卸载结算。未结／unknown 继续保护资源，不自动重放工程动作。[通用配置面板](../apps/desktop/src/components/plugins/plugins/plugin-configuration-panel.tsx) 使用 Manifest、签名配置 Schema、V3 typed clients 和独立 secret API，安装／开启／激活／工程连接分离，保存 Key 不等于认证。真实默认 Host 安装、缺 Key 引导、更新／卸载与原生生命周期证据见本页插件边界和 [Host 规范](../apps/desktop/docs/tauri-engineering.md#通用插件契约与当前兼容边界)。
+
+逻辑 Run 冻结与审批结束为**已实现并接通**：[Run scope](../apps/backend/agent-server/app/agent/plugin_runtime/run_scope.py)、[审批 coordinator](../apps/backend/agent-server/app/security/approval_resume.py) 与 [Workspace owner](../apps/backend/api-server/src/modules/workspaces/service.py) 使用原官方 Runtime／SDK。普通配置、权限和 Skills 在下一新逻辑 Run 生效；审批恢复保留原快照。半成功结束、unknown 或 owner 尚未结算时保留引用；实际凭据失效、断连与硬限制不会被快照掩盖。真实软件与 A/B/C、Stop／Respond 联合证据来自 T32–T34，未执行组合仍保留为限制。
+
+插件 Skills 为**已实现并接通**：Host 从签名 inventory 提取有界原文件，与独立导入合并到同一个 Skills snapshot；Agent 冻结来源和 revision，关闭只撤销新任务来源，旧任务资产及引用继续保护。Composer 复用官方 assistant-ui attachment presentation 与唯一运行时，不修改原独立 Skills 导入。声明与自动化生命周期证据不等于任意真实模型已选择并执行某个 Skill。
+
+2026-10-13，开发阶段明确只维护当前官方架构：已删除旧知识引用 reader/renderer、旧 Thread 只读展示、前端版本 metadata 镜像及其测试；服务器当前 graph schema 标记、严格运行准入、权限和审批保留，原生子会话 ReadonlyThreadProvider 不属于兼容代码。Task 11 的旧运行兼容／切换验收明确不适用，不再作为迁移完成门槛。此前 scoped views 浏览器修复、唯一 Runtime、TaskCard/TaskTray/RunActivity、并发 3 和安全来源校验保留。本轮只进行受影响的静态/类型、单元和合成浏览器验证，结果见[联合验收清单](../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md)；真实 Tauri/Provider/知识服务、子审批 UI 与长期 checkpoint 暂不执行，不用本轮合成结果替代。未修改真实用户数据或部署。
+
+此前旧过程界面的验证记录（不作为此次官方迁移证据）：typecheck、static build、全量 Jest（97 suites / 437 tests）、lint（0 errors / 3 warnings）、文档检查与 diff 检查通过；过程专项标准/browser 两套各 4 项通过。Agent focused 为 578 passed，最终 full pytest 使用独立状态目录为 662 passed / 49 skipped，新增夹具 2 项验证真实消息 chunk 与普通聊天路径隔离。标准 E2E 为 38/44，browser 为 23/24，知识引用为 8/9；剩余失败涉及产物区、复制按钮、旧同名定位与已不存在的 Refresh 预期，不能声称全量 E2E 通过。全量 format check 的未改动文件问题仍开放。Windows Tauri 已实测历史渲染、内层详情和真实运行的处理锁定、回复自动收起及展开保持；该运行仅执行只读目录／技能查询，当前未挂载 Rhino 工具，不能作为真实 Rhino 读取或 Provider 验收证据。验证入口见 [测试](development/testing.md) 与 [过程 E2E](../apps/desktop/tests/e2e/tool-activity.spec.ts)。
 
 项目编辑与 Workspace 统一身份已实现：UI 统一称“项目”，业务代码、路由、metadata、附件/审批 scope 和数据库统一为 Workspace。侧边栏提供悬停/聚焦菜单、重命名与删除弹窗；删除仅隐藏列表入口，原会话进入未分组并保留目录绑定。创建/重加同一目录复用原 ID。完整路径通过 Tauri 专用 IPC 展示。职责和结构见 [Desktop 架构](../apps/desktop/docs/architecture.md#项目目录与编辑)。
 
@@ -64,9 +72,9 @@ Agent 广泛定向运行有 547 passed、1 个 Windows 子进程超时；full py
 | Todo 计划浮窗                           | 已实现并接通   | `todo-list.tsx`、`ThreadViewportControl`、Todo Jest、`test_todos.py`、`todo-list.spec.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | 只读当前根 graph 的 `todos`；确定性流式、交互与恢复验证通过，真实 model/Tauri smoke 未验证                                                                                                                                                                                                                  |
 | Tool/approval 产品 UI                   | 已实现并接通   | Approval Card、checkpointed tool activity、官方 Timeline/Tool Call/Thinking、Jest/pytest、deterministic Playwright、Phase 6 与工具活动真实 Tauri 部分验收                                                                                                                                                                                                                                                                                                                                                                                                                                             | 真实 WebView 已观察工具轮与单次审批恢复；完整实时视觉矩阵、拒绝路径、任意硬杀 durability 和外部 Provider 仍未闭环                                                                                                                                                                                           |
 | Runtime MCP discovery                   | 部分实现       | Agent plugin-runtime tests；RFEM 生产 8-tool Agent attachment；Rhino final-artifact/BridgeTestHost→真实 Agent `MCPAdapter` 70-tool discovery                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Rhino integration 尚未由真实 Tauri snapshot/真实 Rhino 验收；完整 approval/fault matrix 尚未验收                                                                                                                                                                                                            |
-| Dlubal RFEM 插件 Provider               | 部分实现       | `apps/backend/plugins/dlubal-rfem/`、8-tool contract、managed bootstrap、真实 RFEM 八工具验收                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | 固定 `dlubal.api==2.14.13`；制品/Agent 已接通真实 RFEM，native 拒绝/read-once 已验证，批准 mutation 与 Windows trace 待验收                                                                                                                                                                                 |
-| Rhino MCP 插件 Provider                 | 部分实现       | [flat `rhino_mcp/`](../apps/backend/plugins/rhino/rhino_mcp/)；70 tools / 4 resources / 2 prompts；Provider `387 passed`；Ruff/mypy/lock；native `net48;net8.0` build + CI 46 tests；双构建 capability digest 一致并由 signed-manifest verifier 接受；独立 `rhino-publisher-v1` v0.1.2 公开发行、匿名复验；Agent final full `579 passed, 43 skipped, 1 warning`；真实 Tauri v0.1.1 安装、Bridge/Provider/Agent 连接与 70 工具发现                                                                                                                                                                                      | v0.1.1 工具响应契约失败；v0.1.2 本机工具操作与 native trace 仍未验收；逐项见 Rhino checklist                                                                                                                                                                                                                   |
-| Desktop 插件管理                        | 部分实现       | [`/plugins` RFEM/Rhino 专属详情](../apps/desktop/src/components/plugins/plugins/plugin-detail-dialog.tsx); [Tauri shared Host 与 Rhino 生命周期](../apps/desktop/src-tauri/src/plugins/manager.rs); [OperationRegistry](../apps/desktop/src-tauri/src/plugins/operation.rs); [根级 PluginRuntimeProvider](../apps/desktop/src/components/plugins/plugins/plugin-runtime-provider.tsx); [Rhino lifecycle tests](../apps/desktop/src-tauri/tests/plugin_rhino_lifecycle.rs); production-signed Rhino catalog entry；2026-09-22 真实 Tauri 安装/恢复 journal 已到 `committed`，Yak 已发现 `rhino-mcp-bridge 0.1.0` | 双列目录与详情已在原生 Tauri 开发态检查；安装/更新的 Host operation 状态、真实下载字节进度、取消和重启中断恢复已有 deterministic Rust/Jest/Playwright 覆盖。本轮未执行真实 RFEM/Rhino 软件操作，Rhino 启动后的 Bridge/Agent acceptance 仍未执行。 |
+| Dlubal RFEM 插件 Provider | 已实现并接通 | [独立官方 RFEM 源码](https://github.com/XIAOYUGAN666/opendesign-plugins/tree/main/plugins/dlubal-rfem)、8 个原生工具、指定构建工程验收、Stable 0.1.1 和 Host 安装复验 | 缺 Key 可安装及预览，实际工程调用必须通过凭据与连接门槛；旧重复源码已退役，最终回归与默认 Host 冷启动已复验；检查限制见下文 |
+| Rhino MCP 插件 Provider | 已实现并接通 | [独立官方 Rhino 源码](https://github.com/XIAOYUGAN666/opendesign-plugins/tree/main/plugins/rhino)、70 项声明、实际工程后条件、Stable 0.1.15 与原生安装复验 | 软件正常启动后激活；三个泛执行工具默认禁用；旧重复源码已退役，最终回归与默认 Host 冷启动已复验；检查限制见下文 |
+| Desktop 插件管理 | 已实现并接通 | [通用插件 UI](../apps/desktop/src/components/plugins/plugins/plugin-detail-dialog.tsx)、[Host](../apps/desktop/src-tauri/src/plugins/manager.rs)、签名 Stable 市场、配置／凭据引导、权限、Run 冻结与安全维护 | 完整浏览器及全仓格式存在已记录的无关失败；默认 Host 已完成最终复验 |
 | Desktop 技能目录与启用                   | 部分实现       | `src-tauri/src/skills/`、`resources/skills/`、`/plugins/skills`、Agent `skill_runtime.py`、Rust/Agent/Jest、浏览器与原生 Tauri 开发态检查 | 内置真实 RFEM 技能默认未安装；原生 WebView 已验证内置安装、启用、停用、卸载和本机目录导入、显式信任、重启持久化。命令行临时启用打包生成的未签名 MSI 文件表含两个目录和五个技能文件，release 技能资源与已签名源码逐字节一致，构建工具不在 MSI 中。默认配置仍不打包；安装后资源加载与完整真实同 Thread 技能使用尚未验证。 |
 | Windows production packaging            | 部分实现       | RFEM frozen private CPython 双构建/独立验证、SBOM、publisher-v1 签名、公开 fixed-HTTPS GitHub Release；Rhino v0.1.2 双构建/独立验证、`rhino-publisher-v1` 签名、[公开固定 HTTPS Release](https://github.com/XIAOYUGAN666/rhino-mcp-releases/releases/tag/plugin-rhino-v0.1.2)、匿名下载摘要复验及 bundled catalog 信任测试                                                                                                                                                                                                                                                                            | 发布与匿名复验已通过；Rhino v0.1.2 本机工具操作、更新与完整生命周期证据仍开放；RFEM 的生产与 live 证据不外推到 Rhino                                                                                                                                                                                               |
 | Business API                            | 已实现并接通   | `apps/backend/api-server/`、Alembic `0006` head、PostgreSQL integration、API/Tauri smoke                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | 已覆盖 Workspace 与 Phase 3 Workspace sync；user/account/RBAC、Approval Card 仍缺失，permission profile 由 Agent Server 所有                                                                                                                                                                                  |
@@ -109,110 +117,21 @@ Prettier、static build 及 knowledge Playwright 通过；Rust format/test/Clipp
   `apps/desktop/AGENTS.md` 与 `src/hooks/__tests__/use-api-server-lifecycle.test.tsx`
   失败，未改写这些文件。
 
-## Desktop 插件与 Dlubal RFEM 当前边界（P1 runtime 已接通，native acceptance 部分完成）
+## 统一插件当前边界（已接通；旧实现退役与最终回归进行中）
 
-新插件包位于 `apps/backend/plugins/dlubal-rfem`，保持 RFEM-only 与
-`dlubal.api==2.14.13`，通过一次性核验的官方 `dlubal-mcp==1.0.14` 来源初始化。
-managed mode 只接受 Host 通过匿名管道传入的手动密钥；Host/UI 不发现、导入、迁移或修改
-Dlubal `config.ini`，官方 SDK 自身的 value-only 内部行为保持原样。Provider 的 8 个工具、
-鉴权、一次启动 envelope、执行 journal 与自包含构建/验证均有自动化证据。
+官方源码唯一 owner 为 [opendesign-plugins](https://github.com/XIAOYUGAN666/opendesign-plugins)，RFEM 与 Rhino 保持独立项目、环境、版本和密钥。主程序消费自包含签名制品；Provider 不 import Agent／API，Agent 不 import Provider，安装后的应用不依赖两个源码 checkout 的互相路径。
 
-Agent Server 已用标准 MCP config/transport 建立 Host snapshot、lease、每 run tool catalog、
-偏好和 action-bound execution gate。Tauri 已加入签名/反回滚校验、事务安装恢复、Windows
-Credential Manager、RFEM 注册表与 Authenticode 只读检测、固定私有 Python bootstrap、Job
-Object 回收和 14 个窄 IPC command；应用退出顺序是 Provider → Agent → API。`/plugins`
-复用现有全局 shell 与唯一 `MyAssistantProvider`，普通浏览器只显示目录、发行包 8-tool
-预览和“请在桌面应用中使用”，不会模拟生产 native mutation。
+用户已最终批准 RFEM 0.1.1、Rhino 0.1.15、市场序号 1。两 Stable Release 采用原获批字节公开；正式 `published/` 视图与签名市场绑定一致，匿名下载、生产 Host 验签、正式来源刷新及离线缓存重开已复验。未发布开发源码不改变 Stable；后续版本仍需最终发布确认。
 
-生产 catalog 已固定到公开分发仓库的 `plugin-dlubal-rfem-v0.1.0` release。最终 artifact
-通过两次相同摘要构建、隔离验证和 repository-external `publisher-v1` 签名；Rust 公钥
-信任根与 Python signer/Rust verifier 固定 payload 互操作测试通过。
-使用用户明确授权的临时密钥经匿名 stdin 启动自包含 Provider 后，八个工具按发布目录顺序
-连接真实 RFEM `6.14.0013.249`，完成一次性模型写入、计算、脚本标记、journal 查询、结果
-身份/哈希读取与无保存清理。真实 Agent `MCPAdapter` 还通过了完整目录摘要、error ToolMessage、
-transport loss、drain 和 generation replacement gate。密钥未写入 repository、文件、环境、
-命令参数或输出；测试结束后仍应按用户计划注销。
+当前通用 UI／Host 支持安装默认开启、配置、凭据状态、逐工具权限、更新和卸载。真实默认 Host 复验中，RFEM 安装完成、首次密码框为空并选择稍后设置，状态为缺 Key，8 项预览可见，工程调用不可用；Rhino 0.1.15 安装与 Yak 处理完成，软件未运行时如实等待激活，70 项预览可见。密钥保存在 Credential Manager，保存与真实只读认证分别结算；认证失败、软件不可用和 API 授权／额度限制不得混报。
 
-真实 Tauri WebView 已从最终 HTTPS asset 安装插件、手动保存 Credential Manager key、启动
-Provider、附加 Agent 并显示八个运行时工具；当前 approval card 的 read-once 与 write/calculate
-拒绝、端口占用后重分配、Provider crash、Agent restart/reattach 及 app-exit 进程树清理已实测。
-解锁并重启单实例 RFEM 后，原生 Provider 诊断通过，且正式安装保持单 worker、单 listener、
-Agent attachment 与八工具发现。新的 approval resume 在工具执行前因 E2B connect 断开而返回
-`SANDBOX_SESSION_LOST`，因此批准后的 write/calculate/script、script 拒绝重试、busy/force-stop、
-journal restart/no-replay 与 process-scoped 文件 trace 尚未完成，P1 最终 native gate 仍为部分验证。
-一次提升权限的 Procmon 捕获覆盖了 Provider 诊断；对 trace 与 app-private state 的 19,142 个文件、
-3,120,364,330 bytes 哨兵扫描未发现 Credential Manager value，但未过滤的系统级 trace 不能归因
-其中的 `config.ini` 字符串，不能替代 process-scoped gate。
-用户明确豁免 clean-user/VM 重装启动，该项保持未验证。旧实验 Provider tree 已删除，当前
-source/runtime 只保留 `apps/backend/plugins/dlubal-rfem`。GitHub 当前方案不支持
-required-reviewer Environment protection；P2 signed skills 与 P3 staged update、rollback、
-revocation、GC 和诊断扩展仍未实现。
+新逻辑 Run 的冻结配置、审批恢复、跨 Thread 资源保留、当前 Stop／Respond／结束任务及维护互斥已接入官方 LangGraph／Deep Agents、MCPAdapter 和唯一 assistant-ui Runtime。源码证据：[Agent plugin runtime](../apps/backend/agent-server/app/agent/plugin_runtime/)、[Host manager](../apps/desktop/src-tauri/src/plugins/manager.rs)、[通用详情](../apps/desktop/src/components/plugins/plugins/plugin-detail.tsx)。安全回归位于 [Host 事务与安装测试](../apps/desktop/src-tauri/src/plugins/manager_installed_tests.rs)、[Run 测试](../apps/backend/agent-server/tests/integration/test_plugin_graph_factory.py)和[插件前端测试](../apps/desktop/src/components/plugins/__tests__/)。
 
-2026-09-17 安装失败根因与修复：分发仓库一度不可匿名访问，安装报 `artifactMismatch`
-（下载器当时把私有仓库的 404 页面体当作资产比对长度）；仓库公开后真实资产与签名目录的
-名称、`171713545` 字节长度和 SHA-256 `574da922…4691f2` 完全一致，但安装转为报
-`downloadFailed`。原因不是包，而是下载器显式 `no_proxy()` 且 reqwest 未启用
-`system-proxy`，在本机只能经代理访问 GitHub 的环境里无法建立连接。现在下载走操作系统
-代理，信任边界不变：origin 仍由签名目录固定、只允许一跳 credential-free CDN 跳转、
-请求不带凭据、解压前仍校验字节长度与 SHA-256。下载器现使用 10 秒连接超时和 30 秒
-无数据读取超时，不对经慢速代理传输的健康大文件设置固定总时长。错误分类同时拆分为
-`downloadFailed`（未取得可用响应）、`downloadRejected`（非 2xx、超长响应或不可接受的
-跳转位置）与 `artifactMismatch`（长度可接受但字节不符），前端对全部公开类别给出中文
-可行动提示（`src/lib/plugins/plugin-error-guidance.ts`，并有覆盖生成契约的 Jest 测试）。
-确定性测试用 loopback fake origin 覆盖上述分支；另于 2026-09-22 在真实 Tauri 进程中
-执行 Rhino 安装请求，37.8 MB 签名资产经系统代理完整下载、解压和校验，失败恢复 journal
-清理 staging 并提交为 `committed`；Yak 安装后列表成功发现 `rhino-mcp-bridge (0.1.0)`。
-这证明了当前下载、安装、恢复和 Yak 解析链路，但不证明 Rhino 已启动或 Bridge/Agent 已接通。
+指定 RFEM `6.14.0013.249`、Rhino 8 `8.26.25349.19001` 已在新链路完成工程验收。RFEM 实际建模、计算与结果后条件已经核实；Rhino 实际工具与工程对象／图层后条件已经核实。Rhino 三个高风险泛执行入口仍默认禁用。T35 本身未新增工程调用，制品／UI 安装复验不能充作另一轮真实工程测试；详细软件证据继续保留在既有验收记录。
 
-2026-09-24 回归：真实 Rhino 安装操作在 `activating` 阶段报 `invalidContract`。本机 Yak `list` 实际退出成功并列出 `rhino-mcp-bridge (0.1.0)`，但中文用户目录使 stdout 包含非 UTF-8 字节，Host 把整段输出强制按 UTF-8 解码而误判失败。源码现按字节解析有界 Yak 列表；确定性 Yak 测试和本机只读 `Yak.exe list` 测试通过。重新构建的真实 Tauri 安装操作 `64f8cab5-0487-4d75-903b-bb95b019b651` 返回 `succeeded/completed`，随后 `list_plugins` 返回 `nativePackageVersion=0.1.0`、`installationState=activationPending`；Bridge/Agent 连接及 Rhino 工具操作仍须另验。安装完成事件曾只更新进度而未刷新插件快照，页面会短暂显示“安装完成 / 未安装”的矛盾状态；Frontend 已在操作终态重新获取 Host 快照。
+T35 修复后 Rust 529 通过／31 忽略、Clippy、前端 602 项 Jest、类型及静态构建通过；完整浏览器重跑有 1 项无关任务历史定位失败／1 专用 fixture 跳过，全量格式仍有既有失败，均未记为通过。T36 已移除主仓库 Provider 旧源码、固定注册及旧控制入口；独立审查发现的外部凭据删除后状态失真已修复，新增三项测试分别先失败后通过。最新完整 Agent 1296 passed／54 skipped、Desktop Jest 602 passed、Rust 499 passed／31 ignored；Clippy、类型、静态构建及当前契约检查通过。完整 Playwright 为 58 passed／1 skipped／1 无关 Todo 历史定位失败，全仓格式仍有 220 个既有文件失败。2026-10-21 用户精确删除已核实无当前安全引用的10份旧schema2终结UI日志后，默认Host冷启动通过，API／Agent ready；安装revision8与RFEM0.1.1／Rhino0.1.15保持不变，缺Key／待激活如实展示，Agent工具预览8／70及空活动引用读回成功，测试应用正常关闭。本轮没有工程调用或付费认证，启动同步完整性校验约3分钟。T36在批准的开发范围内完成；既有完整浏览器／格式失败仍为检查限制，不声明全仓全绿。工程 journal、unknown 证据、Thread／checkpoint、独立 Skills 和工程模型不因退役而删除。
 
-## Rhino MCP 插件当前边界（deterministic integration implemented；安装 slice 已实测；软件验收仍开放）
-
-Rhino 是与 RFEM 并列的软件包：Provider 源码位于 `apps/backend/plugins/rhino/rhino_mcp/`，
-没有 `provider/` 或 `src/` wrapper；Tauri 位于 `apps/desktop/src-tauri/src/plugins/rhino/`，
-共享通用安装/信任/进程 Host 位于同级 `plugins/host/`；Desktop `/plugins` 的 Rhino UI 与
-RFEM detail 分开。Tauri package owns Rhino identity、Yak install/recovery、authenticated Bridge
-control 与单一 Provider lifecycle；Agent owns standard MCP discovery、70 tools 的实际 catalog、
-preference、approval 和 execution admission；Provider owns MCP/Bridge tool contract、Rhino/GH
-session 与软件错误。Tauri 不启动/关闭 Rhino，不绑定 Rhino 文件、Workspace 或多实例选择。
-
-当前 deterministic / publication evidence（2026-09-21）：Provider `uv lock --check`、full pytest `386 passed`
-以及 Ruff/mypy 通过；Rhino Bridge dual-TFM build/test 对 `net48;net8.0` 零 warning/error、
-`45 passed`；capability digest 从两种实际编译的 Bridge registry 导出并要求一致，独立 verifier
-将 manifest 值与 Yak 中两个 TFM 的程序集重算结果匹配；两个 release archive byte-identical，SHA-256 为
-`6a363ffa98aeaa55645a3e1e27a07aeee09c054ae88bd75370b0b8c6ae8de494`，独立 verifier 接受
-1,960 个文件与 70/4/2 MCP inventory。v0.1.0 使用独立 `rhino-publisher-v1` 签名并发布到
-[中性公开仓库](https://github.com/XIAOYUGAN666/rhino-mcp-releases/releases/tag/plugin-rhino-v0.1.0)；匿名 GET 的 archive/catalog
-分别重现发布前 SHA-256（catalog：`b31d215b029da2cb30b148efdda587abfb88e63742db9352e3dbbb0edc415915`），生产签名由 Tauri verifier 接受。
-Agent Server final full `579 passed, 43 skipped, 1 warning`。
-前一轮全量测试曾有一个 Phase 0 profile-persistence 用例失败；该用例单独复跑通过，随后全量复跑通过。Final-artifact + BridgeTestHost process integration 通过；Tauri `cargo fmt --check`、Clippy、
-full Cargo suite、`cargo check` 通过；Desktop contract check、typecheck、Jest `86 suites / 397 tests`、
-lint（0 errors / 2 warnings）、plugin-targeted Prettier 与 Next production build 通过。共享
-`plugin-management.spec.ts` Rhino fixture case 在 full Playwright 中通过。
-
-2026-09-22 的真实 Tauri 安装请求已完成安装和恢复；随后 `list_plugins` 观察到
-`nativePackageVersion=0.1.0`、`installationState=activationPending`、等待 Rhino 启动的
-Provider 状态。由于本次没有启动或控制 Rhino，Bridge 注册、Agent attach 与工具操作仍未验收。
-
-2026-09-24 的续验在真实 Rhino 8 与 Tauri 中确认 v0.1.0 Bridge 注册、Provider 运行、Agent attach，
-Agent 发现 70 个工具；Desktop 插件页已合并重复状态、默认收起工具清单。真实聊天调用
-`get_document_summary` 返回 `invalidContract`：v0.1.0 原生 Bridge 的 `meta_data` 和图层字段
-不符合 Provider 的 response schema。v0.1.1 已签名发布并在本机安装；真实 Host 随后报告
-`nativePackageVersion=0.1.1`、`ready=true`、Agent `attached`，但四个只读调用仍返回
-`invalidContract`。原生 `describe_capabilities` 将 `perception` 返回为布尔值，而锁定契约要求对象；
-Provider 在调用其他工具前会先读取此能力声明，因此错误扩散到全部调用。v0.1.2 已修正该声明，
-并对齐物体、图层和属性响应字段；已通过生产签名、公开发布及匿名下载复验，本机更新与真实工具复验仍在进行。Rhino 工具能力保持部分实现，
-不能仅凭连接成功宣称可用。
-
-下列仍未关闭的 gate，不由上述确定性、公开发行或仅安装成功证据替代：
-
-- 生产发行、签名目录、匿名 refetch 与应用内 bundled catalog 已完成；[真实 Tauri + Rhino checklist](../apps/desktop/tests/e2e/rhino-plugin-tauri-checklist.md) 的 Case 1 为机器身份部分盘点，Case 2–3 已完成安装 slice 的部分验证，Case 4–14 仍 `OPEN / NOT RUN`。没有启动、关闭或控制 Rhino。
-- 完整 `pnpm run test:e2e` 为 22 passed / 8 failed；失败在 approval、chat、permission-profile、tool-activity，不在 Rhino 插件管理用例。它们尚未独立证实为 pre-existing，当前保持显式失败，不归为通过。
-- 全项目 `pnpm run format:check` 报 9 个非 Rhino plugin 文件格式差异；本轮只验证 Rhino/plugin-owned 文件的 targeted Prettier，不改写其它 owner 文件。
-- 本机当前 Rhino 8 `8.26.25349.19001` 及 bundled Yak 已由真实 Tauri 安装/恢复链路发现
-  `rhino-mcp-bridge (0.1.0)`；它不证明 Bridge 已加载、Agent 已 attach 或 Rhino/Grasshopper 操作成功。
-
-Rhino 8 Windows native Bridge 使用 `net48;net8.0`，遵循 [McNeel 当前 multi-target 指引](https://developer.rhino3d.com/guides/rhinocommon/moving-to-dotnet-core/)；官方 Yak 指南说明安装/卸载变更在 Rhino 下次启动时加载，因此启动权继续属于用户。
+2026-10-21 后续修复：Todo 新建会话的服务端创建时间未水合时保留官方 Runtime 新项优先顺序，避免超过20项时被时间0排序挤出预览；新增回归先失败后通过，完整浏览器59通过／1专用fixture跳过，Jest603通过，类型与静态构建通过。Prettier配置改为可自动识别的 `.prettierrc.json`，保留平台换行和Markdown人工断行，修复8处排版后全量格式检查通过；原有用户修改未格式化。Host原有生命周期已接入jitter和滚动十分钟最多五次崩溃重建，晚退出／首次身份绑定竞争均由负例覆盖；冻结源码完整Rust508通过／31忽略／0失败，Clippy、fmt、cargo check通过，未新增调度器。以上确定性测试与浏览器结果不替代新的实机恢复证明。现有检查命令见[测试](development/testing.md)，边界见[插件架构](architecture/plugin-delivery.md)。
 
 ## Phase 6 当前边界（已实现并接通）
 

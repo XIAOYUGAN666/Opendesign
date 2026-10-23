@@ -8,11 +8,9 @@ $ErrorActionPreference = "Stop"
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
 
 $devAgent = Join-Path $root "apps\backend\agent-server\.venv"
-$devRfem = Join-Path $root "apps\backend\plugins\dlubal-rfem\.venv"
 
 $allowedVenvs = @(
-    $devAgent,
-    $devRfem
+    $devAgent
 ) | ForEach-Object {
     [System.IO.Path]::GetFullPath($_).TrimEnd('\')
 }
@@ -105,18 +103,13 @@ function Sync-UvProject {
     }
 }
 
-function Install-RfemDevDependencies {
-    $project = Join-Path $root "apps\backend\plugins\dlubal-rfem"
-    Write-Host "Syncing Dlubal RFEM plugin development dependencies"
-    Sync-UvProject -ProjectPath $project -SyncArgs @("--frozen", "--extra", "test")
-    & uv pip check --python (Join-Path $devRfem "Scripts\python.exe")
-}
-
 New-UvVenv -Path $devAgent -Prompt "agent-server"
 Sync-UvProject -ProjectPath (Join-Path $root "apps\backend\agent-server")
-
-New-UvVenv -Path $devRfem -Prompt "dlubal-rfem-mcp"
-Install-RfemDevDependencies
+if ($LASTEXITCODE -ne 0) { throw "Agent Server dependency sync failed" }
+Invoke-InDirectory -Path (Join-Path $root "apps\backend\agent-server") -Script {
+    & (Join-Path $devAgent "Scripts\python.exe") -m scripts.patch_dev_runtime --apply
+    if ($LASTEXITCODE -ne 0) { throw "Agent Server dev runtime backport failed" }
+}
 
 Write-Host ""
 Write-Host "Python environments are synced with uv."

@@ -173,7 +173,7 @@ def create_app(
     owns_integrations = False
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async def service_lifespan(app: FastAPI) -> AsyncIterator[None]:
         nonlocal active_integrations, active_worker, owns_integrations
         health_check = getattr(app.state, "database_health_check", None)
         if health_check is None:
@@ -253,6 +253,14 @@ def create_app(
             if owns_integrations and active_integrations is not None:
                 await _close_owned_knowledge_integrations(active_integrations)
 
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        try:
+            async with service_lifespan(app):
+                yield
+        finally:
+            await owned_database_engine.dispose()
+
     app = FastAPI(
         docs_url="/docs" if development else None,
         redoc_url="/redoc" if development else None,
@@ -261,6 +269,7 @@ def create_app(
     )
     app.dependency_overrides[get_settings] = lambda: active_settings
     app.state.session_factory = create_session_factory(active_settings)
+    owned_database_engine = app.state.session_factory.kw["bind"]
     app.state.attachment_settings = active_settings
     app.state.api_server_data_dir = resolve_api_server_data_dir(active_settings.api_server_data_dir)
     app.state.workspace_task_expiry = WorkspaceTaskExpiry(

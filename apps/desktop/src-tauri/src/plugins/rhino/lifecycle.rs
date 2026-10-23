@@ -7,18 +7,11 @@
 use std::{path::PathBuf, sync::Mutex, time::Duration};
 
 use serde::{Deserialize, Serialize};
-use tokio::{
-    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    process::Child,
-};
 use zeroize::{Zeroize, Zeroizing};
 
-use crate::{
-    plugins::host::{
-        process::{attach_process_tree, provider_command},
-        types::{valid_connector_id, valid_digest, PluginError, MAX_REVISION},
-    },
-    process_tree::ProcessTreeGuard,
+use crate::plugins::host::{
+    runtime::ManagedProviderProcess,
+    types::{valid_connector_id, valid_digest, PluginError, MAX_REVISION},
 };
 
 use super::{
@@ -149,6 +142,22 @@ impl RhinoLifecycle {
         Ok(state.phase)
     }
 
+    /// Bridge leases advance independently of committed MCP resource generations.
+    /// The single control-pipe listener authenticates the returned candidate.
+    pub fn next_bridge_generation(&self, resource_candidate: u64) -> Result<u64, PluginError> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let next = state
+            .last_generation
+            .checked_add(1)
+            .map(|next| next.max(resource_candidate))
+            .filter(|next| *next > 0 && *next <= crate::plugins::host::types::MAX_REVISION)
+            .ok_or(PluginError::InvalidContract)?;
+        Ok(next)
+    }
+
     /// Records a Bridge session only after the Windows control-pipe authenticator has validated
     /// its process, registration, signed release, and ready frame.
     pub fn authenticate_bridge(
@@ -194,6 +203,45 @@ impl RhinoLifecycle {
         }
         state.phase = LifecyclePhase::DiscoveringTools;
         Ok(state.phase)
+    }
+
+    /// A synchronous commit fence for the existing authenticated native lease.
+    /// The callback must not await or re-enter this lifecycle owner.
+    pub fn with_authenticated_bridge<T>(
+        &self,
+        generation: u64,
+        commit: impl FnOnce() -> Result<T, PluginError>,
+    ) -> Result<T, PluginError> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        if state.active_generation != Some(generation)
+            || !matches!(
+                state.phase,
+                LifecyclePhase::StartingProvider
+                    | LifecyclePhase::DiscoveringTools
+                    | LifecyclePhase::Ready
+            )
+        {
+            return Err(PluginError::AttachmentRejected);
+        }
+        commit()
+    }
+
+    pub fn authenticated_bridge_generation(&self) -> Result<Option<u64>, PluginError> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        Ok(state.active_generation.filter(|_| {
+            matches!(
+                state.phase,
+                LifecyclePhase::StartingProvider
+                    | LifecyclePhase::DiscoveringTools
+                    | LifecyclePhase::Ready
+            )
+        }))
     }
 
     pub fn agent_discovered(&self, generation: u64) -> Result<LifecyclePhase, PluginError> {
@@ -540,8 +588,7 @@ struct BridgeEndpoint<'a> {
 }
 
 pub struct ProviderProcess {
-    child: Child,
-    _tree: ProcessTreeGuard,
+    runtime: ManagedProviderProcess,
     pub ready: ProviderReadyV1,
 }
 
@@ -551,16 +598,6 @@ impl ProviderProcess {
         bridge: &BridgeSession<P>,
     ) -> Result<Self, PluginError> {
         validate_provider_launch(launch, bridge)?;
-        let mut command = provider_command(
-            &launch.executable,
-            &launch.working_directory,
-            "rhino_mcp.managed_bootstrap",
-        )?;
-        let mut child = command
-            .spawn()
-            .map_err(|_| PluginError::ProviderStartFailed)?;
-        let pid = child.id().ok_or(PluginError::ProviderStartFailed)?;
-        let tree = attach_process_tree(pid)?;
         let mut envelope = Zeroizing::new(
             serde_json::to_vec(&StartupEnvelope {
                 schema_version: 1,
@@ -593,30 +630,17 @@ impl ProviderProcess {
             envelope.zeroize();
             return Err(PluginError::InvalidContract);
         }
-        let mut stdin = child.stdin.take().ok_or(PluginError::ProviderStartFailed)?;
-        let write = stdin.write_all(&envelope).await;
+        let started = ManagedProviderProcess::start(
+            &launch.executable,
+            &launch.working_directory,
+            "rhino_mcp.managed_bootstrap",
+            &envelope,
+            launch.generation,
+            PROVIDER_READY_TIMEOUT,
+        )
+        .await;
         envelope.zeroize();
-        write.map_err(|_| PluginError::ProviderStartFailed)?;
-        stdin
-            .shutdown()
-            .await
-            .map_err(|_| PluginError::ProviderStartFailed)?;
-        drop(stdin);
-
-        let stdout = child
-            .stdout
-            .take()
-            .ok_or(PluginError::ProviderStartFailed)?;
-        let mut reader = BufReader::new(stdout).take((MAX_STARTUP_BYTES + 1) as u64);
-        let mut line = Vec::new();
-        let length =
-            tokio::time::timeout(PROVIDER_READY_TIMEOUT, reader.read_until(b'\n', &mut line))
-                .await
-                .map_err(|_| PluginError::ProviderStartFailed)?
-                .map_err(|_| PluginError::ProviderStartFailed)?;
-        if length == 0 || length > MAX_STARTUP_BYTES || line.last() != Some(&b'\n') {
-            return Err(PluginError::ProviderStartFailed);
-        }
+        let (mut runtime, line) = started?;
         let ready: ProviderReadyV1 =
             serde_json::from_slice(&line).map_err(|_| PluginError::ProviderStartFailed)?;
         if ready.schema_version != 1
@@ -626,43 +650,20 @@ impl ProviderProcess {
             || ready.generation != launch.generation
             || ready.provider_build_id != launch.provider_build_id
             || ready.port != launch.provider_port
-            || child
-                .try_wait()
-                .map_err(|_| PluginError::ProviderStartFailed)?
-                .is_some()
+            || !runtime.is_running()?
         {
             return Err(PluginError::ProviderStartFailed);
         }
-        Ok(Self {
-            child,
-            _tree: tree,
-            ready,
-        })
+        runtime.observe(None);
+        Ok(Self { runtime, ready })
     }
 
     pub async fn is_running(&mut self) -> Result<bool, PluginError> {
-        match self.child.try_wait() {
-            Ok(None) => Ok(true),
-            Ok(Some(_)) => Ok(false),
-            Err(_) => Err(PluginError::ProviderExited),
-        }
+        self.runtime.is_running()
     }
 
-    pub async fn stop(mut self) -> Result<(), PluginError> {
-        if self
-            .child
-            .try_wait()
-            .map_err(|_| PluginError::ProviderExited)?
-            .is_some()
-        {
-            return Ok(());
-        }
-        let _ = self.child.start_kill();
-        tokio::time::timeout(PROVIDER_STOP_TIMEOUT, self.child.wait())
-            .await
-            .map_err(|_| PluginError::ProviderExited)?
-            .map_err(|_| PluginError::ProviderExited)?;
-        Ok(())
+    pub async fn stop(self) -> Result<(), PluginError> {
+        self.runtime.stop(PROVIDER_STOP_TIMEOUT).await
     }
 }
 

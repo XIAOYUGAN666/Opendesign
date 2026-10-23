@@ -88,6 +88,7 @@ async def test_admission_precedes_resolution_and_session_open_and_releases_ticke
     store = InMemoryStore(_profile().storage_value())
     events: list[str] = []
     thread_id, run_id, workspace_id = uuid4(), uuid4(), uuid4()
+    logical_id = uuid4()
 
     class OpenedSession:
         lease = SimpleNamespace(lease_id=uuid4())
@@ -168,12 +169,15 @@ async def test_admission_precedes_resolution_and_session_open_and_releases_ticke
     monkeypatch.setattr(agent_module, "WorkspaceExecutionSession", Session)
     runtime = SimpleNamespace(store=store)
     config = {"configurable": {"thread_id": str(thread_id), "run_id": str(run_id)}}
+    monkeypatch.setattr(agent_module, "resolve_logical_scope", lambda *_: SimpleNamespace(
+        logical_run_id=logical_id, reference="ps_" + "1" * 32, permission_profile=_profile()))
 
     async with agent_module.open_workspace_execution(
         config=config, runtime=runtime
     ) as execution:
         assert execution.session.started is False
-        assert execution.effective_run_context.logical_run_id == run_id
+        assert execution.effective_run_context.logical_run_id == logical_id != run_id
+        assert execution.effective_run_context.plugin_scope_ref == "ps_" + "1" * 32
         assert execution.effective_run_context.permission_profile_revision == 7
         assert events == ["resolver-created", "resolve"]
         updated = await composition.service(PermissionProfileRepository(store)).update(
@@ -183,6 +187,8 @@ async def test_admission_precedes_resolution_and_session_open_and_releases_ticke
         assert execution.effective_run_context.permission_profile == "ask_user"
         assert execution.effective_run_context.permission_profile_revision == 7
         assert await execution.session.ensure_workspace() is session
+        assert execution.session.effective_run_context.logical_run_id == logical_id
+        assert execution.session.effective_run_context.plugin_scope_ref == "ps_" + "1" * 32
 
     assert events == ["resolver-created", "resolve", "session-open"]
     assert len(Session.calls) == 1
@@ -199,7 +205,7 @@ async def test_admission_precedes_resolution_and_session_open_and_releases_ticke
         "workspace_id": workspace_id,
         "thread_id": thread_id,
         "run_id": run_id,
-        "logical_run_id": run_id,
+        "logical_run_id": logical_id,
         "workspace_binding_version": 3,
         "network_mode": "offline",
         "permission_profile_revision": 7,
@@ -290,6 +296,8 @@ async def test_full_access_creates_an_online_generation_after_admission(
     monkeypatch.setattr(agent_module, "WorkspaceExecutionSession", Session)
     runtime = SimpleNamespace(store=store)
     config = {"configurable": {"thread_id": str(thread_id), "run_id": str(run_id)}}
+    monkeypatch.setattr(agent_module, "resolve_logical_scope", lambda *_: SimpleNamespace(
+        logical_run_id=run_id, reference="ps_" + "2" * 32, permission_profile=_profile(profile="full_access")))
 
     async with agent_module.open_workspace_execution(
         config=config, runtime=runtime

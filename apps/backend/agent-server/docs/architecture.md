@@ -4,6 +4,14 @@
 
 UI 的“项目”在 Agent 代码中统一为 Workspace。`app/workspaces/` 校验不可变 Thread binding 并调用 API；`app/workspace_runtime/` 拥有运行、恢复与 sandbox，文件同步位于其 `filesystem/`；`app/control_api/workspace_runtime.py` 注册 `/workspace-runtime`；`app/agent/params/middleware/workspace_session/` 与 `backend/lazy_workspace.py` 接入官方 middleware/backend 扩展点。Auth、Runtime Context、附件、授权和 Store 仅使用 `workspace_id` / `workspaceId`，不常驻兼容旧字段。
 
+内部 Thread reader 接受 Auth 已写入的 `graph_schema_version` 元数据，保留严格未知字段拒绝与不可变 binding 校验；版本执行准入仍由原 Auth／`require_graph_schema_version()` 拥有，不在 Workspace DTO 复制版本策略。读取元数据成功不证明 Run、审批或工程执行成功。
+
+官方 `Threads.get` 同时返回当前 graph values。内部绑定客户端对完整响应使用现有 checkpoint 的 8 MiB 有界预算，元数据仍单独限制 64 KiB 并严格验证；只向调用者返回 Thread 身份和绑定元数据，不复制聊天状态。聊天历史超过 64 KiB 不能被当作绑定或 sandbox 丢失；runtime bearer、精确 Thread URL 与原 Auth 范围保持不变。
+
+开发态 checkpoint 继续由官方 Agent Server 拥有。锁定的 in-memory runtime 只在[开发安装步骤](../../../../docs/development/setup.md#agent-本地开发运行库修补)接受两行、版本和源码摘要固定的写盘登记修补；应用运行时没有第二个 saver、flush loop 或历史重建逻辑。`tests/integration/test_checkpoint_flush_registration.py` 覆盖空分片与临时 reader 登记，`test_agent_server_persistence.py` 通过官方 CLI 验证 state/history 读取后运行中落盘以及磁盘快照重启读回。测试使用独立目录和确定性 graph，不打开真实会话或工程软件，也不证明硬杀零丢失或桌面退出后恢复未完成任务。
+
+这些测试复制自己的临时磁盘状态前，使用 `tests/support/agent_server_process.py` 的有界 barrier，等待当前 checkpoint、对应 channel values 和必要 pending writes 均写入各自分片；只发现 Thread ID 或 checkpoint header 不能证明整份快照可复制。该检查仅属于独立 fixture，不读取真实应用私有数据，也不替代重启后通过官方 state/history 接口验证完整 values、审批和授权。
+
 项目列表可见性归 API 所有，Agent 不以 `isListed` 判断绑定或执行权限。隐藏入口不会改变 Thread metadata、checkpoint、binding version 或正在运行的任务。升级必须保持旧会话历史和授权范围；已结束的审计原始记录不全文替换。迁移流程与边界见[开发环境](../../../../docs/development/setup.md#workspace-命名升级)。
 
 ## 聊天附件边界
@@ -18,6 +26,14 @@ UI 的“项目”在 Agent 代码中统一为 Workspace。`app/workspaces/` 校
 
 作用域：`apps/backend/agent-server`。本文只记录当前 Agent Server 的 LangGraph 实现；目标系统形态见仓库级 [目标架构](../../../../docs/architecture/target-architecture.md)。
 
+## 插件维护的会话导航投影
+
+逻辑 scope 的资源结算先经官方 SDK 排除 pending/running Run，再查既有 Store 的未结 ExecutionAttempt。已知未结 attempt 直接保留引用，不重复扫描历史和构建 checkpoint 读取图；空查询不证明可释放，仍须完整官方 Run／checkpoint 终态核验，并在其后再次检查 attempt，最后执行原有 admission／epoch／资源空闲校验。查询失败或结果未知继续保留，不通过重发工程动作核实。
+
+UI 授权的 package tools 读接口返回最多64个排序去重的 `activeThreadIds`，与预览的完整插件身份在同一个 registry 锁内核对；计算复用现有 logical scope／插件 assets 的引用事实。已关闭插件的旧 scope、正在结算的引用实际释放前仍保留。它只为现有聊天导航提供安全提示，不是新的任务索引，也不授权维护：后台执行可能没有可定位 Thread，空列表不能证明 Provider 空闲。工具偏好仍由原 Agent owner 保存；未知 publication 或身份不匹配继续拒绝，不回退到旧引用。
+
+硬安全限制使用既有 Host-authenticated `drain` 撤销后续准入；这与普通插件关闭不同。registry 按当前 Host、connector 和 generation 精确查找当前连接、已知资源和旧 logical scope 保留的同一 Attachment，并按对象去重统计在途调用。drain 不释放 scope、不取消已经派发的调用、不制造终态；后续 `admit_scope` 拒绝，原调用仍沿 ExecutionGate 与资源观察结算。旧 Host、错误 generation 或 revision 不得命中当前资源；普通配置变化继续保留旧 Run 的冻结语义。
+
 ## Composer 技能／插件引用
 
 Frontend 通过现有 LangGraph SDK 原消息正文发送默认 directive，例如 `:skill[审查]{name=review}`、`:plugin[Rhino]{name=rhino}`。`params/middleware/factory.py` 内的 `create_composer_reference_middleware` 使用官方 async `@wrap_model_call`：读取有效 `request.messages` 中最后一条 HumanMessage 的字符串或各独立 text block；只识别 skill/plugin，不拼接不同 block、不解析 image/file part，也不回溯新一轮无引用消息之前的选择。
@@ -25,7 +41,6 @@ Frontend 通过现有 LangGraph SDK 原消息正文发送默认 directive，例�
 技能 ID 与官方本轮 `skills_metadata` 中 `/skills/<id>/SKILL.md` 的目录段关联，不按用户 label 或 frontmatter 显示名授权。模型收到读取该路径并遵循技能的指令，全文读取仍由 Deep Agents 官方 `read_file` 完成。插件 ID 经现有 registry 的 `eligible()` 与本轮不可变 `PluginToolCatalog` 的 connector/generation 交集确认，只提示本次 request 中可用且非 block 的工具；其余已授权工具不被过滤。失效引用返回安全、可操作的既有 run error，审批与执行身份检查不变。
 
 追加提示保留已有 SystemMessage content blocks，只覆盖当次模型请求；原消息、checkpoint schema、Runtime Context 均不增加选择字段。工具循环及官方 interrupt/resume 在源 HumanMessage 仍在有效上下文时继续解析；源消息经裁剪／compaction 移除后，不臆造旧选择。默认格式不是完整 Markdown 解析器，也不能隔离失去来源信息的文本附件。确定性 graph 测试证明读取、请求提示与恢复定位，不证明真实模型必然执行所选技能／插件。
-
 
 ## 责任与组装
 
@@ -63,26 +78,27 @@ protocol-v2 `input.respond` 在 Agent boundary 内转成官方 runs contract 并
 
 本地 LangGraph dev runtime 的受控 checkpoint/restart 与生产崩溃持久性分开验证。同步 durability 不能证明断电时文件已落盘；生产 PostgreSQL persistence、多 worker CAS 和未知外部软件结果的恢复仍是独立门禁。
 
-## Turn activity presentation state（已实现）
+## 根运行展示注释（后端已接线，UI 迁移中）
 
-`TurnActivityMiddleware` 是每个 user turn 的 activity identity、时间和 terminal state owner。
-它在 approval middleware 之后运行，使用 middleware state channel 和官方 `ui` reducer 保存
-运行态，并把稳定 boundary UI message 绑定到精确的最后一个 tool-calling `AIMessage`。审批
-interrupt 前 checkpoint 已包含 activity；匹配的 resume 延续同一 activity，不接受 Frontend
-提供 identity、时间或完成状态。tool observation 更新 server-owned call 状态，正常 graph
-boundary 才产生 terminal `elapsedMs`；异常、取消、硬杀、stale 或 ambiguous slice 不伪造完成。
+`params/middleware/run_activity.py` 的 RunActivityMiddleware 只发布根运行展示事实，复用 EffectiveRunContext 的 Thread/logical identity 与实际 transport run ID，不拥有子任务生命周期。官方 before_agent step 在首 AI 前持久化无 parent 的开始记录；每条真实模型响应完成且经过内层发布校验后，以原 AI ID 关联 commentary/answer。实际待审批事项由既有 ApprovalPresentation/官方 interrupt state 展示，不从模型包装的附加 Command 猜测。官方组合器保留该附加状态更新，根标记不替代它。
 
-展示链为：Agent middleware state/checkpoint → 官方 ui reducer/boundary message → LangGraph
-SDK/`useStreamRuntime` → assistant-ui data part/state hook → Desktop message partition → Timeline、
-Tool Call 与 Thinking Indicator。审批 decision 仍由既有 `ApprovalPresentation` 和 Phase 6
-resume contract 独占。当前 pytest 覆盖 contract、middleware 顺序、tool 状态和 terminal
-boundary；真实 Tauri、production persistence 与外部 Provider 是独立验收门禁。
+每个逻辑运行一个 summary UI ID、每个原 AI 一个 source UI ID，经官方 ui_message_reducer 完整替换，不复制文字/工具/任务状态。分支引用采用首次 admitted step 的公开 Runtime.execution_info.checkpoint_id，是实际存在的执行 checkpoint，不冒充调用方选定的 fork ancestor；恢复保留该引用和开始时间、更新 transport ID。新 fork 有自己的 logical identity 和 admission checkpoint。
+
+RunActivityMiddleware 排在应用 middleware 首位，LangChain 的逆序 after_agent 链确保 Workspace finish/finalize 成功后才写 complete 与确认时间。审批暂停不写终态；异常、取消、收尾失败和无法可靠持久化的 teardown 保留未确认记录，以真实 transport error/recovery 展示，不把 Runtime 自动 complete 当根终态，也不另建 tracker。耗时使用确认的 admission/terminal 墙钟时间。
+
+Python 是根注释及 `sources` 来源展示的唯一 typed source，`scripts/export_presentation_contracts.py` 与 Desktop 生成入口导出 schema/GRAPH_SCHEMA_VERSION；source UI 关联真实最终 AI。确定性 graph 测试已覆盖首 AI 前失败、取消、正常/失败收尾、恢复与 fork；开发态 Server 的实际 stream/wait/native SSE/state/history 已核验 source association 和完整根标记。原生 UI、生产 persistence 与真实 Provider 仍是独立门禁，当前后端提交不能单独部署。
 
 ## Runtime Context 与 model
 
 `AgentRuntimeContext` 是 strict schema，当前字段为 `model`、`reasoning_effort`、`web_search_enabled` 和 `user_time_zone`。Desktop 将 Composer 的 `runConfig.custom.model` 与 `reasoning_effort` 通过 assistant-ui LangChain transport 发送为 LangGraph configurable runtime context；permission profile 绝不属于这个 client-controlled context。model catalog 与 provider credentials 仍只由 `app/agent/params/model/` 和本项目 `.env` 管理，不提供模型目录 endpoint 或前端 snapshot。unknown model/unsupported reasoning effort 会 validation failure，不 silent fallback。
 
 ## Thread、checkpoint 与持久化
+
+`app/agent/run_config.py` 统一根图执行配置：顶层 `max_concurrency=3`，约束当前主图直接委派与同一执行器的普通工具，不是累计 task 调用预算，也不是跨 Thread 或嵌套执行树的总上限。`RunRequestMiddleware` 在官方 thread runs/wait/stream 和原生 `run.start` 保存请求前规范配置；Auth 的 create_run hook 在官方持久化 kwargs 上落实同一规则，覆盖其他允许的传输入口。审批恢复改写复用此规则，保留其他 config 字段及 `durability=sync`。根图提供同值默认配置，24 次模型调用熔断继续保留。
+
+新 Thread 的 `graph_schema_version` 由 Auth 创建 hook 写入并由官方 metadata 保存；客户端不能提交或修改它。run/resume/retry 和 checkpoint 写入在既有绑定权限读取中拒绝缺失、旧值和未知值，返回 `GRAPH_SCHEMA_VERSION_UNSUPPORTED`；历史读取及 title/archive metadata 操作仍允许，不回填旧 checkpoint。当前锁定 `langgraph-api 0.14.0` 的 `api/event_streaming.py` 提供原生 `/commands` 和 `/stream/events`，由默认启用的 `FF_V2_EVENT_STREAMING` 控制；完整来源/UI 迁移尚在进行，中间提交不能独立部署。
+
+知识子智能体的 180 秒截止时间属于 child 私有 state，可持久化以支持标准 interrupt/resume，不进入 child output 或父图。使用绝对时间保存，调用时计算剩余时间；恢复不重新分配整段预算。真实标准 task 并发、pending writes 恢复以及 Server worker 的配置证据见 `tests/agent/test_subagent_concurrency.py`；这不证明真实模型、检索服务或原生 UI 已验收。
 
 thread、message、run、checkpoint 的权威 state 由 LangGraph Agent Server runtime 管理，Frontend 只经 `@langchain/langgraph-sdk`/HTTP 和 assistant-ui runtime 访问。集成测试实际启动标准 LangGraph CLI，在进程停止后用相同工作目录重新启动，并验证原 thread、user message 和 deterministic answer 仍存在；持久化目录是 server-owned `.langgraph_api`。Frontend 不复制该 state，也不将 message store 写进浏览器 storage。
 
@@ -104,7 +120,7 @@ Phase 2 的 immutable metadata 与 authorization 继续作为 Phase 3 的 run pr
 
 Agent state Store 中的 schema-v3 mapping 由单一 Agent 生命周期 owner 读取与更新；启动和周期 reconciler 按精确 mapping、Thread checkpoint 与 api-server lease 分类。活动任务、未决审批草稿、未知状态和安全姿态不匹配的实例不会被误杀。正常结束的 offline 实例进入 idle，有实测 policy 时达到对应 grace 后由后台 kill，否则在下一轮安全调和时 kill；online 实例不进入 idle 保留。清理失败只影响后台重试，不延迟已持久化的任务终态。运行时只接受 schema-v3 Thread-keyed mapping；schema-v1/v2 的 model、解析、回收和旧状态别名已退役，不保留兼容读取或自动迁移。旧数据须在停止唯一 Agent owner 后按精确范围清退；不得在线改写开发态 Store，亦不得将旧实例转交新 Thread。
 
-审批 checkpoint 使用同一 logical run/interrupt identity 引用 api-server 私有草稿；恢复前重验 Thread、Workspace binding、权限和动作身份。冻结运行上下文只接受当前 schema-v2；已触及 Workspace 的审批必须通过持久 Task draft 恢复，纯工具审批可保持惰性上下文。依赖旧租约和驻留实例的审批恢复分支已删除。实例可被回收并从 Template 重建，但已 claim 的 MCP/工程软件副作用不自动重放。control API readiness 按所选 Thread 返回 binding 与 actionable workspace conflict/recovery；没有沙箱恢复、清理或放弃路由，provider 生命周期细节留在 Agent 内部修复。
+审批 checkpoint 使用同一 logical run/interrupt identity 引用 api-server 私有草稿；恢复前重验 Thread、Workspace binding、权限和动作身份。冻结运行上下文只接受当前 schema-v2；需要保留未提交 Workspace 更改的审批通过持久 Task draft 恢复，只读或没有文件更改的运行可以没有草稿，纯工具审批可保持惰性上下文。依赖旧租约和驻留实例的审批恢复分支已删除。实例可被回收并从 Template 重建，但已 claim 的 MCP/工程软件副作用不自动重放。control API readiness 按所选 Thread 返回 binding 与 actionable workspace conflict/recovery；没有独立沙箱恢复或清理路由，provider 生命周期细节留在 Agent 内部修复。
 
 ## Todo 状态
 
@@ -116,21 +132,71 @@ Desktop 通过现有 LangChain Runtime 的 `useLangChainState("todos")` 读取�
 
 `app/agent/plugin_runtime/` 拥有 process-local registry、30 秒 monotonic lease、Host revision/generation、drain/in-flight 和 immutable run catalog。旧文件发现与旧 middleware 已删除。Host routes 只接受严格的 `http://127.0.0.1:<port>/mcp` 与不序列化的 generation bearer；调用不使用环境 proxy 或 redirects。首次 attachment 使用 `cache_mode="refresh"` 校验完整工具摘要，实际 run 内用 `cache_mode="use"` 重新验证；每个 connector 单独失败、单独释放连接。introspection 不访问 Provider。
 
-工具偏好使用官方 SDK Store namespace `("plugin-runtime", "tool-preferences")`，只有 runtime principal 可访问精确 connector key，UI 经固定 custom routes 使用它。generation、目录摘要、参数和偏好 revision 进入 action digest；已有审批通过后才进入 Plugin gate。drain 拒绝新调用，撤销中的在途成功结果降为 `resultUnknown`，不自动重放。`always_allow` 是偏好值，不绕过现有全局 action-bound policy/permit；`block` 优先拒绝。诊断仅提供 MCP fresh discovery、RFEM health 与 application-info 固定读操作，不暴露 raw Provider 结果。请求/响应使用 Pydantic authority，契约由 `scripts/export_plugin_runtime_openapi.py` 生成。
+同一 Host 暂时失去续租时，普通 renew 继续拒绝过期租约。只有完整 V2 snapshot 的更高 revision、原有未撤销且未 drain 的 attachment，以及精确相同的 transport／resource，才能重新建立当前租期；V1、旧 Host、旧 revision 和改变凭据／端口／资源的等代次连接仍拒绝。恢复复用原 attachment，保留 logical scope、维护许可、blocked／required observation 及未知执行保护；重复旧 idle 序号不会刷新观察期限。该控制面恢复不重发维护或工程调用，也不表示支持关闭桌面后恢复任务。
 
-当前新插件测试包含真实 in-process FastMCP 与 loopback Provider process discovery、审批前零 dispatch、generation/selection/drain 边界；签名安装包、Tauri Host、真实 RFEM 工程操作及完整 Desktop UI 验收仍缺失。
+执行观察的序号来自 Provider，Host 不因采样过期或传输证明失效而伪造新序号。同 generation、同序号的状态只允许保持原值或降为 `unverifiable`；后者撤回证明，不是新的执行状态帧，不能授予维护许可或延长原观察期限。恢复 idle 必须收到更高序号的新帧，序号回退及同序号改为其他状态仍拒绝。该规则由 `tests/integration/test_plugin_maintenance_race.py` 覆盖，保留 snapshot revision／receipt 原子校验及工程未知结果保护。
+
+工具偏好由官方 SDK Store namespace `("plugin-runtime", "tool-preferences")` 保存，正常统一插件路径以 `sourceIdentity:packageId` 和逐工具 semantic fingerprint 绑定身份；UI 经受保护 custom route 使用 disabled／ask／allow、revision 校验、单进程写锁及权威读回，不读取或迁移旧偏好作为新权限。generation、完整目录摘要、参数和偏好 revision 进入既有 action digest；审批之后仍须通过 ExecutionGate，硬限制不被普通快照或 allow 覆盖。诊断限于 fresh MCP discovery 和固定只读验证，不暴露 Provider 原始结果。请求／响应契约来自 Pydantic authority，由 `scripts/export_plugin_runtime_openapi.py` 生成。
+
+Host-only 安装 publication 与 compact snapshot 分开登记；Agent 验证固定来源、身份、目录摘要、4 MiB 原始请求界限及安全配置元数据，工具声明沿官方 MCP Tool 与现有归一化规则，内部保存脱离可变输入的已验证预览。UI 无 live connector 或业务 Key 也可读取声明和 V2 偏好；该路径不调用 MCP、不启动 Provider、不生成 callable，发行签名与安装可信性仍由 Host 验证。必需 password／writeOnly 字段名属于完整配置 schema 元数据，普通值、普通 schema 和工具元数据中不得注入密钥值；缺 Key 不使普通配置对象无效。MCP 注解仅是声明提示；只读审核与具体签名声明绑定，未审核工具保守默认 ask，Rhino 三个危险泛工具默认 disabled。预览／偏好读接口与工程 callable 是不同路径；安装或读取预览均不能证明凭据有效、工程连接就绪或工程动作完成。
+
+更新／卸载维护仍由该 registry 的逻辑引用和实际执行观察共同裁决。原请求的 begin 重试重新检查当前 fresh idle 与 scope；finish 仅接受原 grant、精确身份和实际结算，最多保留128项当前进程完成回执供丢失响应的精确重试，不重新开放许可。更新可在从未启动的 generation/resource revision 均为0且没有历史引用或观察时结算，不伪造 idle；实际旧资源卸载允许普通配置和 secret revision 落后于当前 desired 值，但 effective resource 和发行身份不得变化。发布新发行后，原发行可信元数据只在原维护上下文中保留到结算；卸载完成才移除已结算的旧观察，避免误伤重新安装的同身份资源。元数据禁用不释放旧 Run 引用或隐藏未知执行事实；这些记录不是持久任务索引，也不提供桌面关闭后的恢复。
+
+V2 callable 的基础接点保留官方 `MCPAdapter` 上下文，用公开 `ClientGroup.list_tools` 取得一次实际声明，经公开路由核原始名称、验证完整目录摘要，再由官方 `as_langchain_tool` 转换同一批 Tool；不得在验签后再获取另一批未经完整验证的声明。原始 title、input/output schema、annotations 和 `_meta` 随同其可信声明保留，模型名称独立映射为稳定 `namespace__native`，特殊字符／超长名称使用确定性语义词干及必要哈希，注册前拒绝冲突。V2 wrapper 复制冻结偏好，只调用原官方 coroutine；实时准入仍归 registry。本地 wrapper 仅在 MCP coroutine 开始之前的状态检查／准入 context enter 失败时产生内部 `PluginAdmissionError`，现有审批中间件将其转换为标准 error ToolMessage，原 attempt 记 completed／tool_error，不能误报工程结果未知。相同错误类别在实际调用或 context exit 之后出现仍保守保留 unknown；不根据字符串类别推断未执行，不改写旧 unknown 或绕过连接门。保守的 MCP 执行错误继续传播给既有 ExecutionGate，保留 unknown claim 及防重放；interrupt／cancel 控制异常正常传播。
+
+这些接点当前有真实 in-process／process MCP 组件测试。V2 偏好身份沿官方 MCP `Tool.name` 接受原始 Unicode、标点和长名称，仍核可信目录成员及 semantic fingerprint；V1 保留原 ASCII／128 字符限制。模型可见名称使用上述安全别名，不能把别名重新当作原始工具身份。
+
+V2 审批动作从原逻辑 scope 的冻结 publication、工具权限、普通配置及资源 revision 生成稳定 binding；相同可信发行的 transport 重连不改变动作摘要、permit 或 claim 身份。现有 NormalizedAction 同时保留真实 live ToolIdentity 用于连接检查与审计，不能用稳定摘要伪造连接实例。原 checkpoint 的 scope、Thread 和逻辑任务必须匹配，声明漂移、实际连接失效与硬限制仍即时拒绝。MCP 风险分类从官方 annotations typed model 的字段名派生，声明摘要继续使用原 wire annotations；只读 baseline 不因字段大小写变成 unknown。真实 registry、MCPAdapter 和官方 interrupt/resume 的组件验证覆盖同任务重连及 completed／unknown claim 防重发；这不替代真实工程软件验收。
+
+生产 Auth 准入通过 `run_scope.capture_logical_scope` 捕获逻辑配置，冻结 publication、普通值及 revision、工具选择、权限和独立 Skills 引用。当前 registry 同时冻结已开启插件的普通配置及 revision、可信插件 Skills 来源；缺 Key、软件未就绪或工具全禁用时仍可捕获静态配置与 Skills，但不生成 callable、不借用旧连接资源。config 与 EffectiveRunContext checkpoint 仅保存 server-only opaque `plugin_scope_ref`／`pluginScopeRef`；完整配置留在当前进程的 scope，不复制到 Store、公开 Runtime Context 或模型消息。新消息捕获最新配置；官方恢复解析原 checkpoint 引用，拒绝缺失、已释放或不匹配的 scope，不重新读取 latest 代替旧任务。公开 config、context、state 与 command 更新不能注入这些权威字段。
+
+`composition.capture_scope_inputs` 已接入同一 registry 的生产资源捕获：完整 V2 安装 inventory 与当前已验证 publication 一致才准入，零插件也须收到明确的完整空 inventory，不回退到 fixture 输入。普通关闭只阻止新 scope，旧 scope 保留其实际资源；新配置未准备时不借旧资源执行。物理 factory 使用 `borrow_logical_catalog` 按冻结 descriptor、selection 和 expected digest 重开官方 MCPAdapter，在同一任务中关闭其 client context；factory finally 不释放逻辑资源或 Skills。终结复用官方 runs.get、Thread checkpoint 和当前逻辑任务的未结 execution-attempt 读回，再核 registry epoch、引用及可信 Provider 状态；读回缺失、并发新准入、审批暂停或执行未知都保留引用。只读 inspection 复用惰性 middleware，保留执行图拓扑与 state schema，不捕获 scope、Skills 快照或工程资源。
+
+Host V2 diagnostic role 已连接固定只读 application-info 接点，仅能借用同一资源上当前已授予的 configure／verify operation，并消费同一在途计数；普通工具和新 scope 不能借此绕过维护。固定验证不能据 getTools 或已保存 Key 推断连接成功；超时及模糊错误保持 storedUnverified／resultUnknown，不猜认证或配额原因，不自动结束未知操作或重放 SDK 请求。真实 SDK／工程软件及完整 Desktop 联验仍需独立验证，隔离 HTTP／Graph Factory／HITL 证明不能替代这些验收。
+
+固定验证复用同一次官方 MCP discovery 的 ClientGroup 和真实 native tool route，以公开 `call_tool(..., raise_on_error=False)` 保留标准结构化错误；普通 Agent 工具仍由官方转换器构造。返回值先按实际发现的 outputSchema 离线验证，再投影有界安全状态，不下载外部 schema。明确的六类认证／软件错误作为已结算只读结果退出原准入；缺失、矛盾、传输失败及未知结果仍要求新的安全观察，不能借正常错误丢失在途结算，也不能把异常当连接成功。该 loopback MCP 与 registry 联验不证明真实 Dlubal Key 有效。
+
+统一插件的新增 control 类型由 `plugin_runtime/types.py` 定义；安装 publication 与 compact Host snapshot 分开，前者包含可信工具声明和配置，后者只携带运行资源及安全配置引用。配置模型由既有 datamodel-code-generator 从 Host 的 `plugin-configuration.schema.json` 导入，普通值使用同源 ordinary Schema 校验；非空 snapshot 配置须有已验证 publication，同一资源及配置 revision 的有效值必须一致，空对象也不能覆盖已保存的非空值。generation bearer 仅由明确的私有传输序列化入口输出，默认 dump/repr 隐藏，业务 API Key 不进入 Agent。生成的 JSON Schema bundle 供 typify Rust consumer 使用；针对锁定生成器的 literal/title 限制，单一 exporter 自动将 const 转为等价 singleton enum 并移除 property Schema 的泛 title，原 Pydantic/OpenAPI 约束保留。Rust 与 Desktop 消费者不能手工维护第二套字段。
+
+typify 的原始 Deserialize 不保证 owner 的全部数值边界。Tauri 的 `agent_contract_validation.rs` 用既有官方 JSON Schema validator 在私有 encode/decode 两侧校验同源 bundle，拒绝外部 schema 读取；模型与 Schema 名称由 exporter 生成的 sealed trait 绑定，调用者不能另选 Schema。请求大小来自 Python authority 导出的 `x-body-limit`，按实际 UTF-8 字节计算。Host 配置及 secret slot revision 的 JS 安全整数上界来自 Host typed source，生成到 Python、Rust 与 TypeScript；这种结构校验仍不能替代 Agent 的 publication 上下文及真实连接校验。
+
+新增 publication、完整 V2 snapshot、维护、固定只读诊断及暂停任务结束已有生产 handlers；Desktop typed client 与聊天暂停结束入口已接线；确定性生产 App／官方 Runtime 浏览器闭环已验证，不能据此宣称原生 Host 或真实工程软件已验收。snapshot 携带每个已安装资源的真实 generation 和有界 execution observation；没有已验证 decoder、状态过期或后台结果未知时维护不授予。首次无历史资源的 R0 配置维护可在严格同身份、同 Host 的首次 Key 保存或首次 R1 准备后结算原请求；该例外不解除新 R1 的未知执行保护，不把正 generation 的历史资源当作首次安装。安全凭据值始终留在 Host，不进入这些 Agent 配置与控制结构。 正 generation 冷资源的配置变更可让旧 resource 不再出现在 desired inventory 中；只有同 Host 的原维护 grant 与此前已接受的正 generation／sequence 观察精确锚定，且原 `0 < resourceRevision <= configurationRevision` 时，Agent 才接受该旧资源的后续结算观察。新帧不能自行建立锚，当前逻辑 scope、in-flight、generation、sequence 及 5 秒新鲜度要求保持生效；完成原 grant 后 fallback authority 立即失效。Host 租约恢复与执行观察刷新仍是不同事实，不新增 Run 恢复系统。
+
+Host 的完整 snapshot PUT 可能已提交而响应丢失；同一路径的 Host-only POST 只核验精确 typed payload 的提交回执，不重放 PUT、MCP discovery 或 scope 清理，也不续租或刷新 execution observation。摘要在内存中绑定私有 transport bearer，普通序列化继续隐藏它。未提交回执在同一 registry 锁内放弃该 Host 的对应 revision 及更早请求，拒绝迟到的原 PUT；有界记录满时拒绝恢复而不遗忘已有保护。Host 只在精确回执确认后采用该 revision；过期回执仅确认身份、撤回 readiness，随后从真实资源重新采样并提交更高 revision。该控制回执不授予工具执行或维护权限，不提供跨进程恢复。
+
+审批 Respond 的 claim 继续保留防重放；中间件只从官方 durable Run 创建响应的精确相对 `Content-Location` 绑定物理 Run UUID，不使用协议命令 ID。若该 Run 被官方 SDK 精确确认 `error`、没有 pending/running Run、当前 checkpoint 与完整 interrupt 集合不变，并且所有尚无结果的动作均成功读到不存在的 ExecutionGate attempt，则可在同一 Thread guard 内进入既有 EndTask 流程。已完成 sibling 必须有 completed attempt，保留原结果；读取失败、身份不符或可能已分发的动作继续冲突／保留，不重放 Respond。该绑定随既有过期 claim 清理，不提供跨进程恢复。
+
+正常运行期间，暂停任务结束由既有 [ApprovalResumeCoordinator](../app/security/approval_resume.py) 与 Respond、新消息准入共享 Thread guard。UI 经 [固定 route](../app/control_api/plugin_runtime.py) 提交当前 Thread、精确 checkpoint、完整 interrupt 集合和 request ID；不能提供 state patch、`as_node` 或 `goto`。server-held intent、单次 ticket 和 [请求中间件](../app/security/run_requests.py) 将本次精确更新限定到当前 Thread／checkpoint／阶段／payload，Auth 的请求标记在 finally 清除；runtime principal 仍不能任意写 state 或 supersteps。查询物理 run 仅给 runtime 明确 UUID 绑定的单 Thread search，并保留 Workspace／binding／当前 graph schema 校验，不开放全局 search。
+
+同一 `/end` 路径的 UI-only typed GET 在现有 Thread guard 内只读既有内存意图，不创建索引、更新图或自动推进结算。`ending` 返回原完整请求供用户主动继续；未知工程结果不提供 continuation。前端在远程 Thread hydration 后一次读回，隔离迟到响应；读取失败只允许显式重读，不轮询或自动重放。结束按钮点击时通过官方 stream client 读取当前 checkpoint 和完整 interrupt 群；只有 `ended` 才委托唯一 assistant-ui Runtime 的公开 `reloadMainThread()`，恢复 Composer 与同 Thread 下一条消息。`ending` 继续保护资源及新消息准入，`externalResultUnknown` 保留核实提示；普通 Respond／RespondAll 与运行中的 Stop 保持原官方路径。
+
+coordinator 按最新 AI 工具群和现有 gate 身份核对当前动作，历史同名 tool-call ID 不作当前完成依据。只为已证明未 dispatch 的调用生成稳定 ID 的 error ToolMessage；已完成的并行结果以原消息 ID 保留，claim 与 grant 不改写。官方 `get_state` 可以投影尚未持久化的并行完成结果；首个 `update_state` 显式保留这些既有消息，再经官方 END 更新和两次读回确认。消息核验使用官方 LangChain 转换理解等价序列化，同时保留对真实内容、参数、状态和附加元数据的核验。半成功／丢失读回保持 ending，精确原请求可继续结算；工程结果未知时停止图并保留未知事实，不伪造“未执行”回执，不自动重放。
+
+[WorkspaceExecutionSession](../app/workspace_runtime/session.py) 复用原环境 repository／lifecycle，核对原 generation、lease、profile 和 binding 后确认环境清理，并经 [typed API client](../app/workspace_runtime/api_server_client.py) 请求 Workspace owner 放弃精确草稿；没有跨项目 import 或直接访问数据库／blob。已经打开 Task 但只读取或没有文件更改、因而没有 DraftReference 的运行，改用现有 lease GET／abort／读回：核对原 logical run、Thread、Workspace、binding、lease 与 generation，仅结算精确 interrupted lease，已 aborted 的精确重试可读回确认；不伪造草稿、不改写 completed lease，也不删除先前 overlay／stage／文件。只有严格的 owner 清理回执与既有图、attempt、Provider observation 终结条件都满足，才能释放原插件 scope。图 END、物理 run success 或 finally 均不能单独证明安全结算；中途失败继续保护引用，其他 Thread 不受影响。对应正常流程与竞争测试位于 [task-end integration](../tests/integration/test_plugin_task_end.py)；它们不能替代真实工程软件和原生 UI 验收。
+
+运行中聊天 Stop 仍使用官方 Run cancel 的 interrupt 行为。[Auth](../app/security/auth.py) 仅接受原 UI 请求绑定的 Thread／Run 和锁定 SDK 发出的内部取消形态；runtime、rollback、伪造 query／body、任意 state 写及跨 Thread Run 均不因此获得权限。暂停审批后的结束和应用关闭后的恢复是不同能力；本流程不新增任务运行时、持久索引或桌面退出恢复。
+
+Agent 测试区分真实 in-process／loopback MCP 组件验证、deterministic 官方 Server 流程和外部工程软件验收。声明名称回归使用从已批准 Stable 预览生成、带公开 commit／摘要来源的本地测试 fixture，不导入或读取 Provider 源码，也不将 fixture 转成 callable。实际 Tauri、RFEM 建模／计算／读回、Rhino 工程后条件以及正式发行／安装分别由 T32–T35 证据支持，检查限制见[当前状态](../../../../docs/status.md)。
 
 `ApprovalPolicyMiddleware` 对 Deep Agents built-in file/execute、application internal action 以及启用时的 runtime MCP tool 使用同一 normalizer。`("application", "permission-profile")/current` 是唯一 profile record；旧 `("approval", "settings")` 和 tool-wide policy/grant namespace 不被 runtime 读取。human decision 只接受 server-held action batch 的 官方 `approve/reject` 和独立 `grant_requests`，而 automatic reviewer 的 denied/failed/timed-out/aborted outcome 不会降级为人工批准。旧设置迁移脚本已删除；缺失记录由权限服务初始化 Ask，不再读取旧 namespace 或迁移旧 mode/tool-wide grant。
 
 ## 参数与扩展边界
 
-skills 和 memories 是只读 instruction resources，不是 Python callable tools；filesystem backend 禁止 Agent 修改其挂载内容。技能不再从仓库源码目录直接挂载。Tauri Host 以私有 runtime principal 向固定 `/skill-runtime/host-snapshot` 发布带 generation、revision、摘要和有界文件内容的快照；Agent 校验并拥有启用状态。UI principal 只能读 `/skill-runtime/status` 和提交指定技能的启用更新。每次新 run 捕获当时已确认启用的不可变 `/skills/` 内容根，同 Thread 后续 run 由官方 SkillsMiddleware 替换机制刷新技能元数据；旧 run 保留其旧快照。Agent 重启后在 Host 新快照到达前不采用旧启用内容。本机导入需要 Host 显式信任；Provider 的 tool/approval 权限不由技能扩大。当前 parent registry 只装配只读 `knowledge-researcher`；旧 Neo4j 子代理、专用测试和直接依赖已从当前工作树移除，没有运行时回退。新增能力应继续使用官方 LangChain/LangGraph/Deep Agents/`langchain.mcp.MCPAdapter` extension point，避免 custom workflow router 或 shared backend workspace。
+skills 和 memories 是只读 instruction resources，不是 Python callable tools；filesystem backend 禁止 Agent 修改其挂载内容。技能不再从仓库源码目录直接挂载。Tauri Host 以私有 runtime principal 向固定 `/skill-runtime/host-snapshot` 发布带 generation、revision、摘要和有界文件内容的快照；Agent 校验并拥有启用状态。UI principal 只能读 `/skill-runtime/status` 和提交指定技能的启用更新。每次新 run 捕获当时已确认启用的不可变 `/skills/` 内容根，同 Thread 后续 run 由官方 SkillsMiddleware 替换机制刷新技能元数据；旧 run 保留其旧快照。插件 Skills 与独立导入共用这一快照和官方 SkillsMiddleware；插件来源绑定已验证的 repository/package/version/content digest，以 `.plugin-sources/<sourceId>/<skillId>/` 隔离内部只读路径，同名导入保留原 ID 和路径。middleware 仅接收快照 owner 给出的可信来源列表，不从目录名称推断信任。逻辑 scope 终结时先关闭 Skills 根，再释放 MCP 资源；清理失败保留原 scope、静态维护引用和重试句柄，不能重放工程动作。Agent 重启后在 Host 新快照到达前不采用旧启用内容。本机导入需要 Host 显式信任；Provider 的 tool/approval 权限不由技能扩大。当前 parent registry 只装配只读 `knowledge-researcher`；旧 Neo4j 子代理、专用测试和直接依赖已从当前工作树移除，没有运行时回退。新增能力应继续使用官方 LangChain/LangGraph/Deep Agents/`langchain.mcp.MCPAdapter` extension point，避免 custom workflow router 或 shared backend workspace。
 
-`knowledge-researcher` 的独立构造已置于 `params/subagents/knowledge_researcher/`：固定 Luna model、LangChain `create_agent` runnable、一个仅向 model 暴露 `query` 的 search tool、server 注入的全局知识库 scope、180 秒期限和 child-local evidence/result validator。它只通过已认证 internal API 读取检索证据，不接收 Qdrant credential、collection 管理权或 artifact locator。检索证据的可选 `page_range` 按原始 0-based 页索引校验并显示完整跨页位置，parent citation UI data 传递同一页范围，旧单页引用仍兼容。视觉证据只在当前 child model call 的私有临时 message 中传递，不进入 tool/checkpoint/trace 的持久 payload；parent 使用真实 task result 的 evidence ID 校验引用并输出受限 citation UI data。Responses API 最终 text block 使用 LangChain message text 投影做引用校验，同一有效 ID 的多次正文引用只生成一张证据卡，未知或跨 snapshot ID 仍 fail closed。普通和 Workspace parent 已只注册此 child，旧 Neo4j 专用 source/test 与直接依赖已从开发工作树移除；真实 Luna 合成视觉及合成 parent→child fixture 已通过。API Server 对 GB/手册双 PDF 的隔离发布和 27 次 scoped retrieval 已通过；另一次隔离原生 Tauri Workspace 运行中，真实 child 完成 `search_knowledge` 后父代理根据 GB 55001-2021 PDF 第 13 页表 2.2.2-1 回答普通房屋和构筑物设计工作年限为 50 年，子代理完成卡片出现在父 AI 消息内。但复核发现正文把 PDF 第 54 页赋给 `[E2]`，UI 中 `[E2]` 实为第 3–4 页、`[E3]` 才是第 54 页；因此该原生运行证明传输/展示路径，不能算引用正确性的验收。child 与 parent 现按真实 ledger 对邻近 `[E<n>]` 的显式 PDF 页及 0-based `page_index` 做 fail-closed 校验；仍需在更新后的 native graph 上复测。这不证明多题答案质量、版本变更、生产部署或持久会话验收，闭环发布门槛仍未达到。
+`knowledge-researcher` 仍使用官方 `create_agent`、`CompiledSubAgent`、`ToolStrategy`、`@tool` 和 `ToolRuntime`。唯一检索工具通过已认证 Business API 读取当前范围的安全证据，不持有数据库权限或私有 asset locator；现有三分支检索、snapshot 与资产校验仍归 API owner。180 秒私有截止值及官方模型/工具熔断留在 child，不回写父图。
 
-前述“仍需复测”是首次 GB 原生运行后的时间点结论。2026-09-16 更新后，子代理保留原问句→证据不相关时以已知文档、章节、构件和术语改写的 agentic retrieval，不向 query 预填未知答案；同一 Qdrant 点因查询不同造成的向量分支及水合 MIME 变化不会被误判为原文冲突，但 identity、摘录、版本和 PDF 页仍须一致。父代理只读知识库路径先直接委派，不运行本地命令，`cited_evidence_ids[i]` 与仅包含已引用项的 `evidence[i]` 一一对应，数组位置不是 E 编号。一次真实 Luna→测试专用 API→已发布隔离库的手册问答，以及随后真实 Tauri Workspace 父代理→子代理→API/Qdrant→Frontend 运行，均返回 GB/T 50708-2012；原生 [E3] 卡片来自手册 PDF 第 24 页，另一手册证据 [E5] 亦为该页，[E4] 来自 GB 55001-2021 PDF 第 61 页并明确不作为本题依据。这关闭了一个新样本的出处核对，不追认旧错页回答。`ApprovalStateClient` 的官方 Thread state 自读仍 fail closed，仅将开发态 cold graph 的读取超时有界延长；`langgraph_runtime_inmem` 首次 transport timeout、重启后历史回放及一次完成 lease 的消息缺失仍属未验证/不稳定，不能宣称持久会话或生产可用。
+工具 content 明示 `snapshot_id:evidence_key` 来源键和安全摘录；artifact 保存安全来源、真实 child search tool ID 与后端请求预算。模型只生成 summary/cited_source_ids/limitations。`KnowledgeEvidenceValidationMiddleware` 在公开模型调用边界按本次调用暂缓，核验后同时替换真实 AI/tool args/回执与实际 `structured_response`；普通检索观察在该次响应后正常公开，不封锁整个研究过程。旧 E 编号 registry 和完整研究结果状态副本已移除。无证据、已处理服务错误分别返回最小业务结果；程序异常、interrupt 与取消按框架传播。
 
-2026-09-16 冷启动审批读取补充：上段所述仅延长超时是改动前的运行证据。后续原生复测再次给出手册 PDF 第 24 页正确答案和父 AI 消息中的完成子代理卡片，但仍观察到一次非读取类 `transport_timeout`。当前 `ApprovalStateClient` 对官方幂等 Thread state GET 的任一 `httpx.TimeoutException` 使用新 HTTP client 最多重读一次当前 state；超时种类按固定类别安全记录，每次读取均有界，第二次超时或其他传输/状态错误继续闭锁，不使用缓存。读取、连接超时及非超时错误的确定性注入测试已通过。扩展后的单次原生冷启动实测记录同一请求先发生 `connect_timeout`，随即新鲜官方 state GET 返回 200，之后子代理成功，父代理再次回答 GB/T 50708-2012 并引用手册原始 PDF 第 24 页。这证明此样本的有界恢复，不证明多次冷启动或历史会话稳定。
+检索服务的已知失败使用 `KnowledgeSearchClientError(ToolException)`，由 `search_knowledge.handle_tool_error` 返回安全内容；官方 BaseTool 生成带真实 call ID、`status="error"` 的 ToolMessage 并发出 `on_tool_end`。不在工具已经发出异常事件后再由外层 middleware 补服务失败返回。原物理重试预算保留，日志仅记录允许的业务类别；Deadline middleware 只负责其期限边界。未处理 RuntimeError、interrupt 和取消继续传播。该边界不保证浏览器 scoped transcript 的所有快照均已就绪；联合验收仍检查真实工具参数和返回。
+
+根 `KnowledgeCitationsMiddleware` 在真实注册的标准 task handler 返回边界补 verified_sources artifact，并保留原 ToolMessage/Command 身份。其他工具不能自报该保留字段。父模型只校验当前答案的真实来源引用、页信息与跨任务一致性，不重做 child 研究判定；`source_presentation` 经官方 ui reducer 关联实际 final AI ID，同一来源保留必要的 task/search provenance。动态模型选择先于发布 guard，调用级 nostream 在实际执行 Context 生效，重试继承该边界。Auth 禁止运行输入注入来源/ui 事实，既有 HTTP 边界保护 checkpoint 写入和初始 supersteps，并拒绝公开原始 events/debug 与未过滤的内部重放；保留官方原生 domain event stream 和内部 debug 存储。
+
+知识子智能体使用官方 `create_agent(...) → CompiledSubAgent(runnable=原生编译图)`。锁定 Deep Agents 0.7.18 的 SubAgent 字典支持所需配置项，但 create_deep_agent 会给它加入 FilesystemMiddleware；该公开工具白名单至少保留 read_file，不能满足知识研究员仅调用 search_knowledge 的业务范围。实际 bind_tools 测试确认了额外 filesystem 工具；独立原生图保持唯一检索工具与 ToolStrategy 结构化输出，不新增能力过滤器或自定义 harness。应用不再包装子图 Runnable，也不维护 wrapped_graph 入口。知识工具仍通过 authenticated HTTP 调用 Business API；引用验证、预算和私有模型请求使用官方 AgentMiddleware。
+
+私有图像资源集中在 `knowledge_researcher/visuals.py` 的 ContextVar 字节容器；唯一 session 入口是根 `KnowledgeCitationsMiddleware.awrap_tool_call` 中已注册知识委派的业务边界，调用官方 handler，并在 finally 清除该 session，异常、interrupt 和取消按框架传播。容器不存任务状态或 transcript，不编译、调用或恢复子图。Runtime context、ToolMessage artifact 和 checkpoint 不能承担私有原始字节的存储职责，因此仅保留必要的非持久字节隔离；没有资源 scope 时拒绝视觉输入，不静默丢弃。child middleware 通过公开 ModelRequest.override、multimodal、config/context/tracing 扩展消费请求副本，不写入图消息或 state。三个同名原生 task 的图像隔离、stream/trace/checkpoint 无字节，以及真实并发取消和业务边界异常/中断后的清理已有确定性测试；该证明不代表父图可单独取消任意分支。真实 Provider 与原生 UI 仍须复验，完整迁移未放行。
+
+执行只维护当前 `agent-sources-20261012`：新 Thread 由 Auth 写标记，客户端不得设置或修改；run/resume/state write 不匹配当前 schema 时拒绝。没有旧版恢复或数据迁移分支，普通 metadata 编辑不更新执行状态。展示契约 exporter 仅输出当前来源和运行事实 schemas；前端不再生成版本镜像常量。开发阶段旧运行兼容／切换验收明确不适用，不修改真实用户历史或 checkpoint。
 
 ## 验证
 

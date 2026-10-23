@@ -23,10 +23,10 @@ use permission_profile::commands::{
 };
 use plugins::{
     commands::{
-        activate_plugin_update, cancel_plugin_operation, delete_plugin_secret,
-        export_plugin_diagnostics, get_plugin, get_plugin_operation, install_plugin, list_plugins,
-        reassign_plugin_port, refresh_plugin, retry_plugin, set_plugin_config, set_plugin_secret,
-        start_plugin, stop_plugin, uninstall_plugin,
+        cancel_plugin_operation, delete_plugin_secret, get_plugin, get_plugin_configuration,
+        get_plugin_operation, install_plugin, list_plugins, purge_plugin,
+        refresh_plugin_marketplace, retry_plugin, set_plugin_config, set_plugin_enabled,
+        set_plugin_secret, uninstall_plugin, update_plugin_generic, verify_plugin_connection,
     },
     manager::PluginManagerState,
 };
@@ -78,7 +78,14 @@ fn start_servers_on_app_setup(app: &tauri::AppHandle) {
                     .configure_agent(
                         client,
                         std::sync::Arc::new(move |hint| {
-                            let _ = event_app.emit("plugin-lifecycle", hint);
+                            let _ = event_app.emit(
+                                "plugin-lifecycle",
+                                plugins::host::types::PluginLifecycleHintV2 {
+                                    package_id: hint.package_id,
+                                    revision: hint.revision,
+                                    operation_id: hint.operation_id,
+                                },
+                            );
                         }),
                     )
                     .await;
@@ -132,18 +139,60 @@ pub fn run() {
             {
                 eprintln!("[skills][startup] {}", error.category);
             }
-            let plugin_root = app.path().app_data_dir()?.join("plugins");
-            app.state::<PluginManagerState>()
-                .initialize(&plugin_root)
-                .map_err(|error| format!("plugin manager initialization failed: {error:?}"))?;
+            #[cfg(not(all(feature = "plugin-acceptance", debug_assertions)))]
+            {
+                let plugin_root = app.path().app_data_dir()?.join("plugins");
+                app.state::<PluginManagerState>()
+                    .initialize(&plugin_root)
+                    .map_err(|error| format!("plugin manager initialization failed: {error:?}"))?;
+            }
+            #[cfg(all(feature = "plugin-acceptance", debug_assertions))]
+            {
+                app.state::<PluginManagerState>()
+                    .initialize_acceptance()
+                    .map_err(|error| {
+                        format!("candidate acceptance initialization failed: {error:?}")
+                    })?;
+                if let Some(window) = app.get_webview_window("main") {
+                    window.set_title("OpenDesign — 插件候选验收（临时签名）")?;
+                }
+            }
             let manager = app
                 .state::<PluginManagerState>()
                 .manager()
                 .map_err(|error| format!("plugin manager state unavailable: {error:?}"))?;
+            if let Ok(skills) = app.state::<SkillManagerState>().manager() {
+                skills
+                    .bind_plugins(&manager)
+                    .map_err(|error| error.category)?;
+                manager
+                    .bind_skills(&skills)
+                    .map_err(|error| format!("skill source binding failed: {error:?}"))?;
+            }
             let operation_app = app.handle().clone();
             manager.configure_operation_events(std::sync::Arc::new(move |operation| {
                 let _ = operation_app.emit("plugin-operation", operation);
             }));
+            let market_app = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(error) = manager.refresh_marketplace().await {
+                    eprintln!("[plugins][marketplace] {error:?}");
+                }
+                // Startup and failed refreshes retain the same cached/installed
+                // owner; authenticated trust changes still invalidate UI views.
+                if let Ok(plugins) = manager.list() {
+                    for plugin in plugins {
+                        let _ = market_app.emit(
+                            "plugin-lifecycle",
+                            plugins::host::types::PluginLifecycleHintV2 {
+                                package_id: plugin.package_id,
+                                revision: plugin.revision,
+                                operation_id: plugin.operation_id,
+                            },
+                        );
+                    }
+                }
+            });
             start_servers_on_app_setup(app.handle());
             Ok(())
         })
@@ -159,21 +208,21 @@ pub fn run() {
             set_application_permission_profile,
             reset_application_permission_profile,
             list_plugins,
+            refresh_plugin_marketplace,
             get_plugin,
             install_plugin,
-            refresh_plugin,
+            update_plugin_generic,
+            purge_plugin,
             retry_plugin,
             cancel_plugin_operation,
             get_plugin_operation,
             set_plugin_config,
+            set_plugin_enabled,
+            get_plugin_configuration,
+            verify_plugin_connection,
             set_plugin_secret,
             delete_plugin_secret,
-            start_plugin,
-            stop_plugin,
-            reassign_plugin_port,
-            activate_plugin_update,
             uninstall_plugin,
-            export_plugin_diagnostics,
             list_skills,
             get_skill,
             read_skill_file,

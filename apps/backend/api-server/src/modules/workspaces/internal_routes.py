@@ -28,6 +28,8 @@ from src.modules.workspaces.sync_schemas import (
     WorkspaceSnapshotEntryCollection,
     WorkspaceSnapshotView,
     WorkspaceTaskCommit,
+    WorkspaceTaskDraftAbandon,
+    WorkspaceTaskDraftAbandonView,
     WorkspaceTaskDraftView,
     WorkspaceTaskFileCollection,
     WorkspaceTaskOpen,
@@ -122,6 +124,20 @@ async def get_workspace_task_draft(
 ) -> WorkspaceTaskDraftView:
     del principal
     return await service.get_workspace_task_draft(task_id, logical_run_id, interrupt_id)
+
+
+@agent_workspace_router.post(
+    "/workspace-tasks/{task_id}/drafts/abandon",
+    response_model=WorkspaceTaskDraftAbandonView,
+)
+async def abandon_workspace_task_draft(
+    task_id: UUID,
+    request: WorkspaceTaskDraftAbandon,
+    service: Annotated[WorkspaceService, Depends(get_workspace_service)],
+    principal: Annotated[Principal, Depends(require_agent_principal)],
+) -> WorkspaceTaskDraftAbandonView:
+    del principal
+    return await service.abandon_workspace_task_draft(task_id, request)
 
 
 @agent_workspace_router.post(

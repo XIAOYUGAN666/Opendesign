@@ -37,8 +37,8 @@ async fn publishes_only_to_fixed_authenticated_loopback_and_checks_ack() {
     )
     .unwrap();
     let snapshot = SkillHostSnapshotV1 {
-        schema_version: 1,
-        host_generation: "test-generation".into(),
+        schema_version: 1.try_into().unwrap(),
+        host_generation: "test-generation".to_owned().try_into().unwrap(),
         revision: 0,
         skills: vec![],
     };

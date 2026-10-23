@@ -104,6 +104,8 @@ class WorkspaceExecutionApi(Protocol):
 
     async def get_workspace_task_draft(self, reference: DraftReference) -> None: ...
 
+    async def abandon_workspace_task_draft(self, reference: DraftReference) -> bool: ...
+
 
 class WorkspaceSessionSynchronizer(Protocol):
     async def seed(self, **kwargs: Any) -> Any: ...
@@ -113,6 +115,111 @@ class WorkspaceSessionSynchronizer(Protocol):
 
 class WorkspaceExecutionSession:
     """One Workspace run's lease, offline generation, heartbeat and terminal owner."""
+
+    @classmethod
+    async def abandon_pending_draft(cls, pending) -> bool:
+        """Settle only the frozen Thread's draft/environment through their owners."""
+        import os
+
+        from langgraph_sdk import get_client
+
+        from app.workspace_runtime.api_server_client import ApiServerWorkspaceClient
+        from app.workspace_runtime.environment import load_workspace_control_environment
+        from app.workspace_runtime.sandbox.lifecycle import WorkspaceSandboxLifecycle
+        from app.workspace_runtime.sandbox.repository import (
+            PublicSandboxStoreAdapter,
+            SandboxStoreRepository,
+        )
+
+        effective = pending.effective_run_context
+        environment = load_workspace_control_environment(os.environ)
+        api = ApiServerWorkspaceClient(environment)
+        async with get_client(
+            url=environment.agent_server_url,
+            api_key=None,
+            timeout=9.0,
+            headers={
+                "authorization": "Bearer "
+                + environment.agent_server_runtime_token.get_secret_value()
+            },
+        ) as client:
+            repository = SandboxStoreRepository(PublicSandboxStoreAdapter(client.store))
+            record = await repository.get(effective.workspace_id, pending.thread_id)
+            leases = await api.list_unresolved_workspace_run_leases(
+                workspace_id=effective.workspace_id, thread_id=pending.thread_id
+            )
+            if any(
+                lease.state != "interrupted" or lease.changeset_state is not None
+                for lease in leases
+            ):
+                return False
+            if record is not None and record.state != "disposed":
+                if (
+                    effective.sandbox_generation is None
+                    or effective.workspace_run_lease_id is None
+                    or record.workspace_binding_version
+                    != effective.workspace_binding_version
+                    or record.network_mode != effective.sandbox_network_mode
+                    or record.permission_profile_revision
+                    != effective.permission_profile_revision
+                    or (
+                        effective.sandbox_generation is not None
+                        and record.generation != effective.sandbox_generation
+                    )
+                    or (
+                        effective.workspace_run_lease_id is not None
+                        and record.lease_id != effective.workspace_run_lease_id
+                    )
+                ):
+                    return False
+                lifecycle = WorkspaceSandboxLifecycle(
+                    repository=repository,
+                    has_e2b_credential=bool(os.environ.get("E2B_API_KEY", "").strip()),
+                )
+                if not await lifecycle.verify_provider_identity(record):
+                    return False
+                disposed = await lifecycle.kill(record)
+                if disposed.state != "disposed":
+                    return False
+            elif record is None and effective.sandbox_generation is not None:
+                return False
+        if pending.workspace_draft is not None:
+            return await api.abandon_workspace_task_draft(pending.workspace_draft)
+        if effective.workspace_task_id is None:
+            return True
+        if effective.workspace_run_lease_id is None:
+            return False
+        # A task can have an interrupted read/no-change run without a draft.
+        # Settle only that frozen lease; absence of a draft says nothing about
+        # earlier cumulative task overlays, stages or bytes.
+        if effective.sandbox_generation is not None and (
+            record is None
+            or record.generation != effective.sandbox_generation
+            or record.workspace_binding_version != effective.workspace_binding_version
+            or record.permission_profile_revision
+            != effective.permission_profile_revision
+            or record.network_mode != effective.sandbox_network_mode
+        ):
+            return False
+
+        def matches(lease):
+            return (
+                lease.lease_id == effective.workspace_run_lease_id
+                and lease.workspace_id == effective.workspace_id
+                and lease.thread_id == pending.thread_id == effective.thread_id
+                and lease.run_id == effective.logical_run_id
+                and lease.workspace_binding_version
+                == effective.workspace_binding_version
+                and lease.sandbox_generation == effective.sandbox_generation
+            )
+
+        lease = await api.get_workspace_run_lease(effective.workspace_run_lease_id)
+        if not matches(lease) or lease.state not in {"interrupted", "aborted"}:
+            return False
+        if lease.state == "interrupted":
+            await api.abort_workspace_run_lease(lease.lease_id)
+            lease = await api.get_workspace_run_lease(lease.lease_id)
+        return matches(lease) and lease.state == "aborted"
 
     def __init__(
         self,

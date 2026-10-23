@@ -36,6 +36,8 @@ Frontend 的 Workspace catalog、selection、projection、client 与编辑组件
 
 真实 Tauri 验收与浏览器 fixture 分开：原生验证了重命名不改路径、删除保留 active/binding version、历史会话移至未分组并继续真实模型回复、恢复原目录 ID、重启可读取及浅深主题完整路径卡片。本机迁移核对 22 张表原字段/ID/关系与 2 条历史 Thread；本机附件表和当前授权 grant 为空，附件/授权范围兼容由跨层契约和确定性测试覆盖，不把空表称为真实附件或历史授权恢复验收。安装包和任意硬杀恢复未验证。
 
+2026-10-13 开发阶段单版本决定：旧 Agent 消息/引用、旧 Thread 只读 UI、跨版本 checkpoint 兼容与切换验收明确不适用。当前 schema、非法输入、真实权限拒绝和审批测试继续保留；原生子会话 ReadonlyThreadProvider 继续使用。清理只跑受影响静态/类型、单元及现有合成浏览器，不运行真实 Tauri/Provider/知识服务、长期 checkpoint 或切换，不改真实用户记录。当前结果见[联合验收清单](../../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md)。
+
 ### 聊天附件专项
 
 API unit 执行 `uv run --frozen pytest tests/unit/modules/attachments -q` 和 `tests/integration/test_attachment_*.py`。集成测试沿用临时 PostgreSQL fixture；受限转换测试要求先构建 `attachments-markitdown:0.1.8`。`test_attachment_cross_service_http.py` 通过真实 loopback HTTP 和 Agent 独立 uv 环境检查跨服务 generated client、hash 和官方 read_file。
@@ -67,13 +69,19 @@ pnpm run test:e2e:browser
 - `tests/e2e/typography.spec.ts` 验证 Noto Sans SC/Geist Mono computed stack、本地 `_next/static/media` 字体请求、Light/Dark、中英文混排以及宽窄 viewport。
 - `tests/e2e/browser-development.spec.ts` 使用独立 `playwright.browser.config.ts`，以 `NEXT_PUBLIC_BROWSER_DEV=1` 和 fixture loopback URL 启动 Next，验证 browser client 的真实 `/ok`/assistant 探测、Thread List 历史加载、Composer 发送与流式回复。它不使用 Tauri IPC，也不替代真实 `pnpm run tauri dev` smoke。
 
-Chain of thought focused gates：
+官方 Run Activity／原生任务 focused gates：
+
+2026-10-13 修复验证：已用同一消费者交付记录证明快速任务的自动附加订阅可在首次读取前暂停，或完整values被旧replay覆盖；开发态10秒写盘不是发布门槛。官方ChatOpenAI/标准SubAgent、无应用接线与观测的对照仍可复现，改用官方scoped详情20次通过。生产等价完整11例各5次，串行两轮均55 passed，后一轮覆盖最终代码；真实child tool ID/结果关联与错误状态均有断言。详情仅展开时挂载同一stream的官方useMessages/useValues，转换/只读渲染全部调用公开库接口，没有应用消息链路。Agent owner654、full737 passed/49 skipped；Desktop full93套件/450项、typecheck/build通过、标准E2E 46 passed、browser E2E 24 passed；未完成门槛见联合验收清单。Jest对官方LangChain ESM使用既有Next/SWC transform，不用模块全mock冒充生产证明。
+
+任务详情断言真实tool identity、args、对应返回、status与公开reasoning，不以工具计数按钮、父回答或task complete代替记录就绪。Card/工具的data-tool-call-id只暴露原ID；成功结果中的search_tool_call_id需对应该记录，刷新前后parent task ID保持。普通错误从canonical ToolMessage.status读取，不从业务文字猜。调试可临时观察公开ThreadStream.subscribe/iterator的同一消费者，不能比较不同订阅数量就声称顺序；全部观测移除后各关键例至少5次。专用knowledge Playwright配置必须同时设置E2E模式的Agent/API URL和token，Next按独立distDir运行；不要和同一workspace的next build并行，类型生成仍可能清理dev缓存。合成HTTP响应的hold/release每次消费后复位，重复历史用例用唯一合成标题和真实task ID校验，不增加生产队列或查询。
+
+2026-10-12 实施验收：Frontend 全量 Jest 93 套件 / 449 项、类型、生成检查与构建通过；实际 Server 私有图像/候选发布门禁已执行，原生 CompiledSubAgent 后端全量 733 passed / 49 skipped，并发 Server 10 项通过。公开 SDK 低层复现仍保留“消息数应为 2”的 assertion，但它不是产品根因证明；先核查原生 SubAgent/CompiledSubAgent、真实 discovery/selectors、官方 part.messages、原版与应用 TaskGroup 以及 DOM。浏览器按真实工具名称检查 args/result/error 与刷新记录，不硬编码 1 tool call；运行中验收由测试驱动控制合成 HTTP 业务响应，不能放慢 SSE 掩盖消息回退。当前 graph schema 为 agent-sources-20261012，服务器严格准入保留；前端版本常量及旧版只读 UI 于 2026-10-13 退役。实际浏览器、原生、真实模型结果见[联合验收清单](../../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md)，失败门禁不能被 focused Jest 替代。
 
 ```powershell
 cd apps\backend\agent-server
 uv run python -m pytest -q tests/agent/test_chain_of_thought_fixture.py
 cd ..\..\desktop
-pnpm test -- --runInBand src/components/assistant-ui/elements/__tests__/chain-of-thought.aui.test.tsx src/components/assistant-ui/elements/__tests__/thread.aui.test.tsx src/components/chat/__tests__/knowledge-citation-text-part.test.tsx src/components/chat/__tests__/tool-call-presentation.test.tsx
+pnpm exec jest --runInBand --runTestsByPath src/components/chat/__tests__/run-activity-presentation.test.tsx src/components/chat/__tests__/task-presentation.test.tsx src/components/chat/__tests__/source-presentation.test.tsx src/components/chat/__tests__/approval-presentation.test.tsx
 pnpm exec playwright test tests/e2e/tool-activity.spec.ts
 pnpm exec playwright test --config playwright.browser.config.ts tests/e2e/tool-activity.spec.ts
 ```
@@ -93,6 +101,10 @@ fixture Playwright 只证明 part partition、刷新 hydration、单一 approval
 `tests/e2e/workspace-execution.spec.ts` 在 browser-mode 中启动 test-owned api-server/Agent stack，以唯一临时 PostgreSQL database/data dir 和 E2B factory-boundary fake 覆盖真实 HTTP snapshot/Thread task/overlay/ChangeSet/recovery wiring；fake 不能绕过 production path/hash/lease/journal validation。生产 bundle 扫描必须确认不存在 fixture readiness marker 或 runtime/credential 名称。原生 picker raw path、API private storage、lease/sandbox ID 与 runtime credential 不进入 WebView、Thread metadata 或普通日志。
 
 ## Agent Server
+
+统一插件的确定性 discovery 测试使用独立插件源码仓库的内部 fixture。默认源码位于同级 `opendesign-plugins/tests/fixtures/fixture-engineering`；先在其中的 `provider/` 运行 `uv sync --frozen --extra test --extra build`，再执行下列 Agent 命令。fixture 自己维护环境与锁；Agent 测试只通过受控 subprocess 和标准 MCP 观察自包含 staged 制品，不 import Provider 包。`MANAGED_PLUGIN_FIXTURE_SOURCE` 可指定测试源码根，`MANAGED_PLUGIN_FIXTURE_STAGED` 可指定已构建的测试制品。缺少源码或独立环境属于测试准备失败，不能作为行为红灯。
+
+该 fixture 使用真实 MCP 声明和 Windows embedded CPython；首次构建需要下载并校验锁定的 runtime／Windows wheels。metadata 模式拒绝全部调用，execution 只操作隔离的合成文件。它不连接 RFEM／Rhino、不产生模型或 E2B 调用，也不替代真实工程后条件验收；已安装主程序不依赖这个测试源码路径。
 
 ```powershell
 cd apps\backend\agent-server
@@ -257,9 +269,11 @@ Windows EFS acceptance 使用显式 ignored tests，需将 `PLUGIN_STORAGE_TEST_
 
 以下证据区分 Provider、native Bridge、Tauri Host、Agent runtime、Frontend fixture、real Tauri/Rhino 与外部发布。确定性与发布检查通过不表示 Rhino 已启动或真实 Tauri/Rhino 会话已通过。
 
+当前迁移后的消费端 CI 为 `.github/workflows/build-rhino-plugin.yml`：以固定提交检出独立官方插件仓库，与主仓库保持平级；用该仓库的通用发行器生成同一组 ZIP 和 `unsigned-receipt.json`，独立验包后同时传入 `RHINO_RELEASE_ARCHIVE`、`RHINO_RELEASE_TEST_RECEIPT`。`RHINO_BRIDGE_TEST_HOST` 必须指向同次源码构建的协议测试宿主。缺少 receipt 不得给旧格式 ZIP 补造一个回执，也不得跳过集成断言。SDK 由插件仓库的 `global.json` 选择；发行 helper 仅为构建子进程固定 `DOTNET_CLI_UI_LANGUAGE=en-US`，双语言实际构建测试防止本机与 CI 生成不同原生字节，不改变系统语言；两个仓库分别使用自己的冻结环境。此工作流只有读取权限，不含签名、Release 或 Stable 发布步骤；协议测试宿主不证明真实 Rhino 内加载和工程后条件。下表为迁移前的历史验证记录，当前状态应以最新源码及实测清单为准。
+
 | Owner / gate         | 实际验证                                                                                          | 结果与边界                                                                                                                                                                                                                                                                                                               |
 | -------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Provider             | `apps/backend/plugins/rhino` 的 lock、full pytest、Ruff format/check、mypy                        | `386 passed, 14 warnings`；不证明真实 Rhino 调用                                                                                                                                                                                                                                                                         |
+| Provider             | 独立插件仓库 `plugins/rhino/provider` 的 lock、full pytest、Ruff format/check、mypy                        | `386 passed, 14 warnings`；不证明真实 Rhino 调用                                                                                                                                                                                                                                                                         |
 | Native Bridge        | `RhinoMcpBridge.sln` restore/build/test，双目标 `net48;net8.0`                                    | build 零 warning/error；45 native deterministic tests passed；不证明在 Rhino 内载入                                                                                                                                                                                                                                      |
 | Release package      | 两次 build + independent verifier + anonymous public refetch                                      | 两次 archive SHA-256 一致：`6a363ffa98aeaa55645a3e1e27a07aeee09c054ae88bd75370b0b8c6ae8de494`；verifier 接受 1,960 文件、双 TFM 的 manifest capability digest 与 70/4/2 inventory；v0.1.0 由 `rhino-publisher-v1` 签名并匿名复验，catalog SHA-256 为 `b31d215b029da2cb30b148efdda587abfb88e63742db9352e3dbbb0edc415915`  |
 | Agent Server         | 完整 `uv run --frozen pytest -q` 与独立 Rhino release process integration                         | final full rerun `579 passed, 43 skipped, 1 warning`；前一轮有一个 Phase 0 profile-persistence failure，单测与随后全量复跑通过；process test 使用实际 Provider archive、BridgeTestHost 和 Agent MCPAdapter，不启动 Rhino                                                                                                 |

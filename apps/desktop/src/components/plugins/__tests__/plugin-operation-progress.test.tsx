@@ -1,13 +1,14 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import { PluginOperationProgress } from "@/components/plugins/plugins/plugin-operation-progress";
-import type { PluginOperationV2 } from "@/lib/plugins/generated/host-contract";
+import type { PluginOperationV3 } from "@/lib/plugins/generated/host-contract.v3";
 
 function operation(
-  overrides: Partial<PluginOperationV2> = {},
-): PluginOperationV2 {
+  overrides: Partial<PluginOperationV3> = {},
+): PluginOperationV3 {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     operationId: "8b2f6c3d-5a36-4d34-9b93-b2e3ebc5c1e2",
     packageId: "rhino",
     kind: "install",
@@ -26,6 +27,47 @@ function operation(
 }
 
 describe("PluginOperationProgress", () => {
+  it("offers an explicit original-operation retry only for a retained busy uninstall", async () => {
+    const onRetry = jest.fn(async () => undefined);
+    const failed = operation({
+      kind: "uninstall",
+      state: "failed",
+      stage: "removing",
+      error: "pluginBusy",
+    });
+    const { rerender } = render(
+      <PluginOperationProgress operation={failed} onRetry={onRetry} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "重试本次卸载" }));
+    expect(onRetry).toHaveBeenCalledWith(failed.operationId);
+    rerender(
+      <PluginOperationProgress
+        operation={{ ...failed, error: "resultUnknown" }}
+        onRetry={onRetry}
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: "重试本次卸载" }),
+    ).not.toBeInTheDocument();
+    rerender(<PluginOperationProgress operation={failed} />);
+    expect(
+      screen.queryByRole("button", { name: "重试本次卸载" }),
+    ).not.toBeInTheDocument();
+  });
+  it("offers explicit reconciliation after an uninstall I/O failure without treating it as engineering success", async () => {
+    const onRetry = jest.fn(async () => undefined);
+    const failed = operation({
+      kind: "uninstall",
+      state: "failed",
+      stage: "removing",
+      error: "storageUnavailable",
+    });
+    render(<PluginOperationProgress operation={failed} onRetry={onRetry} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("卸载未完成");
+    await userEvent.click(screen.getByRole("button", { name: "复核本次卸载" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(onRetry).toHaveBeenCalledWith(failed.operationId);
+  });
   it("shows real download bytes and an accessible determinate progress bar", () => {
     render(<PluginOperationProgress operation={operation()} />);
 
@@ -56,6 +98,51 @@ describe("PluginOperationProgress", () => {
     expect(
       screen.queryByRole("button", { name: "取消" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("submits cancellation for the visible operation only and waits for owner acknowledgement", async () => {
+    const onCancel = jest.fn(async () => undefined);
+    const { rerender } = render(
+      <PluginOperationProgress operation={operation()} onCancel={onCancel} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /^取消$/u }));
+    expect(onCancel).toHaveBeenCalledWith(
+      "8b2f6c3d-5a36-4d34-9b93-b2e3ebc5c1e2",
+    );
+    expect(screen.queryByText("安装已取消")).not.toBeInTheDocument();
+    rerender(
+      <PluginOperationProgress
+        operation={operation({
+          state: "cancelled",
+          canCancel: false,
+          cancelRequested: true,
+        })}
+        onCancel={onCancel}
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("安装已取消");
+    expect(
+      screen.queryByRole("button", { name: /^取消$/u }),
+    ).not.toBeInTheDocument();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("clamps inconsistent download completion while keeping unknown totals indeterminate", () => {
+    const { rerender } = render(
+      <PluginOperationProgress
+        operation={operation({ bytesCompleted: 2048, bytesTotal: 1024 })}
+      />,
+    );
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
+      "aria-valuenow",
+      "100",
+    );
+    rerender(
+      <PluginOperationProgress operation={operation({ bytesTotal: null })} />,
+    );
+    expect(screen.getByRole("progressbar")).not.toHaveAttribute(
+      "aria-valuenow",
+    );
   });
 
   it("keeps interrupted failures visible with safe guidance", () => {
@@ -101,3 +188,17 @@ describe("PluginOperationProgress", () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
+it.each(["uninstall", "purge"] as const)(
+  "labels successful %s without claiming installation",
+  (kind) => {
+    render(
+      <PluginOperationProgress
+        operation={operation({ kind, state: "succeeded", stage: "completed" })}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      kind === "purge" ? "清理完成" : "卸载完成",
+    );
+    expect(screen.getByRole("status")).not.toHaveTextContent("安装完成");
+  },
+);

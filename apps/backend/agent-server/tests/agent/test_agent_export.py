@@ -16,11 +16,14 @@ def _import_agent_module(monkeypatch: pytest.MonkeyPatch):
 
     def fake_assemble_agent_params(**kwargs: object) -> dict[str, object]:
         calls.append(("assemble", kwargs))
-        return {"model": "fake"}
+        return {"model": "fake", "middleware": []}
 
-    def fake_create_deep_agent(**params: object) -> dict[str, object]:
+    def fake_create_deep_agent(**params: object):
         calls.append(("compile", params))
-        return {"compiled_params": params}
+        def with_config(config):
+            calls.append(("config", config))
+            return {"compiled_params": params, "config": config}
+        return SimpleNamespace(with_config=with_config)
 
     monkeypatch.setattr(params, "assemble_agent_params", fake_assemble_agent_params)
     monkeypatch.setattr(
@@ -53,16 +56,18 @@ async def test_agent_factory_compiles_the_introspection_graph_only_when_entered(
     module, calls = _import_agent_module(monkeypatch)
 
     async with module.agent({"configurable": {}}, SimpleNamespace(execution_runtime=None)) as graph:
-        assert graph == {"compiled_params": {"model": "fake"}}
+        assert graph["config"] == {"max_concurrency": 3}
+        assert graph["compiled_params"]["model"] == "fake"
+        assert [type(item).__name__ for item in graph["compiled_params"]["middleware"]] == ["WorkspaceSessionMiddleware"]
 
-    assert [name for name, _ in calls] == ["assemble", "compile"]
+    assert [name for name, _ in calls] == ["assemble", "compile", "config"]
     assert calls[0][1]["model_environment"] == ModelEnvironment(
         openai_api_key="openai",
         deepseek_api_key="deepseek",
     )
     assert calls[0][1]["logger"].name == "agent"
     assert calls[0][1]["sandbox"] is None
-    assert calls[0][1]["workspace_execution"] is False
+    assert calls[0][1]["workspace_execution"] is True
 
 
 def test_agent_module_does_not_expose_custom_observability_shim(

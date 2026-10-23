@@ -143,13 +143,13 @@ def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.MonkeyPat
     assert middleware_type_names == [
         "RefreshingSkillsMiddleware",
         "FilesystemMiddleware",
+        "RunActivityMiddleware",
         "TodoListMiddleware",
         "runtime_tool_selector",
-        "ToolCallLimitMiddleware",
         "ToolRetryMiddleware",
         "ApprovalPolicyMiddleware",
-        "KnowledgeCitationsMiddleware",
         "dynamic_model_switcher",
+        "KnowledgeCitationsMiddleware",
         "ModelRetryMiddleware",
         "ModelCallLimitMiddleware",
         "current_user_time",
@@ -158,12 +158,8 @@ def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.MonkeyPat
     assert {tool.name for tool in params["middleware"][1].tools} == {
         "ls", "read_file", "write_file", "edit_file", "glob", "grep", "execute"
     }
-    task_limit = params["middleware"][4]
-    assert isinstance(task_limit, ToolCallLimitMiddleware)
-    assert task_limit.tool_name == "task"
-    assert task_limit.run_limit == 1
-    assert task_limit.exit_behavior == "continue"
-
+    assert not any(isinstance(item, ToolCallLimitMiddleware) and item.tool_name == "task"
+                   for item in params["middleware"])
     tool_retry = params["middleware"][5]
     assert isinstance(tool_retry, ToolRetryMiddleware)
     assert tool_retry.max_retries == 1

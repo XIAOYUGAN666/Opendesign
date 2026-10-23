@@ -253,8 +253,9 @@ async fn authenticated_registration_emits_a_distinct_bridge_lease_and_accepts_re
     client.write_all(&framed(registration())).await.unwrap();
     client
         .write_all(&framed(json!({
-            "schemaVersion": 1,
+            "schemaVersion": 2,
             "kind": "bridgeReady",
+            "previousSessionState": "quiescent",
             "generation": 9,
             "port": 45823,
             "capabilityDigest": CAPABILITY_DIGEST
@@ -302,8 +303,9 @@ async fn idle_authenticated_control_session_outlives_the_handshake_frame_deadlin
     client.write_all(&framed(registration())).await.unwrap();
     client
         .write_all(&framed(json!({
-            "schemaVersion": 1,
+            "schemaVersion": 2,
             "kind": "bridgeReady",
+            "previousSessionState": "quiescent",
             "generation": 10,
             "port": 45823,
             "capabilityDigest": CAPABILITY_DIGEST
@@ -375,8 +377,9 @@ fn registration_rejects_wrong_protocol_guid_version_contract_and_capabilities() 
 #[test]
 fn bridge_ready_requires_current_generation_port_and_signed_capability() {
     let valid = json!({
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "kind": "bridgeReady",
+        "previousSessionState": "quiescent",
         "generation": 9,
         "port": 45823,
         "capabilityDigest": CAPABILITY_DIGEST
@@ -386,7 +389,7 @@ fn bridge_ready_requires_current_generation_port_and_signed_capability() {
     );
 
     for (field, value) in [
-        ("schemaVersion", json!(2)),
+        ("schemaVersion", json!(1)),
         ("kind", json!("ready")),
         ("generation", json!(8)),
         ("port", json!(0)),

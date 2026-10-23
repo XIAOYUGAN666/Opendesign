@@ -5,7 +5,52 @@ use std::{
 
 use serde_json::Value;
 
-const ALLOWED_RUST_SOURCE: [&str; 65] = [
+#[test]
+fn generic_plugin_public_commands_use_the_existing_generic_owner() {
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let commands = fs::read_to_string(manifest.join("src/plugins/commands.rs")).unwrap();
+    let handler = |name: &str| {
+        commands
+            .split(&format!("pub async fn {name}("))
+            .nth(1)
+            .unwrap_or_else(|| panic!("missing {name}"))
+            .split("#[tauri::command]")
+            .next()
+            .unwrap()
+    };
+    for (name, owner) in [
+        ("list_plugins", ".list()"),
+        ("refresh_plugin_marketplace", ".refresh_marketplace().await"),
+        ("get_plugin", ".get(&package_id)"),
+        ("install_plugin", ".install_generic("),
+        ("retry_plugin", ".retry_generic(request)"),
+        ("uninstall_plugin", ".uninstall_generic(request)"),
+    ] {
+        assert!(handler(name).contains(owner), "{name} must call {owner}");
+    }
+    assert!(handler("set_plugin_enabled").contains(".set_enabled(request).await"));
+    assert!(handler("set_plugin_config").contains(".set_configuration(request).await"));
+    for name in ["get_plugin_operation", "cancel_plugin_operation"] {
+        assert!(
+            !handler(name).contains("try_into"),
+            "{name} drops generic operations"
+        );
+    }
+    let entrypoint = fs::read_to_string(manifest.join("src/lib.rs")).unwrap();
+    let sink = entrypoint
+        .split("manager.configure_operation_events")
+        .nth(1)
+        .unwrap()
+        .split("start_servers_on_app_setup")
+        .next()
+        .unwrap();
+    assert!(sink.contains("emit(\"plugin-operation\", operation)"));
+    assert!(!sink.contains("try_from"));
+    assert!(entrypoint.contains("set_plugin_enabled,"));
+    assert!(commands.contains("PluginLifecycleHintV2 {"));
+}
+
+const ALLOWED_RUST_SOURCE: [&str; 75] = [
     "src/agent_server/client.rs",
     "src/agent_server/commands.rs",
     "src/agent_server/launcher.rs",
@@ -32,23 +77,32 @@ const ALLOWED_RUST_SOURCE: [&str; 65] = [
     "src/permission_profile/mod.rs",
     "src/permission_profile/types.rs",
     "src/process_tree.rs",
+    "src/plugins/acceptance.rs",
     "src/plugins/commands.rs",
-    "src/plugins/dlubal_rfem/lifecycle.rs",
     "src/plugins/dlubal_rfem/mod.rs",
-    "src/plugins/dlubal_rfem/secrets.rs",
     "src/plugins/dlubal_rfem/software.rs",
     "src/plugins/dlubal_rfem/software_windows.rs",
     "src/plugins/host/agent_connection.rs",
+    "src/plugins/host/agent_contract_generated.rs",
+    "src/plugins/host/agent_contract_validation.rs",
     "src/plugins/host/catalog.rs",
+    "src/plugins/host/configuration.rs",
+    "src/plugins/host/credential_store.rs",
     "src/plugins/host/diagnostics.rs",
     "src/plugins/host/download.rs",
     "src/plugins/host/installer.rs",
+    "src/plugins/host/manifest.rs",
+    "src/plugins/host/marketplace.rs",
     "src/plugins/host/mod.rs",
     "src/plugins/host/process.rs",
+    "src/plugins/host/routines.rs",
+    "src/plugins/host/runtime.rs",
+    "src/plugins/host/secrets.rs",
     "src/plugins/host/snapshot.rs",
     "src/plugins/host/trust.rs",
     "src/plugins/host/types.rs",
     "src/plugins/manager.rs",
+    "src/plugins/manager_installed_tests.rs",
     "src/plugins/mod.rs",
     "src/plugins/operation.rs",
     "src/plugins/presentation.rs",
@@ -59,6 +113,7 @@ const ALLOWED_RUST_SOURCE: [&str; 65] = [
     "src/plugins/rhino/state.rs",
     "src/plugins/rhino/yak.rs",
     "src/skills/agent_connection.rs",
+    "src/skills/agent_contract_generated.rs",
     "src/skills/catalog.rs",
     "src/skills/commands.rs",
     "src/skills/import.rs",
@@ -154,21 +209,21 @@ fn tauri_surface_matches_reviewed_local_commands() {
             "allow-set-application-permission-profile",
             "allow-reset-application-permission-profile",
             "allow-list-plugins",
+            "allow-refresh-plugin-marketplace",
             "allow-get-plugin",
             "allow-install-plugin",
-            "allow-refresh-plugin",
+            "allow-update-plugin-generic",
+            "allow-purge-plugin",
             "allow-retry-plugin",
             "allow-cancel-plugin-operation",
             "allow-get-plugin-operation",
             "allow-set-plugin-config",
+            "allow-set-plugin-enabled",
+            "allow-get-plugin-configuration",
+            "allow-verify-plugin-connection",
             "allow-set-plugin-secret",
             "allow-delete-plugin-secret",
-            "allow-start-plugin",
-            "allow-stop-plugin",
-            "allow-reassign-plugin-port",
-            "allow-activate-plugin-update",
             "allow-uninstall-plugin",
-            "allow-export-plugin-diagnostics",
             "allow-list-skills",
             "allow-get-skill",
             "allow-read-skill-file",
@@ -193,21 +248,21 @@ fn tauri_surface_matches_reviewed_local_commands() {
         "set_application_permission_profile",
         "reset_application_permission_profile",
         "list_plugins",
+        "refresh_plugin_marketplace",
         "get_plugin",
         "install_plugin",
-        "refresh_plugin",
+        "update_plugin_generic",
+        "purge_plugin",
         "retry_plugin",
         "cancel_plugin_operation",
         "get_plugin_operation",
         "set_plugin_config",
+        "set_plugin_enabled",
+        "get_plugin_configuration",
+        "verify_plugin_connection",
         "set_plugin_secret",
         "delete_plugin_secret",
-        "start_plugin",
-        "stop_plugin",
-        "reassign_plugin_port",
-        "activate_plugin_update",
         "uninstall_plugin",
-        "export_plugin_diagnostics",
         "list_skills",
         "get_skill",
         "read_skill_file",

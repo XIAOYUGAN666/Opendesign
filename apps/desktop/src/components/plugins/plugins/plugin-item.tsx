@@ -7,16 +7,16 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import type { PluginViewV1 } from "@/lib/plugins/generated/host-contract";
+import type { PluginViewV2 } from "@/lib/plugins/generated/host-contract.v3";
 
 export function PluginItem({
   plugin,
   onSelect,
 }: {
-  readonly plugin: PluginViewV1;
+  readonly plugin: PluginViewV2;
   readonly onSelect: () => void;
 }) {
-  const state = plugin.detail.installationState;
+  const state = plugin.installationState;
   const installed = state !== "notInstalled";
   const stateText =
     state === "activationPending"
@@ -37,7 +37,16 @@ export function PluginItem({
       </ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle>{plugin.displayName}</ItemTitle>
-        <ItemDescription>{plugin.presentation.summary}</ItemDescription>
+        <ItemDescription>
+          {plugin.description ?? plugin.presentation.description}
+        </ItemDescription>
+        <p className="text-xs text-muted-foreground">
+          {plugin.presentation.category}
+          {(plugin.pluginVersion ?? plugin.presentation.version)
+            ? ` · ${plugin.pluginVersion ?? plugin.presentation.version}`
+            : ""}
+          {plugin.presentation.author ? ` · ${plugin.presentation.author}` : ""}
+        </p>
       </ItemContent>
       <span aria-hidden="true" className="text-lg text-muted-foreground">
         {installed ? "✔" : "＋"}

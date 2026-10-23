@@ -103,3 +103,43 @@ async def test_two_authenticated_processes_namespace_and_isolate_connectors():
             if process.returncode is None:
                 process.terminate()
             await asyncio.wait_for(process.wait(), 10)
+
+
+@pytest.mark.asyncio
+async def test_v2_real_process_alias_reconnect_keeps_native_binding_and_frozen_wrapper():
+    from contextlib import asynccontextmanager
+
+    from app.agent.plugin_runtime.discovery import canonical_digest, normalize_tools
+    from app.agent.plugin_runtime.execution_gate import wrap_plugin_tool
+    from app.agent.plugin_runtime.types import ToolPreferenceV2
+    from tests.agent.test_plugin_discovery import v2_descriptor
+
+    class RestrictedAdmission:
+        @asynccontextmanager
+        async def admit_scope(self, descriptor, *, scope_ref):
+            assert scope_ref == "process-fixture"
+            yield
+
+    aliases = []
+    for generation in (1, 2):
+        port, token = free_port(), uuid4().hex + uuid4().hex
+        process = await start_probe("stable", token, port)
+        try:
+            candidate = v2_descriptor(generation=generation, url=f"http://127.0.0.1:{port}/mcp", bearerToken=token)
+            async with create_plugin_client(candidate) as client:
+                digest = canonical_digest({"normalizationVersion": 1, "tools": normalize_tools(await client.list_tools())})
+            candidate = candidate.model_copy(update={"toolCatalogDigest": digest})
+            async with discover_connector(candidate, expected_digest=digest) as discovered:
+                tool = discovered.catalog.tools[0]
+                aliases.append(tool.name)
+                wrapped = wrap_plugin_tool(tool, descriptor=candidate, native_name="inspect",
+                    frozen_selection=ToolPreferenceV2(nativeToolName="inspect", permission="ask", semanticFingerprint="sha256:" + "a" * 64),
+                    scope_ref="process-fixture", registry=RestrictedAdmission())
+                assert "stable" in str(await wrapped.ainvoke({"value": generation}))
+                assert wrapped.args_schema == tool.args_schema
+                assert wrapped.metadata == tool.metadata
+        finally:
+            if process.returncode is None:
+                process.terminate()
+            await asyncio.wait_for(process.wait(), 10)
+    assert aliases == ["dlubal_rfem__inspect", "dlubal_rfem__inspect"]

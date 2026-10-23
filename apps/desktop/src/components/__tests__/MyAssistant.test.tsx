@@ -22,20 +22,29 @@ const connection = {
 };
 const retry = jest.fn(async () => undefined);
 const reload = jest.fn(async () => undefined);
+const mockReloadMainThread = jest.fn(async () => undefined);
+const mockEndTask = jest.fn();
+const mockReadEndTask = jest.fn();
+let mockRenderApproval = false;
+let mockApprovalInterrupts: { id: string; value: unknown }[] = [];
 const generateTitle = jest.fn(async () => undefined);
 const runtime = {
   threads: {
     subscribe: () => () => {},
     getItemById: () => ({ generateTitle }),
     reload,
+    reloadMainThread: mockReloadMainThread,
   },
 };
 const threadListAdapter = { adapter: "remote-thread-list" };
 const setRunConfig = jest.fn();
+const mockGetThread = jest.fn();
+const mockThreadProps = jest.fn();
+const mockStreamClient = { threads: { get: mockGetThread } };
 let mockAuiState: Record<string, unknown>;
 const mockUseAuiState = jest.fn(
   (selector: (state: Record<string, unknown>) => unknown) =>
-    selector(mockAuiState),
+    selector({ composer: { isEmpty: true }, ...mockAuiState }),
 );
 const mockUseAgentServerLifecycle = jest.fn(() => ({
   state: { phase: "ready" as const, connection },
@@ -73,26 +82,37 @@ jest.mock("@/components/assistant-ui/elements/thread.aui", () => ({
   Thread: ({
     components,
   }: {
-    components?: { ComposerFooter?: React.ComponentType };
+    components?: {
+      ComposerFooter?: React.ComponentType;
+      ViewportFooterInteraction?: React.ComponentType<React.PropsWithChildren>;
+    };
   }) => {
+    mockThreadProps({ components });
     const ComposerFooter = components?.ComposerFooter;
+    const Interaction = components?.ViewportFooterInteraction;
     return (
       <>
         <div>Official Thread</div>
+        {mockRenderApproval && Interaction ? (
+          <Interaction>
+            <textarea aria-label="seam composer" />
+          </Interaction>
+        ) : null}
         {ComposerFooter ? <ComposerFooter /> : null}
       </>
     );
   },
 }));
 
-jest.mock("@/components/chat/tool-call-presentation", () => ({
-  WorkspaceToolCallPresentation: () => null,
+jest.mock("@/components/chat/run-activity-presentation", () => ({
+  RootAssistantMessage: () => null,
+  RunActivityHost: ({ children }: React.PropsWithChildren) => children,
+  useRunActivityDisclosure: () => ({ isOpen: () => false, setOpen: jest.fn() }),
 }));
-
-jest.mock("@/components/chat/knowledge-citation-text-part", () => ({
-  KnowledgeCitationTextPart: () => null,
+jest.mock("@/components/chat/source-presentation", () => ({
+  SourceTextPart: () => null,
+  SourceDataUI: () => null,
 }));
-
 jest.mock("@/components/chat/workspace-preflight-bar", () => {
   const React = jest.requireActual<typeof import("react")>("react");
   return {
@@ -128,6 +148,23 @@ jest.mock("@/lib/agent-server/thread-list-adapter", () => ({
 
 jest.mock("@assistant-ui/react-langchain", () => ({
   useStreamRuntime: (options: unknown) => mockUseStreamRuntime(options),
+  useLangChainStream: () => ({
+    threadId: "remote-thread",
+    client: {
+      ...mockStreamClient,
+      threads: {
+        ...mockStreamClient.threads,
+        getState: async () => ({
+          checkpoint: { checkpoint_id: "cp-runtime" },
+          tasks: [{ interrupts: mockApprovalInterrupts }],
+        }),
+      },
+    },
+  }),
+  useLangChainInterrupts: () => mockApprovalInterrupts,
+  useLangChainError: () => undefined,
+  useLangChainRespond: () => jest.fn(),
+  useLangChainRespondAll: () => jest.fn(),
 }));
 
 jest.mock("@assistant-ui/react", () => ({
@@ -156,7 +193,7 @@ function RuntimeConsumer() {
 
 describe("MyAssistant", () => {
   const newThreadAuiState = {
-    thread: { isEmpty: true, isLoading: false },
+    thread: { isEmpty: true, isLoading: false, messages: [] },
     threads: {
       hasMore: false,
       isLoading: false,
@@ -175,6 +212,19 @@ describe("MyAssistant", () => {
   };
 
   beforeEach(() => {
+    mockRenderApproval = false;
+    mockApprovalInterrupts = [];
+    mockReloadMainThread.mockClear();
+    mockReadEndTask.mockClear();
+    mockReadEndTask.mockImplementation(async (threadId) => ({
+      threadId,
+      result: null,
+      continuation: null,
+    }));
+    mockEndTask.mockImplementation(async (request) => ({
+      ...request,
+      status: "ended",
+    }));
     retry.mockClear();
     reload.mockClear();
     mockUseAgentServerLifecycle.mockClear();
@@ -186,6 +236,9 @@ describe("MyAssistant", () => {
     generateTitle.mockClear();
     setRunConfig.mockClear();
     mockAuiState = newThreadAuiState;
+    mockGetThread.mockResolvedValue({
+      metadata: {},
+    });
   });
 
   it("owns the single official runtime and initializes Flash/High for a new thread", async () => {
@@ -201,6 +254,9 @@ describe("MyAssistant", () => {
     expect(screen.getByText("ready")).toBeInTheDocument();
     expect(screen.getByText("idle")).toBeInTheDocument();
     expect(mockUseStreamRuntime).toHaveBeenCalledTimes(1);
+    const threadComponents = mockThreadProps.mock.calls.at(-1)![0].components;
+    expect(threadComponents.AssistantMessage).toBeDefined();
+    expect(threadComponents.TaskGroup).toBeUndefined();
     expect(mockUseStreamRuntime).toHaveBeenCalledWith({
       apiUrl: connection.agentServerUrl,
       assistantId: connection.assistantId,
@@ -225,6 +281,87 @@ describe("MyAssistant", () => {
         },
       }),
     );
+  });
+
+  it("delegates end read-back to the same public Runtime without replacing its adapters", async () => {
+    mockRenderApproval = true;
+    mockAuiState = {
+      ...newThreadAuiState,
+      threadListItem: { id: "local-thread", remoteId: "remote-thread" },
+    };
+    mockApprovalInterrupts = [
+      {
+        id: "i-runtime",
+        value: {
+          actionRequests: [
+            {
+              name: "execute",
+              args: {
+                tool_call_id: "call-runtime",
+                action_hash: "a".repeat(64),
+                display: { title: "Runtime action", summary: "summary" },
+                reason: "confirm",
+                allowed_options: ["deny", "once"],
+              },
+            },
+          ],
+          reviewConfigs: [
+            { action_name: "execute", allowedDecisions: ["approve", "reject"] },
+          ],
+        },
+      },
+    ];
+    render(
+      <MyAssistantProvider>
+        <MyAssistant />
+      </MyAssistantProvider>,
+    );
+    const adapter = mockUseStreamRuntime.mock.calls[0]![0];
+    const endButton = await screen.findByRole("button", { name: "结束任务" });
+    await act(async () => fireEvent.click(endButton));
+    expect(mockReadEndTask).toHaveBeenCalledTimes(1);
+    expect(mockReadEndTask).toHaveBeenCalledWith("remote-thread");
+    expect(mockEndTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        threadId: "remote-thread",
+        checkpointId: "cp-runtime",
+        interruptIds: ["i-runtime"],
+      }),
+    );
+    expect(mockReloadMainThread).toHaveBeenCalledTimes(1);
+    expect(
+      mockUseStreamRuntime.mock.calls.every(([options]) => options === adapter),
+    ).toBe(true);
+    expect(
+      screen.queryByRole("textbox", { name: "seam composer" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("uses the selected native Thread without a second metadata lookup", async () => {
+    mockAuiState = {
+      ...newThreadAuiState,
+      thread: { ...newThreadAuiState.thread, isEmpty: false },
+      threads: {
+        ...newThreadAuiState.threads,
+        mainThreadId: "current",
+        threadItems: [
+          {
+            id: "current",
+            remoteId: "current",
+            status: "regular",
+            title: "当前对话",
+          },
+        ],
+      },
+    };
+    render(
+      <MyAssistantProvider>
+        <MyAssistant />
+      </MyAssistantProvider>,
+    );
+    await act(async () => {});
+    expect(screen.getByText("Official Thread")).toBeInTheDocument();
+    expect(mockGetThread).not.toHaveBeenCalled();
   });
 
   it("keeps the workspace picker mounted across background status refreshes", () => {
@@ -340,6 +477,9 @@ describe("MyAssistant", () => {
     expect(generateTitle).toHaveBeenCalledTimes(1);
 
     mockAuiState = newThreadAuiState;
+    mockGetThread.mockResolvedValue({
+      metadata: {},
+    });
     view.rerender(
       <MyAssistantProvider>
         <MyAssistant />
@@ -400,17 +540,29 @@ jest.mock("@/components/plugins/plugins/plugin-runtime-provider", () => ({
   }),
 }));
 jest.mock("@/lib/plugins/agent-client", () => ({
-  createPluginAgentClient: () => ({ getTools: mockGetTools }),
+  createPluginAgentClient: () => ({
+    tools: mockGetTools,
+    endTask: mockEndTask,
+    readEndTask: mockReadEndTask,
+    preferences: async () => ({
+      tools: [
+        {
+          nativeToolName: "inspect",
+          semanticFingerprint: "fingerprint",
+          permission: "ask",
+        },
+      ],
+    }),
+  }),
 }));
 
 describe("composer catalog projection", () => {
   const catalog = jest.requireActual("@/lib/plugins/browser-fixture")
-    .browserPluginCatalog as import("@/lib/plugins/generated/host-contract").PluginViewV1[];
+    .browserPluginCatalog as import("@/lib/plugins/generated/host-contract.v3").PluginViewV2[];
   const plugin = (generation: number) => ({
     ...catalog[1]!,
-    connectorInstanceId: "ci_" + "a".repeat(32),
-    generation,
-    detail: { ...catalog[1]!.detail, attachmentState: "attached" as const },
+    revision: generation,
+    enabled: true,
   });
   beforeEach(() => {
     mockSkills = { ...mockSkills, entries: [] };
@@ -436,7 +588,7 @@ describe("composer catalog projection", () => {
     );
     mockPluginState = { phase: "ready", plugins: [plugin(1)] };
     mockGetTools.mockResolvedValue({
-      tools: [{ enabled: true, approval: "block" }],
+      tools: [],
     });
     const { result, rerender } = renderHook(() =>
       useComposerReferenceItems(connection),
@@ -459,7 +611,7 @@ describe("composer catalog projection", () => {
             resolveOld = resolve;
           }),
       )
-      .mockResolvedValue({ tools: [{ enabled: false, approval: "ask" }] });
+      .mockResolvedValue({ tools: [] });
     mockPluginState = { phase: "ready", plugins: [plugin(1)] };
     const { result, rerender } = renderHook(() =>
       useComposerReferenceItems(connection),
@@ -470,7 +622,9 @@ describe("composer catalog projection", () => {
     expect(result.current.pluginItems).toEqual([]);
     await waitFor(() => expect(result.current.pluginsLoading).toBe(false));
     await act(async () =>
-      resolveOld({ tools: [{ enabled: true, approval: "ask" }] }),
+      resolveOld({
+        tools: [{ name: "inspect", semanticFingerprint: "fingerprint" }],
+      }),
     );
     expect(result.current.pluginItems).toEqual([]);
   });
@@ -481,12 +635,14 @@ describe("composer catalog projection", () => {
         plugin(1),
         {
           ...catalog[0]!,
-          detail: { ...catalog[0]!.detail, attachmentState: "attached" },
+          enabled: true,
         },
       ],
     };
     mockGetTools
-      .mockResolvedValueOnce({ tools: [{ enabled: true, approval: "ask" }] })
+      .mockResolvedValueOnce({
+        tools: [{ name: "inspect", semanticFingerprint: "fingerprint" }],
+      })
       .mockRejectedValueOnce(new Error("unavailable"));
     const { result } = renderHook(() => useComposerReferenceItems(connection));
     await waitFor(() => expect(result.current.pluginsLoading).toBe(false));

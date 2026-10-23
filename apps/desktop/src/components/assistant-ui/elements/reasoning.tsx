@@ -2,21 +2,22 @@
 
 import {
   createContext,
+  forwardRef,
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react";
+import { useIsomorphicLayoutEffect } from "../utils/useIsomorphicLayoutEffect";
 import { cva, type VariantProps } from "class-variance-authority";
 import { BrainIcon, ChevronDownIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
 import {
-  Collapsible,
+  CollapsibleRoot as Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import { cn } from "@/lib/utils";
+} from "./collapsible-root";
 
 export const ANIMATION_DURATION = 200;
 
@@ -31,7 +32,7 @@ const reasoningVariants = cva("aui-reasoning-root mb-4 w-full", {
     },
   },
   defaultVariants: {
-    variant: "ghost",
+    variant: "outline",
   },
 });
 
@@ -46,51 +47,53 @@ export type ReasoningRootProps = Omit<
     /**
      * Whether the reasoning is currently streaming. While `true` the
      * disclosure is held open with a bottom-pinned live preview; when
-     * streaming ends it closes automatically. The live preview keeps
-     * following the newest tokens while the disclosure is open during
-     * streaming, and pauses while the reader is scrolled up.
+     * streaming ends it returns to `defaultOpen`, and the first manual
+     * toggle takes over the open/close state permanently. The live preview
+     * keeps following the newest tokens while the disclosure is open during
+     * streaming, even after a manual toggle, and pauses while the reader is
+     * scrolled up.
      */
     streaming?: boolean;
     /** Called right before the disclosure animates, on toggle and on streaming transitions. */
     onAnimationStart?: () => void;
   };
 
-function ReasoningRoot({
-  className,
-  variant = "ghost",
-  open: controlledOpen,
-  onOpenChange: controlledOnOpenChange,
-  defaultOpen = false,
-  streaming,
-  onAnimationStart,
-  children,
-  ...props
-}: ReasoningRootProps) {
-  const isStreaming = streaming === true;
-  const [userOpen, setUserOpen] = useState(defaultOpen);
-  const [previousStreaming, setPreviousStreaming] = useState(isStreaming);
+const ReasoningRoot = forwardRef<
+  HTMLDivElement,
+  Omit<ReasoningRootProps, "ref">
+>(function ReasoningRoot(
+  {
+    className,
+    variant,
+    open: controlledOpen,
+    onOpenChange: controlledOnOpenChange,
+    defaultOpen = false,
+    streaming,
+    onAnimationStart,
+    children,
+    ...props
+  },
+  ref,
+) {
+  const [initialOpen] = useState(defaultOpen);
+  const [userOpen, setUserOpen] = useState<boolean | null>(null);
 
   const isControlled = controlledOpen !== undefined;
-  if (!isControlled && previousStreaming !== isStreaming) {
-    setPreviousStreaming(isStreaming);
-    if (!isStreaming) {
-      setUserOpen(false);
-    }
-  }
-
   const isOpen = isControlled
     ? controlledOpen
-    : (isStreaming || userOpen);
-  const isPreview = isStreaming && isOpen;
+    : (userOpen ?? (streaming || initialOpen));
+  const isPreview = streaming === true && isOpen;
 
-  const prevStreamingRef = useRef(isStreaming);
-  useLayoutEffect(() => {
-    if (prevStreamingRef.current === isStreaming) return;
-    prevStreamingRef.current = isStreaming;
-    if (!isControlled) {
+  const prevStreamingRef = useRef(streaming);
+  useIsomorphicLayoutEffect(() => {
+    if (prevStreamingRef.current === streaming) return;
+    prevStreamingRef.current = streaming;
+    // A streaming transition only animates the panel when the resting state
+    // is collapsed; with `defaultOpen` the disclosure stays open across it.
+    if (!isControlled && userOpen === null && !initialOpen) {
       onAnimationStart?.();
     }
-  }, [isStreaming, isControlled, onAnimationStart]);
+  }, [streaming, isControlled, userOpen, initialOpen, onAnimationStart]);
 
   const handleOpenChange = useCallback(
     (open: boolean) => {
@@ -105,6 +108,7 @@ function ReasoningRoot({
 
   return (
     <Collapsible
+      ref={ref}
       data-slot="reasoning-root"
       data-variant={variant}
       open={isOpen}
@@ -125,7 +129,7 @@ function ReasoningRoot({
       </ReasoningPreviewContext.Provider>
     </Collapsible>
   );
-}
+});
 
 function ReasoningFade({
   side = "bottom",
@@ -172,7 +176,7 @@ function ReasoningTrigger({
   ...props
 }: React.ComponentProps<typeof CollapsibleTrigger> & {
   active?: boolean;
-  duration?: number;
+  duration?: number | undefined;
 }) {
   const durationText = duration ? ` (${duration}s)` : "";
 

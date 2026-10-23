@@ -17,7 +17,10 @@ from app.workspace_runtime.types import (
 _CONNECT_TIMEOUT_SECONDS = 2.0
 _READ_TIMEOUT_SECONDS = 3.0
 _TOTAL_TIMEOUT_SECONDS = 5.0
-_MAX_RESPONSE_BYTES = 64 * 1024
+# Official Threads.get includes graph values; keep the existing checkpoint wire
+# budget separate from the strict, narrow metadata budget.
+_MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+_MAX_METADATA_BYTES = 64 * 1024
 
 
 class AgentRuntimeThreadClient:
@@ -44,8 +47,12 @@ class AgentRuntimeThreadClient:
         if not isinstance(payload, Mapping):
             raise WorkspaceRuntimeClientError("WORKSPACE_RUNTIME_CONTRACT_VIOLATION")
         try:
+            raw_metadata = payload.get("metadata")
+            metadata_bytes = json.dumps(raw_metadata, ensure_ascii=False, allow_nan=False).encode("utf-8")
+            if len(metadata_bytes) > _MAX_METADATA_BYTES:
+                raise WorkspaceRuntimeClientError("WORKSPACE_RUNTIME_CONTRACT_VIOLATION")
             returned_id = UUID(str(payload.get("thread_id")))
-            metadata = WorkspaceRuntimeThreadMetadata.model_validate(payload.get("metadata"))
+            metadata = WorkspaceRuntimeThreadMetadata.model_validate(raw_metadata)
         except (TypeError, ValueError, ValidationError) as error:
             raise WorkspaceRuntimeClientError("WORKSPACE_RUNTIME_CONTRACT_VIOLATION") from error
         if returned_id != thread_id:

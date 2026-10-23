@@ -1,508 +1,330 @@
 import { browserPluginCatalog } from "./browser-fixture";
-import type { PluginHostClient, PluginPackageId } from "./client";
+import type { PluginHostClient, PluginLifecycleHint } from "./client";
 import type {
-  ConnectorRequest,
-  InstallRequest,
-  PluginOperationV2,
-  PluginViewV1,
-  RetryPluginRequestV1,
-  SecretRequest,
-  StopRequest,
-  UninstallRequest,
-} from "./generated/host-contract";
-
-type RfemDetail = Extract<PluginViewV1["detail"], { kind: "dlubalRfem" }>;
-type RhinoDetail = Extract<PluginViewV1["detail"], { kind: "rhino" }>;
-
+  PluginConfigurationV1,
+  PluginOperationV3,
+  PluginViewV2,
+  PluginConnectionStateV1,
+} from "./generated/host-contract.v3";
 export const pluginFixtureLabel =
-  "RHINO_E2E_FIXTURE_ONLY：确定性浏览器夹具不会执行原生安装、凭据、MCP 或 Rhino 操作。";
+  "PLUGIN_E2E_FIXTURE_ONLY：确定性浏览器夹具不会执行原生安装、凭据、MCP 或工程软件操作。";
 export const isPluginNativeRuntime = () => true;
-
-const connectorId = `ci_${"e".repeat(32)}`;
-const rhinoConnectorId = `ci_${"f".repeat(32)}`;
-let revision = 1;
-let plugins = new Map<PluginPackageId, PluginViewV1>(
-  browserPluginCatalog.map((plugin) => [
-    plugin.packageId as PluginPackageId,
-    plugin,
-  ]),
+const plugins = new Map(
+  browserPluginCatalog.map((p) => [p.packageId, structuredClone(p)]),
 );
-
-const initialRfem = browserPluginCatalog.find(
-  (plugin) => plugin.packageId === "dlubal-rfem",
-)!;
-plugins.set("dlubal-rfem", {
-  ...initialRfem,
-  detail: {
-    ...(initialRfem.detail as RfemDetail),
-    softwareState: "compatible",
-    detectedSoftware: {
-      identities: [
-        {
-          architecture: "x86_64",
-          compatibility: "compatible",
-          displayName: "Dlubal RFEM 6 (deterministic fixture)",
-          exactBuild: "6.14.0013.249",
-          product: "RFEM",
-          safeIdentity: "si_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
-        },
-      ],
-    },
-  },
-});
-
-function failure(category: string): never {
-  throw Object.freeze({ category });
-}
-
-function requirePlugin(packageId: string): PluginViewV1 {
-  if (packageId !== "dlubal-rfem" && packageId !== "rhino") {
-    return failure("invalidContract");
-  }
-  const plugin = plugins.get(packageId);
-  if (!plugin) return failure("invalidContract");
-  return plugin;
-}
-
-function snapshot(plugin: PluginViewV1): PluginViewV1 {
-  return { ...plugin, detail: { ...plugin.detail } };
-}
-
-function update(
-  packageId: PluginPackageId,
-  transform: (plugin: PluginViewV1) => PluginViewV1,
-): PluginViewV1 {
-  const target = requirePlugin(packageId);
-  revision += 1;
-  const next = new Map<PluginPackageId, PluginViewV1>();
-  for (const [key, plugin] of plugins) {
-    next.set(
-      key,
-      key === packageId
-        ? { ...transform(target), revision }
-        : { ...plugin, revision },
-    );
-  }
-  plugins = next;
-  return requirePlugin(packageId);
-}
-
-function applyRhinoFixtureEvent(
-  event: "bridge-registered" | "disconnected" | "repair-required",
-) {
-  update("rhino", (plugin) => {
-    if (plugin.detail.kind !== "rhino") failure("invalidContract");
-    if (event === "bridge-registered") {
-      return {
-        ...plugin,
-        connectorInstanceId: rhinoConnectorId,
-        generation: 7,
-        error: null,
-        detail: {
-          ...plugin.detail,
-          installationState: "installed",
-          connectionState: "connected",
-          providerState: "running",
-          attachmentState: "attached",
-          nativePackageVersion: "0.1.0",
-          activationRequired: false,
-          ready: true,
-        },
-      };
-    }
-    if (event === "disconnected") {
-      return {
-        ...plugin,
-        generation: null,
-        error: null,
-        detail: {
-          ...plugin.detail,
-          installationState: "installed",
-          connectionState: "waitingForRhino",
-          providerState: "stopped",
-          attachmentState: "detached",
-          activationRequired: false,
-          ready: false,
-        },
-      };
-    }
-    return {
-      ...plugin,
-      generation: null,
-      error: "tampered",
-      detail: {
-        ...plugin.detail,
-        installationState: "repairRequired",
-        connectionState: "error",
-        providerState: "stopped",
-        attachmentState: "error",
-        activationRequired: false,
-        ready: false,
+const configurations = new Map<string, PluginConfigurationV1>();
+const operations = new Map<string, PluginOperationV3>();
+const lifecycleListeners = new Set<(hint: PluginLifecycleHint) => void>();
+const operationListeners = new Set<(operation: PluginOperationV3) => void>();
+// This module is selected only by the explicit NEXT_PUBLIC_E2E build alias.
+// It models Host replies, never native credentials, signed installation or MCP.
+const commands: { command: string; packageId: string }[] = [];
+const busy = new Set<string>();
+let verificationState: PluginConnectionStateV1 = "softwareUnavailable";
+if (typeof window !== "undefined") {
+  Object.assign(window, {
+    __pluginE2E: {
+      commands,
+      setBusy(id: string, value: boolean) {
+        if (value) busy.add(id);
+        else busy.delete(id);
       },
-    };
+      setVerificationState(state: PluginConnectionStateV1) {
+        verificationState = state;
+      },
+      patch,
+      view(id: string) {
+        return structuredClone(get(id));
+      },
+      emitOperation(operation: PluginOperationV3) {
+        operationListeners.forEach((listener) =>
+          listener(structuredClone(operation)),
+        );
+      },
+      operation(id: string) {
+        return structuredClone(operations.get(id));
+      },
+    },
   });
 }
-
-if (typeof window !== "undefined") {
-  window.addEventListener("rhino-e2e:bridge-registered", () =>
-    applyRhinoFixtureEvent("bridge-registered"),
+function fail(category: string): never {
+  throw Object.freeze({ category });
+}
+function get(id: string): PluginViewV2 {
+  return plugins.get(id) ?? fail("invalidContract");
+}
+function patch(id: string, update: Partial<PluginViewV2>) {
+  const current = get(id);
+  const next = { ...current, ...update, revision: current.revision + 1 };
+  plugins.set(id, next);
+  lifecycleListeners.forEach((listener) =>
+    listener({ packageId: id, revision: next.revision }),
   );
-  window.addEventListener("rhino-e2e:disconnected", () =>
-    applyRhinoFixtureEvent("disconnected"),
-  );
-  window.addEventListener("rhino-e2e:repair-required", () =>
-    applyRhinoFixtureEvent("repair-required"),
-  );
+  return structuredClone(next);
 }
-
-function expectRevision(plugin: PluginViewV1, expected: number) {
-  if (expected !== plugin.revision) failure("revisionConflict");
+function check(r: { packageId: string; expectedRevision: number }) {
+  if (get(r.packageId).revision !== r.expectedRevision)
+    fail("revisionConflict");
 }
-
-const operations = new Map<string, PluginOperationV2>();
-const lifecycleListeners = new Set<
-  (hint: {
-    packageId: PluginPackageId;
-    revision: number;
-    operationId?: string;
-  }) => void
->();
-const operationListeners = new Set<(operation: PluginOperationV2) => void>();
-
-function emitOperation(operation: PluginOperationV2) {
-  operations.set(operation.operationId, operation);
-  for (const listener of operationListeners) listener(operation);
-}
-
-function emitLifecycle(packageId: PluginPackageId) {
-  const plugin = requirePlugin(packageId);
-  for (const listener of lifecycleListeners) {
-    listener({
-      packageId,
-      revision: plugin.revision,
-      ...(plugin.operationId ? { operationId: plugin.operationId } : {}),
-    });
-  }
-}
-
-function operationNow() {
-  return Date.now();
-}
-
-function makeOperation(
-  packageId: PluginPackageId,
-  operationId: string,
-): PluginOperationV2 {
-  const now = operationNow();
+function configuration(id: string): PluginConfigurationV1 {
+  const p = get(id);
+  const secretProperties =
+    id === "dlubal-rfem"
+      ? {
+          "dlubal-api-key": {
+            type: "string",
+            title: "Dlubal API Key",
+            format: "password",
+            writeOnly: true,
+            minLength: 1,
+            maxLength: 4096,
+            description:
+              "[Dlubal API Key 获取指南](https://apidocs.dlubal.com/access_control.html)",
+          },
+        }
+      : {};
+  const current = configurations.get(id) ?? {
+    packageId: id,
+    schemaVersion: 1,
+    configurationSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: secretProperties,
+      ...(id === "dlubal-rfem"
+        ? {
+            title: "Dlubal RFEM",
+            description:
+              "RFEM 插件已安装。使用建模、计算和结果读取功能前，需要配置 Dlubal API Key。",
+            required: ["dlubal-api-key"],
+          }
+        : {}),
+    },
+    ordinarySchema: { type: "object", additionalProperties: false },
+    effectiveResourceRevision: 0,
+    pendingApply: false,
+    values: {},
+  };
   return {
-    schemaVersion: 2,
-    operationId,
-    packageId,
-    kind: "install",
+    ...current,
+    revision: p.revision,
+    secretSlots: p.connectionSettings.secretSlots,
+  };
+}
+function begin(
+  r: { packageId: string; requestId: string; expectedRevision: number },
+  kind: PluginOperationV3["kind"],
+): PluginOperationV3 {
+  check(r);
+  commands.push({ command: kind, packageId: r.packageId });
+  if (kind !== "install" && busy.has(r.packageId)) fail("pluginBusy");
+  const now = Date.now();
+  const op: PluginOperationV3 = {
+    schemaVersion: 3,
+    operationId: r.requestId,
+    packageId: r.packageId,
+    kind,
     state: "queued",
     stage: "queued",
     revision: 1,
-    bytesCompleted: 0,
-    bytesTotal: 1000,
-    cancelRequested: false,
+    bytesCompleted: null,
+    bytesTotal: null,
     canCancel: true,
+    cancelRequested: false,
     startedAtMs: now,
     updatedAtMs: now,
     error: null,
   };
-}
-
-function patchOperation(
-  operation: PluginOperationV2,
-  patch: Partial<PluginOperationV2>,
-) {
-  const next = {
-    ...operation,
-    ...patch,
-    revision: operation.revision + 1,
-    updatedAtMs: operationNow(),
-  };
-  emitOperation(next);
-  return next;
-}
-
-async function runInstallFixture(
-  packageId: PluginPackageId,
-  operationId: string,
-) {
-  let operation = operations.get(operationId);
-  if (!operation) return;
-  operation = patchOperation(operation, {
-    state: "running",
-    stage: "validating",
-  });
-  await new Promise((resolve) => window.setTimeout(resolve, 25));
-  operation = operations.get(operationId);
-  if (!operation) return;
-  operation = patchOperation(operation, {
-    stage: "downloading",
-    bytesCompleted: 0,
-  });
-  for (const completed of [200, 400, 600, 800, 1000]) {
-    await new Promise((resolve) => window.setTimeout(resolve, 35));
-    operation = operations.get(operationId);
-    if (!operation) return;
-    if (operation.cancelRequested) {
-      patchOperation(operation, {
-        state: "cancelled",
-        canCancel: false,
-        error: "operationCancelled",
-      });
-      return;
-    }
-    operation = patchOperation(operation, {
-      bytesCompleted: completed,
-      bytesTotal: 1000,
+  operations.set(op.operationId, op);
+  patch(r.packageId, { operationId: op.operationId });
+  operationListeners.forEach((listener) => listener(op));
+  setTimeout(() => {
+    const current = operations.get(op.operationId)!;
+    if (current.state === "cancelled") return;
+    const completed: PluginOperationV3 = {
+      ...current,
+      revision: current.revision + 1,
+      state: "succeeded",
+      stage: "completed",
+      canCancel: false,
+      updatedAtMs: Date.now(),
+    };
+    operations.set(op.operationId, completed);
+    patch(r.packageId, {
+      installationState:
+        kind === "uninstall" || kind === "purge"
+          ? "notInstalled"
+          : r.packageId === "rhino"
+            ? "activationPending"
+            : "installed",
+      enabled:
+        kind === "install"
+          ? true
+          : kind === "update"
+            ? get(r.packageId).enabled
+            : false,
+      connectionSettings:
+        r.packageId === "dlubal-rfem"
+          ? {
+              state: get(r.packageId).connectionSettings.secretSlots.some(
+                (slot) => slot.configured,
+              )
+                ? "storedUnverified"
+                : "missingSecret",
+              secretSlots: get(r.packageId).connectionSettings.secretSlots
+                .length
+                ? get(r.packageId).connectionSettings.secretSlots
+                : [
+                    {
+                      componentId: "provider",
+                      fieldId: "dlubal-api-key",
+                      configured: false,
+                      requiredForEngineering: true,
+                      revision: 0,
+                      status: "missingSecret",
+                    },
+                  ],
+            }
+          : get(r.packageId).connectionSettings,
+      engineeringReady: false,
+      mcpReady: false,
     });
-  }
-  operation = patchOperation(operation, { stage: "extracting" });
-  await new Promise((resolve) => window.setTimeout(resolve, 25));
-  operation = patchOperation(operation, { stage: "verifying" });
-  await new Promise((resolve) => window.setTimeout(resolve, 25));
-  operation = patchOperation(operation, {
-    stage: "activating",
-    canCancel: false,
-  });
-  await new Promise((resolve) => window.setTimeout(resolve, 25));
-  operation = patchOperation(operation, { stage: "reconciling" });
-  const nextPlugin = update(packageId, (plugin) => ({
-    ...plugin,
-    ...(packageId === "rhino"
-      ? { connectorInstanceId: rhinoConnectorId }
-      : { connectorInstanceId: connectorId }),
-    detail:
-      packageId === "rhino"
-        ? {
-            ...(plugin.detail as RhinoDetail),
-            installationState: "activationPending",
-            activationRequired: true,
-            connectionState: "waitingForRhino",
-          }
-        : {
-            ...(plugin.detail as RfemDetail),
-            installationState: "installed",
-          },
-  }));
-  emitLifecycle(packageId);
-  patchOperation(operation, {
-    state: "succeeded",
-    stage: "completed",
-    canCancel: false,
-    bytesCompleted: 1000,
-    error: null,
-  });
-  void nextPlugin;
+    operationListeners.forEach((listener) => listener(completed));
+  }, 1000);
+  return structuredClone(op);
 }
-
 export function createPluginHostClient(): PluginHostClient {
   return {
     async list() {
-      return [...plugins.values()].map(snapshot);
+      return [...plugins.values()].map((p) => structuredClone(p));
     },
-    async get(packageId) {
-      return snapshot(requirePlugin(packageId));
+    async refreshMarketplace() {
+      return [...plugins.values()].map((p) => structuredClone(p));
     },
-    async install(request: InstallRequest) {
-      const current = requirePlugin(request.packageId);
-      expectRevision(current, request.expectedRevision);
-      if (request.packageId === "dlubal-rfem" && !request.softwareIdentity) {
-        failure("invalidContract");
-      }
-      const operation = makeOperation(request.packageId, request.requestId);
-      emitOperation(operation);
-      update(request.packageId, (plugin) => ({
-        ...plugin,
-        operationId: request.requestId,
-      }));
-      void runInstallFixture(request.packageId, request.requestId);
-      return operation;
+    async get(id) {
+      return structuredClone(get(id));
     },
-    async setSecret(request: SecretRequest) {
-      const current = requirePlugin("dlubal-rfem");
-      expectRevision(current, request.expectedRevision);
-      if (request.connectorInstanceId !== current.connectorInstanceId) {
-        failure("invalidContract");
-      }
-      if (!request.value) failure("invalidContract");
-      return snapshot(
-        update("dlubal-rfem", (plugin) => ({
-          ...plugin,
-          detail: {
-            ...(plugin.detail as RfemDetail),
-            credentialConfigured: true,
-            secretRevision:
-              ((plugin.detail as RfemDetail).secretRevision ?? 0) + 1,
-          },
-        })),
+    async install(r) {
+      return begin(r, "install");
+    },
+    async update(r) {
+      return begin(r, "update");
+    },
+    async uninstall(r) {
+      return begin(r, "uninstall");
+    },
+    async purge(r) {
+      return begin(r, "purge");
+    },
+    async setEnabled(r) {
+      check(r);
+      return patch(r.packageId, { enabled: r.enabled });
+    },
+    async getConfiguration(id) {
+      return structuredClone(configuration(id));
+    },
+    async setConfiguration(r) {
+      check(r);
+      const current = configuration(r.packageId);
+      configurations.set(r.packageId, {
+        ...current,
+        revision: current.revision + 1,
+        values: structuredClone(r.values),
+        pendingApply: true,
+      });
+      return patch(r.packageId, {});
+    },
+    async setSecret(r) {
+      check(r);
+      commands.push({ command: "setSecret", packageId: r.packageId });
+      if (busy.has(r.packageId)) fail("pluginBusy");
+      const current = get(r.packageId);
+      const slots = current.connectionSettings.secretSlots.filter(
+        (s) => s.fieldId !== r.fieldId,
       );
-    },
-    async deleteSecret(request: ConnectorRequest) {
-      const current = requirePlugin("dlubal-rfem");
-      expectRevision(current, request.expectedRevision);
-      if (request.connectorInstanceId !== current.connectorInstanceId) {
-        failure("invalidContract");
-      }
-      return snapshot(
-        update("dlubal-rfem", (plugin) => ({
-          ...plugin,
-          detail: {
-            ...(plugin.detail as RfemDetail),
-            credentialConfigured: false,
-          },
-        })),
-      );
-    },
-    async start(request: ConnectorRequest) {
-      const current = requirePlugin("dlubal-rfem");
-      expectRevision(current, request.expectedRevision);
-      const detail = current.detail as RfemDetail;
-      if (request.connectorInstanceId !== current.connectorInstanceId) {
-        failure("invalidContract");
-      }
-      if (!detail.credentialConfigured) failure("missingSecret");
-      return snapshot(
-        update("dlubal-rfem", (plugin) => ({
-          ...plugin,
-          detail: {
-            ...(plugin.detail as RfemDetail),
-            processState: "running",
-            attachmentState: "attached",
-          },
-        })),
-      );
-    },
-    async stop(request: StopRequest) {
-      const current = requirePlugin("dlubal-rfem");
-      expectRevision(current, request.expectedRevision);
-      if (request.connectorInstanceId !== current.connectorInstanceId) {
-        failure("invalidContract");
-      }
-      return snapshot(
-        update("dlubal-rfem", (plugin) => ({
-          ...plugin,
-          detail: {
-            ...(plugin.detail as RfemDetail),
-            processState: "stopped",
-            attachmentState: "detached",
-          },
-        })),
-      );
-    },
-    async reassignPort(request: ConnectorRequest) {
-      const current = requirePlugin("dlubal-rfem");
-      expectRevision(current, request.expectedRevision);
-      if (request.connectorInstanceId !== current.connectorInstanceId) {
-        failure("invalidContract");
-      }
-      return snapshot(update("dlubal-rfem", (plugin) => plugin));
-    },
-    async uninstall(request: UninstallRequest) {
-      const current = requirePlugin(
-        request.connectorInstanceId === connectorId ? "dlubal-rfem" : "rhino",
-      );
-      expectRevision(current, request.expectedRevision);
-      if (current.connectorInstanceId !== request.connectorInstanceId) {
-        failure("invalidContract");
-      }
-      const packageId = current.packageId as PluginPackageId;
-      if (packageId === "rhino") {
-        return snapshot(
-          update("rhino", (plugin) => ({
-            ...plugin,
-            connectorInstanceId: null,
-            generation: null,
-            error: null,
-            detail: {
-              ...(plugin.detail as RhinoDetail),
-              installationState: "notInstalled",
-              connectionState: "waitingForRhino",
-              providerState: "stopped",
-              attachmentState: "detached",
-              activationRequired: false,
-              ready: false,
+      return patch(r.packageId, {
+        connectionSettings: {
+          state: "storedUnverified",
+          secretSlots: [
+            ...slots,
+            {
+              componentId: "provider",
+              fieldId: r.fieldId,
+              configured: true,
+              requiredForEngineering: true,
+              revision: current.revision + 1,
+              status: "storedUnverified",
             },
-          })),
-        );
-      }
-      return snapshot(
-        update("dlubal-rfem", (plugin) => ({
-          ...plugin,
-          ...(request.deleteConfiguration
-            ? { connectorInstanceId: null, generation: null }
-            : {}),
-          detail: {
-            ...(plugin.detail as RfemDetail),
-            installationState: "notInstalled",
-            processState: "stopped",
-            attachmentState: "detached",
-            ...(request.deleteConfiguration
-              ? { credentialConfigured: false }
-              : {}),
-          },
-        })),
-      );
+          ],
+        },
+        engineeringReady: false,
+      });
     },
-    async refresh(packageId) {
-      return snapshot(requirePlugin(packageId));
+    async deleteSecret(r) {
+      check(r);
+      commands.push({ command: "deleteSecret", packageId: r.packageId });
+      if (busy.has(r.packageId)) fail("pluginBusy");
+      const current = get(r.packageId);
+      return patch(r.packageId, {
+        connectionSettings: {
+          state: "missingSecret",
+          secretSlots: current.connectionSettings.secretSlots.map((s) =>
+            s.fieldId === r.fieldId
+              ? { ...s, configured: false, status: "missingSecret" }
+              : s,
+          ),
+        },
+        engineeringReady: false,
+      });
     },
-    async retry(request: RetryPluginRequestV1) {
-      const current = requirePlugin(request.packageId);
-      expectRevision(current, request.expectedRevision);
-      if (request.packageId === "rhino") {
-        update("rhino", (plugin) => {
-          const detail = plugin.detail as RhinoDetail;
-          return {
-            ...plugin,
-            operationId: request.requestId,
-            error: null,
-            detail: {
-              ...detail,
-              installationState:
-                detail.installationState === "repairRequired"
-                  ? "installed"
-                  : detail.installationState,
-              connectionState: "waitingForRhino",
-              providerState: "stopped",
-              attachmentState: "detached",
-              activationRequired: false,
-              ready: false,
-            },
-          };
-        });
-      } else {
-        update("dlubal-rfem", (plugin) => ({
-          ...plugin,
-          operationId: request.requestId,
-        }));
-      }
-      return snapshot(requirePlugin(request.packageId));
+    async verifyConnection(r) {
+      check(r);
+      commands.push({ command: "verifyConnection", packageId: r.packageId });
+      if (
+        get(r.packageId).connectionSettings.secretSlots.some(
+          (slot) => slot.requiredForEngineering && !slot.configured,
+        )
+      )
+        fail("missingSecret");
+      return patch(r.packageId, {
+        engineeringReady: false,
+        connectionSettings: {
+          ...get(r.packageId).connectionSettings,
+          state: verificationState,
+        },
+      });
     },
-    async getOperation(operationId: string) {
-      const operation = operations.get(operationId);
-      if (!operation) failure("invalidContract");
-      return operation;
+    async retry(r) {
+      check(r);
+      return patch(r.packageId, {});
     },
-    async cancelOperation(operationId: string) {
-      const operation = operations.get(operationId);
-      if (!operation) failure("invalidContract");
-      if (!operation.canCancel) failure("unsupportedOperation");
-      return patchOperation(operation, {
+    async getOperation(id) {
+      return structuredClone(operations.get(id) ?? fail("invalidContract"));
+    },
+    async cancelOperation(id) {
+      const current = operations.get(id) ?? fail("invalidContract");
+      if (!current.canCancel) fail("unsupportedOperation");
+      const next: PluginOperationV3 = {
+        ...current,
+        revision: current.revision + 1,
+        state: "cancelled",
         cancelRequested: true,
         canCancel: false,
-      });
+      };
+      operations.set(id, next);
+      operationListeners.forEach((listener) => listener(next));
+      return structuredClone(next);
     },
     async subscribe(listener) {
       lifecycleListeners.add(listener);
-      return () => lifecycleListeners.delete(listener);
+      return () => {
+        lifecycleListeners.delete(listener);
+      };
     },
     async subscribeOperations(listener) {
       operationListeners.add(listener);
-      return () => operationListeners.delete(listener);
+      return () => {
+        operationListeners.delete(listener);
+      };
     },
   };
 }

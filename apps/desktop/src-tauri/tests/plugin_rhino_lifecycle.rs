@@ -6,6 +6,51 @@ use desktop_core::plugins::rhino::{
 };
 use semver::Version;
 
+#[test]
+fn generic_provider_commit_is_bound_to_the_live_bridge_lease() {
+    let lifecycle = RhinoLifecycle::new(
+        Some(release('a')),
+        admission(
+            SoftwareStateV1::Compatible,
+            InstallationStateV1::Installed,
+            true,
+        ),
+    );
+    let committed = std::cell::Cell::new(false);
+    assert!(lifecycle
+        .with_authenticated_bridge(1, || {
+            committed.set(true);
+            Ok(())
+        })
+        .is_err());
+    assert!(!committed.get());
+    lifecycle.begin_connect().unwrap();
+    lifecycle.authenticate_bridge(bridge('a', 1)).unwrap();
+    // A new MCP resource can have another generation; only the native lease is checked here.
+    assert_eq!(
+        lifecycle.authenticated_bridge_generation().unwrap(),
+        Some(1)
+    );
+    assert!(lifecycle.with_authenticated_bridge(2, || Ok(())).is_err());
+    lifecycle
+        .with_authenticated_bridge(1, || {
+            committed.set(true);
+            Ok(())
+        })
+        .unwrap();
+    assert!(committed.get());
+    lifecycle.bridge_disconnected(1).unwrap();
+    committed.set(false);
+    assert_eq!(lifecycle.authenticated_bridge_generation().unwrap(), None);
+    assert!(lifecycle
+        .with_authenticated_bridge(1, || {
+            committed.set(true);
+            Ok(())
+        })
+        .is_err());
+    assert!(!committed.get());
+}
+
 fn release(digest: char) -> ReleaseIdentityV1 {
     ReleaseIdentityV1 {
         package_id: "rhino".into(),
@@ -168,4 +213,30 @@ fn manual_stop_detaches_provider_until_an_explicit_start_request() {
         lifecycle.retry_plugin().unwrap(),
         LifecyclePhase::Connecting
     );
+}
+
+#[test]
+fn bridge_lease_advances_when_provider_preparation_never_committed() {
+    let lifecycle = RhinoLifecycle::new(
+        Some(release('a')),
+        admission(
+            SoftwareStateV1::Compatible,
+            InstallationStateV1::Installed,
+            true,
+        ),
+    );
+    lifecycle.begin_connect().unwrap();
+    assert_eq!(lifecycle.next_bridge_generation(1).unwrap(), 1);
+    lifecycle.authenticate_bridge(bridge('a', 1)).unwrap();
+    // Provider preparation was refused; no MCP resource revision advanced.
+    lifecycle.bridge_disconnected(1).unwrap();
+    lifecycle.begin_connect().unwrap();
+    assert_eq!(lifecycle.next_bridge_generation(1).unwrap(), 2);
+    lifecycle.authenticate_bridge(bridge('a', 2)).unwrap();
+    assert_eq!(
+        lifecycle.authenticated_bridge_generation().unwrap(),
+        Some(2)
+    );
+    lifecycle.bridge_disconnected(2).unwrap();
+    assert_eq!(lifecycle.next_bridge_generation(7).unwrap(), 7);
 }

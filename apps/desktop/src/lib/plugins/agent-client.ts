@@ -1,171 +1,53 @@
+import Ajv2020 from "ajv/dist/2020";
 import type { AgentServerConnection } from "@/lib/agent-server/agent-server-contract";
-import type { PluginViewV1 } from "./generated/host-contract";
+import schema from "./generated/agent-contract.schema.json";
 import type { components } from "./generated/agent-contract";
-
-type AgentToolView = components["schemas"]["PluginToolView"];
-export type PluginTools = Omit<
-  components["schemas"]["PluginToolsV1"],
-  "tools"
-> & {
-  readonly tools: readonly Pick<
-    AgentToolView,
-    | "name"
-    | "nativeToolName"
-    | "risk"
-    | "enabled"
-    | "approval"
-    | "title"
-    | "description"
-  >[];
-};
-export type ToolPreferences = components["schemas"]["PreferenceResponseV1"];
+export type PluginTools = components["schemas"]["PluginToolsV2"];
+export type ToolPreferences = components["schemas"]["PreferenceResponseV2"];
 export type ToolPreferenceUpdate =
-  components["schemas"]["ToolPreferencesUpdateV1"];
-
-const CONNECTOR = /^ci_[a-f0-9]{32}$/u;
-const DIGEST = /^sha256:[a-f0-9]{64}$/u;
-const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
-
-function invalid(): never {
-  throw Object.freeze({ category: "contractViolation" });
+  components["schemas"]["ToolPreferencesUpdateV2"];
+export type EndTaskRequest = components["schemas"]["EndTaskRequestV1"];
+export type EndTaskResult = components["schemas"]["EndTaskResultV1"];
+export type EndTaskState = components["schemas"]["EndTaskStateV1"];
+const ajv = new Ajv2020({ strict: true });
+ajv.addFormat("password", true);
+ajv.addKeyword("x-body-limit");
+ajv.addSchema(schema, "agent");
+const validators = new Map<string, ReturnType<typeof ajv.compile>>();
+const failure = (category: string) => Object.freeze({ category });
+function parse<T>(name: string, value: unknown): T {
+  let validate = validators.get(name);
+  if (!validate) {
+    validate = ajv.compile({ $ref: `agent#/$defs/${name}` });
+    validators.set(name, validate);
+  }
+  if (!validate(value)) throw failure("contractViolation");
+  return value as T;
 }
-
+function packageIdentity(id: string) {
+  if (typeof id !== "string" || !/^[a-z0-9][a-z0-9_.-]{0,127}$/u.test(id))
+    throw failure("contractViolation");
+}
 async function readJson(response: Response): Promise<unknown> {
   const declared = response.headers.get("content-length");
   if (
     declared &&
-    (!/^\d+$/u.test(declared) || Number(declared) > MAX_RESPONSE_BYTES)
-  ) {
-    return invalid();
+    (!/^\d+$/u.test(declared) || Number(declared) > 4 * 1024 * 1024)
+  )
+    throw failure("contractViolation");
+  let bytes: ArrayBuffer;
+  try {
+    bytes = await response.arrayBuffer();
+  } catch {
+    throw failure("agentUnavailable");
   }
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.byteLength > MAX_RESPONSE_BYTES) return invalid();
+  if (bytes.byteLength > 4 * 1024 * 1024) throw failure("contractViolation");
   try {
     return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
-    return invalid();
+    throw failure("contractViolation");
   }
 }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isSafeRevision(value: unknown): value is number {
-  return Number.isSafeInteger(value) && Number(value) >= 0;
-}
-
-function attachedConnector(plugin: PluginViewV1): string | undefined {
-  const expectedKind =
-    plugin.packageId === "rhino"
-      ? "rhino"
-      : plugin.packageId === "dlubal-rfem"
-        ? "dlubalRfem"
-        : undefined;
-  if (!expectedKind || plugin.detail.kind !== expectedKind) return invalid();
-  if (
-    !["detached", "discovering", "attached", "error"].includes(
-      plugin.detail.attachmentState,
-    )
-  ) {
-    return invalid();
-  }
-  const connectorId = plugin.connectorInstanceId;
-  if (
-    connectorId !== null &&
-    connectorId !== undefined &&
-    !CONNECTOR.test(connectorId)
-  ) {
-    return invalid();
-  }
-  if (plugin.detail.attachmentState !== "attached") return undefined;
-  if (
-    !connectorId ||
-    !CONNECTOR.test(connectorId) ||
-    !isSafeRevision(plugin.generation)
-  ) {
-    return invalid();
-  }
-  return connectorId;
-}
-
-function parseTools(
-  value: unknown,
-  connectorId: string,
-  generation: number,
-): PluginTools {
-  if (
-    !isRecord(value) ||
-    value.schemaVersion !== 1 ||
-    value.connectorInstanceId !== connectorId ||
-    value.generation !== generation ||
-    !isSafeRevision(value.generation) ||
-    !isSafeRevision(value.revision) ||
-    typeof value.toolCatalogDigest !== "string" ||
-    !DIGEST.test(value.toolCatalogDigest) ||
-    !Array.isArray(value.tools)
-  ) {
-    return invalid();
-  }
-  const tools = value.tools.map((tool): PluginTools["tools"][number] => {
-    if (
-      !isRecord(tool) ||
-      typeof tool.name !== "string" ||
-      !tool.name ||
-      typeof tool.nativeToolName !== "string" ||
-      !tool.nativeToolName ||
-      !["read_only", "write", "destructive", "unknown"].includes(
-        String(tool.risk),
-      ) ||
-      typeof tool.enabled !== "boolean" ||
-      !["ask", "always_allow", "block"].includes(String(tool.approval)) ||
-      !(tool.title === null || typeof tool.title === "string") ||
-      !(tool.description === null || typeof tool.description === "string")
-    ) {
-      return invalid();
-    }
-    return {
-      name: tool.name,
-      nativeToolName: tool.nativeToolName,
-      risk: tool.risk as PluginTools["tools"][number]["risk"],
-      enabled: tool.enabled,
-      approval: tool.approval as "ask" | "always_allow" | "block",
-      title: tool.title,
-      description: tool.description,
-    };
-  });
-  return {
-    schemaVersion: 1,
-    connectorInstanceId: connectorId,
-    generation,
-    revision: value.revision,
-    toolCatalogDigest: value.toolCatalogDigest,
-    tools,
-  };
-}
-
-function parsePreferences(value: unknown): ToolPreferences {
-  if (
-    !isRecord(value) ||
-    value.schemaVersion !== 1 ||
-    typeof value.connectorInstanceId !== "string" ||
-    !CONNECTOR.test(value.connectorInstanceId) ||
-    !isSafeRevision(value.generation) ||
-    !isSafeRevision(value.revision) ||
-    !Array.isArray(value.tools) ||
-    !value.tools.every(
-      (tool) =>
-        isRecord(tool) &&
-        typeof tool.nativeToolName === "string" &&
-        typeof tool.enabled === "boolean" &&
-        ["ask", "always_allow", "block"].includes(String(tool.approval)),
-    )
-  ) {
-    return invalid();
-  }
-  return value as ToolPreferences;
-}
-
 export function createPluginAgentClient(
   connection: AgentServerConnection,
   fetchImpl: typeof fetch = fetch,
@@ -183,60 +65,122 @@ export function createPluginAgentClient(
         },
       });
     } catch {
-      throw Object.freeze({ category: "agentUnavailable" });
+      throw failure("agentUnavailable");
     }
-    if (response.status === 401 || response.status === 403) {
-      throw Object.freeze({ category: "forbidden" });
-    }
+    if (response.status === 401 || response.status === 403)
+      throw failure("forbidden");
     if (!response.ok) {
       if (response.status === 409) {
-        try {
-          const body = await readJson(response);
-          if (
-            isRecord(body) &&
-            isRecord(body.error) &&
-            ["preferenceConflict", "unknownTool"].includes(
-              String(body.error.category),
-            )
-          ) {
-            throw Object.freeze({ category: body.error.category });
-          }
-        } catch (caught) {
-          if (
-            isRecord(caught) &&
-            ["preferenceConflict", "unknownTool"].includes(
-              String(caught.category),
-            )
-          ) {
-            throw caught;
-          }
-        }
+        const body = await readJson(response);
+        const category =
+          body &&
+          typeof body === "object" &&
+          "error" in body &&
+          body.error &&
+          typeof body.error === "object" &&
+          "category" in body.error
+            ? body.error.category
+            : undefined;
+        if (
+          typeof category === "string" &&
+          [
+            "preferenceConflict",
+            "unknownTool",
+            "identityConflict",
+            "taskEndConflict",
+            "resultUnknown",
+          ].includes(category)
+        )
+          throw failure(category);
       }
-      throw Object.freeze({ category: "agentUnavailable" });
+      throw failure("agentUnavailable");
     }
     return readJson(response);
   };
-
+  const packageResult = <T extends { identity: { packageId: string } }>(
+    name: string,
+    packageId: string,
+    value: unknown,
+  ): T => {
+    const result = parse<T>(name, value);
+    if (result.identity.packageId !== packageId)
+      throw failure("contractViolation");
+    return result;
+  };
   return {
-    async getTools(plugin: PluginViewV1): Promise<PluginTools | undefined> {
-      const connectorId = attachedConnector(plugin);
-      if (!connectorId) return undefined;
-      const value = await request(
-        `/plugin-runtime/connectors/${connectorId}/tools`,
+    async tools(packageId: string): Promise<PluginTools> {
+      packageIdentity(packageId);
+      return packageResult(
+        "PluginToolsV2",
+        packageId,
+        await request(`/plugin-runtime/packages/${packageId}/tools`),
       );
-      return parseTools(value, connectorId, plugin.generation as number);
     },
-    async setPreferences(
-      connectorId: string,
+    async preferences(packageId: string): Promise<ToolPreferences> {
+      packageIdentity(packageId);
+      return packageResult(
+        "PreferenceResponseV2",
+        packageId,
+        await request(`/plugin-runtime/packages/${packageId}/tool-preferences`),
+      );
+    },
+    async updatePreferences(
+      packageId: string,
       update: ToolPreferenceUpdate,
     ): Promise<ToolPreferences> {
-      if (!CONNECTOR.test(connectorId)) return invalid();
-      return parsePreferences(
+      packageIdentity(packageId);
+      parse("ToolPreferencesUpdateV2", update);
+      if (update.identity.packageId !== packageId)
+        throw failure("contractViolation");
+      const result = packageResult<ToolPreferences>(
+        "PreferenceResponseV2",
+        packageId,
         await request(
-          `/plugin-runtime/connectors/${connectorId}/tool-preferences`,
+          `/plugin-runtime/packages/${packageId}/tool-preferences`,
           { method: "PUT", body: JSON.stringify(update) },
         ),
       );
+      if (
+        result.revision < update.expectedRevision ||
+        result.identity.sourceIdentity !== update.identity.sourceIdentity
+      )
+        throw failure("contractViolation");
+      return result;
+    },
+    async readEndTask(threadId: string): Promise<EndTaskState> {
+      parse("EndTaskStateV1", { threadId, result: null, continuation: null });
+      const state = parse<EndTaskState>(
+        "EndTaskStateV1",
+        await request(`/plugin-runtime/threads/${threadId}/end`),
+      );
+      const { result, continuation } = state;
+      if (
+        state.threadId !== threadId ||
+        (result !== null && result.threadId !== threadId) ||
+        (result?.status === "ending"
+          ? continuation === null ||
+            continuation.threadId !== threadId ||
+            continuation.requestId !== result.requestId
+          : continuation !== null)
+      )
+        throw failure("contractViolation");
+      return state;
+    },
+    async endTask(intent: EndTaskRequest): Promise<EndTaskResult> {
+      parse("EndTaskRequestV1", intent);
+      const result = parse<EndTaskResult>(
+        "EndTaskResultV1",
+        await request(
+          `/plugin-runtime/threads/${encodeURIComponent(intent.threadId)}/end`,
+          { method: "POST", body: JSON.stringify(intent) },
+        ),
+      );
+      if (
+        result.threadId !== intent.threadId ||
+        result.requestId !== intent.requestId
+      )
+        throw failure("contractViolation");
+      return result;
     },
   };
 }

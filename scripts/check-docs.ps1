@@ -17,6 +17,7 @@ $requiredDocuments = @(
   "docs/CHANGELOG.md",
   "docs/governance.md",
   "docs/architecture/overview.md",
+  "docs/architecture/plugin-delivery.md",
   "docs/architecture/target-architecture.md",
   "docs/architecture/target-api-server.md",
   "docs/architecture/adr/README.md",
@@ -53,11 +54,7 @@ $requiredDocuments = @(
   "apps/backend/api-server/AGENTS.md",
   "apps/backend/agent-server/docs/README.md",
   "apps/backend/agent-server/docs/architecture.md",
-  "apps/backend/agent-server/app/agent/params/README.md",
-  "apps/backend/plugins/AGENTS.md",
-  "apps/backend/plugins/docs/README.md",
-  "apps/backend/plugins/docs/architecture.md",
-  "apps/backend/plugins/dlubal-rfem/README.md"
+  "apps/backend/agent-server/app/agent/params/README.md"
 )
 
 function Get-RepositoryPath {
@@ -151,12 +148,10 @@ foreach ($document in Get-TrackedDesktopGuidanceFiles) {
 $governedDirectories = @(
   "docs",
   "apps/desktop/docs",
-  "apps/backend/agent-server/docs",
-  "apps/backend/plugins/docs"
+  "apps/backend/agent-server/docs"
 )
 $explicitNearCodeReadmes = @(
-  "apps/backend/agent-server/app/agent/params/README.md",
-  "apps/backend/plugins/dlubal-rfem/README.md"
+  "apps/backend/agent-server/app/agent/params/README.md"
 )
 $discoveredDocuments = [System.Collections.Generic.List[string]]::new()
 foreach ($directory in $governedDirectories) {

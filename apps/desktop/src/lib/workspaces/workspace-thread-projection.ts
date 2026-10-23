@@ -52,7 +52,7 @@ function isDraftThread(thread: WorkspaceThreadItem): boolean {
   return thread.status === "new" && !thread.remoteId && !thread.isRunning;
 }
 
-function getThreadCreatedAtMs(thread: WorkspaceThreadItem): number {
+function getThreadCreatedAtMs(thread: WorkspaceThreadItem): number | undefined {
   if (thread.createdAt instanceof Date) {
     const time = thread.createdAt.getTime();
     if (!Number.isNaN(time)) return time;
@@ -65,14 +65,22 @@ function getThreadCreatedAtMs(thread: WorkspaceThreadItem): number {
     const time = thread.lastMessageAt.getTime();
     if (!Number.isNaN(time)) return time;
   }
-  return 0;
+  return undefined;
 }
 
 function sortThreadsByCreatedAt(
   threads: readonly WorkspaceThreadItem[],
 ): WorkspaceThreadItem[] {
   return [...threads].sort((a, b) => {
-    const diff = getThreadCreatedAtMs(b) - getThreadCreatedAtMs(a);
+    const aTime = getThreadCreatedAtMs(a);
+    const bTime = getThreadCreatedAtMs(b);
+    // The official Runtime inserts initialized local items before history, but
+    // initialize() returns IDs only. Until fetch/list supplies server metadata,
+    // preserve that precedence rather than inventing a Unix-epoch creation time.
+    if (aTime === undefined || bTime === undefined) {
+      return aTime === bTime ? 0 : aTime === undefined ? -1 : 1;
+    }
+    const diff = bTime - aTime;
     if (diff !== 0) return diff;
     return 0;
   });

@@ -76,41 +76,60 @@ test("composition Enter does not select, and official clipboard preserves direct
 });
 
 async function preparePlugin(page: Page) {
-  await page.route("**/plugin-runtime/connectors/*/tools", (route) =>
-    route.fulfill({
-      json: {
-        schemaVersion: 1,
-        connectorInstanceId: `ci_${"f".repeat(32)}`,
-        generation: 7,
-        revision: 1,
-        toolCatalogDigest: `sha256:${"a".repeat(64)}`,
-        tools: [
-          {
-            name: "get_document_summary",
-            nativeToolName: "get_document_summary",
-            enabled: true,
-            approval: "ask",
-            risk: "read_only",
-            title: null,
-            description: null,
+  await page.route("**/plugin-runtime/packages/rhino/*", (route) => {
+    const identity = {
+      packageId: "rhino",
+      sourceIdentity: "github:XIAOYUGAN666/opendesign-plugins",
+    };
+    const semanticFingerprint = `sha256:${"a".repeat(64)}`;
+    const tools = route.request().url().endsWith("/tools");
+    return route.fulfill({
+      json: tools
+        ? {
+            schemaVersion: 2,
+            identity,
+            revision: 1,
+            activeThreadIds: [],
+            toolCatalogDigest: `sha256:${"b".repeat(64)}`,
+            tools: [
+              {
+                name: "get_document_summary",
+                semanticFingerprint,
+                title: null,
+                description: "Declaration-only browser fixture",
+                inputSchema: { type: "object", properties: {} },
+                outputSchema: null,
+                annotations: null,
+                execution: null,
+                icons: null,
+                _meta: null,
+              },
+            ],
+          }
+        : {
+            schemaVersion: 2,
+            identity,
+            revision: 1,
+            tools: [
+              {
+                nativeToolName: "get_document_summary",
+                semanticFingerprint,
+                permission: "ask",
+              },
+            ],
           },
-        ],
-      },
-    }),
-  );
+    });
+  });
   await page
     .getByRole("navigation", { name: "主导航" })
     .getByRole("link", { name: "插件", exact: true })
     .click();
   await page.getByRole("button", { name: /^Rhino/u }).click();
-  await page.getByRole("button", { name: "安装 Rhino 内插件" }).click();
-  await expect(page.getByLabel("Rhino 连接状态")).toContainText(
-    "等待 Rhino 重新加载",
-  );
-  await page
-    .getByRole("button", { name: "模拟 Bridge 注册（仅 E2E）" })
-    .click();
-  await expect(page.getByLabel("Rhino 连接状态")).toContainText("已连接");
+  // The unified installation enables the plugin before native activation.
+  // Reference selection depends on installation, not simulated engineering readiness.
+  await page.getByRole("button", { name: "安装", exact: true }).click();
+  await expect(page.getByRole("switch", { name: "启用插件" })).toBeChecked();
+  await expect(page.getByLabel("插件状态")).toContainText("等待激活");
   await page.getByRole("button", { name: "关闭详情" }).click();
   await page.getByRole("button", { name: "新对话", exact: true }).click();
   await expect(page).toHaveURL(/\/$/u);

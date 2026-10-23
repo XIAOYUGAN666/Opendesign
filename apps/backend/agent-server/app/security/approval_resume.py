@@ -1,14 +1,21 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import logging
 import os
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass
 from secrets import compare_digest
+from types import SimpleNamespace
 from typing import Mapping
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
+from langchain_core.messages import convert_to_messages
+from langchain_core.runnables import RunnableConfig
+from langgraph.graph import END
 from starlette.datastructures import Headers
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -19,22 +26,225 @@ from app.agent.approval_state import (
     ApprovalStateError,
     PendingApprovalSnapshot,
 )
+from app.agent.params.middleware.approval.grants import (
+    ThreadApprovalGrant,
+    grant_descriptor_from_storage,
+    issue_exact_action_grant,
+)
 from app.agent.params.middleware.approval.interrupts import (
     ApprovalInterruptResponse,
     descriptor_hash_for,
 )
-from app.agent.params.middleware.approval.grants import (
-    grant_descriptor_from_storage,
-    issue_exact_action_grant,
-    ThreadApprovalGrant,
+from app.agent.params.middleware.approval.normalizer import (
+    ActionNormalizer,
+    action_from_storage,
 )
-from app.agent.params.middleware.approval.normalizer import action_from_storage
 from app.agent.params.middleware.approval.types import ActionIdentity
-from app.workspace_runtime.environment import load_permission_profile_control_environment
+from app.agent.plugin_runtime.types import (
+    EndTaskRequestV1,
+    EndTaskResultV1,
+    EndTaskStateV1,
+)
+from app.agent.run_config import normalize_run_config
+from app.workspace_runtime.environment import (
+    load_permission_profile_control_environment,
+)
 
 _COMMAND_PATH = re.compile(r"^/threads/([^/]+)/(commands|runs(?:/wait|/stream)?)$")
 _MAX_BODY_BYTES = 64 * 1024
 _MAX_TRACKED_THREADS = 1024
+END_WRITE_CONTEXT: ContextVar[UUID | None] = ContextVar("task_end_write", default=None)
+_coordinator = None
+_LOGGER = logging.getLogger(__name__)
+
+
+def get_approval_resume_coordinator():
+    global _coordinator
+    if _coordinator is None:
+        _coordinator = ApprovalResumeCoordinator(
+            ApprovalStateClient(load_permission_profile_control_environment())
+        )
+    return _coordinator
+
+
+def end_blocks_scope_settlement(thread_id):
+    return _coordinator is not None and _coordinator.blocks_scope_settlement(thread_id)
+
+
+def _digest(value):
+    return hashlib.sha256(
+        json.dumps(
+            value, sort_keys=True, separators=(",", ":"), allow_nan=False
+        ).encode()
+    ).hexdigest()
+
+
+def _end_receipt_id(request, effective, call_id):
+    return str(
+        uuid5(
+            NAMESPACE_URL,
+            f"task-end:{request.threadId}:{effective.logical_run_id}:{request.checkpointId}:{call_id}",
+        )
+    )
+
+
+@dataclass(slots=True)
+class _EndIntent:
+    request: EndTaskRequestV1
+    snapshot: PendingApprovalSnapshot
+    patch: dict[str, object]
+    checkpoint_id: str
+    identities: tuple[ActionIdentity, ...] = ()
+    stage: str = "inspect"
+    result: str = "ending"
+    write_payload: dict[str, object] | None = None
+
+
+def _messages_survive(expected, current):
+    # LangGraph's public state projection and writer read-back can serialize the
+    # same message differently. Use the official converter, retaining all
+    # message identity/content/tool arguments/reasoning and opaque metadata.
+    actual = [
+        message.model_dump(mode="json") for message in convert_to_messages(current)
+    ]
+    return all(
+        message.model_dump(mode="json") in actual
+        for message in convert_to_messages(expected)
+    )
+
+
+def _verified_receipts(intent, current):
+    values = current.get("values") or {}
+    messages = values.get("messages") or []
+    checks = {
+        "context": values.get("effective_run_context")
+        == intent.snapshot.effective_run_context.storage_value(),
+        "history": _messages_survive(intent.snapshot.messages, messages),
+        "receipts": _messages_survive(intent.patch["messages"], messages),
+        "pending": not values.get("pending_permission_actions"),
+        "permits": not values.get("execution_permits"),
+        "grants": values.get("thread_approval_grants", [])
+        == list(intent.snapshot.thread_grants),
+    }
+    if not all(checks.values()):
+        _LOGGER.warning("task end read-back mismatch checks=%s", checks)
+    return all(checks.values())
+
+
+def _verified_history(intent, current):
+    values = current.get("values") or {}
+    return (
+        values.get("effective_run_context")
+        == intent.snapshot.effective_run_context.storage_value()
+        and _messages_survive(intent.snapshot.messages, values.get("messages", []))
+        and values.get("thread_approval_grants", [])
+        == list(intent.snapshot.thread_grants)
+    )
+
+
+def _terminal(current):
+    return all(
+        isinstance(current.get(key), (list, tuple)) and not current[key]
+        for key in ("next", "tasks", "interrupts")
+    )
+
+
+def _end_group(pending):
+    """Only the latest AI group and its current gate-issued identities authorize receipts."""
+    effective = pending.effective_run_context
+    anchors = [
+        i
+        for i, message in enumerate(pending.messages)
+        if message.get("type") == "ai" and message.get("tool_calls")
+    ]
+    if not anchors:
+        raise ValueError("missing current tool group")
+    anchor = anchors[-1]
+    calls = pending.messages[anchor]["tool_calls"]
+    call_ids = {call["id"] for call in calls}
+    public = {
+        action.tool_call_id: action
+        for interrupt in pending.interrupts
+        for action in interrupt.payload.actions
+    }
+    if len(call_ids) != len(calls) or not set(public).issubset(call_ids):
+        raise ValueError("pending group mismatch")
+    identities = []
+    for call in calls:
+        records = [
+            item
+            for item in (*pending.pending_actions, *pending.permission_evaluations)
+            if isinstance(item.get("identity"), dict)
+            and item["identity"].get("toolCallId") == call["id"]
+        ]
+        if not records:
+            raise ValueError("missing gate identity")
+        identity = ActionIdentity.from_storage(records[0]["identity"])
+        action = action_from_storage(records[0]["action"])
+        if (
+            any(
+                item["identity"] != identity.storage_value()
+                or item.get("action") != records[0]["action"]
+                for item in records
+            )
+            or identity.thread_id != str(pending.thread_id)
+            or identity.logical_run_id != str(effective.logical_run_id)
+            or identity.workspace_id != str(effective.workspace_id)
+            or identity.workspace_binding_version != effective.workspace_binding_version
+            or identity.permission_profile_revision
+            != effective.permission_profile_revision
+            or identity.normalized_action_hash != action.normalized_action_hash
+            or action.tool_name != call["name"]
+            or (
+                call["id"] in public
+                and public[call["id"]].action_hash != identity.normalized_action_hash
+            )
+        ):
+            raise ValueError("gate identity mismatch")
+        registry = None
+        if action.kind == "mcp":
+            from app.agent.plugin_runtime.catalog import (
+                plugin_action_binding,
+                stable_tool_name,
+            )
+            from app.agent.plugin_runtime.run_scope import resolve_logical_scope
+            from app.agent.plugin_runtime.types import PluginIdentityV2
+
+            scope = resolve_logical_scope(effective.plugin_scope_ref, pending.thread_id)
+            if (
+                scope.logical_run_id != effective.logical_run_id
+                or action.tool_identity is None
+            ):
+                raise ValueError("scope mismatch")
+            plugin_identity = PluginIdentityV2.model_validate(
+                action.normalized_payload["pluginBinding"]["identity"]
+            )
+            native = action.tool_identity.tool_name
+            binding = plugin_action_binding(scope, native, identity=plugin_identity)
+            if stable_tool_name(plugin_identity, native) != call["name"]:
+                raise ValueError("tool name mismatch")
+            # Reuse the authoritative normalizer with frozen scope metadata only;
+            # no Provider connection, capability rediscovery, or tool execution.
+            registry = SimpleNamespace(
+                tools_by_adapter_name={
+                    call["name"]: SimpleNamespace(
+                        adapter_tool_name=call["name"], identity=action.tool_identity
+                    )
+                },
+                action_bindings={call["name"]: binding},
+            )
+        normalized = ActionNormalizer().normalize(
+            call, mcp_registry=registry, network_mode=effective.sandbox_network_mode
+        )
+        if normalized.storage_value() != action.storage_value():
+            raise ValueError("action arguments mismatch")
+        identities.append(identity)
+    completed = {
+        m["tool_call_id"]
+        for m in pending.messages[anchor + 1 :]
+        if m.get("type") == "tool"
+    }
+    return call_ids, tuple(identities), completed
 
 
 class ApprovalResumeError(RuntimeError):
@@ -58,6 +268,365 @@ class ApprovalResumeCoordinator:
         self._state_client = state_client
         self._locks: dict[UUID, asyncio.Lock] = {}
         self._claimed: set[tuple[UUID, tuple[str, ...]]] = set()
+        self._accepted_resumes: dict[
+            tuple[UUID, tuple[str, ...]], tuple[UUID, str | None]
+        ] = {}
+        self._ending: dict[UUID, _EndIntent] = {}
+        self._end_writes: dict[str, tuple[UUID, str, str, str]] = {}
+
+    def is_ending(self, thread_id: UUID) -> bool:
+        intent = self._ending.get(thread_id)
+        return intent is not None and intent.result != "ended"
+
+    async def read_end_state(self, thread_id: UUID) -> EndTaskStateV1:
+        # Reads do not allocate a task/lock or call the graph. End writes use this
+        # same lock; a navigation read can only expose the accepted owner state.
+        empty = EndTaskStateV1(
+            threadId=str(thread_id), result=None, continuation=None
+        )
+        lock = self._locks.get(thread_id)
+        if lock is None:
+            return empty
+        async with lock:
+            intent = self._ending.get(thread_id)
+            if intent is None:
+                return empty
+            return EndTaskStateV1(
+                threadId=str(thread_id),
+                result=EndTaskResultV1(
+                    threadId=str(thread_id),
+                    requestId=intent.request.requestId,
+                    status=intent.result,
+                ),
+                continuation=(
+                    intent.request.model_copy(deep=True)
+                    if intent.result == "ending"
+                    else None
+                ),
+            )
+
+    def blocks_scope_settlement(self, thread_id: UUID) -> bool:
+        intent = self._ending.get(thread_id)
+        return (
+            intent is not None
+            and intent.result != "ended"
+            and intent.stage != "release"
+        )
+
+    async def admit_ordinary(self, thread_id: UUID, handler):
+        if thread_id not in self._locks and len(self._locks) >= _MAX_TRACKED_THREADS:
+            raise ApprovalResumeError("APPROVAL_STATE_UNAVAILABLE")
+        async with self._locks.setdefault(thread_id, asyncio.Lock()):
+            if await self.has_pending(thread_id):
+                raise ApprovalResumeError("APPROVAL_PENDING")
+            return await handler()
+
+    def issue_end_write(self, thread_id, payload):
+        intent = self._ending.get(thread_id)
+        if (
+            intent is None
+            or intent.result == "ended"
+            or intent.write_payload != payload
+            or payload.get("checkpoint_id") != intent.checkpoint_id
+        ):
+            raise ApprovalResumeError("APPROVAL_RESPONSE_CONFLICT")
+        ticket = str(uuid4())
+        self._end_writes[ticket] = (
+            thread_id,
+            intent.checkpoint_id,
+            intent.stage,
+            _digest(payload),
+        )
+        return ticket
+
+    def discard_end_write(self, ticket):
+        self._end_writes.pop(ticket, None)
+
+    async def consume_end_write(self, ticket, thread_id, payload):
+        value = self._end_writes.pop(ticket, None)
+        intent = self._ending.get(thread_id)
+        if (
+            intent is None
+            or intent.result == "ended"
+            or value is None
+            or value
+            != (thread_id, intent.checkpoint_id, intent.stage, _digest(payload))
+        ):
+            return False
+        current = await self._state_client._get_state(thread_id)
+        return (current.get("checkpoint") or {}).get(
+            "checkpoint_id"
+        ) == intent.checkpoint_id
+
+    async def end_task(self, request: EndTaskRequestV1) -> EndTaskResultV1:
+        from langchain_core.messages import ToolMessage
+
+        from app.workspace_runtime.session import WorkspaceExecutionSession
+
+        thread_id = UUID(request.threadId)
+        if thread_id not in self._locks and len(self._locks) >= _MAX_TRACKED_THREADS:
+            raise ApprovalResumeError("APPROVAL_STATE_UNAVAILABLE")
+        async with self._locks.setdefault(thread_id, asyncio.Lock()):
+            intent = self._ending.get(thread_id)
+            if intent is not None and intent.request == request:
+                if intent.result == "ended":
+                    return EndTaskResultV1(
+                        threadId=request.threadId,
+                        requestId=request.requestId,
+                        status="ended",
+                    )
+            elif intent is not None and intent.result != "ended":
+                raise ApprovalResumeError("APPROVAL_RESPONSE_CONFLICT")
+            else:
+                pending = await self._state_client.read_pending(thread_id)
+                if (
+                    pending is None
+                    or pending.checkpoint_id != request.checkpointId
+                    or set(request.interruptIds)
+                    != {i.interrupt_id for i in pending.interrupts}
+                ):
+                    raise ApprovalResumeError("APPROVAL_INTERRUPT_STALE")
+                expected = tuple(i.interrupt_id for i in pending.interrupts)
+                key = (thread_id, expected)
+                if key in self._claimed:
+                    accepted = self._accepted_resumes.get(key)
+                    try:
+                        if (
+                            accepted is None
+                            or accepted[1] != pending.checkpoint_id
+                            or not await self._state_client.resume_failed_before_dispatch(
+                                thread_id, accepted[0]
+                            )
+                        ):
+                            raise ValueError("resume not proven terminal")
+                        _, identities, completed = _end_group(pending)
+                        for identity in identities:
+                            attempt = await self._state_client.read_attempt(identity)
+                            if identity.tool_call_id in completed:
+                                if attempt is None or attempt.state != "completed":
+                                    raise ValueError("completed sibling is unverified")
+                            elif attempt is not None:
+                                raise ValueError("action may have dispatched")
+                    except Exception as error:
+                        # Keep the claim: never replay Respond or manufacture a
+                        # not-executed receipt from missing/unreadable evidence.
+                        raise ApprovalResumeError("APPROVAL_RESPONSE_CONFLICT") from error
+                effective = pending.effective_run_context
+                try:
+                    calls, identities, completed = _end_group(pending)
+                    if not pending.writer:
+                        raise ValueError("missing writer")
+                    anchor = max(
+                        i
+                        for i, message in enumerate(pending.messages)
+                        if message.get("type") == "ai" and message.get("tool_calls")
+                    )
+                    completed_messages = [
+                        message
+                        for message in pending.messages[anchor + 1 :]
+                        if message.get("type") == "tool"
+                        and message.get("tool_call_id") in calls
+                    ]
+                    if any(
+                        not isinstance(message.get("id"), str) or not message["id"]
+                        for message in completed_messages
+                    ):
+                        raise ValueError("completed result has no stable identity")
+                except (KeyError, TypeError, ValueError) as error:
+                    _LOGGER.warning(
+                        "task end retained stage=unverifiable error=%s",
+                        type(error).__name__,
+                    )
+                    intent = _EndIntent(
+                        request, pending, {}, request.checkpointId, stage="unverifiable"
+                    )
+                    self._ending[thread_id] = intent
+                    return EndTaskResultV1(
+                        threadId=request.threadId,
+                        requestId=request.requestId,
+                        status="ending",
+                    )
+                receipts = [
+                    ToolMessage(
+                        id=_end_receipt_id(request, effective, call),
+                        content="User abandoned; not executed",
+                        tool_call_id=call,
+                        status="error",
+                    ).model_dump(mode="json")
+                    for call in sorted(calls - completed)
+                ]
+                # Official get_state includes sibling pending results, but an
+                # update at the interrupted writer does not persist them unless
+                # included. Original message IDs keep add_messages idempotent.
+                intent = _EndIntent(
+                    request,
+                    pending,
+                    {
+                        "messages": [*completed_messages, *receipts],
+                        "pending_permission_actions": [],
+                        "execution_permits": [],
+                    },
+                    request.checkpointId,
+                    identities,
+                )
+                self._ending[thread_id] = intent
+            if intent.stage == "unverifiable":
+                return EndTaskResultV1(
+                    threadId=request.threadId,
+                    requestId=request.requestId,
+                    status="ending",
+                )
+            try:
+                current = await self._state_client._get_state(thread_id)
+                checkpoint_id = (current.get("checkpoint") or {}).get("checkpoint_id")
+                if intent.stage == "inspect":
+                    if not await self._state_client.is_quiescent(thread_id):
+                        return EndTaskResultV1(
+                            threadId=request.threadId,
+                            requestId=request.requestId,
+                            status="ending",
+                        )
+                    for identity in intent.identities:
+                        attempt = await self._state_client.read_attempt(identity)
+                        receipt_ids = {
+                            message["tool_call_id"]
+                            for message in intent.patch["messages"]
+                            if message.get("status") == "error"
+                            and message.get("id")
+                            == _end_receipt_id(
+                                intent.request,
+                                intent.snapshot.effective_run_context,
+                                message["tool_call_id"],
+                            )
+                        }
+                        if attempt is not None and (
+                            attempt.state != "completed"
+                            or identity.tool_call_id in receipt_ids
+                        ):
+                            intent.result = "externalResultUnknown"
+                            intent.stage = "unknown-end"
+                            break
+                    else:
+                        intent.stage = "receipts"
+                if intent.stage in {"unknown-end", "unknown-done"}:
+                    if (current.get("values") or {}).get(
+                        "effective_run_context"
+                    ) != intent.snapshot.effective_run_context.storage_value():
+                        raise ApprovalResumeError("APPROVAL_INTERRUPT_STALE")
+                    if checkpoint_id != intent.checkpoint_id:
+                        if not _terminal(current):
+                            raise ApprovalResumeError("APPROVAL_INTERRUPT_STALE")
+                    elif intent.stage == "unknown-end":
+                        intent.write_payload = {
+                            "values": None,
+                            "checkpoint_id": intent.checkpoint_id,
+                            "as_node": END,
+                        }
+                        current = await self._state_client.update_for_end(
+                            thread_id, intent.checkpoint_id, None, END
+                        )
+                    if not _terminal(current) or not _verified_history(intent, current):
+                        raise ApprovalResumeError("APPROVAL_STATE_UNAVAILABLE")
+                    intent.checkpoint_id = current["checkpoint"]["checkpoint_id"]
+                    intent.stage = "unknown-done"
+                    intent.result = "externalResultUnknown"
+                    return EndTaskResultV1(
+                        threadId=request.threadId,
+                        requestId=request.requestId,
+                        status=intent.result,
+                    )
+                if checkpoint_id != intent.checkpoint_id:
+                    if not checkpoint_id or not _verified_receipts(intent, current):
+                        raise ApprovalResumeError("APPROVAL_INTERRUPT_STALE")
+                    if intent.stage == "receipts":
+                        intent.stage = "end"
+                    elif intent.stage == "end" and _terminal(current):
+                        intent.stage = "settle"
+                    else:
+                        raise ApprovalResumeError("APPROVAL_INTERRUPT_STALE")
+                    intent.checkpoint_id = checkpoint_id
+                if intent.result == "externalResultUnknown":
+                    return EndTaskResultV1(
+                        threadId=request.threadId,
+                        requestId=request.requestId,
+                        status=intent.result,
+                    )
+                if intent.stage == "receipts":
+                    intent.write_payload = {
+                        "values": intent.patch,
+                        "checkpoint_id": intent.checkpoint_id,
+                        "as_node": intent.snapshot.writer,
+                    }
+                    current = await self._state_client.update_for_end(
+                        thread_id,
+                        intent.checkpoint_id,
+                        intent.patch,
+                        intent.snapshot.writer,
+                    )
+                    if not _verified_receipts(intent, current):
+                        raise ApprovalResumeError("APPROVAL_STATE_UNAVAILABLE")
+                    intent.checkpoint_id = current["checkpoint"]["checkpoint_id"]
+                    intent.stage = "end"
+                if intent.stage == "end":
+                    intent.write_payload = {
+                        "values": None,
+                        "checkpoint_id": intent.checkpoint_id,
+                        "as_node": END,
+                    }
+                    current = await self._state_client.update_for_end(
+                        thread_id, intent.checkpoint_id, None, END
+                    )
+                    if not _terminal(current) or not _verified_receipts(
+                        intent, current
+                    ):
+                        raise ApprovalResumeError("APPROVAL_STATE_UNAVAILABLE")
+                    intent.checkpoint_id = current["checkpoint"]["checkpoint_id"]
+                    intent.stage = "settle"
+                if intent.stage in {"settle", "release"}:
+                    if intent.stage == "settle":
+                        if not await WorkspaceExecutionSession.abandon_pending_draft(
+                            intent.snapshot
+                        ):
+                            return EndTaskResultV1(
+                                threadId=request.threadId,
+                                requestId=request.requestId,
+                                status="ending",
+                            )
+                        intent.stage = "release"
+                    from app.agent.plugin_runtime.run_scope import (
+                        settle_existing_scopes,
+                    )
+
+                    await settle_existing_scopes(thread_id)
+                    reference = intent.snapshot.effective_run_context.plugin_scope_ref
+                    if reference:
+                        from app.agent.plugin_runtime.composition import (
+                            get_plugin_runtime_composition,
+                        )
+
+                        if reference in get_plugin_runtime_composition().logical_scopes:
+                            return EndTaskResultV1(
+                                threadId=request.threadId,
+                                requestId=request.requestId,
+                                status="ending",
+                            )
+                    intent.result = "ended"
+                    intent.stage = "done"
+            except Exception as error:  # noqa: BLE001 - partial external success must retain the server-held intent.
+                # Partial SDK/owner success is retained, never released in finally.
+                _LOGGER.warning(
+                    "task end retained stage=%s error=%s",
+                    intent.stage,
+                    type(error).__name__,
+                )
+                intent.result = "ending"
+            finally:
+                intent.write_payload = None
+            return EndTaskResultV1(
+                threadId=request.threadId,
+                requestId=request.requestId,
+                status=intent.result,
+            )
 
     async def validate_and_claim(
         self, thread_id: UUID, responses: Mapping[str, ApprovalInterruptResponse]
@@ -66,6 +635,8 @@ class ApprovalResumeCoordinator:
             raise ApprovalResumeError("APPROVAL_STATE_UNAVAILABLE")
         lock = self._locks.setdefault(thread_id, asyncio.Lock())
         async with lock:
+            if self.is_ending(thread_id):
+                raise ApprovalResumeError("APPROVAL_RESPONSE_CONFLICT")
             try:
                 snapshot = await self._state_client.read_pending(thread_id)
             except ApprovalStateError as error:
@@ -73,6 +644,10 @@ class ApprovalResumeCoordinator:
             if snapshot is None:
                 self._claimed = {
                     entry for entry in self._claimed if entry[0] != thread_id
+                }
+                self._accepted_resumes = {
+                    key: value for key, value in self._accepted_resumes.items()
+                    if key in self._claimed
                 }
                 raise ApprovalResumeError("APPROVAL_INTERRUPT_STALE")
             expected = tuple(
@@ -82,6 +657,10 @@ class ApprovalResumeCoordinator:
                 entry
                 for entry in self._claimed
                 if entry[0] != thread_id or entry[1] == expected
+            }
+            self._accepted_resumes = {
+                key: value for key, value in self._accepted_resumes.items()
+                if key in self._claimed
             }
             if set(responses) != set(expected) or len(responses) != len(expected):
                 raise ApprovalResumeError("APPROVAL_RESPONSE_INVALID")
@@ -170,6 +749,24 @@ class ApprovalResumeCoordinator:
                 thread_id, snapshot, dict(responses), tuple(grants)
             )
 
+    async def bind_accepted_resume(self, claim: ApprovalResumeClaim, location: str | None) -> None:
+        # Official durable Run creation supplies this exact relative resource
+        # location. A command id, arbitrary URL, or absent location is no proof.
+        prefix = f"/threads/{claim.thread_id}/runs/"
+        if not isinstance(location, str) or not location.startswith(prefix):
+            return
+        value = location.removeprefix(prefix)
+        try:
+            run_id = UUID(value)
+        except ValueError:
+            return
+        if value != str(run_id):
+            return
+        async with self._locks.setdefault(claim.thread_id, asyncio.Lock()):
+            key = (claim.thread_id, tuple(i.interrupt_id for i in claim.snapshot.interrupts))
+            if key in self._claimed and not self.is_ending(claim.thread_id):
+                self._accepted_resumes[key] = (run_id, claim.snapshot.checkpoint_id)
+
     async def release_rejected(self, claim: ApprovalResumeClaim) -> None:
         lock = self._locks.setdefault(claim.thread_id, asyncio.Lock())
         async with lock:
@@ -178,8 +775,11 @@ class ApprovalResumeCoordinator:
                 tuple(item.interrupt_id for item in claim.snapshot.interrupts),
             )
             self._claimed.discard(key)
+            self._accepted_resumes.pop(key, None)
 
     async def has_pending(self, thread_id: UUID) -> bool:
+        if self.is_ending(thread_id):
+            return True
         try:
             snapshot = await self._state_client.read_pending(thread_id)
         except ApprovalStateError as error:
@@ -192,9 +792,20 @@ class ApprovalResumeMiddleware(BaseHTTPMiddleware):
         self, app, *, coordinator: ApprovalResumeCoordinator | None = None
     ) -> None:
         super().__init__(app)
-        self._coordinator = coordinator or ApprovalResumeCoordinator(
-            ApprovalStateClient(load_permission_profile_control_environment())
-        )
+        self._coordinator = coordinator or get_approval_resume_coordinator()
+
+    async def _ordinary(self, thread_id, request, call_next):
+        try:
+            return await self._coordinator.admit_ordinary(
+                thread_id, lambda: call_next(request)
+            )
+        except ApprovalResumeError as error:
+            return _error(
+                error.category,
+                409
+                if error.category == "APPROVAL_PENDING"
+                else _status_for(error.category),
+            )
 
     async def __call__(self, scope, receive, send) -> None:
         if (
@@ -243,6 +854,17 @@ class ApprovalResumeMiddleware(BaseHTTPMiddleware):
         if body is None:
             return _error("APPROVAL_RESPONSE_INVALID", 422)
         is_protocol_command = match.group(2) == "commands"
+        protocol_params = body.get("params")
+        try:
+            resume_config = normalize_run_config(
+                protocol_params.get("config")
+                if is_protocol_command and isinstance(protocol_params, dict)
+                else body.get("config")
+                if not is_protocol_command
+                else None
+            )
+        except ValueError:
+            return _error("INVALID_RUN_CONFIG", 422)
         run_body = (
             body.get("params")
             if is_protocol_command and body.get("method") == "run.start"
@@ -268,27 +890,12 @@ class ApprovalResumeMiddleware(BaseHTTPMiddleware):
                 except ValueError:
                     return _error("APPROVAL_RESPONSE_INVALID", 422)
             else:
-                try:
-                    if await self._coordinator.has_pending(thread_id):
-                        return _error("APPROVAL_PENDING", 409)
-                except ApprovalResumeError as error:
-                    return _error(error.category, _status_for(error.category))
-                return await call_next(request)
+                return await self._ordinary(thread_id, request, call_next)
         method = body.get("method")
         if method == "run.start":
-            try:
-                if await self._coordinator.has_pending(thread_id):
-                    return _error("APPROVAL_PENDING", 409)
-            except ApprovalResumeError as error:
-                return _error(error.category, _status_for(error.category))
-            return await call_next(request)
+            return await self._ordinary(thread_id, request, call_next)
         if method != "input.respond":
-            try:
-                if await self._coordinator.has_pending(thread_id):
-                    return _error("APPROVAL_PENDING", 409)
-            except ApprovalResumeError as error:
-                return _error(error.category, _status_for(error.category))
-            return await call_next(request)
+            return await self._ordinary(thread_id, request, call_next)
         try:
             responses = _responses_from_command(body)
             claim = await self._coordinator.validate_and_claim(thread_id, responses)
@@ -297,11 +904,14 @@ class ApprovalResumeMiddleware(BaseHTTPMiddleware):
         except ValueError:
             return _error("APPROVAL_RESPONSE_INVALID", 422)
         command_id = body["id"] if is_protocol_command else None
-        _rewrite_resume_as_sync_run(request, claim)
+        _rewrite_resume_as_sync_run(request, claim, resume_config)
         response = await call_next(request)
         if response.status_code >= 400:
             await self._coordinator.release_rejected(claim)
             return response
+        await self._coordinator.bind_accepted_resume(
+            claim, response.headers.get("content-location")
+        )
         if not is_protocol_command:
             return response
         async for _ in response.body_iterator:
@@ -350,6 +960,9 @@ def _responses_from_command(
     params = body.get("params")
     if not isinstance(params, dict):
         raise ValueError("invalid command")
+    # config is an optional official InputRespondParams field; the caller
+    # validates it separately and carries it to the durable resume request.
+    params = {key: value for key, value in params.items() if key != "config"}
     if set(params) == {"namespace", "interrupt_id", "response"}:
         return _one_response(params)
     if set(params) != {"responses"} or not isinstance(params["responses"], list):
@@ -380,7 +993,9 @@ def _one_response(value: Mapping[str, object]) -> dict[str, ApprovalInterruptRes
     return {interrupt_id: response}
 
 
-def _rewrite_resume_as_sync_run(request: Request, claim: ApprovalResumeClaim) -> None:
+def _rewrite_resume_as_sync_run(
+    request: Request, claim: ApprovalResumeClaim, config: RunnableConfig
+) -> None:
     """Route validated protocol resumes through the durable run-create contract."""
     path = request.url.path
     if path.endswith("/commands"):
@@ -396,6 +1011,7 @@ def _rewrite_resume_as_sync_run(request: Request, claim: ApprovalResumeClaim) ->
                 "update": {"thread_approval_grants": list(claim.grants)},
             },
             "durability": "sync",
+            "config": normalize_run_config(config),
         },
         separators=(",", ":"),
     ).encode("utf-8")
@@ -422,7 +1038,7 @@ def _status_for(category: str) -> int:
 
 
 def _official_resume_command(body: Mapping[str, object]) -> dict[str, object]:
-    if set(body) - {"assistant_id", "command", "durability", "stream_mode"}:
+    if set(body) - {"assistant_id", "command", "durability", "stream_mode", "config"}:
         raise ValueError("invalid resume")
     if body.get("assistant_id") != "agent" or body.get("durability", "sync") != "sync":
         raise ValueError("invalid resume")
