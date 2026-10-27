@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   act,
   fireEvent,
@@ -13,7 +14,14 @@ import {
   MyAssistantProvider,
   useAgentServerRuntime,
   useThreadListStatus,
+  ThreadLoadingRuntime,
 } from "@/components/MyAssistant";
+import { ThreadLoadBoundary } from "@/components/chat/thread-load-view";
+import { useThreadLoading } from "@/components/chat/thread-loading-context";
+import { getAgentServerFetch } from "@/lib/agent-server/http-transport";
+import type { AssistantRuntime } from "@assistant-ui/react";
+import { STREAM_CONTROLLER } from "@langchain/react";
+import { hasSuccessfulThreadRefetch } from "@/hooks/use-thread-refetch";
 
 const connection = {
   agentServerUrl: "http://127.0.0.1:8123",
@@ -26,20 +34,39 @@ const mockReloadMainThread = jest.fn(async () => undefined);
 const mockEndTask = jest.fn();
 const mockReadEndTask = jest.fn();
 let mockRenderApproval = false;
+let mockHydration: Promise<void> | undefined;
+let mockStreamController: unknown;
+let mockStreamThreadId = "remote-thread";
+const mockSwitch = jest.fn(async (id: string) => {
+  void id;
+});
 let mockApprovalInterrupts: { id: string; value: unknown }[] = [];
 const generateTitle = jest.fn(async () => undefined);
 const runtime = {
   threads: {
+    getState: () => ({
+      threadIds: [],
+      archivedThreadIds: [],
+      mainThreadId: "new-thread",
+    }),
     subscribe: () => () => {},
-    getItemById: () => ({ generateTitle }),
+    getItemById: (id: string) => ({
+      generateTitle,
+      getState: () => ({ id, title: id, remoteId: id }),
+    }),
     reload,
     reloadMainThread: mockReloadMainThread,
+  },
+  thread: {
+    getState: () => ({ isRunning: false, messages: [] }),
+    composer: { getState: () => ({ text: "", attachments: [], queue: [] }) },
   },
 };
 const threadListAdapter = { adapter: "remote-thread-list" };
 const setRunConfig = jest.fn();
 const mockGetThread = jest.fn();
 const mockThreadProps = jest.fn();
+const mockRunDisclosure = { isOpen: () => false, setOpen: jest.fn() };
 const mockStreamClient = { threads: { get: mockGetThread } };
 let mockAuiState: Record<string, unknown>;
 const mockUseAuiState = jest.fn(
@@ -106,8 +133,9 @@ jest.mock("@/components/assistant-ui/elements/thread.aui", () => ({
 
 jest.mock("@/components/chat/run-activity-presentation", () => ({
   RootAssistantMessage: () => null,
+  RunActivityFactsProvider: ({ children }: React.PropsWithChildren) => children,
   RunActivityHost: ({ children }: React.PropsWithChildren) => children,
-  useRunActivityDisclosure: () => ({ isOpen: () => false, setOpen: jest.fn() }),
+  useRunActivityDisclosure: () => mockRunDisclosure,
 }));
 jest.mock("@/components/chat/source-presentation", () => ({
   SourceTextPart: () => null,
@@ -149,7 +177,9 @@ jest.mock("@/lib/agent-server/thread-list-adapter", () => ({
 jest.mock("@assistant-ui/react-langchain", () => ({
   useStreamRuntime: (options: unknown) => mockUseStreamRuntime(options),
   useLangChainStream: () => ({
-    threadId: "remote-thread",
+    [STREAM_CONTROLLER]: mockStreamController,
+    threadId: mockStreamThreadId,
+    hydrationPromise: mockHydration,
     client: {
       ...mockStreamClient,
       threads: {
@@ -175,6 +205,10 @@ jest.mock("@assistant-ui/react", () => ({
   useAuiState: (selector: (state: unknown) => unknown) =>
     mockUseAuiState(selector as (state: Record<string, unknown>) => unknown),
   useAui: () => ({
+    threads: () => ({
+      switchToThread: mockSwitch,
+      switchToNewThread: async () => undefined,
+    }),
     thread: { composer: () => ({ setRunConfig }) },
   }),
 }));
@@ -212,6 +246,9 @@ describe("MyAssistant", () => {
   };
 
   beforeEach(() => {
+    mockHydration = Promise.resolve();
+    mockStreamController = undefined;
+    mockStreamThreadId = "remote-thread";
     mockRenderApproval = false;
     mockApprovalInterrupts = [];
     mockReloadMainThread.mockClear();
@@ -263,6 +300,8 @@ describe("MyAssistant", () => {
       defaultHeaders: {
         Authorization: `Bearer ${connection.uiAccessToken}`,
       },
+      client: expect.any(Object),
+      fetch: expect.any(Function),
       unstable_threadListAdapter: threadListAdapter,
       adapters: {
         attachments: expect.objectContaining({
@@ -276,7 +315,7 @@ describe("MyAssistant", () => {
     await waitFor(() =>
       expect(setRunConfig).toHaveBeenLastCalledWith({
         custom: {
-          model: "deepseek:deepseek-v4-flash",
+          model: "deepseek:deepseek-flash",
           reasoning_effort: "high",
         },
       }),
@@ -288,6 +327,18 @@ describe("MyAssistant", () => {
     mockAuiState = {
       ...newThreadAuiState,
       threadListItem: { id: "local-thread", remoteId: "remote-thread" },
+      threads: {
+        ...newThreadAuiState.threads,
+        mainThreadId: "local-thread",
+        threadItems: [
+          {
+            id: "local-thread",
+            remoteId: "remote-thread",
+            status: "regular",
+            title: "历史对话",
+          },
+        ],
+      },
     };
     mockApprovalInterrupts = [
       {
@@ -320,7 +371,10 @@ describe("MyAssistant", () => {
     const endButton = await screen.findByRole("button", { name: "结束任务" });
     await act(async () => fireEvent.click(endButton));
     expect(mockReadEndTask).toHaveBeenCalledTimes(1);
-    expect(mockReadEndTask).toHaveBeenCalledWith("remote-thread");
+    expect(mockReadEndTask).toHaveBeenCalledWith(
+      "remote-thread",
+      expect.any(AbortSignal),
+    );
     expect(mockEndTask).toHaveBeenCalledWith(
       expect.objectContaining({
         threadId: "remote-thread",
@@ -411,6 +465,24 @@ describe("MyAssistant", () => {
       }
     ).defaultHeaders;
     expect(rerenderedHeaders).toBe(firstHeaders);
+  });
+
+  it("keeps transcript component configuration stable when composer catalog changes", () => {
+    const view = render(
+      <MyAssistantProvider>
+        <MyAssistant />
+      </MyAssistantProvider>,
+    );
+    const firstComponents = mockThreadProps.mock.calls.at(-1)![0].components;
+    mockSkills = { ...mockSkills, entries: [...mockSkills.entries] };
+    view.rerender(
+      <MyAssistantProvider>
+        <MyAssistant />
+      </MyAssistantProvider>,
+    );
+    expect(mockThreadProps.mock.calls.at(-1)![0].components).toBe(
+      firstComponents,
+    );
   });
 
   it("uses the official title operation to backfill a loaded untitled thread", async () => {
@@ -518,7 +590,6 @@ let mockSkills = {
     id: string;
     name: string;
     description: string;
-    installState: string;
     synced: boolean;
     enabled: boolean;
   }>,
@@ -530,8 +601,8 @@ const mockPluginRefresh = jest.fn(async () => {});
 let mockPluginState: import("@/hooks/use-plugin-lifecycle").PluginLifecycleState =
   { phase: "ready", plugins: [] };
 const mockGetTools = jest.fn();
-jest.mock("@/hooks/use-skill-catalog", () => ({
-  useSkillCatalog: () => mockSkills,
+jest.mock("@/hooks/use-package-skill-references", () => ({
+  usePackageSkillReferences: () => mockSkills,
 }));
 jest.mock("@/components/plugins/plugins/plugin-runtime-provider", () => ({
   usePluginRuntime: () => ({
@@ -574,18 +645,10 @@ describe("composer catalog projection", () => {
       id: `skill-${i}`,
       name: `Skill ${i}`,
       description: "test",
-      installState: "installed",
       synced: true,
       enabled,
     }));
-    mockSkills.entries.push(
-      {
-        ...mockSkills.entries[0]!,
-        id: "uninstalled",
-        installState: "available",
-      },
-      { ...mockSkills.entries[0]!, id: "unsynced", synced: false },
-    );
+    mockSkills.entries.push({ ...mockSkills.entries[0]!, id: "unsynced", synced: false });
     mockPluginState = { phase: "ready", plugins: [plugin(1)] };
     mockGetTools.mockResolvedValue({
       tools: [],
@@ -650,5 +713,412 @@ describe("composer catalog projection", () => {
       "rhino",
     ]);
     expect(result.current.pluginsError).toContain("部分插件目录暂不可用");
+  });
+});
+
+function LoadProbe() {
+  const loading = useThreadLoading()!;
+  const { attempt, reportApproval, state } = loading;
+  const id = (mockAuiState.threads as { mainThreadId: string }).mainThreadId;
+  // Models the mounted approval owner after its checkpoint read completes.
+  useEffect(() => reportApproval(id, "ready"), [attempt, id, reportApproval]);
+  return (
+    <>
+      <div data-testid="load-phase">
+        {state.phase}:{state.targetId}
+      </div>
+      <button onClick={() => void loading.selectThread("C")}>open C</button>
+      <ThreadLoadBoundary>
+        <div>complete history</div>
+      </ThreadLoadBoundary>
+    </>
+  );
+}
+
+describe("unified thread loading integration", () => {
+  async function readState(id: string) {
+    const response = await getAgentServerFetch(connection)(
+      `${connection.agentServerUrl}/threads/${id}/state`,
+    );
+    await response.json();
+  }
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  function active(id = "A") {
+    mockStreamThreadId = id;
+    mockAuiState = {
+      composer: { isEmpty: true },
+      thread: { isLoading: false, isEmpty: true, messages: [] },
+      threadListItem: { id, remoteId: id },
+      threads: {
+        mainThreadId: id,
+        threadItems: [{ id, remoteId: id, title: id, status: "regular" }],
+      },
+    };
+  }
+  const taskRuntime = {
+    endTask: mockEndTask,
+    readEndTask: mockReadEndTask,
+    refresh: mockReloadMainThread,
+  };
+  function fixture() {
+    return (
+      <ThreadLoadingRuntime
+        runtime={runtime as unknown as AssistantRuntime}
+        connection={connection}
+        taskRuntime={taskRuntime}
+      >
+        <LoadProbe />
+      </ThreadLoadingRuntime>
+    );
+  }
+  beforeEach(() => {
+    active();
+    jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("{}", { status: 200 }));
+    mockStreamController = undefined;
+    mockSwitch.mockReset().mockResolvedValue(undefined);
+    mockHydration = Promise.resolve();
+    mockReadEndTask.mockReset().mockImplementation(async (threadId) => ({
+      threadId,
+      result: null,
+      continuation: null,
+    }));
+    mockReloadMainThread.mockReset().mockResolvedValue(undefined);
+    mockEndTask.mockClear();
+  });
+  it("keeps a repaired cached controller ready after A-B-A without rereading history", async () => {
+    const originalError = new Error("initial read aborted");
+    const rejected = Promise.reject(originalError);
+    void rejected.catch(() => undefined);
+    const snapshot = {
+      threadId: "A",
+      isThreadLoading: false,
+      error: originalError,
+    };
+    const hydrate = jest.fn().mockImplementation(() => readState("A"));
+    const controller = {
+      hydrate,
+      hydrationPromise: rejected,
+      rootStore: { getSnapshot: () => snapshot, subscribe: () => () => {} },
+    };
+    mockHydration = rejected;
+    mockStreamController = controller;
+    const view = render(fixture());
+    expect(await screen.findByRole("alert")).toHaveTextContent("对话加载失败");
+    fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("load-phase")).toHaveTextContent("ready:A"),
+    );
+    expect(hydrate).toHaveBeenCalledTimes(1);
+    active("C");
+    mockStreamController = undefined;
+    mockHydration = Promise.resolve();
+    view.rerender(fixture());
+    await waitFor(() =>
+      expect(screen.getByTestId("load-phase")).toHaveTextContent("ready:C"),
+    );
+    active("A");
+    mockStreamController = controller;
+    mockHydration = rejected;
+    view.rerender(fixture());
+    await waitFor(() =>
+      expect(screen.getByTestId("load-phase")).toHaveTextContent("ready:A"),
+    );
+    expect(hydrate).toHaveBeenCalledTimes(1);
+    expect(mockEndTask).not.toHaveBeenCalled();
+    // A later real hydration error invalidates the successful refresh receipt.
+    active("C");
+    mockStreamController = undefined;
+    mockHydration = Promise.resolve();
+    view.rerender(fixture());
+    await waitFor(() =>
+      expect(screen.getByTestId("load-phase")).toHaveTextContent("ready:C"),
+    );
+    snapshot.error = new Error("new actual read failure");
+    active("A");
+    mockStreamController = controller;
+    mockHydration = rejected;
+    view.rerender(fixture());
+    expect(await screen.findByRole("alert")).toHaveTextContent("对话加载失败");
+    expect(hydrate).toHaveBeenCalledTimes(1);
+  });
+  it("does not expose a historical thread before its initial hydration promise becomes available", async () => {
+    mockHydration = undefined;
+    const view = render(fixture());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("load-phase")).toHaveTextContent("loading:A");
+    expect(screen.getByText("complete history")).not.toBeVisible();
+    mockHydration = Promise.resolve();
+    view.rerender(fixture());
+    await waitFor(() =>
+      expect(screen.getByTestId("load-phase")).toHaveTextContent("ready:A"),
+    );
+  });
+  it("does not turn a repair state 404 into a successful receipt on the next cached revisit", async () => {
+    const originalError = new Error("initial cancelled hydration");
+    const rejected = Promise.reject(originalError);
+    void rejected.catch(() => undefined);
+    const snapshot = {
+      threadId: "A",
+      isThreadLoading: false,
+      error: originalError,
+    };
+    // Mirrors SDK hydrate(): the 404 itself does not change rootStore.error.
+    const hydrate = jest.fn().mockImplementation(async () => {
+      await readState("A").catch(() => undefined);
+    });
+    const controller = {
+      hydrate,
+      hydrationPromise: rejected,
+      rootStore: { getSnapshot: () => snapshot, subscribe: () => () => {} },
+    };
+    mockHydration = rejected;
+    mockStreamController = controller;
+    const view = render(fixture());
+    expect(await screen.findByRole("alert")).toHaveTextContent("对话加载失败");
+    jest
+      .mocked(globalThis.fetch)
+      .mockResolvedValue(new Response("{}", { status: 404 }));
+    fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(hydrate).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("load-phase")).toHaveTextContent("failed:A");
+    active("C");
+    mockStreamController = undefined;
+    mockHydration = Promise.resolve();
+    view.rerender(fixture());
+    await waitFor(() =>
+      expect(screen.getByTestId("load-phase")).toHaveTextContent("ready:C"),
+    );
+    active("A");
+    mockStreamController = controller;
+    mockHydration = rejected;
+    view.rerender(fixture());
+    await waitFor(() =>
+      expect(screen.getByTestId("load-phase")).toHaveTextContent("failed:A"),
+    );
+    expect(
+      hasSuccessfulThreadRefetch({ [STREAM_CONTROLLER]: controller } as never),
+    ).toBe(false);
+    expect(hydrate).toHaveBeenCalledTimes(1);
+  });
+  it("waits for the selected controller before repairing a cancelled cold load, then revisits without another GET", async () => {
+    let rejectA!: (error: Error) => void;
+    const initialA = new Promise<void>((_, reject) => {
+      rejectA = reject;
+    });
+    void initialA.catch(() => undefined);
+    const snapshotA = {
+      threadId: "A",
+      isThreadLoading: true,
+      error: undefined as unknown,
+    };
+    const hydrateA = jest.fn().mockImplementation(async () => {
+      await readState("A");
+      snapshotA.isThreadLoading = false;
+    });
+    const controllerA = {
+      hydrate: hydrateA,
+      hydrationPromise: initialA,
+      rootStore: { getSnapshot: () => snapshotA, subscribe: () => () => {} },
+    };
+    mockHydration = initialA;
+    mockStreamController = controllerA;
+    const view = render(fixture());
+    fireEvent.click(screen.getByRole("button", { name: "open C" }));
+    active("C");
+    mockStreamController = undefined;
+    mockHydration = Promise.resolve();
+    view.rerender(fixture());
+    await waitFor(() =>
+      expect(screen.getByTestId("load-phase")).toHaveTextContent("ready:C"),
+    );
+    await act(async () => {
+      snapshotA.error = new Error("cancelled first read");
+      snapshotA.isThreadLoading = false;
+      rejectA(snapshotA.error as Error);
+    });
+    const hydrateC = jest.fn();
+    const snapshotC = {
+      threadId: "C",
+      isThreadLoading: false,
+      error: undefined,
+    };
+    active("A");
+    mockStreamThreadId = "C";
+    mockStreamController = {
+      hydrate: hydrateC,
+      hydrationPromise: Promise.resolve(),
+      rootStore: { getSnapshot: () => snapshotC, subscribe: () => () => {} },
+    };
+    view.rerender(fixture());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("load-phase")).toHaveTextContent("loading:A");
+    expect(hydrateC).not.toHaveBeenCalled();
+    mockStreamThreadId = "A";
+    mockHydration = initialA;
+    mockStreamController = controllerA;
+    view.rerender(fixture());
+    await waitFor(() =>
+      expect(screen.getByTestId("load-phase")).toHaveTextContent("ready:A"),
+    );
+    expect(hydrateA).toHaveBeenCalledTimes(1);
+    active("C");
+    mockStreamController = undefined;
+    mockHydration = Promise.resolve();
+    view.rerender(fixture());
+    await waitFor(() =>
+      expect(screen.getByTestId("load-phase")).toHaveTextContent("ready:C"),
+    );
+    active("A");
+    mockStreamController = controllerA;
+    mockHydration = initialA;
+    view.rerender(fixture());
+    await waitFor(() =>
+      expect(screen.getByTestId("load-phase")).toHaveTextContent("ready:A"),
+    );
+    expect(hydrateA).toHaveBeenCalledTimes(1);
+  });
+  it("keeps reads mounted but hides content until BOTH parallel reads finish, including a valid empty thread", async () => {
+    let finishHistory!: () => void;
+    let finishTask!: (value: unknown) => void;
+    mockHydration = new Promise<void>((resolve) => {
+      finishHistory = resolve;
+    });
+    mockReadEndTask.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishTask = resolve;
+        }),
+    );
+    render(fixture());
+    await waitFor(() => expect(mockReadEndTask).toHaveBeenCalledTimes(1));
+    expect(screen.getByText("complete history")).not.toBeVisible();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent("正在加载对话");
+    await act(async () => finishHistory());
+    expect(screen.getByText("complete history")).not.toBeVisible();
+    await act(async () =>
+      finishTask({ threadId: "A", result: null, continuation: null }),
+    );
+    await waitFor(() =>
+      expect(screen.getByText("complete history")).toBeVisible(),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+  it("shows one failure page and retries only reads", async () => {
+    mockReadEndTask.mockRejectedValueOnce(new Error("private server details"));
+    render(fixture());
+    expect(await screen.findByRole("alert")).toHaveTextContent("对话加载失败");
+    expect(
+      screen.queryByText("private server details"),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() =>
+      expect(screen.getByText("complete history")).toBeVisible(),
+    );
+    expect(mockReadEndTask).toHaveBeenCalledTimes(2);
+    expect(mockEndTask).not.toHaveBeenCalled();
+    expect(mockReloadMainThread).not.toHaveBeenCalled();
+  });
+  it("retries a failed navigation to its original target instead of the old main thread", async () => {
+    mockSwitch.mockRejectedValueOnce(new Error("unavailable"));
+    const view = render(fixture());
+    await waitFor(() =>
+      expect(screen.getByTestId("load-phase")).toHaveTextContent("ready:A"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "open C" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("对话加载失败");
+    fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+    await waitFor(() => expect(mockSwitch).toHaveBeenCalledTimes(2));
+    expect(mockSwitch.mock.calls.map(([id]) => id)).toEqual(["C", "C"]);
+    active("C");
+    view.rerender(fixture());
+    await waitFor(() =>
+      expect(screen.getByTestId("load-phase")).toHaveTextContent("ready:C"),
+    );
+    expect(mockEndTask).not.toHaveBeenCalled();
+  });
+  it("catches a target state 404 even before the official switch commits the target as main", async () => {
+    render(fixture());
+    await waitFor(() =>
+      expect(screen.getByTestId("load-phase")).toHaveTextContent("ready:A"),
+    );
+    const browser = jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("missing", { status: 404 }));
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "open C" }));
+      await act(async () => {
+        await getAgentServerFetch(connection)(
+          `${connection.agentServerUrl}/threads/C/state`,
+        ).catch(() => undefined);
+      });
+      expect(screen.getByTestId("load-phase")).toHaveTextContent("failed:C");
+      expect(screen.getByRole("alert")).toHaveTextContent("对话加载失败");
+    } finally {
+      browser.mockRestore();
+    }
+  });
+  it("retains the requested target when navigation times out before main selection changes", async () => {
+    jest.useFakeTimers();
+    try {
+      mockSwitch.mockImplementationOnce(() => new Promise(() => {}));
+      render(fixture());
+      await act(async () => {
+        await Promise.resolve();
+      });
+      fireEvent.click(screen.getByRole("button", { name: "open C" }));
+      await act(async () => jest.advanceTimersByTime(10_000));
+      expect(screen.getByRole("alert")).toHaveTextContent("读取对话超时");
+      fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+      expect(mockSwitch.mock.calls.map(([id]) => id)).toEqual(["C", "C"]);
+      expect(mockEndTask).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+  it("fails after the single ten second deadline while leaving task execution untouched", async () => {
+    jest.useFakeTimers();
+    try {
+      mockHydration = new Promise(() => {});
+      render(fixture());
+      await act(async () => {
+        await Promise.resolve();
+      });
+      await act(async () => jest.advanceTimersByTime(10_000));
+      expect(screen.getByRole("alert")).toHaveTextContent("读取对话超时");
+      expect(mockEndTask).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+  it("discards old hydration and recovery completions after selecting a new target", async () => {
+    let finishA!: () => void;
+    mockHydration = new Promise<void>((resolve) => {
+      finishA = resolve;
+    });
+    const view = render(fixture());
+    fireEvent.click(screen.getByRole("button", { name: "open C" }));
+    expect(screen.getByTestId("load-phase")).toHaveTextContent("loading:C");
+    await act(async () => finishA());
+    expect(screen.getByTestId("load-phase")).toHaveTextContent("loading:C");
+    active("C");
+    mockHydration = Promise.resolve();
+    view.rerender(fixture());
+    await waitFor(() =>
+      expect(screen.getByTestId("load-phase")).toHaveTextContent("ready:C"),
+    );
+    expect(mockEndTask).not.toHaveBeenCalled();
   });
 });

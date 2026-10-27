@@ -52,6 +52,7 @@ $requiredDocuments = @(
   "docs/architecture/adr/0014-use-managed-rhino-bridge-and-yak-lifecycle.md",
   "docs/architecture/adr/0015-use-thread-scoped-execution-environments.md",
   "docs/architecture/adr/0016-use-local-chat-attachments.md",
+  "docs/architecture/adr/0017-use-scoped-native-agent-http.md",
   "docs/development/setup.md", "docs/development/testing.md", "docs/development/troubleshooting.md", "apps/desktop/AGENTS.md", "apps/desktop/README.md", "apps/desktop/src/AGENTS.md", "apps/desktop/src-tauri/AGENTS.md",
   "apps/desktop/docs/README.md", "apps/desktop/docs/architecture.md", "apps/desktop/docs/design-system.md", "apps/desktop/docs/frontend-engineering.md", "apps/desktop/docs/tauri-engineering.md", "apps/backend/agent-server/AGENTS.md", "apps/backend/agent-server/memories/AGENTS.md", "apps/backend/api-server/AGENTS.md",
   "apps/backend/agent-server/docs/README.md", "apps/backend/agent-server/docs/architecture.md", "apps/backend/agent-server/app/agent/params/README.md"

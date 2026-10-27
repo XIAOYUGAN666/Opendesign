@@ -1,0 +1,772 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { Boxes, FolderPlus, MoreHorizontal, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Separator } from "@/components/ui/separator";
+import { OverviewList } from "@/components/plugins/plugins/overview-list";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import type {
+  LocalCandidateView,
+  LocalPackageView,
+  AvailableSkillPackageView,
+} from "@/lib/plugins/generated/host-contract.v3";
+import type { LocalPackagesClient } from "@/lib/plugins/local-packages";
+
+const nameOf = (pack: LocalPackageView) =>
+  pack.skills.length === 1
+    ? pack.skills[0].name
+    : `${pack.skills[0]?.name ?? "本机"} 等 ${pack.skills.length} 项技能`;
+const message = (error: unknown) =>
+  typeof error === "object" &&
+  error !== null &&
+  "category" in error &&
+  typeof error.category === "string"
+    ? error.category
+    : "hostUnavailable";
+
+export function LocalPackagesPageContent({
+  client,
+}: {
+  readonly client: LocalPackagesClient;
+}) {
+  const [packages, setPackages] = useState<LocalPackageView[]>([]);
+  const [available, setAvailable] = useState<AvailableSkillPackageView[]>([]);
+  const [marketError, setMarketError] = useState<string>();
+  const [selected, setSelected] = useState<string>();
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<"all" | "installed" | "available">(
+    "all",
+  );
+  const [candidate, setCandidate] = useState<{
+    value: LocalCandidateView;
+    target?: LocalPackageView;
+  }>();
+  const [candidatePreview, setCandidatePreview] = useState<{
+    id: string;
+    markdown: string;
+  }>();
+  const [preview, setPreview] = useState<{ name: string; markdown: string }>();
+  const [busy, setBusy] = useState(false);
+  const [uninstallOpen, setUninstallOpen] = useState(false);
+  const [notice, setNotice] = useState<string>();
+  const [error, setError] = useState<string>();
+  const epoch = useRef(0);
+  const previewEpoch = useRef(0);
+  const refresh = useCallback(async () => {
+    const current = ++epoch.current;
+    try {
+      const [next, market] = await Promise.allSettled([
+        client.list(),
+        client.listAvailable(),
+      ]);
+      if (epoch.current === current) {
+        if (next.status === "fulfilled") {
+          setPackages(next.value);
+          setError(undefined);
+        } else setError(message(next.reason));
+        if (market.status === "fulfilled") {
+          setAvailable(market.value);
+          setMarketError(undefined);
+        } else setMarketError(message(market.reason));
+      }
+    } catch (caught) {
+      if (epoch.current === current) setError(message(caught));
+    }
+  }, [client]);
+  useEffect(() => {
+    const loadEpoch = epoch;
+    const requestEpoch = previewEpoch;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return refresh();
+    });
+    return () => {
+      active = false;
+      loadEpoch.current++;
+      requestEpoch.current++;
+    };
+  }, [refresh]);
+  const current = packages.find((item) => item.packageId === selected);
+  const official = available.find((item) => item.packageId === selected);
+  const title =
+    current && current.source === "official"
+      ? (official?.name ?? current.packageId)
+      : current
+        ? nameOf(current)
+        : official?.name;
+  const matches = (value: string) =>
+    value.toLocaleLowerCase().includes(search.toLocaleLowerCase());
+  const pick = async (target?: LocalPackageView) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const value = await client.pick(target?.packageId ?? null);
+      if (value) {
+        if (target && value.digest === target.digest) {
+          await client.cancel(value.token);
+          setNotice("技能包内容未改变，已保留原有信任和开关。");
+          await refresh();
+          return;
+        }
+        previewEpoch.current++;
+        setCandidate({ value, target });
+        setCandidatePreview(undefined);
+      }
+    } catch (caught) {
+      setError(message(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const cancel = async () => {
+    if (!candidate || busy) return;
+    const value = candidate.value;
+    setBusy(true);
+    try {
+      await client.cancel(value.token);
+      previewEpoch.current++;
+      setCandidate(undefined);
+      setCandidatePreview(undefined);
+    } catch (caught) {
+      setError(message(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const confirm = async () => {
+    if (!candidate || busy) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      let result;
+      try {
+        result = await client.confirm(candidate.value.token, candidate.value.digest, candidate.target?.revision ?? null);
+      } catch (caught) {
+        if (message(caught) !== "resultUnknown") throw caught;
+        result = await client.reconcileConfirmation(candidate.value.token, candidate.value.digest);
+        if (!result) throw caught;
+      }
+      window.dispatchEvent(new Event("package-skills-changed"));
+      previewEpoch.current++;
+      setCandidate(undefined);
+      setCandidatePreview(undefined);
+      setSelected(result.package.packageId);
+      setNotice(
+        result.synced ? "技能包已同步。" : "技能包已保存，尚未同步到 Agent。 ",
+      );
+      setPackages((previous) => [
+        ...previous.filter(
+          (item) => item.packageId !== result.package.packageId,
+        ),
+        result.package,
+      ]);
+    } catch (caught) {
+      setError(message(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const showCandidateSkill = async (skillId: string) => {
+    if (!candidate) return;
+    const currentEpoch = ++previewEpoch.current;
+    try {
+      const markdown = await client.preview(candidate.value.token, skillId);
+      if (previewEpoch.current === currentEpoch)
+        setCandidatePreview({ id: skillId, markdown });
+    } catch (caught) {
+      if (previewEpoch.current === currentEpoch) setError(message(caught));
+    }
+  };
+  const change = async (
+    action: () => Promise<{ package: LocalPackageView; synced: boolean }>,
+  ) => {
+    if (busy) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const result = await action();
+      window.dispatchEvent(new Event("package-skills-changed"));
+      setPackages((previous) => [
+        ...previous.filter(
+          (item) => item.packageId !== result.package.packageId,
+        ),
+        result.package,
+      ]);
+      setNotice(
+        result.synced ? "更改已同步。" : "更改已保存，尚未同步到 Agent。",
+      );
+    } catch (caught) {
+      setError(message(caught));
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+  const openSkill = async (
+    pack: LocalPackageView,
+    skillId: string,
+    name: string,
+  ) => {
+    const currentEpoch = ++previewEpoch.current;
+    try {
+      const markdown = await client.readSkill(
+        pack.packageId,
+        pack.revision,
+        skillId,
+      );
+      if (previewEpoch.current === currentEpoch) setPreview({ name, markdown });
+    } catch (caught) {
+      if (previewEpoch.current === currentEpoch) setError(message(caught));
+    }
+  };
+  const openAvailableSkill = async (
+    pack: AvailableSkillPackageView,
+    skillId: string,
+    name: string,
+  ) => {
+    const currentEpoch = ++previewEpoch.current;
+    try {
+      const markdown = await client.previewAvailable(
+        pack.packageId,
+        pack.digest,
+        skillId,
+      );
+      if (previewEpoch.current === currentEpoch) setPreview({ name, markdown });
+    } catch (caught) {
+      if (previewEpoch.current === currentEpoch) setError(message(caught));
+    }
+  };
+  const uninstall = async (pack: LocalPackageView) => {
+    if (busy) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const result = await client.uninstall(pack.packageId, pack.revision);
+      window.dispatchEvent(new Event("package-skills-changed"));
+      if (result.removed) {
+        setPackages((items) =>
+          items.filter((item) => item.packageId !== pack.packageId),
+        );
+        setSelected(undefined);
+        setNotice("技能包已卸载。");
+      } else if (result.package) {
+        const pending = result.package;
+        setPackages((items) =>
+          items.map((item) =>
+            item.packageId === pending.packageId ? pending : item,
+          ),
+        );
+        setNotice("等待同步后完成卸载。");
+      }
+    } catch (caught) {
+      setError(message(caught));
+      await refresh();
+    } finally {
+      setBusy(false);
+      setUninstallOpen(false);
+    }
+  };
+  return (
+    <main className="h-full overflow-y-auto p-6 lg:p-8">
+      <div className="max-w-6xl space-y-8">
+        {current ? (
+          <>
+            <Breadcrumb>
+              <BreadcrumbList>
+                <BreadcrumbItem>
+                  <Button
+                    aria-label="返回技能"
+                    variant="link"
+                    onClick={() => {
+                      previewEpoch.current++;
+                      setSelected(undefined);
+                      setNotice(undefined);
+                    }}
+                  >
+                    技能
+                  </Button>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator />
+                <BreadcrumbItem>
+                  <BreadcrumbPage>{title}</BreadcrumbPage>
+                </BreadcrumbItem>
+              </BreadcrumbList>
+            </Breadcrumb>
+            <header className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <Boxes
+                  className="size-10 rounded-lg bg-muted p-2"
+                  aria-hidden="true"
+                />
+                <div>
+                  <h1 className="text-xl font-semibold">{title}</h1>
+                  <p className="text-sm text-muted-foreground">
+                    {official?.description ?? current.skills[0]?.description}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <span>启用技能包</span>
+                <Switch
+                  aria-label="启用技能包"
+                  checked={current.enabled}
+                  disabled={busy || current.uninstallPending || current.revoked}
+                  onCheckedChange={(enabled) =>
+                    void change(() =>
+                      client.setEnabled(
+                        current.packageId,
+                        current.revision,
+                        enabled,
+                      ),
+                    )
+                  }
+                />
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        aria-label="技能包操作"
+                        variant="outline"
+                        size="icon"
+                      />
+                    }
+                  >
+                    <MoreHorizontal />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {current.source === "local" ? (
+                      <DropdownMenuItem
+                        disabled={busy || current.uninstallPending}
+                        onClick={() => void pick(current)}
+                      >
+                        重新导入
+                      </DropdownMenuItem>
+                    ) : (
+                      <DropdownMenuItem
+                        disabled={
+                          busy ||
+                          current.uninstallPending ||
+                          !official?.installable ||
+                          official.version === current.version
+                        }
+                        onClick={() =>
+                          void change(() =>
+                            client.updateOfficial(
+                              current.packageId,
+                              current.revision,
+                            ),
+                          )
+                        }
+                      >
+                        更新
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem
+                      disabled={busy || current.uninstallPending}
+                      onClick={() =>
+                        void change(() =>
+                          client.reconcile(current.packageId, current.revision),
+                        )
+                      }
+                    >
+                      同步
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={busy}
+                      onClick={() => setUninstallOpen(true)}
+                    >
+                      {current.uninstallPending ? "继续卸载" : "卸载"}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            </header>
+            {current.revoked ? (
+              <p role="alert">
+                此技能包的签名版本已撤销，无法启用。可更新到可信版本或卸载。
+              </p>
+            ) : null}
+            <section aria-label="概览" className="space-y-3">
+              <h2 className="font-medium">概览</h2>
+              <Separator />
+              <OverviewList description={current.skills[0]?.description} />
+            </section>
+            <section className="space-y-3">
+              <h2 className="font-medium">技能 {current.skills.length}</h2>
+              <Separator />
+              {current.skills.map((skill) => (
+                <div
+                  key={skill.skillId}
+                  className="flex items-center gap-3 py-2"
+                >
+                  <Button
+                    variant="ghost"
+                    className="h-auto flex-1 justify-start whitespace-normal text-left"
+                    disabled={current.revoked}
+                    onClick={() =>
+                      void openSkill(current, skill.skillId, skill.name)
+                    }
+                  >
+                    <span>
+                      <span className="block font-medium">{skill.name}</span>
+                      <span className="block text-sm text-muted-foreground">
+                        {skill.description}
+                      </span>
+                    </span>
+                  </Button>
+                  <Switch
+                    aria-label={`启用 ${skill.name}`}
+                    checked={skill.enabled}
+                    disabled={busy || !current.enabled || current.revoked}
+                    onCheckedChange={(enabled) =>
+                      void change(() =>
+                        client.setSkillEnabled(
+                          current.packageId,
+                          current.revision,
+                          skill.skillId,
+                          enabled,
+                        ),
+                      )
+                    }
+                  />
+                </div>
+              ))}
+            </section>
+            <section className="space-y-3">
+              <h2 className="font-medium">信息</h2>
+              <Separator />
+              <p className="text-sm text-muted-foreground">
+                来源：
+                {current.source === "official" ? "官方技能包" : "本机导入"}
+                {current.version ? ` · ${current.version}` : ""}
+              </p>
+            </section>
+            {!notice ? (
+              <p role="status">
+                {current.uninstallPending
+                  ? "等待同步后完成卸载。"
+                  : "同步状态未确认，可通过技能包操作检查。"}
+              </p>
+            ) : null}
+          </>
+        ) : official ? (
+          <>
+            <Breadcrumb>
+              <BreadcrumbList>
+                <BreadcrumbItem>
+                  <Button
+                    aria-label="返回技能"
+                    variant="link"
+                    onClick={() => {
+                      previewEpoch.current++;
+                      setSelected(undefined);
+                    }}
+                  >
+                    技能
+                  </Button>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator />
+                <BreadcrumbItem>
+                  <BreadcrumbPage>{official.name}</BreadcrumbPage>
+                </BreadcrumbItem>
+              </BreadcrumbList>
+            </Breadcrumb>
+            <header className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <Boxes
+                  className="size-10 rounded-lg bg-muted p-2"
+                  aria-hidden="true"
+                />
+                <div>
+                  <h1 className="text-xl font-semibold">{official.name}</h1>
+                  <p className="text-sm text-muted-foreground">
+                    {official.description}
+                  </p>
+                </div>
+              </div>
+              <Button
+                disabled={busy || !official.installable}
+                onClick={() =>
+                  void change(() => client.installOfficial(official.packageId))
+                }
+              >
+                安装
+              </Button>
+            </header>
+            <section aria-label="概览" className="space-y-3">
+              <h2 className="font-medium">概览</h2>
+              <Separator />
+              <OverviewList description={official.description} />
+            </section>
+            <section className="space-y-3">
+              <h2 className="font-medium">技能 {official.skills.length}</h2>
+              <Separator />
+              {official.skills.map((skill) => (
+                <Button
+                  key={skill.skillId}
+                  variant="ghost"
+                  className="h-auto w-full justify-start whitespace-normal text-left"
+                  onClick={() =>
+                    void openAvailableSkill(official, skill.skillId, skill.name)
+                  }
+                >
+                  <span>
+                    <span className="block font-medium">{skill.name}</span>
+                    <span className="block text-sm text-muted-foreground">
+                      {skill.description}
+                    </span>
+                  </span>
+                </Button>
+              ))}
+            </section>
+            <section className="space-y-3">
+              <h2 className="font-medium">信息</h2>
+              <Separator />
+              <p className="text-sm text-muted-foreground">
+                来源：官方技能包 · {official.version}
+              </p>
+            </section>
+          </>
+        ) : (
+          <>
+            <header className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-3xl font-semibold">技能</h1>
+                <p className="text-muted-foreground">查看和管理技能包。</p>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="刷新技能包"
+                  onClick={() => void refresh()}
+                >
+                  <RefreshCw aria-hidden="true" />
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void pick()}
+                >
+                  <FolderPlus />
+                  导入本机技能
+                </Button>
+              </div>
+            </header>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div role="group" aria-label="筛选技能包" className="flex gap-1">
+                {(["all", "installed", "available"] as const).map((value) => (
+                  <Button
+                    key={value}
+                    size="sm"
+                    variant={filter === value ? "secondary" : "ghost"}
+                    onClick={() => setFilter(value)}
+                  >
+                    {
+                      { all: "全部", installed: "已安装", available: "未安装" }[
+                        value
+                      ]
+                    }
+                  </Button>
+                ))}
+              </div>
+              <Input
+                type="search"
+                aria-label="搜索技能包"
+                placeholder="搜索技能包"
+                className="w-full sm:w-64"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </div>
+            <div className="grid gap-3 md:grid-cols-2">
+              {packages
+                .filter(
+                  (pack) =>
+                    filter !== "available" &&
+                    matches(
+                      `${available.find((item) => item.packageId === pack.packageId)?.name ?? nameOf(pack)} ${pack.skills.map((skill) => skill.description).join(" ")}`,
+                    ),
+                )
+                .map((pack) => (
+                  <Button
+                    key={pack.packageId}
+                    variant="outline"
+                    className="h-auto justify-start whitespace-normal p-4 text-left"
+                    onClick={() => setSelected(pack.packageId)}
+                  >
+                    <span>
+                      <span className="block font-medium">
+                        {available.find(
+                          (item) => item.packageId === pack.packageId,
+                        )?.name ?? nameOf(pack)}
+                      </span>
+                      <span className="block text-sm text-muted-foreground">
+                        {pack.skills.length} 项技能 ·{" "}
+                        {pack.skills[0]?.description}
+                      </span>
+                    </span>
+                  </Button>
+                ))}
+              {available
+                .filter(
+                  (item) =>
+                    filter !== "installed" &&
+                    !packages.some(
+                      (pack) => pack.packageId === item.packageId,
+                    ) &&
+                    matches(`${item.name} ${item.description}`),
+                )
+                .map((item) => (
+                  <Button
+                    key={item.packageId}
+                    variant="outline"
+                    className="h-auto justify-start whitespace-normal p-4 text-left"
+                    onClick={() => setSelected(item.packageId)}
+                  >
+                    <span>
+                      <span className="block font-medium">{item.name}</span>
+                      <span className="block text-sm text-muted-foreground">
+                        {item.description}
+                      </span>
+                    </span>
+                  </Button>
+                ))}
+            </div>
+            {marketError ? (
+              <p role="status">官方技能目录不可用：{marketError}</p>
+            ) : null}
+          </>
+        )}
+        {notice ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            {notice}
+          </p>
+        ) : null}
+        {error ? <p role="alert">操作未完成：{error}</p> : null}
+        <Dialog
+          open={!!candidate}
+          onOpenChange={(open) => {
+            if (!open) void cancel();
+          }}
+        >
+          <DialogContent className="max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>确认信任技能包</DialogTitle>
+              <DialogDescription>
+                请先查看包内技能。确认后将整个包作为可信内容导入。
+              </DialogDescription>
+            </DialogHeader>
+            {candidate?.value.skills.map((skill) => (
+              <Button
+                key={skill.skillId}
+                variant="ghost"
+                className="justify-start"
+                onClick={() => void showCandidateSkill(skill.skillId)}
+              >
+                预览 {skill.name}
+              </Button>
+            ))}
+            {candidatePreview ? (
+              <article className="prose dark:prose-invert max-w-none">
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                  {candidatePreview.markdown}
+                </ReactMarkdown>
+              </article>
+            ) : null}
+            <DialogFooter>
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => void cancel()}
+              >
+                取消
+              </Button>
+              <Button disabled={busy} onClick={() => void confirm()}>
+                确认信任并导入
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+        <Dialog
+          open={!!preview}
+          onOpenChange={(open) => {
+            if (!open) {
+              previewEpoch.current++;
+              setPreview(undefined);
+            }
+          }}
+        >
+          <DialogContent className="max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>{preview?.name}</DialogTitle>
+              <DialogDescription>技能内容预览</DialogDescription>
+            </DialogHeader>
+            <article className="prose dark:prose-invert max-w-none">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                {preview?.markdown ?? ""}
+              </ReactMarkdown>
+            </article>
+          </DialogContent>
+        </Dialog>
+        <AlertDialog open={uninstallOpen} onOpenChange={setUninstallOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>卸载技能包？</AlertDialogTitle>
+              <AlertDialogDescription>
+                将移除应用管理的技能包副本，不会删除原始导入目录。
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={busy}>取消</AlertDialogCancel>
+              <AlertDialogAction
+                disabled={busy}
+                onClick={(event) => {
+                  event.preventDefault();
+                  if (current) void uninstall(current);
+                }}
+              >
+                确认卸载
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </div>
+    </main>
+  );
+}

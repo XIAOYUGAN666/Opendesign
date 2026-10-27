@@ -30,10 +30,9 @@ MODEL_ENV = ModelEnvironment(openai_api_key="openai", deepseek_api_key="deepseek
 
 def test_model_ids_match_spec_order() -> None:
     assert MODEL_IDS == (
-        "deepseek:deepseek-v4-flash",
+        "deepseek:deepseek-flash",
         "deepseek:deepseek-v4-pro",
-        "openai:gpt-5.6-luna",
-        "openai:gpt-5.4-nano",
+        "openai:gpt-6-luna",
     )
 
 
@@ -65,7 +64,7 @@ def test_missing_selection_falls_back_to_bootstrap_model() -> None:
 def test_flat_dict_runtime_context_selects_model() -> None:
     context = coerce_runtime_context(
         {
-            "model": "openai:gpt-5.4-nano",
+            "model": "openai:gpt-6-luna",
             "reasoning_effort": "medium",
         }
     )
@@ -73,7 +72,7 @@ def test_flat_dict_runtime_context_selects_model() -> None:
     selection = resolve_model_selection(context, logging.getLogger("test"))
 
     assert isinstance(context, AgentRuntimeContext)
-    assert selection.model == "openai:gpt-5.4-nano"
+    assert selection.model == "openai:gpt-6-luna"
     assert selection.reasoning_effort == "medium"
 
 
@@ -92,18 +91,25 @@ def test_unknown_model_is_rejected_without_fallback(caplog: pytest.LogCaptureFix
 def test_openai_reasoning_effort_is_validated() -> None:
     selection = resolve_model_selection(
         AgentRuntimeContext(
-            model="openai:gpt-5.4-nano",
-            reasoning_effort="xhigh",
+            model="openai:gpt-6-luna",
+            reasoning_effort="max",
         ),
         logging.getLogger("test"),
     )
-    assert selection.reasoning_effort == "xhigh"
+    assert selection.reasoning_effort == "max"
+
+
+def test_openai_none_reasoning_effort_is_sent_explicitly() -> None:
+    selection = ModelSelection(model="openai:gpt-6-luna", reasoning_effort="none")
+    assert runtime_model._reasoning_bind_kwargs(selection) == {
+        "reasoning": {"effort": "none"}
+    }
 
 
 def test_deepseek_reasoning_effort_is_validated() -> None:
     selection = resolve_model_selection(
         AgentRuntimeContext(
-            model="deepseek:deepseek-v4-flash",
+            model="deepseek:deepseek-flash",
             reasoning_effort="high",
         ),
         logging.getLogger("test"),
@@ -123,13 +129,15 @@ def test_deepseek_rejects_unsupported_reasoning_effort() -> None:
 
 
 def test_model_reasoning_efforts_are_provider_specific() -> None:
-    assert MODEL_REASONING_EFFORTS["openai:gpt-5.4-nano"] == {
+    assert MODEL_REASONING_EFFORTS["openai:gpt-6-luna"] == {
+        "none",
         "low",
         "medium",
         "high",
         "xhigh",
+        "max",
     }
-    assert MODEL_REASONING_EFFORTS["deepseek:deepseek-v4-flash"] == {"low", "high", "max"}
+    assert MODEL_REASONING_EFFORTS["deepseek:deepseek-flash"] == {"low", "high", "max"}
     assert MODEL_REASONING_EFFORTS["deepseek:deepseek-v4-pro"] == {"high", "max"}
 
 
@@ -152,18 +160,19 @@ def test_create_model_uses_fixed_catalog_kwargs_and_provider_key(monkeypatch: py
 
     from app.agent.params.model.factory import create_model
 
-    model = create_model("openai:gpt-5.6-luna", MODEL_ENV)
+    model = create_model("openai:gpt-6-luna", MODEL_ENV)
 
     assert model[0] == "model"
-    assert captured["model_id"] == "openai:gpt-5.6-luna"
+    assert captured["model_id"] == "openai:gpt-6-luna"
     assert captured["kwargs"] == {
-        **MODEL_INIT_KWARGS["openai:gpt-5.6-luna"],
+        **MODEL_INIT_KWARGS["openai:gpt-6-luna"],
         "api_key": "openai",
     }
+    assert captured["kwargs"]["use_responses_api"] is True
 
 
 def test_deepseek_model_payload_preserves_reasoning_content_for_tool_turn() -> None:
-    model = create_model("deepseek:deepseek-v4-flash", MODEL_ENV)
+    model = create_model("deepseek:deepseek-flash", MODEL_ENV)
 
     payload = model._get_request_payload(
         [
@@ -183,7 +192,7 @@ def test_deepseek_model_payload_preserves_reasoning_content_for_tool_turn() -> N
 
 
 def test_deepseek_model_payload_removes_tool_choice_while_preserving_tools() -> None:
-    model = create_model("deepseek:deepseek-v4-flash", MODEL_ENV)
+    model = create_model("deepseek:deepseek-flash", MODEL_ENV)
     tools = [
         {
             "type": "function",
@@ -235,7 +244,7 @@ async def test_runtime_model_middleware_records_selection_in_runnable_metadata(m
     class FakeRequest:
         runtime = Runtime(
             context=AgentRuntimeContext(
-                model="openai:gpt-5.6-luna",
+                model="openai:gpt-6-luna",
                 reasoning_effort="low",
             )
         )
@@ -262,7 +271,7 @@ async def test_runtime_model_middleware_records_selection_in_runnable_metadata(m
     assert fake_model.bound_kwargs == {
         "reasoning": {"effort": "low", "summary": "auto"}
     }
-    assert config["metadata"]["context.model"] == "openai:gpt-5.6-luna"
+    assert config["metadata"]["context.model"] == "openai:gpt-6-luna"
     assert config["metadata"]["context.reasoning_effort"] == "low"
 
 
@@ -287,7 +296,7 @@ async def test_runtime_model_middleware_metadata_allowlist_excludes_full_runtime
     class FakeRequest:
         runtime = Runtime(
             context=AgentRuntimeContext(
-                model="openai:gpt-5.6-luna",
+                model="openai:gpt-6-luna",
                 reasoning_effort="low",
                 web_search_enabled=True,
                 user_time_zone="America/New_York",

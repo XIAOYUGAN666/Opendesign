@@ -3,6 +3,9 @@ import { createContext, useContext, type ReactNode } from "react";
 import { usePluginLifecycle } from "@/hooks/use-plugin-lifecycle";
 type PluginRuntimeValue = ReturnType<typeof usePluginLifecycle>;
 const PluginRuntimeContext = createContext<PluginRuntimeValue | null>(null);
+export function useOptionalPluginRuntime() {
+  return useContext(PluginRuntimeContext);
+}
 export function PluginRuntimeProvider({ children }: { children: ReactNode }) {
   const runtime = usePluginLifecycle();
   return (

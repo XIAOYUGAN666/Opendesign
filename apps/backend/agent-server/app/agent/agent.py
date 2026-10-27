@@ -13,6 +13,7 @@ from langgraph_sdk.runtime import ServerRuntime
 
 from app.agent.approval_state import ApprovalStateClient
 from app.agent.composition import build_agent_graph
+from app.agent.inspection import get_inspection_graph
 from app.agent.run_context import EffectiveRunContext, reviewer_route_for_profile
 from app.permission_profile.composition import (
     get_application_permission_profile_composition,
@@ -40,7 +41,6 @@ from app.workspace_runtime.thread_client import AgentRuntimeThreadClient
 from app.workspace_runtime.filesystem.sync import WorkspaceSynchronizer
 from app.agent.params.backend.lazy_workspace import WorkspaceRunScope
 from app.agent.params.skills.registry import get_skill_runtime_registry
-from app.agent.params.skills.paths import managed_empty_skills_dir
 from app.workspace_runtime.timing import RuntimeTiming
 from app.attachments.client import AttachmentClient
 from app.attachments.contracts_generated import AttachmentScope
@@ -208,15 +208,9 @@ async def open_workspace_execution(*, config: RunnableConfig, runtime: ServerRun
 @contextlib.asynccontextmanager
 async def agent(config: RunnableConfig, runtime: ServerRuntime):
     if runtime.execution_runtime is None:
-        # Compile the same middleware/state topology with inert ports. No
-        # admission, Host resource, Skill snapshot or external client is opened.
-        yield await asyncio.to_thread(
-            build_agent_graph,
-            skills_root=managed_empty_skills_dir(),
-            workspace_session=object(),
-            attachment_backend=AttachmentBackend(None, None),
-            attachment_middleware=AttachmentMiddleware(None, None),
-        )
+        # Only inert topology is shared. The official Server copies it with
+        # each request's Store/checkpointer; execution remains task-scoped.
+        yield await get_inspection_graph(build_agent_graph)
         return
     async with open_workspace_execution(config=config, runtime=runtime) as execution:
         context = execution.effective_run_context

@@ -129,7 +129,12 @@ async function preparePlugin(page: Page) {
   // Reference selection depends on installation, not simulated engineering readiness.
   await page.getByRole("button", { name: "安装", exact: true }).click();
   await expect(page.getByRole("switch", { name: "启用插件" })).toBeChecked();
-  await expect(page.getByLabel("插件状态")).toContainText("等待激活");
+  await expect(
+    page
+      .getByRole("region", { name: "连接器" })
+      .getByRole("status")
+      .filter({ hasText: /^等待激活$/u }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "关闭详情" }).click();
   await page.getByRole("button", { name: "新对话", exact: true }).click();
   await expect(page).toHaveURL(/\/$/u);
@@ -177,7 +182,10 @@ test("official selection inserts a chip without a run, then sends one original m
     plugins.getByRole("option").filter({ hasText: "Rhino" }),
   ).toBeVisible();
   await expect(
-    plugins.locator('img[src="/plugin-icons/rhino.svg"]'),
+    plugins
+      .getByRole("option")
+      .filter({ hasText: "Rhino" })
+      .locator('img[src^="data:image/png;base64,"]'),
   ).toBeVisible();
   await input.press("Tab");
   await expect(input).toContainText("Rhino");
@@ -198,7 +206,7 @@ test("official selection inserts a chip without a run, then sends one original m
   );
   expect(wire).toContain(":plugin[Rhino]{name=rhino}");
   expect(wire).not.toMatch(/selectedSkills|selectedPlugins/u);
-  expect(wire).toContain("deepseek:deepseek-v4-flash");
+  expect(wire).toContain("deepseek:deepseek-flash");
   await expect(
     page.locator('[data-slot="aui_user-message-root"]'),
   ).toContainText("RFEM 木结构工程");

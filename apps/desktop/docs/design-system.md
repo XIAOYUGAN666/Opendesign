@@ -23,7 +23,7 @@ OpenDesign 的界面应让工程师随时理解：正在处理哪个项目/会�
 
 ## Composer 技能／插件菜单
 
-官方 `composer-trigger-popover.aui.tsx` 保留 adapter、matcher、选择及键盘机制，只定制展示：面板与 Composer 同宽，标准总高 320px，上方间距 8px，标题固定、候选列表内部滚动；可视区不足时降低最大高度。每行是图标、名称与单行截断说明，不分来源或分类。技能直接使用 lucide `Boxes`；插件菜单直接读取项目根 `public/plugin-icons/rhino.svg`、`dlubal-rfem.svg`。
+官方 `composer-trigger-popover.aui.tsx` 保留 adapter、matcher、选择及键盘机制，只定制展示：面板与 Composer 同宽，标准总高 320px，上方间距 8px，标题固定、候选列表内部滚动；可视区不足时降低最大高度。每行是图标、名称与单行截断说明，不分来源或分类。技能直接使用 lucide `Boxes`；插件菜单通过 `iconMap` 图片组件使用 Host 已验证的 `composerIcon`，不按软件名称维护静态图片映射。列表和详情使用同版本的 `logo`；深色主题优先对应深色变体，缺失或加载失败回退 lucide `Box`。品牌色仅作局部点缀，不覆盖主题、正文和状态色。
 
 输入胶囊采用 npm `LexicalComposerInput`，历史用户文本采用官方 `createDirectiveText`。两者共享默认 formatter；品牌图标仅菜单按条目区分，历史／输入胶囊沿用官方按 type 与 fallback 的能力。超过 50 项时官方列表尚无虚拟化，当前实现不声称满足该规模的仓库要求。
 

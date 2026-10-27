@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-update-official-skill-package"
+description = "Enables the update_official_skill_package command without any pre-configured scope."
+commands.allow = ["update_official_skill_package"]
+
+[[permission]]
+identifier = "deny-update-official-skill-package"
+description = "Denies the update_official_skill_package command without any pre-configured scope."
+commands.deny = ["update_official_skill_package"]

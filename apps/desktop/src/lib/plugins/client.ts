@@ -9,6 +9,10 @@ import type {
   PluginLifecycleHintV2,
   InstallPluginRequestV3,
   SetPluginEnabledRequestV1,
+  SetPluginSkillEnabledRequestV1,
+  ReadPluginSkillRequestV1,
+  PluginSkillsV1,
+  PluginSkillPreviewV1,
   SetPluginConfigurationRequestV1,
   SetPluginSecretRequestV1,
   DeletePluginSecretRequestV1,
@@ -17,6 +21,9 @@ import type {
   UninstallPluginRequestV2,
   PurgePluginRequestV1,
   RetryPluginRequestV2,
+  ReadPluginAssetRequestV1,
+  OpenPluginLinkRequestV1,
+  PluginAssetDataV1,
 } from "./generated/host-contract.v3";
 import { browserPluginCatalog } from "./browser-fixture";
 
@@ -24,11 +31,18 @@ export type PluginPackageId = string;
 export type PluginClientError = { readonly category: string };
 export type PluginLifecycleHint = PluginLifecycleHintV2;
 export interface PluginHostClient {
+  readAsset(request: ReadPluginAssetRequestV1): Promise<PluginAssetDataV1>;
+  openLink(request: OpenPluginLinkRequestV1): Promise<void>;
   list(): Promise<readonly PluginViewV2[]>;
   refreshMarketplace(): Promise<readonly PluginViewV2[]>;
   get(packageId: string): Promise<PluginViewV2>;
   install(request: InstallPluginRequestV3): Promise<PluginOperationV3>;
   setEnabled(request: SetPluginEnabledRequestV1): Promise<PluginViewV2>;
+  setSkillEnabled(
+    request: SetPluginSkillEnabledRequestV1,
+  ): Promise<PluginViewV2>;
+  listSkills(packageId: string): Promise<PluginSkillsV1>;
+  readSkill(request: ReadPluginSkillRequestV1): Promise<PluginSkillPreviewV1>;
   getConfiguration(packageId: string): Promise<PluginConfigurationV1>;
   setConfiguration(
     request: SetPluginConfigurationRequestV1,
@@ -171,6 +185,26 @@ export function createPluginHostClient({
     return result;
   };
   return {
+    async readAsset(request) {
+      parse("ReadPluginAssetRequestV1", request);
+      const result = parse<PluginAssetDataV1>(
+        "PluginAssetDataV1",
+        await call("read_plugin_asset", { request }),
+      );
+      if (
+        result.packageId !== request.packageId ||
+        result.presentationDigest !== request.presentationDigest ||
+        result.assetId !== request.assetId ||
+        !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/u.test(result.dataUri) ||
+        result.dataUri.length > 1500000
+      )
+        throw failure("contractViolation");
+      return result;
+    },
+    async openLink(request) {
+      parse("OpenPluginLinkRequestV1", request);
+      await call("open_plugin_link", { request });
+    },
     list: () => catalog("list_plugins"),
     refreshMarketplace: () => catalog("refresh_plugin_marketplace"),
     get,
@@ -188,6 +222,36 @@ export function createPluginHostClient({
         "PluginViewV2",
         r,
       ),
+    setSkillEnabled: (r) =>
+      mutation(
+        "set_plugin_skill_enabled",
+        "SetPluginSkillEnabledRequestV1",
+        "PluginViewV2",
+        r,
+      ),
+    async listSkills(packageId) {
+      const request = parse("ListPluginSkillsRequestV1", { packageId });
+      const result = parse<PluginSkillsV1>(
+        "PluginSkillsV1",
+        await call("list_plugin_skills", { request }),
+      );
+      if (result.packageId !== packageId) throw failure("contractViolation");
+      return result;
+    },
+    async readSkill(request) {
+      parse("ReadPluginSkillRequestV1", request);
+      const result = parse<PluginSkillPreviewV1>(
+        "PluginSkillPreviewV1",
+        await call("read_plugin_skill", { request }),
+      );
+      if (
+        result.packageId !== request.packageId ||
+        result.skillId !== request.skillId ||
+        result.revision !== request.expectedRevision
+      )
+        throw failure("contractViolation");
+      return result;
+    },
     async getConfiguration(packageId) {
       identity(packageId);
       const result = parse<PluginConfigurationV1>(

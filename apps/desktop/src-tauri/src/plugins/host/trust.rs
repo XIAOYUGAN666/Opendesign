@@ -8,7 +8,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use super::{
-    catalog::SignedReleaseV1,
+    catalog::{SignedReleaseV1, SignedSkillReleaseV1},
     types::{valid_digest, valid_domain_id, PluginError, ReleaseManifestV1},
 };
 
@@ -142,6 +142,36 @@ impl VerifiedRelease {
 }
 
 impl PublisherTrust {
+    pub(crate) fn authenticate_skill_receipt(&self, signed: &SignedSkillReleaseV1) -> Result<(), PluginError> {
+        if !valid_domain_id(&signed.release.package_id) || signed.release.package_id.starts_with("local-") || signed.release.release_sequence == 0
+            || !signed.release.plugin_version.pre.is_empty() || !signed.release.plugin_version.build.is_empty()
+            || !valid_digest(&signed.release.files_digest) || !valid_digest(&signed.archive.sha256)
+            || signed.archive.byte_length == 0 || signed.archive.byte_length > 1024 * 1024 * 1024
+            || !valid_signed_asset_url(&signed.archive.url) || signed.expires_at <= signed.not_before {
+            return Err(PluginError::InvalidContract);
+        }
+        let url = reqwest::Url::parse(&signed.archive.url).map_err(|_| PluginError::InvalidContract)?;
+        let prefix = format!("/XIAOYUGAN666/opendesign-plugins/releases/download/plugin-{}-v{}/", signed.release.package_id, signed.release.plugin_version);
+        let name = url.path().strip_prefix(&prefix).ok_or(PluginError::InvalidContract)?;
+        if name.is_empty() || name.contains('/') || !super::marketplace::safe_view_path(name) { return Err(PluginError::InvalidContract); }
+        if let Some(scopes) = &self.scopes {
+            let scope = scopes.get(&signed.publisher_key_id).ok_or(PluginError::UntrustedRelease)?;
+            if scope.repository_identity != super::marketplace::OFFICIAL_REPOSITORY || !scope.release_packages.contains(&signed.release.package_id) { return Err(PluginError::UntrustedRelease); }
+        }
+        self.verify_signature(&signed.publisher_key_id, &signed.signing_bytes()?, &signed.signature)?;
+        Ok(())
+    }
+
+    pub fn verify_skill_release(&self, signed: &SignedSkillReleaseV1, now: u64, previous: Option<(u64, &str)>) -> Result<(), PluginError> {
+        self.authenticate_skill_receipt(signed)?;
+        if signed.revoked || archive_is_revoked(&self.revoked_archives, &signed.release.package_id, &signed.archive.sha256) { return Err(PluginError::ReleaseRevoked); }
+        if signed.not_before > now || signed.expires_at <= now { return Err(PluginError::ReleaseExpired); }
+        if let Some((sequence, digest)) = previous {
+            if signed.release.release_sequence < sequence { return Err(PluginError::DowngradeRejected); }
+            if signed.release.release_sequence == sequence && digest != signed.archive.sha256 { return Err(PluginError::ArtifactMismatch); }
+        }
+        Ok(())
+    }
     /// Only protected Host configuration may call this; never downloaded key or plugin metadata.
     /// Production embeds its single reviewed policy resource and cannot select another file/URL.
     pub fn from_protected_policy(bytes: &[u8]) -> Result<Self, PluginError> {

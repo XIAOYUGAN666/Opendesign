@@ -1,0 +1,109 @@
+{
+  "$id": "agent-http",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AgentHttpContract",
+  "type": "object",
+  "properties": {
+    "createInput": { "$ref": "#/$defs/AgentHttpCreateInput" },
+    "created": { "$ref": "#/$defs/AgentHttpCreated" },
+    "error": { "$ref": "#/$defs/AgentHttpPublicError" },
+    "requestInput": { "$ref": "#/$defs/AgentHttpRequestInput" },
+    "responseHead": { "$ref": "#/$defs/AgentHttpResponseHead" }
+  },
+  "additionalProperties": false,
+  "required": [
+    "createInput",
+    "requestInput",
+    "created",
+    "responseHead",
+    "error"
+  ],
+  "$defs": {
+    "AgentHttpCreateInput": {
+      "type": "object",
+      "properties": {
+        "bodyBase64": { "type": ["string", "null"] },
+        "expectedOrigin": { "type": "string" },
+        "expectedUiAccessToken": { "type": "string" },
+        "headers": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [{ "type": "string" }, { "type": "string" }]
+          }
+        },
+        "method": { "type": "string" },
+        "pathAndQuery": { "type": "string" }
+      },
+      "additionalProperties": false,
+      "required": [
+        "expectedOrigin",
+        "expectedUiAccessToken",
+        "method",
+        "pathAndQuery",
+        "headers"
+      ]
+    },
+    "AgentHttpCreated": {
+      "type": "object",
+      "properties": { "requestId": { "type": "string" } },
+      "additionalProperties": false,
+      "required": ["requestId"]
+    },
+    "AgentHttpErrorCategory": {
+      "type": "string",
+      "enum": [
+        "invalidRequest",
+        "connectionUnavailable",
+        "staleConnection",
+        "requestNotFound",
+        "callerMismatch",
+        "invalidState",
+        "cancelled",
+        "transportFailed",
+        "capacityExceeded"
+      ]
+    },
+    "AgentHttpPublicError": {
+      "type": "object",
+      "properties": {
+        "category": { "$ref": "#/$defs/AgentHttpErrorCategory" },
+        "retryable": { "type": "boolean" }
+      },
+      "additionalProperties": false,
+      "required": ["category", "retryable"]
+    },
+    "AgentHttpRequestInput": {
+      "type": "object",
+      "properties": { "requestId": { "type": "string" } },
+      "additionalProperties": false,
+      "required": ["requestId"]
+    },
+    "AgentHttpResponseHead": {
+      "type": "object",
+      "properties": {
+        "headers": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [{ "type": "string" }, { "type": "string" }]
+          }
+        },
+        "status": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "statusText": { "type": "string" },
+        "url": { "type": "string" }
+      },
+      "additionalProperties": false,
+      "required": ["status", "statusText", "headers", "url"]
+    }
+  }
+}

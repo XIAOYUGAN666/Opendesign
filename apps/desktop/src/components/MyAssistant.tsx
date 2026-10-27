@@ -5,13 +5,34 @@ import {
   useAui,
   useAuiState,
   type Unstable_Mention,
+  type AssistantRuntime,
 } from "@assistant-ui/react";
-import { useSkillCatalog } from "@/hooks/use-skill-catalog";
+import { Client } from "@langchain/langgraph-sdk";
+import {
+  getAgentServerFetch,
+  disposeAgentServerFetch,
+  abortAgentServerReads,
+  observeAgentServerResponses,
+} from "@/lib/agent-server/http-transport";
+import {
+  ThreadLoadCoordinator,
+  type ThreadLoadPhase,
+} from "@/lib/agent-server/thread-load-state";
+import { ThreadLoadingContext } from "@/components/chat/thread-loading-context";
+import { ThreadLoadBoundary } from "@/components/chat/thread-load-view";
+import { useEndTaskRecovery } from "@/hooks/use-end-task-recovery";
+import {
+  hasSuccessfulThreadRefetch,
+  useThreadRefetch,
+} from "@/hooks/use-thread-refetch";
+import { STREAM_CONTROLLER } from "@langchain/react";
+import { usePackageSkillReferences } from "@/hooks/use-package-skill-references";
 import { usePluginRuntime } from "@/components/plugins/plugins/plugin-runtime-provider";
 import { createPluginAgentClient } from "@/lib/plugins/agent-client";
 import {
   useStreamRuntime,
   useLangChainInterrupts,
+  useLangChainStream,
 } from "@assistant-ui/react-langchain";
 import {
   AttachmentInputContext,
@@ -19,8 +40,6 @@ import {
 } from "@/hooks/use-chat-attachment-adapter";
 import { AttachmentsClient } from "@/lib/api-server/attachments-client";
 import { AttachmentControlClient } from "@/lib/agent-server/attachments-client";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import {
   ApprovalPresentation,
   getOwnedApprovalToolCallIds,
@@ -28,6 +47,7 @@ import {
 } from "@/components/chat/approval-presentation";
 import {
   RootAssistantMessage,
+  RunActivityFactsProvider,
   RunActivityHost,
   useRunActivityDisclosure,
 } from "@/components/chat/run-activity-presentation";
@@ -43,6 +63,8 @@ import {
   useMemo,
   useRef,
   useState,
+  useLayoutEffect,
+  useSyncExternalStore,
   type PropsWithChildren,
   type ComponentProps,
 } from "react";
@@ -86,6 +108,7 @@ import {
   type ThreadListRequestStatus,
 } from "@/lib/agent-server/thread-list-adapter";
 import type { AgentServerConnection } from "@/lib/agent-server/agent-server-contract";
+import type { paths as AgentAttachmentPaths } from "@/lib/agent-server/attachments-contract.generated";
 import {
   WorkspacesClient,
   WorkspacesClientError,
@@ -129,11 +152,9 @@ export type AgentServerThreadListStatus = {
   readonly loadMore: () => Promise<void>;
 };
 
-export type AgentModelId =
-  | "deepseek:deepseek-v4-flash"
-  | "deepseek:deepseek-v4-pro"
-  | "openai:gpt-5.6-luna"
-  | "openai:gpt-5.4-nano";
+export type AgentModelId = NonNullable<
+  AgentAttachmentPaths["/attachments/capabilities"]["get"]["parameters"]["query"]["model"]
+>;
 
 export type AgentReasoningEffort = "low" | "medium" | "high" | "xhigh" | "max";
 
@@ -149,16 +170,15 @@ export type AgentModelSelectionState = {
 
 const MODEL_SELECTION_STORAGE_KEY = "agent-model-selection.v1";
 const DEFAULT_AGENT_MODEL_SELECTION: AgentModelSelection = {
-  model: "deepseek:deepseek-v4-flash",
+  model: "deepseek:deepseek-flash",
   reasoningEffort: "high",
 };
 const MODEL_REASONING_EFFORTS: Readonly<
   Record<AgentModelId, readonly AgentReasoningEffort[]>
 > = {
-  "deepseek:deepseek-v4-flash": ["low", "high", "max"],
+  "deepseek:deepseek-flash": ["low", "high", "max"],
   "deepseek:deepseek-v4-pro": ["high", "max"],
-  "openai:gpt-5.6-luna": ["low", "medium", "high", "xhigh"],
-  "openai:gpt-5.4-nano": ["low", "medium", "high", "xhigh"],
+  "openai:gpt-6-luna": ["low", "medium", "high", "xhigh", "max"],
 };
 
 const AgentServerRuntimeContext = createContext<
@@ -397,14 +417,382 @@ function AgentModelSelectionProvider({ children }: PropsWithChildren) {
   );
 }
 
-function ReadyAssistantRuntime({
+const subscribeNoController = () => () => {};
+const noControllerSnapshot = () => null;
+
+/** UI progress only. Messages, interrupts and task receipts retain their existing owners. */
+export function ThreadLoadingRuntime({
+  runtime,
   connection,
+  taskRuntime,
+  children,
+}: PropsWithChildren<{
+  runtime: AssistantRuntime;
+  connection: AgentServerConnection;
+  taskRuntime: ApprovalTaskRuntime;
+}>) {
+  const aui = useAui();
+  const mainId = useAuiState((s) => s.threads.mainThreadId);
+  const active = useAuiState((s) =>
+    s.threads.threadItems.find((item) => item.id === s.threads.mainThreadId),
+  );
+  const runtimeHistoryLoading = useAuiState((s) => s.thread.isLoading);
+  const stream = useLangChainStream();
+  const controller = stream?.[STREAM_CONTROLLER];
+  const controllerSnapshot = useSyncExternalStore(
+    controller?.rootStore.subscribe ?? subscribeNoController,
+    controller?.rootStore.getSnapshot ?? noControllerSnapshot,
+    controller?.rootStore.getSnapshot ?? noControllerSnapshot,
+  );
+  const controllerThreadId = controllerSnapshot?.threadId;
+  const historyLoading =
+    runtimeHistoryLoading || controllerSnapshot?.isThreadLoading === true;
+  const remoteId = active?.remoteId ?? undefined;
+  const [load] = useState(() => new ThreadLoadCoordinator());
+  useLayoutEffect(() => {
+    load.setTimeoutHandler((targetId) => {
+      let id = targetId === mainId ? remoteId : targetId;
+      try {
+        id = runtime.threads.getItemById(targetId).getState().remoteId || id;
+      } catch {
+        /* Remote metadata may still be loading. */
+      }
+      if (id) abortAgentServerReads(connection, id);
+    });
+  }, [load, connection, mainId, remoteId, runtime]);
+  const state = useSyncExternalStore(
+    load.subscribe,
+    load.getSnapshot,
+    load.getSnapshot,
+  );
+  // The official SDK treats state 404 as a creatable missing thread and resolves
+  // hydration. A listed historical thread must instead use our common failure page.
+  useLayoutEffect(
+    () =>
+      observeAgentServerResponses(connection, (response) => {
+        const current = load.getSnapshot();
+        if (
+          current.phase !== "loading" ||
+          !current.requiresRecovery ||
+          current.targetId === "__new__"
+        )
+          return;
+        let targetRemote =
+          current.targetId === mainId ? remoteId : current.targetId;
+        try {
+          targetRemote =
+            runtime.threads.getItemById(current.targetId).getState().remoteId ||
+            targetRemote;
+        } catch {
+          /* Remote IDs can precede adapter metadata. */
+        }
+        if (
+          targetRemote &&
+          response.method === "GET" &&
+          response.path ===
+            `/threads/${encodeURIComponent(targetRemote)}/state` &&
+          response.status >= 400
+        ) {
+          load.report(current.attempt, "history", "failed", "history");
+          abortAgentServerReads(connection, targetRemote);
+        }
+      }),
+    [connection, load, mainId, remoteId, runtime],
+  );
+  const requested = useRef<string | null>(null);
+  const seenMain = useRef<string | null>(null);
+  const checkpoint = useRef({
+    attempt: 0,
+    phase: "loading" as ThreadLoadPhase,
+  });
+  const refreshing = useRef<number | null>(null);
+  const historyPromise =
+    controller?.hydrationPromise ?? stream?.hydrationPromise;
+  const historyRefetched = hasSuccessfulThreadRefetch(stream);
+  const historyDone = useRef<{
+    attempt: number;
+    promise: Promise<void> | undefined;
+  } | null>(null);
+  const refetchThread = useThreadRefetch({
+    stream,
+    remoteId,
+    runtime,
+    connection,
+  });
+  const refreshHistory = useCallback(
+    async (attempt: number) => {
+      refreshing.current = attempt;
+      try {
+        await refetchThread();
+        if (
+          load.getSnapshot().attempt !== attempt ||
+          load.getSnapshot().targetId !== mainId
+        )
+          return;
+        historyDone.current = { attempt, promise: historyPromise };
+        load.report(attempt, "history", "ready");
+      } catch {
+        load.report(attempt, "history", "failed", "history");
+        throw new Error("Thread state refresh failed.");
+      } finally {
+        if (refreshing.current === attempt) refreshing.current = null;
+      }
+    },
+    [refetchThread, mainId, historyPromise, load],
+  );
+  const scopedTaskRuntime = useMemo<ApprovalTaskRuntime>(
+    () => ({
+      ...taskRuntime,
+      refresh: () => refreshHistory(load.getSnapshot().attempt),
+    }),
+    [taskRuntime, refreshHistory, load],
+  );
+  const interruptedLoads = useRef(new Set<string>());
+  const recovery = useEndTaskRecovery({
+    threadId: mainId,
+    remoteId,
+    taskRuntime,
+    revision: state.attempt,
+    enabled: state.targetId === mainId && state.phase !== "failed",
+  });
+  const recoveryRef = useRef(recovery.state);
+  useLayoutEffect(() => {
+    recoveryRef.current = recovery.state;
+  }, [recovery.state]);
+  const reportGroup = useCallback(() => {
+    const current = load.getSnapshot();
+    const receipt = recoveryRef.current;
+    const phase =
+      receipt === "failed"
+        ? "failed"
+        : receipt === "loading" ||
+            checkpoint.current.attempt !== current.attempt
+          ? "loading"
+          : checkpoint.current.phase;
+    load.report(current.attempt, "approval", phase, "approval");
+  }, [load]);
+  const reportApproval = useCallback(
+    (threadId: string, phase: ThreadLoadPhase) => {
+      const current = load.getSnapshot();
+      if (threadId !== current.targetId) return;
+      checkpoint.current = { attempt: current.attempt, phase };
+      reportGroup();
+    },
+    [load, reportGroup],
+  );
+  useEffect(() => {
+    reportGroup();
+  }, [recovery.state, reportGroup]);
+  useLayoutEffect(() => {
+    if (
+      requested.current &&
+      requested.current !== mainId &&
+      requested.current !== remoteId
+    )
+      return;
+    if (seenMain.current !== mainId) {
+      seenMain.current = mainId;
+      if (requested.current) {
+        requested.current = null;
+        load.bindTarget(mainId, active?.title || "新对话");
+      } else load.begin(mainId, active?.title || "新对话", Boolean(remoteId));
+    }
+  }, [mainId, remoteId, active?.title, load]);
+  useEffect(() => {
+    if (
+      state.targetId !== mainId ||
+      !state.requiresRecovery ||
+      refreshing.current === state.attempt
+    )
+      return;
+    let current = true;
+    if (
+      stream?.threadId !== remoteId ||
+      (controllerThreadId !== undefined && controllerThreadId !== remoteId)
+    )
+      return;
+    if (
+      historyRefetched ||
+      (historyDone.current?.attempt === state.attempt &&
+        historyDone.current.promise === historyPromise)
+    ) {
+      load.report(
+        state.attempt,
+        "history",
+        historyLoading ? "loading" : "ready",
+      );
+    } else if (historyPromise) {
+      void historyPromise.then(
+        () => {
+          if (!current) return;
+          historyDone.current = {
+            attempt: state.attempt,
+            promise: historyPromise,
+          };
+          load.report(
+            state.attempt,
+            "history",
+            historyLoading ? "loading" : "ready",
+          );
+        },
+        () => {
+          if (current)
+            load.report(state.attempt, "history", "failed", "history");
+        },
+      );
+    }
+    return () => {
+      current = false;
+    };
+  }, [
+    mainId,
+    remoteId,
+    stream?.threadId,
+    controllerThreadId,
+    historyPromise,
+    historyRefetched,
+    historyLoading,
+    state.attempt,
+    state.requiresRecovery,
+    state.targetId,
+    load,
+  ]);
+  const selectThread = useCallback(
+    async (id: string) => {
+      if (remoteId && load.getSnapshot().phase === "loading")
+        interruptedLoads.current.add(remoteId);
+      if (remoteId && load.getSnapshot().phase === "loading")
+        abortAgentServerReads(connection, remoteId);
+      let title = "对话";
+      try {
+        title = runtime.threads.getItemById(id).getState().title || title;
+      } catch {
+        /* Unlisted remote IDs are fetched by the official adapter. */
+      }
+      requested.current = id;
+      const attempt = load.begin(id, title, true);
+      if (id === mainId || id === remoteId) {
+        requested.current = null;
+        load.bindTarget(mainId, title);
+      }
+      try {
+        await aui.threads().switchToThread(id, { unarchive: false });
+      } catch {
+        load.report(attempt, "history", "failed", "navigation");
+      }
+    },
+    [aui, connection, load, runtime, mainId, remoteId],
+  );
+  const newThread = useCallback(async () => {
+    if (remoteId && load.getSnapshot().phase === "loading")
+      interruptedLoads.current.add(remoteId);
+    if (remoteId && load.getSnapshot().phase === "loading")
+      abortAgentServerReads(connection, remoteId);
+    requested.current = "__new__";
+    const attempt = load.begin("__new__", "新对话", true);
+    try {
+      await aui.threads().switchToNewThread();
+      if (load.getSnapshot().attempt !== attempt) return;
+      const id = runtime.threads.getState().mainThreadId;
+      requested.current = null;
+      seenMain.current = id;
+      load.begin(id, "新对话", false);
+    } catch {
+      load.report(attempt, "history", "failed", "navigation");
+    }
+  }, [aui, connection, load, runtime, remoteId]);
+  useLayoutEffect(() => {
+    if (
+      state.targetId !== mainId ||
+      !remoteId ||
+      stream?.threadId !== remoteId ||
+      (controllerThreadId !== undefined && controllerThreadId !== remoteId) ||
+      !interruptedLoads.current.has(remoteId)
+    )
+      return;
+    interruptedLoads.current.delete(remoteId);
+    void refreshHistory(state.attempt).catch(() => undefined);
+  }, [
+    state.targetId,
+    state.attempt,
+    mainId,
+    remoteId,
+    stream?.threadId,
+    controllerThreadId,
+    refreshHistory,
+  ]);
+  const retry = useCallback(() => {
+    const current = load.getSnapshot();
+    if (current.targetId === "__new__") {
+      void newThread();
+      return;
+    }
+    if (
+      current.error === "navigation" ||
+      (current.targetId !== mainId && current.targetId !== remoteId)
+    ) {
+      void selectThread(current.targetId);
+      return;
+    }
+    const attempt = load.begin(
+      mainId,
+      active?.title || "新对话",
+      Boolean(remoteId),
+    );
+    if (current.error !== "history" && current.error !== "timeout") return;
+    void refreshHistory(attempt).catch(() => undefined);
+  }, [
+    load,
+    mainId,
+    remoteId,
+    active?.title,
+    selectThread,
+    newThread,
+    refreshHistory,
+  ]);
+  const loadLifetime = useRef({ generation: 0 });
+  useEffect(() => {
+    const lifetime = loadLifetime.current;
+    const generation = ++lifetime.generation;
+    return () => {
+      queueMicrotask(() => {
+        if (lifetime.generation === generation) load.dispose();
+      });
+    };
+  }, [load]);
+  return (
+    <ThreadLoadingContext.Provider
+      value={{
+        state,
+        attempt: state.attempt,
+        requiresRecovery: state.requiresRecovery,
+        reportApproval,
+        recovery,
+        selectThread,
+        newThread,
+        retry,
+      }}
+    >
+      <ApprovalTaskRuntimeContext.Provider value={scopedTaskRuntime}>
+        {children}
+      </ApprovalTaskRuntimeContext.Provider>
+    </ThreadLoadingContext.Provider>
+  );
+}
+
+function ReadyAssistantRuntime({
+  connection: receivedConnection,
   selectionStore,
   children,
 }: PropsWithChildren<{
   connection: AgentServerConnection;
   readonly selectionStore: WorkspaceSelectionStore;
 }>) {
+  const { agentServerUrl, assistantId, uiAccessToken } = receivedConnection;
+  const connection = useMemo(
+    () => ({ agentServerUrl, assistantId, uiAccessToken }),
+    [agentServerUrl, assistantId, uiAccessToken],
+  );
   const apiRuntime = useApiServerRuntime();
   const apiConnection =
     apiRuntime.state.phase === "ready"
@@ -446,10 +834,37 @@ function ReadyAssistantRuntime({
     () => ({ Authorization: `Bearer ${connection.uiAccessToken}` }),
     [connection.uiAccessToken],
   );
+  const agentFetch = useMemo(
+    () => getAgentServerFetch(connection),
+    [connection],
+  );
+  const streamClient = useMemo(
+    () =>
+      new Client({
+        apiUrl: connection.agentServerUrl,
+        defaultHeaders,
+        callerOptions: { fetch: agentFetch },
+      }),
+    [connection.agentServerUrl, defaultHeaders, agentFetch],
+  );
+  const transportLifetime = useRef({ generation: 0, fetch: agentFetch });
+  useEffect(() => {
+    const lifetime = transportLifetime.current;
+    lifetime.fetch = agentFetch;
+    const generation = ++lifetime.generation;
+    return () => {
+      queueMicrotask(() => {
+        if (lifetime.fetch !== agentFetch || lifetime.generation === generation)
+          disposeAgentServerFetch(connection);
+      });
+    };
+  }, [agentFetch, connection]);
   const runtime = useStreamRuntime({
     apiUrl: connection.agentServerUrl,
     assistantId: connection.assistantId,
     defaultHeaders,
+    client: streamClient,
+    fetch: agentFetch,
     unstable_threadListAdapter: threadListAdapter,
     adapters: { attachments: attachmentController?.adapter },
   });
@@ -475,21 +890,27 @@ function ReadyAssistantRuntime({
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <ApprovalTaskRuntimeContext.Provider value={taskRuntime}>
-        <AttachmentInputContext.Provider value={attachmentController}>
-          <ApplicationPermissionProfileRuntimeProvider>
-            <WorkspaceExecutionRuntimeProvider connection={connection}>
-              <MissingThreadTitleBackfill runtime={runtime} />
-              <AgentModelSelectionProvider>
-                <AssistantThreadListStatusProvider
-                  listStatus={listStatus}
-                  runtime={runtime}
-                >
-                  {children}
-                </AssistantThreadListStatusProvider>
-              </AgentModelSelectionProvider>
-            </WorkspaceExecutionRuntimeProvider>
-          </ApplicationPermissionProfileRuntimeProvider>
-        </AttachmentInputContext.Provider>
+        <ThreadLoadingRuntime
+          runtime={runtime}
+          connection={connection}
+          taskRuntime={taskRuntime}
+        >
+          <AttachmentInputContext.Provider value={attachmentController}>
+            <ApplicationPermissionProfileRuntimeProvider>
+              <WorkspaceExecutionRuntimeProvider connection={connection}>
+                <MissingThreadTitleBackfill runtime={runtime} />
+                <AgentModelSelectionProvider>
+                  <AssistantThreadListStatusProvider
+                    listStatus={listStatus}
+                    runtime={runtime}
+                  >
+                    {children}
+                  </AssistantThreadListStatusProvider>
+                </AgentModelSelectionProvider>
+              </WorkspaceExecutionRuntimeProvider>
+            </ApplicationPermissionProfileRuntimeProvider>
+          </AttachmentInputContext.Provider>
+        </ThreadLoadingRuntime>
       </ApprovalTaskRuntimeContext.Provider>
     </AssistantRuntimeProvider>
   );
@@ -682,7 +1103,6 @@ function AssistantThreadListStatusProvider({
 }
 
 export function MyAssistant() {
-  const aui = useAui();
   const modelSelection = useAgentModelSelection();
   const disclosure = useRunActivityDisclosure();
   const rawInterrupts = useLangChainInterrupts();
@@ -691,30 +1111,20 @@ export function MyAssistant() {
     () => getOwnedApprovalToolCallIds(rawInterrupts, messages),
     [rawInterrupts, messages],
   );
-  const components: ThreadComponents = {
-    ...WORKSPACE_THREAD_COMPONENTS,
-    AssistantMessageProps: {
-      disclosure,
-      contentComponents: WORKSPACE_CONTENT_COMPONENTS,
-      externallyOwnedToolCallIds: ownedToolCallIds,
-    } satisfies ComponentProps<typeof RootAssistantMessage>,
-    ViewportFooterInteractionProps: {
-      disclosure,
-    } satisfies Omit<ComponentProps<typeof ActivityFooter>, "children">,
-  };
-  const [reloadingHistory, setReloadingHistory] = useState(false);
-  const historyUnavailable = useAuiState((state) => {
-    const active = state.threads.threadItems.find(
-      (thread) => thread.id === state.threads.mainThreadId,
-    );
-    return (
-      active?.status === "regular" &&
-      Boolean(active.remoteId) &&
-      hasThreadTitle(active.title) &&
-      !state.thread.isLoading &&
-      state.thread.isEmpty
-    );
-  });
+  const components = useMemo<ThreadComponents>(
+    () => ({
+      ...WORKSPACE_THREAD_COMPONENTS,
+      AssistantMessageProps: {
+        disclosure,
+        contentComponents: WORKSPACE_CONTENT_COMPONENTS,
+        externallyOwnedToolCallIds: ownedToolCallIds,
+      } satisfies ComponentProps<typeof RootAssistantMessage>,
+      ViewportFooterInteractionProps: {
+        disclosure,
+      } satisfies Omit<ComponentProps<typeof ActivityFooter>, "children">,
+    }),
+    [disclosure, ownedToolCallIds],
+  );
   const { api, catalog, client } = useWorkspaceRuntime();
   const { state: apiState, retry: retryApi } = api;
   const { state: agentState, retry: retryAgent } = useAgentServerRuntime();
@@ -840,38 +1250,18 @@ export function MyAssistant() {
     <>
       <SourceDataUI />
       <WorkspaceComposerFooterContext.Provider value={workspaceComposerFooter}>
-        {historyUnavailable ? (
-          <div className="grid h-full place-items-center p-6">
-            <Alert className="max-w-md" variant="destructive">
-              <AlertTitle>对话消息无法读取</AlertTitle>
-              <AlertDescription>
-                对话记录仍在，但消息没有加载成功。请重新加载；如果仍为空，请保留本地数据。
-              </AlertDescription>
-              <Button
-                className="mt-3"
-                disabled={reloadingHistory}
-                onClick={() => {
-                  setReloadingHistory(true);
-                  void aui.threads
-                    .reloadMainThread()
-                    .catch(() => undefined)
-                    .finally(() => setReloadingHistory(false));
-                }}
-                type="button"
-                variant="outline"
-              >
-                {reloadingHistory ? "重新加载中…" : "重新加载"}
-              </Button>
-            </Alert>
-          </div>
-        ) : (
-          <Thread
-            {...references}
-            modelSelection={modelSelection}
-            components={components}
-            sendDisabledReason={sendGate.allowed ? undefined : sendGate.reason}
-          />
-        )}
+        <ThreadLoadBoundary>
+          <RunActivityFactsProvider>
+            <Thread
+              {...references}
+              modelSelection={modelSelection}
+              components={components}
+              sendDisabledReason={
+                sendGate.allowed ? undefined : sendGate.reason
+              }
+            />
+          </RunActivityFactsProvider>
+        </ThreadLoadBoundary>
       </WorkspaceComposerFooterContext.Provider>
       <CreateWorkspaceDialog
         open={dialogOpen}
@@ -980,8 +1370,12 @@ export function useComposerReferenceItems(
   | "pluginsError"
   | "onRefreshReferences"
 > {
-  const skills = useSkillCatalog(connection);
+  const skills = usePackageSkillReferences(connection);
   const { state: plugins, refresh: refreshPlugins } = usePluginRuntime();
+  const refreshSkillReferences = skills.refresh;
+  useEffect(() => {
+    void refreshSkillReferences();
+  }, [plugins, refreshSkillReferences]);
   const [toolsSnapshot, setToolsSnapshot] = useState<{
     connection: AgentServerConnection;
     source: typeof plugins;
@@ -1021,7 +1415,7 @@ export function useComposerReferenceItems(
               plugin.description ??
               plugin.presentation.description ??
               undefined,
-            icon: plugin.presentation.iconKey,
+            icon: plugin.packageId,
           };
         },
       ),
@@ -1050,10 +1444,7 @@ export function useComposerReferenceItems(
       skills.phase === "ready" && skills.agentPhase === "ready"
         ? skills.entries
             .filter(
-              (entry) =>
-                entry.installState === "installed" &&
-                entry.synced &&
-                entry.enabled,
+              (entry) => entry.synced && entry.enabled,
             )
             .map((entry) => ({
               id: entry.id,

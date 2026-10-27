@@ -23,11 +23,10 @@ KNOWLEDGE_SUBAGENT_NAME = "knowledge-researcher"
 def create_luna_research_model(model_environment: ModelEnvironment) -> ChatOpenAI:
     """Use the official Responses transport required for Luna reasoning + tools."""
     return ChatOpenAI(
-        model="gpt-5.6-luna",
+        model="gpt-6-luna",
         api_key=model_environment.openai_api_key,
-        use_responses_api=True,
         reasoning_effort="low",
-        **MODEL_INIT_KWARGS["openai:gpt-5.6-luna"],
+        **MODEL_INIT_KWARGS["openai:gpt-6-luna"],
     )
 
 

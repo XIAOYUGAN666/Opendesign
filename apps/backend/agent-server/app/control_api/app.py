@@ -28,6 +28,8 @@ from app.security.run_requests import RunRequestMiddleware
 from app.control_api.plugin_runtime import routes as plugin_runtime_routes
 from app.control_api.skill_runtime import routes as skill_runtime_routes
 from app.agent.params.skills.registry import get_skill_runtime_registry
+from app.agent.inspection import get_inspection_graph
+from app.workspaces.http_client import workspace_http_client_lifespan
 from app.workspace_runtime.sandbox.owner_lock import (
     AgentSandboxOwnerLock,
     AgentSandboxOwnerLockError,
@@ -75,22 +77,27 @@ async def _lifespan(app: Starlette) -> AsyncIterator[None]:
     except AgentSandboxOwnerLockError as error:
         raise RuntimeError(error.category) from error
     app.state.sandbox_owner = owner
-    app.state.skill_runtime = get_skill_runtime_registry()
-    policy = SandboxRetentionPolicy.from_environment(os.environ)
     reconciler_task: asyncio.Task[None] | None = None
-    if os.environ.get("E2B_API_KEY", "").strip():
-        reconciler_task = asyncio.create_task(_sandbox_reconciler_loop(policy))
-    app.state.sandbox_reconciler_task = reconciler_task
+    app.state.sandbox_reconciler_task = None
     try:
-        yield
-    finally:
-        if reconciler_task is not None:
-            reconciler_task.cancel()
+        async with workspace_http_client_lifespan():
             try:
-                await reconciler_task
-            except asyncio.CancelledError:
-                pass
-        app.state.sandbox_reconciler_task = None
+                app.state.skill_runtime = get_skill_runtime_registry()
+                policy = SandboxRetentionPolicy.from_environment(os.environ)
+                if os.environ.get("E2B_API_KEY", "").strip():
+                    reconciler_task = asyncio.create_task(_sandbox_reconciler_loop(policy))
+                app.state.sandbox_reconciler_task = reconciler_task
+                await get_inspection_graph()
+                yield
+            finally:
+                if reconciler_task is not None:
+                    reconciler_task.cancel()
+                    try:
+                        await reconciler_task
+                    except asyncio.CancelledError:
+                        pass
+                app.state.sandbox_reconciler_task = None
+    finally:
         owner.release()
         app.state.sandbox_owner = None
 

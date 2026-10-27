@@ -26,7 +26,6 @@
   },
   "bundle": {
     "active": false,
-    "icon": ["icons/icon.ico"],
-    "resources": ["resources/skills"]
+    "icon": ["icons/icon.ico"]
   }
 }

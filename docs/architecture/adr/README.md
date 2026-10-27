@@ -20,5 +20,6 @@ ADR 记录会长期约束系统边界的已接受决策；它们解释“为什�
 | [0014](0014-use-managed-rhino-bridge-and-yak-lifecycle.md)             | 由 Tauri/Yak 管理 Rhino Bridge 与 Provider 生命周期 | Accepted |
 | [0015](0015-use-thread-scoped-execution-environments.md)               | 使用 Thread-scoped 执行环境和对话工作副本            | Accepted |
 | [0016](0016-use-local-chat-attachments.md) | 本地附件存储、官方扩展点和受限 MarkItDown | Accepted |
+| [0017](0017-use-scoped-native-agent-http.md) | 连接绑定的原生 Agent HTTP 与统一线程加载 | Accepted |
 
 只有影响长期职责、协议或数据/状态所有权的决策才新增 ADR。短期实现细节、任务计划和被替代的探索记录应留在 Git 历史。

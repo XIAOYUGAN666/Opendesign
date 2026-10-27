@@ -38,11 +38,13 @@ async def invoke_without_streaming(request: ModelRequest, handler) -> ModelRespo
 
 def _reasoning_bind_kwargs(selection: ModelSelection) -> dict[str, object]:
     effort = selection.reasoning_effort
-    if effort is None or effort == "none":
+    if effort is None:
         return {}
 
     provider, _ = selection.model.split(":", maxsplit=1)
     if provider == "openai":
+        if effort == "none":
+            return {"reasoning": {"effort": "none"}}
         return {"reasoning": {"effort": effort, "summary": "auto"}}
     if provider == "deepseek":
         return {"reasoning_effort": effort}

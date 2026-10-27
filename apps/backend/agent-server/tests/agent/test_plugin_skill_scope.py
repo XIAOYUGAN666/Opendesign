@@ -14,6 +14,11 @@ from app.agent.params.skills.reload import RefreshingSkillsMiddleware
 from tests.integration.test_skill_runtime_control_api import snapshot
 
 
+def package_path(value):
+    skill = value["skills"][0]
+    return f".plugin-sources/{skill['sourceIdentity']['sourceId']}/{skill['sourceIdentity']['skillId']}/SKILL.md"
+
+
 def plugin_skill(*, body=b"PLUGIN_BODY", name="sample-skill"):
     value = snapshot()["skills"][0]
     raw = b"---\nname: " + name.encode() + b"\ndescription: Plugin instructions.\n---\n" + body
@@ -31,27 +36,31 @@ def plugin_skill(*, body=b"PLUGIN_BODY", name="sample-skill"):
     return value, raw
 
 
-def imported_with_nested_skill(name, nested_name="review"):
+def local_package_with_nested_skill(name, nested_name="review"):
     digest = lambda data: "sha256:" + hashlib.sha256(data).hexdigest()
     contents = {
         "SKILL.md": f"---\nname: {name}\ndescription: Imported instructions.\n---\nIMPORTED_ROOT\n".encode(),
         f"{nested_name}/SKILL.md": f"---\nname: {nested_name}\ndescription: Nested imported resource.\n---\nIMPORTED_NESTED\n".encode(),
     }
     inventory = [{"relativePath": path, "sha256": digest(raw), "sizeBytes": len(raw)} for path, raw in contents.items()]
-    return {"id": name, "source": "local", "trusted": True,
-        "digest": digest(json.dumps(inventory, separators=(",", ":")).encode()),
+    package_id = "local-fixture"
+    source_id = "package-" + hashlib.sha256(("local\0" + package_id).encode()).hexdigest()[:16]
+    content_digest = digest(json.dumps(inventory, separators=(",", ":")).encode())
+    return {"id": source_id + "--" + name, "source": "package", "trusted": True,
+        "digest": content_digest, "sourceIdentity": {"kind": "package", "sourceId": source_id, "skillId": name,
+            "packageIdentity": {"kind": "local", "packageId": package_id}, "contentDigest": content_digest},
         "files": [{"relativePath": path, "digest": digest(raw), "contentBase64": base64.b64encode(raw).decode()} for path, raw in contents.items()]}
 
 
 @pytest.mark.asyncio
-async def test_imported_hash_shaped_name_cannot_create_plugin_composer_identity(tmp_path):
+async def test_local_package_hash_shaped_name_cannot_forge_plugin_composer_identity(tmp_path):
     from tests.agent.test_composer_references import request, capture
     name = "plugin-0123456789abcdef"
     registry = SkillRuntimeRegistry(tmp_path)
     value = snapshot()
-    value["skills"] = [imported_with_nested_skill(name)]
+    value["skills"] = [local_package_with_nested_skill(name)]
     registry.publish(SkillHostSnapshotV1.model_validate(value))
-    registry.activate(name, 0, True)
+
     frozen = registry.make_run_snapshot()
     try:
         backend = CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(root_dir=frozen.root, virtual_mode=True)})
@@ -61,43 +70,43 @@ async def test_imported_hash_shaped_name_cannot_create_plugin_composer_identity(
         req = req.override(state=update)
         with pytest.raises(ValueError, match="重新选择"):
             await capture(req)
-        assert {item["path"] for item in update["skills_metadata"]} == {f"/skills/{name}/SKILL.md"}
+        assert {item["path"] for item in update["skills_metadata"]} == {f"/skills/{package_path(value)}"}
         assert middleware.before_agent({}, Runtime(), {}) == update
     finally:
         frozen.close()
 
 
-def test_imported_hash_shaped_name_and_real_plugin_keep_disjoint_original_bytes(tmp_path):
+def test_local_package_and_plugin_keep_disjoint_original_bytes(tmp_path):
     plugin, raw = plugin_skill()
     name = plugin["sourceIdentity"]["sourceId"]
     registry = SkillRuntimeRegistry(tmp_path)
     value = snapshot()
-    value["skills"] = [imported_with_nested_skill(name, "sample-skill"), plugin]
+    value["skills"] = [local_package_with_nested_skill(name, "sample-skill"), plugin]
     registry.publish(SkillHostSnapshotV1.model_validate(value))
-    registry.activate(name, 0, True)
+
     combined = registry.make_run_snapshot()
     try:
-        assert (combined.root / name / "sample-skill/SKILL.md").read_bytes().endswith(b"IMPORTED_NESTED\n")
+        assert (combined.root / package_path(value)).parent.joinpath("sample-skill/SKILL.md").read_bytes().endswith(b"IMPORTED_NESTED\n")
         assert (combined.root / ".plugin-sources" / name / "sample-skill/SKILL.md").read_bytes() == raw
-        assert combined.discovery_sources == ("/skills/", f"/skills/.plugin-sources/{name}/")
+        assert set(combined.discovery_sources) == {"/skills/", f"/skills/.plugin-sources/{name}/", f"/skills/.plugin-sources/{value['skills'][0]['sourceIdentity']['sourceId']}/"}
     finally:
         combined.close()
     value.update(revision=2, skills=value["skills"][:1])
     registry.publish(SkillHostSnapshotV1.model_validate(value))
     frozen = registry.make_run_snapshot()
     try:
-        assert (frozen.root / name / "sample-skill/SKILL.md").read_bytes().endswith(b"IMPORTED_NESTED\n")
+        assert (frozen.root / package_path(value)).parent.joinpath("sample-skill/SKILL.md").read_bytes().endswith(b"IMPORTED_NESTED\n")
     finally:
         frozen.close()
 
 
-def test_plugin_disable_preserves_independent_import_and_original_bytes(tmp_path):
+def test_plugin_disable_preserves_local_package_and_original_bytes(tmp_path):
     registry = SkillRuntimeRegistry(tmp_path)
     value = snapshot()
     plugin, raw = plugin_skill()
     value["skills"].append(plugin)
     registry.publish(SkillHostSnapshotV1.model_validate(value))
-    registry.activate("sample-skill", 0, True)
+
     frozen = registry.make_run_snapshot()
     plugin_path = frozen.root / ".plugin-sources" / plugin["sourceIdentity"]["sourceId"] / "sample-skill/SKILL.md"
     assert plugin_path.read_bytes() == raw
@@ -106,7 +115,7 @@ def test_plugin_disable_preserves_independent_import_and_original_bytes(tmp_path
     latest = registry.make_run_snapshot()
     try:
         assert plugin_path.read_bytes() == raw
-        assert (latest.root / "sample-skill/SKILL.md").is_file()
+        assert (latest.root / package_path(value)).is_file()
         assert not (latest.root / ".plugin-sources" / plugin["sourceIdentity"]["sourceId"]).exists()
     finally:
         latest.close()
@@ -120,7 +129,7 @@ async def test_same_name_skills_use_source_identity_with_official_discovery(tmp_
     plugin, raw = plugin_skill()
     value["skills"].append(plugin)
     registry.publish(SkillHostSnapshotV1.model_validate(value))
-    registry.activate("sample-skill", 0, True)
+
     frozen = registry.make_run_snapshot()
     try:
         backend = CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(root_dir=frozen.root, virtual_mode=True)})
@@ -129,7 +138,7 @@ async def test_same_name_skills_use_source_identity_with_official_discovery(tmp_
         asynchronous = await middleware.abefore_agent({}, Runtime(), {})
         assert sync == asynchronous
         assert {item["path"] for item in sync["skills_metadata"]} == {
-            "/skills/sample-skill/SKILL.md",
+            f"/skills/{package_path(value)}",
             f"/skills/.plugin-sources/{plugin['sourceIdentity']['sourceId']}/sample-skill/SKILL.md",
         }
         assert sync["skills_load_errors"] == []
@@ -164,9 +173,9 @@ async def test_paused_scope_keeps_same_skill_content_through_official_resume(tmp
     plugin, raw = plugin_skill()
     value["skills"].append(plugin)
     registry.publish(SkillHostSnapshotV1.model_validate(value))
-    registry.activate("sample-skill", 0, True)
+
     frozen = registry.make_run_snapshot()
-    imported_path = "/skills/sample-skill/SKILL.md"
+    imported_path = f"/skills/{package_path(value)}"
     plugin_path = f"/skills/.plugin-sources/{plugin['sourceIdentity']['sourceId']}/sample-skill/SKILL.md"
     backend = CompositeBackend(default=StateBackend(), routes={"/skills/": FilesystemBackend(root_dir=frozen.root, virtual_mode=True)})
     seen = []
@@ -185,7 +194,7 @@ async def test_paused_scope_keeps_same_skill_content_through_official_resume(tmp
             create_composer_reference_middleware(plugin_catalog=PluginToolCatalog()), observe])
     config = {"configurable": {"thread_id": "plugin-skill-resume"}}
     try:
-        paused = await graph.ainvoke({"messages": [HumanMessage(content=f":skill[plugin]{{name={plugin['id']}}} :skill[imported]{{name=sample-skill}}") ]}, config)
+        paused = await graph.ainvoke({"messages": [HumanMessage(content=f":skill[plugin]{{name={plugin['id']}}} :skill[imported]{{name={value['skills'][0]['id']}}}") ]}, config)
         assert paused["__interrupt__"]
         value.update(revision=2, skills=value["skills"][:1])
         registry.publish(SkillHostSnapshotV1.model_validate(value))
@@ -218,8 +227,9 @@ def test_partial_snapshot_write_failure_removes_candidate_root(tmp_path, monkeyp
     inventory = [{"relativePath": file["relativePath"], "sha256": file["digest"],
         "sizeBytes": len(base64.b64decode(file["contentBase64"]))} for file in skill["files"]]
     skill["digest"] = digest(json.dumps(inventory, separators=(",", ":")).encode())
+    skill["sourceIdentity"]["contentDigest"] = skill["digest"]
     registry.publish(SkillHostSnapshotV1.model_validate(value))
-    registry.activate("sample-skill", 0, True)
+
     original = Path.open
     original_sync = module.os.fsync
     writes, syncs = 0, 0
@@ -279,7 +289,7 @@ async def test_enabled_ordinary_configuration_freezes_without_forging_callable(t
     monkeypatch.setattr(run_scope, "get_plugin_runtime_composition", lambda: composition)
     skill_registry = SkillRuntimeRegistry(tmp_path)
     skill_registry.publish(SkillHostSnapshotV1.model_validate(snapshot()))
-    skill_registry.activate("sample-skill", 0, True)
+
     monkeypatch.setattr(run_scope, "get_skill_runtime_registry", lambda: skill_registry)
     value = publication()
     value["configuration"]["ordinarySchema"]["properties"] = {"units": {"type": "string"}}
@@ -326,7 +336,7 @@ async def test_enabled_ordinary_configuration_freezes_without_forging_callable(t
         try:
             await run_scope.release_logical_scope(scope.reference, thread)
             assert not scope.skills.root.exists()
-            assert (other.skills.root / "sample-skill/SKILL.md").read_bytes().endswith(b"# Sample\n")
+            assert (other.skills.root / package_path(snapshot())).read_bytes().endswith(b"# Sample\n")
             assert composition.registry._scope_assets[other.reference]
         finally:
             await run_scope.release_logical_scope(other.reference, other.thread_id)
@@ -465,7 +475,7 @@ async def test_failed_partial_capture_cleanup_retains_static_pin_and_owned_path(
     composition.registry = registry
     skills = SkillRuntimeRegistry(tmp_path)
     skills.publish(SkillHostSnapshotV1.model_validate(snapshot()))
-    skills.activate("sample-skill", 0, True)
+
     monkeypatch.setattr(run_scope, "get_plugin_runtime_composition", lambda: composition)
     monkeypatch.setattr(run_scope, "get_skill_runtime_registry", lambda: skills)
 
@@ -474,7 +484,7 @@ async def test_failed_partial_capture_cleanup_retains_static_pin_and_owned_path(
         generation, revision, previews = await registry.capture_candidates()
         await registry.pin_inputs(thread, scope_ref, generation, revision, [], expected_previews=previews)
         try:
-            yield run_scope.CapturedScopeInputs((), skill_sources=())
+            yield run_scope.CapturedScopeInputs((), skill_sources=skills.plugin_sources([]))
         finally:
             await registry.release_scope(scope_ref)
 

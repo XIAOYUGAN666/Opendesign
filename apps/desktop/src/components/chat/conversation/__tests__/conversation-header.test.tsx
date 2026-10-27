@@ -6,6 +6,10 @@ import { ConversationHeader } from "@/components/chat/conversation/conversation-
 const mockUseAuiState = jest.fn();
 const mockUseOptionalAgentServerRuntime = jest.fn();
 const mockUseOptionalWorkspaceExecutionRuntime = jest.fn();
+const mockUseThreadLoading = jest.fn();
+jest.mock("@/components/chat/thread-loading-context", () => ({
+  useThreadLoading: () => mockUseThreadLoading(),
+}));
 
 jest.mock("@assistant-ui/react", () => ({
   useAuiState: (selector: (state: unknown) => unknown) =>
@@ -20,6 +24,7 @@ jest.mock("@/components/MyAssistant", () => ({
 
 describe("ConversationHeader", () => {
   beforeEach(() => {
+    mockUseThreadLoading.mockReturnValue(null);
     mockUseAuiState.mockReset();
     mockUseOptionalAgentServerRuntime.mockReturnValue({
       state: { phase: "ready" },
@@ -54,6 +59,21 @@ describe("ConversationHeader", () => {
     expect(
       screen.getByRole("button", { name: "收起产物区域" }),
     ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test.each(["loading", "failed"])(
+    "hides the previous title during %s",
+    (phase) => {
+      mockUseThreadLoading.mockReturnValue({ state: { phase } });
+      render(<ConversationHeader />);
+      expect(screen.queryByRole("banner")).not.toBeInTheDocument();
+    },
+  );
+
+  test("shows the current title once thread loading is ready", () => {
+    mockUseThreadLoading.mockReturnValue({ state: { phase: "ready" } });
+    render(<ConversationHeader />);
+    expect(screen.getByRole("heading", { name: "结构设计审查" })).toBeVisible();
   });
 
   test("does not render a header for an empty thread", () => {

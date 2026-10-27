@@ -1,5 +1,6 @@
 import Ajv2020 from "ajv/dist/2020";
 import type { AgentServerConnection } from "@/lib/agent-server/agent-server-contract";
+import { getAgentServerFetch } from "@/lib/agent-server/http-transport";
 import schema from "./generated/agent-contract.schema.json";
 import type { components } from "./generated/agent-contract";
 export type PluginTools = components["schemas"]["PluginToolsV2"];
@@ -33,8 +34,10 @@ async function readJson(response: Response): Promise<unknown> {
   if (
     declared &&
     (!/^\d+$/u.test(declared) || Number(declared) > 4 * 1024 * 1024)
-  )
+  ) {
+    void response.body?.cancel().catch(() => {});
     throw failure("contractViolation");
+  }
   let bytes: ArrayBuffer;
   try {
     bytes = await response.arrayBuffer();
@@ -50,7 +53,7 @@ async function readJson(response: Response): Promise<unknown> {
 }
 export function createPluginAgentClient(
   connection: AgentServerConnection,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch = getAgentServerFetch(connection),
 ) {
   const request = async (path: string, init: RequestInit = {}) => {
     let response: Response;
@@ -67,8 +70,10 @@ export function createPluginAgentClient(
     } catch {
       throw failure("agentUnavailable");
     }
-    if (response.status === 401 || response.status === 403)
+    if (response.status === 401 || response.status === 403) {
+      void response.body?.cancel().catch(() => {});
       throw failure("forbidden");
+    }
     if (!response.ok) {
       if (response.status === 409) {
         const body = await readJson(response);
@@ -93,6 +98,7 @@ export function createPluginAgentClient(
         )
           throw failure(category);
       }
+      void response.body?.cancel().catch(() => {});
       throw failure("agentUnavailable");
     }
     return readJson(response);
@@ -147,11 +153,17 @@ export function createPluginAgentClient(
         throw failure("contractViolation");
       return result;
     },
-    async readEndTask(threadId: string): Promise<EndTaskState> {
+    async readEndTask(
+      threadId: string,
+      signal?: AbortSignal,
+    ): Promise<EndTaskState> {
       parse("EndTaskStateV1", { threadId, result: null, continuation: null });
       const state = parse<EndTaskState>(
         "EndTaskStateV1",
-        await request(`/plugin-runtime/threads/${threadId}/end`),
+        await request(
+          `/plugin-runtime/threads/${threadId}/end`,
+          signal ? { signal } : {},
+        ),
       );
       const { result, continuation } = state;
       if (

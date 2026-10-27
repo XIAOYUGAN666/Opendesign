@@ -102,7 +102,8 @@ pub(crate) struct AgentServerStartContext {
     pub api_server_endpoint: Option<ApiServerEndpoint>,
     pub api_server_agent_token: Option<AgentServerApiToken>,
     pub credentials: AgentServerCredentials,
-    pub skill_manager: Option<std::sync::Arc<crate::skills::manager::SkillManager>>,
+    pub skill_manager:
+        Option<std::sync::Arc<crate::skills::package_publisher::PackageSkillPublisher>>,
 }
 
 impl AgentServerStartContext {

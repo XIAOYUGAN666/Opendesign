@@ -5,10 +5,40 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { useMemo } from "react";
+import type { AssistantRuntime } from "@assistant-ui/react";
+import type { useLangChainStream } from "@assistant-ui/react-langchain";
+import { STREAM_CONTROLLER } from "@langchain/react";
+import { useThreadRefetch } from "@/hooks/use-thread-refetch";
+import { getAgentServerFetch } from "@/lib/agent-server/http-transport";
+
 import {
   ApprovalPresentation,
   getOwnedApprovalToolCallIds,
 } from "@/components/chat/approval-presentation";
+import {
+  ThreadLoadingContext,
+  type ThreadLoadingContextValue,
+} from "@/components/chat/thread-loading-context";
+
+const refetchConnection = {
+  agentServerUrl: "http://127.0.0.1:8123",
+  assistantId: "agent" as const,
+  uiAccessToken: "approval-refetch-fixture",
+};
+async function readHydrationState() {
+  const browser = jest
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(new Response("{}", { status: 200 }));
+  try {
+    const response = await getAgentServerFetch(refetchConnection)(
+      `${refetchConnection.agentServerUrl}/threads/thread-a/state`,
+    );
+    await response.json();
+  } finally {
+    browser.mockRestore();
+  }
+}
 
 let mockInterrupts: { id: string; value: unknown }[] = [];
 let mockThreadId = "thread-a";
@@ -873,7 +903,7 @@ it("recovers an ending owner without interrupts and continues the exact accepted
   });
   await act(async () => fireEvent.click(continueButton));
   expect(readEndTask).toHaveBeenCalledTimes(1);
-  expect(readEndTask).toHaveBeenCalledWith("thread-a");
+  expect(readEndTask).toHaveBeenCalledWith("thread-a", expect.any(AbortSignal));
   expect(mockEndTask).toHaveBeenCalledWith(recoveredRequest);
   expect(mockGetState).not.toHaveBeenCalled();
   expect(mockRefresh).toHaveBeenCalledTimes(1);
@@ -963,7 +993,12 @@ it("discards late recovery after changing Thread", async () => {
     </ApprovalPresentation>
   );
   const result = render(element());
-  await waitFor(() => expect(readEndTask).toHaveBeenCalledWith("thread-a"));
+  await waitFor(() =>
+    expect(readEndTask).toHaveBeenCalledWith(
+      "thread-a",
+      expect.any(AbortSignal),
+    ),
+  );
   mockThreadId = "thread-b";
   result.rerender(element());
   await act(async () =>
@@ -1054,6 +1089,21 @@ it("keeps the new unsaved Thread composer available without a remote identity", 
   expect(screen.getByRole("textbox")).toBeInTheDocument();
   expect(readEndTask).not.toHaveBeenCalled();
 });
+
+it("starts the read-only task recovery in parallel with history hydration", async () => {
+  mockLoading = true;
+  const readEndTask = jest.fn().mockResolvedValue({
+    threadId: "thread-a",
+    result: null,
+    continuation: null,
+  });
+  render(
+    <ApprovalPresentation taskRuntime={{ ...taskRuntime, readEndTask }}>
+      <textarea aria-label="Composer" />
+    </ApprovalPresentation>,
+  );
+  await waitFor(() => expect(readEndTask).toHaveBeenCalledTimes(1));
+});
 it("reads the owner again after navigating through an unhydrated other Thread", async () => {
   const readEndTask = jest
     .fn()
@@ -1085,4 +1135,310 @@ it("reads the owner again after navigating through an unhydrated other Thread", 
     await screen.findByRole("button", { name: "继续结束任务" }),
   ).toBeInTheDocument();
   expect(readEndTask).toHaveBeenCalledTimes(2);
+});
+
+function loadingContext(
+  overrides: Partial<ThreadLoadingContextValue> = {},
+): ThreadLoadingContextValue {
+  return {
+    state: {
+      attempt: 1,
+      targetId: "thread-a",
+      title: "conversation",
+      phase: "loading",
+      requiresRecovery: true,
+    },
+    attempt: 1,
+    requiresRecovery: true,
+    reportApproval: jest.fn(),
+    recovery: {
+      state: { threadId: "thread-a", result: null, continuation: null },
+      confirmEnded: jest.fn(),
+    },
+    selectThread: jest.fn(),
+    newThread: jest.fn(),
+    retry: jest.fn(),
+    ...overrides,
+  };
+}
+it("consumes shared recovery without a duplicate footer read or loading message", () => {
+  const readEndTask = jest.fn();
+  const context = loadingContext({
+    recovery: { state: "loading", confirmEnded: jest.fn() },
+  });
+  render(
+    <ThreadLoadingContext.Provider value={context}>
+      <ApprovalPresentation taskRuntime={{ ...taskRuntime, readEndTask }}>
+        <textarea aria-label="Composer" />
+      </ApprovalPresentation>
+    </ThreadLoadingContext.Provider>,
+  );
+  expect(readEndTask).not.toHaveBeenCalled();
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+it("reports approval readiness only when the authoritative checkpoint check settles", async () => {
+  mockInterrupts = [pending("i1")];
+  let resolve!: (value: unknown) => void;
+  mockGetState.mockReturnValue(
+    new Promise((done) => {
+      resolve = done;
+    }),
+  );
+  const context = loadingContext();
+  render(
+    <ThreadLoadingContext.Provider value={context}>
+      {view()}
+    </ThreadLoadingContext.Provider>,
+  );
+  expect(context.reportApproval).toHaveBeenLastCalledWith(
+    "thread-a",
+    "loading",
+  );
+  expect(context.reportApproval).not.toHaveBeenCalledWith("thread-a", "ready");
+  await act(async () => resolve({ tasks: [{ interrupts: [{ id: "i1" }] }] }));
+  expect(context.reportApproval).toHaveBeenLastCalledWith("thread-a", "ready");
+  expect(mockRefresh).not.toHaveBeenCalled();
+});
+it("reports a failed checkpoint read to the page and retries with its next attempt", async () => {
+  mockInterrupts = [pending("i1")];
+  mockGetState.mockRejectedValueOnce(new Error("private native failure"));
+  const context = loadingContext();
+  const element = (value: ThreadLoadingContextValue) => (
+    <ThreadLoadingContext.Provider value={value}>
+      {view()}
+    </ThreadLoadingContext.Provider>
+  );
+  const result = render(element(context));
+  await waitFor(() =>
+    expect(context.reportApproval).toHaveBeenLastCalledWith(
+      "thread-a",
+      "failed",
+    ),
+  );
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  result.rerender(element({ ...context, attempt: 2 }));
+  await waitFor(() =>
+    expect(context.reportApproval).toHaveBeenLastCalledWith(
+      "thread-a",
+      "ready",
+    ),
+  );
+  expect(mockGetState).toHaveBeenCalledTimes(2);
+  expect(mockEndTask).not.toHaveBeenCalled();
+});
+it.each([null, "loading", "failed"] as const)(
+  "preserves a new local Run UI while its shared receipt is %s",
+  (state) => {
+    const context = loadingContext({
+      requiresRecovery: false,
+      recovery: { state, confirmEnded: jest.fn() },
+    });
+    const runtime = { ...taskRuntime, readEndTask: jest.fn() };
+    const element = () => (
+      <ThreadLoadingContext.Provider value={context}>
+        <ApprovalPresentation taskRuntime={runtime}>
+          <textarea aria-label="Composer" />
+        </ApprovalPresentation>
+      </ThreadLoadingContext.Provider>
+    );
+    const result = render(element());
+    expect(screen.getByRole("textbox")).toBeInTheDocument();
+    mockInterrupts = [pending("current-run")];
+    result.rerender(element());
+    expect(screen.getByRole("button", { name: "允许一次" })).toBeEnabled();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(runtime.readEndTask).not.toHaveBeenCalled();
+  },
+);
+it("treats an already running runtime as ready and shows its run UI despite stale interrupts", () => {
+  mockRunning = true;
+  mockInterrupts = [pending("stale-projection")];
+  const context = loadingContext();
+  render(
+    <ThreadLoadingContext.Provider value={context}>
+      {view()}
+    </ThreadLoadingContext.Provider>,
+  );
+  expect(context.reportApproval).toHaveBeenLastCalledWith("thread-a", "ready");
+  expect(screen.getByRole("textbox")).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "允许一次" }),
+  ).not.toBeInTheDocument();
+  expect(mockGetState).not.toHaveBeenCalled();
+  expect(mockRefresh).not.toHaveBeenCalled();
+});
+it.each([true, false])(
+  "checks draft-owned approvals without remounting the draft (matching=%s)",
+  async (matching) => {
+    mockComposerEmpty = false;
+    mockInterrupts = [pending("i1")];
+    mockGetState.mockResolvedValue({
+      tasks: [{ interrupts: [{ id: matching ? "i1" : "changed-approval" }] }],
+    });
+    const context = loadingContext();
+    render(
+      <ThreadLoadingContext.Provider value={context}>
+        {view()}
+      </ThreadLoadingContext.Provider>,
+    );
+    await waitFor(() =>
+      expect(context.reportApproval).toHaveBeenLastCalledWith(
+        "thread-a",
+        matching ? "ready" : "loading",
+      ),
+    );
+    expect(mockGetState).toHaveBeenCalledTimes(1);
+    expect(mockRefresh).toHaveBeenCalledTimes(matching ? 0 : 1);
+    expect(mockEndTask).not.toHaveBeenCalled();
+  },
+);
+it("replaces stale I1 with authoritative I2 through in-place hydration while retaining the draft", async () => {
+  mockComposerEmpty = false;
+  mockInterrupts = [pending("i1")];
+  mockGetState.mockResolvedValueOnce({
+    tasks: [{ interrupts: [{ id: "i2" }] }],
+  });
+  const draft = {
+    text: "retained engineering draft",
+    attachments: [{ id: "selected-file" }],
+  };
+  const reloadMainThread = jest.fn();
+  const runtime = {
+    thread: { composer: { getState: () => draft } },
+    threads: { reloadMainThread },
+  } as unknown as AssistantRuntime;
+  const hydrate = jest.fn(async () => {
+    await readHydrationState();
+    mockInterrupts = [pending("i2", ["new-call"])];
+  });
+  const stream = {
+    [STREAM_CONTROLLER]: {
+      hydrate,
+      rootStore: {
+        getSnapshot: () => ({ threadId: "thread-a", error: undefined }),
+      },
+    },
+  } as unknown as ReturnType<typeof useLangChainStream>;
+  function Harness() {
+    const refresh = useThreadRefetch({
+      stream,
+      remoteId: "thread-a",
+      runtime,
+      connection: refetchConnection,
+    });
+    const scoped = useMemo(() => ({ ...taskRuntime, refresh }), [refresh]);
+    return (
+      <ApprovalPresentation taskRuntime={scoped}>
+        <textarea aria-label="Composer" />
+      </ApprovalPresentation>
+    );
+  }
+  const context = loadingContext();
+  const element = () => (
+    <ThreadLoadingContext.Provider value={context}>
+      <Harness />
+    </ThreadLoadingContext.Provider>
+  );
+  const result = render(element());
+  await waitFor(() => expect(hydrate).toHaveBeenCalledTimes(1));
+  result.rerender(element());
+  await waitFor(() =>
+    expect(context.reportApproval).toHaveBeenLastCalledWith(
+      "thread-a",
+      "ready",
+    ),
+  );
+  expect(screen.getByText("new-call")).toBeInTheDocument();
+  expect(screen.queryByText("call-1")).not.toBeInTheDocument();
+  expect(draft).toEqual({
+    text: "retained engineering draft",
+    attachments: [{ id: "selected-file" }],
+  });
+  expect(reloadMainThread).not.toHaveBeenCalled();
+  expect(mockEndTask).not.toHaveBeenCalled();
+});
+it("recovers cached U1/I1 to authoritative U2/I2 after a failed open without losing draft or attachments", async () => {
+  mockComposerEmpty = false;
+  mockMessages = [{ id: "user-u1", role: "user" }];
+  mockInterrupts = [pending("i1")];
+  const authoritative = {
+    values: { messages: [{ id: "user-u2", type: "human" }] },
+    tasks: [{ interrupts: [{ id: "i2" }] }],
+  };
+  mockGetState
+    .mockRejectedValueOnce(new Error("read unavailable"))
+    .mockImplementation(async () => authoritative);
+  const draft = {
+    text: "preserved draft",
+    attachments: [{ id: "preserved-file" }],
+  };
+  const reloadMainThread = jest.fn();
+  const runtime = {
+    thread: { composer: { getState: () => draft } },
+    threads: { reloadMainThread },
+  } as unknown as AssistantRuntime;
+  const hydrate = jest.fn(async () => {
+    await readHydrationState();
+    mockMessages = [{ id: "user-u2", role: "user" }];
+    mockInterrupts = [pending("i2", ["current-u2-call"])];
+  });
+  const stream = {
+    [STREAM_CONTROLLER]: {
+      hydrate,
+      rootStore: {
+        getSnapshot: () => ({ threadId: "thread-a", error: undefined }),
+      },
+    },
+  } as unknown as ReturnType<typeof useLangChainStream>;
+  function Harness() {
+    const refresh = useThreadRefetch({
+      stream,
+      remoteId: "thread-a",
+      runtime,
+      connection: refetchConnection,
+    });
+    const scoped = useMemo(() => ({ ...taskRuntime, refresh }), [refresh]);
+    return (
+      <ApprovalPresentation taskRuntime={scoped}>
+        <textarea aria-label="Composer" />
+      </ApprovalPresentation>
+    );
+  }
+  const context = loadingContext();
+  const element = (value: ThreadLoadingContextValue) => (
+    <ThreadLoadingContext.Provider value={value}>
+      <Harness />
+    </ThreadLoadingContext.Provider>
+  );
+  const result = render(element(context));
+  await waitFor(() =>
+    expect(context.reportApproval).toHaveBeenLastCalledWith(
+      "thread-a",
+      "failed",
+    ),
+  );
+  const retry = {
+    ...context,
+    attempt: 2,
+    state: { ...context.state, attempt: 2 },
+  };
+  result.rerender(element(retry));
+  await waitFor(() => expect(hydrate).toHaveBeenCalledTimes(1));
+  result.rerender(element(retry));
+  await waitFor(() =>
+    expect(context.reportApproval).toHaveBeenLastCalledWith(
+      "thread-a",
+      "ready",
+    ),
+  );
+  expect(screen.getByText("current-u2-call")).toBeInTheDocument();
+  expect(screen.queryByText("call-1")).not.toBeInTheDocument();
+  expect(draft).toEqual({
+    text: "preserved draft",
+    attachments: [{ id: "preserved-file" }],
+  });
+  expect(reloadMainThread).not.toHaveBeenCalled();
+  expect(mockEndTask).not.toHaveBeenCalled();
+  expect(mockRespond).not.toHaveBeenCalled();
 });

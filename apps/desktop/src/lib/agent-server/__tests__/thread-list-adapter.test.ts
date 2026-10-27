@@ -360,6 +360,7 @@ describe("RemoteThreadListAdapter", () => {
     expect(LangGraphClient).toHaveBeenLastCalledWith({
       apiUrl: "http://127.0.0.1:8123",
       defaultHeaders: { Authorization: "Bearer test-ui-access-token" },
+      callerOptions: { fetch: expect.any(Function) },
     });
     expect(search).toHaveBeenCalledTimes(1);
   });

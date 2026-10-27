@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-confirm-local-package"
+description = "Enables the confirm_local_package command without any pre-configured scope."
+commands.allow = ["confirm_local_package"]
+
+[[permission]]
+identifier = "deny-confirm-local-package"
+description = "Denies the confirm_local_package command without any pre-configured scope."
+commands.deny = ["confirm_local_package"]

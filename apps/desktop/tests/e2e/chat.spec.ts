@@ -174,7 +174,7 @@ test.describe("Next.js App Router chat", () => {
     const stopButton = page.getByRole("button", { name: "停止生成" });
     const modelSelector = page.locator('[data-slot="model-selector-trigger"]');
 
-    await expect(modelSelector).toContainText("DeepSeek V4 Flash");
+    await expect(modelSelector).toContainText("DeepSeek Flash");
     await expect(modelSelector).toContainText("High");
     expect(
       await modelSelector.evaluate((trigger) =>
@@ -187,8 +187,8 @@ test.describe("Next.js App Router chat", () => {
       page.locator('[data-slot="model-selector-search"]'),
     ).toHaveCount(0);
     await expect(page.getByText(/context window/i)).toHaveCount(0);
-    await page.getByRole("option", { name: "GPT-5.6 Luna" }).click();
-    await expect(modelSelector).toContainText("GPT-5.6 Luna");
+    await page.getByRole("option", { name: "GPT-6 Luna" }).click();
+    await expect(modelSelector).toContainText("GPT-6 Luna");
     await expect(modelSelector).toContainText("Med");
 
     await composer.fill("模型配置第一条消息");
@@ -196,14 +196,14 @@ test.describe("Next.js App Router chat", () => {
     await expect(stopButton).toBeVisible();
     await expect.poll(() => commandConfigs).toHaveLength(1);
     expect(commandConfigs[0]).toMatchObject({
-      model: "openai:gpt-5.6-luna",
+      model: "openai:gpt-6-luna",
       reasoning_effort: "medium",
     });
 
     await expect(modelSelector).toBeEnabled();
     await modelSelector.click();
-    await page.getByRole("option", { name: "DeepSeek V4 Flash" }).click();
-    await expect(modelSelector).toContainText("DeepSeek V4 Flash");
+    await page.getByRole("option", { name: "DeepSeek Flash" }).click();
+    await expect(modelSelector).toContainText("DeepSeek Flash");
     await expect(modelSelector).toContainText("High");
     await expect(stopButton).toBeVisible();
 
@@ -212,7 +212,7 @@ test.describe("Next.js App Router chat", () => {
     await sendButton.click();
     await expect.poll(() => commandConfigs).toHaveLength(2);
     expect(commandConfigs[1]).toMatchObject({
-      model: "deepseek:deepseek-v4-flash",
+      model: "deepseek:deepseek-flash",
       reasoning_effort: "high",
     });
   });
@@ -479,7 +479,7 @@ test.describe("Next.js App Router chat", () => {
     ).toBeVisible();
   });
 
-  test("shows an unavailable history state when a titled thread has no messages", async ({
+  test("uses one failure page for an unreadable history and retries only the read", async ({
     page,
   }) => {
     await page.goto("/");
@@ -504,18 +504,19 @@ test.describe("Next.js App Router chat", () => {
 
     let suppressedStates = 0;
     await page.route("**/threads/*/state", async (route) => {
-      const response = await route.fetch();
-      const state = (await response.json()) as Record<string, unknown>;
       suppressedStates += 1;
-      await route.fulfill({ response, json: { ...state, values: {} } });
+      await route.fulfill({
+        status: 404,
+        json: { detail: "Thread unavailable" },
+      });
     });
     await page.reload();
     await historyItem.click();
     await expect(
-      conversation.getByRole("alert").getByText("对话消息无法读取"),
+      conversation.getByRole("alert").getByText("对话加载失败"),
     ).toBeVisible();
     expect(suppressedStates).toBeGreaterThan(0);
-    await expect(composer).toHaveCount(0);
+    await expect(composer).not.toBeVisible();
 
     await page.unroute("**/threads/*/state");
     await conversation.getByRole("button", { name: "重新加载" }).click();

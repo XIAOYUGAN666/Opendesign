@@ -44,7 +44,24 @@ pub struct VerifiedMarketSnapshot {
     stored: StoredMarket,
     stale: bool,
 }
+
+/// In-memory capability minted only after current market and release authorization.
+#[derive(Clone)]
+pub struct VerifiedSkillPackage {
+    pub(crate) receipt: super::catalog::SignedSkillReleaseV1,
+    pub(crate) inventory: super::types::StableViewInventoryV1,
+    pub(crate) files: BTreeMap<String, Vec<u8>>,
+    pub(crate) accepted_at: u64,
+}
+
+impl VerifiedSkillPackage {
+    pub fn package_id(&self) -> &str { &self.receipt.release.package_id }
+    pub fn file_bytes(&self, path: &str) -> Option<&[u8]> { self.files.get(path).map(Vec::as_slice) }
+}
 impl VerifiedMarketSnapshot {
+    pub(crate) fn skill_inventory(&self, package_id: &str) -> Option<&super::types::StableViewInventoryV1> {
+        self.stored.envelope.views.iter().find(|view| view.package_id == package_id)
+    }
     pub fn is_stale(&self, now: u64) -> bool {
         self.stale
             || self.stored.envelope.not_before > now
@@ -70,6 +87,9 @@ impl VerifiedMarketSnapshot {
     }
     pub fn releases(&self) -> impl Iterator<Item = &SignedReleaseV1> {
         self.stored.envelope.releases.iter().filter(|r| !r.revoked)
+    }
+    pub fn skill_releases(&self) -> impl Iterator<Item = &super::catalog::SignedSkillReleaseV1> {
+        self.stored.envelope.skill_releases.iter().filter(|r| !r.revoked)
     }
     /// Exact bytes from this package's authenticated portable inventory only.
     pub fn portable_file_bytes(&self, package_id: &str, relative_path: &str) -> Option<&[u8]> {
@@ -304,6 +324,19 @@ impl SharedMarketplace {
         now: u64,
     ) -> Result<VerifiedRelease, PluginError> {
         self.lock()?.authorize_install(receipt, now)
+    }
+
+    pub fn authorize_skill_install(&self, package_id: &str, now: u64) -> Result<VerifiedSkillPackage, PluginError> {
+        self.lock()?.authorize_skill_install(package_id, now)
+    }
+
+    pub fn with_skill_install_authority<T>(&self, expected: &VerifiedSkillPackage, now: u64, publish: impl FnOnce() -> Result<T, PluginError>) -> Result<T, PluginError> {
+        let client = self.lock()?;
+        let current = client.authorize_skill_install(expected.package_id(), now)?;
+        if current.receipt != expected.receipt || current.inventory != expected.inventory || current.files != expected.files {
+            return Err(PluginError::RevisionConflict);
+        }
+        publish()
     }
 
     pub fn refresh_tree(
@@ -557,6 +590,7 @@ impl MarketplaceClient {
             || envelope.marketplace_schema_version != 1
             || envelope.sequence == 0
             || envelope.releases.len() > 64
+            || envelope.skill_releases.len() > 64
             || envelope.views.len() > 64
             || !valid_digest(&envelope.marketplace_sha256)
         {
@@ -566,6 +600,7 @@ impl MarketplaceClient {
             .releases
             .iter()
             .map(|r| r.release.package_id.clone())
+            .chain(envelope.skill_releases.iter().map(|r| r.release.package_id.clone()))
             .chain(envelope.views.iter().map(|v| v.package_id.clone()))
             .collect();
         self.trust.verify_market_signature(
@@ -594,6 +629,9 @@ impl MarketplaceClient {
                 .or_default()
                 .insert(receipt.archive.sha256.clone());
         }
+        for receipt in envelope.skill_releases.iter().filter(|r| r.revoked && r.not_before <= now && self.trust.authenticate_skill_receipt(r).is_ok()) {
+            archives.entry(receipt.release.package_id.clone()).or_default().insert(receipt.archive.sha256.clone());
+        }
         archives
     }
     fn validate_install_authorization(
@@ -615,6 +653,13 @@ impl MarketplaceClient {
             if !archives.insert(&receipt.archive.sha256)
                 || (!receipt.revoked && !active.insert(&receipt.release.package_id))
             {
+                return Err(PluginError::InvalidContract);
+            }
+        }
+        for receipt in &envelope.skill_releases {
+            self.trust.authenticate_skill_receipt(receipt)?;
+            if receipt.not_before > now || (!receipt.revoked && receipt.expires_at <= now) { return Err(PluginError::ReleaseExpired); }
+            if !archives.insert(&receipt.archive.sha256) || (!receipt.revoked && !active.insert(&receipt.release.package_id)) {
                 return Err(PluginError::InvalidContract);
             }
         }
@@ -642,6 +687,19 @@ impl MarketplaceClient {
             return Err(PluginError::UntrustedRelease);
         }
         self.trust.verify(receipt, now, None)
+    }
+
+    pub fn authorize_skill_install(&self, package_id: &str, now: u64) -> Result<VerifiedSkillPackage, PluginError> {
+        let cached = self.cached.as_ref().ok_or(PluginError::CatalogUnavailable)?;
+        if cached.is_stale(now) || cached.stored.envelope.sequence != self.checkpoint.sequence { return Err(PluginError::ReleaseExpired); }
+        let receipt = cached.stored.envelope.skill_releases.iter().find(|item| item.release.package_id == package_id && !item.revoked).ok_or(PluginError::UntrustedRelease)?;
+        self.trust.verify_skill_release(receipt, now, None)?;
+        let inventory = cached.stored.envelope.views.iter().find(|view| view.package_id == package_id).ok_or(PluginError::ArtifactMismatch)?;
+        let files = inventory.files.iter().map(|file| {
+            let value = cached.portable_file_bytes(package_id, &file.path).ok_or(PluginError::ArtifactMismatch)?;
+            Ok((file.path.clone(), value.to_vec()))
+        }).collect::<Result<BTreeMap<_, _>, PluginError>>()?;
+        Ok(VerifiedSkillPackage { receipt: receipt.clone(), inventory: inventory.clone(), files, accepted_at: now })
     }
 
     /// Resolve main once; every subsequent tree/file request carries that immutable commit.
@@ -770,6 +828,17 @@ impl MarketplaceClient {
                         &prior.archive.sha256,
                     )
                 {
+                    return Err(PluginError::ArtifactMismatch);
+                }
+            }
+        }
+        for receipt in envelope.skill_releases.iter().filter(|r| !r.revoked) {
+            for prior in self.checkpoint.statements.iter().filter(|fact| fact.envelope.not_before <= fact.authenticated_at && fact.envelope.expires_at > fact.authenticated_at)
+                .flat_map(|fact| fact.envelope.skill_releases.iter().filter(move |r| r.not_before <= fact.authenticated_at && r.expires_at > fact.authenticated_at))
+                .filter(|r| !r.revoked && r.release.package_id == receipt.release.package_id && self.trust.authenticate_skill_receipt(r).is_ok()) {
+                if receipt.release.release_sequence < prior.release.release_sequence { return Err(PluginError::DowngradeRejected); }
+                if receipt.release.release_sequence == prior.release.release_sequence && (receipt.archive.sha256 != prior.archive.sha256 || receipt.release.files_digest != prior.release.files_digest)
+                    && !archive_is_revoked(&self.checkpoint.revoked_archives, &prior.release.package_id, &prior.archive.sha256) {
                     return Err(PluginError::ArtifactMismatch);
                 }
             }
@@ -1072,6 +1141,8 @@ fn verify_tree(
         .filter(|r| !r.revoked)
         .map(|r| (r.release.package_id.as_str(), r))
         .collect();
+    let active_skills: BTreeMap<_, _> = envelope.skill_releases.iter().filter(|r| !r.revoked)
+        .map(|r| (r.release.package_id.as_str(), r)).collect();
     for view in &envelope.views {
         if !valid_domain_id(&view.package_id)
             || view.source_path != format!("./published/{}", view.package_id)
@@ -1081,9 +1152,6 @@ fn verify_tree(
         {
             return Err(PluginError::InvalidContract);
         }
-        let receipt = active
-            .get(view.package_id.as_str())
-            .ok_or(PluginError::ArtifactMismatch)?;
         let prefix = format!("published/{}/", view.package_id);
         let mut relative = BTreeSet::new();
         for file in &view.files {
@@ -1106,6 +1174,38 @@ fn verify_tree(
             .get(&format!("{prefix}plugin.json"))
             .ok_or(PluginError::ArtifactMismatch)?;
         let parsed = parse_plugin_manifest(root)?;
+        if let Some(receipt) = active_skills.get(view.package_id.as_str()) {
+            if active.contains_key(view.package_id.as_str()) || sha256(&canonical_bytes(&view.files)?) != receipt.release.files_digest {
+                return Err(PluginError::ArtifactMismatch);
+            }
+            parsed.verify_skill_receipt(&receipt.release)?;
+            if !relative.contains("plugin.json") || !relative.iter().any(|p| p.starts_with("skills/") && p.ends_with("/SKILL.md")) {
+                return Err(PluginError::InvalidContract);
+            }
+            for path in &relative {
+                if *path == "plugin.json" || *path == "README.md" { continue; }
+                let Some(rest) = path.strip_prefix("skills/") else { return Err(PluginError::UnsafeArchive); };
+                let (skill, _) = rest.split_once('/').ok_or(PluginError::InvalidContract)?;
+                if !valid_domain_id(skill) || !relative.contains(format!("skills/{skill}/SKILL.md").as_str()) {
+                    return Err(PluginError::InvalidContract);
+                }
+                let extension = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+                if matches!(extension.as_str(), "exe" | "dll" | "pyd" | "so" | "dylib" | "zip" | "yak" | "key" | "pem") {
+                    return Err(PluginError::UnsafeArchive);
+                }
+                if path.ends_with(".md") && files.get(&format!("{prefix}{path}")).is_some_and(|bytes| std::str::from_utf8(bytes).is_err() || bytes.contains(&0)) {
+                    return Err(PluginError::InvalidContract);
+                }
+                if path.ends_with("/SKILL.md") && !rest.trim_end_matches("/SKILL.md").contains('/') {
+                    let content = files.get(&format!("{prefix}{path}")).ok_or(PluginError::ArtifactMismatch)?;
+                    let (name, _) = crate::plugins::skill_files::frontmatter(&[("SKILL.md".into(), content.clone())]).map_err(|_| PluginError::InvalidContract)?;
+                    if name != skill { return Err(PluginError::InvalidContract); }
+                }
+            }
+            discoveries.push(serde_json::json!({"name":parsed.identity.package_id,"source":{"source":"local","path":view.source_path},"policy":{"installation":"AVAILABLE","authentication":"ON_USE"},"category":"Engineering Design"}));
+            continue;
+        }
+        let receipt = active.get(view.package_id.as_str()).ok_or(PluginError::ArtifactMismatch)?;
         parsed.verify_receipt(&receipt.release)?;
         let native = parsed.native.as_ref().ok_or(PluginError::InvalidContract)?;
         if ![
@@ -1116,9 +1216,6 @@ fn verify_tree(
         ]
         .iter()
         .all(|p| relative.contains(p))
-            || !relative
-                .iter()
-                .any(|p| p.starts_with("skills/") && p.ends_with("/SKILL.md"))
             || relative.contains("mcp.json")
         {
             return Err(PluginError::InvalidContract);
@@ -1130,6 +1227,14 @@ fn verify_tree(
             return Err(PluginError::ArtifactMismatch);
         }
         for path in &relative {
+            if let Some(rest) = path.strip_prefix("skills/") {
+                let (skill, _) = rest.split_once('/').ok_or(PluginError::InvalidContract)?;
+                if skill.is_empty()
+                    || !relative.contains(format!("skills/{skill}/SKILL.md").as_str())
+                {
+                    return Err(PluginError::InvalidContract);
+                }
+            }
             let extension = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
             let portable = matches!(
                 *path,
@@ -1158,7 +1263,7 @@ fn verify_tree(
         }
         discoveries.push(serde_json::json!({"name":parsed.identity.package_id,"source":{"source":"local","path":view.source_path},"policy":{"installation":"AVAILABLE","authentication":"ON_USE"},"category":"Engineering Design"}));
     }
-    if names.len() != active.len()
+    if names.len() != active.len() + active_skills.len()
         || files
             .keys()
             .filter(|p| p.starts_with("published/"))

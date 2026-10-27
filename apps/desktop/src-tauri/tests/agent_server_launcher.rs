@@ -11,7 +11,7 @@ fn public_launcher_contract_is_available() {
     #[cfg(not(windows))]
     assert!(command.program.ends_with("python"));
     assert_eq!(&command.args[..3], ["-m", "langgraph_cli", "dev"]);
-    assert!(command
+    assert!(!command
         .args
         .iter()
         .any(|argument| argument == "--no-reload"));

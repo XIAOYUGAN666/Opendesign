@@ -163,7 +163,7 @@ pub fn signed_package_with_configuration_and_slots(
         ("README.md", b"Synthetic transaction fixture".to_vec()),
         (
             "skills/fixture/SKILL.md",
-            b"Synthetic fixture skill; engineering runtime not available".to_vec(),
+            b"---\nname: fixture\ndescription: Synthetic fixture skill\n---\nSynthetic fixture skill; engineering runtime not available".to_vec(),
         ),
     ];
     if package_id == "dlubal-rfem" && !native {

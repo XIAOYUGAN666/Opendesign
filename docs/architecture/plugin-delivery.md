@@ -19,6 +19,14 @@
 
 RFEM 0.1.1、Rhino 0.1.15、市场序号 1 已最终批准并公开，匿名下载、生产 Host 验签／安装、正式来源刷新和离线缓存已复验。后续发行仍须最终确认。生成、签名与 CI 的操作说明由插件仓库[发行文档](https://github.com/XIAOYUGAN666/opendesign-plugins/blob/main/docs/releasing.md)维护。
 
+## 插件展示资源
+
+根 `plugin.json` 的 `extensions.com.openai.interface` 提供名称、长短说明、开发者、分类、能力标签、HTTPS 链接、品牌色及 `logo`/`composerIcon` 的可选深色变体。这里只复用展示字段，不实现截图图库、建议提示词或 `defaultPrompt` 行为。图片放在插件根 `assets/`，来源及摘要由同目录 `SOURCES.json` 记录，随自包含制品和已签名 portable inventory 交付；正式市场仍只能从已批准的制品生成。
+
+Host 的展示投影不返回文件路径。`read_plugin_asset` 只接受 package ID、展示摘要及不透明资源 ID，读取已安装签名库存或未安装插件的签名市场库存，并检查版本及摘要；SVG 禁止外部资源并转换为有界 PNG 后经 typed IPC 返回。图片单文件不超过 1 MiB，市场仍保留 8 MiB 总量限制。`open_plugin_link` 仅按声明的链接用途打开已验证、无内嵌凭据的 HTTPS 地址，不接受任意 URL。
+
+已安装插件的文字和图片共同绑定已安装版本；市场刷新不会提前替换其图标。更新成功后的 Host 快照刷新触发新摘要读取，迟到结果不得覆盖新版本。缺少可选字段的旧插件保留默认展示，图片解码失败回退通用图标，信任校验失败保持原错误类别。Frontend 只使用有界内存图片缓存，聊天引用继续沿用稳定 package identity，不将图片或展示元数据写入模型消息、checkpoint 或运行权限。
+
 ## 安装、配置与工程连接
 
 可信安装独立于工程软件、原生激活和业务凭据。安装默认开启；缺 RFEM Key 时保留安装与预览，Rhino 不存在或未运行时延迟原生步骤。普通配置保存不要求提交业务 Key。

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-package-skill-references"
+description = "Enables the list_package_skill_references command without any pre-configured scope."
+commands.allow = ["list_package_skill_references"]
+
+[[permission]]
+identifier = "deny-list-package-skill-references"
+description = "Denies the list_package_skill_references command without any pre-configured scope."
+commands.deny = ["list_package_skill_references"]

@@ -71,7 +71,6 @@ pub fn development_agent_server_command(
             "--config",
             "langgraph.json",
             "--no-browser",
-            "--no-reload",
             "--host",
             "127.0.0.1",
             "--port",
@@ -104,15 +103,9 @@ fn development_agent_server_command_with_config(
             .unwrap_or_else(|| "langgraph.json".to_string()),
     );
     args.extend(
-        [
-            "--no-browser",
-            "--no-reload",
-            "--host",
-            "127.0.0.1",
-            "--port",
-        ]
-        .into_iter()
-        .map(str::to_string),
+        ["--no-browser", "--host", "127.0.0.1", "--port"]
+            .into_iter()
+            .map(str::to_string),
     );
     args.push(port.to_string());
     Ok(AgentServerCommand {
@@ -689,10 +682,23 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
-    fn development_command_disables_the_file_watcher_for_persistent_agent_state() {
+    fn development_command_uses_the_official_cli_reload_default() {
         let command = development_agent_server_command(2024, None);
 
-        assert!(command
+        assert!(!command
+            .args
+            .iter()
+            .any(|argument| argument == "--no-reload"));
+    }
+
+    #[test]
+    fn configured_development_command_uses_the_official_cli_reload_default() {
+        let config =
+            super::super::types::AgentServerStartContext::for_test(None).launch_config(2024);
+        let command = super::development_agent_server_command_with_config(2024, &config)
+            .expect("configured development command");
+        assert_eq!(&command.args[..3], ["-m", "langgraph_cli", "dev"]);
+        assert!(!command
             .args
             .iter()
             .any(|argument| argument == "--no-reload"));
@@ -760,6 +766,70 @@ mod tests {
         assert!(error
             .to_string()
             .contains("development environment unavailable"));
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn owned_child_stays_alive_while_the_watcher_replaces_its_worker() {
+        use std::process::Stdio;
+
+        use tokio::{
+            io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+            process::Command,
+            time::{timeout, Duration},
+        };
+
+        use super::{AgentServerChild, ProductionChild};
+        use crate::process_tree::ProcessTreeGuard;
+
+        const CREATE_SUSPENDED: u32 = 0x0000_0004;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        let script = "$first = Start-Process -FilePath powershell.exe -ArgumentList '-NoProfile','-NonInteractive','-Command','exit 0' -WindowStyle Hidden -PassThru; $first.WaitForExit(); Write-Output 'reloading'; [Console]::ReadLine() | Out-Null; $second = Start-Process -FilePath powershell.exe -ArgumentList '-NoProfile','-NonInteractive','-Command','Start-Sleep -Seconds 60' -WindowStyle Hidden -PassThru; Write-Output $second.Id; [Console]::ReadLine() | Out-Null";
+        let mut watcher = Command::new("powershell.exe");
+        watcher
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_SUSPENDED | CREATE_NEW_PROCESS_GROUP);
+        let mut root = watcher.spawn().expect("owned watcher");
+        let pid = root.id().expect("watcher pid");
+        let process_tree = ProcessTreeGuard::attach_and_resume(pid).expect("owned watcher tree");
+        let mut input = root.stdin.take().expect("watcher input");
+        let mut output = BufReader::new(root.stdout.take().expect("watcher output"));
+        let mut phase = String::new();
+        timeout(Duration::from_secs(5), output.read_line(&mut phase))
+            .await
+            .expect("first worker exit deadline")
+            .expect("reload phase read");
+        assert_eq!(phase.trim(), "reloading");
+        let mut owned = ProductionChild {
+            child: root,
+            pid,
+            process_tree: Some(process_tree),
+        };
+        assert!(!owned
+            .has_exited()
+            .await
+            .expect("watcher survives worker exit"));
+        input
+            .write_all(b"continue\n")
+            .await
+            .expect("allow worker replacement");
+        phase.clear();
+        timeout(Duration::from_secs(5), output.read_line(&mut phase))
+            .await
+            .expect("replacement worker deadline")
+            .expect("replacement pid read");
+        assert!(phase.trim().parse::<u32>().is_ok());
+        assert!(!owned
+            .has_exited()
+            .await
+            .expect("watcher owns replacement worker"));
+        owned
+            .force_shutdown()
+            .await
+            .expect("owned fixture tree cleanup");
     }
 
     #[cfg(windows)]

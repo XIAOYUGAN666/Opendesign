@@ -31,11 +31,8 @@ describe("Conversation page", () => {
 
     const status = screen.getByRole("status");
     expect(status).toHaveTextContent(message);
-    expect(status).toHaveAttribute("aria-label", message);
-    expect(screen.getByText(message)).toHaveClass("sr-only");
-    expect(
-      document.querySelectorAll('[data-slot="skeleton"]').length,
-    ).toBeGreaterThan(0);
+    expect(status).toHaveTextContent("正在加载对话");
+    expect(document.querySelector('[data-slot="spinner"]')).toBeInTheDocument();
   });
 
   test.each([
@@ -101,7 +98,7 @@ describe("Conversation page", () => {
     render(<ConversationPage />);
 
     expect(screen.getByRole("alert")).toHaveTextContent(message);
-    const button = screen.queryByRole("button", { name: "重试" });
+    const button = screen.queryByRole("button", { name: "重新加载" });
     if (error.retryable) {
       expect(button).toBeInTheDocument();
       fireEvent.click(button!);

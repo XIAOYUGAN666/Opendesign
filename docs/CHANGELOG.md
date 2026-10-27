@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-10-25 — 统一线程读取与原生 Agent 传输
+
+- 线程切回热路径复用 Workspace HTTP/SDK 生命周期资源，保留逐次授权核对；运行摘要与来源索引改为当前 Thread 单次派生，稳定组件引用，减少重复计算。加载、超时与错误反馈规则保持原有语义；真实产品耗时与简化 fixture 分别验收。
+
+- Desktop 开发启动改为官方 `langgraph dev` 默认重载配置，删除禁用重载的产品启动参数与旧模式分支。当前锁定的 Uvicorn Windows 重载存在上游阻塞；未合并修复仅在隔离 overlay 中验证，尚未采用。
+
+- 线程入口统一处理加载、失败与显式重读；有效空线程正常显示，重试不重放运行、审批或结束请求。复用官方已访问 Runtime，快速读取不闪现加载页，持续超过 150 毫秒才显示统一提示；原位刷新保留草稿与附件。
+- Windows 官方 SDK 经连接和窗口绑定的原生 HTTP 适配器读取 Agent，后台实时流不再占用 WebView 的 HTTP/1 连接池。只读图在 Agent 启动预热并按进程共享，checkpoint 仍每次从权威持久层读取。边界及代价见 [ADR 0017](architecture/adr/0017-use-scoped-native-agent-http.md)。
+
 ## 2026-10-20 — 统一官方插件与 Stable 市场
 
 - 已批准并发布 RFEM 0.1.1、Rhino 0.1.15 和市场序号 1；正式发现使用生成的 Stable 视图，Windows 安装使用独立签名制品。匿名下载、Host 验签、正式来源刷新和安装均有独立证据。

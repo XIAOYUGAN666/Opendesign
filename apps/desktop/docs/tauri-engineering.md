@@ -1,5 +1,9 @@
 # Tauri Core 工程规范
 
+## Agent HTTP 字节传输
+
+`agent_server/http_transport.rs` 只负责当前 Ready Agent 连接的网络 IO，四个窄 IPC 的输入/输出由 Rust JsonSchema 导出，Frontend 不手写重复 DTO。请求绑定调用窗口和连接 generation；生命周期替换、窗口销毁、取消和 EOF 回收资源。reqwest 强制 `no_proxy`、直接 loopback 和禁止重定向，授权只来自 lifecycle 的 UI principal。网络读取取消不发送 Agent 任务取消；原生错误不回退浏览器。不得把这条路径扩为任意 URL 代理或业务协议 owner。具体取舍见 [ADR 0017](../../../docs/architecture/adr/0017-use-scoped-native-agent-http.md)。
+
 状态：已接受的目标工程规范；现有代码未满足的部分属于演进约束。
 
 最后复核：2026-09-26
@@ -12,9 +16,9 @@
 
 ## 固定技术与项目形态
 
-`skills/` 是独立于 Provider 的 Host skill owner：`resources/skills/` 内置离线签名目录和真实 RFEM 技能包；签名发布私钥只保存在受保护的用户目录，不打入仓库或应用。Tauri 校验 publisher、文件摘要、文件数量/大小与相对路径后展示目录；原生 folder picker 捕获本机私有副本。安装记录、信任确认和待卸载状态保存在 app data 的 `skills/`，版本化 state 文件与摘要 commit marker 避免 Windows 配置目录不支持 rename 时暴露半写状态。Host 在 Agent ready 前用私有 runtime token 发布技能快照，之后安装/信任/卸载重新同步；runtime token 与原始路径均不能进入 WebView。插件 inventory 接受后，仍由同一 SkillManager 将独立导入与已开启插件的签名 Skills 合并发布；启动前置 bootstrap 仅含独立导入，不提前移动 Provider reconciliation。插件文件只从已验真的签名 inventory 有界读取，发布使用单一发送锁、真实 ACK 与有界 revision 重查。普通开关等待该发布确认，失败保留已保存的 desired 状态并返回真实错误，旧逻辑任务持有的资源继续保留。Agent 的 Pydantic wire source 生成 OpenAPI、JSON Schema 与 Rust consumer，不手工复制另一份协议。
+技能由 `PluginManager` 的包记录管理。官方包使用已验签的市场清单；本机导入先捕获有界私有候选，展示内容并由用户确认整包信任。包和技能开关保存在 Host 包记录中，更新按技能标识保留选择；卸载需等待 Agent 确认撤回后清理应用副本。原始导入路径与 runtime token 不进入 WebView。包专用快照发布器在 Agent ready 前发布可信本机包，并在插件 inventory 接受后加入启用的插件技能；发布结果与 Agent 的 generation、revision 和摘要核对。Agent 的 Pydantic wire source 生成 OpenAPI、JSON Schema 与 Rust consumer。
 
-技能发布私钥为 32 字节 Ed25519 seed，由发布者在仓库外的受限用户目录保管。本机发布时从 `apps/desktop/src-tauri` 执行 `$env:SKILL_SIGNING_KEY_FILE = '<受限用户目录中的私钥文件>'; cargo run --features build-tools --bin build_skill_catalog`；只读复验执行 `cargo run --features build-tools --bin build_skill_catalog -- --check`。三个构建／契约工具位于 `tools/`，需要显式 `build-tools` feature，不能随应用 installer 打包。不要将私钥、seed 或环境变量值写入日志、文档、测试快照或发行资源。提交的 `resources/skills/` 必须经内置 production 公钥复验；仅有本机开发构建通过不等于 installer 已包含并加载该资源。
+纯技能制品的构建、验签与市场候选工具位于独立的 `opendesign-plugins` 仓库。合成签名测试不证明正式制品已经发布，也不替代真实 Tauri 和 Provider 验收。
 
 - Tauri v2、Rust、Cargo。
 - Tauri async runtime/Tokio。
@@ -118,8 +122,10 @@ src-tauri/
 
 ## Process lifecycle
 
+Windows reload verification remains blocked with pinned Uvicorn 0.49.0: the official watcher detects changes but its worker shutdown can hang. Upstream maintainer [PR 3082](https://github.com/Kludex/uvicorn/pull/3082) passed three isolated real LangGraph reloads with checkpoint/Store retention using a temporary source overlay; it is unmerged and is not installed or pinned here. Launcher argument tests and owned process-tree replacement tests do not establish working hot reload with the current dependency lock.
+
 - Agent Server 与 api-server 都有明确 prerequisite、start transition、readiness probe、port allocation、30 秒 deadline、内部 cleanup、process-tree reaping 与 bounded exit cleanup。
-- Desktop development Agent child runs the repository `.venv` Python directly with `-m langgraph_cli dev --no-reload`: LangGraph's local persistence files must not trigger its own source watcher and restart the authority that owns the permission profile. Tauri owns that process group and, on Windows, attaches to its console if the GUI host has none before sending CTRL+BREAK. On application exit, Tauri gives the Agent child up to thirty seconds for graceful persistence shutdown; signal failure and timeout are reported after forced tree cleanup. A debug-only `TAURI_TEST_MODE=1` seam may be used for acceptance only when `AGENT_SERVER_TEST_STATE_DIR` is a validated direct `%TEMP%\\opendesign-phase6-agent-<run-id>` child and `AGENT_SERVER_TEST_CONFIG` is a file inside that directory; it uses the repository Agent Python environment while keeping the child CWD in the temporary directory. Release builds and invalid/missing paths do not enable this seam.
+- Desktop development Agent child runs the repository `.venv` Python directly with `-m langgraph_cli dev`, the repository-environment entry point for official `langgraph dev`: development uses the official default Python-source watcher. Normal checkpoint/Store/lock writes do not match that source filter. Tauri owns the watcher parent and replacement workers; it does not supervise code changes with a second watcher. Tauri owns that process group and, on Windows, attaches to its console if the GUI host has none before sending CTRL+BREAK. On application exit, Tauri gives the Agent child up to thirty seconds for graceful persistence shutdown; signal failure and timeout are reported after forced tree cleanup. A debug-only `TAURI_TEST_MODE=1` seam may be used for acceptance only when `AGENT_SERVER_TEST_STATE_DIR` is a validated direct `%TEMP%\\opendesign-phase6-agent-<run-id>` child and `AGENT_SERVER_TEST_CONFIG` is a file inside that directory; it uses the repository Agent Python environment while keeping the child CWD in the temporary directory. Release builds and invalid/missing paths do not enable this seam.
 - `Builder::setup` 在每个 Tauri application process lifetime 中先异步启动 API，再在 API ready 后给 Agent child 注入受限 `API_SERVER_URL` 与 agent principal；API failure 不阻止 Agent start，但 Workspace execution fail closed。Agent `/ok` ready 后，lifecycle 使用独立 memory-only runtime principal 调用固定 `/workspace-runtime/reconcile`，reconcile 成功前不发布 ready。managed lifecycle state 持有各自 child、实际 loopback URL 与 in-flight completion，直到 application exit 先清理 Agent、再清理 API。React mount/refresh 不负责启动。
 - 页面只可调用 `retry_agent_server`、`get_agent_server_status`、`retry_api_server`、`get_api_server_status` 和 `pick_workspace_folder`；retry 是各自独立的用户明确操作。没有公开 stop/restart/log command，也不自动 restart。
 - setup/retry/readiness/exit 结果未知时不 blind retry；先查询真实 process/health state。

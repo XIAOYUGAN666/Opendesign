@@ -37,6 +37,7 @@ $requiredDocuments = @(
   "docs/architecture/adr/0014-use-managed-rhino-bridge-and-yak-lifecycle.md",
   "docs/architecture/adr/0015-use-thread-scoped-execution-environments.md",
   "docs/architecture/adr/0016-use-local-chat-attachments.md",
+  "docs/architecture/adr/0017-use-scoped-native-agent-http.md",
   "docs/development/setup.md",
   "docs/development/testing.md",
   "docs/development/troubleshooting.md",

@@ -83,6 +83,7 @@
 - [apps/backend/api-server/docs/architecture.md](../apps/backend/api-server/docs/architecture.md)
 
 - [docs/architecture/adr/0016-use-local-chat-attachments.md](architecture/adr/0016-use-local-chat-attachments.md)
+- [docs/architecture/adr/0017-use-scoped-native-agent-http.md](architecture/adr/0017-use-scoped-native-agent-http.md)
 
 ## 状态用语
 

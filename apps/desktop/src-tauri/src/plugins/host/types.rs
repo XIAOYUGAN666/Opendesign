@@ -129,6 +129,33 @@ pub struct PluginViewV2 {
 
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PluginSkillV1 {
+    pub skill_id: String,
+    pub description: String,
+    pub enabled: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PluginSkillsV1 {
+    pub package_id: String,
+    #[schemars(range(max = MAX_REVISION))]
+    pub revision: u64,
+    pub skills: Vec<PluginSkillV1>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PluginSkillPreviewV1 {
+    pub package_id: String,
+    pub skill_id: String,
+    #[schemars(range(max = MAX_REVISION))]
+    pub revision: u64,
+    pub markdown: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginLifecycleHintV2 {
     pub package_id: String,
     pub revision: u64,
@@ -161,6 +188,8 @@ pub struct SignedMarketplaceV1 {
     pub sequence: u64,
     pub marketplace_sha256: String,
     pub releases: Vec<super::catalog::SignedReleaseV1>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skill_releases: Vec<super::catalog::SignedSkillReleaseV1>,
     pub views: Vec<StableViewInventoryV1>,
     pub publisher_key_id: String,
     pub not_before: u64,

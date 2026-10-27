@@ -37,6 +37,7 @@ Tauri v2
                       └─ ArtifactHeader + ArtifactEmpty
 
 MyAssistantProvider ── official useStreamRuntime + LangGraph SDK/HTTP ──> Agent Server
+Windows SDK fetch ── scoped create/send/read/cancel IPC ──> Tauri reqwest ── direct loopback ──> Agent Server
 Tauri Builder::setup ──> local development api-server child ── validated URL only ──> Agent Server child
 React ── lifecycle status subscription/query + explicit retry IPC ──> Tauri
 Tauri native folder/knowledge-file picker ── internal authenticated HTTP intent ──> api-server
@@ -52,6 +53,8 @@ Agent Server ── standard MCP ──> Provider
 开发态 bootstrap 顺序是：Tauri `Builder::setup` 先固定启动 `apps/backend/api-server`，在 loopback `/ok` 返回必需的 `ok=true`、`service=api-server`、`schemaVersion=1` 后把经校验的 URL 与 agent principal 注入 Agent Server child；API 失败时 Agent Server 仍可启动，但 Workspace execution fail closed。随后启动 `apps/backend/agent-server` 的固定 `uv run langgraph dev`，优先 `127.0.0.1:2024`、冲突时回退 ephemeral port，并按 LangGraph `/ok` 探测。Agent ready 后，Tauri 使用独立 runtime principal 调用固定 `/workspace-runtime/reconcile`。插件由用户显式启动；Tauri 校验已安装 artifact、从 Credential Manager 读取密钥并用匿名管道启动 Provider，再以 Host snapshot/renew/drain route 连接 Agent。应用退出按 Provider、Agent Server、API Server 顺序清理。
 
 ## Frontend 与 lifecycle boundary
+
+Windows Agent HTTP 的网络字节由 Tauri 受控转发，协议与权威状态仍由官方 SDK 和 Agent Server 拥有；请求绑定当前 lifecycle 连接及调用窗口，禁代理、重定向和通用目的地址，取消读取不取消任务。浏览器开发保留浏览器 HTTP。边界扩展及维护代价见 [ADR 0017](adr/0017-use-scoped-native-agent-http.md)。
 
 `src/lib/agent-server/agent-server-lifecycle.ts` 负责 `retry/getStatus/subscribe` Tauri command/event 的 typed validation 和 E2E client selection；`src/hooks/use-agent-server-lifecycle.ts` 负责页面可见的 selecting、booting、readiness、ready、failed 和显式 retry 状态。它们不在 React mount/refresh 时启动进程、不执行 model/tool、不监督进程，也不保存远端 thread/checkpoint 副本。
 

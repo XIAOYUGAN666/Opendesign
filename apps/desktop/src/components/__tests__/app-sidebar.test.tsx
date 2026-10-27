@@ -9,6 +9,10 @@ const mockUseWorkspaceSelection = jest.fn();
 const mockUseThreadListStatus = jest.fn();
 const mockUsePathname = jest.fn(() => "/");
 const mockPush = jest.fn();
+const mockUseThreadLoading = jest.fn();
+jest.mock("@/components/chat/thread-loading-context", () => ({
+  useThreadLoading: () => mockUseThreadLoading(),
+}));
 
 jest.mock("next/navigation", () => ({
   usePathname: () => mockUsePathname(),
@@ -107,6 +111,7 @@ describe("AppSidebar", () => {
   const reload = jest.fn(async () => undefined);
 
   beforeEach(() => {
+    mockUseThreadLoading.mockReturnValue(null);
     window.localStorage.clear();
     mockUseAgentServerRuntime.mockReset();
     mockUseWorkspaceRuntime.mockReset();
@@ -232,20 +237,28 @@ describe("AppSidebar", () => {
     ).toBeGreaterThan(0);
   });
 
-  it("opens the conversation route after starting a new thread from knowledge", () => {
-    const reset = jest.fn();
-    mockUsePathname.mockReturnValue("/knowledge");
-    mockUseWorkspaceSelection.mockReturnValue({
-      reset,
-      store: { get: jest.fn(() => null) },
-    });
-    renderSidebar("ready");
+  it.each([false, true])(
+    "starts a new thread through the optional loading owner from knowledge (%s)",
+    (withLoading) => {
+      const newThread = jest.fn().mockResolvedValue(undefined);
+      if (withLoading) mockUseThreadLoading.mockReturnValue({ newThread });
+      const reset = jest.fn();
+      mockUsePathname.mockReturnValue("/knowledge");
+      mockUseWorkspaceSelection.mockReturnValue({
+        reset,
+        store: { get: jest.fn(() => null) },
+      });
+      renderSidebar("ready");
 
-    fireEvent.click(screen.getByRole("button", { name: "新对话" }));
+      expect(
+        fireEvent.click(screen.getByRole("button", { name: "新对话" })),
+      ).toBe(!withLoading);
 
-    expect(reset).toHaveBeenCalledTimes(1);
-    expect(mockPush).toHaveBeenCalledWith("/");
-  });
+      expect(reset).toHaveBeenCalledTimes(1);
+      expect(mockPush).toHaveBeenCalledWith("/");
+      expect(newThread).toHaveBeenCalledTimes(withLoading ? 1 : 0);
+    },
+  );
 
   it("uses a static workspaces label instead of a global history toggle", () => {
     renderSidebar("ready");

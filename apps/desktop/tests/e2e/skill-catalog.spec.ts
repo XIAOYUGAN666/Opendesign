@@ -1,63 +1,40 @@
 import { expect, test } from "@playwright/test";
 
-test("plugin and skill routes remain separate, and skill cards open a two-column detail", async ({
+test("a skill package opens as a page and preserves individual switches", async ({
   page,
 }) => {
-  await page.goto("/plugins");
+  await page.goto("/plugins/skills");
+  await expect(page.getByRole("note")).toContainText("SKILL_E2E_FIXTURE_ONLY");
+  await page.getByRole("button", { name: /Fixture First/ }).click();
+  await expect(page.getByRole("button", { name: "返回技能" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "技能 2" })).toBeVisible();
+  await page.getByRole("button", { name: /Fixture Second/ }).click();
   await expect(
-    page.getByRole("navigation", { name: "插件页面导航" }),
-  ).toBeVisible();
-  await expect(page.getByRole("list", { name: "插件目录" })).toHaveClass(
-    /md:grid-cols-2/u,
-  );
-  await page.getByRole("link", { name: "技能" }).click();
-  await expect(page).toHaveURL(/\/plugins\/skills$/u);
-  await expect(page.getByRole("list", { name: "技能目录" })).toHaveClass(
-    /md:grid-cols-2/u,
-  );
-  const item = page.getByRole("button", { name: "查看技能 RFEM 木结构工程" });
-  await expect(item).toBeVisible();
-  await expect(item.getByLabel("未安装")).toBeVisible();
-  await item.click();
-  await expect(page).toHaveURL(
-    /\/plugins\/skills\?skill=rfem-timber-engineering$/u,
-  );
-  await expect(page.getByRole("dialog")).toContainText("关于");
+    page.getByRole("dialog", { name: "Fixture Second" }),
+  ).toContainText("Synthetic browser fixture");
+  await page.keyboard.press("Escape");
+  const skill = page.getByRole("switch", { name: "启用 Fixture Second" });
+  await skill.click();
+  await expect(skill).not.toBeChecked();
+  const pack = page.getByRole("switch", { name: "启用技能包" });
+  await pack.click();
+  await expect(skill).toBeDisabled();
+  await pack.click();
+  await expect(skill).not.toBeChecked();
+  await page.getByRole("button", { name: "返回技能" }).click();
   await expect(
-    page.getByRole("region", { name: "技能文件预览" }),
+    page.getByRole("heading", { name: "技能", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "关闭详情" }).click();
-  await expect(page).toHaveURL(/\/plugins\/skills$/u);
-  await page.getByRole("link", { name: "插件", exact: true }).last().click();
-  await expect(page).toHaveURL(/\/plugins$/u);
 });
 
-test("uninstalling a plugin with the same display name preserves the independent skill identity", async ({
+test("local import previews candidate skills before one trust confirmation", async ({
   page,
 }) => {
-  await page.goto("/plugins");
-  await expect(page.getByText(/PLUGIN_E2E_FIXTURE_ONLY/u)).toBeVisible();
-  await page.evaluate(() =>
-    window.__pluginE2E.patch("rhino", { displayName: "RFEM 木结构工程" }),
-  );
-  await page.getByRole("button", { name: "刷新插件" }).click();
-  await page.getByRole("button", { name: /^RFEM 木结构工程/u }).click();
-  await expect(page).toHaveURL(/\/plugins\?package=rhino$/u);
-  await page.getByRole("button", { name: "安装", exact: true }).click();
-  await expect(page.getByRole("switch", { name: "启用插件" })).toBeChecked();
-  await page.getByRole("button", { name: "卸载", exact: true }).click();
-  await page.getByRole("button", { name: "确认卸载" }).click();
-  await expect(
-    page.getByRole("button", { name: "安装", exact: true }),
-  ).toBeEnabled();
-  await page.getByRole("button", { name: "关闭详情" }).click();
-  await page.getByRole("link", { name: "技能", exact: true }).click();
-  await page.getByRole("button", { name: "查看技能 RFEM 木结构工程" }).click();
-  await expect(page).toHaveURL(
-    /\/plugins\/skills\?skill=rfem-timber-engineering$/u,
-  );
-  await expect(page.getByRole("dialog")).toContainText("随应用内置");
-  await expect(
-    page.getByRole("region", { name: "技能文件预览" }),
-  ).toContainText("RFEM 木结构工程");
+  await page.goto("/plugins/skills");
+  await page.getByRole("button", { name: "导入本机技能" }).click();
+  const candidate = page.getByRole("dialog", { name: "确认信任技能包" });
+  await candidate.getByRole("button", { name: /预览 Fixture First/ }).click();
+  await expect(candidate).toContainText("Synthetic browser fixture");
+  await candidate.getByRole("button", { name: "确认信任并导入" }).click();
+  await expect(page.getByText(/尚未同步到 Agent/)).toBeVisible();
 });

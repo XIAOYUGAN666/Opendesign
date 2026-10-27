@@ -14,17 +14,20 @@ def digest(value: bytes) -> str:
     return "sha256:" + hashlib.sha256(value).hexdigest()
 
 
-def snapshot(*, source: str = "bundled", trusted: bool = True, revision: int = 1) -> dict:
+def snapshot(*, revision: int = 1) -> dict:
     content = b"---\nname: sample-skill\ndescription: Sample skill.\n---\n# Sample\n"
     inventory = [{"relativePath": "SKILL.md", "sha256": digest(content), "sizeBytes": len(content)}]
     total_digest = digest(json.dumps(inventory, separators=(",", ":")).encode("utf-8"))
+    package_id = "local-test"
+    source_id = "package-" + hashlib.sha256(("local\0" + package_id).encode()).hexdigest()[:16]
     return {
         "schemaVersion": 1,
         "hostGeneration": "host-generation-1",
         "revision": revision,
         "skills": [{
-            "id": "sample-skill", "digest": total_digest, "source": source,
-            "trusted": trusted,
+            "id": source_id + "--sample-skill", "digest": total_digest, "source": "package",
+            "trusted": True,
+            "sourceIdentity": {"kind": "package", "sourceId": source_id, "skillId": "sample-skill", "packageIdentity": {"kind": "local", "packageId": package_id}, "contentDigest": total_digest},
             "files": [{"relativePath": "SKILL.md", "digest": digest(content),
                        "contentBase64": base64.b64encode(content).decode("ascii")}],
         }],
@@ -38,6 +41,7 @@ def test_host_snapshot_accepts_crlf_skill_file(tmp_path):
     value["skills"][0]["files"][0]["digest"] = digest(content)
     inventory = [{"relativePath": "SKILL.md", "sha256": digest(content), "sizeBytes": len(content)}]
     value["skills"][0]["digest"] = digest(json.dumps(inventory, separators=(",", ":")).encode("utf-8"))
+    value["skills"][0]["sourceIdentity"]["contentDigest"] = value["skills"][0]["digest"]
     registry = SkillRuntimeRegistry(tmp_path)
     assert registry.publish(SkillHostSnapshotV1.model_validate(value))["skills"][0]["synced"]
 
@@ -74,22 +78,26 @@ async def test_host_snapshot_rejects_invalid_generation_or_digest(application):
 
 
 @pytest.mark.asyncio
-async def test_local_activation_requires_digest_trust(application, tmp_path):
+async def test_package_snapshot_is_enabled_by_host_and_legacy_activation_is_absent(application):
     async with httpx.AsyncClient(transport=httpx.ASGITransport(application), base_url="http://127.0.0.1:8199") as client:
         headers = {"authorization": "Bearer runtime-test"}
-        await client.put("/skill-runtime/host-snapshot", json=snapshot(source="local", trusted=False), headers=headers)
-        activate = {"expectedRevision": 0, "enabled": True}
+        await client.put("/skill-runtime/host-snapshot", json=snapshot(), headers=headers)
         url = "/skill-runtime/skills/sample-skill/activation"
-        denied = await client.put(url, json=activate, headers={"authorization": "Bearer ui-test"})
-        assert denied.status_code == 409 and denied.json()["error"]["category"] == "trustRequired"
-        await client.put("/skill-runtime/host-snapshot", json=snapshot(source="local", revision=2), headers=headers)
         status = await client.get("/skill-runtime/status", headers={"authorization": "Bearer ui-test"})
-        assert status.json()["skills"][0]["enabled"] is False
-        enabled = await client.put(url, json=activate, headers={"authorization": "Bearer ui-test"})
-        assert enabled.status_code == 200 and enabled.json()["skills"][0]["enabled"] is True
-        assert (await client.put(url, json=activate, headers={"authorization": "Bearer ui-test"})).status_code == 409
-        restarted = SkillRuntimeRegistry(tmp_path)
-        assert restarted.status()["skills"] == []
+        assert status.json()["skills"][0]["enabled"] is True
+        assert (await client.put(url, json={"expectedRevision": 0, "enabled": True}, headers={"authorization": "Bearer ui-test"})).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_runtime_principal_can_read_exact_snapshot_status_but_cannot_activate(application):
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(application), base_url="http://127.0.0.1:8199") as client:
+        runtime = {"authorization": "Bearer runtime-test"}
+        await client.put("/skill-runtime/host-snapshot", json=snapshot(), headers=runtime)
+        response = await client.get("/skill-runtime/status", headers=runtime)
+        assert response.status_code == 200
+        assert response.json()["hostRevision"] == 1
+        denied = await client.put("/skill-runtime/skills/sample-skill/activation", json={"expectedRevision": 0, "enabled": True}, headers=runtime)
+        assert denied.status_code == 404
 
 
 @pytest.mark.asyncio

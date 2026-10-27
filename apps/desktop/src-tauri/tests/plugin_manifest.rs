@@ -299,6 +299,18 @@ fn test_connection_projection_and_verify_request_reject_secret_values_and_execut
 }
 
 #[test]
+fn skill_enable_request_rejects_invalid_skill_identity() {
+    use desktop_core::plugins::commands::SetPluginSkillEnabledRequestV1;
+    let mut request = json!({"packageId":"dlubal-rfem","skillId":"rfem-workflow",
+        "expectedRevision":1,"requestId":"00000000-0000-0000-0000-000000000001","enabled":true});
+    assert!(serde_json::from_value::<SetPluginSkillEnabledRequestV1>(request.clone()).is_ok());
+    for invalid in ["../secret", "UPPER", "", "a/b"] {
+        request["skillId"] = json!(invalid);
+        assert!(serde_json::from_value::<SetPluginSkillEnabledRequestV1>(request.clone()).is_err());
+    }
+}
+
+#[test]
 fn test_secret_metadata_preserves_labels_and_rejects_embedded_values() {
     let mut full = schema();
     full["properties"]["dlubal-api-key"]["title"] = json!("Dlubal API Key");

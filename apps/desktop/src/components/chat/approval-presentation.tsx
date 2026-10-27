@@ -17,6 +17,8 @@ import {
 } from "@assistant-ui/react-langchain";
 import { ApprovalCard } from "@/components/assistant-ui/elements/approval-card";
 import { Button } from "@/components/ui/button";
+import { useThreadLoading } from "@/components/chat/thread-loading-context";
+import { useEndTaskRecovery } from "@/hooks/use-end-task-recovery";
 import {
   buildApprovalResponse,
   parseApprovalInterrupt,
@@ -32,7 +34,10 @@ import type {
 
 export type ApprovalTaskRuntime = {
   readonly endTask: (request: EndTaskRequest) => Promise<EndTaskResult>;
-  readonly readEndTask?: (threadId: string) => Promise<EndTaskState>;
+  readonly readEndTask?: (
+    threadId: string,
+    signal?: AbortSignal,
+  ) => Promise<EndTaskState>;
   readonly refresh: () => Promise<void>;
 };
 
@@ -147,100 +152,27 @@ export function ApprovalPresentation({
     setHeldEnd(null);
   }
   const [readRevision, setReadRevision] = useState(0);
-  const [recovery, setRecovery] = useState<{
-    threadId: string;
-    remoteId: string;
-    runtime: ApprovalTaskRuntime;
-    state: EndTaskState | "failed";
-    scopeRevision: number;
-  } | null>(null);
-  const readScope = useRef<{
-    threadId: string;
-    remoteId: string;
-    runtime: ApprovalTaskRuntime;
-    revision: number;
-    scopeRevision: number;
-  } | null>(null);
-  useEffect(() => {
-    if (
-      !taskRuntime?.readEndTask ||
-      loading ||
-      !remoteId ||
-      remoteId !== streamThreadId
-    )
-      return;
-    const previous = readScope.current;
-    if (
-      previous?.threadId === threadId &&
-      previous.remoteId === remoteId &&
-      previous.runtime === taskRuntime &&
-      previous.revision === readRevision &&
-      previous.scopeRevision === scope.revision
-    )
-      return;
-    const readIdentity = {
-      threadId,
-      remoteId,
-      runtime: taskRuntime,
-      revision: readRevision,
-      scopeRevision: scope.revision,
-    };
-    readScope.current = readIdentity;
-    let current = true;
-    let settled = false;
-    void taskRuntime.readEndTask(remoteId).then(
-      (state) => {
-        settled = true;
-        if (current)
-          setRecovery({
-            threadId,
-            remoteId,
-            runtime: taskRuntime,
-            state,
-            scopeRevision: scope.revision,
-          });
-      },
-      () => {
-        settled = true;
-        if (current)
-          setRecovery({
-            threadId,
-            remoteId,
-            runtime: taskRuntime,
-            state: "failed",
-            scopeRevision: scope.revision,
-          });
-      },
-    );
-    return () => {
-      current = false;
-      if (!settled && readScope.current === readIdentity)
-        readScope.current = null;
-    };
-  }, [
+  const threadLoading = useThreadLoading();
+  const standaloneRecovery = useEndTaskRecovery({
     threadId,
     remoteId,
-    streamThreadId,
     taskRuntime,
-    loading,
-    readRevision,
-    scope.revision,
-  ]);
+    revision: readRevision,
+    enabled: !threadLoading,
+  });
+  const recovery = threadLoading?.recovery ?? standaloneRecovery;
   const held =
     heldEnd?.threadId === threadId && heldEnd.runtime === taskRuntime
       ? heldEnd
       : null;
   const currentInterrupts =
     held?.interrupts ?? (raw.length ? parseCurrentInterrupts(raw) : []);
-  const recovered =
-    recovery?.threadId === threadId &&
-    recovery.remoteId === remoteId &&
-    recovery.runtime === taskRuntime &&
-    recovery.scopeRevision === scope.revision
-      ? recovery.state
-      : null;
+  const invalidInterrupts =
+    !held && raw.length > 0 && currentInterrupts === null;
+  const recovered = recovery.state;
   const interruptKey = JSON.stringify(raw.map((item) => item.id).sort());
   const endBlocksReconciliation =
+    recovered === "loading" ||
     recovered === "failed" ||
     Boolean(recovered?.continuation) ||
     recovered?.result?.status === "externalResultUnknown";
@@ -251,33 +183,65 @@ export function ApprovalPresentation({
     key: string;
     error: unknown;
     userMessageId: string | undefined;
+    revision: number;
   } | null>(null);
   const [staleCheckpoint, setStaleCheckpoint] =
     useState<typeof checkpointRead.current>(null);
+  const reportApproval = threadLoading?.reportApproval;
+  const checkpointRevision = threadLoading?.attempt ?? 0;
+  const coordinating = Boolean(
+    threadLoading?.requiresRecovery && threadLoading.state.phase !== "ready",
+  );
+  const hasLoadingContext = threadLoading !== null;
   useEffect(() => {
+    const report = (phase: "loading" | "ready" | "failed") => {
+      if (coordinating) reportApproval?.(threadId, phase);
+    };
     const recoverCleared = Boolean(
       interruptKey === "[]" &&
       runError &&
       failedResume.current.hadPending &&
       failedResume.current.handledError !== runError,
     );
+    if (loading || (remoteId && remoteId !== streamThreadId)) {
+      report("loading");
+      return;
+    }
+    if ((running || streamLoading) && !held) {
+      // The official running runtime is already a usable state. Its interrupt
+      // projection can lag a new run; loading must not wait for that run to end.
+      report("ready");
+      return;
+    }
+    if (invalidInterrupts) {
+      report("failed");
+      return;
+    }
     if (interruptKey === "[]" && !recoverCleared) {
       checkpointRead.current = null;
+      report("ready");
       return;
     }
     if (
-      loading ||
       running ||
       streamLoading ||
-      !composerEmpty ||
+      (!composerEmpty && !coordinating) ||
       held ||
       endBlocksReconciliation ||
       !taskRuntime ||
       !streamClient ||
       !remoteId ||
       remoteId !== streamThreadId
-    )
+    ) {
+      report(
+        recovered === "failed"
+          ? "failed"
+          : recovered === "loading"
+            ? "loading"
+            : "ready",
+      );
       return;
+    }
     const previous = checkpointRead.current;
     if (
       previous?.threadId === threadId &&
@@ -285,7 +249,8 @@ export function ApprovalPresentation({
       previous.runtime === taskRuntime &&
       previous.key === interruptKey &&
       previous.error === runError &&
-      previous.userMessageId === userMessageId
+      previous.userMessageId === userMessageId &&
+      previous.revision === checkpointRevision
     )
       return;
     const identity = {
@@ -295,11 +260,24 @@ export function ApprovalPresentation({
       key: interruptKey,
       error: runError,
       userMessageId,
+      revision: checkpointRevision,
     };
     checkpointRead.current = identity;
-    if (runError) failedResume.current.handledError = runError;
+    report("loading");
     let current = true;
     let settled = false;
+    const refreshProjection = () => {
+      checkpointRead.current = null;
+      void taskRuntime.refresh().then(
+        () => {
+          // Only the subsequent matching projection proves recovery complete.
+          if (current) report("loading");
+        },
+        () => {
+          if (current) report("failed");
+        },
+      );
+    };
     // Reconcile replayed or optimistically cleared approvals through one official
     // read. A matching current approval must retain its submission error and UI;
     // rebuilding that Runtime would erase the failure without resolving it.
@@ -319,21 +297,42 @@ export function ApprovalPresentation({
           // checkpoint while its own Run starts. That older snapshot must not
           // dispose the current official stream before its approval arrives.
           if (latestUserMessage?.id !== userMessageId) {
+            if (coordinating && hasLoadingContext) {
+              // Initial restoration can hold an older visited projection.
+              // Its provider refreshes the official controller in place.
+              refreshProjection();
+              return;
+            }
             setStaleCheckpoint(identity);
+            report("failed");
             return;
           }
         }
+        if (runError) failedResume.current.handledError = runError;
         const ids = state.tasks
           .flatMap((task) => task.interrupts ?? [])
           .map((item) => item.id);
         if (
           recoverCleared ||
           JSON.stringify([...new Set(ids)].sort()) !== interruptKey
-        )
-          void taskRuntime.refresh().catch(() => {});
+        ) {
+          if (
+            (!composerEmpty || running || streamLoading) &&
+            !hasLoadingContext
+          ) {
+            // A checkpoint mismatch cannot justify replacing a runtime that
+            // owns a draft or active run. Coordinated runtimes supply an
+            // in-place official refresh; standalone callers cannot assume it.
+            setStaleCheckpoint(identity);
+            report("failed");
+            return;
+          }
+          refreshProjection();
+        } else report("ready");
       },
       () => {
         settled = true;
+        if (current && checkpointRead.current === identity) report("failed");
       }, // An unavailable read cannot discard an approval.
     );
     return () => {
@@ -356,6 +355,12 @@ export function ApprovalPresentation({
     composerEmpty,
     held,
     endBlocksReconciliation,
+    recovered,
+    checkpointRevision,
+    reportApproval,
+    coordinating,
+    hasLoadingContext,
+    invalidInterrupts,
   ]);
   if (
     !held &&
@@ -366,19 +371,31 @@ export function ApprovalPresentation({
     staleCheckpoint.userMessageId === userMessageId &&
     staleCheckpoint.key === interruptKey
   )
-    return <p role="status">正在同步当前任务的审批…</p>;
+    return threadLoading ? null : <p role="status">正在同步当前任务的审批…</p>;
   // Read the existing owner once after Thread hydration. This local readback is
   // neither a task store nor execution evidence and never dispatches a POST.
-  if (!held && taskRuntime?.readEndTask && remoteId) {
-    if (loading || !remoteId || remoteId !== streamThreadId || !recovered)
-      return <p role="status">正在读取任务状态…</p>;
+  if (
+    !held &&
+    taskRuntime?.readEndTask &&
+    remoteId &&
+    (!threadLoading ||
+      threadLoading.requiresRecovery ||
+      (typeof recovered === "object" && recovered !== null))
+  ) {
+    if (
+      loading ||
+      !remoteId ||
+      remoteId !== streamThreadId ||
+      !recovered ||
+      recovered === "loading"
+    )
+      return threadLoading ? null : <p role="status">正在读取任务状态…</p>;
     if (recovered === "failed")
-      return (
+      return threadLoading ? null : (
         <section aria-label="任务状态">
           <p role="alert">任务状态读取失败，请核实后继续。</p>
           <Button
             onClick={() => {
-              setRecovery(null);
               setReadRevision((value) => value + 1);
             }}
           >
@@ -406,17 +423,7 @@ export function ApprovalPresentation({
           recoveredRequest={recovered.continuation}
           holdRequest={() => {}}
           releaseRequest={() =>
-            setRecovery({
-              threadId,
-              remoteId,
-              runtime: taskRuntime,
-              scopeRevision: scope.revision,
-              state: {
-                threadId: remoteId,
-                result: { ...recovered.result!, status: "ended" },
-                continuation: null,
-              },
-            })
+            recovery.confirmEnded(recovered.continuation!.requestId)
           }
         />
       );
@@ -426,23 +433,30 @@ export function ApprovalPresentation({
   if (raw.length === 0 && !held)
     return (
       <>
-        {Boolean(runError) && !loading && !running && !streamLoading && (
-          <p role="alert">
-            {runError instanceof Error &&
-            runError.message === "409: leaseExpired"
-              ? "插件连接状态已过期，当前请求未完成。请先核实连接与任务状态，不要重复提交工程操作。"
-              : "运行请求失败，请先核实任务状态；工程结果未知时不要重复操作。"}
-          </p>
-        )}
+        {Boolean(runError) &&
+          (!threadLoading || threadLoading.state.phase === "ready") &&
+          !loading &&
+          !running &&
+          !streamLoading && (
+            <p role="alert">
+              {runError instanceof Error &&
+              runError.message === "409: leaseExpired"
+                ? "插件连接状态已过期，当前请求未完成。请先核实连接与任务状态，不要重复提交工程操作。"
+                : "运行请求失败，请先核实任务状态；工程结果未知时不要重复操作。"}
+            </p>
+          )}
         {children}
       </>
     );
-  if (loading && !held) return <p role="status">正在加载对话…</p>;
+  if (loading && !held)
+    return threadLoading ? null : <p role="status">正在加载对话…</p>;
   const interrupts = currentInterrupts;
   if (!interrupts)
-    return <p role="status">当前审批信息不可用，请重新打开此对话。</p>;
+    return coordinating ? null : (
+      <p role="alert">当前审批信息不可用，请重新打开此对话。</p>
+    );
   // A remount discards presentation-only choices when the authoritative set changes.
-  return (
+  const choices = (
     <ApprovalChoices
       key={JSON.stringify([scope.revision, threadId, interrupts])}
       interrupts={interrupts}
@@ -454,6 +468,14 @@ export function ApprovalPresentation({
       }}
       releaseRequest={() => setHeldEnd(null)}
     />
+  );
+  if (!threadLoading) return choices;
+  const activeRun = (running || streamLoading) && !held;
+  return (
+    <>
+      <div hidden={activeRun}>{choices}</div>
+      {activeRun ? children : null}
+    </>
   );
 }
 

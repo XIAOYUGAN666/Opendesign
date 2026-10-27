@@ -42,14 +42,19 @@ it("test_plain_standard_manifest_displays_correct_identity", () => {
     />,
   );
   expect(screen.getByRole("button")).toHaveTextContent("Root title");
-  expect(screen.getByText(/Engineering Design/u)).toBeVisible();
-  expect(screen.getByText(/Root author/u)).toBeVisible();
-  expect(screen.getByText(/1.2.3/u)).toBeVisible();
+  expect(screen.getByText("Root description")).toBeVisible();
+  expect(screen.queryByText(/Engineering Design/u)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Root author/u)).not.toBeInTheDocument();
+  expect(screen.queryByText(/1.2.3/u)).not.toBeInTheDocument();
   expect(screen.queryByText(/Wrong client/u)).not.toBeInTheDocument();
 });
 
 const mockPush = jest.fn();
 const mockSwitchToThread = jest.fn();
+const mockUseThreadLoading = jest.fn();
+jest.mock("@/components/chat/thread-loading-context", () => ({
+  useThreadLoading: () => mockUseThreadLoading(),
+}));
 jest.mock("@assistant-ui/react", () => ({
   useAui: () => ({ threads: () => ({ switchToThread: mockSwitchToThread }) }),
 }));
@@ -85,6 +90,13 @@ jest.mock("@tauri-apps/api/event", () => ({
 }));
 
 describe("PluginsPage", () => {
+  beforeAll(() => {
+    if (!window.PointerEvent)
+      Object.defineProperty(window, "PointerEvent", {
+        configurable: true,
+        value: MouseEvent,
+      });
+  });
   const renderPage = () =>
     render(
       <PluginRuntimeProvider>
@@ -93,11 +105,78 @@ describe("PluginsPage", () => {
     );
 
   beforeEach(() => {
+    mockUseThreadLoading.mockReturnValue(null);
     mockPush.mockReset();
     mockSwitchToThread.mockReset();
     mockAgentReady = false;
     mockNativeRuntime = false;
     mockSearchParams = new URLSearchParams();
+  });
+
+  it("shows package details as a page with a breadcrumb, not a dialog", async () => {
+    mockSearchParams = new URLSearchParams("package=rhino");
+    renderPage();
+    expect(
+      await screen.findByRole("navigation", { name: "breadcrumb" }),
+    ).toHaveTextContent("Rhino");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("list", { name: "插件目录" }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "返回插件" }));
+    expect(mockPush).toHaveBeenCalledWith("/plugins", { scroll: false });
+  });
+
+  it("puts installed package update and uninstall in the overflow menu", async () => {
+    mockNativeRuntime = true;
+    const actual = jest
+      .requireActual("@/lib/plugins/client")
+      .createPluginHostClient();
+    const plugin = {
+      ...browserPluginCatalog[1],
+      installationState: "installed" as const,
+    };
+    jest
+      .mocked(createPluginHostClient)
+      .mockReturnValueOnce({ ...actual, list: jest.fn(async () => [plugin]) });
+    mockSearchParams = new URLSearchParams("package=rhino");
+    renderPage();
+    await screen.findByRole("navigation", { name: "breadcrumb" });
+    expect(
+      screen.queryByRole("button", { name: "更新" }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
+    expect(await screen.findByRole("menuitem", { name: "更新" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "卸载" })).toBeVisible();
+  });
+
+  it("keeps connector activation in the connector action menu", async () => {
+    mockNativeRuntime = true;
+    const plugin = {
+      ...browserPluginCatalog[1],
+      installationState: "activationPending" as const,
+      enabled: true,
+    };
+    const retry = jest.fn().mockResolvedValue(plugin);
+    const actual = jest
+      .requireActual("@/lib/plugins/client")
+      .createPluginHostClient();
+    jest
+      .mocked(createPluginHostClient)
+      .mockReturnValueOnce({
+        ...actual,
+        list: jest.fn(async () => [plugin]),
+        retry,
+      });
+    mockSearchParams = new URLSearchParams("package=rhino");
+    renderPage();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "连接器操作" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "重试激活" }),
+    );
+    await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
   });
 
   it("retries the same uninstall after its detail closed before the Host reply", async () => {
@@ -130,7 +209,10 @@ describe("PluginsPage", () => {
     mockSearchParams = new URLSearchParams(`package=${plugin.packageId}`);
     const view = renderPage();
     await userEvent.click(
-      await screen.findByRole("button", { name: /^卸载$/u }),
+      await screen.findByRole("button", { name: "插件操作" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "卸载" }),
     );
     await userEvent.click(screen.getByRole("button", { name: "确认卸载" }));
     await waitFor(() => expect(uninstall).toHaveBeenCalledTimes(1));
@@ -176,52 +258,62 @@ describe("PluginsPage", () => {
     expect(original.expectedRevision).toBe(83);
   });
 
-  it("switches the existing assistant runtime to the busy Thread before routing to chat", async () => {
-    mockAgentReady = true;
-    mockNativeRuntime = true;
-    const threadId = "00000000-0000-0000-0000-000000000001";
-    const plugin = {
-      ...browserPluginCatalog[0],
-      installationState: "installed" as const,
-      enabled: true,
-    };
-    const actual = jest
-      .requireActual("@/lib/plugins/client")
-      .createPluginHostClient();
-    jest.mocked(createPluginHostClient).mockReturnValueOnce({
-      ...actual,
-      list: jest.fn().mockResolvedValue([plugin]),
-      get: jest.fn().mockResolvedValue(plugin),
-      update: jest.fn().mockRejectedValue({ category: "pluginBusy" }),
-    });
-    jest.mocked(createPluginAgentClient).mockReturnValue({
-      tools: jest.fn().mockResolvedValue({
-        identity: {
-          packageId: plugin.packageId,
-          sourceIdentity: "github:XIAOYUGAN666/opendesign-plugins",
-        },
-        revision: 1,
-        schemaVersion: 2,
-        toolCatalogDigest: "digest",
-        tools: [],
-        activeThreadIds: [threadId],
-      }),
-      preferences: jest.fn().mockResolvedValue({ tools: [], revision: 0 }),
-    } as unknown as ReturnType<typeof createPluginAgentClient>);
-    mockSearchParams = new URLSearchParams(`package=${plugin.packageId}`);
-    renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: "更新" }));
-    await userEvent.click(
-      await screen.findByRole("button", { name: "打开正在使用插件的会话 1" }),
-    );
-    await waitFor(() =>
-      expect(mockSwitchToThread).toHaveBeenCalledWith(threadId),
-    );
-    expect(mockPush).toHaveBeenCalledWith("/");
-    expect(mockSwitchToThread.mock.invocationCallOrder[0]).toBeLessThan(
-      mockPush.mock.invocationCallOrder[0],
-    );
-  });
+  it.each([false, true])(
+    "switches the busy Thread through the optional loading owner before routing (%s)",
+    async (withLoading) => {
+      const selectThread = jest.fn().mockResolvedValue(undefined);
+      if (withLoading) mockUseThreadLoading.mockReturnValue({ selectThread });
+      mockAgentReady = true;
+      mockNativeRuntime = true;
+      const threadId = "00000000-0000-0000-0000-000000000001";
+      const plugin = {
+        ...browserPluginCatalog[0],
+        installationState: "installed" as const,
+        enabled: true,
+      };
+      const actual = jest
+        .requireActual("@/lib/plugins/client")
+        .createPluginHostClient();
+      jest.mocked(createPluginHostClient).mockReturnValueOnce({
+        ...actual,
+        list: jest.fn().mockResolvedValue([plugin]),
+        get: jest.fn().mockResolvedValue(plugin),
+        update: jest.fn().mockRejectedValue({ category: "pluginBusy" }),
+      });
+      jest.mocked(createPluginAgentClient).mockReturnValue({
+        tools: jest.fn().mockResolvedValue({
+          identity: {
+            packageId: plugin.packageId,
+            sourceIdentity: "github:XIAOYUGAN666/opendesign-plugins",
+          },
+          revision: 1,
+          schemaVersion: 2,
+          toolCatalogDigest: "digest",
+          tools: [],
+          activeThreadIds: [threadId],
+        }),
+        preferences: jest.fn().mockResolvedValue({ tools: [], revision: 0 }),
+      } as unknown as ReturnType<typeof createPluginAgentClient>);
+      mockSearchParams = new URLSearchParams(`package=${plugin.packageId}`);
+      renderPage();
+      await userEvent.click(
+        await screen.findByRole("button", { name: "插件操作" }),
+      );
+      await userEvent.click(
+        await screen.findByRole("menuitem", { name: "更新" }),
+      );
+      await userEvent.click(
+        await screen.findByRole("button", { name: "打开正在使用插件的会话 1" }),
+      );
+      const switchThread = withLoading ? selectThread : mockSwitchToThread;
+      await waitFor(() => expect(switchThread).toHaveBeenCalledWith(threadId));
+      if (withLoading) expect(mockSwitchToThread).not.toHaveBeenCalled();
+      expect(mockPush).toHaveBeenCalledWith("/");
+      expect(switchThread.mock.invocationCallOrder[0]).toBeLessThan(
+        mockPush.mock.invocationCallOrder[0],
+      );
+    },
+  );
 
   it("test_market_offline_cache_remains_visible", async () => {
     const actual = jest
@@ -252,7 +344,7 @@ describe("PluginsPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "已安装" }));
     expect(
       screen.getByRole("button", { name: /Verified cached package/u }),
-    ).toHaveTextContent("✔");
+    ).toHaveTextContent("已安装");
   });
 
   it("shows a two-column catalog without opening a detail by default", async () => {
@@ -267,11 +359,11 @@ describe("PluginsPage", () => {
     );
   });
 
-  it("opens detail only from the item or its visual marker", async () => {
+  it("opens detail from the item", async () => {
     const user = userEvent.setup();
     renderPage();
     const item = await screen.findByRole("button", { name: /Dlubal RFEM/u });
-    expect(item).toHaveTextContent("＋");
+    expect(item).toHaveTextContent("未安装");
     await user.click(item);
     expect(mockPush).toHaveBeenCalledWith("/plugins?package=dlubal-rfem", {
       scroll: false,
@@ -282,7 +374,8 @@ describe("PluginsPage", () => {
   it("opens a direct URL and safely ignores an unknown package", async () => {
     mockSearchParams = new URLSearchParams("package=rhino");
     const view = renderPage();
-    expect(await screen.findByRole("dialog")).toHaveTextContent("Rhino");
+    expect(await screen.findByRole("heading", { name: "Rhino" })).toBeVisible();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     view.unmount();
     mockSearchParams = new URLSearchParams("package=unknown");
     renderPage();
@@ -296,7 +389,7 @@ describe("PluginsPage", () => {
     const user = userEvent.setup();
     mockSearchParams = new URLSearchParams("filter=installed&package=rhino");
     renderPage();
-    await user.click(await screen.findByRole("button", { name: "关闭详情" }));
+    await user.click(await screen.findByRole("button", { name: "返回插件" }));
     await waitFor(() =>
       expect(mockPush).toHaveBeenCalledWith("/plugins?filter=installed", {
         scroll: false,
@@ -305,12 +398,12 @@ describe("PluginsPage", () => {
   });
 
   it.each([
-    ["notInstalled", "＋"],
-    ["installed", "✔"],
-    ["activationPending", "✔"],
-    ["repairRequired", "✔"],
+    ["notInstalled", "未安装"],
+    ["installed", "已安装"],
+    ["activationPending", "等待激活"],
+    ["repairRequired", "需要修复"],
   ] as const)(
-    "shows the %s state as %s without a nested action",
+    "exposes the %s state as %s without a nested action",
     (installationState, marker) => {
       const rhino = browserPluginCatalog[1];
 

@@ -1,6 +1,6 @@
 "use client";
 
-import NextImage from "next/image";
+import { PluginReferenceIcon } from "@/components/plugins/plugins/plugin-icon";
 import { LexicalComposerInput } from "@assistant-ui/react-lexical";
 import { useCaptureAttachmentInput, usePasteAttachmentInput } from "@/hooks/use-chat-attachment-adapter";
 import { useAttachmentResource } from "@/hooks/use-attachment-resource";
@@ -41,6 +41,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import type { paths as AgentAttachmentPaths } from "@/lib/agent-server/attachments-contract.generated";
 import { ModelIcon } from "@lobehub/icons";
 import {
   ActionBarPrimitive,
@@ -77,6 +78,7 @@ import {
   createContext,
   Fragment,
   useContext,
+  useMemo,
   useEffect,
   useEffectEvent,
   useSyncExternalStore,
@@ -129,11 +131,9 @@ export type ThreadProps = ReferenceProps & {
   sendDisabledReason?: string | undefined;
 };
 
-type AgentModelId =
-  | "deepseek:deepseek-v4-flash"
-  | "deepseek:deepseek-v4-pro"
-  | "openai:gpt-5.6-luna"
-  | "openai:gpt-5.4-nano";
+type AgentModelId = NonNullable<
+  AgentAttachmentPaths["/attachments/capabilities"]["get"]["parameters"]["query"]["model"]
+>;
 type AgentReasoningEffort = "low" | "medium" | "high" | "xhigh" | "max";
 type ComposerModelSelection = {
   readonly model: AgentModelId;
@@ -154,8 +154,8 @@ const MODEL_OPTIONS: readonly {
   readonly defaultEffort: AgentReasoningEffort;
 }[] = [
   {
-    id: "deepseek:deepseek-v4-flash",
-    name: "DeepSeek V4 Flash",
+    id: "deepseek:deepseek-flash",
+    name: "DeepSeek Flash",
     efforts: [
       { id: "low", name: "Low" },
       { id: "high", name: "High" },
@@ -173,24 +173,14 @@ const MODEL_OPTIONS: readonly {
     defaultEffort: "high",
   },
   {
-    id: "openai:gpt-5.6-luna",
-    name: "GPT-5.6 Luna",
+    id: "openai:gpt-6-luna",
+    name: "GPT-6 Luna",
     efforts: [
       { id: "low", name: "Low" },
       { id: "medium", name: "Med" },
       { id: "high", name: "High" },
       { id: "xhigh", name: "XHigh" },
-    ],
-    defaultEffort: "medium",
-  },
-  {
-    id: "openai:gpt-5.4-nano",
-    name: "GPT-5.4 Nano",
-    efforts: [
-      { id: "low", name: "Low" },
-      { id: "medium", name: "Med" },
-      { id: "high", name: "High" },
-      { id: "xhigh", name: "XHigh" },
+      { id: "max", name: "Max" },
     ],
     defaultEffort: "medium",
   },
@@ -229,6 +219,11 @@ const EMPTY_COMPONENTS: ThreadComponents = {};
 
 const ThreadComponentsContext =
   createContext<ThreadComponents>(EMPTY_COMPONENTS);
+
+type EditComposerOptions = ReferenceProps & Pick<ThreadProps, "sendDisabledReason">;
+const EditComposerContext = createContext<EditComposerOptions>({});
+const renderMessage = () => <ThreadMessage />;
+
 
 // A switched thread that is still fetching its history: skeleton, not welcome.
 const isHistoryLoadingView = (s: AssistantState) =>
@@ -299,6 +294,18 @@ const ThreadRoot: FC<ReferenceProps & {
     ViewportFooterInteraction = Fragment,
     ViewportFooterInteractionProps,
   } = useContext(ThreadComponentsContext);
+  const {
+    skillItems, pluginItems, skillsLoading, pluginsLoading,
+    skillsError, pluginsError, onRefreshReferences,
+  } = references;
+  const editOptions = useMemo<EditComposerOptions>(
+    () => ({
+      skillItems, pluginItems, skillsLoading, pluginsLoading,
+      skillsError, pluginsError, onRefreshReferences, sendDisabledReason,
+    }),
+    [skillItems, pluginItems, skillsLoading, pluginsLoading,
+      skillsError, pluginsError, onRefreshReferences, sendDisabledReason],
+  );
 
   return (
     <ThreadPrimitive.Root
@@ -333,9 +340,9 @@ const ThreadRoot: FC<ReferenceProps & {
             data-slot="aui_message-group"
             className="mb-14 flex flex-col gap-y-6 empty:hidden"
           >
-            <ThreadPrimitive.Messages>
-              {() => <ThreadMessage {...references} sendDisabledReason={sendDisabledReason} />}
-            </ThreadPrimitive.Messages>
+            <EditComposerContext.Provider value={editOptions}>
+              <ThreadPrimitive.Messages>{renderMessage}</ThreadPrimitive.Messages>
+            </EditComposerContext.Provider>
           </div>
 
           <ThreadPrimitive.ViewportFooter
@@ -345,37 +352,36 @@ const ThreadRoot: FC<ReferenceProps & {
                 "sticky bottom-0 mt-auto rounded-t-(--composer-radius)",
             )}
           >
-            <AuiIf condition={(s) => s.thread.isEmpty}>
-              <EmptyState className="mx-auto w-full min-w-(--composer-min-width) max-w-(--composer-max-width)">
-                <Welcome />
-                <ViewportFooterInteraction {...ViewportFooterInteractionProps}>
-                  <Composer
-                  {...references}
-                  autoFocus={autoFocus}
-                  modelSelection={modelSelection}
-                  sendDisabledReason={sendDisabledReason}
-                  actionBarLeading={ComposerActionBarLeading}
-                  footer={ComposerFooterComponent}
-                  />
-                </ViewportFooterInteraction>
-              </EmptyState>
-            </AuiIf>
             <AuiIf condition={(s) => !s.thread.isEmpty}>
-              <>
-                <ThreadViewportControl />
-                <ViewportFooterInteraction {...ViewportFooterInteractionProps}>
-                <>
-                <ThreadFollowupSuggestions />
-                <Composer
-                  {...references}
-                  autoFocus={autoFocus}
-                  modelSelection={modelSelection}
-                  sendDisabledReason={sendDisabledReason}
-                  actionBarLeading={ComposerActionBarLeading}
-                /></>
-                </ViewportFooterInteraction>
-              </>
+              <ThreadViewportControl />
             </AuiIf>
+            <ViewportFooterInteraction {...ViewportFooterInteractionProps}>
+              <AuiIf condition={(s) => s.thread.isEmpty}>
+                <EmptyState className="mx-auto w-full min-w-(--composer-min-width) max-w-(--composer-max-width)">
+                  <Welcome />
+                  <Composer
+                    {...references}
+                    autoFocus={autoFocus}
+                    modelSelection={modelSelection}
+                    sendDisabledReason={sendDisabledReason}
+                    actionBarLeading={ComposerActionBarLeading}
+                    footer={ComposerFooterComponent}
+                  />
+                </EmptyState>
+              </AuiIf>
+              <AuiIf condition={(s) => !s.thread.isEmpty}>
+                <>
+                  <ThreadFollowupSuggestions />
+                  <Composer
+                    {...references}
+                    autoFocus={autoFocus}
+                    modelSelection={modelSelection}
+                    sendDisabledReason={sendDisabledReason}
+                    actionBarLeading={ComposerActionBarLeading}
+                  />
+                </>
+              </AuiIf>
+            </ViewportFooterInteraction>
           </ThreadPrimitive.ViewportFooter>
         </div>
       </ThreadPrimitive.Viewport>
@@ -383,13 +389,18 @@ const ThreadRoot: FC<ReferenceProps & {
   );
 };
 
-const ThreadMessage: FC<ReferenceProps & Pick<ThreadProps, "sendDisabledReason">> = (props) => {
+const ScopedEditComposer: FC = () => {
+  const options = useContext(EditComposerContext);
+  return <EditComposer {...options} />;
+};
+
+const ThreadMessage: FC = () => {
   const { AssistantMessage: AssistantMessageComponent = DefaultAssistantMessage, AssistantMessageProps } =
     useContext(ThreadComponentsContext);
   const role = useAuiState((s) => s.message.role);
   const isEditing = useAuiState((s) => s.message.composer.isEditing);
 
-  if (isEditing) return <EditComposer {...props} />;
+  if (isEditing) return <ScopedEditComposer />;
   if (role === "user") return <UserMessage />;
   return <AssistantMessageComponent {...AssistantMessageProps} />;
 };
@@ -447,14 +458,13 @@ const LEXICAL_INPUT_CLASS = "aui-composer-input relative min-h-11 max-h-72 w-ful
 const EMPTY_MENTIONS: readonly Unstable_Mention[] = [];
 const REFERENCE_ICONS = {
   skill: Boxes,
-  rhino: ({ className }: { className?: string }) => <NextImage src="/plugin-icons/rhino.svg" alt="" width={16} height={16} className={cn("object-contain", className)} />,
-  dlubalRfem: ({ className }: { className?: string }) => <NextImage src="/plugin-icons/dlubal-rfem.svg" alt="" width={16} height={16} className={cn("object-contain", className)} />,
 };
-const UserDirectiveText = createDirectiveText(unstable_defaultDirectiveFormatter, { iconMap: { skill: Boxes } });
+const UserDirectiveText = createDirectiveText(unstable_defaultDirectiveFormatter, { iconMap: { skill: Boxes, plugin: PluginReferenceIcon } });
 
 function ReferenceTriggers({ skillItems = EMPTY_MENTIONS, pluginItems = EMPTY_MENTIONS, skillsLoading, pluginsLoading, skillsError, pluginsError, onRefreshReferences }: ReferenceProps) {
   const skills = unstable_useMentionAdapter({ items: skillItems, includeModelContextTools: false });
   const plugins = unstable_useMentionAdapter({ items: pluginItems, includeModelContextTools: false });
+  const pluginIcons = useMemo(() => Object.fromEntries(pluginItems.map((item) => [item.id, function ReferenceIcon({ className }: { className?: string }) { return <PluginReferenceIcon id={item.id} className={className} />; }])), [pluginItems]);
   const root = unstable_useTriggerPopoverRootContext();
   const active = useSyncExternalStore(root.subscribeAria, root.getActiveAria, () => null);
   const popoverId = active?.popoverId;
@@ -462,7 +472,7 @@ function ReferenceTriggers({ skillItems = EMPTY_MENTIONS, pluginItems = EMPTY_ME
   useEffect(() => { if (popoverId) refresh(); }, [popoverId]);
   return <>
     <ComposerTriggerPopover char="/" aria-label="技能" {...skills} iconMap={REFERENCE_ICONS} isLoading={skillsLoading} emptyItemsLabel={skillsError ?? "没有可用的匹配技能"} loadingLabel="正在读取技能…" />
-    <ComposerTriggerPopover char="@" aria-label="插件" {...plugins} iconMap={REFERENCE_ICONS} isLoading={pluginsLoading} emptyItemsLabel={pluginsError ?? "没有可用的匹配插件"} loadingLabel="正在读取插件…" />
+    <ComposerTriggerPopover char="@" aria-label="插件" {...plugins} iconMap={pluginIcons} isLoading={pluginsLoading} emptyItemsLabel={pluginsError ?? "没有可用的匹配插件"} loadingLabel="正在读取插件…" />
   </>;
 }
 

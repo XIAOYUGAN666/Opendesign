@@ -21,22 +21,13 @@
         },
         "source": {
           "enum": [
-            "bundled",
-            "local",
-            "plugin"
+            "plugin",
+            "package"
           ],
           "type": "string"
         },
         "sourceIdentity": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SkillSourceV2"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/SkillSourceV2"
         },
         "trusted": {
           "type": "boolean"
@@ -47,7 +38,8 @@
         "digest",
         "source",
         "trusted",
-        "files"
+        "files",
+        "sourceIdentity"
       ],
       "title": "HostSkillV1",
       "type": "object"
@@ -151,24 +143,6 @@
       "title": "SkillActivationStatusV1",
       "type": "object"
     },
-    "SkillActivationUpdateV1": {
-      "additionalProperties": false,
-      "properties": {
-        "enabled": {
-          "type": "boolean"
-        },
-        "expectedRevision": {
-          "minimum": 0,
-          "type": "integer"
-        }
-      },
-      "required": [
-        "expectedRevision",
-        "enabled"
-      ],
-      "title": "SkillActivationUpdateV1",
-      "type": "object"
-    },
     "SkillFileV1": {
       "additionalProperties": false,
       "properties": {
@@ -227,6 +201,28 @@
       "title": "SkillHostSnapshotV1",
       "type": "object"
     },
+    "SkillPackageIdentityV1": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "local",
+            "official"
+          ],
+          "type": "string"
+        },
+        "packageId": {
+          "pattern": "^[a-z](?:[a-z0-9_.-]{0,126}[a-z0-9])?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "packageId"
+      ],
+      "title": "SkillPackageIdentityV1",
+      "type": "object"
+    },
     "SkillSourceV2": {
       "additionalProperties": false,
       "properties": {
@@ -236,10 +232,21 @@
         },
         "kind": {
           "enum": [
-            "imported",
-            "plugin"
+            "plugin",
+            "package"
           ],
           "type": "string"
+        },
+        "packageIdentity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SkillPackageIdentityV1"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "packageVersion": {
           "anyOf": [
@@ -298,14 +305,14 @@
     "SkillActivationStatusV1": {
       "$ref": "#/$defs/SkillActivationStatusV1"
     },
-    "SkillActivationUpdateV1": {
-      "$ref": "#/$defs/SkillActivationUpdateV1"
-    },
     "SkillFileV1": {
       "$ref": "#/$defs/SkillFileV1"
     },
     "SkillHostSnapshotV1": {
       "$ref": "#/$defs/SkillHostSnapshotV1"
+    },
+    "SkillPackageIdentityV1": {
+      "$ref": "#/$defs/SkillPackageIdentityV1"
     },
     "SkillSourceV2": {
       "$ref": "#/$defs/SkillSourceV2"

@@ -8,6 +8,7 @@ from uuid import UUID
 import httpx
 
 from app.workspace_runtime.environment import canonical_loopback_url
+from app.workspaces.http_client import workspace_http_client
 
 
 SAFE_WORKSPACE_ERROR_CATEGORIES = frozenset(
@@ -130,7 +131,7 @@ async def get_runtime_binding(
     try:
         base_url = _base_url("API_SERVER_URL")
         token = _bearer_token("API_SERVER_AGENT_TOKEN")
-        async with httpx.AsyncClient(trust_env=False, timeout=5.0) as client:
+        async with workspace_http_client() as client:
             response = await client.get(
                 f"{base_url}/api/internal/v1/workspaces/{workspace_id}/runtime-binding",
                 params={"bindingVersion": expected_version},
@@ -163,7 +164,7 @@ async def get_thread_metadata(thread_id: UUID) -> dict[str, Any]:
     if not token:
         raise AgentThreadReadError("AGENT_SERVER_UNAVAILABLE")
     try:
-        async with httpx.AsyncClient(trust_env=False, timeout=5.0) as client:
+        async with workspace_http_client() as client:
             response = await client.get(
                 f"{_agent_url()}/threads/{thread_id}",
                 headers={"Authorization": f"Bearer {token}"},

@@ -104,3 +104,11 @@ export function pluginOperationMessage(category: string): string {
     "请重试或查看插件诊断。";
   return `操作未完成：${guidance}`;
 }
+
+export function pluginDetailErrorMessage(category: string) {
+  if (category === "pluginBusy")
+    return "现有任务仍在使用插件。请在原会话中结束任务后重试。";
+  if (category === "resultUnknown")
+    return "操作结果尚未确认。请刷新状态核实，不要重复提交。";
+  return pluginOperationMessage(category);
+}

@@ -2,7 +2,7 @@ import type { AgentServerConnection } from "@/lib/agent-server/agent-server-cont
 import type { components } from "./generated/agent-contract";
 
 export type SkillAgentStatus = components["schemas"]["SkillActivationStatusV1"];
-const ID = /^[a-z][a-z0-9-]{0,63}$/u;
+const STATUS_ID = /^[a-z][a-z0-9-]{0,127}$/u;
 const DIGEST = /^sha256:[a-f0-9]{64}$/u;
 
 function invalid(): never {
@@ -27,7 +27,7 @@ function parse(value: unknown): SkillAgentStatus {
     if (
       typeof item !== "object" ||
       item === null ||
-      !ID.test(String(item.id)) ||
+      !STATUS_ID.test(String(item.id)) ||
       !DIGEST.test(String(item.digest)) ||
       typeof item.synced !== "boolean" ||
       typeof item.enabled !== "boolean"
@@ -43,17 +43,12 @@ export function createSkillAgentClient(
 ) {
   const base = connection.agentServerUrl;
   if (!/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/u.test(base)) return invalid();
-  async function request(
-    path: string,
-    body?: object,
-  ): Promise<SkillAgentStatus> {
+  async function request(path: string): Promise<SkillAgentStatus> {
     const response = await fetchImpl(`${base}${path}`, {
-      method: body ? "PUT" : "GET",
+      method: "GET",
       headers: {
         Authorization: `Bearer ${connection.uiAccessToken}`,
-        ...(body ? { "Content-Type": "application/json" } : {}),
       },
-      body: body ? JSON.stringify(body) : undefined,
       redirect: "error",
     });
     if (!response.ok) {
@@ -69,41 +64,5 @@ export function createSkillAgentClient(
   }
   return {
     status: () => request("/skill-runtime/status"),
-    activate: (id: string, expectedRevision: number, enabled: boolean) => {
-      if (
-        !ID.test(id) ||
-        !Number.isSafeInteger(expectedRevision) ||
-        expectedRevision < 0
-      )
-        return invalid();
-      return request(`/skill-runtime/skills/${id}/activation`, {
-        expectedRevision,
-        enabled,
-      });
-    },
   };
-}
-
-export function projectSkillStatus<
-  T extends {
-    id: string;
-    digest: string;
-    installState: string;
-    revision: number;
-  },
->(entries: readonly T[], status?: SkillAgentStatus) {
-  return entries.map((entry) => {
-    const item = status?.skills.find(
-      (value) => value.id === entry.id && value.digest === entry.digest,
-    );
-    const synced =
-      entry.installState === "installed" &&
-      Boolean(
-        item?.synced &&
-        status?.hostGeneration &&
-        status.hostRevision != null &&
-        status.hostRevision >= entry.revision,
-      );
-    return { ...entry, synced, enabled: synced && Boolean(item?.enabled) };
-  });
 }

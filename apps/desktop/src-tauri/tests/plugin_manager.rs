@@ -92,6 +92,7 @@ mod generic_tests {
         };
         let raw=canonical_bytes(&serde_json::json!({"name":"team-stable","interface":{"displayName":"Official stable plugins"},"plugins":[{"name":"fixture-engineering","source":{"source":"local","path":"./published/fixture-engineering"},"policy":{"installation":"AVAILABLE","authentication":"ON_USE"},"category":"Engineering Design"}]})).unwrap();
         let mut env = SignedMarketplaceV1 {
+            skill_releases: vec![],
             marketplace_schema_version: 1,
             repository_identity: OFFICIAL_REPOSITORY.into(),
             sequence: 1,

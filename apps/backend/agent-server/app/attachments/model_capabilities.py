@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 from langchain_openai import ChatOpenAI
 from langchain_core.runnables import RunnableBinding
+from app.agent.params.model.deepseek import DeepSeekReasoningChatModel
 
 
 @dataclass(frozen=True)
@@ -19,11 +20,27 @@ class MediaCapabilities:
 def model_capabilities(model) -> MediaCapabilities:
     while isinstance(model, RunnableBinding):
         model = model.bound
+    if isinstance(model, DeepSeekReasoningChatModel):
+        endpoint = model.openai_api_base or "https://api.deepseek.com/v1"
+        parsed_endpoint = urlsplit(endpoint)
+        if (
+            parsed_endpoint.hostname != "api.deepseek.com"
+            or parsed_endpoint.scheme != "https"
+        ):
+            return MediaCapabilities()
+        if model.model_name == "deepseek-flash":
+            return MediaCapabilities(images=True)
+        return MediaCapabilities()
     if not isinstance(model, ChatOpenAI):
         return MediaCapabilities()
-    endpoint = model.openai_api_base or "https://api.openai.com/v1"
-    if urlsplit(endpoint).hostname != "api.openai.com" or urlsplit(endpoint).scheme != "https":
+    parsed_endpoint = urlsplit(model.openai_api_base or "https://api.openai.com/v1")
+    if (
+        parsed_endpoint.hostname != "api.openai.com"
+        or parsed_endpoint.scheme != "https"
+    ):
         return MediaCapabilities()
+    if model.model_name == "gpt-6-luna":
+        return MediaCapabilities(images=True, pdf=True)
     profile = model.profile or {}
     return MediaCapabilities(
         images=profile.get("image_inputs") is True,

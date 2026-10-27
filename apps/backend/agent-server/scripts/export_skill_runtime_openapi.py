@@ -16,13 +16,12 @@ REPOSITORY = ROOT.parents[2]
 
 from app.agent.params.skills.registry import (
     SkillActivationStatusV1,
-    SkillActivationUpdateV1,
     SkillHostSnapshotV1,
 )
 
 
 def document() -> dict:
-    models = [SkillHostSnapshotV1, SkillActivationUpdateV1, SkillActivationStatusV1]
+    models = [SkillHostSnapshotV1, SkillActivationStatusV1]
     _, schema = models_json_schema([(model, "validation") for model in models], ref_template="#/components/schemas/{model}")
     definitions = schema.pop("$defs")
     return {
@@ -33,11 +32,6 @@ def document() -> dict:
                 "responses": {"200": {"description": "Current activation status", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SkillActivationStatusV1"}}}}},
             }},
             "/skill-runtime/status": {"get": {"responses": {"200": {"description": "Current activation status", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SkillActivationStatusV1"}}}}}}},
-            "/skill-runtime/skills/{skill_id}/activation": {"put": {
-                "parameters": [{"name": "skill_id", "in": "path", "required": True, "schema": {"type": "string"}}],
-                "requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/SkillActivationUpdateV1"}}}},
-                "responses": {"200": {"description": "Current activation status", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SkillActivationStatusV1"}}}}},
-            }},
         },
         "components": {"schemas": definitions},
     }

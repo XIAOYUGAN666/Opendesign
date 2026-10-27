@@ -83,7 +83,7 @@ def test_params_public_facades_remain_importable() -> None:
     assert DEFAULT_MEMORY_PATH == "/memories/AGENTS.md"
     assert create_memory_param() == [DEFAULT_MEMORY_PATH]
     assert callable(create_middleware_param)
-    assert MODEL_IDS[0] == "deepseek:deepseek-v4-flash"
+    assert MODEL_IDS[0] == "deepseek:deepseek-flash"
     assert callable(create_model_param)
     assert callable(create_permissions_param)
     assert SKILLS_MOUNT == "/skills/"

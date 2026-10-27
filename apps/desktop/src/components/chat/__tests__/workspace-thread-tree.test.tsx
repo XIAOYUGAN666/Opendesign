@@ -24,6 +24,10 @@ function mockPrimitive(tag: "div" | "button") {
 
 const mockItemRename = jest.fn().mockResolvedValue(undefined);
 const mockItemDelete = jest.fn().mockResolvedValue(undefined);
+const mockUseThreadLoading = jest.fn();
+jest.mock("@/components/chat/thread-loading-context", () => ({
+  useThreadLoading: () => mockUseThreadLoading(),
+}));
 const mockThreadsItem = jest.fn((_options: { id: string }) => ({
   rename: mockItemRename,
   delete: mockItemDelete,
@@ -160,6 +164,7 @@ function makeThread(id: string, title: string): WorkspaceThreadItem {
 
 describe("WorkspaceThreadTree", () => {
   beforeEach(() => {
+    mockUseThreadLoading.mockReturnValue(null);
     mockThreadItems = [];
     mockItemRename.mockClear();
     mockItemDelete.mockClear();
@@ -597,34 +602,41 @@ describe("WorkspaceThreadTree", () => {
     expect(mockItemDelete).not.toHaveBeenCalled();
   });
 
-  test("invokes onSelectThread when clicking a thread item", () => {
-    const thread = makeThread("thread-1", "审查一");
-    mockThreadItems = [thread];
-    const workspace = makeWorkspace();
-    const projection = workspaceThreadProjection({
-      workspaces: [workspace],
-      threadItems: mockThreadItems,
-      expandedWorkspaceIds: new Set([workspace.id]),
-    });
-    const onSelectThread = jest.fn();
+  test.each([false, true])(
+    "selects the Workspace and delegates thread loading when present (%s)",
+    (withLoading) => {
+      const selectThread = jest.fn().mockResolvedValue(undefined);
+      if (withLoading) mockUseThreadLoading.mockReturnValue({ selectThread });
+      const thread = makeThread("thread-1", "审查一");
+      mockThreadItems = [thread];
+      const workspace = makeWorkspace();
+      const projection = workspaceThreadProjection({
+        workspaces: [workspace],
+        threadItems: mockThreadItems,
+        expandedWorkspaceIds: new Set([workspace.id]),
+      });
+      const onSelectThread = jest.fn();
 
-    render(
-      <SidebarProvider>
-        <WorkspaceThreadTree
-          projection={projection}
-          hasMore={false}
-          isLoadingMore={false}
-          onToggleWorkspace={jest.fn()}
-          onSelectThread={onSelectThread}
-        />
-      </SidebarProvider>,
-    );
+      render(
+        <SidebarProvider>
+          <WorkspaceThreadTree
+            projection={projection}
+            hasMore={false}
+            isLoadingMore={false}
+            onToggleWorkspace={jest.fn()}
+            onSelectThread={onSelectThread}
+          />
+        </SidebarProvider>,
+      );
 
-    const threadButton = screen.getByRole("button", { name: "审查一" });
-    fireEvent.click(threadButton);
-    expect(onSelectThread).toHaveBeenCalledWith(
-      "thread-1",
-      expect.objectContaining({ key: `workspace:${workspace.id}` }),
-    );
-  });
+      const threadButton = screen.getByRole("button", { name: "审查一" });
+      expect(fireEvent.click(threadButton)).toBe(!withLoading);
+      expect(onSelectThread).toHaveBeenCalledWith(
+        "thread-1",
+        expect.objectContaining({ key: `workspace:${workspace.id}` }),
+      );
+      expect(selectThread).toHaveBeenCalledTimes(withLoading ? 1 : 0);
+      if (withLoading) expect(selectThread).toHaveBeenCalledWith("thread-1");
+    },
+  );
 });

@@ -97,7 +97,7 @@ def test_fixed_luna_model_uses_official_responses_transport() -> None:
     model = definition.create_luna_research_model(
         ModelEnvironment(openai_api_key="synthetic-key", deepseek_api_key="")
     )
-    assert model.model_name == "gpt-5.6-luna"
+    assert model.model_name == "gpt-6-luna"
     assert model.use_responses_api is True
     assert model.reasoning_effort == "low"
 

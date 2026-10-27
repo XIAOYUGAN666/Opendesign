@@ -40,47 +40,6 @@ export interface paths {
     readonly patch?: never;
     readonly trace?: never;
   };
-  readonly "/skill-runtime/skills/{skill_id}/activation": {
-    readonly parameters: {
-      readonly query?: never;
-      readonly header?: never;
-      readonly path?: never;
-      readonly cookie?: never;
-    };
-    readonly get?: never;
-    readonly put: {
-      readonly parameters: {
-        readonly query?: never;
-        readonly header?: never;
-        readonly path: {
-          readonly skill_id: string;
-        };
-        readonly cookie?: never;
-      };
-      readonly requestBody?: {
-        readonly content: {
-          readonly "application/json": components["schemas"]["SkillActivationUpdateV1"];
-        };
-      };
-      readonly responses: {
-        /** @description Current activation status */
-        readonly 200: {
-          headers: {
-            readonly [name: string]: unknown;
-          };
-          content: {
-            readonly "application/json": components["schemas"]["SkillActivationStatusV1"];
-          };
-        };
-      };
-    };
-    readonly post?: never;
-    readonly delete?: never;
-    readonly options?: never;
-    readonly head?: never;
-    readonly patch?: never;
-    readonly trace?: never;
-  };
   readonly "/skill-runtime/status": {
     readonly parameters: {
       readonly query?: never;
@@ -132,9 +91,8 @@ export interface components {
        * Source
        * @enum {string}
        */
-      readonly source: "bundled" | "local" | "plugin";
-      /** @default null */
-      readonly sourceIdentity: components["schemas"]["SkillSourceV2"] | null;
+      readonly source: "plugin" | "package";
+      readonly sourceIdentity: components["schemas"]["SkillSourceV2"];
       /** Trusted */
       readonly trusted: boolean;
     };
@@ -175,13 +133,6 @@ export interface components {
       /** Skills */
       readonly skills: readonly components["schemas"]["SkillActivationItemV1"][];
     };
-    /** SkillActivationUpdateV1 */
-    readonly SkillActivationUpdateV1: {
-      /** Enabled */
-      readonly enabled: boolean;
-      /** Expectedrevision */
-      readonly expectedRevision: number;
-    };
     /** SkillFileV1 */
     readonly SkillFileV1: {
       /** Contentbase64 */
@@ -205,6 +156,16 @@ export interface components {
       /** Skills */
       readonly skills: readonly components["schemas"]["HostSkillV1"][];
     };
+    /** SkillPackageIdentityV1 */
+    readonly SkillPackageIdentityV1: {
+      /**
+       * Kind
+       * @enum {string}
+       */
+      readonly kind: "local" | "official";
+      /** Packageid */
+      readonly packageId: string;
+    };
     /** SkillSourceV2 */
     readonly SkillSourceV2: {
       /** Contentdigest */
@@ -213,7 +174,10 @@ export interface components {
        * Kind
        * @enum {string}
        */
-      readonly kind: "imported" | "plugin";
+      readonly kind: "plugin" | "package";
+      /** @default null */
+      readonly packageIdentity:
+        components["schemas"]["SkillPackageIdentityV1"] | null;
       /**
        * Packageversion
        * @default null

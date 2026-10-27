@@ -26,6 +26,57 @@ declare global {
 }
 const diagnostics = new WeakMap<Page, { type: string; message: string }[]>();
 
+test("plugin asset fixtures render in the list and details across themes", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1000, height: 840 });
+  await page.goto("/plugins");
+  const rhino = page.getByRole("button").filter({ hasText: "Rhino" }).first();
+  const cards = page
+    .getByRole("list", { name: "插件目录" })
+    .locator("li > button");
+  await expect(cards).toHaveCount(2);
+  const sizes = await cards.evaluateAll((elements) =>
+    elements.map((element) => {
+      const rect = element.getBoundingClientRect();
+      return { width: rect.width, height: rect.height };
+    }),
+  );
+  expect(sizes[0]).toEqual(sizes[1]);
+  await expect(rhino.locator('[data-slot="item-description"]')).toHaveCSS(
+    "-webkit-line-clamp",
+    "2",
+  );
+  await expect(
+    rhino.locator('img[src^="data:image/png;base64,"]'),
+  ).toBeVisible();
+  const iconSizes = await rhino
+    .locator('[data-slot="item-media"]')
+    .evaluate((media) => {
+      const image = media.querySelector("img")!.getBoundingClientRect();
+      const frame = media.getBoundingClientRect();
+      return {
+        image: [image.width, image.height],
+        frame: [frame.width, frame.height],
+      };
+    });
+  expect(iconSizes.image).toEqual(iconSizes.frame);
+  await rhino.click();
+  const detail = page.locator("main").last();
+  await expect(
+    detail.locator('header img[src^="data:image/png;base64,"]'),
+  ).toBeVisible();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 820, height: 840 });
+  await expect(detail.locator("header img")).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("plugin-assets-dark.png"),
+  });
+  await expect(
+    page.getByText("Synthetic fixture", { exact: true }),
+  ).toBeVisible();
+});
+
 test.beforeEach(async ({ page }) => {
   const messages: { type: string; message: string }[] = [];
   diagnostics.set(page, messages);
@@ -128,6 +179,11 @@ async function openPlugin(page: Page, name = "Dlubal RFEM") {
   await page.getByRole("button", { name: new RegExp(`^${name}`, "u") }).click();
 }
 
+async function packageAction(page: Page, action: "更新" | "卸载") {
+  await page.getByRole("button", { name: "插件操作" }).click();
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
+
 test("RFEM installs enabled without software or Key and opens configuration only once", async ({
   page,
 }) => {
@@ -146,18 +202,28 @@ test("RFEM installs enabled without software or Key and opens configuration only
     guide.getByRole("link", { name: "Dlubal API Key 获取指南" }),
   ).toHaveAttribute("href", "https://apidocs.dlubal.com/access_control.html");
   await guide.getByRole("button", { name: "稍后设置" }).click();
-  await expect(page.getByLabel("插件状态")).toContainText("已安装");
-  await expect(page.getByRole("switch", { name: "启用插件" })).toBeChecked();
-  await expect(page.getByLabel("插件状态")).toContainText("缺少凭据");
-  await expect(page.getByText("inspect", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "保存普通配置" }).click();
+  await expect(page.getByRole("button", { name: "插件操作" })).toBeVisible();
+  await expect(page.getByLabel("插件状态")).toHaveCount(0);
   await expect(
-    page.getByText("普通配置已保存，下一新任务生效。"),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "关闭详情" }).click();
+    page.getByRole("complementary", { name: "插件详情" }).getByRole("heading"),
+  ).toHaveText(["概览", "连接器", "管理权限 (1)", "技能 (1)", "信息"]);
+  await expect(page.getByRole("switch", { name: "启用插件" })).toBeChecked();
+  await expect(
+    page.getByRole("region", { name: "连接器", exact: true }),
+  ).toContainText("需要配置必需凭据");
+  await page.getByRole("button", { name: "写入/删除工具 (1)" }).click();
+  await expect(page.getByText("inspect", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "保存普通配置" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByText("此插件没有普通配置字段。")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "配置", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "返回插件" }).click();
   await page.getByRole("button", { name: /^Dlubal RFEM/u }).click();
   await expect(guide).toHaveCount(0);
-  await page.getByRole("button", { name: "连接设置" }).click();
+  await page.getByRole("button", { name: /^(设置|更换) /u }).click();
   await guide.getByLabel("Dlubal API Key").fill("fixture-not-a-business-key");
   await guide.getByRole("button", { name: "保存并验证连接" }).click();
   await expect(
@@ -186,8 +252,10 @@ test("RFEM installs enabled without software or Key and opens configuration only
     guide.getByRole("button", { name: "保存并验证连接" }),
   ).toBeEnabled();
   await guide.getByRole("button", { name: "稍后设置" }).click();
-  await expect(page.getByLabel("插件状态")).not.toContainText("已连接");
-  await page.getByRole("button", { name: "卸载", exact: true }).click();
+  await expect(
+    page.getByRole("region", { name: "连接器", exact: true }),
+  ).not.toContainText("已连接");
+  await packageAction(page, "卸载");
   await page.getByRole("button", { name: "确认卸载" }).click();
   await expect(
     page.getByRole("button", { name: "安装", exact: true }),
@@ -195,7 +263,7 @@ test("RFEM installs enabled without software or Key and opens configuration only
   await page.getByRole("button", { name: "安装", exact: true }).click();
   await expect(page.getByRole("switch", { name: "启用插件" })).toBeChecked();
   await expect(guide).toHaveCount(0);
-  await page.getByRole("button", { name: "连接设置" }).click();
+  await page.getByRole("button", { name: /^(设置|更换) /u }).click();
   await expect(guide.getByLabel("Dlubal API Key")).toHaveValue("");
   await expect(
     guide.getByRole("button", { name: "删除 Dlubal API Key" }),
@@ -211,30 +279,46 @@ test("same native tool names retain package identity and all three permissions",
     .getByRole("dialog", { name: "配置 Dlubal RFEM", exact: true })
     .getByRole("button", { name: "稍后设置" })
     .click();
-  const select = page.getByRole("combobox", { name: "inspect 审批偏好" });
-  await expect(select).toHaveValue("ask");
-  for (const permission of ["disabled", "allow", "ask"]) {
+  await page.getByRole("button", { name: "写入/删除工具 (1)" }).click();
+  const select = page.getByRole("group", { name: "inspect 审批偏好" });
+  const labels = { disabled: "禁用", ask: "始终询问", allow: "允许" };
+  await expect(
+    select.getByRole("button", { name: "始终询问" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  for (const permission of ["disabled", "allow", "ask"] as const) {
     const request = page.waitForRequest(
       (request) =>
         request.method() === "PUT" &&
         request.url().endsWith("/packages/dlubal-rfem/tool-preferences"),
     );
-    await select.selectOption(permission);
+    await select
+      .getByRole("button", { name: labels[permission], exact: true })
+      .click();
     expect((await request).postDataJSON()).toMatchObject({
       identity: { packageId: "dlubal-rfem" },
       tools: [{ nativeToolName: "inspect", permission }],
     });
-    await expect(select).toHaveValue(permission);
+    await expect(
+      select.getByRole("button", { name: labels[permission], exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
   }
-  await select.selectOption("allow");
-  await expect(select).toHaveValue("allow");
-  await page.getByRole("button", { name: "关闭详情" }).click();
+  await select.getByRole("button", { name: "允许", exact: true }).click();
+  await expect(
+    select.getByRole("button", { name: "允许", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "返回插件" }).click();
   await page.getByRole("button", { name: /^Rhino/u }).click();
   await page.getByRole("button", { name: "安装", exact: true }).click();
-  await expect(select).toHaveValue("ask");
-  await page.getByRole("button", { name: "关闭详情" }).click();
+  await page.getByRole("button", { name: "写入/删除工具 (1)" }).click();
+  await expect(
+    select.getByRole("button", { name: "始终询问" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "返回插件" }).click();
   await page.getByRole("button", { name: /^Dlubal RFEM/u }).click();
-  await expect(select).toHaveValue("allow");
+  await page.getByRole("button", { name: "写入/删除工具 (1)" }).click();
+  await expect(
+    select.getByRole("button", { name: "允许", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
 });
 
 test("saved credentials preserve real error categories without claiming readiness", async ({
@@ -291,7 +375,7 @@ test("busy maintenance stays installed until the existing task releases resource
   await page.getByRole("button", { name: "安装", exact: true }).click();
   await expect(page.getByRole("switch", { name: "启用插件" })).toBeChecked();
   await page.evaluate(() => window.__pluginE2E.setBusy("rhino", true));
-  await page.getByRole("button", { name: "卸载", exact: true }).click();
+  await packageAction(page, "卸载");
   await page.getByRole("button", { name: "确认卸载" }).click();
   await expect(
     page.getByRole("status").filter({
@@ -304,7 +388,7 @@ test("busy maintenance stays installed until the existing task releases resource
     page.getByRole("switch", { name: "启用插件" }),
   ).not.toBeChecked();
   await page.evaluate(() => window.__pluginE2E.setBusy("rhino", false));
-  await page.getByRole("button", { name: "卸载", exact: true }).click();
+  await packageAction(page, "卸载");
   await page.getByRole("button", { name: "确认卸载" }).click();
   await expect(
     page.getByRole("button", { name: "安装", exact: true }),
@@ -343,8 +427,10 @@ test("late operation hints cannot regress a completed installation and offline r
       updatedAtMs: current.startedAtMs,
     });
   });
-  await expect(page.getByLabel("插件状态")).toContainText("等待激活");
-  await page.getByRole("button", { name: "关闭详情" }).click();
+  await expect(
+    page.getByRole("button", { name: "连接器操作", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "返回插件" }).click();
   await expect(page).toHaveURL(/\/plugins$/u);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await context.setOffline(true);
@@ -359,11 +445,48 @@ test("Rhino installs before software activation without a credential prompt", as
   await openPlugin(page, "Rhino");
   await page.getByRole("button", { name: "安装", exact: true }).click();
   await expect(page.getByRole("switch", { name: "启用插件" })).toBeChecked();
-  await expect(page.getByLabel("插件状态")).toContainText("等待激活");
+  await expect(
+    page.getByRole("button", { name: "连接器操作", exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole("dialog", { name: /^配置 /u })).toHaveCount(0);
+  const connector = page.getByRole("region", { name: "连接器", exact: true });
+  await expect(connector.getByText("等待激活", { exact: true })).toBeVisible();
+  await connector.getByRole("button", { name: "连接器操作" }).click();
+  await expect(page.getByRole("menuitem", { name: "重试激活" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(
+    connector.getByRole("button", { name: /设置|保存|验证/u }),
+  ).toHaveCount(0);
+
   await expect(
     page.getByRole("button", { name: /启动 Rhino|停止 Rhino|强制停止/u }),
   ).toHaveCount(0);
+});
+
+test("installed package skills can be previewed and retain choices across the package switch", async ({
+  page,
+}) => {
+  await openPlugin(page, "Rhino");
+  await page.getByRole("button", { name: "安装", exact: true }).click();
+  const pluginSwitch = page.getByRole("switch", { name: "启用插件" });
+  const skillSwitch = page.getByRole("switch", {
+    name: "启用技能 rhino-workflow",
+  });
+  await expect(pluginSwitch).toBeChecked();
+  await expect(skillSwitch).toBeChecked();
+  await page.getByRole("button", { name: "查看技能 rhino-workflow" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "rhino-workflow" }),
+  ).toContainText("Synthetic browser fixture.");
+  await page.keyboard.press("Escape");
+  await skillSwitch.uncheck();
+  await expect(skillSwitch).not.toBeChecked();
+  await pluginSwitch.uncheck();
+  await expect(skillSwitch).toBeDisabled();
+  await expect(skillSwitch).not.toBeChecked();
+  await pluginSwitch.check();
+  await expect(skillSwitch).toBeEnabled();
+  await expect(skillSwitch).not.toBeChecked();
 });
 
 test("cancelled installation requires an explicit retry and never silently installs", async ({
@@ -375,8 +498,12 @@ test("cancelled installation requires an explicit retry and never silently insta
     .getByRole("region", { name: "插件安装进度" })
     .getByRole("button", { name: "取消", exact: true })
     .click();
-  await expect(page.getByRole("alert")).toContainText("安装已取消");
-  await expect(page.getByLabel("插件状态")).toContainText("未安装");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "安装已取消" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "安装", exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "安装", exact: true }).click();
   await expect(page.getByRole("switch", { name: "启用插件" })).toBeChecked();
   expect(
@@ -392,9 +519,9 @@ for (const viewport of [
   { width: 1920, height: 1080 },
   { width: 390, height: 844 },
 ]) {
-  test(`plugin dialogs remain keyboard accessible at ${viewport.width}x${viewport.height} in light dark and system themes`, async ({
+  test(`plugin details remain keyboard accessible at ${viewport.width}x${viewport.height} in light dark and system themes`, async ({
     page,
-  }) => {
+  }, testInfo) => {
     await page.setViewportSize(viewport);
     await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
     await page.goto("/plugins");
@@ -419,14 +546,12 @@ for (const viewport of [
       await search.press("Tab");
       await page.getByRole("button", { name: /^Rhino/u }).focus();
       await page.keyboard.press("Enter");
-      const dialog = page.getByRole("dialog", { name: "Rhino", exact: true });
-      await expect(dialog).toBeVisible();
-      expect(
-        await dialog.evaluate((element) =>
-          element.contains(document.activeElement),
-        ),
-      ).toBe(true);
-      const box = await dialog.boundingBox();
+      const heading = page.getByRole("heading", { name: "Rhino", exact: true });
+      await expect(heading).toBeFocused();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      const box = await page
+        .getByRole("navigation", { name: "breadcrumb" })
+        .boundingBox();
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + 1);
       await expect(
@@ -434,11 +559,10 @@ for (const viewport of [
       ).toBeInViewport();
       await page.screenshot({
         animations: "disabled",
-        path: `C:/Users/Public/opendesign-t28-screenshots/plugins-${viewport.width}-${theme}.png`,
+        path: testInfo.outputPath(`plugins-${viewport.width}-${theme}.png`),
       });
-      await page.keyboard.press("Escape");
-      await expect(dialog).toHaveCount(0);
-      await search.fill("");
+      await page.getByRole("button", { name: "返回插件" }).click();
+      await page.getByRole("searchbox", { name: "搜索插件" }).fill("");
     }
     expect(errors).toEqual([]);
   });
@@ -466,11 +590,188 @@ test("a conflicting permission save is read back without automatic replay", asyn
     .getByRole("dialog", { name: "配置 Dlubal RFEM", exact: true })
     .getByRole("button", { name: "稍后设置" })
     .click();
-  const preference = page.getByRole("combobox", { name: "inspect 审批偏好" });
-  await preference.selectOption("allow");
-  await expect(preference).toHaveValue("ask");
+  await page.getByRole("button", { name: "写入/删除工具 (1)" }).click();
+  const preference = page.getByRole("group", { name: "inspect 审批偏好" });
+  await preference.getByRole("button", { name: "允许", exact: true }).click();
+  await expect(
+    preference.getByRole("button", { name: "始终询问" }),
+  ).toHaveAttribute("aria-pressed", "true");
   await expect(
     page.getByRole("status").filter({ hasText: "操作未完成" }),
   ).toBeVisible();
   expect(attempts).toBe(1);
 });
+
+for (const visual of [
+  { width: 1280, theme: "light" },
+  { width: 700, theme: "dark" },
+] as const) {
+  test(`group permissions, search boundaries and layout ${visual.width} ${visual.theme}`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: visual.width, height: 900 });
+    await page.emulateMedia({ colorScheme: visual.theme });
+    const identity = {
+      packageId: "dlubal-rfem",
+      sourceIdentity: "github:XIAOYUGAN666/opendesign-plugins" as const,
+    };
+    const fingerprint = `sha256:${"d".repeat(64)}`;
+    const declarations: PluginTools = {
+      schemaVersion: 2,
+      identity,
+      revision: 1,
+      activeThreadIds: [],
+      toolCatalogDigest: fingerprint,
+      tools: [
+        { name: "read_a", title: "Read A", readOnlyHint: true },
+        { name: "read_b", title: "Read B", readOnlyHint: true },
+        { name: "write", title: "Write model", readOnlyHint: false },
+        {
+          name: "read_unknown",
+          title: "Unknown annotation",
+          readOnlyHint: null,
+        },
+      ].map(({ readOnlyHint, ...tool }) => ({
+        ...tool,
+        semanticFingerprint: fingerprint,
+        inputSchema: {},
+        outputSchema: null,
+        execution: null,
+        icons: null,
+        _meta: null,
+        annotations: {
+          readOnlyHint,
+          destructiveHint: null,
+          idempotentHint: null,
+          openWorldHint: null,
+          title: null,
+        },
+        description:
+          tool.name === "read_a"
+            ? "Read model geometry and inspect the engineering state. ".repeat(
+                20,
+              )
+            : "A concise tool description.",
+      })),
+    };
+    let current: ToolPreferences = {
+      schemaVersion: 2,
+      identity,
+      revision: 1,
+      tools: declarations.tools.map((tool, index) => ({
+        nativeToolName: tool.name,
+        semanticFingerprint: fingerprint,
+        permission: index === 0 ? "allow" : "ask",
+      })),
+    };
+    const updates: ToolPreferenceUpdate[] = [];
+    await page.route(
+      "**/plugin-runtime/packages/dlubal-rfem/*",
+      async (route) => {
+        const action = new URL(route.request().url()).pathname
+          .split("/")
+          .at(-1);
+        if (route.request().method() === "PUT") {
+          const update = route.request().postDataJSON() as ToolPreferenceUpdate;
+          expect(update.expectedRevision).toBe(current.revision);
+          expect(update.identity).toEqual(identity);
+          updates.push(update);
+          current = {
+            ...current,
+            revision: current.revision + 1,
+            tools: update.tools,
+          };
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(action === "tools" ? declarations : current),
+        });
+      },
+    );
+    await openPlugin(page);
+    await page.getByRole("button", { name: "安装", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "配置 Dlubal RFEM", exact: true })
+      .getByRole("button", { name: "稍后设置" })
+      .click();
+    const panel = page.getByRole("region", { name: "工具", exact: true });
+    const readGroup = panel.getByRole("combobox", { name: "只读工具整组权限" });
+    const writeGroup = panel.getByRole("combobox", {
+      name: "写入/删除工具整组权限",
+    });
+    await expect(readGroup.locator('[data-slot="select-value"]')).toHaveText(
+      "混合",
+    );
+    await readGroup.click();
+    await expect(page.getByRole("option")).toHaveCount(3);
+    await page.getByRole("option", { name: "禁用", exact: true }).click();
+    await expect(readGroup.locator('[data-slot="select-value"]')).toHaveText(
+      "禁用",
+    );
+    expect(updates).toHaveLength(1);
+    expect(current.tools.map((tool) => tool.permission)).toEqual([
+      "disabled",
+      "disabled",
+      "ask",
+      "ask",
+    ]);
+    await panel.getByRole("button", { name: "只读工具 (2)" }).click();
+    await panel.getByRole("button", { name: "写入/删除工具 (2)" }).click();
+    const readA = panel.getByRole("group", { name: "read_a 审批偏好" });
+    await readA.getByRole("button", { name: "允许", exact: true }).click();
+    await expect(readGroup.locator('[data-slot="select-value"]')).toHaveText(
+      "混合",
+    );
+    await panel.getByRole("searchbox").fill("read_b");
+    await expect(readGroup).toBeDisabled();
+    await expect(readGroup.locator('[data-slot="select-value"]')).toHaveText(
+      "禁用",
+    );
+    await expect(
+      panel.getByRole("button", { name: "只读工具 (1)" }),
+    ).toBeVisible();
+    await expect(writeGroup).toHaveCount(0);
+    const readB = panel.getByRole("group", { name: "read_b 审批偏好" });
+    await readB.getByRole("button", { name: "始终询问" }).click();
+    await expect(readGroup.locator('[data-slot="select-value"]')).toHaveText(
+      "始终询问",
+    );
+    expect(current.tools.map((tool) => tool.permission)).toEqual([
+      "allow",
+      "ask",
+      "ask",
+      "ask",
+    ]);
+    await panel.getByRole("searchbox").fill("");
+    await expect(readGroup).toBeEnabled();
+    await expect(readGroup.locator('[data-slot="select-value"]')).toHaveText(
+      "混合",
+    );
+    await expect(
+      panel.getByRole("button", { name: "只读工具 (2)" }),
+    ).toHaveAttribute("aria-expanded", "true");
+    await panel.getByRole("button", { name: "展开说明" }).click();
+    await expect(panel.getByRole("button", { name: "收起说明" })).toBeVisible();
+    const control = await readA.boundingBox();
+    expect(control!.height).toBeLessThan(40);
+    expect(
+      await panel.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth,
+      ),
+    ).toBe(true);
+    await panel.getByRole("button", { name: "收起说明" }).click();
+    await panel.screenshot({
+      path: testInfo.outputPath("tool-permissions.png"),
+      animations: "disabled",
+    });
+    await readGroup.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("listbox")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+    await readA.getByRole("button", { name: "允许", exact: true }).click();
+    expect(updates).toHaveLength(3);
+    expect(diagnostics.get(page)).toEqual([]);
+  });
+}

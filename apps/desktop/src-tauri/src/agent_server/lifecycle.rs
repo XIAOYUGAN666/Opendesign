@@ -74,15 +74,10 @@ impl AgentServerLifecycleState {
                 api_server_endpoint,
                 api_server_agent_token,
                 credentials: credentials.clone(),
-                skill_manager: if let Some(app) = app {
-                    Some(
-                        app.state::<crate::skills::commands::SkillManagerState>()
-                            .manager()
-                            .map_err(|_| runtime_reconciliation_error())?,
-                    )
-                } else {
-                    None
-                },
+                skill_manager: app.map(|app| {
+                    app.state::<crate::skills::package_publisher::PackagePublisherState>()
+                        .manager()
+                }),
             })
             .await
     }
@@ -109,6 +104,10 @@ impl AgentServerLifecycleState {
 
     pub async fn snapshot(&self) -> AgentServerLifecycleSnapshot {
         self.core.snapshot().await
+    }
+
+    pub(crate) fn http_transport(&self) -> &super::http_transport::AgentHttpTransport {
+        &self.core.http_transport
     }
 
     pub(crate) async fn control_connection(
@@ -150,32 +149,13 @@ impl AgentServerLifecycleState {
         .map_err(|_| server_exited_error())
     }
 
-    pub(crate) async fn skill_runtime_client(
-        &self,
-    ) -> Result<crate::skills::agent_connection::AgentSkillClient, AgentServerPublicError> {
-        let runtime_token = self
-            .credentials
-            .as_ref()
-            .map_err(|category| AgentServerPublicError::for_category(*category))?
-            .runtime_token
-            .secret()
-            .to_owned();
-        let AgentServerLifecycleSnapshot::Ready { connection } = self.core.snapshot().await else {
-            return Err(server_exited_error());
-        };
-        crate::skills::agent_connection::AgentSkillClient::new(
-            &connection.agent_server_url,
-            runtime_token,
-        )
-        .map_err(|_| server_exited_error())
-    }
-
     pub(crate) async fn shutdown_for_exit(&self) -> Result<(), AgentServerInternalError> {
         self.core.shutdown_for_exit().await
     }
 }
 
 struct LifecycleCore {
+    http_transport: super::http_transport::AgentHttpTransport,
     allocator: Box<dyn PortAllocator>,
     launcher: Box<dyn AgentServerLauncher>,
     readiness: Box<dyn AgentServerReadinessPort>,
@@ -225,6 +205,7 @@ impl LifecycleCore {
         timing: LifecycleTiming,
     ) -> Arc<Self> {
         Arc::new(Self {
+            http_transport: super::http_transport::AgentHttpTransport::default(),
             allocator,
             launcher,
             readiness,
@@ -309,6 +290,7 @@ impl LifecycleCore {
                         let (completion, _) = watch::channel(None);
                         state.inflight = Some(completion);
                         state.snapshot = AgentServerLifecycleSnapshot::Starting;
+                        self.http_transport.update_connection(&state.snapshot);
                         (
                             StartRole::Leader(generation, context),
                             state
@@ -322,6 +304,7 @@ impl LifecycleCore {
                         state.snapshot = AgentServerLifecycleSnapshot::Failed {
                             error: server_exited_error(),
                         };
+                        self.http_transport.update_connection(&state.snapshot);
                         (StartRole::Exiting, None)
                     }
                 }
@@ -573,6 +556,7 @@ impl LifecycleCore {
             }
             state.owned = Some(owned);
             state.snapshot = AgentServerLifecycleSnapshot::WaitingForReadiness;
+            self.http_transport.update_connection(&state.snapshot);
             state.event_sink.clone()
         };
         if let Some(sink) = sink {
@@ -594,6 +578,7 @@ impl LifecycleCore {
                 return false;
             }
             state.snapshot = snapshot.clone();
+            self.http_transport.update_connection(&state.snapshot);
             state.owned = owned;
             (state.event_sink.clone(), state.inflight.take())
         };
@@ -630,6 +615,7 @@ impl LifecycleCore {
                         state.snapshot = AgentServerLifecycleSnapshot::Failed {
                             error: server_exited_error(),
                         };
+                        lifecycle.http_transport.update_connection(&state.snapshot);
                         (state.event_sink.clone(), true)
                     }
                 };
@@ -656,6 +642,7 @@ impl LifecycleCore {
             state.generation = state.generation.wrapping_add(1);
             state.event_sink = None;
             state.snapshot = AgentServerLifecycleSnapshot::Stopped;
+            self.http_transport.update_connection(&state.snapshot);
             (state.owned.take(), state.inflight.take())
         };
         if let Some(completion) = completion {
@@ -733,6 +720,8 @@ fn port_allocation_error() -> AgentServerPublicError {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "native-http-test")]
+    include!("../../../tests/native/agent-http-webview.rs");
     use std::{
         collections::VecDeque,
         sync::{Arc, Mutex as StdMutex},
@@ -1053,6 +1042,49 @@ mod tests {
                 shutdown_timeout,
             },
         )
+    }
+
+    #[tokio::test]
+    async fn native_http_handles_follow_authoritative_lifecycle_readiness_and_shutdown() {
+        use super::super::http_transport::{AgentHttpCreateInput, AgentHttpErrorCategory};
+        let core = fixture(
+            FakeAllocator::default(),
+            FakeLauncher::with_children([FakeChild::default()]),
+            FakeReadiness::new([ReadinessObservation::Ready], ReadinessObservation::Ready),
+            Duration::from_secs(1),
+            Duration::from_secs(1),
+            Duration::from_millis(10),
+        );
+        let request = |connection: &AgentServerConnection| AgentHttpCreateInput {
+            expected_origin: connection.agent_server_url.clone(),
+            expected_ui_access_token: connection.ui_access_token.secret().to_owned(),
+            method: "GET".into(),
+            path_and_query: "/threads".into(),
+            headers: vec![],
+            body_base64: None,
+        };
+        assert_eq!(
+            core.http_transport
+                .create("main", request(&AgentServerConnection::loopback(2024)))
+                .unwrap_err()
+                .category,
+            AgentHttpErrorCategory::ConnectionUnavailable
+        );
+        let connection = core.start().await.unwrap();
+        let id = core
+            .http_transport
+            .create("main", request(&connection))
+            .unwrap()
+            .request_id;
+        core.shutdown_for_exit().await.unwrap();
+        assert!(core.http_transport.send("main", &id).await.is_err());
+        assert_eq!(
+            core.http_transport
+                .create("main", request(&connection))
+                .unwrap_err()
+                .category,
+            AgentHttpErrorCategory::ConnectionUnavailable
+        );
     }
 
     #[tokio::test]

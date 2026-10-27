@@ -6,6 +6,7 @@ from uuid import UUID
 
 import httpx
 from pydantic import ValidationError
+from app.workspaces.http_client import _read_timing, workspace_runtime_http_client
 
 from app.workspace_runtime.environment import WorkspaceControlEnvironment
 from app.workspace_runtime.types import (
@@ -67,19 +68,17 @@ class AgentRuntimeThreadClient:
             write=_READ_TIMEOUT_SECONDS,
         )
         try:
-            async with httpx.AsyncClient(
-                transport=self._transport,
-                trust_env=False,
-                follow_redirects=False,
-                timeout=timeout,
-            ) as client:
-                return await client.get(
-                    f"{self._environment.agent_server_url}/threads/{thread_id}",
-                    headers={
-                        "Authorization": "Bearer "
-                        + self._environment.agent_server_runtime_token.get_secret_value()
-                    },
-                )
+            with _read_timing("thread-request"):
+                async with workspace_runtime_http_client(transport=self._transport) as client:
+                    return await client.get(
+                        f"{self._environment.agent_server_url}/threads/{thread_id}",
+                        headers={
+                            "Authorization": "Bearer "
+                            + self._environment.agent_server_runtime_token.get_secret_value()
+                        },
+                        timeout=timeout,
+                        follow_redirects=False,
+                    )
         except httpx.TimeoutException as error:
             raise WorkspaceRuntimeClientError("WORKSPACE_RUNTIME_THREAD_TIMEOUT") from error
         except httpx.HTTPError as error:

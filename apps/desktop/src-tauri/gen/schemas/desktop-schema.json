@@ -177,16 +177,34 @@
       "description": "Permission identifier",
       "oneOf": [
         {
+          "description": "Enables the cancel_agent_http_request command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cancel-agent-http-request",
+          "markdownDescription": "Enables the cancel_agent_http_request command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the cancel_local_candidate command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cancel-local-candidate",
+          "markdownDescription": "Enables the cancel_local_candidate command without any pre-configured scope."
+        },
+        {
           "description": "Enables the cancel_plugin_operation command without any pre-configured scope.",
           "type": "string",
           "const": "allow-cancel-plugin-operation",
           "markdownDescription": "Enables the cancel_plugin_operation command without any pre-configured scope."
         },
         {
-          "description": "Enables the confirm_local_skill_trust command without any pre-configured scope.",
+          "description": "Enables the confirm_local_package command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-confirm-local-skill-trust",
-          "markdownDescription": "Enables the confirm_local_skill_trust command without any pre-configured scope."
+          "const": "allow-confirm-local-package",
+          "markdownDescription": "Enables the confirm_local_package command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the create_agent_http_request command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-create-agent-http-request",
+          "markdownDescription": "Enables the create_agent_http_request command without any pre-configured scope."
         },
         {
           "description": "Enables the delete_plugin_secret command without any pre-configured scope.",
@@ -231,16 +249,16 @@
           "markdownDescription": "Enables the get_plugin_operation command without any pre-configured scope."
         },
         {
-          "description": "Enables the get_skill command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-skill",
-          "markdownDescription": "Enables the get_skill command without any pre-configured scope."
-        },
-        {
           "description": "Enables the get_workspace_display command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-workspace-display",
           "markdownDescription": "Enables the get_workspace_display command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the install_official_skill_package command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-install-official-skill-package",
+          "markdownDescription": "Enables the install_official_skill_package command without any pre-configured scope."
         },
         {
           "description": "Enables the install_plugin command without any pre-configured scope.",
@@ -249,10 +267,28 @@
           "markdownDescription": "Enables the install_plugin command without any pre-configured scope."
         },
         {
-          "description": "Enables the install_skill command without any pre-configured scope.",
+          "description": "Enables the list_available_skill_packages command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-install-skill",
-          "markdownDescription": "Enables the install_skill command without any pre-configured scope."
+          "const": "allow-list-available-skill-packages",
+          "markdownDescription": "Enables the list_available_skill_packages command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_local_packages command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-local-packages",
+          "markdownDescription": "Enables the list_local_packages command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_package_skill_references command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-package-skill-references",
+          "markdownDescription": "Enables the list_package_skill_references command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_plugin_skills command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-plugin-skills",
+          "markdownDescription": "Enables the list_plugin_skills command without any pre-configured scope."
         },
         {
           "description": "Enables the list_plugins command without any pre-configured scope.",
@@ -261,10 +297,10 @@
           "markdownDescription": "Enables the list_plugins command without any pre-configured scope."
         },
         {
-          "description": "Enables the list_skills command without any pre-configured scope.",
+          "description": "Enables the open_plugin_link command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-list-skills",
-          "markdownDescription": "Enables the list_skills command without any pre-configured scope."
+          "const": "allow-open-plugin-link",
+          "markdownDescription": "Enables the open_plugin_link command without any pre-configured scope."
         },
         {
           "description": "Enables the pick_knowledge_files command without any pre-configured scope.",
@@ -273,10 +309,10 @@
           "markdownDescription": "Enables the pick_knowledge_files command without any pre-configured scope."
         },
         {
-          "description": "Enables the pick_skill_folder command without any pre-configured scope.",
+          "description": "Enables the pick_local_package command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-pick-skill-folder",
-          "markdownDescription": "Enables the pick_skill_folder command without any pre-configured scope."
+          "const": "allow-pick-local-package",
+          "markdownDescription": "Enables the pick_local_package command without any pre-configured scope."
         },
         {
           "description": "Enables the pick_workspace_folder command without any pre-configured scope.",
@@ -285,22 +321,58 @@
           "markdownDescription": "Enables the pick_workspace_folder command without any pre-configured scope."
         },
         {
+          "description": "Enables the preview_available_skill command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-preview-available-skill",
+          "markdownDescription": "Enables the preview_available_skill command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the preview_local_candidate command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-preview-local-candidate",
+          "markdownDescription": "Enables the preview_local_candidate command without any pre-configured scope."
+        },
+        {
           "description": "Enables the purge_plugin command without any pre-configured scope.",
           "type": "string",
           "const": "allow-purge-plugin",
           "markdownDescription": "Enables the purge_plugin command without any pre-configured scope."
         },
         {
-          "description": "Enables the read_skill_file command without any pre-configured scope.",
+          "description": "Enables the read_agent_http_body command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-read-skill-file",
-          "markdownDescription": "Enables the read_skill_file command without any pre-configured scope."
+          "const": "allow-read-agent-http-body",
+          "markdownDescription": "Enables the read_agent_http_body command without any pre-configured scope."
         },
         {
-          "description": "Enables the reconcile_skills command without any pre-configured scope.",
+          "description": "Enables the read_local_skill command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-reconcile-skills",
-          "markdownDescription": "Enables the reconcile_skills command without any pre-configured scope."
+          "const": "allow-read-local-skill",
+          "markdownDescription": "Enables the read_local_skill command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the read_plugin_asset command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-read-plugin-asset",
+          "markdownDescription": "Enables the read_plugin_asset command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the read_plugin_skill command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-read-plugin-skill",
+          "markdownDescription": "Enables the read_plugin_skill command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the reconcile_local_confirmation command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reconcile-local-confirmation",
+          "markdownDescription": "Enables the reconcile_local_confirmation command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the reconcile_local_package command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reconcile-local-package",
+          "markdownDescription": "Enables the reconcile_local_package command without any pre-configured scope."
         },
         {
           "description": "Enables the refresh_plugin_marketplace command without any pre-configured scope.",
@@ -333,10 +405,28 @@
           "markdownDescription": "Enables the retry_plugin command without any pre-configured scope."
         },
         {
+          "description": "Enables the send_agent_http_request command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-send-agent-http-request",
+          "markdownDescription": "Enables the send_agent_http_request command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_application_permission_profile command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-application-permission-profile",
           "markdownDescription": "Enables the set_application_permission_profile command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_local_package_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-local-package-enabled",
+          "markdownDescription": "Enables the set_local_package_enabled command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_local_skill_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-local-skill-enabled",
+          "markdownDescription": "Enables the set_local_skill_enabled command without any pre-configured scope."
         },
         {
           "description": "Enables the set_plugin_config command without any pre-configured scope.",
@@ -357,16 +447,28 @@
           "markdownDescription": "Enables the set_plugin_secret command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_plugin_skill_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-plugin-skill-enabled",
+          "markdownDescription": "Enables the set_plugin_skill_enabled command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the uninstall_local_package command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-uninstall-local-package",
+          "markdownDescription": "Enables the uninstall_local_package command without any pre-configured scope."
+        },
+        {
           "description": "Enables the uninstall_plugin command without any pre-configured scope.",
           "type": "string",
           "const": "allow-uninstall-plugin",
           "markdownDescription": "Enables the uninstall_plugin command without any pre-configured scope."
         },
         {
-          "description": "Enables the uninstall_skill command without any pre-configured scope.",
+          "description": "Enables the update_official_skill_package command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-uninstall-skill",
-          "markdownDescription": "Enables the uninstall_skill command without any pre-configured scope."
+          "const": "allow-update-official-skill-package",
+          "markdownDescription": "Enables the update_official_skill_package command without any pre-configured scope."
         },
         {
           "description": "Enables the update_plugin_generic command without any pre-configured scope.",
@@ -381,16 +483,34 @@
           "markdownDescription": "Enables the verify_plugin_connection command without any pre-configured scope."
         },
         {
+          "description": "Denies the cancel_agent_http_request command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cancel-agent-http-request",
+          "markdownDescription": "Denies the cancel_agent_http_request command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cancel_local_candidate command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cancel-local-candidate",
+          "markdownDescription": "Denies the cancel_local_candidate command without any pre-configured scope."
+        },
+        {
           "description": "Denies the cancel_plugin_operation command without any pre-configured scope.",
           "type": "string",
           "const": "deny-cancel-plugin-operation",
           "markdownDescription": "Denies the cancel_plugin_operation command without any pre-configured scope."
         },
         {
-          "description": "Denies the confirm_local_skill_trust command without any pre-configured scope.",
+          "description": "Denies the confirm_local_package command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-confirm-local-skill-trust",
-          "markdownDescription": "Denies the confirm_local_skill_trust command without any pre-configured scope."
+          "const": "deny-confirm-local-package",
+          "markdownDescription": "Denies the confirm_local_package command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the create_agent_http_request command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-create-agent-http-request",
+          "markdownDescription": "Denies the create_agent_http_request command without any pre-configured scope."
         },
         {
           "description": "Denies the delete_plugin_secret command without any pre-configured scope.",
@@ -435,16 +555,16 @@
           "markdownDescription": "Denies the get_plugin_operation command without any pre-configured scope."
         },
         {
-          "description": "Denies the get_skill command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-skill",
-          "markdownDescription": "Denies the get_skill command without any pre-configured scope."
-        },
-        {
           "description": "Denies the get_workspace_display command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-workspace-display",
           "markdownDescription": "Denies the get_workspace_display command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the install_official_skill_package command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-install-official-skill-package",
+          "markdownDescription": "Denies the install_official_skill_package command without any pre-configured scope."
         },
         {
           "description": "Denies the install_plugin command without any pre-configured scope.",
@@ -453,10 +573,28 @@
           "markdownDescription": "Denies the install_plugin command without any pre-configured scope."
         },
         {
-          "description": "Denies the install_skill command without any pre-configured scope.",
+          "description": "Denies the list_available_skill_packages command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-install-skill",
-          "markdownDescription": "Denies the install_skill command without any pre-configured scope."
+          "const": "deny-list-available-skill-packages",
+          "markdownDescription": "Denies the list_available_skill_packages command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_local_packages command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-local-packages",
+          "markdownDescription": "Denies the list_local_packages command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_package_skill_references command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-package-skill-references",
+          "markdownDescription": "Denies the list_package_skill_references command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_plugin_skills command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-plugin-skills",
+          "markdownDescription": "Denies the list_plugin_skills command without any pre-configured scope."
         },
         {
           "description": "Denies the list_plugins command without any pre-configured scope.",
@@ -465,10 +603,10 @@
           "markdownDescription": "Denies the list_plugins command without any pre-configured scope."
         },
         {
-          "description": "Denies the list_skills command without any pre-configured scope.",
+          "description": "Denies the open_plugin_link command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-list-skills",
-          "markdownDescription": "Denies the list_skills command without any pre-configured scope."
+          "const": "deny-open-plugin-link",
+          "markdownDescription": "Denies the open_plugin_link command without any pre-configured scope."
         },
         {
           "description": "Denies the pick_knowledge_files command without any pre-configured scope.",
@@ -477,10 +615,10 @@
           "markdownDescription": "Denies the pick_knowledge_files command without any pre-configured scope."
         },
         {
-          "description": "Denies the pick_skill_folder command without any pre-configured scope.",
+          "description": "Denies the pick_local_package command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-pick-skill-folder",
-          "markdownDescription": "Denies the pick_skill_folder command without any pre-configured scope."
+          "const": "deny-pick-local-package",
+          "markdownDescription": "Denies the pick_local_package command without any pre-configured scope."
         },
         {
           "description": "Denies the pick_workspace_folder command without any pre-configured scope.",
@@ -489,22 +627,58 @@
           "markdownDescription": "Denies the pick_workspace_folder command without any pre-configured scope."
         },
         {
+          "description": "Denies the preview_available_skill command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-preview-available-skill",
+          "markdownDescription": "Denies the preview_available_skill command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the preview_local_candidate command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-preview-local-candidate",
+          "markdownDescription": "Denies the preview_local_candidate command without any pre-configured scope."
+        },
+        {
           "description": "Denies the purge_plugin command without any pre-configured scope.",
           "type": "string",
           "const": "deny-purge-plugin",
           "markdownDescription": "Denies the purge_plugin command without any pre-configured scope."
         },
         {
-          "description": "Denies the read_skill_file command without any pre-configured scope.",
+          "description": "Denies the read_agent_http_body command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-read-skill-file",
-          "markdownDescription": "Denies the read_skill_file command without any pre-configured scope."
+          "const": "deny-read-agent-http-body",
+          "markdownDescription": "Denies the read_agent_http_body command without any pre-configured scope."
         },
         {
-          "description": "Denies the reconcile_skills command without any pre-configured scope.",
+          "description": "Denies the read_local_skill command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-reconcile-skills",
-          "markdownDescription": "Denies the reconcile_skills command without any pre-configured scope."
+          "const": "deny-read-local-skill",
+          "markdownDescription": "Denies the read_local_skill command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the read_plugin_asset command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-read-plugin-asset",
+          "markdownDescription": "Denies the read_plugin_asset command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the read_plugin_skill command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-read-plugin-skill",
+          "markdownDescription": "Denies the read_plugin_skill command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the reconcile_local_confirmation command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reconcile-local-confirmation",
+          "markdownDescription": "Denies the reconcile_local_confirmation command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the reconcile_local_package command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reconcile-local-package",
+          "markdownDescription": "Denies the reconcile_local_package command without any pre-configured scope."
         },
         {
           "description": "Denies the refresh_plugin_marketplace command without any pre-configured scope.",
@@ -537,10 +711,28 @@
           "markdownDescription": "Denies the retry_plugin command without any pre-configured scope."
         },
         {
+          "description": "Denies the send_agent_http_request command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-send-agent-http-request",
+          "markdownDescription": "Denies the send_agent_http_request command without any pre-configured scope."
+        },
+        {
           "description": "Denies the set_application_permission_profile command without any pre-configured scope.",
           "type": "string",
           "const": "deny-set-application-permission-profile",
           "markdownDescription": "Denies the set_application_permission_profile command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_local_package_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-local-package-enabled",
+          "markdownDescription": "Denies the set_local_package_enabled command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_local_skill_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-local-skill-enabled",
+          "markdownDescription": "Denies the set_local_skill_enabled command without any pre-configured scope."
         },
         {
           "description": "Denies the set_plugin_config command without any pre-configured scope.",
@@ -561,16 +753,28 @@
           "markdownDescription": "Denies the set_plugin_secret command without any pre-configured scope."
         },
         {
+          "description": "Denies the set_plugin_skill_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-plugin-skill-enabled",
+          "markdownDescription": "Denies the set_plugin_skill_enabled command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the uninstall_local_package command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-uninstall-local-package",
+          "markdownDescription": "Denies the uninstall_local_package command without any pre-configured scope."
+        },
+        {
           "description": "Denies the uninstall_plugin command without any pre-configured scope.",
           "type": "string",
           "const": "deny-uninstall-plugin",
           "markdownDescription": "Denies the uninstall_plugin command without any pre-configured scope."
         },
         {
-          "description": "Denies the uninstall_skill command without any pre-configured scope.",
+          "description": "Denies the update_official_skill_package command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-uninstall-skill",
-          "markdownDescription": "Denies the uninstall_skill command without any pre-configured scope."
+          "const": "deny-update-official-skill-package",
+          "markdownDescription": "Denies the update_official_skill_package command without any pre-configured scope."
         },
         {
           "description": "Denies the update_plugin_generic command without any pre-configured scope.",

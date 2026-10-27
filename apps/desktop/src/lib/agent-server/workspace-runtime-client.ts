@@ -1,4 +1,5 @@
 import type { AgentServerConnection } from "./agent-server-contract";
+import { getAgentServerFetch } from "./http-transport";
 import {
   isUuid,
   parseWorkspaceExecutionReadiness,
@@ -46,6 +47,14 @@ function error(
   return Object.freeze({ category });
 }
 
+function rejectResponse(
+  response: Response,
+  category: WorkspaceRuntimeClientError["category"],
+): never {
+  void response.body?.cancel().catch(() => {});
+  throw error(category);
+}
+
 function changeSetUrl(
   connection: AgentServerConnection,
   workspaceId: string,
@@ -78,7 +87,7 @@ async function readBoundedJson(response: Response): Promise<unknown> {
     length !== null &&
     (!/^\d+$/u.test(length) || Number(length) > MAX_RESPONSE_BYTES)
   ) {
-    throw error("contractViolation");
+    rejectResponse(response, "contractViolation");
   }
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.byteLength > MAX_RESPONSE_BYTES) throw error("contractViolation");
@@ -120,14 +129,7 @@ export function createWorkspaceRuntimeClient({
   connection,
   fetchImpl,
 }: WorkspaceRuntimeClientOptions): WorkspaceRuntimeClient {
-  const activeFetch: typeof fetch =
-    fetchImpl ??
-    ((...args) => {
-      if (typeof globalThis.fetch !== "function") {
-        return Promise.reject(error("unavailable"));
-      }
-      return globalThis.fetch(...args);
-    });
+  const activeFetch = fetchImpl ?? getAgentServerFetch(connection);
   const headers = { Authorization: `Bearer ${connection.uiAccessToken}` };
   return {
     async getReadiness(workspaceId, workspaceBindingVersion, threadId, signal) {
@@ -149,8 +151,8 @@ export function createWorkspaceRuntimeClient({
         signal,
       );
       if (response.status === 401 || response.status === 403)
-        throw error("forbidden");
-      if (!response.ok) throw error("unavailable");
+        rejectResponse(response, "forbidden");
+      if (!response.ok) rejectResponse(response, "unavailable");
       const readiness = parseWorkspaceExecutionReadiness(
         await readBoundedJson(response),
       );
@@ -176,15 +178,15 @@ export function createWorkspaceRuntimeClient({
         signal,
       );
       if (response.status === 401 || response.status === 403)
-        throw error("forbidden");
-      if (!response.ok) throw error("unavailable");
+        rejectResponse(response, "forbidden");
+      if (!response.ok) rejectResponse(response, "unavailable");
       const length = response.headers.get("content-length");
       if (
         length === null ||
         !/^\d+$/u.test(length) ||
         Number(length) > MAX_EXPORT_BYTES
       ) {
-        throw error("contractViolation");
+        rejectResponse(response, "contractViolation");
       }
       const blob = await response.blob();
       if (blob.size !== Number(length) || blob.size > MAX_EXPORT_BYTES) {
@@ -244,6 +246,6 @@ async function mutation(
     signal,
   );
   if (response.status === 401 || response.status === 403)
-    throw error("forbidden");
-  if (response.status !== 204) throw error("unavailable");
+    rejectResponse(response, "forbidden");
+  if (response.status !== 204) rejectResponse(response, "unavailable");
 }

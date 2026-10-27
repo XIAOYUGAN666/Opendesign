@@ -116,11 +116,60 @@ impl AgentSkillClient {
                     item.id.as_str() == skill.id.as_str()
                         && item.digest.as_str() == skill.digest.as_str()
                         && item.synced
+                        && item.enabled
                 })
             })
         {
             return Err(SkillPublicError::new("invalidAgentResponse"));
         }
         Ok(status)
+    }
+
+    /// Read back the exact generation, revision and contents before any retry.
+    pub async fn is_acknowledged(
+        &self,
+        snapshot: &SkillHostSnapshotV1,
+    ) -> Result<bool, SkillPublicError> {
+        let response = self
+            .client
+            .get(format!("{}/skill-runtime/status", self.endpoint))
+            .bearer_auth(&self.token)
+            .send()
+            .await
+            .map_err(|_| SkillPublicError::new("agentUnavailable"))?;
+        if response.status() != StatusCode::OK {
+            return Err(SkillPublicError::new("agentUnavailable"));
+        }
+        if response
+            .content_length()
+            .is_some_and(|length| length > 65536)
+        {
+            return Err(SkillPublicError::new("invalidAgentResponse"));
+        }
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|_| SkillPublicError::new("invalidAgentResponse"))?;
+        if bytes.len() > 65536 {
+            return Err(SkillPublicError::new("invalidAgentResponse"));
+        }
+        let status: SkillAgentStatusV1 = serde_json::from_slice(&bytes)
+            .map_err(|_| SkillPublicError::new("invalidAgentResponse"))?;
+        Ok(
+            status.host_generation.as_deref() == Some(snapshot.host_generation.as_str())
+                && status
+                    .host_revision
+                    .and_then(|revision| u64::try_from(revision).ok())
+                    == Some(snapshot.revision)
+                && status.skills.len() == snapshot.skills.len()
+                && snapshot.skills.iter().all(|skill| {
+                    status.skills.iter().any(|item| {
+                        item.id.as_str() == skill.id.as_str()
+                            && item.digest.as_str() == skill.digest.as_str()
+                            && item.synced
+                            && item.enabled
+                    })
+                }),
+        )
     }
 }

@@ -14,6 +14,7 @@ import {
   useOptionalWorkspaceExecutionRuntime,
 } from "@/components/MyAssistant";
 import { Button } from "@/components/ui/button";
+import { useThreadLoading } from "@/components/chat/thread-loading-context";
 import {
   Popover,
   PopoverContent,
@@ -209,10 +210,21 @@ function WorkspaceRuntimeAction({
 }
 
 export function ConversationHeader() {
+  const threadLoading = useThreadLoading();
   const artifactVisibility = useArtifactVisibilityState();
   const runtime = useOptionalAgentServerRuntime();
 
   if (runtime?.state.phase !== "ready") return null;
+  if (
+    threadLoading &&
+    threadLoading.state.phase !== "ready" &&
+    !(
+      threadLoading.state.phase === "loading" &&
+      threadLoading.state.historyReady &&
+      !threadLoading.state.showLoading
+    )
+  )
+    return null;
 
   return <ReadyConversationHeader artifactVisibility={artifactVisibility} />;
 }

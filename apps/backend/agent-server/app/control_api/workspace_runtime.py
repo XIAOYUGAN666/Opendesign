@@ -7,7 +7,6 @@ from secrets import compare_digest
 from typing import AsyncIterator, Literal
 from uuid import UUID
 
-from langgraph_sdk import get_client
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 
@@ -34,6 +33,7 @@ from app.workspace_runtime.thread_client import AgentRuntimeThreadClient
 from app.workspace_runtime.types import WorkspaceRuntimeClientError
 from app.workspace_runtime.filesystem.sync import WorkspaceSynchronizer
 from app.workspaces.api_client import WorkspaceRuntimeBindingError, get_runtime_binding
+from app.workspaces.http_client import _read_timing, workspace_runtime_sdk_client
 
 _SAFE_CONTROL_CATEGORIES = frozenset(
     {
@@ -98,11 +98,7 @@ def _api_client() -> ApiServerWorkspaceClient:
 async def _recovery_service() -> AsyncIterator[WorkspaceRuntimeRecoveryService]:
     environment = load_workspace_control_environment(os.environ)
     api = ApiServerWorkspaceClient(environment)
-    headers = {
-        "authorization": "Bearer "
-        + environment.agent_server_runtime_token.get_secret_value()
-    }
-    async with get_client(url=environment.agent_server_url, headers=headers) as client:
+    async with workspace_runtime_sdk_client(environment) as client:
         repository = SandboxStoreRepository(PublicSandboxStoreAdapter(client.store))
         lifecycle = WorkspaceSandboxLifecycle(
             repository=repository,
@@ -160,6 +156,11 @@ async def reconcile(request: Request) -> Response:
 
 
 async def readiness(request: Request) -> JSONResponse:
+    with _read_timing("readiness"):
+        return await _readiness(request)
+
+
+async def _readiness(request: Request) -> JSONResponse:
     if not _require_role(request, "ui"):
         return JSONResponse({"error": "forbidden"}, status_code=403)
     try:
@@ -182,7 +183,8 @@ async def readiness(request: Request) -> JSONResponse:
         "expiresAt": None,
     }
     try:
-        binding = await get_runtime_binding(workspace_id, binding_version)
+        with _read_timing("binding"):
+            binding = await get_runtime_binding(workspace_id, binding_version)
     except WorkspaceRuntimeBindingError as error:
         response["reason"] = (
             error.category
@@ -207,9 +209,10 @@ async def readiness(request: Request) -> JSONResponse:
     # Thread's conflict state.
     try:
         environment = load_workspace_control_environment(os.environ)
-        thread = await AgentRuntimeThreadClient(environment).get_workspace_thread(
-            thread_id
-        )
+        with _read_timing("thread-metadata"):
+            thread = await AgentRuntimeThreadClient(environment).get_workspace_thread(
+                thread_id
+            )
     except WorkspaceRuntimeConfigurationError:
         return _control_error("WORKSPACE_UNAVAILABLE")
     except WorkspaceRuntimeClientError as error:
@@ -227,10 +230,11 @@ async def readiness(request: Request) -> JSONResponse:
         return JSONResponse(response)
 
     try:
-        async with _recovery_service() as recovery:
-            inspection = await recovery.inspect(
-                workspace_id, binding_version, thread_id=thread_id
-            )
+        with _read_timing("recovery-lease-store"):
+            async with _recovery_service() as recovery:
+                inspection = await recovery.inspect(
+                    workspace_id, binding_version, thread_id=thread_id
+                )
     except WorkspaceRuntimeConfigurationError:
         return _control_error("WORKSPACE_UNAVAILABLE")
     except (

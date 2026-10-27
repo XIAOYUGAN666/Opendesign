@@ -319,6 +319,7 @@ impl AcceptanceSource {
         let mut receipts: Vec<_> = source.receipts.values().cloned().collect();
         receipts.sort_by(|a, b| a.release.package_id.cmp(&b.release.package_id));
         let mut envelope = SignedMarketplaceV1 {
+            skill_releases: vec![],
             marketplace_schema_version: 1,
             repository_identity: OFFICIAL_REPOSITORY.into(),
             sequence: config.marketplace_sequence,

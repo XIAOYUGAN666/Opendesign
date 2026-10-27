@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pick-local-package"
+description = "Enables the pick_local_package command without any pre-configured scope."
+commands.allow = ["pick_local_package"]
+
+[[permission]]
+identifier = "deny-pick-local-package"
+description = "Denies the pick_local_package command without any pre-configured scope."
+commands.deny = ["pick_local_package"]

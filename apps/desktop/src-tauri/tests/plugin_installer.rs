@@ -45,7 +45,7 @@ fn installed_skills_only_project_signed_inventory_bytes_and_reject_tampering() {
         assert_eq!(skills[0].id, "fixture");
         assert_eq!(
             skills[0].files["SKILL.md"],
-            b"Synthetic fixture skill; engineering runtime not available"
+            b"---\nname: fixture\ndescription: Synthetic fixture skill\n---\nSynthetic fixture skill; engineering runtime not available"
         );
         let wrong_trust = desktop_core::plugins::host::trust::PublisherTrust::new([]);
         assert!(installer
@@ -148,7 +148,7 @@ fn signed_inventory_larger_than_one_mebibyte_supports_installed_skill_reads() {
     assert_eq!(skills.len(), 1);
     assert_eq!(
         skills[0].files["SKILL.md"],
-        b"Synthetic fixture skill; engineering runtime not available"
+        b"---\nname: fixture\ndescription: Synthetic fixture skill\n---\nSynthetic fixture skill; engineering runtime not available"
     );
 }
 

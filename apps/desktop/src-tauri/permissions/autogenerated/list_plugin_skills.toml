@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-plugin-skills"
+description = "Enables the list_plugin_skills command without any pre-configured scope."
+commands.allow = ["list_plugin_skills"]
+
+[[permission]]
+identifier = "deny-list-plugin-skills"
+description = "Denies the list_plugin_skills command without any pre-configured scope."
+commands.deny = ["list_plugin_skills"]

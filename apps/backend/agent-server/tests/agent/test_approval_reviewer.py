@@ -43,7 +43,7 @@ def test_reviewer_uses_tool_free_structured_output(monkeypatch: pytest.MonkeyPat
 
     assert create_reviewer(ModelEnvironment(openai_api_key="o", deepseek_api_key="d")) is structured
     init.assert_called_once_with(
-        "deepseek-v4-flash",
+        "deepseek-flash",
         model_provider="deepseek",
         api_key="d",
         max_tokens=1024,

@@ -45,6 +45,7 @@ pub struct RegistryStatus {
 pub(crate) enum LeaseRenewal {
     Active(RegistryStatus),
     Expired,
+    RegistryReset,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -142,12 +143,31 @@ impl AgentPluginClient {
             );
             return match category.as_str() {
                 "leaseExpired" => Ok(LeaseRenewal::Expired),
+                "staleRevision" if self.registry_is_reset().await => {
+                    Ok(LeaseRenewal::RegistryReset)
+                }
                 _ => Err(PluginError::AttachmentRejected),
             };
         }
         self.decode_response(response)
             .await
             .map(LeaseRenewal::Active)
+    }
+
+    async fn registry_is_reset(&self) -> bool {
+        // A stale Host publication alone is not evidence of a worker reset.
+        // Confirm the existing typed empty registry before preparing a new
+        // current snapshot; never replay an old publication or engineering work.
+        matches!(
+            self.request::<RegistryStatus>(
+                self.client.get(format!("{}/plugin-runtime/status", self.endpoint))
+            ).await,
+            Ok(status) if status.schema_version == 1
+                && status.host_generation.is_none()
+                && status.revision == 0
+                && !status.lease_active
+                && status.connectors.is_empty()
+        )
     }
 
     // The two recovery routes recognize only their exact, bounded error shape;
@@ -513,6 +533,89 @@ fn validate_host(host: &str, revision: u64) -> Result<(), PluginError> {
 mod lease_renewal_tests {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    async fn stale_then_status(code: u16, body: &str) -> Result<LeaseRenewal, PluginError> {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let body = body.to_owned();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0; 65536];
+            let count = stream.read(&mut request).await.unwrap();
+            assert!(String::from_utf8_lossy(&request[..count])
+                .starts_with("POST /plugin-runtime/renew HTTP/1.1"));
+            let denial = r#"{"error":{"category":"staleRevision"}}"#;
+            stream.write_all(format!("HTTP/1.1 409 Conflict\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{denial}", denial.len()).as_bytes()).await.unwrap();
+            drop(stream);
+            // Before the fix, the strict stale denial returns immediately.
+            let Ok(Ok((mut stream, _))) =
+                tokio::time::timeout(Duration::from_millis(250), listener.accept()).await
+            else {
+                return;
+            };
+            let count = stream.read(&mut request).await.unwrap();
+            let request = String::from_utf8_lossy(&request[..count]);
+            assert!(request.starts_with("GET /plugin-runtime/status HTTP/1.1"));
+            assert!(request
+                .to_ascii_lowercase()
+                .contains("authorization: bearer test-runtime-token-0123456789abcdef0123456789"));
+            stream.write_all(format!("HTTP/1.1 {code} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
+        });
+        let client = AgentPluginClient::new(
+            &endpoint,
+            "test-runtime-token-0123456789abcdef0123456789".into(),
+        )
+        .unwrap();
+        let result = client
+            .renew_liveness("123e4567-e89b-12d3-a456-426614174000", 7)
+            .await;
+        server.await.unwrap();
+        result
+    }
+
+    #[tokio::test]
+    async fn exact_stale_revision_with_typed_empty_registry_allows_current_publication() {
+        let result = stale_then_status(200, r#"{"schemaVersion":1,"hostGeneration":null,"revision":0,"leaseActive":false,"connectors":[]}"#).await;
+        assert_eq!(result, Ok(LeaseRenewal::RegistryReset));
+    }
+
+    #[tokio::test]
+    async fn stale_revision_cannot_recover_from_nonempty_or_invalid_status() {
+        let empty = serde_json::json!({"schemaVersion":1,"hostGeneration":null,"revision":0,"leaseActive":false,"connectors":[]});
+        for (key, value) in [
+            ("schemaVersion", serde_json::json!(2)),
+            (
+                "hostGeneration",
+                serde_json::json!("123e4567-e89b-12d3-a456-426614174000"),
+            ),
+            ("revision", serde_json::json!(1)),
+            ("leaseActive", serde_json::json!(true)),
+            (
+                "connectors",
+                serde_json::json!([{"connectorInstanceId":"ci_0123456789abcdef0123456789abcdef","generation":1,"status":"attached","inFlight":0}]),
+            ),
+            ("unexpected", serde_json::json!(true)),
+        ] {
+            let mut invalid = empty.clone();
+            invalid[key] = value;
+            assert_eq!(
+                stale_then_status(200, &invalid.to_string()).await,
+                Err(PluginError::AttachmentRejected)
+            );
+        }
+        for body in ["not-json", "{}", r#"{"schemaVersion":1}"#] {
+            assert_eq!(
+                stale_then_status(200, body).await,
+                Err(PluginError::AttachmentRejected)
+            );
+        }
+        for code in [403, 409, 503] {
+            assert_eq!(
+                stale_then_status(code, &empty.to_string()).await,
+                Err(PluginError::AttachmentRejected)
+            );
+        }
+    }
 
     async fn reply(status: u16, body: &str) -> Result<LeaseRenewal, PluginError> {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

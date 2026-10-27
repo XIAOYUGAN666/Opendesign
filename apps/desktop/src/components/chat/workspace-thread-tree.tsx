@@ -14,6 +14,7 @@ import {
   useAuiState,
 } from "@assistant-ui/react";
 import { useState } from "react";
+import { useThreadLoading } from "@/components/chat/thread-loading-context";
 
 import type {
   WorkspaceThreadGroup,
@@ -92,6 +93,7 @@ function GroupThreadItem({
   ) => void;
 }) {
   const aui = useAui();
+  const threadLoading = useThreadLoading();
   const currentThread = useAuiState((state) => state.threadListItem);
   const [isRenameOpen, setIsRenameOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -162,9 +164,13 @@ function GroupThreadItem({
                 disabled={group.readOnly}
                 aria-disabled={group.readOnly || undefined}
                 render={<ThreadListItemPrimitive.Trigger />}
-                onClickCapture={() => {
+                onClickCapture={(event) => {
                   if (!group.readOnly) {
+                    if (threadLoading) event.preventDefault();
                     onSelectThread?.(currentThread.id, group);
+                    if (threadLoading) {
+                      void threadLoading.selectThread(currentThread.id);
+                    }
                   }
                 }}
               />

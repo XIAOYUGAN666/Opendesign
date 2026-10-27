@@ -9,10 +9,57 @@ import type {
 export const pluginFixtureLabel =
   "PLUGIN_E2E_FIXTURE_ONLY：确定性浏览器夹具不会执行原生安装、凭据、MCP 或工程软件操作。";
 export const isPluginNativeRuntime = () => true;
-const plugins = new Map(
-  browserPluginCatalog.map((p) => [p.packageId, structuredClone(p)]),
+const plugins = new Map<string, PluginViewV2>(
+  browserPluginCatalog.map((p) => [
+    p.packageId,
+    {
+      ...structuredClone(p),
+      presentation: {
+        ...p.presentation,
+        interface: {
+          presentationDigest: `sha256:${"a".repeat(64)}`,
+          capabilities: ["Synthetic fixture"],
+          links: {},
+          assets: Object.fromEntries(
+            ["logo", "logoDark", "composerIcon", "composerIconDark"].map(
+              (role) => [
+                role,
+                {
+                  assetId: role,
+                  sha256: `sha256:${"b".repeat(64)}`,
+                  mimeType: "image/png",
+                },
+              ],
+            ),
+          ),
+        },
+      },
+    },
+  ]),
 );
 const configurations = new Map<string, PluginConfigurationV1>();
+const fixtureSkills = new Map([
+  [
+    "dlubal-rfem",
+    [
+      {
+        skillId: "rfem-workflow",
+        description: "Synthetic RFEM workflow",
+        enabled: true,
+      },
+    ],
+  ],
+  [
+    "rhino",
+    [
+      {
+        skillId: "rhino-workflow",
+        description: "Synthetic Rhino workflow",
+        enabled: true,
+      },
+    ],
+  ],
+]);
 const operations = new Map<string, PluginOperationV3>();
 const lifecycleListeners = new Set<(hint: PluginLifecycleHint) => void>();
 const operationListeners = new Set<(operation: PluginOperationV3) => void>();
@@ -194,6 +241,25 @@ function begin(
 }
 export function createPluginHostClient(): PluginHostClient {
   return {
+    async readAsset(request) {
+      const ui = get(request.packageId).presentation.interface;
+      if (!ui || ui.presentationDigest !== request.presentationDigest)
+        fail("revisionConflict");
+      if (
+        !Object.values(ui.assets).some(
+          (asset) => asset.assetId === request.assetId,
+        )
+      )
+        fail("invalidContract");
+      return {
+        ...request,
+        dataUri:
+          "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAAZElEQVR4nO3PMQ0AIADAMNShBIn4AxEcDcmO/d2Ya5+fGxrQgAY0oAENaEADGtCABjSgAQ1oQAMa0IAGNKABDWhAAxrQgAY0oAENaEADGtCABjSgAQ1oQAMa0IAGNKABDWjAaxcADEY8UUhrOwAAAABJRU5ErkJggg==",
+      };
+    },
+    async openLink() {
+      throw { category: "invalidContract" };
+    },
     async list() {
       return [...plugins.values()].map((p) => structuredClone(p));
     },
@@ -218,6 +284,37 @@ export function createPluginHostClient(): PluginHostClient {
     async setEnabled(r) {
       check(r);
       return patch(r.packageId, { enabled: r.enabled });
+    },
+    async setSkillEnabled(request) {
+      check(request);
+      const skill = fixtureSkills
+        .get(request.packageId)
+        ?.find((item) => item.skillId === request.skillId);
+      if (!skill) return fail("invalidContract");
+      skill.enabled = request.enabled;
+      return patch(request.packageId, {});
+    },
+    async listSkills(packageId) {
+      return {
+        packageId,
+        revision: get(packageId).revision,
+        skills: structuredClone(fixtureSkills.get(packageId) ?? []),
+      };
+    },
+    async readSkill(request) {
+      check(request);
+      if (
+        !fixtureSkills
+          .get(request.packageId)
+          ?.some((item) => item.skillId === request.skillId)
+      )
+        return fail("invalidContract");
+      return {
+        packageId: request.packageId,
+        skillId: request.skillId,
+        revision: request.expectedRevision,
+        markdown: `# ${request.skillId}\n\nSynthetic browser fixture.`,
+      };
     },
     async getConfiguration(id) {
       return structuredClone(configuration(id));

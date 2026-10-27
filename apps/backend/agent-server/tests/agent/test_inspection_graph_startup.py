@@ -1,0 +1,73 @@
+from __future__ import annotations
+
+import asyncio
+import importlib
+
+import pytest
+from starlette.applications import Starlette
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fail", [False, True])
+async def test_lifespan_prewarms_before_readiness_and_releases_owner(monkeypatch, tmp_path, fail):
+    module = importlib.import_module("app.control_api.app")
+    from app.workspace_runtime.sandbox.owner_lock import AgentSandboxOwnerLock
+
+    monkeypatch.setenv("AGENT_SERVER_STATE_DIR", str(tmp_path))
+    monkeypatch.setenv("E2B_API_KEY", "fixture")
+    warmed = False
+    stopped = asyncio.Event()
+
+    async def prewarm():
+        nonlocal warmed
+        assert app.state.sandbox_owner is not None
+        await asyncio.sleep(0)
+        if fail:
+            raise RuntimeError("fixture prewarm failure")
+        warmed = True
+
+    async def reconcile(_):
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+
+    monkeypatch.setattr(module, "get_inspection_graph", prewarm)
+    monkeypatch.setattr(module, "_sandbox_reconciler_loop", reconcile)
+    app = Starlette()
+    if fail:
+        with pytest.raises(RuntimeError, match="fixture prewarm failure"):
+            async with module._lifespan(app):
+                pytest.fail("startup must fail before readiness")
+    else:
+        async with module._lifespan(app):
+            assert warmed
+    assert stopped.is_set()
+    assert app.state.sandbox_owner is None
+    assert app.state.sandbox_reconciler_task is None
+    owner = AgentSandboxOwnerLock.acquire(tmp_path)
+    owner.release()
+
+
+@pytest.mark.asyncio
+async def test_real_startup_prewarm_needs_no_provider_credentials(monkeypatch, tmp_path):
+    module = importlib.import_module("app.control_api.app")
+    from app.agent.inspection import InspectionGraphCache
+
+    get_graph = module.get_inspection_graph
+    monkeypatch.setitem(get_graph.__globals__, "_cache", InspectionGraphCache())
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.delenv("E2B_API_KEY", raising=False)
+    monkeypatch.setenv("AGENT_SERVER_STATE_DIR", str(tmp_path))
+
+    def forbidden():
+        pytest.fail("prewarm must not load provider credentials")
+
+    build = get_graph.__globals__["build_agent_graph"]
+    monkeypatch.setitem(build.__globals__, "load_model_environment", forbidden)
+    app = Starlette()
+    async with module._lifespan(app):
+        cached = await get_graph()
+        assert cached.checkpointer is None and cached.store is None
+        assert app.state.sandbox_reconciler_task is None

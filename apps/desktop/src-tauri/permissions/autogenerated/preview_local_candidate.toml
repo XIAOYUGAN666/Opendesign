@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-preview-local-candidate"
+description = "Enables the preview_local_candidate command without any pre-configured scope."
+commands.allow = ["preview_local_candidate"]
+
+[[permission]]
+identifier = "deny-preview-local-candidate"
+description = "Denies the preview_local_candidate command without any pre-configured scope."
+commands.deny = ["preview_local_candidate"]

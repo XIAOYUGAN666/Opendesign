@@ -104,7 +104,7 @@ function partSource(
     ? first
     : undefined;
 }
-function useRunFacts() {
+function useDerivedRunFacts() {
   const ui = useLangChainState<readonly unknown[]>("ui", EMPTY_UI);
   const threadId = useLangChainStream()?.threadId;
   const messages = useAuiState((state) => state.thread.messages);
@@ -134,29 +134,79 @@ function useRunFacts() {
     }
     return { runs, sources };
   }, [ui, threadId]);
-  const anchors = new Map<string, number>();
-  messages.forEach((message, index) => {
-    if (message.role !== "assistant") return;
-    originalIds(message).forEach((id) => {
-      const record = records.sources.get(id);
-      if (
-        record &&
-        records.runs.has(record.logicalRunId) &&
-        !anchors.has(record.logicalRunId)
-      )
-        anchors.set(record.logicalRunId, index);
+  const presentation = useMemo(() => {
+    const anchors = new Map<string, number>();
+    const sourceIndices = new Map<string, number>();
+    const hostedRuns = new Map<number, RunSummaryRecord[]>();
+    const entriesByRun = new Map<
+      string,
+      { sourceId: string; index: number }[]
+    >();
+    messages.forEach((message, index) => {
+      originalIds(message).forEach((id) => {
+        if (!sourceIndices.has(id)) sourceIndices.set(id, index);
+        if (message.role !== "assistant") return;
+        const record = records.sources.get(id);
+        if (record && !anchors.has(record.logicalRunId))
+          anchors.set(record.logicalRunId, index);
+      });
     });
-  });
-  return {
-    ...records,
-    anchors,
-    messages,
-    isRunning,
-    pending,
-    latestRun: [...records.runs.values()].at(-1),
-  };
+    for (const run of records.runs.values()) {
+      const index = anchors.get(run.logicalRunId);
+      if (index === undefined) continue;
+      const hosted = hostedRuns.get(index) ?? [];
+      hosted.push(run);
+      hostedRuns.set(index, hosted);
+    }
+    for (const source of records.sources.values()) {
+      const index = sourceIndices.get(source.sourceMessageId);
+      if (index === undefined) continue;
+      const message = messages[index]!;
+      const hasActivity = message.content.some((part) => {
+        const record = partSource(part, message, records.sources);
+        return (
+          record?.sourceMessageId === source.sourceMessageId &&
+          (part.type === "reasoning" ||
+            part.type === "tool-call" ||
+            source.classification === "commentary") &&
+          !(part.type === "data" && part.name === "run_activity")
+        );
+      });
+      if (!hasActivity) continue;
+      const entries = entriesByRun.get(source.logicalRunId) ?? [];
+      entries.push({ sourceId: source.sourceMessageId, index });
+      entriesByRun.set(source.logicalRunId, entries);
+    }
+    return { anchors, hostedRuns, entriesByRun };
+  }, [messages, records]);
+  return useMemo(
+    () => ({
+      ...records,
+      ...presentation,
+      isRunning,
+      pending,
+      latestRun: [...records.runs.values()].at(-1),
+    }),
+    [records, presentation, isRunning, pending],
+  );
 }
-type Facts = ReturnType<typeof useRunFacts>;
+type Facts = ReturnType<typeof useDerivedRunFacts>;
+const RunFactsContext = createContext<Facts | undefined>(undefined);
+
+/** Derived presentation only; the official runtime remains the message owner. */
+export function RunActivityFactsProvider({ children }: PropsWithChildren) {
+  const facts = useDerivedRunFacts();
+  return (
+    <RunFactsContext.Provider value={facts}>
+      {children}
+    </RunFactsContext.Provider>
+  );
+}
+function useRunFacts() {
+  const facts = useContext(RunFactsContext);
+  if (!facts) throw new Error("RunActivityFactsProvider is required.");
+  return facts;
+}
 type SegmentScope = {
   sources: Facts["sources"];
   sourceId?: string;
@@ -194,7 +244,7 @@ function DefaultReasoningText() {
     </ReasoningText>
   );
 }
-function Segment() {
+const Segment = memo(function Segment() {
   const scope = useContext(SegmentContext)!;
   const message = useAuiState((state) => state.message);
   const components = useMemo<PartComponents>(
@@ -260,15 +310,18 @@ function Segment() {
       }}
     </MessagePrimitive.GroupedParts>
   );
-}
+});
 const entryMessageComponents = { Message: Segment };
 const ScopedActivityEntry = memo(function ScopedActivityEntry({
   index,
-  scope,
-}: {
-  index: number;
-  scope: SegmentScope;
-}) {
+  ...scopeProps
+}: SegmentScope & { index: number }) {
+  const { sources, sourceId, logicalRunId, components, ownedToolCallIds } =
+    scopeProps;
+  const scope = useMemo(
+    () => ({ sources, sourceId, logicalRunId, components, ownedToolCallIds }),
+    [sources, sourceId, logicalRunId, components, ownedToolCallIds],
+  );
   return (
     <SegmentContext.Provider value={scope}>
       <ThreadPrimitive.MessageByIndex
@@ -321,44 +374,33 @@ function ActivityFrame({
   };
   const elapsed = useTaskElapsed(timing, status === "running");
   const identity = runIdentity(run);
-  const entries = [...facts.sources.values()].flatMap((source) => {
-    if (source.logicalRunId !== run.logicalRunId) return [];
-    const index = facts.messages.findIndex((message) =>
-      originalIds(message).includes(source.sourceMessageId),
-    );
-    if (index < 0) return [];
-    const message = facts.messages[index]!;
-    const hasActivity = message.content.some((part) => {
-      const record = partSource(part, message, facts.sources);
-      return (
-        record?.sourceMessageId === source.sourceMessageId &&
-        (part.type === "reasoning" ||
-          part.type === "tool-call" ||
-          source.classification === "commentary") &&
-        !(part.type === "data" && part.name === "run_activity")
-      );
-    });
-    if (!hasActivity) return [];
-    return [
-      {
-        id: source.sourceMessageId,
-        kind: "commentary" as const,
-        label: "运行过程",
-        content: (
-          <ScopedActivityEntry
-            index={index}
-            scope={{
-              sources: facts.sources,
-              sourceId: source.sourceMessageId,
-              logicalRunId: run.logicalRunId,
-              components: contentComponents,
-              ownedToolCallIds,
-            }}
-          />
-        ),
-      },
-    ];
-  });
+  const entries = useMemo(
+    () =>
+      (facts.entriesByRun.get(run.logicalRunId) ?? []).map(
+        ({ sourceId, index }) => ({
+          id: sourceId,
+          kind: "commentary" as const,
+          label: "运行过程",
+          content: (
+            <ScopedActivityEntry
+              index={index}
+              sources={facts.sources}
+              sourceId={sourceId}
+              logicalRunId={run.logicalRunId}
+              components={contentComponents}
+              ownedToolCallIds={ownedToolCallIds}
+            />
+          ),
+        }),
+      ),
+    [
+      facts.entriesByRun,
+      facts.sources,
+      run.logicalRunId,
+      contentComponents,
+      ownedToolCallIds,
+    ],
+  );
   return (
     <RunActivity
       status={status}
@@ -371,7 +413,7 @@ function ActivityFrame({
   );
 }
 
-export function RootAssistantMessage({
+export const RootAssistantMessage = memo(function RootAssistantMessage({
   contentComponents,
   disclosure,
   externallyOwnedToolCallIds = EMPTY_OWNERS,
@@ -382,8 +424,15 @@ export function RootAssistantMessage({
 }) {
   const facts = useRunFacts();
   const messageIndex = useAuiState((state) => state.message.index);
-  const hosted = [...facts.runs.values()].filter(
-    (run) => facts.anchors.get(run.logicalRunId) === messageIndex,
+  const hosted = facts.hostedRuns.get(messageIndex) ?? [];
+  const scope = useMemo(
+    () => ({
+      sources: facts.sources,
+      components: contentComponents,
+      outside: true,
+      ownedToolCallIds: externallyOwnedToolCallIds,
+    }),
+    [facts.sources, contentComponents, externallyOwnedToolCallIds],
   );
   return (
     <AssistantMessageShell>
@@ -397,19 +446,12 @@ export function RootAssistantMessage({
           ownedToolCallIds={externallyOwnedToolCallIds}
         />
       ))}
-      <SegmentContext.Provider
-        value={{
-          sources: facts.sources,
-          components: contentComponents,
-          outside: true,
-          ownedToolCallIds: externallyOwnedToolCallIds,
-        }}
-      >
+      <SegmentContext.Provider value={scope}>
         <Segment />
       </SegmentContext.Provider>
     </AssistantMessageShell>
   );
-}
+});
 export function RunActivityHost({
   children,
   disclosure,

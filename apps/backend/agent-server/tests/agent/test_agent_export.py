@@ -35,7 +35,13 @@ def _import_agent_module(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delitem(sys.modules, "app.agent.agent", raising=False)
     monkeypatch.delitem(sys.modules, "app.agent.composition", raising=False)
 
-    return importlib.import_module("app.agent.agent"), calls
+    module = importlib.import_module("app.agent.agent")
+    from app.agent.inspection import InspectionGraphCache
+
+    monkeypatch.setitem(
+        module.get_inspection_graph.__globals__, "_cache", InspectionGraphCache()
+    )
+    return module, calls
 
 
 def test_agent_module_exports_a_runtime_factory_without_compiling_on_import(
@@ -62,8 +68,8 @@ async def test_agent_factory_compiles_the_introspection_graph_only_when_entered(
 
     assert [name for name, _ in calls] == ["assemble", "compile", "config"]
     assert calls[0][1]["model_environment"] == ModelEnvironment(
-        openai_api_key="openai",
-        deepseek_api_key="deepseek",
+        openai_api_key="inspection-only",
+        deepseek_api_key="inspection-only",
     )
     assert calls[0][1]["logger"].name == "agent"
     assert calls[0][1]["sandbox"] is None

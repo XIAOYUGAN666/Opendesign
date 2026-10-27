@@ -16,6 +16,46 @@ pub struct ArchiveV1 {
     pub sha256: String,
 }
 
+/// Release identity for a signed package containing static skills and no Provider.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SkillReleaseV1 {
+    pub package_id: String,
+    #[schemars(with = "String")]
+    pub plugin_version: semver::Version,
+    pub release_sequence: u64,
+    pub files_digest: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SignedSkillReleaseV1 {
+    pub release: SkillReleaseV1,
+    pub archive: ArchiveV1,
+    pub publisher_key_id: String,
+    pub not_before: u64,
+    pub expires_at: u64,
+    pub revoked: bool,
+    pub signature: String,
+}
+
+impl SignedSkillReleaseV1 {
+    pub fn signing_bytes(&self) -> Result<Vec<u8>, PluginError> {
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Payload<'a> {
+            signature_schema_version: u32,
+            release: &'a SkillReleaseV1,
+            archive: &'a ArchiveV1,
+            publisher_key_id: &'a str,
+            not_before: u64,
+            expires_at: u64,
+            revoked: bool,
+        }
+        canonical_bytes(&Payload { signature_schema_version: 1, release: &self.release, archive: &self.archive, publisher_key_id: &self.publisher_key_id, not_before: self.not_before, expires_at: self.expires_at, revoked: self.revoked })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SignedReleaseV1 {

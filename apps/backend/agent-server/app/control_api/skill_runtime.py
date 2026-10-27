@@ -1,9 +1,8 @@
-"""Fixed loopback skill snapshot and activation control surface."""
+"""Fixed loopback package skill snapshot control surface."""
 
 from __future__ import annotations
 
 import json
-import re
 import asyncio
 
 from pydantic import ValidationError
@@ -12,7 +11,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from app.agent.params.skills.registry import (
-    SkillActivationUpdateV1, SkillHostSnapshotV1, SkillRuntimeError,
+    SkillHostSnapshotV1, SkillRuntimeError,
     SkillRuntimeRegistry,
 )
 from app.control_api.auth import has_expected_control_host, has_skill_role
@@ -75,7 +74,10 @@ async def host_snapshot(request: Request) -> JSONResponse:
 
 
 async def status(request: Request) -> JSONResponse:
-    if (denied := _authorize(request, "ui")) is not None:
+    denied = _authorize(request, "ui")
+    if denied is not None and denied.status_code == 403:
+        denied = _authorize(request, "host")
+    if denied is not None:
         return denied
     try:
         return JSONResponse(await asyncio.to_thread(_registry(request).status))
@@ -83,23 +85,7 @@ async def status(request: Request) -> JSONResponse:
         return _error(error)
 
 
-async def activation(request: Request) -> JSONResponse:
-    if (denied := _authorize(request, "ui")) is not None:
-        return denied
-    try:
-        skill_id = request.path_params.get("skill_id", "")
-        if re.fullmatch(r"[a-z][a-z0-9-]{0,63}", skill_id) is None:
-            raise SkillRuntimeError("invalidRequest")
-        value = await _body(request, SkillActivationUpdateV1, 65536)
-        return JSONResponse(await asyncio.to_thread(
-            _registry(request).activate, skill_id, value.expected_revision, value.enabled,
-        ))
-    except SkillRuntimeError as error:
-        return _error(error)
-
-
 routes = [
     Route("/skill-runtime/host-snapshot", host_snapshot, methods=["PUT"]),
     Route("/skill-runtime/status", status, methods=["GET"]),
-    Route("/skill-runtime/skills/{skill_id}/activation", activation, methods=["PUT"]),
 ]

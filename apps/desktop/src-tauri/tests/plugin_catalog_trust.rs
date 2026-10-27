@@ -5,6 +5,29 @@ use desktop_core::plugins::host::{
 };
 use ed25519_dalek::{Signer, SigningKey};
 
+#[test]
+fn signed_skill_only_release_binds_inventory_and_publisher_scope() {
+    use desktop_core::plugins::host::catalog::{SkillReleaseV1, SignedSkillReleaseV1};
+    use desktop_core::plugins::host::trust::PublisherScope;
+    use std::collections::BTreeSet;
+    let key = SigningKey::from_bytes(&[7; 32]);
+    let trust = PublisherTrust::with_scopes(
+        [("test-key".into(), key.verifying_key().to_bytes())],
+        [("test-key".into(), PublisherScope { repository_identity: "github:XIAOYUGAN666/opendesign-plugins".into(), release_packages: BTreeSet::from(["skill-pack".into()]), marketplace_packages: BTreeSet::new() })],
+    );
+    let mut signed = SignedSkillReleaseV1 {
+        release: SkillReleaseV1 { package_id: "skill-pack".into(), plugin_version: "1.0.0".parse().unwrap(), release_sequence: 1, files_digest: format!("sha256:{}", "a".repeat(64)) },
+        archive: ArchiveV1 { url: "https://github.com/XIAOYUGAN666/opendesign-plugins/releases/download/plugin-skill-pack-v1.0.0/skill-pack.zip".into(), byte_length: 42, sha256: format!("sha256:{}", "b".repeat(64)) },
+        publisher_key_id: "test-key".into(), not_before: 100, expires_at: 200, revoked: false, signature: String::new(),
+    };
+    signed.signature = key.sign(&signed.signing_bytes().unwrap()).to_bytes().iter().map(|byte| format!("{byte:02x}")).collect();
+    assert!(trust.verify_skill_release(&signed, 150, None).is_ok());
+    assert_eq!(trust.verify_skill_release(&signed, 201, None), Err(PluginError::ReleaseExpired));
+    assert_eq!(trust.verify_skill_release(&signed, 150, Some((2, signed.archive.sha256.as_str()))), Err(PluginError::DowngradeRejected));
+    signed.release.files_digest = format!("sha256:{}", "c".repeat(64));
+    assert_eq!(trust.verify_skill_release(&signed, 150, None), Err(PluginError::UntrustedRelease));
+}
+
 #[path = "fixtures/plugins/mod.rs"]
 mod fixtures;
 
@@ -111,6 +134,8 @@ fn compiled_publisher_policy_is_typed_closed_and_contains_both_current_roots() {
     assert!(PublisherTrust::from_protected_policy(raw).is_ok());
     let base: serde_json::Value = serde_json::from_slice(raw).unwrap();
     assert!(base["publishers"].get("rfem-publisher-v1").is_some());
+    assert!(base["publishers"]["rfem-publisher-v1"]["scope"]["releasePackages"].as_array().unwrap().iter().any(|value| value == "rfem-timber-engineering"));
+    assert!(base["publishers"]["rfem-publisher-v1"]["scope"]["marketplacePackages"].as_array().unwrap().iter().any(|value| value == "rfem-timber-engineering"));
     assert!(base["publishers"].get("rhino-publisher-v1").is_some());
     for kind in 0..5 {
         let mut bad = base.clone();
@@ -333,9 +358,7 @@ fn retired_bundled_catalog_cannot_discover_or_install_old_releases() {
     assert!(!root.join("resources/plugins/catalog.v1.json").exists());
     let config: serde_json::Value =
         serde_json::from_slice(&std::fs::read(root.join("tauri.conf.json")).unwrap()).unwrap();
-    assert!(!config["bundle"]["resources"]
+    assert!(config["bundle"]["resources"]
         .as_array()
-        .unwrap()
-        .iter()
-        .any(|path| path == "resources/plugins/catalog.v1.json"));
+        .is_none_or(|resources| !resources.iter().any(|path| path == "resources/plugins/catalog.v1.json")));
 }

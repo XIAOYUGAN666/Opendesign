@@ -439,6 +439,11 @@ pub struct InstallationRecordV2 {
     pub pending_secret_revision: Option<u64>,
     pub verified_secret_revision: Option<u64>,
     pub enabled: bool,
+    #[serde(
+        default,
+        skip_serializing_if = "crate::plugins::skill_preferences::SkillPreferences::is_empty"
+    )]
+    pub skill_preferences: crate::plugins::skill_preferences::SkillPreferences,
     pub software_identity: Option<super::types::SoftwareIdentityV1>,
     pub native_activation: NativeActivationStateV2,
     pub native_error: Option<PluginError>,
@@ -1113,12 +1118,14 @@ impl Installer {
         }
         let mut previous = None;
         let mut enabled = true;
+        let mut skill_preferences = crate::plugins::skill_preferences::SkillPreferences::default();
         for item in &store.installations {
             let old = match item {
                 StoredInstallation::Legacy(old) => old.as_ref().clone(),
                 StoredInstallation::Package(old) => {
                     if old.release.package_id == verified.manifest().package_id {
                         enabled = old.enabled;
+                        skill_preferences = old.skill_preferences.clone();
                     }
                     Self::legacy_native_record(old, "")
                 }
@@ -1163,6 +1170,7 @@ impl Installer {
             pending_secret_revision: previous.as_ref().and_then(|r| r.pending_secret_revision),
             verified_secret_revision: None,
             enabled,
+            skill_preferences,
             software_identity: None,
             native_activation: if verified.manifest().native.is_some() {
                 NativeActivationStateV2::PendingSoftware
@@ -1225,6 +1233,33 @@ impl Installer {
             self.extract(&archive, &staging, context.cancelled)?;
             (context.report_stage)(InstallProgressStage::Verifying);
             self.verify_package_directory(&staging, &record)?;
+            let skills_root = staging.join("skills");
+            let mut skill_ids = Vec::new();
+            if skills_root.exists() {
+                for entry in fs::read_dir(&skills_root).map_err(io_error)? {
+                    let entry = entry.map_err(io_error)?;
+                    let name = entry
+                        .file_name()
+                        .into_string()
+                        .map_err(|_| PluginError::InvalidContract)?;
+                    let (skill, _) = crate::plugins::skill_files::inspected_skill(&entry.path())
+                        .map_err(|_| PluginError::InvalidContract)?;
+                    if skill.id != name {
+                        return Err(PluginError::InvalidContract);
+                    }
+                    skill_ids.push(skill.id);
+                }
+            }
+            journal
+                .record
+                .skill_preferences
+                .reconcile(skill_ids.iter().map(String::as_str));
+            write_json_snapshot(
+                &journal_path,
+                &journal,
+                MAX_JOURNAL_BYTES,
+                MAX_JOURNAL_LOG_BYTES,
+            )?;
             if context.cancelled.load(Ordering::Acquire) {
                 return Err(PluginError::OperationCancelled);
             }
@@ -2045,6 +2080,23 @@ impl Installer {
         record: &InstallationRecordV2,
         trust: &dyn ReleaseAuthority,
     ) -> Result<Vec<InstalledSkillFiles>, PluginError> {
+        self.package_skill_files_inner(record, trust, false)
+    }
+
+    pub fn package_skill_files_for_display(
+        &self,
+        record: &InstallationRecordV2,
+        trust: &dyn ReleaseAuthority,
+    ) -> Result<Vec<InstalledSkillFiles>, PluginError> {
+        self.package_skill_files_inner(record, trust, true)
+    }
+
+    fn package_skill_files_inner(
+        &self,
+        record: &InstallationRecordV2,
+        trust: &dyn ReleaseAuthority,
+        include_disabled: bool,
+    ) -> Result<Vec<InstalledSkillFiles>, PluginError> {
         let _guard = self
             .mutation
             .lock()
@@ -2060,7 +2112,7 @@ impl Installer {
         {
             return Err(PluginError::RevisionConflict);
         }
-        if !current.enabled {
+        if !current.enabled && !include_disabled {
             return Ok(Vec::new());
         }
         Self::validate_package_record(&current)?;
@@ -2124,6 +2176,78 @@ impl Installer {
             .collect::<Result<Vec<_>, PluginError>>()?;
         trust.verify_installed(&current.original_receipt, &current.acceptance)?;
         Ok(files)
+    }
+
+    pub fn set_package_skill_enabled(
+        &self,
+        package_id: &str,
+        skill_id: &str,
+        expected_revision: u64,
+        enabled: bool,
+        trust: &dyn ReleaseAuthority,
+    ) -> Result<(), PluginError> {
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let mut stored = self.stored_records()?;
+        if stored.revision != expected_revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        let record = stored
+            .installations
+            .iter_mut()
+            .find_map(|entry| match entry {
+                StoredInstallation::Package(record) if record.release.package_id == package_id => {
+                    Some(record)
+                }
+                _ => None,
+            })
+            .ok_or(PluginError::UnsupportedOperation)?;
+        Self::validate_package_record(record)?;
+        trust.verify_installed(&record.original_receipt, &record.acceptance)?;
+        if !record.skill_preferences.contains(skill_id) {
+            if !super::types::valid_domain_id(skill_id) {
+                return Err(PluginError::InvalidContract);
+            }
+            let directory = self.package_path(&record.release)?;
+            self.verify_package_directory(&directory, record)?;
+            let inventory_bytes = read_bounded(&directory.join("files.json"), MAX_INVENTORY_BYTES)?;
+            if sha256(&inventory_bytes) != record.release.files_digest {
+                return Err(PluginError::Tampered);
+            }
+            let inventory: FilesManifestV1 =
+                serde_json::from_slice(&inventory_bytes).map_err(|_| PluginError::Tampered)?;
+            let expected_path = format!("skills/{skill_id}/SKILL.md");
+            if !inventory
+                .files
+                .iter()
+                .any(|file| file.path == expected_path)
+            {
+                return Err(PluginError::InvalidContract);
+            }
+            let (skill, _) =
+                crate::plugins::skill_files::inspected_skill(&directory.join("skills").join(skill_id))
+                    .map_err(|_| PluginError::InvalidContract)?;
+            if skill.id != skill_id {
+                return Err(PluginError::InvalidContract);
+            }
+            record.skill_preferences.ensure_verified(skill_id);
+        }
+        if enabled {
+            self.verify_package_directory(&self.package_path(&record.release)?, record)?;
+        }
+        trust.verify_installed(&record.original_receipt, &record.acceptance)?;
+        if record.skill_preferences.is_enabled(skill_id) == enabled {
+            return Ok(());
+        }
+        record.skill_preferences.set_enabled(skill_id, enabled);
+        stored.revision = stored
+            .revision
+            .checked_add(1)
+            .filter(|revision| *revision <= super::types::MAX_REVISION)
+            .ok_or(PluginError::RevisionConflict)?;
+        self.save_stored_records(&stored)
     }
 
     pub(crate) fn set_package_enabled(
@@ -3920,6 +4044,55 @@ impl Installer {
 #[cfg(test)]
 mod installation_history_tests {
     use super::*;
+
+    #[test]
+    fn signed_package_without_prior_skill_choices_can_disable_verified_skill() {
+        let directory = tempfile::tempdir().unwrap();
+        let installer = Installer::open(directory.path()).unwrap();
+        let (verified, bytes, root, trust, _) =
+            crate::plugins::manager::generic_transaction_fixtures::signed_package(
+                false,
+                false,
+                "fixture-engineering",
+                false,
+                "0.1.0",
+            );
+        installer
+            .install_package(
+                &verified,
+                &bytes,
+                &PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", "4".repeat(32)),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        let mut stored = installer.stored_records().unwrap();
+        if let StoredInstallation::Package(record) = &mut stored.installations[0] {
+            record.skill_preferences = Default::default();
+        } else {
+            panic!("expected package record");
+        }
+        stored.revision += 1;
+        installer.save_stored_records(&stored).unwrap();
+        installer
+            .set_package_skill_enabled(
+                "fixture-engineering",
+                "fixture",
+                stored.revision,
+                false,
+                &trust,
+            )
+            .unwrap();
+        assert!(!installer.package_records().unwrap()[0]
+            .skill_preferences
+            .is_enabled("fixture"));
+    }
 
     fn append_history(installer: &Installer, revision: u64) {
         write_json_snapshot(

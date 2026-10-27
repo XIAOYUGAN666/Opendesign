@@ -1,9 +1,7 @@
 "use client";
 
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { MyAssistant, useAgentServerRuntime } from "@/components/MyAssistant";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ThreadLoadView } from "@/components/chat/thread-load-view";
 import type { AgentServerClientError } from "@/lib/agent-server/agent-server-contract";
 
 const STATUS_MESSAGES = {
@@ -43,49 +41,16 @@ export default function ConversationPage() {
 
   if (state.phase === "failed") {
     return (
-      <div className="grid h-full place-items-center p-6">
-        <Alert className="max-w-md" variant="destructive">
-          <AlertDescription>
-            {ERROR_MESSAGES[state.error.category]}
-          </AlertDescription>
-          {state.error.retryable ? (
-            <Button
-              className="mt-2"
-              onClick={() => void retry().catch(() => undefined)}
-              type="button"
-              variant="outline"
-            >
-              重试
-            </Button>
-          ) : null}
-        </Alert>
-      </div>
+      <ThreadLoadView
+        failed
+        reason={ERROR_MESSAGES[state.error.category]}
+        onRetry={
+          state.error.retryable
+            ? () => void retry().catch(() => undefined)
+            : undefined
+        }
+      />
     );
   }
-
-  return (
-    <div
-      aria-label={STATUS_MESSAGES[state.phase]}
-      className="mx-auto flex h-full w-full max-w-[50rem] flex-col justify-between p-4 md:p-6"
-      role="status"
-    >
-      <span className="sr-only">{STATUS_MESSAGES[state.phase]}</span>
-      <div className="flex flex-col gap-y-6 pt-6 md:pt-10">
-        <Skeleton className="ml-auto h-10 w-2/5 rounded-2xl motion-reduce:animate-none" />
-        <div className="flex flex-col gap-y-2.5">
-          <Skeleton className="h-4 w-11/12 motion-reduce:animate-none" />
-          <Skeleton className="h-4 w-4/5 motion-reduce:animate-none" />
-          <Skeleton className="h-4 w-3/5 motion-reduce:animate-none" />
-        </div>
-        <Skeleton className="ml-auto h-10 w-1/3 rounded-2xl motion-reduce:animate-none" />
-        <div className="flex flex-col gap-y-2.5">
-          <Skeleton className="h-4 w-10/12 motion-reduce:animate-none" />
-          <Skeleton className="h-4 w-2/3 motion-reduce:animate-none" />
-        </div>
-      </div>
-      <div className="pt-4 pb-2">
-        <Skeleton className="h-28 w-full rounded-[24px] border border-border/40 motion-reduce:animate-none" />
-      </div>
-    </div>
-  );
+  return <ThreadLoadView reason={STATUS_MESSAGES[state.phase]} />;
 }

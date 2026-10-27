@@ -4,6 +4,7 @@ pub(crate) type AgentServerFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send
 
 pub mod client;
 pub mod commands;
+pub mod http_transport;
 mod launcher;
 mod lifecycle;
 mod readiness;

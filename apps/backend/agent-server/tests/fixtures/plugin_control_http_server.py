@@ -11,6 +11,8 @@ from pathlib import Path
 
 import uvicorn
 from starlette.applications import Starlette
+from starlette.responses import JSONResponse
+from starlette.routing import Route
 
 
 async def main() -> None:
@@ -31,9 +33,21 @@ async def main() -> None:
     from app.control_api.plugin_runtime import routes
     from app.control_api.skill_runtime import routes as skill_routes
     from app.agent.params.skills.registry import SkillRuntimeRegistry
+    from app.agent.plugin_runtime import composition
 
     skill_directory = tempfile.TemporaryDirectory(prefix="plugin-skills-control-fixture-")
-    application = Starlette(routes=[*routes, *skill_routes])
+    async def fixture_state(request):
+        if request.headers.get("authorization") != f"Bearer {token}":
+            return JSONResponse({}, status_code=403)
+        runtime = composition.get_plugin_runtime_composition()
+        return JSONResponse({
+            "plugins": await runtime.registry.status(),
+            "skills": application.state.skill_runtime.status(),
+            "logicalScopes": len(runtime.logical_scopes),
+        })
+
+    application = Starlette(routes=[*routes, *skill_routes,
+        Route("/_fixture/runtime-state", fixture_state)])
     application.state.skill_runtime = SkillRuntimeRegistry(Path(skill_directory.name))
 
     server = uvicorn.Server(
@@ -53,7 +67,13 @@ async def main() -> None:
                     raise RuntimeError("test server startup failed")
                 await asyncio.sleep(0.01)
         print(json.dumps({"port": port}), flush=True)
-        await asyncio.to_thread(sys.stdin.buffer.read, 1)
+        while command := await asyncio.to_thread(sys.stdin.buffer.read, 1):
+            if command != b"r":
+                raise ValueError("invalid fixture command")
+            # Test-only same-endpoint worker reset: no runtime, Provider or task
+            # is created by this control fixture, and no production route resets.
+            composition._composition = composition.PluginRuntimeComposition()
+            application.state.skill_runtime = SkillRuntimeRegistry(Path(skill_directory.name))
     finally:
         server.should_exit = True
         try:

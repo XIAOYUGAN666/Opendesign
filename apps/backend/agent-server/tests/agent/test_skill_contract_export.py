@@ -26,7 +26,8 @@ def test_host_wire_bundle_uses_the_same_models_as_control_openapi():
         for name, schema in openapi["components"]["schemas"].items()
     }
     Draft202012Validator.check_schema(bundle)
-    assert {"SkillHostSnapshotV1", "SkillActivationStatusV1", "SkillActivationUpdateV1"} <= bundle["$defs"].keys()
+    assert {"SkillHostSnapshotV1", "SkillActivationStatusV1"} <= bundle["$defs"].keys()
+    assert "SkillActivationUpdateV1" not in bundle["$defs"]
 
 
 def test_host_wire_schema_keeps_real_snapshot_and_response_constraints():

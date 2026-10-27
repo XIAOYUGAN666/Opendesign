@@ -13,6 +13,16 @@ import app.agent.agent as agent_module
 from app.agent.run_context import EffectiveRunContext
 
 
+@pytest.fixture(autouse=True)
+def isolated_inspection_cache(monkeypatch):
+    from app.agent.inspection import InspectionGraphCache
+
+    # Patch the actual bound function owner: export tests reimport modules.
+    monkeypatch.setitem(
+        agent_module.get_inspection_graph.__globals__, "_cache", InspectionGraphCache()
+    )
+
+
 async def acquire_fixture_scope(monkeypatch, scope):
     from app.agent.plugin_runtime.composition import PluginRuntimeComposition
     composition = PluginRuntimeComposition()
@@ -44,6 +54,7 @@ async def test_introspection_factory_is_typed_two_argument_and_has_no_execution_
     assert calls[0]["workspace_session"] is not None
     assert calls[0]["attachment_middleware"].client is None
     assert calls[0]["attachment_backend"].client is None
+    assert calls[0]["model_environment"].openai_api_key == "inspection-only"
 
 
 @pytest.mark.asyncio
@@ -71,10 +82,12 @@ async def test_inspection_and_execution_factories_have_identical_production_topo
     monkeypatch.setattr(agent_module, "open_workspace_execution", open_session)
     async with agent_module.agent({}, SimpleNamespace(execution_runtime=None)) as inspection:
         inspected_nodes = set(inspection.get_graph().nodes)
-        inspection_state = set(inspection.get_output_jsonschema()["properties"])
+        inspected_edges = inspection.get_graph().edges
+        inspection_state = inspection.get_output_jsonschema()
     async with agent_module.agent({}, SimpleNamespace(execution_runtime=object())) as executing:
         assert set(executing.get_graph().nodes) == inspected_nodes
-        assert set(executing.get_output_jsonschema()["properties"]) == inspection_state
+        assert executing.get_graph().edges == inspected_edges
+        assert executing.get_output_jsonschema() == inspection_state
 
 
 @pytest.mark.asyncio

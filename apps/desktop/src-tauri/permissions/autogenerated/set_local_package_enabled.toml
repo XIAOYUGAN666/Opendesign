@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-local-package-enabled"
+description = "Enables the set_local_package_enabled command without any pre-configured scope."
+commands.allow = ["set_local_package_enabled"]
+
+[[permission]]
+identifier = "deny-set-local-package-enabled"
+description = "Denies the set_local_package_enabled command without any pre-configured scope."
+commands.deny = ["set_local_package_enabled"]

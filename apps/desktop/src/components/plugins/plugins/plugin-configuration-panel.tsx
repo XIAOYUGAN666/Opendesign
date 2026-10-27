@@ -12,7 +12,6 @@ import {
 import Ajv2020, { type ValidateFunction } from "ajv/dist/2020";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import {
   Field,
   FieldDescription,
@@ -37,7 +36,7 @@ import {
   pluginConnectionMessage,
 } from "@/lib/plugins/plugin-error-guidance";
 import type { PluginQuickActionRunner } from "@/hooks/use-plugin-lifecycle";
-import type { InitialConfigurationIntent } from "./plugin-detail-dialog";
+import type { InitialConfigurationIntent } from "./plugin-detail-types";
 
 type Props = {
   readonly plugin: PluginViewV2;
@@ -49,10 +48,11 @@ type Props = {
   readonly onRefresh?: () => Promise<void>;
   readonly onRunQuickAction?: PluginQuickActionRunner;
   readonly onPendingChange?: (pending: boolean) => void;
+  readonly onVerifyActionChange?: (
+    action: { run: () => void; disabled: boolean } | null,
+  ) => void;
 };
-type Value = string | number | boolean;
-type Values = Record<string, Value>;
-type PendingConfigurationAction = "ordinary" | "save" | "verify" | "delete";
+type PendingConfigurationAction = "save" | "verify" | "delete";
 type FieldSchema = Record<string, unknown> & {
   type: "string" | "number" | "integer" | "boolean";
 };
@@ -64,46 +64,6 @@ const ajv = new Ajv2020({ strict: false, allErrors: true });
 for (const format of ["password", "uri", "email", "uuid"])
   ajv.addFormat(format, true);
 
-function ordinaryForm(
-  configuration: PluginConfigurationV1,
-): { fields: [string, FieldSchema][]; validate: ValidateFunction } | null {
-  const schema = configuration.ordinarySchema;
-  if (
-    !record(schema) ||
-    schema.type !== "object" ||
-    !record(schema.properties ?? {})
-  )
-    return null;
-  const fields = Object.entries(schema.properties ?? {});
-  if (
-    fields.length > 32 ||
-    fields.some(
-      ([name, field]) =>
-        configuration.secretSlots.some((slot) => slot.fieldId === name) ||
-        !record(field) ||
-        !["string", "number", "integer", "boolean"].includes(
-          String(field.type),
-        ) ||
-        field.writeOnly === true ||
-        ["$ref", "oneOf", "anyOf", "allOf", "if"].some((key) => key in field) ||
-        (field.enum !== undefined &&
-          (!Array.isArray(field.enum) ||
-            field.type !== "string" ||
-            !field.enum.every((value) => typeof value === "string"))),
-    )
-  )
-    return null;
-  if (["$ref", "oneOf", "anyOf", "allOf", "if"].some((key) => key in schema))
-    return null;
-  try {
-    return {
-      fields: fields as [string, FieldSchema][],
-      validate: ajv.compile(schema),
-    };
-  } catch {
-    return null;
-  }
-}
 function secretFields(configuration: PluginConfigurationV1) {
   const schema = configuration.configurationSchema;
   if (!record(schema) || !record(schema.properties ?? {})) return null;
@@ -212,6 +172,7 @@ function ConfigurationContent({
   onRefresh,
   onRunQuickAction,
   onPendingChange,
+  onVerifyActionChange,
   readRevision,
   onConfirmedRevision,
 }: Props & {
@@ -240,7 +201,6 @@ function ConfigurationContent({
     configurationRead?.client === client ? configurationRead.value : undefined;
   const confirmedView =
     viewRead?.client === client ? viewRead.value : undefined;
-  const [values, setValues] = useState<Values>({});
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   const [open, setOpen] = useState(false);
   const [pendingAction, setPendingAction] =
@@ -254,10 +214,6 @@ function ConfigurationContent({
     confirmedView && confirmedView.revision > plugin.revision
       ? confirmedView
       : plugin;
-  const form = useMemo(
-    () => (configuration ? ordinaryForm(configuration) : null),
-    [configuration],
-  );
   const slots = useMemo(
     () => (configuration ? secretFields(configuration) : null),
     [configuration],
@@ -276,12 +232,6 @@ function ConfigurationContent({
       if (config.packageId !== plugin.packageId)
         throw { category: "invalidContract" };
       setConfigurationRead({ client, value: config, viewRevision });
-      const candidate = ordinaryForm(config);
-      setValues(
-        candidate && candidate.validate(config.values) && record(config.values)
-          ? (config.values as Values)
-          : {},
-      );
     },
     [client, plugin.packageId],
   );
@@ -377,7 +327,7 @@ function ConfigurationContent({
   };
   const run = async (
     action: (captured: object | null) => Promise<void>,
-    kind: PendingConfigurationAction = "ordinary",
+    kind: PendingConfigurationAction,
   ) => {
     if (pendingRef.current || busy || !nativeRuntime) return;
     const captured = scope.current;
@@ -407,20 +357,6 @@ function ConfigurationContent({
         onPendingChange?.(false);
       }
     }
-  };
-  const saveOrdinary = () => {
-    if (!form || !form.validate(values)) {
-      setNotice("普通配置不符合插件 Schema，请检查字段。");
-      return;
-    }
-    void run(async (captured) => {
-      const saved = await client.setConfiguration({
-        ...request(configurationRead!.viewRevision),
-        values,
-      });
-      await readBack(captured, saved);
-      if (valid(captured)) setNotice("普通配置已保存，下一新任务生效。");
-    });
   };
   const saveSecrets = () => {
     const entered = { ...secrets };
@@ -467,116 +403,62 @@ function ConfigurationContent({
     (slot) =>
       slot.requiredForEngineering && !slot.configured && !secrets[slot.fieldId],
   );
+  const verifyConnection = () => {
+    setSecrets({});
+    void run(async (captured) => {
+      await verifyAndReadBack(captured, configurationRead!.viewRevision);
+    }, "verify");
+  };
+  const credentialLabel =
+    slots?.length === 1
+      ? (text(slots[0].schema.title) ?? "连接凭据")
+      : "连接凭据";
+  const credentialsConfigured = configuration?.secretSlots.every(
+    (slot) => slot.configured,
+  );
   const disabled = pending || busy || !nativeRuntime;
+  const canVerify =
+    !!configuration &&
+    !!slots &&
+    !!credentialsConfigured &&
+    view.connectionSettings.state !== "connected";
+  const verifyRef = useRef(verifyConnection);
+  useLayoutEffect(() => {
+    verifyRef.current = verifyConnection;
+  });
+  useEffect(() => {
+    if (!onVerifyActionChange) return;
+    onVerifyActionChange(
+      canVerify ? { run: () => verifyRef.current(), disabled } : null,
+    );
+    return () => onVerifyActionChange(null);
+  }, [canVerify, disabled, onVerifyActionChange]);
+  if (configuration?.secretSlots.length === 0) return null;
   return (
-    <section aria-label="插件配置" className="flex flex-col gap-3">
-      <h3 className="font-medium">配置</h3>
+    <section aria-label="插件连接" className="flex flex-col gap-3">
       {!configuration ? (
         <p role="status">{loadingError ?? "正在读取插件配置…"}</p>
       ) : (
-        <>
-          {!form ? (
-            <p role="status">
-              此插件的普通配置 Schema 暂不支持，无法生成表单。
-            </p>
-          ) : (
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                saveOrdinary();
-              }}
-            >
-              <FieldGroup>
-                {form.fields.map(([name, field]) => (
-                  <Field key={name} data-disabled={disabled}>
-                    <FieldLabel htmlFor={`${id}-${name}`}>
-                      {text(field.title) ?? name}
-                    </FieldLabel>
-                    {Array.isArray(field.enum) ? (
-                      <select
-                        id={`${id}-${name}`}
-                        disabled={disabled}
-                        value={String(values[name] ?? "")}
-                        onChange={(event) =>
-                          setValues({ ...values, [name]: event.target.value })
-                        }
-                      >
-                        <option value="">请选择</option>
-                        {field.enum.map((value) => (
-                          <option key={String(value)} value={String(value)}>
-                            {String(value)}
-                          </option>
-                        ))}
-                      </select>
-                    ) : field.type === "boolean" ? (
-                      <Switch
-                        id={`${id}-${name}`}
-                        checked={values[name] === true}
-                        disabled={disabled}
-                        onCheckedChange={(checked) =>
-                          setValues({ ...values, [name]: checked })
-                        }
-                      />
-                    ) : (
-                      <Input
-                        id={`${id}-${name}`}
-                        disabled={disabled}
-                        type={field.type === "string" ? "text" : "number"}
-                        value={String(values[name] ?? "")}
-                        onChange={(event) => {
-                          const next = { ...values };
-                          if (
-                            field.type !== "string" &&
-                            event.target.value === ""
-                          )
-                            delete next[name];
-                          else
-                            next[name] =
-                              field.type === "string"
-                                ? event.target.value
-                                : Number(event.target.value);
-                          setValues(next);
-                        }}
-                      />
-                    )}
-                    {text(field.description) ? (
-                      <FieldDescription>
-                        {text(field.description)}
-                      </FieldDescription>
-                    ) : null}
-                  </Field>
-                ))}
-              </FieldGroup>
-              {!form.fields.length ? (
-                <p className="text-sm text-muted-foreground">
-                  此插件没有普通配置字段。
-                </p>
-              ) : null}
-              <Button type="submit" variant="outline" disabled={disabled}>
-                保存普通配置
-              </Button>
-            </form>
-          )}
-          {configuration.pendingApply ? (
-            <p role="status">
-              配置等待现有任务结束后应用到资源；现有任务继续使用原配置。
-            </p>
-          ) : null}
-          <p className="text-xs text-muted-foreground">
-            普通配置与工具权限在下一新任务生效，审批恢复保留原配置。
-          </p>
-          <Button
-            variant="outline"
-            disabled={disabled}
-            onClick={() => {
-              setSecrets({});
-              setOpen(true);
-            }}
-          >
-            连接设置
-          </Button>
-        </>
+        <Button
+          variant="outline"
+          disabled={disabled}
+          onClick={() => {
+            setSecrets({});
+            setOpen(true);
+          }}
+        >
+          {credentialsConfigured ? "更换" : "设置"} {credentialLabel}
+        </Button>
       )}
+      {canVerify && !onVerifyActionChange ? (
+        <Button
+          variant="outline"
+          disabled={disabled}
+          onClick={verifyConnection}
+        >
+          {pendingAction === "verify" ? "正在验证连接…" : "验证连接"}
+        </Button>
+      ) : null}
       {notice && !open ? (
         <p role="status" className="text-sm text-muted-foreground">
           {notice}
@@ -689,15 +571,7 @@ function ConfigurationContent({
                   (slot) => slot.requiredForEngineering && !slot.configured,
                 )
               }
-              onClick={() => {
-                setSecrets({});
-                void run(async (captured) => {
-                  await verifyAndReadBack(
-                    captured,
-                    configurationRead!.viewRevision,
-                  );
-                }, "verify");
-              }}
+              onClick={verifyConnection}
             >
               验证连接
             </Button>

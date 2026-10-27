@@ -13,11 +13,28 @@ import {
 } from "@assistant-ui/react";
 import {
   RootAssistantMessage,
+  RunActivityFactsProvider,
   RunActivityHost,
   useRunActivityDisclosure,
   type RunActivityDisclosure,
 } from "@/components/chat/run-activity-presentation";
 import type { PartComponents } from "@/components/chat/task-presentation";
+import {
+  getSourceMessageIds,
+  parseRunActivityRecord,
+} from "@/lib/agent-server/run-activity-contract";
+
+jest.mock("@/lib/agent-server/run-activity-contract", () => ({
+  ...jest.requireActual("@/lib/agent-server/run-activity-contract"),
+  getSourceMessageIds: jest.fn(
+    jest.requireActual("@/lib/agent-server/run-activity-contract")
+      .getSourceMessageIds,
+  ),
+  parseRunActivityRecord: jest.fn(
+    jest.requireActual("@/lib/agent-server/run-activity-contract")
+      .parseRunActivityRecord,
+  ),
+}));
 
 const threadId = "00000000-0000-0000-0000-000000000001";
 const logicalRunId = "00000000-0000-0000-0000-000000000002";
@@ -42,13 +59,15 @@ const source = (sourceMessageId: string, classification = "commentary") => ({
 });
 let mockUI: unknown[] = [];
 let mockError: unknown;
+let mockPending = false;
 const MockUIContext = createContext<unknown[]>([]);
 jest.mock("@assistant-ui/react-langchain", () => ({
   ...jest.requireActual("@assistant-ui/react-langchain"),
   useLangChainState: () => useContext(MockUIContext),
   useLangChainError: () => mockError,
   useLangChainStream: () => ({ threadId }),
-  useLangChainInterrupts: () => [],
+  useLangChainInterrupts: () =>
+    mockPending ? [{ id: "pending", value: {} }] : [],
 }));
 jest.mock("@/components/assistant-ui/elements/thread.aui", () => ({
   AssistantMessageShell: ({ children }: React.PropsWithChildren) => (
@@ -109,11 +128,13 @@ function Scope({
   messages = [],
   running = false,
   openControl = false,
+  factsOnly = false,
   owners = new Set<string>(),
 }: {
   messages?: ThreadMessage[];
   running?: boolean;
   openControl?: boolean;
+  factsOnly?: boolean;
   owners?: ReadonlySet<string>;
 }) {
   const runtime = useExternalStoreRuntime({
@@ -128,22 +149,26 @@ function Scope({
       <MockUIContext.Provider value={mockUI}>
         <Disclosure.Provider value={disclosure}>
           <AssistantRuntimeProvider runtime={runtime}>
-            {openControl && (
-              <button
-                onClick={() =>
-                  disclosure.setOpen(
-                    JSON.stringify([threadId, "admission", logicalRunId]),
-                    true,
-                  )
-                }
-              >
-                fixture choose open
-              </button>
-            )}
-            <ThreadPrimitive.Messages components={{ Message: Root }} />
-            <RunActivityHost disclosure={disclosure}>
-              <p>composer outside</p>
-            </RunActivityHost>
+            <RunActivityFactsProvider>
+              {openControl && (
+                <button
+                  onClick={() =>
+                    disclosure.setOpen(
+                      JSON.stringify([threadId, "admission", logicalRunId]),
+                      true,
+                    )
+                  }
+                >
+                  fixture choose open
+                </button>
+              )}
+              {!factsOnly && (
+                <ThreadPrimitive.Messages components={{ Message: Root }} />
+              )}
+              <RunActivityHost disclosure={disclosure}>
+                <p>composer outside</p>
+              </RunActivityHost>
+            </RunActivityFactsProvider>
           </AssistantRuntimeProvider>
         </Disclosure.Provider>
       </MockUIContext.Provider>
@@ -151,11 +176,112 @@ function Scope({
   );
 }
 beforeEach(() => {
+  jest.mocked(parseRunActivityRecord).mockClear();
+  jest.mocked(getSourceMessageIds).mockClear();
   mockUI = [];
   mockError = undefined;
+  mockPending = false;
 });
 
 describe("authoritative root activity composition", () => {
+  it("does not rerender message content for a surrounding UI update with stable presentation inputs", () => {
+    const messages = [message("answer", ["stable original answer"])];
+    const owners = new Set<string>();
+    const view = render(<Scope messages={messages} owners={owners} />);
+    const scans = jest.mocked(getSourceMessageIds).mock.calls.length;
+    expect(scans).toBeGreaterThan(0);
+    view.rerender(<Scope messages={messages} owners={owners} openControl />);
+    expect(getSourceMessageIds).toHaveBeenCalledTimes(scans);
+    expect(screen.getByText("stable original answer")).toBeVisible();
+  });
+  it("updates run attention without rerendering unchanged message content", () => {
+    records(summary, source("answer", "answer"));
+    const messages = [message("answer", ["unchanged original answer"])];
+    const owners = new Set<string>();
+    const view = render(<Scope messages={messages} owners={owners} />);
+    const scans = jest.mocked(getSourceMessageIds).mock.calls.length;
+    mockPending = true;
+    view.rerender(<Scope messages={messages} owners={owners} />);
+    expect(
+      document.querySelector('[data-slot="run-activity"]'),
+    ).toHaveAttribute("data-status", "requires-action");
+    expect(getSourceMessageIds).toHaveBeenCalledTimes(scans);
+  });
+  it("parses shared records once for multiple messages and preserves them across disclosure updates", async () => {
+    records(summary, source("process"), source("answer", "answer"));
+    render(
+      <Scope
+        messages={[
+          message("process", ["process text"]),
+          message("answer", ["answer text"]),
+          message("legacy", ["legacy text"]),
+        ]}
+        openControl
+      />,
+    );
+    expect(parseRunActivityRecord).toHaveBeenCalledTimes(3);
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "fixture choose open" }));
+    expect(screen.getByText("process text")).toBeVisible();
+    expect(parseRunActivityRecord).toHaveBeenCalledTimes(3);
+  });
+  it("does not rescan source ownership when unrelated surrounding UI rerenders", () => {
+    records(summary, source("answer", "answer"));
+    const messages = [message("answer", ["stable transcript"])];
+    const view = render(<Scope messages={messages} factsOnly />);
+    const calls = jest.mocked(getSourceMessageIds).mock.calls.length;
+    expect(calls).toBeGreaterThan(0);
+    view.rerender(<Scope messages={messages} factsOnly openControl />);
+    expect(parseRunActivityRecord).toHaveBeenCalledTimes(2);
+    expect(getSourceMessageIds).toHaveBeenCalledTimes(calls);
+  });
+  it("refreshes activity entries when streamed original content arrives", async () => {
+    records(summary, source("process"));
+    const view = render(
+      <Scope messages={[message("process", [])]} running openControl />,
+    );
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "fixture choose open" }));
+    view.rerender(
+      <Scope
+        messages={[message("process", ["new streamed content"])]}
+        running
+        openControl
+      />,
+    );
+    expect(screen.getByText("new streamed content")).toBeVisible();
+    expect(parseRunActivityRecord).toHaveBeenCalledTimes(2);
+  });
+  it("rejects mismatched branch and thread sources and restores valid ownership on branch update", async () => {
+    records(
+      summary,
+      { ...source("process"), branchCheckpointId: "other-branch" },
+      {
+        ...source("foreign"),
+        threadId: "00000000-0000-0000-0000-000000000004",
+      },
+    );
+    const messages = [
+      message("process", ["branch content"]),
+      message("foreign", ["foreign content"]),
+    ];
+    const view = render(<Scope messages={messages} />);
+    expect(screen.getByText("branch content")).toBeVisible();
+    expect(screen.getByText("foreign content")).toBeVisible();
+    records(
+      { ...summary, branchCheckpointId: "other-branch" },
+      { ...source("process"), branchCheckpointId: "other-branch" },
+    );
+    view.rerender(<Scope messages={messages} />);
+    expect(screen.queryByText("branch content")).not.toBeInTheDocument();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: /运行中断/ }));
+    expect(screen.getAllByText("branch content")).toHaveLength(1);
+    expect(screen.getByText("foreign content")).toBeVisible();
+  });
   it("reasoning_commentary_tools_tasks_final_render_each_original_leaf_once", async () => {
     records(summary, source("process"), source("answer", "answer"));
     const process = message("process", ["public process"]);

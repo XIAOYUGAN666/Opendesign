@@ -70,24 +70,67 @@ export type PluginInstallationStateV1 =
  * Aggregate used only to export the authoritative generic Host contract.
  */
 export interface HostContractV3 {
+  available_skill_package: AvailableSkillPackageView;
+  confirm_local_package_request: ConfirmLocalPackageRequestV1;
   delete_secret_request: DeletePluginSecretRequestV1;
   enabled_request: SetPluginEnabledRequestV1;
   install_request: InstallPluginRequestV3;
   lifecycle_hint: PluginLifecycleHintV2;
+  list_plugin_skills_request: ListPluginSkillsRequestV1;
+  local_candidate: LocalCandidateView;
+  local_candidate_request: LocalCandidateRequestV1;
+  local_commit_result: LocalCommitResult;
+  local_package: LocalPackageView;
+  local_package_revision_request: LocalPackageRevisionRequestV1;
+  local_preview_request: LocalPreviewRequestV1;
+  local_uninstall_result: LocalUninstallResult;
   native_extension: NativeExtensionV1;
+  open_plugin_link_request: OpenPluginLinkRequestV1;
   operation: PluginOperationV3;
+  package_skill_reference: PackageSkillReferenceV1;
+  pick_local_package_request: PickLocalPackageRequestV1;
   plugin: PluginViewV2;
+  plugin_asset_data: PluginAssetDataV1;
   plugin_configuration: PluginConfigurationV1;
+  plugin_skill_preview: PluginSkillPreviewV1;
+  plugin_skills: PluginSkillsV1;
+  preview_available_skill_request: PreviewAvailableSkillRequestV1;
   purge_request: PurgePluginRequestV1;
+  read_plugin_asset_request: ReadPluginAssetRequestV1;
+  read_plugin_skill_request: ReadPluginSkillRequestV1;
+  reconcile_local_confirmation_request: ReconcileLocalConfirmationRequestV1;
   retry_request: RetryPluginRequestV2;
   set_plugin_configuration_request: SetPluginConfigurationRequestV1;
   set_secret_request: SetPluginSecretRequestV1;
   signed_marketplace: SignedMarketplaceV1;
+  signed_skill_release: SignedSkillReleaseV1;
+  skill_enabled_request: SetPluginSkillEnabledRequestV1;
   standard_manifest: AgentPluginsManifest;
   uninstall_request: UninstallPluginRequestV2;
   update_request: UpdatePluginRequestV1;
   verify_plugin_connection_request: VerifyPluginConnectionRequestV1;
   [k: string]: unknown;
+}
+export interface AvailableSkillPackageView {
+  description: string;
+  digest: string;
+  installable: boolean;
+  installed: boolean;
+  name: string;
+  packageId: string;
+  skills: LocalSkillView[];
+  version: string;
+}
+export interface LocalSkillView {
+  description: string;
+  enabled: boolean;
+  name: string;
+  skillId: string;
+}
+export interface ConfirmLocalPackageRequestV1 {
+  digest: string;
+  expectedRevision?: number | null;
+  token: string;
 }
 export interface DeletePluginSecretRequestV1 {
   expectedRevision: number;
@@ -110,6 +153,44 @@ export interface PluginLifecycleHintV2 {
   operationId?: string | null;
   packageId: string;
   revision: number;
+}
+export interface ListPluginSkillsRequestV1 {
+  packageId: string;
+}
+export interface LocalCandidateView {
+  digest: string;
+  skills: LocalSkillView[];
+  token: string;
+}
+export interface LocalCandidateRequestV1 {
+  token: string;
+}
+export interface LocalCommitResult {
+  package: LocalPackageView;
+  synced: boolean;
+}
+export interface LocalPackageView {
+  digest: string;
+  enabled: boolean;
+  packageId: string;
+  revision: number;
+  revoked: boolean;
+  skills: LocalSkillView[];
+  source: string;
+  uninstallPending: boolean;
+  version?: string | null;
+}
+export interface LocalPackageRevisionRequestV1 {
+  expectedRevision: number;
+  packageId: string;
+}
+export interface LocalPreviewRequestV1 {
+  skillId: string;
+  token: string;
+}
+export interface LocalUninstallResult {
+  package?: LocalPackageView | null;
+  removed: boolean;
 }
 /**
  * Host extension, never an Agent Plugins standard root field.
@@ -175,6 +256,11 @@ export interface SoftwareRequirementV1 {
   product: string;
   supportedBuilds: string[];
 }
+export interface OpenPluginLinkRequestV1 {
+  linkRole: string;
+  packageId: string;
+  presentationDigest: string;
+}
 export interface PluginOperationV3 {
   bytesCompleted?: number | null;
   bytesTotal?: number | null;
@@ -190,6 +276,15 @@ export interface PluginOperationV3 {
   startedAtMs: number;
   state: PluginOperationStateV2;
   updatedAtMs: number;
+}
+export interface PackageSkillReferenceV1 {
+  description: string;
+  digest: string;
+  id: string;
+  name: string;
+}
+export interface PickLocalPackageRequestV1 {
+  targetPackageId?: string | null;
 }
 /**
  * Generic safe view. Legacy callers retain their explicit V1 facade.
@@ -230,8 +325,33 @@ export interface PluginPresentationV2 {
   category: string;
   description?: string | null;
   iconKey: string;
+  interface?: PluginInterfaceV1 | null;
   name: string;
   version?: string | null;
+}
+export interface PluginInterfaceV1 {
+  assets: {
+    [k: string]: PluginAssetV1;
+  };
+  brandColor?: string | null;
+  brandColorDark?: string | null;
+  capabilities: string[];
+  links: {
+    [k: string]: string;
+  };
+  longDescription?: string | null;
+  presentationDigest: string;
+}
+export interface PluginAssetV1 {
+  assetId: string;
+  mimeType: string;
+  sha256: string;
+}
+export interface PluginAssetDataV1 {
+  assetId: string;
+  dataUri: string;
+  packageId: string;
+  presentationDigest: string;
 }
 /**
  * Ordinary values are accepted only after validation against the derived schema.
@@ -247,10 +367,45 @@ export interface PluginConfigurationV1 {
   secretSlots: SecretSlotStatusV1[];
   values: unknown;
 }
+export interface PluginSkillPreviewV1 {
+  markdown: string;
+  packageId: string;
+  revision: number;
+  skillId: string;
+}
+export interface PluginSkillsV1 {
+  packageId: string;
+  revision: number;
+  skills: PluginSkillV1[];
+}
+export interface PluginSkillV1 {
+  description: string;
+  enabled: boolean;
+  skillId: string;
+}
+export interface PreviewAvailableSkillRequestV1 {
+  digest: string;
+  packageId: string;
+  skillId: string;
+}
 export interface PurgePluginRequestV1 {
   expectedRevision: number;
   packageId: string;
   requestId: string;
+}
+export interface ReadPluginAssetRequestV1 {
+  assetId: string;
+  packageId: string;
+  presentationDigest: string;
+}
+export interface ReadPluginSkillRequestV1 {
+  expectedRevision: number;
+  packageId: string;
+  skillId: string;
+}
+export interface ReconcileLocalConfirmationRequestV1 {
+  digest: string;
+  token: string;
 }
 export interface RetryPluginRequestV2 {
   expectedRevision: number;
@@ -284,6 +439,7 @@ export interface SignedMarketplaceV1 {
   repositoryIdentity: string;
   sequence: number;
   signature: string;
+  skillReleases?: SignedSkillReleaseV1[];
   views: StableViewInventoryV1[];
 }
 export interface SignedReleaseV1 {
@@ -323,6 +479,24 @@ export interface ReleaseManifestV1 {
   startupEnvelopeVersion: number;
   toolCatalogDigest: string;
 }
+export interface SignedSkillReleaseV1 {
+  archive: ArchiveV1;
+  expiresAt: number;
+  notBefore: number;
+  publisherKeyId: string;
+  release: SkillReleaseV1;
+  revoked: boolean;
+  signature: string;
+}
+/**
+ * Release identity for a signed package containing static skills and no Provider.
+ */
+export interface SkillReleaseV1 {
+  filesDigest: string;
+  packageId: string;
+  pluginVersion: string;
+  releaseSequence: number;
+}
 export interface StableViewInventoryV1 {
   files: StableViewFileV1[];
   packageId: string;
@@ -332,6 +506,13 @@ export interface StableViewFileV1 {
   byteLength: number;
   path: string;
   sha256: string;
+}
+export interface SetPluginSkillEnabledRequestV1 {
+  enabled: boolean;
+  expectedRevision: number;
+  packageId: string;
+  requestId: string;
+  skillId: string;
 }
 /**
  * Machine-readable schema for plugin.json in Agent Plugins 1.0.0. The Agent Plugins specification defines additional semantic and operational requirements.

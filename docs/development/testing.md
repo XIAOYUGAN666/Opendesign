@@ -6,6 +6,10 @@ OpenDesign 的测试按 runtime owner 分层。当前代码、配置和本次实
 
 ## Desktop Frontend
 
+### 线程加载与原生 Agent HTTP
+
+就近 Jest 覆盖协调器的快速/慢读、十秒期限、身份切换、失败重试与保留草稿的原位刷新；`chat.spec.ts`、`approval-presentation.spec.ts` 和浏览器模式验证真实官方 Runtime 展示。运行 `pnpm run check:agent-http-contracts` 检查 Rust 生成 DTO/Schema。Windows 从 `apps/desktop` 运行 `pnpm run test:native:agent-http`，使用独立隐藏 Tauri WebView、自有 loopback fixture 和当前生产 IPC/fetch；并发流、SDK 读取、二进制完整性与取消结果保存在自有临时目录。`--ui --dataset dense` 挂载生产 providers 与完整 `MyAssistant`，分别统计历史、state、END、项目就绪读取，并检查后台运行、审批和工具／来源呈现；数据和 Agent HTTP 仍是 synthetic fixture，功能通过与性能门槛通过分别报告。真实产品另以同一批已访问线程分别执行小线程、中等线程各至少二十次切回，记录分段 P50/P95、长任务、全部读取后绘制与可交互状态；CPU Profiler 采样与不采样的时延验收分开。详细依赖、隔离方式与证明边界见[原生 fixture](../../apps/desktop/tests/native/README.md)。该命令不启动模型或 Provider，也不能代替真实 Agent/完整产品数据集的性能验收。
+
 ### 前端视觉与交互验收
 
 本节是 2026-10-07 更新的验收方法，不是本轮产品测试结果。适用于后续前端变更；视觉/状态标准见 [Design System](../../apps/desktop/docs/design-system.md#布局与可访问性验收)，工程与性能标准见[Frontend 工程规范](../../apps/desktop/docs/frontend-engineering.md#性能改进顺序)。
@@ -60,7 +64,7 @@ pnpm run test:e2e
 pnpm run test:e2e:browser
 ```
 
-插件与技能目录的 focused 门禁：`pnpm test -- --runInBand src/components/plugins`、`pnpm exec playwright test tests/e2e/plugin-management.spec.ts tests/e2e/skill-catalog.spec.ts`、`pnpm run check:plugin-contracts` 与 `pnpm run check:skill-contracts`。Rust 从 `apps/desktop/src-tauri` 运行 `cargo run --features build-tools --bin build_skill_catalog -- --check`、`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test` 和 `cargo check`；Agent 从 `apps/backend/agent-server` 运行 `uv run python scripts/export_skill_runtime_openapi.py --check` 及技能 runtime 的 focused pytest。浏览器 fixture 只验证布局和交互；安装、原生 folder picker、显式信任、Host/Agent 同步、重启持久化须另在真实 Tauri WebView 验收。`pnpm tauri build --no-bundle` 只验证可执行文件构建，不代表 Windows installer 已打包或真实 Agent 在生产部署可启动。
+插件与技能目录的 focused 门禁：`pnpm test -- --runInBand src/components/plugins`、`pnpm run check:plugin-contracts` 与 `pnpm run check:skill-contracts`。Rust 从 `apps/desktop/src-tauri` 运行 `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test` 和 `cargo check`；Agent 从 `apps/backend/agent-server` 运行 `uv run python scripts/export_skill_runtime_openapi.py --check` 及技能 runtime 的 focused pytest。浏览器 fixture 只验证布局和交互；安装、原生 folder picker、显式信任、Host/Agent 同步、重启持久化须另在真实 Tauri WebView 验收。`pnpm tauri build --no-bundle` 只验证可执行文件构建，不代表 Windows installer 已打包或真实 Agent 在生产部署可启动。
 
 - Jest/Testing Library 测试就近放在 `src/**/__tests__/`，覆盖 Root Layout、Typography CSS contract、`(chat)` nested/parallel layouts、conversation/artifact pages、global/chat leaves、`MyAssistant`、next-themes、lifecycle client/hook 和官方组件组合。
 - `next build` 必须生成 `out/index.html`、`out/_next/` 与本地 `.woff2`；`out/` 不得保留 Google Fonts 运行时 URL。

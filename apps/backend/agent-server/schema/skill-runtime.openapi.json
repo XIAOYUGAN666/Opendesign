@@ -25,23 +25,14 @@
           },
           "source": {
             "enum": [
-              "bundled",
-              "local",
-              "plugin"
+              "plugin",
+              "package"
             ],
             "title": "Source",
             "type": "string"
           },
           "sourceIdentity": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SkillSourceV2"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
+            "$ref": "#/components/schemas/SkillSourceV2"
           },
           "trusted": {
             "title": "Trusted",
@@ -53,7 +44,8 @@
           "digest",
           "source",
           "trusted",
-          "files"
+          "files",
+          "sourceIdentity"
         ],
         "title": "HostSkillV1",
         "type": "object"
@@ -164,26 +156,6 @@
         "title": "SkillActivationStatusV1",
         "type": "object"
       },
-      "SkillActivationUpdateV1": {
-        "additionalProperties": false,
-        "properties": {
-          "enabled": {
-            "title": "Enabled",
-            "type": "boolean"
-          },
-          "expectedRevision": {
-            "minimum": 0,
-            "title": "Expectedrevision",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "expectedRevision",
-          "enabled"
-        ],
-        "title": "SkillActivationUpdateV1",
-        "type": "object"
-      },
       "SkillFileV1": {
         "additionalProperties": false,
         "properties": {
@@ -247,6 +219,30 @@
         "title": "SkillHostSnapshotV1",
         "type": "object"
       },
+      "SkillPackageIdentityV1": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "local",
+              "official"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "packageId": {
+            "pattern": "^[a-z](?:[a-z0-9_.-]{0,126}[a-z0-9])?$",
+            "title": "Packageid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "packageId"
+        ],
+        "title": "SkillPackageIdentityV1",
+        "type": "object"
+      },
       "SkillSourceV2": {
         "additionalProperties": false,
         "properties": {
@@ -257,11 +253,22 @@
           },
           "kind": {
             "enum": [
-              "imported",
-              "plugin"
+              "plugin",
+              "package"
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "packageIdentity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SkillPackageIdentityV1"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "packageVersion": {
             "anyOf": [
@@ -322,41 +329,6 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SkillHostSnapshotV1"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SkillActivationStatusV1"
-                }
-              }
-            },
-            "description": "Current activation status"
-          }
-        }
-      }
-    },
-    "/skill-runtime/skills/{skill_id}/activation": {
-      "put": {
-        "parameters": [
-          {
-            "in": "path",
-            "name": "skill_id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SkillActivationUpdateV1"
               }
             }
           }

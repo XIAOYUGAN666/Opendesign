@@ -1,4 +1,4 @@
-import { Box } from "lucide-react";
+import { PluginIcon } from "./plugin-icon";
 
 import {
   Item,
@@ -29,28 +29,18 @@ export function PluginItem({
   return (
     <Item
       variant="outline"
-      className="h-full cursor-pointer bg-card p-4 text-left hover:bg-accent/50"
+      className="h-24 flex-nowrap cursor-pointer bg-card p-4 text-left hover:bg-accent/50"
       render={<button type="button" onClick={onSelect} />}
     >
-      <ItemMedia variant="icon" className="rounded-lg bg-muted p-2">
-        <Box aria-hidden="true" className="size-5" />
+      <ItemMedia className="size-9">
+        <PluginIcon plugin={plugin} className="size-full" />
       </ItemMedia>
       <ItemContent className="min-w-0">
-        <ItemTitle>{plugin.displayName}</ItemTitle>
+        <ItemTitle className="max-w-full">{plugin.displayName}</ItemTitle>
         <ItemDescription>
           {plugin.description ?? plugin.presentation.description}
         </ItemDescription>
-        <p className="text-xs text-muted-foreground">
-          {plugin.presentation.category}
-          {(plugin.pluginVersion ?? plugin.presentation.version)
-            ? ` · ${plugin.pluginVersion ?? plugin.presentation.version}`
-            : ""}
-          {plugin.presentation.author ? ` · ${plugin.presentation.author}` : ""}
-        </p>
       </ItemContent>
-      <span aria-hidden="true" className="text-lg text-muted-foreground">
-        {installed ? "✔" : "＋"}
-      </span>
       <span className="sr-only">{stateText}</span>
     </Item>
   );

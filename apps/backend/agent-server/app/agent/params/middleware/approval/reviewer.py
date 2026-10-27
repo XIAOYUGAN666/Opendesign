@@ -55,7 +55,7 @@ class ReviewOutcome:
 
 def create_reviewer(model_environment: ModelEnvironment) -> Any:
     model = init_chat_model(
-        "deepseek-v4-flash",
+        "deepseek-flash",
         model_provider="deepseek",
         api_key=model_environment.deepseek_api_key,
         max_tokens=1024,

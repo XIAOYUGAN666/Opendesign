@@ -4,6 +4,7 @@ import type {
   ThreadMessage,
 } from "@assistant-ui/react";
 import { Client, type Thread } from "@langchain/langgraph-sdk";
+import { getAgentServerFetch } from "./http-transport";
 
 import type {
   WorkspaceDraftSelection,
@@ -203,6 +204,13 @@ export function createRemoteThreadListAdapter({
   client = new Client({
     apiUrl,
     defaultHeaders: { Authorization: `Bearer ${uiAccessToken}` },
+    callerOptions: {
+      fetch: getAgentServerFetch({
+        agentServerUrl: apiUrl,
+        assistantId: "agent",
+        uiAccessToken,
+      }),
+    },
   }),
   onListStatusChange,
 }: CreateRemoteThreadListAdapterOptions): RemoteThreadListAdapter {

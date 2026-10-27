@@ -1,9 +1,10 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PluginDetail } from "@/components/plugins/plugins/plugin-detail";
 import { browserPluginCatalog } from "@/lib/plugins/browser-fixture";
 import { createPluginAgentClient } from "@/lib/plugins/agent-client";
 import type { PluginHostClient } from "@/lib/plugins/client";
+jest.mock("@/components/plugins/plugins/plugin-skills-panel", () => ({ PluginSkillsPanel: () => null }));
 jest.mock("@/lib/plugins/agent-client", () => ({
   createPluginAgentClient: jest.fn(),
 }));
@@ -69,8 +70,11 @@ it("reads Agent preferences back after a revision conflict without optimistic pe
       onRefresh={jest.fn()}
     />,
   );
-  const select = await screen.findByRole("combobox");
-  await userEvent.selectOptions(select, "allow");
+  await userEvent.click(
+    await screen.findByRole("button", { name: "写入/删除工具 (1)" }),
+  );
+  const select = screen.getByRole("group", { name: "inspect 审批偏好" });
+  await userEvent.click(within(select).getByRole("button", { name: "允许" }));
   await waitFor(() => expect(updatePreferences).toHaveBeenCalledTimes(1));
   expect(updatePreferences).toHaveBeenCalledWith(
     "rhino",
@@ -87,5 +91,7 @@ it("reads Agent preferences back after a revision conflict without optimistic pe
     }),
   );
   await waitFor(() => expect(preferences).toHaveBeenCalledTimes(2));
-  expect(select).toHaveValue("ask");
+  expect(
+    within(select).getByRole("button", { name: "始终询问" }),
+  ).toHaveAttribute("aria-pressed", "true");
 });

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-install-official-skill-package"
+description = "Enables the install_official_skill_package command without any pre-configured scope."
+commands.allow = ["install_official_skill_package"]
+
+[[permission]]
+identifier = "deny-install-official-skill-package"
+description = "Denies the install_official_skill_package command without any pre-configured scope."
+commands.deny = ["install_official_skill_package"]

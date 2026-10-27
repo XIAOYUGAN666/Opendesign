@@ -8,6 +8,7 @@ from uuid import UUID
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from app.workspaces.http_client import _read_timing, workspace_runtime_http_client
 
 from app.workspace_runtime.environment import ApiServerEnvironment
 from app.workspace_runtime.session import (
@@ -767,29 +768,27 @@ class ApiServerWorkspaceClient:
             write=_READ_TIMEOUT_SECONDS,
         )
         try:
-            async with httpx.AsyncClient(
-                transport=self._transport,
-                trust_env=False,
-                follow_redirects=False,
-                timeout=timeout,
-            ) as client:
-                request_headers = {
-                    "Authorization": "Bearer "
-                    + self._environment.api_server_agent_token.get_secret_value()
-                }
-                if headers is not None:
-                    request_headers.update(headers)
-                response = await client.request(
-                    method,
-                    f"{self._environment.api_server_url}{path}",
-                    params=params,
-                    json=json,
-                    content=content,
-                    headers=request_headers,
-                )
-                if response.status_code not in {httpx.codes.OK, httpx.codes.CREATED}:
-                    raise _api_error(response)
-                return response
+            with _read_timing("api-request"):
+                async with workspace_runtime_http_client(transport=self._transport) as client:
+                    request_headers = {
+                        "Authorization": "Bearer "
+                        + self._environment.api_server_agent_token.get_secret_value()
+                    }
+                    if headers is not None:
+                        request_headers.update(headers)
+                    response = await client.request(
+                        method,
+                        f"{self._environment.api_server_url}{path}",
+                        params=params,
+                        json=json,
+                        content=content,
+                        headers=request_headers,
+                        timeout=timeout,
+                        follow_redirects=False,
+                    )
+                    if response.status_code not in {httpx.codes.OK, httpx.codes.CREATED}:
+                        raise _api_error(response)
+                    return response
         except httpx.TimeoutException as error:
             raise WorkspaceRuntimeClientError("API_SERVER_UNAVAILABLE") from error
         except httpx.HTTPError as error:

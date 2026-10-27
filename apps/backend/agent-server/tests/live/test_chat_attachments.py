@@ -27,7 +27,7 @@ def blue_png():
 
 @pytest.mark.asyncio
 async def test_selected_openai_model_reads_standard_image():
-    model = create_model("openai:gpt-5.4-nano", load_model_environment())
+    model = create_model("openai:gpt-6-luna", load_model_environment())
     assert model_capabilities(model).images, "Official profile does not establish image capability"
     async with asyncio.timeout(90):
         response = await model.ainvoke([HumanMessage(content=[
@@ -39,7 +39,7 @@ async def test_selected_openai_model_reads_standard_image():
 
 @pytest.mark.asyncio
 async def test_selected_openai_model_reads_standard_pdf():
-    model = create_model("openai:gpt-5.4-nano", load_model_environment())
+    model = create_model("openai:gpt-6-luna", load_model_environment())
     assert model_capabilities(model).pdf
     data = (Path(__file__).parents[1] / "fixtures/attachment-synthetic.pdf").read_bytes()
     async with asyncio.timeout(90):

@@ -150,7 +150,7 @@ async def test_product_graph_selects_model_before_attachment_and_official_filesy
         id="opaque-message", content=[{"type": "file", "source_type": "id", "id": str(identifier)}]
     )
     result = await graph.ainvoke(
-        {"messages": [original]}, context=AgentRuntimeContext(model="openai:gpt-5.4-nano")
+        {"messages": [original]}, context=AgentRuntimeContext(model="openai:gpt-6-luna")
     )
     assert result["messages"][0].content == original.content
     assert any(

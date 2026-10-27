@@ -7,8 +7,10 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PluginConfigurationPanel } from "@/components/plugins/plugins/plugin-configuration-panel";
+import { PluginDetail } from "@/components/plugins/plugins/plugin-detail";
 import type { PluginHostClient } from "@/lib/plugins/client";
-import { PluginDetailDialog } from "@/components/plugins/plugins/plugin-detail-dialog";
+import { PluginDetailPage } from "@/components/plugins/plugins/plugin-detail-page";
+jest.mock("@/components/plugins/plugins/plugin-skills-panel", () => ({ PluginSkillsPanel: () => null }));
 import { useState } from "react";
 import type {
   PluginConfigurationV1,
@@ -180,6 +182,48 @@ function mount(client = host(), intent: typeof initialIntent | null = null) {
   };
 }
 
+it("places the connection verification action in the connector menu on the detail page", async () => {
+  if (!window.PointerEvent)
+    Object.defineProperty(window, "PointerEvent", {
+      configurable: true,
+      value: MouseEvent,
+    });
+  const configuredSlot = {
+    ...slot,
+    configured: true,
+    revision: 1,
+    status: "storedUnverified" as const,
+  };
+  const client = {
+    ...host({ ...configuration, secretSlots: [configuredSlot] }),
+    listSkills: jest.fn(async () => ({
+      schemaVersion: 1,
+      packageId: plugin.packageId,
+      revision: plugin.revision,
+      skills: [],
+    })),
+  };
+  render(
+    <PluginDetail
+      plugin={plugin}
+      client={client as unknown as PluginHostClient}
+      nativeRuntime
+      onRefresh={jest.fn()}
+    />,
+  );
+  await screen.findByRole("button", { name: /更换/ });
+  expect(
+    screen.queryByRole("button", { name: "验证连接" }),
+  ).not.toBeInTheDocument();
+  await userEvent.click(
+    await screen.findByRole("button", { name: "连接器操作" }),
+  );
+  await userEvent.click(
+    await screen.findByRole("menuitem", { name: "验证连接" }),
+  );
+  await waitFor(() => expect(client.verifyConnection).toHaveBeenCalledTimes(1));
+});
+
 it.each([
   ["save", "保存并验证连接", "正在保存并验证连接…", "setSecret"],
   ["verify", "验证连接", "正在验证连接…", "verifyConnection"],
@@ -217,7 +261,7 @@ it.each([
       />,
     );
     await userEvent.click(
-      await screen.findByRole("button", { name: "连接设置" }),
+      await screen.findByRole("button", { name: /^(设置|更换) /u }),
     );
     expect(screen.getByText(/^已连接$/u)).toBeVisible();
     if (action === "save")
@@ -242,33 +286,22 @@ it.each([
   },
 );
 
-it("test_preview_configurable_before_connection", async () => {
-  mount();
-  expect(await screen.findByRole("combobox", { name: "单位" })).toHaveValue(
-    "mm",
-  );
-  expect(screen.getByRole("button", { name: "保存普通配置" })).toBeEnabled();
-});
-it("test_ordinary_config_saved_for_next_run", async () => {
-  const { client } = mount();
-  await userEvent.selectOptions(
-    await screen.findByRole("combobox", { name: "单位" }),
-    "m",
-  );
-  await userEvent.click(screen.getByRole("button", { name: "保存普通配置" }));
-  await waitFor(() =>
-    expect(client.setConfiguration).toHaveBeenCalledWith({
-      packageId: plugin.packageId,
-      expectedRevision: 3,
-      requestId: expect.any(String),
-      values: { units: "m" },
-    }),
-  );
+it("keeps connection settings without exposing runtime configuration editing", async () => {
+  const { client } = mount(host({ ...configuration, pendingApply: true }));
   expect(
-    await screen.findByText("普通配置已保存，下一新任务生效。"),
-  ).toBeVisible();
-  expect(screen.getByText(/等待现有任务/u)).toBeVisible();
-  expect(client.setSecret).not.toHaveBeenCalled();
+    await screen.findByRole("button", { name: /^(设置|更换) /u }),
+  ).toBeEnabled();
+  expect(
+    screen.queryByRole("heading", { name: "配置" }),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("单位")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "保存普通配置" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(/普通配置|等待现有任务结束后应用/u),
+  ).not.toBeInTheDocument();
+  expect(client.setConfiguration).not.toHaveBeenCalled();
 });
 it("test_first_install_dialog_copy_and_later_keeps_enabled", async () => {
   const view = mount(host(), initialIntent);
@@ -342,27 +375,6 @@ it("does not verify an unsaved key and clears it after a busy refusal", async ()
   expect(client.verifyConnection).not.toHaveBeenCalled();
   expect(document.body).not.toHaveTextContent("DO NOT EXPOSE");
 });
-it("saves an empty ordinary projection even when the full schema requires a key", async () => {
-  const client = host({
-    ...configuration,
-    ordinarySchema: {
-      type: "object",
-      properties: {},
-      additionalProperties: false,
-    },
-    values: {},
-  });
-  mount(client);
-  await userEvent.click(
-    await screen.findByRole("button", { name: "保存普通配置" }),
-  );
-  await waitFor(() =>
-    expect(client.setConfiguration).toHaveBeenCalledWith(
-      expect.objectContaining({ values: {}, expectedRevision: 3 }),
-    ),
-  );
-  expect(client.setSecret).not.toHaveBeenCalled();
-});
 it("rejects an overlong secret, clears the input, and makes no write or verification", async () => {
   const { client } = mount(host(), initialIntent);
   const input = await screen.findByLabelText("Dlubal API Key");
@@ -372,28 +384,6 @@ it("rejects an overlong secret, clears the input, and makes no write or verifica
   expect(input).toHaveValue("");
   expect(client.setSecret).not.toHaveBeenCalled();
   expect(client.verifyConnection).not.toHaveBeenCalled();
-});
-it("reads current ordinary authority after a conflict without claiming it saved", async () => {
-  const client = host();
-  client.setConfiguration.mockRejectedValueOnce({
-    category: "revisionConflict",
-  });
-  client.getConfiguration
-    .mockResolvedValueOnce(configuration)
-    .mockResolvedValue({
-      ...configuration,
-      revision: 99,
-      values: { units: "m" },
-    });
-  mount(client);
-  await userEvent.click(
-    await screen.findByRole("button", { name: "保存普通配置" }),
-  );
-  expect(await screen.findByText(/插件状态已变化/u)).toBeVisible();
-  expect(screen.getByRole("combobox", { name: "单位" })).toHaveValue("m");
-  expect(
-    screen.queryByText("普通配置已保存，下一新任务生效。"),
-  ).not.toBeInTheDocument();
 });
 it("keeps existing credentials after busy replacement and deletion; retries only on explicit action", async () => {
   const configured = {
@@ -405,7 +395,7 @@ it("keeps existing credentials after busy replacement and deletion; retries only
   client.deleteSecret.mockRejectedValueOnce({ category: "pluginBusy" });
   mount(client);
   await userEvent.click(
-    await screen.findByRole("button", { name: "连接设置" }),
+    await screen.findByRole("button", { name: /^(设置|更换) /u }),
   );
   const input = screen.getByLabelText("Dlubal API Key");
   expect(input).toHaveValue("");
@@ -455,7 +445,7 @@ it.each([
     });
     mount(client);
     await userEvent.click(
-      await screen.findByRole("button", { name: "连接设置" }),
+      await screen.findByRole("button", { name: /^(设置|更换) /u }),
     );
     await userEvent.click(screen.getByRole("button", { name: "验证连接" }));
     const labels = {
@@ -496,7 +486,7 @@ it.each(["save", "verify"] as const)(
     });
     mount(client);
     await userEvent.click(
-      await screen.findByRole("button", { name: "连接设置" }),
+      await screen.findByRole("button", { name: /^(设置|更换) /u }),
     );
     if (action === "save") {
       await userEvent.type(
@@ -529,7 +519,7 @@ it("rejects a diagnostic response from a different store revision without replay
   });
   mount(client);
   await userEvent.click(
-    await screen.findByRole("button", { name: "连接设置" }),
+    await screen.findByRole("button", { name: /^(设置|更换) /u }),
   );
   await userEvent.click(screen.getByRole("button", { name: "验证连接" }));
   await waitFor(() =>
@@ -563,12 +553,19 @@ it.each(["retained", "noRequiredSlots"])(
           : { type: "object", properties: {} },
     });
     const view = mount(client, initialIntent);
-    await screen.findByRole("button", { name: "连接设置" });
+    if (reason === "retained") {
+      await screen.findByRole("button", { name: /^(设置|更换) /u });
+    } else {
+      await waitFor(() => expect(client.getConfiguration).toHaveBeenCalled());
+      expect(
+        screen.queryByRole("button", { name: /^(设置|更换) /u }),
+      ).not.toBeInTheDocument();
+    }
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(view.consumed).not.toHaveBeenCalled();
   },
 );
-it("shows unsupported ordinary or mismatching secret schemas honestly and never offers JSON editing", async () => {
+it("shows mismatching secret schemas honestly and never offers JSON editing", async () => {
   mount(
     host({
       ...configuration,
@@ -579,8 +576,9 @@ it("shows unsupported ordinary or mismatching secret schemas honestly and never 
       configurationSchema: { type: "object", properties: {} },
     }),
   );
-  expect(await screen.findByText(/普通配置 Schema 暂不支持/u)).toBeVisible();
-  await userEvent.click(screen.getByRole("button", { name: "连接设置" }));
+  await userEvent.click(
+    await screen.findByRole("button", { name: /^(设置|更换) /u }),
+  );
   expect(screen.getByText(/凭据 Schema 与安全 slot 不一致/u)).toBeVisible();
   expect(screen.getByRole("button", { name: "保存并验证连接" })).toBeDisabled();
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
@@ -662,7 +660,7 @@ it("consumes the actual T25 explicit-install intent in the existing detail dialo
   function Harness() {
     const [installed, setInstalled] = useState(false);
     return (
-      <PluginDetailDialog
+      <PluginDetailPage
         plugin={
           installed ? plugin : { ...plugin, installationState: "notInstalled" }
         }
@@ -687,25 +685,11 @@ it("consumes the actual T25 explicit-install intent in the existing detail dialo
     ).not.toBeInTheDocument(),
   );
   expect(
-    screen.getByRole("dialog", { name: plugin.displayName }),
+    screen.getByRole("heading", { name: plugin.displayName }),
   ).toBeVisible();
   expect(screen.getByRole("switch", { name: "启用插件" })).toBeChecked();
-  expect(screen.getByText("已安装")).toBeVisible();
-});
-it("does not render an ordinary field that conflicts with a declared secret slot", async () => {
-  mount(
-    host({
-      ...configuration,
-      ordinarySchema: {
-        type: "object",
-        properties: { "api-key": { type: "string" } },
-        additionalProperties: false,
-      },
-      values: {},
-    }),
-  );
-  expect(await screen.findByText(/普通配置 Schema 暂不支持/u)).toBeVisible();
-  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
+  expect(await screen.findByRole("menuitem", { name: "更新" })).toBeVisible();
 });
 it("does not verify a saved secret after its panel was unmounted", async () => {
   let finish!: (view: PluginViewV2) => void;
@@ -730,7 +714,7 @@ it("does not verify a saved secret after its panel was unmounted", async () => {
 it("clears temporary credentials and dialog when the Host client identity changes", async () => {
   const view = mount();
   await userEvent.click(
-    await screen.findByRole("button", { name: "连接设置" }),
+    await screen.findByRole("button", { name: /^(设置|更换) /u }),
   );
   await userEvent.type(
     screen.getByLabelText("Dlubal API Key"),
@@ -745,45 +729,16 @@ it("clears temporary credentials and dialog when the Host client identity change
   );
   await waitFor(() => expect(replacement.getConfiguration).toHaveBeenCalled());
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "连接设置" }));
+  await userEvent.click(screen.getByRole("button", { name: /^(设置|更换) /u }));
   expect(screen.getByLabelText("Dlubal API Key")).toHaveValue("");
   expect(replacement.setSecret).not.toHaveBeenCalled();
-});
-
-it("rereads external revision before saving and never upgrades a stale ordinary draft CAS", async () => {
-  const client = host();
-  const view = mount(client);
-  expect(await screen.findByRole("combobox", { name: "单位" })).toHaveValue(
-    "mm",
-  );
-  client.getConfiguration.mockResolvedValue({
-    ...configuration,
-    values: { units: "m" },
-    revision: 41,
-  });
-  view.rerender(
-    <PluginConfigurationPanel
-      {...view.props}
-      plugin={{ ...plugin, revision: 4 }}
-    />,
-  );
-  await waitFor(() =>
-    expect(screen.getByRole("combobox", { name: "单位" })).toHaveValue("m"),
-  );
-  await userEvent.click(screen.getByRole("button", { name: "保存普通配置" }));
-  expect(client.setConfiguration).toHaveBeenCalledWith(
-    expect.objectContaining({ expectedRevision: 4, values: { units: "m" } }),
-  );
-  expect(client.setConfiguration).not.toHaveBeenCalledWith(
-    expect.objectContaining({ expectedRevision: 4, values: { units: "mm" } }),
-  );
 });
 
 it("refreshes changed signed schema and clears transient secrets on an external revision", async () => {
   const client = host();
   const view = mount(client);
   await userEvent.click(
-    await screen.findByRole("button", { name: "连接设置" }),
+    await screen.findByRole("button", { name: /^(设置|更换) /u }),
   );
   await userEvent.type(
     screen.getByLabelText("Dlubal API Key"),
@@ -805,14 +760,13 @@ it("refreshes changed signed schema and clears transient secrets on an external 
       plugin={{ ...plugin, revision: 4 }}
     />,
   );
-  expect(await screen.findByRole("spinbutton", { name: "精度" })).toHaveValue(
-    2,
-  );
+  await waitFor(() => expect(client.getConfiguration).toHaveBeenCalledTimes(2));
+  expect(screen.queryByLabelText("精度")).not.toBeInTheDocument();
   expect(
     screen.queryByRole("combobox", { name: "单位" }),
   ).not.toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "连接设置" }));
+  await userEvent.click(screen.getByRole("button", { name: /^(设置|更换) /u }));
   expect(screen.getByLabelText("Dlubal API Key")).toHaveValue("");
 });
 
@@ -829,7 +783,17 @@ it("ignores an old revision configuration read that arrives after the new revisi
   await waitFor(() => expect(client.getConfiguration).toHaveBeenCalledTimes(1));
   client.getConfiguration.mockResolvedValue({
     ...configuration,
-    values: { units: "m" },
+    configurationSchema: {
+      type: "object",
+      properties: {
+        "api-key": {
+          type: "string",
+          title: "新版 API Key",
+          format: "password",
+          writeOnly: true,
+        },
+      },
+    },
     revision: 41,
   });
   view.rerender(
@@ -839,11 +803,13 @@ it("ignores an old revision configuration read that arrives after the new revisi
     />,
   );
   await waitFor(() => expect(client.getConfiguration).toHaveBeenCalledTimes(2));
-  expect(await screen.findByRole("combobox", { name: "单位" })).toHaveValue(
-    "m",
+  await userEvent.click(
+    await screen.findByRole("button", { name: /^(设置|更换) /u }),
   );
+  expect(screen.getByLabelText("新版 API Key")).toBeVisible();
   await act(async () => finish(configuration));
-  expect(screen.getByRole("combobox", { name: "单位" })).toHaveValue("m");
+  expect(screen.getByLabelText("新版 API Key")).toBeVisible();
+  expect(screen.queryByLabelText("Dlubal API Key")).not.toBeInTheDocument();
 });
 
 it("finishes one save-and-verify when its own Host revision arrives during the save", async () => {
@@ -895,33 +861,6 @@ it("does not verify when configuration read-back crosses an external Host revisi
   expect(screen.getByLabelText("Dlubal API Key")).toHaveValue("");
 });
 
-it("retains ordinary save feedback after its parent refresh publishes the saved Host revision", async () => {
-  const client = host();
-  function LiveView() {
-    const [current, setCurrent] = useState(plugin);
-    return (
-      <PluginConfigurationPanel
-        plugin={current}
-        client={client as unknown as PluginHostClient}
-        initialIntent={null}
-        onInitialIntentConsumed={() => {}}
-        onRefresh={async () => setCurrent(await client.get())}
-      />
-    );
-  }
-  render(<LiveView />);
-  await userEvent.selectOptions(
-    await screen.findByRole("combobox", { name: "单位" }),
-    "m",
-  );
-  await userEvent.click(screen.getByRole("button", { name: "保存普通配置" }));
-  expect(
-    await screen.findByText("普通配置已保存，下一新任务生效。"),
-  ).toBeVisible();
-  expect(screen.getByRole("combobox", { name: "单位" })).toHaveValue("m");
-  expect(client.setConfiguration).toHaveBeenCalledTimes(1);
-});
-
 it("retains the secret dialog and verified feedback after its parent refresh publishes the final Host revision", async () => {
   const client = host();
   function LiveView() {
@@ -956,37 +895,26 @@ it("retains the secret dialog and verified feedback after its parent refresh pub
   expect(client.verifyConnection).toHaveBeenCalledTimes(1);
 });
 
-it("does not reset on a late acknowledged revision but resets a draft on a newer external revision", async () => {
-  const client = host();
-  const view = mount(client);
-  await userEvent.selectOptions(
-    await screen.findByRole("combobox", { name: "单位" }),
-    "m",
-  );
-  await userEvent.click(screen.getByRole("button", { name: "保存普通配置" }));
-  await screen.findByText("普通配置已保存，下一新任务生效。");
-  view.rerender(
-    <PluginConfigurationPanel
-      {...view.props}
-      plugin={{ ...plugin, revision: 4 }}
-    />,
-  );
-  expect(screen.getByText("普通配置已保存，下一新任务生效。")).toBeVisible();
-  await userEvent.selectOptions(
-    screen.getByRole("combobox", { name: "单位" }),
-    "mm",
-  );
-  view.rerender(
-    <PluginConfigurationPanel
-      {...view.props}
-      plugin={{ ...plugin, revision: 5 }}
-    />,
-  );
-  await waitFor(() =>
-    expect(screen.getByRole("combobox", { name: "单位" })).toHaveValue("m"),
-  );
+it("offers explicit verification of saved credentials without reopening or resaving them", async () => {
+  const configured = {
+    ...slot,
+    configured: true,
+    status: "storedUnverified" as const,
+  };
+  const client = host({ ...configuration, secretSlots: [configured] });
+  mount(client);
   expect(
-    screen.queryByText("普通配置已保存，下一新任务生效。"),
-  ).not.toBeInTheDocument();
-  expect(client.setConfiguration).toHaveBeenCalledTimes(1);
+    await screen.findByRole("button", { name: "更换 Dlubal API Key" }),
+  ).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "验证连接" }));
+  await waitFor(() =>
+    expect(client.verifyConnection).toHaveBeenCalledWith({
+      packageId: plugin.packageId,
+      expectedRevision: plugin.revision,
+      requestId: expect.any(String),
+    }),
+  );
+  expect(await screen.findByText(/本次连接验证结果/u)).toBeVisible();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(client.setSecret).not.toHaveBeenCalled();
 });

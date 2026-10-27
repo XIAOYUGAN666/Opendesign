@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 
 type MessagePart = {
   type: string;
@@ -146,7 +146,10 @@ jest.mock("@assistant-ui/react-lexical", () => ({
   LexicalComposerInput: ({ submitMode, ...props }: Record<string, unknown>) =>
     <textarea {...props} data-submit-mode={submitMode} />,
 }));
-jest.mock("@/components/assistant-ui/elements/composer-trigger-popover.aui", () => ({ ComposerTriggerPopover: mockNull }));
+jest.mock("@/components/assistant-ui/elements/composer-trigger-popover.aui", () => ({
+  ComposerTriggerPopover: ({ items = [] }: { items?: { label: string }[] }) =>
+    <span>{items.map((item) => item.label).join(", ")}</span>,
+}));
 jest.mock("@/components/assistant-ui/elements/directive-text.aui", () => ({ createDirectiveText: () => mockNull }));
 
 jest.mock("@assistant-ui/react", () => {
@@ -195,14 +198,14 @@ jest.mock("@assistant-ui/react", () => {
     },
     ThreadPrimitive: {
       Cancel: Button,
-      Messages: MockMessages,
+      Messages: jest.requireActual<typeof import("react")>("react").memo(MockMessages),
       Root: Primitive,
       ScrollToBottom: Button,
       Viewport: Primitive,
       ViewportFooter: Primitive,
     },
     groupPartByType: () => () => [],
-    unstable_useMentionAdapter: () => ({}),
+    unstable_useMentionAdapter: ({ items }: { items: unknown[] }) => ({ items }),
     unstable_useTriggerPopoverRootContext: () => ({ subscribeAria: () => () => {}, getActiveAria: () => null }),
     useAuiState: (selector: (state: typeof mockState) => unknown) =>
       selector(mockState),
@@ -227,6 +230,45 @@ it.each([true, false])("replaces all composer interactions through the generic w
 });
 
 describe("Thread generic composition", () => {
+  test("composer gate and reference updates preserve the ordinary transcript render", () => {
+    mockGroupedPartsMode = "reasoning";
+    const AssistantMessage = jest.fn(() => <p>original response</p>);
+    const components = { AssistantMessage };
+    const view = render(<Thread components={components} skillItems={[]} />);
+    expect(AssistantMessage).toHaveBeenCalledTimes(1);
+    view.rerender(<Thread components={components} skillItems={[{ id: "new", type: "skill", label: "New skill" }]} sendDisabledReason="请选择项目" />);
+    expect(screen.getByRole("button", { name: "发送消息" })).toBeDisabled();
+    expect(AssistantMessage).toHaveBeenCalledTimes(1);
+  });
+  test("an active edit composer keeps receiving current gate and reference inputs", () => {
+    mockGroupedPartsMode = "reasoning";
+    mockState.message.composer.isEditing = true;
+    const view = render(<Thread sendDisabledReason="请选择项目" />);
+    expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
+    view.rerender(<Thread skillItems={[{ id: "new", type: "skill", label: "New skill" }]} />);
+    expect(screen.getByRole("button", { name: "Update" })).toBeEnabled();
+    expect(screen.getByLabelText("编辑消息")).toHaveAttribute("data-submit-mode", "enter");
+    const edit = document.querySelector('[data-slot="aui-edit-composer-shell"]')!;
+    expect(within(edit as HTMLElement).getByText("New skill")).toBeInTheDocument();
+  });
+  test("keeps the footer interaction owner mounted when the transcript becomes nonempty", () => {
+    const mounted = jest.fn();
+    const unmounted = jest.fn();
+    function Interaction({ children }: React.PropsWithChildren) {
+      React.useEffect(() => {
+        mounted();
+        return unmounted;
+      }, []);
+      return <>{children}</>;
+    }
+    mockState.thread.isEmpty = true;
+    const components = { ViewportFooterInteraction: Interaction };
+    const view = render(<Thread components={components} />);
+    mockState = { ...mockState, thread: { ...mockState.thread, isEmpty: false } };
+    view.rerender(<Thread components={components} />);
+    expect(mounted).toHaveBeenCalledTimes(1);
+    expect(unmounted).not.toHaveBeenCalled();
+  });
   beforeEach(() => {
     mockGroupedPartsMode = "default";
     mockState = {
@@ -337,7 +379,7 @@ describe("Thread generic composition", () => {
       <Thread
         modelSelection={{
           selection: {
-            model: "deepseek:deepseek-v4-flash",
+            model: "deepseek:deepseek-flash",
             reasoningEffort: "high",
           },
           setSelection: jest.fn(),
@@ -392,7 +434,7 @@ describe("Thread generic composition", () => {
       <Thread
         modelSelection={{
           selection: {
-            model: "deepseek:deepseek-v4-flash",
+            model: "deepseek:deepseek-flash",
             reasoningEffort: "high",
           },
           setSelection: jest.fn(),

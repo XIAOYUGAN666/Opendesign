@@ -10,6 +10,10 @@ pub mod workspace;
 
 use agent_server::{
     commands::{get_agent_server_status, retry_agent_server},
+    http_transport::{
+        cancel_agent_http_request, create_agent_http_request, read_agent_http_body,
+        send_agent_http_request,
+    },
     AgentServerApiToken, AgentServerLifecycleState, ApiServerEndpoint,
 };
 use api_server::{
@@ -23,17 +27,20 @@ use permission_profile::commands::{
 };
 use plugins::{
     commands::{
-        cancel_plugin_operation, delete_plugin_secret, get_plugin, get_plugin_configuration,
-        get_plugin_operation, install_plugin, list_plugins, purge_plugin,
-        refresh_plugin_marketplace, retry_plugin, set_plugin_config, set_plugin_enabled,
-        set_plugin_secret, uninstall_plugin, update_plugin_generic, verify_plugin_connection,
+        cancel_local_candidate, cancel_plugin_operation, confirm_local_package,
+        delete_plugin_secret, get_plugin, get_plugin_configuration, get_plugin_operation,
+        install_official_skill_package, install_plugin, list_available_skill_packages,
+        list_local_packages, list_package_skill_references, list_plugin_skills, list_plugins,
+        open_plugin_link, pick_local_package, preview_available_skill, preview_local_candidate,
+        purge_plugin, read_local_skill, read_plugin_asset, read_plugin_skill,
+        reconcile_local_confirmation, reconcile_local_package, refresh_plugin_marketplace, retry_plugin,
+        set_local_package_enabled, set_local_skill_enabled, set_plugin_config, set_plugin_enabled,
+        set_plugin_secret, set_plugin_skill_enabled, uninstall_local_package, uninstall_plugin,
+        update_official_skill_package, update_plugin_generic, verify_plugin_connection,
     },
     manager::PluginManagerState,
 };
-use skills::commands::{
-    confirm_local_skill_trust, get_skill, install_skill, list_skills, pick_skill_folder,
-    read_skill_file, reconcile_skills, uninstall_skill, SkillManagerState,
-};
+use skills::package_publisher::PackagePublisherState;
 use tauri::{Emitter, Manager};
 use workspace::{get_workspace_display, pick_workspace_folder};
 
@@ -57,16 +64,9 @@ fn start_servers_on_app_setup(app: &tauri::AppHandle) {
             .start_on_app_setup(&app_handle, api_endpoint, api_agent_token)
             .await;
         if agent_result.is_ok() {
-            if let Ok(manager) = app_handle.state::<SkillManagerState>().manager() {
-                if let Ok(pending) = manager.pending_uninstalls() {
-                    for (id, revision) in pending {
-                        if let Err(error) = manager.ack_uninstall(&id, revision) {
-                            eprintln!(
-                                "[skills][startup] pending uninstall cleanup: {}",
-                                error.category
-                            );
-                        }
-                    }
+            if let Ok(manager) = app_handle.state::<PluginManagerState>().manager() {
+                if let Err(error) = manager.reconcile_pending_local_uninstalls().await {
+                    eprintln!("[plugins][startup] pending skill package cleanup: {error:?}");
                 }
             }
             if let (Ok(client), Ok(manager)) = (
@@ -127,18 +127,16 @@ pub fn run() {
         .manage(AgentServerLifecycleState::new())
         .manage(ApiServerLifecycleState::new())
         .manage(PluginManagerState::default())
-        .manage(SkillManagerState::default())
-        .setup(|app| {
-            let skill_resources = app
-                .path()
-                .resolve("resources/skills", tauri::path::BaseDirectory::Resource)?;
-            let skill_data = app.path().app_data_dir()?.join("skills");
-            if let Err(error) = app
-                .state::<SkillManagerState>()
-                .initialize(skill_resources, skill_data)
-            {
-                eprintln!("[skills][startup] {}", error.category);
+        .manage(PackagePublisherState::default())
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                window
+                    .state::<AgentServerLifecycleState>()
+                    .http_transport()
+                    .cancel_window(window.label());
             }
+        })
+        .setup(|app| {
             #[cfg(not(all(feature = "plugin-acceptance", debug_assertions)))]
             {
                 let plugin_root = app.path().app_data_dir()?.join("plugins");
@@ -161,14 +159,13 @@ pub fn run() {
                 .state::<PluginManagerState>()
                 .manager()
                 .map_err(|error| format!("plugin manager state unavailable: {error:?}"))?;
-            if let Ok(skills) = app.state::<SkillManagerState>().manager() {
-                skills
-                    .bind_plugins(&manager)
-                    .map_err(|error| error.category)?;
-                manager
-                    .bind_skills(&skills)
-                    .map_err(|error| format!("skill source binding failed: {error:?}"))?;
-            }
+            let skills = app.state::<PackagePublisherState>().manager();
+            skills
+                .bind_plugins(&manager)
+                .map_err(|error| error.category)?;
+            manager
+                .bind_skills(&skills)
+                .map_err(|error| format!("skill source binding failed: {error:?}"))?;
             let operation_app = app.handle().clone();
             manager.configure_operation_events(std::sync::Arc::new(move |operation| {
                 let _ = operation_app.emit("plugin-operation", operation);
@@ -197,6 +194,10 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            create_agent_http_request,
+            send_agent_http_request,
+            read_agent_http_body,
+            cancel_agent_http_request,
             retry_agent_server,
             get_agent_server_status,
             retry_api_server,
@@ -210,6 +211,8 @@ pub fn run() {
             list_plugins,
             refresh_plugin_marketplace,
             get_plugin,
+            read_plugin_asset,
+            open_plugin_link,
             install_plugin,
             update_plugin_generic,
             purge_plugin,
@@ -218,19 +221,30 @@ pub fn run() {
             get_plugin_operation,
             set_plugin_config,
             set_plugin_enabled,
+            set_plugin_skill_enabled,
+            list_plugin_skills,
+            list_package_skill_references,
+            read_plugin_skill,
+            pick_local_package,
+            list_local_packages,
+            preview_local_candidate,
+            cancel_local_candidate,
+            confirm_local_package,
+            reconcile_local_confirmation,
+            set_local_package_enabled,
+            set_local_skill_enabled,
+            read_local_skill,
+            uninstall_local_package,
+            reconcile_local_package,
+            list_available_skill_packages,
+            install_official_skill_package,
+            update_official_skill_package,
+            preview_available_skill,
             get_plugin_configuration,
             verify_plugin_connection,
             set_plugin_secret,
             delete_plugin_secret,
-            uninstall_plugin,
-            list_skills,
-            get_skill,
-            read_skill_file,
-            pick_skill_folder,
-            install_skill,
-            confirm_local_skill_trust,
-            uninstall_skill,
-            reconcile_skills
+            uninstall_plugin
         ])
         .build(tauri::generate_context!())
         .expect("failed to build OpenDesign");

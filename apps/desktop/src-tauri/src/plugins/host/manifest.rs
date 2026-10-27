@@ -169,6 +169,15 @@ impl VerifiedPluginManifest {
         &self.original_bytes
     }
 
+    pub fn verify_skill_receipt(&self, release: &super::catalog::SkillReleaseV1) -> Result<(), PluginError> {
+        if !standard_validator()?.is_valid(&self.manifest) || self.native.is_some()
+            || self.identity.package_id != release.package_id
+            || self.identity.plugin_version.as_deref() != Some(&release.plugin_version.to_string()) {
+            return Err(PluginError::InvalidContract);
+        }
+        Ok(())
+    }
+
     /// Team Stable receipts additionally require the strict official root
     /// schema. This is separate from portable loading's normative ignore rules.
     pub fn verify_receipt(&self, release: &ReleaseManifestV1) -> Result<(), PluginError> {
@@ -242,7 +251,7 @@ pub fn parse_plugin_manifest(bytes: &[u8]) -> Result<VerifiedPluginManifest, Plu
             if let Some(extensions) = value.as_object() {
                 let mut implemented = serde_json::Map::new();
                 for (namespace, data) in extensions {
-                    if namespace == NATIVE_EXTENSION_NAMESPACE {
+                    if namespace == NATIVE_EXTENSION_NAMESPACE || namespace == "com.openai" {
                         implemented.insert(namespace.clone(), data.clone());
                     } else {
                         ignored_extension_namespaces.push(diagnostic_key(namespace));

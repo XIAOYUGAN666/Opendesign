@@ -3,6 +3,71 @@ use crate::plugins::rhino::lifecycle::LifecyclePhase;
 // test-only trust/software/Yak/control-pipe evidence, never a real Rhino session.
 
 #[tokio::test]
+async fn empty_worker_reset_republishes_current_host_and_skills_without_task_replay() {
+    use crate::skills::{agent_connection::AgentSkillClient, package_publisher::PackageSkillPublisher};
+    use tokio::io::AsyncWriteExt;
+    let (directory, manager, verified, bytes, root) =
+        setup_package_with_skill(false, "fixture-engineering", false, true);
+    manager.installer.install_package(&verified, &bytes,
+        &super::super::host::installer::PackageInstallOperationContext {
+            cancelled: &AtomicBool::new(false), operation_id: uuid::Uuid::new_v4(),
+            connector_id: &format!("ci_{}", "5".repeat(32)), expected_revision: 1,
+            accepted_at: 10, trusted_plugin_root: &root, report_stage: |_| {},
+        }).unwrap();
+    let skills = Arc::new(PackageSkillPublisher::default());
+    install_fixture_skill_package(&manager, directory.path());
+    skills.bind_plugins(&manager).unwrap();
+    manager.bind_skills(&skills).unwrap();
+    let (mut child, mut stdin, endpoint) =
+        super::process_test_fixture::live_control_agent_endpoint(&manager).await;
+    let token = "host-live-control-fixture-0123456789abcdef";
+    skills.synchronize_bootstrap(AgentSkillClient::new(&endpoint, token.into()).unwrap()).await.unwrap();
+    manager.publish_snapshot().await.unwrap();
+    let accepted = manager.published_revision.load(Ordering::Acquire);
+    assert!(accepted > 0);
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let state_url = format!("{endpoint}/_fixture/runtime-state");
+    let initial: serde_json::Value = client.get(&state_url).bearer_auth(token)
+        .send().await.unwrap().json().await.unwrap();
+    assert_eq!(initial["skills"]["skills"].as_array().unwrap().len(), 2);
+
+    stdin.write_all(b"r").await.unwrap();
+    stdin.flush().await.unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let state: serde_json::Value = client.get(&state_url).bearer_auth(token)
+                .send().await.unwrap().json().await.unwrap();
+            if state["plugins"]["hostGeneration"].is_null() {
+                assert_eq!(state["plugins"]["revision"], 0);
+                assert!(state["skills"]["hostGeneration"].is_null());
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    }).await.unwrap();
+    // Change current desired inventory after reset. Recovering an old frozen
+    // publication would retain the plugin skill and fail the final assertions.
+    manager.installer.set_package_enabled("fixture-engineering",
+        manager.installer.records().unwrap().revision, false, &*manager.market).unwrap();
+    let recovery = manager.publish_snapshot().await;
+    let restored: serde_json::Value = client.get(&state_url).bearer_auth(token)
+        .send().await.unwrap().json().await.unwrap();
+    drop(stdin);
+    tokio::time::timeout(std::time::Duration::from_secs(8), child.wait()).await.unwrap().unwrap();
+
+    recovery.expect("an exact empty-worker proof permits a fresh current publication");
+    assert_eq!(restored["plugins"]["hostGeneration"], manager.host_generation);
+    assert!(restored["plugins"]["revision"].as_u64().unwrap() > accepted);
+    assert_eq!(restored["skills"]["hostGeneration"], skills.host_snapshot().unwrap().host_generation.as_str());
+    let entries = restored["skills"]["skills"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert!(entries[0]["id"].as_str().unwrap().ends_with("--fixture"));
+    assert_eq!(restored["logicalScopes"], 0);
+    assert!(manager.owned_managed.lock().unwrap().is_empty());
+    assert!(manager.package_maintenance.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn committed_install_retry_finishes_original_operation_without_native_replay() {
     for native in [false, true] {
         let (directory, manager, verified, bytes, root, runner) = if native {

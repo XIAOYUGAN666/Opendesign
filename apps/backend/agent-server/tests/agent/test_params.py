@@ -293,19 +293,6 @@ def test_params_keep_disk_skills_and_memory_read_only(monkeypatch: pytest.Monkey
     assert {"/skills/**", "/memories/**"} <= denied_write_paths
 
 
-def test_engineering_skills_directory_uses_skill_md_layout() -> None:
-    agent_server_root = Path(__file__).resolve().parents[2]
-
-    assert (
-        agent_server_root
-        / "skills"
-        / "rfem-timber-engineering"
-        / "SKILL.md"
-    ).is_file()
-    assert not (agent_server_root / "skills" / ("main" + "line")).exists()
-    assert not (agent_server_root / "app" / "agent" / "skills").exists()
-
-
 def test_params_register_context_and_knowledge_researchers(monkeypatch) -> None:
     monkeypatch.setenv("DEEPSEEK_API_KEY", "deepseek-test")
     monkeypatch.setenv("OPENAI_API_KEY", "openai-test")

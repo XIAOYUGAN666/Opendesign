@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-preview-available-skill"
+description = "Enables the preview_available_skill command without any pre-configured scope."
+commands.allow = ["preview_available_skill"]
+
+[[permission]]
+identifier = "deny-preview-available-skill"
+description = "Denies the preview_available_skill command without any pre-configured scope."
+commands.deny = ["preview_available_skill"]

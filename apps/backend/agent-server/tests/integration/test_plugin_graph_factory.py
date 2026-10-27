@@ -80,6 +80,11 @@ async def test_per_connector_failure_isolation_and_full_run_scope_teardown():
 @pytest.mark.asyncio
 async def test_introspection_does_not_open_plugin_connections(monkeypatch):
     import app.agent.agent as module
+    from app.agent.inspection import InspectionGraphCache
+
+    monkeypatch.setitem(
+        module.get_inspection_graph.__globals__, "_cache", InspectionGraphCache()
+    )
 
     def forbidden(*args, **kwargs):
         raise AssertionError("introspection touched plugin runtime")

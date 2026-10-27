@@ -12,10 +12,9 @@ export interface paths {
         query: {
           threadId: string;
           model?:
-            | "deepseek:deepseek-v4-flash"
+            | "deepseek:deepseek-flash"
             | "deepseek:deepseek-v4-pro"
-            | "openai:gpt-5.6-luna"
-            | "openai:gpt-5.4-nano";
+            | "openai:gpt-6-luna";
         };
         header?: never;
         path?: never;

@@ -50,6 +50,8 @@ pub use super::operation::{
 
 pub struct PluginManager {
     root: PathBuf,
+    local_packages: super::local_skill_package::LocalPackageStore,
+    local_mutation: Mutex<()>,
     installer: Arc<Installer>,
     market: Arc<super::host::marketplace::SharedMarketplace>,
     #[cfg(all(feature = "plugin-acceptance", debug_assertions))]
@@ -75,7 +77,7 @@ pub struct PluginManager {
     // One in-process control request whose commit ACK may have been lost.
     // Never reconstruct its observations or reuse it as an engineering grant.
     pending_snapshot: StdMutex<Option<super::host::agent_contract_generated::HostSnapshotV2>>,
-    skill_manager: StdMutex<std::sync::Weak<crate::skills::manager::SkillManager>>,
+    skill_manager: StdMutex<std::sync::Weak<crate::skills::package_publisher::PackageSkillPublisher>>,
     reconciliation_started: AtomicBool,
     rhino_listener_started: AtomicBool,
     native_reconcile_attempt: StdMutex<Option<NativeReconcileAttempt>>,
@@ -432,6 +434,128 @@ fn now_ms() -> Result<u64, PluginError> {
 }
 
 impl PluginManager {
+    fn presentation_from(
+        &self,
+        manifest: &super::host::manifest::VerifiedPluginManifest,
+        record: Option<&super::host::installer::InstallationRecordV2>,
+    ) -> Result<super::presentation::PluginPresentationV2, PluginError> {
+        let snapshot = self.market.cached();
+        let source = record
+            .map(|r| r.archive_digest.as_str())
+            .or_else(|| snapshot.as_ref().map(|s| s.digest.as_str()))
+            .ok_or(PluginError::CatalogUnavailable)?;
+        super::presentation::project_presentation(manifest, source, |path| {
+            if let Some(record) = record {
+                self.installer.package_file(
+                    record,
+                    path,
+                    super::presentation::MAX_ASSET_BYTES as u64,
+                )
+            } else {
+                snapshot
+                    .as_ref()
+                    .and_then(|s| s.portable_file_bytes(&manifest.identity.package_id, path))
+                    .map(|bytes| bytes.to_vec())
+                    .ok_or(PluginError::InvalidContract)
+            }
+        })
+    }
+
+    pub fn read_asset(
+        &self,
+        request: &super::commands::ReadPluginAssetRequestV1,
+    ) -> Result<super::presentation::PluginAssetDataV1, PluginError> {
+        use base64::Engine;
+        let view = self.get(&request.package_id)?;
+        let interface = view
+            .presentation
+            .interface
+            .ok_or(PluginError::InvalidContract)?;
+        if interface.presentation_digest != request.presentation_digest {
+            return Err(PluginError::RevisionConflict);
+        }
+        let (role, asset) = interface
+            .assets
+            .iter()
+            .find(|(_, a)| a.asset_id == request.asset_id)
+            .ok_or(PluginError::InvalidContract)?;
+        let record = self
+            .installer
+            .package_records()?
+            .into_iter()
+            .find(|r| r.release.package_id == request.package_id);
+        let (manifest, _) = Self::projection_inputs_from(
+            &self.installer,
+            &self.market,
+            &request.package_id,
+            record.as_ref(),
+        )?;
+        let path = super::presentation::interface_value(&manifest)[role]
+            .as_str()
+            .and_then(super::presentation::asset_path)
+            .ok_or(PluginError::InvalidContract)?;
+        let bytes = if let Some(record) = record.as_ref() {
+            self.installer.package_file(
+                record,
+                path,
+                super::presentation::MAX_ASSET_BYTES as u64,
+            )?
+        } else {
+            self.market
+                .cached()
+                .and_then(|s| {
+                    s.portable_file_bytes(&request.package_id, path)
+                        .map(Vec::from)
+                })
+                .ok_or(PluginError::InvalidContract)?
+        };
+        if super::host::trust::sha256(&bytes) != asset.sha256 {
+            return Err(PluginError::RevisionConflict);
+        }
+        let png =
+            super::presentation::decode_icon(path.rsplit('.').next().unwrap_or_default(), &bytes)?;
+        // A concurrent update/uninstall must invalidate this response before it crosses IPC.
+        if self
+            .get(&request.package_id)?
+            .presentation
+            .interface
+            .as_ref()
+            .map(|i| &i.presentation_digest)
+            != Some(&request.presentation_digest)
+        {
+            return Err(PluginError::RevisionConflict);
+        }
+        Ok(super::presentation::PluginAssetDataV1 {
+            package_id: request.package_id.clone(),
+            presentation_digest: request.presentation_digest.clone(),
+            asset_id: request.asset_id.clone(),
+            data_uri: format!(
+                "data:image/png;base64,{}",
+                base64::engine::general_purpose::STANDARD.encode(png)
+            ),
+        })
+    }
+
+    pub fn presentation_link(
+        &self,
+        request: &super::commands::OpenPluginLinkRequestV1,
+    ) -> Result<String, PluginError> {
+        let interface = self
+            .get(&request.package_id)?
+            .presentation
+            .interface
+            .ok_or(PluginError::InvalidContract)?;
+        if interface.presentation_digest != request.presentation_digest {
+            return Err(PluginError::RevisionConflict);
+        }
+        interface
+            .links
+            .get(&request.link_role)
+            .filter(|s| super::presentation::safe_link(s))
+            .cloned()
+            .ok_or(PluginError::InvalidContract)
+    }
+
     /// Connection evidence belongs to the resource, not to mutable desired settings.
     /// Callers separately sample process liveness before publishing readiness.
     fn managed_connection_verified(
@@ -512,7 +636,7 @@ impl PluginManager {
 
     pub(crate) fn bind_skills(
         &self,
-        manager: &Arc<crate::skills::manager::SkillManager>,
+        manager: &Arc<crate::skills::package_publisher::PackageSkillPublisher>,
     ) -> Result<(), PluginError> {
         *self
             .skill_manager
@@ -533,6 +657,11 @@ impl PluginManager {
                 continue;
             }
             for skill in self.installer.package_skill_files(&record, &*self.market)? {
+                if record.skill_preferences.contains(&skill.id)
+                    && !record.skill_preferences.is_enabled(&skill.id)
+                {
+                    continue;
+                }
                 skills.push(InstalledPluginSkill {
                     package_id: record.release.package_id.clone(),
                     package_version: record.release.plugin_version.to_string(),
@@ -544,6 +673,283 @@ impl PluginManager {
             return Err(PluginError::RevisionConflict);
         }
         Ok(skills)
+    }
+    pub(crate) fn local_skills(
+        &self,
+    ) -> Result<Vec<super::local_skill_package::LocalRuntimeSkill>, PluginError> {
+        let items = self.local_packages.active_skills()?;
+        let mut allowed = Vec::new();
+        for item in items {
+            match self.verify_skill_package_origin(&item.origin) {
+                Ok(()) => allowed.push(item),
+                Err(PluginError::ReleaseRevoked) => {},
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(allowed)
+    }
+
+    pub fn package_skill_references(&self) -> Result<Vec<super::local_skill_package::PackageSkillReferenceV1>, PluginError> {
+        use super::local_skill_package::{PackageOrigin, PackageSkillReferenceV1};
+        use crate::plugins::skill_files::{sha256_bytes, SkillFileV1};
+        let mut result = Vec::new();
+        for item in self.local_skills()? {
+            let kind = match &item.origin { PackageOrigin::Local => "local", PackageOrigin::Official { .. } => "official" };
+            let hash = sha256_bytes(format!("{kind}\0{}", item.package_id).as_bytes());
+            result.push(PackageSkillReferenceV1 {
+                id: format!("package-{}--{}", &hash[7..23], item.skill.id),
+                name: item.skill.name, description: item.skill.description, digest: item.skill.digest,
+            });
+        }
+        for item in self.installed_skills()? {
+            let hash = sha256_bytes(format!("{}\0{}", super::host::marketplace::OFFICIAL_REPOSITORY, item.package_id).as_bytes());
+            let files: Vec<_> = item.skill.files.iter().map(|(path, bytes)| SkillFileV1 {
+                relative_path: path.clone(), sha256: sha256_bytes(bytes), size_bytes: bytes.len() as u64,
+            }).collect();
+            let digest = sha256_bytes(&serde_json::to_vec(&files).map_err(|_| PluginError::InvalidContract)?);
+            let markdown: Vec<_> = item.skill.files.into_iter().collect();
+            let (name, description) = crate::plugins::skill_files::frontmatter(&markdown).map_err(|_| PluginError::InvalidContract)?;
+            result.push(PackageSkillReferenceV1 { id: format!("plugin-{}--{}", &hash[7..23], item.skill.id), name, description, digest });
+        }
+        Ok(result)
+    }
+
+    fn verify_skill_package_origin(&self, origin: &super::local_skill_package::PackageOrigin) -> Result<(), PluginError> {
+        if let super::local_skill_package::PackageOrigin::Official { receipt, accepted_at, .. } = origin {
+            self.market.trust()?.verify_skill_release(receipt, *accepted_at, None)?;
+        }
+        Ok(())
+    }
+
+    fn skill_package_view(&self, record: &super::local_skill_package::LocalPackageRecord) -> Result<super::local_skill_package::LocalPackageView, PluginError> {
+        let revoked = match self.verify_skill_package_origin(&record.origin) {
+            Ok(()) => false,
+            Err(PluginError::ReleaseRevoked) => true,
+            Err(error) => return Err(error),
+        };
+        let mut view = super::local_skill_package::package_view(record);
+        view.revoked = revoked;
+        Ok(view)
+    }
+
+    pub fn list_local_packages(
+        &self,
+    ) -> Result<Vec<super::local_skill_package::LocalPackageView>, PluginError> {
+        let records = self.local_packages.list()?;
+        records.iter().map(|record| self.skill_package_view(record)).collect()
+    }
+
+    pub fn list_available_skill_packages(&self) -> Result<Vec<super::local_skill_package::AvailableSkillPackageView>, PluginError> {
+        let Some(snapshot) = self.market.cached() else { return Err(self.market.cache_error().unwrap_or(PluginError::CatalogUnavailable)); };
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| PluginError::InvalidContract)?.as_secs();
+        let installed = self.local_packages.list()?;
+        let mut result = Vec::new();
+        for receipt in snapshot.skill_releases() {
+            let id = &receipt.release.package_id;
+            let root = snapshot.plugin_root_bytes(id).ok_or(PluginError::ArtifactMismatch)?;
+            let manifest = super::host::manifest::parse_plugin_manifest(root)?;
+            let inventory = snapshot.skill_inventory(id).ok_or(PluginError::ArtifactMismatch)?;
+            let mut skills = Vec::new();
+            for file in inventory.files.iter().filter(|file| file.path.starts_with("skills/") && file.path.ends_with("/SKILL.md") && file.path.split('/').count() == 3) {
+                let content = snapshot.portable_file_bytes(id, &file.path).ok_or(PluginError::ArtifactMismatch)?;
+                let (skill_id, description) = crate::plugins::skill_files::frontmatter(&[("SKILL.md".into(), content.to_vec())]).map_err(|_| PluginError::InvalidContract)?;
+                skills.push(super::local_skill_package::LocalSkillView { name: skill_id.clone(), skill_id, description, enabled: true });
+            }
+            let name = manifest.manifest.pointer("/extensions/com.openai/interface/displayName").and_then(serde_json::Value::as_str).unwrap_or(id).to_owned();
+            let description = manifest.manifest.get("description").and_then(serde_json::Value::as_str).unwrap_or("").to_owned();
+            result.push(super::local_skill_package::AvailableSkillPackageView { package_id: id.clone(), name, description, version: receipt.release.plugin_version.to_string(), digest: receipt.release.files_digest.clone(), installed: installed.iter().any(|record| record.id == *id), installable: self.market.authorize_skill_install(id, now).is_ok(), skills });
+        }
+        Ok(result)
+    }
+
+    pub fn preview_available_skill(&self, id: &str, digest: &str, skill_id: &str) -> Result<String, PluginError> {
+        if skill_id.len() > 64 || !skill_id.as_bytes().first().is_some_and(u8::is_ascii_lowercase) || !skill_id.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-') { return Err(PluginError::InvalidContract); }
+        let snapshot = self.market.cached().ok_or(PluginError::CatalogUnavailable)?;
+        let receipt = snapshot.skill_releases().find(|receipt| receipt.release.package_id == id).ok_or(PluginError::InvalidContract)?;
+        if receipt.release.files_digest != digest { return Err(PluginError::RevisionConflict); }
+        let bytes = snapshot.portable_file_bytes(id, &format!("skills/{skill_id}/SKILL.md")).ok_or(PluginError::InvalidContract)?;
+        if bytes.len() > 512 * 1024 { return Err(PluginError::InvalidContract); }
+        String::from_utf8(bytes.to_vec()).map_err(|_| PluginError::InvalidContract)
+    }
+
+    pub fn capture_local_package(
+        &self,
+        source: &Path,
+        target: Option<&str>,
+    ) -> Result<super::local_skill_package::LocalCandidateView, PluginError> {
+        let candidate = self.local_packages.capture(source, target)?;
+        Ok(super::local_skill_package::candidate_view(&candidate))
+    }
+
+    pub fn preview_local_candidate(
+        &self,
+        token: &str,
+        skill_id: &str,
+    ) -> Result<String, PluginError> {
+        self.local_packages.preview(token, skill_id)
+    }
+
+    pub fn read_local_skill(
+        &self,
+        id: &str,
+        revision: u64,
+        skill_id: &str,
+    ) -> Result<String, PluginError> {
+        let records = self.local_packages.list()?;
+        let record = records.iter().find(|record| record.id == id).ok_or(PluginError::InvalidContract)?;
+        self.verify_skill_package_origin(&record.origin)?;
+        self.local_packages.read_skill(id, revision, skill_id)
+    }
+
+    pub fn cancel_local_candidate(&self, token: &str) -> Result<(), PluginError> {
+        self.local_packages.cancel(token)
+    }
+
+    pub async fn confirm_local_package(
+        &self,
+        token: &str,
+        digest: &str,
+        revision: Option<u64>,
+    ) -> Result<super::local_skill_package::LocalCommitResult, PluginError> {
+        let _guard = self.local_mutation.lock().await;
+        let record = self.local_packages.confirm(token, digest, revision)?;
+        self.local_result(record).await
+    }
+
+    pub async fn reconcile_local_confirmation(&self, token: &str, digest: &str) -> Result<Option<super::local_skill_package::LocalCommitResult>, PluginError> {
+        let _guard = self.local_mutation.lock().await;
+        match self.local_packages.reconcile_confirmation(token, digest)? {
+            Some(record) => self.local_result(record).await.map(Some),
+            None => Ok(None),
+        }
+    }
+
+    pub async fn install_official_skill_package(&self, id: &str) -> Result<super::local_skill_package::LocalCommitResult, PluginError> {
+        self.install_official_skill_package_revision(id, None).await
+    }
+
+    pub async fn install_official_skill_package_revision(&self, id: &str, revision: Option<u64>) -> Result<super::local_skill_package::LocalCommitResult, PluginError> {
+        let _guard = self.local_mutation.lock().await;
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| PluginError::InvalidContract)?.as_secs();
+        let verified = self.market.authorize_skill_install(id, now)?;
+        let candidate = self.local_packages.stage_official(&verified)?;
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| PluginError::InvalidContract)?.as_secs();
+        let record = self.market.with_skill_install_authority(&verified, now, || self.local_packages.commit_official(&verified, &candidate, revision))?;
+        self.local_result(record).await
+    }
+
+    async fn local_result(
+        &self,
+        record: super::local_skill_package::LocalPackageRecord,
+    ) -> Result<super::local_skill_package::LocalCommitResult, PluginError> {
+        let skills = self
+            .skill_manager
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .upgrade();
+        let synced = if let Some(skills) = skills {
+            skills.synchronize_required().await.is_ok()
+        } else {
+            false
+        };
+        Ok(super::local_skill_package::LocalCommitResult {
+            package: self.skill_package_view(&record)?,
+            synced,
+        })
+    }
+
+    pub async fn set_local_package_skill_enabled(
+        &self,
+        id: &str,
+        revision: u64,
+        skill_id: &str,
+        enabled: bool,
+    ) -> Result<super::local_skill_package::LocalCommitResult, PluginError> {
+        let _guard = self.local_mutation.lock().await;
+        if enabled {
+            let record = self.local_packages.list()?.into_iter().find(|record| record.id == id).ok_or(PluginError::InvalidContract)?;
+            self.verify_skill_package_origin(&record.origin)?;
+        }
+        let record = self
+            .local_packages
+            .set_skill_enabled(id, revision, skill_id, enabled)?;
+        self.local_result(record).await
+    }
+
+    pub async fn set_local_package_enabled(
+        &self,
+        id: &str,
+        revision: u64,
+        enabled: bool,
+    ) -> Result<super::local_skill_package::LocalCommitResult, PluginError> {
+        let _guard = self.local_mutation.lock().await;
+        if enabled {
+            let record = self.local_packages.list()?.into_iter().find(|record| record.id == id).ok_or(PluginError::InvalidContract)?;
+            self.verify_skill_package_origin(&record.origin)?;
+        }
+        let record = self.local_packages.set_enabled(id, revision, enabled)?;
+        self.local_result(record).await
+    }
+
+    pub async fn uninstall_local_package(
+        &self,
+        id: &str,
+        revision: u64,
+    ) -> Result<super::local_skill_package::LocalUninstallResult, PluginError> {
+        let _guard = self.local_mutation.lock().await;
+        let pending = self.local_packages.prepare_uninstall(id, revision)?;
+        let skills = self
+            .skill_manager
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .upgrade();
+        let synced = if let Some(skills) = skills {
+            skills.synchronize_required().await.is_ok()
+        } else {
+            false
+        };
+        if !synced {
+            return Ok(super::local_skill_package::LocalUninstallResult {
+                removed: false,
+                package: Some(self.skill_package_view(&pending)?),
+            });
+        }
+        self.local_packages.finish_uninstall(id, pending.revision)?;
+        Ok(super::local_skill_package::LocalUninstallResult {
+            removed: true,
+            package: None,
+        })
+    }
+
+    pub async fn reconcile_local_package(
+        &self,
+        id: &str,
+        revision: u64,
+    ) -> Result<super::local_skill_package::LocalCommitResult, PluginError> {
+        let _guard = self.local_mutation.lock().await;
+        let record = self
+            .local_packages
+            .list()?
+            .into_iter()
+            .find(|record| record.id == id)
+            .ok_or(PluginError::InvalidContract)?;
+        if record.revision != revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        self.local_result(record).await
+    }
+
+    pub(crate) async fn reconcile_pending_local_uninstalls(&self) -> Result<(), PluginError> {
+        let pending: Vec<_> = self.local_packages.list()?.into_iter()
+            .filter(|record| record.uninstall_pending)
+            .map(|record| (record.id, record.revision))
+            .collect();
+        for (id, revision) in pending {
+            if !self.uninstall_local_package(&id, revision).await?.removed {
+                return Err(PluginError::AgentUnavailable);
+            }
+        }
+        Ok(())
     }
     pub fn open(root: &Path) -> Result<Arc<Self>, PluginError> {
         let market =
@@ -664,6 +1070,10 @@ impl PluginManager {
             // path that exists to the host but cannot be used by CreateProcess or Python.
             // Installer owns component-checked managed paths for containment and integrity checks.
             root: root.to_path_buf(),
+            local_packages: super::local_skill_package::LocalPackageStore::open(
+                root.join("local-packages"),
+            )?,
+            local_mutation: Mutex::new(()),
             installer,
             market: Arc::new(super::host::marketplace::SharedMarketplace::new(market)),
             #[cfg(all(feature = "plugin-acceptance", debug_assertions))]
@@ -789,7 +1199,10 @@ impl PluginManager {
             let result = tokio::task::spawn_blocking(move || source.refresh(&market))
                 .await
                 .map_err(|_| PluginError::StorageUnavailable)?;
-            self.enforce_current_hard_trust(true).await?;
+            let connector_trust = self.enforce_current_hard_trust(true).await;
+            let skill_trust = self.synchronize_skill_trust().await;
+            connector_trust?;
+            skill_trust?;
             result?;
             return self.list();
         }
@@ -805,9 +1218,20 @@ impl PluginManager {
         .and_then(|result| result);
         // Authentication may retain revocations even when the tree or cache
         // write fails. Recheck that same owner on every completion path.
-        self.enforce_current_hard_trust(true).await?;
+        let connector_trust = self.enforce_current_hard_trust(true).await;
+        let skill_trust = self.synchronize_skill_trust().await;
+        connector_trust?;
+        skill_trust?;
         result?;
         self.list()
+    }
+
+    async fn synchronize_skill_trust(&self) -> Result<(), PluginError> {
+        let skills = self.skill_manager.lock().map_err(|_| PluginError::StorageUnavailable)?.upgrade();
+        if let Some(skills) = skills {
+            skills.synchronize_current().await.map_err(|_| PluginError::AgentUnavailable)?;
+        }
+        Ok(())
     }
 
     pub fn list(&self) -> Result<Vec<super::host::types::PluginViewV2>, PluginError> {
@@ -848,7 +1272,7 @@ impl PluginManager {
             package_id,
             package_record.as_ref(),
         )?;
-        let presentation = super::presentation::presentation_for_manifest(&manifest);
+        let presentation = self.presentation_from(&manifest, package_record.as_ref())?;
         let configuration = self.configuration_with_installed_inputs(
             package_id,
             &manifest,
@@ -3903,6 +4327,107 @@ impl PluginManager {
         Ok(view)
     }
 
+    pub fn list_package_skills(
+        &self,
+        package_id: &str,
+    ) -> Result<super::host::types::PluginSkillsV1, PluginError> {
+        let revision = self.installer.records()?.revision;
+        let record = self
+            .installer
+            .package_records()?
+            .into_iter()
+            .find(|record| record.release.package_id == package_id)
+            .ok_or(PluginError::InvalidContract)?;
+        let mut skills = Vec::new();
+        for skill in self
+            .installer
+            .package_skill_files_for_display(&record, &*self.market)?
+        {
+            let files: Vec<_> = skill.files.into_iter().collect();
+            let (id, description) = crate::plugins::skill_files::frontmatter(&files)
+                .map_err(|_| PluginError::InvalidContract)?;
+            if id != skill.id {
+                return Err(PluginError::InvalidContract);
+            }
+            skills.push(super::host::types::PluginSkillV1 {
+                enabled: !record.skill_preferences.contains(&id)
+                    || record.skill_preferences.is_enabled(&id),
+                skill_id: id,
+                description,
+            });
+        }
+        if self.installer.records()?.revision != revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        Ok(super::host::types::PluginSkillsV1 {
+            package_id: package_id.into(),
+            revision,
+            skills,
+        })
+    }
+
+    pub fn read_package_skill(
+        &self,
+        package_id: &str,
+        skill_id: &str,
+        expected_revision: u64,
+    ) -> Result<super::host::types::PluginSkillPreviewV1, PluginError> {
+        if self.installer.records()?.revision != expected_revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        let record = self
+            .installer
+            .package_records()?
+            .into_iter()
+            .find(|record| record.release.package_id == package_id)
+            .ok_or(PluginError::InvalidContract)?;
+        let skill = self
+            .installer
+            .package_skill_files_for_display(&record, &*self.market)?
+            .into_iter()
+            .find(|skill| skill.id == skill_id)
+            .ok_or(PluginError::InvalidContract)?;
+        let markdown = String::from_utf8(
+            skill
+                .files
+                .get("SKILL.md")
+                .ok_or(PluginError::InvalidContract)?
+                .clone(),
+        )
+        .map_err(|_| PluginError::InvalidContract)?;
+        if self.installer.records()?.revision != expected_revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        Ok(super::host::types::PluginSkillPreviewV1 {
+            package_id: package_id.into(),
+            skill_id: skill_id.into(),
+            revision: expected_revision,
+            markdown,
+        })
+    }
+
+    pub async fn set_skill_enabled(
+        &self,
+        request: super::commands::SetPluginSkillEnabledRequestV1,
+    ) -> Result<super::host::types::PluginViewV2, PluginError> {
+        let _guard = self.mutation.lock().await;
+        self.validate_intent(
+            &request.package_id,
+            request.expected_revision,
+            request.request_id,
+        )
+        .await?;
+        self.installer.set_package_skill_enabled(
+            &request.package_id,
+            &request.skill_id,
+            request.expected_revision,
+            request.enabled,
+            &*self.market,
+        )?;
+        self.publish_snapshot().await?;
+        self.get(&request.package_id)
+    }
+
     pub async fn set_enabled(
         &self,
         request: super::commands::SetPluginEnabledRequestV1,
@@ -6617,7 +7142,7 @@ impl PluginManager {
                 .await?
             {
                 LeaseRenewal::Active(status) => status,
-                LeaseRenewal::Expired => return Ok(false),
+                LeaseRenewal::Expired | LeaseRenewal::RegistryReset => return Ok(false),
             };
             if self.published_revision.load(Ordering::Acquire) != published_revision {
                 return Err(PluginError::AttachmentRejected);
@@ -8240,6 +8765,7 @@ mod generic_package_transaction_tests {
                 .collect(),
         };
         let mut envelope = SignedMarketplaceV1 {
+            skill_releases: vec![],
             marketplace_schema_version: 1,
             repository_identity: OFFICIAL_REPOSITORY.into(),
             sequence,
@@ -8526,29 +9052,17 @@ mod generic_package_transaction_tests {
         server.abort();
     }
 
-    fn install_independent_fixture_skill(
-        skills: &crate::skills::manager::SkillManager,
-        root: &Path,
-    ) {
+    fn install_fixture_skill_package(manager: &PluginManager, root: &Path) {
         let folder = root.join("local/fixture");
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("SKILL.md"), b"---\nname: fixture\ndescription: Independent imported skill\n---\n\nINDEPENDENT_IMPORTED_BODY\n").unwrap();
-        let pending = skills.import_local(&folder).unwrap();
-        let installed = skills
-            .install(
-                &pending.entry.id,
-                &pending.entry.digest,
-                Some(&pending.token),
-            )
-            .unwrap();
-        skills
-            .confirm_local_trust(&installed.id, &installed.digest, installed.revision)
-            .unwrap();
+        let pending = manager.local_packages.capture(&folder, None).unwrap();
+        manager.local_packages.confirm(&pending.token, &pending.digest, None).unwrap();
     }
 
     #[tokio::test]
     async fn signed_plugin_skills_publish_to_real_agent_handler_and_reject_misbound_bytes() {
-        use crate::skills::{agent_connection::AgentSkillClient, manager::SkillManager};
+        use crate::skills::{agent_connection::AgentSkillClient, package_publisher::PackageSkillPublisher};
         use base64::Engine as _;
         let (directory, manager, verified, bytes, root) =
             setup_package_with_skill(false, "fixture-engineering", false, true);
@@ -8568,14 +9082,8 @@ mod generic_package_transaction_tests {
                 },
             )
             .unwrap();
-        let skills = Arc::new(
-            SkillManager::new(
-                Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/skills"),
-                directory.path().join("independent-skills"),
-            )
-            .unwrap(),
-        );
-        install_independent_fixture_skill(&skills, directory.path());
+        let skills = Arc::new(PackageSkillPublisher::default());
+        install_fixture_skill_package(&manager, directory.path());
         skills.bind_plugins(&manager).unwrap();
         manager.bind_skills(&skills).unwrap();
         let (mut child, stdin, endpoint) =
@@ -8594,8 +9102,11 @@ mod generic_package_transaction_tests {
         );
         let snapshot = skills.host_snapshot().unwrap();
         assert_eq!(snapshot.skills.len(), 2);
-        assert_eq!(snapshot.skills[0].id.as_str(), "fixture");
+        assert!(snapshot.skills[0].id.as_str().ends_with("--fixture"));
         let plugin = &snapshot.skills[1];
+        let references = manager.package_skill_references().unwrap();
+        let reference = references.iter().find(|item| item.id == plugin.id.as_str()).unwrap();
+        assert_eq!(reference.digest, plugin.digest.as_str());
         let ack = client.publish(&snapshot).await.unwrap();
         assert_eq!(ack.host_revision.unwrap() as u64, snapshot.revision);
         assert_eq!(ack.skills[1].digest.as_str(), plugin.digest.as_str());
@@ -8644,6 +9155,244 @@ mod generic_package_transaction_tests {
             .unwrap();
     }
 
+    #[test]
+    fn package_reference_projection_matches_the_published_snapshot() {
+        let (directory, manager, _, _, _) = setup(false);
+        let source = directory.path().join("reference-package-source");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(source.join("SKILL.md"), b"---\nname: example\ndescription: Example\n---\nBody\n").unwrap();
+        let skills = Arc::new(crate::skills::package_publisher::PackageSkillPublisher::default());
+        skills.bind_plugins(&manager).unwrap();
+        let candidate = manager.local_packages.capture(&source, None).unwrap();
+        let record = manager.local_packages.confirm(&candidate.token, &candidate.digest, None).unwrap();
+        let snapshot = skills.bootstrap_snapshot().unwrap();
+        let references = manager.package_skill_references().unwrap();
+        assert_eq!(references.len(), 1);
+        assert_eq!(references[0].id, snapshot.skills[0].id.as_str());
+        assert_eq!(references[0].digest, snapshot.skills[0].digest.as_str());
+        manager.local_packages.set_enabled(&record.id, record.revision, false).unwrap();
+        assert!(manager.package_skill_references().unwrap().is_empty());
+    }
+
+    #[test]
+    fn confirmed_local_package_is_in_bootstrap_snapshot_and_obeys_choices() {
+        let (directory, manager, _, _, _) = setup(false);
+        let source = directory.path().join("local-package-source");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(
+            source.join("SKILL.md"),
+            b"---\nname: example\ndescription: Example\n---\nBody\n",
+        )
+        .unwrap();
+        let skills = Arc::new(crate::skills::package_publisher::PackageSkillPublisher::default());
+        skills.bind_plugins(&manager).unwrap();
+        let candidate = manager.local_packages.capture(&source, None).unwrap();
+        assert!(skills.bootstrap_snapshot().unwrap().skills.is_empty());
+        let record = manager
+            .local_packages
+            .confirm(&candidate.token, &candidate.digest, None)
+            .unwrap();
+        let snapshot = skills.bootstrap_snapshot().unwrap();
+        assert_eq!(snapshot.skills.len(), 1);
+        let value = serde_json::to_value(&snapshot.skills[0]).unwrap();
+        assert_eq!(value["source"], "package");
+        assert_eq!(
+            value["sourceIdentity"]["packageIdentity"]["packageId"],
+            record.id
+        );
+        manager
+            .local_packages
+            .set_skill_enabled(&record.id, record.revision, "example", false)
+            .unwrap();
+        assert!(skills.bootstrap_snapshot().unwrap().skills.is_empty());
+    }
+
+    #[tokio::test]
+    async fn local_confirmation_reports_unsynced_when_agent_is_not_attached() {
+        let (directory, manager, _, _, _) = setup(false);
+        let source = directory.path().join("local-confirm-source");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(
+            source.join("SKILL.md"),
+            b"---\nname: example\ndescription: Example\n---\nBody\n",
+        )
+        .unwrap();
+        let candidate = manager.local_packages.capture(&source, None).unwrap();
+        let result = manager
+            .confirm_local_package(&candidate.token, &candidate.digest, None)
+            .await
+            .unwrap();
+        assert!(!result.synced);
+        assert_eq!(manager.local_packages.list().unwrap().len(), 1);
+        let readback = manager.reconcile_local_confirmation(&candidate.token, &candidate.digest).await.unwrap().unwrap();
+        assert_eq!(readback.package.package_id, result.package.package_id);
+        assert_eq!(readback.package.revision, result.package.revision);
+        assert!(manager.reconcile_local_confirmation(&candidate.token, &format!("sha256:{}", "0".repeat(64))).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn local_switch_persists_intent_but_does_not_claim_missing_agent_ack() {
+        let (directory, manager, _, _, _) = setup(false);
+        let source = directory.path().join("local-switch-source");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(
+            source.join("SKILL.md"),
+            b"---\nname: example\ndescription: Example\n---\nBody\n",
+        )
+        .unwrap();
+        let candidate = manager.local_packages.capture(&source, None).unwrap();
+        let confirmed = manager
+            .confirm_local_package(&candidate.token, &candidate.digest, None)
+            .await
+            .unwrap();
+        let result = manager
+            .set_local_package_skill_enabled(
+                &confirmed.package.package_id,
+                confirmed.package.revision,
+                "example",
+                false,
+            )
+            .await
+            .unwrap();
+        assert!(!result.synced);
+        assert!(!result.package.skills[0].enabled);
+    }
+
+    #[tokio::test]
+    async fn local_uninstall_keeps_pending_record_when_agent_ack_is_unavailable() {
+        let (directory, manager, _, _, _) = setup(false);
+        let source = directory.path().join("local-uninstall-source");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(
+            source.join("SKILL.md"),
+            b"---\nname: example\ndescription: Example\n---\nBody\n",
+        )
+        .unwrap();
+        let candidate = manager.local_packages.capture(&source, None).unwrap();
+        let record = manager
+            .confirm_local_package(&candidate.token, &candidate.digest, None)
+            .await
+            .unwrap();
+        let result = manager
+            .uninstall_local_package(&record.package.package_id, record.package.revision)
+            .await
+            .unwrap();
+        assert!(!result.removed);
+        assert!(result.package.unwrap().uninstall_pending);
+        assert_eq!(manager.local_packages.list().unwrap().len(), 1);
+        assert!(matches!(manager.reconcile_pending_local_uninstalls().await, Err(PluginError::AgentUnavailable)));
+        assert!(manager.local_packages.list().unwrap()[0].uninstall_pending);
+        assert!(source.join("SKILL.md").exists());
+    }
+
+    #[tokio::test]
+    async fn local_sync_readback_does_not_invent_ack_or_change_revision() {
+        let (directory, manager, _, _, _) = setup(false);
+        let source = directory.path().join("local-reconcile-source");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(
+            source.join("SKILL.md"),
+            b"---\nname: example\ndescription: Example\n---\nBody\n",
+        )
+        .unwrap();
+        let candidate = manager.local_packages.capture(&source, None).unwrap();
+        let result = manager
+            .confirm_local_package(&candidate.token, &candidate.digest, None)
+            .await
+            .unwrap();
+        let readback = manager
+            .reconcile_local_package(&result.package.package_id, result.package.revision)
+            .await
+            .unwrap();
+        assert!(!readback.synced);
+        assert_eq!(readback.package.revision, result.package.revision);
+    }
+
+    #[tokio::test]
+    async fn local_uninstall_removes_managed_copy_only_after_real_skill_ack() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (directory, manager, _, _, _) = setup(false);
+        let source = directory.path().join("local-ack-source");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(
+            source.join("SKILL.md"),
+            b"---\nname: example\ndescription: Example\n---\nBody\n",
+        )
+        .unwrap();
+        let candidate = manager.local_packages.capture(&source, None).unwrap();
+        let record = manager
+            .local_packages
+            .confirm(&candidate.token, &candidate.digest, None)
+            .unwrap();
+        let skills = Arc::new(crate::skills::package_publisher::PackageSkillPublisher::default());
+        skills.bind_plugins(&manager).unwrap();
+        manager.bind_skills(&skills).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let worker = tokio::spawn(async move {
+            let mut last: Option<serde_json::Value> = None;
+            for _ in 0..3 {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut raw = Vec::new();
+                let mut buf = [0_u8; 4096];
+                let body_start;
+                loop {
+                    let n = stream.read(&mut buf).await.unwrap();
+                    assert!(n > 0);
+                    raw.extend_from_slice(&buf[..n]);
+                    if let Some(index) = raw.windows(4).position(|part| part == b"\r\n\r\n") {
+                        body_start = index + 4;
+                        break;
+                    }
+                }
+                let headers = String::from_utf8_lossy(&raw[..body_start]);
+                let is_get = headers.starts_with("GET ");
+                let length: usize = headers
+                    .lines()
+                    .find_map(|line| {
+                        line.to_ascii_lowercase()
+                            .strip_prefix("content-length: ")
+                            .map(str::to_owned)
+                    })
+                    .unwrap_or_else(|| "0".into())
+                    .trim()
+                    .parse()
+                    .unwrap();
+                while raw.len() < body_start + length {
+                    let n = stream.read(&mut buf).await.unwrap();
+                    assert!(n > 0);
+                    raw.extend_from_slice(&buf[..n]);
+                }
+                let snapshot: serde_json::Value = if is_get {
+                    last.clone().unwrap()
+                } else {
+                    let value: serde_json::Value =
+                        serde_json::from_slice(&raw[body_start..body_start + length]).unwrap();
+                    last = Some(value.clone());
+                    value
+                };
+                let items: Vec<_> = snapshot["skills"].as_array().unwrap().iter().map(|skill| serde_json::json!({"id":skill["id"],"digest":skill["digest"],"synced":true,"enabled":true})).collect();
+                let body = serde_json::to_string(&serde_json::json!({"schemaVersion":1,"revision":0,"hostGeneration":snapshot["hostGeneration"],"hostRevision":snapshot["revision"],"skills":items})).unwrap();
+                stream.write_all(format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{}", body.len(), body).as_bytes()).await.unwrap();
+            }
+        });
+        let client = crate::skills::agent_connection::AgentSkillClient::new(
+            &format!("http://127.0.0.1:{port}"),
+            "0123456789abcdef0123456789abcdef".into(),
+        )
+        .unwrap();
+        skills.synchronize(client).await.unwrap();
+        let result = manager
+            .uninstall_local_package(&record.id, record.revision)
+            .await
+            .unwrap();
+        assert!(result.removed);
+        assert!(manager.local_packages.list().unwrap().is_empty());
+        assert!(!candidate.root.exists());
+        assert!(source.join("SKILL.md").exists());
+        worker.await.unwrap();
+    }
+
     #[tokio::test]
     async fn merged_skill_snapshot_tracks_published_plugin_enable_and_preserves_import() {
         let (directory, manager, verified, bytes, root) = setup(false);
@@ -8664,14 +9413,8 @@ mod generic_package_transaction_tests {
             )
             .await
             .unwrap();
-        let skills = Arc::new(
-            crate::skills::manager::SkillManager::new(
-                Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/skills"),
-                directory.path().join("independent-skills"),
-            )
-            .unwrap(),
-        );
-        install_independent_fixture_skill(&skills, directory.path());
+        let skills = Arc::new(crate::skills::package_publisher::PackageSkillPublisher::default());
+        install_fixture_skill_package(&manager, directory.path());
         skills.bind_plugins(&manager).unwrap();
         let bootstrap = skills.host_snapshot().unwrap();
         assert_eq!(
@@ -8696,6 +9439,28 @@ mod generic_package_transaction_tests {
         assert_eq!(plugin["sourceIdentity"]["contentDigest"], plugin["digest"]);
         assert!(merged.revision > bootstrap.revision);
         assert_eq!(skills.host_snapshot().unwrap().revision, merged.revision);
+        manager
+            .installer
+            .set_package_skill_enabled(
+                "fixture-engineering",
+                "fixture",
+                manager.installer.records().unwrap().revision,
+                false,
+                &*manager.market,
+            )
+            .unwrap();
+        assert_eq!(skills.host_snapshot().unwrap().skills.len(), 1);
+        manager
+            .installer
+            .set_package_skill_enabled(
+                "fixture-engineering",
+                "fixture",
+                manager.installer.records().unwrap().revision,
+                true,
+                &*manager.market,
+            )
+            .unwrap();
+        assert_eq!(skills.host_snapshot().unwrap().skills.len(), 2);
         let bootstrap_again = skills.bootstrap_snapshot().unwrap();
         assert_eq!(
             bootstrap_again.skills.len(),
@@ -8718,6 +9483,58 @@ mod generic_package_transaction_tests {
             serde_json::to_value(&bootstrap.skills[0]).unwrap()
         );
         assert!(disabled.revision > merged.revision);
+    }
+
+    #[tokio::test]
+    async fn plugin_skill_selection_is_revision_checked_and_published() {
+        let (_directory, manager, verified, bytes, root) = setup(false);
+        let request = super::super::commands::InstallPluginRequestV3 {
+            package_id: "fixture-engineering".into(),
+            expected_revision: 1,
+            request_id: uuid::Uuid::new_v4(),
+        };
+        let operation = manager.create_generic_install(&request, &verified).unwrap();
+        manager
+            .commit_generic_package(
+                &operation.operation_id,
+                &request,
+                &verified,
+                &root,
+                10,
+                bytes,
+            )
+            .await
+            .unwrap();
+        let (_, server) = super::process_test_fixture::agent(&manager).await;
+        let revision = manager.installer.records().unwrap().revision;
+        let changed = manager
+            .set_skill_enabled(super::super::commands::SetPluginSkillEnabledRequestV1 {
+                package_id: "fixture-engineering".into(),
+                skill_id: "fixture".into(),
+                expected_revision: revision,
+                request_id: uuid::Uuid::new_v4(),
+                enabled: false,
+            })
+            .await
+            .unwrap();
+        assert!(changed.enabled);
+        assert!(!manager.installer.package_records().unwrap()[0]
+            .skill_preferences
+            .is_enabled("fixture"));
+        assert_eq!(
+            manager
+                .set_skill_enabled(super::super::commands::SetPluginSkillEnabledRequestV1 {
+                    package_id: "fixture-engineering".into(),
+                    skill_id: "fixture".into(),
+                    expected_revision: revision,
+                    request_id: uuid::Uuid::new_v4(),
+                    enabled: true,
+                })
+                .await
+                .unwrap_err(),
+            PluginError::RevisionConflict
+        );
+        server.abort();
     }
 
     #[tokio::test]
@@ -8777,6 +9594,23 @@ mod generic_package_transaction_tests {
             .package_skill_files(&after, &*manager.market)
             .unwrap()
             .is_empty());
+        assert_eq!(
+            manager
+                .installer
+                .package_skill_files_for_display(&after, &*manager.market)
+                .unwrap()
+                .len(),
+            1
+        );
+        let listed = manager.list_package_skills("fixture-engineering").unwrap();
+        assert_eq!(listed.skills.len(), 1);
+        assert_eq!(listed.skills[0].skill_id, "fixture");
+        assert!(listed.skills[0].enabled);
+        assert!(manager
+            .read_package_skill("fixture-engineering", "fixture", listed.revision)
+            .unwrap()
+            .markdown
+            .contains("name: fixture"));
         let enabled = manager
             .set_enabled(super::super::commands::SetPluginEnabledRequestV1 {
                 package_id: "fixture-engineering".into(),

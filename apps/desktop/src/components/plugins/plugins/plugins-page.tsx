@@ -4,10 +4,11 @@ import { RefreshCw } from "lucide-react";
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAui } from "@assistant-ui/react";
+import { useThreadLoading } from "@/components/chat/thread-loading-context";
 
 import { useAgentServerRuntime } from "@/components/MyAssistant";
 import { PluginItem } from "@/components/plugins/plugins/plugin-item";
-import { PluginDetailDialog } from "@/components/plugins/plugins/plugin-detail-dialog";
+import { PluginDetailPage } from "@/components/plugins/plugins/plugin-detail-page";
 import { usePluginRuntime } from "@/components/plugins/plugins/plugin-runtime-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,6 +42,7 @@ function PluginsPageContent() {
   } = usePluginRuntime();
   const router = useRouter();
   const aui = useAui();
+  const threadLoading = useThreadLoading();
   const searchParams = useSearchParams();
   const requestedPackage = searchParams.get("package");
   const agent = useAgentServerRuntime();
@@ -77,6 +79,49 @@ function PluginsPageContent() {
       scroll: false,
     });
   };
+
+  if (selectedPlugin) {
+    return (
+      <main className="h-full overflow-y-auto p-6 lg:p-8">
+        <div className="max-w-6xl">
+          {pluginFixtureLabel ? (
+            <p role="note" className="mb-4 text-sm text-muted-foreground">
+              {pluginFixtureLabel}
+            </p>
+          ) : null}
+          <PluginDetailPage
+            key={`${selectedPlugin.packageId}:${agent.state.phase === "ready" ? agent.state.connection.agentServerUrl : "offline"}`}
+            client={client}
+            connection={
+              agent.state.phase === "ready" ? agent.state.connection : undefined
+            }
+            nativeRuntime={isPluginNativeRuntime()}
+            onRefresh={refresh}
+            onOperationStarted={registerOperation}
+            onCancelOperation={cancelOperation}
+            onRetryUninstall={
+              operations[selectedPlugin.packageId] &&
+              canRetryUninstall(
+                operations[selectedPlugin.packageId]!.operationId,
+              )
+                ? retryUninstall
+                : undefined
+            }
+            onRunQuickAction={runQuickAction}
+            quickActionPending={quickActions[selectedPlugin.packageId]}
+            operation={operations[selectedPlugin.packageId]}
+            plugin={selectedPlugin}
+            onClose={closeDetail}
+            onOpenThread={async (threadId) => {
+              if (threadLoading) await threadLoading.selectThread(threadId);
+              else await aui.threads().switchToThread(threadId);
+              router.push("/");
+            }}
+          />
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="h-full overflow-y-auto p-6 lg:p-8">
@@ -166,37 +211,6 @@ function PluginsPageContent() {
               <p className="py-12 text-center text-muted-foreground">
                 没有符合条件的插件。
               </p>
-            ) : null}
-            {selectedPlugin ? (
-              <PluginDetailDialog
-                client={client}
-                connection={
-                  agent.state.phase === "ready"
-                    ? agent.state.connection
-                    : undefined
-                }
-                nativeRuntime={isPluginNativeRuntime()}
-                onRefresh={refresh}
-                onOperationStarted={registerOperation}
-                onCancelOperation={cancelOperation}
-                onRetryUninstall={
-                  operations[selectedPlugin.packageId] &&
-                  canRetryUninstall(
-                    operations[selectedPlugin.packageId]!.operationId,
-                  )
-                    ? retryUninstall
-                    : undefined
-                }
-                onRunQuickAction={runQuickAction}
-                quickActionPending={quickActions[selectedPlugin.packageId]}
-                operation={operations[selectedPlugin.packageId]}
-                plugin={selectedPlugin}
-                onClose={closeDetail}
-                onOpenThread={async (threadId) => {
-                  await aui.threads().switchToThread(threadId);
-                  router.push("/");
-                }}
-              />
             ) : null}
           </section>
         ) : null}

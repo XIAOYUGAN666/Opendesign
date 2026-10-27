@@ -1,5 +1,108 @@
 import { createPluginHostClient } from "@/lib/plugins/client";
 
+it("validates a skill switch request before invoking the plugin owner", async () => {
+  const { browserPluginCatalog } =
+    await import("@/lib/plugins/browser-fixture");
+  const view = browserPluginCatalog[0];
+  const invokeImpl = jest.fn().mockResolvedValue(view);
+  const client = createPluginHostClient({
+    isTauriRuntime: () => true,
+    invokeImpl,
+  });
+  const request = {
+    packageId: view.packageId,
+    skillId: "rfem-workflow",
+    expectedRevision: view.revision,
+    requestId: crypto.randomUUID(),
+    enabled: false,
+  };
+  await expect(client.setSkillEnabled(request)).resolves.toEqual(view);
+  expect(invokeImpl).toHaveBeenCalledWith("set_plugin_skill_enabled", {
+    request,
+  });
+  invokeImpl.mockClear();
+  await expect(
+    client.setSkillEnabled({ ...request, skillId: "../private" }),
+  ).rejects.toEqual({
+    category: "contractViolation",
+  });
+  expect(invokeImpl).not.toHaveBeenCalled();
+});
+
+it("binds skill metadata and markdown to the requested package and revision", async () => {
+  const invokeImpl = jest.fn().mockResolvedValue({
+    packageId: "sample",
+    revision: 4,
+    skills: [{ skillId: "workflow", description: "Fixture", enabled: true }],
+  });
+  const client = createPluginHostClient({
+    isTauriRuntime: () => true,
+    invokeImpl,
+  });
+  const list = await client.listSkills("sample");
+  expect(list.skills[0].skillId).toBe("workflow");
+  invokeImpl.mockResolvedValue({
+    packageId: "sample",
+    skillId: "workflow",
+    revision: 4,
+    markdown: "# Workflow",
+  });
+  await expect(
+    client.readSkill({
+      packageId: "sample",
+      skillId: "workflow",
+      expectedRevision: 4,
+    }),
+  ).resolves.toMatchObject({ markdown: "# Workflow" });
+  invokeImpl.mockResolvedValue({
+    packageId: "other",
+    skillId: "workflow",
+    revision: 4,
+    markdown: "# Wrong",
+  });
+  await expect(
+    client.readSkill({
+      packageId: "sample",
+      skillId: "workflow",
+      expectedRevision: 4,
+    }),
+  ).rejects.toEqual({ category: "contractViolation" });
+});
+
+it("binds image responses to the requested version and rejects remote image URLs", async () => {
+  const request = {
+    packageId: "sample",
+    presentationDigest: `sha256:${"a".repeat(64)}`,
+    assetId: `sha256:${"b".repeat(64)}`,
+  };
+  const invokeImpl = jest
+    .fn()
+    .mockResolvedValue({ ...request, dataUri: "data:image/png;base64,YQ==" });
+  const client = createPluginHostClient({
+    isTauriRuntime: () => true,
+    invokeImpl,
+  });
+  await expect(client.readAsset(request)).resolves.toMatchObject(request);
+  invokeImpl.mockResolvedValue({
+    ...request,
+    presentationDigest: "old",
+    dataUri: "data:image/png;base64,YQ==",
+  });
+  await expect(client.readAsset(request)).rejects.toEqual({
+    category: "contractViolation",
+  });
+  invokeImpl.mockResolvedValue({
+    ...request,
+    dataUri: "https://example.com/image.png",
+  });
+  await expect(client.readAsset(request)).rejects.toEqual({
+    category: "contractViolation",
+  });
+  await expect(
+    client.readAsset({ ...request, path: "C:/private" } as never),
+  ).rejects.toEqual({ category: "contractViolation" });
+});
+
 it("accepts generic package identities and validates V3 responses", async () => {
   const view = {
     schemaVersion: 2,

@@ -5,6 +5,7 @@ import {
 import type { components } from "./attachments-contract.generated";
 import Ajv2020 from "ajv/dist/2020";
 import schema from "./attachments.schema.generated.json";
+import { getAgentServerFetch } from "./http-transport";
 const ajv = new Ajv2020({ strict: false, validateFormats: false });
 ajv.addSchema(schema, "attachment-control");
 const validateCapabilities = ajv.compile<
@@ -17,11 +18,20 @@ import {
   readAttachmentResponse,
 } from "@/lib/api-server/attachments-client";
 
+async function readControlResponse(response: Response) {
+  try {
+    return await readAttachmentResponse(response, 65536);
+  } catch (error) {
+    void response.body?.cancel().catch(() => {});
+    throw error;
+  }
+}
+
 export class AttachmentControlClient {
   private connection: AgentServerConnection;
   constructor(
     connection: AgentServerConnection,
-    private fetchImpl: typeof fetch = (...args) => globalThis.fetch(...args),
+    private fetchImpl: typeof fetch = getAgentServerFetch(connection),
   ) {
     this.connection = parseAgentServerConnection(connection);
   }
@@ -42,7 +52,7 @@ export class AttachmentControlClient {
         },
       );
       const result: unknown = JSON.parse(
-        new TextDecoder().decode(await readAttachmentResponse(response, 65536)),
+        new TextDecoder().decode(await readControlResponse(response)),
       );
       if (!validateCapabilities(result))
         throw new AttachmentRequestError("contractViolation");
@@ -80,9 +90,7 @@ export class AttachmentControlClient {
       );
       const result = parseAttachmentView(
         JSON.parse(
-          new TextDecoder().decode(
-            await readAttachmentResponse(response, 65536),
-          ),
+          new TextDecoder().decode(await readControlResponse(response)),
         ),
       );
       if (result.scope.threadId !== threadId)

@@ -18,6 +18,7 @@ import {
   useThreadListStatus,
 } from "@/components/MyAssistant";
 import { useWorkspaceSelection } from "@/hooks/use-workspace-selection";
+import { useThreadLoading } from "@/components/chat/thread-loading-context";
 import type { AgentServerLifecycleState } from "@/hooks/use-agent-server-lifecycle";
 import {
   Sidebar,
@@ -218,14 +219,19 @@ function NewConversationGroup({ ready }: { ready: boolean }) {
 }
 
 function ReadyNewConversationButton() {
+  const threadLoading = useThreadLoading();
   const { reset } = useWorkspaceSelection();
   const pathname = usePathname();
   const router = useRouter();
   return (
     <SidebarMenuButton
       render={<ThreadListPrimitive.New />}
-      onClickCapture={() => {
+      onClickCapture={(event) => {
+        if (threadLoading) {
+          event.preventDefault();
+        }
         reset();
+        if (threadLoading) void threadLoading.newThread();
         if (pathname !== "/") router.push("/");
       }}
       tooltip="新对话"

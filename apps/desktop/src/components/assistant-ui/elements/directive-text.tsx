@@ -3,7 +3,7 @@
 import type { FC } from "react";
 import { Badge } from "@/components/ui/badge";
 
-type IconComponent = FC<{ className?: string }>;
+type IconComponent = FC<{ className?: string; id?: string }>;
 
 export type DirectiveTextSegment =
   | { readonly kind: "text"; readonly text: string }
@@ -63,7 +63,7 @@ export function createDirectiveText(
               aria-label={`${seg.type}: ${seg.label}`}
               className="aui-directive-chip items-baseline px-1.5 py-0.5 text-[13px] leading-none [&_svg]:self-center"
             >
-              {Icon && <Icon />}
+              {Icon && <Icon id={seg.id} />}
               {seg.label}
             </Badge>
           );

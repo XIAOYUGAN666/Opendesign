@@ -16,6 +16,23 @@ const response = (value: unknown) =>
     arrayBuffer: async () =>
       new TextEncoder().encode(JSON.stringify(value)).buffer,
   }) as unknown as Response;
+it("forwards the read-only end-task AbortSignal", async () => {
+  const threadId = crypto.randomUUID();
+  const controller = new AbortController();
+  const fetchImpl = jest
+    .fn()
+    .mockResolvedValue(
+      response({ threadId, result: null, continuation: null }),
+    );
+  await createPluginAgentClient(connection, fetchImpl).readEndTask(
+    threadId,
+    controller.signal,
+  );
+  expect(fetchImpl).toHaveBeenCalledWith(
+    `${connection.agentServerUrl}/plugin-runtime/threads/${threadId}/end`,
+    expect.objectContaining({ signal: controller.signal }),
+  );
+});
 it("reads the existing end intent without submitting or generating a request", async () => {
   const threadId = crypto.randomUUID();
   const continuation = {
