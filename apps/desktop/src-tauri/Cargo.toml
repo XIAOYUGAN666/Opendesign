@@ -5,6 +5,11 @@ edition = "2021"
 default-run = "desktop"
 autobins = false
 
+# Artifact inventories contain many large files. Keep the digest implementation
+# optimized in development too, without disabling full integrity verification.
+[profile.dev.package."sha2:0.11.0"]
+opt-level = 3
+
 [features]
 build-tools = []
 native-http-test = []
@@ -85,6 +90,8 @@ windows-sys = { version = "0.61", features = [
   "Win32_Security_Cryptography_Sip",
   "Win32_System_JobObjects",
   "Win32_System_Threading",
+  "Win32_System_Power",
+  "Win32_UI_WindowsAndMessaging",
   "Win32_System_Pipes",
   "Win32_System_Diagnostics_ToolHelp",
 ] }

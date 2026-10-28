@@ -47,6 +47,7 @@ import {
 } from "@/components/chat/approval-presentation";
 import {
   RootAssistantMessage,
+  RootUserMessage,
   RunActivityFactsProvider,
   RunActivityHost,
   useRunActivityDisclosure,
@@ -235,6 +236,7 @@ function ActivityFooter(props: ComponentProps<typeof RunActivityHost>) {
 }
 const WORKSPACE_CONTENT_COMPONENTS = { Text: SourceTextPart };
 const WORKSPACE_THREAD_COMPONENTS: ThreadComponents = {
+  UserMessage: RootUserMessage,
   AssistantMessage: RootAssistantMessage,
   Text: SourceTextPart,
   ViewportFooterInteraction: ActivityFooter,
@@ -1119,6 +1121,11 @@ export function MyAssistant() {
         contentComponents: WORKSPACE_CONTENT_COMPONENTS,
         externallyOwnedToolCallIds: ownedToolCallIds,
       } satisfies ComponentProps<typeof RootAssistantMessage>,
+      UserMessageProps: {
+        disclosure,
+        contentComponents: WORKSPACE_CONTENT_COMPONENTS,
+        externallyOwnedToolCallIds: ownedToolCallIds,
+      } satisfies ComponentProps<typeof RootUserMessage>,
       ViewportFooterInteractionProps: {
         disclosure,
       } satisfies Omit<ComponentProps<typeof ActivityFooter>, "children">,
@@ -1443,9 +1450,7 @@ export function useComposerReferenceItems(
     (): Unstable_Mention[] =>
       skills.phase === "ready" && skills.agentPhase === "ready"
         ? skills.entries
-            .filter(
-              (entry) => entry.synced && entry.enabled,
-            )
+            .filter((entry) => entry.synced && entry.enabled)
             .map((entry) => ({
               id: entry.id,
               type: "skill",

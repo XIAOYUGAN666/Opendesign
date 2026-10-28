@@ -17,6 +17,13 @@ import {
 } from "@assistant-ui/react-langchain";
 import { ApprovalCard } from "@/components/assistant-ui/elements/approval-card";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import { useThreadLoading } from "@/components/chat/thread-loading-context";
 import { useEndTaskRecovery } from "@/hooks/use-end-task-recovery";
 import {
@@ -460,6 +467,7 @@ export function ApprovalPresentation({
     <ApprovalChoices
       key={JSON.stringify([scope.revision, threadId, interrupts])}
       interrupts={interrupts}
+      visible={!threadLoading || !(running || streamLoading) || Boolean(held)}
       taskRuntime={taskRuntime}
       heldRequest={held?.request}
       holdRequest={(request) => {
@@ -480,6 +488,7 @@ export function ApprovalPresentation({
 }
 
 function ApprovalChoices({
+  visible = true,
   interrupts,
   taskRuntime,
   heldRequest,
@@ -487,6 +496,7 @@ function ApprovalChoices({
   holdRequest,
   releaseRequest,
 }: {
+  visible?: boolean;
   interrupts: readonly ApprovalInterrupt[];
   taskRuntime?: ApprovalTaskRuntime;
   heldRequest?: EndTaskRequest;
@@ -494,6 +504,7 @@ function ApprovalChoices({
   holdRequest: (request: EndTaskRequest) => void;
   releaseRequest: () => void;
 }) {
+  const [dialogOpen, setDialogOpen] = useState(true);
   const stream = useLangChainStream();
   const remoteId = useAuiState((s) => s.threadListItem.remoteId);
   const currentIdentity = useRef({
@@ -709,110 +720,150 @@ function ApprovalChoices({
   }
 
   return (
-    <section
-      aria-label="待确认的操作"
-      className="mx-auto flex max-h-[65vh] w-full max-w-(--composer-max-width) flex-col gap-3 overflow-y-auto p-1"
-    >
-      {interrupts.flatMap((item) =>
-        item.payload.actions.map((action) => {
-          const selected = selections.get(
-            selectionKey(item.interruptId, action.tool_call_id),
-          );
-          return (
-            <ApprovalCard
-              key={selectionKey(item.interruptId, action.tool_call_id)}
-              className="max-w-none"
-              state="request"
-              title={action.display.title}
-              subtitle={action.reason}
-              command={[action.display.summary, action.display.detail]
-                .filter(Boolean)
-                .join(" — ")}
-              disabled={pending}
-              selectedOption={selected === "thread" ? "always" : selected}
-              labels={{
-                deny: "拒绝",
-                once: "允许一次",
-                always: `在本对话中允许：${action.grant_descriptor?.display ?? ""}`,
-              }}
-              onDeny={() =>
-                choose(item.interruptId, action.tool_call_id, "deny")
-              }
-              onAllowOnce={
-                action.allowed_options.includes("once")
-                  ? () => choose(item.interruptId, action.tool_call_id, "once")
-                  : undefined
-              }
-              onAlwaysAllow={
-                action.allowed_options.includes("thread") &&
-                action.grant_descriptor
-                  ? () =>
-                      choose(item.interruptId, action.tool_call_id, "thread")
-                  : undefined
-              }
-            />
-          );
-        }),
-      )}
-      {total > 1 && selections.size === total && (
-        <Button disabled={pending} onClick={() => void submit(selections)}>
-          提交审批决定
-        </Button>
-      )}
-      {taskRuntime && (
+    <>
+      <Dialog open={visible && dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent showCloseButton={false} className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>审批工具操作</DialogTitle>
+            <DialogDescription>
+              请确认以下操作。关闭此窗口会保留待审批状态。
+            </DialogDescription>
+          </DialogHeader>
+          <section
+            aria-label="待确认的操作"
+            className="mx-auto flex max-h-[65vh] w-full max-w-(--composer-max-width) flex-col gap-3 overflow-y-auto p-1"
+          >
+            {interrupts.flatMap((item) =>
+              item.payload.actions.map((action) => {
+                const selected = selections.get(
+                  selectionKey(item.interruptId, action.tool_call_id),
+                );
+                return (
+                  <ApprovalCard
+                    key={selectionKey(item.interruptId, action.tool_call_id)}
+                    className="max-w-none"
+                    state="request"
+                    title={action.display.title}
+                    subtitle={action.reason}
+                    command={[action.display.summary, action.display.detail]
+                      .filter(Boolean)
+                      .join(" — ")}
+                    disabled={pending}
+                    selectedOption={selected === "thread" ? "always" : selected}
+                    labels={{
+                      deny: "拒绝",
+                      once: "允许一次",
+                      always: `在本对话中允许：${action.grant_descriptor?.display ?? ""}`,
+                    }}
+                    onDeny={() =>
+                      choose(item.interruptId, action.tool_call_id, "deny")
+                    }
+                    onAllowOnce={
+                      action.allowed_options.includes("once")
+                        ? () =>
+                            choose(
+                              item.interruptId,
+                              action.tool_call_id,
+                              "once",
+                            )
+                        : undefined
+                    }
+                    onAlwaysAllow={
+                      action.allowed_options.includes("thread") &&
+                      action.grant_descriptor
+                        ? () =>
+                            choose(
+                              item.interruptId,
+                              action.tool_call_id,
+                              "thread",
+                            )
+                        : undefined
+                    }
+                  />
+                );
+              }),
+            )}
+            {total > 1 && selections.size === total && (
+              <Button
+                disabled={pending}
+                onClick={() => void submit(selections)}
+              >
+                提交审批决定
+              </Button>
+            )}
+            {taskRuntime && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pending || !stream?.threadId}
+                onClick={() => void endTask()}
+              >
+                结束任务
+              </Button>
+            )}
+            {endState === "ending" && heldRequest && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void continueEnd()}
+              >
+                继续结束任务
+              </Button>
+            )}
+            {endState === "refreshFailed" && heldRequest && taskRuntime && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void refreshEnded(heldRequest, taskRuntime)}
+              >
+                重新加载任务状态
+              </Button>
+            )}
+            {endState === "stale" && (
+              <p role="alert">
+                当前任务状态已变化或无法读取，请重新打开此对话后核实。
+              </p>
+            )}
+            {endState && endState !== "stale" && (
+              <p role="status" aria-live="polite">
+                {endState === "unknown"
+                  ? "任务结束结果待核实，请重新打开此对话核实；不要重复提交结束请求。"
+                  : endState === "ending"
+                    ? "结束请求已接受，资源尚未结清；可继续结束任务。"
+                    : endState === "refreshFailed"
+                      ? "任务已结束，但状态加载失败；请重新加载任务状态。"
+                      : "正在结束任务，请等待权威状态确认…"}
+              </p>
+            )}
+            {pending && !endState && (
+              <p role="status" aria-live="polite">
+                正在提交审批决定…
+              </p>
+            )}
+            {failed && (
+              <p role="alert" aria-live="polite">
+                审批提交失败，请重试；如果仍无法提交，请重新打开此对话。
+              </p>
+            )}
+          </section>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => setDialogOpen(false)}
+          >
+            稍后处理
+          </Button>
+        </DialogContent>
+      </Dialog>
+      {visible && !dialogOpen && (
         <Button
           type="button"
           variant="outline"
-          disabled={pending || !stream?.threadId}
-          onClick={() => void endTask()}
+          onClick={() => setDialogOpen(true)}
         >
-          结束任务
+          查看待审批操作
         </Button>
       )}
-      {endState === "ending" && heldRequest && (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => void continueEnd()}
-        >
-          继续结束任务
-        </Button>
-      )}
-      {endState === "refreshFailed" && heldRequest && taskRuntime && (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => void refreshEnded(heldRequest, taskRuntime)}
-        >
-          重新加载任务状态
-        </Button>
-      )}
-      {endState === "stale" && (
-        <p role="alert">
-          当前任务状态已变化或无法读取，请重新打开此对话后核实。
-        </p>
-      )}
-      {endState && endState !== "stale" && (
-        <p role="status" aria-live="polite">
-          {endState === "unknown"
-            ? "任务结束结果待核实，请重新打开此对话核实；不要重复提交结束请求。"
-            : endState === "ending"
-              ? "结束请求已接受，资源尚未结清；可继续结束任务。"
-              : endState === "refreshFailed"
-                ? "任务已结束，但状态加载失败；请重新加载任务状态。"
-                : "正在结束任务，请等待权威状态确认…"}
-        </p>
-      )}
-      {pending && !endState && (
-        <p role="status" aria-live="polite">
-          正在提交审批决定…
-        </p>
-      )}
-      {failed && (
-        <p role="alert" aria-live="polite">
-          审批提交失败，请重试；如果仍无法提交，请重新打开此对话。
-        </p>
-      )}
-    </section>
+    </>
   );
 }

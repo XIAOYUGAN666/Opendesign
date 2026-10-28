@@ -354,6 +354,61 @@ fn file_digest(path: &Path, maximum: u64) -> Result<(u64, String), PluginError> 
     Ok((total, encode_digest(&digest.finalize())))
 }
 
+fn verify_inventory_files(root: &Path, entries: &[PackageFileV1]) -> Result<(), PluginError> {
+    // Hash independent files concurrently, while retaining the same path and
+    // digest checks for every entry. The bounded pool avoids a thread per file.
+    let chunk_size = entries.len().div_ceil(4).max(1);
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = entries
+            .chunks(chunk_size)
+            .map(|chunk| {
+                scope.spawn(move || {
+                    for entry in chunk {
+                        let path = safe_member_path(&entry.path)?;
+                        let (length, digest) =
+                            file_digest(&checked_existing_path(root, &path)?, entry.byte_length)?;
+                        if length != entry.byte_length || digest != entry.sha256 {
+                            return Err(PluginError::Tampered);
+                        }
+                    }
+                    Ok(())
+                })
+            })
+            .collect();
+        for worker in workers {
+            worker.join().map_err(|_| PluginError::StorageUnavailable)??;
+        }
+        Ok(())
+    })
+}
+
+#[cfg(test)]
+mod inventory_verification_tests {
+    use super::*;
+
+    #[test]
+    fn inventory_checks_every_file_and_rejects_changed_bytes() {
+        let root = tempfile::tempdir().unwrap();
+        let mut entries = Vec::new();
+        for i in 0..12 {
+            let name = format!("file-{i}.txt");
+            let bytes = format!("content-{i}");
+            std::fs::write(root.path().join(&name), bytes.as_bytes()).unwrap();
+            entries.push(PackageFileV1 {
+                path: name,
+                byte_length: bytes.len() as u64,
+                sha256: sha256(bytes.as_bytes()),
+            });
+        }
+        assert!(verify_inventory_files(root.path(), &entries).is_ok());
+        std::fs::write(root.path().join("file-10.txt"), b"corruption").unwrap();
+        assert!(matches!(
+            verify_inventory_files(root.path(), &entries),
+            Err(PluginError::Tampered)
+        ));
+    }
+}
+
 fn write_json_snapshot<T>(
     path: &Path,
     value: &T,
@@ -647,6 +702,8 @@ pub struct Installer {
     root: PathBuf,
     _owner_lock: File,
     mutation: Mutex<()>,
+    #[cfg(test)]
+    pub(crate) inventory_scans: std::sync::atomic::AtomicU64,
 }
 
 impl Installer {
@@ -691,6 +748,8 @@ impl Installer {
             root,
             _owner_lock: owner_lock,
             mutation: Mutex::new(()),
+            #[cfg(test)]
+            inventory_scans: std::sync::atomic::AtomicU64::new(0),
         };
         Ok(installer)
     }
@@ -3522,6 +3581,8 @@ impl Installer {
         release: &ReleaseManifestV1,
         profile: ArtifactProfile,
     ) -> Result<(), PluginError> {
+        #[cfg(test)]
+        self.inventory_scans.fetch_add(1, Ordering::Relaxed);
         checked_existing_path(
             &self.root,
             directory
@@ -3573,12 +3634,8 @@ impl Installer {
             {
                 return Err(PluginError::Tampered);
             }
-            let (length, digest) =
-                file_digest(&checked_existing_path(directory, &path)?, entry.byte_length)?;
-            if length != entry.byte_length || digest != entry.sha256 {
-                return Err(PluginError::Tampered);
-            }
         }
+        verify_inventory_files(directory, &manifest.files)?;
         let mut actual = BTreeSet::new();
         fn walk(
             root: &Path,

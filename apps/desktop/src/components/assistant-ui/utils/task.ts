@@ -68,6 +68,8 @@ export function formatElapsed(ms: number) {
 export function useTaskElapsed(
   timing: TaskTiming | undefined,
   running: boolean,
+  // Presentation may retain the last observed tick while an end time is absent.
+  retainLastTick = false,
 ) {
   const ticking =
     timing !== undefined && timing.completedAt === undefined && running;
@@ -87,6 +89,6 @@ export function useTaskElapsed(
   if (timing.completedAt !== undefined) {
     return Math.max(0, timing.completedAt - timing.startedAt);
   }
-  if (!ticking || now === undefined) return undefined;
+  if ((!ticking && !retainLastTick) || now === undefined) return undefined;
   return Math.max(0, now - timing.startedAt);
 }

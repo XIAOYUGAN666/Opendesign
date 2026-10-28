@@ -69,7 +69,9 @@ const permissions = (name: string) =>
 it("shows the native tool name whether a title is present or absent", async () => {
   render(<PluginToolsPanel runtime={runtime} preferences={preferences} />);
   await userEvent.click(screen.getByRole("button", { name: "只读工具 (2)" }));
-  await userEvent.click(screen.getByRole("button", { name: "写入/删除工具 (3)" }));
+  await userEvent.click(
+    screen.getByRole("button", { name: "写入/删除工具 (3)" }),
+  );
   expect(screen.getAllByText("read_a")).toHaveLength(1);
   expect(screen.queryByText("Read A")).not.toBeInTheDocument();
   expect(screen.getAllByText("write")).toHaveLength(1);

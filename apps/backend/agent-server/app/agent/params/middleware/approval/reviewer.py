@@ -61,6 +61,10 @@ def create_reviewer(model_environment: ModelEnvironment) -> Any:
         max_tokens=1024,
         timeout=_REVIEW_TIMEOUT_SECONDS,
         max_retries=0,
+        # This private policy call must not join the parent graph's messages
+        # channel. Keep callbacks/tracing; nostream also suppresses on_llm_end.
+        disable_streaming=True,
+        tags=["nostream"],
         extra_body={"thinking": {"type": "disabled"}},
     )
     return model.with_structured_output(ReviewerDecision, method="json_mode", include_raw=True)

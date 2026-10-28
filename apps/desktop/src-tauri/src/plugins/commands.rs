@@ -108,6 +108,7 @@ intent_request!(UpdatePluginRequestV1);
 intent_request!(UninstallPluginRequestV2);
 intent_request!(PurgePluginRequestV1);
 intent_request!(RetryPluginRequestV2);
+intent_request!(ReconnectPluginRequestV1);
 
 use super::{
     host::types::{PluginError, MAX_REVISION},
@@ -165,6 +166,7 @@ pub struct HostContractV3 {
     pub plugin_configuration: super::host::types::PluginConfigurationV1,
     pub plugin: super::host::types::PluginViewV2,
     pub verify_plugin_connection_request: VerifyPluginConnectionRequestV1,
+    pub reconnect_plugin_request: ReconnectPluginRequestV1,
     pub set_plugin_configuration_request: SetPluginConfigurationRequestV1,
     pub signed_marketplace: super::host::types::SignedMarketplaceV1,
     pub install_request: InstallPluginRequestV3,
@@ -644,6 +646,16 @@ pub async fn verify_plugin_connection(
     state: tauri::State<'_, PluginManagerState>,
 ) -> Result<super::host::types::PluginViewV2, PluginError> {
     state.manager()?.verify_connection(request).await
+}
+#[tauri::command]
+pub async fn reconnect_plugin(
+    request: ReconnectPluginRequestV1,
+    state: tauri::State<'_, PluginManagerState>,
+    app: tauri::AppHandle,
+) -> Result<super::host::types::PluginViewV2, PluginError> {
+    let plugin = state.manager()?.reconnect(request).await?;
+    emit_generic(&app, &plugin);
+    Ok(plugin)
 }
 #[tauri::command]
 pub async fn set_plugin_secret(

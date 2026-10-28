@@ -4,7 +4,9 @@ import { PluginDetail } from "@/components/plugins/plugins/plugin-detail";
 import { browserPluginCatalog } from "@/lib/plugins/browser-fixture";
 import { createPluginAgentClient } from "@/lib/plugins/agent-client";
 import type { PluginHostClient } from "@/lib/plugins/client";
-jest.mock("@/components/plugins/plugins/plugin-skills-panel", () => ({ PluginSkillsPanel: () => null }));
+jest.mock("@/components/plugins/plugins/plugin-skills-panel", () => ({
+  PluginSkillsPanel: () => null,
+}));
 jest.mock("@/lib/plugins/agent-client", () => ({
   createPluginAgentClient: jest.fn(),
 }));

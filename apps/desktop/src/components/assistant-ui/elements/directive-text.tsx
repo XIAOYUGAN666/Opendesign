@@ -61,9 +61,9 @@ export function createDirectiveText(
               data-directive-type={seg.type}
               data-directive-id={seg.id}
               aria-label={`${seg.type}: ${seg.label}`}
-              className="aui-directive-chip items-baseline px-1.5 py-0.5 text-[13px] leading-none [&_svg]:self-center"
+              className="aui-directive-chip gap-1 border-transparent bg-blue-50 px-1 py-0.5 text-sm font-medium leading-5 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
             >
-              {Icon && <Icon id={seg.id} />}
+              {Icon && <Icon id={seg.id} className="size-3.5 shrink-0" />}
               {seg.label}
             </Badge>
           );

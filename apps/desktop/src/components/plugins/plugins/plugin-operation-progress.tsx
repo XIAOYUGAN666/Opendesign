@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -48,15 +50,16 @@ export function PluginOperationProgress({
   onCancel,
   onRetry,
   retryDisabled = false,
-  rhinoReady = false,
 }: {
   readonly operation?: PluginOperationV3;
   readonly onCancel?: (operationId: string) => Promise<unknown>;
   readonly onRetry?: (operationId: string) => Promise<unknown>;
   readonly retryDisabled?: boolean;
-  readonly rhinoReady?: boolean;
 }) {
+  const [dismissedOperation, setDismissedOperation] = useState<string>();
   if (!operation) return null;
+  const notificationKey = `${operation.operationId}:${operation.revision}`;
+  if (dismissedOperation === notificationKey) return null;
 
   const actionLabel = {
     install: "安装",
@@ -67,8 +70,7 @@ export function PluginOperationProgress({
   const installing =
     operation.kind === "install" || operation.kind === "update";
   if (operation.state === "succeeded") {
-    if (installing && operation.packageId === "rhino" && rhinoReady)
-      return null;
+    if (installing) return null;
     return (
       <p
         aria-live="polite"
@@ -100,6 +102,11 @@ export function PluginOperationProgress({
             ? "Rhino 安装器已执行，但管理器未能确认安装结果。请刷新 Rhino 状态；若仍未安装，请更新 OpenDesign 后重试。"
             : pluginOperationMessage(operation.error ?? "resultUnknown")}
         </AlertDescription>
+        {operation.kind === "update" ? (
+          <Button size="sm" variant="ghost" onClick={() => setDismissedOperation(notificationKey)}>
+            关闭更新提示
+          </Button>
+        ) : null}
         {operation.kind === "uninstall" &&
         (operation.error === "pluginBusy" ||
           operation.error === "storageUnavailable") &&

@@ -49,6 +49,7 @@ pnpm run test:e2e
 
 - 视觉、状态、响应式与可访问性基线由 [Design System](../docs/design-system.md) 拥有；组件/状态/性能规则由 [Frontend 工程规范](../docs/frontend-engineering.md) 拥有。不在本文件复制上游完整清单、API 手册或 skill 目录。
 - 产品通用控件先复用已安装 shadcn/Base UI，聊天继续使用同一 assistant-ui runtime；遵守既有 registry seams，不能为统一样式重写官方行为。
+- 修改现有组件前，先核对对应官方文档、已安装组件源码与公开扩展点；若需求属于该组件职责，优先在已安装的 registry 组件中定制，保留官方 contract 和行为。不得仅因项目定制而新建组件、包装或工具文件，也不要把组件内部行为移到负责页面组合的组件。只有确需跨组件共享、职责边界不同或官方接口不支持时，才选择其他 owner，并说明原因。例如引用菜单的触发匹配属于 `composer-trigger-popover.aui.tsx`，`thread.aui.tsx` 负责组合。
 - 业务 gate 优先于通用表单建议。主/编辑 Composer 使用官方键位与 IME 行为；每个实际动作有可访问名称、键盘路径、加载/失败反馈，审批和长任务成功等待权威确认。
 - 项目删除仅更新 `isListed=false`，不归档 Workspace、不改会话绑定或停止运行。完整路径只经 `get_workspace_display` IPC 在项目悬浮卡片内存中展示，不进入 URL、普通目录 DTO、模型、日志或持久化存储。
 - 异步响应必须匹配当前 connection/Thread/Workspace 等适用 identity，并 cleanup 订阅/临时资源；切页不停止 owner 持有的后台任务，不建立第二份消息、审批或安装 store。

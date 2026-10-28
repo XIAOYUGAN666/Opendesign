@@ -246,9 +246,7 @@ export function PluginToolsPanel({
                       className="grid min-w-0 items-start gap-3 px-3 py-4 text-sm @min-[42rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto]"
                     >
                       <div className="min-w-0">
-                        <p className="font-medium break-words">
-                          {tool.name}
-                        </p>
+                        <p className="font-medium break-words">{tool.name}</p>
                         {!preferenceFor(tool) &&
                         matchingIdentity &&
                         preferences?.tools.some(

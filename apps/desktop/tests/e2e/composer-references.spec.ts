@@ -176,6 +176,8 @@ test("official selection inserts a chip without a run, then sends one original m
   await input.press("Enter");
   await expect(menu).toHaveCount(0);
   await expect(input).toContainText("RFEM 木结构工程");
+  const skillChip = input.locator('[data-directive-type="skill"]');
+  await expect(skillChip.locator("svg")).toBeVisible();
   await input.pressSequentially(" @");
   const plugins = page.getByRole("listbox", { name: "插件" });
   await expect(
@@ -189,6 +191,11 @@ test("official selection inserts a chip without a run, then sends one original m
   ).toBeVisible();
   await input.press("Tab");
   await expect(input).toContainText("Rhino");
+  const pluginChip = input.locator('[data-directive-type="plugin"]');
+  await expect(
+    pluginChip.locator('img[src^="data:image/png;base64,"]'),
+  ).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("reference-chips.png") });
   expect(submissions).toHaveLength(0);
   // The workspace gate applies even to a draft containing only a chip.
   await input.press("Enter");
@@ -217,6 +224,10 @@ test("official selection inserts a chip without a run, then sends one original m
   await user.getByRole("button", { name: "Edit", exact: true }).click();
   const edit = page.getByRole("textbox", { name: "编辑消息" });
   await expect(edit).toContainText("RFEM 木结构工程");
+  await expect(edit.locator('[data-directive-type="skill"] svg')).toBeVisible();
+  await expect(
+    edit.locator('[data-directive-type="plugin"] img'),
+  ).toBeVisible();
   await edit.press("Control+End");
   await edit.pressSequentially(" /");
   await expect(page.getByRole("listbox", { name: "技能" })).toBeVisible();

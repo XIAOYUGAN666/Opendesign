@@ -60,12 +60,19 @@ export function parseRunActivityRecord(
   const allowed = [
     ...base,
     ...(item.recordKind === "run"
-      ? ["startedAt", "terminal", "terminalAt"]
+      ? ["startedAt", "terminal", "terminalAt", "userMessageId"]
       : ["sourceMessageId", "classification"]),
   ];
   if (Object.keys(item).some((key) => !allowed.includes(key))) return undefined;
   if (item.recordKind === "run") {
     if (!timestamp(item.startedAt)) return undefined;
+    if (
+      item.userMessageId != null &&
+      (typeof item.userMessageId !== "string" ||
+        !item.userMessageId ||
+        item.userMessageId.length > 512)
+    )
+      return undefined;
     if (item.terminal != null) {
       if (
         !["complete", "error", "cancelled"].includes(String(item.terminal)) ||

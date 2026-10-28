@@ -49,6 +49,7 @@ fn main() {
             "preview_available_skill",
             "get_plugin_configuration",
             "verify_plugin_connection",
+            "reconnect_plugin",
             "set_plugin_secret",
             "delete_plugin_secret",
             "uninstall_plugin",

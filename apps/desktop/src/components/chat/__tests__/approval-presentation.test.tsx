@@ -104,6 +104,16 @@ const view = () => (
     <textarea aria-label="Composer" />
   </ApprovalPresentation>
 );
+it("opens a human approval dialog without making a decision when dismissed and can reopen it", () => {
+  mockInterrupts = [pending("human-approval")];
+  render(view());
+  expect(screen.getByRole("dialog", { name: "审批工具操作" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "稍后处理" }));
+  expect(mockRespond).not.toHaveBeenCalled();
+  expect(mockRespondAll).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "查看待审批操作" }));
+  expect(screen.getByRole("dialog", { name: "审批工具操作" })).toBeVisible();
+});
 beforeEach(() => {
   mockThreadId = "thread-a";
   mockLoading = false;

@@ -1,6 +1,7 @@
 //! Windows RFEM software detection; plugin identity and credentials belong to the generic Host.
 
 pub mod software;
+pub mod service_policy;
 #[cfg(windows)]
 pub mod software_windows;
 

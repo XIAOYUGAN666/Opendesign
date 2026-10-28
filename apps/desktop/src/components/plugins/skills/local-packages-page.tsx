@@ -1,13 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import { Boxes, FolderPlus, MoreHorizontal, RefreshCw } from "lucide-react";
+import {
+  Boxes,
+  FileText,
+  FolderPlus,
+  MoreHorizontal,
+  RefreshCw,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
+import {
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item";
+import { SkillMarkdown, SkillPreviewDialog } from "./skill-preview-dialog";
 import { OverviewList } from "@/components/plugins/plugins/overview-list";
 import {
   Breadcrumb,
@@ -80,7 +92,12 @@ export function LocalPackagesPageContent({
     id: string;
     markdown: string;
   }>();
-  const [preview, setPreview] = useState<{ name: string; markdown: string }>();
+  const [preview, setPreview] = useState<{
+    id: string;
+    name: string;
+    description: string;
+    markdown: string;
+  }>();
   const [busy, setBusy] = useState(false);
   const [uninstallOpen, setUninstallOpen] = useState(false);
   const [notice, setNotice] = useState<string>();
@@ -175,10 +192,17 @@ export function LocalPackagesPageContent({
     try {
       let result;
       try {
-        result = await client.confirm(candidate.value.token, candidate.value.digest, candidate.target?.revision ?? null);
+        result = await client.confirm(
+          candidate.value.token,
+          candidate.value.digest,
+          candidate.target?.revision ?? null,
+        );
       } catch (caught) {
         if (message(caught) !== "resultUnknown") throw caught;
-        result = await client.reconcileConfirmation(candidate.value.token, candidate.value.digest);
+        result = await client.reconcileConfirmation(
+          candidate.value.token,
+          candidate.value.digest,
+        );
         if (!result) throw caught;
       }
       window.dispatchEvent(new Event("package-skills-changed"));
@@ -249,7 +273,15 @@ export function LocalPackagesPageContent({
         pack.revision,
         skillId,
       );
-      if (previewEpoch.current === currentEpoch) setPreview({ name, markdown });
+      if (previewEpoch.current === currentEpoch)
+        setPreview({
+          id: skillId,
+          name,
+          description:
+            pack.skills.find((skill) => skill.skillId === skillId)
+              ?.description ?? "",
+          markdown,
+        });
     } catch (caught) {
       if (previewEpoch.current === currentEpoch) setError(message(caught));
     }
@@ -266,7 +298,15 @@ export function LocalPackagesPageContent({
         pack.digest,
         skillId,
       );
-      if (previewEpoch.current === currentEpoch) setPreview({ name, markdown });
+      if (previewEpoch.current === currentEpoch)
+        setPreview({
+          id: skillId,
+          name,
+          description:
+            pack.skills.find((skill) => skill.skillId === skillId)
+              ?.description ?? "",
+          markdown,
+        });
     } catch (caught) {
       if (previewEpoch.current === currentEpoch) setError(message(caught));
     }
@@ -303,7 +343,9 @@ export function LocalPackagesPageContent({
   };
   return (
     <main className="h-full overflow-y-auto p-6 lg:p-8">
-      <div className="max-w-6xl space-y-8">
+      <div
+        className={`mx-auto max-w-6xl ${current || official ? "space-y-8" : "space-y-6"}`}
+      >
         {current ? (
           <>
             <Breadcrumb>
@@ -334,7 +376,7 @@ export function LocalPackagesPageContent({
                   aria-hidden="true"
                 />
                 <div>
-                  <h1 className="text-xl font-semibold">{title}</h1>
+                  <h1 className="text-lg font-semibold">{title}</h1>
                   <p className="text-sm text-muted-foreground">
                     {official?.description ?? current.skills[0]?.description}
                   </p>
@@ -374,7 +416,7 @@ export function LocalPackagesPageContent({
                         disabled={busy || current.uninstallPending}
                         onClick={() => void pick(current)}
                       >
-                        重新导入
+                        更新
                       </DropdownMenuItem>
                     ) : (
                       <DropdownMenuItem
@@ -396,16 +438,6 @@ export function LocalPackagesPageContent({
                         更新
                       </DropdownMenuItem>
                     )}
-                    <DropdownMenuItem
-                      disabled={busy || current.uninstallPending}
-                      onClick={() =>
-                        void change(() =>
-                          client.reconcile(current.packageId, current.revision),
-                        )
-                      }
-                    >
-                      同步
-                    </DropdownMenuItem>
                     <DropdownMenuItem
                       disabled={busy}
                       onClick={() => setUninstallOpen(true)}
@@ -436,15 +468,21 @@ export function LocalPackagesPageContent({
                 >
                   <Button
                     variant="ghost"
-                    className="h-auto flex-1 justify-start whitespace-normal text-left"
+                    className="h-auto min-w-0 flex-1 shrink justify-start whitespace-normal text-left"
                     disabled={current.revoked}
                     onClick={() =>
                       void openSkill(current, skill.skillId, skill.name)
                     }
                   >
-                    <span>
-                      <span className="block font-medium">{skill.name}</span>
-                      <span className="block text-sm text-muted-foreground">
+                    <FileText
+                      aria-hidden="true"
+                      className="mr-3 size-9 shrink-0 rounded-md bg-muted p-2"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">
+                        {skill.name}
+                      </span>
+                      <span className="block truncate text-sm text-muted-foreground">
                         {skill.description}
                       </span>
                     </span>
@@ -467,21 +505,18 @@ export function LocalPackagesPageContent({
                 </div>
               ))}
             </section>
-            <section className="space-y-3">
-              <h2 className="font-medium">信息</h2>
-              <Separator />
-              <p className="text-sm text-muted-foreground">
-                来源：
-                {current.source === "official" ? "官方技能包" : "本机导入"}
-                {current.version ? ` · ${current.version}` : ""}
-              </p>
-            </section>
-            {!notice ? (
-              <p role="status">
-                {current.uninstallPending
-                  ? "等待同步后完成卸载。"
-                  : "同步状态未确认，可通过技能包操作检查。"}
-              </p>
+            {current.version ? (
+              <section aria-label="信息" className="space-y-3">
+                <h2 className="font-medium">信息</h2>
+                <Separator />
+                <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-y-3 text-sm">
+                  <dt className="text-muted-foreground">版本</dt>
+                  <dd>{current.version}</dd>
+                </dl>
+              </section>
+            ) : null}
+            {current.uninstallPending && !notice ? (
+              <p role="status">卸载尚未完成，请继续卸载。</p>
             ) : null}
           </>
         ) : official ? (
@@ -513,7 +548,7 @@ export function LocalPackagesPageContent({
                   aria-hidden="true"
                 />
                 <div>
-                  <h1 className="text-xl font-semibold">{official.name}</h1>
+                  <h1 className="text-lg font-semibold">{official.name}</h1>
                   <p className="text-sm text-muted-foreground">
                     {official.description}
                   </p>
@@ -540,34 +575,43 @@ export function LocalPackagesPageContent({
                 <Button
                   key={skill.skillId}
                   variant="ghost"
-                  className="h-auto w-full justify-start whitespace-normal text-left"
+                  className="h-auto w-full min-w-0 justify-start whitespace-normal text-left"
                   onClick={() =>
                     void openAvailableSkill(official, skill.skillId, skill.name)
                   }
                 >
-                  <span>
-                    <span className="block font-medium">{skill.name}</span>
-                    <span className="block text-sm text-muted-foreground">
+                  <FileText
+                    aria-hidden="true"
+                    className="mr-3 size-9 shrink-0 rounded-md bg-muted p-2"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">
+                      {skill.name}
+                    </span>
+                    <span className="block truncate text-sm text-muted-foreground">
                       {skill.description}
                     </span>
                   </span>
                 </Button>
               ))}
             </section>
-            <section className="space-y-3">
-              <h2 className="font-medium">信息</h2>
-              <Separator />
-              <p className="text-sm text-muted-foreground">
-                来源：官方技能包 · {official.version}
-              </p>
-            </section>
+            {official.version ? (
+              <section aria-label="信息" className="space-y-3">
+                <h2 className="font-medium">信息</h2>
+                <Separator />
+                <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-y-3 text-sm">
+                  <dt className="text-muted-foreground">版本</dt>
+                  <dd>{official.version}</dd>
+                </dl>
+              </section>
+            ) : null}
           </>
         ) : (
           <>
             <header className="flex items-start justify-between gap-4">
               <div>
-                <h1 className="text-3xl font-semibold">技能</h1>
-                <p className="text-muted-foreground">查看和管理技能包。</p>
+                <h1 className="text-3xl font-semibold tracking-tight">技能</h1>
+                <p className="mt-1 text-muted-foreground">查看和管理技能包。</p>
               </div>
               <div className="flex gap-2">
                 <Button
@@ -588,89 +632,118 @@ export function LocalPackagesPageContent({
                 </Button>
               </div>
             </header>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div role="group" aria-label="筛选技能包" className="flex gap-1">
-                {(["all", "installed", "available"] as const).map((value) => (
-                  <Button
-                    key={value}
-                    size="sm"
-                    variant={filter === value ? "secondary" : "ghost"}
-                    onClick={() => setFilter(value)}
-                  >
-                    {
-                      { all: "全部", installed: "已安装", available: "未安装" }[
-                        value
-                      ]
-                    }
-                  </Button>
-                ))}
+            <section className="space-y-4" aria-label="技能目录内容">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div
+                  role="group"
+                  aria-label="筛选技能包"
+                  className="flex gap-1"
+                >
+                  {(["all", "installed", "available"] as const).map((value) => (
+                    <Button
+                      key={value}
+                      size="sm"
+                      variant={filter === value ? "secondary" : "ghost"}
+                      onClick={() => setFilter(value)}
+                    >
+                      {
+                        {
+                          all: "全部",
+                          installed: "已安装",
+                          available: "未安装",
+                        }[value]
+                      }
+                    </Button>
+                  ))}
+                </div>
+                <Input
+                  type="search"
+                  aria-label="搜索技能包"
+                  placeholder="搜索技能包"
+                  className="w-full sm:w-64"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
               </div>
-              <Input
-                type="search"
-                aria-label="搜索技能包"
-                placeholder="搜索技能包"
-                className="w-full sm:w-64"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </div>
-            <div className="grid gap-3 md:grid-cols-2">
-              {packages
-                .filter(
-                  (pack) =>
-                    filter !== "available" &&
-                    matches(
-                      `${available.find((item) => item.packageId === pack.packageId)?.name ?? nameOf(pack)} ${pack.skills.map((skill) => skill.description).join(" ")}`,
-                    ),
-                )
-                .map((pack) => (
-                  <Button
-                    key={pack.packageId}
-                    variant="outline"
-                    className="h-auto justify-start whitespace-normal p-4 text-left"
-                    onClick={() => setSelected(pack.packageId)}
-                  >
-                    <span>
-                      <span className="block font-medium">
-                        {available.find(
-                          (item) => item.packageId === pack.packageId,
-                        )?.name ?? nameOf(pack)}
-                      </span>
-                      <span className="block text-sm text-muted-foreground">
-                        {pack.skills.length} 项技能 ·{" "}
-                        {pack.skills[0]?.description}
-                      </span>
-                    </span>
-                  </Button>
-                ))}
-              {available
-                .filter(
-                  (item) =>
-                    filter !== "installed" &&
-                    !packages.some(
-                      (pack) => pack.packageId === item.packageId,
-                    ) &&
-                    matches(`${item.name} ${item.description}`),
-                )
-                .map((item) => (
-                  <Button
-                    key={item.packageId}
-                    variant="outline"
-                    className="h-auto justify-start whitespace-normal p-4 text-left"
-                    onClick={() => setSelected(item.packageId)}
-                  >
-                    <span>
-                      <span className="block font-medium">{item.name}</span>
-                      <span className="block text-sm text-muted-foreground">
-                        {item.description}
-                      </span>
-                    </span>
-                  </Button>
-                ))}
-            </div>
-            {marketError ? (
-              <p role="status">官方技能目录不可用：{marketError}</p>
-            ) : null}
+              <div className="grid gap-3 md:grid-cols-2">
+                {packages
+                  .filter(
+                    (pack) =>
+                      filter !== "available" &&
+                      matches(
+                        `${available.find((item) => item.packageId === pack.packageId)?.name ?? nameOf(pack)} ${pack.skills.map((skill) => skill.description).join(" ")}`,
+                      ),
+                  )
+                  .map((pack) => (
+                    <Item
+                      key={pack.packageId}
+                      variant="outline"
+                      className="h-24 flex-nowrap cursor-pointer bg-card p-4 text-left hover:bg-accent/50"
+                      render={
+                        <button
+                          type="button"
+                          onClick={() => setSelected(pack.packageId)}
+                        />
+                      }
+                    >
+                      <ItemMedia className="size-9">
+                        <Boxes
+                          aria-hidden="true"
+                          className="size-full"
+                        />
+                      </ItemMedia>
+                      <ItemContent className="min-w-0">
+                        <ItemTitle className="max-w-full">
+                          {available.find(
+                            (item) => item.packageId === pack.packageId,
+                          )?.name ?? nameOf(pack)}
+                        </ItemTitle>
+                        <ItemDescription>
+                          {pack.skills[0]?.description}
+                        </ItemDescription>
+                      </ItemContent>
+                    </Item>
+                  ))}
+                {available
+                  .filter(
+                    (item) =>
+                      filter !== "installed" &&
+                      !packages.some(
+                        (pack) => pack.packageId === item.packageId,
+                      ) &&
+                      matches(`${item.name} ${item.description}`),
+                  )
+                  .map((item) => (
+                    <Item
+                      key={item.packageId}
+                      variant="outline"
+                      className="h-24 flex-nowrap cursor-pointer bg-card p-4 text-left hover:bg-accent/50"
+                      render={
+                        <button
+                          type="button"
+                          onClick={() => setSelected(item.packageId)}
+                        />
+                      }
+                    >
+                      <ItemMedia className="size-9">
+                        <Boxes
+                          aria-hidden="true"
+                          className="size-full"
+                        />
+                      </ItemMedia>
+                      <ItemContent className="min-w-0">
+                        <ItemTitle className="max-w-full">
+                          {item.name}
+                        </ItemTitle>
+                        <ItemDescription>{item.description}</ItemDescription>
+                      </ItemContent>
+                    </Item>
+                  ))}
+              </div>
+              {marketError ? (
+                <p role="status">官方技能目录不可用：{marketError}</p>
+              ) : null}
+            </section>
           </>
         )}
         {notice ? (
@@ -703,11 +776,7 @@ export function LocalPackagesPageContent({
               </Button>
             ))}
             {candidatePreview ? (
-              <article className="prose dark:prose-invert max-w-none">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                  {candidatePreview.markdown}
-                </ReactMarkdown>
-              </article>
+              <SkillMarkdown markdown={candidatePreview.markdown} />
             ) : null}
             <DialogFooter>
               <Button
@@ -723,7 +792,7 @@ export function LocalPackagesPageContent({
             </DialogFooter>
           </DialogContent>
         </Dialog>
-        <Dialog
+        <SkillPreviewDialog
           open={!!preview}
           onOpenChange={(open) => {
             if (!open) {
@@ -731,19 +800,36 @@ export function LocalPackagesPageContent({
               setPreview(undefined);
             }
           }}
-        >
-          <DialogContent className="max-h-[85vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>{preview?.name}</DialogTitle>
-              <DialogDescription>技能内容预览</DialogDescription>
-            </DialogHeader>
-            <article className="prose dark:prose-invert max-w-none">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                {preview?.markdown ?? ""}
-              </ReactMarkdown>
-            </article>
-          </DialogContent>
-        </Dialog>
+          title={preview?.name ?? ""}
+          name={preview?.id ?? ""}
+          description={preview?.description}
+          markdown={preview?.markdown}
+          controlError={!!error}
+          control={
+            preview &&
+            current &&
+            current.skills.some((skill) => skill.skillId === preview.id) ? (
+              <Switch
+                aria-label={`启用 ${preview.name}`}
+                checked={
+                  current.skills.find((skill) => skill.skillId === preview.id)
+                    ?.enabled ?? false
+                }
+                disabled={busy || !current.enabled || current.revoked}
+                onCheckedChange={(enabled) =>
+                  void change(() =>
+                    client.setSkillEnabled(
+                      current.packageId,
+                      current.revision,
+                      preview.id,
+                      enabled,
+                    ),
+                  )
+                }
+              />
+            ) : undefined
+          }
+        />
         <AlertDialog open={uninstallOpen} onOpenChange={setUninstallOpen}>
           <AlertDialogContent>
             <AlertDialogHeader>

@@ -28,7 +28,8 @@ it("lists signed skills, previews markdown and changes only the selected switch"
     packageId: plugin.packageId,
     skillId: "workflow",
     revision: 4,
-    markdown: "# Workflow\n\nInstructions",
+    markdown:
+      "---\nname: workflow\ndescription: A workflow\n---\n# Workflow\n\nInstructions",
   }));
   const setSkillEnabled = jest.fn(async () => plugin);
   const client = {
@@ -50,6 +51,11 @@ it("lists signed skills, previews markdown and changes only the selected switch"
     screen.getByRole("button", { name: "查看技能 workflow" }),
   );
   expect(await screen.findByRole("dialog")).toHaveTextContent("Instructions");
+  expect(screen.getByRole("dialog")).toHaveTextContent("A workflow");
+  expect(screen.getByRole("dialog")).not.toHaveTextContent("name: workflow");
+  expect(screen.getByRole("dialog")).toContainElement(
+    screen.getByRole("switch", { name: "启用技能 workflow" }),
+  );
   await userEvent.keyboard("{Escape}");
   await userEvent.click(
     screen.getByRole("switch", { name: "启用技能 workflow" }),

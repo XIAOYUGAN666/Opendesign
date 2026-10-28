@@ -49,7 +49,7 @@ type Props = {
   readonly onRunQuickAction?: PluginQuickActionRunner;
   readonly onPendingChange?: (pending: boolean) => void;
   readonly onVerifyActionChange?: (
-    action: { run: () => void; disabled: boolean } | null,
+    action: { run: () => void; disabled: boolean; pending: boolean } | null,
   ) => void;
 };
 type PendingConfigurationAction = "save" | "verify" | "delete";
@@ -316,7 +316,10 @@ function ConfigurationContent({
     captured: object | null,
     revision: number,
   ) => {
-    const verified = await client.verifyConnection(request(revision));
+    const verified =
+      plugin.packageId === "dlubal-rfem"
+        ? await client.reconnect(request(revision))
+        : await client.verifyConnection(request(revision));
     await readBack(captured, verified);
     // This is the result of this explicit diagnostic, not a replacement for
     // the owner's current connection state or a promise of future readiness.
@@ -394,7 +397,8 @@ function ConfigurationContent({
         )
       )
         throw { category: "missingSecret" };
-      await verifyAndReadBack(captured, current.view.revision);
+      if (current.view.enabled)
+        await verifyAndReadBack(captured, current.view.revision);
     }, "save").finally(() => {
       for (const key of Object.keys(entered)) entered[key] = "";
     });
@@ -406,7 +410,8 @@ function ConfigurationContent({
   const verifyConnection = () => {
     setSecrets({});
     void run(async (captured) => {
-      await verifyAndReadBack(captured, configurationRead!.viewRevision);
+      const current = await readBack(captured);
+      await verifyAndReadBack(captured, current.view.revision);
     }, "verify");
   };
   const credentialLabel =
@@ -421,7 +426,9 @@ function ConfigurationContent({
     !!configuration &&
     !!slots &&
     !!credentialsConfigured &&
-    view.connectionSettings.state !== "connected";
+    view.enabled &&
+    (plugin.packageId === "dlubal-rfem" ||
+      view.connectionSettings.state !== "connected");
   const verifyRef = useRef(verifyConnection);
   useLayoutEffect(() => {
     verifyRef.current = verifyConnection;
@@ -429,10 +436,10 @@ function ConfigurationContent({
   useEffect(() => {
     if (!onVerifyActionChange) return;
     onVerifyActionChange(
-      canVerify ? { run: () => verifyRef.current(), disabled } : null,
+      canVerify ? { run: () => verifyRef.current(), disabled, pending: pendingAction === "verify" } : null,
     );
     return () => onVerifyActionChange(null);
-  }, [canVerify, disabled, onVerifyActionChange]);
+  }, [canVerify, disabled, pendingAction, onVerifyActionChange]);
   if (configuration?.secretSlots.length === 0) return null;
   return (
     <section aria-label="插件连接" className="flex flex-col gap-3">
@@ -456,7 +463,13 @@ function ConfigurationContent({
           disabled={disabled}
           onClick={verifyConnection}
         >
-          {pendingAction === "verify" ? "正在验证连接…" : "验证连接"}
+          {plugin.packageId === "dlubal-rfem"
+            ? pendingAction === "verify"
+              ? "正在重新连接…"
+              : "重新连接"
+            : pendingAction === "verify"
+              ? "正在验证连接…"
+              : "验证连接"}
         </Button>
       ) : null}
       {notice && !open ? (
@@ -483,9 +496,15 @@ function ConfigurationContent({
           </DialogHeader>
           <p role="status">
             {pendingAction === "save"
-              ? "正在保存并验证连接…"
+              ? !view.enabled
+                ? "正在保存凭据…"
+                : plugin.packageId === "dlubal-rfem"
+                  ? "正在保存并连接…"
+                  : "正在保存并验证连接…"
               : pendingAction === "verify"
-                ? "正在验证连接…"
+                ? plugin.packageId === "dlubal-rfem"
+                  ? "正在重新连接…"
+                  : "正在验证连接…"
                 : pendingAction === "delete"
                   ? "正在更新凭据…"
                   : pluginConnectionMessage(view.connectionSettings.state)}
@@ -560,12 +579,17 @@ function ConfigurationContent({
               disabled={disabled || !slots || requiredMissing}
               onClick={saveSecrets}
             >
-              保存并验证连接
+              {!view.enabled
+                ? "保存凭据"
+                : plugin.packageId === "dlubal-rfem"
+                  ? "保存并连接"
+                  : "保存并验证连接"}
             </Button>
             <Button
               variant="outline"
               disabled={
                 disabled ||
+                !view.enabled ||
                 !slots ||
                 configuration?.secretSlots.some(
                   (slot) => slot.requiredForEngineering && !slot.configured,
@@ -573,7 +597,7 @@ function ConfigurationContent({
               }
               onClick={verifyConnection}
             >
-              验证连接
+              {plugin.packageId === "dlubal-rfem" ? "重新连接" : "验证连接"}
             </Button>
           </DialogFooter>
         </DialogContent>

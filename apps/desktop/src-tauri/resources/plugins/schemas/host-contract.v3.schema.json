@@ -45,6 +45,7 @@
     "reconcile_local_confirmation_request": {
       "$ref": "#/$defs/ReconcileLocalConfirmationRequestV1"
     },
+    "reconnect_plugin_request": { "$ref": "#/$defs/ReconnectPluginRequestV1" },
     "retry_request": { "$ref": "#/$defs/RetryPluginRequestV2" },
     "set_plugin_configuration_request": {
       "$ref": "#/$defs/SetPluginConfigurationRequestV1"
@@ -85,6 +86,7 @@
     "plugin_configuration",
     "plugin",
     "verify_plugin_connection_request",
+    "reconnect_plugin_request",
     "set_plugin_configuration_request",
     "signed_marketplace",
     "install_request",
@@ -583,9 +585,40 @@
         "secretSlots"
       ]
     },
+    "PluginConnectionFreshnessV1": {
+      "description": "Freshness of a connection observation, independent of execution admission.",
+      "type": "string",
+      "enum": ["unknown", "fresh", "stale"]
+    },
+    "PluginConnectionObservationV1": {
+      "type": "object",
+      "properties": {
+        "freshness": { "$ref": "#/$defs/PluginConnectionFreshnessV1" },
+        "lastCheckedAt": {
+          "type": ["integer", "null"],
+          "format": "uint64",
+          "maximum": 9007199254740991,
+          "minimum": 0
+        },
+        "lastVerifiedAt": {
+          "type": ["integer", "null"],
+          "format": "uint64",
+          "maximum": 9007199254740991,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": ["freshness"]
+    },
     "PluginConnectionSettingsV1": {
       "type": "object",
       "properties": {
+        "observation": {
+          "anyOf": [
+            { "$ref": "#/$defs/PluginConnectionObservationV1" },
+            { "type": "null" }
+          ]
+        },
         "secretSlots": {
           "type": "array",
           "items": { "$ref": "#/$defs/SecretSlotStatusV1" }
@@ -938,6 +971,21 @@
       },
       "additionalProperties": false,
       "required": ["token", "digest"]
+    },
+    "ReconnectPluginRequestV1": {
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "integer",
+          "format": "uint64",
+          "maximum": 9007199254740991,
+          "minimum": 1
+        },
+        "packageId": { "type": "string" },
+        "requestId": { "type": "string", "format": "uuid" }
+      },
+      "additionalProperties": false,
+      "required": ["packageId", "expectedRevision", "requestId"]
     },
     "ReleaseManifestV1": {
       "type": "object",

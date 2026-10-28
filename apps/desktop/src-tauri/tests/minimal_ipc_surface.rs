@@ -53,7 +53,7 @@ fn generic_plugin_public_commands_use_the_existing_generic_owner() {
     assert!(commands.contains("PluginLifecycleHintV2 {"));
 }
 
-const ALLOWED_RUST_SOURCE: [&str; 77] = [
+const ALLOWED_RUST_SOURCE: [&str; 81] = [
     "src/agent_server/client.rs",
     "src/agent_server/commands.rs",
     "src/agent_server/http_transport.rs",
@@ -85,6 +85,7 @@ const ALLOWED_RUST_SOURCE: [&str; 77] = [
     "src/plugins/acceptance.rs",
     "src/plugins/commands.rs",
     "src/plugins/dlubal_rfem/mod.rs",
+    "src/plugins/dlubal_rfem/service_policy.rs",
     "src/plugins/dlubal_rfem/software.rs",
     "src/plugins/dlubal_rfem/software_windows.rs",
     "src/plugins/host/agent_connection.rs",
@@ -92,6 +93,8 @@ const ALLOWED_RUST_SOURCE: [&str; 77] = [
     "src/plugins/host/agent_contract_validation.rs",
     "src/plugins/host/catalog.rs",
     "src/plugins/host/configuration.rs",
+    "src/plugins/host/connection_observation.rs",
+    "src/plugins/host/connection_scheduler.rs",
     "src/plugins/host/credential_store.rs",
     "src/plugins/host/diagnostics.rs",
     "src/plugins/host/download.rs",
@@ -106,6 +109,7 @@ const ALLOWED_RUST_SOURCE: [&str; 77] = [
     "src/plugins/host/snapshot.rs",
     "src/plugins/host/trust.rs",
     "src/plugins/host/types.rs",
+    "src/plugins/host/wake_notification.rs",
     "src/plugins/local_skill_package.rs",
     "src/plugins/manager.rs",
     "src/plugins/manager_installed_tests.rs",
@@ -250,6 +254,7 @@ fn tauri_surface_matches_reviewed_local_commands() {
             "allow-preview-available-skill",
             "allow-get-plugin-configuration",
             "allow-verify-plugin-connection",
+            "allow-reconnect-plugin",
             "allow-set-plugin-secret",
             "allow-delete-plugin-secret",
             "allow-uninstall-plugin",
@@ -304,6 +309,7 @@ fn tauri_surface_matches_reviewed_local_commands() {
         "preview_available_skill",
         "get_plugin_configuration",
         "verify_plugin_connection",
+        "reconnect_plugin",
         "set_plugin_secret",
         "delete_plugin_secret",
         "uninstall_plugin",

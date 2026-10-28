@@ -1,5 +1,30 @@
 import type { PluginError } from "@/lib/plugins/generated/host-contract.v3";
 import type { PluginConnectionStateV1 } from "@/lib/plugins/generated/host-contract.v3";
+import type { PluginViewV2 } from "@/lib/plugins/generated/host-contract.v3";
+
+export function pluginConnectionStatus(plugin: PluginViewV2): string {
+  if (plugin.installationState === "notInstalled")
+    return pluginConnectionMessage(plugin.connectionSettings.state);
+  if (plugin.installationState === "repairRequired") return "需要修复";
+  if (!plugin.enabled) return "已停用";
+  if (
+    plugin.packageId === "rhino" &&
+    plugin.installationState === "activationPending"
+  )
+    return "等待连接";
+  if (
+    plugin.connectionSettings.state === "connected" &&
+    plugin.packageId === "dlubal-rfem" &&
+    plugin.connectionSettings.observation?.freshness !== "fresh"
+  )
+    return "待确认";
+  if (
+    plugin.packageId === "rhino" &&
+    plugin.connectionSettings.state === "unverified"
+  )
+    return "等待连接";
+  return pluginConnectionMessage(plugin.connectionSettings.state);
+}
 
 export function pluginConnectionMessage(
   state: PluginConnectionStateV1,
@@ -63,7 +88,7 @@ export const pluginOperationGuidance: Record<PluginError, string> = {
   portInUse: "首选端口被占用，可点击“重新分配端口”。",
   pluginBusy: "插件仍有在途操作，请稍后重试。",
   agentUnavailable: "Agent Server 未连接，请先恢复 Agent Server 连接。",
-  attachmentRejected: "插件连接安全校验未通过。请检查插件诊断后显式重试连接。",
+  attachmentRejected: "插件服务连接已失效，请重新连接。",
   catalogUnavailable: "当前环境没有可用的签名发布，请刷新发行目录后重试。",
   unsupportedOperation: "当前插件不支持此操作。",
   unsupportedRhinoVersion:
@@ -73,7 +98,7 @@ export const pluginOperationGuidance: Record<PluginError, string> = {
   nativePackageFailed:
     "Rhino 内插件安装或卸载未完成。请在 Rhino 中检查包状态，再从此页面显式重试。",
   bridgeRejected:
-    "Rhino 拒绝了连接校验。请检查 Rhino 中的内插件状态，再显式重试连接。",
+    "未能连接到 Rhino 桥接插件，Rhino 未响应本次连接请求。",
   bridgeIncompatible:
     "Rhino 内插件与当前管理器发布不兼容。请更新应用，并手动重新打开 Rhino。",
   toolCatalogMismatch:

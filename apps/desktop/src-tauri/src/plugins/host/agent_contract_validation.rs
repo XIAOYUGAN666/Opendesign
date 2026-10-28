@@ -5,7 +5,10 @@ use super::types::PluginError;
 use jsonschema::{Retrieve, Uri};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
-use std::sync::OnceLock;
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Mutex, OnceLock},
+};
 
 pub(super) mod sealed {
     pub trait Sealed {}
@@ -33,6 +36,34 @@ fn bundle() -> &'static Value {
     })
 }
 
+fn validator_for<T: AgentControlModel>() -> Result<Arc<jsonschema::Validator>, PluginError> {
+    static VALIDATORS: OnceLock<Mutex<BTreeMap<&'static str, Arc<jsonschema::Validator>>>> =
+        OnceLock::new();
+    let mut validators = VALIDATORS
+        .get_or_init(|| Mutex::new(BTreeMap::new()))
+        .lock()
+        .map_err(|_| PluginError::InvalidContract)?;
+    if let Some(validator) = validators.get(T::SCHEMA_NAME) {
+        return Ok(validator.clone());
+    }
+    if bundle()["$defs"].get(T::SCHEMA_NAME).is_none() {
+        return Err(PluginError::InvalidContract);
+    }
+    let validation_schema = json!({
+        "$schema":"https://json-schema.org/draft/2020-12/schema",
+        "$ref": format!("#/$defs/{}", T::SCHEMA_NAME),
+        "$defs": bundle()["$defs"],
+    });
+    let validator = Arc::new(
+        jsonschema::options()
+            .with_retriever(OfflineOnly)
+            .build(&validation_schema)
+            .map_err(|_| PluginError::InvalidContract)?,
+    );
+    validators.insert(T::SCHEMA_NAME, validator.clone());
+    Ok(validator)
+}
+
 fn validate<T: AgentControlModel>(value: &Value, byte_length: usize) -> Result<(), PluginError> {
     let schema = bundle()["$defs"]
         .get(T::SCHEMA_NAME)
@@ -43,19 +74,39 @@ fn validate<T: AgentControlModel>(value: &Value, byte_length: usize) -> Result<(
             return Err(PluginError::InvalidContract);
         }
     }
-    let validation_schema = json!({
-        "$schema":"https://json-schema.org/draft/2020-12/schema",
-        "$ref": format!("#/$defs/{}", T::SCHEMA_NAME),
-        "$defs": bundle()["$defs"],
-    });
-    let validator = jsonschema::options()
-        .with_retriever(OfflineOnly)
-        .build(&validation_schema)
-        .map_err(|_| PluginError::InvalidContract)?;
+    let validator = validator_for::<T>()?;
     if !validator.is_valid(value) {
         return Err(PluginError::InvalidContract);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plugins::host::agent_contract_generated::RfemDiagnosticV2;
+
+    #[test]
+    fn cached_control_validator_keeps_rejecting_invalid_requests() {
+        let first = validator_for::<RfemDiagnosticV2>().unwrap();
+        assert!(Arc::ptr_eq(
+            &first,
+            &validator_for::<RfemDiagnosticV2>().unwrap()
+        ));
+        let request = json!({"operationId":"8b2f6c3d-5a36-4d34-9b93-b2e3ebc5c1e2",
+            "expectedGeneration":1,"expectedRevision":1,"expectedSecretRevision":1,
+            "expectedResourceRevision":1,"kind":"applicationInfo"});
+        assert!(
+            decode_private_control::<RfemDiagnosticV2>(&serde_json::to_vec(&request).unwrap())
+                .is_ok()
+        );
+        let mut invalid = request;
+        invalid["expectedGeneration"] = json!(0);
+        assert!(
+            decode_private_control::<RfemDiagnosticV2>(&serde_json::to_vec(&invalid).unwrap())
+                .is_err()
+        );
+    }
 }
 
 /// Future fixed Host HTTP inputs only; do not expose through general UI IPC.

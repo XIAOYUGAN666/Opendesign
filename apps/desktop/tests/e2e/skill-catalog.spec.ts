@@ -1,5 +1,42 @@
 import { expect, test } from "@playwright/test";
 
+for (const width of [1280, 700]) {
+  test(`long skill descriptions keep the switch visible at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 840 });
+    await page.goto("/plugins/skills");
+    await page.getByRole("button", { name: /Fixture First/ }).click();
+    const row = page.getByRole("button", { name: /Fixture Second/ });
+    const toggle = page.getByRole("switch", { name: "启用 Fixture Second" });
+    const bounds = await row.evaluate((button) => {
+      const description = button.querySelector("span span:last-child")!;
+      const row = button.parentElement!;
+      const toggle = row.querySelector('[role="switch"]')!;
+      const main = button.closest("main")!;
+      return {
+        clipped: description.scrollWidth > description.clientWidth,
+        ellipsis: getComputedStyle(description).textOverflow,
+        rowRight: row.getBoundingClientRect().right,
+        switchRight: toggle.getBoundingClientRect().right,
+        mainRight: main.getBoundingClientRect().right,
+        overflow: main.scrollWidth > main.clientWidth,
+      };
+    });
+    expect(bounds.clipped).toBe(true);
+    expect(bounds.ellipsis).toBe("ellipsis");
+    expect(bounds.switchRight).toBeLessThanOrEqual(bounds.rowRight);
+    expect(bounds.rowRight).toBeLessThanOrEqual(bounds.mainRight);
+    expect(bounds.overflow).toBe(false);
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    await row.click();
+    await expect(
+      page.getByRole("dialog", { name: "Fixture Second" }),
+    ).toBeVisible();
+  });
+}
+
 test("a skill package opens as a page and preserves individual switches", async ({
   page,
 }) => {

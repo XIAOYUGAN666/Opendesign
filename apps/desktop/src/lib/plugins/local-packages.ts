@@ -69,7 +69,10 @@ export interface LocalPackagesClient {
     digest: string,
     expectedRevision: number | null,
   ): Promise<LocalCommitResult>;
-  reconcileConfirmation(token: string, digest: string): Promise<LocalCommitResult | null>;
+  reconcileConfirmation(
+    token: string,
+    digest: string,
+  ): Promise<LocalCommitResult | null>;
   setEnabled(
     packageId: string,
     expectedRevision: number,
@@ -259,10 +262,17 @@ export function createLocalPackagesClient({
     },
     async reconcileConfirmation(token, digest) {
       if (!isToken(token) || !isDigest(digest)) throw invalid();
-      const value = await call("reconcile_local_confirmation", { request: { token, digest } });
+      const value = await call("reconcile_local_confirmation", {
+        request: { token, digest },
+      });
       if (value === null) return null;
       const result = parse<LocalCommitResult>("LocalCommitResult", value);
-      if (result.package.digest !== digest || !validPackageView(result.package) || result.package.source !== "local") throw invalid();
+      if (
+        result.package.digest !== digest ||
+        !validPackageView(result.package) ||
+        result.package.source !== "local"
+      )
+        throw invalid();
       return result;
     },
     async setEnabled(packageId, expectedRevision, enabled) {

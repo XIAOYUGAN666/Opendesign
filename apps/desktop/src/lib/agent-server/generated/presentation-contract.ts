@@ -8,6 +8,7 @@ export type Transportrunid = string;
 export type Branchcheckpointid = string | null;
 export type Recordkind = "run";
 export type Startedat = string;
+export type Usermessageid = string | null;
 export type Terminal = ("complete" | "error" | "cancelled") | null;
 export type Terminalat = string | null;
 export type Schemaversion1 = 1;
@@ -54,6 +55,7 @@ export interface RunSummaryRecord {
   branchCheckpointId?: Branchcheckpointid;
   recordKind?: Recordkind;
   startedAt: Startedat;
+  userMessageId?: Usermessageid;
   terminal?: Terminal;
   terminalAt?: Terminalat;
 }

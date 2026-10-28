@@ -150,33 +150,28 @@ describe("PluginsPage", () => {
     expect(screen.getByRole("menuitem", { name: "卸载" })).toBeVisible();
   });
 
-  it("keeps connector activation in the connector action menu", async () => {
+  it("reconnects Rhino from the connector", async () => {
     mockNativeRuntime = true;
     const plugin = {
       ...browserPluginCatalog[1],
       installationState: "activationPending" as const,
       enabled: true,
     };
-    const retry = jest.fn().mockResolvedValue(plugin);
+    const reconnect = jest.fn().mockResolvedValue(plugin);
     const actual = jest
       .requireActual("@/lib/plugins/client")
       .createPluginHostClient();
-    jest
-      .mocked(createPluginHostClient)
-      .mockReturnValueOnce({
-        ...actual,
-        list: jest.fn(async () => [plugin]),
-        retry,
-      });
+    jest.mocked(createPluginHostClient).mockReturnValueOnce({
+      ...actual,
+      list: jest.fn(async () => [plugin]),
+      reconnect,
+    });
     mockSearchParams = new URLSearchParams("package=rhino");
     renderPage();
     await userEvent.click(
-      await screen.findByRole("button", { name: "连接器操作" }),
+      await screen.findByRole("button", { name: "重新连接" }),
     );
-    await userEvent.click(
-      await screen.findByRole("menuitem", { name: "重试激活" }),
-    );
-    await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(reconnect).toHaveBeenCalledTimes(1));
   });
 
   it("retries the same uninstall after its detail closed before the Host reply", async () => {
@@ -344,7 +339,7 @@ describe("PluginsPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "已安装" }));
     expect(
       screen.getByRole("button", { name: /Verified cached package/u }),
-    ).toHaveTextContent("已安装");
+    ).toHaveTextContent("连接尚未验证");
   });
 
   it("shows a two-column catalog without opening a detail by default", async () => {
@@ -399,8 +394,8 @@ describe("PluginsPage", () => {
 
   it.each([
     ["notInstalled", "未安装"],
-    ["installed", "已安装"],
-    ["activationPending", "等待激活"],
+    ["installed", "等待连接"],
+    ["activationPending", "等待连接"],
     ["repairRequired", "需要修复"],
   ] as const)(
     "exposes the %s state as %s without a nested action",
@@ -409,7 +404,7 @@ describe("PluginsPage", () => {
 
       render(
         <PluginItem
-          plugin={{ ...rhino, installationState }}
+          plugin={{ ...rhino, enabled: true, installationState }}
           onSelect={jest.fn()}
         />,
       );

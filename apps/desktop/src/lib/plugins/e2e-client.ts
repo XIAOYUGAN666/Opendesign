@@ -54,7 +54,7 @@ const fixtureSkills = new Map([
     [
       {
         skillId: "rhino-workflow",
-        description: "Synthetic Rhino workflow",
+        description: `Synthetic Rhino workflow ${"long description for checking layout and truncation ".repeat(20)}`,
         enabled: true,
       },
     ],
@@ -393,6 +393,26 @@ export function createPluginHostClient(): PluginHostClient {
     async retry(r) {
       check(r);
       return patch(r.packageId, {});
+    },
+    async reconnect(r) {
+      check(r);
+      commands.push({ command: "reconnect", packageId: r.packageId });
+      const current = get(r.packageId);
+      if (!current.enabled) fail("unsupportedOperation");
+      if (
+        current.connectionSettings.secretSlots.some(
+          (slot) => slot.requiredForEngineering && !slot.configured,
+        )
+      )
+        fail("missingSecret");
+      if (r.packageId === "rhino") return patch(r.packageId, {});
+      return patch(r.packageId, {
+        engineeringReady: false,
+        connectionSettings: {
+          ...current.connectionSettings,
+          state: verificationState,
+        },
+      });
     },
     async getOperation(id) {
       return structuredClone(operations.get(id) ?? fail("invalidContract"));

@@ -22,6 +22,9 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  ...(process.env.COMPOSER_E2E_TSCONFIG
+    ? { typescript: { tsconfigPath: process.env.COMPOSER_E2E_TSCONFIG } }
+    : {}),
   assetPrefix:
     isProd || process.env.NEXT_PUBLIC_E2E === "1"
       ? undefined

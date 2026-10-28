@@ -17,6 +17,7 @@ import type {
   SetPluginSecretRequestV1,
   DeletePluginSecretRequestV1,
   VerifyPluginConnectionRequestV1,
+  ReconnectPluginRequestV1,
   UpdatePluginRequestV1,
   UninstallPluginRequestV2,
   PurgePluginRequestV1,
@@ -52,6 +53,7 @@ export interface PluginHostClient {
   verifyConnection(
     request: VerifyPluginConnectionRequestV1,
   ): Promise<PluginViewV2>;
+  reconnect(request: ReconnectPluginRequestV1): Promise<PluginViewV2>;
   update(request: UpdatePluginRequestV1): Promise<PluginOperationV3>;
   uninstall(request: UninstallPluginRequestV2): Promise<PluginOperationV3>;
   purge(request: PurgePluginRequestV1): Promise<PluginOperationV3>;
@@ -286,6 +288,13 @@ export function createPluginHostClient({
       mutation(
         "verify_plugin_connection",
         "VerifyPluginConnectionRequestV1",
+        "PluginViewV2",
+        r,
+      ),
+    reconnect: (r) =>
+      mutation(
+        "reconnect_plugin",
+        "ReconnectPluginRequestV1",
         "PluginViewV2",
         r,
       ),

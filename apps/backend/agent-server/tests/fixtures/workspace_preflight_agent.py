@@ -10,7 +10,7 @@ from langchain_core.runnables import ensure_config
 from app.agent.params.middleware.run_activity import RunSummaryRecord, SourceActivityRecord
 
 from langchain.agents.middleware.todo import Todo
-from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, RemoveMessage, ToolMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, HumanMessage, RemoveMessage, ToolMessage
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from langgraph.graph import END, START, MessagesState, StateGraph
@@ -29,6 +29,7 @@ class ChainReplyModel(BaseChatModel):
 
     reply_id: str
     chunks: list[str]
+    delay_seconds: float = 1.5
 
     @property
     def _llm_type(self) -> str:
@@ -42,15 +43,16 @@ class ChainReplyModel(BaseChatModel):
     async def _astream(self, messages, stop=None, run_manager=None, **kwargs):
         for index, content in enumerate(self.chunks):
             if index:
-                await asyncio.sleep(1.5)
+                await asyncio.sleep(self.delay_seconds)
             yield ChatGenerationChunk(message=AIMessageChunk(id=self.reply_id, content=content))
 
 
-async def _stream_reply(reply_id: str, chunks: list[str]) -> AIMessage:
-    combined = None
-    async for chunk in ChainReplyModel(reply_id=reply_id, chunks=chunks).astream([]):
-        combined = chunk if combined is None else combined + chunk
-    return AIMessage(id=reply_id, content=combined.content)
+async def _stream_reply(reply_id: str, chunks: list[str], delay_seconds: float = 1.5) -> AIMessage:
+    # Let LangGraph select its native streaming callback and retain the model's
+    # actual message ID, so v2 deltas and the checkpoint refer to the same reply.
+    return await ChainReplyModel(
+        reply_id=reply_id, chunks=chunks, delay_seconds=delay_seconds,
+    ).ainvoke([])
 
 
 class ChatState(MessagesState):
@@ -211,6 +213,12 @@ async def complete_node(state: ChatState) -> dict[str, object]:
         return {"messages": [AIMessage(id="chain-reasoning", content=[
             {"type": "reasoning", "reasoning": "核对第一次工具结果。"},
         ])]}
+    if "验证流式最终回答" in _prompt(state):
+        return {"messages": [await _stream_reply(
+            _answer_id(state, "streamed-final"),
+            ["最终回答的第一段。", "最终回答的第二段。"],
+            delay_seconds=4,
+        )]}
     if "验证工具活动" in user_text or "phase6 工具审批" in user_text:
         await asyncio.sleep(0.4)
         return {
@@ -292,7 +300,8 @@ def _fixture_run(state: ChatState, *, create=False):
     prior = next((item for item in reversed(state.get("ui", [])) if item.get("name") == "run_activity" and item["props"].get("recordKind") == "run" and not item["props"].get("terminal")), None)
     if prior and not create:
         return RunSummaryRecord.model_validate(prior["props"]).model_copy(update={"transport_run_id": transport_id})
-    return RunSummaryRecord(thread_id=thread_id, logical_run_id=transport_id, transport_run_id=transport_id, started_at=datetime.now(timezone.utc)) if create else None
+    return RunSummaryRecord(thread_id=thread_id, logical_run_id=transport_id, transport_run_id=transport_id, started_at=datetime.now(timezone.utc),
+                            user_message_id=next((message.id for message in reversed(state.get("messages", [])) if isinstance(message, HumanMessage) and message.id), None)) if create else None
 
 
 def fixture_start(state: ChatState):
@@ -319,7 +328,7 @@ def annotated_node(function, classification):
 def fixture_finish(state: ChatState):
     result = fault_node(state)  # An exception cannot publish a successful terminal.
     record = _fixture_run(state)
-    if record:
+    if record and "无结束记录" not in _prompt(state):
         terminal = record.model_copy(update={"terminal": "complete", "terminal_at": datetime.now(timezone.utc)})
         push_ui_message("run_activity", terminal.model_dump(mode="json", by_alias=True, exclude_none=True), id=f"run:{record.thread_id}:{record.logical_run_id}")
     return result

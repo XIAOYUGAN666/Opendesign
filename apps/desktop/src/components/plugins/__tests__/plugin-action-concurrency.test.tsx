@@ -4,7 +4,9 @@ import { useState } from "react";
 import { PluginDetail } from "@/components/plugins/plugins/plugin-detail";
 import { createPluginAgentClient } from "@/lib/plugins/agent-client";
 import type { PluginHostClient } from "@/lib/plugins/client";
-jest.mock("@/components/plugins/plugins/plugin-skills-panel", () => ({ PluginSkillsPanel: () => null }));
+jest.mock("@/components/plugins/plugins/plugin-skills-panel", () => ({
+  PluginSkillsPanel: () => null,
+}));
 import type {
   PluginConfigurationV1,
   PluginViewV2,
@@ -123,7 +125,7 @@ function scenario() {
   const client = {
     get: jest.fn(async () => currentPlugin),
     getConfiguration: jest.fn(async () => config),
-    verifyConnection: jest.fn(async () => {
+    reconnect: jest.fn(async () => {
       currentPlugin = await verification.promise;
       return currentPlugin;
     }),
@@ -156,16 +158,27 @@ function scenario() {
     );
   }
   render(<Harness />);
-  return { agent, client, verification, permission };
+  return { agent, client, verification, permission, setCurrentPlugin: (value: PluginViewV2) => { currentPlugin = value; } };
 }
+it("reads the current host revision before a new reconnect intent", async () => {
+  const { client, verification, setCurrentPlugin } = scenario();
+  await screen.findByRole("button", { name: "重新连接" });
+  setCurrentPlugin({ ...plugin, revision: 4 });
+  await userEvent.click(screen.getByRole("button", { name: "重新连接" }));
+  await waitFor(() => expect(client.reconnect).toHaveBeenCalledTimes(1));
+  expect(client.reconnect).toHaveBeenCalledWith(expect.objectContaining({ expectedRevision: 4 }));
+  await act(async () => verification.resolve({ ...plugin, revision: 4 }));
+});
 it("keeps permissions independent of connection verification and settles a save across a Host revision change", async () => {
   const { agent, client, verification, permission } = scenario();
   await userEvent.click(
     await screen.findByRole("button", { name: "写入/删除工具 (1)" }),
   );
-  await userEvent.click(screen.getByRole("button", { name: "连接器操作" }));
-  await userEvent.click(await screen.findByRole("menuitem", { name: "验证连接" }));
-  await waitFor(() => expect(client.verifyConnection).toHaveBeenCalledTimes(1));
+  await userEvent.click(
+    await screen.findByRole("button", { name: "重新连接" }),
+  );
+  await waitFor(() => expect(client.reconnect).toHaveBeenCalledTimes(1));
+  expect(screen.getByRole("button", { name: "正在重新连接…" })).toBeDisabled();
   expect(
     screen.getByRole("button", { name: "更换 Dlubal API Key" }),
   ).toBeDisabled();

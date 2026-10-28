@@ -198,6 +198,31 @@ const Items: FC<ItemsProps> = ({
   );
 };
 
+// The official matcher receives both the serialized draft and a Lexical text node.
+function matchReferenceTrigger(text: string, trigger: string, cursor: number) {
+  const beforeCursor = text.slice(0, cursor);
+  for (let offset = beforeCursor.length - 1; offset >= 0; offset--) {
+    if (/\s/u.test(beforeCursor[offset]!)) return null;
+    if (!beforeCursor.startsWith(trigger, offset)) continue;
+    const prefix = beforeCursor.slice(0, offset);
+    if (prefix && !/\s/u.test(prefix[prefix.length - 1]!)) {
+      const last = unstable_defaultDirectiveFormatter.parse(prefix).at(-1);
+      if (
+        last?.kind !== "mention" ||
+        (last.type !== "skill" && last.type !== "plugin") ||
+        !prefix.endsWith(unstable_defaultDirectiveFormatter.serialize(last))
+      )
+        continue;
+    }
+    return {
+      query: beforeCursor.slice(offset + trigger.length),
+      offset,
+      endOffset: cursor,
+    };
+  }
+  return null;
+}
+
 /**
  * Pre-built popover UI for a trigger-driven picker (mentions, slash commands, etc).
  * Pass exactly one of `directive` (inserts a chip) or `action` (fires a handler).
@@ -214,7 +239,7 @@ const ComposerTriggerPopoverImpl: FC<ComposerTriggerPopoverProps> = ({
   action,
   ...props
 }) => {
-  // Display geometry only. Trigger detection, highlighting and selection stay upstream.
+  // Keep popover geometry aligned with the composer.
   const measure = useCallback((element: HTMLDivElement | null) => {
     const shell = element?.parentElement;
     if (!element || !shell) return;
@@ -257,6 +282,15 @@ const ComposerTriggerPopoverImpl: FC<ComposerTriggerPopoverProps> = ({
         className,
       )}
       {...props}
+      matcher={
+        props.matcher ??
+        (directive &&
+        (directive.formatter === undefined ||
+          directive.formatter === unstable_defaultDirectiveFormatter) &&
+        (props.char === "@" || props.char === "/")
+          ? matchReferenceTrigger
+          : undefined)
+      }
     >
       {directive ? (
         <ComposerPrimitive.Unstable_TriggerPopover.Directive

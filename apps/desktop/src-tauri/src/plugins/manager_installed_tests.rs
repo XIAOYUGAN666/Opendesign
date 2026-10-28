@@ -768,6 +768,34 @@ async fn expired_publication_recovers_exact_live_owner_without_new_generation() 
 }
 
 #[tokio::test]
+async fn connection_observation_reuses_the_accepted_inventory_without_rescanning() {
+    let mut fixture = ReplacementFixture::new_with_live_control(true).await;
+    let manager = &fixture.manager;
+    let scans = manager.installer.inventory_scans.load(Ordering::Relaxed);
+    let generation = fixture.old.descriptor.generation;
+    manager.publish_connection_snapshot().await.unwrap();
+    assert_eq!(manager.installer.inventory_scans.load(Ordering::Relaxed), scans,
+        "a connection observation must not repeat installation inventory validation");
+    assert_eq!(fixture.old.descriptor.generation, generation);
+    manager.publish_snapshot().await.unwrap();
+    assert!(manager.installer.inventory_scans.load(Ordering::Relaxed) > scans,
+        "installation publication must retain its full artifact validation");
+    fixture.finish().await.unwrap();
+}
+
+#[tokio::test]
+async fn connection_refresh_does_not_rescan_or_readmit_an_unpublished_owner() {
+    let mut fixture = ReplacementFixture::new_with_live_control(true).await;
+    let manager = &fixture.manager;
+    manager.accepted_snapshot.lock().unwrap().as_mut().unwrap().connectors.clear();
+    let scans = manager.installer.inventory_scans.load(Ordering::Relaxed);
+    manager.publish_connection_snapshot().await.unwrap();
+    assert_eq!(manager.installer.inventory_scans.load(Ordering::Relaxed), scans);
+    assert!(manager.accepted_snapshot.lock().unwrap().as_ref().unwrap().connectors.is_empty());
+    fixture.finish().await.unwrap();
+}
+
+#[tokio::test]
 async fn expired_publication_preparation_does_not_renew_the_dead_revision() {
     let (_directory, manager, _record, _owned) = managed_connection_policy_fixture(None);
     manager.published_revision.store(1, Ordering::Release);
@@ -2445,6 +2473,77 @@ async fn verify_fixture_control(
     manager: &PluginManager,
 ) -> (Arc<AtomicU64>, tokio::task::JoinHandle<()>) {
     verify_fixture_control_with_failure(manager, None, None).await
+}
+
+#[tokio::test]
+async fn reconnect_joins_the_matching_automatic_check() {
+    let (_directory, manager, _, _) = managed_connection_policy_fixture(Some(true));
+    let (sender, receiver) = tokio::sync::watch::channel(None);
+    *manager.connection_flight.lock().unwrap() = Some((7, receiver));
+    let joined = tokio::spawn({
+        let manager = manager.clone();
+        async move {
+            manager
+                .verify_connection(super::super::commands::VerifyPluginConnectionRequestV1 {
+                    package_id: "dlubal-rfem".into(),
+                    expected_revision: 7,
+                    request_id: uuid::Uuid::new_v4(),
+                })
+                .await
+        }
+    });
+    tokio::task::yield_now().await;
+    sender.send(Some(Err(PluginError::PluginBusy))).unwrap();
+    assert!(matches!(
+        joined.await.unwrap(),
+        Err(PluginError::PluginBusy)
+    ));
+    assert!(matches!(
+        manager
+            .verify_connection(super::super::commands::VerifyPluginConnectionRequestV1 {
+                package_id: "dlubal-rfem".into(),
+                expected_revision: 8,
+                request_id: uuid::Uuid::new_v4(),
+            })
+            .await,
+        Err(PluginError::PluginBusy)
+    ));
+}
+
+#[tokio::test]
+async fn reconnect_pending_rhino_waits_for_an_actual_connection() {
+    let (_directory, manager, verified, bytes, root) = setup_package(true, "rhino", false);
+    manager
+        .installer
+        .install_package(
+            &verified,
+            &bytes,
+            &super::super::host::installer::PackageInstallOperationContext {
+                cancelled: &AtomicBool::new(false),
+                operation_id: uuid::Uuid::new_v4(),
+                connector_id: &format!("ci_{}", "2".repeat(32)),
+                expected_revision: 1,
+                accepted_at: 10,
+                trusted_plugin_root: &root,
+                report_stage: |_| {},
+            },
+        )
+        .unwrap();
+    let before = manager.get("rhino").unwrap();
+    assert!(before.enabled);
+    let result = tokio::time::timeout(std::time::Duration::from_millis(50), manager
+        .reconnect(super::super::commands::ReconnectPluginRequestV1 {
+            package_id: "rhino".into(),
+            expected_revision: before.revision,
+            request_id: uuid::Uuid::new_v4(),
+        }))
+        .await;
+    assert!(result.is_err(), "notification alone is not a successful reconnect result");
+    assert!(manager
+        .operations
+        .latest_for_package("rhino")
+        .unwrap()
+        .is_none());
 }
 
 async fn verify_fixture_control_with_failure(

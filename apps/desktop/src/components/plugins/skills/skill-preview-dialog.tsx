@@ -1,0 +1,99 @@
+"use client";
+
+import type { ReactNode } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { FileText } from "lucide-react";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+
+export function SkillMarkdown({ markdown }: { readonly markdown: string }) {
+  const body = markdown.replace(
+    /^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/u,
+    "",
+  );
+  return (
+    <article className="prose prose-sm dark:prose-invert max-w-none break-words text-foreground prose-headings:font-semibold prose-h1:text-xl prose-h2:text-lg prose-h3:text-base prose-pre:overflow-x-auto prose-pre:rounded-xl prose-pre:bg-muted prose-pre:text-foreground prose-code:break-words">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        skipHtml
+        urlTransform={() => ""}
+        components={{
+          img: () => null,
+          a: ({ children }) => <span>{children}</span>,
+        }}
+      >
+        {body}
+      </ReactMarkdown>
+    </article>
+  );
+}
+
+export function SkillPreviewDialog({
+  open,
+  onOpenChange,
+  title,
+  name,
+  description,
+  markdown,
+  error,
+  controlError,
+  control,
+}: {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly title: string;
+  readonly name: string;
+  readonly description?: string;
+  readonly markdown?: string;
+  readonly error?: boolean;
+  readonly controlError?: boolean;
+  readonly control?: ReactNode;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        aria-describedby={undefined}
+        className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
+      >
+        <header className="flex shrink-0 items-center gap-3 px-5 py-4 pr-12">
+          <FileText
+            aria-hidden="true"
+            className="size-10 shrink-0 rounded-lg border bg-muted/50 p-2.5"
+          />
+          <DialogTitle className="min-w-0 flex-1 break-words text-lg leading-snug">
+            {title}
+          </DialogTitle>
+          {control}
+        </header>
+        <div className="min-h-0 overflow-y-auto px-5 pb-5">
+          <dl className="grid grid-cols-[5rem_minmax(0,1fr)] gap-x-4 gap-y-3 rounded-xl border bg-background p-4 text-sm sm:grid-cols-[7rem_minmax(0,1fr)]">
+            <dt className="text-muted-foreground">名称</dt>
+            <dd className="min-w-0 break-words">{name}</dd>
+            {description ? (
+              <>
+                <dt className="text-muted-foreground">描述</dt>
+                <dd className="min-w-0 whitespace-pre-wrap break-words">
+                  {description}
+                </dd>
+              </>
+            ) : null}
+          </dl>
+          {controlError ? (
+            <p role="alert" className="mt-3 text-sm text-destructive">
+              技能操作未完成，请重试。
+            </p>
+          ) : null}
+          <div className="pt-5">
+            {error ? (
+              <p role="alert">无法读取技能内容。</p>
+            ) : markdown === undefined ? (
+              <p role="status">正在读取技能内容…</p>
+            ) : (
+              <SkillMarkdown markdown={markdown} />
+            )}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

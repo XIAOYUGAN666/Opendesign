@@ -205,6 +205,7 @@ it("uses every narrow mutation command with generated package requests", async (
     ],
     ["deleteSecret", "delete_plugin_secret", { fieldId: "api-key" }],
     ["verifyConnection", "verify_plugin_connection", {}],
+    ["reconnect", "reconnect_plugin", {}],
     ["retry", "retry_plugin", {}],
   ] as const) {
     const request = { ...base, ...fields };

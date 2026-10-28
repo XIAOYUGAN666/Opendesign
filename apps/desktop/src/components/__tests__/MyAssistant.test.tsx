@@ -648,7 +648,11 @@ describe("composer catalog projection", () => {
       synced: true,
       enabled,
     }));
-    mockSkills.entries.push({ ...mockSkills.entries[0]!, id: "unsynced", synced: false });
+    mockSkills.entries.push({
+      ...mockSkills.entries[0]!,
+      id: "unsynced",
+      synced: false,
+    });
     mockPluginState = { phase: "ready", plugins: [plugin(1)] };
     mockGetTools.mockResolvedValue({
       tools: [],

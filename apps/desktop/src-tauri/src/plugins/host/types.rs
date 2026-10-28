@@ -68,6 +68,25 @@ pub enum PluginConnectionStateV1 {
     Connected,
 }
 
+/// Freshness of a connection observation, independent of execution admission.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PluginConnectionFreshnessV1 {
+    Unknown,
+    Fresh,
+    Stale,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PluginConnectionObservationV1 {
+    pub freshness: PluginConnectionFreshnessV1,
+    #[schemars(range(max = MAX_REVISION))]
+    pub last_checked_at: Option<u64>,
+    #[schemars(range(max = MAX_REVISION))]
+    pub last_verified_at: Option<u64>,
+}
+
 /// Safe state only. This DTO has no credential value or opaque secret reference.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -86,6 +105,8 @@ pub struct SecretSlotStatusV1 {
 pub struct PluginConnectionSettingsV1 {
     pub state: PluginConnectionStateV1,
     pub secret_slots: Vec<SecretSlotStatusV1>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observation: Option<PluginConnectionObservationV1>,
 }
 
 /// Ordinary values are accepted only after validation against the derived schema.

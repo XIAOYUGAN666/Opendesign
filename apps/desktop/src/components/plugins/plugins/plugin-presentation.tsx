@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useTheme } from "next-themes";
+import { Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { PluginHostClient } from "@/lib/plugins/client";
@@ -45,13 +46,20 @@ export function PluginLinks({
   const ui = plugin.presentation.interface;
   if (!ui || !Object.keys(ui.links).length) return null;
   return (
-    <div className="flex flex-col gap-2">
-      <nav aria-label="插件链接" className="flex flex-wrap gap-1">
-        {Object.keys(ui.links).map((linkRole) => (
+    <>
+      {Object.keys(ui.links).map((linkRole) => (
+        <div
+          key={linkRole}
+          className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-4 text-sm"
+        >
+          <span className="text-muted-foreground">
+            {linkLabels[linkRole] ?? linkRole}
+          </span>
           <Button
-            key={linkRole}
-            size="sm"
-            variant="link"
+            aria-label={linkLabels[linkRole] ?? linkRole}
+            size="icon"
+            variant="ghost"
+            className="size-8"
             onClick={() => {
               setError(false);
               void client
@@ -63,15 +71,15 @@ export function PluginLinks({
                 .catch(() => setError(true));
             }}
           >
-            {linkLabels[linkRole] ?? linkRole}
+            <Globe aria-hidden="true" />
           </Button>
-        ))}
-      </nav>
+        </div>
+      ))}
       {error ? (
         <p role="alert" className="text-sm text-destructive">
           无法打开插件链接，请刷新后重试。
         </p>
       ) : null}
-    </div>
+    </>
   );
 }

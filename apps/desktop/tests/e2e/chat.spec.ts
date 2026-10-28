@@ -271,7 +271,13 @@ test.describe("Next.js App Router chat", () => {
     );
     await expect(stopButton).toBeVisible();
     const activity = conversation.locator('[data-slot="run-activity"]');
-    await activity.getByRole("button").first().click();
+    await expect(activity).toHaveAttribute("data-status", "running");
+    await expect(
+      activity.locator('[data-slot="run-activity-heading"]'),
+    ).toContainText("已处理");
+    await expect(activity.getByRole("button", { name: /已处理/ })).toHaveCount(
+      0,
+    );
     await expect(activity.getByText("OpenD", { exact: true })).toBeVisible();
     await expect(
       conversation.locator('[data-slot="streaming-text"]'),

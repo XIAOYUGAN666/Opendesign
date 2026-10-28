@@ -51,6 +51,10 @@ export type PluginOperationStageV2 =
   | "completed";
 export type PluginOperationStateV2 =
   "queued" | "running" | "succeeded" | "failed" | "cancelled";
+/**
+ * Freshness of a connection observation, independent of execution admission.
+ */
+export type PluginConnectionFreshnessV1 = "unknown" | "fresh" | "stale";
 export type PluginConnectionStateV1 =
   | "unverified"
   | "missingSecret"
@@ -99,6 +103,7 @@ export interface HostContractV3 {
   read_plugin_asset_request: ReadPluginAssetRequestV1;
   read_plugin_skill_request: ReadPluginSkillRequestV1;
   reconcile_local_confirmation_request: ReconcileLocalConfirmationRequestV1;
+  reconnect_plugin_request: ReconnectPluginRequestV1;
   retry_request: RetryPluginRequestV2;
   set_plugin_configuration_request: SetPluginConfigurationRequestV1;
   set_secret_request: SetPluginSecretRequestV1;
@@ -306,8 +311,14 @@ export interface PluginViewV2 {
   schemaVersion: number;
 }
 export interface PluginConnectionSettingsV1 {
+  observation?: PluginConnectionObservationV1 | null;
   secretSlots: SecretSlotStatusV1[];
   state: PluginConnectionStateV1;
+}
+export interface PluginConnectionObservationV1 {
+  freshness: PluginConnectionFreshnessV1;
+  lastCheckedAt?: number | null;
+  lastVerifiedAt?: number | null;
 }
 /**
  * Safe state only. This DTO has no credential value or opaque secret reference.
@@ -406,6 +417,11 @@ export interface ReadPluginSkillRequestV1 {
 export interface ReconcileLocalConfirmationRequestV1 {
   digest: string;
   token: string;
+}
+export interface ReconnectPluginRequestV1 {
+  expectedRevision: number;
+  packageId: string;
+  requestId: string;
 }
 export interface RetryPluginRequestV2 {
   expectedRevision: number;

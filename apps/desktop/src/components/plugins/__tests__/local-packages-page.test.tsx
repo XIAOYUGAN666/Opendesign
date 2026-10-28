@@ -60,15 +60,25 @@ test("previews every candidate before one package trust confirmation", async () 
 
 test("an unknown confirmation result is read back without submitting the import again", async () => {
   const client = {
-    list: jest.fn().mockResolvedValue([]), listAvailable: jest.fn().mockResolvedValue([]),
-    pick: jest.fn().mockResolvedValue(candidate), cancel: jest.fn(),
+    list: jest.fn().mockResolvedValue([]),
+    listAvailable: jest.fn().mockResolvedValue([]),
+    pick: jest.fn().mockResolvedValue(candidate),
+    cancel: jest.fn(),
     confirm: jest.fn().mockRejectedValue({ category: "resultUnknown" }),
-    reconcileConfirmation: jest.fn().mockResolvedValue({ package: pack, synced: true }),
+    reconcileConfirmation: jest
+      .fn()
+      .mockResolvedValue({ package: pack, synced: true }),
   } as unknown as LocalPackagesClient;
   render(<LocalPackagesPageContent client={client} />);
-  await userEvent.click(await screen.findByRole("button", { name: "导入本机技能" }));
-  await userEvent.click(await screen.findByRole("button", { name: "确认信任并导入" }));
-  await waitFor(() => expect(client.reconcileConfirmation).toHaveBeenCalledWith(token, digest));
+  await userEvent.click(
+    await screen.findByRole("button", { name: "导入本机技能" }),
+  );
+  await userEvent.click(
+    await screen.findByRole("button", { name: "确认信任并导入" }),
+  );
+  await waitFor(() =>
+    expect(client.reconcileConfirmation).toHaveBeenCalledWith(token, digest),
+  );
   expect(client.confirm).toHaveBeenCalledTimes(1);
   expect(await screen.findByText("技能包已同步。")).toBeInTheDocument();
 });
@@ -81,9 +91,57 @@ test("one card opens the package and shows its individual skills", async () => {
   render(<LocalPackagesPageContent client={client} />);
   await userEvent.click(await screen.findByRole("button", { name: /First/ }));
   expect(screen.getByRole("button", { name: "返回技能" })).toBeInTheDocument();
-  expect(within(screen.getByRole("region", { name: "概览" })).getAllByRole("listitem")[0]).toHaveTextContent("First skill");
+  expect(
+    within(screen.getByRole("region", { name: "概览" })).getAllByRole(
+      "listitem",
+    )[0],
+  ).toHaveTextContent("First skill");
   expect(screen.getByText("Second skill")).toBeInTheDocument();
   expect(screen.getAllByRole("switch")).toHaveLength(3);
+});
+
+test("skill preview shows metadata and body without rendering frontmatter", async () => {
+  const client = {
+    list: jest.fn().mockResolvedValue([pack]),
+    listAvailable: jest.fn().mockResolvedValue([]),
+    readSkill: jest
+      .fn()
+      .mockResolvedValue(
+        "---\nname: first\ndescription: First skill\n---\n# Instructions\n\nDo work.",
+      ),
+  } as unknown as LocalPackagesClient;
+  render(<LocalPackagesPageContent client={client} />);
+  await userEvent.click(await screen.findByRole("button", { name: /First/ }));
+  await userEvent.click(
+    screen.getByRole("button", { name: /First First skill/ }),
+  );
+  const dialog = await screen.findByRole("dialog", { name: "First" });
+  expect(within(dialog).getByText("First skill")).toBeVisible();
+  expect(within(dialog).getByText("Do work.")).toBeVisible();
+  expect(dialog).not.toHaveTextContent("name: first");
+  expect(
+    within(dialog).getByRole("switch", { name: "启用 First" }),
+  ).toBeVisible();
+});
+
+test("skill cards and details use the shared compact presentation without a sync action", async () => {
+  const client = {
+    list: jest.fn().mockResolvedValue([pack]),
+    listAvailable: jest.fn().mockResolvedValue([]),
+  } as unknown as LocalPackagesClient;
+  render(<LocalPackagesPageContent client={client} />);
+  const card = await screen.findByRole("button", { name: /First/ });
+  expect(card).toHaveClass("h-24");
+  expect(within(card).getByText("First skill")).toHaveClass("line-clamp-2");
+  await userEvent.click(card);
+  expect(screen.queryByText(/同步状态未确认/)).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("region", { name: "信息" }),
+  ).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "技能包操作" }));
+  expect(
+    screen.queryByRole("menuitem", { name: "同步" }),
+  ).not.toBeInTheDocument();
 });
 
 test("uninstall asks for confirmation and keeps a pending result visible", async () => {
@@ -230,9 +288,7 @@ test("reimporting unchanged content keeps the existing trust and settings", asyn
   render(<LocalPackagesPageContent client={client} />);
   await userEvent.click(await screen.findByRole("button", { name: /First/ }));
   await userEvent.click(screen.getByRole("button", { name: "技能包操作" }));
-  await userEvent.click(
-    await screen.findByRole("menuitem", { name: "重新导入" }),
-  );
+  await userEvent.click(await screen.findByRole("menuitem", { name: "更新" }));
   await waitFor(() => expect(client.cancel).toHaveBeenCalledWith(token));
   expect(
     screen.queryByRole("dialog", { name: "确认信任技能包" }),
@@ -257,9 +313,7 @@ test("changed reimport requires trust and cancellation keeps the installed packa
   render(<LocalPackagesPageContent client={client} />);
   await userEvent.click(await screen.findByRole("button", { name: /First/ }));
   await userEvent.click(screen.getByRole("button", { name: "技能包操作" }));
-  await userEvent.click(
-    await screen.findByRole("menuitem", { name: "重新导入" }),
-  );
+  await userEvent.click(await screen.findByRole("menuitem", { name: "更新" }));
   expect(
     await screen.findByRole("dialog", { name: "确认信任技能包" }),
   ).toBeInTheDocument();

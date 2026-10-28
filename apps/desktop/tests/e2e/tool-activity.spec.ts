@@ -36,7 +36,7 @@ test("persists official grouped tools and keeps the answer outside", async ({
   await page.reload();
   await page
     .getByRole("navigation", { name: "主导航" })
-    .getByRole("button", { name: /验证工具活动/u })
+    .getByRole("button", { name: "验证工具活动", exact: true })
     .click();
   await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByText(finalAnswer, { exact: true })).toBeVisible();
@@ -54,7 +54,10 @@ test("uses only the standalone approval card and resumes the same grouped proces
       responses.push(request.postDataJSON());
   });
   await start(page, "phase6 工具审批");
-  await expect(trigger(page)).toContainText("等待审批");
+  await expect(chain(page)).toHaveAttribute("data-status", "requires-action");
+  await expect(
+    page.getByRole("dialog", { name: "审批工具操作" }),
+  ).toBeVisible();
   await expect(page.locator('[data-slot="approval-card"]')).toHaveCount(1);
   await expect(
     chain(page).getByRole("button", { name: /拒绝|允许/u }),
@@ -70,6 +73,11 @@ test("uses only the standalone approval card and resumes the same grouped proces
 
 test("does not fabricate completion after cancellation", async ({ page }) => {
   await start(page, "验证工具活动 取消");
+  // Immediate feedback can precede admission. This scenario cancels an actual
+  // admitted tool run, rather than a request that has not reached the server.
+  await expect(
+    chain(page).locator('[data-slot="tool-group-trigger"]'),
+  ).toBeVisible();
   await expect(chain(page)).toHaveAttribute("data-status", "running");
   await page.getByRole("button", { name: "停止生成" }).click();
   await expect(chain(page)).not.toHaveAttribute("data-status", "complete");
@@ -81,14 +89,16 @@ test("does not fabricate completion after cancellation", async ({ page }) => {
   await expect(chain(page)).not.toHaveAttribute("data-status", "complete");
 });
 
-test("keeps user disclosure choices during stream growth and final completion", async ({
+test("keeps the active process open and collapses it automatically on completion", async ({
   page,
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await start(page, "验证思维链");
-  await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
-  await trigger(page).click();
+  await expect(chain(page)).toHaveAttribute("data-status", "running");
+  await expect(chain(page).getByRole("button", { name: /已处理/ })).toHaveCount(
+    0,
+  );
   await expect(
     chain(page).getByText("I'll check the current Rhino document state.", {
       exact: true,
@@ -97,7 +107,8 @@ test("keeps user disclosure choices during stream growth and final completion", 
   await expect(page.getByText("最终回复第一段。", { exact: true })).toBeVisible(
     { timeout: 30_000 },
   );
-  await expect(trigger(page)).toHaveAttribute("aria-expanded", "true");
+  await expect(chain(page)).toHaveAttribute("data-status", "complete");
+  await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
   expect(
     await page
       .getByText("最终回复第一段。", { exact: true })
@@ -105,6 +116,6 @@ test("keeps user disclosure choices during stream growth and final completion", 
   ).toBeNull();
   await trigger(page).focus();
   await page.keyboard.press("Enter");
-  await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(trigger(page)).toHaveAttribute("aria-expanded", "true");
   expect(errors).toEqual([]);
 });

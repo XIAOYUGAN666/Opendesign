@@ -151,11 +151,11 @@ persistence/lifecycle 验收，不由 Phase 6 的受控重启证据代替。
 
 2026-10-13 已证明触发边界：快速任务的自动 transcript 订阅可能在首次读取前被 terminal 暂停，或先收到完整快照后收到旧 replay。官方 ChatOpenAI＋HTTP I/O double、标准 dictionary SubAgent、纯公开 primitives、无应用装配／观测的对照仍可复现；同依赖改用官方 scoped 详情后连续 20 次通过。生产页面去除观测后的完整 11 例各重复 5 次，55 passed；知识成功、安全错误、inspector 的真实参数／返回与历史关联均覆盖。其余 owner 门禁见[联合验收清单](../tests/e2e/official-assistant-ui-tauri-checklist.md)。10 秒写盘不是该丢失的发布门槛；SDK、后端保护与并发配置均未为展示而修改。原生 Tauri、真实 Provider／知识服务仍是独立未完成门槛；旧运行兼容／切换验收开发阶段明确不适用。
 
-根标记由 Agent Server 的 `run_activity.py` 提供。前端以真实 source message 身份和原消息作用域
-投影内容，不按文字位置或消息数量推断阶段；未分类内容暂留外部，权威分类后可进入历史。
-最终答案与真实待审批事项保持可见。分段 GroupedParts 使用 `indicator="never"`，唯一整轮提示仍在
-viewport control；用户折叠选择按 Thread／branch／logical run 保存于局部 UI 状态。
-Runtime 停止不能代替根 terminal，缺失终态显示中断，不伪造完成或耗时。
+根标记由 Agent Server 的 `run_activity.py` 提供，summary 可携带真实 `userMessageId`，使运行区从发送起固定在对应用户消息下方。首个服务端标记到达前，仅用官方 Runtime 的运行状态和用户消息创建时间显示本次发送的“已处理”计时，不制造助手消息或服务端运行事实。`RootUserMessage` 复用官方 UserMessage 与公开消息作用域；旧标记仍按真实 source identity 展示。已关联轮次的未分类原始内容暂放在该轮活动区，取消或失败后的未完成草稿也不作为最终回答；权威分类到达后再分离答案，不复制消息或按内容猜测阶段。同一用户消息重新生成时，只呈现当前 UI 事实中该用户消息的最新运行，避免重复标题。
+
+运行及等待人工审批期间，整轮活动区展开且没有折叠按钮；确认终态后自动折叠为“用时”，用户可重新展开过程，最终回答保持在外部。分段 GroupedParts 使用 `indicator="never"`；折叠选择按 Thread／branch／logical run／terminal time 保存在局部 UI 状态。Runtime 停止不能代替根 terminal，缺失终态显示“状态待确认”，真实 transport error 显示失败，不伪造完成或终态耗时。
+
+人工审批使用现有 shadcn/Base UI Dialog 和 ApprovalCard，当前可操作 interrupt 自动打开弹窗，仍经同一 interrupt/respond hooks 提交。稍后处理或 Escape 只关闭弹窗，保留待审批状态和重新打开入口；关闭弹窗后可正常切换线程，仍由官方 Runtime 处理。活动流期间不打开旧审批弹窗，恢复请求、失败重试及任务结束继续由既有 owner 校验。自动审批完全在 Agent Server 内完成，其内部模型输出不进入公开消息流，Desktop 不新增自动审查线路或状态卡。
 
 审批只有 `ApprovalPresentation` 提交；对应根工具／task 通过公开组件省略重复动作，原生子会话
 沿官方只读作用域。来源增强在装配层注册，仅展示后端已校验的真实 sources，不推导任务成败。
@@ -185,7 +185,7 @@ Frontend 在 `MyAssistantProvider` 下以一个 global authority mirror 向每�
 
 `src/hooks/use-agent-server-lifecycle.ts` 将 client selection、当前 lifecycle snapshot、失败和显式 retry 转为共享 provider 可呈现状态；mount/refresh 不发启动命令，它也不拥有 process supervision 或复制 Agent Server state。production connection 由 Tauri 校验后交给 `MyAssistantProvider`，Playwright 与 browser development mode 才能使用显式 loopback connection。
 
-`src-tauri/src/plugins/host/` 统一拥有可信市场、签名与反回滚校验、事务安装、通用配置与 Credential Manager、Provider process／generation 及 Agent attachment。`dlubal_rfem/` 仅保留 Windows RFEM 软件检测；`rhino/` 保留必要的软件检测、固定 Yak routine、同用户命名管道、原生租约与 journal 结算。Provider／Bridge 源码、独立项目、锁与发行构建只由官方插件仓库维护，主程序消费自包含签名制品，不依赖相邻源码 checkout。安装与缺 Key／软件未就绪分离；Tauri 不强制启动、关闭或重启工程软件。完整边界见[插件交付](../../../docs/architecture/plugin-delivery.md)。
+`src-tauri/src/plugins/host/` 统一拥有可信市场、签名与反回滚校验、事务安装、通用配置与 Credential Manager、Provider process／generation、Agent attachment 和短期连接观察。`dlubal_rfem/` 保留 Windows 软件检测及自动检查的已审计制品身份；`rhino/` 保留必要的软件检测、固定 Yak routine、同用户命名管道、原生租约与 journal 结算。Provider／Bridge 源码、独立项目、锁与发行构建只由官方插件仓库维护，主程序消费自包含签名制品，不依赖相邻源码 checkout。安装与缺 Key／软件未就绪分离；Tauri 不强制启动、关闭或重启工程软件。完整边界见[插件交付](../../../docs/architecture/plugin-delivery.md)。
 
 签名插件和技能包的技能列表与 Markdown 预览通过窄 IPC 读取；技能选择由包记录持有，更新保留仍存在的技能选择，新技能默认开启。关闭包保留单项选择。新快照只包含已选择且包已开启的技能；本机候选需整包信任。实现与定向测试不能替代实际 Tauri WebView 和正式签名市场的验收。
 

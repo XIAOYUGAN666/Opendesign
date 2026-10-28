@@ -57,6 +57,7 @@
     "allow-preview-available-skill",
     "allow-get-plugin-configuration",
     "allow-verify-plugin-connection",
+    "allow-reconnect-plugin",
     "allow-set-plugin-secret",
     "allow-delete-plugin-secret",
     "allow-uninstall-plugin",

@@ -8,6 +8,8 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import type { PluginViewV2 } from "@/lib/plugins/generated/host-contract.v3";
+import { pluginConnectionStatus } from "@/lib/plugins/plugin-error-guidance";
+import { Badge } from "@/components/ui/badge";
 
 export function PluginItem({
   plugin,
@@ -18,14 +20,7 @@ export function PluginItem({
 }) {
   const state = plugin.installationState;
   const installed = state !== "notInstalled";
-  const stateText =
-    state === "activationPending"
-      ? "等待激活"
-      : state === "repairRequired"
-        ? "需要修复"
-        : installed
-          ? "已安装"
-          : "未安装";
+  const stateText = installed ? pluginConnectionStatus(plugin) : "未安装";
   return (
     <Item
       variant="outline"
@@ -41,7 +36,9 @@ export function PluginItem({
           {plugin.description ?? plugin.presentation.description}
         </ItemDescription>
       </ItemContent>
-      <span className="sr-only">{stateText}</span>
+      <Badge variant="secondary" className="max-w-40 truncate">
+        {stateText}
+      </Badge>
     </Item>
   );
 }

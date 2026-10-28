@@ -177,15 +177,22 @@ describe("PluginOperationProgress", () => {
     expect(screen.getByRole("alert")).not.toHaveTextContent("签名发布信息");
   });
 
-  it("hides the restart hint once Rhino is connected and ready", () => {
+  it.each(["install", "update"] as const)("does not replay a completed %s as a persistent notification", (kind) => {
     const { container } = render(
       <PluginOperationProgress
-        operation={operation({ state: "succeeded", stage: "completed" })}
-        rhinoReady
+        operation={operation({ kind, state: "succeeded", stage: "completed" })}
       />,
     );
 
     expect(container).toBeEmptyDOMElement();
+  });
+  it("lets a user dismiss a failed update notification without hiding a new operation", async () => {
+    const failed = operation({ kind: "update", state: "failed", error: "downloadFailed" });
+    const { rerender } = render(<PluginOperationProgress operation={failed} />);
+    await userEvent.click(screen.getByRole("button", { name: "关闭更新提示" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    rerender(<PluginOperationProgress operation={{ ...failed, operationId: "50b2cbf2-4af0-4c4a-8ca4-7a31c3b69138" }} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("更新未完成");
   });
 });
 it.each(["uninstall", "purge"] as const)(

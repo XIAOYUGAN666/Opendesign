@@ -474,6 +474,23 @@ test("installed package skills can be previewed and retain choices across the pa
   });
   await expect(pluginSwitch).toBeChecked();
   await expect(skillSwitch).toBeChecked();
+  const skillRow = page.getByRole("button", {
+    name: "查看技能 rhino-workflow",
+  });
+  const layout = await skillRow.evaluate((button) => {
+    const description = button.querySelector("span span:last-child")!;
+    const row = button.parentElement!;
+    const toggle = row.querySelector('[role="switch"]')!;
+    return {
+      clipped: description.scrollWidth > description.clientWidth,
+      ellipsis: getComputedStyle(description).textOverflow,
+      switchRight: toggle.getBoundingClientRect().right,
+      rowRight: row.getBoundingClientRect().right,
+    };
+  });
+  expect(layout.clipped).toBe(true);
+  expect(layout.ellipsis).toBe("ellipsis");
+  expect(layout.switchRight).toBeLessThanOrEqual(layout.rowRight);
   await page.getByRole("button", { name: "查看技能 rhino-workflow" }).click();
   await expect(
     page.getByRole("dialog", { name: "rhino-workflow" }),

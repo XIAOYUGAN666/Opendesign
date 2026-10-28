@@ -23,9 +23,13 @@ OpenDesign 的界面应让工程师随时理解：正在处理哪个项目/会�
 
 ## Composer 技能／插件菜单
 
+插件与技能目录采用相同的卡片尺寸、两行简介截断和页面间距；技能包使用默认图标。详情中的技能按图标、名称和简介排列，信息区仅展示已有字段，外部链接使用图标入口。技能包的更新与卸载由现有操作负责，状态未确认时不显示常驻同步提示。
+
+插件和技能包的技能详情共用阅读弹窗：顶部保留技能名称与可用的启用开关，信息卡展示名称和描述，正文区域独立滚动并隐藏已在信息卡呈现的 frontmatter。未安装的技能预览不显示启用开关。
+
 官方 `composer-trigger-popover.aui.tsx` 保留 adapter、matcher、选择及键盘机制，只定制展示：面板与 Composer 同宽，标准总高 320px，上方间距 8px，标题固定、候选列表内部滚动；可视区不足时降低最大高度。每行是图标、名称与单行截断说明，不分来源或分类。技能直接使用 lucide `Boxes`；插件菜单通过 `iconMap` 图片组件使用 Host 已验证的 `composerIcon`，不按软件名称维护静态图片映射。列表和详情使用同版本的 `logo`；深色主题优先对应深色变体，缺失或加载失败回退 lucide `Box`。品牌色仅作局部点缀，不覆盖主题、正文和状态色。
 
-输入胶囊采用 npm `LexicalComposerInput`，历史用户文本采用官方 `createDirectiveText`。两者共享默认 formatter；品牌图标仅菜单按条目区分，历史／输入胶囊沿用官方按 type 与 fallback 的能力。超过 50 项时官方列表尚无虚拟化，当前实现不声称满足该规模的仓库要求。
+输入胶囊采用 npm `LexicalComposerInput` 的 `directiveChip` 展示扩展，历史用户文本采用官方 `createDirectiveText`。两者共享默认 formatter，使用紧凑的蓝色文字与浅色底区分普通正文；技能显示 `Boxes`，插件按身份读取已有 `composerIcon` 并保留缺失时的回退图标。超过 50 项时官方列表尚无虚拟化，当前实现不声称满足该规模的仓库要求。
 
 ## 来源与目录
 
@@ -84,7 +88,8 @@ Root Layout 将两个 `.variable` class 与 `antialiased` 放在 `<html>`；Tail
 | Markdown H1/H2              | `text-xl`/`text-lg` + `font-semibold`       |
 | Markdown H3/H4              | `text-base` + `font-semibold`/`font-medium` |
 | Markdown H5/H6              | `text-sm` + `font-semibold`/`font-medium`   |
-| 对话正文与 Composer         | `text-base`；长正文使用 `leading-relaxed`   |
+| 对话正文                    | `text-sm leading-relaxed`                   |
+| Composer                    | `text-base`                                 |
 | 标题栏、Panel、主要控件     | `text-sm font-medium`                       |
 | 状态和辅助说明              | `text-sm font-normal`                       |
 | Caption、metadata、duration | `text-xs`；数字按需使用 `tabular-nums`      |

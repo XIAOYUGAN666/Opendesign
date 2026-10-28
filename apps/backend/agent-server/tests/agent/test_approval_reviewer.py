@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from dataclasses import dataclass
 from unittest.mock import Mock
 from uuid import uuid4
@@ -16,6 +17,42 @@ from app.agent.params.middleware.approval.reviewer import (
 )
 from app.agent.params.middleware.approval.types import ActionIdentity
 from app.agent.params.model.environment import ModelEnvironment
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("decision", "expected"), [("allow", "approved"), ("deny", "denied")])
+async def test_automatic_reviewer_never_publishes_into_graph_messages(monkeypatch, decision, expected):
+    from langchain_core.language_models.fake_chat_models import FakeListChatModel
+    from langchain_core.runnables import RunnableLambda
+    from langgraph.graph import END, START, MessagesState, StateGraph
+
+    sentinel = "PRIVATE_AUTOMATIC_REVIEW_SENTINEL"
+
+    class StructuredModel(FakeListChatModel):
+        def with_structured_output(self, *args, **kwargs):
+            return self | RunnableLambda(lambda message: {"parsed": json.loads(message.content)})
+
+    def model_factory(*args, **kwargs):
+        return StructuredModel(
+            responses=[json.dumps({"decision": decision, "risk_codes": ["NONE"], "reason": sentinel})],
+            disable_streaming=kwargs.get("disable_streaming", False),
+            tags=kwargs.get("tags"),
+        )
+
+    monkeypatch.setattr("app.agent.params.middleware.approval.reviewer.init_chat_model", model_factory)
+    reviewer = create_reviewer(ModelEnvironment(openai_api_key="fixture", deepseek_api_key="fixture"))
+    outcomes = []
+
+    async def review_node(state):
+        outcomes.extend(await review_calls([review_call()], reviewer=reviewer))
+        return {}
+
+    graph = StateGraph(MessagesState).add_node("review", review_node).add_edge(START, "review").add_edge("review", END).compile()
+    public = [event async for event in graph.astream({"messages": []}, stream_mode=["messages", "updates", "values", "custom"])]
+    assert outcomes[0].status == expected
+    assert outcomes[0].safe_reason == sentinel
+    assert sentinel not in str(public)
+    assert not [event for event in public if event[0] == "messages"]
 
 
 def review_call(index: int = 0) -> ReviewCallInput:
@@ -49,6 +86,8 @@ def test_reviewer_uses_tool_free_structured_output(monkeypatch: pytest.MonkeyPat
         max_tokens=1024,
         timeout=30,
         max_retries=0,
+        disable_streaming=True,
+        tags=["nostream"],
         extra_body={"thinking": {"type": "disabled"}},
     )
     model.with_structured_output.assert_called_once_with(

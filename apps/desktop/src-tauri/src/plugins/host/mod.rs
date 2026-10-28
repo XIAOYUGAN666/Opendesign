@@ -5,6 +5,10 @@ pub mod agent_contract_generated;
 pub mod agent_contract_validation;
 pub mod catalog;
 pub mod configuration;
+pub(crate) mod connection_observation;
+pub(crate) mod connection_scheduler;
+#[cfg(windows)]
+pub(crate) mod wake_notification;
 pub mod credential_store;
 pub(crate) mod diagnostics;
 pub mod download;

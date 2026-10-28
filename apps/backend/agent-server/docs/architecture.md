@@ -56,6 +56,8 @@ Agent Server 不安装、启动或监管 MCP Provider，不拥有 Desktop UI 或
 
 当前实现使每个 model-visible action 依次经过 normalization、hard deny、policy、human/automatic review、checkpointed permit 和 immediate execution gate；副作用会先写 execution-attempt claim。Tauri 只能以私有 control credential 代理固定 profile routes，Frontend 只能呈现同一 authority mirror；二者都不保存 profile、grant、permit 或 Store state。2026-09-12 的 full suite、real structured reviewer 与 real Tauri acceptance 是 schema-v2 Workspace-keyed lifecycle 的历史证据；当前 schema-v3 的真实 E2B 验收范围见下文，真实 Tauri 尚未复验。
 
+自动审查由独立、无工具权限的 structured-output reviewer 在后台完成，保留既有允许、拒绝、超时和失败策略，不自动转人工审批。reviewer 使用官方 `disable_streaming=True` 与 `nostream` tag，阻止主 graph 的 messages channel 发布 token 以及结束时的完整内部 AIMessage，同时保留正常 tracing/callbacks。审查结果只进入既有服务端 evaluation/review-attempt/permit 流程，Desktop 不展示内部审查 JSON、推理或专用审查状态卡。真实 graph 的确定性回归覆盖允许与拒绝两条分支均无公开审查消息；不等同真实 Provider 验收。
+
 ## 默认权限与 Thread 执行环境
 
 `ApplicationPermissionProfileService` 只管理新运行的默认策略。单进程 writer lock 下读取和按 `expectedRevision` 保存 Store 中的版本记录；返回契约为 `{record}`。保存不扫描租约、不创建或清理 E2B，也不关闭全局运行入口。Store 写入响应不确定时，客户端重新读取权威记录；没有独立的 process-local transition/recovery 状态。当前 writer lock 不提供跨 worker CAS。
@@ -85,6 +87,8 @@ protocol-v2 `input.respond` 在 Agent boundary 内转成官方 runs contract 并
 `params/middleware/run_activity.py` 的 RunActivityMiddleware 只发布根运行展示事实，复用 EffectiveRunContext 的 Thread/logical identity 与实际 transport run ID，不拥有子任务生命周期。官方 before_agent step 在首 AI 前持久化无 parent 的开始记录；每条真实模型响应完成且经过内层发布校验后，以原 AI ID 关联 commentary/answer。实际待审批事项由既有 ApprovalPresentation/官方 interrupt state 展示，不从模型包装的附加 Command 猜测。官方组合器保留该附加状态更新，根标记不替代它。
 
 每个逻辑运行一个 summary UI ID、每个原 AI 一个 source UI ID，经官方 ui_message_reducer 完整替换，不复制文字/工具/任务状态。分支引用采用首次 admitted step 的公开 Runtime.execution_info.checkpoint_id，是实际存在的执行 checkpoint，不冒充调用方选定的 fork ancestor；恢复保留该引用和开始时间、更新 transport ID。新 fork 有自己的 logical identity 和 admission checkpoint。
+
+根 summary 的可选 `userMessageId` 由 admission 时最新真实 HumanMessage 的 ID 提供，恢复保持原 ID，供 Frontend 固定本轮运行区的位置；不接受客户端注入此展示事实。旧 summary 缺少关联时不补写历史或制造消息。
 
 RunActivityMiddleware 排在应用 middleware 首位，LangChain 的逆序 after_agent 链确保 Workspace finish/finalize 成功后才写 complete 与确认时间。审批暂停不写终态；异常、取消、收尾失败和无法可靠持久化的 teardown 保留未确认记录，以真实 transport error/recovery 展示，不把 Runtime 自动 complete 当根终态，也不另建 tracker。耗时使用确认的 admission/terminal 墙钟时间。
 

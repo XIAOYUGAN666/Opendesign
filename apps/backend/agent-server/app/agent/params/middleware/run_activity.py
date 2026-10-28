@@ -10,7 +10,7 @@ from collections.abc import Awaitable, Callable
 from langchain.agents import AgentState
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ModelRequest, ModelResponse
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import ensure_config
 from langgraph.graph.ui import AnyUIMessage, push_ui_message, ui_message_reducer
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter, model_validator
@@ -31,6 +31,7 @@ class ActivityIdentity(BaseModel):
 class RunSummaryRecord(ActivityIdentity):
     record_kind: Literal["run"] = "run"
     started_at: AwareDatetime
+    user_message_id: str | None = Field(default=None, min_length=1, max_length=512)
     terminal: Literal["complete", "error", "cancelled"] | None = None
     terminal_at: AwareDatetime | None = None
 
@@ -104,6 +105,8 @@ class RunActivityMiddleware(AgentMiddleware):
             transport_run_id=transport,
             branch_checkpoint_id=checkpoint if isinstance(checkpoint, str) else None,
             started_at=datetime.now(timezone.utc),
+            user_message_id=next((message.id for message in reversed(state.get("messages", []))
+                                  if isinstance(message, HumanMessage) and message.id), None),
         )
 
     def _publish_run(self, record):

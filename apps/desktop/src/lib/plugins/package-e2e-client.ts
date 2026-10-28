@@ -24,7 +24,7 @@ export function createPackageE2EClient(): LocalPackagesClient {
       {
         skillId: "second",
         name: "Fixture Second",
-        description: "Second fixture skill",
+        description: `Second fixture skill ${"long description for checking layout and truncation ".repeat(20)}`,
         enabled: true,
       },
     ],

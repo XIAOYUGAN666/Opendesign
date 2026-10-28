@@ -3,7 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { PluginDetail } from "@/components/plugins/plugins/plugin-detail";
 import { PluginDetailPage } from "@/components/plugins/plugins/plugin-detail-page";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-jest.mock("@/components/plugins/plugins/plugin-skills-panel", () => ({ PluginSkillsPanel: () => null }));
+jest.mock("@/components/plugins/plugins/plugin-skills-panel", () => ({
+  PluginSkillsPanel: () => null,
+}));
 import { createPluginAgentClient } from "@/lib/plugins/agent-client";
 import type { PluginHostClient } from "@/lib/plugins/client";
 import type {
@@ -112,7 +114,10 @@ it("shows overview points and capabilities separately from information links", a
             presentationDigest: "sha256:fixture",
             longDescription: "- 创建模型\n- 查看结果",
             capabilities: ["Structural modeling", "Results"],
-            links: { websiteURL: "https://example.com", supportURL: "https://example.com/support" },
+            links: {
+              websiteURL: "https://example.com",
+              supportURL: "https://example.com/support",
+            },
             assets: {},
           },
         },
@@ -123,12 +128,22 @@ it("shows overview points and capabilities separately from information links", a
     />,
   );
   const overview = screen.getByRole("region", { name: "概览" });
-  expect(within(overview).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["创建模型", "查看结果"]);
+  expect(
+    within(overview)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual(["创建模型", "查看结果"]);
   expect(within(overview).getByText("Structural modeling")).toBeVisible();
-  expect(within(overview).queryByRole("button", { name: "网站" })).not.toBeInTheDocument();
+  expect(
+    within(overview).queryByRole("button", { name: "网站" }),
+  ).not.toBeInTheDocument();
   const info = screen.getByRole("region", { name: "信息" });
   await userEvent.click(within(info).getByRole("button", { name: "网站" }));
-  expect(openLink).toHaveBeenCalledWith({ packageId: "third-package", presentationDigest: "sha256:fixture", linkRole: "websiteURL" });
+  expect(openLink).toHaveBeenCalledWith({
+    packageId: "third-package",
+    presentationDigest: "sha256:fixture",
+    linkRole: "websiteURL",
+  });
   expect(within(info).getByRole("button", { name: "支持" })).toBeVisible();
 });
 it("separates overview, connector, and metadata without redundant status cards", () => {
@@ -171,6 +186,7 @@ it("test_installed_without_software_is_not_install_failure", async () => {
       plugin={{
         ...plugin,
         installationState: "installed",
+        enabled: true,
         connectionSettings: { state: "softwareUnavailable", secretSlots: [] },
       }}
       client={{} as PluginHostClient}
@@ -247,7 +263,9 @@ it.each([false, true])(
     await waitFor(() => expect(tools).toHaveBeenCalledTimes(2));
     if (actionError) {
       await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
-  await userEvent.click(await screen.findByRole("menuitem", { name: "更新" }));
+      await userEvent.click(
+        await screen.findByRole("menuitem", { name: "更新" }),
+      );
       expect(await screen.findByText(/不要重复提交/u)).toBeVisible();
     }
     await act(async () => {
@@ -337,8 +355,14 @@ it("keeps a failed removal separate from activation and new mutation intents", a
   );
   expect(screen.getByRole("button", { name: "重试本次卸载" })).toBeEnabled();
   await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
-  expect(await screen.findByRole("menuitem", { name: "更新" })).toHaveAttribute("aria-disabled", "true");
-  expect(screen.getByRole("menuitem", { name: /^卸载$/u })).toHaveAttribute("aria-disabled", "true");
+  expect(await screen.findByRole("menuitem", { name: "更新" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  expect(screen.getByRole("menuitem", { name: /^卸载$/u })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
   expect(
     screen.queryByRole("button", { name: "重试激活" }),
   ).not.toBeInTheDocument();
@@ -513,20 +537,39 @@ it.each(["navigation", "notInteractive", "unmount"])(
 it("does not open configuration after a sibling dialog obscures the detail page", async () => {
   let finish!: (value: PluginOperationV3) => void;
   const client = {
-    install: jest.fn().mockImplementation(() => new Promise((resolve) => { finish = resolve; })),
+    install: jest.fn().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    ),
     get: jest.fn().mockResolvedValue(missingSecretPlugin),
   } as unknown as PluginHostClient;
-  const viewOf = (open: boolean) => <>
-    <PluginDetailPage plugin={plugin} client={client} nativeRuntime onRefresh={jest.fn()} onClose={jest.fn()} />
-    <Dialog open={open}><DialogContent><DialogTitle>其他弹窗</DialogTitle></DialogContent></Dialog>
-  </>;
+  const viewOf = (open: boolean) => (
+    <>
+      <PluginDetailPage
+        plugin={plugin}
+        client={client}
+        nativeRuntime
+        onRefresh={jest.fn()}
+        onClose={jest.fn()}
+      />
+      <Dialog open={open}>
+        <DialogContent>
+          <DialogTitle>其他弹窗</DialogTitle>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
   const view = render(viewOf(false));
   const detail = screen.getByRole("complementary", { name: "插件详情" });
   await userEvent.click(screen.getByRole("button", { name: "安装" }));
   const priorReads = jest.mocked(client.get).mock.calls.length;
   view.rerender(viewOf(true));
   await screen.findByRole("dialog", { name: "其他弹窗" });
-  await waitFor(() => expect(detail.closest('[aria-hidden="true"], [inert]')).not.toBeNull());
+  await waitFor(() =>
+    expect(detail.closest('[aria-hidden="true"], [inert]')).not.toBeNull(),
+  );
   await act(async () => finish(installOperation));
   view.rerender(viewOf(false));
   expect(client.get).toHaveBeenCalledTimes(priorReads);
@@ -721,7 +764,9 @@ it.each(["empty", "unavailable"])(
       />,
     );
     await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
-  await userEvent.click(await screen.findByRole("menuitem", { name: "更新" }));
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "更新" }),
+    );
     expect(await screen.findByText(/当前无法定位占用会话/u)).toBeVisible();
     expect(
       screen.queryByRole("button", { name: /打开正在使用/u }),
@@ -873,13 +918,17 @@ it.each(["repairRequired", "activationPending"] as const)(
       requestId: expect.any(String),
     });
     await userEvent.click(screen.getByRole("button", { name: "连接器操作" }));
-    expect(await screen.findByRole("menuitem", { name: "重试激活" })).toHaveAttribute("aria-disabled", "true");
+    expect(
+      await screen.findByRole("menuitem", { name: "重试激活" }),
+    ).toHaveAttribute("aria-disabled", "true");
     expect(retry).toHaveBeenCalledTimes(1);
     await act(async () =>
       complete({ ...plugin, installationState: "installed", revision: 4 }),
     );
     expect(refresh).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("menuitem", { name: "重试激活" })).not.toHaveAttribute("aria-disabled", "true");
+    expect(
+      screen.getByRole("menuitem", { name: "重试激活" }),
+    ).not.toHaveAttribute("aria-disabled", "true");
   },
 );
 it("continues an incomplete native update through the existing typed retry intent", async () => {
@@ -906,7 +955,9 @@ it("continues an incomplete native update through the existing typed retry inten
     />,
   );
   await userEvent.click(screen.getByRole("button", { name: "连接器操作" }));
-  await userEvent.click(await screen.findByRole("menuitem", { name: "继续本次更新" }));
+  await userEvent.click(
+    await screen.findByRole("menuitem", { name: "继续本次更新" }),
+  );
   expect(retry).toHaveBeenCalledTimes(1);
   expect(retry).toHaveBeenCalledWith({
     packageId: "third-package",
@@ -970,7 +1021,9 @@ it("shows a refused activation retry without replaying it", async () => {
     />,
   );
   await userEvent.click(screen.getByRole("button", { name: "连接器操作" }));
-  await userEvent.click(await screen.findByRole("menuitem", { name: "重试激活" }));
+  await userEvent.click(
+    await screen.findByRole("menuitem", { name: "重试激活" }),
+  );
   await waitFor(() =>
     expect(screen.getByText(/现有任务仍在使用插件/u)).toBeVisible(),
   );
@@ -986,7 +1039,9 @@ it("disables activation retry outside the native runtime", async () => {
     />,
   );
   await userEvent.click(screen.getByRole("button", { name: "连接器操作" }));
-  expect(await screen.findByRole("menuitem", { name: "重试激活" })).toHaveAttribute("aria-disabled", "true");
+  expect(
+    await screen.findByRole("menuitem", { name: "重试激活" }),
+  ).toHaveAttribute("aria-disabled", "true");
   expect(screen.queryByLabelText("插件连接")).not.toBeInTheDocument();
 });
 it("submits the overall enabled intent and reads status back", async () => {

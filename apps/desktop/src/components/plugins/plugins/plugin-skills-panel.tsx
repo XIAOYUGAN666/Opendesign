@@ -1,11 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import { ChevronRight } from "lucide-react";
+import { FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { SkillPreviewDialog } from "@/components/plugins/skills/skill-preview-dialog";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { newRequestId, type PluginHostClient } from "@/lib/plugins/client";
@@ -133,16 +131,19 @@ export function PluginSkillsPanel({
             <Button
               aria-label={`查看技能 ${skill.skillId}`}
               variant="ghost"
-              className="h-auto min-w-0 flex-1 justify-between whitespace-normal text-left"
+              className="h-auto min-w-0 flex-1 shrink justify-start whitespace-normal text-left"
               onClick={() => open(skill.skillId)}
             >
-              <span className="flex min-w-0 flex-col">
-                <span>{skill.skillId}</span>
-                <span className="text-sm text-muted-foreground">
+              <FileText
+                aria-hidden="true"
+                className="mr-3 size-9 shrink-0 rounded-md bg-muted p-2"
+              />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate">{skill.skillId}</span>
+                <span className="truncate text-sm text-muted-foreground">
                   {skill.description}
                 </span>
               </span>
-              <ChevronRight aria-hidden="true" />
             </Button>
             <Switch
               aria-label={`启用技能 ${skill.skillId}`}
@@ -153,7 +154,7 @@ export function PluginSkillsPanel({
           </li>
         ))}
       </ul>
-      <Dialog
+      <SkillPreviewDialog
         open={!!preview}
         onOpenChange={(open) => {
           if (!open) {
@@ -161,33 +162,30 @@ export function PluginSkillsPanel({
             setPreview(undefined);
           }
         }}
-      >
-        <DialogContent className="max-h-[85vh] overflow-y-auto">
-          <DialogTitle>{preview?.id}</DialogTitle>
-          {preview?.error ? (
-            <p role="alert">无法读取技能内容。</p>
-          ) : preview?.markdown === undefined ? (
-            <p role="status">正在读取技能内容…</p>
-          ) : (
-            <article className="prose prose-sm dark:prose-invert max-w-none break-words">
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                skipHtml
-                urlTransform={() => ""}
-                components={{
-                  img: () => null,
-                  a: ({ children }) => <span>{children}</span>,
-                }}
-              >
-                {preview.markdown.replace(
-                  /^---\r?\n[\s\S]*?\r?\n---\r?\n/u,
-                  "",
-                )}
-              </ReactMarkdown>
-            </article>
-          )}
-        </DialogContent>
-      </Dialog>
+        title={preview?.id ?? ""}
+        name={preview?.id ?? ""}
+        description={
+          catalog.skills.find((skill) => skill.skillId === preview?.id)
+            ?.description
+        }
+        markdown={preview?.markdown}
+        error={preview?.error}
+        controlError={error}
+        control={
+          preview &&
+          catalog.skills.find((skill) => skill.skillId === preview.id) ? (
+            <Switch
+              aria-label={`启用技能 ${preview.id}`}
+              checked={
+                catalog.skills.find((skill) => skill.skillId === preview.id)
+                  ?.enabled ?? false
+              }
+              disabled={!nativeRuntime || !plugin.enabled || pending}
+              onCheckedChange={(enabled) => void change(preview.id, enabled)}
+            />
+          ) : undefined
+        }
+      />
     </section>
   );
 }

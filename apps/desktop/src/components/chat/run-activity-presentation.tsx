@@ -14,6 +14,8 @@ import {
   ThreadPrimitive,
   useAuiState,
   groupPartByType,
+  getExternalStoreMessages,
+  type MessageTiming,
   type ThreadMessage,
   type ToolCallMessagePartComponent,
 } from "@assistant-ui/react";
@@ -22,13 +24,17 @@ import {
   useLangChainState,
   useLangChainStream,
   useLangChainInterrupts,
+  useLangChainError,
 } from "@assistant-ui/react-langchain";
 import {
   RunActivity,
   type RunActivityStatus,
 } from "@/components/assistant-ui/elements/run-activity";
 import { TaskTray } from "@/components/assistant-ui/elements/agent-status.aui";
-import { AssistantMessageShell } from "@/components/assistant-ui/elements/thread.aui";
+import {
+  AssistantMessageShell,
+  UserMessage,
+} from "@/components/assistant-ui/elements/thread.aui";
 import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
 import { File } from "@/components/assistant-ui/elements/file";
 import { Image } from "@/components/assistant-ui/elements/image";
@@ -44,10 +50,7 @@ import {
   ToolGroupContent,
 } from "@/components/assistant-ui/elements/tool-group.aui";
 import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
-import {
-  formatElapsed,
-  useTaskElapsed,
-} from "@/components/assistant-ui/utils/task";
+import { useTaskElapsed } from "@/components/assistant-ui/utils/task";
 import { TaskGroupContent, type PartComponents } from "./task-presentation";
 import {
   getSourceMessageIds,
@@ -104,12 +107,25 @@ function partSource(
     ? first
     : undefined;
 }
+function isPreviewText(
+  part: ThreadMessage["content"][number],
+  message: ThreadMessage,
+  previews: ReadonlySet<string>,
+) {
+  if (part.type !== "text") return false;
+  const ids = getSourceMessageIds(part);
+  const ownerIds = ids.length ? ids : originalIds(message);
+  return ownerIds.length === 1 && previews.has(ownerIds[0]!);
+}
 function useDerivedRunFacts() {
   const ui = useLangChainState<readonly unknown[]>("ui", EMPTY_UI);
-  const threadId = useLangChainStream()?.threadId;
+  const stream = useLangChainStream();
+  const threadId = stream?.threadId;
   const messages = useAuiState((state) => state.thread.messages);
-  const isRunning = useAuiState((state) => state.thread.isRunning);
+  const runtimeRunning = useAuiState((state) => state.thread.isRunning);
+  const isRunning = runtimeRunning || !!stream?.isLoading;
   const pending = useLangChainInterrupts().length > 0;
+  const error = useLangChainError();
   const records = useMemo(() => {
     const runs = new Map<string, RunSummaryRecord>();
     const sources = new Map<string, SourceActivityRecord>();
@@ -132,7 +148,11 @@ function useDerivedRunFacts() {
       )
         sources.delete(id);
     }
-    return { runs, sources };
+    const selectedRunsByUser = new Map<string, RunSummaryRecord>();
+    for (const run of runs.values()) {
+      if (run.userMessageId) selectedRunsByUser.set(run.userMessageId, run);
+    }
+    return { runs, sources, selectedRunsByUser };
   }, [ui, threadId]);
   const presentation = useMemo(() => {
     const anchors = new Map<string, number>();
@@ -142,7 +162,10 @@ function useDerivedRunFacts() {
       string,
       { sourceId: string; index: number }[]
     >();
+    const userIndices = new Map<string, number>();
+    const pendingSources = new Map<string, string>();
     messages.forEach((message, index) => {
+      if (message.role === "user") userIndices.set(message.id, index);
       originalIds(message).forEach((id) => {
         if (!sourceIndices.has(id)) sourceIndices.set(id, index);
         if (message.role !== "assistant") return;
@@ -152,8 +175,16 @@ function useDerivedRunFacts() {
       });
     });
     for (const run of records.runs.values()) {
-      const index = anchors.get(run.logicalRunId);
+      if (
+        run.userMessageId &&
+        records.selectedRunsByUser.get(run.userMessageId) !== run
+      )
+        continue;
+      const index = run.userMessageId
+        ? userIndices.get(run.userMessageId)
+        : anchors.get(run.logicalRunId);
       if (index === undefined) continue;
+      anchors.set(run.logicalRunId, index);
       const hosted = hostedRuns.get(index) ?? [];
       hosted.push(run);
       hostedRuns.set(index, hosted);
@@ -177,18 +208,188 @@ function useDerivedRunFacts() {
       entries.push({ sourceId: source.sourceMessageId, index });
       entriesByRun.set(source.logicalRunId, entries);
     }
-    return { anchors, hostedRuns, entriesByRun };
+    // Classification arrives after a model response. Keep unclassified sources
+    // associated with their run until the server supplies their classification.
+    // Regeneration can reuse a user ID, so only its selected run owns this span.
+    for (const run of records.selectedRunsByUser.values()) {
+      const userIndex = userIndices.get(run.userMessageId!);
+      if (run.terminal || userIndex === undefined) continue;
+      const entries = entriesByRun.get(run.logicalRunId) ?? [];
+      for (let index = userIndex + 1; index < messages.length; index++) {
+        const message = messages[index]!;
+        if (message.role === "user") break;
+        if (
+          message.role !== "assistant" ||
+          message.content.every(
+            (part) => part.type === "data" && part.name === "run_activity",
+          )
+        )
+          continue;
+        for (const id of originalIds(message)) {
+          if (records.sources.has(id)) continue;
+          pendingSources.set(id, run.logicalRunId);
+          entries.push({ sourceId: id, index });
+        }
+      }
+      entries.sort((a, b) => a.index - b.index);
+      entriesByRun.set(run.logicalRunId, entries);
+    }
+    const cancelledRuns = new Set<string>();
+    for (const message of messages) {
+      if (
+        message.role !== "assistant" ||
+        message.status.type !== "incomplete" ||
+        message.status.reason !== "cancelled"
+      )
+        continue;
+      for (const id of originalIds(message)) {
+        const runId =
+          records.sources.get(id)?.logicalRunId ?? pendingSources.get(id);
+        if (runId) cancelledRuns.add(runId);
+      }
+    }
+    // A live text-only source can be shown provisionally while the model is
+    // streaming. If it later calls a tool it returns to the process; this is
+    // presentation, not an assertion that the run has completed.
+    const sourceParts = new Map<
+      string,
+      {
+        hasText: boolean;
+        hasTool: boolean;
+        hasActivity: boolean;
+        observedEnd?: number;
+      }
+    >();
+    const lastSourceByRun = new Map<string, string>();
+    for (const message of messages) {
+      if (message.role !== "assistant") continue;
+      for (const part of message.content) {
+        if (part.type === "data" && part.name === "run_activity") continue;
+        const partIds = getSourceMessageIds(part);
+        const ids = partIds.length ? partIds : originalIds(message);
+        if (ids.length !== 1) continue;
+        const id = ids[0]!;
+        const runId =
+          records.sources.get(id)?.logicalRunId ?? pendingSources.get(id);
+        if (!runId) continue;
+        lastSourceByRun.set(runId, id);
+        const details = sourceParts.get(id) ?? {
+          hasText: false,
+          hasTool: false,
+          hasActivity: false,
+        };
+        if (part.type === "text" && part.text.trim()) {
+          details.hasText = true;
+          // The joined assistant message can contain several original model
+          // responses. Use timing bound to this text's owner, and only fall
+          // back to the joined metadata when it has a single owner.
+          const source = getExternalStoreMessages<{
+            id?: string;
+            role?: string;
+            type?: string;
+            metadata?: { timing?: MessageTiming };
+          }>(part).find(
+            (item) =>
+              item &&
+              typeof item === "object" &&
+              item.id === id &&
+              (item.role === "assistant" || item.type === "ai"),
+          );
+          const timing =
+            source?.metadata?.timing ??
+            (originalIds(message).length === 1
+              ? message.metadata.timing
+              : undefined);
+          if (
+            timing &&
+            Number.isFinite(timing.streamStartTime) &&
+            timing.totalStreamTime !== undefined &&
+            Number.isFinite(timing.totalStreamTime) &&
+            timing.totalStreamTime >= 0 &&
+            Number.isFinite(timing.streamStartTime + timing.totalStreamTime)
+          )
+            details.observedEnd =
+              timing.streamStartTime + timing.totalStreamTime;
+        }
+        if (part.type === "tool-call") details.hasTool = true;
+        if (part.type !== "text") details.hasActivity = true;
+        sourceParts.set(id, details);
+      }
+    }
+    const candidates = new Map<
+      string,
+      { sourceId: string; hasActivity: boolean; observedEnd?: number }
+    >();
+    for (const [runId, sourceId] of lastSourceByRun) {
+      const parts = sourceParts.get(sourceId)!;
+      const classification = records.sources.get(sourceId)?.classification;
+      if (
+        parts.hasText &&
+        !parts.hasTool &&
+        (classification === undefined || classification === "answer")
+      )
+        candidates.set(runId, {
+          sourceId,
+          hasActivity: parts.hasActivity,
+          observedEnd: parts.observedEnd,
+        });
+    }
+    return {
+      anchors,
+      hostedRuns,
+      entriesByRun,
+      pendingSources,
+      cancelledRuns,
+      candidates,
+    };
   }, [messages, records]);
-  return useMemo(
-    () => ({
+  const latestRun = [...records.runs.values()].at(-1);
+  const lastUserIndex = messages.findLastIndex(
+    (message) => message.role === "user",
+  );
+  const candidate =
+    latestRun &&
+    !latestRun.terminal &&
+    !pending &&
+    !error &&
+    !presentation.cancelledRuns.has(latestRun.logicalRunId) &&
+    (!latestRun.userMessageId ||
+      messages[lastUserIndex]?.id === latestRun.userMessageId)
+      ? presentation.candidates.get(latestRun.logicalRunId)
+      : undefined;
+  const previewId =
+    candidate && !records.sources.has(candidate.sourceId)
+      ? candidate.sourceId
+      : undefined;
+  const previewSources = useMemo<ReadonlySet<string>>(
+    () => new Set(previewId ? [previewId] : []),
+    [previewId],
+  );
+  return useMemo(() => {
+    return {
       ...records,
       ...presentation,
+      previewSources,
+      answeringSourceId: candidate?.sourceId,
       isRunning,
       pending,
-      latestRun: [...records.runs.values()].at(-1),
-    }),
-    [records, presentation, isRunning, pending],
-  );
+      error,
+      messages,
+      lastUserIndex,
+      latestRun,
+    };
+  }, [
+    records,
+    presentation,
+    previewSources,
+    candidate?.sourceId,
+    isRunning,
+    pending,
+    error,
+    messages,
+    lastUserIndex,
+    latestRun,
+  ]);
 }
 type Facts = ReturnType<typeof useDerivedRunFacts>;
 const RunFactsContext = createContext<Facts | undefined>(undefined);
@@ -209,6 +410,8 @@ function useRunFacts() {
 }
 type SegmentScope = {
   sources: Facts["sources"];
+  pendingSources: Facts["pendingSources"];
+  previewSources: Facts["previewSources"];
   sourceId?: string;
   logicalRunId?: string;
   components?: PartComponents;
@@ -263,17 +466,27 @@ const Segment = memo(function Segment() {
     typeof MessagePrimitive.GroupedParts
   >["groupBy"] = (part, context) => {
     const source = partSource(part, message, scope.sources);
+    const ids = getSourceMessageIds(part);
+    const pendingId = (ids.length ? ids : originalIds(message)).find((id) =>
+      scope.pendingSources.has(id),
+    );
     const internal = part.type === "data" && part.name === "run_activity";
+    const preview = isPreviewText(part, message, scope.previewSources);
     const activity =
-      source &&
-      (part.type === "reasoning" ||
-        part.type === "tool-call" ||
-        source.classification === "commentary");
+      (pendingId && !preview) ||
+      (source &&
+        (part.type === "reasoning" ||
+          part.type === "tool-call" ||
+          source.classification === "commentary"));
     const member = scope.outside
       ? !activity
       : activity &&
-        source?.logicalRunId === scope.logicalRunId &&
-        source.sourceMessageId === scope.sourceId;
+        ((source &&
+          source.logicalRunId === scope.logicalRunId &&
+          source.sourceMessageId === scope.sourceId) ||
+          (pendingId &&
+            pendingId === scope.sourceId &&
+            scope.pendingSources.get(pendingId) === scope.logicalRunId));
     return !member || internal ? ["group-omit"] : activityGroups(part, context);
   };
   return (
@@ -316,11 +529,34 @@ const ScopedActivityEntry = memo(function ScopedActivityEntry({
   index,
   ...scopeProps
 }: SegmentScope & { index: number }) {
-  const { sources, sourceId, logicalRunId, components, ownedToolCallIds } =
-    scopeProps;
+  const {
+    sources,
+    pendingSources,
+    previewSources,
+    sourceId,
+    logicalRunId,
+    components,
+    ownedToolCallIds,
+  } = scopeProps;
   const scope = useMemo(
-    () => ({ sources, sourceId, logicalRunId, components, ownedToolCallIds }),
-    [sources, sourceId, logicalRunId, components, ownedToolCallIds],
+    () => ({
+      sources,
+      pendingSources,
+      previewSources,
+      sourceId,
+      logicalRunId,
+      components,
+      ownedToolCallIds,
+    }),
+    [
+      sources,
+      pendingSources,
+      previewSources,
+      sourceId,
+      logicalRunId,
+      components,
+      ownedToolCallIds,
+    ],
   );
   return (
     <SegmentContext.Provider value={scope}>
@@ -340,20 +576,35 @@ function runIdentity(run: RunSummaryRecord) {
 }
 function statusOf(run: RunSummaryRecord, facts: Facts): RunActivityStatus {
   if (run.terminal) return run.terminal;
-  if (run.logicalRunId === facts.latestRun?.logicalRunId) {
+  if (
+    run.logicalRunId === facts.latestRun?.logicalRunId &&
+    (!run.userMessageId ||
+      facts.messages[facts.lastUserIndex]?.id === run.userMessageId)
+  ) {
     if (facts.pending) return "requires-action";
-    if (facts.isRunning) return "running";
+    if (facts.error) return "error";
+    if (facts.isRunning)
+      return facts.answeringSourceId ? "answering" : "running";
   }
+  if (facts.cancelledRuns.has(run.logicalRunId)) return "cancelled";
   return "incomplete";
 }
 const labels: Record<RunActivityStatus, string> = {
-  running: "正在运行",
+  thinking: "正在思考",
+  running: "已处理",
+  answering: "已处理",
   "requires-action": "等待审批",
-  complete: "已完成",
+  complete: "用时",
   cancelled: "已停止",
-  incomplete: "运行中断",
+  incomplete: "用时",
   error: "运行失败",
 };
+function formatRunElapsed(ms: number) {
+  const seconds = Math.floor(ms / 1000);
+  return seconds < 60
+    ? `${seconds}秒`
+    : `${Math.floor(seconds / 60)}分${seconds % 60}秒`;
+}
 function ActivityFrame({
   run,
   facts,
@@ -368,34 +619,62 @@ function ActivityFrame({
   ownedToolCallIds?: ReadonlySet<string>;
 }) {
   const status = statusOf(run, facts);
+  const startedAt = Date.parse(run.startedAt);
+  const observedEnd = facts.candidates.get(run.logicalRunId)?.observedEnd;
+  const completedAt = run.terminalAt
+    ? Date.parse(run.terminalAt)
+    : status === "incomplete" &&
+        observedEnd !== undefined &&
+        observedEnd >= startedAt
+      ? observedEnd
+      : undefined;
   const timing = {
-    startedAt: Date.parse(run.startedAt),
-    ...(run.terminalAt ? { completedAt: Date.parse(run.terminalAt) } : {}),
+    startedAt,
+    ...(completedAt !== undefined ? { completedAt } : {}),
   };
-  const elapsed = useTaskElapsed(timing, status === "running");
-  const identity = runIdentity(run);
+  const lockedOpen = status === "running" || status === "requires-action";
+  const active = lockedOpen || status === "answering";
+  const elapsed = useTaskElapsed(timing, active, status === "incomplete");
+  // A settled run starts closed even if its live disclosure had been opened.
+  const identity = run.terminalAt
+    ? JSON.stringify([runIdentity(run), run.terminalAt])
+    : status === "answering"
+      ? JSON.stringify([
+          runIdentity(run),
+          "answering",
+          facts.candidates.get(run.logicalRunId)?.sourceId,
+        ])
+      : runIdentity(run);
   const entries = useMemo(
     () =>
-      (facts.entriesByRun.get(run.logicalRunId) ?? []).map(
-        ({ sourceId, index }) => ({
+      (facts.entriesByRun.get(run.logicalRunId) ?? [])
+        .filter(({ sourceId }) => {
+          const candidate = facts.candidates.get(run.logicalRunId);
+          return !facts.previewSources.has(sourceId) || candidate?.hasActivity;
+        })
+        .map(({ sourceId, index }) => ({
           id: sourceId,
           kind: "commentary" as const,
-          label: "运行过程",
+          label: "",
           content: (
             <ScopedActivityEntry
               index={index}
               sources={facts.sources}
+              pendingSources={facts.pendingSources}
+              previewSources={facts.previewSources}
               sourceId={sourceId}
               logicalRunId={run.logicalRunId}
               components={contentComponents}
               ownedToolCallIds={ownedToolCallIds}
             />
           ),
-        }),
-      ),
+        })),
     [
       facts.entriesByRun,
       facts.sources,
+      facts.pendingSources,
+      facts.previewSources,
+      facts.candidates,
       run.logicalRunId,
       contentComponents,
       ownedToolCallIds,
@@ -405,10 +684,18 @@ function ActivityFrame({
     <RunActivity
       status={status}
       statusLabel={labels[status]}
-      durationLabel={elapsed === undefined ? undefined : formatElapsed(elapsed)}
+      durationLabel={
+        elapsed === undefined
+          ? status === "incomplete"
+            ? "—"
+            : undefined
+          : formatRunElapsed(elapsed)
+      }
       entries={entries}
-      open={disclosure.isOpen(identity)}
-      onOpenChange={(open) => disclosure.setOpen(identity, open)}
+      open={lockedOpen || disclosure.isOpen(identity)}
+      onOpenChange={(open) => {
+        if (!lockedOpen) disclosure.setOpen(identity, open);
+      }}
     />
   );
 }
@@ -424,16 +711,50 @@ export const RootAssistantMessage = memo(function RootAssistantMessage({
 }) {
   const facts = useRunFacts();
   const messageIndex = useAuiState((state) => state.message.index);
+  const message = useAuiState((state) => state.message);
   const hosted = facts.hostedRuns.get(messageIndex) ?? [];
   const scope = useMemo(
     () => ({
       sources: facts.sources,
+      pendingSources: facts.pendingSources,
+      previewSources: facts.previewSources,
       components: contentComponents,
       outside: true,
       ownedToolCallIds: externallyOwnedToolCallIds,
     }),
-    [facts.sources, contentComponents, externallyOwnedToolCallIds],
+    [
+      facts.sources,
+      facts.pendingSources,
+      facts.previewSources,
+      contentComponents,
+      externallyOwnedToolCallIds,
+    ],
   );
+  const hasOutside = useMemo(
+    () =>
+      message.content.some((part) => {
+        if (part.type === "data" && part.name === "run_activity") return false;
+        const source = partSource(part, message, facts.sources);
+        const ids = getSourceMessageIds(part);
+        if (isPreviewText(part, message, facts.previewSources)) return true;
+        if (
+          (ids.length ? ids : originalIds(message)).some((id) =>
+            facts.pendingSources.has(id),
+          )
+        )
+          return false;
+        return (
+          !source ||
+          !(
+            part.type === "reasoning" ||
+            part.type === "tool-call" ||
+            source.classification === "commentary"
+          )
+        );
+      }),
+    [message, facts.sources, facts.pendingSources, facts.previewSources],
+  );
+  if (!hasOutside && hosted.length === 0) return null;
   return (
     <AssistantMessageShell>
       {hosted.map((run) => (
@@ -452,6 +773,51 @@ export const RootAssistantMessage = memo(function RootAssistantMessage({
     </AssistantMessageShell>
   );
 });
+
+/** The original user-message scope owns the turn's stable visual position. */
+export function RootUserMessage({
+  disclosure,
+  contentComponents,
+  externallyOwnedToolCallIds = EMPTY_OWNERS,
+}: {
+  disclosure: RunActivityDisclosure;
+  contentComponents?: PartComponents;
+  externallyOwnedToolCallIds?: ReadonlySet<string>;
+}) {
+  const facts = useRunFacts();
+  const index = useAuiState((state) => state.message.index);
+  const hosted = facts.hostedRuns.get(index) ?? [];
+  const pending =
+    index === facts.lastUserIndex && facts.isRunning && hosted.length === 0;
+  return (
+    <>
+      <UserMessage />
+      {hosted.map((run) => (
+        <ActivityFrame
+          key={runIdentity(run)}
+          run={run}
+          facts={facts}
+          disclosure={disclosure}
+          contentComponents={contentComponents}
+          ownedToolCallIds={externallyOwnedToolCallIds}
+        />
+      ))}
+      {pending && <PendingActivity />}
+    </>
+  );
+}
+
+function PendingActivity() {
+  return (
+    <RunActivity
+      status="thinking"
+      statusLabel="正在思考"
+      entries={[]}
+      open
+      onOpenChange={() => {}}
+    />
+  );
+}
 export function RunActivityHost({
   children,
   disclosure,
@@ -460,7 +826,7 @@ export function RunActivityHost({
   const run = facts.latestRun;
   return (
     <>
-      {run && !facts.anchors.has(run.logicalRunId) && (
+      {run && !run.userMessageId && !facts.anchors.has(run.logicalRunId) && (
         <ActivityFrame run={run} facts={facts} disclosure={disclosure} />
       )}
       <TaskTray />

@@ -1,7 +1,7 @@
 "use client";
 
 import { PluginReferenceIcon } from "@/components/plugins/plugins/plugin-icon";
-import { LexicalComposerInput } from "@assistant-ui/react-lexical";
+import { LexicalComposerInput, type DirectiveChipProps } from "@assistant-ui/react-lexical";
 import { useCaptureAttachmentInput, usePasteAttachmentInput } from "@/hooks/use-chat-attachment-adapter";
 import { useAttachmentResource } from "@/hooks/use-attachment-resource";
 import { ComposerTriggerPopover } from "./composer-trigger-popover.aui";
@@ -99,6 +99,8 @@ export type ThreadGroupPart = MessagePrimitive.GroupedParts.GroupPart;
  * `ToolFallback`.
  */
 export type ThreadComponents = {
+  UserMessage?: ElementType | undefined;
+  UserMessageProps?: object;
   AssistantMessage?: ElementType | undefined;
   AssistantMessageProps?: object;
   Welcome?: ComponentType | undefined;
@@ -395,13 +397,14 @@ const ScopedEditComposer: FC = () => {
 };
 
 const ThreadMessage: FC = () => {
-  const { AssistantMessage: AssistantMessageComponent = DefaultAssistantMessage, AssistantMessageProps } =
+  const { AssistantMessage: AssistantMessageComponent = DefaultAssistantMessage, AssistantMessageProps,
+    UserMessage: UserMessageComponent = UserMessage, UserMessageProps } =
     useContext(ThreadComponentsContext);
   const role = useAuiState((s) => s.message.role);
   const isEditing = useAuiState((s) => s.message.composer.isEditing);
 
   if (isEditing) return <ScopedEditComposer />;
-  if (role === "user") return <UserMessage />;
+  if (role === "user") return <UserMessageComponent {...UserMessageProps} />;
   return <AssistantMessageComponent {...AssistantMessageProps} />;
 };
 
@@ -459,6 +462,22 @@ const EMPTY_MENTIONS: readonly Unstable_Mention[] = [];
 const REFERENCE_ICONS = {
   skill: Boxes,
 };
+function ReferenceChip({ directiveId, directiveType, label }: DirectiveChipProps) {
+  return (
+    <span
+      className="aui-directive-chip inline-flex max-w-full items-center gap-1 rounded-md bg-blue-50 px-1 py-0.5 align-baseline text-sm font-medium leading-5 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+      data-directive-type={directiveType}
+      data-directive-id={directiveId}
+    >
+      {directiveType === "plugin" ? (
+        <PluginReferenceIcon id={directiveId} className="size-3.5" />
+      ) : directiveType === "skill" ? (
+        <Boxes aria-hidden="true" className="size-3.5 shrink-0" />
+      ) : null}
+      <span className="aui-directive-chip-label">{label}</span>
+    </span>
+  );
+}
 const UserDirectiveText = createDirectiveText(unstable_defaultDirectiveFormatter, { iconMap: { skill: Boxes, plugin: PluginReferenceIcon } });
 
 function ReferenceTriggers({ skillItems = EMPTY_MENTIONS, pluginItems = EMPTY_MENTIONS, skillsLoading, pluginsLoading, skillsError, pluginsError, onRefreshReferences }: ReferenceProps) {
@@ -520,6 +539,7 @@ const Composer: FC<ReferenceProps & {
           <LexicalComposerInput
             placeholder="请输入消息…"
             className={LEXICAL_INPUT_CLASS}
+            directiveChip={ReferenceChip}
             submitMode={sendDisabledReason ? "none" : "enter"}
             autoFocus={autoFocus}
             enterKeyHint="send"
@@ -710,7 +730,7 @@ export function AssistantMessageShell({
     >
       <div
         data-slot="aui_assistant-message-content"
-        className="text-foreground px-2 leading-relaxed wrap-break-word"
+        className="text-foreground px-2 text-sm leading-relaxed wrap-break-word"
       >
         {children}
         <MessageError />
@@ -836,7 +856,7 @@ const UserImagePart: ImageMessagePartComponent = (part) => (
   </div>
 );
 
-const UserMessage: FC = () => {
+export const UserMessage: FC = () => {
   return (
     <MessagePrimitive.Root
       data-slot="aui_user-message-root"
@@ -846,7 +866,7 @@ const UserMessage: FC = () => {
       <UserMessageAttachments />
 
       <div className="aui-user-message-content-wrapper relative col-start-2 min-w-0 pb-6">
-        <div className="aui-user-message-content whitespace-pre-wrap peer bg-muted text-foreground rounded-xl px-4 py-2 wrap-break-word empty:hidden">
+        <div className="aui-user-message-content whitespace-pre-wrap peer bg-muted text-foreground rounded-xl px-4 py-2 text-sm leading-relaxed wrap-break-word empty:hidden">
           <MessagePrimitive.Parts
             components={{ Text: UserDirectiveText, File: UserFilePart, Image: UserImagePart }}
           />
@@ -900,6 +920,7 @@ const EditComposer: FC<ReferenceProps & Pick<ThreadProps, "sendDisabledReason">>
         <ComposerAttachments />
         <LexicalComposerInput
           className={LEXICAL_INPUT_CLASS}
+          directiveChip={ReferenceChip}
           aria-label="编辑消息"
           submitMode={sendDisabledReason ? "none" : "enter"}
           autoFocus

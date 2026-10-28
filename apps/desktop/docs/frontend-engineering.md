@@ -22,6 +22,8 @@ Windows 所有 Agent clients 复用同一连接级原生 fetch 适配器，官�
 
 官方安装的 `composer-trigger-popover.aui.tsx`、`directive-text.aui.tsx`、`directive-text.tsx` 位于 `components/assistant-ui/elements/`；Lexical 直接从 `@assistant-ui/react-lexical` 导入。`thread.aui.tsx` 内调用 `unstable_useMentionAdapter({ items, includeModelContextTools: false })`，`/` 与 `@` 都使用 Directive 行为和默认 formatter。`MyAssistant.tsx` 提供 items、loading/error 与 refresh 窄 props，组件不请求 Host/Agent。主／编辑 Composer 使用公开 `submitMode`、表单 preventDefault 和 Send disabled 一致处理发送门禁，保留 runtime 的 model runConfig。
 
+两个触发器通过官方 `matcher` 识别紧邻完整技能或插件 directive 的下一个引用，无须在胶囊后输入空格；其他位置继续遵循默认的空白边界。匹配器同时服务完整草稿与 Lexical 当前文本节点，发送文本仍由官方 formatter 序列化。连续引用的浏览器回归使用独立 TypeScript 路径配置和模拟目录，不代表真实 Host、模型或 Tauri 验收。
+
 锁文件基线为 React package 0.15.22、react-langchain 0.0.33、Core 0.3.21、Store 0.3.15、react-lexical 0.2.15、Lexical peers 0.51.0；Core/Store 必须单实例。Jest 中实际 formatter 用 Node ESM 导出兼容 fixture；消息展示的组件测试 mock Lexical，真实输入交互由 Playwright 验证，不能把 mock 结果当作上游键盘证据。
 
 主 Composer 的发送按钮使用官方 `ComposerPrimitive.Send` 的 `render` 扩展组合已安装 `composer.tsx` 的官方 `ComposerSend`。官方 runtime 的 `composer.canSend` 与现有业务 gate 派生其 `idle` 展示：空草稿、仅空白文字或其他不可发送状态使用官方灰色空闲态，启用时使用官方深色发送态，深色主题、图标与动效直接复用组件。实际禁用与发送仍由 `ComposerPrimitive.Send` 管理；不自定义颜色/动效，不修改共享 `inkButton`、停止按钮或官方组件 source。附件可发送性、Enter 与 IME 沿用现有官方 runtime/输入组件；真实组合回归见 `tests/e2e/composer-send-state.spec.ts`。
@@ -186,6 +188,8 @@ function RootLayoutShell() {
 只读 provider；旧运行的准入由后端 metadata/version guard 最终判定，前端只做失败关闭的 UI 镜像。
 
 当前 Thread 的 `RunActivityFactsProvider` 只从官方 Runtime 派生一次运行记录、来源归属和消息索引，供根消息与页脚共用；它不持有第二份消息或任务状态。派生结果按当前 Thread、消息与 UI 事实引用更新，保留分支和来源校验。Thread components 与 segment scope 保持稳定引用；普通消息使用稳定、无编辑参数的官方 children factory，只有编辑 Composer 订阅编辑门禁与引用候选，减少权限、项目读取和 Composer 更新引起的无关呈现。加载期限、核对和失败规则不因此改变。性能验收必须分别记录真实 Tauri 的历史、END、项目就绪、审批读取和绘制，简化传输 fixture 的成绩不能代替完整产品切回结果。
+
+运行区由 `RootUserMessage` 复用官方 UserMessage，通过 `thread.aui.tsx` 的窄 UserMessage component override 固定在原用户消息下方；官方 Runtime 仍是消息、运行和取消状态的 owner。发送后、服务端 summary 到达前显示闪动的“正在思考”；计时从服务端 `startedAt` 开始，避免切换时钟造成归零。summary 的 `userMessageId` 决定归属，当前轮未分类内容只从原消息作用域派生，不新建消息或复制 transcript；新一轮开始不能使上一轮的未确认记录重新运行。运行和等待审批时过程保持展开；当前最新、尚未分类且含文本但没有工具调用的来源可以作为暂时展示的流式回答，正文开始输出时折叠过程，继续接收后续文本。若同一来源随后出现工具调用或被分类为过程，则重新归入展开的过程。结束记录尚未到达时，界面保留最后一次计时或使用官方 Runtime 观察到的流结束时间；没有可用时间的历史记录显示破折号，不伪造用时或改变服务端终态。用户重开选择只属于展示。审批使用现有 Dialog/ApprovalCard，关闭弹窗不提交或取消授权；自动 reviewer 没有 Desktop 呈现组件。
 
 验证入口是 `run-activity-presentation.test.tsx`、`task-presentation.test.tsx`、
 `source-presentation.test.tsx` 与装配／审批／Thread 测试。Browser、Tauri 和真实 Provider 证据分别报告。

@@ -1,0 +1,20 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": "../..",
+    "paths": {
+      "@/lib/plugins/local-packages": [
+        "./tests/e2e/fixtures/composer-package-client.ts"
+      ],
+      "@/*": ["./src/*"],
+      "plugin-host-client": ["./src/lib/plugins/e2e-client.ts"]
+    }
+  },
+  "include": [
+    "../../next-env.d.ts",
+    "../../src/**/*.ts",
+    "../../src/**/*.tsx",
+    "../../.next/e2e-adjacent-references/types/**/*.ts",
+    "../../.next/e2e-adjacent-references/dev/types/**/*.ts"
+  ]
+}

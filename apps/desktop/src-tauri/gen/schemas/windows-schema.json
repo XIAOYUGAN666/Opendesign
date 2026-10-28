@@ -375,6 +375,12 @@
           "markdownDescription": "Enables the reconcile_local_package command without any pre-configured scope."
         },
         {
+          "description": "Enables the reconnect_plugin command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reconnect-plugin",
+          "markdownDescription": "Enables the reconnect_plugin command without any pre-configured scope."
+        },
+        {
           "description": "Enables the refresh_plugin_marketplace command without any pre-configured scope.",
           "type": "string",
           "const": "allow-refresh-plugin-marketplace",
@@ -679,6 +685,12 @@
           "type": "string",
           "const": "deny-reconcile-local-package",
           "markdownDescription": "Denies the reconcile_local_package command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the reconnect_plugin command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reconnect-plugin",
+          "markdownDescription": "Denies the reconnect_plugin command without any pre-configured scope."
         },
         {
           "description": "Denies the refresh_plugin_marketplace command without any pre-configured scope.",

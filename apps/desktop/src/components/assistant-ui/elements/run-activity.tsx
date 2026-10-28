@@ -8,10 +8,13 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "./collapsible-root";
-import { collapsePanel } from "./surfaces";
+import { collapsePanel, ShimmerLabel } from "./surfaces";
+import { Separator } from "@/components/ui/separator";
 
 export type RunActivityStatus =
+  | "thinking"
   | "running"
+  | "answering"
   | "requires-action"
   | "complete"
   | "cancelled"
@@ -51,14 +54,16 @@ export function RunActivity({
   children,
   className,
 }: RunActivityProps) {
-  const latestActivity =
-    status === "running"
-      ? entries.findLast((entry) => entry.label.trim())?.label
-      : undefined;
+  const lockedOpen =
+    status === "thinking" || status === "running" || status === "requires-action";
+  const active = lockedOpen || status === "answering";
+  const content = <ol className="flex min-w-0 flex-col gap-3 pt-2 text-sm wrap-anywhere">
+    {entries.map((entry) => <li key={entry.id} data-activity-kind={entry.kind}>{entry.content}</li>)}
+  </ol>;
 
   const summary = (
     <span className="text-start tabular-nums">
-      {statusLabel}
+      {status === "thinking" ? <ShimmerLabel>{statusLabel}</ShimmerLabel> : statusLabel}
       {durationLabel != null && <> {durationLabel}</>}
     </span>
   );
@@ -69,10 +74,15 @@ export function RunActivity({
       data-status={status}
       className={cn("flex min-w-0 flex-col gap-3", className)}
     >
-      {entries.length > 0 ? (
-        <Collapsible open={open} onOpenChange={onOpenChange}>
+      {lockedOpen ? (
+        <div aria-busy={status === "thinking" || status === "running"}>
+          <p data-slot="run-activity-heading" className="text-muted-foreground py-1 text-sm">{summary}</p>
+          <Separator />
+          {entries.length > 0 && content}
+        </div>
+      ) : entries.length > 0 ? (
+        <Collapsible open={open} onOpenChange={onOpenChange} aria-busy={status === "answering"}>
           <CollapsibleTrigger
-            aria-busy={status === "running"}
             className="group/trigger text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex max-w-full items-center gap-1.5 rounded-md py-1 text-sm outline-none focus-visible:ring-[3px]"
           >
             <ChevronRightIcon
@@ -81,29 +91,18 @@ export function RunActivity({
             />
             {summary}
           </CollapsibleTrigger>
+          <Separator />
           <CollapsibleContent className={cn(collapsePanel, "peer")}>
-            <ol className="border-border ms-1.5 flex min-w-0 flex-col gap-3 border-s ps-3.5 pt-2 text-sm wrap-anywhere">
-              {entries.map((entry) => (
-                <li key={entry.id} data-activity-kind={entry.kind}>
-                  {entry.content}
-                </li>
-              ))}
-            </ol>
+            {content}
           </CollapsibleContent>
-          {!open && latestActivity && (
-            // The panel stays mounted during its exit transition.
-            <p className="text-muted-foreground ps-5 text-sm wrap-anywhere peer-[:not([hidden])]:hidden">
-              {latestActivity}
-            </p>
-          )}
         </Collapsible>
       ) : (
-        <p className="text-muted-foreground py-1 text-sm">{summary}</p>
+        <div><p className="text-muted-foreground py-1 text-sm">{summary}</p><Separator /></div>
       )}
       {/* Announce the settled duration without announcing streaming timer ticks. */}
       <span role="status" aria-atomic="true" className="sr-only">
         {statusLabel}
-        {status !== "running" && durationLabel != null && <> {durationLabel}</>}
+        {!active && durationLabel != null && <> {durationLabel}</>}
       </span>
       {attention}
       {children}

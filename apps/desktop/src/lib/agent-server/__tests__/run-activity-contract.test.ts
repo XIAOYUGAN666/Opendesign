@@ -20,6 +20,9 @@ describe("authoritative root activity wire", () => {
   });
   it("accepts real source identities without carrying content", () => {
     expect(
+      parseRunActivityRecord({ ...run, userMessageId: "submitted-user" }),
+    ).toHaveProperty("userMessageId", "submitted-user");
+    expect(
       parseRunActivityRecord({
         ...identity,
         recordKind: "source",
@@ -41,6 +44,9 @@ describe("authoritative root activity wire", () => {
     { ...run, threadId: "wrong" },
     { ...run, transportRunId: "" },
     { ...run, content: "copied transcript" },
+    { ...run, userMessageId: "" },
+    { ...run, userMessageId: 123 },
+    { ...run, userMessageId: "x".repeat(513) },
     { ...run, startedAt: "2026-10-11" },
     { ...run, terminal: "complete" },
     { ...run, terminalAt: "2026-10-11T01:00:00Z" },

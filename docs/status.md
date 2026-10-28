@@ -8,6 +8,8 @@
 
 统一插件维护、配置与前端为**已实现并接通**：[Manager](../apps/desktop/src-tauri/src/plugins/manager.rs)／[Installer](../apps/desktop/src-tauri/src/plugins/host/installer.rs) 沿原 Agent 维护 authority 完成可信 staging、最终许可、更新／卸载及精确 ACK；默认保留配置与凭据，purge 要求真实卸载结算。未结／unknown 继续保护资源，不自动重放工程动作。[通用配置面板](../apps/desktop/src/components/plugins/plugins/plugin-configuration-panel.tsx) 使用 Manifest、签名配置 Schema、V3 typed clients 和独立 secret API，安装／开启／激活／工程连接分离，保存 Key 不等于认证。真实默认 Host 安装、缺 Key 引导、更新／卸载与原生生命周期证据见本页插件边界和 [Host 规范](../apps/desktop/docs/tauri-engineering.md#通用插件契约与当前兼容边界)。
 
+插件连接观察与统一重连已接入当前代码：RFEM 后台检查使用经审计制品的 Service 调用，Rhino 由认证 Bridge 状态驱动；列表和详情使用同一状态。调度与重连有隔离测试，本轮未连接真实工程软件或核对账户额度；具体版本门槛与状态含义见[插件交付](architecture/plugin-delivery.md)。
+
 逻辑 Run 冻结与审批结束为**已实现并接通**：[Run scope](../apps/backend/agent-server/app/agent/plugin_runtime/run_scope.py)、[审批 coordinator](../apps/backend/agent-server/app/security/approval_resume.py) 与 [Workspace owner](../apps/backend/api-server/src/modules/workspaces/service.py) 使用原官方 Runtime／SDK。普通配置、权限和 Skills 在下一新逻辑 Run 生效；审批恢复保留原快照。半成功结束、unknown 或 owner 尚未结算时保留引用；实际凭据失效、断连与硬限制不会被快照掩盖。真实软件与 A/B/C、Stop／Respond 联合证据来自 T32–T34，未执行组合仍保留为限制。
 
 插件 Skills 为**已实现并接通**：Host 从签名 inventory 提取有界原文件，与本机导入的技能包合并到同一个 Skills snapshot；Agent 冻结来源和 revision，关闭只撤销新任务来源，旧任务资产及引用继续保护。Composer 复用官方 assistant-ui attachment presentation 与唯一运行时；本机技能导入由统一包管理器处理。声明与自动化生命周期证据不等于任意真实模型已选择并执行某个 Skill。

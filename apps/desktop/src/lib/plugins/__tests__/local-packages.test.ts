@@ -87,8 +87,17 @@ it("validates the exact package skill references used by the Agent", async () =>
 
 it("reads back an uncertain import using its exact token and digest", async () => {
   const invokeImpl = jest.fn().mockResolvedValue(null);
-  const client = createLocalPackagesClient({ invokeImpl, isTauriRuntime: () => true });
-  await expect(client.reconcileConfirmation(token, candidate.digest)).resolves.toBeNull();
-  expect(invokeImpl).toHaveBeenCalledWith("reconcile_local_confirmation", { request: { token, digest: candidate.digest } });
-  await expect(client.reconcileConfirmation(token, "wrong")).rejects.toEqual({ category: "contractViolation" });
+  const client = createLocalPackagesClient({
+    invokeImpl,
+    isTauriRuntime: () => true,
+  });
+  await expect(
+    client.reconcileConfirmation(token, candidate.digest),
+  ).resolves.toBeNull();
+  expect(invokeImpl).toHaveBeenCalledWith("reconcile_local_confirmation", {
+    request: { token, digest: candidate.digest },
+  });
+  await expect(client.reconcileConfirmation(token, "wrong")).rejects.toEqual({
+    category: "contractViolation",
+  });
 });

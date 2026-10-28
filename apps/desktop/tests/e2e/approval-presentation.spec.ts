@@ -101,6 +101,7 @@ test("switching away clears local choices and rehydrates only the selected Threa
   const deny = page.getByRole("button", { name: "拒绝", exact: true });
   await deny.first().click();
   await expect(deny.first()).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "稍后处理" }).click();
   const navigation = page.getByRole("navigation", { name: "主导航" });
   await navigation.getByRole("button", { name: "新对话", exact: true }).click();
   await expect(page.locator('[data-slot="approval-card"]')).toHaveCount(0);

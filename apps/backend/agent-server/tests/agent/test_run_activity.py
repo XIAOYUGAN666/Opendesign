@@ -45,9 +45,10 @@ async def test_start_persists_before_first_ai_and_failure_has_no_fake_message():
             raise RuntimeError("before first AI")
     graph = create_agent(model=Model(responses=[AIMessage(content="unused")]), middleware=[RunActivityMiddleware(effective_run_context=ctx), Failure()], checkpointer=saver)
     with pytest.raises(RuntimeError, match="before first AI"):
-        await graph.ainvoke({"messages": [HumanMessage(content="go")]}, config(ctx))
+        await graph.ainvoke({"messages": [HumanMessage(content="go", id="submitted-user")]}, config(ctx))
     snapshot = await graph.aget_state(config(ctx))
     assert len(records(snapshot.values, "run")) == 1
+    assert records(snapshot.values, "run")[0]["props"]["userMessageId"] == "submitted-user"
     assert not records(snapshot.values, "source")
     assert not any(isinstance(msg, AIMessage) for msg in snapshot.values["messages"])
     assert "message_id" not in records(snapshot.values, "run")[0]["metadata"]

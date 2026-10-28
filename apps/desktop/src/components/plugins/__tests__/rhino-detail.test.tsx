@@ -2,11 +2,13 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PluginDetail } from "@/components/plugins/plugins/plugin-detail";
 import { PluginDetailPage } from "@/components/plugins/plugins/plugin-detail-page";
-jest.mock("@/components/plugins/plugins/plugin-skills-panel", () => ({ PluginSkillsPanel: () => null }));
+jest.mock("@/components/plugins/plugins/plugin-skills-panel", () => ({
+  PluginSkillsPanel: () => null,
+}));
 import { browserPluginCatalog } from "@/lib/plugins/browser-fixture";
 import type { PluginHostClient } from "@/lib/plugins/client";
-it("keeps Rhino activation in the connector without a credential settings flow", async () => {
-  const retry = jest.fn().mockResolvedValue(browserPluginCatalog[1]);
+it("reconnects a waiting Rhino without retrying installation or asking for credentials", async () => {
+  const reconnect = jest.fn().mockResolvedValue(browserPluginCatalog[1]);
   const getConfiguration = jest.fn();
   const verifyConnection = jest.fn();
   render(
@@ -18,7 +20,7 @@ it("keeps Rhino activation in the connector without a credential settings flow",
       }}
       client={
         {
-          retry,
+          reconnect,
           getConfiguration,
           verifyConnection,
         } as unknown as PluginHostClient
@@ -29,21 +31,17 @@ it("keeps Rhino activation in the connector without a credential settings flow",
     />,
   );
   const connector = screen.getByRole("region", { name: /^连接器$/u });
-  await userEvent.click(within(connector).getByRole("button", { name: "连接器操作" }));
-  await waitFor(() =>
-    expect(
-      screen.getByRole("menuitem", { name: "重试激活" }),
-    ).toBeVisible(),
-  );
-  expect(within(connector).getByText("等待激活")).toBeVisible();
+  expect(within(connector).getByText("等待连接")).toBeVisible();
   expect(
     within(connector).queryByRole("button", { name: /设置|保存|验证/u }),
   ).not.toBeInTheDocument();
   expect(getConfiguration).not.toHaveBeenCalled();
   await userEvent.click(
-    screen.getByRole("menuitem", { name: "重试激活" }),
+    within(connector).getByRole("button", { name: "重新连接" }),
   );
-  await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(reconnect).toHaveBeenCalledTimes(1));
+  expect(await screen.findByText(/未能连接到 Rhino 桥接插件/u)).toBeVisible();
+  expect(screen.queryByText(/连接请求已发送/u)).not.toBeInTheDocument();
   expect(verifyConnection).not.toHaveBeenCalled();
 });
 it.each(["update", "uninstall"] as const)(
@@ -103,7 +101,7 @@ it("keeps saved credentials distinct from verified engineering connection", () =
   expect(screen.queryByText("已连接", { exact: true })).not.toBeInTheDocument();
 });
 
-it("shows a connected Rhino without credential or recovery buttons", () => {
+it("keeps reconnect available for a connected Rhino without credential settings", () => {
   const getConfiguration = jest.fn();
   render(
     <PluginDetailPage
@@ -123,6 +121,32 @@ it("shows a connected Rhino without credential or recovery buttons", () => {
   );
   const connector = screen.getByRole("region", { name: /^连接器$/u });
   expect(within(connector).getByText("已连接")).toBeVisible();
-  expect(within(connector).queryByRole("button")).not.toBeInTheDocument();
+  expect(
+    within(connector).getByRole("button", { name: "重新连接" }),
+  ).toBeEnabled();
   expect(getConfiguration).not.toHaveBeenCalled();
+});
+
+it("shows a reconnect error even if the same plugin revision changes while waiting", async () => {
+  let reject!: (error: unknown) => void;
+  const reconnect = jest.fn(() => new Promise((_resolve, fail) => { reject = fail; }));
+  const plugin = { ...browserPluginCatalog[1], enabled: true, installationState: "activationPending" as const };
+  const client = { reconnect } as unknown as PluginHostClient;
+  const renderDetail = (revision: number) => <PluginDetail plugin={{ ...plugin, revision }} client={client} nativeRuntime onRefresh={jest.fn()} />;
+  const view = render(renderDetail(plugin.revision));
+  await userEvent.click(screen.getByRole("button", { name: "重新连接" }));
+  view.rerender(renderDetail(plugin.revision + 1));
+  reject({ category: "revisionConflict" });
+  expect(await screen.findByText(/插件状态已变化，请刷新后重试/u)).toBeVisible();
+});
+
+it("clears a reconnect conflict after Rhino becomes connected", async () => {
+  const reconnect = jest.fn().mockRejectedValue({ category: "revisionConflict" });
+  const plugin = { ...browserPluginCatalog[1], enabled: true, engineeringReady: false, installationState: "activationPending" as const };
+  const client = { reconnect } as unknown as PluginHostClient;
+  const view = render(<PluginDetail plugin={plugin} client={client} nativeRuntime onRefresh={jest.fn()} />);
+  await userEvent.click(screen.getByRole("button", { name: "重新连接" }));
+  expect(await screen.findByText(/插件状态已变化，请刷新后重试/u)).toBeVisible();
+  view.rerender(<PluginDetail plugin={{ ...plugin, engineeringReady: true, connectionSettings: { ...plugin.connectionSettings, state: "connected" } }} client={client} nativeRuntime onRefresh={jest.fn()} />);
+  await waitFor(() => expect(screen.queryByText(/插件状态已变化，请刷新后重试/u)).not.toBeInTheDocument());
 });

@@ -10,7 +10,9 @@ import { PluginConfigurationPanel } from "@/components/plugins/plugins/plugin-co
 import { PluginDetail } from "@/components/plugins/plugins/plugin-detail";
 import type { PluginHostClient } from "@/lib/plugins/client";
 import { PluginDetailPage } from "@/components/plugins/plugins/plugin-detail-page";
-jest.mock("@/components/plugins/plugins/plugin-skills-panel", () => ({ PluginSkillsPanel: () => null }));
+jest.mock("@/components/plugins/plugins/plugin-skills-panel", () => ({
+  PluginSkillsPanel: () => null,
+}));
 import { useState } from "react";
 import type {
   PluginConfigurationV1,
@@ -359,6 +361,56 @@ it("test_secret_is_write_only_and_cleared", async () => {
     ),
   ).toBeVisible();
   expect(screen.queryByText(/^已连接$/u)).not.toBeInTheDocument();
+});
+it("saves an RFEM key without connecting while the plugin is disabled", async () => {
+  let view: PluginViewV2 = {
+    ...plugin,
+    packageId: "dlubal-rfem",
+    enabled: false,
+  };
+  let config: PluginConfigurationV1 = {
+    ...configuration,
+    packageId: "dlubal-rfem",
+  };
+  const reconnect = jest.fn();
+  const client = {
+    get: jest.fn(async () => view),
+    getConfiguration: jest.fn(async () => config),
+    reconnect,
+    setSecret: jest.fn(async () => {
+      const savedSlot = {
+        ...slot,
+        configured: true,
+        revision: 1,
+        status: "storedUnverified" as const,
+      };
+      config = { ...config, secretSlots: [savedSlot] };
+      view = {
+        ...view,
+        revision: 4,
+        connectionSettings: {
+          state: "storedUnverified",
+          secretSlots: [savedSlot],
+        },
+      };
+      return view;
+    }),
+  };
+  render(
+    <PluginConfigurationPanel
+      plugin={view}
+      client={client as unknown as PluginHostClient}
+      initialIntent={null}
+      onInitialIntentConsumed={jest.fn()}
+    />,
+  );
+  await userEvent.click(
+    await screen.findByRole("button", { name: "设置 Dlubal API Key" }),
+  );
+  await userEvent.type(screen.getByLabelText("Dlubal API Key"), "fixture-key");
+  await userEvent.click(screen.getByRole("button", { name: "保存凭据" }));
+  await waitFor(() => expect(client.setSecret).toHaveBeenCalledTimes(1));
+  expect(reconnect).not.toHaveBeenCalled();
 });
 it("does not verify an unsaved key and clears it after a busy refusal", async () => {
   const client = host();
