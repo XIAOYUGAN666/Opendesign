@@ -1,17 +1,18 @@
 from uuid import UUID
 
-from langgraph.graph.state import CompiledStateGraph
-from langchain.agents import create_agent as official_create_agent
-from langchain.agents.structured_output import ToolStrategy
-from langchain_core.language_models.fake_chat_models import FakeListChatModel
-from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
-from langchain_core.messages import AIMessage, HumanMessage
-from langgraph.checkpoint.memory import InMemorySaver
-
 from app.agent.params.model.environment import ModelEnvironment
 from app.agent.params.subagents.knowledge_researcher import definition
-from app.agent.params.subagents.knowledge_researcher.schemas import KnowledgeResearchDraft
-from app.agent.params.subagents.knowledge_researcher.scope import KnowledgeResearchContext
+from app.agent.params.subagents.knowledge_researcher.scope import (
+    KnowledgeResearchContext,
+)
+from langchain.agents import create_agent as official_create_agent
+from langchain_core.language_models.fake_chat_models import (
+    FakeListChatModel,
+    FakeMessagesListChatModel,
+)
+from langchain_core.messages import AIMessage, HumanMessage
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph.state import CompiledStateGraph
 
 
 def test_child_construction_is_local_and_has_only_search_tool(monkeypatch) -> None:
@@ -23,7 +24,9 @@ def test_child_construction_is_local_and_has_only_search_tool(monkeypatch) -> No
 
     monkeypatch.setattr(definition, "create_luna_research_model", fake_model)
     child = definition.create_knowledge_researcher(
-        model_environment=ModelEnvironment(openai_api_key="test-key", deepseek_api_key=""),
+        model_environment=ModelEnvironment(
+            openai_api_key="test-key", deepseek_api_key=""
+        ),
         context=KnowledgeResearchContext(workspace_id=UUID(int=1)),
     )
     assert isinstance(child["runnable"], CompiledStateGraph)
@@ -33,11 +36,6 @@ def test_child_construction_is_local_and_has_only_search_tool(monkeypatch) -> No
     assert "tools" in child["runnable"].nodes
     assert "search_knowledge" in child["description"]
     assert "Neo4j" not in child["description"]
-
-
-def test_response_strategy_uses_strict_result_schema() -> None:
-    strategy = ToolStrategy(KnowledgeResearchDraft)
-    assert strategy.schema is KnowledgeResearchDraft
 
 
 def test_knowledge_exposes_the_native_compiled_graph():
@@ -50,24 +48,47 @@ def test_knowledge_exposes_the_native_compiled_graph():
     assert "tools" in child["runnable"].nodes
 
 
-async def test_knowledge_child_model_receives_only_business_and_structured_tools():
+async def test_knowledge_child_model_receives_only_business_tool():
+    from app.agent.params.subagents.knowledge_researcher.visuals import (
+        KnowledgeVisualScopeMiddleware,
+    )
     from deepagents import create_deep_agent
-    from tests.fixtures.knowledge_subagent_agent import DeterministicChildModel, DeterministicParentModel, SyntheticSearchClient
-    from app.agent.params.middleware.knowledge_citations.middleware import KnowledgeCitationsMiddleware
+
+    from tests.fixtures.knowledge_subagent_agent import (
+        DeterministicChildModel,
+        DeterministicParentModel,
+        SyntheticSearchClient,
+    )
+
     bound = []
 
     class Model(DeterministicChildModel):
         def bind_tools(self, tools, **kwargs):
-            bound.append({tool.get("name", tool.get("function", {}).get("name")) if isinstance(tool, dict)
-                          else tool.name for tool in tools})
+            bound.append(
+                {
+                    tool.get("name", tool.get("function", {}).get("name"))
+                    if isinstance(tool, dict)
+                    else tool.name
+                    for tool in tools
+                }
+            )
             return super().bind_tools(tools, **kwargs)
 
-    child = definition.create_knowledge_researcher(model_environment=ModelEnvironment("fixture", "fixture"),
-        context=KnowledgeResearchContext(), model=Model(), client=SyntheticSearchClient())
-    graph = create_deep_agent(model=DeterministicParentModel(), subagents=[child],
-        middleware=[KnowledgeCitationsMiddleware(knowledge_subagent_name=child["name"])])
+    child = definition.create_knowledge_researcher(
+        model_environment=ModelEnvironment("fixture", "fixture"),
+        context=KnowledgeResearchContext(),
+        model=Model(),
+        client=SyntheticSearchClient(),
+    )
+    graph = create_deep_agent(
+        model=DeterministicParentModel(),
+        subagents=[child],
+        middleware=[
+            KnowledgeVisualScopeMiddleware(knowledge_subagent_name=child["name"])
+        ],
+    )
     await graph.ainvoke({"messages": [HumanMessage(content="知识库成功")]})
-    assert bound and all(names == {"search_knowledge", "KnowledgeResearchDraft"} for names in bound), bound
+    assert bound and all(names == {"search_knowledge"} for names in bound), bound
 
 
 class ToolCallingFakeModel(FakeMessagesListChatModel):
@@ -75,22 +96,16 @@ class ToolCallingFakeModel(FakeMessagesListChatModel):
         return self
 
 
-async def test_compiled_child_rejects_model_result_without_tool_evidence(monkeypatch) -> None:
-    model = ToolCallingFakeModel(responses=[AIMessage(content="", tool_calls=[{
-        "id": "research-result", "name": "KnowledgeResearchDraft",
-        "args": {
-            "summary": "Invented [" + "a" * 64 + ":invented]",
-            "cited_source_ids": ["a" * 64 + ":invented"], "limitations": [],
-        },
-    }])])
-    monkeypatch.setattr(definition, "create_luna_research_model", lambda *_: model)
+async def test_compiled_child_returns_normal_text(monkeypatch):
+    model = ToolCallingFakeModel(responses=[AIMessage(content="普通检索结论")])
     child = definition.create_knowledge_researcher(
-        model_environment=ModelEnvironment(openai_api_key="test-key", deepseek_api_key=""),
+        model_environment=ModelEnvironment("fixture", "fixture"),
         context=KnowledgeResearchContext(),
+        model=model,
     )
     result = await child["runnable"].ainvoke({"messages": [HumanMessage(content="go")]})
-    assert result["structured_response"].outcome == "failed"
-    assert "attempts" not in result["structured_response"].model_dump()
+    assert result["messages"][-1].content == "普通检索结论"
+    assert "structured_response" not in result
 
 
 def test_fixed_luna_model_uses_official_responses_transport() -> None:
@@ -102,13 +117,21 @@ def test_fixed_luna_model_uses_official_responses_transport() -> None:
     assert model.reasoning_effort == "low"
 
 
-async def test_child_run_deadline_is_private_but_persisted_for_resume(monkeypatch) -> None:
+async def test_child_run_deadline_is_private_but_persisted_for_resume(
+    monkeypatch,
+) -> None:
     model = ToolCallingFakeModel(responses=[AIMessage(content="no evidence")])
     monkeypatch.setattr(definition, "create_luna_research_model", lambda *_: model)
     saver = InMemorySaver()
-    monkeypatch.setattr(definition, "create_agent", lambda **kwargs: official_create_agent(**kwargs, checkpointer=saver))
+    monkeypatch.setattr(
+        definition,
+        "create_agent",
+        lambda **kwargs: official_create_agent(**kwargs, checkpointer=saver),
+    )
     child = definition.create_knowledge_researcher(
-        model_environment=ModelEnvironment(openai_api_key="test-key", deepseek_api_key=""),
+        model_environment=ModelEnvironment(
+            openai_api_key="test-key", deepseek_api_key=""
+        ),
         context=KnowledgeResearchContext(),
     )
     config = {"configurable": {"thread_id": "deadline-test"}}
@@ -120,4 +143,6 @@ async def test_child_run_deadline_is_private_but_persisted_for_resume(monkeypatc
     assert "knowledge_deadline" not in result
     checkpoint = saver.get_tuple(config)
     assert checkpoint is not None
-    assert isinstance(checkpoint.checkpoint["channel_values"]["knowledge_deadline"], float)
+    assert isinstance(
+        checkpoint.checkpoint["channel_values"]["knowledge_deadline"], float
+    )

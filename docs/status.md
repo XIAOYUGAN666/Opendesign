@@ -1,5 +1,7 @@
 # 当前状态
 
+2026-10-28 子智能体侧栏改动已进入当前源码：唯一主标题栏入口、共享只读会话和普通文字返回；旧 TaskTray／内嵌子历史及知识来源机器核验协议退役。验证范围与限制见[本次状态](#子智能体只读侧栏与知识返回协议)；下文带日期的旧来源卡验收记录仅为历史。
+
 线程切回性能为**部分达标**：Agent lifespan 复用 HTTPX 与 SDK 连接资源，Thread 展示树共用纯派生、缩窄消息订阅，并修复取消首次 hydration 后切回的读取证明。真实 Windows Tauri 的同模式复测确认耗时下降；生产前端的小线程已低于 150 毫秒，中等线程仍有 Markdown/React 呈现长任务与后续权威核对等待，不能宣称所有已访问线程无加载页。完整产品原生 fixture 的功能、审批、后台更新及取消恢复检查与性能断言分别报告；当前 200 条消息数据集仍未通过 150 毫秒切回目标。
 
 统一线程读取与原生 Agent HTTP 为**已实现并接通**：[唯一 Runtime 内的加载协调](../apps/desktop/src/components/MyAssistant.tsx)、[页面展示](../apps/desktop/src/components/chat/thread-load-view.tsx)、[原生 IO](../apps/desktop/src-tauri/src/agent_server/http_transport.rs) 和 [Agent inspection cache](../apps/backend/agent-server/app/agent/inspection.py) 已进入当前产品路径，并有就近单元与隔离浏览器/原生验证。复用官方保留的已访问 Runtime，不增加消息缓存或常用线程判定；超过 150 毫秒才显示加载页，十秒读取期限与失败重试保持统一。原位重读保留草稿及附件，不取消或重放任务。原生 fixture 的 IO 延迟不等于真实 Agent、完整产品或任意历史数据的切换性能；范围和命令见[原生测试说明](../apps/desktop/tests/native/README.md)及 [ADR 0017](architecture/adr/0017-use-scoped-native-agent-http.md)。
@@ -8,7 +10,7 @@
 
 统一插件维护、配置与前端为**已实现并接通**：[Manager](../apps/desktop/src-tauri/src/plugins/manager.rs)／[Installer](../apps/desktop/src-tauri/src/plugins/host/installer.rs) 沿原 Agent 维护 authority 完成可信 staging、最终许可、更新／卸载及精确 ACK；默认保留配置与凭据，purge 要求真实卸载结算。未结／unknown 继续保护资源，不自动重放工程动作。[通用配置面板](../apps/desktop/src/components/plugins/plugins/plugin-configuration-panel.tsx) 使用 Manifest、签名配置 Schema、V3 typed clients 和独立 secret API，安装／开启／激活／工程连接分离，保存 Key 不等于认证。真实默认 Host 安装、缺 Key 引导、更新／卸载与原生生命周期证据见本页插件边界和 [Host 规范](../apps/desktop/docs/tauri-engineering.md#通用插件契约与当前兼容边界)。
 
-插件连接观察与统一重连已接入当前代码：RFEM 后台检查使用经审计制品的 Service 调用，Rhino 由认证 Bridge 状态驱动；列表和详情使用同一状态。调度与重连有隔离测试，本轮未连接真实工程软件或核对账户额度；具体版本门槛与状态含义见[插件交付](architecture/plugin-delivery.md)。
+插件软件连接已在源码中统一到 Host connector 协调器：插件启动后立即确认，成功后每 120 秒确认一次；临时故障使用有上限的退避，软件未启动、凭据无效等硬条件暂停自动请求，用户点击“重新连接”后再试。列表和详情读取同一 Host 状态，Agent 启用状态不参与软件连接判断。RFEM 新适配器只使用 `Service.get_application_info` 与 `Service.close_connection`；本次 Tauri MCP 操作未向 RFEM 发送任何 API 请求。当前安装的 RFEM 0.1.1 仍不支持 startup v3：点击后 Host 返回“当前插件不支持此操作”，没有证明软件已连接。该源码尚未重建为签名 Stable 制品；Tauri 实机验收仍未完成。
 
 逻辑 Run 冻结与审批结束为**已实现并接通**：[Run scope](../apps/backend/agent-server/app/agent/plugin_runtime/run_scope.py)、[审批 coordinator](../apps/backend/agent-server/app/security/approval_resume.py) 与 [Workspace owner](../apps/backend/api-server/src/modules/workspaces/service.py) 使用原官方 Runtime／SDK。普通配置、权限和 Skills 在下一新逻辑 Run 生效；审批恢复保留原快照。半成功结束、unknown 或 owner 尚未结算时保留引用；实际凭据失效、断连与硬限制不会被快照掩盖。真实软件与 A/B/C、Stop／Respond 联合证据来自 T32–T34，未执行组合仍保留为限制。
 
@@ -80,8 +82,8 @@ Agent 广泛定向运行有 547 passed、1 个 Windows 子进程超时；full py
 | Todo 计划浮窗                           | 已实现并接通   | `todo-list.tsx`、`ThreadViewportControl`、Todo Jest、`test_todos.py`、`todo-list.spec.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | 只读当前根 graph 的 `todos`；确定性流式、交互与恢复验证通过，真实 model/Tauri smoke 未验证                                                                                                                                                                                                                  |
 | Tool/approval 产品 UI                   | 已实现并接通   | Approval Card、checkpointed tool activity、官方 Timeline/Tool Call/Thinking、Jest/pytest、deterministic Playwright、Phase 6 与工具活动真实 Tauri 部分验收                                                                                                                                                                                                                                                                                                                                                                                                                                             | 真实 WebView 已观察工具轮与单次审批恢复；完整实时视觉矩阵、拒绝路径、任意硬杀 durability 和外部 Provider 仍未闭环                                                                                                                                                                                           |
 | Runtime MCP discovery                   | 部分实现       | Agent plugin-runtime tests；RFEM 生产 8-tool Agent attachment；Rhino final-artifact/BridgeTestHost→真实 Agent `MCPAdapter` 70-tool discovery                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Rhino integration 尚未由真实 Tauri snapshot/真实 Rhino 验收；完整 approval/fault matrix 尚未验收                                                                                                                                                                                                            |
-| Dlubal RFEM 插件 Provider | 已实现并接通 | [独立官方 RFEM 源码](https://github.com/XIAOYUGAN666/opendesign-plugins/tree/main/plugins/dlubal-rfem)、8 个原生工具、指定构建工程验收、Stable 0.1.1 和 Host 安装复验 | 缺 Key 可安装及预览，实际工程调用必须通过凭据与连接门槛；旧重复源码已退役，最终回归与默认 Host 冷启动已复验；检查限制见下文 |
-| Rhino MCP 插件 Provider | 已实现并接通 | [独立官方 Rhino 源码](https://github.com/XIAOYUGAN666/opendesign-plugins/tree/main/plugins/rhino)、70 项声明、实际工程后条件、Stable 0.1.15 与原生安装复验 | 软件正常启动后激活；三个泛执行工具默认禁用；旧重复源码已退役，最终回归与默认 Host 冷启动已复验；检查限制见下文 |
+| Dlubal RFEM connector | 部分实现 | [独立官方 RFEM 源码](https://github.com/XIAOYUGAN666/opendesign-plugins/tree/main/plugins/dlubal-rfem)、8 个工具、统一 startup v3 连接控制与 Service-only 软件检查 | 本地源码变更尚未重建为新的签名 Stable 制品；历史 signed Release 不会运行新协议；真实 Host 安装与 RFEM MCP 连接待验收 |
+| Rhino connector | 部分实现 | [独立官方 Rhino 源码](https://github.com/XIAOYUGAN666/opendesign-plugins/tree/main/plugins/rhino)、70 项声明、统一 startup v3 连接控制与已认证 Bridge 事件 | 本地源码变更尚未重建为新的签名 Stable 制品；历史 signed Release 不会运行新协议；真实 Host 安装与 Rhino MCP 连接待验收 |
 | Desktop 插件管理 | 已实现并接通 | [通用插件 UI](../apps/desktop/src/components/plugins/plugins/plugin-detail-page.tsx)、[Host](../apps/desktop/src-tauri/src/plugins/manager.rs)、签名 Stable 市场、配置／凭据引导、权限、Run 冻结与安全维护 | 完整浏览器及全仓格式存在已记录的无关失败；默认 Host 已完成最终复验 |
 | Desktop 技能目录与启用                   | 部分实现       | `src-tauri/src/plugins/local_skill_package.rs`、`/plugins/skills`、Agent `skill_runtime.py`、Rust/Agent/Jest | 包级列表、单／多目录本机候选、整包信任、偏好和 Agent 快照有代码及定向测试。官方市场序号 3 发布了 `rfem-timber-engineering` 纯技能包，匿名制品验签与当前 Host 市场刷新、包列表和预览测试通过；新流程的真实 Tauri WebView 验收尚未完成。 |
 
@@ -130,11 +132,13 @@ Prettier、static build 及 knowledge Playwright 通过；Rust format/test/Clipp
   `apps/desktop/AGENTS.md` 与 `src/hooks/__tests__/use-api-server-lifecycle.test.tsx`
   失败，未改写这些文件。
 
-## 统一插件当前边界（已接通；旧实现退役与最终回归进行中）
+## 统一插件当前边界（实现已进入源码；制品更新与实机验收未完成）
 
-官方源码唯一 owner 为 [opendesign-plugins](https://github.com/XIAOYUGAN666/opendesign-plugins)，RFEM 与 Rhino 保持独立项目、环境、版本和密钥。主程序消费自包含签名制品；Provider 不 import Agent／API，Agent 不 import Provider，安装后的应用不依赖两个源码 checkout 的互相路径。
+官方源码唯一 owner 为 [opendesign-plugins](https://github.com/XIAOYUGAN666/opendesign-plugins)，RFEM 与 Rhino 保持独立项目、环境、版本和密钥。主程序消费自包含签名制品；connector 不 import Agent／API，Agent 不 import connector，安装后的应用不依赖两个源码 checkout 的互相路径。
 
 用户已最终批准 RFEM 0.1.1、Rhino 0.1.15、市场序号 1。两 Stable Release 采用原获批字节公开；正式 `published/` 视图与签名市场绑定一致，匿名下载、生产 Host 验签、正式来源刷新及离线缓存重开已复验。未发布开发源码不改变 Stable；后续版本仍需最终发布确认。
+
+2026-10-29 的 Tauri MCP 源码应用检查显示：本机 RFEM 进程存在，但 debug Host 读取到的已安装记录 RFEM 0.1.1 不支持统一 startup v3；点击“重新连接”后 Host 明确返回“当前插件不支持此操作”。本次没有调用 RFEM Service API。Rhino 源码 manifest 为 0.1.17，但同一 debug Host 的已安装记录是 0.1.15；点击“重新连接”同样被 Host 以旧协议拒绝，且检查时没有 Rhino 进程，因此 Rhino 实机连接与重连未验收。两个插件的新统一源码尚未构建为签名 Stable 制品或安装；上述交互证明了按钮与 Host 错误路径，不代表任一工程软件已连接。
 
 当前通用 UI／Host 支持安装默认开启、配置、凭据状态、逐工具权限、更新和卸载。真实默认 Host 复验中，RFEM 安装完成、首次密码框为空并选择稍后设置，状态为缺 Key，8 项预览可见，工程调用不可用；Rhino 0.1.15 安装与 Yak 处理完成，软件未运行时如实等待激活，70 项预览可见。密钥保存在 Credential Manager，保存与真实只读认证分别结算；认证失败、软件不可用和 API 授权／额度限制不得混报。
 
@@ -177,7 +181,7 @@ production-like Agent Server persistence/lifecycle 与独立验收，不再阻�
 
 ## 当前 Frontend 基线
 
-Desktop Frontend 使用 Next.js App Router static export、Jest 和 Playwright。`src/app/layout.tsx` 是唯一 Root Layout；`(chat)/layout.tsx` 用 `children` 和 `@artifact` 组合对话/产物；全局产品组件位于 `src/components/MyAssistant.tsx`、`app-title-bar.tsx`、`app-sidebar.tsx`，route 叶子位于 `src/components/chat`，官方 registry source 位于 `src/components/ui` 和 `src/components/assistant-ui/elements`。`src/app/layout.tsx` 直接定义 Noto Sans SC Variable 与 Geist Mono Variable，并应用其 CSS variables；Tailwind CSS v4 提供 `font-sans`、`font-heading`、`font-mono`。`out/index.html`、`out/_next/` 与本地字体只有在实际 `next build` 后才构成产品 self-host 证据。
+Desktop Frontend 使用 Next.js App Router static export、Jest 和 Playwright。`src/app/layout.tsx` 是唯一 Root Layout；`(chat)/layout.tsx` 用 `children` 和 `@sidepanel` 组合主对话/只读子会话；全局产品组件位于 `src/components/MyAssistant.tsx`、`app-title-bar.tsx`、`app-sidebar.tsx`，route 叶子位于 `src/components/chat`，官方 registry source 位于 `src/components/ui` 和 `src/components/assistant-ui/elements`。`src/app/layout.tsx` 直接定义 Noto Sans SC Variable 与 Geist Mono Variable，并应用其 CSS variables；Tailwind CSS v4 提供 `font-sans`、`font-heading`、`font-mono`。`out/index.html`、`out/_next/` 与本地字体只有在实际 `next build` 后才构成产品 self-host 证据。
 
 `next-themes` 是主题状态 owner。`MyAssistant.tsx` 统一组合一个 `useStreamRuntime → AssistantRuntimeProvider`，并在其中维护 Composer 的静态 model/reasoning 选择；Root Layout 使用其中的 `MyAssistantProvider` 覆盖侧边栏与 route content，对话页将该选择传给官方 Thread。Agent Server 的正常启动在 Tauri `Builder::setup` 发生，React 只观察 lifecycle 并提交显式 retry。`pnpm run dev:browser` 是独立的开发态浏览器路径：它只在已运行的固定 loopback Agent Server 通过 `/ok` 和 SDK assistant query 后创建同一个 runtime，不会调用 Tauri IPC 或接管进程。Permission selector 现在消费同一 authority snapshot，Full Access 通过可取消、presentation-only warning 后显示持久高风险视觉；它不把 profile、revision 或 generation 写入 `runConfig`/浏览器存储。Figma 不作为当前实现或验收事实源。
 
@@ -280,3 +284,7 @@ Desktop `typecheck`、Jest（26 suites / 102 tests）、focused ESLint、全量 
 为保留用户正在运行的 3000 服务，Playwright 在忽略目录中的源码副本与 3100/8123 独立服务运行；测试副本仅调整开发 asset origin、Turbopack root 和 Tailwind 扫描 base。全量 13 条用例为 10 通过、3 失败：模型选择用例的精确文本断言、缺少真实 public 资源，以及 Typography 固定要求 3000 origin；使用任务开始时的 Thread 源码复测，模型选择断言同样失败。默认 `lint` 的依赖图预计算长时间未结束，使用官方性能选项 `--rule 'import/no-cycle: [error, {ignoreExternal: true, disableScc: true}]'` 后，全量检查报告已有 `MyAssistant.tsx` 的 `react-hooks/set-state-in-effect` 错误；本次涉及文件的 focused ESLint 为 0 error、2 条官方 Thread 原有图片 alt warning。上述既有代码、门禁和仓库 lint 配置保留，真实 model 与 Tauri WebView Todo smoke 未验证。
 
 详见 [当前架构](architecture/overview.md)、[开发环境](development/setup.md)、[测试](development/testing.md) 和 [Desktop 架构](../apps/desktop/docs/architecture.md)。
+
+## 子智能体只读侧栏与知识返回协议
+
+当前源码已接入主标题栏唯一子智能体入口与右侧只读会话，主子共享聊天展示；旧主区任务托盘、嵌入历史及知识证据 JSON／Sources 发布消费链路已移除。原生 task 返回普通文字，检索权限、snapshot、预算与私有视觉隔离继续保留。执行格式更新为 `agent-chat-20261028`，历史数据不迁移；机器核验引用不再是当前能力。具体职责见 [Desktop 架构](../apps/desktop/docs/architecture.md) 与 [Agent 架构](../apps/backend/agent-server/docs/architecture.md)。本轮使用 focused pytest/Jest 和确定性浏览器 fixture 验证；未运行全量 suite，真实 Tauri、Windows 缩放矩阵与付费模型验收未执行。

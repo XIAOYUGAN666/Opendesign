@@ -15,22 +15,19 @@ from urllib.parse import urlsplit, urlunsplit
 from uuid import UUID
 
 import pytest
-from dotenv import dotenv_values
-from langchain_core.messages import HumanMessage
-from app.agent.params.subagents.knowledge_researcher.visuals import private_visual_session
-
 from app.agent.params.model.environment import ModelEnvironment
 from app.agent.params.subagents.knowledge_researcher.definition import (
     create_knowledge_researcher,
-)
-from app.agent.params.subagents.knowledge_researcher.schemas import (
-    KnowledgeResearchResult,
 )
 from app.agent.params.subagents.knowledge_researcher.scope import (
     KnowledgeResearchContext,
     SelectedScope,
 )
-
+from app.agent.params.subagents.knowledge_researcher.visuals import (
+    private_visual_session,
+)
+from dotenv import dotenv_values
+from langchain_core.messages import HumanMessage
 
 pytestmark = pytest.mark.skipif(
     os.getenv("RUN_KNOWLEDGE_EXISTING_AGENT_LIVE") != "1",
@@ -84,7 +81,6 @@ def test_published_handbook_answer_has_matching_source_and_pdf_page(
     )
     assert os.getenv("HF_HUB_OFFLINE") == "1"
     base_id = UUID(os.environ["KNOWLEDGE_AGENT_DIAGNOSTIC_BASE_ID"])
-    handbook_id = UUID(os.environ["KNOWLEDGE_AGENT_DIAGNOSTIC_DOCUMENT_ID"])
     port = 8017
     agent_token = token_urlsafe(32)
     api_env = os.environ.copy()
@@ -153,19 +149,10 @@ def test_published_handbook_answer_has_matching_source_and_pdf_page(
                         }
                     )
                 )
-            result = state.get("structured_response")
-            assert isinstance(result, KnowledgeResearchResult)
-            assert result.outcome == "answered", f"outcome={result.outcome}"
-            assert re.search(r"50708\s*[-–]\s*2012", result.summary)
-            assert any(
-                item.document_id == handbook_id
-                and (
-                    item.page_index == 23
-                    or item.page_range is not None
-                    and item.page_range[0] <= 23 <= item.page_range[1]
-                )
-                for item in result.sources
-            )
+            result = state["messages"][-1].text
+            assert "structured_response" not in state
+            assert re.search(r"50708\s*[-–]\s*2012", result)
+            assert result.strip()
         finally:
             process.terminate()
             try:

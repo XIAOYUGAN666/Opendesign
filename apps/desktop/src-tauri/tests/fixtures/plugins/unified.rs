@@ -31,10 +31,10 @@ pub fn prepare_unified_fixture(package_id: &str, directory: &Path) -> PathBuf {
         br#"{"type":"object","additionalProperties":false,"properties":{}}"#,
     )
     .unwrap();
-    let module = directory.join("provider/fixture_engineering");
+    let module = directory.join("connector/fixture_engineering");
     std::fs::create_dir_all(&module).unwrap();
     std::fs::copy(
-        source.join("provider/fixture_engineering/managed_bootstrap.py"),
+        source.join("connector/fixture_engineering/managed_bootstrap.py"),
         module.join("managed_bootstrap.py"),
     )
     .unwrap();
@@ -49,11 +49,11 @@ pub fn fixture_signed_release() -> desktop_core::plugins::host::catalog::SignedR
         types::ReleaseManifestV1,
     };
     use ed25519_dalek::{Signer, SigningKey};
-    // Legacy v1 is deliberately retained solely to exercise the active production trust seam.
-    // The actual source/staged native declaration is startup2 and is not this synthetic receipt.
+    // The synthetic signed receipt exercises the production trust seam without producing an executable artifact.
     let mut release = super::release();
     release["packageId"] = serde_json::json!("fixture-engineering");
     release["module"] = serde_json::json!("fixture_engineering.managed_bootstrap");
+    release["components"][0]["kind"] = serde_json::json!("connector");
     release["components"][0]["id"] = serde_json::json!("fixture-engineering");
     let release: ReleaseManifestV1 = serde_json::from_value(release).unwrap();
     let mut signed = SignedReleaseV1 {

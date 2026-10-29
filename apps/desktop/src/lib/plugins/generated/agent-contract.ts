@@ -36,129 +36,6 @@ export interface paths {
     readonly patch?: never;
     readonly trace?: never;
   };
-  readonly "/plugin-runtime/connectors/{connector_id}/diagnostics/application-info": {
-    readonly parameters: {
-      readonly query?: never;
-      readonly header?: never;
-      readonly path?: never;
-      readonly cookie?: never;
-    };
-    readonly get?: never;
-    readonly put?: never;
-    readonly post: {
-      readonly parameters: {
-        readonly query?: never;
-        readonly header?: never;
-        readonly path: {
-          readonly connector_id: string;
-        };
-        readonly cookie?: never;
-      };
-      readonly requestBody: {
-        readonly content: {
-          readonly "application/json": components["schemas"]["RFEMDiagnosticV2"];
-        };
-      };
-      readonly responses: {
-        /** @description Successful response */
-        readonly 200: {
-          headers: {
-            readonly [name: string]: unknown;
-          };
-          content: {
-            readonly "application/json": components["schemas"]["DiagnosticResponseV2"];
-          };
-        };
-      };
-    };
-    readonly delete?: never;
-    readonly options?: never;
-    readonly head?: never;
-    readonly patch?: never;
-    readonly trace?: never;
-  };
-  readonly "/plugin-runtime/connectors/{connector_id}/diagnostics/mcp": {
-    readonly parameters: {
-      readonly query?: never;
-      readonly header?: never;
-      readonly path?: never;
-      readonly cookie?: never;
-    };
-    readonly get?: never;
-    readonly put?: never;
-    readonly post: {
-      readonly parameters: {
-        readonly query?: never;
-        readonly header?: never;
-        readonly path: {
-          readonly connector_id: string;
-        };
-        readonly cookie?: never;
-      };
-      readonly requestBody: {
-        readonly content: {
-          readonly "application/json": components["schemas"]["ExpectedConnectorV1"];
-        };
-      };
-      readonly responses: {
-        /** @description Successful response */
-        readonly 200: {
-          headers: {
-            readonly [name: string]: unknown;
-          };
-          content: {
-            readonly "application/json": components["schemas"]["DiagnosticResponseV1"];
-          };
-        };
-      };
-    };
-    readonly delete?: never;
-    readonly options?: never;
-    readonly head?: never;
-    readonly patch?: never;
-    readonly trace?: never;
-  };
-  readonly "/plugin-runtime/connectors/{connector_id}/diagnostics/rfem": {
-    readonly parameters: {
-      readonly query?: never;
-      readonly header?: never;
-      readonly path?: never;
-      readonly cookie?: never;
-    };
-    readonly get?: never;
-    readonly put?: never;
-    readonly post: {
-      readonly parameters: {
-        readonly query?: never;
-        readonly header?: never;
-        readonly path: {
-          readonly connector_id: string;
-        };
-        readonly cookie?: never;
-      };
-      readonly requestBody: {
-        readonly content: {
-          readonly "application/json": components["schemas"]["RFEMDiagnosticV1"];
-        };
-      };
-      readonly responses: {
-        /** @description Successful response */
-        readonly 200: {
-          headers: {
-            readonly [name: string]: unknown;
-          };
-          content: {
-            readonly "application/json": components["schemas"]["DiagnosticResponseV1"];
-          };
-        };
-      };
-    };
-    readonly delete?: never;
-    readonly options?: never;
-    readonly head?: never;
-    readonly patch?: never;
-    readonly trace?: never;
-  };
   readonly "/plugin-runtime/connectors/{connector_id}/drain": {
     readonly parameters: {
       readonly query?: never;
@@ -695,6 +572,8 @@ export interface components {
        * Format: password
        */
       readonly bearerToken: string;
+      /** Connectorbuildid */
+      readonly connectorBuildId: string;
       /** Connectorinstanceid */
       readonly connectorInstanceId: string;
       /** Generation */
@@ -703,10 +582,6 @@ export interface components {
       readonly packageId: string;
       /** Pluginversion */
       readonly pluginVersion: string;
-      /** Providerbuildid */
-      readonly providerBuildId: string;
-      /** Softwareidentity */
-      readonly softwareIdentity: string;
       /** Toolcatalogdigest */
       readonly toolCatalogDigest: string;
       /** Url */
@@ -723,22 +598,8 @@ export interface components {
       readonly bearerToken: string;
       /** Configurationrevision */
       readonly configurationRevision: number;
-      /**
-       * Connectionstate
-       * @enum {string}
-       */
-      readonly connectionState:
-        | "unverified"
-        | "missingSecret"
-        | "storedUnverified"
-        | "softwareUnavailable"
-        | "unsupportedSoftwareVersion"
-        | "verifying"
-        | "authenticationFailed"
-        | "authorizationRestricted"
-        | "quotaRestricted"
-        | "apiAccessRestricted"
-        | "connected";
+      /** Connectorbuildid */
+      readonly connectorBuildId: string;
       /** Connectorinstanceid */
       readonly connectorInstanceId: string;
       /** Generation */
@@ -750,14 +611,10 @@ export interface components {
       };
       /** Pluginversion */
       readonly pluginVersion: string;
-      /** Providerbuildid */
-      readonly providerBuildId: string;
       /** Resourcerevision */
       readonly resourceRevision: number;
       /** Secretrevision */
       readonly secretRevision: number;
-      /** Softwareidentity */
-      readonly softwareIdentity: string;
       /** Toolcatalogdigest */
       readonly toolCatalogDigest: string;
       /** Url */
@@ -773,86 +630,6 @@ export interface components {
       readonly inFlight: number;
       /** Status */
       readonly status: string;
-    };
-    /** DiagnosticResponseV1 */
-    readonly DiagnosticResponseV1: {
-      /**
-       * Kind
-       * @enum {string}
-       */
-      readonly kind: "mcp" | "health" | "applicationInfo";
-      /**
-       * Schemaversion
-       * @default 1
-       * @constant
-       */
-      readonly schemaVersion: 1;
-      /**
-       * Status
-       * @enum {string}
-       */
-      readonly status: "ready" | "connected";
-      /**
-       * Toolcatalogdigest
-       * @default null
-       */
-      readonly toolCatalogDigest: string | null;
-    };
-    /** DiagnosticResponseV2 */
-    readonly DiagnosticResponseV2: {
-      /**
-       * Failurecategory
-       * @default null
-       */
-      readonly failureCategory:
-        | (
-            | "authenticationFailed"
-            | "authorizationRestricted"
-            | "quotaRestricted"
-            | "apiAccessRestricted"
-            | "softwareUnavailable"
-            | "unsupportedSoftwareVersion"
-            | "transportUnavailable"
-            | "resultUnknown"
-          )
-        | null;
-      /** Generation */
-      readonly generation: number;
-      /**
-       * Kind
-       * @constant
-       */
-      readonly kind: "applicationInfo";
-      /** Operationid */
-      readonly operationId: string;
-      /** Resourcerevision */
-      readonly resourceRevision: number;
-      /** Revision */
-      readonly revision: number;
-      /**
-       * Schemaversion
-       * @default 2
-       * @constant
-       */
-      readonly schemaVersion: 2;
-      /** Secretrevision */
-      readonly secretRevision: number;
-      /**
-       * Status
-       * @enum {string}
-       */
-      readonly status:
-        | "unverified"
-        | "missingSecret"
-        | "storedUnverified"
-        | "softwareUnavailable"
-        | "unsupportedSoftwareVersion"
-        | "verifying"
-        | "authenticationFailed"
-        | "authorizationRestricted"
-        | "quotaRestricted"
-        | "apiAccessRestricted"
-        | "connected";
     };
     /** DrainResponseV1 */
     readonly DrainResponseV1: {
@@ -912,7 +689,7 @@ export interface components {
     };
     /**
      * HostExecutionObservationV1
-     * @description Host safety projection, not the Provider's lifecycle wire protocol.
+     * @description Host safety projection, not the Connector's lifecycle wire protocol.
      */
     readonly HostExecutionObservationV1: {
       /** Agemilliseconds */
@@ -1021,11 +798,11 @@ export interface components {
       readonly configuration: components["schemas"]["PluginConfigurationV1"];
       /** Configurationrevision */
       readonly configurationRevision: number;
+      /** Connectorbuildid */
+      readonly connectorBuildId: string;
       readonly identity: components["schemas"]["PluginIdentityV2"];
       /** Pluginversion */
       readonly pluginVersion: string;
-      /** Providerbuildid */
-      readonly providerBuildId: string;
       /** Resourcerevision */
       readonly resourceRevision: number;
       /**
@@ -1050,11 +827,11 @@ export interface components {
       readonly configuration: components["schemas"]["PluginConfigurationV1"];
       /** Configurationrevision */
       readonly configurationRevision: number;
+      /** Connectorbuildid */
+      readonly connectorBuildId: string;
       readonly identity: components["schemas"]["PluginIdentityV2"];
       /** Pluginversion */
       readonly pluginVersion: string;
-      /** Providerbuildid */
-      readonly providerBuildId: string;
       /** Resourcerevision */
       readonly resourceRevision: number;
       /**
@@ -1076,7 +853,7 @@ export interface components {
        * @enum {string}
        */
       readonly action:
-        "update" | "uninstall" | "purge" | "configure" | "verify" | "activate";
+        "update" | "uninstall" | "purge" | "configure" | "activate";
       /** Expectedrevision */
       readonly expectedRevision: number;
       /**
@@ -1111,7 +888,7 @@ export interface components {
        * @enum {string}
        */
       readonly action:
-        "update" | "uninstall" | "purge" | "configure" | "verify" | "activate";
+        "update" | "uninstall" | "purge" | "configure" | "activate";
       /** Expectedrevision */
       readonly expectedRevision: number;
       /** Operationid */
@@ -1199,11 +976,11 @@ export interface components {
       readonly artifactVariantId: string;
       /** Configurationrevision */
       readonly configurationRevision: number;
+      /** Connectorbuildid */
+      readonly connectorBuildId: string;
       readonly identity: components["schemas"]["PluginIdentityV2"];
       /** Pluginversion */
       readonly pluginVersion: string;
-      /** Providerbuildid */
-      readonly providerBuildId: string;
       /** Resourcerevision */
       readonly resourceRevision: number;
       /** Secretrevision */
@@ -1354,36 +1131,6 @@ export interface components {
        */
       readonly schemaVersion: 1;
     };
-    /** RFEMDiagnosticV1 */
-    readonly RFEMDiagnosticV1: {
-      /** Expectedgeneration */
-      readonly expectedGeneration: number;
-      /** Expectedrevision */
-      readonly expectedRevision: number;
-      /**
-       * Kind
-       * @enum {string}
-       */
-      readonly kind: "health" | "applicationInfo";
-    };
-    /** RFEMDiagnosticV2 */
-    readonly RFEMDiagnosticV2: {
-      /** Expectedgeneration */
-      readonly expectedGeneration: number;
-      /** Expectedresourcerevision */
-      readonly expectedResourceRevision: number;
-      /** Expectedrevision */
-      readonly expectedRevision: number;
-      /** Expectedsecretrevision */
-      readonly expectedSecretRevision: number;
-      /**
-       * Kind
-       * @constant
-       */
-      readonly kind: "applicationInfo";
-      /** Operationid */
-      readonly operationId: string;
-    };
     /** SecretSlotStatusV1 */
     readonly SecretSlotStatusV1: {
       /** Componentid */
@@ -1396,22 +1143,6 @@ export interface components {
       readonly requiredForEngineering: boolean;
       /** Revision */
       readonly revision: number;
-      /**
-       * Status
-       * @enum {string}
-       */
-      readonly status:
-        | "unverified"
-        | "missingSecret"
-        | "storedUnverified"
-        | "softwareUnavailable"
-        | "unsupportedSoftwareVersion"
-        | "verifying"
-        | "authenticationFailed"
-        | "authorizationRestricted"
-        | "quotaRestricted"
-        | "apiAccessRestricted"
-        | "connected";
     };
     /**
      * Tool

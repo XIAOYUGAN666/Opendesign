@@ -108,25 +108,12 @@ intent_request!(UpdatePluginRequestV1);
 intent_request!(UninstallPluginRequestV2);
 intent_request!(PurgePluginRequestV1);
 intent_request!(RetryPluginRequestV2);
-intent_request!(ReconnectPluginRequestV1);
+intent_request!(ConnectPluginRequestV1);
 
 use super::{
     host::types::{PluginError, MAX_REVISION},
     manager::PluginManagerState,
 };
-
-/// Narrow connection intent; actual verification is integrated by its runtime owner.
-#[derive(Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct VerifyPluginConnectionRequestV1 {
-    #[serde(deserialize_with = "deserialize_package_id")]
-    pub package_id: String,
-    #[serde(deserialize_with = "deserialize_revision")]
-    #[schemars(range(min = 1, max = MAX_REVISION))]
-    pub expected_revision: u64,
-    #[serde(deserialize_with = "deserialize_request_id")]
-    pub request_id: Uuid,
-}
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -164,9 +151,8 @@ pub struct HostContractV3 {
     pub standard_manifest: super::host::manifest::StandardPluginManifest,
     pub native_extension: super::host::types::NativeExtensionV1,
     pub plugin_configuration: super::host::types::PluginConfigurationV1,
-    pub plugin: super::host::types::PluginViewV2,
-    pub verify_plugin_connection_request: VerifyPluginConnectionRequestV1,
-    pub reconnect_plugin_request: ReconnectPluginRequestV1,
+    pub plugin: super::host::types::PluginViewV3,
+    pub connect_plugin_request: ConnectPluginRequestV1,
     pub set_plugin_configuration_request: SetPluginConfigurationRequestV1,
     pub signed_marketplace: super::host::types::SignedMarketplaceV1,
     pub install_request: InstallPluginRequestV3,
@@ -483,15 +469,15 @@ fn emit_generic(app: &tauri::AppHandle, plugin: &super::host::types::PluginViewV
 #[tauri::command]
 pub async fn list_plugins(
     state: tauri::State<'_, PluginManagerState>,
-) -> Result<Vec<super::host::types::PluginViewV2>, PluginError> {
-    state.manager()?.list()
+) -> Result<Vec<super::host::types::PluginViewV3>, PluginError> {
+    state.manager()?.list_v3().await
 }
 /// Refresh the protected official source; callers cannot supply a URL or trust root.
 #[tauri::command]
 pub async fn refresh_plugin_marketplace(
     state: tauri::State<'_, PluginManagerState>,
     app: tauri::AppHandle,
-) -> Result<Vec<super::host::types::PluginViewV2>, PluginError> {
+) -> Result<Vec<super::host::types::PluginViewV3>, PluginError> {
     let manager = state.manager()?;
     let result = manager.refresh_marketplace().await;
     // A failed tree can still authenticate a revocation. Notify the UI to reread
@@ -501,14 +487,15 @@ pub async fn refresh_plugin_marketplace(
             emit_generic(&app, &plugin);
         }
     }
-    result
+    result?;
+    manager.list_v3().await
 }
 #[tauri::command]
 pub async fn get_plugin(
     package_id: String,
     state: tauri::State<'_, PluginManagerState>,
-) -> Result<super::host::types::PluginViewV2, PluginError> {
-    state.manager()?.get(&package_id)
+) -> Result<super::host::types::PluginViewV3, PluginError> {
+    state.manager()?.get_v3(&package_id).await
 }
 #[tauri::command]
 pub async fn install_plugin(
@@ -527,10 +514,16 @@ pub async fn set_plugin_enabled(
     request: SetPluginEnabledRequestV1,
     state: tauri::State<'_, PluginManagerState>,
     app: tauri::AppHandle,
-) -> Result<super::host::types::PluginViewV2, PluginError> {
-    let plugin = state.manager()?.set_enabled(request).await?;
+) -> Result<super::host::types::PluginViewV3, PluginError> {
+    let package_id = request.package_id.clone();
+    let enabled = request.enabled;
+    let manager = state.manager()?;
+    let plugin = manager.set_enabled(request).await?;
+    if enabled {
+        let _ = manager.ensure_enabled_connector(&package_id).await;
+    }
     emit_generic(&app, &plugin);
-    Ok(plugin)
+    manager.get_v3(&package_id).await
 }
 
 #[tauri::command]
@@ -538,10 +531,12 @@ pub async fn set_plugin_skill_enabled(
     request: SetPluginSkillEnabledRequestV1,
     state: tauri::State<'_, PluginManagerState>,
     app: tauri::AppHandle,
-) -> Result<super::host::types::PluginViewV2, PluginError> {
-    let plugin = state.manager()?.set_skill_enabled(request).await?;
+) -> Result<super::host::types::PluginViewV3, PluginError> {
+    let package_id = request.package_id.clone();
+    let manager = state.manager()?;
+    let plugin = manager.set_skill_enabled(request).await?;
     emit_generic(&app, &plugin);
-    Ok(plugin)
+    manager.get_v3(&package_id).await
 }
 
 #[tauri::command]
@@ -607,10 +602,12 @@ pub async fn retry_plugin(
     request: RetryPluginRequestV2,
     state: tauri::State<'_, PluginManagerState>,
     app: tauri::AppHandle,
-) -> Result<super::host::types::PluginViewV2, PluginError> {
-    let plugin = state.manager()?.retry_generic(request).await?;
+) -> Result<super::host::types::PluginViewV3, PluginError> {
+    let package_id = request.package_id.clone();
+    let manager = state.manager()?;
+    let plugin = manager.retry_generic(request).await?;
     emit_generic(&app, &plugin);
-    Ok(plugin)
+    manager.get_v3(&package_id).await
 }
 #[tauri::command]
 pub async fn cancel_plugin_operation(
@@ -630,8 +627,11 @@ pub async fn get_plugin_operation(
 pub async fn set_plugin_config(
     request: SetPluginConfigurationRequestV1,
     state: tauri::State<'_, PluginManagerState>,
-) -> Result<super::host::types::PluginViewV2, PluginError> {
-    state.manager()?.set_configuration(request).await
+) -> Result<super::host::types::PluginViewV3, PluginError> {
+    let package_id = request.package_id.clone();
+    let manager = state.manager()?;
+    manager.set_configuration(request).await?;
+    manager.get_v3(&package_id).await
 }
 #[tauri::command]
 pub async fn get_plugin_configuration(
@@ -641,35 +641,31 @@ pub async fn get_plugin_configuration(
     state.manager()?.get_configuration(&package_id)
 }
 #[tauri::command]
-pub async fn verify_plugin_connection(
-    request: VerifyPluginConnectionRequestV1,
+pub async fn connect_plugin(
+    request: ConnectPluginRequestV1,
     state: tauri::State<'_, PluginManagerState>,
-) -> Result<super::host::types::PluginViewV2, PluginError> {
-    state.manager()?.verify_connection(request).await
-}
-#[tauri::command]
-pub async fn reconnect_plugin(
-    request: ReconnectPluginRequestV1,
-    state: tauri::State<'_, PluginManagerState>,
-    app: tauri::AppHandle,
-) -> Result<super::host::types::PluginViewV2, PluginError> {
-    let plugin = state.manager()?.reconnect(request).await?;
-    emit_generic(&app, &plugin);
-    Ok(plugin)
+) -> Result<super::host::types::PluginViewV3, PluginError> {
+    state.manager()?.connect_plugin(request).await
 }
 #[tauri::command]
 pub async fn set_plugin_secret(
     request: SetPluginSecretRequestV1,
     state: tauri::State<'_, PluginManagerState>,
-) -> Result<super::host::types::PluginViewV2, PluginError> {
-    state.manager()?.set_secret_generic(request).await
+) -> Result<super::host::types::PluginViewV3, PluginError> {
+    let package_id = request.package_id.clone();
+    let manager = state.manager()?;
+    manager.set_secret_generic(request).await?;
+    manager.get_v3(&package_id).await
 }
 #[tauri::command]
 pub async fn delete_plugin_secret(
     request: DeletePluginSecretRequestV1,
     state: tauri::State<'_, PluginManagerState>,
-) -> Result<super::host::types::PluginViewV2, PluginError> {
-    state.manager()?.delete_secret_generic(request).await
+) -> Result<super::host::types::PluginViewV3, PluginError> {
+    let package_id = request.package_id.clone();
+    let manager = state.manager()?;
+    manager.delete_secret_generic(request).await?;
+    manager.get_v3(&package_id).await
 }
 #[tauri::command]
 pub async fn uninstall_plugin(

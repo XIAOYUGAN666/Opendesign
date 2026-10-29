@@ -1,49 +1,86 @@
 "use client";
 
 import { useAuiState } from "@assistant-ui/react";
-import { useCallback, useState, type ReactNode } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 
 import { useOptionalAgentServerRuntime } from "@/components/MyAssistant";
-import { ArtifactVisibilityProvider } from "@/components/chat/conversation/conversation-header";
+import { TaskPresentationProvider } from "@/components/chat/task-presentation";
+import {
+  SidePanelProvider,
+  useSidePanel,
+} from "@/components/chat/sidepanel/sidepanel-context";
 import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/components/ui/resizable";
-import {
-  readPersistedArtifactVisibility,
-  writePersistedArtifactVisibility,
-} from "@/lib/chat/artifact-visibility-preference";
+
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 
 type ChatPanelsProps = {
-  readonly artifact: ReactNode;
-  readonly artifactVisible: boolean;
+  readonly sidepanel: ReactNode;
+  readonly sidepanelVisible: boolean;
+  readonly onOpenChange?: (open: boolean) => void;
   readonly children: ReactNode;
 };
 
-function ChatPanels({ artifact, artifactVisible, children }: ChatPanelsProps) {
+function ChatPanels({
+  sidepanel,
+  sidepanelVisible,
+  children,
+  onOpenChange,
+}: ChatPanelsProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(true);
+  useEffect(() => {
+    const node = host.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) =>
+      setWide(
+        entry.contentRect.width >=
+          56 *
+            (parseFloat(getComputedStyle(document.documentElement).fontSize) ||
+              16),
+      ),
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
   return (
-    <ResizablePanelGroup className="h-full" orientation="horizontal">
-      <ResizablePanel defaultSize="70%" minSize="40%" maxSize="80%">
-        {children}
-      </ResizablePanel>
-      {artifactVisible ? (
-        <>
-          <ResizableHandle aria-label="调整对话与产物区域宽度" withHandle />
-          <ResizablePanel defaultSize="30%" minSize="20%" maxSize="60%">
-            {artifact}
-          </ResizablePanel>
-        </>
-      ) : null}
-    </ResizablePanelGroup>
+    <div ref={host} className="h-full min-w-0">
+      <ResizablePanelGroup className="h-full" orientation="horizontal">
+        <ResizablePanel defaultSize="60%" minSize="24rem">
+          {children}
+        </ResizablePanel>
+        {sidepanelVisible && wide ? (
+          <>
+            <ResizableHandle aria-label="调整对话与右侧栏宽度" withHandle />
+            <ResizablePanel defaultSize="40%" minSize="22rem">
+              {sidepanel}
+            </ResizablePanel>
+          </>
+        ) : null}
+      </ResizablePanelGroup>
+      {!wide && (
+        <Sheet open={sidepanelVisible} onOpenChange={onOpenChange}>
+          <SheetContent
+            showCloseButton={false}
+            className="data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
+          >
+            <SheetTitle className="sr-only">子智能体会话</SheetTitle>
+            {sidepanel}
+          </SheetContent>
+        </Sheet>
+      )}
+    </div>
   );
 }
 
 function ReadyChatPanels({
-  artifact,
+  sidepanel,
   children,
 }: {
-  readonly artifact: ReactNode;
+  readonly sidepanel: ReactNode;
   readonly children: ReactNode;
 }) {
   const isEmpty = useAuiState((state) => state.thread.isEmpty);
@@ -56,59 +93,39 @@ function ReadyChatPanels({
   const threadId = activeThread?.id ?? mainThreadId;
   const remoteId = activeThread?.remoteId;
 
-  const [localVisibility, setLocalVisibility] = useState<
-    Record<string, boolean>
-  >({});
-  const [persistedVisibility, setPersistedVisibility] = useState<
-    Record<string, boolean>
-  >(readPersistedArtifactVisibility);
-
-  const isCurrentOpen =
-    (threadId ? localVisibility[threadId] : undefined) ??
-    (remoteId ? localVisibility[remoteId] : undefined) ??
-    (threadId ? persistedVisibility[threadId] : undefined) ??
-    (remoteId ? persistedVisibility[remoteId] : undefined) ??
-    false;
-
-  const onArtifactOpenChange = useCallback(
-    (nextOpen: boolean) => {
-      const keys = [threadId, remoteId].filter((id): id is string =>
-        Boolean(id),
-      );
-      if (keys.length === 0) return;
-
-      setLocalVisibility((prev) => {
-        const next = { ...prev };
-        for (const key of keys) {
-          next[key] = nextOpen;
-        }
-        return next;
-      });
-
-      setPersistedVisibility((prev) => {
-        const next = { ...prev };
-        for (const key of keys) {
-          next[key] = nextOpen;
-        }
-        writePersistedArtifactVisibility(next);
-        return next;
-      });
-    },
-    [remoteId, threadId],
-  );
-
+  const runtime = useOptionalAgentServerRuntime();
+  const connection =
+    runtime?.state.phase === "ready" ? runtime.state.connection : undefined;
+  const connectionKey = `${connection?.agentServerUrl ?? "default"}|${connection?.assistantId ?? "agent"}`;
   return (
-    <ArtifactVisibilityProvider
-      onOpenChange={onArtifactOpenChange}
-      open={isCurrentOpen}
+    <SidePanelProvider owner={{ connectionKey, threadId, remoteId }}>
+      <TaskPresentationProvider>
+        <OwnedPanels sidepanel={sidepanel} isEmpty={isEmpty}>
+          {children}
+        </OwnedPanels>
+      </TaskPresentationProvider>
+    </SidePanelProvider>
+  );
+}
+
+function OwnedPanels({
+  sidepanel,
+  isEmpty,
+  children,
+}: {
+  sidepanel: ReactNode;
+  isEmpty: boolean;
+  children: ReactNode;
+}) {
+  const panel = useSidePanel();
+  return (
+    <ChatPanels
+      sidepanel={sidepanel}
+      sidepanelVisible={!isEmpty && panel.open}
+      onOpenChange={panel.onOpenChange}
     >
-      <ChatPanels
-        artifact={artifact}
-        artifactVisible={!isEmpty && isCurrentOpen}
-      >
-        {children}
-      </ChatPanels>
-    </ArtifactVisibilityProvider>
+      {children}
+    </ChatPanels>
   );
 }
 
@@ -116,26 +133,23 @@ const NOOP_OPEN_CHANGE = () => undefined;
 
 export default function ChatLayout({
   children,
-  artifact,
+  sidepanel,
 }: {
   children: ReactNode;
-  artifact: ReactNode;
+  sidepanel: ReactNode;
 }) {
   const runtime = useOptionalAgentServerRuntime();
 
   return (
     <div className="h-full min-h-0 min-w-0 overflow-hidden">
       {runtime?.state.phase === "ready" ? (
-        <ReadyChatPanels artifact={artifact}>{children}</ReadyChatPanels>
+        <ReadyChatPanels sidepanel={sidepanel}>{children}</ReadyChatPanels>
       ) : (
-        <ArtifactVisibilityProvider
-          onOpenChange={NOOP_OPEN_CHANGE}
-          open={false}
-        >
-          <ChatPanels artifact={artifact} artifactVisible={false}>
+        <SidePanelProvider onOpenChange={NOOP_OPEN_CHANGE} open={false}>
+          <ChatPanels sidepanel={sidepanel} sidepanelVisible={false}>
             {children}
           </ChatPanels>
-        </ArtifactVisibilityProvider>
+        </SidePanelProvider>
       )}
     </div>
   );

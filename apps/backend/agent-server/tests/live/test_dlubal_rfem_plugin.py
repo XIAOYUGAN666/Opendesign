@@ -98,7 +98,7 @@ async def _start_provider(
         "credential": {"fieldId": "dlubal-api-key", "revision": 1, "value": credential},
         "data": {"executionDatabase": database},
         "software": {"safeIdentity": "si_" + uuid4().hex, "build": "6.14.0013.249"},
-        "providerBuildId": release["providerBuildId"],
+        "connectorBuildId": release["connectorBuildId"],
     }
     process = await asyncio.create_subprocess_exec(
         str(artifact_root / "runtime/python/python.exe"),
@@ -132,12 +132,11 @@ def _descriptor(
         packageId=release["packageId"],
         pluginVersion=release["pluginVersion"],
         artifactVariantId=release["artifactVariantId"],
-        providerBuildId=release["providerBuildId"],
+        connectorBuildId=release["connectorBuildId"],
         generation=generation,
         url=f"http://127.0.0.1:{port}/mcp",
         bearerToken=token,
         toolCatalogDigest=release["toolCatalogDigest"],
-        softwareIdentity="si_" + uuid4().hex,
     )
 
 

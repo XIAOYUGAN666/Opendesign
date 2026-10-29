@@ -103,10 +103,10 @@ pub struct PublisherScope {
     pub marketplace_packages: BTreeSet<String>,
 }
 
-/// Reuse common V1 structural checks while retaining the actual signed startup V2 bytes.
-/// This is not a startup decoder; V2 root/receipt equality is checked by manifest::verify_receipt.
+/// Reuse common structural checks while preserving the signed startup-version bytes.
+/// Recognition of old signed releases does not authorize their execution.
 pub(crate) fn validate_release_structure(release: &ReleaseManifestV1) -> Result<(), PluginError> {
-    if !matches!(release.startup_envelope_version, 1 | 2) {
+    if !matches!(release.startup_envelope_version, 1..=3) {
         return Err(PluginError::InvalidContract);
     }
     let mut common = release.clone();

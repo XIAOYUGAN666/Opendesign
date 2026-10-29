@@ -97,7 +97,7 @@ async def test_factory_finally_keeps_hitl_scope_and_next_message_captures_latest
         if preview.publication.resourceRevision != preview.publication.configuration.effectiveResourceRevision:
             raise PluginRuntimeError("resourceNotReady")
         value = {**descriptor(), **preview.publication.model_dump(include=set(run_scope.PluginResourceReferenceV2.model_fields)),
-            "connectionState": "connected", "ordinaryConfiguration": deepcopy(preview.publication.configuration.values)}
+            "ordinaryConfiguration": deepcopy(preview.publication.configuration.values)}
         value["generation"] = len(captures) + 1
         connection = ConnectorDescriptorV2.model_validate(value, context={"publications": {"dlubal-rfem": preview.publication}})
         selected = await preferences.read(connection.identity, preview)

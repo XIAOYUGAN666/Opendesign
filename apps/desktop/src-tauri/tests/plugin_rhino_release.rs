@@ -15,7 +15,7 @@ mod rhino_release;
 fn rhino_release_shape_round_trips_exactly_with_native_identity() {
     let value = rhino_release::release();
     let decoded = ReleaseManifestV1::decode(&serde_json::to_vec(&value).unwrap())
-        .expect("signed Rhino provider-plus-native manifest is valid");
+        .expect("signed Rhino connector-plus-native manifest is valid");
     Package::validate_release(&decoded).expect("release matches Rhino package policy");
     let actual = serde_json::to_value(decoded).unwrap();
 
@@ -26,7 +26,7 @@ fn rhino_release_shape_round_trips_exactly_with_native_identity() {
     assert_eq!(
         actual["components"],
         json!([
-            {"kind":"provider", "id":"rhino"},
+            {"kind":"connector", "id":"rhino"},
             {"kind":"native", "id":"rhino-mcp-bridge"}
         ])
     );
@@ -79,7 +79,7 @@ struct NativeReleaseTree {
 
 fn native_release_tree(mismatch: Option<&str>) -> NativeReleaseTree {
     let files = vec![
-        ("runtime/python/python.exe", b"provider-fixture".to_vec()),
+        ("runtime/python/python.exe", b"connector-fixture".to_vec()),
         (
             "native/rhino-mcp-bridge-0.1.0-rh8-win.yak",
             b"yak-fixture".to_vec(),
@@ -90,7 +90,7 @@ fn native_release_tree(mismatch: Option<&str>) -> NativeReleaseTree {
             b"{\"normalizationVersion\":1,\"tools\":[]}".to_vec(),
         ),
         (
-            "contracts/provider-build.json",
+            "contracts/connector-build.json",
             b"{\"buildInputs\":[]}".to_vec(),
         ),
         ("SBOM.spdx.json", b"test sbom".to_vec()),
@@ -99,7 +99,7 @@ fn native_release_tree(mismatch: Option<&str>) -> NativeReleaseTree {
     let mut value = rhino_release::release();
     value["native"]["sha256"] = json!(sha256(&files[1].1));
     value["native"]["contractDigest"] = json!(sha256(&files[2].1));
-    value["providerBuildId"] = json!(sha256(&files[4].1));
+    value["connectorBuildId"] = json!(sha256(&files[4].1));
     value["toolCatalogDigest"] = json!(sha256(&canonical_bytes(&tool_catalog).unwrap()));
     value["sbomDigest"] = json!(sha256(&files[5].1));
 
@@ -117,7 +117,7 @@ fn native_release_tree(mismatch: Option<&str>) -> NativeReleaseTree {
     match mismatch {
         Some("native") => value["native"]["sha256"] = json!(sha256(b"another yak")),
         Some("contract") => value["native"]["contractDigest"] = json!(sha256(b"other contract")),
-        Some("provider") => value["providerBuildId"] = json!(sha256(b"other provider build")),
+        Some("connector") => value["connectorBuildId"] = json!(sha256(b"other connector build")),
         Some("tool") => value["toolCatalogDigest"] = json!(sha256(b"other tool catalog")),
         Some("sbom") => value["sbomDigest"] = json!(sha256(b"other sbom")),
         Some("files") => value["filesDigest"] = json!(sha256(b"other file manifest")),
@@ -157,18 +157,18 @@ fn native_release_tree(mismatch: Option<&str>) -> NativeReleaseTree {
 }
 
 #[test]
-fn composite_provider_and_yak_layout_verifies_without_rfem_preview_or_notices() {
+fn composite_connector_and_yak_layout_verifies_without_rfem_preview_or_notices() {
     let tree = native_release_tree(None);
 
     tree.installer
         .verify_directory(&tree.directory, &tree.release)
-        .expect("verified Provider + Yak release layout");
+        .expect("verified connector + Yak release layout");
 }
 
 #[test]
 fn composite_layout_rejects_each_mismatched_signed_digest_before_activation() {
     for mismatch in [
-        "native", "contract", "provider", "tool", "sbom", "files", "file",
+        "native", "contract", "connector", "tool", "sbom", "files", "file",
     ] {
         let tree = native_release_tree(Some(mismatch));
 

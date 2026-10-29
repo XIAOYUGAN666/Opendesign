@@ -1,257 +1,276 @@
 "use client";
-
-import { createContext, useContext, useMemo, type ComponentProps } from "react";
 import {
-  MessagePartPrimitive,
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentProps,
+} from "react";
+import {
   MessagePrimitive,
   ReadonlyThreadProvider,
-  ThreadPrimitive,
   useExternalMessageConverter,
   useAuiState,
+  type ThreadMessage,
   type ToolCallMessagePartComponent,
-  type SourceMessagePartComponent,
 } from "@assistant-ui/react";
 import {
-  convertLangChainBaseMessage,
+  useLangChainState,
   useLangChainStream,
   useLangChainSubagents,
+  convertLangChainBaseMessage,
   type LangChainBaseMessage,
-  type SubagentDiscoverySnapshot,
 } from "@assistant-ui/react-langchain";
-import { useMessages, useValues, type AnyStream } from "@langchain/react";
-import { isMcpAppUri } from "@assistant-ui/core";
-import { TaskCard } from "@/components/assistant-ui/elements/task-card";
 import {
-  taskLabel,
-  taskMeta,
-  taskStateOf,
-  useTaskElapsed,
   formatElapsed,
+  useTaskElapsed,
 } from "@/components/assistant-ui/utils/task";
-import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
-import { Reasoning } from "@/components/assistant-ui/elements/reasoning.aui";
-import { File } from "@/components/assistant-ui/elements/file";
-import { Image } from "@/components/assistant-ui/elements/image";
+import { assembledToBaseMessage } from "@langchain/langgraph-sdk/stream";
+import { useChannel, useMessages } from "@langchain/react";
 import {
-  ToolFallback,
-  ToolFallbackApproval,
-  ToolFallbackError,
-  formatUnknownValue,
-  offersInterruptAction,
-} from "@/components/assistant-ui/elements/tool-fallback.aui";
-
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Button } from "@/components/ui/button";
+import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
+import {
+  type TaskSelection,
+  taskSelectionKey,
+  useSidePanel,
+} from "./sidepanel/sidepanel-context";
+import type { ReactNode } from "react";
 export type PartComponents = NonNullable<
   ComponentProps<typeof MessagePrimitive.Parts>["components"]
 >;
-const ContentComponents = createContext<PartComponents | undefined>(undefined);
-type TaskView = {
-  stream: AnyStream;
-  subagents: ReadonlyMap<string, SubagentDiscoverySnapshot>;
-  stateMessages?: readonly LangChainBaseMessage[];
+type Snapshot =
+  ReturnType<typeof useLangChainSubagents> extends ReadonlyMap<string, infer T>
+    ? T
+    : never;
+type Entry = { snapshot: Snapshot; selection: TaskSelection; ordinal: number };
+type TaskIndex = {
+  phase: "loading" | "unavailable" | "ready";
+  entries: readonly Entry[];
 };
-const NativeTaskView = createContext<TaskView | undefined>(undefined);
-function useTaskView() {
-  const inherited = useContext(NativeTaskView);
+const IndexContext = createContext<TaskIndex>({
+  phase: "loading",
+  entries: [],
+});
+function projectTaskIndex(
+  agents: ReturnType<typeof useLangChainSubagents>,
+  stream: ReturnType<typeof useLangChainStream>,
+  owner: ReturnType<typeof useSidePanel>["owner"],
+): TaskIndex {
+  if (
+    !stream ||
+    stream.isThreadLoading ||
+    stream.threadId !== (owner.remoteId ?? owner.threadId)
+  )
+    return { phase: "loading", entries: [] };
+  const owners = new Map<string, string>();
+  const ordered: string[] = [];
+  for (const message of stream.messages) {
+    const calls = "tool_calls" in message ? message.tool_calls : undefined;
+    if (!Array.isArray(calls)) continue;
+    for (const call of calls) {
+      if (!agents.has(call.id)) {
+        if (call.name === "task")
+          return {
+            phase: stream.isLoading ? "loading" : "unavailable",
+            entries: [],
+          };
+        continue;
+      }
+      if (owners.has(call.id) && owners.get(call.id) !== message.id)
+        return { phase: "unavailable", entries: [] };
+      owners.set(call.id, message.id ?? "");
+      if (!ordered.includes(call.id)) ordered.push(call.id);
+    }
+  }
+  const entries: Entry[] = [];
+  for (const id of ordered) {
+    const snapshot = agents.get(id)!;
+    if (!owners.get(id)) return { phase: "unavailable", entries: [] };
+    entries.push({
+      snapshot,
+      ordinal: entries.length + 1,
+      selection: {
+        connectionKey: owner.connectionKey,
+        threadId: stream.threadId!,
+        ownerMessageId: owners.get(id)!,
+        parentTaskIds: [],
+        toolCallId: id,
+      },
+    });
+  }
+  // Nested calls keep their actual discovery parent chain; never infer namespace IDs.
+  for (const snapshot of agents.values()) {
+    if (!snapshot.parentId) continue;
+    const parent = entries.find((e) => e.snapshot.id === snapshot.parentId);
+    if (!parent) continue;
+    entries.push({
+      snapshot,
+      ordinal: entries.length + 1,
+      selection: {
+        ...parent.selection,
+        parentTaskIds: [...parent.selection.parentTaskIds, parent.snapshot.id],
+        toolCallId: snapshot.id,
+      },
+    });
+  }
+  return { phase: "ready", entries };
+}
+export function TaskPresentationProvider({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const agents = useLangChainSubagents();
   const stream = useLangChainStream();
-  const subagents = useLangChainSubagents();
-  return useMemo(
-    () => inherited ?? (stream ? { stream, subagents } : undefined),
-    [inherited, stream, subagents],
+  const panel = useSidePanel();
+  const index = projectTaskIndex(agents, stream, panel.owner);
+  useEffect(() => {
+    if (
+      index.phase === "ready" &&
+      panel.selection &&
+      !index.entries.some(
+        (e) =>
+          taskSelectionKey(e.selection) === taskSelectionKey(panel.selection!),
+      )
+    )
+      panel.clearSelection();
+  }, [index, panel]);
+  return (
+    <IndexContext.Provider value={index}>{children}</IndexContext.Provider>
   );
 }
-const EMPTY_ACTION_OWNERS: ReadonlySet<string> = new Set();
-const ActionOwners = createContext(EMPTY_ACTION_OWNERS);
-const Source: SourceMessagePartComponent = ({ title, url }) => (
-  <a href={url && /^https?:\/\//i.test(url) ? url : undefined} rel="noreferrer">
-    {title ?? url}
-  </a>
-);
-
-// Registry TaskGroup has no content/action slots. This public composition keeps
-// reasoning, optional content renderers and the existing sole approval owner.
-function TaskMessage() {
-  const content = useContext(ContentComponents);
-  const components = useMemo(
-    () => ({
-      Text: MarkdownText,
-      Reasoning,
-      Source,
-      File,
-      Image,
-      ...content,
-      ChainOfThought: undefined,
-      tools: { ...content?.tools, Fallback: TaskTool },
-    }),
-    [content],
+export const useTaskIndex = () => useContext(IndexContext);
+function TaskRow({ entry, onSelect }: { entry: Entry; onSelect: () => void }) {
+  const { snapshot, ordinal } = entry;
+  const parentRunning = !!useLangChainStream()?.isLoading;
+  const panel = useSidePanel();
+  const selected =
+    panel.selection &&
+    taskSelectionKey(panel.selection) === taskSelectionKey(entry.selection);
+  const timing = {
+    startedAt: snapshot.startedAt.getTime(),
+    ...(snapshot.completedAt
+      ? { completedAt: snapshot.completedAt.getTime() }
+      : {}),
+  };
+  const elapsed = useTaskElapsed(
+    timing,
+    snapshot.status === "running" && parentRunning,
+    true,
   );
   return (
-    <MessagePrimitive.Root className="flex min-w-0 flex-col gap-1 text-xs leading-relaxed">
-      <MessagePrimitive.Parts components={components} />
-    </MessagePrimitive.Root>
+    <li>
+      <Button
+        variant="ghost"
+        aria-pressed={!!selected}
+        className="h-auto w-full justify-start gap-2 py-2 text-left"
+        onClick={onSelect}
+      >
+        <span
+          aria-hidden="true"
+          className={
+            snapshot.status === "error" ? "text-destructive" : "text-primary"
+          }
+        >
+          ●
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">
+            {snapshot.name} · 调用 {ordinal}
+          </span>
+          <span className="line-clamp-2 whitespace-normal text-xs text-muted-foreground">
+            {snapshot.taskInput || "任务描述未提供"}
+          </span>
+        </span>
+        <span className="shrink-0 text-right text-xs">
+          <span className="block">
+            {snapshot.status === "complete"
+              ? "已完成"
+              : snapshot.status === "error"
+                ? "运行失败"
+                : parentRunning
+                  ? "运行中"
+                  : "状态未确认"}
+          </span>
+          {elapsed !== undefined && <span>{formatElapsed(elapsed)}</span>}
+        </span>
+      </Button>
+    </li>
   );
 }
-function TaskTool(props: ComponentProps<ToolCallMessagePartComponent>) {
-  const content = useContext(ContentComponents);
-  const ownedToolCallIds = useContext(ActionOwners);
-  const view = useTaskView();
-  // Streaming ToolMessage envelopes omit status. The canonical child state
-  // carries the actual outcome; correlate by the native tool-call id.
-  const result = view?.stateMessages?.findLast(
-    (message) =>
-      message._getType() === "tool" &&
-      message.tool_call_id === props.toolCallId,
-  );
-  const isError = result ? result.status === "error" : props.isError;
+export function SubagentSelector() {
+  const index = useTaskIndex();
+  const panel = useSidePanel();
+  const [open, setOpen] = useState(false);
   if (
-    (props.messages !== undefined || view?.subagents.has(props.toolCallId)) &&
-    !isMcpAppUri(props.mcp?.app?.resourceUri)
+    index.phase === "loading" ||
+    (index.phase === "ready" && !index.entries.length)
   )
+    return null;
+  if (index.phase === "unavailable")
     return (
-      <TaskCardContent
-        {...props}
-        isError={isError}
-        contentComponents={content}
-        hideActions={ownedToolCallIds.has(props.toolCallId)}
-      />
+      <span className="text-xs text-muted-foreground">
+        子智能体记录暂不可用
+      </span>
     );
-  const tools = content?.tools;
-  const Fallback =
-    tools && "Override" in tools
-      ? tools.Override
-      : (tools?.Fallback ?? ToolFallback);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <Button variant="ghost" size="sm" data-subagent-selector-trigger />
+        }
+      >
+        {index.entries.length} 个子智能体
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-96 max-w-[calc(100vw-2rem)] p-1">
+        <ul
+          aria-label="子智能体调用"
+          className="max-h-[min(24rem,var(--available-height))] overflow-auto"
+        >
+          {index.entries.map((entry) => (
+            <TaskRow
+              key={taskSelectionKey(entry.selection)}
+              entry={entry}
+              onSelect={() => {
+                panel.selectTask(entry.selection);
+                setOpen(false);
+              }}
+            />
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  );
+}
+function DelegationTool(props: ComponentProps<ToolCallMessagePartComponent>) {
+  const agents = useLangChainSubagents();
+  if (
+    props.toolName !== "task" &&
+    !agents.has(props.toolCallId) &&
+    props.messages === undefined
+  )
+    return <ToolFallback {...props} />;
   return (
     <div
-      className="contents"
+      className="text-sm text-muted-foreground"
+      data-slot="delegation-call"
       data-tool-call-id={props.toolCallId}
-      data-tool-error={isError}
     >
-      <Fallback {...props} isError={isError} />
+      调用子智能体 ·{" "}
+      {agents.get(props.toolCallId)?.name ??
+        String(props.args?.subagent_type ?? props.toolName)}
     </div>
   );
 }
-
-function ScopedTaskMessages({
-  view,
-  target,
-}: {
-  view: TaskView;
-  target: SubagentDiscoverySnapshot;
-}) {
-  const messages = useMessages(view.stream, target);
-  const state = useValues<{ messages?: LangChainBaseMessage[] }>(
-    view.stream,
-    target,
-  );
-  const scope = useMemo(
-    () => ({ ...view, stateMessages: state?.messages }),
-    [view, state?.messages],
-  );
-  const converted = useExternalMessageConverter({
-    messages,
-    callback: convertLangChainBaseMessage,
-    isRunning: target.status === "running",
-  });
-  return (
-    <NativeTaskView.Provider value={scope}>
-      <ReadonlyThreadProvider messages={converted}>
-        <ThreadPrimitive.Messages>
-          {() => <TaskMessage />}
-        </ThreadPrimitive.Messages>
-      </ReadonlyThreadProvider>
-    </NativeTaskView.Provider>
-  );
-}
-
-function TaskTranscript({
-  view,
-  toolCallId,
-}: {
-  view: TaskView | undefined;
-  toolCallId: string;
-}) {
-  const target = view?.subagents.get(toolCallId);
-  return view && target ? (
-    <ScopedTaskMessages view={view} target={target} />
-  ) : (
-    <MessagePartPrimitive.Messages components={{ Message: TaskMessage }} />
-  );
-}
-export function TaskCardContent({
-  contentComponents,
-  hideActions = false,
-  ...part
-}: ComponentProps<ToolCallMessagePartComponent> & {
-  contentComponents?: PartComponents;
-  hideActions?: boolean;
-}) {
-  const view = useTaskView();
-  const elapsed = useTaskElapsed(
-    part.timing,
-    part.status.type === "running" || part.status.type === "requires-action",
-  );
-  const canAnswer = useAuiState(
-    (state) => state.thread.capabilities.answerToolCall,
-  );
-  const showError =
-    part.status.type === "incomplete" && part.status.error != null;
-  const pending =
-    part.approval == null ||
-    (part.approval.approved === undefined &&
-      part.approval.resolution === undefined);
-  const actions =
-    part.status.type === "requires-action" &&
-    pending &&
-    offersInterruptAction(part.status, part.approval, part.interrupt) &&
-    (canAnswer || part.approval?.prompt) ? (
-      <ToolFallbackApproval
-        addResult={part.addResult}
-        resume={part.resume}
-        respondToApproval={part.respondToApproval}
-        status={part.status}
-        interrupt={part.interrupt}
-        approval={part.approval}
-      />
-    ) : undefined;
-  const result =
-    showError || part.result !== undefined ? (
-      <>
-        {showError && <ToolFallbackError status={part.status} />}
-        {part.result !== undefined &&
-          (typeof part.result === "string" ? (
-            <p className="m-0 whitespace-pre-wrap">{part.result}</p>
-          ) : (
-            <pre className="m-0 overflow-x-auto whitespace-pre-wrap">
-              {formatUnknownValue(part.result, 2)}
-            </pre>
-          ))}
-      </>
-    ) : undefined;
-  return (
-    <ContentComponents.Provider value={contentComponents}>
-      <TaskCard
-        data-tool-call-id={part.toolCallId}
-        label={taskLabel(part.toolName, part.args)}
-        meta={taskMeta(part.args)}
-        state={taskStateOf(part.status, part.isError)}
-        elapsed={elapsed === undefined ? undefined : formatElapsed(elapsed)}
-        actions={hideActions ? undefined : actions}
-        result={result}
-      >
-        {view?.subagents.has(part.toolCallId) || part.messages?.length ? (
-          <ActionOwners.Provider value={EMPTY_ACTION_OWNERS}>
-            <TaskTranscript view={view} toolCallId={part.toolCallId} />
-          </ActionOwners.Provider>
-        ) : undefined}
-      </TaskCard>
-    </ContentComponents.Provider>
-  );
-}
-
-/** Render the official grouping's original indices; no task discovery or storage. */
 export function TaskGroupContent({
   group,
   contentComponents,
-  externallyOwnedToolCallIds = EMPTY_ACTION_OWNERS,
 }: {
   group: MessagePrimitive.GroupedParts.GroupPart;
   contentComponents?: PartComponents;
@@ -261,23 +280,190 @@ export function TaskGroupContent({
     () => ({
       ...contentComponents,
       ChainOfThought: undefined,
-      tools: { ...contentComponents?.tools, Fallback: TaskTool },
+      tools: { ...contentComponents?.tools, Fallback: DelegationTool },
     }),
     [contentComponents],
   );
   return (
-    <ActionOwners.Provider value={externallyOwnedToolCallIds}>
-      <ContentComponents.Provider value={contentComponents}>
-        <div className="flex min-w-0 flex-col gap-2">
-          {group.indices.map((index) => (
-            <MessagePrimitive.PartByIndex
-              key={index}
-              index={index}
-              components={components}
-            />
-          ))}
-        </div>
-      </ContentComponents.Provider>
-    </ActionOwners.Provider>
+    <div className="flex min-w-0 flex-col gap-2">
+      {group.indices.map((index) => (
+        <MessagePrimitive.PartByIndex
+          key={index}
+          index={index}
+          components={components}
+        />
+      ))}
+    </div>
+  );
+}
+export function ScopedTaskMessages({
+  selection,
+  children,
+}: {
+  selection: TaskSelection;
+  children: (input: {
+    activityInput: {
+      threadId: string;
+      taskToolCallId: string;
+      ui: readonly unknown[];
+      isRunning: boolean;
+      isLoading: boolean;
+      pending: boolean;
+      error: unknown;
+    };
+    phase: "loading" | "ready" | "unconfirmed";
+    retryRead: () => void;
+  }) => ReactNode;
+}) {
+  const stream = useLangChainStream();
+  const rootMessages = useAuiState((s) => s.thread.messages);
+  const rootUi = useLangChainState<readonly unknown[]>("ui", EMPTY_UI);
+  const nativeMessages = useMemo(() => {
+    let messages: readonly ThreadMessage[] = rootMessages;
+    for (const id of [...selection.parentTaskIds, selection.toolCallId]) {
+      const parts = messages
+        .flatMap<ThreadMessage["content"][number]>((m) => [...m.content])
+        .filter((p) => p.type === "tool-call" && p.toolCallId === id);
+      if (parts.length !== 1 || parts[0]?.type !== "tool-call")
+        return undefined;
+      const nested = parts[0].messages;
+      if (!nested) return undefined;
+      messages = nested;
+    }
+    return messages;
+  }, [rootMessages, selection.parentTaskIds, selection.toolCallId]);
+  const index = useTaskIndex();
+  const panel = useSidePanel();
+  const [attempt, retry] = useState(0);
+  const entry = index.entries.find(
+    (e) => taskSelectionKey(e.selection) === taskSelectionKey(selection),
+  );
+  const current =
+    selection.connectionKey === panel.owner.connectionKey &&
+    selection.threadId === stream?.threadId;
+  return stream && entry && current ? (
+    <BoundTask
+      key={taskSelectionKey(selection) + attempt}
+      stream={stream}
+      nativeMessages={nativeMessages}
+      rootUi={rootUi}
+      target={entry.snapshot}
+      retryRead={() => retry((v) => v + 1)}
+    >
+      {children}
+    </BoundTask>
+  ) : (
+    <p role="status" className="p-4 text-sm text-muted-foreground">
+      {index.phase === "loading"
+        ? "正在读取子智能体记录…"
+        : "子智能体记录暂不可用"}
+    </p>
+  );
+}
+const EMPTY_UI: readonly unknown[] = [];
+const VALUE_CHANNEL = ["values"] as const;
+function BoundTask({
+  stream,
+  nativeMessages,
+  rootUi,
+  target,
+  children,
+  retryRead,
+}: {
+  stream: NonNullable<ReturnType<typeof useLangChainStream>>;
+  target: Snapshot;
+  nativeMessages?: readonly ThreadMessage[];
+  rootUi: readonly unknown[];
+  children: ComponentProps<typeof ScopedTaskMessages>["children"];
+  retryRead: () => void;
+}) {
+  const messages = useMessages(stream, target);
+  // The locked SDK values/messages projections end at a model pause. The
+  // public raw channel projection resumes and replays; retain a bounded buffer
+  // and select only events at the exact official namespace, never descendants.
+  const events = useChannel(stream, VALUE_CHANNEL, target, { bufferSize: 64 });
+  const state = useMemo(
+    () =>
+      events.findLast(
+        (event) =>
+          event.method === "values" &&
+          event.params.namespace.length === target.namespace.length &&
+          event.params.namespace.every(
+            (part, index) => part === target.namespace[index],
+          ),
+      )?.params.data as
+        | { messages?: LangChainBaseMessage[]; ui?: readonly unknown[] }
+        | undefined,
+    [events, target.namespace],
+  );
+  const visibleMessages = useMemo(() => {
+    if (target.status === "running" || !state?.messages) return messages;
+    return state.messages.map((message) => {
+      const record = message as LangChainBaseMessage & {
+        type?: string;
+        contentBlocks?: Parameters<typeof assembledToBaseMessage>[0]["blocks"];
+      };
+      return record.type === "ai" &&
+        record.content == null &&
+        record.contentBlocks
+        ? assembledToBaseMessage({
+            id: record.id,
+            role: "ai",
+            blocks: record.contentBlocks,
+          })
+        : message;
+    });
+  }, [messages, state, target.status]);
+  const [timedOut, setTimedOut] = useState(false);
+  const ready =
+    (nativeMessages?.length ?? 0) > 0 ||
+    state !== undefined ||
+    messages.length > 0;
+  useEffect(() => {
+    if (ready) return;
+    const timer = setTimeout(() => setTimedOut(true), 15000);
+    return () => clearTimeout(timer);
+  }, [ready]);
+  const converted = useExternalMessageConverter({
+    messages: visibleMessages,
+    callback: convertLangChainBaseMessage,
+    isRunning: target.status === "running" && stream.isLoading,
+  });
+  const input = {
+    threadId: stream.threadId!,
+    taskToolCallId: target.id,
+    // The installed adapter already composes exact-namespace native transcripts.
+    // SDK selectors currently include descendant values at depth 1; never let
+    // those overwrite the native transcript or publish sibling activity.
+    ui: [
+      ...(state?.ui ?? []),
+      ...rootUi,
+      ...(nativeMessages ?? []).flatMap((m) =>
+        m.content.flatMap((p) =>
+          p.type === "data" && p.name === "run_activity"
+            ? [{ name: "run_activity", props: p.data }]
+            : [],
+        ),
+      ),
+    ],
+    isRunning: target.status === "running" && stream.isLoading,
+    isLoading: !ready && !timedOut,
+    pending: false,
+    error: target.error,
+  };
+  return (
+    <ReadonlyThreadProvider
+      messages={
+        target.status === "running" && nativeMessages?.length
+          ? nativeMessages
+          : converted
+      }
+    >
+      {children({
+        activityInput: input,
+        phase: ready ? "ready" : timedOut ? "unconfirmed" : "loading",
+        retryRead,
+      })}
+    </ReadonlyThreadProvider>
   );
 }

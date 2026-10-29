@@ -8,11 +8,12 @@ const frontendPort = process.env.E2E_FRONTEND_PORT ?? "3000";
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  testMatch: knowledgeFixture ? "knowledge-subagent.spec.ts" : undefined,
+  outputDir: process.env.E2E_OUTPUT_DIR ?? "test-results",
+  testMatch: knowledgeFixture ? ["knowledge-subagent.spec.ts", "subagent-sidebar.spec.ts"] : undefined,
   testIgnore: [
     "browser-development.spec.ts",
     "compatibility/**",
-    ...(knowledgeFixture ? [] : ["knowledge-subagent.spec.ts"]),
+    ...(knowledgeFixture ? [] : ["knowledge-subagent.spec.ts", "subagent-sidebar.spec.ts"]),
   ],
   // The deterministic LangGraph fixture owns process-global marker state and
   // must not be shared by concurrent browser specs.
@@ -45,7 +46,7 @@ export default defineConfig({
       env: {
         ...process.env,
         NEXT_PUBLIC_E2E: "1",
-        NEXT_DIST_DIR: ".next/e2e",
+        NEXT_DIST_DIR: process.env.NEXT_DIST_DIR ?? ".next/e2e",
         NEXT_PUBLIC_SKILL_E2E_FIXTURE: "1",
         NEXT_PUBLIC_E2E_AGENT_SERVER_URL: "http://127.0.0.1:8123",
         NEXT_PUBLIC_E2E_AGENT_SERVER_TOKEN: "e2e-development-access-token",

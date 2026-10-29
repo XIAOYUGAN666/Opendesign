@@ -177,8 +177,8 @@ it("reads configuration once after an unknown write without replaying or verifyi
     .fn()
     .mockRejectedValue({ category: "resultUnknown" });
   const getConfiguration = jest.fn().mockResolvedValue(configuration);
-  const verifyConnection = jest.fn();
-  const client = fake({ setConfiguration, getConfiguration, verifyConnection });
+  const connect = jest.fn();
+  const client = fake({ setConfiguration, getConfiguration, connect });
   const { result } = renderHook(() => usePluginLifecycle(client));
   await waitFor(() => expect(result.current.state.phase).toBe("ready"));
   const request = {
@@ -194,7 +194,7 @@ it("reads configuration once after an unknown write without replaying or verifyi
   expect(saved).toEqual({ configuration, outcome: "unconfirmed" });
   expect(setConfiguration).toHaveBeenCalledTimes(1);
   expect(getConfiguration).toHaveBeenCalledTimes(1);
-  expect(verifyConnection).not.toHaveBeenCalled();
+  expect(connect).not.toHaveBeenCalled();
 });
 it("preserves unknown outcome when configuration readback fails", async () => {
   const client = fake({

@@ -15,7 +15,7 @@ pub fn release() -> Value {
         "mcp": {"transport": "streamable-http", "path": "/mcp"},
         "software": {"product": "dlubal-rfem", "major": 6, "supportedBuilds": ["6.14.0013.249"]},
         "adapter": {"distribution": "dlubal.api", "version": "2.14.13"},
-        "providerBuildId": format!("sha256:{}", "a".repeat(64)),
+        "connectorBuildId": format!("sha256:{}", "a".repeat(64)),
         "toolCatalogDigest": format!("sha256:{}", "b".repeat(64)),
         "configurationSchemaVersion": 1,
         "filesDigest": format!("sha256:{}", "c".repeat(64)),

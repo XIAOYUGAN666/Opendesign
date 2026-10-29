@@ -207,7 +207,7 @@ async def test_stable_preference_survives_generation_and_unrelated_tool_change()
         mode="json", by_alias=True
     )
     refreshed_payload.update(
-        pluginVersion="0.2.0", resourceRevision=2, providerBuildId="sha256:" + "b" * 64
+        pluginVersion="0.2.0", resourceRevision=2, connectorBuildId="sha256:" + "b" * 64
     )
     refreshed = VerifiedToolPreviewV1(
         InstalledPluginPublicationV1.model_validate(refreshed_payload)

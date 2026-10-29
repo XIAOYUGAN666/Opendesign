@@ -662,13 +662,13 @@ fn package_acceptance_without_software_survives_expiry_and_keeps_runtime_compati
     ));
     assert!(c.trust().verify_installed(receipt, &accepted).is_ok());
     assert!(accepted
-        .verify_compatibility(receipt, 1, 1, 2, "synthetic-1")
+        .verify_compatibility(receipt, 1, 1, 3, "synthetic-1")
         .is_ok());
     assert!(accepted
-        .verify_compatibility(receipt, 1, 1, 2, "unsupported")
+        .verify_compatibility(receipt, 1, 1, 3, "unsupported")
         .is_err());
     assert!(accepted
-        .verify_compatibility(receipt, 2, 1, 2, "synthetic-1")
+        .verify_compatibility(receipt, 2, 1, 3, "synthetic-1")
         .is_err());
     assert!(InstallationAcceptanceV1::accept_package(
         &verified,

@@ -48,7 +48,7 @@ import {
 import { newRequestId, type PluginHostClient } from "@/lib/plugins/client";
 import type { components } from "@/lib/plugins/generated/agent-contract";
 import type {
-  PluginViewV2,
+  PluginViewV3,
   PluginOperationV3,
 } from "@/lib/plugins/generated/host-contract.v3";
 import type { InitialConfigurationIntent } from "./plugin-detail-types";
@@ -76,7 +76,7 @@ export function PluginDetail({
   configurationIntent = null,
   onConfigurationIntentConsumed,
 }: {
-  readonly plugin: PluginViewV2;
+  readonly plugin: PluginViewV3;
   readonly client: PluginHostClient;
   readonly connection?: AgentServerConnection;
   readonly nativeRuntime: boolean;
@@ -106,21 +106,6 @@ export function PluginDetail({
   } | null>(null);
   const promptedInstallOperations = useRef(new Set<string>());
   const promptScope = `${plugin.packageId}\0${connection?.agentServerUrl}\0${connection?.uiAccessToken}\0${connection?.assistantId}`;
-  const [registeredVerifyAction, setVerifyAction] = useState<{
-    scope: string;
-    client: PluginHostClient;
-    action: { run: () => void; disabled: boolean; pending: boolean };
-  } | null>(null);
-  const verifyAction =
-    registeredVerifyAction?.scope === promptScope &&
-    registeredVerifyAction.client === client
-      ? registeredVerifyAction.action
-      : null;
-  const handleVerifyActionChange = useCallback(
-    (action: { run: () => void; disabled: boolean; pending: boolean } | null) =>
-      setVerifyAction(action ? { scope: promptScope, client, action } : null),
-    [promptScope, client],
-  );
   useLayoutEffect(() => {
     if (!interactive) installAttempt.current = null;
     return () => {
@@ -155,7 +140,7 @@ export function PluginDetail({
         )
           return;
         if (
-          view.connectionSettings.secretSlots.some(
+          view.secretSlots.some(
             (slot) => slot.requiredForEngineering && !slot.configured,
           )
         ) {
@@ -187,8 +172,11 @@ export function PluginDetail({
     };
   }, [identity]);
   const [snapshot, setSnapshot] = useState<{ key: string; value: Snapshot }>();
-  const [rhinoReconnectPending, setRhinoReconnectPending] = useState<string | null>(null);
-  const [pending, setPending] = useState<{ key: string; token: symbol }>();
+  const [pending, setPending] = useState<{
+    key: string;
+    token: symbol;
+    intent: "connection" | "operation";
+  }>();
   const [permissionPending, setPermissionPending] = useState<{
     key: string;
     client: PluginHostClient;
@@ -233,7 +221,6 @@ export function PluginDetail({
   const permissionBusy =
     (permissionPending?.key === promptScope &&
       permissionPending.client === client) ||
-    pending?.key === identity ||
     operation?.state === "queued" ||
     operation?.state === "running";
   const resourceBusy =
@@ -246,8 +233,12 @@ export function PluginDetail({
     operation?.state === "running";
   const showError = useCallback(
     (error: unknown, source?: "metadata" | "reconnect") => {
-      if (preferenceScope.current?.key !== promptScope || preferenceScope.current.client !== client) return;
-      if (source === "metadata" && currentIdentity.current !== identity) return;
+      if (
+        preferenceScope.current?.key !== promptScope ||
+        preferenceScope.current.client !== client
+      )
+        return;
+      if (currentIdentity.current !== identity) return;
       const noticeIdentity = currentIdentity.current;
       if (!noticeIdentity) return;
       const token = Symbol();
@@ -261,7 +252,7 @@ export function PluginDetail({
         message: pluginDetailErrorMessage(category),
         source,
       });
-      if (category === "pluginBusy" && source !== "metadata") {
+      if (category === "pluginBusy" && source === undefined) {
         const read = connection
           ? createPluginAgentClient(connection).tools(plugin.packageId)
           : Promise.reject();
@@ -353,10 +344,44 @@ export function PluginDetail({
     expectedRevision: plugin.revision,
     requestId: newRequestId(),
   });
+  const connectBusy =
+    pending?.key === identity ||
+    operation?.state === "queued" ||
+    operation?.state === "running";
+  const connectToSoftware = async () => {
+    if (!nativeRuntime || connectBusy || currentIdentity.current !== identity)
+      return;
+    const token = Symbol();
+    setPending({ key: identity, token, intent: "connection" });
+    noticeToken.current = null;
+    setNotice(undefined);
+    try {
+      const latest = await client.get(plugin.packageId);
+      if (currentIdentity.current !== identity)
+        throw { category: "connectionChanged" };
+      if (
+        latest.packageId !== plugin.packageId ||
+        latest.installationState === "notInstalled"
+      )
+        throw { category: "contractViolation" };
+      await client.connect({
+        ...request(),
+        expectedRevision: latest.revision,
+      });
+      if (currentIdentity.current === identity) {
+        setNotice(undefined);
+        await onRefresh();
+      }
+    } catch (error) {
+      showError(error, "reconnect");
+    } finally {
+      setPending((value) => (value?.token === token ? undefined : value));
+    }
+  };
   const run = async (action: () => Promise<unknown>, source?: "reconnect") => {
     if (resourceBusy) return;
     const token = Symbol();
-    setPending({ key: identity, token });
+    setPending({ key: identity, token, intent: "operation" });
     noticeToken.current = null;
     setNotice(undefined);
     try {
@@ -433,34 +458,41 @@ export function PluginDetail({
     if (currentIdentity.current === identity) onOperationStarted?.(value);
   };
   const installed = plugin.installationState !== "notInstalled";
-  const waitingForRhinoActivation =
-    plugin.packageId === "rhino" &&
-    plugin.installationState === "activationPending";
   const connectorStatus = pluginConnectionStatus(plugin);
-  const connectorCanRetry =
+  const installationCanRetry =
     installed &&
     !removalFailed &&
     (plugin.installationState === "repairRequired" ||
-      (plugin.installationState === "activationPending" &&
-        plugin.packageId !== "rhino" &&
-        plugin.packageId !== "dlubal-rfem") ||
+      plugin.installationState === "activationPending" ||
       installationIncomplete);
-  const connectorRetryLabel = installationIncomplete
+  const installationRecoveryLabel = installationIncomplete
     ? operation.kind === "update"
       ? "继续本次更新"
       : "继续本次安装"
-    : plugin.packageId === "rhino" || plugin.packageId === "dlubal-rfem"
+    : plugin.installationState === "repairRequired"
       ? "修复安装"
-      : "重试激活";
+      : "继续安装";
   return (
     <article className="min-w-0">
       <aside aria-label="插件详情" className="flex min-w-0 flex-col gap-8">
         <PluginOperationProgress
           operation={operation}
           onCancel={onCancelOperation}
-          onRetry={onRetryUninstall ? (id) => run(() => onRetryUninstall(id)) : undefined}
+          onRetry={
+            onRetryUninstall
+              ? (id) => run(() => onRetryUninstall(id))
+              : undefined
+          }
           retryDisabled={!nativeRuntime || !!resourceBusy}
         />
+        {plugin.error ? (
+          <section aria-label="插件状态" className="space-y-2" role="region">
+            <h3 className="font-medium">插件状态</h3>
+            <p role="status" className="text-sm text-muted-foreground">
+              {pluginDetailErrorMessage(plugin.error)}
+            </p>
+          </section>
+        ) : null}
         <section aria-label="概览" className="space-y-3">
           <h3 className="font-medium">概览</h3>
           <Separator className="h-px w-full" />
@@ -473,8 +505,8 @@ export function PluginDetail({
           />
           <PluginCapabilities plugin={plugin} />
         </section>
-        <section aria-label="连接器" className="space-y-3">
-          <h3 className="font-medium">连接器</h3>
+        <section aria-label="软件连接" className="space-y-3">
+          <h3 className="font-medium">软件连接</h3>
           <Separator className="h-px w-full" />
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm font-medium">{plugin.displayName}</p>
@@ -484,277 +516,217 @@ export function PluginDetail({
             >
               {connectorStatus}
             </Badge>
-            {(plugin.packageId === "rhino" ||
-              plugin.packageId === "dlubal-rfem") &&
-            installed ? (
+            {installed && plugin.softwareConnection ? (
               <Button
                 variant="outline"
                 size="sm"
                 className="ml-auto"
-                disabled={
-                  !nativeRuntime ||
-                  !!resourceBusy ||
-                  removalFailed ||
-                  !plugin.enabled ||
-                  (plugin.packageId === "dlubal-rfem" &&
-                    (!verifyAction || verifyAction.disabled))
-                }
-                onClick={() =>
-                  plugin.packageId === "dlubal-rfem"
-                    ? verifyAction?.run()
-                    : void (async () => {
-                        setRhinoReconnectPending(promptScope);
-                        try {
-                          await run(async () => {
-                            const result = await client.reconnect(request());
-                            if (!result.engineeringReady) throw { category: "bridgeRejected" };
-                          }, "reconnect");
-                        } finally {
-                          setRhinoReconnectPending((current) => current === promptScope ? null : current);
-                        }
-                      })()
-                }
+                disabled={!nativeRuntime || connectBusy || removalFailed}
+                onClick={() => void connectToSoftware()}
               >
-                {verifyAction?.pending || rhinoReconnectPending === promptScope ? "正在重新连接…" : "重新连接"}
+                {pending?.key === identity && pending.intent === "connection"
+                  ? "正在连接…"
+                  : "重新连接"}
               </Button>
             ) : null}
-            {connectorCanRetry ||
-            (plugin.packageId !== "dlubal-rfem" && verifyAction) ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      aria-label="连接器操作"
-                      variant="outline"
-                      size="icon"
-                      className="ml-auto"
-                    />
-                  }
-                >
-                  <MoreHorizontal aria-hidden="true" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuGroup>
-                    {connectorCanRetry ? (
+          </div>
+          {plugin.softwareConnection?.lastVerifiedAt ? (
+            <p className="text-xs text-muted-foreground">
+              上次连接确认：
+              {new Date(
+                plugin.softwareConnection.lastVerifiedAt * 1000,
+              ).toLocaleString()}
+            </p>
+          ) : null}
+          {notice?.key === identity && notice.source === "reconnect" ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              {notice.message}
+            </p>
+          ) : null}
+        </section>
+        {installed && plugin.secretSlots.length > 0 ? (
+          <PluginConfigurationPanel
+            plugin={plugin}
+            client={client}
+            initialIntent={configurationIntent}
+            onInitialIntentConsumed={() => onConfigurationIntentConsumed?.()}
+            nativeRuntime={nativeRuntime}
+            busy={!!resourceBusy || removalFailed}
+            onRefresh={onRefresh}
+            onRunQuickAction={onRunQuickAction}
+            onPendingChange={(value) =>
+              setConfigurationPending({ key: promptScope, client, value })
+            }
+          />
+        ) : null}
+        {!plugin.enabled && current?.tools.activeThreadIds.length ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            已关闭，现有任务仍在使用。关闭仅影响新任务。
+          </p>
+        ) : null}
+        <PluginActions target={actionsTarget}>
+          <div className="flex flex-wrap gap-2">
+            {!installed ? (
+              <Button
+                disabled={!nativeRuntime || resourceBusy || removalFailed}
+                onClick={() =>
+                  void run(async () => {
+                    const intent = request();
+                    const attempt = {
+                      packageId: intent.packageId,
+                      requestId: intent.requestId,
+                      operationId: undefined as string | undefined,
+                    };
+                    installAttempt.current = attempt;
+                    const result = await client.install(intent);
+                    if (installAttempt.current !== attempt) return;
+                    attempt.operationId = result.operationId;
+                    register(result);
+                    await inspectInstall(result);
+                  })
+                }
+              >
+                安装
+              </Button>
+            ) : (
+              <>
+                <Label>
+                  启用插件
+                  <Switch
+                    checked={plugin.enabled}
+                    disabled={!nativeRuntime || resourceBusy || removalFailed}
+                    onCheckedChange={() =>
+                      void run(() =>
+                        client.setEnabled({
+                          ...request(),
+                          enabled: !plugin.enabled,
+                        }),
+                      )
+                    }
+                  />
+                </Label>
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        aria-label="插件操作"
+                        variant="outline"
+                        size="icon"
+                      />
+                    }
+                  >
+                    <MoreHorizontal aria-hidden="true" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuGroup>
                       <DropdownMenuItem
                         disabled={
                           !nativeRuntime || !!resourceBusy || removalFailed
                         }
-                        onClick={() => void run(() => client.retry(request()))}
+                        onClick={() =>
+                          void run(async () => {
+                            register(await client.update(request()));
+                          })
+                        }
                       >
-                        {connectorRetryLabel}
+                        更新
                       </DropdownMenuItem>
-                    ) : null}
-                    {plugin.packageId !== "dlubal-rfem" && verifyAction ? (
+                      {installationCanRetry ? (
+                        <DropdownMenuItem
+                          disabled={
+                            !nativeRuntime || !!resourceBusy || removalFailed
+                          }
+                          onClick={() =>
+                            void run(() => client.retry(request()))
+                          }
+                        >
+                          {installationRecoveryLabel}
+                        </DropdownMenuItem>
+                      ) : null}
                       <DropdownMenuItem
-                        disabled={verifyAction.disabled}
-                        onClick={verifyAction.run}
+                        variant="destructive"
+                        disabled={
+                          !nativeRuntime || !!resourceBusy || removalFailed
+                        }
+                        onClick={() => setUninstallScope(identity)}
                       >
-                        验证连接
+                        卸载
                       </DropdownMenuItem>
-                    ) : null}
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : null}
-          </div>
-          {plugin.packageId === "dlubal-rfem" &&
-          plugin.connectionSettings.observation?.lastVerifiedAt ? (
-            <p className="text-xs text-muted-foreground">
-              上次连接确认：
-              {new Date(
-                plugin.connectionSettings.observation.lastVerifiedAt,
-              ).toLocaleString()}
-            </p>
-          ) : null}
-          {waitingForRhinoActivation &&
-          !(
-            operation?.state === "succeeded" &&
-            (operation.kind === "install" || operation.kind === "update")
-          ) ? (
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              请手动启动 Rhino；如果 Rhino
-              已打开，请保存工作后重新启动，以加载软件内插件。
-            </p>
-          ) : null}
-          {plugin.error ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              {pluginDetailErrorMessage(plugin.error)}
-            </p>
-          ) : null}
-          {installed && plugin.connectionSettings.secretSlots.length > 0 ? (
-            <PluginConfigurationPanel
-              plugin={plugin}
-              client={client}
-              initialIntent={configurationIntent}
-              onInitialIntentConsumed={() => onConfigurationIntentConsumed?.()}
-              nativeRuntime={nativeRuntime}
-              busy={!!resourceBusy || removalFailed}
-              onRefresh={onRefresh}
-              onRunQuickAction={onRunQuickAction}
-              onVerifyActionChange={handleVerifyActionChange}
-              onPendingChange={(value) =>
-                setConfigurationPending({ key: promptScope, client, value })
-              }
-            />
-          ) : null}
-          {!plugin.enabled && current?.tools.activeThreadIds.length ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              已关闭，现有任务仍在使用。关闭仅影响新任务。
-            </p>
-          ) : null}
-          <PluginActions target={actionsTarget}>
-            <div className="flex flex-wrap gap-2">
-              {!installed ? (
-                <Button
-                  disabled={!nativeRuntime || resourceBusy || removalFailed}
-                  onClick={() =>
-                    void run(async () => {
-                      const intent = request();
-                      const attempt = {
-                        packageId: intent.packageId,
-                        requestId: intent.requestId,
-                        operationId: undefined as string | undefined,
-                      };
-                      installAttempt.current = attempt;
-                      const result = await client.install(intent);
-                      if (installAttempt.current !== attempt) return;
-                      attempt.operationId = result.operationId;
-                      register(result);
-                      await inspectInstall(result);
-                    })
-                  }
+                    </DropdownMenuGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <AlertDialog
+                  key={identity}
+                  open={uninstallOpen}
+                  onOpenChange={(open) => {
+                    setUninstallScope(open ? identity : null);
+                    if (open) installAttempt.current = null;
+                    onInteractivityChange?.(!open);
+                  }}
                 >
-                  安装
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>
+                        卸载 {plugin.displayName}？
+                      </AlertDialogTitle>
+                      <AlertDialogDescription>
+                        卸载插件会移除已安装的插件，配置保留。正在使用的资源须先由运行任务释放。
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>取消</AlertDialogCancel>
+                      <AlertDialogAction
+                        disabled={
+                          !nativeRuntime || resourceBusy || removalFailed
+                        }
+                        onClick={() =>
+                          void run(async () => {
+                            register(await client.uninstall(request()));
+                          })
+                        }
+                      >
+                        确认卸载
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </>
+            )}
+          </div>
+        </PluginActions>
+        {notice?.key === identity && notice.source !== "reconnect" ? (
+          <div
+            role="status"
+            className="flex flex-col gap-2 text-sm text-muted-foreground"
+          >
+            {notice.message}
+            {notice.threadIds?.length === 0 &&
+            !notice.message.includes("无法定位") ? (
+              <p>当前无法定位占用会话。</p>
+            ) : null}
+            {notice.threadIds?.map((threadId, index) =>
+              onOpenThread ? (
+                <Button
+                  key={threadId}
+                  variant="outline"
+                  onClick={() => {
+                    void Promise.resolve(onOpenThread(threadId)).catch(
+                      showError,
+                    );
+                  }}
+                >
+                  打开正在使用插件的会话 {index + 1}
                 </Button>
-              ) : (
-                <>
-                  <Label>
-                    启用插件
-                    <Switch
-                      checked={plugin.enabled}
-                      disabled={!nativeRuntime || resourceBusy || removalFailed}
-                      onCheckedChange={() =>
-                        void run(() =>
-                          client.setEnabled({
-                            ...request(),
-                            enabled: !plugin.enabled,
-                          }),
-                        )
-                      }
-                    />
-                  </Label>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={
-                        <Button
-                          aria-label="插件操作"
-                          variant="outline"
-                          size="icon"
-                        />
-                      }
-                    >
-                      <MoreHorizontal aria-hidden="true" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuGroup>
-                        <DropdownMenuItem
-                          disabled={
-                            !nativeRuntime || !!resourceBusy || removalFailed
-                          }
-                          onClick={() =>
-                            void run(async () => {
-                              register(await client.update(request()));
-                            })
-                          }
-                        >
-                          更新
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          variant="destructive"
-                          disabled={
-                            !nativeRuntime || !!resourceBusy || removalFailed
-                          }
-                          onClick={() => setUninstallScope(identity)}
-                        >
-                          卸载
-                        </DropdownMenuItem>
-                      </DropdownMenuGroup>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                  <AlertDialog
-                    key={identity}
-                    open={uninstallOpen}
-                    onOpenChange={(open) => {
-                      setUninstallScope(open ? identity : null);
-                      if (open) installAttempt.current = null;
-                      onInteractivityChange?.(!open);
-                    }}
-                  >
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>
-                          卸载 {plugin.displayName}？
-                        </AlertDialogTitle>
-                        <AlertDialogDescription>
-                          卸载插件会移除已安装的插件，配置保留。正在使用的资源须先由运行任务释放。
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>取消</AlertDialogCancel>
-                        <AlertDialogAction
-                          disabled={
-                            !nativeRuntime || resourceBusy || removalFailed
-                          }
-                          onClick={() =>
-                            void run(async () => {
-                              register(await client.uninstall(request()));
-                            })
-                          }
-                        >
-                          确认卸载
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
-                </>
-              )}
-            </div>
-          </PluginActions>
-          {notice?.key === identity && !(notice.source === "reconnect" && plugin.engineeringReady) ? (
-            <div
-              role="status"
-              className="flex flex-col gap-2 text-sm text-muted-foreground"
-            >
-              {notice.message}
-              {notice.threadIds?.length === 0 &&
-              !notice.message.includes("无法定位") ? (
-                <p>当前无法定位占用会话。</p>
-              ) : null}
-              {notice.threadIds?.map((threadId, index) =>
-                onOpenThread ? (
-                  <Button
-                    key={threadId}
-                    variant="outline"
-                    onClick={() => {
-                      void Promise.resolve(onOpenThread(threadId)).catch(
-                        showError,
-                      );
-                    }}
-                  >
-                    打开正在使用插件的会话 {index + 1}
-                  </Button>
-                ) : null,
-              )}
-            </div>
-          ) : null}
-          <PluginToolsPanel
-            runtime={current?.tools}
-            preferences={current?.preferences}
-            busy={permissionBusy}
-            onPreference={(change) => void permission(change)}
-          />
-        </section>
+              ) : null,
+            )}
+          </div>
+        ) : null}
+        <PluginToolsPanel
+          runtime={current?.tools}
+          preferences={current?.preferences}
+          busy={permissionBusy}
+          onPreference={(change) => void permission(change)}
+        />
         <PluginSkillsPanel
           key={`${plugin.packageId}:${plugin.revision}`}
           plugin={plugin}

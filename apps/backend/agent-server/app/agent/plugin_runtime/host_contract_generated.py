@@ -1,9 +1,9 @@
 # Generated from Host plugin-configuration.schema.json; do not edit.
-# Host SHA256: be15d454060b63c490cf4e923656f7eca84f9c0bc9a02f99a12bca71d3c8c56a
+# Host SHA256: aaadfa43f3bb0364598a76512d05a900249f6dbc3e1ed42afcdc8b00ac1a067e
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 
@@ -17,7 +17,6 @@ class SecretSlotStatusV1(BaseModel):
     fieldId: StrictStr
     requiredForEngineering: StrictBool
     revision: StrictInt = Field(..., ge=0, le=9007199254740991)
-    status: Literal['unverified', 'missingSecret', 'storedUnverified', 'softwareUnavailable', 'unsupportedSoftwareVersion', 'verifying', 'authenticationFailed', 'authorizationRestricted', 'quotaRestricted', 'apiAccessRestricted', 'connected']
 
 
 class PluginConfigurationV1(BaseModel):

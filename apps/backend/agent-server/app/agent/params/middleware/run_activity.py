@@ -1,11 +1,13 @@
 """Root presentation facts; task execution and approval remain framework-owned."""
+
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
+from contextvars import ContextVar
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
-from dataclasses import replace
-from collections.abc import Awaitable, Callable
 
 from langchain.agents import AgentState
 from langchain.agents.middleware import AgentMiddleware
@@ -13,14 +15,26 @@ from langchain.agents.middleware.types import ModelRequest, ModelResponse
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import ensure_config
 from langgraph.graph.ui import AnyUIMessage, push_ui_message, ui_message_reducer
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    model_validator,
+)
 from pydantic.alias_generators import to_camel
 
 from app.agent.run_context import EffectiveRunContext
 
+_TASK_SCOPE: ContextVar[str | None] = ContextVar("activity_task_scope", default=None)
+
 
 class ActivityIdentity(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, alias_generator=to_camel, populate_by_name=True)
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, alias_generator=to_camel, populate_by_name=True
+    )
+    task_tool_call_id: str | None = Field(default=None, min_length=1, max_length=512)
     schema_version: Literal[1] = 1
     thread_id: UUID
     logical_run_id: UUID
@@ -50,7 +64,9 @@ class SourceActivityRecord(ActivityIdentity):
     classification: Literal["commentary", "answer", "attention"]
 
 
-RunActivityRecord = Annotated[RunSummaryRecord | SourceActivityRecord, Field(discriminator="record_kind")]
+RunActivityRecord = Annotated[
+    RunSummaryRecord | SourceActivityRecord, Field(discriminator="record_kind")
+]
 _RECORD = TypeAdapter(RunActivityRecord)
 
 
@@ -61,8 +77,14 @@ class RunActivityState(AgentState):
 class RunActivityMiddleware(AgentMiddleware):
     state_schema = RunActivityState
 
-    def __init__(self, *, effective_run_context: EffectiveRunContext | None):
+    def __init__(
+        self,
+        *,
+        effective_run_context: EffectiveRunContext | None,
+        scope: Literal["root", "task"] = "root",
+    ):
         self.context = effective_run_context
+        self.scope = scope
 
     def _run(self, state, runtime, *, create=False):
         if self.context is None:
@@ -70,7 +92,10 @@ class RunActivityMiddleware(AgentMiddleware):
         info = getattr(runtime, "execution_info", None)
         # Public node namespaces prefix nested graph scopes with parent|node.
         # No child/task identity is decoded; root facts belong only to root.
-        if info is not None and "|" in info.checkpoint_ns:
+        task_id = _TASK_SCOPE.get() if self.scope == "task" else None
+        if self.scope == "task" and task_id is None:
+            return None
+        if self.scope == "root" and info is not None and "|" in info.checkpoint_ns:
             return None
         cfg = ensure_config().get("configurable", {})
         try:
@@ -80,41 +105,63 @@ class RunActivityMiddleware(AgentMiddleware):
             return None
         if thread != self.context.thread_id:
             return None
-        ui_id = f"run:{thread}:{self.context.logical_run_id}"
+        ui_id = f"run:{thread}:{self.context.logical_run_id}:{task_id or 'root'}"
         prior = next(
-            (item for item in state.get("ui", [])
-             if item.get("id") == ui_id and item.get("name") == "run_activity"),
+            (
+                item
+                for item in state.get("ui", [])
+                if item.get("id") == ui_id and item.get("name") == "run_activity"
+            ),
             None,
         )
         if prior is not None:
             record = _RECORD.validate_python(prior["props"])
-            if (not isinstance(record, RunSummaryRecord)
-                    or record.thread_id != thread
-                    or record.logical_run_id != self.context.logical_run_id):
+            if (
+                not isinstance(record, RunSummaryRecord)
+                or record.thread_id != thread
+                or record.logical_run_id != self.context.logical_run_id
+            ):
                 raise ValueError("activity identity mismatch")
             return record.model_copy(update={"transport_run_id": transport})
         if not create:
             return None
         checkpoint = (
             getattr(info, "checkpoint_id", None)
-            if getattr(info, "thread_id", None) else None
+            if getattr(info, "thread_id", None)
+            else None
         )
         return RunSummaryRecord(
+            task_tool_call_id=task_id,
             thread_id=thread,
             logical_run_id=self.context.logical_run_id,
             transport_run_id=transport,
             branch_checkpoint_id=checkpoint if isinstance(checkpoint, str) else None,
             started_at=datetime.now(timezone.utc),
-            user_message_id=next((message.id for message in reversed(state.get("messages", []))
-                                  if isinstance(message, HumanMessage) and message.id), None),
+            user_message_id=next(
+                (
+                    message.id
+                    for message in reversed(state.get("messages", []))
+                    if isinstance(message, HumanMessage) and message.id
+                ),
+                None,
+            ),
         )
 
     def _publish_run(self, record):
         push_ui_message(
             "run_activity",
             record.model_dump(mode="json", by_alias=True, exclude_none=True),
-            id=f"run:{record.thread_id}:{record.logical_run_id}",
+            id=f"run:{record.thread_id}:{record.logical_run_id}:{record.task_tool_call_id or 'root'}",
         )
+
+    async def awrap_tool_call(self, request, handler):
+        if request.tool_call.get("name") != "task":
+            return await handler(request)
+        token = _TASK_SCOPE.set(request.tool_call["id"])
+        try:
+            return await handler(request)
+        finally:
+            _TASK_SCOPE.reset(token)
 
     async def abefore_agent(self, state, runtime):
         record = self._run(state, runtime, create=True)
@@ -140,6 +187,7 @@ class RunActivityMiddleware(AgentMiddleware):
                 if not message.id:
                     message = message.model_copy(update={"id": str(uuid4())})
                 source = SourceActivityRecord(
+                    task_tool_call_id=record.task_tool_call_id,
                     thread_id=record.thread_id,
                     logical_run_id=record.logical_run_id,
                     transport_run_id=record.transport_run_id,
@@ -150,7 +198,7 @@ class RunActivityMiddleware(AgentMiddleware):
                 push_ui_message(
                     "run_activity",
                     source.model_dump(mode="json", by_alias=True, exclude_none=True),
-                    id=f"run-source:{record.logical_run_id}:{message.id}",
+                    id=f"run-source:{record.logical_run_id}:{record.task_tool_call_id or 'root'}:{message.id}",
                     message=message,
                 )
             classified.append(message)
@@ -161,9 +209,13 @@ class RunActivityMiddleware(AgentMiddleware):
         # reaches this hook only after Workspace finish/finalize succeeded.
         record = self._run(state, runtime)
         if record is not None:
-            self._publish_run(record.model_copy(update={
-                "terminal": "complete",
-                "terminal_at": datetime.now(timezone.utc),
-            }))
+            self._publish_run(
+                record.model_copy(
+                    update={
+                        "terminal": "complete",
+                        "terminal_at": datetime.now(timezone.utc),
+                    }
+                )
+            )
         # Errors/cancellation cannot safely write a graph update from teardown.
         # Their last checkpoint remains unconfirmed; the transport owns errors.

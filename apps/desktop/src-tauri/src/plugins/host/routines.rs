@@ -4,7 +4,7 @@ use super::types::{NativeRoutineKindV1, NativeRoutineV1, PluginError};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NativeRoutineAdapter {
-    ManagedProvider,
+    ManagedConnector,
     YakBridge,
 }
 
@@ -13,7 +13,7 @@ pub fn resolve_routine(routine: &NativeRoutineV1) -> Result<NativeRoutineAdapter
         return Err(PluginError::UnsupportedOperation);
     }
     Ok(match routine.kind {
-        NativeRoutineKindV1::ManagedProvider => NativeRoutineAdapter::ManagedProvider,
+        NativeRoutineKindV1::ManagedConnector => NativeRoutineAdapter::ManagedConnector,
         NativeRoutineKindV1::RhinoYakBridge => NativeRoutineAdapter::YakBridge,
     })
 }

@@ -1,6 +1,6 @@
 import { render, waitFor } from "@testing-library/react";
 import { PluginIcon } from "@/components/plugins/plugins/plugin-icon";
-import type { PluginViewV2 } from "@/lib/plugins/generated/host-contract.v3";
+import type { PluginViewV3 } from "@/lib/plugins/generated/host-contract.v3";
 
 let mockTheme = "light";
 const mockReadAsset = jest.fn();
@@ -28,7 +28,7 @@ const plugin = (digest: string) =>
         },
       },
     },
-  }) as unknown as PluginViewV2;
+  }) as unknown as PluginViewV3;
 
 beforeEach(() => {
   mockTheme = "light";
@@ -74,7 +74,7 @@ it("uses theme variants and ignores an old response after an update", async () =
 
 it("keeps the fallback for old packages and invalid images", () => {
   const view = render(
-    <PluginIcon plugin={{ presentation: {} } as PluginViewV2} />,
+    <PluginIcon plugin={{ presentation: {} } as PluginViewV3} />,
   );
   expect(view.container.querySelector("img")).toBeNull();
   expect(mockReadAsset).not.toHaveBeenCalled();

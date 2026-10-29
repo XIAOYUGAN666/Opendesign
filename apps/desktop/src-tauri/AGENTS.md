@@ -7,7 +7,7 @@
 ## 职责
 
 - Tauri 当前是 window/local permission 与开发态 Agent/API lifecycle host：先启动固定的 `apps/backend/api-server`，再启动固定的 `apps/backend/agent-server`，分别分配/探测 loopback readiness，保留 bounded 脱敏日志，并在退出时回收自己拥有的 process tree。
-- Tauri 同时管理 独立官方 `opendesign-plugins` 仓库发布的签名自包含 Provider artifact、Credential Manager、固定 Provider process/port/generation 与 Agent attachment；不写 MCP config，不暴露通用 shell/process API。
+- Tauri 同时管理独立官方 `opendesign-plugins` 仓库发布的签名自包含 connector artifact、Credential Manager、固定 connector process/port/generation 与 Agent attachment；不写 MCP config，不暴露通用 shell/process API。
 - 不拥有 model/tool execution、Agent orchestration、business rule、LangGraph state 或 MCP tool schema。
 - React 不得获得 general shell/process execution。
 
@@ -32,7 +32,7 @@
 - unknown start/timeout 后先 query owner state，不 blind retry；preferred port `2024` 被占用时只回退到 OS 分配的 loopback ephemeral port。
 - capability/permission 使用 least privilege；remote URL 不获得 local IPC。
 - main window 保持 `dragDropEnabled: false`；knowledge 本机来源只能走 `pick_knowledge_files`，不得把 Tauri drag event 的原始路径转发到 WebView。
-- Tauri 不写 MCP config；Agent Server 通过 Host snapshot 和标准 MCP discovery 读取 Provider capability。不得把签名 preview 当作运行时 tool schema，也不得维护 approval list。
+- Tauri 不写 MCP config；Agent Server 通过 Host snapshot 和标准 MCP discovery 读取 connector capability。不得把签名 preview 当作运行时 tool schema，也不得维护 approval list。
 - `OpenDesign` 是最终应用、窗口和安装产物名称：保留 `productName`、`mainBinaryName` 和既有 identifier。`desktop`/`desktop_core` 只用于 Cargo package/lib；IPC event 与其他运行接口使用职责名称，不添加品牌前缀。
 - secret 使用 reviewed secure adapter，不写 source、static config、IPC error 或 log。
 
@@ -45,4 +45,4 @@ cargo test
 cargo check
 ```
 
-只报告实际结果；Provider 生命周期另需区分确定性 Rust 测试、真实 Tauri WebView、Agent attachment 与 RFEM 业务证据。
+只报告实际结果；connector 生命周期另需区分确定性 Rust 测试、真实 Tauri WebView、Agent attachment 与 RFEM 业务证据。

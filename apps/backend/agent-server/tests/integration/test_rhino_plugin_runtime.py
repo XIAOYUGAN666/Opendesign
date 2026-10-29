@@ -69,12 +69,11 @@ def descriptor(package_id: str, connector: str, port: int, digest: str) -> Conne
         packageId=package_id,
         pluginVersion="0.1.0",
         artifactVariantId=f"windows-x86_64-{package_id}-fixture",
-        providerBuildId="sha256:" + "a" * 64,
+        connectorBuildId="sha256:" + "a" * 64,
         generation=1,
         url=f"http://127.0.0.1:{port}/mcp",
         bearerToken="fixture_" + "b" * 40,
         toolCatalogDigest=digest,
-        softwareIdentity="si_" + "c" * 32,
     )
 
 
@@ -190,14 +189,14 @@ async def test_rhino_digest_mismatch_has_no_callable_catalog_and_keeps_rfem_atta
         submission = publication()
         submission["identity"]["packageId"] = original.packageId
         submission.update(pluginVersion=original.pluginVersion, artifactVariantId=original.artifactVariantId,
-                          providerBuildId=original.providerBuildId, toolCatalogDigest=declared_digest, tools=declarations)
+                          connectorBuildId=original.connectorBuildId, toolCatalogDigest=declared_digest, tools=declarations)
         submission["configuration"].update(packageId=original.packageId,
             configurationSchema={"type": "object", "properties": {}, "additionalProperties": False}, secretSlots=[])
         resource = {key: deepcopy(submission[key]) for key in (
-            "identity", "pluginVersion", "artifactVariantId", "providerBuildId", "toolCatalogDigest", "configurationRevision", "resourceRevision", "secretRevision")}
+            "identity", "pluginVersion", "artifactVariantId", "connectorBuildId", "toolCatalogDigest", "configurationRevision", "resourceRevision", "secretRevision")}
         connector_payloads.append({**resource, "connectorInstanceId": original.connectorInstanceId,
             "generation": original.generation, "url": original.url, "bearerToken": original.bearerToken.get_secret_value(),
-            "softwareIdentity": original.softwareIdentity, "connectionState": "connected", "ordinaryConfiguration": {}})
+            "ordinaryConfiguration": {}})
         submissions.append(submission)
         installations.append({"resource": resource, "enabled": True, "generation": original.generation})
     servers = {rfem.connectorInstanceId: rfem_server, rhino_unbound.connectorInstanceId: rhino_server}

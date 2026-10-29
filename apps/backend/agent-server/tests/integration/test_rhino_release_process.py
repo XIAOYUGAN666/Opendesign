@@ -246,7 +246,7 @@ def _start_bridge(
     *,
     generation: int,
     token: str,
-    expected_provider_build_id: str,
+    expected_connector_build_id: str,
     delay_command: str = "",
 ) -> tuple[subprocess.Popen[str], int]:
     environment = _safe_environment()
@@ -278,7 +278,7 @@ def _start_bridge(
         ready = _read_json_line(process, timeout=10.0)
         assert ready.get("kind") == "bridgeReady"
         assert ready.get("host") == "127.0.0.1"
-        assert ready.get("providerBuildId") == expected_provider_build_id
+        assert ready.get("connectorBuildId") == expected_connector_build_id
         return process, int(ready["port"])
     except BaseException:
         _stop_process(process)
@@ -309,7 +309,7 @@ def _start_provider(
     envelope = {
         "schemaVersion": 2,
         "mode": mode,
-        "providerBuildId": manifest["providerBuildId"],
+        "connectorBuildId": manifest["connectorBuildId"],
         "connectorInstanceId": connector,
         "generation": generation,
         "bind": {
@@ -326,7 +326,7 @@ def _start_provider(
             "port": bridge_port,
             "token": bridge_token,
             "generation": 1,
-            "providerBuildId": manifest["providerBuildId"],
+            "connectorBuildId": manifest["connectorBuildId"],
             "contractDigest": manifest.get("native", {}).get("contractDigest", ""),
         },
     }
@@ -358,7 +358,7 @@ def _start_provider(
             "mode": mode,
             "connectorInstanceId": connector,
             "generation": generation,
-            "providerBuildId": manifest["providerBuildId"],
+            "connectorBuildId": manifest["connectorBuildId"],
             "port": provider_port,
         }
         return process, provider_port
@@ -386,7 +386,6 @@ def _descriptor(
     generation: int,
     provider_port: int,
     provider_token: str,
-    connection_state: str = "connected",
 ) -> ConnectorDescriptorV2:
     return ConnectorDescriptorV2.model_validate(
         {
@@ -397,16 +396,14 @@ def _descriptor(
             },
             "pluginVersion": manifest["pluginVersion"],
             "artifactVariantId": manifest["artifactVariantId"],
-            "providerBuildId": manifest["providerBuildId"],
+            "connectorBuildId": manifest["connectorBuildId"],
             "generation": generation,
             "url": f"http://127.0.0.1:{provider_port}/mcp",
             "bearerToken": provider_token,
             "toolCatalogDigest": manifest["toolCatalogDigest"],
-            "softwareIdentity": SOFTWARE_IDENTITY,
             "configurationRevision": 1,
             "resourceRevision": 1,
             "secretRevision": 0,
-            "connectionState": connection_state,
         }
     )
 
@@ -480,7 +477,7 @@ async def test_private_release_discovery_calls_drain_and_generation_replacement(
             bridge_path,
             generation=1,
             token=first_bridge_token,
-            expected_provider_build_id=manifest["providerBuildId"],
+            expected_connector_build_id=manifest["connectorBuildId"],
             delay_command="delete_layer",
         )
         first_provider, first_provider_port = _start_provider(
@@ -693,7 +690,7 @@ async def test_private_release_discovery_calls_drain_and_generation_replacement(
             bridge_path,
             generation=1,
             token=second_bridge_token,
-            expected_provider_build_id=manifest["providerBuildId"],
+            expected_connector_build_id=manifest["connectorBuildId"],
         )
         second_provider, second_provider_port = _start_provider(
             release_root,

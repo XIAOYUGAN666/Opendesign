@@ -1,20 +1,10 @@
 import inspect
 import logging
-from pathlib import Path
 import threading
-
-from deepagents import FilesystemPermission
-from deepagents.backends import CompositeBackend, FilesystemBackend, StateBackend
-import pytest
-from langchain.agents.middleware import (
-    ModelCallLimitMiddleware,
-    ModelRetryMiddleware,
-    ToolCallLimitMiddleware,
-    ToolRetryMiddleware,
-)
-from langchain_core.tools import tool
+from pathlib import Path
 
 import app.agent.params.assembly as params_assembly
+import pytest
 from app.agent.params import assemble_agent_params
 from app.agent.params.coverage import (
     ACTIVE_CREATE_DEEP_AGENT_PARAM_NAMES,
@@ -26,6 +16,15 @@ from app.agent.params.memory import DEFAULT_MEMORY_PATH
 from app.agent.params.middleware import create_middleware_param
 from app.agent.params.model import ModelEnvironment
 from app.agent.params.tools import create_tools_param
+from deepagents import FilesystemPermission
+from deepagents.backends import CompositeBackend, FilesystemBackend, StateBackend
+from langchain.agents.middleware import (
+    ModelCallLimitMiddleware,
+    ModelRetryMiddleware,
+    ToolCallLimitMiddleware,
+    ToolRetryMiddleware,
+)
+from langchain_core.tools import tool
 
 
 @tool
@@ -68,8 +67,7 @@ def test_params_root_only_contains_official_parameter_directories() -> None:
     root_dirs = {
         path.name
         for path in params_dir.iterdir()
-        if path.is_dir()
-        and path.name != "__pycache__"
+        if path.is_dir() and path.name != "__pycache__"
     }
 
     assert root_files == {"__init__.py", "assembly.py", "coverage.py"}
@@ -126,7 +124,9 @@ def test_parameter_factories_are_synchronous() -> None:
     assert not inspect.iscoroutinefunction(assemble_agent_params)
 
 
-def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_params_include_official_deep_agent_kwargs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     params = _assemble_params(monkeypatch)
 
     validate_assembled_params(params)
@@ -149,17 +149,25 @@ def test_params_include_official_deep_agent_kwargs(monkeypatch: pytest.MonkeyPat
         "ToolRetryMiddleware",
         "ApprovalPolicyMiddleware",
         "dynamic_model_switcher",
-        "KnowledgeCitationsMiddleware",
+        "KnowledgeVisualScopeMiddleware",
         "ModelRetryMiddleware",
         "ModelCallLimitMiddleware",
         "current_user_time",
         "composer_references",
     ]
     assert {tool.name for tool in params["middleware"][1].tools} == {
-        "ls", "read_file", "write_file", "edit_file", "glob", "grep", "execute"
+        "ls",
+        "read_file",
+        "write_file",
+        "edit_file",
+        "glob",
+        "grep",
+        "execute",
     }
-    assert not any(isinstance(item, ToolCallLimitMiddleware) and item.tool_name == "task"
-                   for item in params["middleware"])
+    assert not any(
+        isinstance(item, ToolCallLimitMiddleware) and item.tool_name == "task"
+        for item in params["middleware"]
+    )
     tool_retry = params["middleware"][5]
     assert isinstance(tool_retry, ToolRetryMiddleware)
     assert tool_retry.max_retries == 1
@@ -264,11 +272,7 @@ def test_skills_mount_uses_managed_snapshot_only(
     assert not (skills_backend.cwd / "rfem-timber-engineering" / "SKILL.md").exists()
     listing = backend.ls("/skills/")
     assert listing.error is None
-    listed_skill_paths = {
-        entry["path"]
-        for entry in listing.entries
-        if entry["is_dir"]
-    }
+    listed_skill_paths = {entry["path"] for entry in listing.entries if entry["is_dir"]}
     assert listed_skill_paths == set()
 
     memory_backend = backend.routes["/memories/"]
@@ -278,7 +282,9 @@ def test_skills_mount_uses_managed_snapshot_only(
     assert (agent_server_root / "memories" / "AGENTS.md").is_file()
 
 
-def test_params_keep_disk_skills_and_memory_read_only(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_params_keep_disk_skills_and_memory_read_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     params = _assemble_params(monkeypatch)
 
     permissions = params["permissions"]
@@ -298,6 +304,7 @@ def test_params_register_context_and_knowledge_researchers(monkeypatch) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
     params = _assemble_params(monkeypatch)
     assert [subagent["name"] for subagent in params["subagents"]] == [
+        "general-purpose",
         "knowledge-researcher",
     ]
     workspace_params = assemble_agent_params(
@@ -306,5 +313,6 @@ def test_params_register_context_and_knowledge_researchers(monkeypatch) -> None:
         workspace_execution=True,
     )
     assert [subagent["name"] for subagent in workspace_params["subagents"]] == [
+        "general-purpose",
         "knowledge-researcher",
     ]

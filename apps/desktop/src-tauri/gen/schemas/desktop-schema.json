@@ -201,6 +201,12 @@
           "markdownDescription": "Enables the confirm_local_package command without any pre-configured scope."
         },
         {
+          "description": "Enables the connect_plugin command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-connect-plugin",
+          "markdownDescription": "Enables the connect_plugin command without any pre-configured scope."
+        },
+        {
           "description": "Enables the create_agent_http_request command without any pre-configured scope.",
           "type": "string",
           "const": "allow-create-agent-http-request",
@@ -375,12 +381,6 @@
           "markdownDescription": "Enables the reconcile_local_package command without any pre-configured scope."
         },
         {
-          "description": "Enables the reconnect_plugin command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-reconnect-plugin",
-          "markdownDescription": "Enables the reconnect_plugin command without any pre-configured scope."
-        },
-        {
           "description": "Enables the refresh_plugin_marketplace command without any pre-configured scope.",
           "type": "string",
           "const": "allow-refresh-plugin-marketplace",
@@ -483,12 +483,6 @@
           "markdownDescription": "Enables the update_plugin_generic command without any pre-configured scope."
         },
         {
-          "description": "Enables the verify_plugin_connection command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-verify-plugin-connection",
-          "markdownDescription": "Enables the verify_plugin_connection command without any pre-configured scope."
-        },
-        {
           "description": "Denies the cancel_agent_http_request command without any pre-configured scope.",
           "type": "string",
           "const": "deny-cancel-agent-http-request",
@@ -511,6 +505,12 @@
           "type": "string",
           "const": "deny-confirm-local-package",
           "markdownDescription": "Denies the confirm_local_package command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the connect_plugin command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-connect-plugin",
+          "markdownDescription": "Denies the connect_plugin command without any pre-configured scope."
         },
         {
           "description": "Denies the create_agent_http_request command without any pre-configured scope.",
@@ -687,12 +687,6 @@
           "markdownDescription": "Denies the reconcile_local_package command without any pre-configured scope."
         },
         {
-          "description": "Denies the reconnect_plugin command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-reconnect-plugin",
-          "markdownDescription": "Denies the reconnect_plugin command without any pre-configured scope."
-        },
-        {
           "description": "Denies the refresh_plugin_marketplace command without any pre-configured scope.",
           "type": "string",
           "const": "deny-refresh-plugin-marketplace",
@@ -793,12 +787,6 @@
           "type": "string",
           "const": "deny-update-plugin-generic",
           "markdownDescription": "Denies the update_plugin_generic command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the verify_plugin_connection command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-verify-plugin-connection",
-          "markdownDescription": "Denies the verify_plugin_connection command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

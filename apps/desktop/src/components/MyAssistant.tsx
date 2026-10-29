@@ -46,16 +46,13 @@ import {
   type ApprovalTaskRuntime,
 } from "@/components/chat/approval-presentation";
 import {
+  ChatTranscript,
   RootAssistantMessage,
   RootUserMessage,
-  RunActivityFactsProvider,
   RunActivityHost,
   useRunActivityDisclosure,
 } from "@/components/chat/run-activity-presentation";
-import {
-  SourceTextPart,
-  SourceDataUI,
-} from "@/components/chat/source-presentation";
+
 import {
   createContext,
   useCallback,
@@ -71,7 +68,6 @@ import {
 } from "react";
 
 import {
-  Thread,
   type ThreadComponents,
   type ThreadProps,
 } from "@/components/assistant-ui/elements/thread.aui";
@@ -234,11 +230,10 @@ function ActivityFooter(props: ComponentProps<typeof RunActivityHost>) {
     </RunActivityHost>
   );
 }
-const WORKSPACE_CONTENT_COMPONENTS = { Text: SourceTextPart };
+const WORKSPACE_CONTENT_COMPONENTS = {};
 const WORKSPACE_THREAD_COMPONENTS: ThreadComponents = {
   UserMessage: RootUserMessage,
   AssistantMessage: RootAssistantMessage,
-  Text: SourceTextPart,
   ViewportFooterInteraction: ActivityFooter,
   ComposerActionBarLeading: PermissionProfileComposerAction,
   ComposerFooter: WorkspaceComposerFooter,
@@ -1255,11 +1250,11 @@ export function MyAssistant() {
 
   return (
     <>
-      <SourceDataUI />
       <WorkspaceComposerFooterContext.Provider value={workspaceComposerFooter}>
         <ThreadLoadBoundary>
-          <RunActivityFactsProvider>
-            <Thread
+            <ChatTranscript
+              disclosure={disclosure}
+              externallyOwnedToolCallIds={ownedToolCallIds}
               {...references}
               modelSelection={modelSelection}
               components={components}
@@ -1267,7 +1262,6 @@ export function MyAssistant() {
                 sendGate.allowed ? undefined : sendGate.reason
               }
             />
-          </RunActivityFactsProvider>
         </ThreadLoadBoundary>
       </WorkspaceComposerFooterContext.Provider>
       <CreateWorkspaceDialog

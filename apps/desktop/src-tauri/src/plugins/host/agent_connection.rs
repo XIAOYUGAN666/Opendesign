@@ -341,49 +341,6 @@ impl AgentPluginClient {
         )
     }
 
-    /// Only the Host role fixed application-info route may borrow a maintenance operation.
-    pub async fn verify_read_only(
-        &self,
-        connector_id: &str,
-        request: &super::agent_contract_generated::RfemDiagnosticV2,
-    ) -> Result<super::agent_contract_generated::DiagnosticResponseV2, PluginError> {
-        if !valid_connector_id(connector_id) {
-            return Err(PluginError::InvalidContract);
-        }
-        let bytes = super::agent_contract_validation::encode_private_control(request)?;
-        let expected: serde_json::Value =
-            serde_json::from_slice(&bytes).map_err(|_| PluginError::InvalidContract)?;
-        let response: serde_json::Value = self
-            .request(
-                self.client
-                    .post(format!(
-                        "{}/plugin-runtime/connectors/{connector_id}/diagnostics/application-info",
-                        self.endpoint
-                    ))
-                    // The Agent bounds discovery plus this one read at 15s.
-                    // Allow its typed outcome and cleanup to return before the
-                    // caller records transport uncertainty. No request is retried.
-                    .timeout(Duration::from_secs(20))
-                    .json(request),
-            )
-            .await?;
-        for (actual, expected_key) in [
-            ("operationId", "operationId"),
-            ("generation", "expectedGeneration"),
-            ("revision", "expectedRevision"),
-            ("secretRevision", "expectedSecretRevision"),
-            ("resourceRevision", "expectedResourceRevision"),
-            ("kind", "kind"),
-        ] {
-            if response[actual] != expected[expected_key] {
-                return Err(PluginError::AttachmentRejected);
-            }
-        }
-        super::agent_contract_validation::decode_private_control(
-            &serde_json::to_vec(&response).map_err(|_| PluginError::AttachmentRejected)?,
-        )
-    }
-
     /// Close Agent admission and wait for the connector's admitted executions to leave the
     /// bounded drain window. Repeating the drain request is safe: the Agent registry keeps the
     /// connector draining and returns the current in-flight count.

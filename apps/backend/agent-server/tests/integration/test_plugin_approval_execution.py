@@ -186,7 +186,7 @@ async def test_matching_generation_reconnect_preserves_action_hash(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("stage", ["unverified", "admission", "handler", "exit"])
+@pytest.mark.parametrize("stage", ["admission", "handler", "exit"])
 async def test_plugin_admission_refusal_is_not_an_unknown_engineering_dispatch(monkeypatch, stage):
     from contextlib import asynccontextmanager
     from app.agent.plugin_runtime.registry import PluginRuntimeError
@@ -213,7 +213,7 @@ async def test_plugin_admission_refusal_is_not_an_unknown_engineering_dispatch(m
         return "synthetic"
 
     wrapped = wrap_plugin_tool(entry.tool.model_copy(update={"coroutine": invoke}),
-        descriptor=v2_descriptor(connectionState="storedUnverified" if stage == "unverified" else "connected"),
+        descriptor=v2_descriptor(),
         native_name=entry.native_tool_name, scope_ref=scope.reference, registry=Admission(),
         frozen_selection=ToolPreferenceV2(nativeToolName=entry.native_tool_name, permission="ask", semanticFingerprint="sha256:" + "a" * 64))
     entry = replace(entry, tool=wrapped)
@@ -230,8 +230,8 @@ async def test_plugin_admission_refusal_is_not_an_unknown_engineering_dispatch(m
     assert result.status == "error" and result.tool_call_id == call["id"]
     attempts = [value for (namespace, _), value in runtime.store.values.items() if namespace[:2] == ("approval", "execution-attempts")]
     assert len(attempts) == 1
-    if stage in {"unverified", "admission"}:
-        assert result.content == ("engineeringConnectionUnavailable" if stage == "unverified" else "scopeUnavailable")
+    if stage == "admission":
+        assert result.content == "scopeUnavailable"
         assert calls == [] and attempts[0]["state"] == "completed" and attempts[0]["resultStatus"] == "tool_error"
     else:
         assert result.content == "EXECUTION_RESULT_UNKNOWN"
@@ -441,7 +441,7 @@ async def test_production_borrow_reconnect_official_resume_and_existing_claim(mo
         payload["revision"] = generation
         payload["connectors"] = [{**payload["connectors"][0], **resource,
             "connectorInstanceId": "ci_" + str(generation) * 32,
-            "generation": generation, "connectionState": "connected"}]
+        "generation": generation}]
         payload["installations"] = [{"resource": resource, "enabled": True, "generation": generation}]
         payload["executionObservations"] = [{"resource": resource, "generation": generation,
             "sequence": generation, "state": "idle", "ageMilliseconds": 0}]

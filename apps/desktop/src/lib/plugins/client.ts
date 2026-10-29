@@ -3,7 +3,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import Ajv2020 from "ajv/dist/2020";
 import hostSchema from "./generated/host-contract.v3.schema.json";
 import type {
-  PluginViewV2,
+  PluginViewV3,
   PluginOperationV3,
   PluginConfigurationV1,
   PluginLifecycleHintV2,
@@ -16,8 +16,7 @@ import type {
   SetPluginConfigurationRequestV1,
   SetPluginSecretRequestV1,
   DeletePluginSecretRequestV1,
-  VerifyPluginConnectionRequestV1,
-  ReconnectPluginRequestV1,
+  ConnectPluginRequestV1,
   UpdatePluginRequestV1,
   UninstallPluginRequestV2,
   PurgePluginRequestV1,
@@ -34,30 +33,27 @@ export type PluginLifecycleHint = PluginLifecycleHintV2;
 export interface PluginHostClient {
   readAsset(request: ReadPluginAssetRequestV1): Promise<PluginAssetDataV1>;
   openLink(request: OpenPluginLinkRequestV1): Promise<void>;
-  list(): Promise<readonly PluginViewV2[]>;
-  refreshMarketplace(): Promise<readonly PluginViewV2[]>;
-  get(packageId: string): Promise<PluginViewV2>;
+  list(): Promise<readonly PluginViewV3[]>;
+  refreshMarketplace(): Promise<readonly PluginViewV3[]>;
+  get(packageId: string): Promise<PluginViewV3>;
   install(request: InstallPluginRequestV3): Promise<PluginOperationV3>;
-  setEnabled(request: SetPluginEnabledRequestV1): Promise<PluginViewV2>;
+  setEnabled(request: SetPluginEnabledRequestV1): Promise<PluginViewV3>;
   setSkillEnabled(
     request: SetPluginSkillEnabledRequestV1,
-  ): Promise<PluginViewV2>;
+  ): Promise<PluginViewV3>;
   listSkills(packageId: string): Promise<PluginSkillsV1>;
   readSkill(request: ReadPluginSkillRequestV1): Promise<PluginSkillPreviewV1>;
   getConfiguration(packageId: string): Promise<PluginConfigurationV1>;
   setConfiguration(
     request: SetPluginConfigurationRequestV1,
-  ): Promise<PluginViewV2>;
-  setSecret(request: SetPluginSecretRequestV1): Promise<PluginViewV2>;
-  deleteSecret(request: DeletePluginSecretRequestV1): Promise<PluginViewV2>;
-  verifyConnection(
-    request: VerifyPluginConnectionRequestV1,
-  ): Promise<PluginViewV2>;
-  reconnect(request: ReconnectPluginRequestV1): Promise<PluginViewV2>;
+  ): Promise<PluginViewV3>;
+  setSecret(request: SetPluginSecretRequestV1): Promise<PluginViewV3>;
+  deleteSecret(request: DeletePluginSecretRequestV1): Promise<PluginViewV3>;
+  connect(request: ConnectPluginRequestV1): Promise<PluginViewV3>;
   update(request: UpdatePluginRequestV1): Promise<PluginOperationV3>;
   uninstall(request: UninstallPluginRequestV2): Promise<PluginOperationV3>;
   purge(request: PurgePluginRequestV1): Promise<PluginOperationV3>;
-  retry(request: RetryPluginRequestV2): Promise<PluginViewV2>;
+  retry(request: RetryPluginRequestV2): Promise<PluginViewV3>;
   getOperation(operationId: string): Promise<PluginOperationV3>;
   cancelOperation(operationId: string): Promise<PluginOperationV3>;
   subscribe(
@@ -144,8 +140,8 @@ export function createPluginHostClient({
   const get = async (packageId: string) => {
     identity(packageId);
     const result = native
-      ? parse<PluginViewV2>(
-          "PluginViewV2",
+      ? parse<PluginViewV3>(
+          "PluginViewV3",
           await call("get_plugin", { packageId }),
         )
       : browserPluginCatalog.find((p) => p.packageId === packageId);
@@ -177,11 +173,11 @@ export function createPluginHostClient({
           }
         })
       : () => undefined;
-  const catalog = async (command: string): Promise<readonly PluginViewV2[]> => {
+  const catalog = async (command: string): Promise<readonly PluginViewV3[]> => {
     if (!native) return browserPluginCatalog;
     const value = await call(command, {});
     if (!Array.isArray(value)) throw failure("contractViolation");
-    const result = value.map((v) => parse<PluginViewV2>("PluginViewV2", v));
+    const result = value.map((v) => parse<PluginViewV3>("PluginViewV3", v));
     if (new Set(result.map((p) => p.packageId)).size !== result.length)
       throw failure("contractViolation");
     return result;
@@ -221,14 +217,14 @@ export function createPluginHostClient({
       mutation(
         "set_plugin_enabled",
         "SetPluginEnabledRequestV1",
-        "PluginViewV2",
+        "PluginViewV3",
         r,
       ),
     setSkillEnabled: (r) =>
       mutation(
         "set_plugin_skill_enabled",
         "SetPluginSkillEnabledRequestV1",
-        "PluginViewV2",
+        "PluginViewV3",
         r,
       ),
     async listSkills(packageId) {
@@ -267,37 +263,25 @@ export function createPluginHostClient({
       mutation(
         "set_plugin_config",
         "SetPluginConfigurationRequestV1",
-        "PluginViewV2",
+        "PluginViewV3",
         r,
       ),
     setSecret: (r) =>
       mutation(
         "set_plugin_secret",
         "SetPluginSecretRequestV1",
-        "PluginViewV2",
+        "PluginViewV3",
         r,
       ),
     deleteSecret: (r) =>
       mutation(
         "delete_plugin_secret",
         "DeletePluginSecretRequestV1",
-        "PluginViewV2",
+        "PluginViewV3",
         r,
       ),
-    verifyConnection: (r) =>
-      mutation(
-        "verify_plugin_connection",
-        "VerifyPluginConnectionRequestV1",
-        "PluginViewV2",
-        r,
-      ),
-    reconnect: (r) =>
-      mutation(
-        "reconnect_plugin",
-        "ReconnectPluginRequestV1",
-        "PluginViewV2",
-        r,
-      ),
+    connect: (r) =>
+      mutation("connect_plugin", "ConnectPluginRequestV1", "PluginViewV3", r),
     update: (r) =>
       mutation(
         "update_plugin_generic",
@@ -315,7 +299,7 @@ export function createPluginHostClient({
     purge: (r) =>
       mutation("purge_plugin", "PurgePluginRequestV1", "PluginOperationV3", r),
     retry: (r) =>
-      mutation("retry_plugin", "RetryPluginRequestV2", "PluginViewV2", r),
+      mutation("retry_plugin", "RetryPluginRequestV2", "PluginViewV3", r),
     getOperation: (id) => operation("get_plugin_operation", id),
     cancelOperation: (id) => operation("cancel_plugin_operation", id),
     subscribe: (listener) =>

@@ -34,7 +34,7 @@ def test_descriptor_rejects_noncanonical_endpoints(url):
 @pytest.mark.parametrize("field,value", [
     ("generation", True), ("generation", "1"), ("generation", 0),
     ("connectorInstanceId", "legacy"), ("pluginVersion", "latest"),
-    ("providerBuildId", "sha256:" + "A" * 64), ("headers", {}),
+    ("connectorBuildId", "sha256:" + "A" * 64), ("headers", {}),
     ("bearerToken", "short"), ("bearerToken", "x" * 32 + "\n"),
 ])
 def test_descriptor_rejects_invalid_or_extra_fields(field, value):

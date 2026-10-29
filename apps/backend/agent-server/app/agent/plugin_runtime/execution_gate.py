@@ -44,8 +44,6 @@ def wrap_plugin_tool(
         async def guarded_frozen(**arguments: Any):
             if choice.permission == "disabled":
                 raise PluginAdmissionError("toolBlocked")
-            if descriptor.connectionState != "connected":
-                raise PluginAdmissionError("engineeringConnectionUnavailable")
             admit_scope = getattr(registry, "admit_scope", None)
             if admit_scope is None:
                 # T20 owns real retained-scope membership and live safety admission.
@@ -53,7 +51,9 @@ def wrap_plugin_tool(
                 raise PluginAdmissionError("unsupportedScopeAdmission")
             async with AsyncExitStack() as stack:
                 try:
-                    await stack.enter_async_context(admit_scope(descriptor, scope_ref=scope_ref))
+                    await stack.enter_async_context(
+                        admit_scope(descriptor, scope_ref=scope_ref)
+                    )
                 except PluginRuntimeError as error:
                     raise PluginAdmissionError(error.category) from None
                 try:
@@ -66,7 +66,9 @@ def wrap_plugin_tool(
         # The official adapter otherwise turns isError into an ordinary error
         # ToolMessage and loses structured unknown-result evidence. Preserve the
         # exception so the existing durable ExecutionGate records unknown/no replay.
-        return tool.model_copy(update={"coroutine": guarded_frozen, "handle_tool_error": False})
+        return tool.model_copy(
+            update={"coroutine": guarded_frozen, "handle_tool_error": False}
+        )
 
     if preferences is None or preference_revision is None:
         raise PluginRuntimeError("missingPreferences")

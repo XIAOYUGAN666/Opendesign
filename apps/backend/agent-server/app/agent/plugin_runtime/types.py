@@ -19,7 +19,6 @@ from pydantic import (
 )
 from app.agent.plugin_runtime.host_contract_generated import (
     PluginConfigurationV1,
-    SecretSlotStatusV1,
 )
 
 ConnectorId = Annotated[str, Field(pattern=r"^ci_[0-9a-f]{32}$")]
@@ -41,12 +40,11 @@ class ConnectorDescriptorV1(ExactModel):
         str, Field(pattern=r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
     ]
     artifactVariantId: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9_.-]{0,127}$")]
-    providerBuildId: Digest
+    connectorBuildId: Digest
     generation: Revision
     url: str = Field(repr=False)
     bearerToken: SecretStr = Field(exclude=True, repr=False)
     toolCatalogDigest: Digest
-    softwareIdentity: Annotated[str, Field(pattern=r"^si_[0-9a-f]{32}$")]
 
     @field_validator("url")
     @classmethod
@@ -120,10 +118,6 @@ class ToolPreferencesUpdateV1(ExpectedConnectorV1):
         return self
 
 
-class RFEMDiagnosticV1(ExpectedConnectorV1):
-    kind: Literal["health", "applicationInfo"]
-
-
 class ConnectorStatusV1(ExactModel):
     connectorInstanceId: ConnectorId
     generation: Revision
@@ -164,13 +158,6 @@ class PreferenceResponseV1(ExactModel):
     tools: list[ToolPreferenceV1]
 
 
-class DiagnosticResponseV1(ExactModel):
-    schemaVersion: Literal[1] = 1
-    kind: Literal["mcp", "health", "applicationInfo"]
-    status: Literal["ready", "connected"]
-    toolCatalogDigest: Digest | None = None
-
-
 class DrainResponseV1(ExactModel):
     schemaVersion: Literal[1] = 1
     inFlight: Annotated[int, Field(ge=0)]
@@ -192,7 +179,6 @@ PluginVersion = Annotated[
     str, Field(pattern=r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 ]
 SafeRevision = Annotated[int, Field(strict=True, ge=0, le=9007199254740991)]
-ConnectionState = SecretSlotStatusV1.model_fields["status"].annotation
 
 
 class BoundedControlModel(ExactModel):
@@ -247,7 +233,7 @@ class PluginResourceReferenceV2(ExactModel):
     identity: PluginIdentityV2
     pluginVersion: PluginVersion
     artifactVariantId: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9_.-]{0,127}$")]
-    providerBuildId: Digest
+    connectorBuildId: Digest
     toolCatalogDigest: Digest
     configurationRevision: SafeRevision
     resourceRevision: SafeRevision
@@ -371,8 +357,10 @@ class InstalledPluginPublicationV1(PluginResourceReferenceV2, BoundedControlMode
         except Exception:
             raise ValueError("invalidOrdinarySchema") from None
         unprepared = (
-            config.revision == 0 and config.effectiveResourceRevision == 0
-            and self.configurationRevision == 0 and self.resourceRevision == 0
+            config.revision == 0
+            and config.effectiveResourceRevision == 0
+            and self.configurationRevision == 0
+            and self.resourceRevision == 0
             and config.values == {}
         )
         if not valid and not unprepared:
@@ -430,8 +418,6 @@ class ConnectorDescriptorV2(PluginResourceReferenceV2):
     generation: Revision
     url: str = Field(repr=False)
     bearerToken: SecretStr = Field(exclude=True, repr=False)
-    softwareIdentity: Annotated[str, Field(pattern=r"^si_[0-9a-f]{32}$")]
-    connectionState: ConnectionState
     ordinaryConfiguration: dict = Field(default_factory=dict)
 
     endpoint = field_validator("url")(
@@ -450,8 +436,12 @@ class ConnectorDescriptorV2(PluginResourceReferenceV2):
         )
         publication = publications.get(self.identity.packageId)
         if isinstance(info.context, dict):
-            actual_resource = PluginResourceReferenceV2.model_validate(self.model_dump(include=set(PluginResourceReferenceV2.model_fields)))
-            publication = info.context.get("resourcePublications", {}).get(actual_resource.model_dump_json(), publication)
+            actual_resource = PluginResourceReferenceV2.model_validate(
+                self.model_dump(include=set(PluginResourceReferenceV2.model_fields))
+            )
+            publication = info.context.get("resourcePublications", {}).get(
+                actual_resource.model_dump_json(), publication
+            )
         if not isinstance(publication, InstalledPluginPublicationV1):
             if not self.ordinaryConfiguration:
                 return self
@@ -494,7 +484,7 @@ class HostInstallationViewV1(ExactModel):
 
 
 class HostExecutionObservationV1(ExactModel):
-    """Host safety projection, not the Provider's lifecycle wire protocol."""
+    """Host safety projection, not the Connector's lifecycle wire protocol."""
 
     resource: PluginResourceReferenceV2
     generation: Revision
@@ -514,9 +504,16 @@ class HostSnapshotV2(BoundedControlModel):
 
     @model_validator(mode="after")
     def unique_connectors(self):
-        installations = [(item.resource.identity.sourceIdentity, item.resource.identity.packageId) for item in self.installations]
-        observations = [item.resource.model_dump_json() for item in self.executionObservations]
-        if len(set(installations)) != len(installations) or len(set(observations)) != len(observations):
+        installations = [
+            (item.resource.identity.sourceIdentity, item.resource.identity.packageId)
+            for item in self.installations
+        ]
+        observations = [
+            item.resource.model_dump_json() for item in self.executionObservations
+        ]
+        if len(set(installations)) != len(installations) or len(
+            set(observations)
+        ) != len(observations):
             raise ValueError("duplicateResourceIdentity")
         for values in (
             [item.connectorInstanceId for item in self.connectors],
@@ -589,42 +586,11 @@ class PreferenceResponseV2(ExactModel):
     tools: list[ToolPreferenceV2] = Field(max_length=1024)
 
 
-class RFEMDiagnosticV2(ExpectedConnectorV1):
-    operationId: OperationId
-    expectedSecretRevision: Revision
-    expectedResourceRevision: Revision
-    kind: Literal["applicationInfo"]
-
-
-class DiagnosticResponseV2(ExactModel):
-    schemaVersion: Literal[2] = 2
-    operationId: OperationId
-    generation: Revision
-    revision: Revision
-    secretRevision: Revision
-    resourceRevision: Revision
-    kind: Literal["applicationInfo"]
-    status: ConnectionState
-    failureCategory: (
-        Literal[
-            "authenticationFailed",
-            "authorizationRestricted",
-            "quotaRestricted",
-            "apiAccessRestricted",
-            "softwareUnavailable",
-            "unsupportedSoftwareVersion",
-            "transportUnavailable",
-            "resultUnknown",
-        ]
-        | None
-    ) = None
-
-
 class MaintenanceRequestV1(ExactModel):
     operationId: OperationId
     resource: PluginResourceReferenceV2
     expectedRevision: Revision
-    action: Literal["update", "uninstall", "purge", "configure", "verify", "activate"]
+    action: Literal["update", "uninstall", "purge", "configure", "activate"]
 
 
 class MaintenanceCompletionV1(MaintenanceRequestV1):

@@ -129,15 +129,15 @@ fn third_internal_package_uses_closed_routine_kind_and_version() {
     // A routine contains no package ID: a third trusted internal package takes the same path.
     assert_eq!(
         resolve_routine(&NativeRoutineV1 {
-            kind: NativeRoutineKindV1::ManagedProvider,
+            kind: NativeRoutineKindV1::ManagedConnector,
             version: 1
         })
         .unwrap(),
-        NativeRoutineAdapter::ManagedProvider
+        NativeRoutineAdapter::ManagedConnector
     );
     assert_eq!(
         resolve_routine(&NativeRoutineV1 {
-            kind: NativeRoutineKindV1::ManagedProvider,
+            kind: NativeRoutineKindV1::ManagedConnector,
             version: 2
         })
         .unwrap_err(),

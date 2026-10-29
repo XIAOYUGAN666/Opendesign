@@ -6,7 +6,7 @@ import { Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { PluginHostClient } from "@/lib/plugins/client";
-import type { PluginViewV2 } from "@/lib/plugins/generated/host-contract.v3";
+import type { PluginViewV3 } from "@/lib/plugins/generated/host-contract.v3";
 
 const linkLabels: Record<string, string> = {
   websiteURL: "网站",
@@ -14,7 +14,7 @@ const linkLabels: Record<string, string> = {
   privacyPolicyURL: "隐私政策",
   termsOfServiceURL: "服务条款",
 };
-export function PluginCapabilities({ plugin }: { plugin: PluginViewV2 }) {
+export function PluginCapabilities({ plugin }: { plugin: PluginViewV3 }) {
   const { resolvedTheme } = useTheme();
   const ui = plugin.presentation.interface;
   if (!ui?.capabilities.length) return null;
@@ -39,7 +39,7 @@ export function PluginLinks({
   plugin,
   client,
 }: {
-  plugin: PluginViewV2;
+  plugin: PluginViewV3;
   client: PluginHostClient;
 }) {
   const [error, setError] = useState(false);

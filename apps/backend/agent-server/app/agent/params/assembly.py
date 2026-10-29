@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any
 
-from e2b import AsyncSandbox
-from deepagents.middleware.filesystem import FilesystemMiddleware
 from deepagents.backends.protocol import BackendProtocol, SandboxBackendProtocol
-from app.agent.plugin_runtime.catalog import PluginToolCatalog
-from app.agent.run_context import EffectiveRunContext
+from deepagents.middleware.filesystem import FilesystemMiddleware
+from e2b import AsyncSandbox
+
 from app.agent.params.backend import create_backend_param
 from app.agent.params.context_schema import create_context_schema_param
 from app.agent.params.coverage import validate_assembled_params
@@ -18,14 +18,23 @@ from app.agent.params.model.environment import ModelEnvironment
 from app.agent.params.permissions import create_permissions_param
 from app.agent.params.skills import create_skills_param
 from app.agent.params.skills.reload import RefreshingSkillsMiddleware
-from pathlib import Path
 from app.agent.params.subagents import create_subagents_param
-from app.agent.params.subagents.knowledge_researcher.definition import KNOWLEDGE_SUBAGENT_NAME
+from app.agent.params.subagents.knowledge_researcher.definition import (
+    KNOWLEDGE_SUBAGENT_NAME,
+)
 from app.agent.params.system_prompt import create_system_prompt_param
 from app.agent.params.tools import create_tools_param
+from app.agent.plugin_runtime.catalog import PluginToolCatalog
+from app.agent.run_context import EffectiveRunContext
 
 _APPROVED_FILESYSTEM_TOOLS = [
-    "ls", "read_file", "write_file", "edit_file", "glob", "grep", "execute"
+    "ls",
+    "read_file",
+    "write_file",
+    "edit_file",
+    "glob",
+    "grep",
+    "execute",
 ]
 
 
@@ -44,39 +53,79 @@ def assemble_agent_params(
     attachment_middleware: object | None = None,
     effective_run_context: EffectiveRunContext | None = None,
 ) -> dict[str, Any]:
-    plugin_catalog = plugin_catalog if plugin_catalog is not None else PluginToolCatalog()
+    plugin_catalog = (
+        plugin_catalog if plugin_catalog is not None else PluginToolCatalog()
+    )
     tools = [] if workspace_execution else create_tools_param()
     tools = [*tools, *plugin_catalog.tools]
-    subagents = create_subagents_param(model_environment=model_environment)
+    subagents = create_subagents_param(
+        model_environment=model_environment,
+        effective_run_context=effective_run_context,
+        skills_sources=skills_sources
+        if skills_sources is not None
+        else create_skills_param(),
+    )
     if backend is None:
         backend_param = (
-            create_backend_param(skills_root=skills_root, attachment_backend=attachment_backend)
+            create_backend_param(
+                skills_root=skills_root, attachment_backend=attachment_backend
+            )
             if sandbox is None
-            else create_backend_param(sandbox=sandbox, skills_root=skills_root, attachment_backend=attachment_backend)
+            else create_backend_param(
+                sandbox=sandbox,
+                skills_root=skills_root,
+                attachment_backend=attachment_backend,
+            )
         )
     else:
-        backend_param = create_backend_param(backend=backend, skills_root=skills_root, attachment_backend=attachment_backend)
+        backend_param = create_backend_param(
+            backend=backend,
+            skills_root=skills_root,
+            attachment_backend=attachment_backend,
+        )
     params: dict[str, Any] = {
         "model": create_model_param(model_environment=model_environment),
         "tools": tools,
         "system_prompt": create_system_prompt_param(),
-        "middleware": [RefreshingSkillsMiddleware(backend=backend_param, sources=skills_sources if skills_sources is not None else create_skills_param()), FilesystemMiddleware(
-            backend=backend_param,
-            tools=_APPROVED_FILESYSTEM_TOOLS,
-            _permissions=create_permissions_param(attachments=attachment_backend is not None),
-        ), *create_middleware_param(
-            model_environment=model_environment,
-            logger=logger,
-            workspace_scope=workspace_scope,
-            effective_run_context=effective_run_context,
-            plugin_catalog=plugin_catalog,
-            knowledge_subagent_name=next((child["name"] for child in subagents
-                if child["name"] == KNOWLEDGE_SUBAGENT_NAME), None),
-        ), *([attachment_middleware] if attachment_middleware is not None else [])],
+        "middleware": [
+            RefreshingSkillsMiddleware(
+                backend=backend_param,
+                sources=skills_sources
+                if skills_sources is not None
+                else create_skills_param(),
+            ),
+            FilesystemMiddleware(
+                backend=backend_param,
+                tools=_APPROVED_FILESYSTEM_TOOLS,
+                _permissions=create_permissions_param(
+                    attachments=attachment_backend is not None
+                ),
+            ),
+            *create_middleware_param(
+                model_environment=model_environment,
+                logger=logger,
+                workspace_scope=workspace_scope,
+                effective_run_context=effective_run_context,
+                plugin_catalog=plugin_catalog,
+                knowledge_subagent_name=next(
+                    (
+                        child["name"]
+                        for child in subagents
+                        if child["name"] == KNOWLEDGE_SUBAGENT_NAME
+                    ),
+                    None,
+                ),
+            ),
+            *([attachment_middleware] if attachment_middleware is not None else []),
+        ],
         "subagents": subagents,
-        "skills": list(skills_sources) if skills_sources is not None else create_skills_param(),
+        "skills": list(skills_sources)
+        if skills_sources is not None
+        else create_skills_param(),
         "memory": create_memory_param(),
-        "permissions": create_permissions_param(attachments=attachment_backend is not None),
+        "permissions": create_permissions_param(
+            attachments=attachment_backend is not None
+        ),
         "backend": backend_param,
         "context_schema": create_context_schema_param(),
     }

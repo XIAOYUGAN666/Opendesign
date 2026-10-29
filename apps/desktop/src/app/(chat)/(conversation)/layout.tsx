@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { ConversationHeader } from "@/components/chat/conversation/conversation-header";
+import { ChatHeader } from "@/components/chat/chat-header";
 
 export default function ConversationLayout({
   children,
@@ -12,7 +12,7 @@ export default function ConversationLayout({
       aria-label="对话区域"
       className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
     >
-      <ConversationHeader />
+      <ChatHeader />
       <div className="min-h-0 min-w-0 flex-1 overflow-hidden">{children}</div>
     </section>
   );

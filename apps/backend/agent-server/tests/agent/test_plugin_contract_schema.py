@@ -18,11 +18,7 @@ def test_generated_contract_has_no_drift_and_uses_request_authority():
         schema["ConnectorDescriptorV1"]["properties"]["bearerToken"]["writeOnly"]
         is True
     )
-    assert set(schema["RFEMDiagnosticV1"]["properties"]) == {
-        "expectedGeneration",
-        "expectedRevision",
-        "kind",
-    }
+    assert not any("Diagnostic" in name for name in schema)
 
 
 def test_get_and_put_preferences_share_authority_response():
@@ -46,7 +42,7 @@ def resource():
         },
         "pluginVersion": "0.1.0",
         "artifactVariantId": "windows-x86_64",
-        "providerBuildId": "sha256:" + "a" * 64,
+        "connectorBuildId": "sha256:" + "a" * 64,
         "toolCatalogDigest": "sha256:268a1b783cf2de8245cc35adc7312435a251e478a4cf74d82c9d7dc9939f5442",
         "configurationRevision": 1,
         "resourceRevision": 1,
@@ -87,7 +83,6 @@ def configuration():
                 "requiredForEngineering": True,
                 "configured": True,
                 "revision": 1,
-                "status": "storedUnverified",
             }
         ],
     }
@@ -115,8 +110,6 @@ def descriptor():
         "generation": 1,
         "url": "http://127.0.0.1:45823/mcp",
         "bearerToken": "z" * 64,
-        "softwareIdentity": "si_" + "e" * 32,
-        "connectionState": "storedUnverified",
     }
 
 
@@ -169,8 +162,6 @@ def test_generated_controls_preserve_owner():
         "ToolPreferenceV2",
         "ToolPreferencesUpdateV2",
         "PreferenceResponseV2",
-        "RFEMDiagnosticV2",
-        "DiagnosticResponseV2",
         "MaintenanceRequestV1",
         "MaintenanceCompletionV1",
         "MaintenanceDecisionV1",
@@ -225,10 +216,11 @@ def test_configuration_snapshot_contains_no_secret():
         assert "PRIVATE-MARKER" not in str(error.value)
 
 
-def test_required_secret_status_is_generated_without_plaintext():
+def test_secret_presence_is_generated_without_plaintext_or_connection_status():
     value = contract("InstalledPluginPublicationV1").model_validate(publication())
     slot = value.configuration.secretSlots[0]
     assert slot.fieldId == "dlubal-api-key" and slot.requiredForEngineering
+    assert not hasattr(slot, "status")
     assert "secretValue" not in value.model_dump_json()
     invalid = deepcopy(publication())
     invalid["configuration"]["secretSlots"][0]["value"] = "PRIVATE-MARKER"
@@ -236,9 +228,10 @@ def test_required_secret_status_is_generated_without_plaintext():
         contract("InstalledPluginPublicationV1").model_validate(invalid)
 
 
-def test_saved_secret_does_not_imply_engineering_ready():
+def test_agent_connector_descriptor_has_no_software_connection_state():
     value = contract("ConnectorDescriptorV2").model_validate(descriptor())
-    assert value.connectionState == "storedUnverified"
+    assert "connectionState" not in type(value).model_fields
+    assert "softwareIdentity" not in type(value).model_fields
     assert "z" * 64 not in repr(value)
     assert "bearerToken" not in value.model_dump()
     helper = getattr(types, "to_private_host_snapshot_payload", None)
@@ -282,26 +275,6 @@ def test_snapshot_rejects_duplicate_and_unsafe_endpoints():
         invalid["connectors"][0]["url"] = url
         with pytest.raises(ValidationError):
             model.model_validate(invalid)
-
-
-def test_diagnostic_is_bounded_readonly_revisioned_intent():
-    model = contract("RFEMDiagnosticV2")
-    request = {
-        "operationId": "00000000-0000-0000-0000-000000000002",
-        "expectedGeneration": 1,
-        "expectedRevision": 1,
-        "expectedSecretRevision": 1,
-        "expectedResourceRevision": 1,
-        "kind": "applicationInfo",
-    }
-    assert model.model_validate(request).kind == "applicationInfo"
-    for changes in (
-        {"kind": "health"},
-        {"rawCommand": "write"},
-        {"expectedSecretRevision": 0},
-    ):
-        with pytest.raises(ValidationError):
-            model.model_validate({**request, **changes})
 
 
 def test_tool_preferences_require_semantic_identity_and_three_permissions():
@@ -363,31 +336,16 @@ def test_control_consumer_matches_python_schema():
     ).read_text(encoding="utf-8")
     from jsonschema_rs import validator_for
 
-    original = build_openapi()["components"]["schemas"]["RFEMDiagnosticV2"][
-        "properties"
-    ]["kind"]
-    derived = bundle["$defs"]["RFEMDiagnosticV2"]["properties"]["kind"]
-    assert original["const"] == "applicationInfo"
-    assert derived["enum"] == ["applicationInfo"] and "const" not in derived
-    for value in ("applicationInfo", "health", 1, None, True, {}, []):
-        assert validator_for(original).is_valid(value) == validator_for(
-            derived
-        ).is_valid(value)
+    assert not any("diagnostics" in path for path in build_openapi()["paths"])
 
 
-def test_new_host_snapshot_and_diagnostic_routes_have_host_authority():
+def test_new_host_snapshot_route_has_host_authority_and_no_software_diagnostics():
     paths = build_openapi()["paths"]
     snapshot_route = paths["/plugin-runtime/host-snapshot"]["put"]
     assert snapshot_route["requestBody"]["content"]["application/json"]["schema"][
         "$ref"
     ].endswith("/HostSnapshotV2")
-    diagnostic = paths["/plugin-runtime/connectors/{connector_id}/diagnostics/application-info"][
-        "post"
-    ]
-    assert diagnostic["security"] == [{"hostBearer": []}]
-    assert diagnostic["requestBody"]["content"]["application/json"]["schema"][
-        "$ref"
-    ].endswith("/RFEMDiagnosticV2")
+    assert not any("diagnostics" in path for path in paths)
 
 
 def test_publication_rejects_preview_digest_drift():
@@ -456,7 +414,7 @@ def test_snapshot_ordinary_values_require_matching_validated_publication():
             model.model_validate(invalid, context=context)
     for changes in (
         {"ordinaryConfiguration": {"dlubal-api-key": "PRIVATE-MARKER"}},
-        {"providerBuildId": "sha256:" + "e" * 64},
+        {"connectorBuildId": "sha256:" + "e" * 64},
         {"resourceRevision": 2},
     ):
         invalid = deepcopy(value)
@@ -521,46 +479,6 @@ def test_schema_adapter_preserves_literal_data_metadata():
     )
     assert result["properties"]["value"]["default"] == data
     assert result["properties"]["value"]["examples"] == [data]
-
-
-def test_generated_host_connection_state_propagates_to_agent(tmp_path, monkeypatch):
-    import importlib.util
-    import sys
-    from typing import Literal, get_origin
-    from scripts import export_plugin_runtime_openapi as exporter
-
-    schema = json.loads(exporter.HOST_SCHEMA.read_text(encoding="utf-8"))
-    schema["$defs"]["PluginConnectionStateV1"]["enum"].append("syntheticHostState")
-    schema_path = tmp_path / "host.schema.json"
-    schema_path.write_text(json.dumps(schema), encoding="utf-8")
-    output = tmp_path / "app/agent/plugin_runtime/host_contract_generated.py"
-    output.parent.mkdir(parents=True)
-    monkeypatch.setattr(exporter, "HOST_SCHEMA", schema_path)
-    monkeypatch.setattr(exporter, "ROOT", tmp_path)
-    exporter.generate_host_consumer()
-
-    def load(name, path):
-        spec = importlib.util.spec_from_file_location(name, path)
-        module = importlib.util.module_from_spec(spec)
-        monkeypatch.setitem(sys.modules, name, module)
-        spec.loader.exec_module(module)
-        return module
-
-    generated = load("_t05_synthetic_host", output)
-    annotation = generated.SecretSlotStatusV1.model_fields["status"].annotation
-    assert get_origin(annotation) is Literal
-    # Replace only the generated contract input; load the actual authority source
-    # in an isolated namespace, without changing live schema/files or globals.
-    monkeypatch.setitem(
-        sys.modules, "app.agent.plugin_runtime.host_contract_generated", generated
-    )
-    authority = load("_t05_synthetic_authority", Path(types.__file__))
-    value = descriptor()
-    value["connectionState"] = "syntheticHostState"
-    assert (
-        authority.ConnectorDescriptorV2.model_validate(value).connectionState
-        == "syntheticHostState"
-    )
 
 
 def test_generated_host_revision_bounds_are_owned_by_host_schema():

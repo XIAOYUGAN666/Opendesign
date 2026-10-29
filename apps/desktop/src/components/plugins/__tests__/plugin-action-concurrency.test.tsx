@@ -9,7 +9,7 @@ jest.mock("@/components/plugins/plugins/plugin-skills-panel", () => ({
 }));
 import type {
   PluginConfigurationV1,
-  PluginViewV2,
+  PluginViewV3,
 } from "@/lib/plugins/generated/host-contract.v3";
 import type { PluginQuickActionRunner } from "@/hooks/use-plugin-lifecycle";
 
@@ -22,15 +22,14 @@ const identity = {
 };
 const fingerprint = `sha256:${"a".repeat(64)}`;
 const slot = {
-  componentId: "provider",
+  componentId: "connector",
   fieldId: "api-key",
   configured: true,
   requiredForEngineering: true,
   revision: 1,
-  status: "storedUnverified" as const,
 };
-const plugin: PluginViewV2 = {
-  schemaVersion: 2,
+const plugin: PluginViewV3 = {
+  schemaVersion: 3,
   packageId: identity.packageId,
   displayName: "Dlubal RFEM",
   revision: 3,
@@ -43,7 +42,12 @@ const plugin: PluginViewV2 = {
     category: "engineering",
     iconKey: "generic",
   },
-  connectionSettings: { state: "storedUnverified", secretSlots: [slot] },
+  secretSlots: [slot],
+  softwareConnection: {
+    state: "disconnected",
+    reason: "softwareNotRunning",
+    retryDisposition: "userAction",
+  },
 };
 const config: PluginConfigurationV1 = {
   schemaVersion: 1,
@@ -74,7 +78,7 @@ function deferred<T>() {
   return { promise, resolve };
 }
 function scenario() {
-  const verification = deferred<PluginViewV2>();
+  const connectionAttempt = deferred<PluginViewV3>();
   const permission = deferred<void>();
   let currentPlugin = plugin;
   let saved = false;
@@ -125,8 +129,8 @@ function scenario() {
   const client = {
     get: jest.fn(async () => currentPlugin),
     getConfiguration: jest.fn(async () => config),
-    reconnect: jest.fn(async () => {
-      currentPlugin = await verification.promise;
+    connect: jest.fn(async () => {
+      currentPlugin = await connectionAttempt.promise;
       return currentPlugin;
     }),
   };
@@ -158,27 +162,37 @@ function scenario() {
     );
   }
   render(<Harness />);
-  return { agent, client, verification, permission, setCurrentPlugin: (value: PluginViewV2) => { currentPlugin = value; } };
+  return {
+    agent,
+    client,
+    connectionAttempt,
+    permission,
+    setCurrentPlugin: (value: PluginViewV3) => {
+      currentPlugin = value;
+    },
+  };
 }
-it("reads the current host revision before a new reconnect intent", async () => {
-  const { client, verification, setCurrentPlugin } = scenario();
+it("reads the current host revision before a new connector request", async () => {
+  const { client, connectionAttempt, setCurrentPlugin } = scenario();
   await screen.findByRole("button", { name: "重新连接" });
   setCurrentPlugin({ ...plugin, revision: 4 });
   await userEvent.click(screen.getByRole("button", { name: "重新连接" }));
-  await waitFor(() => expect(client.reconnect).toHaveBeenCalledTimes(1));
-  expect(client.reconnect).toHaveBeenCalledWith(expect.objectContaining({ expectedRevision: 4 }));
-  await act(async () => verification.resolve({ ...plugin, revision: 4 }));
+  await waitFor(() => expect(client.connect).toHaveBeenCalledTimes(1));
+  expect(client.connect).toHaveBeenCalledWith(
+    expect.objectContaining({ expectedRevision: 4 }),
+  );
+  await act(async () => connectionAttempt.resolve({ ...plugin, revision: 4 }));
 });
-it("keeps permissions independent of connection verification and settles a save across a Host revision change", async () => {
-  const { agent, client, verification, permission } = scenario();
+it("keeps permissions independent of software connection and settles a save across a Host revision change", async () => {
+  const { agent, client, connectionAttempt, permission } = scenario();
   await userEvent.click(
     await screen.findByRole("button", { name: "写入/删除工具 (1)" }),
   );
   await userEvent.click(
     await screen.findByRole("button", { name: "重新连接" }),
   );
-  await waitFor(() => expect(client.reconnect).toHaveBeenCalledTimes(1));
-  expect(screen.getByRole("button", { name: "正在重新连接…" })).toBeDisabled();
+  await waitFor(() => expect(client.connect).toHaveBeenCalledTimes(1));
+  expect(screen.getByRole("button", { name: "正在连接…" })).toBeDisabled();
   expect(
     screen.getByRole("button", { name: "更换 Dlubal API Key" }),
   ).toBeDisabled();
@@ -189,11 +203,15 @@ it("keeps permissions independent of connection verification and settles a save 
   await waitFor(() => expect(agent.updatePreferences).toHaveBeenCalledTimes(1));
   expect(within(group).getByRole("button", { name: "允许" })).toBeDisabled();
   await act(async () =>
-    verification.resolve({
+    connectionAttempt.resolve({
       ...plugin,
       revision: 4,
       engineeringReady: true,
-      connectionSettings: { state: "connected", secretSlots: [slot] },
+      softwareConnection: {
+        state: "connected",
+        reason: "none",
+        retryDisposition: "automatic",
+      },
     }),
   );
   await waitFor(() =>

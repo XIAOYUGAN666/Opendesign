@@ -113,9 +113,7 @@ async def test_offline_preview_configurable_without_connector(application, monke
 
     monkeypatch.setattr(api, "public_preferences", public_store)
     value = publication()
-    value["configuration"]["secretSlots"][0].update(
-        configured=False, status="missingSecret"
-    )
+    value["configuration"]["secretSlots"][0].update(configured=False)
     package = "/plugin-runtime/packages/dlubal-rfem"
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(application), base_url="http://127.0.0.1:8199"
@@ -585,17 +583,6 @@ async def test_strict_host_query_duplicate_json_and_bounded_body(application):
         assert (await client.get("/plugin-runtime/status?token=x")).status_code == 400
         assert (await client.post("/plugin-runtime/renew", content='{"revision":1,"revision":2}')).status_code == 422
         assert (await client.put("/plugin-runtime/host-snapshot", content="x" * 65537)).status_code == 413
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("field,value", [("url", "http://elsewhere/mcp"), ("headers", {}),
-    ("tool", "run_rfem_script"), ("args", {}), ("script", "print(1)"), ("pid", 123), ("path", "C:/private")])
-async def test_fixed_diagnostics_reject_arbitrary_invocation_fields(application, field, value):
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(application), base_url="http://127.0.0.1:8199",
-                                 headers={"authorization": "Bearer ui-test"}) as client:
-        response = await client.post("/plugin-runtime/connectors/ci_" + "1" * 32 + "/diagnostics/rfem",
-                                     json={"expectedGeneration": 1, "expectedRevision": 1, "kind": "health", field: value})
-        assert response.status_code == 422
 
 
 @pytest.mark.asyncio

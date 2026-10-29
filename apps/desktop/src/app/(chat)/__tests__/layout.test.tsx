@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 
 import ChatLayout from "@/app/(chat)/layout";
 import ConversationLayout from "@/app/(chat)/(conversation)/layout";
-import { ARTIFACT_VISIBILITY_STORAGE_KEY } from "@/lib/chat/artifact-visibility-preference";
+import { SIDEPANEL_VISIBILITY_STORAGE_KEY } from "@/lib/chat/sidepanel-visibility-preference";
 
 let mockThreadIsEmpty = false;
 let mockRuntimePhase = "ready";
@@ -21,6 +21,7 @@ jest.mock("@/components/MyAssistant", () => ({
   useOptionalWorkspaceExecutionRuntime: () => null,
 }));
 
+jest.mock("@/components/chat/task-presentation",()=>({SubagentSelector:()=>null,TaskPresentationProvider:({children}:{children:React.ReactNode})=>children}));
 describe("Chat route layout", () => {
   beforeEach(() => {
     mockThreadIsEmpty = false;
@@ -32,7 +33,7 @@ describe("Chat route layout", () => {
     mockRuntimePhase = "booting";
 
     render(
-      <ChatLayout artifact={<aside>Artifact slot</aside>}>
+      <ChatLayout sidepanel={<aside>Artifact slot</aside>}>
         <section>Conversation slot</section>
       </ChatLayout>,
     );
@@ -40,7 +41,7 @@ describe("Chat route layout", () => {
     expect(screen.getByText("Conversation slot")).toBeInTheDocument();
     expect(screen.queryByText("Artifact slot")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("separator", { name: "调整对话与产物区域宽度" }),
+      screen.queryByRole("separator", { name: "调整对话与右侧栏宽度" }),
     ).not.toBeInTheDocument();
     expect(
       document.querySelectorAll('[data-slot="resizable-panel"]'),
@@ -51,7 +52,7 @@ describe("Chat route layout", () => {
     mockThreadIsEmpty = true;
 
     render(
-      <ChatLayout artifact={<aside>Artifact slot</aside>}>
+      <ChatLayout sidepanel={<aside>Artifact slot</aside>}>
         <section>Conversation slot</section>
       </ChatLayout>,
     );
@@ -59,7 +60,7 @@ describe("Chat route layout", () => {
     expect(screen.getByText("Conversation slot")).toBeInTheDocument();
     expect(screen.queryByText("Artifact slot")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("separator", { name: "调整对话与产物区域宽度" }),
+      screen.queryByRole("separator", { name: "调整对话与右侧栏宽度" }),
     ).not.toBeInTheDocument();
     expect(
       document.querySelectorAll('[data-slot="resizable-panel"]'),
@@ -70,7 +71,7 @@ describe("Chat route layout", () => {
     const user = userEvent.setup();
 
     render(
-      <ChatLayout artifact={<aside aria-label="产物区域">Artifact slot</aside>}>
+      <ChatLayout sidepanel={<aside aria-label="产物区域">Artifact slot</aside>}>
         <ConversationLayout>
           <section>Conversation slot</section>
         </ConversationLayout>
@@ -82,20 +83,20 @@ describe("Chat route layout", () => {
       screen.queryByRole("complementary", { name: "产物区域" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("separator", { name: "调整对话与产物区域宽度" }),
+      screen.queryByRole("separator", { name: "调整对话与右侧栏宽度" }),
     ).not.toBeInTheDocument();
 
-    const openButton = screen.getByRole("button", { name: "打开产物区域" });
+    const openButton = screen.getByRole("button", { name: "打开右侧栏" });
     await user.click(openButton);
 
     expect(
       screen.getByRole("complementary", { name: "产物区域" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("separator", { name: "调整对话与产物区域宽度" }),
+      screen.getByRole("separator", { name: "调整对话与右侧栏宽度" }),
     ).toBeInTheDocument();
 
-    const closeButton = screen.getByRole("button", { name: "收起产物区域" });
+    const closeButton = screen.getByRole("button", { name: "收起右侧栏" });
     await user.click(closeButton);
 
     expect(
@@ -107,34 +108,32 @@ describe("Chat route layout", () => {
     const user = userEvent.setup();
 
     render(
-      <ChatLayout artifact={<aside aria-label="产物区域">Artifact slot</aside>}>
+      <ChatLayout sidepanel={<aside aria-label="产物区域">Artifact slot</aside>}>
         <ConversationLayout>
           <section>Conversation slot</section>
         </ConversationLayout>
       </ChatLayout>,
     );
 
-    await user.click(screen.getByRole("button", { name: "打开产物区域" }));
+    await user.click(screen.getByRole("button", { name: "打开右侧栏" }));
 
     const panels = document.querySelectorAll('[data-slot="resizable-panel"]');
 
     expect(panels).toHaveLength(2);
-    expect(panels[0]).toHaveAttribute("data-default-size", "70%");
-    expect(panels[0]).toHaveAttribute("data-min-size", "40%");
-    expect(panels[0]).toHaveAttribute("data-max-size", "80%");
-    expect(panels[1]).toHaveAttribute("data-default-size", "30%");
-    expect(panels[1]).toHaveAttribute("data-min-size", "20%");
-    expect(panels[1]).toHaveAttribute("data-max-size", "60%");
+    expect(panels[0]).toHaveAttribute("data-default-size", "60%");
+    expect(panels[0]).toHaveAttribute("data-min-size", "24rem");
+    expect(panels[1]).toHaveAttribute("data-default-size", "40%");
+    expect(panels[1]).toHaveAttribute("data-min-size", "22rem");
   });
 
   test("restores persisted per-thread open state from localStorage", () => {
     window.localStorage.setItem(
-      ARTIFACT_VISIBILITY_STORAGE_KEY,
-      JSON.stringify({ "thread-1": true }),
+      SIDEPANEL_VISIBILITY_STORAGE_KEY,
+      JSON.stringify({ [JSON.stringify(["default|agent","thread-1"])]: true }),
     );
 
     render(
-      <ChatLayout artifact={<aside aria-label="产物区域">Artifact slot</aside>}>
+      <ChatLayout sidepanel={<aside aria-label="产物区域">Artifact slot</aside>}>
         <ConversationLayout>
           <section>Conversation slot</section>
         </ConversationLayout>
@@ -145,7 +144,7 @@ describe("Chat route layout", () => {
       screen.getByRole("complementary", { name: "产物区域" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "收起产物区域" }),
+      screen.getByRole("button", { name: "收起右侧栏" }),
     ).toBeInTheDocument();
     expect(
       document.querySelectorAll('[data-slot="resizable-panel"]'),

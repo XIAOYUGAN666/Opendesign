@@ -1,4 +1,4 @@
-//! Offline validation of portable manifests and Provider-owned configuration.
+//! Offline validation of portable manifests and Connector-owned configuration.
 use super::types::{
     valid_domain_id, valid_relative_file_path, NativeExtensionV1, NativeRoutineKindV1, PluginError,
     ReleaseManifestV1, SecretSlotV1,
@@ -207,8 +207,8 @@ impl VerifiedPluginManifest {
             &release.package_id,
             &release.plugin_version.to_string(),
         )?;
-        // Legacy V1 validates common release fields only; actual V2 is checked
-        // above and in validate_native, never accepted by the legacy decoder.
+        // The V1 release schema validates common fields. The V3 connector
+        // startup contract is bound above and by validate_native.
         let mut common = release.clone();
         common.startup_envelope_version = 1;
         common.validate()
@@ -284,7 +284,7 @@ pub fn parse_plugin_manifest(bytes: &[u8]) -> Result<VerifiedPluginManifest, Plu
                 .get("routine")
                 .and_then(|routine| routine.get("kind"))
                 .and_then(Value::as_str)
-                .is_some_and(|kind| !matches!(kind, "managed-provider" | "rhino-yak-bridge"))
+                .is_some_and(|kind| !matches!(kind, "managed-connector" | "managed-provider" | "rhino-yak-bridge"))
             {
                 return Err(PluginError::UnsupportedOperation);
             }
@@ -385,7 +385,7 @@ fn validate_native(
 ) -> Result<(), PluginError> {
     if native.protocol_version != 1
         || native.routine.version != 1
-        || native.startup_envelope_version != 2
+        || !matches!(native.startup_envelope_version, 2 | 3)
     {
         return Err(PluginError::UnsupportedOperation);
     }
@@ -408,7 +408,7 @@ fn validate_native(
             || !native
                 .components
                 .iter()
-                .any(|c| c.kind == "provider" && c.id == slot.component_id)
+                .any(|c| matches!(c.kind.as_str(), "connector" | "provider") && c.id == slot.component_id)
         {
             return Err(PluginError::InvalidContract);
         }
@@ -432,7 +432,7 @@ fn validate_native(
         mcp: native.mcp.clone(),
         software: native.software.clone(),
         adapter: native.adapter.clone(),
-        provider_build_id: digest.clone(),
+        connector_build_id: digest.clone(),
         tool_catalog_digest: digest.clone(),
         configuration_schema_version: native.configuration_schema_version,
         files_digest: digest.clone(),

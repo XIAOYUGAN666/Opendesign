@@ -1,5 +1,7 @@
 "use client";
 
+import {ThreadReadOnlyContext as ReadOnlyContext,useThreadReadOnly} from "./thread-readonly";
+
 import { PluginReferenceIcon } from "@/components/plugins/plugins/plugin-icon";
 import { LexicalComposerInput, type DirectiveChipProps } from "@assistant-ui/react-lexical";
 import { useCaptureAttachmentInput, usePasteAttachmentInput } from "@/hooks/use-chat-attachment-adapter";
@@ -79,6 +81,9 @@ import {
   Fragment,
   useContext,
   useMemo,
+  useRef,
+  useCallback,
+  useLayoutEffect,
   useEffect,
   useEffectEvent,
   useSyncExternalStore,
@@ -127,6 +132,8 @@ type ReferenceProps = {
 };
 
 export type ThreadProps = ReferenceProps & {
+  readOnly?: boolean;
+  viewportPreferences?:{scrollTop:number;onScrollTop:(value:number)=>void};
   components?: ThreadComponents | undefined;
   autoFocus?: boolean | undefined;
   modelSelection?: ComposerModelSelectionState | undefined;
@@ -255,9 +262,13 @@ const ThreadHistorySkeleton: FC = () => (
   </div>
 );
 
+
+
 export const Thread: FC<ThreadProps> = ({
   components = EMPTY_COMPONENTS,
   autoFocus = true,
+  readOnly = false,
+  viewportPreferences,
   modelSelection,
   sendDisabledReason,
   ...references
@@ -265,30 +276,53 @@ export const Thread: FC<ThreadProps> = ({
   const isEmpty = useAuiState((s) => s.thread.isEmpty);
 
   return (
+    <ReadOnlyContext.Provider value={readOnly}>
     <ThreadComponentsContext.Provider value={components}>
       <ThreadRoot
         {...references}
+        viewportPreferences={viewportPreferences}
         isEmpty={isEmpty}
         autoFocus={autoFocus}
         modelSelection={modelSelection}
         sendDisabledReason={sendDisabledReason}
       />
     </ThreadComponentsContext.Provider>
+    </ReadOnlyContext.Provider>
   );
 };
 
 const ThreadRoot: FC<ReferenceProps & {
+  viewportPreferences?:ThreadProps["viewportPreferences"];
   isEmpty: boolean;
   autoFocus: boolean;
   modelSelection?: ComposerModelSelectionState;
   sendDisabledReason?: string;
 }> = ({
   isEmpty,
+  viewportPreferences,
   autoFocus,
   modelSelection,
   sendDisabledReason,
   ...references
 }) => {
+  const readOnly = useThreadReadOnly();
+  const viewportNode = useRef<HTMLDivElement|null>(null);
+  const restoreScroll = useRef({top:viewportPreferences?.scrollTop,pending:(viewportPreferences?.scrollTop??0)>0});
+  const bindViewport = useCallback((node:HTMLDivElement|null)=>{viewportNode.current=node;},[]);
+  const restoreViewport = useCallback(()=>{
+    const node=viewportNode.current;const restore=restoreScroll.current;
+    if(!node||!restore.pending||restore.top===undefined)return;
+    const maximum=Math.max(0,node.scrollHeight-node.clientHeight);
+    node.scrollTop=Math.min(restore.top,maximum);
+    if(maximum>=restore.top)restore.pending=false;
+  },[]);
+  useLayoutEffect(()=>{
+    restoreViewport();
+    const content=viewportNode.current?.querySelector('[data-slot="aui_thread-content"]');
+    if(!restoreScroll.current.pending||!content||typeof ResizeObserver==="undefined")return;
+    const observer=new ResizeObserver(restoreViewport);observer.observe(content);
+    return ()=>observer.disconnect();
+  },[restoreViewport]);
   const {
     Welcome = ThreadWelcome,
     ComposerFooter: ComposerFooterComponent,
@@ -311,7 +345,7 @@ const ThreadRoot: FC<ReferenceProps & {
 
   return (
     <ThreadPrimitive.Root
-      className="aui-root aui-thread-root bg-background @container flex h-full flex-col"
+      className="aui-root aui-thread-root bg-background @container flex h-full w-full min-w-0 flex-col"
       style={{
         ["--thread-min-width" as string]: "min(100%, 22rem)",
         ["--thread-max-width" as string]: "50rem",
@@ -323,12 +357,17 @@ const ThreadRoot: FC<ReferenceProps & {
       }}
     >
       <ThreadPrimitive.Viewport
+        ref={bindViewport}
+        onScroll={event=>{if(!restoreScroll.current.pending)viewportPreferences?.onScrollTop(event.currentTarget.scrollTop);}}
+        onWheel={()=>{restoreScroll.current.pending=false;}}
+        onPointerDown={()=>{restoreScroll.current.pending=false;}}
         turnAnchor="top"
         data-slot="aui_thread-viewport"
         className="relative flex flex-1 flex-col overflow-x-auto overflow-y-scroll scroll-smooth"
       >
         <ConversationMapAui side="left" className="hidden @4xl:block" />
         <div
+          data-slot="aui_thread-content"
           className={cn(
             "mx-auto flex w-full min-w-(--thread-min-width) max-w-(--thread-max-width) flex-1 flex-col px-4 pt-4",
             isEmpty && "justify-center",
@@ -357,7 +396,7 @@ const ThreadRoot: FC<ReferenceProps & {
             <AuiIf condition={(s) => !s.thread.isEmpty}>
               <ThreadViewportControl />
             </AuiIf>
-            <ViewportFooterInteraction {...ViewportFooterInteractionProps}>
+            {!readOnly && <ViewportFooterInteraction {...ViewportFooterInteractionProps}>
               <AuiIf condition={(s) => s.thread.isEmpty}>
                 <EmptyState className="mx-auto w-full min-w-(--composer-min-width) max-w-(--composer-max-width)">
                   <Welcome />
@@ -383,7 +422,7 @@ const ThreadRoot: FC<ReferenceProps & {
                   />
                 </>
               </AuiIf>
-            </ViewportFooterInteraction>
+            </ViewportFooterInteraction>}
           </ThreadPrimitive.ViewportFooter>
         </div>
       </ThreadPrimitive.Viewport>
@@ -403,7 +442,8 @@ const ThreadMessage: FC = () => {
   const role = useAuiState((s) => s.message.role);
   const isEditing = useAuiState((s) => s.message.composer.isEditing);
 
-  if (isEditing) return <ScopedEditComposer />;
+  const readOnly = useThreadReadOnly();
+  if (isEditing && !readOnly) return <ScopedEditComposer />;
   if (role === "user") return <UserMessageComponent {...UserMessageProps} />;
   return <AssistantMessageComponent {...AssistantMessageProps} />;
 };
@@ -412,7 +452,7 @@ const ThreadViewportControl: FC = () => {
   return (
     <div className="pointer-events-none absolute inset-x-0 -top-12 z-10 h-9">
       <div className="absolute inset-y-0 right-[calc(50%+1.5rem)] left-0 flex items-center justify-end [&>*]:pointer-events-auto">
-        <TodoListPopover />
+        {!useThreadReadOnly() && <TodoListPopover />}
       </div>
       <div className="pointer-events-auto absolute left-1/2 -translate-x-1/2">
         <ThreadScrollToBottom />
@@ -720,6 +760,7 @@ export function AssistantMessageShell({
   afterContent,
   actions,
 }: PropsWithChildren<{ afterContent?: ReactNode; actions?: ReactNode }>) {
+  const readOnly = useThreadReadOnly();
   const ACTION_BAR_PT = "pt-1.5";
   const ACTION_BAR_HEIGHT = `min-h-7.5 ${ACTION_BAR_PT}`;
   return (
@@ -740,8 +781,8 @@ export function AssistantMessageShell({
         data-slot="aui_assistant-message-footer"
         className={cn("ms-2 flex items-center", ACTION_BAR_HEIGHT)}
       >
-        <BranchPicker />
-        {actions === undefined ? <MessageActions /> : actions}
+        {!readOnly && <BranchPicker />}
+        {!readOnly && (actions === undefined ? <MessageActions /> : actions)}
       </div>
     </MessagePrimitive.Root>
   );
@@ -857,6 +898,7 @@ const UserImagePart: ImageMessagePartComponent = (part) => (
 );
 
 export const UserMessage: FC = () => {
+  const readOnly = useThreadReadOnly();
   return (
     <MessagePrimitive.Root
       data-slot="aui_user-message-root"
@@ -872,14 +914,14 @@ export const UserMessage: FC = () => {
           />
         </div>
         <div className="aui-user-action-bar-wrapper absolute end-0 bottom-0 peer-empty:hidden pointer-events-none opacity-0 transition-opacity duration-150 group-hover/user-message:pointer-events-auto group-hover/user-message:opacity-100 group-focus-within/user-message:pointer-events-auto group-focus-within/user-message:opacity-100">
-          <UserActionBar />
+          {!readOnly && <UserActionBar />}
         </div>
       </div>
 
-      <BranchPicker
+      {!readOnly && <BranchPicker
         data-slot="aui_user-branch-picker"
         className="col-span-full col-start-1 row-start-3 -me-1 justify-end"
-      />
+      />}
     </MessagePrimitive.Root>
   );
 };

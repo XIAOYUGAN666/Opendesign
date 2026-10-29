@@ -6,35 +6,33 @@ from collections.abc import Awaitable, Callable, Sequence
 
 from langchain.agents.middleware import (
     AgentMiddleware,
+    ModelCallLimitMiddleware,
     ModelRequest,
     ModelResponse,
-    wrap_model_call,
-    ModelCallLimitMiddleware,
     TodoListMiddleware,
+    wrap_model_call,
 )
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 
-from app.agent.run_context import EffectiveRunContext
-from app.agent.params.middleware.run_activity import RunActivityMiddleware
-
+from app.agent.params.middleware.approval.factory import create_approval_middleware
+from app.agent.params.middleware.current_user_time import (
+    create_current_user_time_middleware,
+)
 from app.agent.params.middleware.retry import (
     create_model_retry_middleware,
     create_tool_retry_middleware,
 )
-from app.agent.params.middleware.current_user_time import (
-    create_current_user_time_middleware,
-)
-from app.agent.params.middleware.approval.factory import create_approval_middleware
-from app.agent.params.middleware.knowledge_citations.middleware import (
-    KnowledgeCitationsMiddleware,
-)
+from app.agent.params.middleware.run_activity import RunActivityMiddleware
 from app.agent.params.middleware.runtime import (
     create_runtime_model_middleware,
     create_runtime_tool_selection_middleware,
 )
 from app.agent.params.model.environment import ModelEnvironment
+from app.agent.params.subagents.knowledge_researcher.visuals import (
+    KnowledgeVisualScopeMiddleware,
+)
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
-from app.agent.plugin_runtime.composition import get_plugin_runtime_composition
+from app.agent.run_context import EffectiveRunContext
 
 _MAX_MODEL_CALLS_PER_RUN = 24
 
@@ -42,13 +40,15 @@ _MAX_MODEL_CALLS_PER_RUN = 24
 def _parse_composer_references(text: str) -> list[tuple[str, str]]:
     # assistant-ui default formatter/backend example. This is not a Markdown
     # parser: code, quotes and text attachment provenance are not isolated.
-    return list(dict.fromkeys(
-        (kind, name or label)
-        for kind, label, name in re.findall(
-            r":([\w-]+)\[([^\]]+)\](?:\{name=([^}]+)\})?", text, flags=re.ASCII
+    return list(
+        dict.fromkeys(
+            (kind, name or label)
+            for kind, label, name in re.findall(
+                r":([\w-]+)\[([^\]]+)\](?:\{name=([^}]+)\})?", text, flags=re.ASCII
+            )
+            if kind in {"skill", "plugin"}
         )
-        if kind in {"skill", "plugin"}
-    ))
+    )
 
 
 def _composer_task_texts(messages: Sequence[BaseMessage]) -> tuple[str, ...]:
@@ -57,28 +57,38 @@ def _composer_task_texts(messages: Sequence[BaseMessage]) -> tuple[str, ...]:
             if isinstance(message.content, str):
                 return (message.content,)
             return tuple(
-                part["text"] for part in message.content
-                if isinstance(part, dict) and part.get("type") == "text"
+                part["text"]
+                for part in message.content
+                if isinstance(part, dict)
+                and part.get("type") == "text"
                 and isinstance(part.get("text"), str)
             )
     return ()
 
 
-def create_composer_reference_middleware(*, plugin_catalog: PluginToolCatalog) -> AgentMiddleware:
+def create_composer_reference_middleware(
+    *, plugin_catalog: PluginToolCatalog
+) -> AgentMiddleware:
     @wrap_model_call
     async def composer_references(
         request: ModelRequest,
         handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
     ) -> ModelResponse:
-        references = list(dict.fromkeys(
-            reference for text in _composer_task_texts(request.messages)
-            for reference in _parse_composer_references(text)
-        ))
+        references = list(
+            dict.fromkeys(
+                reference
+                for text in _composer_task_texts(request.messages)
+                for reference in _parse_composer_references(text)
+            )
+        )
         if not references:
             return await handler(request)
         skills = {}
         for skill in request.state.get("skills_metadata", []) or []:
-            match = re.fullmatch(r"/skills/(?:\.plugin-sources/((?:plugin|package)-[0-9a-f]{16})/)?([a-z][a-z0-9-]{0,63})/SKILL\.md", skill["path"])
+            match = re.fullmatch(
+                r"/skills/(?:\.plugin-sources/((?:plugin|package)-[0-9a-f]{16})/)?([a-z][a-z0-9-]{0,63})/SKILL\.md",
+                skill["path"],
+            )
             if match:
                 identifier = f"{match[1]}--{match[2]}" if match[1] else match[2]
                 # A trusted ID must designate exactly one actual metadata path.
@@ -93,25 +103,44 @@ def create_composer_reference_middleware(*, plugin_catalog: PluginToolCatalog) -
             if kind == "skill":
                 skill = skills.get(identifier)
                 if skill is None:
-                    raise ValueError("所选技能当前不可用，请重新选择已启用的技能后发送。")
-                lines.append(f"- Explicitly selected skill: {skill['name']}. Read {skill['path']} with read_file and follow its instructions for this task.")
+                    raise ValueError(
+                        "所选技能当前不可用，请重新选择已启用的技能后发送。"
+                    )
+                lines.append(
+                    f"- Explicitly selected skill: {skill['name']}. Read {skill['path']} with read_file and follow its instructions for this task."
+                )
             else:
                 tools = [
                     entry.adapter_tool_name
                     for entry in plugin_catalog.tools_by_adapter_name.values()
-                    if getattr(getattr(entry, "plugin_identity", None), "packageId", None) == identifier
+                    if getattr(
+                        getattr(entry, "plugin_identity", None), "packageId", None
+                    )
+                    == identifier
                     and entry.approval_preference != "block"
                     and entry.adapter_tool_name in available_tools
                 ]
                 if not tools:
-                    raise ValueError("所选插件当前不可用，请检查连接与工具权限并重新选择后发送。")
-                lines.append(f"- Prefer the selected plugin {identifier} for relevant work, using its available tools: {', '.join(tools)}.")
-        lines.append("Other authorized capabilities remain available. Follow existing permissions and approval requirements.")
+                    raise ValueError(
+                        "所选插件当前不可用，请检查连接与工具权限并重新选择后发送。"
+                    )
+                lines.append(
+                    f"- Prefer the selected plugin {identifier} for relevant work, using its available tools: {', '.join(tools)}."
+                )
+        lines.append(
+            "Other authorized capabilities remain available. Follow existing permissions and approval requirements."
+        )
         system_message = request.system_message or SystemMessage(content=[])
-        return await handler(request.override(system_message=SystemMessage(content=[
-            *system_message.content_blocks,
-            {"type": "text", "text": "\n".join(lines)},
-        ])))
+        return await handler(
+            request.override(
+                system_message=SystemMessage(
+                    content=[
+                        *system_message.content_blocks,
+                        {"type": "text", "text": "\n".join(lines)},
+                    ]
+                )
+            )
+        )
 
     return composer_references
 
@@ -138,7 +167,7 @@ def create_middleware_param(
         create_tool_retry_middleware(),
         approval,
         create_runtime_model_middleware(model_environment, logger),
-        KnowledgeCitationsMiddleware(knowledge_subagent_name=knowledge_subagent_name),
+        KnowledgeVisualScopeMiddleware(knowledge_subagent_name=knowledge_subagent_name),
         create_model_retry_middleware(),
         # Final circuit breaker: ending emits an AI message and lets the LangGraph
         # stream complete when provider failures would otherwise cause a loop.
@@ -147,6 +176,8 @@ def create_middleware_param(
             exit_behavior="end",
         ),
         create_current_user_time_middleware(),
-        create_composer_reference_middleware(plugin_catalog=plugin_catalog or PluginToolCatalog()),
+        create_composer_reference_middleware(
+            plugin_catalog=plugin_catalog or PluginToolCatalog()
+        ),
     ]
     return middleware

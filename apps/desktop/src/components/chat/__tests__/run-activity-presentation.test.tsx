@@ -849,22 +849,11 @@ describe("authoritative root activity composition", () => {
     await user.click(screen.getByRole("button", { name: /1 tool call/ }));
     await user.click(screen.getByRole("button", { name: /inspect/ }));
     expect(screen.getAllByText("ordinary result")).toHaveLength(1);
-    await user.click(screen.getByRole("button", { name: /independent task/ }));
-    expect(screen.getAllByText("original child")).toHaveLength(1);
-    expect(screen.getAllByText("checked child result")).toHaveLength(1);
+    expect(screen.getByText(/调用子智能体/)).toBeVisible();
+    expect(screen.queryByText("original child")).not.toBeInTheDocument();
+    expect(screen.queryByText("checked child result")).not.toBeInTheDocument();
     expect(
-      document.querySelectorAll('[data-slot="run-activity"]'),
-    ).toHaveLength(1);
-    await user.click(screen.getByRole("button", { name: /1 task done/ }));
-    expect(
-      screen
-        .getByRole("list", { name: "Tasks" })
-        .closest('[data-slot="run-activity"]'),
-    ).toBeNull();
-    expect(
-      within(screen.getByRole("list", { name: "Tasks" })).queryByText(
-        "original child",
-      ),
+      screen.queryByRole("list", { name: "Tasks" }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByText(/schemaVersion|classification|logicalRunId/),
@@ -1011,4 +1000,39 @@ describe("authoritative root activity composition", () => {
       screen.queryByRole("button", { name: /Allow|Approve|Accept|Continue/i }),
     ).not.toBeInTheDocument();
   });
+});
+
+it("child UI merged into root never reclassifies the root answer", () => {
+  records(
+    { ...summary, terminal: "complete", terminalAt: "2026-10-10T00:00:03Z" },
+    source("root-answer", "answer"),
+    {
+      ...summary,
+      taskToolCallId: "child",
+      terminal: "complete",
+      terminalAt: "2026-10-10T00:00:03Z",
+    },
+    { ...source("root-answer", "commentary"), taskToolCallId: "child" },
+  );
+  render(<Scope messages={[message("root-answer", ["root final answer"])]} />);
+  expect(screen.getByText("root final answer")).toBeVisible();
+  expect(
+    screen.getByText("root final answer").closest('[data-slot="run-activity"]'),
+  ).toBeNull();
+});
+
+it("a replayed admission snapshot cannot restart a confirmed terminal clock", () => {
+  records(
+    { ...summary, terminal: "complete", terminalAt: "2026-10-10T00:00:03Z" },
+    source("root-answer", "answer"),
+    summary,
+  );
+  render(
+    <Scope messages={[message("root-answer", ["confirmed answer"])]} running />,
+  );
+  expect(document.querySelector('[data-slot="run-activity"]')).toHaveAttribute(
+    "data-status",
+    "complete",
+  );
+  expect(screen.getByText("confirmed answer")).toBeVisible();
 });

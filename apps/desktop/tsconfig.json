@@ -38,14 +38,17 @@
   },
   "include": [
     "next-env.d.ts",
-    "**/*.ts",
-    "**/*.tsx",
+    "*.ts",
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "tests/**/*.ts",
+    "tests/**/*.tsx",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
-    ".next/e2e/types/**/*.ts",
-    ".next/e2e/dev/types/**/*.ts",
-    ".next/browser-e2e/types/**/*.ts",
-    ".next/browser-e2e/dev/types/**/*.ts"
+    ".next-e2e-unified-connector/types/**/*.ts",
+    ".next-e2e-unified-connector/dev/types/**/*.ts",
+    ".next/e2e/unified-connector/types/**/*.ts",
+    ".next/e2e/unified-connector/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

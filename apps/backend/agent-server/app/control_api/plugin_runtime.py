@@ -12,7 +12,6 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from app.agent.plugin_runtime.composition import get_plugin_runtime_composition
-from app.agent.plugin_runtime.diagnostics import diagnose, diagnose_application_info
 from app.agent.plugin_runtime.discovery import discover_connector
 from app.agent.plugin_runtime.registry import PluginRuntimeError
 from app.agent.plugin_runtime.run_scope import (
@@ -21,9 +20,6 @@ from app.agent.plugin_runtime.run_scope import (
 )
 from app.agent.plugin_runtime.types import (
     SOURCE_IDENTITY,
-    ConnectorDescriptorV2,
-    DiagnosticResponseV1,
-    DiagnosticResponseV2,
     DrainResponseV1,
     EndTaskRequestV1,
     EndTaskResultV1,
@@ -41,8 +37,6 @@ from app.agent.plugin_runtime.types import (
     PreferenceResponseV1,
     PreferenceResponseV2,
     RegistryStatusV1,
-    RFEMDiagnosticV1,
-    RFEMDiagnosticV2,
     ToolPreferencesUpdateV1,
     ToolPreferencesUpdateV2,
 )
@@ -101,7 +95,8 @@ async def body(request: Request, model, *, context=None):
                 object_pairs_hook=_pairs,
                 parse_constant=_reject_nonfinite,
                 parse_float=_finite_float,
-            ), context=context
+            ),
+            context=context,
         )
     except (ValueError, UnicodeDecodeError, ValidationError, RecursionError):
         raise PluginRuntimeError("invalidRequest") from None
@@ -194,7 +189,9 @@ async def host_snapshot(request: Request) -> JSONResponse:
         return denied
     try:
         registry = get_plugin_runtime_composition().registry
-        snapshot = await body(request, HostSnapshotV2, context=await registry.snapshot_context())
+        snapshot = await body(
+            request, HostSnapshotV2, context=await registry.snapshot_context()
+        )
         await registry.replace(snapshot)
 
         async def attach(descriptor):
@@ -202,7 +199,9 @@ async def host_snapshot(request: Request) -> JSONResponse:
             try:
                 async with asyncio.timeout(10):
                     async with discover_connector(
-                        descriptor, cache_mode="refresh", expected_digest=descriptor.toolCatalogDigest
+                        descriptor,
+                        cache_mode="refresh",
+                        expected_digest=descriptor.toolCatalogDigest,
                     ) as result:
                         catalog = result
             except PluginRuntimeError as error:
@@ -240,7 +239,9 @@ async def host_snapshot_receipt(request: Request) -> JSONResponse:
         return denied
     try:
         registry = get_plugin_runtime_composition().registry
-        snapshot = await body(request, HostSnapshotV2, context=await registry.snapshot_context())
+        snapshot = await body(
+            request, HostSnapshotV2, context=await registry.snapshot_context()
+        )
         await registry.require_snapshot_receipt(snapshot)
         return response(RegistryStatusV1, await registry.status())
     except PluginRuntimeError as error:
@@ -325,9 +326,12 @@ async def tools(request: Request) -> JSONResponse:
                     "adapterToolName": identity + "_" + item["name"],
                     "risk": (
                         entry.risk
-                        if (entry := discovered.catalog.tools_by_adapter_name.get(
-                            identity + "_" + item["name"]
-                        )) is not None
+                        if (
+                            entry := discovered.catalog.tools_by_adapter_name.get(
+                                identity + "_" + item["name"]
+                            )
+                        )
+                        is not None
                         else "unknown"
                     ),
                     "enabled": current.selection(item["name"]).enabled,
@@ -384,47 +388,6 @@ async def update_preferences(request: Request) -> JSONResponse:
         return failure(PluginRuntimeError("preferencesUnavailable"))
 
 
-async def diagnostic(request: Request) -> JSONResponse:
-    if (denied := authorize(request, "ui")) is not None:
-        return denied
-    try:
-        rfem = request.url.path.endswith("/rfem")
-        value = await body(request, RFEMDiagnosticV1 if rfem else ExpectedConnectorV1)
-        result = await diagnose(
-            get_plugin_runtime_composition().registry,
-            connector_id(request),
-            value.expectedGeneration,
-            value.expectedRevision,
-            kind=value.kind if rfem else "mcp",
-        )
-        return response(DiagnosticResponseV1, result)
-    except PluginRuntimeError as error:
-        return failure(error)
-    except Exception:
-        return failure(PluginRuntimeError("diagnosticUnavailable"))
-
-
-async def diagnostic_v2(request: Request) -> JSONResponse:
-    """Fixed Host-only future handler; T20 owns registration and operation borrow."""
-    if (denied := authorize(request, "host")) is not None:
-        return denied
-    try:
-        value = await body(request, RFEMDiagnosticV2)
-        registry = get_plugin_runtime_composition().registry
-        descriptor, _ = await registry.connection(
-            connector_id(request), generation=value.expectedGeneration,
-            revision=value.expectedRevision,
-        )
-        if not isinstance(descriptor, ConnectorDescriptorV2):
-            raise PluginRuntimeError("diagnosticUnavailable")
-        result = await diagnose_application_info(
-            registry, descriptor, value, revision=registry.revision,
-        )
-        return response(DiagnosticResponseV2, result)
-    except PluginRuntimeError as error:
-        return failure(error)
-
-
 def package_identity(request: Request) -> PluginIdentityV2:
     try:
         return PluginIdentityV2(
@@ -442,6 +405,7 @@ async def installation(request: Request) -> JSONResponse:
         identity = package_identity(request)
         submission = await body(request, InstalledPluginSubmissionV1)
         from app.agent.plugin_runtime.publication import derive_publication
+
         publication = derive_publication(submission)
         if publication.identity != identity:
             raise PluginRuntimeError("invalidRequest")
@@ -457,7 +421,10 @@ async def package_tools(request: Request) -> JSONResponse:
         return denied
     try:
         identity = package_identity(request)
-        preview, active_threads = await get_plugin_runtime_composition().registry.preview_with_active_threads(
+        (
+            preview,
+            active_threads,
+        ) = await get_plugin_runtime_composition().registry.preview_with_active_threads(
             identity
         )
         async with public_preferences() as preferences:
@@ -484,13 +451,19 @@ async def maintenance(request: Request) -> JSONResponse:
     try:
         identity = package_identity(request)
         registry = get_plugin_runtime_composition().registry
-        model = MaintenanceRequestV1 if request.method == "POST" else MaintenanceCompletionV1
+        model = (
+            MaintenanceRequestV1
+            if request.method == "POST"
+            else MaintenanceCompletionV1
+        )
         value = await body(request, model)
         if value.resource.identity != identity:
             raise PluginRuntimeError("invalidRequest")
         if request.method == "POST":
             await settle_existing_scopes()
-            return response(MaintenanceDecisionV1, await registry.begin_maintenance(value))
+            return response(
+                MaintenanceDecisionV1, await registry.begin_maintenance(value)
+            )
         return response(MaintenanceDecisionV1, await registry.finish_maintenance(value))
     except PluginRuntimeError as error:
         return failure(error)
@@ -527,8 +500,11 @@ async def package_preferences(request: Request) -> JSONResponse:
 routes = [
     Route("/plugin-runtime/threads/{thread_id}/end", end_task, methods=["POST"]),
     Route("/plugin-runtime/threads/{thread_id}/end", end_task_state, methods=["GET"]),
-    Route("/plugin-runtime/packages/{package_id}/maintenance", maintenance, methods=["POST", "PUT"]),
-    Route("/plugin-runtime/connectors/{connector_id}/diagnostics/application-info", diagnostic_v2, methods=["POST"]),
+    Route(
+        "/plugin-runtime/packages/{package_id}/maintenance",
+        maintenance,
+        methods=["POST", "PUT"],
+    ),
     Route("/plugin-runtime/installations/{package_id}", installation, methods=["PUT"]),
     Route(
         "/plugin-runtime/packages/{package_id}/tools", package_tools, methods=["GET"]
@@ -549,15 +525,5 @@ routes = [
         "/plugin-runtime/connectors/{connector_id}/tool-preferences",
         update_preferences,
         methods=["PUT"],
-    ),
-    Route(
-        "/plugin-runtime/connectors/{connector_id}/diagnostics/mcp",
-        diagnostic,
-        methods=["POST"],
-    ),
-    Route(
-        "/plugin-runtime/connectors/{connector_id}/diagnostics/rfem",
-        diagnostic,
-        methods=["POST"],
     ),
 ]

@@ -20,6 +20,11 @@ const config: Config = {
 // Published ESM uses the existing Next/SWC transform rather than the CJS loader.
 const esmModules = [
   "@assistant-ui[+/]react-langchain",
+  "@assistant-ui[+/]react-lexical",
+  "@lexical[+/][^/]+",
+  "lexical",
+  "@preact[+/]signals-core",
+  "@lobehub[+/]icons",
   "@langchain[+/][^/]+",
   "langsmith",
   "p-queue",

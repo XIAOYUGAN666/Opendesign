@@ -56,12 +56,11 @@ def descriptor(connector: str, generation: int, port: int, token: str):
         packageId="dlubal-rfem",
         pluginVersion="0.1.0",
         artifactVariantId="windows-x86_64-rfem-6.14.0013.249-dlubal-api-2.14.13",
-        providerBuildId="sha256:" + "a" * 64,
+        connectorBuildId="sha256:" + "a" * 64,
         generation=generation,
         url=f"http://127.0.0.1:{port}/mcp",
         bearerToken=token,
         toolCatalogDigest="sha256:" + "b" * 64,
-        softwareIdentity="si_" + uuid4().hex,
     )
 
 

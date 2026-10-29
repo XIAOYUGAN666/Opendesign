@@ -1,12 +1,9 @@
-import time
 import asyncio
+import time
 from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
-from langchain.tools import ToolRuntime
-from langchain_core.messages import AIMessage, ToolMessage
-
 from app.agent.params.subagents.knowledge_researcher.client import (
     KnowledgeSearchClientError,
 )
@@ -16,8 +13,6 @@ from app.agent.params.subagents.knowledge_researcher.middleware import (
 )
 from app.agent.params.subagents.knowledge_researcher.schemas import (
     KnowledgeSearchArtifact,
-)
-from app.agent.params.subagents.knowledge_researcher.schemas import (
     KnowledgeSearchResponse,
     SafeEvidence,
 )
@@ -27,6 +22,8 @@ from app.agent.params.subagents.knowledge_researcher.scope import (
 from app.agent.params.subagents.knowledge_researcher.tools import (
     create_search_knowledge_tool,
 )
+from langchain.tools import ToolRuntime
+from langchain_core.messages import AIMessage, ToolMessage
 
 
 class FlakyClient:
@@ -122,19 +119,17 @@ def test_deadline_is_new_per_invocation_and_private_state() -> None:
     first = middleware.before_agent({}, None)
     second = middleware.before_agent({}, None)
     assert first is not None and second is not None
-    assert (
-        time.time() + 179 <= first["knowledge_deadline"] <= time.time() + 181
-    )
+    assert time.time() + 179 <= first["knowledge_deadline"] <= time.time() + 181
     assert second["knowledge_deadline"] >= first["knowledge_deadline"]
     assert "knowledge_deadline" in middleware.state_schema.__annotations__
 
 
-def test_official_call_limits_terminate_into_safe_validator_instead_of_propagating() -> (
+def test_official_call_limits_terminate_into_plain_terminal_instead_of_propagating() -> (
     None
 ):
     limits = create_knowledge_middleware()
-    assert limits[2].run_limit == 4 and limits[2].exit_behavior == "end"
-    assert limits[3].run_limit == 3 and limits[3].exit_behavior == "end"
+    assert limits[1].run_limit == 4 and limits[1].exit_behavior == "end"
+    assert limits[2].run_limit == 3 and limits[2].exit_behavior == "end"
 
 
 @pytest.mark.asyncio
@@ -147,7 +142,7 @@ async def test_expired_deadline_yields_only_safe_terminal_messages() -> None:
     request = SimpleNamespace(state={"knowledge_deadline": time.time() - 1})
     model_result = await middleware.awrap_model_call(request, should_not_run)
     assert isinstance(model_result, AIMessage)
-    assert "暂不提供结论" in str(model_result.content)
+    assert "检索暂不可用" in str(model_result.content)
     tool_request = SimpleNamespace(
         state={"knowledge_deadline": time.time() - 1},
         tool_call={"id": "call-1"},
@@ -155,7 +150,7 @@ async def test_expired_deadline_yields_only_safe_terminal_messages() -> None:
     tool_result = await middleware.awrap_tool_call(tool_request, should_not_run)
     assert isinstance(tool_result, ToolMessage)
     assert tool_result.status == "error"
-    assert "暂不提供结论" in str(tool_result.content)
+    assert "检索暂不可用" in str(tool_result.content)
 
 
 @pytest.mark.asyncio
@@ -166,10 +161,14 @@ async def test_exhausted_typed_retrieval_error_is_a_safe_tool_message(
         client=FlakyClient(("qdrant_unavailable", "qdrant_unavailable")),
         context=KnowledgeResearchContext(),
     )
-    message = await tool.ainvoke({
-        "name": "search_knowledge", "args": {"query": "question", "runtime": runtime()},
-        "id": "call-1", "type": "tool_call",
-    })
+    message = await tool.ainvoke(
+        {
+            "name": "search_knowledge",
+            "args": {"query": "question", "runtime": runtime()},
+            "id": "call-1",
+            "type": "tool_call",
+        }
+    )
     assert isinstance(message, ToolMessage)
     assert message.status == "error"
     assert message.artifact is None
@@ -201,9 +200,7 @@ async def test_pinned_snapshot_instability_never_retries() -> None:
         content="safe",
         name="search_knowledge",
         tool_call_id="prior",
-        artifact=KnowledgeSearchArtifact(snapshot_id="a" * 64, sources=()).model_dump(
-            mode="json"
-        ),
+        artifact=KnowledgeSearchArtifact(snapshot_id="a" * 64).model_dump(mode="json"),
     )
     pinned = runtime()
     pinned.state["messages"] = [prior]
@@ -214,11 +211,22 @@ async def test_pinned_snapshot_instability_never_retries() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("error", [RuntimeError("program defect"), ValueError("program defect"), asyncio.CancelledError()])
+@pytest.mark.parametrize(
+    "error",
+    [
+        RuntimeError("program defect"),
+        ValueError("program defect"),
+        asyncio.CancelledError(),
+    ],
+)
 async def test_program_errors_and_cancellation_are_not_business_failures(error):
     middleware = KnowledgeDeadlineMiddleware()
-    tool_request = SimpleNamespace(state={"knowledge_deadline": time.time() + 180}, tool_call={"id": "call-1"})
-    model_request = SimpleNamespace(state={"knowledge_deadline": time.time() + 180}, messages=[])
+    tool_request = SimpleNamespace(
+        state={"knowledge_deadline": time.time() + 180}, tool_call={"id": "call-1"}
+    )
+    model_request = SimpleNamespace(
+        state={"knowledge_deadline": time.time() + 180}, messages=[]
+    )
 
     async def failing(_):
         raise error
@@ -227,3 +235,32 @@ async def test_program_errors_and_cancellation_are_not_business_failures(error):
         await middleware.awrap_tool_call(tool_request, failing)
     with pytest.raises(type(error)):
         await middleware.awrap_model_call(model_request, failing)
+
+
+def test_resume_preserves_private_absolute_deadline():
+    cutoff = time.time() + 2
+    assert KnowledgeDeadlineMiddleware().before_agent(
+        {"knowledge_deadline": cutoff}, None
+    ) == {"knowledge_deadline": cutoff}
+
+
+@pytest.mark.asyncio
+async def test_parallel_first_searches_cannot_mix_snapshots_in_a_model_request():
+    request = SimpleNamespace(
+        state={"knowledge_deadline": time.time() + 180},
+        messages=[
+            ToolMessage(
+                content="safe",
+                name="search_knowledge",
+                tool_call_id=snapshot[0],
+                artifact=KnowledgeSearchArtifact(snapshot_id=snapshot),
+            )
+            for snapshot in ("a" * 64, "b" * 64)
+        ],
+    )
+
+    async def must_not_run(request):
+        raise AssertionError("mixed snapshot must not reach model")
+
+    result = await KnowledgeDeadlineMiddleware().awrap_model_call(request, must_not_run)
+    assert "检索暂不可用" in result.text

@@ -42,12 +42,11 @@ def snapshot(
                     "packageId": package_id,
                     "pluginVersion": "0.1.0",
                     "artifactVariantId": "windows-x86_64-rfem-test",
-                    "providerBuildId": "sha256:" + "2" * 64,
+                    "connectorBuildId": "sha256:" + "2" * 64,
                     "generation": generation,
                     "url": "http://127.0.0.1:8765/mcp",
                     "bearerToken": "test_" + "a" * 40,
                     "toolCatalogDigest": "sha256:" + "3" * 64,
-                    "softwareIdentity": "si_" + "4" * 32,
                 }
             ],
         }

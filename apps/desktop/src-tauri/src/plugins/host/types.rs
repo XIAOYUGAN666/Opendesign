@@ -23,7 +23,9 @@ pub struct NativeRoutineV1 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum NativeRoutineKindV1 {
-    ManagedProvider,
+    #[serde(rename = "managed-connector", alias = "managed-provider")]
+    #[schemars(rename = "managed-connector")]
+    ManagedConnector,
     RhinoYakBridge,
 }
 
@@ -36,7 +38,7 @@ pub struct NativeExtensionV1 {
     pub platform: PlatformV1,
     pub host_contract: ContractRange,
     pub agent_contract: ContractRange,
-    #[schemars(range(min = 2, max = 2))]
+    #[schemars(range(min = 2, max = 3))]
     pub startup_envelope_version: u32,
     pub routine: NativeRoutineV1,
     pub entrypoint: String,
@@ -54,40 +56,67 @@ pub struct NativeExtensionV1 {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub enum PluginConnectionStateV1 {
-    Unverified,
-    MissingSecret,
-    StoredUnverified,
-    SoftwareUnavailable,
-    UnsupportedSoftwareVersion,
-    Verifying,
-    AuthenticationFailed,
-    AuthorizationRestricted,
-    QuotaRestricted,
-    ApiAccessRestricted,
+pub enum SoftwareConnectionStateV1 {
+    Disconnected,
+    Connecting,
     Connected,
+    Unconfirmed,
 }
 
-/// Freshness of a connection observation, independent of execution admission.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub enum PluginConnectionFreshnessV1 {
-    Unknown,
-    Fresh,
-    Stale,
+pub enum ConnectionRetryDispositionV1 {
+    None,
+    Automatic,
+    UserAction,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PluginConnectionObservationV1 {
-    pub freshness: PluginConnectionFreshnessV1,
+pub struct SoftwareConnectionViewV1 {
+    pub state: SoftwareConnectionStateV1,
+    pub reason: super::connector_control::ConnectionReasonV1,
+    pub retry_disposition: ConnectionRetryDispositionV1,
     #[schemars(range(max = MAX_REVISION))]
     pub last_checked_at: Option<u64>,
     #[schemars(range(max = MAX_REVISION))]
     pub last_verified_at: Option<u64>,
 }
 
-/// Safe state only. This DTO has no credential value or opaque secret reference.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SecretPresenceV1 {
+    pub field_id: String,
+    pub component_id: String,
+    pub required_for_engineering: bool,
+    pub configured: bool,
+    #[schemars(range(max = MAX_REVISION))]
+    pub revision: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PluginViewV3 {
+    #[schemars(range(min = 3, max = 3))]
+    pub schema_version: u32,
+    pub package_id: String,
+    pub operation_id: Option<String>,
+    pub display_name: String,
+    pub description: Option<String>,
+    pub plugin_version: Option<String>,
+    pub presentation: crate::plugins::presentation::PluginPresentationV2,
+    pub mcp_ready: bool,
+    pub engineering_ready: bool,
+    #[schemars(range(max = MAX_REVISION))]
+    pub revision: u64,
+    pub enabled: bool,
+    pub installation_state: crate::plugins::manager::PluginInstallationStateV1,
+    pub secret_slots: Vec<SecretPresenceV1>,
+    pub software_connection: Option<SoftwareConnectionViewV1>,
+    pub error: Option<PluginError>,
+}
+
+/// Safe credential presence only. Secret values and software connection state stay separate.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SecretSlotStatusV1 {
@@ -97,16 +126,6 @@ pub struct SecretSlotStatusV1 {
     pub configured: bool,
     #[schemars(range(max = MAX_REVISION))]
     pub revision: u64,
-    pub status: PluginConnectionStateV1,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PluginConnectionSettingsV1 {
-    pub state: PluginConnectionStateV1,
-    pub secret_slots: Vec<SecretSlotStatusV1>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub observation: Option<PluginConnectionObservationV1>,
 }
 
 /// Ordinary values are accepted only after validation against the derived schema.
@@ -144,7 +163,7 @@ pub struct PluginViewV2 {
     pub revision: u64,
     pub enabled: bool,
     pub installation_state: crate::plugins::manager::PluginInstallationStateV1,
-    pub connection_settings: PluginConnectionSettingsV1,
+    pub secret_slots: Vec<SecretSlotStatusV1>,
     pub error: Option<PluginError>,
 }
 
@@ -259,10 +278,10 @@ pub enum PluginError {
     OperationInterrupted,
     #[error("hostAlreadyRunning")]
     HostAlreadyRunning,
-    #[error("providerStartFailed")]
-    ProviderStartFailed,
-    #[error("providerExited")]
-    ProviderExited,
+    #[error("connectorStartFailed")]
+    ConnectorStartFailed,
+    #[error("connectorExited")]
+    ConnectorExited,
     #[error("portInUse")]
     PortInUse,
     #[error("pluginBusy")]
@@ -395,6 +414,7 @@ impl NativePackageV1 {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schemars(transform = release_manifest_schema)]
 pub struct ReleaseManifestV1 {
     pub manifest_schema_version: u32,
     pub package_id: String,
@@ -412,13 +432,54 @@ pub struct ReleaseManifestV1 {
     pub mcp: McpTransportV1,
     pub software: SoftwareRequirementV1,
     pub adapter: AdapterV1,
-    pub provider_build_id: String,
+    #[serde(rename = "connectorBuildId", alias = "providerBuildId")]
+    #[schemars(rename = "connectorBuildId")]
+    pub connector_build_id: String,
     pub tool_catalog_digest: String,
     pub configuration_schema_version: u32,
     pub files_digest: String,
     pub sbom_digest: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub native: Option<NativePackageV1>,
+}
+
+fn release_manifest_schema(schema: &mut schemars::Schema) {
+    use serde_json::{json, Value};
+
+    let object = schema.as_object_mut().expect("release schema is an object");
+    let properties = object
+        .get_mut("properties")
+        .and_then(Value::as_object_mut)
+        .expect("release schema has properties");
+    properties.insert(
+        "providerBuildId".into(),
+        json!({
+            "type": "string",
+            "description": "Immutable field name retained in previously signed releases."
+        }),
+    );
+    if let Some(required) = object.get_mut("required").and_then(Value::as_array_mut) {
+        required.retain(|field| field != "connectorBuildId");
+    }
+    object.insert(
+        "oneOf".into(),
+        json!([
+            {
+                "properties": {
+                    "connectorBuildId": {"type":"string"},
+                    "providerBuildId": false
+                },
+                "required":["connectorBuildId"]
+            },
+            {
+                "properties": {
+                    "providerBuildId": {"type":"string"},
+                    "connectorBuildId": false
+                },
+                "required":["providerBuildId"]
+            }
+        ]),
+    );
 }
 
 pub fn valid_digest(value: &str) -> bool {
@@ -452,19 +513,23 @@ pub fn valid_domain_id(value: &str) -> bool {
 }
 
 fn valid_component_profile(manifest: &ReleaseManifestV1) -> bool {
-    let has_provider = manifest
+    let has_connector = manifest
         .components
         .iter()
-        .any(|component| component.kind == "provider" && component.id == manifest.package_id);
+        .any(|component| {
+            (component.kind == "connector"
+                || (manifest.startup_envelope_version < 3 && component.kind == "provider"))
+                && component.id == manifest.package_id
+        });
     if let Some(native) = &manifest.native {
         manifest.components.len() == 2
-            && has_provider
+            && has_connector
             && manifest
                 .components
                 .iter()
                 .any(|component| component.kind == "native" && component.id == native.package_id)
     } else {
-        manifest.components.len() == 1 && has_provider
+        manifest.components.len() == 1 && has_connector
     }
 }
 
@@ -490,7 +555,7 @@ impl ReleaseManifestV1 {
             && self.platform.architecture == "x86_64"
             && self.host_contract.supports(1)
             && self.agent_contract.supports(1)
-            && self.startup_envelope_version == 1
+            && matches!(self.startup_envelope_version, 1..=3)
             && valid_entrypoint(&self.entrypoint)
             && valid_module(&self.module)
             && !self.components.is_empty()
@@ -499,6 +564,8 @@ impl ReleaseManifestV1 {
                 valid_domain_id(&component.kind) && valid_domain_id(&component.id)
             })
             && valid_component_profile(self)
+            && (self.startup_envelope_version < 3
+                || self.components.iter().all(|component| component.kind != "provider"))
             && self.native.as_ref().is_none_or(NativePackageV1::validate)
             && self.mcp.transport == "streamable-http"
             && self.mcp.path == "/mcp"
@@ -518,7 +585,7 @@ impl ReleaseManifestV1 {
                 .is_ok_and(|version| version.pre.is_empty() && version.build.is_empty())
             && self.configuration_schema_version > 0
             && [
-                &self.provider_build_id,
+                &self.connector_build_id,
                 &self.tool_catalog_digest,
                 &self.files_digest,
                 &self.sbom_digest,

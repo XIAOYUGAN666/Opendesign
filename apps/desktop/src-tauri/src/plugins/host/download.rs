@@ -241,9 +241,9 @@ mod tests {
         types::{valid_digest, ReleaseManifestV1},
     };
 
-    const BODY: &[u8] = b"signed-provider-archive";
+    const BODY: &[u8] = b"signed-connector-archive";
     /// Same byte length as `BODY`, different content: only the signature can tell them apart.
-    const OTHER_BODY: &[u8] = b"signed-provider-archivX";
+    const OTHER_BODY: &[u8] = b"signed-connector-archivX";
 
     fn test_client() -> reqwest::Client {
         reqwest::Client::builder()
@@ -281,7 +281,7 @@ mod tests {
                 "startupEnvelopeVersion": 1,
                 "entrypoint": "runtime/python/python.exe",
                 "module": "dlubal_rfem_mcp.managed_bootstrap",
-                "components": [{"kind": "provider", "id": "dlubal-rfem"}],
+                "components": [{"kind": "connector", "id": "dlubal-rfem"}],
                 "mcp": {"transport": "streamable-http", "path": "/mcp"},
                 "software": {
                     "product": "dlubal-rfem",
@@ -289,7 +289,7 @@ mod tests {
                     "supportedBuilds": ["6.14.0013.249"]
                 },
                 "adapter": {"distribution": "dlubal.api", "version": "2.14.13"},
-                "providerBuildId": format!("sha256:{}", "a".repeat(64)),
+                "connectorBuildId": format!("sha256:{}", "a".repeat(64)),
                 "toolCatalogDigest": format!("sha256:{}", "b".repeat(64)),
                 "configurationSchemaVersion": 1,
                 "filesDigest": format!("sha256:{}", "c".repeat(64)),

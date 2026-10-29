@@ -16,7 +16,7 @@ pub struct ArchiveV1 {
     pub sha256: String,
 }
 
-/// Release identity for a signed package containing static skills and no Provider.
+/// Release identity for a signed package containing static skills and no Connector.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SkillReleaseV1 {
@@ -70,26 +70,30 @@ pub struct SignedReleaseV1 {
 
 impl SignedReleaseV1 {
     pub fn signing_bytes(&self) -> Result<Vec<u8>, PluginError> {
-        #[derive(Serialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Payload<'a> {
-            signature_schema_version: u32,
-            release: &'a ReleaseManifestV1,
-            archive: &'a ArchiveV1,
-            publisher_key_id: &'a str,
-            not_before: u64,
-            expires_at: u64,
-            revoked: bool,
+        let mut value = serde_json::to_value(self).map_err(|_| PluginError::InvalidContract)?;
+        let object = value.as_object_mut().ok_or(PluginError::InvalidContract)?;
+        object.remove("signature");
+        object.insert("signatureSchemaVersion".into(), serde_json::json!(1));
+        preserve_legacy_build_key(&mut value["release"]);
+        canonical_bytes(&value)
+    }
+
+    pub(crate) fn receipt_bytes(&self) -> Result<Vec<u8>, PluginError> {
+        let mut value = serde_json::to_value(self).map_err(|_| PluginError::InvalidContract)?;
+        preserve_legacy_build_key(&mut value["release"]);
+        canonical_bytes(&value)
+    }
+}
+
+/// Releases signed before connector startup v3 used `providerBuildId`. Preserve that exact
+/// publisher byte contract while newly signed releases use `connectorBuildId`.
+pub(crate) fn preserve_legacy_build_key(release: &mut serde_json::Value) {
+    if release["startupEnvelopeVersion"].as_u64().is_some_and(|version| version < 3) {
+        if let Some(object) = release.as_object_mut() {
+            if let Some(value) = object.remove("connectorBuildId") {
+                object.insert("providerBuildId".into(), value);
+            }
         }
-        canonical_bytes(&Payload {
-            signature_schema_version: 1,
-            release: &self.release,
-            archive: &self.archive,
-            publisher_key_id: &self.publisher_key_id,
-            not_before: self.not_before,
-            expires_at: self.expires_at,
-            revoked: self.revoked,
-        })
     }
 }
 

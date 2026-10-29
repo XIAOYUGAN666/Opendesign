@@ -70,7 +70,6 @@ if __name__ == "__main__":
 
 
 from app.agent.plugin_runtime.types import (
-    DiagnosticResponseV1,
     DrainResponseV1,
     ExpectedConnectorV1,
     HostRevisionV1,
@@ -78,7 +77,6 @@ from app.agent.plugin_runtime.types import (
     PluginToolsV1,
     PreferenceResponseV1,
     RegistryStatusV1,
-    RFEMDiagnosticV1,
     ToolPreferencesUpdateV1,
 )
 from app.agent.plugin_runtime import types
@@ -117,20 +115,6 @@ def build_openapi() -> dict:
             PreferenceResponseV1,
             "ui",
         ),
-        (
-            "post",
-            "/plugin-runtime/connectors/{connector_id}/diagnostics/mcp",
-            ExpectedConnectorV1,
-            DiagnosticResponseV1,
-            "ui",
-        ),
-        (
-            "post",
-            "/plugin-runtime/connectors/{connector_id}/diagnostics/rfem",
-            RFEMDiagnosticV1,
-            DiagnosticResponseV1,
-            "ui",
-        ),
     ]
     # Additive definitions preserve the active V1 consumers. New handlers are
     # declarations until their owning tasks implement authentication and routes.
@@ -148,13 +132,6 @@ def build_openapi() -> dict:
                 "/plugin-runtime/host-snapshot",
                 types.HostSnapshotV2,
                 types.RegistryStatusV1,
-                "host",
-            ),
-            (
-                "post",
-                "/plugin-runtime/connectors/{connector_id}/diagnostics/application-info",
-                types.RFEMDiagnosticV2,
-                types.DiagnosticResponseV2,
                 "host",
             ),
             (
@@ -279,8 +256,6 @@ def build_openapi() -> dict:
         types.InstalledPluginPublicationV1,
         types.HostSnapshotV2,
         types.ConnectorDescriptorV2,
-        types.RFEMDiagnosticV2,
-        types.DiagnosticResponseV2,
     ):
         schema = model.model_json_schema(
             ref_template="#/components/schemas/{model}", mode="validation"
@@ -439,9 +414,8 @@ if __name__ == "__main__":
     if sys.argv[1:] and not check:
         raise SystemExit("usage: export_plugin_runtime_openapi.py [--check]")
     bundle = build_schema_bundle()
-    render = (
-        lambda value: json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True)
-        + "\n"
+    render = lambda value: (
+        json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     )
     outputs = {
         ROOT / "schema/plugin-runtime.openapi.json": render(build_openapi()),

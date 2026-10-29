@@ -17,14 +17,6 @@ impl super::agent_contract_validation::sealed::Sealed for ConnectorStatusV1 {}
 impl super::agent_contract_validation::AgentControlModel for ConnectorStatusV1 {
     const SCHEMA_NAME: &'static str = "ConnectorStatusV1";
 }
-impl super::agent_contract_validation::sealed::Sealed for DiagnosticResponseV1 {}
-impl super::agent_contract_validation::AgentControlModel for DiagnosticResponseV1 {
-    const SCHEMA_NAME: &'static str = "DiagnosticResponseV1";
-}
-impl super::agent_contract_validation::sealed::Sealed for DiagnosticResponseV2 {}
-impl super::agent_contract_validation::AgentControlModel for DiagnosticResponseV2 {
-    const SCHEMA_NAME: &'static str = "DiagnosticResponseV2";
-}
 impl super::agent_contract_validation::sealed::Sealed for DrainResponseV1 {}
 impl super::agent_contract_validation::AgentControlModel for DrainResponseV1 {
     const SCHEMA_NAME: &'static str = "DrainResponseV1";
@@ -124,14 +116,6 @@ impl super::agent_contract_validation::AgentControlModel for PreferenceResponseV
 impl super::agent_contract_validation::sealed::Sealed for PreferenceResponseV2 {}
 impl super::agent_contract_validation::AgentControlModel for PreferenceResponseV2 {
     const SCHEMA_NAME: &'static str = "PreferenceResponseV2";
-}
-impl super::agent_contract_validation::sealed::Sealed for RfemDiagnosticV1 {}
-impl super::agent_contract_validation::AgentControlModel for RfemDiagnosticV1 {
-    const SCHEMA_NAME: &'static str = "RFEMDiagnosticV1";
-}
-impl super::agent_contract_validation::sealed::Sealed for RfemDiagnosticV2 {}
-impl super::agent_contract_validation::AgentControlModel for RfemDiagnosticV2 {
-    const SCHEMA_NAME: &'static str = "RFEMDiagnosticV2";
 }
 impl super::agent_contract_validation::sealed::Sealed for RegistryStatusV1 {}
 impl super::agent_contract_validation::AgentControlModel for RegistryStatusV1 {

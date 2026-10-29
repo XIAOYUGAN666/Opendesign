@@ -18,7 +18,9 @@ class SearchWireModel(BaseModel):
 
 
 SnapshotId = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
-SafeId = Annotated[str, Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")]
+SafeId = Annotated[
+    str, Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+]
 RetrievalBranch = Literal["text_dense", "text_sparse", "multimodal_dense"]
 VisualMime = Literal["image/png", "image/jpeg", "image/webp"]
 
@@ -54,7 +56,9 @@ class SafeEvidence(SearchWireModel):
             if (
                 first < 0
                 or last < first
-                or (self.page_index is not None and not first <= self.page_index <= last)
+                or (
+                    self.page_index is not None and not first <= self.page_index <= last
+                )
             ):
                 raise ValueError("invalid evidence page range")
         return self
@@ -119,13 +123,22 @@ class KnowledgeSearchResponse(SearchWireModel):
         by_key = {item.evidence_key: item for item in self.evidence}
         if len(self.visual_parts) > LIMITS.max_visual_count:
             raise ValueError("too many visual parts")
-        if sum(len(base64.b64decode(part.data_base64)) for part in self.visual_parts) > LIMITS.max_visual_bytes_total:
+        if (
+            sum(len(base64.b64decode(part.data_base64)) for part in self.visual_parts)
+            > LIMITS.max_visual_bytes_total
+        ):
             raise ValueError("visual total exceeds budget")
-        if len({part.evidence_key for part in self.visual_parts}) != len(self.visual_parts):
+        if len({part.evidence_key for part in self.visual_parts}) != len(
+            self.visual_parts
+        ):
             raise ValueError("duplicate visual part")
         for part in self.visual_parts:
             evidence = by_key.get(part.evidence_key)
-            if evidence is None or not evidence.has_visual or evidence.mime_type != part.mime_type:
+            if (
+                evidence is None
+                or not evidence.has_visual
+                or evidence.mime_type != part.mime_type
+            ):
                 raise ValueError("visual part has no matching evidence")
         if self.diagnostics.returned_count != len(self.evidence):
             raise ValueError("returned count mismatch")
@@ -136,54 +149,7 @@ class KnowledgeSearchResponse(SearchWireModel):
         return self
 
 
-def source_id_for(snapshot_id: str, evidence_key: str) -> str:
-    return snapshot_id + ":" + evidence_key
-
-
-class KnowledgeSource(SafeEvidence):
-    source_id: str = Field(min_length=66, max_length=193, pattern=r"^[0-9a-f]{64}:[A-Za-z0-9_-]+$")
-    snapshot_id: SnapshotId
-    search_tool_call_id: str = Field(min_length=1, max_length=512)
-
-    @model_validator(mode="after")
-    def matching_identity(self) -> KnowledgeSource:
-        if self.source_id != source_id_for(self.snapshot_id, self.evidence_key):
-            raise ValueError("source identity mismatch")
-        return self
-
-
 class KnowledgeSearchArtifact(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-
     snapshot_id: SnapshotId
-    sources: tuple[KnowledgeSource, ...]
-    limitations: tuple[str, ...] = ()
     physical_attempts: int = Field(default=1, ge=1, le=2)
-
-    @model_validator(mode="after")
-    def matching_sources(self) -> KnowledgeSearchArtifact:
-        if any(item.snapshot_id != self.snapshot_id for item in self.sources):
-            raise ValueError("artifact snapshot mismatch")
-        if len({item.source_id for item in self.sources}) != len(self.sources):
-            raise ValueError("duplicate source")
-        return self
-
-
-class KnowledgeResearchDraft(BaseModel):
-    """Only claims the model can actually make from visible evidence text."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    summary: str = Field(max_length=12_000, repr=False)
-    cited_source_ids: tuple[str, ...]
-    limitations: tuple[str, ...]
-
-
-class KnowledgeResearchResult(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    outcome: Literal["answered", "no_evidence", "failed"]
-    summary: str = Field(max_length=12_000, repr=False)
-    cited_source_ids: tuple[str, ...]
-    sources: tuple[KnowledgeSource, ...]
-    limitations: tuple[str, ...]

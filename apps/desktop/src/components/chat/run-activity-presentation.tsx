@@ -30,10 +30,12 @@ import {
   RunActivity,
   type RunActivityStatus,
 } from "@/components/assistant-ui/elements/run-activity";
-import { TaskTray } from "@/components/assistant-ui/elements/agent-status.aui";
+
 import {
   AssistantMessageShell,
   UserMessage,
+  Thread,
+  type ThreadProps,
 } from "@/components/assistant-ui/elements/thread.aui";
 import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
 import { File } from "@/components/assistant-ui/elements/file";
@@ -65,14 +67,21 @@ export type RunActivityDisclosure = {
   isOpen(identity: string): boolean;
   setOpen(identity: string, open: boolean): void;
 };
-export function useRunActivityDisclosure(): RunActivityDisclosure {
+export function useRunActivityDisclosure(preferences?: {
+  initial: ReadonlyMap<string, boolean>;
+  onChange: (choices: ReadonlyMap<string, boolean>) => void;
+}): RunActivityDisclosure {
   const [choices, setChoices] = useState<ReadonlyMap<string, boolean>>(
-    new Map(),
+    preferences?.initial ?? new Map(),
   );
   const setOpen = useCallback(
     (identity: string, open: boolean) =>
-      setChoices((previous) => new Map(previous).set(identity, open)),
-    [],
+      setChoices((previous) => {
+        const next = new Map(previous).set(identity, open);
+        preferences?.onChange(next);
+        return next;
+      }),
+    [preferences],
   );
   return useMemo(
     () => ({
@@ -117,15 +126,29 @@ function isPreviewText(
   const ownerIds = ids.length ? ids : originalIds(message);
   return ownerIds.length === 1 && previews.has(ownerIds[0]!);
 }
-function useDerivedRunFacts() {
-  const ui = useLangChainState<readonly unknown[]>("ui", EMPTY_UI);
+export type ActivityScopeInput = {
+  threadId: string;
+  taskToolCallId: string | null;
+  ui: readonly unknown[];
+  isRunning: boolean;
+  isLoading: boolean;
+  pending: boolean;
+  error: unknown;
+};
+function useDerivedRunFacts(input?: ActivityScopeInput) {
+  const rootUi = useLangChainState<readonly unknown[]>("ui", EMPTY_UI);
+  const ui = input?.ui ?? rootUi;
   const stream = useLangChainStream();
-  const threadId = stream?.threadId;
+  const threadId = input?.threadId ?? stream?.threadId;
   const messages = useAuiState((state) => state.thread.messages);
   const runtimeRunning = useAuiState((state) => state.thread.isRunning);
-  const isRunning = runtimeRunning || !!stream?.isLoading;
-  const pending = useLangChainInterrupts().length > 0;
-  const error = useLangChainError();
+  const isRunning = input
+    ? input.isRunning
+    : runtimeRunning || !!stream?.isLoading;
+  const rootPending = useLangChainInterrupts().length > 0;
+  const rootError = useLangChainError();
+  const pending = input ? input.pending : rootPending;
+  const error = input ? input.error : rootError;
   const records = useMemo(() => {
     const runs = new Map<string, RunSummaryRecord>();
     const sources = new Map<string, SourceActivityRecord>();
@@ -134,9 +157,19 @@ function useDerivedRunFacts() {
       const raw = item as { name?: unknown; props?: unknown };
       if (raw.name !== "run_activity") continue;
       const record = parseRunActivityRecord(raw.props);
-      if (!record || (threadId && record.threadId !== threadId)) continue;
-      if (record.recordKind === "run") runs.set(record.logicalRunId, record);
-      else if (record.recordKind === "source")
+      if (
+        !record ||
+        (threadId && record.threadId !== threadId) ||
+        (record.taskToolCallId ?? null) !== (input?.taskToolCallId ?? null)
+      )
+        continue;
+      if (record.recordKind === "run") {
+        const prior = runs.get(record.logicalRunId);
+        // Native child state can replay its parent's older UI snapshot. A
+        // confirmed terminal fact must not regress to that admission record.
+        if (!prior?.terminal || record.terminal)
+          runs.set(record.logicalRunId, record);
+      } else if (record.recordKind === "source")
         sources.set(record.sourceMessageId, record);
     }
     for (const [id, source] of sources) {
@@ -153,7 +186,7 @@ function useDerivedRunFacts() {
       if (run.userMessageId) selectedRunsByUser.set(run.userMessageId, run);
     }
     return { runs, sources, selectedRunsByUser };
-  }, [ui, threadId]);
+  }, [ui, threadId, input?.taskToolCallId]);
   const presentation = useMemo(() => {
     const anchors = new Map<string, number>();
     const sourceIndices = new Map<string, number>();
@@ -395,8 +428,11 @@ type Facts = ReturnType<typeof useDerivedRunFacts>;
 const RunFactsContext = createContext<Facts | undefined>(undefined);
 
 /** Derived presentation only; the official runtime remains the message owner. */
-export function RunActivityFactsProvider({ children }: PropsWithChildren) {
-  const facts = useDerivedRunFacts();
+export function RunActivityFactsProvider({
+  children,
+  input,
+}: PropsWithChildren<{ input?: ActivityScopeInput }>) {
+  const facts = useDerivedRunFacts(input);
   return (
     <RunFactsContext.Provider value={facts}>
       {children}
@@ -829,8 +865,35 @@ export function RunActivityHost({
       {run && !run.userMessageId && !facts.anchors.has(run.logicalRunId) && (
         <ActivityFrame run={run} facts={facts} disclosure={disclosure} />
       )}
-      <TaskTray />
       {children}
     </>
+  );
+}
+
+export function ChatTranscript({
+  disclosure,
+  activityInput,
+  externallyOwnedToolCallIds = EMPTY_OWNERS,
+  components,
+  ...props
+}: ThreadProps & {
+  disclosure: RunActivityDisclosure;
+  activityInput?: ActivityScopeInput;
+  externallyOwnedToolCallIds?: ReadonlySet<string>;
+}) {
+  const shared = useMemo(
+    () => ({
+      ...components,
+      UserMessage: RootUserMessage,
+      AssistantMessage: RootAssistantMessage,
+      UserMessageProps: { disclosure, externallyOwnedToolCallIds },
+      AssistantMessageProps: { disclosure, externallyOwnedToolCallIds },
+    }),
+    [components, disclosure, externallyOwnedToolCallIds],
+  );
+  return (
+    <RunActivityFactsProvider input={activityInput}>
+      <Thread {...props} components={shared} />
+    </RunActivityFactsProvider>
   );
 }

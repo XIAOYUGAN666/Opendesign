@@ -12,10 +12,13 @@ describe("plugin error guidance", () => {
     expect(message).toMatch(/原生组件/u);
     expect(message).not.toMatch(/已丢弃|已卸载/u);
   });
-  it("reports unavailable API services as availability/network without blaming credentials", () => {
-    const message = pluginConnectionMessage("softwareUnavailable");
-    expect(message).toMatch(/软件|API/u);
-    expect(message).toContain("网络");
+  it("reports a missing local software connection as an actionable connector state", () => {
+    const message = pluginConnectionMessage(
+      "disconnected",
+      "softwareNotRunning",
+    );
+    expect(message).toContain("本机软件未启动");
+    expect(message).toContain("重新连接");
     expect(message).not.toMatch(/认证失败|授权受限|额度受限/u);
   });
   it("covers every category in the generated Host contract", () => {
@@ -54,10 +57,10 @@ describe("plugin error guidance", () => {
     },
   );
 
-  it("explains attachment security denial without assuming software availability", () => {
+  it("explains agent attachment failure without treating it as software disconnection", () => {
     const message = pluginOperationMessage("attachmentRejected");
-    expect(message).toMatch(/安全.*校验.*未通过/u);
-    expect(message).toMatch(/诊断/u);
+    expect(message).toMatch(/接入智能体.*启用插件/u);
+    expect(message).not.toMatch(/安全.*校验|诊断/u);
     expect(message).not.toMatch(/保持.*打开/u);
   });
 
@@ -86,8 +89,8 @@ describe("plugin error guidance", () => {
       "nativePackageFailed",
       "bridgeRejected",
       "bridgeIncompatible",
-      "providerStartFailed",
-      "providerExited",
+      "connectorStartFailed",
+      "connectorExited",
       "attachmentRejected",
       "toolCatalogMismatch",
       "resultUnknown",

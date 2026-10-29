@@ -66,7 +66,7 @@ pnpm run test:e2e:browser
 
 插件与技能目录的 focused 门禁：`pnpm test -- --runInBand src/components/plugins`、`pnpm run check:plugin-contracts` 与 `pnpm run check:skill-contracts`。Rust 从 `apps/desktop/src-tauri` 运行 `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test` 和 `cargo check`；Agent 从 `apps/backend/agent-server` 运行 `uv run python scripts/export_skill_runtime_openapi.py --check` 及技能 runtime 的 focused pytest。浏览器 fixture 只验证布局和交互；安装、原生 folder picker、显式信任、Host/Agent 同步、重启持久化须另在真实 Tauri WebView 验收。`pnpm tauri build --no-bundle` 只验证可执行文件构建，不代表 Windows installer 已打包或真实 Agent 在生产部署可启动。
 
-- Jest/Testing Library 测试就近放在 `src/**/__tests__/`，覆盖 Root Layout、Typography CSS contract、`(chat)` nested/parallel layouts、conversation/artifact pages、global/chat leaves、`MyAssistant`、next-themes、lifecycle client/hook 和官方组件组合。
+- Jest/Testing Library 测试就近放在 `src/**/__tests__/`，覆盖 Root Layout、Typography CSS contract、`(chat)` nested/parallel layouts、conversation/sidepanel pages、global/chat leaves、`MyAssistant`、next-themes、lifecycle client/hook 和官方组件组合。
 - `next build` 必须生成 `out/index.html`、`out/_next/` 与本地 `.woff2`；`out/` 不得保留 Google Fonts 运行时 URL。
 - `tests/e2e/chat.spec.ts` 启动 Next dev port `3000` 和 `start_chat_e2e.ps1` 管理的 deterministic LangGraph server port `8123`，验证 landmarks、named slots、键盘分隔条、对话/产物默认比例、官方 Composer 的中文可访问名称、空 draft 发送禁用、Enter/Shift+Enter、`20rem` 理想最小宽度与 `48rem` 最大宽度的居中响应式几何、ModelSelector 位于 Send/Stop 左侧、静态 model/reasoning 选择写入下一次 command configurable context、Send/Stop 切换、取消后再次发送、单次 run 和 Light/Dark/System 浏览器行为；没有 Runtime capability 时附件与听写控件不可见。
 - `tests/e2e/todo-list.spec.ts` 通过真实 LangGraph fixture 验证 Todo 状态流、悬停/点击/键盘展开、会话隔离、刷新恢复、取消/失败后的未完成计划，以及箭头左侧定位、窄窗口和长列表滚动。Todo Jest 只验证本项目的状态映射、校验、摘要和 loading/error 行为；浮窗交互及尺寸在真实浏览器验证，不依赖 jsdom 的全局布局 mock。
@@ -388,3 +388,9 @@ git diff --check
 - Phase 5 使用 2026-09-12 live offline+online E2B/reviewer 与 real Tauri checklist 完成外部收口；本轮不重复创建 billable resource。真实 busy transition 因没有 production-safe lease hook，按原计划由 deterministic integration 覆盖且未注入 production bypass。
 
 该审计证明原 Spec Phase 0–6 的开发环境完成状态；它不替代 production packaging/installer、clean-machine、任意硬杀 durability 或各 Provider 的独立发布验收。
+
+### 子智能体只读侧栏专项
+
+Desktop 运行 `pnpm exec jest --runInBand --runTestsByPath src/components/chat/__tests__/task-index.test.tsx src/components/chat/__tests__/readonly-transcript.test.tsx src/components/chat/sidepanel/__tests__/sidepanel-context.test.tsx`，并验证相邻 Run Activity、ChatHeader 与 route tests。`pnpm run test:e2e:knowledge` 明确收集 `knowledge-subagent.spec.ts` 和 `subagent-sidebar.spec.ts`，单 worker；默认 E2E 排除两者。可通过 `E2E_FRONTEND_PORT`、`NEXT_DIST_DIR`、`E2E_OUTPUT_DIR` 使用自有前端端口／缓存／结果目录，不能复用其他任务进程。字体响应替身只能作为浏览器结构 fixture，不能证明原字体或原生 WebView 渲染。
+
+Agent focused tests 包括 `test_run_activity.py`、`test_subagent_concurrency.py`、知识 tool/client/limits/visuals/definition/publication/fixture 以及 run-request 防伪。已退役的来源结果验证器和 UI ledger evaluator 不再执行；保留的 answer_correctness／answer_relevance 只是 lexical fixture proxy，不证明真实检索质量。现有 API gold 与语料不改动。生成器 `node scripts/generate-presentation-contracts.mjs --check` 在 Desktop 执行，Python authority 仅导出当前 Run Activity contract。

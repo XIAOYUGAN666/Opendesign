@@ -49,7 +49,7 @@ fn registration() -> Value {
         "bridgeVersion": "0.1.0",
         "bridgeContractVersion": 1,
         "rhinoMajor": 8,
-        "providerBuildId": PROVIDER_BUILD_ID,
+        "connectorBuildId": PROVIDER_BUILD_ID,
         "contractDigest": CONTRACT_DIGEST,
         "capabilityDigest": CAPABILITY_DIGEST
     })
@@ -138,7 +138,7 @@ fn signed_release_supplies_the_expected_bridge_and_capability_identity() {
     assert_eq!(identity.contract_version, 1);
     assert_eq!(identity.contract_digest, CONTRACT_DIGEST);
     assert_eq!(identity.capability_digest, CAPABILITY_DIGEST);
-    assert_eq!(identity.provider_build_id, PROVIDER_BUILD_ID);
+    assert_eq!(identity.connector_build_id, PROVIDER_BUILD_ID);
 
     let mut value = rhino_release::release();
     value["native"]
@@ -168,7 +168,7 @@ fn bridge_registration_is_bounded_exact_and_release_bound() {
     extra["pid"] = json!(4242);
     assert!(validate_registration(&serde_json::to_vec(&extra).unwrap(), &expected).is_err());
 
-    let duplicate = br#"{"schemaVersion":1,"schemaVersion":1,"kind":"register","protocol":"rhino-mcp-control-v1","pluginId":"74a1e8f4-1134-4686-a3e5-ee8bf393dec9","bridgeVersion":"0.1.0","bridgeContractVersion":1,"rhinoMajor":8,"providerBuildId":"sha256:1111111111111111111111111111111111111111111111111111111111111111","contractDigest":"sha256:6666666666666666666666666666666666666666666666666666666666666666","capabilityDigest":"sha256:7777777777777777777777777777777777777777777777777777777777777777"}"#;
+    let duplicate = br#"{"schemaVersion":1,"schemaVersion":1,"kind":"register","protocol":"rhino-mcp-control-v1","pluginId":"74a1e8f4-1134-4686-a3e5-ee8bf393dec9","bridgeVersion":"0.1.0","bridgeContractVersion":1,"rhinoMajor":8,"connectorBuildId":"sha256:1111111111111111111111111111111111111111111111111111111111111111","contractDigest":"sha256:6666666666666666666666666666666666666666666666666666666666666666","capabilityDigest":"sha256:7777777777777777777777777777777777777777777777777777777777777777"}"#;
     assert!(validate_registration(duplicate, &expected).is_err());
 }
 
@@ -281,12 +281,12 @@ async fn authenticated_registration_emits_a_distinct_bridge_lease_and_accepts_re
     assert_eq!(session.generation(), 9);
     assert_eq!(session.port(), 45823);
     assert_eq!(session.capability_digest(), CAPABILITY_DIGEST);
-    assert_ne!(session.bridge_token(), session.provider_token());
+    assert_ne!(session.bridge_token(), session.connector_token());
     let lease = read_frame_from(&mut client).await;
     assert_eq!(lease["kind"], "lease");
     assert_eq!(lease["generation"], 9);
     assert_eq!(lease["token"], session.bridge_token());
-    assert!(!lease.to_string().contains(session.provider_token()));
+    assert!(!lease.to_string().contains(session.connector_token()));
     assert_eq!(state.claim(10).err(), Some(PluginError::AttachmentRejected));
     drop(session);
     assert!(state.claim(10).is_ok());

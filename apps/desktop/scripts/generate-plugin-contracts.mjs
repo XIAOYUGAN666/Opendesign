@@ -52,6 +52,37 @@ const hostSchemaText =
 const hostSchema = hostV3Only || agentOnly ? null : JSON.parse(hostSchemaText);
 const outputs = new Map();
 if (!agentOnly) {
+  const hostSchemas = [
+    ["native-extension-v1.schema.json", "--native"],
+    ["plugin-configuration.schema.json", "--configuration"],
+    ["bridge-control-v2.schema.json", "--bridge-control"],
+    ["connector-control-v1.schema.json", "--connector-control"],
+    ["connector-bootstrap-v3.schema.json", "--connector-bootstrap"],
+    ["connector-ready-v3.schema.json", "--connector-ready"],
+  ];
+  for (const [filename, argument] of hostSchemas) {
+    const exported = execFileSync(
+      cargo,
+      [
+        "run",
+        "--quiet",
+        "--features",
+        "build-tools",
+        "--bin",
+        "export_plugin_contract",
+        "--",
+        argument,
+      ],
+      {
+        cwd: path.join(desktopRoot, "src-tauri"),
+        encoding: "utf8",
+      },
+    );
+    outputs.set(
+      path.join(desktopRoot, "src-tauri/resources/plugins/schemas", filename),
+      await format(JSON.stringify(JSON.parse(exported)), { parser: "json" }),
+    );
+  }
   const hostV3SchemaPath = path.join(
     desktopRoot,
     "src-tauri/resources/plugins/schemas/host-contract.v3.schema.json",

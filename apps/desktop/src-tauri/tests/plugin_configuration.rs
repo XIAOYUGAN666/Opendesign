@@ -146,7 +146,7 @@ fn test_restart_config_waits_for_old_resource() {
     let release = installer.package_records().unwrap()[0].release.clone();
     let resource = json!({"identity":{"sourceIdentity":"github:XIAOYUGAN666/opendesign-plugins","packageId":"fixture-engineering"},
         "pluginVersion":release.plugin_version.to_string(),"artifactVariantId":release.artifact_variant_id,
-        "providerBuildId":release.provider_build_id,"toolCatalogDigest":release.tool_catalog_digest,
+        "connectorBuildId":release.connector_build_id,"toolCatalogDigest":release.tool_catalog_digest,
         "configurationRevision":1,"resourceRevision":1,"secretRevision":0});
     let operation = uuid::Uuid::new_v4().to_string();
     let request_json = json!({"operationId":operation,"resource":resource,"expectedRevision":3,"action":"configure"});

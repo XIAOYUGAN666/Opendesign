@@ -75,7 +75,7 @@ async def test_current_settings_do_not_change_old_wrapper_and_live_revocation_st
 
         @asynccontextmanager
         async def admit_scope(self, descriptor, *, scope_ref):
-            assert descriptor.connectionState == "connected" and scope_ref == "fixture-scope"
+            assert scope_ref == "fixture-scope"
             if self.revoked:
                 raise PluginRuntimeError("credentialRevoked")
             yield
@@ -104,29 +104,6 @@ async def test_current_settings_do_not_change_old_wrapper_and_live_revocation_st
         with pytest.raises(PluginRuntimeError, match="credentialRevoked"):
             await wrapped.ainvoke({})
     assert calls == [{}]
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("state", ["missingSecret", "storedUnverified", "softwareUnavailable"])
-async def test_missing_key_or_metadata_mode_has_zero_engineering_dispatch(state):
-    from app.agent.plugin_runtime.types import ToolPreferenceV2
-    from tests.agent.test_plugin_discovery import v2_descriptor
-
-    calls = []
-
-    async def call():
-        calls.append(1)
-        return "should not execute"
-
-    wrapped = wrap_plugin_tool(
-        StructuredTool(name="dlubal_rfem__inspect", description="fixture", args_schema={}, coroutine=call),
-        descriptor=v2_descriptor(connectionState=state), native_name="inspect",
-        frozen_selection=ToolPreferenceV2(nativeToolName="inspect", permission="allow", semanticFingerprint="sha256:" + "a" * 64),
-        scope_ref="fixture-scope", registry=PluginRegistry(),
-    )
-    with pytest.raises(PluginRuntimeError, match="engineeringConnectionUnavailable"):
-        await wrapped.ainvoke({})
-    assert calls == []
 
 
 @pytest.mark.asyncio
@@ -159,7 +136,6 @@ async def test_v2_actual_acquired_scope_allows_frozen_tool_dispatch():
     registry = PluginRegistry()
     await registry.publish(InstalledPluginPublicationV1.model_validate(publication()))
     payload = v2_snapshot()
-    payload["connectors"][0]["connectionState"] = "connected"
     initial = HostSnapshotV2.model_validate(payload)
     await registry.replace(initial)
     descriptor = initial.connectors[0]

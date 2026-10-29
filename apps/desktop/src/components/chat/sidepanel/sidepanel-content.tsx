@@ -1,0 +1,94 @@
+"use client";
+import { useSidePanel, taskSelectionKey } from "./sidepanel-context";
+import { ScopedTaskMessages } from "@/components/chat/task-presentation";
+import {
+  ChatTranscript,
+  useRunActivityDisclosure,
+  type ActivityScopeInput,
+} from "@/components/chat/run-activity-presentation";
+import {
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
+  EmptyDescription,
+} from "@/components/ui/empty";
+import { Button } from "@/components/ui/button";
+function Transcript({
+  input,
+  viewKey,
+}: {
+  input: ActivityScopeInput;
+  viewKey: string;
+}) {
+  const panel = useSidePanel();
+  const prefs = panel.getViewPreferences(viewKey);
+  const disclosure = useRunActivityDisclosure({
+    initial: prefs.disclosure,
+    onChange: (next) =>
+      panel.setViewPreferences(viewKey, {
+        ...panel.getViewPreferences(viewKey),
+        disclosure: next,
+      }),
+  });
+  return (
+    <ChatTranscript
+      readOnly
+      autoFocus={false}
+      disclosure={disclosure}
+      activityInput={input}
+      viewportPreferences={{
+        scrollTop: prefs.scrollTop,
+        onScrollTop: (scrollTop) =>
+          panel.setViewPreferences(viewKey, {
+            ...panel.getViewPreferences(viewKey),
+            scrollTop,
+          }),
+      }}
+    />
+  );
+}
+export function SidePanelContent() {
+  const panel = useSidePanel();
+  if (!panel.selection)
+    return (
+      <Empty>
+        <EmptyHeader>
+          <EmptyTitle>尚未选择子智能体</EmptyTitle>
+          <EmptyDescription>
+            从主标题栏选择一个子智能体查看会话。
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
+  const selection = panel.selection;
+  // UI preferences keep the stable official main-item identity across remote alias promotion.
+  const key = taskSelectionKey({
+    ...selection,
+    threadId: panel.owner.threadId,
+  });
+  return (
+    <ScopedTaskMessages selection={selection}>
+      {({ activityInput, phase, retryRead }) =>
+        phase === "loading" ? (
+          <p role="status" className="p-4 text-sm text-muted-foreground">
+            正在读取子智能体会话…
+          </p>
+        ) : phase === "unconfirmed" ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>子智能体记录尚未确认</EmptyTitle>
+              <EmptyDescription>
+                暂时无法读取会话，任务状态仍以标题栏记录为准。
+              </EmptyDescription>
+            </EmptyHeader>
+            <Button variant="outline" onClick={retryRead}>
+              重新读取
+            </Button>
+          </Empty>
+        ) : (
+          <Transcript key={key} viewKey={key} input={activityInput} />
+        )
+      }
+    </ScopedTaskMessages>
+  );
+}

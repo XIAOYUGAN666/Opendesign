@@ -32,34 +32,11 @@ pub enum InstallationStateV1 {
     RepairRequired,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub enum ConnectionStateV1 {
-    #[default]
-    WaitingForRhino,
-    Connecting,
-    Connected,
-    Reconnecting,
-    Error,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub enum AttachmentStateV1 {
-    #[default]
-    Detached,
-    Discovering,
-    Attached,
-    Error,
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RhinoPublicStateV1 {
     pub software_state: SoftwareStateV1,
     pub installation_state: InstallationStateV1,
-    pub connection_state: ConnectionStateV1,
-    pub attachment_state: AttachmentStateV1,
 }
 
 /// The only release information retained by the Rhino-native transaction journal. It contains
@@ -314,20 +291,6 @@ impl RhinoPackageState {
             .lock()
             .map_err(|_| PluginError::StorageUnavailable)?
             .software_state = state;
-        Ok(())
-    }
-
-    pub fn set_connection_and_attachment(
-        &self,
-        connection: ConnectionStateV1,
-        attachment: AttachmentStateV1,
-    ) -> Result<(), PluginError> {
-        let mut state = self
-            .public
-            .lock()
-            .map_err(|_| PluginError::StorageUnavailable)?;
-        state.connection_state = connection;
-        state.attachment_state = attachment;
         Ok(())
     }
 

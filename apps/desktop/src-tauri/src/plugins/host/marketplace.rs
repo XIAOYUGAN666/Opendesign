@@ -156,7 +156,7 @@ impl InstallationAcceptanceV1 {
     ) -> Result<Self, PluginError> {
         let r = &verified.signed;
         let acceptance = Self {
-            receipt_sha256: sha256(&canonical_bytes(r)?),
+            receipt_sha256: sha256(&r.receipt_bytes()?),
             archive_sha256: r.archive.sha256.clone(),
             files_digest: r.release.files_digest.clone(),
             accepted_at,
@@ -179,7 +179,7 @@ impl InstallationAcceptanceV1 {
         parse_plugin_manifest(trusted_root)?.verify_receipt(verified.manifest())?;
         let r = &verified.signed;
         let acceptance = Self {
-            receipt_sha256: sha256(&canonical_bytes(r)?),
+            receipt_sha256: sha256(&r.receipt_bytes()?),
             archive_sha256: r.archive.sha256.clone(),
             files_digest: r.release.files_digest.clone(),
             accepted_at,
@@ -199,7 +199,7 @@ impl InstallationAcceptanceV1 {
         Ok(())
     }
     pub(crate) fn verify_binding(&self, receipt: &SignedReleaseV1) -> Result<(), PluginError> {
-        if self.receipt_sha256 != sha256(&canonical_bytes(receipt)?)
+        if self.receipt_sha256 != sha256(&receipt.receipt_bytes()?)
             || self.archive_sha256 != receipt.archive.sha256
             || self.files_digest != receipt.release.files_digest
         {
@@ -210,7 +210,7 @@ impl InstallationAcceptanceV1 {
         }
         if !receipt.release.host_contract.supports(self.host_contract)
             || !receipt.release.agent_contract.supports(self.agent_contract)
-            || !matches!(self.startup_envelope_version, 1 | 2)
+            || !matches!(self.startup_envelope_version, 1..=3)
             || receipt.release.startup_envelope_version != self.startup_envelope_version
         {
             return Err(PluginError::InvalidContract);
@@ -1285,5 +1285,12 @@ pub fn marketplace_signing_bytes(envelope: &SignedMarketplaceV1) -> Result<Vec<u
     let object = value.as_object_mut().ok_or(PluginError::InvalidContract)?;
     object.remove("signature");
     object.insert("signatureSchemaVersion".into(), serde_json::json!(1));
+    if let Some(releases) = value.get_mut("releases").and_then(serde_json::Value::as_array_mut) {
+        for receipt in releases {
+            if let Some(release) = receipt.get_mut("release") {
+                super::catalog::preserve_legacy_build_key(release);
+            }
+        }
+    }
     canonical_bytes(&value)
 }

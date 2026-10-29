@@ -71,58 +71,6 @@ fn generic_slot_fixture() -> SlotFixture {
 }
 
 #[test]
-fn verification_separates_agent_revision_from_store_and_projects_exact_marker() {
-    use transaction_host::agent_contract_validation::decode_private_control;
-    let (_root, installer, _native, service, original, decision) = generic_slot_fixture();
-    service
-        .set_slot_with_decision(
-            "fixture-engineering",
-            "dlubal-api-key",
-            0,
-            &original,
-            &decision,
-            SecretValue::new(b"verification-fixture-only".to_vec()).unwrap(),
-        )
-        .unwrap();
-    let (request, decision, completion) = grant_at(&installer, &original, 1, "configure");
-    installer
-        .acknowledge_configuration(&request, &decision, &completion)
-        .unwrap();
-    let (request, decision, completion) = grant_at(&installer, &original, 1, "verify");
-    let mut request = serde_json::to_value(request).unwrap();
-    let mut decision = serde_json::to_value(decision).unwrap();
-    let mut completion = serde_json::to_value(completion).unwrap();
-    request["expectedRevision"] = serde_json::json!(99);
-    decision["revision"] = serde_json::json!(99);
-    completion["expectedRevision"] = serde_json::json!(99);
-    let request = decode_private_control(&serde_json::to_vec(&request).unwrap()).unwrap();
-    let decision = decode_private_control(&serde_json::to_vec(&decision).unwrap()).unwrap();
-    let completion = decode_private_control(&serde_json::to_vec(&completion).unwrap()).unwrap();
-    let saved = service.record_verification_with_owner_revision(
-        "dlubal-api-key",
-        (installer.records().unwrap().revision, 1, 1),
-        &request,
-        &decision,
-        &completion,
-    );
-    assert!(
-        saved.is_ok(),
-        "Agent revision 99 must not substitute owner CAS: {saved:?}"
-    );
-    let configuration = installer.configuration("fixture-engineering").unwrap();
-    assert_eq!(configuration.slots[0].verified_revision, Some(1));
-    assert_eq!(configuration.slots[0].verified_resource_revision, Some(1));
-    // A stored marker alone cannot prove current live transport in the Manager owner.
-    let status = service
-        .status("fixture-engineering", "dlubal-api-key", "mcp", true)
-        .unwrap();
-    assert_eq!(
-        status.status,
-        transaction_host::types::PluginConnectionStateV1::StoredUnverified
-    );
-}
-
-#[test]
 fn prepared_target_read_checks_new_slot_owner_without_relabeling_old_grant() {
     use transaction_host::agent_contract_validation::decode_private_control;
     let (_root, installer, native, service, original, decision) = generic_slot_fixture();
@@ -194,17 +142,10 @@ fn prepared_target_read_checks_new_slot_owner_without_relabeling_old_grant() {
     ));
     let mut verify = resource.clone();
     verify["action"] = serde_json::json!("verify");
-    let verify = decode_private_control(&serde_json::to_vec(&verify).unwrap()).unwrap();
-    assert!(matches!(
-        service.read_for_prepared_target(
-            "fixture-engineering",
-            installer.records().unwrap().revision,
-            &desired,
-            &verify,
-            &old_decision
-        ),
-        Err(PluginError::AttachmentRejected)
-    ));
+    assert!(decode_private_control::<
+        transaction_host::agent_contract_generated::MaintenanceRequestV1,
+    >(&serde_json::to_vec(&verify).unwrap())
+    .is_err());
     assert!(service
         .read_for_prepared_target(
             "fixture-engineering",
@@ -378,7 +319,7 @@ fn generic_slot_fixture_with_fields(
     let operation = uuid::Uuid::new_v4().to_string();
     let resource = serde_json::json!({"identity":{"sourceIdentity":"github:XIAOYUGAN666/opendesign-plugins","packageId":"fixture-engineering"},
         "pluginVersion":"0.1.0","artifactVariantId":"windows-x86_64-fixture-engineering-1",
-        "providerBuildId":verified.manifest().provider_build_id,"toolCatalogDigest":verified.manifest().tool_catalog_digest,
+        "connectorBuildId":verified.manifest().connector_build_id,"toolCatalogDigest":verified.manifest().tool_catalog_digest,
         "configurationRevision":1,"resourceRevision":1,"secretRevision":0});
     let request = decode_private_control(&serde_json::to_vec(&serde_json::json!({"operationId":operation,"resource":resource,"expectedRevision":3,"action":"configure"})).unwrap()).unwrap();
     let decision = decode_private_control(&serde_json::to_vec(&serde_json::json!({"operationId":operation,"resource":resource,"revision":3,"status":"granted","threadIds":[]})).unwrap()).unwrap();
@@ -558,7 +499,7 @@ fn retained_purge_requires_settlement_then_deletes_owned_slots_and_configuration
 }
 
 #[test]
-fn multi_slot_bundle_revision_is_distinct_from_field_cas_and_verification() {
+fn multi_slot_bundle_revision_is_distinct_from_field_cas() {
     let (_root, installer, native, service, original, _) = two_slot_fixture();
     for (field, expected, bundle) in [
         ("dlubal-api-key", 0, 0),
@@ -599,21 +540,6 @@ fn multi_slot_bundle_revision_is_distinct_from_field_cas_and_verification() {
             .effective_resource_revision,
         1
     );
-    let (request, decision, completion) = grant_at(&installer, &original, 3, "verify");
-    service
-        .record_verification("dlubal-api-key", &request, &decision, &completion)
-        .unwrap();
-    assert_eq!(
-        installer
-            .configuration("fixture-engineering")
-            .unwrap()
-            .slots
-            .iter()
-            .find(|s| s.field_id == "dlubal-api-key")
-            .unwrap()
-            .verified_revision,
-        Some(2)
-    );
     let (request, decision, _) = grant_at(&installer, &original, 3, "configure");
     let writes = native.1.load(std::sync::atomic::Ordering::SeqCst);
     assert!(matches!(
@@ -650,12 +576,7 @@ fn multi_slot_bundle_revision_is_distinct_from_field_cas_and_verification() {
         .unwrap()
         .slots
         .iter()
-        .all(|s| s.verified_revision.is_none()));
-    let (request, decision, completion) = grant_at(&installer, &original, 3, "verify");
-    assert!(matches!(
-        service.record_verification("dlubal-api-key", &request, &decision, &completion),
-        Err(PluginError::RevisionConflict)
-    ));
+        .all(|s| s.pending_revision.is_none()));
 }
 
 #[derive(Default)]
@@ -748,11 +669,6 @@ fn pending_native_intent_rejects_fresh_grants_for_every_slot_after_reopen() {
     let (request, decision, completion) = grant_at(&installer, &original, 0, "configure");
     assert!(matches!(
         installer.acknowledge_configuration(&request, &decision, &completion),
-        Err(PluginError::SecretStateUnknown)
-    ));
-    let (request, decision, completion) = grant_at(&installer, &original, 0, "verify");
-    assert!(matches!(
-        service.record_verification("secondary-key", &request, &decision, &completion),
         Err(PluginError::SecretStateUnknown)
     ));
     for field in ["dlubal-api-key", "secondary-key"] {
@@ -951,10 +867,6 @@ fn pending_readback_settlement_only_observes_presence_and_never_replays_mutation
         )
         .unwrap();
     assert!(recovered.configured);
-    assert_eq!(
-        recovered.status,
-        transaction_host::types::PluginConnectionStateV1::StoredUnverified
-    );
     assert_eq!(recovered.revision, 1);
     assert_eq!(
         native.native.1.load(std::sync::atomic::Ordering::SeqCst),
@@ -973,7 +885,7 @@ fn pending_readback_settlement_only_observes_presence_and_never_replays_mutation
         .unwrap()
         .slots
         .iter()
-        .all(|s| s.pending_revision.is_none() && s.verified_revision.is_none()));
+        .all(|s| s.pending_revision.is_none()));
     assert_eq!(
         installer
             .configuration("fixture-engineering")
@@ -1174,10 +1086,6 @@ fn optional_secret_delete_reports_unverified_and_revision_conflicts_are_safe() {
         )
         .unwrap();
     assert!(!deleted.configured && !deleted.required_for_engineering);
-    assert_eq!(
-        deleted.status,
-        transaction_host::types::PluginConnectionStateV1::Unverified
-    );
     assert_eq!(deleted.revision, 2);
     let count = native.1.load(std::sync::atomic::Ordering::SeqCst);
     assert!(service
@@ -1303,81 +1211,6 @@ fn test_active_or_unknown_resource_rejects_key_replace_and_delete() {
     assert_eq!(native.1.load(std::sync::atomic::Ordering::SeqCst), writes);
 }
 
-#[test]
-fn test_late_verification_cannot_validate_new_secret_revision() {
-    use transaction_host::agent_contract_validation::decode_private_control;
-    let (_root, installer, _native, service, request, decision) = generic_slot_fixture();
-
-    service
-        .set_slot_with_decision(
-            "fixture-engineering",
-            "dlubal-api-key",
-            0,
-            &request,
-            &decision,
-            SecretValue::new(b"first-fixture-only".to_vec()).unwrap(),
-        )
-        .unwrap();
-    let mut verify = serde_json::to_value(&request).unwrap();
-    verify["expectedRevision"] = serde_json::json!(5);
-    verify["resource"]["secretRevision"] = serde_json::json!(1);
-    verify["action"] = serde_json::json!("verify");
-    let mut verify_decision = serde_json::to_value(&decision).unwrap();
-    verify_decision["revision"] = serde_json::json!(5);
-    verify_decision["resource"] = verify["resource"].clone();
-    let mut completed = verify.clone();
-    completed["observed"] = serde_json::json!("completed");
-    let verify_request = decode_private_control(&serde_json::to_vec(&verify).unwrap()).unwrap();
-    let verify_decision =
-        decode_private_control(&serde_json::to_vec(&verify_decision).unwrap()).unwrap();
-    let completed = decode_private_control(&serde_json::to_vec(&completed).unwrap()).unwrap();
-    service
-        .record_verification(
-            "dlubal-api-key",
-            &verify_request,
-            &verify_decision,
-            &completed,
-        )
-        .unwrap();
-    assert_eq!(
-        installer
-            .configuration("fixture-engineering")
-            .unwrap()
-            .slots[0]
-            .verified_revision,
-        Some(1)
-    );
-    verify["expectedRevision"] = serde_json::json!(6);
-    verify["action"] = serde_json::json!("configure");
-    let mut replacement_decision = serde_json::to_value(&decision).unwrap();
-    replacement_decision["revision"] = serde_json::json!(6);
-    replacement_decision["resource"] = verify["resource"].clone();
-    let replacement = decode_private_control(&serde_json::to_vec(&verify).unwrap()).unwrap();
-    let replacement_decision =
-        decode_private_control(&serde_json::to_vec(&replacement_decision).unwrap()).unwrap();
-    service
-        .set_slot_with_decision(
-            "fixture-engineering",
-            "dlubal-api-key",
-            1,
-            &replacement,
-            &replacement_decision,
-            SecretValue::new(b"second-fixture-only".to_vec()).unwrap(),
-        )
-        .unwrap();
-    assert!(service
-        .record_verification(
-            "dlubal-api-key",
-            &verify_request,
-            &verify_decision,
-            &completed
-        )
-        .is_err());
-    let stored = installer.configuration("fixture-engineering").unwrap();
-    assert_eq!(stored.slots[0].revision, 2);
-    assert_eq!(stored.slots[0].verified_revision, None);
-    assert_eq!(stored.slots[0].verified_resource_revision, None);
-}
 
 #[test]
 fn test_manual_key_has_no_ini_import_or_environment_fallback() {
@@ -1397,18 +1230,13 @@ fn test_manual_key_has_no_ini_import_or_environment_fallback() {
         )
         .unwrap();
     assert!(!status.configured);
-    assert_eq!(
-        status.status,
-        transaction_host::types::PluginConnectionStateV1::MissingSecret
-    );
     assert_eq!(native.1.load(std::sync::atomic::Ordering::SeqCst), 0);
     assert!(SecretValue::new(vec![b'a'; 4097]).is_err());
     assert!(SecretValue::new(b"control\nfixture".to_vec()).is_err());
 }
 
 #[test]
-fn test_save_returns_stored_unverified() {
-    use desktop_core::plugins::host::types::PluginConnectionStateV1;
+fn test_save_reports_secret_presence_without_connection_status() {
     let (_root, installer, native, service, request, decision) = generic_slot_fixture();
     let saved = service.set_slot_with_decision(
         "fixture-engineering",
@@ -1431,7 +1259,6 @@ fn test_save_returns_stored_unverified() {
             true,
         )
         .unwrap();
-    assert_eq!(status.status, PluginConnectionStateV1::StoredUnverified);
     assert!(status.configured);
     assert_eq!(status.revision, 1);
     let saved = service.set_slot_with_decision(
@@ -1448,7 +1275,6 @@ fn test_save_returns_stored_unverified() {
     );
     let stored = installer.configuration("fixture-engineering").unwrap();
     assert_eq!(stored.slots[0].revision, 1);
-    assert_eq!(stored.slots[0].verified_revision, None);
     assert_eq!(native.0.lock().unwrap().len(), 1);
     assert!(!serde_json::to_string(&stored)
         .unwrap()
@@ -1467,7 +1293,7 @@ fn test_save_returns_stored_unverified() {
         "revision is not native credential presence"
     );
     assert_eq!(missing.revision, 1);
-    assert_eq!(missing.status, PluginConnectionStateV1::MissingSecret);
+    assert!(!missing.configured);
 }
 
 #[test]
@@ -1926,7 +1752,7 @@ fn assert_unprepared_package_uninstall_can_settle(saved_configuration: bool) {
     let resource = serde_json::json!({
         "identity":{"sourceIdentity":"github:XIAOYUGAN666/opendesign-plugins","packageId":"fixture-engineering"},
         "pluginVersion":"0.1.0","artifactVariantId":"windows-x86_64-fixture-engineering-1",
-        "providerBuildId":verified.manifest().provider_build_id,"toolCatalogDigest":verified.manifest().tool_catalog_digest,
+        "connectorBuildId":verified.manifest().connector_build_id,"toolCatalogDigest":verified.manifest().tool_catalog_digest,
         "configurationRevision":configuration_revision,"resourceRevision":0,"secretRevision":0});
     let request = decode_private_control(&serde_json::to_vec(&serde_json::json!({"operationId":operation,"resource":resource,"expectedRevision":revision,"action":"uninstall"})).unwrap()).unwrap();
     let finish = decode_private_control(&serde_json::to_vec(&serde_json::json!({"operationId":operation,"resource":resource,"revision":revision,"status":"granted","threadIds":[]})).unwrap()).unwrap();

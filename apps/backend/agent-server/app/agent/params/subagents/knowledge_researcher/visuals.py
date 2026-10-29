@@ -2,19 +2,24 @@
 
 from __future__ import annotations
 
+import base64
 from contextlib import contextmanager
 from contextvars import ContextVar, Token
 from dataclasses import dataclass, field
-import base64
+
+from langchain.agents.middleware import AgentMiddleware
 
 from app.agent.params.subagents.knowledge_researcher.config import LIMITS
-from app.agent.params.subagents.knowledge_researcher.schemas import VisualPart
+from app.agent.params.subagents.knowledge_researcher.schemas import (
+    SafeEvidence,
+    VisualPart,
+)
 
 
 @dataclass(slots=True)
 class _VisualSession:
     by_tool_call: dict[str, tuple[VisualPart, ...]] = field(default_factory=dict)
-    consumed_keys: set[str] = field(default_factory=set)
+    labels_by_call: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 class EphemeralVisualCache:
@@ -30,11 +35,6 @@ class EphemeralVisualCache:
         session = self._current.get()
         return session.by_tool_call if session is not None else {}
 
-    @property
-    def consumed_keys(self) -> frozenset[str]:
-        session = self._current.get()
-        return frozenset(session.consumed_keys) if session is not None else frozenset()
-
     def activate(self) -> Token[_VisualSession | None]:
         if self._current.get() is not None:
             raise RuntimeError("nested knowledge visual invocation")
@@ -44,7 +44,13 @@ class EphemeralVisualCache:
         self.clear()
         self._current.reset(token)
 
-    def put(self, tool_call_id: str, parts: tuple[VisualPart, ...]) -> None:
+    def put(
+        self,
+        tool_call_id: str,
+        parts: tuple[VisualPart, ...],
+        *,
+        evidence: tuple[SafeEvidence, ...] = (),
+    ) -> None:
         session = self._current.get()
         if not parts:
             return
@@ -61,7 +67,17 @@ class EphemeralVisualCache:
             > LIMITS.max_visual_bytes_total
         ):
             raise ValueError("visual cache budget")
+        by_key = {item.evidence_key: item for item in evidence}
+        if any(part.evidence_key not in by_key for part in parts):
+            raise ValueError("unmapped visual input")
+        session.labels_by_call[tool_call_id] = tuple(
+            by_key[part.evidence_key].document_name for part in parts
+        )
         session.by_tool_call[tool_call_id] = parts
+
+    def labels(self, tool_call_id: str) -> tuple[str, ...]:
+        session = self._current.get()
+        return session.labels_by_call.get(tool_call_id, ()) if session else ()
 
     def peek(self, tool_call_id: str) -> tuple[VisualPart, ...]:
         return self._by_tool_call.get(tool_call_id, ())
@@ -71,14 +87,14 @@ class EphemeralVisualCache:
         if session is None:
             return ()
         parts = session.by_tool_call.pop(tool_call_id, ())
-        session.consumed_keys.update(part.evidence_key for part in parts)
+        session.labels_by_call.pop(tool_call_id, None)
         return parts
 
     def clear(self) -> None:
         session = self._current.get()
         if session is not None:
             session.by_tool_call.clear()
-            session.consumed_keys.clear()
+            session.labels_by_call.clear()
 
     def __repr__(self) -> str:
         return "EphemeralVisualCache(redacted)"
@@ -99,3 +115,20 @@ def private_visual_session():
         yield
     finally:
         visual_cache.deactivate(token)
+
+
+class KnowledgeVisualScopeMiddleware(AgentMiddleware):
+    def __init__(self, *, knowledge_subagent_name: str | None):
+        self.knowledge_subagent_name = knowledge_subagent_name
+
+    async def awrap_tool_call(self, request, handler):
+        call = request.tool_call
+        args = call.get("args", {})
+        if (
+            self.knowledge_subagent_name
+            and call.get("name") == "task"
+            and args.get("subagent_type") == self.knowledge_subagent_name
+        ):
+            with private_visual_session():
+                return await handler(request)
+        return await handler(request)

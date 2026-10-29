@@ -1,4 +1,4 @@
-//! Fixed, isolated Provider process construction and process-tree ownership.
+//! Fixed, isolated Connector process construction and process-tree ownership.
 
 use std::{
     path::{Path, PathBuf},
@@ -13,13 +13,13 @@ use crate::process_tree::ProcessTreeGuard;
 
 pub(crate) fn generation_bearer() -> Result<Zeroizing<String>, PluginError> {
     let mut bytes = Zeroizing::new([0_u8; 32]);
-    getrandom::fill(bytes.as_mut()).map_err(|_| PluginError::ProviderStartFailed)?;
+    getrandom::fill(bytes.as_mut()).map_err(|_| PluginError::ConnectorStartFailed)?;
     let token = Zeroizing::new(bytes.iter().map(|byte| format!("{byte:02x}")).collect());
     bytes.zeroize();
     Ok(token)
 }
 
-pub(crate) fn provider_command(
+pub(crate) fn connector_command(
     executable: &Path,
     working_directory: &Path,
     module: &str,
@@ -63,7 +63,7 @@ pub(crate) fn provider_command(
 }
 
 pub(crate) fn attach_process_tree(pid: u32) -> Result<ProcessTreeGuard, PluginError> {
-    ProcessTreeGuard::attach_and_resume(pid).map_err(|_| PluginError::ProviderStartFailed)
+    ProcessTreeGuard::attach_and_resume(pid).map_err(|_| PluginError::ConnectorStartFailed)
 }
 
 fn valid_module_name(value: &str) -> bool {
@@ -92,7 +92,7 @@ fn process_path(path: &Path) -> Result<PathBuf, PluginError> {
         unsafe { GetShortPathNameW(source.as_ptr(), target.as_mut_ptr(), target.len() as u32) }
             as usize;
     if length == 0 || length >= target.len() {
-        return Err(PluginError::ProviderStartFailed);
+        return Err(PluginError::ConnectorStartFailed);
     }
     Ok(std::ffi::OsString::from_wide(&target[..length]).into())
 }

@@ -1,23 +1,21 @@
 # 官方插件交付边界
 
-官方插件的唯一源码 owner 是独立 [opendesign-plugins](https://github.com/XIAOYUGAN666/opendesign-plugins) 仓库，本地开发根为 `D:\AI\opendesign-plugins`。RFEM、Rhino 各自拥有 Provider、Skills、原生组件、依赖锁、环境和测试。主仓库不保留重复 Provider 项目，安装后的应用不依赖任何插件源码 checkout。
+RFEM 与 Rhino 的唯一源码 owner 是独立 [opendesign-plugins](https://github.com/XIAOYUGAN666/opendesign-plugins) 仓库。本地开发根为 `D:\AI\opendesign-plugins`；每个插件在自己的 `connector/` 中维护软件适配、依赖、环境与测试。主仓库不复制 connector 实现，安装后的应用不依赖源码 checkout。
 
 ## 状态与通信所有权
 
-- Desktop Frontend 拥有通用市场、插件详情、配置／凭据输入、权限与审批提交；通过 typed IPC、官方 LangGraph SDK 和唯一 assistant-ui Runtime 接线。
-- Tauri Host 拥有可信市场、签名与下载校验、安全解压、安装 journal、Credential Manager、原生例程、Provider process／port／generation 和 Agent attachment；不拥有工具 Schema、工程工作流或审批决定。
-- Agent Server 拥有官方 MCPAdapter 发现、权限、逻辑 Run 配置、LangGraph interrupt／resume、ExecutionGate 与维护准入；不 import Provider、不监督其进程、不读取业务密钥。
-- MCP Provider 拥有真实工程 API、typed tools、风险与参数校验、软件会话、工程执行 journal 和错误；不拥有安装、聊天或 Agent orchestration。
+- Desktop Frontend 展示 Host 投影的统一软件连接状态，并提交唯一的连接动作；启用开关只控制 Agent 是否可使用该 connector。
+- Tauri Host 拥有签名市场、安装与凭据、connector 进程和唯一 `SoftwareConnectionController`。控制管道使用固定 typed contract；Host 不代理工程工具。
+- Agent Server 通过标准 MCP discovery 使用已启用 connector；Agent 任务、审批和维护状态不决定软件连接状态。
+- MCP Connector 实现软件 API 适配、参数校验、工程工具和软件连接确认；它不管理安装、Host 生命周期或 Agent orchestration。
 
-跨 owner 使用窄 Tauri IPC、受控 Agent HTTP 和标准 MCP。Business API 不承担插件安装。必要的 Windows 软件检测、Yak、Bridge pipe 与进程树适配属于 Host，不能恢复固定插件身份注册表或通用 shell API。
+各单元通过 typed Tauri IPC、Agent HTTP 和标准 MCP 通信。Rhino 的原生 Bridge 只提供经认证的软件 peer 身份与传输；RFEM/Rhino 的连接状态和重试时序均归同一 Host 控制器。
 
 ## 制品与正式市场
 
-标准根 `plugin.json` 是人工身份事实源。OpenDesign 最小 native extension、配置 Schema、真实 MCP 声明生成的预览及 Windows 资产由 typed source 和发行流程一致生成。签名 receipt 绑定精确版本、Manifest、资产摘要、长度与库存。Host 不接受目录自带的新信任根。
+标准根 `plugin.json` 是插件身份事实源。Host 对实际下载制品验证签名、完整文件清单、配置契约、SBOM 与 tool preview；已安装包与市场视图不能替代实际连接证据。
 
-唯一正式市场和 `published/<plugin-id>/` Stable 视图由已批准发行输入生成；未发布开发源码不改变正式市场。Host 实际安装使用签名 Release binding。RFEM 与 Rhino 使用独立密钥，身份分别为 `rfem-publisher-v1`、`rhino-publisher-v1`，无旧身份 alias 或宽限路径。
-
-RFEM 0.1.1、Rhino 0.1.15、市场序号 1 已最终批准并公开，匿名下载、生产 Host 验签／安装、正式来源刷新和离线缓存已复验。后续发行仍须最终确认。生成、签名与 CI 的操作说明由插件仓库[发行文档](https://github.com/XIAOYUGAN666/opendesign-plugins/blob/main/docs/releasing.md)维护。
+正式市场 `published/<plugin-id>/` 是单独审批的 Stable 投影；开发源码不会自动进入市场。RFEM 与 Rhino 的发行密钥仍按既有信任策略分别校验。发布、匿名下载复验和本机 Host 安装是三个独立证据阶段。
 
 ## 插件展示资源
 
@@ -29,27 +27,19 @@ Host 的展示投影不返回文件路径。`read_plugin_asset` 只接受 packag
 
 ## 安装、配置与工程连接
 
-可信安装独立于工程软件、原生激活和业务凭据。安装默认开启；缺 RFEM Key 时保留安装与预览，Rhino 不存在或未运行时延迟原生步骤。普通配置保存不要求提交业务 Key。
+安装、连接和 Agent 使用是分开的动作。插件启用决定 Agent 是否可调用工具；连接只确认 connector 能与本机工程软件通信。启用的 connector 会在 OpenDesign 启动时由 Host 恢复并进行首次确认；未启用的 connector 也可由用户显式点击连接。健康运行中的 connector 不会因点击连接而重新安装或重启。
 
-业务密钥由当前用户 Windows Credential Manager 管理，仅经受控匿名管道进入 Provider，不进入参数、环境、日志、模型或前端持久化。RFEM 显式向未修改的 `dlubal.api` 传递 `api_key_value`。用户已批准官方 SDK 自身的 INI 读取和名称查找；Host／UI 不导入默认 Key，不写入或迁移 INI，不以其替代手动凭据。
+Host 与 connector 使用唯一的 startup v3 bootstrap 和有界双向控制管道。Host 发送 `EnsureSoftwareConnection`，connector 以软件适配器执行检查并返回绑定当前安装、generation、凭据与软件实例的 typed 结果。旧 startup v1/v2 不参与运行连接，也没有 Agent 诊断 fallback。
 
-保存不代表已认证。工程连接验证为有界只读请求，区分软件不可用、认证失败、授权／额度限制及构建不兼容；不执行工程副作用或高频付费轮询。签名预览不产生 callable；执行仍来自 MCPAdapter 对真实 Provider 的发现，并在派发前检查凭据与连接。
+确认成功后每 120 秒检查一次；临时故障按 5/10/20/30/60 秒退避，抖动 ±20%，最长等待 60 秒。单次检查上限 15 秒；成功证据超过 600 秒且没有新的有效确认时显示“待确认”。软件未启动、凭据缺失或明确无效、插件缺失以及兼容／信任问题会停止自动请求，显示可读原因，等待用户处理后点击连接。连接结果不会清除工程任务的未知执行保护。
 
-启用的 RFEM 插件由 Host 在启动后及之后每 300 秒执行一次固定只读连接检查；仅已审计且身份匹配的制品允许自动检查。当前审计覆盖 RFEM 0.1.1 和 0.1.2、`dlubal.api` 2.14.13 的 `get_application_info` 和 `close_connection` Service 调用；其他制品不会自动调用。已结算成功的观察保存在进程内并绑定资源身份，600 秒后显示待确认；它不构成工程执行许可。Windows 唤醒后撤销旧展示证据并重新检查，Rhino 使用现有认证 Bridge 和 Provider 信号。列表与详情使用同一连接状态，并提供“重新连接”；安装修复仍是独立操作。
-
-对同一已接通 Provider 的连接检查复用进程及 Agent 已接受的精确资源清单，只刷新连接结果和当前执行观察，不重复扫描制品文件或同步技能。每次仍检查当前签名信任、撤销、凭据存在性及资源身份；软件、配置、密钥或 Provider generation 改变时回到完整准备流程。安装、更新和进程重建继续执行完整库存校验。手动连接检查可等待同一后台检查的结果，不因该检查自身推进版本而重复发起验证。Rhino 的显式重连等待实际就绪，超时返回连接失败，不把已发送通知当作成功。
-
-安装与更新的已完成记录不作为详情页常驻提示；失败更新可关闭当前提示，后台记录仍保留。维护进度和失败位于概览上方，连接器仅呈现当前连接及本次连接结果。
+RFEM 连接检查只允许 Dlubal API `Service` 调用 `get_application_info` 与 `close_connection`；不会调用模型、计算、结果、脚本或导出方法。Rhino 由已认证 Bridge peer 返回连接确认；Bridge 握手本身不等于成功，连接状态仍由同一个 Host 控制器管理。连接检查不安装、不更新、不扫描全包，也不使用 Agent tool discovery 当作软件连接证明。
 
 ## Run 与资源安全
 
-新逻辑 Run 冻结插件、工具、普通权限、非敏感配置及 revision、Skills 和安全上下文；审批恢复沿用同一配置，下一消息的新 Run 才读取最新值。凭据失效、断连、硬性安全限制和工具失败不被快照掩盖。
+Agent Run 冻结工具、权限、配置版本与安全上下文。连接控制独立于 Run、审批与维护；未知工程执行结果仍保留原保护，不由软件连接成功、断连或重试覆盖。
 
-当前 Agent 维护授权与 Host 资源 owner 保护活动 Run、审批暂停、后台执行和更新／卸载。操作保留原 request／operation 身份及 CAS；journal 不构成维护或执行授权。原生安装、进程退出和 Agent attachment 分别结算，工具回执不能替代工程后条件。
-
-Provider 自动重试归现有 Host 调和循环所有，内存策略只控制下次准入时间：软件未就绪和短暂准入／transport 争用采用 5/10/20/30 秒退避及 ±20% jitter；崩溃重建采用 1/2/4/8/30 秒及同等 jitter，滚动十分钟最多五次。成功启动不清空窗口预算，超限等待显式重试或新 Host lifetime；正常卸载结算后清除该安装的重试状态。信任错误、缺凭据和未知结果不盲重试；已认证的软件／配置身份变化仍必须重新经过原安全门。显式重试保持原请求 revision 与 mutation guard，未结 preparation 先走原结算路径。健康资源可以复用，计时器不授权销毁活动资源或重放工程动作；后台不进行 Dlubal 业务认证轮询。
-
-工程写入前记录 attempt；未知结果保留证据并阻止重放。拒绝、停止和结束任务复用官方运行／审批机制与 ExecutionGate。Thread、checkpoint、独立导入 Skills、工程模型和未结结果不属于旧源码清理范围。
+安装、更新、卸载与凭据更换仍遵循原 Host/Agent 授权、revision/CAS、journal 和原生资源结算。普通连接检查不申请维护授权、不改写配置或凭据、不重放工程调用，也不因活动任务而伪造连接状态。
 
 ## 验证与范围
 

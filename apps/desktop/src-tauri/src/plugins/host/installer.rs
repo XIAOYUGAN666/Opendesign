@@ -52,37 +52,37 @@ pub struct InstalledSkillFiles {
 enum ArtifactProfile {
     /// InstallationRecordV2 always uses the common package builder layout.
     UnifiedPackage,
-    ProviderOnly,
-    ProviderWithNative,
+    ConnectorOnly,
+    ConnectorWithNative,
 }
 
 impl ArtifactProfile {
     fn for_release(release: &ReleaseManifestV1) -> Self {
         if release.native.is_some() {
-            Self::ProviderWithNative
+            Self::ConnectorWithNative
         } else {
-            Self::ProviderOnly
+            Self::ConnectorOnly
         }
     }
 
     fn manifest_file(self) -> &'static str {
         match self {
-            Self::UnifiedPackage | Self::ProviderOnly => "release.json",
-            Self::ProviderWithNative => "manifest.json",
+            Self::UnifiedPackage | Self::ConnectorOnly => "release.json",
+            Self::ConnectorWithNative => "manifest.json",
         }
     }
 
     fn inventory_file(self) -> &'static str {
         match self {
-            Self::UnifiedPackage | Self::ProviderOnly => "files.json",
-            Self::ProviderWithNative => "file-manifest.json",
+            Self::UnifiedPackage | Self::ConnectorOnly => "files.json",
+            Self::ConnectorWithNative => "file-manifest.json",
         }
     }
 
     fn sbom_file(self) -> &'static str {
         match self {
-            Self::UnifiedPackage | Self::ProviderOnly => "sbom.spdx.json",
-            Self::ProviderWithNative => "SBOM.spdx.json",
+            Self::UnifiedPackage | Self::ConnectorOnly => "sbom.spdx.json",
+            Self::ConnectorWithNative => "SBOM.spdx.json",
         }
     }
 }
@@ -626,6 +626,31 @@ fn read_journal_value(path: &Path) -> Result<serde_json::Value, PluginError> {
     read_json_state(path, MAX_JOURNAL_BYTES, MAX_JOURNAL_LOG_BYTES)?.ok_or(PluginError::Tampered)
 }
 
+fn migrate_legacy_uninstall_settlement_build_identity(
+    settlement: &mut Option<serde_json::Value>,
+    startup_envelope_version: u32,
+    connector_build_id: &str,
+) -> Result<bool, PluginError> {
+    let Some(resource) = settlement
+        .as_mut()
+        .and_then(|request| request.get_mut("resource"))
+        .and_then(serde_json::Value::as_object_mut)
+    else {
+        return Ok(false);
+    };
+    let Some(legacy_build_id) = resource.remove("providerBuildId") else {
+        return Ok(false);
+    };
+    if startup_envelope_version != 2
+        || resource.contains_key("connectorBuildId")
+        || legacy_build_id.as_str() != Some(connector_build_id)
+    {
+        return Err(PluginError::Tampered);
+    }
+    resource.insert("connectorBuildId".into(), legacy_build_id);
+    Ok(true)
+}
+
 /// A rejected publication is compensatable only after this Installer proves
 /// exact original Store state and persists cleanup plus an aborted journal.
 pub enum PackageCommitOutcome {
@@ -953,7 +978,7 @@ impl Installer {
     }
 
     /// A read-only peer observation changes only the native loading phase. It does not
-    /// establish a Provider resource, advance generation, or apply desired configuration.
+    /// establish a Connector resource, advance generation, or apply desired configuration.
     pub(crate) fn observe_native_loading(
         &self,
         expected: &InstallationRecordV2,
@@ -1119,7 +1144,7 @@ impl Installer {
             || resource["identity"]["packageId"] != release.package_id
             || resource["pluginVersion"] != release.plugin_version.to_string()
             || resource["artifactVariantId"] != release.artifact_variant_id
-            || resource["providerBuildId"] != release.provider_build_id
+            || resource["connectorBuildId"] != release.connector_build_id
             || resource["toolCatalogDigest"] != release.tool_catalog_digest
             || resource["configurationRevision"]
                 .as_u64()
@@ -1808,6 +1833,48 @@ impl Installer {
             .unwrap_or_else(|| super::configuration::ConfigurationRecord::empty(package_id)))
     }
 
+    /// Commit a previously verified owned connector without depending on Agent attachment.
+    pub(crate) fn commit_connector_bootstrap(
+        &self,
+        expected_store_revision: u64,
+        binding: &super::connector_control::ConnectionBindingV1,
+    ) -> Result<u64, PluginError> {
+        if !binding.valid() {
+            return Err(PluginError::InvalidContract);
+        }
+        let _guard = self.mutation.lock().map_err(|_| PluginError::StorageUnavailable)?;
+        let mut stored = self.stored_records()?;
+        if stored.revision != expected_store_revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        let configuration = stored.configurations.iter_mut()
+            .find(|record| record.package_id == binding.package_id)
+            .ok_or(PluginError::RevisionConflict)?;
+        if configuration.revision != binding.configuration_revision
+            || configuration.credential_bundle_revision()? != binding.secret_revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        let installed = stored.installations.iter_mut().find_map(|entry| match entry {
+            StoredInstallation::Package(record) if record.release.package_id == binding.package_id => Some(record),
+            _ => None,
+        }).ok_or(PluginError::InvalidContract)?;
+        if installed.release.startup_envelope_version != 3 {
+            return Err(PluginError::UnsupportedOperation);
+        }
+        if installed.connector_instance_id != binding.connector_instance_id
+            || installed.archive_digest != binding.release_digest
+            || installed.generation.checked_add(1) != Some(binding.generation)
+            || installed.pending_secret_revision.is_some() {
+            return Err(PluginError::RevisionConflict);
+        }
+        self.verify_package_directory(&self.package_path(&installed.release)?, installed)?;
+        installed.generation = binding.generation;
+        configuration.effective_resource_revision = configuration.revision;
+        stored.revision = stored.revision.checked_add(1).filter(|value| *value <= super::types::MAX_REVISION).ok_or(PluginError::RevisionConflict)?;
+        self.save_stored_records(&stored)?;
+        Ok(stored.revision)
+    }
+
     pub(crate) fn mutate_configuration<T>(
         &self,
         package_id: &str,
@@ -1863,6 +1930,110 @@ impl Installer {
         update(&mut configuration, &mut persist)
     }
 
+    /// Initializes the effective baseline only for a signed connector with no
+    /// configurable fields, values, or credentials. There is no resource change
+    /// for an Agent maintenance operation to apply in this case.
+    pub(crate) fn initialize_empty_configuration(
+        &self,
+        package_id: &str,
+        expected_store_revision: u64,
+        expected_revision: u64,
+    ) -> Result<super::configuration::ConfigurationRecord, PluginError> {
+        if !super::types::valid_domain_id(package_id) {
+            return Err(PluginError::InvalidContract);
+        }
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let mut stored = self.stored_records()?;
+        if stored.revision != expected_store_revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        let package = stored
+            .installations
+            .iter()
+            .find_map(|item| match item {
+                StoredInstallation::Package(record)
+                    if record.release.package_id == package_id =>
+                {
+                    Some(record.clone())
+                }
+                _ => None,
+            })
+            .ok_or(PluginError::UnsupportedOperation)?;
+        self.verify_package_directory(&self.package_path(&package.release)?, &package)?;
+        let manifest = super::manifest::parse_plugin_manifest(
+            package.trusted_plugin_root.as_bytes(),
+        )?;
+        let native = manifest
+            .native
+            .as_ref()
+            .ok_or(PluginError::UnsupportedOperation)?;
+        if !native.secret_slots.is_empty() {
+            return Err(PluginError::UnsupportedOperation);
+        }
+        let schema_path = self
+            .package_path(&package.release)?
+            .join(&native.configuration_schema_path);
+        if fs::metadata(&schema_path).map_err(io_error)?.len() > 65536 {
+            return Err(PluginError::InvalidContract);
+        }
+        let schema: serde_json::Value = serde_json::from_slice(
+            &fs::read(schema_path).map_err(io_error)?,
+        )
+        .map_err(|_| PluginError::InvalidContract)?;
+        let rules = super::manifest::derive_configuration_rules(&schema, &native.secret_slots)?;
+        if !rules
+            .configuration_schema
+            .get("properties")
+            .and_then(serde_json::Value::as_object)
+            .is_some_and(serde_json::Map::is_empty)
+        {
+            return Err(PluginError::UnsupportedOperation);
+        }
+
+        let mut configuration = stored
+            .configurations
+            .iter()
+            .find(|record| record.package_id == package_id)
+            .cloned()
+            .unwrap_or_else(|| super::configuration::ConfigurationRecord::empty(package_id));
+        if configuration.revision != expected_revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        if !configuration
+            .values
+            .as_object()
+            .is_some_and(serde_json::Map::is_empty)
+            || !configuration.slots.is_empty()
+        {
+            return Err(PluginError::UnsupportedOperation);
+        }
+        if configuration.revision == configuration.effective_resource_revision
+            && configuration.revision != 0
+        {
+            return Ok(configuration);
+        }
+        if configuration.revision == 0 {
+            configuration.revision = 1;
+        }
+        configuration.effective_resource_revision = configuration.revision;
+        configuration.validate()?;
+        stored
+            .configurations
+            .retain(|record| record.package_id != package_id);
+        stored.configurations.push(configuration.clone());
+        stored.schema_version = 2;
+        stored.revision = stored
+            .revision
+            .checked_add(1)
+            .filter(|revision| *revision <= super::types::MAX_REVISION)
+            .ok_or(PluginError::RevisionConflict)?;
+        self.save_stored_records(&stored)?;
+        Ok(configuration)
+    }
+
     /// Called by the resource owner only after its exact configuration apply completes.
     /// No production caller exists until the maintenance/resource owner is integrated.
     pub fn acknowledge_configuration(
@@ -1914,7 +2085,7 @@ impl Installer {
             || resource["identity"]["packageId"] != package
             || resource["pluginVersion"] != release.plugin_version.to_string()
             || resource["artifactVariantId"] != release.artifact_variant_id
-            || resource["providerBuildId"] != release.provider_build_id
+            || resource["connectorBuildId"] != release.connector_build_id
             || resource["toolCatalogDigest"] != release.tool_catalog_digest
         {
             return Err(PluginError::AttachmentRejected);
@@ -2028,7 +2199,7 @@ impl Installer {
             "identity",
             "pluginVersion",
             "artifactVariantId",
-            "providerBuildId",
+            "connectorBuildId",
             "toolCatalogDigest",
         ] {
             if target[field] != request["resource"][field] {
@@ -2036,7 +2207,6 @@ impl Installer {
             }
         }
         if target["connectorInstanceId"] != installed.connector_instance_id
-            || target["softwareIdentity"] != software.safe_identity
             || target["generation"].as_u64() != installed.generation.checked_add(1)
         {
             return Err(PluginError::AttachmentRejected);
@@ -2096,7 +2266,7 @@ impl Installer {
     ) -> Result<serde_json::Value, PluginError> {
         if !matches!(
             name,
-            "startup-envelope.schema.json" | "lifecycle.schema.json"
+            "startup-envelope.schema.json" | "execution-status.schema.json"
         ) {
             return Err(PluginError::InvalidContract);
         }
@@ -3673,8 +3843,8 @@ impl Installer {
             return Err(PluginError::Tampered);
         }
         let catalog_file = match profile {
-            ArtifactProfile::UnifiedPackage | ArtifactProfile::ProviderOnly => "tool-preview.json",
-            ArtifactProfile::ProviderWithNative => "contracts/tool-catalog.json",
+            ArtifactProfile::UnifiedPackage | ArtifactProfile::ConnectorOnly => "tool-preview.json",
+            ArtifactProfile::ConnectorWithNative => "contracts/tool-catalog.json",
         };
         if !expected.contains(catalog_file) {
             return Err(PluginError::Tampered);
@@ -3693,10 +3863,10 @@ impl Installer {
         }
         if matches!(
             profile,
-            ArtifactProfile::UnifiedPackage | ArtifactProfile::ProviderOnly
+            ArtifactProfile::UnifiedPackage | ArtifactProfile::ConnectorOnly
         ) {
             if !expected.contains("configuration.schema.json")
-                || ((profile == ArtifactProfile::ProviderOnly || release.native.is_none())
+                || ((profile == ArtifactProfile::ConnectorOnly || release.native.is_none())
                     && !expected.contains("NOTICES.txt"))
             {
                 return Err(PluginError::Tampered);
@@ -3726,10 +3896,16 @@ impl Installer {
             }
         }
         if let Some(native) = release.native.as_ref() {
+            let build_identity_file = if release.startup_envelope_version >= 3 {
+                "contracts/connector-build.json"
+            } else {
+                // Immutable published packages used this filename before startup v3.
+                "contracts/provider-build.json"
+            };
             for required in [
                 native.relative_path.as_str(),
                 "contracts/protocol.json",
-                "contracts/provider-build.json",
+                build_identity_file,
             ] {
                 if !expected.contains(required) {
                     return Err(PluginError::Tampered);
@@ -3745,9 +3921,9 @@ impl Installer {
                     MAX_MEMBER,
                 )?) != native.contract_digest
                 || sha256(&read_bounded(
-                    &directory.join("contracts/provider-build.json"),
+                    &directory.join(build_identity_file),
                     MAX_MEMBER,
-                )?) != release.provider_build_id
+                )?) != release.connector_build_id
             {
                 return Err(PluginError::Tampered);
             }
@@ -3768,9 +3944,19 @@ impl Installer {
         for path in journal_paths(&journals)? {
             let raw = read_journal_value(&path)?;
             if raw.get("kind") == Some(&serde_json::json!("packageUninstall")) {
-                let journal: PackageUninstallJournal =
+                let mut journal: PackageUninstallJournal =
                     serde_json::from_value(raw).map_err(|_| PluginError::Tampered)?;
+                let migrated = migrate_legacy_uninstall_settlement_build_identity(
+                    &mut journal.settlement,
+                    journal.record.release.startup_envelope_version,
+                    &journal.record.release.connector_build_id,
+                )?;
                 Self::validate_uninstall_journal(&journal)?;
+                if migrated {
+                    // Migrate the durable Host-owned receipt once, so every later
+                    // recovery reads only the canonical connector field.
+                    self.save_uninstall_journal(&journal)?;
+                }
                 if path.file_stem().and_then(|value| value.to_str())
                     != Some(&journal.operation_id.to_string())
                 {
@@ -4101,6 +4287,191 @@ impl Installer {
 #[cfg(test)]
 mod installation_history_tests {
     use super::*;
+
+    #[test]
+    fn legacy_uninstall_settlement_build_identity_is_migrated_once() {
+        let build_id = format!("sha256:{}", "a".repeat(64));
+        let mut settlement = Some(serde_json::json!({
+            "operationId": Uuid::new_v4().to_string(),
+            "action": "uninstall",
+            "resource": {"providerBuildId": build_id}
+        }));
+
+        let migrated = migrate_legacy_uninstall_settlement_build_identity(
+            &mut settlement,
+            2,
+            "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        )
+        .unwrap();
+
+        assert!(migrated);
+        let resource = &settlement.unwrap()["resource"];
+        assert_eq!(resource["connectorBuildId"], "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        assert!(resource.get("providerBuildId").is_none());
+    }
+
+    #[test]
+    fn current_uninstall_settlement_build_identity_needs_no_migration() {
+        let build_id = format!("sha256:{}", "a".repeat(64));
+        let mut settlement = Some(serde_json::json!({
+            "resource": {"connectorBuildId": build_id}
+        }));
+
+        assert!(!migrate_legacy_uninstall_settlement_build_identity(
+            &mut settlement,
+            3,
+            "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        )
+        .unwrap());
+        assert_eq!(
+            settlement.unwrap()["resource"]["connectorBuildId"],
+            "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        );
+    }
+
+    #[test]
+    fn legacy_uninstall_settlement_migration_rejects_ambiguous_or_new_protocol_fields() {
+        let build_id = format!("sha256:{}", "a".repeat(64));
+        for (protocol, resource) in [
+            (2, serde_json::json!({"providerBuildId":build_id,"connectorBuildId":build_id})),
+            (3, serde_json::json!({"providerBuildId":build_id})),
+        ] {
+            let mut settlement = Some(serde_json::json!({"resource":resource}));
+            assert_eq!(
+                migrate_legacy_uninstall_settlement_build_identity(
+                    &mut settlement,
+                    protocol,
+                    "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                ),
+                Err(PluginError::Tampered),
+            );
+        }
+    }
+
+    #[test]
+    fn recovery_persists_legacy_uninstall_settlement_in_connector_format_once() {
+        let directory = tempfile::tempdir().unwrap();
+        let installer = Installer::open(directory.path()).unwrap();
+        let (verified, bytes, root, trust, _) =
+            crate::plugins::manager::generic_transaction_fixtures::signed_package(
+                false,
+                false,
+                "fixture-engineering",
+                true,
+                "0.1.0",
+            );
+        let record = installer
+            .install_package(
+                &verified,
+                &bytes,
+                &PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: Uuid::new_v4(),
+                    connector_id: &format!("ci_{}", "8".repeat(32)),
+                    expected_revision: 1,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
+        installer
+            .save_configuration(
+                "fixture-engineering",
+                installer.records().unwrap().revision,
+                0,
+                &serde_json::json!({"type":"object","additionalProperties":false,"properties":{}}),
+                serde_json::json!({}),
+            )
+            .unwrap();
+        let operation_id = Uuid::new_v4();
+        let prepared = installer
+            .prepare_package_uninstall(
+                "fixture-engineering",
+                installer.records().unwrap().revision,
+                operation_id,
+                &trust,
+            )
+            .unwrap();
+        installer
+            .commit_package_uninstall(
+                operation_id,
+                prepared.expected_store_revision(),
+                &trust,
+            )
+            .unwrap();
+
+        let journal_path = installer.uninstall_path(operation_id).unwrap();
+        let mut journal = installer.read_uninstall_journal(operation_id, &trust).unwrap();
+        journal.phase = PackageUninstallPhase::Uninstalled;
+        let mut manifest: serde_json::Value =
+            serde_json::from_str(&journal.record.trusted_plugin_root).unwrap();
+        manifest["extensions"]["io.github.xiaoyugan666.native"]["startupEnvelopeVersion"] =
+            serde_json::json!(2);
+        let manifest_bytes = serde_json::to_vec(&manifest).unwrap();
+        journal.record.trusted_plugin_root =
+            String::from_utf8(manifest_bytes.clone()).unwrap();
+
+        let mut release = serde_json::to_value(&journal.record.release).unwrap();
+        release["startupEnvelopeVersion"] = serde_json::json!(2);
+        journal.record.release = serde_json::from_value(release).unwrap();
+        let mut receipt = serde_json::to_value(&journal.record.original_receipt).unwrap();
+        receipt["release"]["startupEnvelopeVersion"] = serde_json::json!(2);
+        journal.record.original_receipt = serde_json::from_value(receipt).unwrap();
+        let mut acceptance = serde_json::to_value(&journal.record.acceptance).unwrap();
+        acceptance["startupEnvelopeVersion"] = serde_json::json!(2);
+        acceptance["pluginRootDigest"] = serde_json::json!(sha256(&manifest_bytes));
+        acceptance["receiptSha256"] = serde_json::json!(
+            sha256(&journal.record.original_receipt.receipt_bytes().unwrap())
+        );
+        journal.record.acceptance = serde_json::from_value(acceptance).unwrap();
+        let configuration = journal.configuration();
+        let resource = serde_json::json!({
+            "identity":{"sourceIdentity":configuration.source_identity,"packageId":"fixture-engineering"},
+            "pluginVersion":"0.1.0",
+            "artifactVariantId":record.release.artifact_variant_id,
+            "providerBuildId":record.release.connector_build_id,
+            "toolCatalogDigest":record.release.tool_catalog_digest,
+            "configurationRevision":configuration.revision,
+            "resourceRevision":configuration.effective_resource_revision,
+            "secretRevision":configuration.credential_bundle_revision().unwrap()
+        });
+        journal.settlement = Some(serde_json::json!({
+            "operationId":operation_id.to_string(),
+            "action":"uninstall",
+            "expectedRevision":installer.records().unwrap().revision,
+            "resource":resource
+        }));
+        write_json_snapshot(
+            &journal_path,
+            &journal,
+            MAX_UNINSTALL_BYTES,
+            MAX_UNINSTALL_LOG_BYTES,
+        )
+        .unwrap();
+
+        installer.recover().unwrap();
+
+        let migrated: PackageUninstallJournal = read_json_state(
+            &journal_path,
+            MAX_UNINSTALL_BYTES,
+            MAX_UNINSTALL_LOG_BYTES,
+        )
+        .unwrap()
+        .unwrap();
+        let resource = &migrated.settlement.unwrap()["resource"];
+        assert_eq!(resource["connectorBuildId"], record.release.connector_build_id);
+        assert!(resource.get("providerBuildId").is_none());
+        let migrated_bytes = fs::read(journal_path.with_extension("jsonl")).unwrap();
+
+        installer.recover().unwrap();
+
+        assert_eq!(
+            fs::read(journal_path.with_extension("jsonl")).unwrap(),
+            migrated_bytes,
+            "a second recovery must not repeat the migration"
+        );
+    }
 
     #[test]
     fn signed_package_without_prior_skill_choices_can_disable_verified_skill() {

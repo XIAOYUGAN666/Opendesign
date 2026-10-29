@@ -113,11 +113,11 @@ pub fn signed_package_with_configuration_and_slots(
         extension["routine"]["kind"] = serde_json::json!("rhino-yak-bridge");
         extension["software"] =
             serde_json::json!({"product":"rhino","major":8,"supportedBuilds":["8.26.25349.19001"]});
-        extension["components"] = serde_json::json!([{ "kind":"provider", "id":package_id },{ "kind":"native", "id":"fixture-bridge" }]);
+        extension["components"] = serde_json::json!([{ "kind":"connector", "id":package_id },{ "kind":"native", "id":"fixture-bridge" }]);
         extension["native"] = serde_json::json!({"packageId":"fixture-bridge","version":"0.1.0","relativePath":"native/fixture-bridge.yak","sha256":sha256(b"synthetic-yak"),"contractVersion":1,"contractDigest":sha256(b"{}"),"pluginId":"a74fd237-43c7-4090-bbe7-6cc5cb6a9c4a"});
     }
     let root = serde_json::to_vec(&identity).unwrap();
-    let mut release = serde_json::json!({"manifestSchemaVersion":1,"providerBuildId":format!("sha256:{}","a".repeat(64))});
+    let mut release = serde_json::json!({"manifestSchemaVersion":1,"connectorBuildId":format!("sha256:{}","a".repeat(64))});
     for field in [
         "platform",
         "hostContract",
@@ -174,17 +174,17 @@ pub fn signed_package_with_configuration_and_slots(
                 "startup-envelope.schema.json",
                 br#"{"type":"object"}"#.to_vec(),
             ),
-            ("lifecycle.schema.json", br#"{"type":"object"}"#.to_vec()),
+            ("execution-status.schema.json", br#"{"type":"object"}"#.to_vec()),
         ]);
     }
     if native {
         files.extend([
             ("native/fixture-bridge.yak", b"synthetic-yak".to_vec()),
             ("contracts/protocol.json", b"{}".to_vec()),
-            ("contracts/provider-build.json", b"{}".to_vec()),
+            ("contracts/connector-build.json", b"{}".to_vec()),
             ("contracts/tool-catalog.json", preview.clone()),
         ]);
-        release["providerBuildId"] = serde_json::json!(sha256(b"{}"));
+        release["connectorBuildId"] = serde_json::json!(sha256(b"{}"));
     }
     files.push(("sbom.spdx.json", b"{}".to_vec()));
     let inventory = canonical_bytes(&serde_json::json!({"schemaVersion":1,"files":files.iter().map(|(path,bytes)|serde_json::json!({"path":path,"byteLength":bytes.len(),"sha256":sha256(bytes)})).collect::<Vec<_>>()})).unwrap();

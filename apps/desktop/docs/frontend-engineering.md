@@ -75,7 +75,7 @@ src/
 │       │   ├── layout.tsx
 │       │   ├── page.tsx
 │       │   └── __tests__/
-│       └── @artifact/
+│       └── @sidepanel/
 │           ├── layout.tsx
 │           ├── page.tsx
 │           └── __tests__/
@@ -88,7 +88,7 @@ src/
 │   ├── mode-toggle.tsx
 │   ├── assistant-ui/elements/             # assistant-ui 官方 registry
 │   ├── ui/                                # shadcn 官方 registry
-│   ├── chat/                             # conversation/artifact/Workspace/approval
+│   ├── chat/                             # chat/sidepanel/Workspace/approval
 │   ├── knowledge/                        # catalog/detail/intake
 │   └── plugins/                          # plugins/skills，与共享 Host 投影
 ├── hooks/
@@ -109,7 +109,7 @@ src/
         └── thread-list-adapter.ts
 ```
 
-`src/app` 只用于路由和 special files。应用代码保留在同级 `components`、`hooks`、`lib`；依赖方向是 route → 外部 owner，外部 owner 不 import `@/app`。对话与产物组件各自只在自己的目录内组合，不互相 import。测试文件就近放在 owner 的 `__tests__/`；浏览器流程只放 `tests/e2e/`。
+`src/app` 只用于路由和 special files。应用代码保留在同级 `components`、`hooks`、`lib`；依赖方向是 route → 外部 owner，外部 owner 不 import `@/app`。主子对话在 `components/chat` 共用展示组件，sidepanel 叶子只组合 UI owner 和 scoped adapter。测试文件就近放在 owner 的 `__tests__/`；浏览器流程只放 `tests/e2e/`。
 
 `components/chat/permission-profile-selector.tsx` 是获准的直接 chat 产品组件：它只消费 `MyAssistantProvider` 下的 application-global authority mirror，并经 typed Desktop adapter 请求固定 control contract。它不得导入 `thread.aui.tsx`、创建 assistant-ui runtime，或把 profile/revision/grant/action/sandbox 字段加入 `runConfig`。warning acknowledgement 是 versioned presentation preference，风险视觉由 authority profile 驱动；selector 不保存 profile authority 或 generation state。Jest/typecheck/lint 覆盖 Ask/Auto mirror、conflict refresh、browser fail-closed、Full Access warning 与 persistent risk visual；2026-09-12 real Tauri WebView 进一步验证 Full warning/Cancel、online E2B、generation rotation、restart persistence 和 Full→Ask。`NEXT_PUBLIC_E2E=1` 只为 deterministic Playwright 提供不出进程的 in-memory profile fixture；普通 browser development 仍 fail closed，不会得到 profile HTTP client 或 control credential。
 
@@ -118,8 +118,8 @@ src/
 ## App Router 与 Client Component
 
 - `src/app/layout.tsx` 是唯一 Root Layout，提供 metadata、`html`/`body`、global CSS、`ThemeProvider`、TitleBar、`MyAssistantProvider` 和 `SidebarProvider`；`AppSidebar` 固定在 TitleBar 下方。
-- `(chat)/layout.tsx` 使用隐式 `children` 与 `@artifact` named slot，直接组合 shadcn Resizable；初始空 Thread 不渲染产物 slot 或分隔条，对话区域占满可用宽度。当前 Thread 非空后，对话区域为 70% 默认、40%–80% 边界，产物区域为 30% 默认、20%–60% 边界。Route Group 不改变 `/` URL，Parallel Route 不形成 URL segment。
-- `(conversation)/layout.tsx` 与 `@artifact/layout.tsx` 只拥有各自的 header/viewport；对话 Thread 内容列以 `50rem` 为最大宽度，主 Composer 以 `20rem` 为理想最小宽度、`48rem` 为最大宽度，均在可用 viewport 内居中并允许安全收缩。产物 viewport 内容使用 `18rem` 理想最小宽度与 `64rem` 最大宽度的居中容器。`ConversationHeader` 复用 assistant-ui active thread state：runtime 未就绪或当前 Thread 为空时不渲染，产生消息后再读取历史标题并通过 route layout context 切换产物 slot；page 文件拥有对应页面内容。
+- `(chat)/layout.tsx` 使用 `children` 与 `@sidepanel`；空 Thread 隐藏右栏，内容容器达到 56rem 时使用 60/40 双栏、24/22rem 最小宽度，否则使用同一详情 Sheet。
+- `(conversation)/layout.tsx` 与 `@sidepanel/layout.tsx` 拥有各自 header/viewport。`ChatHeader` 复用官方 active thread state 并提供唯一任务选择入口；`SidePanelHeader` 只提供标题、只读标记和关闭。正文都组合 `ChatTranscript`，Thread 列最大宽 50rem，主 Composer 最大宽 48rem。
 - 默认使用 Server Component。需要 React hooks、browser/Tauri API、`next-themes` 或 assistant-ui runtime 的最小文件才添加 `"use client"`。
 - static export 不使用依赖 Next Node server 的服务器文件约定，也不运行 `next start`。
 
@@ -321,3 +321,5 @@ Prettier 的唯一配置入口是 Desktop 根 `.prettierrc.json`；保留当前�
 审批传输失败与旧 interrupt 重放共用现有官方 checkpoint 核对路径。权威 interrupt 身份仍匹配时保留当前控件与提交失败提示；只有身份不同，或失败后官方投影已被乐观清空需要重新水合时，才通过既有 Runtime owner 重载。活动 stream、未发送草稿及未结 EndTask 阻止自动重载；读取失败保留审批，不轮询、不重发 Respond，也不增加消息或审批 Store。
 
 插件和技能包详情的概览将现有说明按行展示为分点；插件声明的能力标签位于分点下方，网站、支持等已声明链接位于信息区。未提供的说明或链接不凭空补充。
+
+子智能体与主会话统一使用 `ChatTranscript`。共享 `Thread` 的 `readOnly` capability 贯穿消息动作、工具审批与 Composer；`ReadonlyThreadProvider` 禁止写入仍须配合 UI capability，不能只隐藏输入框。scoped adapter 在进入只读 provider 前捕获根 stream／原生 task part，使用真实调用身份，不复制任务 registry；临时 discovery namespace 提升不改变选择键。`components/chat/conversation/` 已移除，标题组件为 `chat/chat-header.tsx`；App Router `(conversation)` group 保留。

@@ -61,7 +61,7 @@ fn private_control_boundary_rejects_owner_integer_bounds() {
     );
     let raw: HostSnapshotV2 = serde_json::from_value(invalid).unwrap();
     assert!(encode_private_control(&raw).is_err());
-    let invalid = json!({"identity":{"sourceIdentity":"github:XIAOYUGAN666/opendesign-plugins","packageId":"dlubal-rfem"}, "pluginVersion":"0.1.0", "artifactVariantId":"windows-x86_64", "providerBuildId":format!("sha256:{}", "a".repeat(64)), "toolCatalogDigest":format!("sha256:{}", "b".repeat(64)), "configurationRevision":1, "resourceRevision":1, "secretRevision":-1});
+    let invalid = json!({"identity":{"sourceIdentity":"github:XIAOYUGAN666/opendesign-plugins","packageId":"dlubal-rfem"}, "pluginVersion":"0.1.0", "artifactVariantId":"windows-x86_64", "connectorBuildId":format!("sha256:{}", "a".repeat(64)), "toolCatalogDigest":format!("sha256:{}", "b".repeat(64)), "configurationRevision":1, "resourceRevision":1, "secretRevision":-1});
     assert!(decode_private_control::<PluginResourceReferenceV2>(
         &serde_json::to_vec(&invalid).unwrap()
     )
@@ -142,7 +142,7 @@ fn private_control_codec_uses_owner_byte_limits_and_preserves_utf8() {
         // The owner adds one fixed semantic fingerprint JSON field per bounded tool.
         json!(4 * 1024 * 1024 + 1024 * (b",\"semanticFingerprint\":\"sha256:".len() + 64 + 1))
     );
-    let resource = json!({"identity":{"sourceIdentity":"github:XIAOYUGAN666/opendesign-plugins","packageId":"dlubal-rfem"},"pluginVersion":"0.1.0","artifactVariantId":"windows-x86_64","providerBuildId":format!("sha256:{}","a".repeat(64)),"toolCatalogDigest":format!("sha256:{}","b".repeat(64)),"configurationRevision":1,"resourceRevision":1,"secretRevision":0});
+    let resource = json!({"identity":{"sourceIdentity":"github:XIAOYUGAN666/opendesign-plugins","packageId":"dlubal-rfem"},"pluginVersion":"0.1.0","artifactVariantId":"windows-x86_64","connectorBuildId":format!("sha256:{}","a".repeat(64)),"toolCatalogDigest":format!("sha256:{}","b".repeat(64)),"configurationRevision":1,"resourceRevision":1,"secretRevision":0});
     let mut publication = resource.clone();
     publication["schemaVersion"] = json!(1);
     publication["configuration"] = json!({"schemaVersion":1,"packageId":"dlubal-rfem","revision":1,"effectiveResourceRevision":1,"pendingApply":false,"configurationSchema":{},"ordinarySchema":{},"values":{},"secretSlots":[]});
@@ -164,8 +164,6 @@ fn private_control_codec_uses_owner_byte_limits_and_preserves_utf8() {
     connector["generation"] = json!(1);
     connector["url"] = json!("http://127.0.0.1:45823/mcp");
     connector["bearerToken"] = json!("z".repeat(64));
-    connector["softwareIdentity"] = json!(format!("si_{}", "d".repeat(32)));
-    connector["connectionState"] = json!("storedUnverified");
     for (characters, accepted) in [(11000, true), (22000, false)] {
         connector["ordinaryConfiguration"] = json!({"label":"汉".repeat(characters)});
         let mut unicode = input.clone();
@@ -196,13 +194,12 @@ fn generated_agent_password_type_redacts_debug_and_round_trips_private_transport
     let input = json!({
         "identity": {"sourceIdentity":"github:XIAOYUGAN666/opendesign-plugins", "packageId":"dlubal-rfem"},
         "pluginVersion":"0.1.0", "artifactVariantId":"windows-x86_64",
-        "providerBuildId":format!("sha256:{}", "a".repeat(64)),
+        "connectorBuildId":format!("sha256:{}", "a".repeat(64)),
         "toolCatalogDigest":format!("sha256:{}", "b".repeat(64)),
         "configurationRevision":1, "resourceRevision":1, "secretRevision":1,
         "connectorInstanceId":format!("ci_{}", "c".repeat(32)), "generation":1,
         "url":"http://127.0.0.1:45823/mcp", "bearerToken":"PRIVATE_MARKER_GENERATION_BEARER_ONLY_123456789",
-        "softwareIdentity":format!("si_{}", "d".repeat(32)),
-        "connectionState":"storedUnverified", "ordinaryConfiguration":{"units":"mm"}
+        "ordinaryConfiguration":{"units":"mm"}
     });
     let parsed: ConnectorDescriptorV2 = serde_json::from_value(input.clone()).unwrap();
     assert!(!format!("{parsed:?}").contains("PRIVATE_MARKER"));
@@ -235,17 +232,6 @@ fn generated_literals_reject_other_versions_and_sources() {
 }
 
 #[test]
-fn agent_consumer_schema_preserves_exact_owner_revisions_and_readonly_intent() {
-    use desktop_core::plugins::host::agent_contract_generated::RfemDiagnosticV2;
-    let input = json!({"operationId":"00000000-0000-0000-0000-000000000001", "expectedGeneration":1, "expectedRevision":1, "expectedSecretRevision":1, "expectedResourceRevision":1, "kind":"applicationInfo"});
-    let parsed: RfemDiagnosticV2 = serde_json::from_value(input.clone()).unwrap();
-    assert_eq!(serde_json::to_value(parsed).unwrap(), input);
-    let mut invalid = input;
-    invalid["kind"] = json!("health");
-    assert!(serde_json::from_value::<RfemDiagnosticV2>(invalid).is_err());
-}
-
-#[test]
 fn private_codec_enforces_host_generated_revision_bounds() {
     use desktop_core::plugins::host::agent_contract_generated::{
         PluginConfigurationV1, SecretSlotStatusV1,
@@ -254,7 +240,7 @@ fn private_codec_enforces_host_generated_revision_bounds() {
         decode_private_control, encode_private_control,
     };
     let config = json!({"schemaVersion":1,"packageId":"dlubal-rfem","revision":0,"effectiveResourceRevision":0,"pendingApply":false,"configurationSchema":{},"ordinarySchema":{},"values":{},"secretSlots":[]});
-    let slot = json!({"componentId":"dlubal-rfem","configured":false,"fieldId":"dlubal-api-key","requiredForEngineering":true,"revision":0,"status":"missingSecret"});
+    let slot = json!({"componentId":"dlubal-rfem","configured":false,"fieldId":"dlubal-api-key","requiredForEngineering":true,"revision":0});
     for revision in [json!(0), json!(9007199254740991_u64)] {
         let mut value = config.clone();
         value["revision"] = revision.clone();
@@ -314,7 +300,7 @@ fn release_never_substitutes_an_incompatible_runtime_or_prerelease() {
         ("pluginVersion", json!("0.2.0-rc.1")),
         ("releaseSequence", json!(0)),
         ("entrypoint", json!("../../python.exe")),
-        ("providerBuildId", json!("sha256:bad")),
+        ("connectorBuildId", json!("sha256:bad")),
         ("hostContract", json!({"min": 2, "max": 3})),
     ] {
         let mut changed = release();

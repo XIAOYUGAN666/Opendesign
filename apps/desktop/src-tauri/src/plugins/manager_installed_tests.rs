@@ -1,4 +1,4 @@
-use crate::plugins::rhino::lifecycle::LifecyclePhase;
+use crate::plugins::host::types::SoftwareConnectionStateV1;
 // Included inside generic_package_transaction_tests: real installed candidate,
 // test-only trust/software/Yak/control-pipe evidence, never a real Rhino session.
 
@@ -179,16 +179,16 @@ async fn completed_uninstall_allows_same_release_reinstall_with_new_connector() 
     let result = async {
         let manager = &fixture.manager;
         let previous = manager.installer.package_records()?.remove(0);
-        let mut exhausted = super::super::host::runtime::ProviderRetry::default();
+        let mut exhausted = super::super::host::runtime::ConnectorStartRetry::default();
         for now in [0, 1, 3, 7, 15, 45] {
             exhausted.failed(
-                PluginError::ProviderStartFailed,
+                PluginError::ConnectorStartFailed,
                 std::time::Duration::from_secs(now),
                 0,
             );
         }
         manager
-            .provider_retries
+            .connector_retries
             .lock()
             .unwrap()
             .insert(previous.release.package_id.clone(), exhausted);
@@ -200,7 +200,7 @@ async fn completed_uninstall_allows_same_release_reinstall_with_new_connector() 
             resource: manager.installed_resource(&previous)?,
             generation: previous.generation,
             candidate: None,
-            terminal: Some(super::super::host::runtime::ProviderExecutionViewV1 {
+            terminal: Some(super::super::host::runtime::ConnectorExecutionViewV1 {
                 generation: previous.generation,
                 sequence: 1,
                 state: super::super::host::runtime::ExecutionState::Idle,
@@ -244,7 +244,7 @@ async fn completed_uninstall_allows_same_release_reinstall_with_new_connector() 
         assert!(manager.owned_managed.lock().unwrap().is_empty());
         assert!(
             manager
-                .provider_retries
+                .connector_retries
                 .lock()
                 .unwrap()
                 .get(&previous.release.package_id)
@@ -456,7 +456,7 @@ async fn current_unknown_observation_is_not_replaced_by_retired_same_resource_id
             &serde_json::to_vec(&descriptor).unwrap(),
         )
         .unwrap(),
-        view: super::super::host::runtime::ProviderExecutionViewV1 {
+        view: super::super::host::runtime::ConnectorExecutionViewV1 {
             generation: 1,
             sequence: 1,
             state: super::super::host::runtime::ExecutionState::Idle,
@@ -496,7 +496,7 @@ async fn current_unknown_observation_is_not_replaced_by_retired_same_resource_id
     assert_eq!(previous["state"], "idle");
 }
 
-// A control publication commits before its reply is lost. No Provider, vendor
+// A control publication commits before its reply is lost. No Connector, vendor
 // API, maintenance grant or engineering operation is involved in this fixture.
 #[tokio::test]
 async fn lost_snapshot_ack_recovers_exact_publication_before_new_revision() {
@@ -768,34 +768,6 @@ async fn expired_publication_recovers_exact_live_owner_without_new_generation() 
 }
 
 #[tokio::test]
-async fn connection_observation_reuses_the_accepted_inventory_without_rescanning() {
-    let mut fixture = ReplacementFixture::new_with_live_control(true).await;
-    let manager = &fixture.manager;
-    let scans = manager.installer.inventory_scans.load(Ordering::Relaxed);
-    let generation = fixture.old.descriptor.generation;
-    manager.publish_connection_snapshot().await.unwrap();
-    assert_eq!(manager.installer.inventory_scans.load(Ordering::Relaxed), scans,
-        "a connection observation must not repeat installation inventory validation");
-    assert_eq!(fixture.old.descriptor.generation, generation);
-    manager.publish_snapshot().await.unwrap();
-    assert!(manager.installer.inventory_scans.load(Ordering::Relaxed) > scans,
-        "installation publication must retain its full artifact validation");
-    fixture.finish().await.unwrap();
-}
-
-#[tokio::test]
-async fn connection_refresh_does_not_rescan_or_readmit_an_unpublished_owner() {
-    let mut fixture = ReplacementFixture::new_with_live_control(true).await;
-    let manager = &fixture.manager;
-    manager.accepted_snapshot.lock().unwrap().as_mut().unwrap().connectors.clear();
-    let scans = manager.installer.inventory_scans.load(Ordering::Relaxed);
-    manager.publish_connection_snapshot().await.unwrap();
-    assert_eq!(manager.installer.inventory_scans.load(Ordering::Relaxed), scans);
-    assert!(manager.accepted_snapshot.lock().unwrap().as_ref().unwrap().connectors.is_empty());
-    fixture.finish().await.unwrap();
-}
-
-#[tokio::test]
 async fn expired_publication_preparation_does_not_renew_the_dead_revision() {
     let (_directory, manager, _record, _owned) = managed_connection_policy_fixture(None);
     manager.published_revision.store(1, Ordering::Release);
@@ -829,7 +801,7 @@ async fn expired_publication_preparation_does_not_renew_the_dead_revision() {
     );
 }
 
-// Deterministic evidence-policy fixture, not a running or authenticated Provider.
+// Deterministic evidence-policy fixture, not a running or authenticated Connector.
 // The package/schema pass the real signed installer; a compatible software
 // observation and frozen resource are supplied at this private unit boundary.
 fn managed_connection_policy_fixture(
@@ -941,19 +913,17 @@ fn managed_connection_policy_fixture(
     descriptor["resourceRevision"] = serde_json::json!(1);
     descriptor["secretRevision"] = serde_json::json!(if secret == Some(true) { 1 } else { 0 });
     descriptor["url"] = serde_json::json!("http://127.0.0.1:8765/mcp");
-    descriptor["bearerToken"] = serde_json::json!("unit-evidence-only-not-a-provider-credential");
-    descriptor["softwareIdentity"] = serde_json::json!(software.safe_identity);
+    descriptor["bearerToken"] = serde_json::json!("unit-evidence-only-not-a-connector-credential");
     descriptor["ordinaryConfiguration"] = serde_json::json!({"units":"mm"});
-    descriptor["connectionState"] = serde_json::json!("unverified");
     let owned = OwnedManagedResource {
-        connection_publication_revision: AtomicU64::new(0),
-        diagnostic_status: StdMutex::new(None),
         process: Mutex::new(None),
         descriptor: super::super::host::agent_contract_validation::decode_private_control(
             &serde_json::to_vec(&descriptor).unwrap(),
         )
         .unwrap(),
-        verified: StdMutex::new(None),
+        connection_binding: None,
+        connection: StdMutex::new(None),
+        connection_shutdown: StdMutex::new(None),
         attached_revision: AtomicU64::new(0),
         terminal: StdMutex::new(None),
         retired: StdMutex::new(vec![]),
@@ -1009,7 +979,7 @@ fn managed_configuration_reuse_rejects_an_uncommitted_resource_revision() {
 }
 
 #[test]
-fn managed_configuration_reuse_rejects_a_changed_detected_software_identity() {
+fn managed_configuration_reuse_does_not_bind_the_connector_to_one_software_identity() {
     let (_directory, manager, record, owned) = managed_connection_policy_fixture(None);
     let mut current = manager
         .installer
@@ -1020,7 +990,7 @@ fn managed_configuration_reuse_rejects_a_changed_detected_software_identity() {
     let mut replacement = record.software_identity.unwrap();
     replacement.safe_identity = format!("si_{}", "b".repeat(32));
     assert!(
-        !PluginManager::can_reuse_managed_configuration(
+        PluginManager::can_reuse_managed_configuration(
             &descriptor,
             &current,
             None,
@@ -1028,7 +998,7 @@ fn managed_configuration_reuse_rejects_a_changed_detected_software_identity() {
             Some(&replacement),
         )
         .unwrap(),
-        "a newly detected software installation cannot inherit the old process binding"
+        "the connector process remains reusable while its software adapter discovers a replacement instance"
     );
 }
 
@@ -1195,14 +1165,14 @@ async fn generic_managed_attachment_rejects_duplicate_ack_ids_before_applying_an
     fixture.manager.owned_managed.lock().unwrap().insert(
         extra_id,
         Arc::new(OwnedManagedResource {
-            connection_publication_revision: AtomicU64::new(0),
-            diagnostic_status: StdMutex::new(None),
             process: Mutex::new(None),
             descriptor: super::super::host::agent_contract_validation::decode_private_control(
                 &serde_json::to_vec(&extra).unwrap(),
             )
             .unwrap(),
-            verified: StdMutex::new(None),
+            connection_binding: None,
+            connection: StdMutex::new(None),
+            connection_shutdown: StdMutex::new(None),
             attached_revision: AtomicU64::new(0),
             terminal: StdMutex::new(None),
             retired: StdMutex::new(vec![]),
@@ -1230,151 +1200,6 @@ async fn generic_managed_attachment_rejects_duplicate_ack_ids_before_applying_an
     fixture.cleanup().await;
     assert!(matches!(applied, Err(PluginError::AttachmentRejected)));
     assert!(!view.mcp_ready && !view.engineering_ready);
-}
-
-#[test]
-fn managed_connection_verifies_generic_without_a_required_secret() {
-    let (_directory, manager, record, owned) = managed_connection_policy_fixture(None);
-    assert!(manager
-        .managed_connection_verified(&record, &owned)
-        .unwrap());
-    let mut incompatible = record.clone();
-    incompatible
-        .software_identity
-        .as_mut()
-        .unwrap()
-        .compatibility = Compatibility::UnsupportedBuild;
-    assert!(!manager
-        .managed_connection_verified(&incompatible, &owned)
-        .unwrap());
-}
-
-#[test]
-fn managed_connection_optional_unconfigured_secret_does_not_block_connection() {
-    let (_directory, manager, record, owned) = managed_connection_policy_fixture(Some(false));
-    assert!(manager
-        .installer
-        .configuration(&record.release.package_id)
-        .unwrap()
-        .slots
-        .is_empty());
-    assert!(manager
-        .managed_connection_verified(&record, &owned)
-        .unwrap());
-}
-
-#[test]
-fn managed_connection_required_secret_proof_survives_ordinary_edits_but_not_key_changes() {
-    let (_directory, mut manager, record, owned) = managed_connection_policy_fixture(Some(true));
-    use super::super::host::secrets::{
-        slot_reference, CredentialReference, CredentialValue, PluginSecretStore,
-    };
-    let credentials = Arc::new(VerifyFixtureCredentials::default());
-    Arc::get_mut(&mut manager).unwrap().packages.credentials = credentials.clone();
-    let package = record.release.package_id.as_str();
-    let configuration = manager.installer.configuration(package).unwrap();
-    let reference = slot_reference(&configuration.source_identity, package, "dlubal-api-key");
-    let CredentialReference::StableSlot(target) = &reference;
-    credentials
-        .write_target(
-            target,
-            &CredentialValue::new(b"presence-fixture-only".to_vec()).unwrap(),
-        )
-        .unwrap();
-    assert!(!manager
-        .managed_connection_verified(&record, &owned)
-        .unwrap());
-    manager
-        .installer
-        .mutate_configuration(
-            package,
-            manager.installer.records().unwrap().revision,
-            1,
-            |configuration, persist| {
-                configuration
-                    .slots
-                    .push(super::super::host::secrets::CredentialSlotRecord {
-                        field_id: "dlubal-api-key".into(),
-                        reference: reference.clone(),
-
-                        revision: 1,
-                        pending_revision: None,
-                        verified_revision: None,
-                        verified_resource_revision: None,
-                        observed_presence: Some(true),
-                    });
-                persist(configuration)
-            },
-        )
-        .unwrap();
-    assert!(
-        !manager
-            .managed_connection_verified(&record, &owned)
-            .unwrap(),
-        "presence alone is not authentication"
-    );
-    *owned.verified.lock().unwrap() = Some(VerifiedConnection {
-        generation: 1,
-        configuration_revision: 1,
-        resource_revision: 1,
-        secret_revision: 1,
-    });
-    assert!(manager
-        .managed_connection_verified(&record, &owned)
-        .unwrap());
-    let manifest =
-        super::super::host::manifest::parse_plugin_manifest(record.trusted_plugin_root.as_bytes())
-            .unwrap();
-    let schema = serde_json::from_slice(
-        &manager
-            .installer
-            .package_file(&record, "configuration.schema.json", 65536)
-            .unwrap(),
-    )
-    .unwrap();
-    let rules = super::super::host::manifest::derive_configuration_rules(
-        &schema,
-        &manifest.native.as_ref().unwrap().secret_slots,
-    )
-    .unwrap();
-    manager
-        .installer
-        .save_configuration(
-            package,
-            manager.installer.records().unwrap().revision,
-            1,
-            &rules.ordinary_schema,
-            serde_json::json!({"units":"m"}),
-        )
-        .unwrap();
-    assert_eq!(
-        manager.installer.configuration(package).unwrap().revision,
-        2
-    );
-    assert!(
-        manager
-            .managed_connection_verified(&record, &owned)
-            .unwrap(),
-        "desired ordinary edit preserves old frozen resource evidence"
-    );
-    manager
-        .installer
-        .mutate_configuration(
-            package,
-            manager.installer.records().unwrap().revision,
-            2,
-            |configuration, persist| {
-                configuration.slots[0].revision = 2;
-                persist(configuration)
-            },
-        )
-        .unwrap();
-    assert!(
-        !manager
-            .managed_connection_verified(&record, &owned)
-            .unwrap(),
-        "changed credential bundle invalidates old proof"
-    );
 }
 
 // Presence is a current native-store fact, never the cached verification result.
@@ -1425,39 +1250,7 @@ fn externally_changed_credential_fixture() -> (
             },
         )
         .unwrap();
-    *owned.verified.lock().unwrap() = Some(VerifiedConnection {
-        generation: 1,
-        configuration_revision: 1,
-        resource_revision: 1,
-        secret_revision: 1,
-    });
-    assert!(manager
-        .managed_connection_verified(&record, &owned)
-        .unwrap());
     (directory, manager, record, owned, credentials)
-}
-
-#[test]
-fn external_secret_removal_invalidates_readiness_without_releasing_the_resource() {
-    let (_directory, manager, record, owned, credentials) = externally_changed_credential_fixture();
-    let before = manager.installer.records().unwrap().revision;
-    credentials.0.lock().unwrap().clear();
-    assert!(
-        !manager
-            .get_configuration("dlubal-rfem")
-            .unwrap()
-            .secret_slots[0]
-            .configured
-    );
-    assert!(!manager
-        .managed_connection_verified(&record, &owned)
-        .unwrap());
-    assert!(
-        owned.verified.lock().unwrap().is_some(),
-        "absence must not erase the owned authentication/settlement evidence"
-    );
-    assert!(owned.process.try_lock().unwrap().is_none());
-    assert_eq!(manager.installer.records().unwrap().revision, before);
 }
 
 #[test]
@@ -1477,10 +1270,7 @@ fn external_secret_removal_is_missing_in_the_next_agent_publication() {
         publication["configuration"]["secretSlots"][0]["configured"],
         false
     );
-    assert_eq!(
-        publication["configuration"]["secretSlots"][0]["status"],
-        "missingSecret"
-    );
+    assert!(publication["configuration"]["secretSlots"][0].get("status").is_none());
     assert_eq!(
         publication["secretRevision"], 1,
         "presence query must not fabricate an epoch"
@@ -1502,13 +1292,9 @@ fn unreadable_credentials_cannot_leave_new_run_publication_configured() {
             panic!("projection must not delete")
         }
     }
-    let (_directory, mut manager, record, owned, _credentials) =
+    let (_directory, mut manager, record, _owned, _credentials) =
         externally_changed_credential_fixture();
     Arc::get_mut(&mut manager).unwrap().packages.credentials = Arc::new(Unreadable);
-    assert!(matches!(
-        manager.managed_connection_verified(&record, &owned),
-        Err(PluginError::SecretStoreUnavailable)
-    ));
     let publication = PluginManager::installed_submission_from(
         &manager.installer,
         &manager.market,
@@ -1521,36 +1307,8 @@ fn unreadable_credentials_cannot_leave_new_run_publication_configured() {
         publication["configuration"]["secretSlots"][0]["configured"],
         false
     );
-    assert_eq!(
-        publication["configuration"]["secretSlots"][0]["status"], "unverified",
-        "unreadable is not evidence of a missing or invalid Key"
-    );
-    assert!(owned.verified.lock().unwrap().is_some());
-}
-
-#[test]
-fn verified_connection_is_bound_to_the_frozen_resource_not_desired_configuration() {
-    let proof = VerifiedConnection {
-        generation: 2,
-        configuration_revision: 3,
-        resource_revision: 3,
-        secret_revision: 4,
-    };
-    let descriptor = serde_json::json!({"generation":2,"configurationRevision":3,
-        "resourceRevision":3,"secretRevision":4});
-    assert!(proof.matches_descriptor(&descriptor));
-    for field in [
-        "generation",
-        "configurationRevision",
-        "resourceRevision",
-        "secretRevision",
-    ] {
-        let mut different = descriptor.clone();
-        different[field] = serde_json::json!(9);
-        assert!(!proof.matches_descriptor(&different), "{field}");
-    }
-    // Saving a desired revision does not rewrite the original owner's proof.
-    assert!(proof.matches_descriptor(&descriptor));
+    assert!(publication["configuration"]["secretSlots"][0].get("status").is_none(),
+        "Agent publication carries presence only; credential readability stays with Host");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1562,7 +1320,7 @@ async fn configure_agent_replacement_waits_for_the_snapshot_publication_owner() 
         .reconciliation_started
         .store(true, Ordering::Release);
     manager
-        .rhino_listener_started
+        .native_peer_broker_started
         .store(true, Ordering::Release);
     let old = manager.agent.read().await.clone().unwrap();
     let next_revision = manager.agent_revision.load(Ordering::Acquire) + 1;
@@ -1783,7 +1541,7 @@ async fn exited_managed_parent_keeps_unknown_owner_but_loses_connected_evidence(
     let retained = serde_json::to_value(&fixture.old.descriptor).unwrap();
     fixture.cleanup().await;
     published.unwrap();
-    assert_eq!(last["connectors"][0]["connectionState"], "unverified");
+    assert!(last["connectors"][0].get("connectionState").is_none());
     assert_eq!(last["connectors"][0]["generation"], original["generation"]);
     assert!(
         same_owner,
@@ -1795,8 +1553,8 @@ async fn exited_managed_parent_keeps_unknown_owner_but_loses_connected_evidence(
 #[cfg(windows)]
 async fn installed_rhino_actual_metadata(descriptor: &serde_json::Value) -> serde_json::Value {
     use tokio::io::AsyncWriteExt;
-    // This Agent-side test probe imports no Provider source. All declarations
-    // come through the actual installed Provider's standard MCP endpoint.
+    // This Agent-side test probe imports no Connector source. All declarations
+    // come through the actual installed Connector's standard MCP endpoint.
     let script = r#"
 import asyncio, json, sys
 from fastmcp import Client
@@ -2014,7 +1772,7 @@ async fn installed_rhino_candidate_bootstraps_private_native_context_and_withdra
                     let record = record.clone();
                     async move {
                         let result = manager
-                            .observe_rhino_native_peer(
+                            .observe_native_extension_peer(
                                 &record,
                                 session,
                                 RhinoSessionActivityGuard::enter(
@@ -2026,7 +1784,23 @@ async fn installed_rhino_candidate_bootstraps_private_native_context_and_withdra
                         let _ = finished.send(result);
                     }
                 });
-                *manager.rhino_listener.lock().await = Some(observer);
+                *manager.native_peer_broker.lock().await = Some(observer);
+                let software_view = tokio::time::timeout(std::time::Duration::from_secs(15), async {
+                    loop {
+                        let view = manager.get_v3("rhino").await.unwrap();
+                        if view.software_connection.as_ref().is_some_and(|connection| {
+                            connection.state == SoftwareConnectionStateV1::Connected
+                        }) && manager.active_native_peer_generation("rhino").unwrap() == Some(2)
+                        {
+                            break view;
+                        }
+                        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                    }
+                })
+                .await
+                .expect("software connection status must be confirmed within its bounded check");
+                assert_eq!(software_view.software_connection.as_ref().unwrap().state,
+                    SoftwareConnectionStateV1::Connected);
                 let descriptor = tokio::time::timeout(std::time::Duration::from_secs(90), async {
                     loop {
                         let owned = manager
@@ -2036,7 +1810,7 @@ async fn installed_rhino_candidate_bootstraps_private_native_context_and_withdra
                             .get(&record.connector_instance_id)
                             .cloned();
                         if let Some(owned) = owned {
-                            if manager.rhino_lifecycle.phase() == LifecyclePhase::Ready {
+                            if manager.get("rhino").unwrap().mcp_ready {
                                 assert_eq!(owned.native_lease_generation, Some(2));
                                 break serde_json::to_value(&owned.descriptor).unwrap();
                             }
@@ -2045,7 +1819,7 @@ async fn installed_rhino_candidate_bootstraps_private_native_context_and_withdra
                     }
                 })
                 .await
-                .expect("actual installed Provider must pass Agent MCP discovery");
+                .expect("enabled connector must still attach its engineering tools to the Agent");
                 assert_eq!(descriptor["generation"], 1);
                 assert_eq!(
                     manager.installer.package_records().unwrap()[0].generation,
@@ -2054,15 +1828,13 @@ async fn installed_rhino_candidate_bootstraps_private_native_context_and_withdra
                 assert!(descriptor["bearerToken"] != native_token);
                 assert!(!descriptor.to_string().contains(&native_token));
                 assert!(descriptor.get("nativeContext").is_none());
-                assert_eq!(descriptor["connectionState"], "connected",
-                "authenticated installed native resource must be callable through the Agent gate");
                 let discovered = installed_rhino_actual_metadata(&descriptor).await;
                 assert_eq!(discovered["toolCount"], 70);
                 assert_eq!(discovered["digest"], descriptor["toolCatalogDigest"]);
                 assert_eq!(discovered["hasCreateLayer"], true);
-                let public = serde_json::to_string(&manager.get("rhino").unwrap()).unwrap();
+                let public = serde_json::to_string(&software_view).unwrap();
                 let public_value: serde_json::Value = serde_json::from_str(&public).unwrap();
-                assert_eq!(public_value["connectionSettings"]["state"], "connected");
+                assert_eq!(public_value["softwareConnection"]["state"], "connected");
                 assert!(!public.contains(&native_token));
                 assert!(!public.contains(descriptor["bearerToken"].as_str().unwrap()));
                 let status: serde_json::Value = reqwest::Client::new()
@@ -2094,13 +1866,22 @@ async fn installed_rhino_candidate_bootstraps_private_native_context_and_withdra
                     .unwrap()
                     .unwrap()
                     .unwrap();
-                assert_eq!(
-                    manager
-                        .rhino_lifecycle
-                        .authenticated_bridge_generation()
-                        .unwrap(),
-                    None
-                );
+                assert_eq!(manager.active_native_peer_generation("rhino").unwrap(), None);
+                let disconnected = tokio::time::timeout(std::time::Duration::from_secs(15), async {
+                    loop {
+                        let view = manager.get_v3("rhino").await.unwrap();
+                        if view.software_connection.as_ref().is_some_and(|connection| {
+                            connection.state == SoftwareConnectionStateV1::Disconnected
+                        }) {
+                            break view;
+                        }
+                        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                    }
+                })
+                .await
+                .expect("native peer loss must revoke the unified software connection");
+                assert_eq!(disconnected.software_connection.unwrap().state,
+                    SoftwareConnectionStateV1::Disconnected);
                 let current = manager.installer.package_records().unwrap().remove(0);
                 assert_eq!(current.generation, 1);
                 assert_eq!(
@@ -2182,7 +1963,7 @@ async fn installed_rhino_native_peer(
     let release = BridgeReleaseIdentity::from_release(&record.release)?;
     let registration = serde_json::json!({"schemaVersion":1,"kind":"register","protocol":"rhino-mcp-control-v1",
             "pluginId":release.plugin_id.to_string(),"bridgeVersion":release.bridge_version.to_string(),"bridgeContractVersion":release.contract_version,"rhinoMajor":8,
-            "providerBuildId":release.provider_build_id,"contractDigest":release.contract_digest,"capabilityDigest":release.capability_digest});
+            "connectorBuildId":release.connector_build_id,"contractDigest":release.contract_digest,"capabilityDigest":release.capability_digest});
     for value in [
         registration,
         serde_json::json!({"schemaVersion":2,"kind":"bridgeReady","previousSessionState":"quiescent","generation":2,"port":45001,"capabilityDigest":release.capability_digest}),
@@ -2237,7 +2018,6 @@ async fn installed_rhino_native_peer(
 async fn installed_rfem_candidate_without_key_keeps_enabled_installation_and_signed_preview() {
     use super::super::host::{
         secrets::{CredentialValue, PluginSecretStore},
-        types::PluginConnectionStateV1,
     };
     // No access to the user's Credential Manager. These presence queries can
     // only return None; they cannot read a real API Key or authenticate RFEM.
@@ -2362,13 +2142,13 @@ async fn installed_rfem_candidate_without_key_keeps_enabled_installation_and_sig
     assert!(record.software_identity.is_none());
     let view = manager.get("dlubal-rfem").unwrap();
     assert!(view.enabled);
-    assert_eq!(
-        view.connection_settings.state,
-        PluginConnectionStateV1::MissingSecret
-    );
     assert!(!view.mcp_ready && !view.engineering_ready);
-    assert!(view
-        .connection_settings
+    let view_v3 = manager.get_v3("dlubal-rfem").await.unwrap();
+    assert_eq!(
+        view_v3.software_connection.as_ref().unwrap().state,
+        super::super::host::types::SoftwareConnectionStateV1::Disconnected
+    );
+    assert!(view_v3
         .secret_slots
         .iter()
         .any(|slot| slot.field_id == "dlubal-api-key"
@@ -2404,14 +2184,8 @@ async fn installed_rfem_candidate_without_key_keeps_enabled_installation_and_sig
     assert_eq!(saved.values, serde_json::json!({}));
     assert_eq!(saved.configuration_schema["required"], schema["required"]);
     assert!(saved.secret_slots.iter().all(|slot| !slot.configured));
-    assert_eq!(
-        manager
-            .get("dlubal-rfem")
-            .unwrap()
-            .connection_settings
-            .state,
-        PluginConnectionStateV1::MissingSecret
-    );
+    let configured_view = manager.get_v3("dlubal-rfem").await.unwrap();
+    assert!(configured_view.secret_slots.iter().all(|slot| !slot.configured));
     assert!(manager.owned_managed.lock().unwrap().is_empty());
     assert!(manager.failed_preparations.lock().unwrap().is_empty());
     assert_eq!(credentials.writes.load(Ordering::SeqCst), 0);
@@ -2467,1160 +2241,6 @@ impl VerifyFixtureCredentials {
     }
 }
 
-// Existing control-HTTP fixture behavior, with one explicit fixed diagnostic
-// response. It never discovers or calls an engineering MCP tool or vendor API.
-async fn verify_fixture_control(
-    manager: &PluginManager,
-) -> (Arc<AtomicU64>, tokio::task::JoinHandle<()>) {
-    verify_fixture_control_with_failure(manager, None, None).await
-}
-
-#[tokio::test]
-async fn reconnect_joins_the_matching_automatic_check() {
-    let (_directory, manager, _, _) = managed_connection_policy_fixture(Some(true));
-    let (sender, receiver) = tokio::sync::watch::channel(None);
-    *manager.connection_flight.lock().unwrap() = Some((7, receiver));
-    let joined = tokio::spawn({
-        let manager = manager.clone();
-        async move {
-            manager
-                .verify_connection(super::super::commands::VerifyPluginConnectionRequestV1 {
-                    package_id: "dlubal-rfem".into(),
-                    expected_revision: 7,
-                    request_id: uuid::Uuid::new_v4(),
-                })
-                .await
-        }
-    });
-    tokio::task::yield_now().await;
-    sender.send(Some(Err(PluginError::PluginBusy))).unwrap();
-    assert!(matches!(
-        joined.await.unwrap(),
-        Err(PluginError::PluginBusy)
-    ));
-    assert!(matches!(
-        manager
-            .verify_connection(super::super::commands::VerifyPluginConnectionRequestV1 {
-                package_id: "dlubal-rfem".into(),
-                expected_revision: 8,
-                request_id: uuid::Uuid::new_v4(),
-            })
-            .await,
-        Err(PluginError::PluginBusy)
-    ));
-}
-
-#[tokio::test]
-async fn reconnect_pending_rhino_waits_for_an_actual_connection() {
-    let (_directory, manager, verified, bytes, root) = setup_package(true, "rhino", false);
-    manager
-        .installer
-        .install_package(
-            &verified,
-            &bytes,
-            &super::super::host::installer::PackageInstallOperationContext {
-                cancelled: &AtomicBool::new(false),
-                operation_id: uuid::Uuid::new_v4(),
-                connector_id: &format!("ci_{}", "2".repeat(32)),
-                expected_revision: 1,
-                accepted_at: 10,
-                trusted_plugin_root: &root,
-                report_stage: |_| {},
-            },
-        )
-        .unwrap();
-    let before = manager.get("rhino").unwrap();
-    assert!(before.enabled);
-    let result = tokio::time::timeout(std::time::Duration::from_millis(50), manager
-        .reconnect(super::super::commands::ReconnectPluginRequestV1 {
-            package_id: "rhino".into(),
-            expected_revision: before.revision,
-            request_id: uuid::Uuid::new_v4(),
-        }))
-        .await;
-    assert!(result.is_err(), "notification alone is not a successful reconnect result");
-    assert!(manager
-        .operations
-        .latest_for_package("rhino")
-        .unwrap()
-        .is_none());
-}
-
-async fn verify_fixture_control_with_failure(
-    manager: &PluginManager,
-    failure: Option<&'static str>,
-    requests: Option<Arc<StdMutex<Vec<serde_json::Value>>>>,
-) -> (Arc<AtomicU64>, tokio::task::JoinHandle<()>) {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let endpoint = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
-    let diagnostics = Arc::new(AtomicU64::new(0));
-    let counted = diagnostics.clone();
-    let host = manager.host_generation.clone();
-    let task = tokio::spawn(async move {
-        let mut connectors = vec![];
-        let mut dropped_completion = false;
-        let mut verification_settled = false;
-        let mut last_idle_publication = tokio::time::Instant::now();
-        loop {
-            let (mut stream, _) = listener.accept().await.unwrap();
-            let mut bytes = Vec::new();
-            let header_end = loop {
-                let mut block = [0_u8; 4096];
-                let count = stream.read(&mut block).await.unwrap();
-                if count == 0 {
-                    return;
-                }
-                bytes.extend_from_slice(&block[..count]);
-                if let Some(end) = bytes.windows(4).position(|v| v == b"\r\n\r\n") {
-                    break end + 4;
-                }
-                assert!(bytes.len() < 65536);
-            };
-            let headers = String::from_utf8_lossy(&bytes[..header_end]).to_ascii_lowercase();
-            let length: usize = headers
-                .lines()
-                .find_map(|line| line.strip_prefix("content-length:"))
-                .unwrap()
-                .trim()
-                .parse()
-                .unwrap();
-            assert!(length <= 4 * 1024 * 1024);
-            while bytes.len() < header_end + length {
-                let mut block = [0_u8; 4096];
-                let count = stream.read(&mut block).await.unwrap();
-                if count == 0 {
-                    return;
-                }
-                bytes.extend_from_slice(&block[..count]);
-            }
-            let value: serde_json::Value =
-                serde_json::from_slice(&bytes[header_end..header_end + length]).unwrap();
-            if let Some(requests) = &requests {
-                requests.lock().unwrap().push(value.clone());
-            }
-            if failure == Some("diagnosticBeyondObservationBudget") {
-                if headers.contains("/plugin-runtime/host-snapshot ")
-                    && value["executionObservations"]
-                        .as_array()
-                        .is_some_and(|items| {
-                            items.iter().any(|item| {
-                                item["state"] == "idle"
-                                    && item["sequence"].as_u64().unwrap_or(0) > 0
-                            })
-                        })
-                {
-                    last_idle_publication = tokio::time::Instant::now();
-                }
-                if value["action"] == "verify"
-                    && value.get("observed").is_some()
-                    && last_idle_publication.elapsed() >= std::time::Duration::from_secs(5)
-                {
-                    let body = br#"{"error":{"category":"resourceUnverifiable"}}"#;
-                    stream.write_all(format!("HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).as_bytes()).await.unwrap();
-                    stream.write_all(body).await.unwrap();
-                    continue;
-                }
-            }
-            if matches!(
-                failure,
-                Some(
-                    "completionAckLost"
-                        | "authenticationAckLost"
-                        | "completionAckLostPublicationRejected"
-                )
-            ) && value["action"] == "verify"
-                && value.get("observed").is_some()
-                && !dropped_completion
-            {
-                dropped_completion = true;
-                continue;
-            }
-            if value["action"] == "verify" && value.get("observed").is_some() {
-                verification_settled = true;
-            }
-            if failure == Some("completionAckLostPublicationRejected")
-                && verification_settled
-                && headers.contains("/plugin-runtime/installations/")
-            {
-                let body = br#"{"error":{"category":"invalidRequest"}}"#;
-                stream.write_all(format!("HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).as_bytes()).await.unwrap();
-                stream.write_all(body).await.unwrap();
-                continue;
-            }
-            let response = if headers.contains("/diagnostics/application-info ") {
-                counted.fetch_add(1, Ordering::SeqCst);
-                if failure == Some("diagnosticBeyondObservationBudget") {
-                    tokio::time::sleep(std::time::Duration::from_secs(6)).await;
-                }
-                serde_json::json!({"schemaVersion":2,"operationId":value["operationId"],"generation":value["expectedGeneration"],
-                    "revision":value["expectedRevision"],"secretRevision":value["expectedSecretRevision"],
-                    "resourceRevision":value["expectedResourceRevision"],"kind":"applicationInfo",
-                    "status":if failure == Some("resultUnknown") {"storedUnverified"} else if failure == Some("authenticationAckLost") {"authenticationFailed"} else {"connected"},
-                    "failureCategory":if failure == Some("resultUnknown") {Some("resultUnknown")} else if failure == Some("authenticationAckLost") {Some("authenticationFailed")} else {None}})
-            } else if headers.contains("/maintenance ") {
-                serde_json::json!({"operationId":value["operationId"],"resource":value["resource"],
-                    "revision":value["expectedRevision"],"status":"granted","threadIds":[]})
-            } else if headers.contains("/drain ") {
-                serde_json::json!({"schemaVersion":1,"inFlight":0,"status":"draining"})
-            } else {
-                if let Some(items) = value["connectors"].as_array() {
-                    connectors = items
-                        .iter()
-                        .map(|item| {
-                            serde_json::json!({"connectorInstanceId":item["connectorInstanceId"],
-                        "generation":item["generation"],"status":"attached","inFlight":0})
-                        })
-                        .collect();
-                }
-                serde_json::json!({"schemaVersion":1,"hostGeneration":host,
-                    "revision":value["revision"].as_u64().unwrap_or(1),"leaseActive":true,"connectors":connectors})
-            };
-            let body = serde_json::to_vec(&response).unwrap();
-            stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).as_bytes()).await.unwrap();
-            stream.write_all(&body).await.unwrap();
-        }
-    });
-    let client = AgentPluginClient::new(
-        &endpoint,
-        "verify-fixture-private-control-0123456789abcdef".into(),
-    )
-    .unwrap();
-    *manager.agent.write().await = Some(Arc::new(client));
-    (diagnostics, task)
-}
-
-#[tokio::test]
-async fn unknown_verification_retains_exact_maintenance_without_replaying_diagnostic() {
-    for failure in [
-        "diagnosticBeyondObservationBudget",
-        "completionAckLostPublicationRejected",
-        "authenticationAckLost",
-        "resultUnknown",
-        "completionAckLost",
-    ] {
-        let (_directory, mut manager, record, owned) =
-            managed_connection_policy_fixture(Some(true));
-        let credentials = Arc::new(VerifyFixtureCredentials::default());
-        let owner = Arc::get_mut(&mut manager).unwrap();
-        owner.packages.credentials = credentials;
-        let package = dlubal_rfem::SoftwareDetector::new([0; 32]);
-        *package.software_evidence.lock().unwrap() =
-            Some(vec![dlubal_rfem::software::SoftwareEvidence {
-                registry_identity: "isolated-verification-policy".into(),
-                canonical_executable: "C:/isolated-policy/RFEM6.exe".into(),
-                registry_version: "6.14.0013.249".into(),
-                file_version: "6.14.0013.249".into(),
-                product_version: "6.14.0013.249".into(),
-                architecture: "x86_64".into(),
-                executable_digest: sha256(b"isolated-verification-policy"),
-                trusted_publisher: true,
-            }]);
-        owner.packages.dlubal_rfem = Arc::new(package);
-        let mut software = record.software_identity.clone().unwrap();
-        software.safe_identity = manager.packages.dlubal_rfem.detect().unwrap()[0]
-            .safe_identity
-            .clone();
-        let mut descriptor = serde_json::to_value(owned.descriptor).unwrap();
-        descriptor["softwareIdentity"] = serde_json::json!(software.safe_identity);
-        let captured = Arc::new(StdMutex::new(Vec::new()));
-        let (diagnostics, server) =
-            verify_fixture_control_with_failure(&manager, Some(failure), Some(captured.clone()))
-                .await;
-        // This policy fixture injects an owned controlled process below; its
-        // synthetic archive is not an executable Provider. Seed the credential
-        // before software detection, then restore the exact verification evidence.
-        let software_evidence = manager
-            .packages
-            .dlubal_rfem
-            .software_evidence
-            .lock()
-            .unwrap()
-            .replace(vec![]);
-        let seeded = manager
-            .set_secret_generic(super::super::commands::SetPluginSecretRequestV1 {
-                package_id: "dlubal-rfem".into(),
-                expected_revision: manager.installer.records().unwrap().revision,
-                request_id: uuid::Uuid::new_v4(),
-                field_id: "dlubal-api-key".into(),
-                value: "isolated-not-a-real-api-key".into(),
-            })
-            .await;
-        *manager
-            .packages
-            .dlubal_rfem
-            .software_evidence
-            .lock()
-            .unwrap() = software_evidence;
-        seeded.unwrap();
-        let maintenance = manager
-            .acquire_resource_maintenance("dlubal-rfem", uuid::Uuid::new_v4(), "configure")
-            .await
-            .unwrap();
-        let current = manager.installer.configuration("dlubal-rfem").unwrap();
-        let mut candidate = Some(
-            super::super::host::runtime::shutdown_tests::owned_native_fixture_source(
-                1,
-                false,
-                super::super::host::runtime::ExecutionState::Idle,
-                false,
-                false,
-            )
-            .await,
-        );
-        struct ControlledStatus {
-            sequence: AtomicU64,
-            state: Arc<AtomicU64>,
-        }
-        impl super::super::host::runtime::ProviderStatusDecoder for ControlledStatus {
-            fn decode(
-                &self,
-                _: &[u8],
-            ) -> Result<super::super::host::runtime::ProviderExecutionViewV1, PluginError>
-            {
-                use super::super::host::runtime::{ExecutionState, ProviderExecutionViewV1};
-                Ok(ProviderExecutionViewV1 {
-                    generation: 1,
-                    sequence: self.sequence.fetch_add(1, Ordering::SeqCst) + 1,
-                    state: match self.state.load(Ordering::SeqCst) {
-                        1 => ExecutionState::Running,
-                        2 => ExecutionState::Idle,
-                        _ => ExecutionState::Unknown,
-                    },
-                })
-            }
-        }
-        let state = Arc::new(AtomicU64::new(2));
-        manager
-            .finalize_prepared_resource(
-                &maintenance,
-                (manager.installer.records().unwrap().revision, &current),
-                (
-                    super::super::host::agent_contract_validation::decode_private_control(
-                        &serde_json::to_vec(&descriptor).unwrap(),
-                    )
-                    .unwrap(),
-                    &software,
-                ),
-                &mut candidate,
-                Some(Arc::new(ControlledStatus {
-                    sequence: AtomicU64::new(1),
-                    state: state.clone(),
-                })),
-            )
-            .await
-            .unwrap();
-        let request_id = uuid::Uuid::new_v4();
-        // A retired data-only observer can share a resource reference across
-        // process generations. It must never own the new live verification.
-        let installed = manager.installer.package_records().unwrap().remove(0);
-        let old_probe = Arc::new(Mutex::new(ColdResourceObservation {
-            native_lease_generation: None,
-            publication: manager.snapshot_publish.clone(),
-            resource: manager.installed_resource(&installed).unwrap(),
-            generation: 17,
-            candidate: None,
-            terminal: Some(super::super::host::runtime::ProviderExecutionViewV1 {
-                generation: 17,
-                sequence: 1,
-                state: super::super::host::runtime::ExecutionState::Idle,
-            }),
-            maintenance_operation: None,
-            pending_completion: None,
-        }));
-        manager
-            .cold_observations
-            .lock()
-            .unwrap()
-            .insert(record.connector_instance_id.clone(), old_probe.clone());
-        let result = manager
-            .verify_connection(super::super::commands::VerifyPluginConnectionRequestV1 {
-                package_id: "dlubal-rfem".into(),
-                expected_revision: manager.installer.records().unwrap().revision,
-                request_id,
-            })
-            .await;
-        let retained = manager
-            .package_maintenance
-            .lock()
-            .unwrap()
-            .get(&request_id.to_string())
-            .cloned();
-        if failure == "diagnosticBeyondObservationBudget" {
-            let count = diagnostics.load(Ordering::SeqCst);
-            manager.shutdown().await;
-            server.abort();
-            let view = result.expect("a returned diagnostic must refresh actual idle evidence before completing its original maintenance");
-            assert!(view.engineering_ready);
-            assert!(retained.is_none());
-            assert_eq!(
-                count, 1,
-                "no diagnostic replay to refresh lifecycle evidence"
-            );
-            continue;
-        }
-        let second = manager
-            .verify_connection(super::super::commands::VerifyPluginConnectionRequestV1 {
-                package_id: "dlubal-rfem".into(),
-                expected_revision: manager.installer.records().unwrap().revision,
-                request_id: uuid::Uuid::new_v4(),
-            })
-            .await;
-        let dispatches = diagnostics.load(Ordering::SeqCst);
-        let live = manager
-            .owned_managed
-            .lock()
-            .unwrap()
-            .get(&record.connector_instance_id)
-            .cloned()
-            .unwrap();
-        let running = live
-            .process
-            .lock()
-            .await
-            .as_mut()
-            .unwrap()
-            .is_running()
-            .unwrap();
-        let completed = captured
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|r| r["operationId"] == request_id.to_string() && r.get("observed").is_some());
-        let old_probe_untouched = old_probe.lock().await.maintenance_operation.is_none();
-        // Reconciliation may only republish actual lifecycle evidence and ask the
-        // original Agent for its receipt. It must not invoke the diagnostic again.
-        let mut held = Vec::new();
-        for (control, expected) in [
-            (1, super::super::host::runtime::ExecutionState::Running),
-            (0, super::super::host::runtime::ExecutionState::Unknown),
-            (2, super::super::host::runtime::ExecutionState::Idle),
-        ] {
-            state.store(control, Ordering::SeqCst);
-            tokio::time::timeout(std::time::Duration::from_secs(3), async {
-                loop {
-                    if manager
-                        .observe_provider_status("dlubal-rfem")
-                        .unwrap()
-                        .state
-                        == expected
-                    {
-                        break;
-                    }
-                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-                }
-            })
-            .await
-            .unwrap();
-            if control == 2 {
-                let active = manager.mutation.lock().await;
-                manager.publish_snapshot().await.unwrap();
-                assert!(
-                    manager
-                        .package_maintenance
-                        .lock()
-                        .unwrap()
-                        .contains_key(&request_id.to_string()),
-                    "publication cannot settle while the command mutation guard remains active"
-                );
-                drop(active);
-            }
-            let publication = manager.publish_snapshot().await;
-            if failure == "completionAckLostPublicationRejected" && control == 2 {
-                assert!(publication.is_err(),"the fixture must refuse the connected publication after its old-revision renewal ACK");
-            } else {
-                publication.unwrap();
-            }
-            held.push(
-                manager
-                    .package_maintenance
-                    .lock()
-                    .unwrap()
-                    .contains_key(&request_id.to_string()),
-            );
-        }
-        let requests = captured.lock().unwrap().clone();
-        let final_dispatches = diagnostics.load(Ordering::SeqCst);
-        let final_view = manager.get("dlubal-rfem").unwrap();
-        manager.shutdown().await;
-        server.abort();
-        assert!(
-            matches!(
-                result,
-                Err(PluginError::ResultUnknown | PluginError::AgentUnavailable)
-            ),
-            "{result:?}"
-        );
-        assert!(
-            matches!(second, Err(PluginError::ResultUnknown)),
-            "{second:?}"
-        );
-        assert_eq!(dispatches, 1);
-        assert!(running);
-        assert!(
-            old_probe_untouched,
-            "a live verification cannot borrow a different generation's cold observer"
-        );
-        assert_eq!(completed, failure != "resultUnknown");
-        let retained =
-            retained.expect("unknown verification must retain the original acknowledged grant");
-        let original = serde_json::to_value(retained.request).unwrap();
-        assert_eq!(original["operationId"], request_id.to_string());
-        assert_eq!(original["action"], "verify");
-        assert_eq!(
-            held,
-            vec![true, true, false],
-            "{failure}: only observed idle may settle the original owner"
-        );
-        assert_eq!(final_dispatches, 1);
-        assert_eq!(final_view.engineering_ready, failure == "completionAckLost",
-        "an acknowledged original completion must retain its validated connection result without another diagnostic");
-        assert_eq!(final_view.connection_settings.state, if failure == "authenticationAckLost" {
-        super::super::host::types::PluginConnectionStateV1::AuthenticationFailed
-    } else if failure == "completionAckLost" {
-        super::super::host::types::PluginConnectionStateV1::Connected
-    } else {super::super::host::types::PluginConnectionStateV1::StoredUnverified},
-        "the typed diagnostic cause must survive completion ACK loss without retrying authentication");
-        let completions: Vec<_> = requests
-            .iter()
-            .filter(|r| r["operationId"] == request_id.to_string() && r.get("observed").is_some())
-            .collect();
-        assert!(!completions.is_empty());
-        for completion in completions {
-            assert_eq!(
-                completion["observed"],
-                if failure != "resultUnknown" {
-                    "completed"
-                } else {
-                    "compensated"
-                }
-            );
-        }
-        assert_eq!(
-            requests
-                .iter()
-                .filter(|r| r["action"] == "verify" && r.get("observed").is_none())
-                .count(),
-            1
-        );
-    }
-}
-
-#[tokio::test]
-async fn saved_key_immediate_verify_without_software_is_typed_and_does_not_dispatch() {
-    let (_directory, mut manager, verified, bytes, root) =
-        setup_package(false, "dlubal-rfem", true);
-    let credentials = Arc::new(VerifyFixtureCredentials::default());
-    let owner = Arc::get_mut(&mut manager).unwrap();
-    owner.packages.credentials = credentials.clone();
-    let package = dlubal_rfem::SoftwareDetector::new([0; 32]);
-    *package.software_evidence.lock().unwrap() = Some(vec![]);
-    owner.packages.dlubal_rfem = Arc::new(package);
-    manager
-        .installer
-        .install_package(
-            &verified,
-            &bytes,
-            &super::super::host::installer::PackageInstallOperationContext {
-                cancelled: &AtomicBool::new(false),
-                operation_id: uuid::Uuid::new_v4(),
-                connector_id: &format!("ci_{}", "2".repeat(32)),
-                expected_revision: 1,
-                accepted_at: 10,
-                trusted_plugin_root: &root,
-                report_stage: |_| {},
-            },
-        )
-        .unwrap();
-    let (diagnostics, server) = verify_fixture_control(&manager).await;
-    let saved = manager
-        .set_secret_generic(super::super::commands::SetPluginSecretRequestV1 {
-            package_id: "dlubal-rfem".into(),
-            expected_revision: manager.installer.records().unwrap().revision,
-            request_id: uuid::Uuid::new_v4(),
-            field_id: "dlubal-api-key".into(),
-            value: "isolated-not-a-real-api-key".into(),
-        })
-        .await;
-    assert!(
-        saved.is_ok(),
-        "fixture Key must be saved before verification"
-    );
-    assert!(manager.owned_managed.lock().unwrap().is_empty());
-    let result = manager
-        .verify_connection(super::super::commands::VerifyPluginConnectionRequestV1 {
-            package_id: "dlubal-rfem".into(),
-            expected_revision: manager.installer.records().unwrap().revision,
-            request_id: uuid::Uuid::new_v4(),
-        })
-        .await;
-    let count = diagnostics.load(Ordering::SeqCst);
-    let retained = !credentials.0.lock().unwrap().is_empty();
-    manager.shutdown().await;
-    server.abort();
-    let view = result.expect("saved Key without software must return a typed connection state");
-    assert_eq!(
-        view.connection_settings.state,
-        super::super::host::types::PluginConnectionStateV1::SoftwareUnavailable
-    );
-    assert!(view.enabled && !view.mcp_ready && !view.engineering_ready);
-    assert!(view
-        .connection_settings
-        .secret_slots
-        .iter()
-        .any(|slot| slot.field_id == "dlubal-api-key" && slot.configured));
-    assert!(retained);
-    assert_eq!(count, 0);
-    assert!(manager.owned_managed.lock().unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn unavailable_software_verification_revokes_old_proof_without_releasing_its_owner() {
-    use super::super::host::types::PluginConnectionStateV1;
-    for case in ["missing", "unsupported", "invalid"] {
-        let (_directory, mut manager, record, owned) =
-            managed_connection_policy_fixture(Some(true));
-        let credentials = Arc::new(VerifyFixtureCredentials::default());
-        let owner = Arc::get_mut(&mut manager).unwrap();
-        owner.packages.credentials = credentials.clone();
-        let package = dlubal_rfem::SoftwareDetector::new([0; 32]);
-        let evidence = if case == "missing" {
-            vec![]
-        } else {
-            let build = if case == "unsupported" {
-                "6.14.0014.249"
-            } else {
-                "6.14.0013.249"
-            };
-            vec![dlubal_rfem::software::SoftwareEvidence {
-                registry_identity: "isolated-policy-evidence".into(),
-                canonical_executable: "C:/isolated-policy/RFEM6.exe".into(),
-                registry_version: build.into(),
-                file_version: build.into(),
-                product_version: build.into(),
-                architecture: "x86_64".into(),
-                executable_digest: sha256(b"isolated-policy"),
-                trusted_publisher: case != "invalid",
-            }]
-        };
-        *package.software_evidence.lock().unwrap() = Some(evidence);
-        owner.packages.dlubal_rfem = Arc::new(package);
-        let (diagnostics, server) = verify_fixture_control(&manager).await;
-        manager
-            .set_secret_generic(super::super::commands::SetPluginSecretRequestV1 {
-                package_id: "dlubal-rfem".into(),
-                expected_revision: manager.installer.records().unwrap().revision,
-                request_id: uuid::Uuid::new_v4(),
-                field_id: "dlubal-api-key".into(),
-                value: "isolated-policy-not-a-real-api-key".into(),
-            })
-            .await
-            .expect("save isolated Key before seeding the old policy evidence");
-        // Publish a genuinely owned controlled process through the existing
-        // maintenance/CAS finalizer. This remains policy evidence, not vendor
-        // authentication; no synthetic idle or terminal fact is injected.
-        let maintenance = manager
-            .acquire_resource_maintenance("dlubal-rfem", uuid::Uuid::new_v4(), "configure")
-            .await
-            .unwrap();
-        let current = manager.installer.configuration("dlubal-rfem").unwrap();
-        let revision = manager.installer.records().unwrap().revision;
-        let mut candidate =
-            Some(super::super::host::runtime::shutdown_tests::owned_native_fixture(1, false).await);
-        manager
-            .finalize_prepared_resource(
-                &maintenance,
-                (revision, &current),
-                (owned.descriptor, record.software_identity.as_ref().unwrap()),
-                &mut candidate,
-                None,
-            )
-            .await
-            .unwrap();
-        let owned = manager
-            .owned_managed
-            .lock()
-            .unwrap()
-            .get(&record.connector_instance_id)
-            .cloned()
-            .unwrap();
-        *owned.verified.lock().unwrap() = Some(VerifiedConnection {
-            generation: 1,
-            configuration_revision: 1,
-            resource_revision: 1,
-            secret_revision: 1,
-        });
-        let result = manager
-            .verify_connection(super::super::commands::VerifyPluginConnectionRequestV1 {
-                package_id: "dlubal-rfem".into(),
-                expected_revision: manager.installer.records().unwrap().revision,
-                request_id: uuid::Uuid::new_v4(),
-            })
-            .await;
-        let proof_revoked = owned.verified.lock().unwrap().is_none();
-        let owner_retained = manager
-            .owned_managed
-            .lock()
-            .unwrap()
-            .get(&record.connector_instance_id)
-            .is_some_and(|current| Arc::ptr_eq(current, &owned));
-        let key_retained = !credentials.0.lock().unwrap().is_empty();
-        let count = diagnostics.load(Ordering::SeqCst);
-        manager.shutdown().await;
-        server.abort();
-        let view = result.expect("unavailable observed software must return a typed refusal");
-        assert_eq!(
-            view.connection_settings.state,
-            if case == "unsupported" {
-                PluginConnectionStateV1::UnsupportedSoftwareVersion
-            } else {
-                PluginConnectionStateV1::SoftwareUnavailable
-            },
-            "{case}"
-        );
-        assert!(
-            proof_revoked,
-            "{case}: old authentication proof cannot survive current software refusal"
-        );
-        assert!(
-            owner_retained,
-            "{case}: software refusal is not a resource settlement proof"
-        );
-        assert!(key_retained);
-        assert_eq!(count, 0);
-    }
-}
-
-#[cfg(windows)]
-#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
-#[ignore = "requires HOST_RFEM_ARTIFACT_ARCHIVE; Host scheduling contract only, synthetic Key and diagnostic response"]
-async fn saved_key_immediate_verify_starts_installed_provider_without_background_reconcile() {
-    use super::super::host::types::PluginConnectionStateV1;
-    // Real installed Provider process and bootstrap; fake isolated Key/software
-    // observation and fixed Agent response. This is not vendor authentication.
-    let archive = PathBuf::from(std::env::var_os("HOST_RFEM_ARTIFACT_ARCHIVE").unwrap());
-    let bytes = std::fs::read(&archive).unwrap();
-    let mut candidate: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(archive.parent().unwrap().join("unsigned-receipt.json")).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(candidate["archive"]["sha256"], sha256(&bytes));
-    assert_eq!(candidate["archive"]["byteLength"], bytes.len() as u64);
-    let plugin_version = candidate["release"]["pluginVersion"].as_str().unwrap();
-    candidate["archive"]["url"] = serde_json::json!(format!("https://github.com/XIAOYUGAN666/opendesign-plugins/releases/download/plugin-dlubal-rfem-v{plugin_version}/dlubal-rfem-{plugin_version}-windows-x86_64-dlubal-rfem-6.zip"));
-    candidate["publisherKeyId"] = serde_json::json!("fixture");
-    candidate["notBefore"] = serde_json::json!(1);
-    candidate["expiresAt"] = serde_json::json!(9999);
-    candidate["signature"] = serde_json::json!("");
-    let mut receipt: crate::plugins::host::catalog::SignedReleaseV1 =
-        serde_json::from_value(candidate).unwrap();
-    let key = SigningKey::from_bytes(&[9; 32]);
-    receipt.signature = key
-        .sign(&receipt.signing_bytes().unwrap())
-        .to_bytes()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    let trust = PublisherTrust::with_scopes(
-        [("fixture".into(), key.verifying_key().to_bytes())],
-        [(
-            "fixture".into(),
-            PublisherScope {
-                repository_identity: OFFICIAL_REPOSITORY.into(),
-                release_packages: BTreeSet::from(["dlubal-rfem".into()]),
-                marketplace_packages: BTreeSet::from(["dlubal-rfem".into()]),
-            },
-        )],
-    );
-    let verified = trust.verify(&receipt, 10, None).unwrap();
-    let directory = tempfile::tempdir().unwrap();
-    let mut market = MarketplaceClient::open(directory.path(), trust).unwrap();
-    market
-        .refresh_tree(
-            &OfficialSourceV1::approved(),
-            &"1".repeat(40),
-            market_files(receipt, &bytes, 1, vec![]),
-            10,
-        )
-        .unwrap();
-    let mut manager = PluginManager::open_with_market(directory.path(), market).unwrap();
-    manager.final_install_clock.store(10, Ordering::Release);
-
-    let credentials = Arc::new(VerifyFixtureCredentials::default());
-    let owner = Arc::get_mut(&mut manager).unwrap();
-    owner.packages.credentials = credentials.clone();
-    let package = dlubal_rfem::SoftwareDetector::new([0; 32]);
-    *package.software_evidence.lock().unwrap() =
-        Some(vec![dlubal_rfem::software::SoftwareEvidence {
-            registry_identity: "isolated-test-observation".into(),
-            canonical_executable: "C:/isolated-test/RFEM6.exe".into(),
-            registry_version: "6.14.0013.249".into(),
-            file_version: "6.14.0013.249".into(),
-            product_version: "6.14.0013.249".into(),
-            architecture: "x86_64".into(),
-            executable_digest: sha256(b"isolated-test-software-evidence"),
-            trusted_publisher: true,
-        }]);
-    owner.packages.dlubal_rfem = Arc::new(package);
-    let mut zip = zip::ZipArchive::new(Cursor::new(&bytes)).unwrap();
-    let mut root = Vec::new();
-    zip.by_name("plugin.json")
-        .unwrap()
-        .read_to_end(&mut root)
-        .unwrap();
-    let request = super::super::commands::InstallPluginRequestV3 {
-        package_id: "dlubal-rfem".into(),
-        expected_revision: 1,
-        request_id: uuid::Uuid::new_v4(),
-    };
-    let operation = manager.create_generic_install(&request, &verified).unwrap();
-    manager
-        .commit_generic_package(
-            &operation.operation_id,
-            &request,
-            &verified,
-            &root,
-            10,
-            bytes,
-        )
-        .await
-        .unwrap();
-    manager
-        .finish_generic_install(&operation.operation_id, Ok(()))
-        .unwrap();
-
-    let (diagnostics, server) = verify_fixture_control(&manager).await;
-    // No configure_agent/background loop is started. Saving must finish its
-    // transport transition before returning the revision used by explicit Verify.
-    assert!(!manager.reconciliation_started.load(Ordering::Acquire));
-    let exercise = tokio::spawn({
-        let manager = manager.clone();
-        let diagnostics = diagnostics.clone();
-        async move {
-            let saved = manager
-                .set_secret_generic(super::super::commands::SetPluginSecretRequestV1 {
-                    package_id: "dlubal-rfem".into(),
-                    expected_revision: manager.installer.records().unwrap().revision,
-                    request_id: uuid::Uuid::new_v4(),
-                    field_id: "dlubal-api-key".into(),
-                    value: "isolated-not-a-real-api-key".into(),
-                })
-                .await
-                .expect("save isolated fixture Key and finish transport preparation");
-            assert!(saved.mcp_ready && !saved.engineering_ready);
-            assert_eq!(
-                saved.connection_settings.state,
-                PluginConnectionStateV1::StoredUnverified
-            );
-            assert_eq!(
-                diagnostics.load(Ordering::SeqCst),
-                0,
-                "saving must not authenticate"
-            );
-            manager
-                .reconcile_installed_managed_providers()
-                .await
-                .unwrap();
-            assert_eq!(saved.revision, manager.get("dlubal-rfem").unwrap().revision);
-            let verified = manager
-                .verify_connection(super::super::commands::VerifyPluginConnectionRequestV1 {
-                    package_id: "dlubal-rfem".into(),
-                    expected_revision: manager.installer.records().unwrap().revision,
-                    request_id: uuid::Uuid::new_v4(),
-                })
-                .await;
-            let owned = manager
-                .owned_managed
-                .lock()
-                .unwrap()
-                .values()
-                .next()
-                .cloned();
-            let live = if let Some(owned) = owned {
-                let mut process = owned.process.lock().await;
-                process
-                    .as_mut()
-                    .is_some_and(|process| process.is_running().unwrap())
-            } else {
-                false
-            };
-            if let Ok(first) = &verified {
-                assert_eq!(
-                    first.connection_settings.state,
-                    super::super::host::types::PluginConnectionStateV1::Connected
-                );
-                let old = manager
-                    .owned_managed
-                    .lock()
-                    .unwrap()
-                    .values()
-                    .next()
-                    .cloned()
-                    .unwrap();
-                assert!(old.verified.lock().unwrap().is_some());
-                let ordinary = manager.get_configuration("dlubal-rfem").unwrap();
-                let replaced = manager
-                    .set_secret_generic(super::super::commands::SetPluginSecretRequestV1 {
-                        package_id: "dlubal-rfem".into(),
-                        expected_revision: first.revision,
-                        request_id: uuid::Uuid::new_v4(),
-                        field_id: "dlubal-api-key".into(),
-                        value: "isolated-replacement-not-a-real-api-key".into(),
-                    })
-                    .await
-                    .expect("saved replacement must return its completed transport revision");
-                assert!(replaced.mcp_ready && !replaced.engineering_ready);
-                assert_eq!(
-                    diagnostics.load(Ordering::SeqCst),
-                    1,
-                    "replacement must not authenticate"
-                );
-                manager
-                    .reconcile_installed_managed_providers()
-                    .await
-                    .unwrap();
-                assert_eq!(
-                    replaced.revision,
-                    manager.get("dlubal-rfem").unwrap().revision
-                );
-                assert_eq!(
-                    replaced.revision,
-                    manager.get("dlubal-rfem").unwrap().revision
-                );
-                let configuration = manager.get_configuration("dlubal-rfem").unwrap();
-                assert_eq!(configuration.revision, ordinary.revision);
-                assert_eq!(
-                    configuration.effective_resource_revision,
-                    ordinary.effective_resource_revision
-                );
-                assert_eq!(configuration.values, ordinary.values);
-                assert_eq!(configuration.secret_slots[0].revision, 2);
-                assert_eq!(
-                    configuration.secret_slots[0].status,
-                    PluginConnectionStateV1::StoredUnverified
-                );
-                assert_eq!(
-                    manager.installer.package_records().unwrap()[0].generation,
-                    2
-                );
-                manager
-                    .verify_connection(super::super::commands::VerifyPluginConnectionRequestV1 {
-                        package_id: "dlubal-rfem".into(),
-                        expected_revision: replaced.revision,
-                        request_id: uuid::Uuid::new_v4(),
-                    })
-                    .await
-                    .expect("only explicit verification authenticates the new credential resource");
-                {
-                    let mut evidence = manager
-                        .packages
-                        .dlubal_rfem
-                        .software_evidence
-                        .lock()
-                        .unwrap();
-                    evidence.as_mut().unwrap()[0].executable_digest =
-                        sha256(b"replacement-isolated-software-evidence");
-                }
-                let replacement_identity = manager
-                    .packages
-                    .dlubal_rfem
-                    .detect()
-                    .unwrap()
-                    .remove(0)
-                    .safe_identity;
-                assert_ne!(
-                    replacement_identity,
-                    serde_json::to_value(&old.descriptor).unwrap()["softwareIdentity"]
-                );
-                let replacement = manager.verify_connection(super::super::commands::VerifyPluginConnectionRequestV1 {
-                    package_id:"dlubal-rfem".into(),expected_revision:manager.installer.records().unwrap().revision,
-                    request_id:uuid::Uuid::new_v4(),
-                }).await.expect("a newly detected compatible software identity must prepare its own Provider resource");
-                assert_eq!(
-                    replacement.connection_settings.state,
-                    super::super::host::types::PluginConnectionStateV1::Connected
-                );
-                let replacement_owner = manager
-                    .owned_managed
-                    .lock()
-                    .unwrap()
-                    .values()
-                    .next()
-                    .cloned()
-                    .unwrap();
-                assert!(!Arc::ptr_eq(&old, &replacement_owner));
-                let replacement_descriptor =
-                    serde_json::to_value(&replacement_owner.descriptor).unwrap();
-                assert_eq!(replacement_descriptor["generation"], 3);
-                assert_eq!(
-                    replacement_descriptor["softwareIdentity"],
-                    replacement_identity
-                );
-                let old = replacement_owner;
-
-                *manager
-                    .packages
-                    .dlubal_rfem
-                    .software_evidence
-                    .lock()
-                    .unwrap() = Some(vec![]);
-                let second = manager.verify_connection(super::super::commands::VerifyPluginConnectionRequestV1 {
-                    package_id:"dlubal-rfem".into(),expected_revision:manager.installer.records().unwrap().revision,
-                    request_id:uuid::Uuid::new_v4(),
-                }).await.expect("software loss must return a typed refusal without destroying the old resource");
-                assert_eq!(
-                    second.connection_settings.state,
-                    super::super::host::types::PluginConnectionStateV1::SoftwareUnavailable
-                );
-                assert!(second.mcp_ready && !second.engineering_ready);
-                let public = manager.get("dlubal-rfem").unwrap();
-                assert!(public.mcp_ready && !public.engineering_ready);
-                assert!(old.verified.lock().unwrap().is_none());
-                let current = manager
-                    .owned_managed
-                    .lock()
-                    .unwrap()
-                    .values()
-                    .next()
-                    .cloned()
-                    .unwrap();
-                assert!(Arc::ptr_eq(&old, &current));
-                let mut process = current.process.lock().await;
-                assert!(
-                    process
-                        .as_mut()
-                        .is_some_and(|process| process.is_running().unwrap()),
-                    "software refusal must not kill an unsettled owned Provider"
-                );
-                drop(process);
-                let saved_without_software = manager
-                    .set_secret_generic(super::super::commands::SetPluginSecretRequestV1 {
-                        package_id: "dlubal-rfem".into(),
-                        expected_revision: public.revision,
-                        request_id: uuid::Uuid::new_v4(),
-                        field_id: "dlubal-api-key".into(),
-                        value: "isolated-unavailable-software-key".into(),
-                    })
-                    .await
-                    .expect("software unavailability must not roll back a saved Key");
-                assert!(!saved_without_software.engineering_ready);
-                assert_eq!(
-                    saved_without_software.connection_settings.secret_slots[0].revision,
-                    3
-                );
-                assert_eq!(
-                    manager.installer.package_records().unwrap()[0].generation,
-                    3
-                );
-            }
-            (verified, live)
-        }
-    });
-    let outcome = exercise.await;
-    let count = diagnostics.load(Ordering::SeqCst);
-    let retained = !credentials.0.lock().unwrap().is_empty();
-    let generation = manager.installer.package_records().unwrap()[0].generation;
-    manager.shutdown().await;
-    server.abort();
-    let (result, live) = outcome.unwrap();
-    let view =
-        result.expect("first explicit Verify must prepare and verify its installed Provider");
-    assert!(
-        live,
-        "the actual installed embedded-Python Provider must be running before cleanup"
-    );
-    assert_eq!(generation, 3);
-    assert_eq!(
-        count, 3,
-        "only three explicit compatible verification requests issue diagnostics; saving and software loss issue none"
-    );
-    assert_eq!(
-        view.connection_settings.state,
-        super::super::host::types::PluginConnectionStateV1::Connected
-    );
-    assert!(view.enabled && view.mcp_ready && view.engineering_ready);
-    assert!(retained);
-    assert!(manager.owned_managed.lock().unwrap().is_empty());
-}
-
-// Host replacement regression only: owned native fixture processes and the same
-// fixed diagnostic control fixture used by the installed RFEM test. No vendor API.
-#[tokio::test]
-async fn compatible_software_identity_replacement_settles_owned_process_with_verify_control() {
-    use super::super::host::agent_contract_validation::decode_private_control;
-    let mut fixture = ReplacementFixture::new().await;
-    let (diagnostics, verify_server) = verify_fixture_control(&fixture.manager).await;
-    // Switching the isolated Agent must use the production reset boundary:
-    // the new server has not accepted the previous server's publication.
-    let client = fixture.manager.agent.write().await.take().unwrap();
-    let client = Arc::try_unwrap(client).ok().unwrap();
-    fixture
-        .manager
-        .reconciliation_started
-        .store(true, Ordering::Release);
-    fixture
-        .manager
-        .rhino_listener_started
-        .store(true, Ordering::Release);
-    fixture
-        .manager
-        .configure_agent(client, Arc::new(|_| {}))
-        .await;
-    fixture.maintenance = fixture
-        .manager
-        .acquire_resource_maintenance("fixture-engineering", uuid::Uuid::new_v4(), "configure")
-        .await
-        .unwrap();
-    fixture.software.safe_identity = format!("si_{}", "b".repeat(32));
-    let mut target = serde_json::to_value(&fixture.target).unwrap();
-    target["softwareIdentity"] = serde_json::json!(fixture.software.safe_identity);
-    fixture.target = decode_private_control(&serde_json::to_vec(&target).unwrap()).unwrap();
-    let old = fixture.old.clone();
-    let outcome = fixture.finish().await;
-    let current = fixture
-        .manager
-        .owned_managed
-        .lock()
-        .unwrap()
-        .get(old.descriptor.connector_instance_id.as_str())
-        .cloned()
-        .unwrap();
-    let old_stopped = old.process.lock().await.is_none();
-    let terminal = old.terminal.lock().unwrap().clone();
-    let retired = current.retired.lock().unwrap().clone();
-    let new_live = if let Some(process) = current.process.lock().await.as_mut() {
-        process.is_running().unwrap()
-    } else {
-        false
-    };
-    let expected_identity = fixture.software.safe_identity.clone();
-    let diagnostic_count = diagnostics.load(Ordering::SeqCst);
-    fixture.cleanup().await;
-    verify_server.abort();
-    let descriptor =
-        outcome.expect("compatible identity replacement must settle its exact old owned process");
-    assert_eq!(
-        serde_json::to_value(&descriptor).unwrap()["softwareIdentity"],
-        expected_identity
-    );
-    assert_eq!(descriptor.generation.get(), 2);
-    assert!(old_stopped && new_live);
-    assert!(!Arc::ptr_eq(&old, &current));
-    let terminal = terminal.expect("stopped old owner must retain its actual empty-tree proof");
-    assert_eq!(
-        terminal.view.state,
-        super::super::host::runtime::ExecutionState::Idle
-    );
-    assert_eq!(terminal.view.generation, 1);
-    assert!(terminal.view.sequence > 0 && !terminal.operation_id.is_nil());
-    assert_eq!(retired.len(), 1);
-    assert_eq!(retired[0].view.generation, 1);
-    assert_eq!(
-        diagnostic_count, 0,
-        "Host replacement must not call an engineering diagnostic"
-    );
-}
-
 // Handover policy with actual owned processes. The fixture Agent grants a typed
 // prospective release reference; this does not claim a real R2 artifact install.
 #[tokio::test]
@@ -3650,8 +2270,6 @@ async fn prepared_handover_preserves_cross_release_terminal_and_refuses_live_old
             let agent = fixture.manager.agent.read().await.clone().unwrap();
             let decision = agent.request_maintenance(&request).await.unwrap();
             Some(ResourceMaintenance {
-                verification_owner: None,
-                verification_completion: Arc::new(StdMutex::new(None)),
                 agent,
                 request,
                 decision,
@@ -4087,7 +2705,7 @@ async fn hard_trust_control_fixture(
         .reconciliation_started
         .store(true, Ordering::Release);
     manager
-        .rhino_listener_started
+        .native_peer_broker_started
         .store(true, Ordering::Release);
     manager
         .configure_agent(
@@ -4648,7 +3266,7 @@ async fn readonly_plugin_projection_does_not_open_locked_runtime_but_prepare_and
     let settings = manager.get_configuration("fixture-engineering");
     let list = manager.list();
     let prepare = manager
-        .ensure_provider("fixture-engineering", &configuration)
+        .ensure_connector_attached("fixture-engineering", &configuration)
         .await;
     let mutate = manager
         .set_enabled(super::super::commands::SetPluginEnabledRequestV1 {
@@ -4660,7 +3278,7 @@ async fn readonly_plugin_projection_does_not_open_locked_runtime_but_prepare_and
         .await;
     drop(locked);
     assert!(matches!(
-        manager.ensure_provider("fixture-engineering", &configuration).await,
+        manager.ensure_connector_attached("fixture-engineering", &configuration).await,
         Err(PluginError::StorageUnavailable)
     ), "automatic reconciliation must retain a non-transport failure until explicit retry or relevant configuration change");
     assert!(
@@ -5316,8 +3934,6 @@ async fn cold_completion_cannot_overtake_in_progress_snapshot() {
         pending_completion: None,
     }));
     let grant = ResourceMaintenance {
-        verification_owner: None,
-        verification_completion: Arc::new(StdMutex::new(None)),
         agent,
         request,
         decision,
@@ -5360,7 +3976,7 @@ async fn cold_completion_cannot_overtake_in_progress_snapshot() {
 async fn cold_completion_rejection_recovers_lease_then_refreshes_only_original_terminal() {
     use super::super::host::{
         agent_contract_validation::decode_private_control,
-        runtime::{ExecutionState, ProviderExecutionViewV1},
+        runtime::{ExecutionState, ConnectorExecutionViewV1},
     };
     // Routing fault injection only. Actual Agent clock/authority checks are
     // exercised separately; this fixture supplies no real terminal/process proof.
@@ -5385,7 +4001,7 @@ async fn cold_completion_rejection_recovers_lease_then_refreshes_only_original_t
         resource: resource.clone(),
         generation: 1,
         candidate: None,
-        terminal: Some(ProviderExecutionViewV1 {
+        terminal: Some(ConnectorExecutionViewV1 {
             generation: 1,
             sequence: 1,
             state: ExecutionState::Idle,
@@ -5399,8 +4015,6 @@ async fn cold_completion_rejection_recovers_lease_then_refreshes_only_original_t
         .unwrap()
         .insert(record.connector_instance_id.clone(), owner.clone());
     let grant = ResourceMaintenance {
-        verification_owner: None,
-        verification_completion: Arc::new(StdMutex::new(None)),
         agent,
         request,
         decision,
@@ -5505,8 +4119,6 @@ async fn refused_cold_completion_retains_owner_without_blocking_normal_publicati
         .unwrap()
         .insert(record.connector_instance_id.clone(), owner.clone());
     let grant = ResourceMaintenance {
-        verification_owner: None,
-        verification_completion: Arc::new(StdMutex::new(None)),
         agent,
         request,
         decision,
@@ -5773,15 +4385,15 @@ async fn managed_retry_deadline_and_exhaustion_precede_real_artifact_preparation
             .map(|slot| slot.revision)
             .collect::<Vec<_>>()
     );
-    let mut retry = super::super::host::runtime::ProviderRetry::default();
+    let mut retry = super::super::host::runtime::ConnectorStartRetry::default();
     retry.check(&context, std::time::Duration::ZERO).unwrap();
     retry.failed(
-        PluginError::ProviderStartFailed,
+        PluginError::ConnectorStartFailed,
         std::time::Duration::ZERO,
         200,
     );
     manager
-        .provider_retries
+        .connector_retries
         .lock()
         .unwrap()
         .insert("fixture-engineering".into(), retry);
@@ -5800,29 +4412,29 @@ async fn managed_retry_deadline_and_exhaustion_precede_real_artifact_preparation
     // the existing preparation entrypoint did not touch the artifact early.
     assert!(matches!(
         manager
-            .ensure_provider("fixture-engineering", &configuration)
+            .ensure_connector_attached("fixture-engineering", &configuration)
             .await,
-        Err(PluginError::ProviderStartFailed)
+        Err(PluginError::ConnectorStartFailed)
     ));
     Arc::get_mut(&mut manager).unwrap().retry_epoch =
         std::time::Instant::now() - std::time::Duration::from_secs(2);
     assert!(matches!(
         manager
-            .ensure_provider("fixture-engineering", &configuration)
+            .ensure_connector_attached("fixture-engineering", &configuration)
             .await,
         Err(PluginError::StorageUnavailable)
     ));
-    let mut retry = super::super::host::runtime::ProviderRetry::default();
+    let mut retry = super::super::host::runtime::ConnectorStartRetry::default();
     retry.check(&context, std::time::Duration::ZERO).unwrap();
     for now in [0, 1, 3, 7, 15, 45] {
         retry.failed(
-            PluginError::ProviderStartFailed,
+            PluginError::ConnectorStartFailed,
             std::time::Duration::from_secs(now),
             0,
         );
     }
     manager
-        .provider_retries
+        .connector_retries
         .lock()
         .unwrap()
         .insert("fixture-engineering".into(), retry);
@@ -5830,139 +4442,15 @@ async fn managed_retry_deadline_and_exhaustion_precede_real_artifact_preparation
         std::time::Instant::now() - std::time::Duration::from_secs(1000);
     assert!(matches!(
         manager
-            .ensure_provider("fixture-engineering", &configuration)
+            .ensure_connector_attached("fixture-engineering", &configuration)
             .await,
-        Err(PluginError::ProviderStartFailed)
+        Err(PluginError::ConnectorStartFailed)
     ));
     assert!(manager.owned_managed.lock().unwrap().is_empty());
     drop(locked);
 }
 
 #[cfg(windows)]
-#[tokio::test]
-async fn missing_software_is_a_delayed_probe_not_a_permanent_contract_failure() {
-    use std::os::windows::fs::OpenOptionsExt;
-    // Use the existing complete bootstrap/schema fixture. The smaller toggle
-    // fixture intentionally lacks these files and never reaches software admission.
-    let (_directory, mut manager, verified, bytes, root) =
-        setup_package(false, "dlubal-rfem", false);
-    manager
-        .installer
-        .install_package(
-            &verified,
-            &bytes,
-            &super::super::host::installer::PackageInstallOperationContext {
-                cancelled: &AtomicBool::new(false),
-                operation_id: uuid::Uuid::new_v4(),
-                connector_id: &format!("ci_{}", "6".repeat(32)),
-                expected_revision: 1,
-                accepted_at: 10,
-                trusted_plugin_root: &root,
-                report_stage: |_| {},
-            },
-        )
-        .unwrap();
-    let detector = Arc::new(dlubal_rfem::SoftwareDetector::new([0; 32]));
-    *detector.software_evidence.lock().unwrap() = Some(vec![]);
-    Arc::get_mut(&mut manager).unwrap().packages.dlubal_rfem = detector;
-    let configuration = manager.get_configuration("dlubal-rfem").unwrap();
-    assert!(matches!(
-        manager.ensure_provider("dlubal-rfem", &configuration).await,
-        Err(PluginError::InvalidContract)
-    ));
-    let view = manager.get("dlubal-rfem").unwrap();
-    assert_eq!(
-        view.connection_settings.state,
-        super::super::host::types::PluginConnectionStateV1::SoftwareUnavailable
-    );
-    assert_eq!(view.error, None);
-    let record = manager.installer.package_records().unwrap().remove(0);
-    let locked = std::fs::OpenOptions::new()
-        .read(true)
-        .share_mode(0)
-        .open(
-            manager
-                .installer
-                .package_path(&record.release)
-                .unwrap()
-                .join("runtime/python/python.exe"),
-        )
-        .unwrap();
-    assert!(matches!(
-        manager.ensure_provider("dlubal-rfem", &configuration).await,
-        Err(PluginError::InvalidContract)
-    ));
-    Arc::get_mut(&mut manager).unwrap().retry_epoch =
-        std::time::Instant::now() - std::time::Duration::from_secs(7);
-    assert!(
-        matches!(
-            manager.ensure_provider("dlubal-rfem", &configuration).await,
-            Err(PluginError::StorageUnavailable)
-        ),
-        "after the probe delay normal trusted preparation must be retried"
-    );
-    assert!(manager.owned_managed.lock().unwrap().is_empty());
-    drop(locked);
-}
-
-#[tokio::test]
-async fn incompatible_build_is_reported_and_new_compatible_identity_reaches_normal_admission() {
-    let (_directory, mut manager, verified, bytes, root) =
-        setup_package(false, "dlubal-rfem", false);
-    manager
-        .installer
-        .install_package(
-            &verified,
-            &bytes,
-            &super::super::host::installer::PackageInstallOperationContext {
-                cancelled: &AtomicBool::new(false),
-                operation_id: uuid::Uuid::new_v4(),
-                connector_id: &format!("ci_{}", "6".repeat(32)),
-                expected_revision: 1,
-                accepted_at: 10,
-                trusted_plugin_root: &root,
-                report_stage: |_| {},
-            },
-        )
-        .unwrap();
-    let detector = Arc::new(dlubal_rfem::SoftwareDetector::new([0; 32]));
-    let evidence = |version: &str| dlubal_rfem::software::SoftwareEvidence {
-        registry_identity: "isolated-test-observation".into(),
-        canonical_executable: "C:/isolated-test/RFEM6.exe".into(),
-        registry_version: version.into(),
-        file_version: version.into(),
-        product_version: version.into(),
-        architecture: "x86_64".into(),
-        executable_digest: sha256(b"isolated-test-software-evidence"),
-        trusted_publisher: true,
-    };
-    *detector.software_evidence.lock().unwrap() = Some(vec![evidence("6.13.0001.1")]);
-    Arc::get_mut(&mut manager).unwrap().packages.dlubal_rfem = detector.clone();
-    let configuration = manager.get_configuration("dlubal-rfem").unwrap();
-    assert!(matches!(
-        manager.ensure_provider("dlubal-rfem", &configuration).await,
-        Err(PluginError::InvalidContract)
-    ));
-    let view = manager.get("dlubal-rfem").unwrap();
-    assert_eq!(
-        view.connection_settings.state,
-        super::super::host::types::PluginConnectionStateV1::UnsupportedSoftwareVersion
-    );
-    assert_eq!(view.error, None);
-    assert!(manager.failed_preparations.lock().unwrap().is_empty());
-    *detector.software_evidence.lock().unwrap() = Some(vec![evidence("6.14.0013.249")]);
-    Arc::get_mut(&mut manager).unwrap().retry_epoch =
-        std::time::Instant::now() - std::time::Duration::from_secs(7);
-    assert!(
-        matches!(
-            manager.ensure_provider("dlubal-rfem", &configuration).await,
-            Err(PluginError::AgentUnavailable)
-        ),
-        "compatible software must reach, not bypass, the existing Agent maintenance gate"
-    );
-    assert!(manager.owned_managed.lock().unwrap().is_empty());
-}
-
 #[tokio::test]
 async fn preparation_rechecks_crash_after_earlier_live_observation_before_any_handover() {
     use super::super::host::{
@@ -6018,9 +4506,7 @@ async fn preparation_rechecks_crash_after_earlier_live_observation_before_any_ha
     descriptor["resourceRevision"] = serde_json::json!(1);
     descriptor["url"] = serde_json::json!("http://127.0.0.1:8765/mcp");
     descriptor["bearerToken"] = serde_json::json!("internal-fixture-only-bearer-0123456789abcdef");
-    descriptor["softwareIdentity"] = serde_json::json!(software.safe_identity);
     descriptor["ordinaryConfiguration"] = serde_json::json!({});
-    descriptor["connectionState"] = serde_json::json!("unverified");
     let descriptor = decode_private_control(&serde_json::to_vec(&descriptor).unwrap()).unwrap();
     let heartbeat = tempfile::tempdir().unwrap();
     let mut process =
@@ -6076,7 +4562,7 @@ async fn preparation_rechecks_crash_after_earlier_live_observation_before_any_ha
     let configuration = manager.get_configuration("dlubal-rfem").unwrap();
     let guard = manager.mutation.lock().await;
     let result = manager
-        .ensure_provider_under_mutation(
+        .prepare_connector_attachment_under_mutation(
             "dlubal-rfem",
             &configuration,
             None,
@@ -6100,7 +4586,7 @@ async fn preparation_rechecks_crash_after_earlier_live_observation_before_any_ha
     manager.shutdown().await;
     server.abort();
     assert!(
-        matches!(result, Err(PluginError::ProviderExited)),
+        matches!(result, Err(PluginError::ConnectorExited)),
         "late crash must enter recovery delay before maintenance: {:?}",
         result.err()
     );

@@ -2,7 +2,7 @@
 
 最后核实：2026-09-24
 
-OpenDesign 是由 Desktop Host、api-server、Agent Server 与 MCP Providers 协作的本地多进程系统。本页只记录当前职责与通信边界；产品边界见 [产品](../product.md)，长期演进见 [目标架构](target-architecture.md)。
+OpenDesign 是由 Desktop Host、api-server、Agent Server 与 MCP Connectors 协作的本地多进程系统。本页只记录当前职责与通信边界；产品边界见 [产品](../product.md)，长期演进见 [目标架构](target-architecture.md)。
 
 ## 运行单元与所有权
 
@@ -10,11 +10,11 @@ OpenDesign 是由 Desktop Host、api-server、Agent Server 与 MCP Providers 协
 
 | 单元                     | 拥有                                                                                                                                                                                                                     | 不拥有                                                                                        |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| Next.js Desktop Frontend | 用户意图、App Router/UI composition、assistant-ui presentation、知识库目录/摄取状态呈现、主题与安全 submission                                                                                                           | model/tool 执行、LangGraph state、Provider process、工程软件 state、Qdrant                    |
-| Tauri Core               | Windows/webview permission、开发态 Agent/API child lifecycle、签名插件安装与 Provider lifecycle、loopback readiness、runtime reconcile、退出清理、原生 picker → API intent                                               | MCP config、Agent orchestration、checkpoint、tool schema、business transaction、工程 workflow |
-| api-server               | Workspace / WorkspaceBinding aggregate、Knowledge catalog/ingestion/artifact/Qdrant、Thread workspace task/overlay、snapshot、短期 lease、ChangeSet/apply journal、本机 mutation、PostgreSQL transaction、私有路径/bytes | Agent thread/run/checkpoint、Tauri state、Provider/E2B lifecycle                              |
-| Agent Server             | LangGraph graph/run、thread/checkpoint、middleware、Thread-scoped offline/online E2B lifecycle、generation mapping/reconciliation、profile transition/recovery                                                           | 本机路径/mutation、Provider package/process lifecycle、Desktop UI                             |
-| MCP Provider             | 单个工程软件 API 的 typed tool contract、validation、session、risk annotation 与外部软件 error                                                                                                                           | Agent orchestration、业务数据、Desktop state、应用 lifecycle                                  |
+| Next.js Desktop Frontend | 用户意图、App Router/UI composition、assistant-ui presentation、知识库目录/摄取状态呈现、主题与安全 submission                                                                                                           | model/tool 执行、LangGraph state、connector process、工程软件 state、Qdrant                    |
+| Tauri Core               | Windows/webview permission、开发态 Agent/API child lifecycle、签名插件安装与 connector lifecycle、loopback readiness、runtime reconcile、退出清理、原生 picker → API intent                                               | MCP config、Agent orchestration、checkpoint、tool schema、business transaction、工程 workflow |
+| api-server               | Workspace / WorkspaceBinding aggregate、Knowledge catalog/ingestion/artifact/Qdrant、Thread workspace task/overlay、snapshot、短期 lease、ChangeSet/apply journal、本机 mutation、PostgreSQL transaction、私有路径/bytes | Agent thread/run/checkpoint、Tauri state、connector/E2B lifecycle                              |
+| Agent Server             | LangGraph graph/run、thread/checkpoint、middleware、Thread-scoped offline/online E2B lifecycle、generation mapping/reconciliation、profile transition/recovery                                                           | 本机路径/mutation、connector package/process lifecycle、Desktop UI                             |
+| MCP Connector            | 单个工程软件 API 的 typed tool contract、validation、session、risk annotation 与外部软件 error                                                                                                                           | Agent orchestration、业务数据、Desktop state、应用 lifecycle                                  |
 
 跨单元只使用 runtime-validated Tauri IPC、LangGraph SDK/HTTP 与标准 MCP。禁止跨项目 import、私有文件通信、重复 schema 或复制权威 state。
 
@@ -45,12 +45,12 @@ Frontend ── authenticated safe readiness/recovery HTTP ──> Agent Server 
 Tauri ── memory-only runtime principal + fixed reconcile route ──> Agent Server
 Agent Server ── typed metadata/raw-byte HTTP ──> api-server Workspace sync
 Agent Server ── official AsyncE2BSandbox, profile-bound offline/online /workspace ──> E2B
-Agent Server ── standard MCP ──> Provider
+Agent Server ── standard MCP ──> connector
 ```
 
 `(chat)` 是 Route Group，`@artifact` 是 Parallel Route slot；它们只组织 composition，不改变公开 `/` URL。`src/app` 只保存 layouts、pages、global CSS 和就近 tests，其他应用代码位于 `src/components`、`src/hooks` 和 `src/lib`。
 
-开发态 bootstrap 顺序是：Tauri `Builder::setup` 先固定启动 `apps/backend/api-server`，在 loopback `/ok` 返回必需的 `ok=true`、`service=api-server`、`schemaVersion=1` 后把经校验的 URL 与 agent principal 注入 Agent Server child；API 失败时 Agent Server 仍可启动，但 Workspace execution fail closed。随后启动 `apps/backend/agent-server` 的固定 `uv run langgraph dev`，优先 `127.0.0.1:2024`、冲突时回退 ephemeral port，并按 LangGraph `/ok` 探测。Agent ready 后，Tauri 使用独立 runtime principal 调用固定 `/workspace-runtime/reconcile`。插件由用户显式启动；Tauri 校验已安装 artifact、从 Credential Manager 读取密钥并用匿名管道启动 Provider，再以 Host snapshot/renew/drain route 连接 Agent。应用退出按 Provider、Agent Server、API Server 顺序清理。
+开发态 bootstrap 顺序是：Tauri `Builder::setup` 先固定启动 `apps/backend/api-server`，在 loopback `/ok` 返回必需的 `ok=true`、`service=api-server`、`schemaVersion=1` 后把经校验的 URL 与 agent principal 注入 Agent Server child；API 失败时 Agent Server 仍可启动，但 Workspace execution fail closed。随后启动 `apps/backend/agent-server` 的固定 `uv run langgraph dev`，优先 `127.0.0.1:2024`、冲突时回退 ephemeral port，并按 LangGraph `/ok` 探测。Agent ready 后，Tauri 使用独立 runtime principal 调用固定 `/workspace-runtime/reconcile`。已启用或被用户显式连接的插件由 Host 校验制品、读取密钥并用匿名管道启动 connector；首次、120 秒周期及手动连接均由同一个 Host 控制器发起，再通过 Host snapshot 发布 Agent 可用性。应用退出按 connector、Agent Server、API Server 顺序清理。
 
 ## Frontend 与 lifecycle boundary
 
@@ -72,7 +72,7 @@ readiness 只投影当前 Thread 的冲突/恢复状态，不显示沙箱管理�
 
 ## Phase 5 permission 与 online generation
 
-Phase 5 在不改变 api-server、Tauri 或 Provider ownership 的前提下，接通三档
+Phase 5 在不改变 api-server、Tauri 或 connector ownership 的前提下，接通三档
 application-global profile：`ask_user`/`auto_review` 只创建显式 offline E2B generation，
 `full_access` 只创建显式 online generation。Agent Server 在 create 前持久化 generation
 reservation 与非敏感 correlation marker；网络姿态变化先关闭 admission，检查 ticket、lease
@@ -89,17 +89,17 @@ Approval Card/user resume 仍属于未实现的后续能力。
 
 - assistant-ui/React：message、composer、attachment 和 run presentation。
 - Agent Server/LangGraph：thread、run、checkpoint、Runtime Context、model call、tool registry、Thread-scoped offline/online E2B generation、profile admission/transition、interrupt/resume 与自动生命周期 reconciliation。
-- Tauri：开发态 Agent/API child process、readiness、port、原生 folder/knowledge-file picker、启动期 runtime reconcile 与退出清理；同时管理签名插件 Host、通用插件资源生命周期、Provider process 和 Agent attachment。Rhino Yak/Bridge 不授予 Tauri 启动或停止 Rhino 的职责。
+- Tauri：开发态 Agent/API child process、readiness、port、原生 folder/knowledge-file picker、启动期 runtime reconcile 与退出清理；同时管理签名插件 Host、通用插件资源生命周期、connector process、统一软件连接状态和 Agent attachment。Rhino Yak/Bridge 不授予 Tauri 启动或停止 Rhino 的职责。
 - api-server：Workspace / WorkspaceBinding identity、Knowledge catalog/job/version/deletion、immutable artifacts、Qdrant index、Workspace task/overlay、snapshot、短期文件操作 lease、staged ChangeSet、apply journal、本机 mutation、PostgreSQL state 与安全 API error。
-- Provider：工程软件 session、tool contract、adapter state 与真实软件 error。
+- Connector：工程软件 session、tool contract、software adapter state 与真实软件 error。
 
 错误由实际 owner 表达并转换为安全边界 DTO。不得泄露 secret、raw command、environment value、control token 或不必要 local path；timeout、disconnect 或 unknown result 后向 owner 重新查询。Tauri app lifetime 只在内存中生成 API public、Tauri internal、API agent、Agent UI 和 Agent runtime 五类 token；仅 API public 与 Agent UI token 可经受控 connection DTO 到达 WebView，其余 token 与 raw workspace path 留在 trusted boundary。
 
 ## 当前 MCP 链
 
-官方插件源码、独立 Provider 环境、Skills、Bridge 和发行工具属于独立 [opendesign-plugins](https://github.com/XIAOYUGAN666/opendesign-plugins) 仓库。主程序从唯一官方 Stable 市场获取已批准的 `published/` 视图，实际安装使用签名 Release binding；已安装插件不依赖源码 checkout。
+官方插件源码、独立 connector 环境、Skills、Bridge 和发行工具属于独立 [opendesign-plugins](https://github.com/XIAOYUGAN666/opendesign-plugins) 仓库。主程序从唯一官方 Stable 市场获取已批准的 `published/` 视图，实际安装使用签名 Release binding；已安装插件不依赖源码 checkout。
 
-Tauri Host 拥有签名、下载、安全解压、journal、凭据、原生例程、Provider 进程与 Agent attachment。它只保留必要的 Windows 软件检测、Yak、Bridge pipe 和进程树适配，不维护每个插件的工具注册逻辑。Agent Server 使用官方 MCPAdapter 真实发现 callable；签名预览支持未连接时配置权限，但不产生工程连接或执行工具。
+Tauri Host 拥有签名、下载、安全解压、journal、凭据、原生例程、connector 进程、统一软件连接状态与 Agent attachment。它只保留必要的 Windows 软件检测、Yak、Bridge pipe 和进程树适配，不维护每个插件的工具注册逻辑。Agent Server 使用官方 MCPAdapter 真实发现 callable；签名预览支持未连接时配置权限，但不产生工程连接或执行工具。
 
 新逻辑 Run 冻结插件、工具、普通权限、非敏感配置及 revision 和 Skills；审批恢复保持同一配置。硬限制、凭据失效和断连仍实时有效。Host 与 Agent 的现有维护准入保护活动 Run、审批暂停和未结工程操作，不能用旧 journal 代替授权，也不能在 unknown 时重放工程动作。
 

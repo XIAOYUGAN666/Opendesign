@@ -7,45 +7,62 @@ jest.mock("@/components/plugins/plugins/plugin-skills-panel", () => ({
   PluginSkillsPanel: () => null,
 }));
 
-it.each([
-  ["fresh", "已连接"],
-  ["stale", "待确认"],
-  ["unknown", "待确认"],
-] as const)(
-  "shows the same RFEM status in list and detail when %s",
-  (freshness, label) => {
-    const plugin = {
-      ...browserPluginCatalog[0],
-      enabled: true,
-      installationState: "installed" as const,
-      engineeringReady: true,
-      mcpReady: true,
-      connectionSettings: {
-        state: "connected" as const,
-        secretSlots: [],
-        observation: { freshness, lastVerifiedAt: 1000, lastCheckedAt: 1000 },
-      },
-    };
-    render(
-      <>
-        <PluginItem plugin={plugin} onSelect={jest.fn()} />
-        <PluginDetail
-          plugin={plugin}
-          client={{} as PluginHostClient}
-          nativeRuntime
-          onRefresh={jest.fn()}
-        />
-      </>,
-    );
-    expect(
-      within(screen.getByRole("button", { name: /Dlubal RFEM/u })).getByText(
-        label,
-      ),
-    ).toBeVisible();
-    const connector = screen.getByRole("region", { name: "连接器" });
-    expect(within(connector).getByText(label)).toBeVisible();
-    expect(
-      within(connector).getByRole("button", { name: "重新连接" }),
-    ).toBeVisible();
-  },
-);
+it("shows the same connector-owned software state in list and detail", () => {
+  const plugin = {
+    ...browserPluginCatalog[0],
+    installationState: "installed" as const,
+    softwareConnection: {
+      state: "connected" as const,
+      reason: "none" as const,
+      retryDisposition: "automatic" as const,
+      lastCheckedAt: 1000,
+      lastVerifiedAt: 1000,
+    },
+  };
+  render(
+    <>
+      <PluginItem plugin={plugin} onSelect={jest.fn()} />
+      <PluginDetail
+        plugin={plugin}
+        client={{} as PluginHostClient}
+        nativeRuntime
+        onRefresh={jest.fn()}
+      />
+    </>,
+  );
+  expect(
+    within(screen.getByRole("button", { name: /Dlubal RFEM/u })).getByText(
+      "已连接",
+    ),
+  ).toBeVisible();
+  const connector = screen.getByRole("region", { name: "软件连接" });
+  expect(within(connector).getByText("已连接")).toBeVisible();
+  expect(
+    within(connector).getByRole("button", { name: "重新连接" }),
+  ).toBeVisible();
+});
+
+it("shows the connector's hard reason without inferring Agent readiness", () => {
+  const plugin = {
+    ...browserPluginCatalog[1],
+    enabled: true,
+    engineeringReady: true,
+    mcpReady: true,
+    installationState: "installed" as const,
+    softwareConnection: {
+      state: "disconnected" as const,
+      reason: "nativeComponentUnavailable" as const,
+      retryDisposition: "userAction" as const,
+    },
+  };
+  render(
+    <PluginDetail
+      plugin={plugin}
+      client={{} as PluginHostClient}
+      nativeRuntime
+      onRefresh={jest.fn()}
+    />,
+  );
+  expect(screen.getByText(/未检测到软件内连接组件/u)).toBeVisible();
+  expect(screen.getByRole("button", { name: "重新连接" })).toBeVisible();
+});

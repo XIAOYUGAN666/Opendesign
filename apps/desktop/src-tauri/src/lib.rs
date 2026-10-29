@@ -36,7 +36,7 @@ use plugins::{
         reconcile_local_confirmation, reconcile_local_package, refresh_plugin_marketplace, retry_plugin,
         set_local_package_enabled, set_local_skill_enabled, set_plugin_config, set_plugin_enabled,
         set_plugin_secret, set_plugin_skill_enabled, uninstall_local_package, uninstall_plugin,
-        update_official_skill_package, update_plugin_generic, verify_plugin_connection, reconnect_plugin,
+        update_official_skill_package, update_plugin_generic, connect_plugin,
     },
     manager::PluginManagerState,
 };
@@ -46,6 +46,11 @@ use workspace::{get_workspace_display, pick_workspace_folder};
 
 fn start_servers_on_app_setup(app: &tauri::AppHandle) {
     let app_handle = app.clone();
+    if let Ok(manager) = app.state::<PluginManagerState>().manager() {
+        tauri::async_runtime::spawn(async move {
+            manager.start_enabled_connectors().await;
+        });
+    }
     tauri::async_runtime::spawn(async move {
         let api_server = app_handle.state::<ApiServerLifecycleState>();
         let api_result = api_server.start_on_app_setup(&app_handle).await;
@@ -217,7 +222,7 @@ pub fn run() {
             update_plugin_generic,
             purge_plugin,
             retry_plugin,
-            reconnect_plugin,
+            connect_plugin,
             cancel_plugin_operation,
             get_plugin_operation,
             set_plugin_config,
@@ -242,7 +247,6 @@ pub fn run() {
             update_official_skill_package,
             preview_available_skill,
             get_plugin_configuration,
-            verify_plugin_connection,
             set_plugin_secret,
             delete_plugin_secret,
             uninstall_plugin

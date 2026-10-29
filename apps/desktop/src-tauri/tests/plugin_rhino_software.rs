@@ -3,8 +3,7 @@ use desktop_core::plugins::{
     rhino::{
         software::{assess, detect_from_evidence},
         state::{
-            AttachmentStateV1, ConnectionStateV1, InstallationStateV1, RhinoPackageState,
-            SoftwareStateV1,
+            InstallationStateV1, RhinoPackageState, SoftwareStateV1,
         },
     },
 };
@@ -103,7 +102,7 @@ fn public_identity_is_opaque_and_contains_no_install_paths() {
 }
 
 #[test]
-fn public_state_keeps_software_install_connection_and_attachment_independent() {
+fn native_installation_state_does_not_claim_a_software_connection() {
     let root = tempfile::tempdir().unwrap();
     let state = RhinoPackageState::open(root.path()).unwrap();
     let initial = state.snapshot().unwrap();
@@ -112,8 +111,8 @@ fn public_state_keeps_software_install_connection_and_attachment_independent() {
         initial.installation_state,
         InstallationStateV1::NotInstalled
     );
-    assert_eq!(initial.connection_state, ConnectionStateV1::WaitingForRhino);
-    assert_eq!(initial.attachment_state, AttachmentStateV1::Detached);
+    assert!(!serde_json::to_value(&initial).unwrap().to_string().contains("connection"));
+    assert!(!serde_json::to_value(&initial).unwrap().to_string().contains("attachment"));
 
     state.set_software(SoftwareStateV1::Compatible).unwrap();
     state
@@ -125,6 +124,6 @@ fn public_state_keeps_software_install_connection_and_attachment_independent() {
         updated.installation_state,
         InstallationStateV1::ActivationPending
     );
-    assert_eq!(updated.connection_state, ConnectionStateV1::WaitingForRhino);
-    assert_eq!(updated.attachment_state, AttachmentStateV1::Detached);
+    assert!(!serde_json::to_value(&updated).unwrap().to_string().contains("connection"));
+    assert!(!serde_json::to_value(&updated).unwrap().to_string().contains("attachment"));
 }

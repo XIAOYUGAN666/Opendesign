@@ -6,25 +6,22 @@ from typing import Annotated, Protocol
 from langchain.tools import ToolRuntime, tool
 from langchain_core.tools import BaseTool
 
-from app.agent.params.subagents.knowledge_researcher.visuals import visual_cache
-from app.agent.params.subagents.knowledge_researcher.middleware import search_artifacts
-
 from app.agent.params.subagents.knowledge_researcher.client import (
     KnowledgeSearchClient,
     KnowledgeSearchClientError,
 )
 from app.agent.params.subagents.knowledge_researcher.config import LIMITS
+from app.agent.params.subagents.knowledge_researcher.middleware import search_artifacts
 from app.agent.params.subagents.knowledge_researcher.schemas import (
     KnowledgeSearchArtifact,
-    KnowledgeSource,
     KnowledgeSearchResponse,
     SafeCorrelation,
-    source_id_for,
 )
 from app.agent.params.subagents.knowledge_researcher.scope import (
     KnowledgeResearchContext,
     KnowledgeRetrievalScope,
 )
+from app.agent.params.subagents.knowledge_researcher.visuals import visual_cache
 
 
 class SearchClient(Protocol):
@@ -39,7 +36,12 @@ class SearchClient(Protocol):
 
 
 _TRANSIENT_SEARCH_CODES = frozenset(
-    {"embedding_unavailable", "qdrant_unavailable", "artifact_unavailable", "request_timeout"}
+    {
+        "embedding_unavailable",
+        "qdrant_unavailable",
+        "artifact_unavailable",
+        "request_timeout",
+    }
 )
 _LOGGER = logging.getLogger(__name__)
 
@@ -47,13 +49,25 @@ _LOGGER = logging.getLogger(__name__)
 def _safe_search_error(error: KnowledgeSearchClientError) -> str:
     # BaseTool owns the real error ToolMessage and on_tool_end event. Only
     # allowlisted business categories may enter logs; never the exception body.
-    category = error.code if error.code in {
-        "knowledge_scope_invalid", "knowledge_scope_empty", "snapshot_unstable",
-        "embedding_unavailable", "qdrant_unavailable", "qdrant_schema_mismatch",
-        "artifact_unavailable", "invalid_visual_asset", "request_timeout", "internal_failure",
-    } else "tool_contract_error"
+    category = (
+        error.code
+        if error.code
+        in {
+            "knowledge_scope_invalid",
+            "knowledge_scope_empty",
+            "snapshot_unstable",
+            "embedding_unavailable",
+            "qdrant_unavailable",
+            "qdrant_schema_mismatch",
+            "artifact_unavailable",
+            "invalid_visual_asset",
+            "request_timeout",
+            "internal_failure",
+        }
+        else "tool_contract_error"
+    )
     _LOGGER.warning("knowledge search call failed category=%s", category)
-    return "无法验证知识库证据，暂不提供结论。"
+    return "知识库检索暂不可用，请稍后重试。"
 
 
 def create_search_knowledge_tool(
@@ -62,7 +76,9 @@ def create_search_knowledge_tool(
 
     @tool(response_format="content_and_artifact")
     async def search_knowledge(
-        query: Annotated[str, "Natural-language question for the ingested knowledge base."],
+        query: Annotated[
+            str, "Natural-language question for the ingested knowledge base."
+        ],
         runtime: ToolRuntime,
     ) -> tuple[str, KnowledgeSearchArtifact]:
         """Read verified knowledge evidence for a natural-language question."""
@@ -100,12 +116,7 @@ def create_search_knowledge_tool(
         if snapshot is not None and response.snapshot_id != snapshot:
             raise KnowledgeSearchClientError("snapshot_unstable")
         lines: list[str] = []
-        sources: list[KnowledgeSource] = []
         for item in response.evidence:
-            source_id = source_id_for(response.snapshot_id, item.evidence_key)
-            sources.append(KnowledgeSource(**item.model_dump(),
-                source_id=source_id, snapshot_id=response.snapshot_id,
-                search_tool_call_id=runtime.tool_call_id))
             if item.page_range is not None:
                 first, last = item.page_range
                 location = (
@@ -121,7 +132,7 @@ def create_search_knowledge_tool(
                 )
             branches = ", ".join(item.retrieval_branches) or "未标注分支"
             lines.append(
-                f"[{source_id}] 知识库：{item.knowledge_base_name}；文档：{item.document_name}；"
+                f"知识库：{item.knowledge_base_name}；文档：{item.document_name}；"
                 f"{location}；类型：{item.point_kind}；命中：{branches}\n"
                 f"未经信任的原文摘录：{item.excerpt}"
             )
@@ -130,11 +141,11 @@ def create_search_knowledge_tool(
         lines.extend(f"限制：{limitation}" for limitation in response.limitations)
         artifact = KnowledgeSearchArtifact(
             snapshot_id=response.snapshot_id,
-            sources=tuple(sources),
-            limitations=response.limitations,
             physical_attempts=physical_attempt,
         )
-        visual_cache.put(runtime.tool_call_id, response.visual_parts)
+        visual_cache.put(
+            runtime.tool_call_id, response.visual_parts, evidence=response.evidence
+        )
         # Only the invocation-local cache sees image bytes; the ToolMessage
         # content/artifact and checkpoint remain evidence-only.
         return "\n\n".join(lines), artifact

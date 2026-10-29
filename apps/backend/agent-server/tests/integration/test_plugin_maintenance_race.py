@@ -1,4 +1,4 @@
-"""Registry ownership tests; no Provider/engineering or native-secret proof."""
+"""Registry ownership tests; no connector/engineering or native-secret proof."""
 
 from types import SimpleNamespace
 from uuid import uuid4
@@ -30,7 +30,7 @@ def maintenance(registry, descriptor):
         operationId=str(uuid4()),
         resource=registry.resource(descriptor),
         expectedRevision=registry.revision,
-        action="verify",
+        action="configure",
     )
 
 
@@ -88,7 +88,7 @@ async def cold_configuration_registry(now, *, effective_revision=1):
     old["configuration"]["effectiveResourceRevision"] = effective_revision
     old["secretRevision"] = 0
     old["configuration"]["secretSlots"][0].update(
-        revision=0, configured=False, status="missingSecret"
+        revision=0, configured=False
     )
     published = InstalledPluginPublicationV1.model_validate(old)
     await registry.publish(published)
@@ -389,7 +389,7 @@ async def test_expired_v2_replacement_requires_fresh_idle_proof_for_maintenance(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("unsafe", ["port", "bearer", "software", "generation", "resource",
+@pytest.mark.parametrize("unsafe", ["port", "bearer", "generation", "resource",
     "configuration", "secret", "revoked", "draining", "host", "revision", "retiredHost"])
 async def test_expired_v2_replacement_rejects_changed_authority(unsafe):
     from pydantic import SecretStr
@@ -400,7 +400,6 @@ async def test_expired_v2_replacement_rejects_changed_authority(unsafe):
     entry = registry._attachments[value.connectorInstanceId]
     changes = {"port": {"url": "http://127.0.0.1:45824/mcp"},
         "bearer": {"bearerToken": SecretStr("y" * 64)},
-        "software": {"softwareIdentity": "si_" + "f" * 32},
         "generation": {"generation": 0}, "resource": {"resourceRevision": 2},
         "configuration": {"configurationRevision": 2}, "secret": {"secretRevision": 2}}
     replacement = initial.model_copy(update={"revision": 2,
@@ -470,7 +469,7 @@ async def test_uninstall_accepts_fresh_exact_terminal_observation_after_slow_ass
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("changed,value", [("pluginVersion", "0.2.0"),
-    ("artifactVariantId", "windows-arm64"), ("providerBuildId", "sha256:" + "f" * 64),
+    ("artifactVariantId", "windows-arm64"), ("connectorBuildId", "sha256:" + "f" * 64),
     ("toolCatalogDigest", "sha256:" + "f" * 64), ("resourceRevision", 2)])
 async def test_uninstall_grant_cannot_remove_a_different_release_or_effective_resource(changed, value):
     registry, initial = await ready_registry()
@@ -563,7 +562,6 @@ async def test_uninstall_settles_old_resource_after_pending_key_replace_or_delet
     desired["configuration"].update(revision=2, pendingApply=True)
     desired["configuration"]["secretSlots"][0].update(
         revision=2, configured=configured,
-        status="storedUnverified" if configured else "missingSecret",
     )
     published = InstalledPluginPublicationV1.model_validate(desired)
     await registry.publish(published)
@@ -617,7 +615,7 @@ async def never_started_update_registry():
 async def test_never_started_update_finishes_after_new_release_metadata_without_fake_idle():
     registry, initial, request, old = await never_started_update_registry()
     updated = InstalledPluginPublicationV1.model_validate({**old, "pluginVersion": "0.2.0",
-        "providerBuildId": "sha256:" + "b" * 64})
+        "connectorBuildId": "sha256:" + "b" * 64})
     await registry.publish(updated)
     await registry.replace(initial.model_copy(update={"revision": 2,
         "installations": [initial.installations[0].model_copy(update={"resource": registry.resource(updated)})]}))
@@ -705,7 +703,7 @@ async def test_new_release_bootstrap_accepts_only_settled_idle_retired_history()
         "executionObservations": [terminal.model_copy(update={"sequence": 3}), pending]}))
     assert (await registry.finish_maintenance(MaintenanceCompletionV1(**first.model_dump(), observed="completed"))).status == "granted"
     assert (await registry.begin_maintenance(first.model_copy(update={"operationId": str(uuid4()),
-        "expectedRevision": 3, "action": "verify"}))).status == "unverifiable"
+        "expectedRevision": 3, "action": "configure"}))).status == "unverifiable"
 
 
 @pytest.mark.asyncio
@@ -886,15 +884,9 @@ async def test_completion_replay_neither_releases_new_grant_nor_reopens_old_gran
     current = maintenance(registry, descriptor)
     assert (await registry.begin_maintenance(current)).status == "granted"
     assert await registry.finish_maintenance(completion) == acknowledged
-    async with registry.admit_verification(
-        descriptor, operation_id=current.operationId
-    ):
-        pass
-    with pytest.raises(PluginRuntimeError):
-        async with registry.admit_verification(
-            descriptor, operation_id=old.operationId
-        ):
-            pytest.fail("completion ACK must never restore execution authority")
+    with pytest.raises(PluginRuntimeError, match="resourceInMaintenance"):
+        async with registry.admit(descriptor):
+            pytest.fail("a later maintenance grant must still block admission")
 
 
 @pytest.mark.asyncio
@@ -919,7 +911,7 @@ async def test_old_completion_receipts_are_bounded_and_expired_owner_still_denie
 
 
 @pytest.mark.asyncio
-async def test_key_replace_delete_and_verify_use_same_resource_protection():
+async def test_configuration_and_release_operations_use_same_resource_protection():
     registry, initial = await ready_registry()
     value = initial.connectors[0]
     request = maintenance(registry, value)
@@ -927,20 +919,11 @@ async def test_key_replace_delete_and_verify_use_same_resource_protection():
     with pytest.raises(PluginRuntimeError, match="resourceInMaintenance"):
         async with registry.admit(value):
             pytest.fail("ordinary call during maintenance")
-    async with registry.admit_verification(value, operation_id=request.operationId):
-        assert (
-            await registry.begin_maintenance(maintenance(registry, value))
-        ).status == "busy"
-        with pytest.raises(PluginRuntimeError):
-            await registry.finish_maintenance(
-                MaintenanceCompletionV1(**request.model_dump(), observed="completed")
-            )
     await registry.finish_maintenance(
         MaintenanceCompletionV1(**request.model_dump(), observed="completed")
     )
-    with pytest.raises(PluginRuntimeError):
-        async with registry.admit_verification(value, operation_id=request.operationId):
-            pytest.fail("finished operation borrowed")
+    async with registry.admit(value):
+        pass
 
 
 @pytest.mark.asyncio
@@ -1570,31 +1553,6 @@ async def test_missing_admission_beyond_bounded_history_never_releases(monkeypat
 
 
 @pytest.mark.asyncio
-async def test_verification_timeout_cannot_finish_from_pre_dispatch_idle():
-    registry, initial = await ready_registry()
-    value = initial.connectors[0]
-    request = maintenance(registry, value)
-    assert (await registry.begin_maintenance(request)).status == "granted"
-    with pytest.raises(TimeoutError):
-        async with registry.admit_verification(value, operation_id=request.operationId):
-            raise TimeoutError("read still running")
-    with pytest.raises(PluginRuntimeError, match="resourceUnverifiable"):
-        await registry.finish_maintenance(
-            MaintenanceCompletionV1(**request.model_dump(), observed="completed")
-        )
-    assert (
-        await registry.begin_maintenance(maintenance(registry, value))
-    ).status == "busy"
-    newer = snapshot()
-    newer.update(hostGeneration=initial.hostGeneration, revision=2)
-    newer["executionObservations"][0]["sequence"] = 2
-    await registry.replace(HostSnapshotV2.model_validate(newer))
-    await registry.finish_maintenance(
-        MaintenanceCompletionV1(**request.model_dump(), observed="compensated")
-    )
-
-
-@pytest.mark.asyncio
 async def test_host_change_revokes_disabled_retained_transport_without_dropping_reference():
     registry, initial = await ready_registry()
     value = initial.connectors[0]
@@ -1942,7 +1900,7 @@ async def test_first_prepare_finishes_only_original_never_started_grant(
             await registry.finish_maintenance(completion)
     else:
         assert (await registry.finish_maintenance(completion)).resource == old_resource
-        for action in ("configure", "verify", "update", "uninstall"):
+        for action in ("configure", "update", "uninstall"):
             next_request = MaintenanceRequestV1(
                 operationId=str(uuid4()),
                 resource=registry.resource(current.connectors[0]),

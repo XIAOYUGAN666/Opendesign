@@ -238,7 +238,7 @@ fn execute_windows(command: YakCommand) -> Result<YakOutput, PluginError> {
                 reap_child(&mut child);
                 let _ = stdout_thread.join();
                 let _ = stderr_thread.join();
-                return Err(PluginError::ProviderStartFailed);
+                return Err(PluginError::ConnectorStartFailed);
             }
             None => thread::sleep(Duration::from_millis(20)),
         }

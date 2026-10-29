@@ -7,7 +7,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import type { PluginViewV2 } from "@/lib/plugins/generated/host-contract.v3";
+import type { PluginViewV3 } from "@/lib/plugins/generated/host-contract.v3";
 import { pluginConnectionStatus } from "@/lib/plugins/plugin-error-guidance";
 import { Badge } from "@/components/ui/badge";
 
@@ -15,7 +15,7 @@ export function PluginItem({
   plugin,
   onSelect,
 }: {
-  readonly plugin: PluginViewV2;
+  readonly plugin: PluginViewV3;
   readonly onSelect: () => void;
 }) {
   const state = plugin.installationState;

@@ -1,4 +1,4 @@
-"""Start/observe an independently built fixture; never import its Provider package.
+"""Start/observe an independently built fixture; never import its connector package.
 
 The external fixture project owns its tools/schema/runtime/lock. These tests use
 only staged bytes, controlled stdin and the official loopback MCP client.
@@ -38,11 +38,11 @@ def fixture_staged_root() -> Path:
     configured = os.environ.get("MANAGED_PLUGIN_FIXTURE_STAGED")
     if configured:
         return Path(configured)
-    provider = fixture_source_root() / "provider"
-    interpreter = provider / ".venv/Scripts/python.exe"
+    connector = fixture_source_root() / "connector"
+    interpreter = connector / ".venv/Scripts/python.exe"
     if not interpreter.is_file():
         raise RuntimeError(
-            "Sync the independent fixture Provider with uv sync --frozen --extra test --extra build"
+            "Sync the independent fixture connector with uv sync --frozen --extra test --extra build"
         )
     owner = tempfile.TemporaryDirectory(prefix="managed-plugin-fixture-")
     output = Path(owner.name) / "build"
@@ -57,7 +57,7 @@ def fixture_staged_root() -> Path:
                 "--output",
                 str(output),
             ],
-            cwd=provider,
+            cwd=connector,
             check=True,
             stdout=subprocess.DEVNULL,
         )
@@ -83,21 +83,32 @@ async def managed_fixture(*, mode="metadata", package_id="fixture-engineering"):
         port = reservation.getsockname()[1]
     connector = "ci_" + uuid.uuid4().hex
     token = uuid.uuid4().hex + uuid.uuid4().hex
-    envelope = {
-        "schemaVersion": 2,
-        "mode": mode,
+    runtime_mode = "runtime" if mode == "execution" else mode
+    binding = {
+        "packageId": package_id,
+        "releaseDigest": "sha256:" + "a" * 64,
         "connectorInstanceId": connector,
         "generation": 1,
+        "configurationRevision": 1,
+        "secretRevision": 0,
+    }
+    envelope = {
+        "schemaVersion": 3,
+        "mode": runtime_mode,
+        "binding": binding,
         "bind": {"host": "127.0.0.1", "port": port, "path": "/mcp"},
         "bearerToken": token,
-        "providerBuildId": build["providerBuildId"],
+        "connectorBuildId": build["connectorBuildId"],
+        "configuration": {"lifecycleTestState": "unknown"}
+        if runtime_mode == "runtime"
+        else {},
+        "secrets": [],
+        "dataDirectory": None,
+        "nativePeer": None,
     }
     with tempfile.TemporaryDirectory(prefix="synthetic-fixture-state-") as state:
-        if mode == "execution":
-            envelope.update(
-                data={"stateDirectory": state},
-                software={"safeIdentity": "si_" + "0" * 32, "build": "synthetic-1"},
-            )
+        if runtime_mode == "runtime":
+            envelope["dataDirectory"] = state
         env = {
             key: os.environ[key]
             for key in (
@@ -125,20 +136,19 @@ async def managed_fixture(*, mode="metadata", package_id="fixture-engineering"):
             stderr=asyncio.subprocess.DEVNULL,
         )
         try:
-            process.stdin.write(json.dumps(envelope, separators=(",", ":")).encode())
+            process.stdin.write(
+                json.dumps(envelope, separators=(",", ":")).encode() + b"\n"
+            )
             await process.stdin.drain()
-            process.stdin.close()
             raw = await asyncio.wait_for(process.stdout.readline(), 30)
             if not raw:
                 raise RuntimeError("fixtureStartFailed")
             ready = json.loads(raw)
             if ready != {
-                "schemaVersion": 2,
+                "schemaVersion": 3,
                 "kind": "ready",
-                "mode": mode,
-                "connectorInstanceId": connector,
-                "generation": 1,
-                "providerBuildId": build["providerBuildId"],
+                "binding": binding,
+                "connectorBuildId": build["connectorBuildId"],
                 "port": port,
             }:
                 raise RuntimeError("invalidFixtureReady")
@@ -148,12 +158,11 @@ async def managed_fixture(*, mode="metadata", package_id="fixture-engineering"):
                     "packageId": package_id,
                     "pluginVersion": "0.1.0",
                     "artifactVariantId": "windows-x86_64-synthetic",
-                    "providerBuildId": build["providerBuildId"],
+                    "connectorBuildId": build["connectorBuildId"],
                     "generation": 1,
                     "url": f"http://127.0.0.1:{port}/mcp",
                     "bearerToken": token,
                     "toolCatalogDigest": build["toolCatalogDigest"],
-                    "softwareIdentity": "si_" + "0" * 32,
                 }
             )
             yield descriptor, Path(state), ready

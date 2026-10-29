@@ -163,6 +163,47 @@ pub struct SecretStore {
     store: Arc<dyn PluginSecretStore>,
 }
 
+/// Private authority tied to the installed release and the Host-owned child.
+pub(crate) struct BootstrapOwnerPermit<'a> {
+    binding: super::connector_control::ConnectionBindingV1,
+    store_revision: u64,
+    process: &'a mut super::runtime::ManagedConnectorProcess,
+}
+
+impl<'a> BootstrapOwnerPermit<'a> {
+    pub(crate) fn for_owned_process(
+        installed: &super::installer::InstallationRecordV2,
+        process: &'a mut super::runtime::ManagedConnectorProcess,
+        store_revision: u64,
+        configuration_revision: u64,
+        secret_revision: u64,
+    ) -> Result<Self, PluginError> {
+        let generation = process.execution_observation()?.0.generation;
+        if !process.is_running()? || generation == 0 || installed.generation.checked_add(1) != Some(generation)
+            || store_revision == 0
+            || secret_revision > MAX_REVISION
+        {
+            return Err(PluginError::RevisionConflict);
+        }
+        let binding = super::connector_control::ConnectionBindingV1 {
+                package_id: installed.release.package_id.clone(),
+                release_digest: installed.archive_digest.clone(),
+                connector_instance_id: installed.connector_instance_id.clone(),
+                generation,
+                configuration_revision,
+                secret_revision,
+            };
+        if process.owner_binding() != Some(&binding) {
+            return Err(PluginError::AttachmentRejected);
+        }
+        Ok(Self {
+            binding,
+            store_revision,
+            process,
+        })
+    }
+}
+
 impl SecretStore {
     pub fn new(installer: Arc<Installer>, store: Arc<dyn PluginSecretStore>) -> Self {
         Self { installer, store }
@@ -281,7 +322,7 @@ impl SecretStore {
                 if configuration.credential_bundle_revision()? != revisions.2 {
                     return Err(PluginError::RevisionConflict);
                 }
-                self.read_configuration_slots(package_id, configuration)
+                self.read_configuration_slots(package_id, configuration, false)
             },
         )
     }
@@ -327,15 +368,48 @@ impl SecretStore {
                     return Err(PluginError::RevisionConflict);
                 }
                 configuration.credential_bundle_revision()?;
-                self.read_configuration_slots(package_id, configuration)
+                self.read_configuration_slots(package_id, configuration, false)
             },
         )
+    }
+
+    pub(crate) fn read_for_bootstrap(
+        &self,
+        permit: &mut BootstrapOwnerPermit<'_>,
+    ) -> Result<std::collections::BTreeMap<String, NativeSecretValue>, PluginError> {
+        let binding = &permit.binding;
+        if !permit.process.is_running()? {
+            return Err(PluginError::ConnectorExited);
+        }
+        let values = self.installer.mutate_configuration(
+            &binding.package_id,
+            permit.store_revision,
+            binding.configuration_revision,
+            |configuration, _persist| {
+                let installed = self.installer.package_records()?.into_iter()
+                    .find(|record| record.release.package_id == binding.package_id)
+                    .ok_or(PluginError::InvalidContract)?;
+                if installed.connector_instance_id != binding.connector_instance_id
+                    || installed.archive_digest != binding.release_digest
+                    || binding.generation <= installed.generation
+                    || configuration.credential_bundle_revision()? != binding.secret_revision
+                {
+                    return Err(PluginError::RevisionConflict);
+                }
+                self.read_configuration_slots(&binding.package_id, configuration, true)
+            },
+        )?;
+        if !permit.process.is_running()? {
+            return Err(PluginError::ConnectorExited);
+        }
+        Ok(values)
     }
 
     fn read_configuration_slots(
         &self,
         package_id: &str,
         configuration: &super::configuration::ConfigurationRecord,
+        allow_missing: bool,
     ) -> Result<std::collections::BTreeMap<String, NativeSecretValue>, PluginError> {
         let installed = self
             .installer
@@ -369,7 +443,7 @@ impl SecretStore {
                     &value,
                 )?;
                 values.insert(definition.field_id.clone(), value);
-            } else if rules.required_secret_fields.contains(&definition.field_id) {
+            } else if !allow_missing && rules.required_secret_fields.contains(&definition.field_id) {
                 return Err(PluginError::MissingSecret);
             }
         }
@@ -440,13 +514,6 @@ impl SecretStore {
                     required_for_engineering: required,
                     configured,
                     revision,
-                    status: if configured {
-                        super::types::PluginConnectionStateV1::StoredUnverified
-                    } else if required {
-                        super::types::PluginConnectionStateV1::MissingSecret
-                    } else {
-                        super::types::PluginConnectionStateV1::Unverified
-                    },
                 })
             },
         )
@@ -550,7 +617,7 @@ impl SecretStore {
                 let release = &installed.release;
                 if resource["pluginVersion"] != release.plugin_version.to_string()
                     || resource["artifactVariantId"] != release.artifact_variant_id
-                    || resource["providerBuildId"] != release.provider_build_id
+                    || resource["connectorBuildId"] != release.connector_build_id
                     || resource["toolCatalogDigest"] != release.tool_catalog_digest
                 {
                     return Err(PluginError::AttachmentRejected);
@@ -658,13 +725,6 @@ impl SecretStore {
                         .any(|f| f == field_id),
                     configured: value.is_some(),
                     revision: record.revision,
-                    status: if value.is_some() {
-                        super::types::PluginConnectionStateV1::StoredUnverified
-                    } else if rules.required_secret_fields.iter().any(|f| f == field_id) {
-                        super::types::PluginConnectionStateV1::MissingSecret
-                    } else {
-                        super::types::PluginConnectionStateV1::Unverified
-                    },
                 })
             },
         )
@@ -687,87 +747,6 @@ impl SecretStore {
     }
     fn delete_reference(&self, reference: &CredentialReference) -> Result<(), PluginError> {
         delete_reference(self.store.as_ref(), reference)
-    }
-
-    /// Accepts only a bounded exact result from the future read-only verifier owner.
-    pub fn record_verification(
-        &self,
-        field_id: &str,
-        request: &MaintenanceRequestV1,
-        decision: &MaintenanceDecisionV1,
-        completion: &super::agent_contract_generated::MaintenanceCompletionV1,
-    ) -> Result<(), PluginError> {
-        let value = checked_completion(request, decision, completion, "verify")?;
-        let package = value["resource"]["identity"]["packageId"]
-            .as_str()
-            .ok_or(PluginError::InvalidContract)?;
-        let configuration = self.installer.configuration(package)?;
-        let slot_revision = configuration
-            .slots
-            .iter()
-            .find(|slot| slot.field_id == field_id)
-            .map_or(0, |slot| slot.revision);
-        self.record_verification_with_owner_revision(
-            field_id,
-            (
-                value["expectedRevision"]
-                    .as_u64()
-                    .ok_or(PluginError::InvalidContract)?,
-                value["resource"]["configurationRevision"]
-                    .as_u64()
-                    .ok_or(PluginError::InvalidContract)?,
-                slot_revision,
-            ),
-            request,
-            decision,
-            completion,
-        )
-    }
-
-    pub fn record_verification_with_owner_revision(
-        &self,
-        field_id: &str,
-        expected: (u64, u64, u64),
-        request: &MaintenanceRequestV1,
-        decision: &MaintenanceDecisionV1,
-        completion: &super::agent_contract_generated::MaintenanceCompletionV1,
-    ) -> Result<(), PluginError> {
-        let request = checked_completion(request, decision, completion, "verify")?;
-        let resource = &request["resource"];
-        let package = resource["identity"]["packageId"]
-            .as_str()
-            .ok_or(PluginError::InvalidContract)?;
-        let expected_bundle = resource["secretRevision"]
-            .as_u64()
-            .ok_or(PluginError::InvalidContract)?;
-        self.installer.mutate_configuration(
-            package,
-            expected.0,
-            expected.1,
-            |configuration, persist| {
-                if configuration.credential_bundle_revision()? != expected_bundle
-                    || resource["configurationRevision"].as_u64() != Some(expected.1)
-                {
-                    return Err(PluginError::RevisionConflict);
-                }
-                self.installer
-                    .validate_configuration_resource(package, resource)?;
-                let slot = configuration
-                    .slots
-                    .iter_mut()
-                    .find(|s| s.field_id == field_id)
-                    .ok_or(PluginError::MissingSecret)?;
-                if slot.revision != expected.2 || slot.pending_revision.is_some() {
-                    return Err(PluginError::RevisionConflict);
-                }
-                if self.read_reference(&slot.reference)?.is_none() {
-                    return Err(PluginError::MissingSecret);
-                }
-                slot.verified_revision = Some(slot.revision);
-                slot.verified_resource_revision = resource["resourceRevision"].as_u64();
-                persist(configuration)
-            },
-        )
     }
 
     pub fn status(
@@ -793,13 +772,6 @@ impl SecretStore {
             required_for_engineering: required,
             configured,
             revision: slot.map_or(0, |s| s.revision),
-            status: if configured {
-                super::types::PluginConnectionStateV1::StoredUnverified
-            } else if required {
-                super::types::PluginConnectionStateV1::MissingSecret
-            } else {
-                super::types::PluginConnectionStateV1::Unverified
-            },
         })
     }
 }

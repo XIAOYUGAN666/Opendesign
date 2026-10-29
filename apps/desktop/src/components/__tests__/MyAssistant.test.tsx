@@ -132,28 +132,13 @@ jest.mock("@/components/assistant-ui/elements/thread.aui", () => ({
 }));
 
 jest.mock("@/components/chat/run-activity-presentation", () => ({
+  ChatTranscript: (props:unknown) => {const {Thread}=jest.requireMock("@/components/assistant-ui/elements/thread.aui");return <Thread {...props as object}/>;},
   RootAssistantMessage: () => null,
   RunActivityFactsProvider: ({ children }: React.PropsWithChildren) => children,
   RunActivityHost: ({ children }: React.PropsWithChildren) => children,
   useRunActivityDisclosure: () => mockRunDisclosure,
 }));
-jest.mock("@/components/chat/source-presentation", () => ({
-  SourceTextPart: () => null,
-  SourceDataUI: () => null,
-}));
-jest.mock("@/components/chat/workspace-preflight-bar", () => {
-  const React = jest.requireActual<typeof import("react")>("react");
-  return {
-    WorkspacePreflightBar: () => {
-      const [open, setOpen] = React.useState(false);
-      return (
-        <button type="button" onClick={() => setOpen(true)}>
-          {open ? "项目卡片已打开" : "选择项目"}
-        </button>
-      );
-    },
-  };
-});
+
 
 jest.mock("@/hooks/use-agent-server-lifecycle", () => ({
   useAgentServerLifecycle: () => mockUseAgentServerLifecycle(),
@@ -419,26 +404,11 @@ describe("MyAssistant", () => {
   });
 
   it("keeps the workspace picker mounted across background status refreshes", () => {
-    const view = render(
-      <MyAssistantProvider>
-        <MyAssistant />
-      </MyAssistantProvider>,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "选择项目" }));
-    expect(
-      screen.getByRole("button", { name: "项目卡片已打开" }),
-    ).toBeInTheDocument();
-
-    view.rerender(
-      <MyAssistantProvider>
-        <MyAssistant />
-      </MyAssistantProvider>,
-    );
-
-    expect(
-      screen.getByRole("button", { name: "项目卡片已打开" }),
-    ).toBeInTheDocument();
+    const view=render(<MyAssistantProvider><MyAssistant/></MyAssistantProvider>);
+    fireEvent.click(screen.getByRole("combobox",{name:"选择项目"}));
+    expect(screen.getByRole("combobox",{name:"选择项目"})).toHaveAttribute("aria-expanded","true");
+    view.rerender(<MyAssistantProvider><MyAssistant/></MyAssistantProvider>);
+    expect(screen.getByRole("combobox",{name:"选择项目"})).toHaveAttribute("aria-expanded","true");
   });
 
   it("keeps LangGraph client headers stable across ready-runtime rerenders", () => {
@@ -629,7 +599,7 @@ jest.mock("@/lib/plugins/agent-client", () => ({
 
 describe("composer catalog projection", () => {
   const catalog = jest.requireActual("@/lib/plugins/browser-fixture")
-    .browserPluginCatalog as import("@/lib/plugins/generated/host-contract.v3").PluginViewV2[];
+    .browserPluginCatalog as import("@/lib/plugins/generated/host-contract.v3").PluginViewV3[];
   const plugin = (generation: number) => ({
     ...catalog[1]!,
     revision: generation,

@@ -1,4 +1,5 @@
 "use client";
+import {useThreadReadOnly} from "./thread-readonly";
 
 import {
   forwardRef,
@@ -736,6 +737,7 @@ function ToolFallbackApprovalImpl({
   forwardedRef: React.ForwardedRef<HTMLDivElement>;
   carryFocusRef: React.MutableRefObject<boolean>;
 }) {
+  const readOnly = useThreadReadOnly();
   const [submitted, setSubmitted] = useState(false);
   const voiceActive = useAuiState((s) => s.thread.voice !== undefined);
   const canAnswer = useAuiState((s) => s.thread.capabilities.answerToolCall);
@@ -829,7 +831,7 @@ function ToolFallbackApprovalImpl({
     </p>
   ) : null;
 
-  if (!canAnswer)
+  if (!canAnswer || readOnly)
     return (
       promptText && (
         <div

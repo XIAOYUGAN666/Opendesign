@@ -12,9 +12,6 @@ from uuid import UUID, uuid4
 from langchain_core.messages import BaseMessage
 from langgraph_sdk import Auth
 
-from app.agent.params.middleware.knowledge_citations.contract import (
-    VERIFIED_SOURCES_ARTIFACT_KEY,
-)
 from app.agent.run_config import (
     GRAPH_SCHEMA_VERSION,
     normalize_run_config,
@@ -35,6 +32,8 @@ from app.workspaces.thread_binding import (
     parse_thread_binding,
     validate_ui_patch,
 )
+
+VERIFIED_SOURCES_ARTIFACT_KEY = "verified_sources"
 
 auth = Auth()
 RUN_CANCEL_CONTEXT: ContextVar[tuple[UUID, UUID] | None] = ContextVar(
@@ -88,13 +87,19 @@ async def _admit_plugin_scope(thread_id, kwargs, value):
         raise ValueError("INVALID_RUN_CONFIG")
     command = kwargs.get("command")
     if isinstance(command, Mapping) and "resume" in command:
-        pending = await ApprovalStateClient(load_permission_profile_control_environment(os.environ)).read_pending(thread_id)
+        pending = await ApprovalStateClient(
+            load_permission_profile_control_environment(os.environ)
+        ).read_pending(thread_id)
         if pending is None or not pending.effective_run_context.plugin_scope_ref:
             from app.agent.plugin_runtime.registry import PluginRuntimeError
+
             raise PluginRuntimeError("scopeUnavailable")
-        scope = resolve_logical_scope(pending.effective_run_context.plugin_scope_ref, thread_id)
+        scope = resolve_logical_scope(
+            pending.effective_run_context.plugin_scope_ref, thread_id
+        )
         if scope.logical_run_id != pending.effective_run_context.logical_run_id:
             from app.agent.plugin_runtime.registry import PluginRuntimeError
+
             raise PluginRuntimeError("scopeUnavailable")
     else:
         await settle_existing_scopes(thread_id)
@@ -110,13 +115,25 @@ async def _admit_plugin_scope(thread_id, kwargs, value):
     # Official admission metadata allows later reconciliation of rejected or
     # unknown acceptance without releasing a prior Thread's active scope.
     metadata[PLUGIN_SCOPE_KEY] = scope.reference
-    metadata[PLUGIN_ADMISSION_KEY] = await get_plugin_runtime_composition().registry.register_admission(scope.reference)
+    metadata[
+        PLUGIN_ADMISSION_KEY
+    ] = await get_plugin_runtime_composition().registry.register_admission(
+        scope.reference
+    )
 
 
 def validate_public_plugin_scope(value: Any) -> None:
     """Reject server authority in every writable public envelope."""
     if isinstance(value, Mapping):
-        if {"plugin_scope_ref", "pluginScopeRef", "plugin_admission_ref", "pluginAdmissionRef", "logical_run_id", "logicalRunId", "effective_run_context"}.intersection(value):
+        if {
+            "plugin_scope_ref",
+            "pluginScopeRef",
+            "plugin_admission_ref",
+            "pluginAdmissionRef",
+            "logical_run_id",
+            "logicalRunId",
+            "effective_run_context",
+        }.intersection(value):
             raise ValueError("SERVER_PLUGIN_SCOPE_FORBIDDEN")
         for child in value.values():
             validate_public_plugin_scope(child)
@@ -128,7 +145,9 @@ def validate_public_plugin_scope(value: Any) -> None:
 def validate_client_presentation_state(state: Any) -> None:
     """Server presentation facts cannot be seeded through writable graph input."""
     if isinstance(state, Mapping):
-        if {"ui", "structured_response", VERIFIED_SOURCES_ARTIFACT_KEY}.intersection(state):
+        if {"ui", "structured_response", VERIFIED_SOURCES_ARTIFACT_KEY}.intersection(
+            state
+        ):
             raise ValueError("SERVER_PRESENTATION_STATE_FORBIDDEN")
         messages = state.get("messages") or ()
     else:
@@ -138,7 +157,13 @@ def validate_client_presentation_state(state: Any) -> None:
     if not isinstance(messages, (list, tuple)):
         return  # The official input validator owns malformed message shapes.
     for message in messages:
-        artifact = message.artifact if isinstance(message, BaseMessage) and hasattr(message, "artifact") else message.get("artifact") if isinstance(message, Mapping) else None
+        artifact = (
+            message.artifact
+            if isinstance(message, BaseMessage) and hasattr(message, "artifact")
+            else message.get("artifact")
+            if isinstance(message, Mapping)
+            else None
+        )
         if isinstance(artifact, Mapping) and VERIFIED_SOURCES_ARTIFACT_KEY in artifact:
             raise ValueError("SERVER_PRESENTATION_STATE_FORBIDDEN")
 
@@ -148,8 +173,22 @@ def validate_public_stream_mode(mode: Any) -> None:
         return
     modes = [mode] if isinstance(mode, str) else mode
     # Native v2 uses these public domain modes too. events/debug are raw paths.
-    allowed = {"values", "updates", "messages", "messages-tuple", "custom", "tools", "lifecycle", "tasks", "checkpoints"}
-    if not isinstance(modes, list) or not modes or any(not isinstance(item, str) or item not in allowed for item in modes):
+    allowed = {
+        "values",
+        "updates",
+        "messages",
+        "messages-tuple",
+        "custom",
+        "tools",
+        "lifecycle",
+        "tasks",
+        "checkpoints",
+    }
+    if (
+        not isinstance(modes, list)
+        or not modes
+        or any(not isinstance(item, str) or item not in allowed for item in modes)
+    ):
         raise ValueError("INVALID_PUBLIC_STREAM_MODE")
 
 
@@ -173,10 +212,20 @@ async def authenticate(authorization: str | None = None) -> Auth.types.MinimalUs
     supplied = _bearer_token(authorization)
     ui_token = os.environ.get("AGENT_SERVER_UI_TOKEN", "")
     if ui_token and compare_digest(supplied, ui_token):
-        return {"identity": "ui", "permissions": ["threads:ui", "plugin-runtime:ui", "skill-runtime:ui"]}
+        return {
+            "identity": "ui",
+            "permissions": ["threads:ui", "plugin-runtime:ui", "skill-runtime:ui"],
+        }
     runtime_token = os.environ.get("AGENT_SERVER_RUNTIME_TOKEN", "")
     if runtime_token and compare_digest(supplied, runtime_token):
-        return {"identity": "runtime", "permissions": ["workspace-runtime:reconcile", "plugin-runtime:host", "skill-runtime:host"]}
+        return {
+            "identity": "runtime",
+            "permissions": [
+                "workspace-runtime:reconcile",
+                "plugin-runtime:host",
+                "skill-runtime:host",
+            ],
+        }
     control_token = os.environ.get("AGENT_SERVER_CONTROL_TOKEN", "")
     if control_token and compare_digest(supplied, control_token):
         return {"identity": "control", "permissions": ["permission-profile:control"]}
@@ -249,7 +298,9 @@ def _require_execution_version(metadata: dict[str, Any]) -> None:
     try:
         require_graph_schema_version(metadata)
     except ValueError as error:
-        raise Auth.exceptions.HTTPException(status_code=409, detail=str(error)) from error
+        raise Auth.exceptions.HTTPException(
+            status_code=409, detail=str(error)
+        ) from error
 
 
 @auth.on
@@ -380,7 +431,9 @@ async def deny_thread_run(
     await _revalidate_binding(binding)
     kwargs = value.get("kwargs")
     if not isinstance(kwargs, dict):
-        raise Auth.exceptions.HTTPException(status_code=422, detail="INVALID_RUN_CONFIG")
+        raise Auth.exceptions.HTTPException(
+            status_code=422, detail="INVALID_RUN_CONFIG"
+        )
     try:
         validate_public_plugin_scope(kwargs)
         validate_public_plugin_scope(value.get("metadata"))
@@ -390,12 +443,16 @@ async def deny_thread_run(
             validate_client_presentation_state(command.get("update"))
         validate_public_stream_mode(kwargs.get("stream_mode"))
     except ValueError as error:
-        raise Auth.exceptions.HTTPException(status_code=422, detail=str(error)) from error
+        raise Auth.exceptions.HTTPException(
+            status_code=422, detail=str(error)
+        ) from error
     config = kwargs.setdefault("config", {})
     try:
         normalized = normalize_run_config(config)
     except ValueError as error:
-        raise Auth.exceptions.HTTPException(status_code=422, detail=str(error)) from error
+        raise Auth.exceptions.HTTPException(
+            status_code=422, detail=str(error)
+        ) from error
     # Runs.put retains this reference before calling auth; replacing only the
     # kwargs field would leave its earlier config reference unsanitized.
     if isinstance(config, dict):
@@ -431,12 +488,16 @@ async def allow_workspace_runtime_store(
     if _role(ctx) != "runtime":
         return False
     from app.agent.params.middleware.approval.gate import ATTEMPT_NAMESPACE
+
     candidate_namespace = tuple(namespace or ())
     if candidate_namespace[:2] == ATTEMPT_NAMESPACE:
         action = getattr(ctx, "action", None)
         if action not in {"get", "search"} or len(candidate_namespace) != 3:
             return False
-        if action == "get" and (not isinstance(value.get("key"), str) or not re.fullmatch(r"[0-9a-f]{64}", value["key"])):
+        if action == "get" and (
+            not isinstance(value.get("key"), str)
+            or not re.fullmatch(r"[0-9a-f]{64}", value["key"])
+        ):
             return False
         try:
             thread_id = UUID(candidate_namespace[2])

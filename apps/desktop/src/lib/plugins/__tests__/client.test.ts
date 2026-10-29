@@ -1,5 +1,17 @@
 import { createPluginHostClient } from "@/lib/plugins/client";
 
+it("validates the live plugin catalog with the strict generated Host schema", async () => {
+  const { browserPluginCatalog } =
+    await import("@/lib/plugins/browser-fixture");
+  const invokeImpl = jest.fn().mockResolvedValue(browserPluginCatalog);
+  const client = createPluginHostClient({
+    isTauriRuntime: () => true,
+    invokeImpl,
+  });
+
+  await expect(client.list()).resolves.toEqual(browserPluginCatalog);
+});
+
 it("validates a skill switch request before invoking the plugin owner", async () => {
   const { browserPluginCatalog } =
     await import("@/lib/plugins/browser-fixture");
@@ -105,7 +117,7 @@ it("binds image responses to the requested version and rejects remote image URLs
 
 it("accepts generic package identities and validates V3 responses", async () => {
   const view = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     packageId: "analysis-tools",
     displayName: "Analysis",
     enabled: true,
@@ -118,7 +130,12 @@ it("accepts generic package identities and validates V3 responses", async () => 
       category: "engineering",
       iconKey: "generic",
     },
-    connectionSettings: { state: "storedUnverified", secretSlots: [] },
+    secretSlots: [],
+    softwareConnection: {
+      state: "disconnected",
+      reason: "credentialMissing",
+      retryDisposition: "userAction",
+    },
   };
   const invokeImpl = jest.fn().mockResolvedValue(view);
   const client = createPluginHostClient({
@@ -204,8 +221,7 @@ it("uses every narrow mutation command with generated package requests", async (
       { fieldId: "api-key", value: "test-secret" },
     ],
     ["deleteSecret", "delete_plugin_secret", { fieldId: "api-key" }],
-    ["verifyConnection", "verify_plugin_connection", {}],
-    ["reconnect", "reconnect_plugin", {}],
+    ["connect", "connect_plugin", {}],
     ["retry", "retry_plugin", {}],
   ] as const) {
     const request = { ...base, ...fields };
@@ -228,19 +244,15 @@ it("returns safe secret status and never verifies during save", async () => {
     await import("@/lib/plugins/browser-fixture");
   const saved = {
     ...browserPluginCatalog[0],
-    connectionSettings: {
-      state: "storedUnverified",
-      secretSlots: [
-        {
-          componentId: "provider",
-          fieldId: "api-key",
-          configured: true,
-          revision: 2,
-          requiredForEngineering: true,
-          status: "storedUnverified",
-        },
-      ],
-    },
+    secretSlots: [
+      {
+        componentId: "provider",
+        fieldId: "api-key",
+        configured: true,
+        revision: 2,
+        requiredForEngineering: true,
+      },
+    ],
   };
   const invokeImpl = jest.fn().mockResolvedValue(saved);
   const client = createPluginHostClient({
@@ -258,13 +270,14 @@ it("returns safe secret status and never verifies during save", async () => {
   expect(JSON.stringify(output)).not.toContain(value);
   expect(output.engineeringReady).toBe(false);
   expect(invokeImpl).toHaveBeenCalledTimes(1);
-  await client.verifyConnection({
+  expect(invokeImpl).toHaveBeenCalledTimes(1);
+  await client.connect({
     packageId: saved.packageId,
     expectedRevision: 1,
     requestId: crypto.randomUUID(),
   });
   expect(invokeImpl).toHaveBeenLastCalledWith(
-    "verify_plugin_connection",
+    "connect_plugin",
     expect.anything(),
   );
   invokeImpl.mockRejectedValueOnce(new Error(value));

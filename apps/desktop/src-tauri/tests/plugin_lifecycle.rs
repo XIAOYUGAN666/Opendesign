@@ -37,7 +37,7 @@ async fn ready_read_ahead_and_each_following_frame_are_preserved_and_bounded() {
 #[test]
 fn status_generation_sequence_eof_and_stale_never_invent_idle() {
     use desktop_core::plugins::host::runtime::{
-        ExecutionState, ProviderExecutionViewV1, StatusObservation,
+        ExecutionState, ConnectorExecutionViewV1, StatusObservation,
     };
     use std::time::Duration;
     let mut status = StatusObservation::new(7);
@@ -46,7 +46,7 @@ fn status_generation_sequence_eof_and_stale_never_invent_idle() {
         ExecutionState::Unknown
     );
     status
-        .accept(ProviderExecutionViewV1 {
+        .accept(ConnectorExecutionViewV1 {
             generation: 7,
             sequence: 1,
             state: ExecutionState::Idle,
@@ -61,7 +61,7 @@ fn status_generation_sequence_eof_and_stale_never_invent_idle() {
         ExecutionState::Unverifiable
     );
     assert!(status
-        .accept(ProviderExecutionViewV1 {
+        .accept(ConnectorExecutionViewV1 {
             generation: 7,
             sequence: 3,
             state: ExecutionState::Idle
@@ -74,7 +74,7 @@ fn status_generation_sequence_eof_and_stale_never_invent_idle() {
     for (generation, sequence) in [(8, 1), (7, 0)] {
         let mut status = StatusObservation::new(7);
         assert!(status
-            .accept(ProviderExecutionViewV1 {
+            .accept(ConnectorExecutionViewV1 {
                 generation,
                 sequence,
                 state: ExecutionState::Idle
@@ -90,11 +90,11 @@ fn status_generation_sequence_eof_and_stale_never_invent_idle() {
 #[tokio::test]
 async fn missing_owner_decoder_and_eof_are_unverifiable() {
     use desktop_core::plugins::host::runtime::{
-        consume_provider_status, ExecutionState, StatusObservation,
+        consume_connector_status, ExecutionState, StatusObservation,
     };
     use std::sync::Mutex;
     let status = Arc::new(Mutex::new(StatusObservation::new(1)));
-    consume_provider_status(
+    consume_connector_status(
         tokio::io::BufReader::new(b"opaque-owner-frame\n".as_slice()),
         status.clone(),
         None,
@@ -133,7 +133,7 @@ fn recovery_is_bounded_and_never_replays_action() {
 #[tokio::test]
 async fn signed_owner_decoder_consumes_many_bounded_frames_then_eof_invalidates_idle() {
     use desktop_core::plugins::host::runtime::{
-        consume_provider_status, ExecutionState, ProviderExecutionViewV1, ProviderStatusDecoder,
+        consume_connector_status, ExecutionState, ConnectorExecutionViewV1, ConnectorStatusDecoder,
         StatusObservation,
     };
     use std::sync::{
@@ -141,8 +141,8 @@ async fn signed_owner_decoder_consumes_many_bounded_frames_then_eof_invalidates_
         Mutex,
     };
     struct FixtureDecoder(Arc<AtomicUsize>);
-    impl ProviderStatusDecoder for FixtureDecoder {
-        fn decode(&self, frame: &[u8]) -> Result<ProviderExecutionViewV1, PluginError> {
+    impl ConnectorStatusDecoder for FixtureDecoder {
+        fn decode(&self, frame: &[u8]) -> Result<ConnectorExecutionViewV1, PluginError> {
             self.0.fetch_add(1, Ordering::SeqCst);
             let sequence = std::str::from_utf8(frame)
                 .unwrap()
@@ -151,7 +151,7 @@ async fn signed_owner_decoder_consumes_many_bounded_frames_then_eof_invalidates_
                 .unwrap()
                 .parse()
                 .unwrap();
-            Ok(ProviderExecutionViewV1 {
+            Ok(ConnectorExecutionViewV1 {
                 generation: 1,
                 sequence,
                 state: ExecutionState::Idle,
@@ -165,7 +165,7 @@ async fn signed_owner_decoder_consumes_many_bounded_frames_then_eof_invalidates_
     }
     let status = Arc::new(Mutex::new(StatusObservation::new(1)));
     let calls = Arc::new(AtomicUsize::new(0));
-    consume_provider_status(
+    consume_connector_status(
         tokio::io::BufReader::new(input.as_bytes()),
         status.clone(),
         Some(Arc::new(FixtureDecoder(calls.clone()))),
@@ -183,15 +183,15 @@ async fn signed_owner_decoder_consumes_many_bounded_frames_then_eof_invalidates_
 #[tokio::test]
 async fn cancelling_status_reader_invalidates_previous_idle() {
     use desktop_core::plugins::host::runtime::{
-        consume_provider_status, ExecutionState, ProviderExecutionViewV1, ProviderStatusDecoder,
+        consume_connector_status, ExecutionState, ConnectorExecutionViewV1, ConnectorStatusDecoder,
         StatusObservation,
     };
     use std::{sync::Mutex, time::Duration};
     use tokio::io::AsyncWriteExt;
     struct FixtureDecoder;
-    impl ProviderStatusDecoder for FixtureDecoder {
-        fn decode(&self, _: &[u8]) -> Result<ProviderExecutionViewV1, PluginError> {
-            Ok(ProviderExecutionViewV1 {
+    impl ConnectorStatusDecoder for FixtureDecoder {
+        fn decode(&self, _: &[u8]) -> Result<ConnectorExecutionViewV1, PluginError> {
+            Ok(ConnectorExecutionViewV1 {
                 generation: 1,
                 sequence: 1,
                 state: ExecutionState::Idle,
@@ -200,7 +200,7 @@ async fn cancelling_status_reader_invalidates_previous_idle() {
     }
     let (mut writer, reader) = tokio::io::duplex(64);
     let state = Arc::new(Mutex::new(StatusObservation::new(1)));
-    let task = tokio::spawn(consume_provider_status(
+    let task = tokio::spawn(consume_connector_status(
         tokio::io::BufReader::new(reader),
         state.clone(),
         Some(Arc::new(FixtureDecoder)),

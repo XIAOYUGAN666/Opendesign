@@ -3,13 +3,13 @@ import type { PluginHostClient, PluginLifecycleHint } from "./client";
 import type {
   PluginConfigurationV1,
   PluginOperationV3,
-  PluginViewV2,
-  PluginConnectionStateV1,
+  PluginViewV3,
+  SoftwareConnectionStateV1,
 } from "./generated/host-contract.v3";
 export const pluginFixtureLabel =
   "PLUGIN_E2E_FIXTURE_ONLY：确定性浏览器夹具不会执行原生安装、凭据、MCP 或工程软件操作。";
 export const isPluginNativeRuntime = () => true;
-const plugins = new Map<string, PluginViewV2>(
+const plugins = new Map<string, PluginViewV3>(
   browserPluginCatalog.map((p) => [
     p.packageId,
     {
@@ -67,7 +67,7 @@ const operationListeners = new Set<(operation: PluginOperationV3) => void>();
 // It models Host replies, never native credentials, signed installation or MCP.
 const commands: { command: string; packageId: string }[] = [];
 const busy = new Set<string>();
-let verificationState: PluginConnectionStateV1 = "softwareUnavailable";
+let connectionState: SoftwareConnectionStateV1 = "disconnected";
 if (typeof window !== "undefined") {
   Object.assign(window, {
     __pluginE2E: {
@@ -76,8 +76,8 @@ if (typeof window !== "undefined") {
         if (value) busy.add(id);
         else busy.delete(id);
       },
-      setVerificationState(state: PluginConnectionStateV1) {
-        verificationState = state;
+      setConnectionState(state: SoftwareConnectionStateV1) {
+        connectionState = state;
       },
       patch,
       view(id: string) {
@@ -97,10 +97,10 @@ if (typeof window !== "undefined") {
 function fail(category: string): never {
   throw Object.freeze({ category });
 }
-function get(id: string): PluginViewV2 {
+function get(id: string): PluginViewV3 {
   return plugins.get(id) ?? fail("invalidContract");
 }
-function patch(id: string, update: Partial<PluginViewV2>) {
+function patch(id: string, update: Partial<PluginViewV3>) {
   const current = get(id);
   const next = { ...current, ...update, revision: current.revision + 1 };
   plugins.set(id, next);
@@ -108,6 +108,18 @@ function patch(id: string, update: Partial<PluginViewV2>) {
     listener({ packageId: id, revision: next.revision }),
   );
   return structuredClone(next);
+}
+function resetSoftwareConnection(view: PluginViewV3) {
+  return view.softwareConnection
+    ? {
+        ...view.softwareConnection,
+        state: "disconnected" as const,
+        reason: "none" as const,
+        retryDisposition: "none" as const,
+        lastCheckedAt: null,
+        lastVerifiedAt: null,
+      }
+    : null;
 }
 function check(r: { packageId: string; expectedRevision: number }) {
   if (get(r.packageId).revision !== r.expectedRevision)
@@ -154,7 +166,7 @@ function configuration(id: string): PluginConfigurationV1 {
   return {
     ...current,
     revision: p.revision,
-    secretSlots: p.connectionSettings.secretSlots,
+    secretSlots: p.secretSlots,
   };
 }
 function begin(
@@ -196,6 +208,30 @@ function begin(
       updatedAtMs: Date.now(),
     };
     operations.set(op.operationId, completed);
+    const installedPlugin = get(r.packageId);
+    const secretSlots =
+      r.packageId === "dlubal-rfem" && installedPlugin.secretSlots.length === 0
+        ? [
+            {
+              componentId: "connector",
+              fieldId: "dlubal-api-key",
+              configured: false,
+              requiredForEngineering: true,
+              revision: 0,
+            },
+          ]
+        : installedPlugin.secretSlots;
+    const softwareConnection = installedPlugin.softwareConnection;
+    const connectionAfterInstall =
+      r.packageId === "dlubal-rfem" &&
+      secretSlots.every((slot) => !slot.configured) &&
+      softwareConnection
+        ? {
+            ...softwareConnection,
+            reason: "credentialMissing" as const,
+            retryDisposition: "userAction" as const,
+          }
+        : softwareConnection;
     patch(r.packageId, {
       installationState:
         kind === "uninstall" || kind === "purge"
@@ -209,29 +245,8 @@ function begin(
           : kind === "update"
             ? get(r.packageId).enabled
             : false,
-      connectionSettings:
-        r.packageId === "dlubal-rfem"
-          ? {
-              state: get(r.packageId).connectionSettings.secretSlots.some(
-                (slot) => slot.configured,
-              )
-                ? "storedUnverified"
-                : "missingSecret",
-              secretSlots: get(r.packageId).connectionSettings.secretSlots
-                .length
-                ? get(r.packageId).connectionSettings.secretSlots
-                : [
-                    {
-                      componentId: "provider",
-                      fieldId: "dlubal-api-key",
-                      configured: false,
-                      requiredForEngineering: true,
-                      revision: 0,
-                      status: "missingSecret",
-                    },
-                  ],
-            }
-          : get(r.packageId).connectionSettings,
+      secretSlots,
+      softwareConnection: connectionAfterInstall,
       engineeringReady: false,
       mcpReady: false,
     });
@@ -335,25 +350,20 @@ export function createPluginHostClient(): PluginHostClient {
       commands.push({ command: "setSecret", packageId: r.packageId });
       if (busy.has(r.packageId)) fail("pluginBusy");
       const current = get(r.packageId);
-      const slots = current.connectionSettings.secretSlots.filter(
-        (s) => s.fieldId !== r.fieldId,
-      );
+      const slots = current.secretSlots.filter((s) => s.fieldId !== r.fieldId);
       return patch(r.packageId, {
-        connectionSettings: {
-          state: "storedUnverified",
-          secretSlots: [
-            ...slots,
-            {
-              componentId: "provider",
-              fieldId: r.fieldId,
-              configured: true,
-              requiredForEngineering: true,
-              revision: current.revision + 1,
-              status: "storedUnverified",
-            },
-          ],
-        },
+        secretSlots: [
+          ...slots,
+          {
+            componentId: "connector",
+            fieldId: r.fieldId,
+            configured: true,
+            requiredForEngineering: true,
+            revision: current.revision + 1,
+          },
+        ],
         engineeringReady: false,
+        softwareConnection: resetSoftwareConnection(current),
       });
     },
     async deleteSecret(r) {
@@ -362,55 +372,40 @@ export function createPluginHostClient(): PluginHostClient {
       if (busy.has(r.packageId)) fail("pluginBusy");
       const current = get(r.packageId);
       return patch(r.packageId, {
-        connectionSettings: {
-          state: "missingSecret",
-          secretSlots: current.connectionSettings.secretSlots.map((s) =>
-            s.fieldId === r.fieldId
-              ? { ...s, configured: false, status: "missingSecret" }
-              : s,
-          ),
-        },
+        secretSlots: current.secretSlots.map((s) =>
+          s.fieldId === r.fieldId ? { ...s, configured: false } : s,
+        ),
         engineeringReady: false,
-      });
-    },
-    async verifyConnection(r) {
-      check(r);
-      commands.push({ command: "verifyConnection", packageId: r.packageId });
-      if (
-        get(r.packageId).connectionSettings.secretSlots.some(
-          (slot) => slot.requiredForEngineering && !slot.configured,
-        )
-      )
-        fail("missingSecret");
-      return patch(r.packageId, {
-        engineeringReady: false,
-        connectionSettings: {
-          ...get(r.packageId).connectionSettings,
-          state: verificationState,
-        },
+        softwareConnection: resetSoftwareConnection(current),
       });
     },
     async retry(r) {
       check(r);
       return patch(r.packageId, {});
     },
-    async reconnect(r) {
+    async connect(r) {
       check(r);
-      commands.push({ command: "reconnect", packageId: r.packageId });
+      commands.push({ command: "connect", packageId: r.packageId });
       const current = get(r.packageId);
-      if (!current.enabled) fail("unsupportedOperation");
-      if (
-        current.connectionSettings.secretSlots.some(
-          (slot) => slot.requiredForEngineering && !slot.configured,
-        )
-      )
-        fail("missingSecret");
-      if (r.packageId === "rhino") return patch(r.packageId, {});
+      const reason = {
+        connected: "none",
+        connecting: "none",
+        disconnected: "softwareNotRunning",
+        unconfirmed: "unknown",
+      }[connectionState] as NonNullable<
+        PluginViewV3["softwareConnection"]
+      >["reason"];
       return patch(r.packageId, {
-        engineeringReady: false,
-        connectionSettings: {
-          ...current.connectionSettings,
-          state: verificationState,
+        softwareConnection: {
+          state: connectionState,
+          reason,
+          retryDisposition:
+            connectionState === "disconnected" ? "userAction" : "automatic",
+          lastCheckedAt: Math.floor(Date.now() / 1000),
+          lastVerifiedAt:
+            connectionState === "connected"
+              ? Math.floor(Date.now() / 1000)
+              : (current.softwareConnection?.lastVerifiedAt ?? null),
         },
       });
     },

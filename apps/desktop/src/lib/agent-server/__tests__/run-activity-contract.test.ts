@@ -100,3 +100,8 @@ it("public converter attaches canonical data only to its real AI identity", () =
     data: payload,
   });
 });
+
+it("accepts actual child call identity but rejects invalid scope IDs",()=>{
+ expect(parseRunActivityRecord({...run,taskToolCallId:"actual-task"})).toHaveProperty("taskToolCallId","actual-task");
+ for(const taskToolCallId of ["",123,"x".repeat(513)])expect(parseRunActivityRecord({...run,taskToolCallId})).toBeUndefined();
+});

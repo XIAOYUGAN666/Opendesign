@@ -8,12 +8,12 @@ import {
 } from "@/lib/plugins/client";
 import type {
   PluginOperationV3,
-  PluginViewV2,
+  PluginViewV3,
   SetPluginConfigurationRequestV1,
 } from "@/lib/plugins/generated/host-contract.v3";
 export type PluginLifecycleState =
   | { readonly phase: "loading" }
-  | { readonly phase: "ready"; readonly plugins: readonly PluginViewV2[] }
+  | { readonly phase: "ready"; readonly plugins: readonly PluginViewV3[] }
   | { readonly phase: "failed"; readonly error: PluginClientError };
 export type PluginOperationMap = Readonly<
   Record<string, PluginOperationV3 | undefined>

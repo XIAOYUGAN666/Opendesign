@@ -274,7 +274,7 @@ async def test_unknown_background_with_no_scope_is_not_a_maintenance_grant():
 
 
 @pytest.mark.asyncio
-async def test_releasing_ordinary_scope_preserves_verification_grant_and_blocks_new_pin():
+async def test_releasing_ordinary_scope_preserves_maintenance_grant_and_blocks_new_pin():
     registry, initial = await ready_registry()
     value = initial.connectors[0]
     await pin_asset(registry, str(uuid4()), "ordinary-scope")
@@ -286,9 +286,6 @@ async def test_releasing_ordinary_scope_preserves_verification_grant_and_blocks_
     assert (await registry.begin_maintenance(maintenance(registry, value))).status == "busy"
     with pytest.raises(PluginRuntimeError, match="^resourceInMaintenance$"):
         await pin_asset(registry, str(uuid4()), "new-scope")
-    async with registry.admit_verification(value, operation_id=request.operationId):
-        pass
-
     completion = MaintenanceCompletionV1(**request.model_dump(), observed="completed")
     assert (await registry.finish_maintenance(completion)).status == "granted"
     await pin_asset(registry, str(uuid4()), "new-scope")
@@ -296,58 +293,6 @@ async def test_releasing_ordinary_scope_preserves_verification_grant_and_blocks_
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("observation_update,replace_error", [
-    ({"sequence": 2}, None),
-    ({"sequence": 1}, "staleExecutionObservation"),
-    ({"sequence": 3, "state": "running"}, None),
-    ({"sequence": 3, "state": "unknown"}, None),
-    ({"sequence": 3, "ageMilliseconds": 5000}, None),
-    ({"sequence": 3, "generation": 2}, "generationChanged"),
-], ids=["same-sequence", "older-sequence", "running", "unknown", "expired-idle", "other-generation"])
-async def test_failed_verification_keeps_grant_until_fresh_idle_and_no_in_flight_calls(
-    observation_update, replace_error,
-):
-    registry, initial = await ready_registry(clock=lambda: 0.0)
-    value = initial.connectors[0]
-    baseline = initial.executionObservations[0].model_copy(update={"sequence": 2})
-    await registry.replace(initial.model_copy(update={"revision": 2, "executionObservations": [baseline]}))
-    request = maintenance(registry, value)
-    completion = MaintenanceCompletionV1(**request.model_dump(), observed="compensated")
-    assert (await registry.begin_maintenance(request)).status == "granted"
-    with pytest.raises(TimeoutError, match="verification result unknown"):
-        async with registry.admit_verification(value, operation_id=request.operationId):
-            raise TimeoutError("verification result unknown")
-
-    with pytest.raises(PluginRuntimeError, match="^resourceUnverifiable$"):
-        await registry.finish_maintenance(completion)
-    unsafe = baseline.model_copy(update=observation_update)
-    replacement = initial.model_copy(update={"revision": 3, "executionObservations": [unsafe]})
-    if replace_error:
-        with pytest.raises(PluginRuntimeError, match=f"^{replace_error}$"):
-            await registry.replace(replacement)
-    else:
-        await registry.replace(replacement)
-    with pytest.raises(PluginRuntimeError, match="^resourceUnverifiable$"):
-        await registry.finish_maintenance(completion)
-    assert (await registry.begin_maintenance(maintenance(registry, value))).status == "busy"
-    with pytest.raises(PluginRuntimeError, match="^resourceInMaintenance$"):
-        await pin_asset(registry, str(uuid4()), "new-scope")
-
-    # A fresh idle observation cannot settle the original operation during a call.
-    async with registry.admit_verification(value, operation_id=request.operationId):
-        fresh = baseline.model_copy(update={"sequence": 4})
-        await registry.replace(initial.model_copy(update={"revision": 4, "executionObservations": [fresh]}))
-        with pytest.raises(PluginRuntimeError, match="^resourceBusy$"):
-            await registry.finish_maintenance(completion)
-    with pytest.raises(PluginRuntimeError, match="^maintenanceOperationMismatch$"):
-        await registry.finish_maintenance(completion.model_copy(update={"operationId": str(uuid4())}))
-    with pytest.raises(PluginRuntimeError, match="^resourceInMaintenance$"):
-        await pin_asset(registry, str(uuid4()), "new-scope")
-    assert (await registry.finish_maintenance(completion)).status == "granted"
-    await pin_asset(registry, str(uuid4()), "new-scope")
-    await registry.release_scope("new-scope")
-
-
 @pytest.mark.asyncio
 async def test_authenticated_package_get_projects_only_safe_threads(application, monkeypatch):
     registry, initial = await ready_registry()

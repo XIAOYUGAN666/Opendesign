@@ -1,7 +1,7 @@
 //! Shared owned-process transport. Execution observations are local, not a wire schema.
 
 use super::{
-    process::{attach_process_tree, provider_command},
+    process::{attach_process_tree, connector_command},
     types::PluginError,
 };
 use crate::process_tree::ProcessTreeGuard;
@@ -12,7 +12,7 @@ use std::{
 };
 use tokio::{
     io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    process::{Child, ChildStdout},
+    process::{Child, ChildStdin, ChildStdout},
     task::JoinHandle,
 };
 
@@ -60,7 +60,7 @@ impl RecoveryBudget {
 /// only permission to try admission again, never permission to replay a tool or
 /// dispose of an unknown resource. No state survives the Host process.
 #[derive(Default)]
-pub(crate) struct ProviderRetry {
+pub(crate) struct ConnectorStartRetry {
     context: String,
     budget: RecoveryBudget,
     transport_attempt: u32,
@@ -73,7 +73,7 @@ pub(crate) struct ProviderRetry {
     unsupported_software: bool,
 }
 
-impl ProviderRetry {
+impl ConnectorStartRetry {
     pub fn check(&mut self, context: &str, now: Duration) -> Result<(), PluginError> {
         if self.context != context {
             // Direct, mutation-guarded preparation can observe a crash before
@@ -104,7 +104,7 @@ impl ProviderRetry {
     pub fn observe_crash(&mut self, generation: u64, now: Duration, jitter: i16) {
         if self.crashed_generation != Some(generation) {
             self.crashed_generation = Some(generation);
-            self.failed(PluginError::ProviderExited, now, jitter);
+            self.failed(PluginError::ConnectorExited, now, jitter);
         }
     }
 
@@ -128,7 +128,7 @@ impl ProviderRetry {
         }
         self.error = Some(error);
         match error {
-            PluginError::ProviderStartFailed | PluginError::ProviderExited => {
+            PluginError::ConnectorStartFailed | PluginError::ConnectorExited => {
                 self.retry_at = self
                     .budget
                     .crash_delay(now, jitter)
@@ -161,6 +161,7 @@ impl ProviderRetry {
         // Successful starts do not erase crashes in the rolling window.
     }
 
+    #[cfg(test)]
     pub fn error(&self) -> Option<PluginError> {
         if self.waiting_for_software {
             None
@@ -169,16 +170,14 @@ impl ProviderRetry {
         }
     }
 
+    #[cfg(test)]
     pub fn software_pending(&self) -> bool {
         self.waiting_for_software
     }
 
+    #[cfg(test)]
     pub fn unsupported_software(&self) -> bool {
         self.waiting_for_software && self.unsupported_software
-    }
-
-    pub fn healthy_wait(&self, now: Duration) -> bool {
-        self.error.is_none() && self.retry_at.is_some_and(|at| now < at)
     }
 
     pub fn software_unavailable(&mut self, now: Duration, jitter: i16, unsupported: bool) {
@@ -212,17 +211,17 @@ pub enum ExecutionState {
     Unverifiable,
 }
 
-/// Safe in-memory observation, deliberately neither Serialize nor a Provider wire DTO.
+/// Safe in-memory observation, deliberately neither Serialize nor a Connector wire DTO.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ProviderExecutionViewV1 {
+pub struct ConnectorExecutionViewV1 {
     pub generation: u64,
     pub sequence: u64,
     pub state: ExecutionState,
 }
 
 /// Package owner decodes its authoritative signed lifecycle contract into this local projection.
-pub trait ProviderStatusDecoder: Send + Sync + 'static {
-    fn decode(&self, frame: &[u8]) -> Result<ProviderExecutionViewV1, PluginError>;
+pub trait ConnectorStatusDecoder: Send + Sync + 'static {
+    fn decode(&self, frame: &[u8]) -> Result<ConnectorExecutionViewV1, PluginError>;
 }
 
 /// The verified installed package supplies the wire schema; the owned pipe supplies identity.
@@ -237,8 +236,8 @@ impl SchemaBoundStatusDecoder {
     }
 }
 
-impl ProviderStatusDecoder for SchemaBoundStatusDecoder {
-    fn decode(&self, frame: &[u8]) -> Result<ProviderExecutionViewV1, PluginError> {
+impl ConnectorStatusDecoder for SchemaBoundStatusDecoder {
+    fn decode(&self, frame: &[u8]) -> Result<ConnectorExecutionViewV1, PluginError> {
         if frame.len() > STATUS_FRAME_LIMIT {
             return Err(PluginError::InvalidContract);
         }
@@ -269,7 +268,7 @@ impl ProviderStatusDecoder for SchemaBoundStatusDecoder {
             Some("unverifiable") => ExecutionState::Unverifiable,
             _ => return Err(PluginError::InvalidContract),
         };
-        Ok(ProviderExecutionViewV1 {
+        Ok(ConnectorExecutionViewV1 {
             generation: revision("generation")?,
             sequence: revision("sequence")?,
             state,
@@ -283,7 +282,7 @@ pub async fn read_bounded_frame<R: AsyncBufRead + Unpin>(
 ) -> Result<Vec<u8>, PluginError> {
     read_status_frame(reader, limit)
         .await?
-        .ok_or(PluginError::ProviderExited)
+        .ok_or(PluginError::ConnectorExited)
 }
 
 async fn read_status_frame<R: AsyncBufRead + Unpin>(
@@ -292,7 +291,7 @@ async fn read_status_frame<R: AsyncBufRead + Unpin>(
 ) -> Result<Option<Vec<u8>>, PluginError> {
     read_status_transport(reader, limit)
         .await
-        .map_err(|_| PluginError::ProviderExited)
+        .map_err(|_| PluginError::ConnectorExited)
 }
 
 enum StatusReadFailure {
@@ -323,11 +322,12 @@ async fn read_status_transport<R: AsyncBufRead + Unpin>(
 }
 
 pub struct StatusObservation {
-    view: ProviderExecutionViewV1,
+    view: ConnectorExecutionViewV1,
     observed_at: Option<std::time::Instant>,
     failed: bool,
     shutdown: Option<ShutdownWatch>,
     transport_eof: bool,
+    connection_events: Option<Arc<Mutex<super::connector_events::ConnectorEventDispatcher>>>,
 }
 
 struct ShutdownWatch {
@@ -340,7 +340,7 @@ struct ShutdownWatch {
 impl StatusObservation {
     pub fn new(generation: u64) -> Self {
         Self {
-            view: ProviderExecutionViewV1 {
+            view: ConnectorExecutionViewV1 {
                 generation,
                 sequence: 0,
                 state: ExecutionState::Unknown,
@@ -349,9 +349,13 @@ impl StatusObservation {
             failed: false,
             shutdown: None,
             transport_eof: false,
+            connection_events: None,
         }
     }
-    pub fn accept(&mut self, value: ProviderExecutionViewV1) -> Result<(), PluginError> {
+    pub fn bind_connection_events(&mut self, events: Arc<Mutex<super::connector_events::ConnectorEventDispatcher>>) {
+        self.connection_events = Some(events);
+    }
+    pub fn accept(&mut self, value: ConnectorExecutionViewV1) -> Result<(), PluginError> {
         if let Some(shutdown) = &mut self.shutdown {
             shutdown.unsafe_seen |= value.state != ExecutionState::Idle;
         }
@@ -373,7 +377,7 @@ impl StatusObservation {
         self.failed = true;
         self.view.state = ExecutionState::Unverifiable;
     }
-    pub fn view(&self, freshness: Duration) -> ProviderExecutionViewV1 {
+    pub fn view(&self, freshness: Duration) -> ConnectorExecutionViewV1 {
         let mut view = self.view;
         if self
             .observed_at
@@ -384,7 +388,7 @@ impl StatusObservation {
         view
     }
 
-    pub fn snapshot(&self) -> (ProviderExecutionViewV1, u64) {
+    pub fn snapshot(&self) -> (ConnectorExecutionViewV1, u64) {
         (
             self.view(STATUS_FRESHNESS),
             self.observed_at.map_or(5000, |observed| {
@@ -429,7 +433,7 @@ impl StatusObservation {
     fn transport_closed(&self) -> bool {
         self.transport_eof
     }
-    fn terminal_proof(&self) -> Result<ProviderExecutionViewV1, PluginError> {
+    fn terminal_proof(&self) -> Result<ConnectorExecutionViewV1, PluginError> {
         let (view, age) = self.snapshot();
         let watch = self.shutdown.as_ref().ok_or(PluginError::ResultUnknown)?;
         if !self.reader_finished_safely()
@@ -440,7 +444,7 @@ impl StatusObservation {
         {
             return Err(PluginError::ResultUnknown);
         }
-        Ok(ProviderExecutionViewV1 {
+        Ok(ConnectorExecutionViewV1 {
             sequence: view
                 .sequence
                 .checked_add(1)
@@ -451,10 +455,10 @@ impl StatusObservation {
 }
 
 /// One reader continues from the buffered ready frame; each status frame has its own limit.
-pub async fn consume_provider_status<R: AsyncBufRead + Unpin>(
+pub async fn consume_connector_status<R: AsyncBufRead + Unpin>(
     mut reader: R,
     observation: Arc<Mutex<StatusObservation>>,
-    decoder: Option<Arc<dyn ProviderStatusDecoder>>,
+    decoder: Option<Arc<dyn ConnectorStatusDecoder>>,
 ) {
     let _guard = StatusReaderGuard(observation.clone());
     loop {
@@ -464,7 +468,18 @@ pub async fn consume_provider_status<R: AsyncBufRead + Unpin>(
         )
         .await;
         let value = match (frame, decoder.as_ref()) {
-            (Ok(Ok(Some(frame))), Some(decoder)) => decoder.decode(&frame),
+            (Ok(Ok(Some(frame))), Some(decoder)) => {
+                let kind = serde_json::from_slice::<serde_json::Value>(&frame).ok()
+                    .and_then(|value| value.get("kind").and_then(|value| value.as_str()).map(str::to_owned));
+                if matches!(kind.as_deref(), Some("connectionCheckCompleted" | "softwareConnectionChanged")) {
+                    let events = observation.lock().ok().and_then(|state| state.connection_events.clone());
+                    let valid = events.is_some_and(|events| events.lock().ok().is_some_and(|mut events| events.dispatch(&frame).is_ok()));
+                    if valid { continue; }
+                    Err(PluginError::InvalidContract)
+                } else {
+                    decoder.decode(&frame)
+                }
+            },
             (Ok(Ok(None)), _) => {
                 if let Ok(mut state) = observation.lock() {
                     state.complete_eof();
@@ -505,47 +520,41 @@ impl Drop for StatusReaderGuard {
     }
 }
 
-pub(crate) struct ManagedProviderProcess {
+pub(crate) struct ManagedConnectorProcess {
     child: Child,
     _tree: ProcessTreeGuard,
     stdout: Option<BufReader<ChildStdout>>,
     observation: Arc<Mutex<StatusObservation>>,
     reader_task: Option<JoinHandle<()>>,
+    connector_control: Option<Arc<super::connector_transport::ConnectorTransport<ChildStdin>>>,
+    owner_binding: Option<super::connector_control::ConnectionBindingV1>,
 }
 
-impl ManagedProviderProcess {
-    pub fn execution_observation(&self) -> Result<(ProviderExecutionViewV1, u64), PluginError> {
+impl ManagedConnectorProcess {
+    pub fn bind_connection_events(
+        &self,
+        events: Arc<Mutex<super::connector_events::ConnectorEventDispatcher>>,
+    ) -> Result<(), PluginError> {
+        self.observation.lock().map_err(|_| PluginError::StorageUnavailable)?.bind_connection_events(events);
+        Ok(())
+    }
+
+    pub fn execution_observation(&self) -> Result<(ConnectorExecutionViewV1, u64), PluginError> {
         self.observation
             .lock()
             .map(|observation| observation.snapshot())
             .map_err(|_| PluginError::StorageUnavailable)
     }
-    pub async fn start(
-        executable: &Path,
-        directory: &Path,
-        module: &str,
-        envelope: &[u8],
-        generation: u64,
-        timeout: Duration,
-    ) -> Result<(Self, Vec<u8>), PluginError> {
-        if envelope.is_empty() || envelope.len() > STARTUP_LIMIT || timeout.is_zero() {
-            return Err(PluginError::InvalidContract);
-        }
-        let mut process = Self::spawn_owned(executable, directory, module, generation).await?;
-        let ready = process.bootstrap(envelope, timeout).await?;
-        Ok((process, ready))
-    }
-
     pub(crate) async fn spawn_owned(
         executable: &Path,
         directory: &Path,
         module: &str,
         generation: u64,
     ) -> Result<Self, PluginError> {
-        let mut command = provider_command(executable, directory, module)?;
+        let mut command = connector_command(executable, directory, module)?;
         let mut child = command
             .spawn()
-            .map_err(|_| PluginError::ProviderStartFailed)?;
+            .map_err(|_| PluginError::ConnectorStartFailed)?;
         let tree = match attach_process_tree(child.id().ok_or(PluginError::ResultUnknown)?) {
             Ok(tree) => tree,
             Err(error) => {
@@ -561,7 +570,67 @@ impl ManagedProviderProcess {
             stdout: Some(BufReader::new(stdout)),
             observation: Arc::new(Mutex::new(StatusObservation::new(generation))),
             reader_task: None,
+            connector_control: None,
+            owner_binding: None,
         })
+    }
+
+    pub(crate) async fn spawn_connector_owned(
+        installer: &super::installer::Installer,
+        installed: &super::installer::InstallationRecordV2,
+        binding: super::connector_control::ConnectionBindingV1,
+    ) -> Result<Self, PluginError> {
+        if !binding.valid() || installed.release.startup_envelope_version != 3
+            || binding.package_id != installed.release.package_id
+            || binding.release_digest != installed.archive_digest
+            || binding.connector_instance_id != installed.connector_instance_id
+            || binding.generation <= installed.generation
+        {
+            return Err(PluginError::InvalidContract);
+        }
+        let current = installer.package_records()?.into_iter().find(|record| record.connector_instance_id == installed.connector_instance_id).ok_or(PluginError::RevisionConflict)?;
+        if current.archive_digest != installed.archive_digest || current.release != installed.release || current.generation != installed.generation {
+            return Err(PluginError::RevisionConflict);
+        }
+        let directory = installer.package_path(&installed.release)?;
+        installer.verify_package_directory(&directory, installed)?;
+        let mut process = Self::spawn_owned(&directory.join(&installed.release.entrypoint), &directory, &installed.release.module, binding.generation).await?;
+        process.owner_binding = Some(binding);
+        Ok(process)
+    }
+
+    pub(crate) fn owner_binding(&self) -> Option<&super::connector_control::ConnectionBindingV1> {
+        self.owner_binding.as_ref()
+    }
+
+    pub(crate) async fn bootstrap_v3(
+        &mut self,
+        envelope: &[u8],
+        timeout: Duration,
+    ) -> Result<Vec<u8>, PluginError> {
+        if timeout.is_zero() || self.reader_task.is_some() || self.connector_control.is_some() {
+            return Err(PluginError::InvalidContract);
+        }
+        let decoded = super::connector_control::decode_bootstrap_frame(envelope)?;
+        let binding = decoded.binding.clone();
+        if self.owner_binding.as_ref() != Some(&binding) {
+            return Err(PluginError::AttachmentRejected);
+        }
+        drop(decoded);
+        let mut stdin = self.child.stdin.take().ok_or(PluginError::ResultUnknown)?;
+        let deadline = tokio::time::Instant::now() + timeout;
+        tokio::time::timeout_at(deadline, super::connector_transport::write_bootstrap_frame(&mut stdin, envelope))
+            .await.map_err(|_| PluginError::ResultUnknown)??;
+        let events = Arc::new(Mutex::new(super::connector_events::ConnectorEventDispatcher::new(binding)));
+        self.bind_connection_events(events.clone())?;
+        self.connector_control = Some(Arc::new(super::connector_transport::ConnectorTransport::new(stdin, events)));
+        let stdout = self.stdout.as_mut().ok_or(PluginError::ResultUnknown)?;
+        tokio::time::timeout_at(deadline, read_bounded_frame(stdout, STARTUP_LIMIT))
+            .await.map_err(|_| PluginError::ResultUnknown)?
+    }
+
+    pub(crate) fn connector_control(&self) -> Option<Arc<super::connector_transport::ConnectorTransport<ChildStdin>>> {
+        self.connector_control.clone()
     }
 
     pub(crate) async fn bootstrap(
@@ -594,12 +663,12 @@ impl ManagedProviderProcess {
         Ok(ready)
     }
 
-    pub fn observe(&mut self, decoder: Option<Arc<dyn ProviderStatusDecoder>>) {
+    pub fn observe(&mut self, decoder: Option<Arc<dyn ConnectorStatusDecoder>>) {
         let Some(reader) = self.stdout.take() else {
             return;
         };
         let observation = self.observation.clone();
-        self.reader_task = Some(tokio::spawn(consume_provider_status(
+        self.reader_task = Some(tokio::spawn(consume_connector_status(
             reader,
             observation,
             decoder,
@@ -609,7 +678,7 @@ impl ManagedProviderProcess {
         self.child
             .try_wait()
             .map(|value| value.is_none())
-            .map_err(|_| PluginError::ProviderExited)
+            .map_err(|_| PluginError::ConnectorExited)
     }
     pub fn mark_unverifiable(&self) {
         if let Ok(mut state) = self.observation.lock() {
@@ -668,7 +737,7 @@ impl ManagedProviderProcess {
     pub(crate) async fn stop_protected(
         &mut self,
         timeout: Duration,
-    ) -> Result<ProviderExecutionViewV1, PluginError> {
+    ) -> Result<ConnectorExecutionViewV1, PluginError> {
         self.observation
             .lock()
             .map_err(|_| PluginError::ResultUnknown)?
@@ -717,7 +786,7 @@ impl ManagedProviderProcess {
     }
 }
 
-impl Drop for ManagedProviderProcess {
+impl Drop for ManagedConnectorProcess {
     fn drop(&mut self) {
         if let Some(task) = self.reader_task.take() {
             task.abort();
@@ -731,8 +800,8 @@ pub(crate) mod shutdown_tests {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     struct FixtureDecoder;
-    impl ProviderStatusDecoder for FixtureDecoder {
-        fn decode(&self, frame: &[u8]) -> Result<ProviderExecutionViewV1, PluginError> {
+    impl ConnectorStatusDecoder for FixtureDecoder {
+        fn decode(&self, frame: &[u8]) -> Result<ConnectorExecutionViewV1, PluginError> {
             let text = std::str::from_utf8(frame).map_err(|_| PluginError::InvalidContract)?;
             let (sequence, state) = text
                 .trim()
@@ -744,7 +813,7 @@ pub(crate) mod shutdown_tests {
                 "u" => ExecutionState::Unknown,
                 _ => return Err(PluginError::InvalidContract),
             };
-            Ok(ProviderExecutionViewV1 {
+            Ok(ConnectorExecutionViewV1 {
                 generation: 1,
                 sequence: sequence.parse().map_err(|_| PluginError::InvalidContract)?,
                 state,
@@ -754,7 +823,7 @@ pub(crate) mod shutdown_tests {
     fn watched_idle() -> Arc<Mutex<StatusObservation>> {
         let mut state = StatusObservation::new(1);
         state
-            .accept(ProviderExecutionViewV1 {
+            .accept(ConnectorExecutionViewV1 {
                 generation: 1,
                 sequence: 1,
                 state: ExecutionState::Idle,
@@ -764,9 +833,26 @@ pub(crate) mod shutdown_tests {
         Arc::new(Mutex::new(state))
     }
     #[tokio::test]
+    async fn connection_completion_does_not_interrupt_execution_status_stream() {
+        use super::super::connector_control::ConnectionBindingV1;
+        use super::super::connector_events::ConnectorEventDispatcher;
+        let binding = ConnectionBindingV1 { package_id: "fixture".into(), release_digest: format!("sha256:{}", "a".repeat(64)), connector_instance_id: format!("ci_{}", "b".repeat(32)), generation: 1, configuration_revision: 1, secret_revision: 0 };
+        let id = uuid::Uuid::new_v4();
+        let mut events = ConnectorEventDispatcher::new(binding.clone());
+        let completion = events.register(id).unwrap();
+        let events = Arc::new(Mutex::new(events));
+        let state = watched_idle();
+        state.lock().unwrap().bind_connection_events(events);
+        let event = serde_json::json!({"kind":"connectionCheckCompleted","schemaVersion":1,"operationId":id,"binding":binding,"sequence":1,"outcome":"confirmed","reason":"none","softwareInstanceId":"si_fixture"});
+        let input = format!("2:i\n{}\n3:i\n", event);
+        consume_connector_status(BufReader::new(input.as_bytes()), state.clone(), Some(Arc::new(FixtureDecoder))).await;
+        assert!(completion.await.is_ok());
+        assert_eq!(state.lock().unwrap().terminal_proof().unwrap().sequence, 4);
+    }
+    #[tokio::test]
     async fn shutdown_stream_complete_eof_preserves_only_authorized_idle() {
         let state = watched_idle();
-        consume_provider_status(
+        consume_connector_status(
             BufReader::new(&b"2:i\n"[..]),
             state.clone(),
             Some(Arc::new(FixtureDecoder)),
@@ -778,7 +864,7 @@ pub(crate) mod shutdown_tests {
             (1, 3, ExecutionState::Idle)
         );
         let ordinary = Arc::new(Mutex::new(StatusObservation::new(1)));
-        consume_provider_status(
+        consume_connector_status(
             BufReader::new(&b"1:i\n"[..]),
             ordinary.clone(),
             Some(Arc::new(FixtureDecoder)),
@@ -798,7 +884,7 @@ pub(crate) mod shutdown_tests {
             &b"2:i"[..],
         ] {
             let state = watched_idle();
-            consume_provider_status(
+            consume_connector_status(
                 BufReader::new(input),
                 state.clone(),
                 Some(Arc::new(FixtureDecoder)),
@@ -808,7 +894,7 @@ pub(crate) mod shutdown_tests {
         }
         let input = vec![b'x'; STATUS_FRAME_LIMIT + 1];
         let state = watched_idle();
-        consume_provider_status(
+        consume_connector_status(
             BufReader::new(input.as_slice()),
             state.clone(),
             Some(Arc::new(FixtureDecoder)),
@@ -819,7 +905,7 @@ pub(crate) mod shutdown_tests {
     #[tokio::test]
     async fn shutdown_stream_stale_idle_or_cancelled_reader_never_proves_terminal_safety() {
         let state = watched_idle();
-        consume_provider_status(
+        consume_connector_status(
             BufReader::new(&b""[..]),
             state.clone(),
             Some(Arc::new(FixtureDecoder)),
@@ -829,7 +915,7 @@ pub(crate) mod shutdown_tests {
         assert!(state.lock().unwrap().terminal_proof().is_err());
         let (_writer, reader) = tokio::io::duplex(64);
         let state = watched_idle();
-        let task = tokio::spawn(consume_provider_status(
+        let task = tokio::spawn(consume_connector_status(
             BufReader::new(reader),
             state.clone(),
             Some(Arc::new(FixtureDecoder)),
@@ -957,7 +1043,7 @@ pub(crate) mod shutdown_tests {
     pub(crate) async fn owned_native_fixture(
         generation: u64,
         descendant: bool,
-    ) -> ManagedProviderProcess {
+    ) -> ManagedConnectorProcess {
         owned_native_fixture_state(generation, descendant, ExecutionState::Idle).await
     }
 
@@ -965,7 +1051,7 @@ pub(crate) mod shutdown_tests {
         generation: u64,
         descendant: bool,
         execution_state: ExecutionState,
-    ) -> ManagedProviderProcess {
+    ) -> ManagedConnectorProcess {
         owned_native_fixture_source(generation, descendant, execution_state, true, false).await
     }
 
@@ -975,7 +1061,7 @@ pub(crate) mod shutdown_tests {
         execution_state: ExecutionState,
         observed: bool,
         silent: bool,
-    ) -> ManagedProviderProcess {
+    ) -> ManagedConnectorProcess {
         owned_native_fixture_with_heartbeat(
             generation,
             descendant,
@@ -990,7 +1076,7 @@ pub(crate) mod shutdown_tests {
     pub(crate) async fn owned_native_heartbeat_fixture(
         generation: u64,
         root: &std::path::Path,
-    ) -> ManagedProviderProcess {
+    ) -> ManagedConnectorProcess {
         owned_native_fixture_with_heartbeat(
             generation,
             true,
@@ -1009,7 +1095,7 @@ pub(crate) mod shutdown_tests {
         observed: bool,
         silent: bool,
         heartbeat: Option<&std::path::Path>,
-    ) -> ManagedProviderProcess {
+    ) -> ManagedConnectorProcess {
         let executable = std::env::current_exe().unwrap();
         let mut command = tokio::process::Command::new(executable);
         let function = if silent {
@@ -1058,29 +1144,31 @@ pub(crate) mod shutdown_tests {
         }
         let mut state = StatusObservation::new(generation);
         // Controlled native lifecycle component observation, deliberately not a signed
-        // Provider decoder or engineering-ready result.
+        // Connector decoder or engineering-ready result.
         state
-            .accept(ProviderExecutionViewV1 {
+            .accept(ConnectorExecutionViewV1 {
                 generation,
                 sequence: 1,
                 state: execution_state,
             })
             .unwrap();
-        let mut process = ManagedProviderProcess {
+        let mut process = ManagedConnectorProcess {
             child,
             _tree: tree,
             stdout: Some(stdout),
             observation: Arc::new(Mutex::new(state)),
             reader_task: None,
+            connector_control: None,
+            owner_binding: None,
         };
         struct NativeFixtureDecoder {
             generation: u64,
             sequence: AtomicU64,
             state: ExecutionState,
         }
-        impl ProviderStatusDecoder for NativeFixtureDecoder {
-            fn decode(&self, _: &[u8]) -> Result<ProviderExecutionViewV1, PluginError> {
-                Ok(ProviderExecutionViewV1 {
+        impl ConnectorStatusDecoder for NativeFixtureDecoder {
+            fn decode(&self, _: &[u8]) -> Result<ConnectorExecutionViewV1, PluginError> {
+                Ok(ConnectorExecutionViewV1 {
                     generation: self.generation,
                     sequence: self.sequence.fetch_add(1, Ordering::SeqCst) + 1,
                     state: self.state,
@@ -1164,7 +1252,7 @@ pub(crate) mod shutdown_tests {
     #[tokio::test]
     async fn invalid_status_keeps_bounded_reader_until_real_eof_without_restoring_idle() {
         let state = watched_idle();
-        consume_provider_status(
+        consume_connector_status(
             BufReader::new(&b"invalid\n2:i\n"[..]),
             state.clone(),
             Some(Arc::new(FixtureDecoder)),
@@ -1199,7 +1287,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires independently exported Provider schema at HOST_LIFECYCLE_SCHEMA"]
+    #[ignore = "requires independently exported Connector schema at HOST_LIFECYCLE_SCHEMA"]
     fn signed_owner_schema_status_projection_preserves_unknown_and_rejects_bad_frames() {
         let connector = format!("ci_{}", "a".repeat(32));
         let decoder = issued_decoder();
@@ -1234,7 +1322,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "requires independently exported Provider schema at HOST_LIFECYCLE_SCHEMA"]
+    #[ignore = "requires independently exported Connector schema at HOST_LIFECYCLE_SCHEMA"]
     async fn signed_owner_status_identity_gaps_staleness_and_eof_remain_unsafe() {
         let decoder = Arc::new(issued_decoder());
         let frame = |generation, sequence| {
@@ -1262,7 +1350,7 @@ mod tests {
             .unwrap()
             .accept(decoder.decode(&frame(1, 1)).unwrap())
             .unwrap();
-        consume_provider_status(BufReader::new(&b""[..]), observation.clone(), Some(decoder)).await;
+        consume_connector_status(BufReader::new(&b""[..]), observation.clone(), Some(decoder)).await;
         assert_eq!(
             observation.lock().unwrap().snapshot().0.state,
             ExecutionState::Unverifiable
@@ -1275,7 +1363,7 @@ mod tests {
             .ancestors()
             .nth(4)
             .unwrap()
-            .join("opendesign-plugins/tests/fixtures/fixture-engineering/provider");
+            .join("opendesign-plugins/tests/fixtures/fixture-engineering/connector");
         let root = tempfile::tempdir().unwrap();
         let build = root.path().join("build");
         let output = tokio::process::Command::new(source.join(".venv/Scripts/python.exe"))
@@ -1297,13 +1385,13 @@ mod tests {
         let connector = format!("ci_{}", "a".repeat(32));
         let state = root.path().join("state");
         std::fs::create_dir(&state).unwrap();
+        let binding = super::super::connector_control::ConnectionBindingV1 { package_id:"fixture-engineering".into(), release_digest:format!("sha256:{}", "b".repeat(64)), connector_instance_id:connector.clone(), generation:1, configuration_revision:1, secret_revision:0 };
         let envelope = serde_json::json!({
-            "schemaVersion":2,"mode":"execution","connectorInstanceId":connector,
-            "generation":1,"bind":{"host":"127.0.0.1","port":port,"path":"/mcp"},
+            "schemaVersion":3,"mode":"runtime","binding":binding,
+            "bind":{"host":"127.0.0.1","port":port,"path":"/mcp"},
             "bearerToken":"internal-fixture-only-bearer-0123456789abcdef",
-            "providerBuildId":identity["providerBuildId"],
-            "data":{"stateDirectory":state.to_str().unwrap()},
-            "software":{"safeIdentity":"si_fixture","build":"synthetic-1"}
+            "connectorBuildId":identity["connectorBuildId"],"configuration":{},"secrets":[],
+            "dataDirectory":state.to_str().unwrap(),"nativePeer":null
         });
         let schema: serde_json::Value = serde_json::from_slice(
             &std::fs::read(staged.join("startup-envelope.schema.json")).unwrap(),
@@ -1311,42 +1399,37 @@ mod tests {
         .unwrap();
         super::super::manifest::validate_configuration(&schema, &envelope).unwrap();
         let mut bytes = zeroize::Zeroizing::new(serde_json::to_vec(&envelope).unwrap());
-        let (mut process, ready) = ManagedProviderProcess::start(
+        let mut process = ManagedConnectorProcess::spawn_owned(
             &staged.join("runtime/python/python.exe"),
             &staged,
             "fixture_engineering.managed_bootstrap",
-            &bytes,
             1,
-            Duration::from_secs(30),
         )
         .await
         .unwrap();
+        process.owner_binding = Some(binding.clone());
+        let ready = process.bootstrap_v3(&bytes, Duration::from_secs(30)).await.unwrap();
         use zeroize::Zeroize;
         bytes.zeroize();
         let ready: serde_json::Value = serde_json::from_slice(&ready).unwrap();
         let schema: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(staged.join("lifecycle.schema.json")).unwrap())
+            serde_json::from_slice(&std::fs::read(staged.join("execution-status.schema.json")).unwrap())
                 .unwrap();
         super::super::manifest::validate_configuration(&schema, &ready).unwrap();
         assert_eq!(
             ready,
             serde_json::json!({
-                "schemaVersion":2,"kind":"ready","mode":"execution",
-                "connectorInstanceId":connector,"generation":1,
-                "providerBuildId":identity["providerBuildId"],"port":port,
+                "schemaVersion":3,"kind":"ready","binding":binding,
+                "connectorBuildId":identity["connectorBuildId"],"port":port,
             })
         );
         assert!(process.is_running().unwrap());
-        process.observe(None);
-        assert_eq!(
-            process
-                .observation
-                .lock()
-                .unwrap()
-                .view(STATUS_FRESHNESS)
-                .state,
-            ExecutionState::Unknown
-        );
+        let control = process.connector_control().unwrap();
+        process.observe(Some(Arc::new(SchemaBoundStatusDecoder::new(schema, connector))));
+        let operation_id = uuid::Uuid::new_v4();
+        let command = super::super::connector_control::ConnectorControlCommandV1::EnsureSoftwareConnection { schema_version:1, operation_id, cause:super::super::connector_control::ConnectionCauseV1::Manual, binding, deadline_ms:10000 };
+        let result = control.request_connection(command, Duration::from_secs(10)).await.unwrap();
+        assert!(matches!(result, super::super::connector_control::ConnectorEventV1::ConnectionCheckCompleted { outcome:super::super::connector_control::ConnectionOutcomeV1::Confirmed, .. }));
         assert_eq!(std::fs::read_dir(&state).unwrap().count(), 0);
         process.stop(Duration::from_secs(5)).await.unwrap();
     }
@@ -1357,14 +1440,14 @@ mod retry_tests {
 
     #[test]
     fn initial_context_binding_preserves_direct_entrypoint_crash_deadline() {
-        let mut retry = ProviderRetry::default();
+        let mut retry = ConnectorStartRetry::default();
         assert_eq!(
             retry.admit_crash(1, Duration::ZERO, 0),
-            Err(PluginError::ProviderExited)
+            Err(PluginError::ConnectorExited)
         );
         assert_eq!(
             retry.check("first bound configuration", Duration::from_millis(250)),
-            Err(PluginError::ProviderExited)
+            Err(PluginError::ConnectorExited)
         );
         assert!(retry
             .check("first bound configuration", Duration::from_secs(1))
@@ -1373,23 +1456,23 @@ mod retry_tests {
 
     #[test]
     fn late_crash_admission_charges_once_and_failed_replacement_spends_next_attempt() {
-        let mut retry = ProviderRetry::default();
+        let mut retry = ConnectorStartRetry::default();
         retry.check("a", Duration::ZERO).unwrap();
         let before = retry.observed_crash_generation();
         assert_eq!(
             retry.admit_crash(1, Duration::ZERO, 0),
-            Err(PluginError::ProviderExited)
+            Err(PluginError::ConnectorExited)
         );
         assert_ne!(retry.observed_crash_generation(), before);
         assert_eq!(
             retry.admit_crash(1, Duration::from_millis(999), 0),
-            Err(PluginError::ProviderExited)
+            Err(PluginError::ConnectorExited)
         );
         retry.admit_crash(1, Duration::from_secs(1), 0).unwrap();
         // A replacement bootstrap exits after admission. No new owned parent
         // generation was observed, so this separate failure consumes attempt 2.
         let before = retry.observed_crash_generation();
-        retry.failed(PluginError::ProviderExited, Duration::from_secs(1), 0);
+        retry.failed(PluginError::ConnectorExited, Duration::from_secs(1), 0);
         assert_eq!(retry.observed_crash_generation(), before);
         assert!(retry.check("a", Duration::from_millis(2999)).is_err());
         assert!(retry.check("a", Duration::from_secs(3)).is_ok());
@@ -1397,12 +1480,12 @@ mod retry_tests {
 
     #[test]
     fn crash_rebuilds_are_capped_across_success_and_configuration_changes() {
-        let mut retry = ProviderRetry::default();
+        let mut retry = ConnectorStartRetry::default();
         let mut now = Duration::ZERO;
         for (generation, delay) in [(1, 1), (2, 2), (3, 4), (4, 8), (5, 30)] {
             assert!(retry.check("a", now).is_ok());
             retry.observe_crash(generation, now, 0);
-            assert_eq!(retry.check("a", now), Err(PluginError::ProviderExited));
+            assert_eq!(retry.check("a", now), Err(PluginError::ConnectorExited));
             // Reobserving the same dead handle must not spend another attempt.
             retry.observe_crash(generation, now, 0);
             assert!(retry
@@ -1419,11 +1502,11 @@ mod retry_tests {
         retry.observe_crash(6, now, 0);
         assert_eq!(
             retry.check("a", now + Duration::from_secs(1000)),
-            Err(PluginError::ProviderExited)
+            Err(PluginError::ConnectorExited)
         );
         assert_eq!(
             retry.check("changed configuration", now + Duration::from_secs(1000)),
-            Err(PluginError::ProviderExited)
+            Err(PluginError::ConnectorExited)
         );
         // An explicitly admitted successful recovery can reuse its healthy
         // resource; it does not buy another automatic crash rebuild.
@@ -1432,15 +1515,15 @@ mod retry_tests {
         retry.observe_crash(7, now, 0);
         assert_eq!(
             retry.check("changed configuration", now),
-            Err(PluginError::ProviderExited)
+            Err(PluginError::ConnectorExited)
         );
         // Only explicit retry/new Host lifetime creates a fresh budget.
-        assert!(ProviderRetry::default().check("a", now).is_ok());
+        assert!(ConnectorStartRetry::default().check("a", now).is_ok());
     }
 
     #[test]
     fn admission_backoff_has_jitter_and_never_retries_unknown_or_trust_failures() {
-        let mut retry = ProviderRetry::default();
+        let mut retry = ConnectorStartRetry::default();
         let mut now = Duration::ZERO;
         retry.check("a", now).unwrap();
         for delay in [4, 8, 16, 24, 24] {
@@ -1466,7 +1549,7 @@ mod retry_tests {
 
     #[test]
     fn software_probes_resume_after_deadline_without_exposing_a_contract_failure() {
-        let mut retry = ProviderRetry::default();
+        let mut retry = ConnectorStartRetry::default();
         retry.check("a", Duration::ZERO).unwrap();
         retry.software_unavailable(Duration::ZERO, 200, false);
         retry.failed(PluginError::InvalidContract, Duration::ZERO, 0);

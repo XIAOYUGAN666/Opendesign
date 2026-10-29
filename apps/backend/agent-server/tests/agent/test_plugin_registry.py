@@ -12,10 +12,9 @@ def snapshot(*, host=None, revision=1, generation=1, connectors=True):
         "leaseTtlSeconds": 30, "connectors": [{
             "connectorInstanceId": "ci_" + "1" * 32, "packageId": "dlubal-rfem",
             "pluginVersion": "0.1.0", "artifactVariantId": "windows-x86_64-rfem-test",
-            "providerBuildId": "sha256:" + "2" * 64, "generation": generation,
+            "connectorBuildId": "sha256:" + "2" * 64, "generation": generation,
             "url": "http://127.0.0.1:8765/mcp", "bearerToken": "test_" + "a" * 40,
             "toolCatalogDigest": "sha256:" + "3" * 64,
-            "softwareIdentity": "si_" + "4" * 32,
         }] if connectors else [],
     })
 

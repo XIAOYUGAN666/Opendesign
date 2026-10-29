@@ -2,6 +2,12 @@
 
 Current unified-plugin acceptance: pending (2026-10-18).
 
+## Unified connector source check — 2026-10-29
+
+- Tauri MCP started the current OpenDesign source build. The local RFEM process was present, but the installed RFEM 0.1.1 artifact does not support startup protocol v3. Clicking “重新连接” reached the Host and returned “当前插件不支持此操作”; this is a confirmed protocol-version rejection, not a connection success.
+- No RFEM Service RPC was sent during this check. The account quota and RFEM model were not inspected or changed.
+- The unified source adapter uses only `Service.get_application_info` and `Service.close_connection`, but the signed Stable artifact has not been rebuilt and installed from this source. Live RFEM connection acceptance remains pending.
+
 ## Unified-plugin candidate — T32
 
 Native31 increment (2026-10-18): after a normal OpenDesign shutdown and restart, the original 132 messages and checkpoint `1f1cb051-a173-6d45-8279-5953fefbb71e` were preserved. One explicit verification of the retained slot completed as Connected. A later single Save and Verify intent replaced the Key through the existing password form: slot revision 2 → 3, Provider generation 4 → 5, ordinary/resource revisions both unchanged at 1. The Host completed its own transport preparation before returning the secret-save revision; strict frontend readback accepted it and one bounded SDK authentication returned Connected. The original maintenance settlement completed before the dialog showed success and re-enabled its actions. Final Host revision 39 was stable across two reads, MCP/engineering readiness true, password empty, no active plugin Thread or in-flight call. Pending save-and-verify and verify labels were independently observed without stale success. No Key plaintext was read back, no engineering write or authentication replay occurred, and TUN remained enabled. Evidence: native31 baseline655, pending658 and replacement660; the earlier Native30 CAS failure remains recorded. Host regression: 240 passed / 21 ignored, fmt and Clippy passed; the real-artifact save/replace/no-software fixture separately passed. These results close the observed Key-save self-CAS defect, not the remaining joint acceptance/publication gates.

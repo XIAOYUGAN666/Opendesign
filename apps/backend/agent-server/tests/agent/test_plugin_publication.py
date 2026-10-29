@@ -127,7 +127,4 @@ def test_publication_wire_contract_requires_raw_submission_not_internal_fingerpr
         "/InstalledPluginSubmissionV1"
     )
     assert "InstalledPluginPublicationV1" in document["components"]["schemas"]
-    assert (
-        "/plugin-runtime/connectors/{connector_id}/diagnostics/application-info"
-        in document["paths"]
-    )
+    assert not any("diagnostics" in path for path in document["paths"])

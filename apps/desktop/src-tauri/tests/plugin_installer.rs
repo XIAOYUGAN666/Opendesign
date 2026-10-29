@@ -415,7 +415,7 @@ fn no_engineering_software_or_key_still_commits_enabled_package() {
         NativeActivationStateV2::NotRequired
     );
     assert_eq!(record.secret_revision, 0);
-    assert_eq!(record.original_receipt.release.startup_envelope_version, 2);
+    assert_eq!(record.original_receipt.release.startup_envelope_version, 3);
     assert_eq!(installer.package_records().unwrap().len(), 1);
     assert!(installer.records().unwrap().installations.is_empty());
     installer.verify_package_record(&record, &trust).unwrap();
@@ -513,7 +513,7 @@ fn native_failure_and_post_commit_cancel_preserve_the_trusted_package() {
             &cancelled,
             |record, directory| {
                 assert_eq!(record.software_identity, "si_fixture");
-                assert_eq!(record.release.startup_envelope_version, 2);
+                assert_eq!(record.release.startup_envelope_version, 3);
                 assert!(directory.join("native/fixture-bridge.yak").exists());
                 Err(PluginError::ArtifactMismatch)
             },
@@ -2009,7 +2009,7 @@ fn uninstall_settlement_accepts_owned_secret_epoch_and_requires_exact_effective_
         let resource = serde_json::json!({
             "identity":{"sourceIdentity":"github:XIAOYUGAN666/opendesign-plugins","packageId":"fixture-engineering"},
             "pluginVersion":"0.1.0", "artifactVariantId":record.release.artifact_variant_id,
-            "providerBuildId":record.release.provider_build_id,"toolCatalogDigest":record.release.tool_catalog_digest,
+            "connectorBuildId":record.release.connector_build_id,"toolCatalogDigest":record.release.tool_catalog_digest,
             "configurationRevision":1,"resourceRevision":1,"secretRevision":0});
         let controls = |operation: uuid::Uuid, action: &str, resource: serde_json::Value| {
             let request = serde_json::json!({"operationId":operation.to_string(),"action":action,

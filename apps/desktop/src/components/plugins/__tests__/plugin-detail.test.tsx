@@ -9,7 +9,7 @@ jest.mock("@/components/plugins/plugins/plugin-skills-panel", () => ({
 import { createPluginAgentClient } from "@/lib/plugins/agent-client";
 import type { PluginHostClient } from "@/lib/plugins/client";
 import type {
-  PluginViewV2,
+  PluginViewV3,
   PluginOperationV3,
 } from "@/lib/plugins/generated/host-contract.v3";
 jest.mock("@/lib/plugins/agent-client", () => ({
@@ -54,9 +54,9 @@ const installOperation: PluginOperationV3 = {
   cancelRequested: false,
 };
 const missingSecretPlugin = { ...pluginWithSecret() };
-function pluginWithSecret(): PluginViewV2 {
+function pluginWithSecret(): PluginViewV3 {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     packageId: "third-package",
     displayName: "Third package",
     enabled: true,
@@ -70,23 +70,24 @@ function pluginWithSecret(): PluginViewV2 {
       category: "Engineering Design",
       iconKey: "generic",
     },
-    connectionSettings: {
-      state: "missingSecret",
-      secretSlots: [
-        {
-          componentId: "provider",
-          fieldId: "api_key",
-          requiredForEngineering: true,
-          configured: false,
-          revision: 0,
-          status: "missingSecret",
-        },
-      ],
+    secretSlots: [
+      {
+        componentId: "connector",
+        fieldId: "api_key",
+        requiredForEngineering: true,
+        configured: false,
+        revision: 0,
+      },
+    ],
+    softwareConnection: {
+      state: "disconnected",
+      reason: "credentialMissing",
+      retryDisposition: "userAction",
     },
   };
 }
-const plugin: PluginViewV2 = {
-  schemaVersion: 2,
+const plugin: PluginViewV3 = {
+  schemaVersion: 3,
   packageId: "third-package",
   displayName: "Third package",
   description: "Engineering tools",
@@ -100,7 +101,12 @@ const plugin: PluginViewV2 = {
     category: "engineering",
     iconKey: "generic",
   },
-  connectionSettings: { state: "unverified", secretSlots: [] },
+  secretSlots: [],
+  softwareConnection: {
+    state: "disconnected",
+    reason: "none",
+    retryDisposition: "none",
+  },
 };
 it("shows overview points and capabilities separately from information links", async () => {
   const openLink = jest.fn().mockResolvedValue(undefined);
@@ -164,7 +170,7 @@ it("separates overview, connector, and metadata without redundant status cards",
     within(sidebar)
       .getAllByRole("heading")
       .map((heading) => heading.textContent),
-  ).toEqual(["概览", "连接器", "管理权限", "信息"]);
+  ).toEqual(["概览", "软件连接", "管理权限", "信息"]);
   expect(
     within(screen.getByRole("region", { name: "概览" })).getByText(
       "Engineering tools",
@@ -187,7 +193,11 @@ it("test_installed_without_software_is_not_install_failure", async () => {
         ...plugin,
         installationState: "installed",
         enabled: true,
-        connectionSettings: { state: "softwareUnavailable", secretSlots: [] },
+        softwareConnection: {
+          state: "disconnected",
+          reason: "softwareNotRunning",
+          retryDisposition: "userAction",
+        },
       }}
       client={{} as PluginHostClient}
       nativeRuntime
@@ -197,7 +207,7 @@ it("test_installed_without_software_is_not_install_failure", async () => {
   await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
   expect(await screen.findByRole("menuitem", { name: "更新" })).toBeVisible();
   expect(
-    screen.getByText("软件或 API 服务暂不可用，请检查软件状态及网络连接"),
+    screen.getByText("本机软件未启动，请启动后点击重新连接。"),
   ).toBeVisible();
   expect(screen.getAllByRole("switch")).toHaveLength(1);
   expect(screen.queryByText(/安装失败/u)).not.toBeInTheDocument();
@@ -438,15 +448,12 @@ it.each([true, false])(
     const prompt = jest.fn();
     const view = {
       ...missingSecretPlugin,
-      connectionSettings: {
-        ...missingSecretPlugin.connectionSettings,
-        secretSlots: configured
-          ? missingSecretPlugin.connectionSettings.secretSlots.map((slot) => ({
-              ...slot,
-              configured: true,
-            }))
-          : [],
-      },
+      secretSlots: configured
+        ? missingSecretPlugin.secretSlots.map((slot) => ({
+            ...slot,
+            configured: true,
+          }))
+        : [],
     };
     const client = {
       install: jest.fn().mockResolvedValue(installOperation),
@@ -863,9 +870,11 @@ it("keeps a new revision busy readback when the old revision mutation rejects la
   await waitFor(() => expect(tools).toHaveBeenCalledTimes(3));
   await act(async () => rejectOld({ category: "resultUnknown" }));
   await act(async () => finishBusy(runtimeTools));
-  expect(
-    screen.getByRole("button", { name: "打开正在使用插件的会话 1" }),
-  ).toBeVisible();
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "打开正在使用插件的会话 1" }),
+    ).toBeVisible(),
+  );
 });
 it("installs a generic package with its authoritative revision", async () => {
   const install = jest.fn().mockResolvedValue({ operationId: "op" });
@@ -890,12 +899,12 @@ it("installs a generic package with its authoritative revision", async () => {
   expect(registered).toHaveBeenCalledWith({ operationId: "op" });
 });
 it.each(["repairRequired", "activationPending"] as const)(
-  "retries %s activation explicitly with the current package revision",
+  "recovers %s installation explicitly with the current package revision",
   async (installationState) => {
-    let complete!: (value: PluginViewV2) => void;
+    let complete!: (value: PluginViewV3) => void;
     const retry = jest.fn().mockImplementation(
       () =>
-        new Promise<PluginViewV2>((resolve) => {
+        new Promise<PluginViewV3>((resolve) => {
           complete = resolve;
         }),
     );
@@ -909,26 +918,29 @@ it.each(["repairRequired", "activationPending"] as const)(
       />,
     );
     expect(retry).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "连接器操作" }));
-    const button = await screen.findByRole("menuitem", { name: "重试激活" });
+    await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
+    const action =
+      installationState === "repairRequired" ? "修复安装" : "继续安装";
+    const button = await screen.findByRole("menuitem", { name: action });
     await userEvent.click(button);
     expect(retry).toHaveBeenCalledWith({
       packageId: "third-package",
       expectedRevision: 3,
       requestId: expect.any(String),
     });
-    await userEvent.click(screen.getByRole("button", { name: "连接器操作" }));
+    await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
     expect(
-      await screen.findByRole("menuitem", { name: "重试激活" }),
+      await screen.findByRole("menuitem", { name: action }),
     ).toHaveAttribute("aria-disabled", "true");
     expect(retry).toHaveBeenCalledTimes(1);
     await act(async () =>
       complete({ ...plugin, installationState: "installed", revision: 4 }),
     );
     expect(refresh).toHaveBeenCalledTimes(1);
-    expect(
-      screen.getByRole("menuitem", { name: "重试激活" }),
-    ).not.toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("menuitem", { name: action })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   },
 );
 it("continues an incomplete native update through the existing typed retry intent", async () => {
@@ -954,7 +966,7 @@ it("continues an incomplete native update through the existing typed retry inten
       onRefresh={jest.fn()}
     />,
   );
-  await userEvent.click(screen.getByRole("button", { name: "连接器操作" }));
+  await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
   await userEvent.click(
     await screen.findByRole("menuitem", { name: "继续本次更新" }),
   );
@@ -994,7 +1006,7 @@ it.each(["install", "update"] as const)(
         />,
       );
     });
-    await userEvent.click(screen.getByRole("button", { name: "连接器操作" }));
+    await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
     await userEvent.click(
       await screen.findByRole("menuitem", {
         name: kind === "install" ? "继续本次安装" : "继续本次更新",
@@ -1020,9 +1032,9 @@ it("shows a refused activation retry without replaying it", async () => {
       onRefresh={jest.fn()}
     />,
   );
-  await userEvent.click(screen.getByRole("button", { name: "连接器操作" }));
+  await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
   await userEvent.click(
-    await screen.findByRole("menuitem", { name: "重试激活" }),
+    await screen.findByRole("menuitem", { name: "修复安装" }),
   );
   await waitFor(() =>
     expect(screen.getByText(/现有任务仍在使用插件/u)).toBeVisible(),
@@ -1038,11 +1050,27 @@ it("disables activation retry outside the native runtime", async () => {
       onRefresh={jest.fn()}
     />,
   );
-  await userEvent.click(screen.getByRole("button", { name: "连接器操作" }));
+  await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
   expect(
-    await screen.findByRole("menuitem", { name: "重试激活" }),
+    await screen.findByRole("menuitem", { name: "继续安装" }),
   ).toHaveAttribute("aria-disabled", "true");
-  expect(screen.queryByLabelText("插件连接")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("连接凭据")).not.toBeInTheDocument();
+});
+it("keeps plugin operation errors out of the software connection section", () => {
+  render(
+    <PluginDetail
+      plugin={{ ...plugin, error: "downloadFailed" }}
+      client={{} as PluginHostClient}
+      nativeRuntime
+      onRefresh={jest.fn()}
+    />,
+  );
+  const connection = screen.getByRole("region", { name: "软件连接" });
+  const error = screen.getByRole("region", { name: "插件状态" });
+  expect(connection).not.toHaveTextContent(error.textContent ?? "");
+  expect(screen.getByRole("region", { name: "插件状态" })).toHaveTextContent(
+    "下载",
+  );
 });
 it("submits the overall enabled intent and reads status back", async () => {
   const setEnabled = jest.fn().mockResolvedValue(plugin);
@@ -1077,7 +1105,7 @@ it("does not offer native mutations in browser mode", () => {
     />,
   );
   expect(screen.getByRole("button", { name: "安装" })).toBeDisabled();
-  expect(screen.getByText("连接尚未验证")).toBeVisible();
+  expect(screen.getByText("等待连接")).toBeVisible();
 });
 it("does not carry pending mutation into a replacement package or clear its newer action", async () => {
   let resolveOld!: () => void;

@@ -9,7 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { newRequestId, type PluginHostClient } from "@/lib/plugins/client";
 import type {
   PluginSkillsV1,
-  PluginViewV2,
+  PluginViewV3,
 } from "@/lib/plugins/generated/host-contract.v3";
 
 export function PluginSkillsPanel({
@@ -18,7 +18,7 @@ export function PluginSkillsPanel({
   nativeRuntime,
   onRefresh,
 }: {
-  readonly plugin: PluginViewV2;
+  readonly plugin: PluginViewV3;
   readonly client: PluginHostClient;
   readonly nativeRuntime: boolean;
   readonly onRefresh?: () => Promise<void>;

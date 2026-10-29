@@ -196,10 +196,12 @@ mod generic_tests {
             desktop_core::plugins::manager::PluginInstallationStateV1::NotInstalled
         );
         assert!(!view.enabled && !view.mcp_ready && !view.engineering_ready);
-        assert_eq!(
-            view.connection_settings.state,
-            desktop_core::plugins::host::types::PluginConnectionStateV1::Unverified
-        );
+        assert!(manager
+            .get_v3("fixture-engineering")
+            .await
+            .unwrap()
+            .software_connection
+            .is_none());
         let request = desktop_core::plugins::commands::InstallPluginRequestV3 {
             package_id: "fixture-engineering".into(),
             expected_revision: view.revision,
@@ -247,15 +249,6 @@ mod generic_tests {
             manager.set_configuration(ordinary).await.unwrap_err(),
             PluginError::UnsupportedOperation
         );
-        let verify = desktop_core::plugins::commands::VerifyPluginConnectionRequestV1 {
-            package_id: "fixture-engineering".into(),
-            expected_revision: view.revision,
-            request_id: uuid::Uuid::new_v4(),
-        };
-        assert_eq!(
-            manager.verify_connection(verify).await.unwrap_err(),
-            PluginError::UnsupportedOperation
-        );
         let public = serde_json::to_string(&manager.get("fixture-engineering").unwrap()).unwrap();
         for forbidden in [
             "python.exe",
@@ -301,29 +294,18 @@ mod generic_tests {
     fn optional_secret_without_saved_fact_is_unverified_not_missing_required_secret() {
         let (_root, manager) = secret_manager(false);
         let view = manager.get("fixture-engineering").unwrap();
-        assert_eq!(
-            view.connection_settings.state,
-            desktop_core::plugins::host::types::PluginConnectionStateV1::Unverified
-        );
-        assert!(!view.connection_settings.secret_slots[0].required_for_engineering);
-        assert_eq!(
-            view.connection_settings.secret_slots[0].status,
-            desktop_core::plugins::host::types::PluginConnectionStateV1::Unverified
-        );
+        assert!(!view.secret_slots[0].required_for_engineering);
+        assert!(!view.secret_slots[0].configured);
     }
 
     #[tokio::test]
     async fn required_secret_status_is_write_only_and_never_claims_saved_or_ready() {
         use desktop_core::plugins::commands::*;
-        use desktop_core::plugins::host::types::{PluginConnectionStateV1, SecretSlotStatusV1};
+        use desktop_core::plugins::host::types::SecretSlotStatusV1;
         let (root, manager) = secret_manager(true);
         let view = manager.get("fixture-engineering").unwrap();
-        assert_eq!(
-            view.connection_settings.state,
-            PluginConnectionStateV1::MissingSecret
-        );
         assert!(view.error.is_none());
-        let slot = &view.connection_settings.secret_slots[0];
+        let slot = &view.secret_slots[0];
         assert!(slot.required_for_engineering);
         assert!(!slot.configured && !view.engineering_ready && !view.mcp_ready);
         assert_eq!(slot.revision, 0);
@@ -444,12 +426,8 @@ mod generic_tests {
         );
         assert!(!manager.get("fixture-engineering").unwrap().enabled);
         let unchanged = manager.get("fixture-engineering").unwrap();
-        assert_eq!(
-            unchanged.connection_settings.state,
-            PluginConnectionStateV1::MissingSecret
-        );
-        assert_eq!(unchanged.connection_settings.secret_slots[0].revision, 0);
-        assert!(!unchanged.connection_settings.secret_slots[0].configured);
+        assert_eq!(unchanged.secret_slots[0].revision, 0);
+        assert!(!unchanged.secret_slots[0].configured);
         assert_eq!(
             std::fs::read_dir(root.path().join("operations"))
                 .unwrap()

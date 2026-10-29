@@ -300,7 +300,6 @@ async def test_enabled_ordinary_configuration_freezes_without_forging_callable(t
         value["toolCatalogDigest"] = canonical_digest({"normalizationVersion": 1, "tools": []})
     if mode == "missing-key":
         value["configuration"]["secretSlots"][0]["configured"] = False
-        value["configuration"]["secretSlots"][0]["status"] = "missingSecret"
     if mode == "pending":
         value["configuration"]["pendingApply"] = True
     published = InstalledPluginPublicationV1.model_validate(value)
@@ -347,7 +346,7 @@ async def test_enabled_ordinary_configuration_freezes_without_forging_callable(t
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("action,expected", [("update", "busy"), ("uninstall", "busy"),
-    ("purge", "busy"), ("activate", "busy"), ("configure", "granted"), ("verify", "granted")])
+    ("purge", "busy"), ("activate", "busy"), ("configure", "granted")])
 async def test_static_scope_pins_are_action_specific(action, expected):
     from uuid import uuid4
     from app.agent.plugin_runtime.registry import PluginRegistry
@@ -374,6 +373,21 @@ async def test_static_scope_pins_are_action_specific(action, expected):
         assert (await registry.begin_maintenance(request)).threadIds == [threads[1]]
         await registry.release_scope("scope-1")
         assert (await registry.begin_maintenance(request)).status == "granted"
+
+
+def test_software_verification_is_not_a_maintenance_action():
+    from uuid import uuid4
+    from pydantic import ValidationError
+    from app.agent.plugin_runtime.types import MaintenanceRequestV1
+    from tests.agent.test_plugin_contract_schema import resource
+
+    with pytest.raises(ValidationError, match="action"):
+        MaintenanceRequestV1.model_validate({
+            "operationId": str(uuid4()),
+            "resource": resource(),
+            "expectedRevision": 1,
+            "action": "verify",
+        })
 
 
 @pytest.mark.asyncio

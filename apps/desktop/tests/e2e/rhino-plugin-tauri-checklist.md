@@ -2,6 +2,13 @@
 
 状态：T33 已按明确的工具及证明范围验收、提交并推送；T34 已按下述分层实证及明确限制验收。T35 正式签名／Stable 与 T36 最终退役另行验收。下列结论不等于 70 项工具在同一候选全部重新执行，也不等于正式发布通过。
 
+## Unified connector source check — 2026-10-29
+
+- Tauri MCP was used against the current OpenDesign source build. At the time of the check, no Rhino process was running, so a live Rhino connection or reconnection could not be confirmed.
+- The Tauri MCP debug app's installed record showed Rhino `0.1.15` while the current source manifest is `0.1.17`. Clicking “重新连接” reached the Host and returned “当前插件不支持此操作”; no authenticated Bridge connection was established.
+- The unified source now routes Rhino connection through the shared Host connector controller and authenticated Bridge. No new signed artifact was installed; the installed plugin cannot be treated as proof of the new protocol.
+- Rhino live acceptance remains pending until the unified signed candidate is installed and a running Rhino instance returns an authenticated connection result.
+
 ## 当前基线与证明边界（2026-10-20）
 
 - 真实软件文件构建为 `8.26.25349.19001`。正常 Host 更新到 `0.1.15`／发行序列14，操作 `c026c618-4c11-4f7a-9d0b-bfc8cdf05091` succeeded/completed589；官方 Yak 列表及进程实际加载的 RHP `0.1.15.0` 一致。Native50 更新后等待激活的原日志保留；后续正常 Host 启动在 Native52 完成 Bridge6 认证及真实 MCP／工程连接，不把前次等待追认为成功。

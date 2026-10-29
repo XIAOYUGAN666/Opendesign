@@ -1,7 +1,6 @@
 //! Rhino package owner: software mapping, Yak installation state, and native release policy.
 
 pub mod bridge_control;
-pub mod lifecycle;
 pub mod software;
 pub mod state;
 pub mod yak;
@@ -26,7 +25,7 @@ use self::bridge_control::{
 use self::{
     software::VerifiedRhinoInstallation,
     state::{
-        AttachmentStateV1, InstallationStateV1, JournalPhase, NativeIdentityV1,
+        InstallationStateV1, JournalPhase, NativeIdentityV1,
         NativeInstallJournalV1, NativeRecoveryAction, ReleaseIdentityV1, RhinoPackageState,
         SoftwareStateV1,
     },
@@ -208,7 +207,7 @@ impl Package {
             || release.components
                 != [
                     ComponentV1 {
-                        kind: "provider".into(),
+                        kind: "connector".into(),
                         id: Self::ID.into(),
                     },
                     ComponentV1 {
@@ -493,25 +492,11 @@ impl Package {
             return Err(PluginError::ArtifactMismatch);
         }
         self.state.remove_journal()?;
-        self.state
-            .set_installation(InstallationStateV1::NotInstalled)?;
-        self.state.set_connection_and_attachment(
-            state::ConnectionStateV1::WaitingForRhino,
-            AttachmentStateV1::Detached,
-        )
+        self.state.set_installation(InstallationStateV1::NotInstalled)
     }
 
     pub fn state(&self) -> Result<state::RhinoPublicStateV1, PluginError> {
         self.state.snapshot()
-    }
-
-    pub fn mark_native_active(&self) -> Result<(), PluginError> {
-        self.state
-            .set_installation(InstallationStateV1::Installed)?;
-        self.state.set_connection_and_attachment(
-            state::ConnectionStateV1::Connected,
-            AttachmentStateV1::Discovering,
-        )
     }
 
     pub(crate) fn observe_native_loaded(
@@ -544,20 +529,7 @@ impl Package {
             InstallationStateV1::Installed
         } else {
             InstallationStateV1::ActivationPending
-        })?;
-        self.state.set_connection_and_attachment(
-            state::ConnectionStateV1::WaitingForRhino,
-            AttachmentStateV1::Detached,
-        )
-    }
-
-    pub fn set_connection_state(
-        &self,
-        connection: state::ConnectionStateV1,
-        attachment: AttachmentStateV1,
-    ) -> Result<(), PluginError> {
-        self.state
-            .set_connection_and_attachment(connection, attachment)
+        })
     }
 
     pub fn pending_install_journal(&self) -> Result<Option<NativeInstallJournalV1>, PluginError> {

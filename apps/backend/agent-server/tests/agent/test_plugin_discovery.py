@@ -106,7 +106,10 @@ async def test_fixture_metadata_discovery_matches_typed_source_and_rejects_all_c
     )
 
     async with managed_fixture() as (descriptor, state, ready):
-        assert ready["schemaVersion"] == 2
+        assert ready["schemaVersion"] == 3
+        assert ready["kind"] == "ready"
+        assert ready["binding"]["packageId"] == descriptor.packageId
+        assert ready["connectorBuildId"] == descriptor.connectorBuildId
         async with discover_connector(descriptor) as discovered:
             assert list(discovered.descriptors) == typed_fixture_declarations()
             assert {
@@ -274,8 +277,6 @@ def v2_descriptor(package_id="dlubal-rfem", **updates):
         "generation": legacy.generation,
         "url": legacy.url,
         "bearerToken": legacy.bearerToken,
-        "softwareIdentity": legacy.softwareIdentity,
-        "connectionState": "connected",
     }
     payload["identity"] = {**payload["identity"], "packageId": package_id}
     return ConnectorDescriptorV2.model_validate({**payload, **updates})

@@ -37,7 +37,7 @@ pub struct BridgeReleaseIdentity {
     pub contract_version: u32,
     pub contract_digest: String,
     pub capability_digest: String,
-    pub provider_build_id: String,
+    pub connector_build_id: String,
     pub supported_builds: Vec<String>,
 }
 
@@ -62,7 +62,7 @@ impl BridgeReleaseIdentity {
             contract_version: native.contract_version,
             contract_digest: native.contract_digest.clone(),
             capability_digest: capability_digest.clone(),
-            provider_build_id: release.provider_build_id.clone(),
+            connector_build_id: release.connector_build_id.clone(),
             supported_builds: release.software.supported_builds.clone(),
         })
     }
@@ -219,15 +219,25 @@ pub struct BridgeSession<P> {
     generation: u64,
     port: u16,
     capability_digest: String,
-    provider_build_id: String,
+    connector_build_id: String,
     contract_digest: String,
     bridge_token: Zeroizing<String>,
-    provider_token: Zeroizing<String>,
+    connector_token: Zeroizing<String>,
     _claim: BridgeLeaseClaim,
     _client_process: Option<Arc<BridgeProcessLifetime>>,
+    software_instance_id: Option<String>,
 }
 
 impl<P> BridgeSession<P> {
+    pub fn software_instance_id(&self) -> Option<&str> {
+        self.software_instance_id.as_deref()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_test_software_instance_id(mut self, identity: String) -> Self {
+        self.software_instance_id = Some(identity);
+        self
+    }
     pub fn previous_session_state(&self) -> PreviousSessionStateV2 {
         self.previous_session_state
     }
@@ -243,8 +253,8 @@ impl<P> BridgeSession<P> {
         &self.capability_digest
     }
 
-    pub fn provider_build_id(&self) -> &str {
-        &self.provider_build_id
+    pub fn connector_build_id(&self) -> &str {
+        &self.connector_build_id
     }
 
     pub fn contract_digest(&self) -> &str {
@@ -255,15 +265,15 @@ impl<P> BridgeSession<P> {
         self.bridge_token.as_str()
     }
 
-    pub fn provider_token(&self) -> &str {
-        self.provider_token.as_str()
+    pub fn connector_token(&self) -> &str {
+        self.connector_token.as_str()
     }
 }
 
 impl<P: AsyncRead + Unpin> BridgeSession<P> {
     /// Wait until the authenticated peer closes or sends forbidden post-ready data. This is a
     /// session-lifetime read, not a framed handshake read: an idle Rhino control pipe remains
-    /// valid for the full Bridge/Provider generation.
+    /// valid for the full Bridge/Connector generation.
     pub async fn wait_for_disconnect(&mut self) -> Result<(), PluginError> {
         let mut unexpected = [0_u8; 1];
         let read = self
@@ -299,19 +309,23 @@ where
     let evidence = inspect_process(process_id).map_err(|_| PluginError::AttachmentRejected)?;
     validate_process_identity(process_id, expected_process, &evidence)?;
     let process_lifetime = evidence.process_lifetime.clone();
+    #[cfg(windows)]
+    let software_instance_id = process_lifetime.as_ref().map(|lifetime| windows::software_instance_id(lifetime, process_id)).transpose()?;
+    #[cfg(not(windows))]
+    let software_instance_id = None;
 
     let registration_bytes = read_control_frame(&mut pipe).await?;
     validate_registration(&registration_bytes, release)?;
     validate_admission_state(admission)?;
 
     let claim = state.claim(generation)?;
-    let (bridge_token, provider_token) = create_distinct_tokens()?;
+    let (bridge_token, connector_token) = create_distinct_tokens()?;
     let lease = serde_json::json!({
         "schemaVersion": 1,
         "kind": "lease",
         "generation": generation,
         "token": bridge_token.as_str(),
-        "providerBuildId": release.provider_build_id,
+        "connectorBuildId": release.connector_build_id,
         "contractDigest": release.contract_digest
     });
     write_control_frame(&mut pipe, &lease).await?;
@@ -326,12 +340,13 @@ where
         generation,
         port,
         capability_digest,
-        provider_build_id: release.provider_build_id.clone(),
+        connector_build_id: release.connector_build_id.clone(),
         contract_digest: release.contract_digest.clone(),
         bridge_token,
-        provider_token,
+        connector_token,
         _claim: claim,
         _client_process: process_lifetime,
+        software_instance_id,
     })
 }
 
@@ -345,7 +360,7 @@ struct BridgeRegistrationV1 {
     bridge_version: String,
     bridge_contract_version: u32,
     rhino_major: u32,
-    provider_build_id: String,
+    connector_build_id: String,
     contract_digest: String,
     capability_digest: String,
 }
@@ -371,8 +386,8 @@ pub fn validate_registration(
         || bridge_version != expected.bridge_version
         || !bridge_version.pre.is_empty()
         || !bridge_version.build.is_empty()
-        || registration.provider_build_id != expected.provider_build_id
-        || !valid_digest(&registration.provider_build_id)
+        || registration.connector_build_id != expected.connector_build_id
+        || !valid_digest(&registration.connector_build_id)
         || registration.contract_digest != expected.contract_digest
         || registration.capability_digest != expected.capability_digest
         || !valid_digest(&registration.contract_digest)
@@ -488,11 +503,11 @@ fn create_distinct_tokens() -> Result<(Zeroizing<String>, Zeroizing<String>), Pl
     }
 
     let bridge = token()?;
-    let provider = token()?;
-    if bridge == provider {
+    let connector = token()?;
+    if bridge == connector {
         return Err(PluginError::StorageUnavailable);
     }
-    Ok((bridge, provider))
+    Ok((bridge, connector))
 }
 
 pub struct BridgeProcessLifetime {
@@ -515,7 +530,7 @@ mod windows {
     };
     use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
     use windows_sys::Win32::{
-        Foundation::{CloseHandle, LocalFree, HANDLE, INVALID_HANDLE_VALUE, WAIT_TIMEOUT},
+        Foundation::{CloseHandle, LocalFree, FILETIME, HANDLE, INVALID_HANDLE_VALUE, WAIT_TIMEOUT},
         Security::Authorization::{
             ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
             GetSecurityInfo, SE_KERNEL_OBJECT,
@@ -531,7 +546,7 @@ mod windows {
         System::{
             Pipes::{GetNamedPipeClientProcessId, GetNamedPipeInfo, PIPE_REJECT_REMOTE_CLIENTS},
             Threading::{
-                GetCurrentProcess, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW,
+                GetCurrentProcess, GetProcessTimes, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW,
                 WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
             },
         },
@@ -539,6 +554,19 @@ mod windows {
 
     const TOKEN_LOGON_ID: u32 = 0xC000_0000;
     const TOKEN_BUFFER_LIMIT: usize = 1024 * 1024;
+
+    pub(super) fn software_instance_id(lifetime: &BridgeProcessLifetime, process_id: u32) -> Result<String, PluginError> {
+        let mut created: FILETIME = unsafe { zeroed() };
+        let mut exited: FILETIME = unsafe { zeroed() };
+        let mut kernel: FILETIME = unsafe { zeroed() };
+        let mut user: FILETIME = unsafe { zeroed() };
+        let handle = lifetime._handle.as_raw_handle().cast();
+        if unsafe { GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user) } == 0 {
+            return Err(PluginError::AttachmentRejected);
+        }
+        let ticks = (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime);
+        super::super::super::host::native_peer::software_instance_id("Rhino.exe", process_id, ticks)
+    }
 
     struct OwnedWinHandle(HANDLE);
 

@@ -13,9 +13,9 @@ fn root() -> Value {
 fn native() -> Value {
     json!({"protocolVersion":1,"platform":{"os":"windows","architecture":"x86_64"},
         "hostContract":{"min":1,"max":1},"agentContract":{"min":1,"max":1},
-        "startupEnvelopeVersion":2,"routine":{"kind":"managed-provider","version":1},
+        "startupEnvelopeVersion":3,"routine":{"kind":"managed-connector","version":1},
         "entrypoint":"runtime/python/python.exe","module":"dlubal_rfem_mcp.managed_bootstrap",
-        "components":[{"kind":"provider","id":"dlubal-rfem"}],
+        "components":[{"kind":"connector","id":"dlubal-rfem"}],
         "mcp":{"transport":"streamable-http","path":"/mcp"},
         "software":{"product":"dlubal-rfem","major":6,"supportedBuilds":["6.14.0013.249"]},
         "adapter":{"distribution":"dlubal.api","version":"2.14.13"},
@@ -82,7 +82,7 @@ fn test_manifest_receipt_identity_must_match() {
     release.as_object_mut().unwrap().remove("secretSlots");
     let digest = format!("sha256:{}", "a".repeat(64));
     for field in [
-        "providerBuildId",
+        "connectorBuildId",
         "toolCatalogDigest",
         "filesDigest",
         "sbomDigest",
@@ -107,6 +107,33 @@ fn test_manifest_receipt_identity_must_match() {
     release.package_id = "dlubal-rfem".into();
     release.plugin_version = "0.2.0".parse().unwrap();
     assert!(manifest.verify_receipt(&release).is_err());
+}
+
+#[test]
+fn signed_release_schema_accepts_the_immutable_historical_build_field() {
+    let schema = serde_json::to_value(schemars::schema_for!(ReleaseManifestV1)).unwrap();
+    let properties = schema["properties"].as_object().unwrap();
+    assert!(properties.contains_key("connectorBuildId"));
+    assert!(properties.contains_key("providerBuildId"));
+    assert!(!schema["required"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|name| name == "connectorBuildId"));
+    assert_eq!(
+        schema["oneOf"][0],
+        json!({
+            "properties":{"connectorBuildId":{"type":"string"},"providerBuildId":false},
+            "required":["connectorBuildId"]
+        })
+    );
+    assert_eq!(
+        schema["oneOf"][1],
+        json!({
+            "properties":{"providerBuildId":{"type":"string"},"connectorBuildId":false},
+            "required":["providerBuildId"]
+        })
+    );
 }
 
 #[test]
@@ -278,23 +305,21 @@ fn test_exported_native_schema_matches_known_protocol_and_closed_routine_shape()
 }
 
 #[test]
-fn test_connection_projection_and_verify_request_reject_secret_values_and_execution_parameters() {
-    use desktop_core::plugins::{
-        commands::VerifyPluginConnectionRequestV1, host::types::SecretSlotStatusV1,
-    };
+fn test_connection_projection_and_connect_request_reject_secret_values_and_execution_parameters() {
+    use desktop_core::plugins::{commands::ConnectPluginRequestV1, host::types::SecretSlotStatusV1};
     let status = json!({"fieldId":"dlubal-api-key","componentId":"dlubal-rfem",
-        "requiredForEngineering":true,"configured":false,"revision":0,"status":"missingSecret"});
+        "requiredForEngineering":true,"configured":false,"revision":0});
     assert!(serde_json::from_value::<SecretSlotStatusV1>(status.clone()).is_ok());
     let mut leaked = status;
     leaked["value"] = json!("credential");
     assert!(serde_json::from_value::<SecretSlotStatusV1>(leaked).is_err());
     let request = json!({"packageId":"dlubal-rfem","expectedRevision":1,
         "requestId":"00000000-0000-0000-0000-000000000001"});
-    assert!(serde_json::from_value::<VerifyPluginConnectionRequestV1>(request.clone()).is_ok());
+    assert!(serde_json::from_value::<ConnectPluginRequestV1>(request.clone()).is_ok());
     for field in ["toolName", "command", "path", "apiKey"] {
         let mut injected = request.clone();
         injected[field] = json!("input");
-        assert!(serde_json::from_value::<VerifyPluginConnectionRequestV1>(injected).is_err());
+        assert!(serde_json::from_value::<ConnectPluginRequestV1>(injected).is_err());
     }
 }
 
@@ -463,9 +488,9 @@ fn test_new_package_identity_uses_existing_routine() {
     let native = parsed.native.unwrap();
     assert_eq!(
         serde_json::to_value(native.routine).unwrap(),
-        json!({"kind":"managed-provider","version":1})
+        json!({"kind":"managed-connector","version":1})
     );
-    assert_eq!(native.startup_envelope_version, 2);
+    assert_eq!(native.startup_envelope_version, 3);
 }
 
 #[test]
@@ -492,7 +517,7 @@ fn test_fixture_signature_never_authorizes_stable() {
 }
 
 #[test]
-fn test_fixture_source_negative_contracts_and_receipt_v2() {
+fn test_fixture_source_negative_contracts_and_receipt_validation() {
     let directory = tempfile::tempdir().unwrap();
     let path = fixtures::unified::prepare_unified_fixture("fixture-engineering", directory.path());
     let bytes = std::fs::read(path).unwrap();
@@ -504,7 +529,7 @@ fn test_fixture_source_negative_contracts_and_receipt_v2() {
     release.software = native.software.clone();
     release.adapter = native.adapter.clone();
     assert!(parsed.verify_receipt(&release).is_ok());
-    assert!(ReleaseManifestV1::decode(&serde_json::to_vec(&release).unwrap()).is_err());
+    assert!(ReleaseManifestV1::decode(&serde_json::to_vec(&release).unwrap()).is_ok());
     let mut value: Value = serde_json::from_slice(&bytes).unwrap();
     value["extensions"]["io.github.xiaoyugan666.native"]["entrypoint"] = json!("../python.exe");
     assert!(parse(&value).is_err());

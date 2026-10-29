@@ -4,38 +4,52 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import json
-import re
-import httpx
 from uuid import UUID, uuid4
 
-from deepagents import create_deep_agent
-from langchain.tools import tool
-from deepagents.middleware.subagents import SubAgent, CompiledSubAgent
-from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, HumanMessage, ToolMessage
-from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
-
-from app.agent.params.middleware.knowledge_citations.middleware import KnowledgeCitationsMiddleware
-from app.agent.params.subagents.knowledge_researcher.definition import create_knowledge_researcher
+import httpx
 from app.agent.params.model.environment import ModelEnvironment
-from app.agent.run_config import normalize_run_config
-from app.agent.params.subagents.knowledge_researcher.client import KnowledgeSearchClientError
+from app.agent.params.subagents.knowledge_researcher.client import (
+    KnowledgeSearchClientError,
+)
+from app.agent.params.subagents.knowledge_researcher.definition import (
+    create_knowledge_researcher,
+)
 from app.agent.params.subagents.knowledge_researcher.schemas import (
-    KnowledgeResearchResult,
-    KnowledgeResearchDraft,
     KnowledgeSearchResponse,
     SafeEvidence,
 )
-from app.agent.params.subagents.knowledge_researcher.scope import KnowledgeResearchContext
-
+from app.agent.params.subagents.knowledge_researcher.scope import (
+    KnowledgeResearchContext,
+)
+from app.agent.params.subagents.knowledge_researcher.visuals import (
+    KnowledgeVisualScopeMiddleware,
+)
+from app.agent.run_config import normalize_run_config
+from deepagents import create_deep_agent
+from deepagents.middleware.subagents import CompiledSubAgent, SubAgent
+from langchain.tools import tool
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import (
+    AIMessage,
+    AIMessageChunk,
+    BaseMessage,
+    HumanMessage,
+    ToolMessage,
+)
+from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 
 SNAPSHOT = "a" * 64
 EVIDENCE = SafeEvidence(
-    evidence_key="fixture-evidence-1", knowledge_base_id=UUID(int=1),
-    knowledge_base_name="合成知识库", document_id=UUID(int=2),
-    document_name="合成文档.pdf", version_id=UUID(int=3), point_id=UUID(int=4),
-    point_kind="text", page_index=0, excerpt="合成跨度为 12 米。",
+    evidence_key="fixture-evidence-1",
+    knowledge_base_id=UUID(int=1),
+    knowledge_base_name="合成知识库",
+    document_id=UUID(int=2),
+    document_name="合成文档.pdf",
+    version_id=UUID(int=3),
+    point_id=UUID(int=4),
+    point_kind="text",
+    page_index=0,
+    excerpt="合成跨度为 12 米。",
     retrieval_branches=("text_dense", "text_sparse", "multimodal_dense"),
 )
 
@@ -46,7 +60,8 @@ class SyntheticSearchClient:
         tool_call_id = getattr(kwargs.get("correlation"), "search_tool_call_id", None)
         snapshot = (
             hashlib.sha256(tool_call_id.encode("ascii")).hexdigest()
-            if isinstance(tool_call_id, str) else SNAPSHOT
+            if isinstance(tool_call_id, str)
+            else SNAPSHOT
         )
         if "取消" in query:
             # A cancellable fixture window, analogous to the existing Tool Activity fixture.
@@ -55,8 +70,10 @@ class SyntheticSearchClient:
             # Hold the synthetic business response until the browser driver
             # has inspected the running native tool. No SSE timing shim.
             async with httpx.AsyncClient(timeout=25) as http:
-                response = await http.get("http://127.0.0.1:8124/__fixture__/knowledge-response",
-                    headers={"Authorization": "Bearer " + "e" * 64})
+                response = await http.get(
+                    "http://127.0.0.1:8124/__fixture__/knowledge-response",
+                    headers={"Authorization": "Bearer " + "e" * 64},
+                )
                 response.raise_for_status()
         if "失败" in query:
             raise KnowledgeSearchClientError("qdrant_unavailable")
@@ -64,21 +81,35 @@ class SyntheticSearchClient:
         partial = "部分" in query
         many = "多证据" in query
         evidence = (
-            () if no_evidence else
-            tuple(EVIDENCE.model_copy(update={
-                "evidence_key": f"fixture-evidence-{index}",
-                "point_id": UUID(int=index + 3),
-                "excerpt": "合成跨度为 12 米。" + "工程证据ABC-123。" * 18,
-            }) for index in range(1, 13)) if many else (EVIDENCE,)
+            ()
+            if no_evidence
+            else tuple(
+                EVIDENCE.model_copy(
+                    update={
+                        "evidence_key": f"fixture-evidence-{index}",
+                        "point_id": UUID(int=index + 3),
+                        "excerpt": "合成跨度为 12 米。" + "工程证据ABC-123。" * 18,
+                    }
+                )
+                for index in range(1, 13)
+            )
+            if many
+            else (EVIDENCE,)
         )
         return KnowledgeSearchResponse(
-            status="no_evidence" if no_evidence else "partial" if partial else "success",
+            status="no_evidence"
+            if no_evidence
+            else "partial"
+            if partial
+            else "success",
             snapshot_id=snapshot,
             resolved_knowledge_base_ids=(UUID(int=1),),
-            evidence=evidence, visual_parts=(),
+            evidence=evidence,
+            visual_parts=(),
             limitations=("合成图片证据缺失。",) if partial else (),
             diagnostics={
-                "candidateCount": len(evidence), "returnedCount": len(evidence),
+                "candidateCount": len(evidence),
+                "returnedCount": len(evidence),
                 "snapshotAttemptCount": 1,
             },
         )
@@ -86,7 +117,11 @@ class SyntheticSearchClient:
 
 def _last_human(messages: list[BaseMessage]) -> str:
     return next(
-        (str(message.content) for message in reversed(messages) if isinstance(message, HumanMessage)),
+        (
+            str(message.content)
+            for message in reversed(messages)
+            if isinstance(message, HumanMessage)
+        ),
         "",
     )
 
@@ -113,31 +148,36 @@ class DeterministicChildModel(DeterministicModel):
     def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:
         del stop, run_manager, kwargs
         tool_result = next(
-            (message for message in reversed(messages)
-             if isinstance(message, ToolMessage) and message.name == "search_knowledge"),
+            (
+                message
+                for message in reversed(messages)
+                if isinstance(message, ToolMessage)
+                and message.name == "search_knowledge"
+            ),
             None,
         )
         if tool_result is None:
             answer = AIMessage(
-                content="", id=str(uuid4()), tool_calls=[{
-                    "id": str(uuid4()), "name": "search_knowledge",
-                    "args": {"query": _last_human(messages) or "合成知识库问题"},
-                }],
+                content="",
+                id=str(uuid4()),
+                tool_calls=[
+                    {
+                        "id": str(uuid4()),
+                        "name": "search_knowledge",
+                        "args": {"query": _last_human(messages) or "合成知识库问题"},
+                    }
+                ],
             )
         else:
-            # Model output is derived only from the tool content it actually sees.
-            cited = tuple(dict.fromkeys(re.findall(r"\[([0-9a-f]{64}:[A-Za-z0-9_-]+)\]", str(tool_result.content))))
-            result = KnowledgeResearchDraft(
-                summary=("合成跨度为 12 米 " + " ".join(f"[{item}]" for item in cited) + "。"
-                         if cited else "知识库中未找到可引用的证据，无法给出可靠结论。"),
-                cited_source_ids=cited,
-                limitations=tuple(line[3:] for line in str(tool_result.content).splitlines() if line.startswith("限制：")),
-            )
             answer = AIMessage(
-                content="", id=str(uuid4()), tool_calls=[{
-                    "id": str(uuid4()), "name": "KnowledgeResearchDraft",
-                    "args": result.model_dump(mode="json"),
-                }],
+                content=(
+                    "知识库检索暂不可用。"
+                    if tool_result.status == "error"
+                    else "合成跨度为 12 米。"
+                    if "12" in str(tool_result.content)
+                    else "知识库中未找到相关内容。"
+                ),
+                id=str(uuid4()),
             )
         return ChatResult(generations=[ChatGeneration(message=answer)])
 
@@ -149,53 +189,74 @@ class DeterministicParentModel(DeterministicModel):
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:
         del stop, run_manager, kwargs
+        last_user = max(
+            (i for i, m in enumerate(messages) if isinstance(m, HumanMessage)),
+            default=0,
+        )
+        messages = messages[last_user:]
         task_result = next(
-            (message for message in reversed(messages)
-             if isinstance(message, ToolMessage) and message.name == "task"),
+            (
+                message
+                for message in reversed(messages)
+                if isinstance(message, ToolMessage) and message.name == "task"
+            ),
             None,
         )
         if task_result is None:
             if "知识库并发" in _last_human(messages):
-                answer = AIMessage(content="", id=str(uuid4()), tool_calls=[{
-                    "id": str(uuid4()), "name": "task", "args": {
-                        "description": f"知识库并发 {index}", "subagent_type": "knowledge-researcher",
-                    },
-                } for index in range(3)])
+                answer = AIMessage(
+                    content="",
+                    id=str(uuid4()),
+                    tool_calls=[
+                        {
+                            "id": str(uuid4()),
+                            "name": "task",
+                            "args": {
+                                "description": f"知识库并发 {index}",
+                                "subagent_type": "knowledge-researcher",
+                            },
+                        }
+                        for index in range(3)
+                    ],
+                )
             else:
                 answer = AIMessage(
-                    content="", id=str(uuid4()), tool_calls=[{
-                        "id": str(uuid4()), "name": "task", "args": {
-                            "description": _last_human(messages) or "研究合成知识库",
-                            "subagent_type": "inspector" if "通用检查" in _last_human(messages) else "knowledge-researcher",
-                        },
-                    }],
+                    content="",
+                    id=str(uuid4()),
+                    tool_calls=[
+                        {
+                            "id": str(uuid4()),
+                            "name": "task",
+                            "args": {
+                                "description": _last_human(messages)
+                                or "研究合成知识库",
+                                "subagent_type": "inspector"
+                                if "通用检查" in _last_human(messages)
+                                else "knowledge-researcher",
+                            },
+                        }
+                    ],
                 )
         else:
-            try:
-                task = KnowledgeResearchResult.model_validate(json.loads(str(task_result.content)))
-            except Exception:
-                task = None
-            if "知识库并发" in _last_human(messages):
-                content = "\n".join(KnowledgeResearchResult.model_validate_json(message.content).summary
-                    for message in messages if isinstance(message, ToolMessage) and message.name == "task")
-            elif "通用检查" in _last_human(messages):
-                content = str(task_result.content)
-            elif "错误引用" in _last_human(messages):
-                content = "合成跨度为 12 米 [" + "b" * 64 + ":invented]。"
-            elif task is not None:
-                content = task.summary
-                if task.limitations:
-                    content += "限制：" + "；".join(task.limitations)
-            else:
-                content = "无法验证知识库证据，暂不提供结论。"
+            content = "\n".join(
+                str(message.content)
+                for message in messages
+                if isinstance(message, ToolMessage) and message.name == "task"
+            )
             answer = AIMessage(content=content, id=str(uuid4()))
         return ChatResult(generations=[ChatGeneration(message=answer)])
 
 
 child: CompiledSubAgent = create_knowledge_researcher(
-    model_environment=ModelEnvironment(openai_api_key="fixture", deepseek_api_key="fixture"),
-    context=KnowledgeResearchContext(), model=DeterministicChildModel(), client=SyntheticSearchClient(),
+    model_environment=ModelEnvironment(
+        openai_api_key="fixture", deepseek_api_key="fixture"
+    ),
+    context=KnowledgeResearchContext(),
+    model=DeterministicChildModel(),
+    client=SyntheticSearchClient(),
 )
+
+
 @tool
 def inspect_material(material: str) -> str:
     """Inspect a synthetic material without a knowledge service."""
@@ -207,31 +268,76 @@ class InspectorModel(DeterministicChildModel):
         if any(isinstance(message, ToolMessage) for message in messages):
             answer = AIMessage(content="通用检查已完成")
         else:
-            answer = AIMessage(content=[{"type": "reasoning", "reasoning": "公开检查过程"}],
-                tool_calls=[{"id": str(uuid4()), "name": "inspect_material", "args": {"material": "合成木材"}}])
+            answer = AIMessage(
+                content=[{"type": "reasoning", "reasoning": "公开检查过程"}],
+                tool_calls=[
+                    {
+                        "id": str(uuid4()),
+                        "name": "inspect_material",
+                        "args": {"material": "合成木材"},
+                    }
+                ],
+            )
         return ChatResult(generations=[ChatGeneration(message=answer)])
 
 
-inspector = SubAgent(name="inspector", description="合成通用检查任务",
-    system_prompt="执行真实合成检查工具并报告结果。", model=InspectorModel(), tools=[inspect_material])
+inspector = SubAgent(
+    name="inspector",
+    description="合成通用检查任务",
+    system_prompt="执行真实合成检查工具并报告结果。",
+    model=InspectorModel(),
+    tools=[inspect_material],
+)
 agent = create_deep_agent(
-    model=DeterministicParentModel(), subagents=[child, inspector],
-    middleware=[KnowledgeCitationsMiddleware(knowledge_subagent_name=child["name"])],
+    model=DeterministicParentModel(),
+    subagents=[child, inspector],
+    middleware=[KnowledgeVisualScopeMiddleware(knowledge_subagent_name=child["name"])],
     system_prompt="确定性合成 fixture：委托 knowledge-researcher 并汇总正式结果。",
 ).with_config(normalize_run_config(None))
 
 
 # Browser Server factory adds the production root annotation middleware, without a frontend branch.
 from contextlib import asynccontextmanager
+
+from app.agent.params.middleware.run_activity import RunActivityMiddleware
+from app.agent.run_context import EffectiveRunContext
 from langchain_core.runnables import RunnableConfig
 from langgraph_sdk.runtime import ServerRuntime
-from app.agent.run_context import EffectiveRunContext
-from app.agent.params.middleware.run_activity import RunActivityMiddleware
+
 
 @asynccontextmanager
 async def server_agent(config: RunnableConfig, runtime: ServerRuntime):
     effective = None
     if runtime.execution_runtime is not None:
         cfg = config.get("configurable", {})
-        effective = EffectiveRunContext(thread_id=UUID(str(cfg["thread_id"])), logical_run_id=UUID(str(cfg["run_id"])), workspace_id=UUID(int=1), workspace_binding_version=1, permission_profile="ask_user", permission_profile_revision=1, reviewer_route="human")
-    yield create_deep_agent(model=DeterministicParentModel(), subagents=[child, inspector], middleware=[RunActivityMiddleware(effective_run_context=effective), KnowledgeCitationsMiddleware(knowledge_subagent_name=child["name"])], system_prompt="合成标准委派测试").with_config(normalize_run_config(None))
+        effective = EffectiveRunContext(
+            thread_id=UUID(str(cfg["thread_id"])),
+            logical_run_id=UUID(str(cfg["run_id"])),
+            workspace_id=UUID(int=1),
+            workspace_binding_version=1,
+            permission_profile="ask_user",
+            permission_profile_revision=1,
+            reviewer_route="human",
+        )
+    scoped_child = create_knowledge_researcher(
+        model_environment=ModelEnvironment("fixture", "fixture"),
+        context=KnowledgeResearchContext(),
+        model=DeterministicChildModel(),
+        client=SyntheticSearchClient(),
+        effective_run_context=effective,
+    )
+    scoped_inspector = {
+        **inspector,
+        "middleware": [
+            RunActivityMiddleware(effective_run_context=effective, scope="task")
+        ],
+    }
+    yield create_deep_agent(
+        model=DeterministicParentModel(),
+        subagents=[scoped_child, scoped_inspector],
+        middleware=[
+            RunActivityMiddleware(effective_run_context=effective),
+            KnowledgeVisualScopeMiddleware(knowledge_subagent_name=child["name"]),
+        ],
+        system_prompt="合成标准委派测试",
+    ).with_config(normalize_run_config(None))

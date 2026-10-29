@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import type {
   PluginOperationV3,
-  PluginViewV2,
-  PluginConnectionStateV1,
+  PluginViewV3,
+  SoftwareConnectionStateV1,
 } from "../../src/lib/plugins/generated/host-contract.v3";
 import type {
   ToolPreferenceUpdate,
@@ -13,9 +13,9 @@ import type {
 type FixtureControl = {
   commands: { command: string; packageId: string }[];
   setBusy(id: string, value: boolean): void;
-  setVerificationState(state: PluginConnectionStateV1): void;
-  patch(id: string, update: Partial<PluginViewV2>): void;
-  view(id: string): PluginViewV2;
+  setConnectionState(state: SoftwareConnectionStateV1): void;
+  patch(id: string, update: Partial<PluginViewV3>): void;
+  view(id: string): PluginViewV3;
   emitOperation(operation: PluginOperationV3): void;
   operation(id: string): PluginOperationV3;
 };
@@ -206,11 +206,11 @@ test("RFEM installs enabled without software or Key and opens configuration only
   await expect(page.getByLabel("插件状态")).toHaveCount(0);
   await expect(
     page.getByRole("complementary", { name: "插件详情" }).getByRole("heading"),
-  ).toHaveText(["概览", "连接器", "管理权限 (1)", "技能 (1)", "信息"]);
+  ).toHaveText(["概览", "软件连接", "管理权限 (1)", "技能 (1)", "信息"]);
   await expect(page.getByRole("switch", { name: "启用插件" })).toBeChecked();
   await expect(
-    page.getByRole("region", { name: "连接器", exact: true }),
-  ).toContainText("需要配置必需凭据");
+    page.getByRole("region", { name: "软件连接", exact: true }),
+  ).toContainText("请先配置必需凭据，再点击重新连接。");
   await page.getByRole("button", { name: "写入/删除工具 (1)" }).click();
   await expect(page.getByText("inspect", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "保存普通配置" })).toHaveCount(
@@ -225,36 +225,43 @@ test("RFEM installs enabled without software or Key and opens configuration only
   await expect(guide).toHaveCount(0);
   await page.getByRole("button", { name: /^(设置|更换) /u }).click();
   await guide.getByLabel("Dlubal API Key").fill("fixture-not-a-business-key");
-  await guide.getByRole("button", { name: "保存并验证连接" }).click();
-  await expect(
-    guide.getByText("软件或 API 服务暂不可用，请检查软件状态及网络连接", {
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(
-    guide.getByText(
-      "本次连接验证结果：软件或 API 服务暂不可用，请检查软件状态及网络连接",
-      {
-        exact: true,
-      },
-    ),
-  ).toBeVisible();
+  await guide.getByRole("button", { name: "保存凭据", exact: true }).click();
   await expect(guide.getByLabel("Dlubal API Key")).toHaveValue("");
+  await expect(guide.getByText("等待连接", { exact: true })).toBeVisible();
   await expect(
     guide.getByText("已配置；留空保留现有凭据，输入新值可更换。", {
       exact: false,
     }),
   ).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      window.__pluginE2E.commands.filter((item) => item.command === "connect"),
+    ),
+  ).toHaveLength(0);
   await guide.getByLabel("Dlubal API Key").fill("replacement-fixture-value");
-  await guide.getByRole("button", { name: "保存并验证连接" }).click();
+  await guide.getByRole("button", { name: "保存凭据", exact: true }).click();
   await expect(guide.getByLabel("Dlubal API Key")).toHaveValue("");
   await expect(
-    guide.getByRole("button", { name: "保存并验证连接" }),
+    guide.getByRole("button", { name: "保存凭据", exact: true }),
   ).toBeEnabled();
+  expect(
+    await page.evaluate(() =>
+      window.__pluginE2E.commands.filter((item) => item.command === "connect"),
+    ),
+  ).toHaveLength(0);
   await guide.getByRole("button", { name: "稍后设置" }).click();
   await expect(
-    page.getByRole("region", { name: "连接器", exact: true }),
+    page.getByRole("region", { name: "软件连接", exact: true }),
   ).not.toContainText("已连接");
+  await page
+    .getByRole("region", { name: "软件连接", exact: true })
+    .getByRole("button", { name: "重新连接", exact: true })
+    .click();
+  await expect(
+    page
+      .getByRole("region", { name: "软件连接", exact: true })
+      .getByText("本机软件未启动，请启动后点击重新连接。", { exact: true }),
+  ).toBeVisible();
   await packageAction(page, "卸载");
   await page.getByRole("button", { name: "确认卸载" }).click();
   await expect(
@@ -321,7 +328,7 @@ test("same native tool names retain package identity and all three permissions",
   ).toHaveAttribute("aria-pressed", "true");
 });
 
-test("saved credentials preserve real error categories without claiming readiness", async ({
+test("saving credentials does not connect, and the generic connector control reports software state", async ({
   page,
 }) => {
   await openPlugin(page);
@@ -331,41 +338,42 @@ test("saved credentials preserve real error categories without claiming readines
     exact: true,
   });
   await guide.getByLabel("Dlubal API Key").fill("fixture-only-value");
-  await guide.getByRole("button", { name: "保存并验证连接" }).click();
+  await guide.getByRole("button", { name: "保存凭据", exact: true }).click();
+  await expect(guide.getByRole("button", { name: "保存凭据" })).toBeEnabled();
+  expect(
+    await page.evaluate(() =>
+      window.__pluginE2E.commands.filter((item) => item.command === "connect"),
+    ),
+  ).toHaveLength(0);
+  await guide.getByRole("button", { name: "稍后设置" }).click();
+  const connector = page.getByRole("region", { name: "软件连接" });
+  await connector
+    .getByRole("button", { name: "重新连接", exact: true })
+    .click();
   await expect(
-    guide.getByText("软件或 API 服务暂不可用，请检查软件状态及网络连接", {
+    connector.getByText("本机软件未启动，请启动后点击重新连接。", {
       exact: true,
     }),
   ).toBeVisible();
-  await expect(
-    guide.getByText(
-      "本次连接验证结果：软件或 API 服务暂不可用，请检查软件状态及网络连接",
-      {
-        exact: true,
-      },
-    ),
-  ).toBeVisible();
   for (const [state, message] of [
-    ["authenticationFailed", "认证失败，请检查凭据"],
-    ["authorizationRestricted", "API 授权受限"],
-    ["quotaRestricted", "API 配额受限"],
-    ["unsupportedSoftwareVersion", "软件构建不兼容"],
+    ["connecting", "正在连接…"],
+    ["unconfirmed", "待确认"],
+    ["connected", "已连接"],
   ] as const) {
     await page.evaluate(
-      (state) => window.__pluginE2E.setVerificationState(state),
+      (value) => window.__pluginE2E.setConnectionState(value),
       state,
     );
-    await guide.getByRole("button", { name: "验证连接", exact: true }).click();
-    await expect(guide.getByText(message, { exact: true })).toBeVisible();
-    await expect(guide.getByLabel("Dlubal API Key")).toHaveValue("");
+    await connector
+      .getByRole("button", { name: "重新连接", exact: true })
+      .click();
+    await expect(connector.getByText(message, { exact: false })).toBeVisible();
   }
-  await guide.getByRole("button", { name: "删除 Dlubal API Key" }).click();
-  await expect(
-    guide.getByText("需要配置必需凭据", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    guide.getByRole("button", { name: "验证连接", exact: true }),
-  ).toBeDisabled();
+  expect(
+    await page.evaluate(() =>
+      window.__pluginE2E.commands.filter((item) => item.command === "connect"),
+    ),
+  ).toHaveLength(4);
 });
 
 test("busy maintenance stays installed until the existing task releases resources", async ({
@@ -428,7 +436,7 @@ test("late operation hints cannot regress a completed installation and offline r
     });
   });
   await expect(
-    page.getByRole("button", { name: "连接器操作", exact: true }),
+    page.getByRole("button", { name: "插件操作", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "返回插件" }).click();
   await expect(page).toHaveURL(/\/plugins$/u);
@@ -439,24 +447,30 @@ test("late operation hints cannot regress a completed installation and offline r
   await context.setOffline(false);
 });
 
-test("Rhino installs before software activation without a credential prompt", async ({
+test("Rhino installs with one software reconnection action and no credential prompt", async ({
   page,
 }) => {
   await openPlugin(page, "Rhino");
   await page.getByRole("button", { name: "安装", exact: true }).click();
   await expect(page.getByRole("switch", { name: "启用插件" })).toBeChecked();
   await expect(
-    page.getByRole("button", { name: "连接器操作", exact: true }),
+    page.getByRole("button", { name: "插件操作", exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("dialog", { name: /^配置 /u })).toHaveCount(0);
-  const connector = page.getByRole("region", { name: "连接器", exact: true });
-  await expect(connector.getByText("等待激活", { exact: true })).toBeVisible();
-  await connector.getByRole("button", { name: "连接器操作" }).click();
-  await expect(page.getByRole("menuitem", { name: "重试激活" })).toBeVisible();
-  await page.keyboard.press("Escape");
+  const connector = page.getByRole("region", { name: "软件连接", exact: true });
   await expect(
-    connector.getByRole("button", { name: /设置|保存|验证/u }),
-  ).toHaveCount(0);
+    connector.getByText("本机软件未启动，请启动后点击重新连接。", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await connector
+    .getByRole("button", { name: "重新连接", exact: true })
+    .click();
+  await expect(
+    connector.getByText("本机软件未启动，请启动后点击重新连接。", {
+      exact: true,
+    }),
+  ).toBeVisible();
 
   await expect(
     page.getByRole("button", { name: /启动 Rhino|停止 Rhino|强制停止/u }),

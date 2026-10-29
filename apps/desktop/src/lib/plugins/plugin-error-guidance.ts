@@ -1,47 +1,42 @@
 import type { PluginError } from "@/lib/plugins/generated/host-contract.v3";
-import type { PluginConnectionStateV1 } from "@/lib/plugins/generated/host-contract.v3";
-import type { PluginViewV2 } from "@/lib/plugins/generated/host-contract.v3";
+import type {
+  ConnectionReasonV1,
+  SoftwareConnectionStateV1,
+  PluginViewV3,
+} from "@/lib/plugins/generated/host-contract.v3";
 
-export function pluginConnectionStatus(plugin: PluginViewV2): string {
-  if (plugin.installationState === "notInstalled")
-    return pluginConnectionMessage(plugin.connectionSettings.state);
-  if (plugin.installationState === "repairRequired") return "需要修复";
-  if (!plugin.enabled) return "已停用";
-  if (
-    plugin.packageId === "rhino" &&
-    plugin.installationState === "activationPending"
-  )
-    return "等待连接";
-  if (
-    plugin.connectionSettings.state === "connected" &&
-    plugin.packageId === "dlubal-rfem" &&
-    plugin.connectionSettings.observation?.freshness !== "fresh"
-  )
-    return "待确认";
-  if (
-    plugin.packageId === "rhino" &&
-    plugin.connectionSettings.state === "unverified"
-  )
-    return "等待连接";
-  return pluginConnectionMessage(plugin.connectionSettings.state);
+export function pluginConnectionStatus(plugin: PluginViewV3): string {
+  const connection = plugin.softwareConnection;
+  if (!connection) return "无需连接";
+  return pluginConnectionMessage(connection.state, connection.reason);
 }
 
 export function pluginConnectionMessage(
-  state: PluginConnectionStateV1,
+  state: SoftwareConnectionStateV1,
+  reason: ConnectionReasonV1 = "none",
 ): string {
+  if (state === "connected") return "已连接";
+  if (state === "connecting") return "正在连接…";
+  if (state === "disconnected") return reasonMessage(reason);
+  return `待确认 · ${reasonMessage(reason)}`;
+}
+
+function reasonMessage(reason: ConnectionReasonV1): string {
   return {
-    unverified: "连接尚未验证",
-    missingSecret: "需要配置必需凭据",
-    storedUnverified: "凭据已保存，待验证",
-    softwareUnavailable: "软件或 API 服务暂不可用，请检查软件状态及网络连接",
-    unsupportedSoftwareVersion: "软件构建不兼容",
-    verifying: "正在验证连接",
-    authenticationFailed: "认证失败，请检查凭据",
-    authorizationRestricted: "API 授权受限",
-    quotaRestricted: "API 配额受限",
-    apiAccessRestricted: "API 访问受限，原因尚不能进一步区分",
-    connected: "已连接",
-  }[state];
+    none: "等待连接",
+    softwareNotRunning: "本机软件未启动，请启动后点击重新连接。",
+    credentialMissing: "请先配置必需凭据，再点击重新连接。",
+    credentialInvalid: "凭据无效，请检查后点击重新连接。",
+    nativeComponentUnavailable:
+      "未检测到软件内连接组件，请加载后点击重新连接。",
+    unsupportedVersion: "本机软件版本不受支持。",
+    trustFailure: "软件连接组件身份校验失败。",
+    softwareStarting: "本机软件正在启动，请稍后重试。",
+    transportUnavailable: "本机连接通道暂不可用，正在重试。",
+    softwareBusy: "本机软件正忙，连接检查稍后重试。",
+    timeout: "连接确认超时，正在重试。",
+    unknown: "暂时无法确认连接，正在重试。",
+  }[reason];
 }
 
 export function pluginConfigurationError(error: unknown): string {
@@ -51,7 +46,8 @@ export function pluginConfigurationError(error: unknown): string {
       : "resultUnknown";
   if (category === "pluginBusy")
     return "现有任务仍在使用插件。凭据和资源保持原状，请在原会话结束任务后重试。";
-  if (category === "missingSecret") return "请先保存插件必需凭据，再验证连接。";
+  if (category === "missingSecret")
+    return "请先保存插件必需凭据，再点击重新连接。";
   if (category === "resultUnknown" || category === "hostUnavailable")
     return "操作结果尚未确认。请读回状态核实，不要重复提交；连接尚未验证。";
   return pluginOperationMessage(
@@ -82,13 +78,13 @@ export const pluginOperationGuidance: Record<PluginError, string> = {
     "下载来源返回了非预期响应，请稍后重试；若持续出现，请检查网络代理是否中断了下载。",
   operationCancelled: "操作已取消。",
   operationInterrupted: "上次安装因 OpenDesign 关闭而中断，请重试。",
-  hostAlreadyRunning: "已有另一个 Provider 实例在运行。",
-  providerStartFailed: "Provider 启动失败，请检查插件状态后重试。",
-  providerExited: "Provider 进程已退出，请使用插件页面的重试操作恢复连接。",
+  hostAlreadyRunning: "已有另一个 connector 实例在运行。",
+  connectorStartFailed: "connector 启动失败，请检查插件状态后重试。",
+  connectorExited: "connector 进程已退出，请在插件页面重新连接。",
   portInUse: "首选端口被占用，可点击“重新分配端口”。",
   pluginBusy: "插件仍有在途操作，请稍后重试。",
   agentUnavailable: "Agent Server 未连接，请先恢复 Agent Server 连接。",
-  attachmentRejected: "插件服务连接已失效，请重新连接。",
+  attachmentRejected: "插件未能接入智能体，请重试启用插件。",
   catalogUnavailable: "当前环境没有可用的签名发布，请刷新发行目录后重试。",
   unsupportedOperation: "当前插件不支持此操作。",
   unsupportedRhinoVersion:
@@ -97,8 +93,7 @@ export const pluginOperationGuidance: Record<PluginError, string> = {
     "未能通过 Rhino Yak 安装器管理内插件。请修复 Rhino 安装后再显式重试。",
   nativePackageFailed:
     "Rhino 内插件安装或卸载未完成。请在 Rhino 中检查包状态，再从此页面显式重试。",
-  bridgeRejected:
-    "未能连接到 Rhino 桥接插件，Rhino 未响应本次连接请求。",
+  bridgeRejected: "未能连接到 Rhino 桥接插件，Rhino 未响应本次连接请求。",
   bridgeIncompatible:
     "Rhino 内插件与当前管理器发布不兼容。请更新应用，并手动重新打开 Rhino。",
   toolCatalogMismatch:
