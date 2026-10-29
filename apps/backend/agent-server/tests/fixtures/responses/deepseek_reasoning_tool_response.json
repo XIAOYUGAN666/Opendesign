@@ -1,0 +1,32 @@
+{
+  "id": "resp_deepseek_reasoning_tool",
+  "object": "response",
+  "created_at": 1793212800,
+  "status": "completed",
+  "model": "deepseek-flash",
+  "output": [
+    {
+      "id": "rs_deepseek_1",
+      "type": "reasoning",
+      "summary": [],
+      "content": [
+        {"type": "reasoning_text", "text": "I should inspect the returned image."}
+      ]
+    },
+    {
+      "id": "fc_item_1",
+      "type": "function_call",
+      "call_id": "call_image_1",
+      "name": "inspect_image",
+      "arguments": "{}"
+    }
+  ],
+  "usage": {
+    "input_tokens": 18,
+    "input_tokens_details": {"cached_tokens": 0},
+    "output_tokens": 7,
+    "output_tokens_details": {"reasoning_tokens": 6},
+    "total_tokens": 25
+  },
+  "store": false
+}

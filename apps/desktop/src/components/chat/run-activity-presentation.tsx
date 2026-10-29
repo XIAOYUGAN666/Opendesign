@@ -467,11 +467,27 @@ const RootToolFallback: ToolCallMessagePartComponent = (part) => {
     return <ToolFallback {...part} />;
   return (
     <ToolFallback.Root defaultOpen={part.status.type === "requires-action"}>
-      <ToolFallback.Trigger toolName={part.toolName} status={part.status} />
+      <ToolFallback.Trigger
+        toolName={part.toolName}
+        status={part.status}
+        isError={part.isError}
+      />
       <ToolFallback.Content>
-        <ToolFallback.Error status={part.status} />
+        <ToolFallback.Error
+          status={part.status}
+          isError={part.isError}
+          result={part.result}
+          artifact={part.artifact}
+        />
         <ToolFallback.Args argsText={part.argsText} />
-        <ToolFallback.Result result={part.result} />
+        <ToolFallback.Result
+          result={
+            part.isError === true && part.artifact === undefined
+              ? undefined
+              : part.result
+          }
+          artifact={part.artifact}
+        />
       </ToolFallback.Content>
     </ToolFallback.Root>
   );

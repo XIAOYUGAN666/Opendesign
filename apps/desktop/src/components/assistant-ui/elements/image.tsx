@@ -316,7 +316,11 @@ function ImageZoom({ src, alt = "Image preview", children }: ImageZoomProps) {
       <div
         ref={triggerRef}
         onClick={handleOpen}
-        onKeyDown={(e) => e.key === "Enter" && handleOpen()}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          handleOpen();
+        }}
         role="button"
         tabIndex={0}
         className="aui-image-zoom-trigger cursor-zoom-in"

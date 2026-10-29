@@ -149,6 +149,7 @@ def test_params_include_official_deep_agent_kwargs(
         "ToolRetryMiddleware",
         "ApprovalPolicyMiddleware",
         "dynamic_model_switcher",
+        "ToolMediaMiddleware",
         "KnowledgeVisualScopeMiddleware",
         "ModelRetryMiddleware",
         "ModelCallLimitMiddleware",
@@ -178,7 +179,7 @@ def test_params_include_official_deep_agent_kwargs(
     assert tool_retry.max_delay == 4.0
     assert tool_retry.jitter is True
 
-    model_retry = params["middleware"][9]
+    model_retry = params["middleware"][10]
     assert isinstance(model_retry, ModelRetryMiddleware)
     assert model_retry.max_retries == 2
     assert model_retry.on_failure == "continue"
@@ -186,7 +187,7 @@ def test_params_include_official_deep_agent_kwargs(
     assert model_retry.backoff_factor == 2.0
     assert model_retry.max_delay == 10.0
     assert model_retry.jitter is True
-    model_limit = params["middleware"][10]
+    model_limit = params["middleware"][11]
     assert isinstance(model_limit, ModelCallLimitMiddleware)
     assert model_limit.run_limit == 24
     assert model_limit.exit_behavior == "end"

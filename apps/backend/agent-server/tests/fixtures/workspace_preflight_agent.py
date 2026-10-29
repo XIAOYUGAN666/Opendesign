@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 from datetime import datetime, timezone
+import struct
 from typing import Annotated
 from uuid import UUID
 import inspect
+import zlib
 
 from langchain_core.runnables import ensure_config
 from app.agent.params.middleware.run_activity import RunSummaryRecord, SourceActivityRecord
@@ -22,6 +25,41 @@ FULL_ANSWER = "OpenDesign deterministic streamed answer for chat verification."
 PARTIAL_ANSWER = "OpenDesign partial answer retained before transport failure."
 
 _consumed_fault_inputs: set[str] = set()
+
+
+def _png_chunk(kind: bytes, data: bytes) -> bytes:
+    return (
+        struct.pack(">I", len(data))
+        + kind
+        + data
+        + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    )
+
+
+def _viewport_png() -> bytes:
+    width = height = 32
+    pixels = b"".join(
+        b"\x00" + bytes((32, 160, 224)) * width for _ in range(height)
+    )
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + _png_chunk(
+            b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+        )
+        + _png_chunk(b"IDAT", zlib.compress(pixels))
+        + _png_chunk(b"IEND", b"")
+    )
+
+
+_VIEWPORT_IMAGE = {
+    "type": "image",
+    "data": base64.b64encode(_viewport_png()).decode("ascii"),
+    "mime_type": "image/png",
+}
+_IMAGE_DELIVERY_FAILURE = (
+    "The selected model does not support images returned by tools; "
+    "this image was not sent."
+)
 
 
 class ChainReplyModel(BaseChatModel):
@@ -89,19 +127,36 @@ def chain_prelude_node(state: ChatState) -> dict[str, object]:
 
 async def activity_node(state: ChatState) -> dict[str, object]:
     prompt = _prompt(state)
-    if "验证工具活动" not in prompt and "phase6 工具审批" not in prompt and "验证思维链" not in prompt:
+    media_preview = "验证 MCP 图片预览" in prompt
+    media_delivery_error = "验证图片交付失败后继续" in prompt
+    if (
+        "验证工具活动" not in prompt
+        and "phase6 工具审批" not in prompt
+        and "验证思维链" not in prompt
+        and not media_preview
+        and not media_delivery_error
+    ):
         return {}
     if "验证思维链" in prompt:
         await asyncio.sleep(1.5)
-    tool_count = 1 if "phase6 工具审批" in prompt else 2
+    tool_names = (
+        ["fixture_capture_viewport"]
+        if media_preview
+        else ["fixture_capture_viewport", "fixture_followup"]
+        if media_delivery_error
+        else [
+            f"fixture_tool_{index}"
+            for index in range(1, 2 if "phase6 工具审批" in prompt else 3)
+        ]
+    )
     tool_calls = [
         {
-            "name": f"fixture_tool_{index}",
+            "name": name,
             "args": {"index": index},
-            "id": f"fixture-tool-{index}",
+            "id": name.replace("_", "-"),
             "type": "tool_call",
         }
-        for index in range(1, tool_count + 1)
+        for index, name in enumerate(tool_names, 1)
     ]
     return {
         "messages": [
@@ -157,6 +212,69 @@ async def answer_node(state: ChatState) -> dict[str, object]:
 
     global _consumed_fault_inputs
     user_text = " ".join(str(message.content) for message in state["messages"])
+    if "验证 MCP 图片预览" in user_text:
+        tool_call = next(
+            call
+            for message in state["messages"]
+            if isinstance(message, AIMessage)
+            for call in message.tool_calls
+            if call["name"] == "fixture_capture_viewport"
+        )
+        return {
+            "messages": [
+                ToolMessage(
+                    content=[
+                        {"type": "text", "text": "Viewport capture succeeded."},
+                        _VIEWPORT_IMAGE,
+                    ],
+                    tool_call_id=tool_call["id"],
+                    status="success",
+                )
+            ]
+        }
+    if "验证图片交付失败后继续" in user_text:
+        calls = {
+            call["name"]: call
+            for message in state["messages"]
+            if isinstance(message, AIMessage)
+            for call in message.tool_calls
+        }
+        original_content = [
+            {"type": "text", "text": "Viewport capture succeeded."},
+            _VIEWPORT_IMAGE,
+        ]
+        artifact = {
+            "kind": "media-delivery",
+            "version": 1,
+            "phase": "tool_media_delivery",
+            "original_content": original_content,
+            "original_artifact": {"source": "mcp", "id": "fixture-capture"},
+            "failures": [
+                {
+                    "code": "unsupported_media",
+                    "media_index": 1,
+                    "safe_message": _IMAGE_DELIVERY_FAILURE,
+                }
+            ],
+        }
+        return {
+            "messages": [
+                ToolMessage(
+                    content=[
+                        {"type": "text", "text": "Viewport capture succeeded."},
+                        {"type": "text", "text": _IMAGE_DELIVERY_FAILURE},
+                    ],
+                    tool_call_id=calls["fixture_capture_viewport"]["id"],
+                    artifact=artifact,
+                    status="error",
+                ),
+                ToolMessage(
+                    content="Follow-up completed after image delivery failed.",
+                    tool_call_id=calls["fixture_followup"]["id"],
+                    status="success",
+                ),
+            ]
+        }
     if "验证工具活动" in user_text or "phase6 工具审批" in user_text or "验证思维链" in user_text:
         await asyncio.sleep(3 if "取消" in user_text else 1.2)
         tool_ai = next(
@@ -219,7 +337,12 @@ async def complete_node(state: ChatState) -> dict[str, object]:
             ["最终回答的第一段。", "最终回答的第二段。"],
             delay_seconds=4,
         )]}
-    if "验证工具活动" in user_text or "phase6 工具审批" in user_text:
+    if (
+        "验证工具活动" in user_text
+        or "phase6 工具审批" in user_text
+        or "验证 MCP 图片预览" in user_text
+        or "验证图片交付失败后继续" in user_text
+    ):
         await asyncio.sleep(0.4)
         return {
             "messages": [AIMessage(id=_answer_id(state, "workbench-answer-final"), content=FULL_ANSWER)],

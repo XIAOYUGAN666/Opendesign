@@ -15,7 +15,6 @@ import {
 import { type FC, useState } from "react";
 import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
 import {
-  formatUnknownValue,
   offersInterruptAction,
   ToolFallback,
   ToolFallbackApproval,
@@ -87,15 +86,6 @@ const TaskTranscript: FC<{ messages: readonly ThreadMessage[] }> = ({
   </ReadonlyThreadProvider>
 );
 
-const TaskResult: FC<{ result: unknown }> = ({ result }) =>
-  typeof result === "string" ? (
-    <p className="m-0 whitespace-pre-wrap">{result}</p>
-  ) : (
-    <pre className="m-0 overflow-x-auto whitespace-pre-wrap">
-      {formatUnknownValue(result, 2)}
-    </pre>
-  );
-
 export const TaskCard: FC<{ part: TaskPart; className?: string }> = ({
   part,
   className,
@@ -107,14 +97,29 @@ export const TaskCard: FC<{ part: TaskPart; className?: string }> = ({
   const canAnswer = useAuiState((s) => s.thread.capabilities.answerToolCall);
   const messages = part.messages ?? [];
   const showError =
-    part.status.type === "incomplete" &&
-    part.status.error !== undefined &&
-    part.status.error !== null;
+    part.isError === true ||
+    (part.status.type === "incomplete" &&
+      part.status.error !== undefined &&
+      part.status.error !== null);
   const result =
-    showError || part.result !== undefined ? (
+    showError || part.result !== undefined || part.artifact !== undefined ? (
       <>
-        {showError && <ToolFallbackError status={part.status} />}
-        {part.result !== undefined && <TaskResult result={part.result} />}
+        {showError && (
+          <ToolFallbackError
+            status={part.status}
+            isError={part.isError}
+            result={part.result}
+            artifact={part.artifact}
+          />
+        )}
+        <ToolFallback.Result
+          result={
+            part.isError === true && part.artifact === undefined
+              ? undefined
+              : part.result
+          }
+          artifact={part.artifact}
+        />
       </>
     ) : undefined;
   const approvalPending =

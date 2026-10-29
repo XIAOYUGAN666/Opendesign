@@ -1,8 +1,8 @@
 import logging
 
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.runtime import Runtime
+from langchain_openai import ChatOpenAI
 
 from app.agent.params.context_schema import AgentRuntimeContext
 import app.agent.params.middleware.runtime.model as runtime_model
@@ -171,50 +171,24 @@ def test_create_model_uses_fixed_catalog_kwargs_and_provider_key(monkeypatch: py
     assert captured["kwargs"]["use_responses_api"] is True
 
 
-def test_deepseek_model_payload_preserves_reasoning_content_for_tool_turn() -> None:
-    model = create_model("deepseek:deepseek-flash", MODEL_ENV)
+@pytest.mark.parametrize(
+    "model_id,provider_model",
+    [
+        ("deepseek:deepseek-flash", "deepseek-flash"),
+        ("deepseek:deepseek-v4-pro", "deepseek-v4-pro"),
+    ],
+)
+def test_deepseek_models_use_official_responses_adapter_and_endpoint(
+    model_id: str, provider_model: str
+) -> None:
+    model = create_model(model_id, MODEL_ENV)
 
-    payload = model._get_request_payload(
-        [
-            HumanMessage(content="需要查一下"),
-            AIMessage(
-                content="",
-                additional_kwargs={"reasoning_content": "我需要调用工具。"},
-                tool_calls=[{"name": "lookup", "args": {}, "id": "call_1"}],
-            ),
-            ToolMessage(content="工具结果", tool_call_id="call_1"),
-        ]
-    )
-
-    assistant_message = payload["messages"][1]
-    assert assistant_message["role"] == "assistant"
-    assert assistant_message["reasoning_content"] == "我需要调用工具。"
-
-
-def test_deepseek_model_payload_removes_tool_choice_while_preserving_tools() -> None:
-    model = create_model("deepseek:deepseek-flash", MODEL_ENV)
-    tools = [
-        {
-            "type": "function",
-            "function": {
-                "name": "lookup",
-                "description": "Look up external context.",
-                "parameters": {
-                    "type": "object",
-                    "properties": {},
-                },
-            },
-        }
-    ]
-
-    payload = model._get_request_payload(
-        [HumanMessage(content="需要查一下")],
-        tools=tools,
-        tool_choice="auto",
-    )
-
-    assert payload["tools"] == tools
-    assert "tool_choice" not in payload
+    assert isinstance(model, ChatOpenAI)
+    assert model.model_name == provider_model
+    assert model.openai_api_base.rstrip("/") == "https://api.deepseek.com"
+    assert model.use_responses_api is True
+    assert model.disable_streaming is True
+    assert model.openai_api_key.get_secret_value() == "deepseek"
 
 
 @pytest.mark.asyncio

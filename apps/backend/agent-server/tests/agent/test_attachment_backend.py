@@ -42,7 +42,6 @@ async def test_paginated_read_and_all_mutations_denied():
     view.mime_type = "application/octet-stream"
     view.size_bytes = 50 * 1024 * 1024
     client.verified_download.reset_mock()
-    assert (
-        await backend.aread(path)
-    ).error == "ATTACHMENT_TOOL_MEDIA_BUDGET_USE_ORIGINAL_EXECUTION"
-    client.verified_download.assert_not_awaited()
+    result = await backend.aread(path)
+    assert result.file_data["encoding"] == "base64"
+    client.verified_download.assert_awaited_once()

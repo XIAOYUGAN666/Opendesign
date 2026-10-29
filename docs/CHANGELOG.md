@@ -37,6 +37,8 @@
 
 ### Changed
 
+- GPT-6 Luna 与 DeepSeek Flash/V4 Pro 改用官方 Responses 传输，MCP 工具图片按模型的公开能力和限制交付。交付失败保留图片与工具错误，Agent 可继续处理；Desktop 复用 assistant-ui 工具错误与图片预览组件。真实 Provider、Tauri WebView 和 Rhino 验收状态见[当前状态](status.md)。
+
 - 聊天附件接入官方 assistant-ui 适配器和现有 File/Image；原件保存在本地 API，Agent 可按模型能力读取图片/PDF或通过官方文件工具处理原件。MarkItDown 提供受限通用文本提取，保留 Knowledge/MinerU/Qdrant 边界；部署需更新数据库并构建提取 image。原生 WebView 验收与全仓回归限制见当前状态。
 
 - 文档体系重构为中文优先的长期事实源：产品、当前状态、架构、开发操作与路线图互相分离。

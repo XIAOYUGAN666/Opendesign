@@ -967,6 +967,41 @@ describe("authoritative root activity composition", () => {
     expect(document.querySelector('[data-slot="run-activity"]')).toBeNull();
     expect(screen.queryByText(/\d+\.\d+s/)).not.toBeInTheDocument();
   });
+  it("shows a completed root tool error from the official adapter", async () => {
+    const failedToolMessage = fromThreadMessageLike(
+      {
+        id: "tool-error",
+        role: "assistant",
+        content: [
+          {
+            type: "tool-call",
+            toolName: "capture_viewport",
+            toolCallId: "capture-call",
+            args: {},
+            argsText: "{}",
+            result: "The MCP provider rejected the image output.",
+            isError: true,
+          },
+        ],
+      },
+      "tool-error",
+      { type: "complete", reason: "stop" },
+    );
+    const user = userEvent.setup();
+    render(<Scope messages={[failedToolMessage]} />);
+
+    await user.click(screen.getByRole("button", { name: /1 tool call/ }));
+    const failedTool = screen.getByRole("button", {
+      name: /Failed tool: capture_viewport/,
+    });
+    expect(failedTool).toBeVisible();
+    await user.click(failedTool);
+
+    expect(screen.getByText("Error:")).toBeVisible();
+    expect(
+      screen.getByText("The MCP provider rejected the image output."),
+    ).toBeVisible();
+  });
   it("root tool approval is omitted only for its actual external owner or read-only history", async () => {
     const pending = fromThreadMessageLike(
       {

@@ -1,6 +1,6 @@
 # Desktop 当前架构
 
-最后核实：2026-09-26
+最后核实：2026-10-29
 
 前端文档复核：2026-10-07（核对 source/config/test 入口；未重新执行 runtime 验收）。前端改进顺序见[路线图](../../../docs/roadmap.md#desktop-前端设计与工程改进)，视觉与验收目标见 [Design System](design-system.md)。
 
@@ -146,6 +146,8 @@ persistence/lifecycle 验收，不由 Phase 6 的受控重启证据代替。
 官方 Run Activity、Reasoning、Tool Group / Tool Fallback 展示主过程；官方 Task Card 基础组件和
 公开 scoped view／只读 primitives 展示原生委派，TaskTray 位于折叠区外，仅概览当前对话／分支
 官方 runtime 提供的任务。通用任务组件不依赖子智能体名称、知识 schema 或业务 API。
+
+`ToolFallback` 同时读取官方工具 `isError`、状态与结果，覆盖整轮已经 complete 但工具本身失败的情况。工具图片只从标准结果内容块解析，并以 Pydantic `MediaDeliveryArtifactV1` 生成的 JSON Schema 校验交付失败 artifact；原图/文字顺序复用现有 `Image.Root/Preview/Zoom`，不把 Base64 写入普通 JSON 文本。共享结果组件由主 Run Activity 与只读子任务 transcript 使用。合同由 Agent Server exporter 生成、Desktop 持有生成类型/schema；两侧不共享运行时代码或第二份消息 state。该确定性 UI/E2E 覆盖不证明真实 Provider 图像识别，也不替代 Windows Tauri/Rhino 验收。
 
 实际消费者是 `MyAssistant.tsx` 的 `components.AssistantMessage: RootAssistantMessage` → `Segment` → `TaskGroupContent` → 官方 TaskCard 基础组件 → `TaskTranscript/ScopedTaskMessages`。`ThreadMessage` 优先选择该消息组件，不进入 `DefaultAssistantMessage` 的 TaskGroup 插槽；死注册与错误 mock 已删除。registry 高层 TaskGroup / bound TaskCard 仅暴露 group/part、className，私有 NestedMessage 缺少 reasoning／可选内容与动作插槽，因此保留公开最小组合：官方分组的原索引经 PartByIndex 维持原作用域；同一根 useLangChainStream 与 useLangChainSubagents 按真实 task call ID 提供详情 target；展开时才挂载官方 useMessages。转换调用公开 convertLangChainBaseMessage / useExternalMessageConverter，渲染由 ReadonlyThreadProvider / ThreadPrimitive.Messages / Parts 完成，原内容 renderer 与审批 owner 保持。useValues 的真实 ToolMessage.status 补充消息通道没有携带的工具错误字段，按同一 child call ID 读取，不推断业务成败。Context 只传官方 stream、snapshot map 与状态消息引用；没有应用 converter、消息累计器、任务状态或业务查询。其他 adapter／既有只读附加记录保留 Messages primitive 的单一渲染入口。TaskTray 继续读取 thread.tasks，RunActivity 接收最小权威标记投影。
 

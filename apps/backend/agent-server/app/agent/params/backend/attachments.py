@@ -22,7 +22,6 @@ from deepagents.backends.utils import (
     grep_matches_from_files,
 )
 from app.attachments.client import AttachmentError
-from app.attachments.model_capabilities import MediaCapabilities
 
 
 class AttachmentBackend(BackendProtocol):
@@ -41,7 +40,7 @@ class AttachmentBackend(BackendProtocol):
                 )
         return result
 
-    async def _bytes(self, path, *, bounded_tool_result=False):
+    async def _bytes(self, path):
         pair = (await self._index()).get(path)
         if pair is None:
             raise AttachmentError("ATTACHMENT_NOT_FOUND", 404)
@@ -50,18 +49,11 @@ class AttachmentBackend(BackendProtocol):
             return await self.client.extraction_content(
                 self.scope, view.id, derived
             ), "text/markdown"
-        if (
-            bounded_tool_result
-            and not view.mime_type.startswith("text/")
-            and view.mime_type not in {"application/json", "application/xml"}
-            and ((view.size_bytes + 2) // 3) * 4 > MediaCapabilities().encoded_budget
-        ):
-            raise AttachmentError("ATTACHMENT_TOOL_MEDIA_BUDGET_USE_ORIGINAL_EXECUTION", 413)
         return await self.client.verified_download(self.scope, view), view.mime_type
 
     async def aread(self, file_path, offset=0, limit=2000):
         try:
-            data, mime = await self._bytes(file_path, bounded_tool_result=True)
+            data, mime = await self._bytes(file_path)
             if mime.startswith("text/") or mime in {"application/json", "application/xml"}:
                 return slice_read_response(create_file_data(data.decode("utf-8")), offset, limit)
             return ReadResult(

@@ -9,6 +9,7 @@ from deepagents.middleware.subagents import (
 )
 
 from app.agent.params.middleware.run_activity import RunActivityMiddleware
+from app.agent.params.middleware.tool_media import ToolMediaMiddleware
 from app.agent.params.model.environment import ModelEnvironment
 from app.agent.params.subagents.knowledge_researcher.definition import (
     create_knowledge_researcher,
@@ -31,7 +32,8 @@ def create_subagents_param(
             "middleware": [
                 RunActivityMiddleware(
                     effective_run_context=effective_run_context, scope="task"
-                )
+                ),
+                ToolMediaMiddleware(model_environment),
             ],
             "skills": list(skills_sources or []),
         },

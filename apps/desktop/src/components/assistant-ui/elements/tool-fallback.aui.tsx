@@ -18,6 +18,7 @@ import {
   LoaderIcon,
   XCircleIcon,
 } from "lucide-react";
+import Ajv2020 from "ajv/dist/2020";
 import {
   toolApprovalAcceptsText,
   useAuiState,
@@ -39,6 +40,9 @@ import {
 } from "./collapsible-root";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Image } from "./image";
+import mediaResultSchema from "@/lib/agent-server/media-result.schema.generated.json";
+import type { MediaDeliveryArtifactV1 } from "@/lib/agent-server/media-result-contract.generated";
 
 const ANIMATION_DURATION = 200;
 
@@ -142,26 +146,31 @@ function ToolFallbackDuration({
 function ToolFallbackTrigger({
   toolName,
   status,
+  isError,
   className,
   ...props
 }: React.ComponentProps<typeof CollapsibleTrigger> & {
   toolName: string;
   status?: ToolCallMessagePartStatus;
+  isError?: boolean;
 }) {
   const statusType = status?.type ?? "complete";
   const isRunning = statusType === "running";
+  const failed = isError === true && statusType === "complete";
   const isCancelled =
     status?.type === "incomplete" && status.reason === "cancelled";
 
-  const Icon = statusIconMap[statusType];
+  const Icon = failed ? XCircleIcon : statusIconMap[statusType];
   const label =
-    statusType === "running"
-      ? "Running tool"
-      : statusType === "requires-action"
-        ? "Waiting on tool"
-        : statusType === "incomplete"
-          ? `${isCancelled ? "Cancelled" : "Failed"} tool`
-          : "Used tool";
+    failed
+      ? "Failed tool"
+      : statusType === "running"
+        ? "Running tool"
+        : statusType === "requires-action"
+          ? "Waiting on tool"
+          : statusType === "incomplete"
+            ? `${isCancelled ? "Cancelled" : "Failed"} tool`
+            : "Used tool";
 
   return (
     <CollapsibleTrigger
@@ -278,14 +287,164 @@ const formatUnknownValue = (value: unknown, space?: number): string => {
   }
 };
 
+const validateMediaDeliveryArtifact = new Ajv2020({
+  strict: false,
+  validateFormats: false,
+}).compile<MediaDeliveryArtifactV1>(mediaResultSchema);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+const mediaDeliveryArtifact = (
+  artifact: unknown,
+): MediaDeliveryArtifactV1 | undefined =>
+  validateMediaDeliveryArtifact(artifact)
+    ? (artifact as MediaDeliveryArtifactV1)
+    : undefined;
+
+const imageDataUrl = (block: Record<string, unknown>): string | undefined => {
+  const type = block.type;
+  if (type === "image_url" || type === "input_image") {
+    const imageUrl = block.image_url;
+    const url = isRecord(imageUrl) ? imageUrl.url : imageUrl;
+    if (
+      typeof url === "string" &&
+      /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(url)
+    ) {
+      return url;
+    }
+    return undefined;
+  }
+
+  if (type !== "image") return undefined;
+  const mimeType = block.mime_type ?? block.mimeType;
+  const data = block.data ?? block.base64;
+  if (
+    typeof mimeType !== "string" ||
+    !/^image\/(?:png|jpeg|webp|gif)$/i.test(mimeType) ||
+    typeof data !== "string" ||
+    !/^[A-Za-z0-9+/]+={0,2}$/.test(data)
+  ) {
+    return undefined;
+  }
+  return `data:${mimeType};base64,${data}`;
+};
+
+const toolResultText = (result: unknown): string | undefined => {
+  if (typeof result === "string") return result || undefined;
+  if (Array.isArray(result)) {
+    const text = result.flatMap((block) => {
+      if (typeof block === "string") return [block];
+      if (!isRecord(block)) return [];
+      if (
+        (block.type === "text" || block.type === "input_text") &&
+        typeof block.text === "string"
+      ) {
+        return [block.text];
+      }
+      return [];
+    });
+    return text.length ? text.join("\n") : undefined;
+  }
+  if (isRecord(result)) {
+    for (const key of ["error", "message", "text"]) {
+      if (typeof result[key] === "string") return result[key];
+    }
+  }
+  return undefined;
+};
+
+function ToolResultImage({ src }: { src: string }) {
+  return (
+    <Image.Root size="default" variant="muted" className="max-w-full">
+      <Image.Zoom src={src} alt="MCP tool result image">
+        <Image.Preview src={src} alt="MCP tool result image" />
+      </Image.Zoom>
+    </Image.Root>
+  );
+}
+
+function ToolResultContent({ value }: { value: unknown }) {
+  if (typeof value === "string") {
+    return <p className="m-0 whitespace-pre-wrap">{value}</p>;
+  }
+  if (!Array.isArray(value)) {
+    return (
+      <pre className="aui-tool-fallback-result-content bg-muted/50 text-foreground/90 mt-1 rounded-md p-2.5 text-xs break-words whitespace-pre-wrap">
+        {formatUnknownValue(value, 2)}
+      </pre>
+    );
+  }
+
+  return (
+    <div className="aui-tool-fallback-result-content flex flex-col gap-2">
+      {value.map((block, index) => {
+        if (typeof block === "string") {
+          return (
+            <p key={index} className="m-0 whitespace-pre-wrap">
+              {block}
+            </p>
+          );
+        }
+        if (!isRecord(block)) {
+          return <pre key={index}>{formatUnknownValue(block, 2)}</pre>;
+        }
+        if (
+          (block.type === "text" || block.type === "input_text") &&
+          typeof block.text === "string"
+        ) {
+          return (
+            <p key={index} className="m-0 whitespace-pre-wrap">
+              {block.text}
+            </p>
+          );
+        }
+        if (
+          block.type === "image" ||
+          block.type === "image_url" ||
+          block.type === "input_image"
+        ) {
+          const src = imageDataUrl(block);
+          return src ? (
+            <ToolResultImage key={index} src={src} />
+          ) : (
+            <p key={index} className="text-muted-foreground m-0 text-xs">
+              Image preview unavailable.
+            </p>
+          );
+        }
+        if (block.type === "file") {
+          return (
+            <p key={index} className="text-muted-foreground m-0 text-xs">
+              File preview unavailable.
+            </p>
+          );
+        }
+        return (
+          <pre
+            key={index}
+            className="bg-muted/50 text-foreground/90 mt-1 rounded-md p-2.5 text-xs break-words whitespace-pre-wrap"
+          >
+            {formatUnknownValue(block, 2)}
+          </pre>
+        );
+      })}
+    </div>
+  );
+}
+
 function ToolFallbackResult({
   result,
+  artifact,
   className,
   ...props
 }: React.ComponentProps<"div"> & {
   result?: unknown;
+  artifact?: unknown;
 }) {
-  if (result === undefined) return null;
+  const mediaArtifact = mediaDeliveryArtifact(artifact);
+  const value = mediaArtifact?.original_content ?? result;
+  if (value === undefined) return null;
 
   return (
     <div
@@ -296,29 +455,39 @@ function ToolFallbackResult({
       <p className="aui-tool-fallback-result-header text-muted-foreground text-xs font-medium">
         Result:
       </p>
-      <pre className="aui-tool-fallback-result-content bg-muted/50 text-foreground/90 mt-1 rounded-md p-2.5 text-xs break-words whitespace-pre-wrap">
-        {formatUnknownValue(result, 2)}
-      </pre>
+      <ToolResultContent value={value} />
     </div>
   );
 }
 
 function ToolFallbackError({
   status,
+  isError,
+  result,
+  artifact,
   className,
   ...props
 }: React.ComponentProps<"div"> & {
   status?: ToolCallMessagePartStatus;
+  isError?: boolean;
+  result?: unknown;
+  artifact?: unknown;
 }) {
-  if (status?.type !== "incomplete") return null;
-
-  const error = status.error;
+  const incompleteError =
+    status?.type === "incomplete" ? status.error : undefined;
+  if (status?.type !== "incomplete" && !isError) return null;
+  const mediaArtifact = mediaDeliveryArtifact(artifact);
   const errorText =
-    error === undefined || error === null ? null : formatUnknownValue(error);
+    incompleteError !== undefined && incompleteError !== null
+      ? formatUnknownValue(incompleteError)
+      : mediaArtifact?.failures.map((failure) => failure.safe_message).join("\n") ??
+        toolResultText(result) ??
+        (isError ? "The tool reported an error." : undefined);
 
   if (!errorText) return null;
 
-  const isCancelled = status.reason === "cancelled";
+  const isCancelled =
+    status?.type === "incomplete" && status.reason === "cancelled";
   const headerText = isCancelled ? "Cancelled reason:" : "Error:";
 
   return (
@@ -1196,6 +1365,8 @@ const ToolFallbackImpl: ToolCallMessagePartComponent = ({
   toolName,
   argsText,
   result,
+  artifact,
+  isError,
   status,
   addResult,
   resume,
@@ -1245,9 +1416,18 @@ const ToolFallbackImpl: ToolCallMessagePartComponent = ({
 
   return (
     <ToolFallbackRoot open={open} onOpenChange={setOpen}>
-      <ToolFallbackTrigger toolName={toolName} status={status} />
+      <ToolFallbackTrigger
+        toolName={toolName}
+        status={status}
+        isError={isError}
+      />
       <ToolFallbackContent>
-        <ToolFallbackError status={status} />
+        <ToolFallbackError
+          status={status}
+          isError={isError}
+          result={result}
+          artifact={artifact}
+        />
         <ToolFallbackArgs
           argsText={argsText}
           className={cn(isCancelled && "opacity-60")}
@@ -1282,7 +1462,10 @@ const ToolFallbackImpl: ToolCallMessagePartComponent = ({
             }}
           />
         )}
-        <ToolFallbackResult result={result} />
+        <ToolFallbackResult
+          result={isError && artifact === undefined ? undefined : result}
+          artifact={artifact}
+        />
       </ToolFallbackContent>
     </ToolFallbackRoot>
   );

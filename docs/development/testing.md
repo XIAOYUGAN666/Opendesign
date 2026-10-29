@@ -1,10 +1,30 @@
 # 测试
 
-最后核实：2026-09-26
+最后核实：2026-10-29
 
 OpenDesign 的测试按 runtime owner 分层。当前代码、配置和本次实际命令输出高于历史快照或计划。
 
 ## Desktop Frontend
+
+### Responses 与 MCP 工具图片
+
+Agent Server 从 `apps/backend/agent-server` 运行 Responses/媒体契约和 MCP/checkpoint 集成：
+
+```powershell
+uv run python -m pytest -q tests/agent/test_models.py tests/agent/test_responses_transport_contract.py tests/agent/test_media_limits.py tests/agent/test_media_results.py tests/agent/test_tool_media_middleware.py tests/agent/test_media_checkpoint.py tests/integration/test_mcp_media_roundtrip.py
+```
+
+Desktop 从 `apps/desktop` 运行共享 ToolFallback、TaskCard、Run Activity 与任务呈现 Jest；检查 Agent 生成的 artifact schema/type 是否漂移，并运行工具活动浏览器测试：
+
+```powershell
+pnpm run check:media-result-contracts
+pnpm exec jest --runInBand --runTestsByPath src/components/assistant-ui/elements/__tests__/tool-fallback.aui.test.tsx src/components/assistant-ui/elements/__tests__/task-card.aui.test.tsx src/components/chat/__tests__/run-activity-presentation.test.tsx src/components/chat/__tests__/task-presentation.test.tsx
+pnpm exec playwright test tests/e2e/tool-activity.spec.ts
+```
+
+真实 Provider 检查默认跳过。仅在明确执行 live gate 时，在 Agent Server 当前 shell 中设置 `RUN_MCP_MEDIA_RESPONSES_LIVE=1` 并运行 `uv run python -m pytest -q tests/live/test_mcp_media_responses.py`；它向 OpenAI/DeepSeek 发送合成图片并可能产生费用。失败、无凭据与 skip 分开报告。真实 Windows Tauri WebView/Rhino 操作按 [MCP 媒体清单](../../apps/desktop/tests/e2e/mcp-media-tauri-checklist.md)独立记录；浏览器 fixture、离线 Responses 构造和 live 模型结果不能互相替代。
+
+2026-10-29 实测：Agent Responses/媒体及 MCP focused pytest 在依赖断言更新后 `60 passed, 1 warning`，`uv lock --check` 通过，默认 live 文件 `3 skipped`。全量 Agent pytest 曾得 `1245 passed, 57 skipped, 11 failed`；其中两个旧依赖精确版本断言已更新并由 focused 重跑验证，剩余失败位于本次范围外。Desktop `pnpm run typecheck`、`pnpm run check:media-result-contracts`、focused Jest（4 suites / 43 tests）、`pnpm run lint`（0 errors / 4 warnings）及 `pnpm run build` 通过；全量 Jest 有 1 项既有 Conversation layout failure。标准 Playwright 全量为 `64 passed, 1 skipped, 7 failed`；媒体图片和错误后继续两个场景在标准及 browser-mode 各 `2 passed`。全量 format check 有 12 个既有/无关文件未通过；媒体任务所属源码与生成契约通过 targeted Prettier。未运行真实 Provider/Tauri/Rhino gate。
 
 ### 线程加载与原生 Agent HTTP
 

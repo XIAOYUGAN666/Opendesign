@@ -23,6 +23,7 @@ from app.agent.params.middleware.retry import (
     create_tool_retry_middleware,
 )
 from app.agent.params.middleware.run_activity import RunActivityMiddleware
+from app.agent.params.middleware.tool_media import ToolMediaMiddleware
 from app.agent.params.middleware.runtime import (
     create_runtime_model_middleware,
     create_runtime_tool_selection_middleware,
@@ -167,6 +168,7 @@ def create_middleware_param(
         create_tool_retry_middleware(),
         approval,
         create_runtime_model_middleware(model_environment, logger),
+        ToolMediaMiddleware(model_environment),
         KnowledgeVisualScopeMiddleware(knowledge_subagent_name=knowledge_subagent_name),
         create_model_retry_middleware(),
         # Final circuit breaker: ending emits an AI message and lets the LangGraph

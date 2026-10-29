@@ -6,7 +6,7 @@ import tomllib
 EXPECTED_AGENT_STACK = {
     "deepagents": "deepagents==0.7.18",
     "langchain": "langchain[mcp]==1.4.2",
-    "langchain-core": "langchain-core==1.6.4",
+    "langchain-core": "langchain-core==1.7.0",
     "langgraph": "langgraph==1.2.11",
     "langgraph-cli": "langgraph-cli[inmem]==0.4.31",
     "langgraph-sdk": "langgraph-sdk==0.4.4",
@@ -14,7 +14,6 @@ EXPECTED_AGENT_STACK = {
     "e2b": "e2b==2.46.4",
     "fastmcp": "fastmcp==4.0.3",
     "mcp": "mcp==2.2.0",
-    "langsmith": "langsmith==0.14.0",
 }
 
 
@@ -29,8 +28,9 @@ def test_agent_server_security_critical_stack_is_exactly_pinned() -> None:
 
     assert set(EXPECTED_AGENT_STACK.values()) <= deps
 
-    assert "langchain-deepseek" in deps
-    assert "langchain-openai" in deps
+    assert "langchain-openai==1.7.3" in deps
+    assert "langsmith>=0.14.9,<1.0.0" in deps
+    assert not any(dependency.startswith("langchain-deepseek") for dependency in deps)
     assert all("neo4j" not in dependency.lower() for dependency in deps)
     assert "llm-graph-builder" not in joined.lower()
     assert "dlubal" not in joined.lower()

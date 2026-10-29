@@ -1,5 +1,9 @@
 # 当前状态
 
+2026-10-29 MCP 工具图片路径已实现并通过离线请求契约、LangChain MCP 合成往返、checkpoint、中间件、组件与标准浏览器验证：GPT-6 Luna、DeepSeek Flash/V4 Pro 走 Responses；只有官方能力明确的 Luna 与 Flash 向模型交付工具图片。工具图片交付失败保留原工具结果和图像 artifact，经 assistant-ui 官方 ToolFallback 显示错误，并允许 Agent 继续调用后续工具。真实 GPT/DeepSeek Provider、Windows Tauri WebView 与 Rhino 视图识图本轮未执行，不能由 fixture 结果替代；详见[测试说明](development/testing.md#responses-与-mcp-工具图片)和[Agent 架构](../apps/backend/agent-server/docs/architecture.md#聊天附件边界)。
+
+2026-10-29 本次验证：Agent Responses/媒体及 MCP focused pytest 更新后为 `60 passed, 1 warning`；`uv lock --check` 通过，live Provider gate 默认 `3 skipped`。全量 Agent pytest 的一次运行为 `1245 passed, 57 skipped, 11 failed`；其中两个失败是本次依赖升级后仍断言旧 `langchain-core`/LangSmith 精确版本，更新断言后在 focused pytest 中验证通过；其余失败涉及 system prompt canary、Composer 引用 fixture、通用子 Agent 断言、skills 虚拟目录及 SDK Store integration，本次媒体路径无失败。Desktop 类型检查、契约生成检查、lint（0 errors / 4 warnings）、静态构建、媒体组件 Jest（4 suites / 43 tests）通过；全量 Jest 为 `106 suites passed, 1 failed`（既有 Conversation layout 缺少 `SidePanelProvider`）。标准 Playwright 全量 `64 passed, 1 skipped, 7 failed`，失败涉及 Artifact 按钮、Composer skill fixture/选择与插件取消提示；最终媒体图片/交付失败用例在标准和 browser-mode 各 `2 passed`。全量 Prettier 检查仍有 12 个文件失败，未格式化无关/起始 dirty 文件。上述确定性证据不包含真实 Provider、Tauri 或 Rhino 验收。
+
 2026-10-28 子智能体侧栏改动已进入当前源码：唯一主标题栏入口、共享只读会话和普通文字返回；旧 TaskTray／内嵌子历史及知识来源机器核验协议退役。验证范围与限制见[本次状态](#子智能体只读侧栏与知识返回协议)；下文带日期的旧来源卡验收记录仅为历史。
 
 线程切回性能为**部分达标**：Agent lifespan 复用 HTTPX 与 SDK 连接资源，Thread 展示树共用纯派生、缩窄消息订阅，并修复取消首次 hydration 后切回的读取证明。真实 Windows Tauri 的同模式复测确认耗时下降；生产前端的小线程已低于 150 毫秒，中等线程仍有 Markdown/React 呈现长任务与后续权威核对等待，不能宣称所有已访问线程无加载页。完整产品原生 fixture 的功能、审批、后台更新及取消恢复检查与性能断言分别报告；当前 200 条消息数据集仍未通过 150 毫秒切回目标。

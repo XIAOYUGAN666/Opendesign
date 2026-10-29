@@ -17,6 +17,8 @@
     "check:skill-contracts": "node scripts/generate-skill-contracts.mjs --check",
     "generate:attachment-contracts": "node scripts/generate-attachment-contracts.mjs",
     "check:attachment-contracts": "node scripts/generate-attachment-contracts.mjs --check",
+    "generate:media-result-contracts": "node scripts/generate-media-result-contracts.mjs",
+    "check:media-result-contracts": "node scripts/generate-media-result-contracts.mjs --check",
     "lint": "eslint .",
     "test": "jest --runInBand",
     "test:e2e": "playwright test",

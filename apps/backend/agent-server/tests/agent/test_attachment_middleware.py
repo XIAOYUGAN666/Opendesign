@@ -113,7 +113,13 @@ async def test_product_graph_selects_model_before_attachment_and_official_filesy
     monkeypatch.setenv("TAVILY_API_KEY", "fixture")
     identifier = uuid4()
     scope = AttachmentScope(workspace_id=uuid4(), thread_id=uuid4(), workspace_binding_version=1)
-    payload = b"image-content-probe"
+    payload = (
+        b"\x89PNG\r\n\x1a\n"
+        + b"\x00\x00\x00\rIHDR"
+        + (1).to_bytes(4, "big")
+        + (1).to_bytes(4, "big")
+        + b"\x08\x06\x00\x00\x00"
+    )
     view = AttachmentView(
         id=identifier,
         scope=scope,

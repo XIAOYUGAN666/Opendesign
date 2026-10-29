@@ -16,14 +16,18 @@ MODEL_INIT_KWARGS: dict[ModelId, dict[str, Any]] = {
     "deepseek:deepseek-flash": {
         "temperature": 0.5,
         "timeout": 60.0,
+        "use_responses_api": True,
     },
     "deepseek:deepseek-v4-pro": {
         "temperature": 0.5,
         "timeout": 60.0,
+        "use_responses_api": True,
     },
     "openai:gpt-6-luna": {
         "timeout": 60.0,
         "use_responses_api": True,
+        "store": False,
+        "include": ["reasoning.encrypted_content"],
     },
 }
 

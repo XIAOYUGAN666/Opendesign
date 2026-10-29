@@ -1,0 +1,76 @@
+{
+  "$defs": {
+    "JsonValue": {},
+    "MediaDeliveryFailure": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": ["unsupported_media", "invalid_media", "provider_limit"],
+          "title": "Code",
+          "type": "string"
+        },
+        "media_index": {
+          "minimum": 0,
+          "title": "Media Index",
+          "type": "integer"
+        },
+        "safe_message": {
+          "minLength": 1,
+          "title": "Safe Message",
+          "type": "string"
+        }
+      },
+      "required": ["code", "media_index", "safe_message"],
+      "title": "MediaDeliveryFailure",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "const": "media-delivery",
+      "title": "Kind",
+      "type": "string"
+    },
+    "version": {
+      "const": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "phase": {
+      "const": "tool_media_delivery",
+      "title": "Phase",
+      "type": "string"
+    },
+    "original_content": {
+      "items": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "title": "Original Content",
+      "type": "array"
+    },
+    "original_artifact": {
+      "$ref": "#/$defs/JsonValue"
+    },
+    "failures": {
+      "items": {
+        "$ref": "#/$defs/MediaDeliveryFailure"
+      },
+      "minItems": 1,
+      "title": "Failures",
+      "type": "array"
+    }
+  },
+  "required": [
+    "kind",
+    "version",
+    "phase",
+    "original_content",
+    "original_artifact",
+    "failures"
+  ],
+  "title": "MediaDeliveryArtifactV1",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "media-delivery-artifact-v1"
+}

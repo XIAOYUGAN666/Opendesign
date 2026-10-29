@@ -119,3 +119,103 @@ test("keeps the active process open and collapses it automatically on completion
   await expect(trigger(page)).toHaveAttribute("aria-expanded", "true");
   expect(errors).toEqual([]);
 });
+
+test("renders and restores an MCP tool image with keyboard zoom", async ({
+  page,
+}) => {
+  await start(page, "验证 MCP 图片预览");
+  await expect(
+    page.getByText(
+      "OpenDesign deterministic streamed answer for chat verification.",
+      { exact: true },
+    ),
+  ).toBeVisible({ timeout: 15_000 });
+  await trigger(page).click();
+  await chain(page).locator('[data-slot="tool-group-trigger"]').click();
+
+  const capture = chain(page).getByRole("button", {
+    name: /Used tool: fixture_capture_viewport/,
+  });
+  await capture.click();
+  const preview = chain(page).getByRole("img", {
+    name: "MCP tool result image",
+  });
+  await expect(preview).toHaveAttribute("src", /^data:image\/png;base64,/);
+  await expect(chain(page)).not.toContainText(_viewportBase64Marker());
+
+  const zoomTrigger = chain(page).getByRole("button", {
+    name: "Click to zoom image",
+  });
+  await zoomTrigger.click();
+  await expect(
+    page.getByRole("dialog", { name: "Zoomed image" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Zoomed image" })).toBeHidden();
+  await expect(zoomTrigger).toBeFocused();
+  await zoomTrigger.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("dialog", { name: "Zoomed image" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(zoomTrigger).toBeFocused();
+
+  await page.reload();
+  await page
+    .getByRole("navigation", { name: "主导航" })
+    .getByRole("button", { name: "验证 MCP 图片预览", exact: true })
+    .click();
+  await trigger(page).click();
+  await chain(page).locator('[data-slot="tool-group-trigger"]').click();
+  await chain(page)
+    .getByRole("button", { name: /Used tool: fixture_capture_viewport/ })
+    .click();
+  await expect(
+    chain(page).getByRole("img", { name: "MCP tool result image" }),
+  ).toHaveAttribute("src", /^data:image\/png;base64,/);
+});
+
+test("shows a media delivery error, the captured image, and the later tool result", async ({
+  page,
+}) => {
+  await start(page, "验证图片交付失败后继续");
+  await expect(
+    page.getByText(
+      "OpenDesign deterministic streamed answer for chat verification.",
+      { exact: true },
+    ),
+  ).toBeVisible({ timeout: 15_000 });
+  await trigger(page).click();
+  await chain(page).locator('[data-slot="tool-group-trigger"]').click();
+
+  await chain(page)
+    .getByRole("button", { name: /Failed tool: fixture_capture_viewport/ })
+    .click();
+  await expect(chain(page).getByText("Error:")).toBeVisible();
+  await expect(
+    chain(page).getByText(
+      "The selected model does not support images returned by tools; this image was not sent.",
+    ),
+  ).toBeVisible();
+  await expect(
+    chain(page).getByText("Viewport capture succeeded."),
+  ).toBeVisible();
+  await expect(
+    chain(page).getByRole("img", { name: "MCP tool result image" }),
+  ).toHaveAttribute("src", /^data:image\/png;base64,/);
+  await expect(
+    chain(page).getByRole("button", { name: /Used tool: fixture_followup/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "OpenDesign deterministic streamed answer for chat verification.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(_viewportBase64Marker());
+});
+
+function _viewportBase64Marker() {
+  return "iVBORw0KGgoAAAANSUhEUgAA";
+}
