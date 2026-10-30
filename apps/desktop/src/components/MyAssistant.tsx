@@ -1,7 +1,12 @@
 "use client";
+import { createToolUIToolkit } from "@/components/assistant-ui/elements/tool-ui/toolkit";
+import { TodoToolUI } from "@/components/assistant-ui/elements/tool-ui/plan-tool-ui";
+import { TaskToolUI } from "@/components/chat/task-presentation";
 
 import {
   AssistantRuntimeProvider,
+  AuiConfig,
+  Tools,
   useAui,
   useAuiState,
   type Unstable_Mention,
@@ -139,6 +144,10 @@ type WorkspaceExecutionRuntimeContextValue = {
   readonly abandonChangeSet: () => Promise<void>;
   readonly recoverChangeSet: () => Promise<void>;
 };
+
+const toolUIConfig = AuiConfig({
+  tools: Tools({ toolkit: createToolUIToolkit({ TaskToolUI, TodoToolUI }) }),
+});
 
 export type AgentServerThreadListStatus = {
   readonly status: ThreadListRequestStatus;
@@ -885,7 +894,7 @@ function ReadyAssistantRuntime({
   }, [runtime, attachmentController]);
 
   return (
-    <AssistantRuntimeProvider runtime={runtime}>
+    <AssistantRuntimeProvider runtime={runtime} config={toolUIConfig}>
       <ApprovalTaskRuntimeContext.Provider value={taskRuntime}>
         <ThreadLoadingRuntime
           runtime={runtime}

@@ -1,4 +1,10 @@
 "use client";
+import {
+  ToolActivityGroup,
+  ToolGroupDisclosureProvider,
+} from "@/components/assistant-ui/elements/tool-ui/tool-group-presentation";
+import { ToolUIContextProvider } from "@/components/assistant-ui/elements/tool-ui/tool-ui-context";
+import { ToolFallbackRouter } from "@/components/assistant-ui/elements/tool-ui/tool-fallback-router";
 
 import {
   createContext,
@@ -46,12 +52,6 @@ import {
   ReasoningContent,
   ReasoningText,
 } from "@/components/assistant-ui/elements/reasoning.aui";
-import {
-  ToolGroupRoot,
-  ToolGroupTrigger,
-  ToolGroupContent,
-} from "@/components/assistant-ui/elements/tool-group.aui";
-import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
 import { useTaskElapsed } from "@/components/assistant-ui/utils/task";
 import { TaskGroupContent, type PartComponents } from "./task-presentation";
 import {
@@ -426,6 +426,7 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
 }
 type Facts = ReturnType<typeof useDerivedRunFacts>;
 const RunFactsContext = createContext<Facts | undefined>(undefined);
+const ActivityRunningContext = createContext<boolean | undefined>(undefined);
 
 /** Derived presentation only; the official runtime remains the message owner. */
 export function RunActivityFactsProvider({
@@ -434,9 +435,13 @@ export function RunActivityFactsProvider({
 }: PropsWithChildren<{ input?: ActivityScopeInput }>) {
   const facts = useDerivedRunFacts(input);
   return (
-    <RunFactsContext.Provider value={facts}>
-      {children}
-    </RunFactsContext.Provider>
+    <ToolGroupDisclosureProvider>
+      <ActivityRunningContext.Provider value={facts.isRunning}>
+        <RunFactsContext.Provider value={facts}>
+          {children}
+        </RunFactsContext.Provider>
+      </ActivityRunningContext.Provider>
+    </ToolGroupDisclosureProvider>
   );
 }
 function useRunFacts() {
@@ -461,37 +466,7 @@ const activityGroups = groupPartByType({
   "tool-call": ["group-tool"],
   "standalone-tool-call": [],
 });
-const RootToolFallback: ToolCallMessagePartComponent = (part) => {
-  const scope = useContext(SegmentContext)!;
-  if (!scope.ownedToolCallIds.has(part.toolCallId))
-    return <ToolFallback {...part} />;
-  return (
-    <ToolFallback.Root defaultOpen={part.status.type === "requires-action"}>
-      <ToolFallback.Trigger
-        toolName={part.toolName}
-        status={part.status}
-        isError={part.isError}
-      />
-      <ToolFallback.Content>
-        <ToolFallback.Error
-          status={part.status}
-          isError={part.isError}
-          result={part.result}
-          artifact={part.artifact}
-        />
-        <ToolFallback.Args argsText={part.argsText} />
-        <ToolFallback.Result
-          result={
-            part.isError === true && part.artifact === undefined
-              ? undefined
-              : part.result
-          }
-          artifact={part.artifact}
-        />
-      </ToolFallback.Content>
-    </ToolFallback.Root>
-  );
-};
+const RootToolFallback: ToolCallMessagePartComponent = ToolFallbackRouter;
 function DefaultReasoningText() {
   return (
     <ReasoningText>
@@ -500,6 +475,7 @@ function DefaultReasoningText() {
   );
 }
 const Segment = memo(function Segment() {
+  const liveRunning = useContext(ActivityRunningContext);
   const scope = useContext(SegmentContext)!;
   const message = useAuiState((state) => state.message);
   const components = useMemo<PartComponents>(
@@ -542,38 +518,47 @@ const Segment = memo(function Segment() {
     return !member || internal ? ["group-omit"] : activityGroups(part, context);
   };
   return (
-    <MessagePrimitive.GroupedParts groupBy={groupBy} indicator="never">
-      {({ part, children }) => {
-        if (part.type === "group-omit" || part.type === "indicator")
-          return <></>;
-        if (part.type === "group-task")
-          return (
-            <TaskGroupContent
-              group={part}
-              contentComponents={components}
-              externallyOwnedToolCallIds={scope.ownedToolCallIds}
-            />
-          );
-        if (part.type === "group-tool")
-          return (
-            <ToolGroupRoot variant="ghost">
-              <ToolGroupTrigger
-                count={part.indices.length}
-                active={part.status.type === "running"}
+    <ToolUIContextProvider
+      liveRunning={liveRunning}
+      sources={scope.sources}
+      sourceId={scope.sourceId}
+      externallyOwnedApprovalIds={scope.ownedToolCallIds}
+    >
+      <MessagePrimitive.GroupedParts groupBy={groupBy} indicator="never">
+        {({ part, children }) => {
+          if (part.type === "group-omit" || part.type === "indicator")
+            return <></>;
+          if (part.type === "group-task")
+            return (
+              <TaskGroupContent
+                group={part}
+                contentComponents={components}
+                externallyOwnedToolCallIds={scope.ownedToolCallIds}
               />
-              <ToolGroupContent>{children}</ToolGroupContent>
-            </ToolGroupRoot>
-          );
-        if (part.type === "group-reasoning")
-          return (
-            <ReasoningRoot streaming={part.status.type === "running"}>
-              <ReasoningTrigger active={part.status.type === "running"} />
-              <ReasoningContent>{children}</ReasoningContent>
-            </ReasoningRoot>
-          );
-        return <MessagePartComponent components={components} />;
-      }}
-    </MessagePrimitive.GroupedParts>
+            );
+          if (part.type === "group-tool")
+            return (
+              <ToolActivityGroup
+                liveRunning={liveRunning}
+                group={part}
+                source={
+                  scope.sourceId ? scope.sources.get(scope.sourceId) : undefined
+                }
+              >
+                {children}
+              </ToolActivityGroup>
+            );
+          if (part.type === "group-reasoning")
+            return (
+              <ReasoningRoot streaming={part.status.type === "running"}>
+                <ReasoningTrigger active={part.status.type === "running"} />
+                <ReasoningContent>{children}</ReasoningContent>
+              </ReasoningRoot>
+            );
+          return <MessagePartComponent components={components} />;
+        }}
+      </MessagePrimitive.GroupedParts>
+    </ToolUIContextProvider>
   );
 });
 const entryMessageComponents = { Message: Segment };

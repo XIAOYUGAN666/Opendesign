@@ -846,7 +846,12 @@ describe("authoritative root activity composition", () => {
     expect(screen.getAllByText("public process")).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: /Reasoning/ }));
     expect(screen.getAllByText("public thought")).toHaveLength(1);
-    await user.click(screen.getByRole("button", { name: /1 tool call/ }));
+    if (
+      screen
+        .getByRole("button", { name: /使用(?:了)?工具/ })
+        .getAttribute("aria-expanded") === "false"
+    )
+      await user.click(screen.getByRole("button", { name: /使用(?:了)?工具/ }));
     await user.click(screen.getByRole("button", { name: /inspect/ }));
     expect(screen.getAllByText("ordinary result")).toHaveLength(1);
     expect(screen.getByText(/调用子智能体/)).toBeVisible();
@@ -990,9 +995,14 @@ describe("authoritative root activity composition", () => {
     const user = userEvent.setup();
     render(<Scope messages={[failedToolMessage]} />);
 
-    await user.click(screen.getByRole("button", { name: /1 tool call/ }));
+    if (
+      screen
+        .getByRole("button", { name: /使用(?:了)?工具/ })
+        .getAttribute("aria-expanded") === "false"
+    )
+      await user.click(screen.getByRole("button", { name: /使用(?:了)?工具/ }));
     const failedTool = screen.getByRole("button", {
-      name: /Failed tool: capture_viewport/,
+      name: /capture viewport.*失败/,
     });
     expect(failedTool).toBeVisible();
     await user.click(failedTool);
@@ -1022,9 +1032,9 @@ describe("authoritative root activity composition", () => {
       { type: "requires-action", reason: "tool-calls" },
     );
     const view = render(<Scope messages={[pending]} />);
-    await userEvent
-      .setup()
-      .click(screen.getByRole("button", { name: /1 tool call/ }));
+    expect(
+      screen.getByRole("button", { name: /使用工具.*待审批/ }),
+    ).toHaveAttribute("aria-expanded", "true");
     expect(
       screen.getByRole("button", { name: /Allow|Approve|Accept|Continue/i }),
     ).toBeVisible();

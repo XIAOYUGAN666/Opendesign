@@ -21,13 +21,31 @@ from pydantic import (
     ConfigDict,
     Field,
     TypeAdapter,
+    ValidationError,
     model_validator,
 )
 from pydantic.alias_generators import to_camel
 
 from app.agent.run_context import EffectiveRunContext
+from app.agent.plugin_runtime.catalog import PluginToolCatalog
 
 _TASK_SCOPE: ContextVar[str | None] = ContextVar("activity_task_scope", default=None)
+
+
+def current_activity_task_id() -> str | None:
+    return _TASK_SCOPE.get()
+
+
+class MCPToolDisplay(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, alias_generator=to_camel, populate_by_name=True
+    )
+    tool_call_id: str = Field(min_length=1, max_length=512)
+    adapter_tool_name: str = Field(min_length=1, max_length=512)
+    package_id: str = Field(min_length=1, max_length=128)
+    source_identity: str = Field(min_length=1, max_length=256)
+    native_tool_name: str = Field(min_length=1, max_length=512)
+    title: str = Field(min_length=1, max_length=512)
 
 
 class ActivityIdentity(BaseModel):
@@ -62,6 +80,7 @@ class SourceActivityRecord(ActivityIdentity):
     record_kind: Literal["source"] = "source"
     source_message_id: str = Field(min_length=1, max_length=512)
     classification: Literal["commentary", "answer", "attention"]
+    tool_displays: tuple[MCPToolDisplay, ...] = ()
 
 
 RunActivityRecord = Annotated[
@@ -82,9 +101,45 @@ class RunActivityMiddleware(AgentMiddleware):
         *,
         effective_run_context: EffectiveRunContext | None,
         scope: Literal["root", "task"] = "root",
+        plugin_catalog: PluginToolCatalog | None = None,
     ):
         self.context = effective_run_context
         self.scope = scope
+        self.plugin_catalog = plugin_catalog
+
+    def tool_displays(self, calls) -> tuple[MCPToolDisplay, ...]:
+        if self.plugin_catalog is None:
+            return ()
+        displays = []
+        for call in calls:
+            entry = self.plugin_catalog.tools_by_adapter_name.get(call.get("name"))
+            if entry is None or entry.plugin_identity is None:
+                continue
+            metadata = entry.metadata.get("mcp", {})
+            tool = metadata.get("tool", {}) if isinstance(metadata, dict) else {}
+            annotations = tool.get("annotations", {}) if isinstance(tool, dict) else {}
+            candidates = [
+                tool.get("title") if isinstance(tool, dict) else None,
+                annotations.get("title") if isinstance(annotations, dict) else None,
+                entry.native_tool_name,
+            ]
+            title = next(
+                value.strip()
+                for value in candidates
+                if isinstance(value, str) and value.strip()
+            )
+            try:
+                displays.append(MCPToolDisplay(
+                    tool_call_id=call.get("id"),
+                    adapter_tool_name=call.get("name"),
+                    package_id=entry.plugin_identity.packageId,
+                    source_identity=entry.plugin_identity.sourceIdentity,
+                    native_tool_name=entry.native_tool_name,
+                    title=title[:512],
+                ))
+            except ValidationError:
+                continue  # Optional display facts cannot reject the original source.
+        return tuple(displays)
 
     def _run(self, state, runtime, *, create=False):
         if self.context is None:
@@ -194,6 +249,7 @@ class RunActivityMiddleware(AgentMiddleware):
                     branch_checkpoint_id=record.branch_checkpoint_id,
                     source_message_id=message.id,
                     classification="commentary" if message.tool_calls else "answer",
+                    tool_displays=self.tool_displays(message.tool_calls),
                 )
                 push_ui_message(
                     "run_activity",

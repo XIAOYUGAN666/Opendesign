@@ -38,6 +38,8 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
+import { ToolCallFrame } from "@/components/assistant-ui/elements/tool-ui/tool-call-frame";
+import { ToolFallbackRouter } from "@/components/assistant-ui/elements/tool-ui/tool-fallback-router";
 import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
 import {
   type TaskSelection,
@@ -270,24 +272,52 @@ export function SubagentSelector() {
     </Popover>
   );
 }
-function DelegationTool(props: ComponentProps<ToolCallMessagePartComponent>) {
+function TaskOpenButton({ entry }: { entry: Entry }) {
+  const panel = useSidePanel();
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      onClick={() => panel.selectTask(entry.selection)}
+    >
+      查看只读子会话
+    </Button>
+  );
+}
+export function TaskToolUI(
+  props: ComponentProps<ToolCallMessagePartComponent>,
+) {
   const agents = useLangChainSubagents();
+  const index = useTaskIndex();
+  const entry = index.entries.find(
+    (item) => item.selection.toolCallId === props.toolCallId,
+  );
   if (
     props.toolName !== "task" &&
     !agents.has(props.toolCallId) &&
     props.messages === undefined
   )
-    return <ToolFallback {...props} />;
+    return <ToolFallbackRouter {...props} />;
   return (
-    <div
-      className="text-sm text-muted-foreground"
-      data-slot="delegation-call"
-      data-tool-call-id={props.toolCallId}
-    >
-      调用子智能体 ·{" "}
-      {agents.get(props.toolCallId)?.name ??
-        String(props.args?.subagent_type ?? props.toolName)}
-    </div>
+    <ToolCallFrame part={props}>
+      <div
+        className="space-y-3 rounded-xl border bg-muted/40 p-4 text-xs"
+        data-slot="delegation-call"
+        data-tool-call-id={props.toolCallId}
+      >
+        <p>
+          {agents.get(props.toolCallId)?.name ??
+            String(props.args?.subagent_type ?? props.toolName)}
+        </p>
+        <p className="whitespace-pre-wrap">
+          {typeof props.args.description === "string"
+            ? props.args.description
+            : props.argsText}
+        </p>
+        <ToolFallback.Result result={props.result} artifact={props.artifact} />
+        {entry && <TaskOpenButton entry={entry} />}
+      </div>
+    </ToolCallFrame>
   );
 }
 export function TaskGroupContent({
@@ -302,7 +332,7 @@ export function TaskGroupContent({
     () => ({
       ...contentComponents,
       ChainOfThought: undefined,
-      tools: { ...contentComponents?.tools, Fallback: DelegationTool },
+      tools: { ...contentComponents?.tools, Fallback: TaskToolUI },
     }),
     [contentComponents],
   );

@@ -115,6 +115,12 @@ Root Layout 将两个 `.variable` class 与 `antialiased` 放在 `<html>`；Tail
 
 组件必须覆盖 keyboard/focus、ARIA、contrast、disabled/loading/error、窄窗口和长文本。每个组件的测试就近放在其 `__tests__/`。
 
+### 工具行与展开内容
+
+工具类型图标使用 16px 单色线框、1.75 stroke，运行状态单独表达，不用 spinner、勾或叉替换类型。运行中的工具标题和工具组摘要使用官方 shimmer；减少运动时停动画并保留文字。工具组显示按出现顺序去重的操作摘要和真实失败数，保留 commentary 分隔、官方折叠与键盘行为。运行时自动展开，source 封口且组内全部结束后自动收起；用户选择优先，收组后重开保留单次详情选择。
+
+展开内容按实际数据分类：命令采用 TerminalBlock，文件阅读采用内容面板，编辑采用只读 CodeDiff，查询采用结果行，网页采用轻链接列表，知识返回采用正文，Todo/Task 复用现有 owner，MCP 参数与返回结果上下同时可见。面板使用中性低饱和背景、细边框、圆角及有界滚动；没有事实的耗时、行号、退出码和统计不补造。编辑差异缺失、冲突或超限时说明不可用并保留原工具结果，不能将沙箱 diff 表述为本机文件已写回。
+
 ## 官方 CLI
 
 新增 shadcn 或 assistant-ui 组件前先阅读当前官方文档，再执行 `view`、`--dry-run` 和对应的 `add`。当前安装的 registry source 可能与已锁定的 runtime package 有版本差异；发现 API 不兼容时记录版本边界，不能把未发布 API 手工混入产品组件。

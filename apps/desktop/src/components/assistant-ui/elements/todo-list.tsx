@@ -92,7 +92,7 @@ export function TodoList({
 
 // LangChain's official Todo output has content/status, but no persistent row ID.
 // These keys identify display rows only; the graph remains the source of truth.
-function readTodoItems(value: unknown): TodoItem[] | undefined {
+export function readTodoItems(value: unknown): TodoItem[] | undefined {
   if (value == null) return [];
   if (!Array.isArray(value)) return undefined;
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import posixpath
 from collections.abc import Awaitable, Callable
 from types import TracebackType
 from typing import Any
@@ -31,6 +32,7 @@ class WorkspaceRunScope:
         self.draft_reference = draft_reference
         self._draft_finalizer = draft_finalizer
         self.attachment_inputs = None
+        self.file_capture_locks: dict[str, asyncio.Lock] = {}
 
     @property
     def started(self) -> bool:
@@ -118,7 +120,20 @@ class LazyWorkspaceBackend(SandboxBackendProtocol):
         return await (await self._delegate()).aread(file_path, offset, limit)
 
     async def awrite(self, file_path: str, content: str) -> Any:
-        return await (await self._delegate()).awrite(file_path, content)
+        from app.agent.params.middleware.file_change import capture_mutation
+
+        session = await self._execution.ensure_workspace()
+        lock = self._execution.file_capture_locks.setdefault(
+            posixpath.normpath(file_path), asyncio.Lock()
+        )
+        async with lock:
+            return await capture_mutation(
+                session=session,
+                path=file_path,
+                operation="write",
+                invoke=lambda: session.managed.backend.awrite(file_path, content),
+                expected_input={"content": content},
+            )
 
     async def aedit(
         self,
@@ -127,9 +142,26 @@ class LazyWorkspaceBackend(SandboxBackendProtocol):
         new_string: str,
         replace_all: bool = False,
     ) -> Any:
-        return await (await self._delegate()).aedit(
-            file_path, old_string, new_string, replace_all
+        from app.agent.params.middleware.file_change import capture_mutation
+
+        session = await self._execution.ensure_workspace()
+        lock = self._execution.file_capture_locks.setdefault(
+            posixpath.normpath(file_path), asyncio.Lock()
         )
+        async with lock:
+            return await capture_mutation(
+                session=session,
+                path=file_path,
+                operation="edit",
+                invoke=lambda: session.managed.backend.aedit(
+                    file_path, old_string, new_string, replace_all
+                ),
+                expected_input={
+                    "old_string": old_string,
+                    "new_string": new_string,
+                    "replace_all": replace_all,
+                },
+            )
 
     async def aglob(self, pattern: str, path: str | None = None) -> Any:
         return await (await self._delegate()).aglob(pattern, path)

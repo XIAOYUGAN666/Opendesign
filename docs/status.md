@@ -1,5 +1,9 @@
 # 当前状态
 
+分类工具 UI **已接通**：内置工具在唯一 provider 使用官方 toolkit 注册，同类复用；动态 MCP 与未知工具分别使用专属和通用 Fallback。图标、语义组摘要、运行闪光与手动折叠接入原消息流。实现与浏览器证据见 [toolkit](../apps/desktop/src/components/assistant-ui/elements/tool-ui/toolkit.ts)、[工具活动 E2E](../apps/desktop/tests/e2e/tool-activity.spec.ts)。
+
+真实编辑 diff **已接通，原生联合验收未完成**：受授权操作通过官方 backend 执行一次，前后像进入标准 artifact/checkpoint；冲突、超限和捕获失败不改变原结果。真实 E2B 合成文件验证包含 CRLF、全部替换、连续编辑、外部写入冲突、符号链接和超限拒绝；权限与 checkpoint 另由[集成测试](../apps/backend/agent-server/tests/integration/test_file_change_roundtrip.py)验证。它不证明本机写回或工程软件结果。Windows/RFEM/Rhino 门禁见[原生清单](../apps/desktop/tests/e2e/tool-activity-tauri-checklist.md)。
+
 2026-10-30 推理显示回归已修复：DeepSeek 使用官方 SDK Responses 流和 LangChain 官方模型扩展点，直接产出标准 reasoning 内容；GPT 使用官方 ChatOpenAI 并显式请求 detailed 推理摘要，none 仍关闭摘要。主会话和知识子 Agent 使用同一 Responses 参数合同。缓冲模式已移除，Desktop 沿用官方消息转换和 Reasoning 展示。运行中、完成后与刷新回放证据见[测试说明](development/testing.md#responses-与-mcp-工具图片)。
 
 2026-10-30 本次验证：最终 Agent focused `64 passed`；真实 Provider 六项分批通过（Pro 工具参数错误与恢复的完整记录见测试说明）；真实 Provider 浏览器完整链路与工具回归 `10 passed`，验证运行时推理增量、完成后查看及刷新恢复。全量 Agent `1252 passed / 60 skipped / 9 failed`，全量 Desktop Jest `709 passed / 1 failed`，全量格式检查有 12 个既有文件失败；类型、契约、lint 和构建通过。完整范围及真实 Provider gate 记录见[测试说明](development/testing.md#responses-与-mcp-工具图片)。本轮没有 Windows Tauri 原生验收。

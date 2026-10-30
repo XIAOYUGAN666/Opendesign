@@ -59,6 +59,7 @@ def assemble_agent_params(
     tools = [] if workspace_execution else create_tools_param()
     tools = [*tools, *plugin_catalog.tools]
     subagents = create_subagents_param(
+        plugin_catalog=plugin_catalog,
         model_environment=model_environment,
         effective_run_context=effective_run_context,
         skills_sources=skills_sources

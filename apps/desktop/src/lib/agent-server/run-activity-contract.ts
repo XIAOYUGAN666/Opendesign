@@ -1,9 +1,22 @@
-import type { RunActivityRecord } from "./generated/presentation-contract";
+import type {
+  RunActivityRecord,
+  SourceActivityRecord,
+  MCPToolDisplay,
+} from "./generated/presentation-contract";
+import Ajv2020 from "ajv/dist/2020";
+import presentationSchema from "./generated/presentation-contract.schema.json";
 import {
   getExternalStoreMessages,
   type ThreadMessage,
 } from "@assistant-ui/react";
 export type { RunActivityRecord } from "./generated/presentation-contract";
+const validToolDisplay = new Ajv2020({
+  strict: false,
+  validateFormats: false,
+}).compile<MCPToolDisplay>({
+  $defs: presentationSchema.$defs,
+  $ref: "#/$defs/MCPToolDisplay",
+});
 
 /** Read original AI identities without mutating the official immutable snapshot. */
 export function getSourceMessageIds(
@@ -69,7 +82,7 @@ export function parseRunActivityRecord(
     ...base,
     ...(item.recordKind === "run"
       ? ["startedAt", "terminal", "terminalAt", "userMessageId"]
-      : ["sourceMessageId", "classification"]),
+      : ["sourceMessageId", "classification", "toolDisplays"]),
   ];
   if (Object.keys(item).some((key) => !allowed.includes(key))) return undefined;
   if (item.recordKind === "run") {
@@ -100,5 +113,25 @@ export function parseRunActivityRecord(
     )
       return undefined;
   } else return undefined;
+  if (item.recordKind === "source" && "toolDisplays" in item) {
+    const values = Array.isArray(item.toolDisplays) ? item.toolDisplays : [];
+    const valid = values.filter((value): value is MCPToolDisplay =>
+      validToolDisplay(value),
+    );
+    return { ...item, toolDisplays: valid } as unknown as RunActivityRecord;
+  }
   return item as unknown as RunActivityRecord;
+}
+
+export function readToolDisplay(
+  source: SourceActivityRecord,
+  toolCallId: string,
+  toolName: string,
+) {
+  const matches =
+    source.toolDisplays?.filter(
+      (item) =>
+        item.toolCallId === toolCallId && item.adapterToolName === toolName,
+    ) ?? [];
+  return matches.length === 1 ? matches[0] : undefined;
 }

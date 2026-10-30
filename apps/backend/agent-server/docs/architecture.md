@@ -90,7 +90,7 @@ protocol-v2 `input.respond` 在 Agent boundary 内转成官方 runs contract 并
 
 本地 LangGraph dev runtime 的受控 checkpoint/restart 与生产崩溃持久性分开验证。同步 durability 不能证明断电时文件已落盘；生产 PostgreSQL persistence、多 worker CAS 和未知外部软件结果的恢复仍是独立门禁。
 
-## 根运行展示注释（后端已接线，UI 迁移中）
+## 根运行展示注释与工具证据
 
 `params/middleware/run_activity.py` 的 RunActivityMiddleware 只发布根运行展示事实，复用 EffectiveRunContext 的 Thread/logical identity 与实际 transport run ID，不拥有子任务生命周期。官方 before_agent step 在首 AI 前持久化无 parent 的开始记录；每条真实模型响应完成且经过内层发布校验后，以原 AI ID 关联 commentary/answer。实际待审批事项由既有 ApprovalPresentation/官方 interrupt state 展示，不从模型包装的附加 Command 猜测。官方组合器保留该附加状态更新，根标记不替代它。
 
@@ -101,6 +101,14 @@ protocol-v2 `input.respond` 在 Agent boundary 内转成官方 runs contract 并
 RunActivityMiddleware 排在应用 middleware 首位，LangChain 的逆序 after_agent 链确保 Workspace finish/finalize 成功后才写 complete 与确认时间。审批暂停不写终态；异常、取消、收尾失败和无法可靠持久化的 teardown 保留未确认记录，以真实 transport error/recovery 展示，不把 Runtime 自动 complete 当根终态，也不另建 tracker。耗时使用确认的 admission/terminal 墙钟时间。
 
 Python 是根注释及 `sources` 来源展示的唯一 typed source，`scripts/export_presentation_contracts.py` 与 Desktop 生成入口导出 schema/GRAPH_SCHEMA_VERSION；source UI 关联真实最终 AI。确定性 graph 测试已覆盖首 AI 前失败、取消、正常/失败收尾、恢复与 fork；开发态 Server 的实际 stream/wait/native SSE/state/history 已核验 source association 和完整根标记。原生 UI、生产 persistence 与真实 Provider 仍是独立门禁，当前后端提交不能单独部署。
+
+### 按调用冻结的工具展示事实
+
+`RunActivityMiddleware` 从当前 run 冻结的 `PluginToolCatalog` 精确匹配 adapter alias，将 call ID、插件来源身份、native name 和 `title → annotations.title → native name` 作为可选 `toolDisplays` 附在完整 source record。它不反解 alias、不改 MCP schema；旧历史没有该字段仍可读。主图和 general-purpose 子图共用该注释路径。
+
+`FileChangeMiddleware` 在原审批门禁外建立调用局部身份，不提前打开 sandbox。门禁允许后，`LazyWorkspaceBackend` 的实际 `aedit/awrite` 在同 session/generation 内按 path 串行捕获有界完整前后像，原官方 mutation 只执行一次。只读 SDK helper 拒绝符号链接、硬链接、非 UTF-8/NUL 与超限文件，核对 inode 和实际替换结果；外部写入造成证据不一致时只降级 diff，不回滚、不重放、不改变原执行状态。每像上限 256 KiB，新增展示事实序列化上限 1 MiB。
+
+证据经权威 Pydantic 模型包装在标准 `ToolMessage.artifact`，保留 original artifact/content/status，跟随 checkpoint 回放，不把快照放进 model-facing content。Desktop 使用同一生成 schema 并匹配 Thread、logical run、branch、task、source 和 call 身份。此证据仅描述沙箱操作，不替代 Workspace ChangeSet/apply 或本机写回回执。
 
 ## Runtime Context 与 model
 

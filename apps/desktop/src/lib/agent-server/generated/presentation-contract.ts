@@ -21,9 +21,42 @@ export type Branchcheckpointid1 = string | null;
 export type Recordkind1 = "source";
 export type Sourcemessageid = string;
 export type Classification = "commentary" | "answer" | "attention";
+export type Toolcallid = string;
+export type Adaptertoolname = string;
+export type Packageid = string;
+export type Sourceidentity = string;
+export type Nativetoolname = string;
+export type Title = string;
+export type Tooldisplays = MCPToolDisplay[];
+export type Kind = "file-change";
+export type Version = 1;
+export type Filechange = AvailableFileChange | UnavailableFileChange;
+export type Threadid2 = string;
+export type Logicalrunid2 = string;
+export type Branchcheckpointid2 = string | null;
+export type Tasktoolcallid2 = string | null;
+export type Sourcemessageid1 = string;
+export type Toolcallid1 = string;
+export type Sandboxgeneration = number;
+export type Operation = "edit" | "write";
+export type Virtualpath = string;
+export type Evidence = "available";
+export type Beforetext = string | null;
+export type Aftertext = string;
+export type Occurrences = number | null;
+export type Operation1 = "edit" | "write";
+export type Virtualpath1 = string;
+export type Evidence1 = "unavailable";
+export type Reason =
+  | "capture_failed"
+  | "evidence_conflict"
+  | "too_large"
+  | "unsupported"
+  | "not_public";
 
 export interface PresentationContract {
   runActivity: Runactivity;
+  fileChangeArtifact: FileChangeArtifactV1;
 }
 export interface RunSummaryRecord {
   taskToolCallId?: Tasktoolcallid;
@@ -48,6 +81,49 @@ export interface SourceActivityRecord {
   recordKind?: Recordkind1;
   sourceMessageId: Sourcemessageid;
   classification: Classification;
+  toolDisplays?: Tooldisplays;
+}
+export interface MCPToolDisplay {
+  toolCallId: Toolcallid;
+  adapterToolName: Adaptertoolname;
+  packageId: Packageid;
+  sourceIdentity: Sourceidentity;
+  nativeToolName: Nativetoolname;
+  title: Title;
+}
+export interface FileChangeArtifactV1 {
+  kind?: Kind;
+  version?: Version;
+  fileChange: Filechange;
+  originalArtifact?: Originalartifact;
+}
+export interface AvailableFileChange {
+  identity: FileChangeIdentity;
+  operation: Operation;
+  virtualPath: Virtualpath;
+  evidence?: Evidence;
+  beforeText: Beforetext;
+  afterText: Aftertext;
+  occurrences?: Occurrences;
+}
+export interface FileChangeIdentity {
+  threadId: Threadid2;
+  logicalRunId: Logicalrunid2;
+  branchCheckpointId: Branchcheckpointid2;
+  taskToolCallId: Tasktoolcallid2;
+  sourceMessageId: Sourcemessageid1;
+  toolCallId: Toolcallid1;
+  sandboxGeneration: Sandboxgeneration;
+}
+export interface UnavailableFileChange {
+  identity: FileChangeIdentity;
+  operation: Operation1;
+  virtualPath: Virtualpath1;
+  evidence?: Evidence1;
+  reason: Reason;
+}
+export interface Originalartifact {
+  [k: string]: unknown;
 }
 
 export type RunActivityRecord = PresentationContract["runActivity"];

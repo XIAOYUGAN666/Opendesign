@@ -33,6 +33,8 @@ import {
   type ToolCallMessagePartComponent,
 } from "@assistant-ui/react";
 import { cn } from "@/lib/utils";
+import {selectToolArtifact} from "@/lib/agent-server/tool-artifact-contract";
+import type {LucideIcon} from "lucide-react";
 import {
   CollapsibleRoot as Collapsible,
   CollapsibleContent,
@@ -147,20 +149,28 @@ function ToolFallbackTrigger({
   toolName,
   status,
   isError,
+  icon: TypeIcon,
+  title,
+  stateLabel,
+  liveRunning,
   className,
   ...props
 }: React.ComponentProps<typeof CollapsibleTrigger> & {
   toolName: string;
   status?: ToolCallMessagePartStatus;
   isError?: boolean;
+  icon?: LucideIcon;
+  title?: string;
+  stateLabel?: string;
+  liveRunning?: boolean;
 }) {
   const statusType = status?.type ?? "complete";
-  const isRunning = statusType === "running";
+  const isRunning = liveRunning ?? statusType === "running";
   const failed = isError === true && statusType === "complete";
   const isCancelled =
     status?.type === "incomplete" && status.reason === "cancelled";
 
-  const Icon = failed ? XCircleIcon : statusIconMap[statusType];
+  const Icon = TypeIcon ?? (failed ? XCircleIcon : statusIconMap[statusType]);
   const label =
     failed
       ? "Failed tool"
@@ -175,6 +185,8 @@ function ToolFallbackTrigger({
   return (
     <CollapsibleTrigger
       data-slot="tool-fallback-trigger"
+      title={title}
+      aria-label={title ? `${title}${failed ? "，失败" : statusType === "complete" ? "，成功" : stateLabel ? `，${stateLabel}` : ""}` : undefined}
       className={cn(
         "aui-tool-fallback-trigger group/trigger text-muted-foreground hover:text-foreground flex w-fit max-w-full origin-left items-center gap-2 py-1.5 text-sm transition-[color,scale] active:scale-[0.98]",
         className,
@@ -182,23 +194,26 @@ function ToolFallbackTrigger({
       {...props}
     >
       <Icon
+        strokeWidth={TypeIcon ? 1.75 : undefined}
         data-slot="tool-fallback-trigger-icon"
         className={cn(
           "aui-tool-fallback-trigger-icon size-4 shrink-0",
           isCancelled && "text-muted-foreground",
-          isRunning && "animate-spin [animation-duration:0.6s]",
+          isRunning && !TypeIcon && "animate-spin [animation-duration:0.6s]",
         )}
       />
       <span
         data-slot="tool-fallback-trigger-label"
         className={cn(
-          "aui-tool-fallback-trigger-label-wrapper inline-block min-w-0 text-start leading-none wrap-anywhere",
+          "aui-tool-fallback-trigger-label-wrapper inline-block min-w-0 text-start leading-none",
+          title ? "truncate" : "wrap-anywhere",
           isCancelled && "text-muted-foreground line-through",
           isRunning && "shimmer motion-reduce:animate-none",
         )}
       >
-        {label}: <b>{toolName}</b>
+        {title ?? <>{label}: <b>{toolName}</b></>}
       </span>
+      {stateLabel && <span className={cn("shrink-0 text-xs", failed && "text-destructive")}>{stateLabel}</span>}
       <ToolFallbackDuration />
       <ChevronDownIcon
         data-slot="tool-fallback-trigger-chevron"
@@ -297,10 +312,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const mediaDeliveryArtifact = (
   artifact: unknown,
-): MediaDeliveryArtifactV1 | undefined =>
-  validateMediaDeliveryArtifact(artifact)
-    ? (artifact as MediaDeliveryArtifactV1)
-    : undefined;
+): MediaDeliveryArtifactV1 | undefined => {
+  const value = selectToolArtifact(artifact, undefined).originalArtifact;
+  return validateMediaDeliveryArtifact(value) ? value as MediaDeliveryArtifactV1 : undefined;
+};
 
 const imageDataUrl = (block: Record<string, unknown>): string | undefined => {
   const type = block.type;
@@ -1361,7 +1376,16 @@ function ToolFallbackApprovalImpl({
   );
 }
 
-const ToolFallbackImpl: ToolCallMessagePartComponent = ({
+type ComposedToolFallbackProps = React.ComponentProps<ToolCallMessagePartComponent> & {
+  children?: React.ReactNode;
+  presentation?: {icon?:LucideIcon;title?:string;stateLabel?:string;liveRunning?:boolean};
+  approvalOwned?: boolean;
+};
+const ToolFallbackImpl: React.FC<ComposedToolFallbackProps> = ({
+  toolCallId,
+  children,
+  presentation,
+  approvalOwned = false,
   toolName,
   argsText,
   result,
@@ -1415,8 +1439,9 @@ const ToolFallbackImpl: ToolCallMessagePartComponent = ({
   }, [approval, isRequiresAction, status?.type]);
 
   return (
-    <ToolFallbackRoot open={open} onOpenChange={setOpen}>
+    <ToolFallbackRoot data-tool-call-id={toolCallId} open={open} onOpenChange={setOpen}>
       <ToolFallbackTrigger
+        {...presentation}
         toolName={toolName}
         status={status}
         isError={isError}
@@ -1428,11 +1453,11 @@ const ToolFallbackImpl: ToolCallMessagePartComponent = ({
           result={result}
           artifact={artifact}
         />
-        <ToolFallbackArgs
+        {children === undefined && <ToolFallbackArgs
           argsText={argsText}
           className={cn(isCancelled && "opacity-60")}
-        />
-        {shouldRenderApproval && (
+        />}
+        {shouldRenderApproval && !approvalOwned && (
           <ToolFallbackApproval
             addResult={addResult}
             resume={resume}
@@ -1462,10 +1487,10 @@ const ToolFallbackImpl: ToolCallMessagePartComponent = ({
             }}
           />
         )}
-        <ToolFallbackResult
+        {children ?? <ToolFallbackResult
           result={isError && artifact === undefined ? undefined : result}
           artifact={artifact}
-        />
+        />}
       </ToolFallbackContent>
     </ToolFallbackRoot>
   );
@@ -1473,7 +1498,7 @@ const ToolFallbackImpl: ToolCallMessagePartComponent = ({
 
 const ToolFallback = memo(
   ToolFallbackImpl,
-) as unknown as ToolCallMessagePartComponent & {
+) as unknown as React.FC<ComposedToolFallbackProps> & {
   Root: typeof ToolFallbackRoot;
   Trigger: typeof ToolFallbackTrigger;
   Content: typeof ToolFallbackContent;
@@ -1493,6 +1518,7 @@ ToolFallback.Error = ToolFallbackError;
 ToolFallback.Approval = ToolFallbackApproval;
 
 export {
+  mediaDeliveryArtifact as readToolMediaArtifact,
   formatUnknownValue,
   offersInterruptAction,
   ToolFallback,

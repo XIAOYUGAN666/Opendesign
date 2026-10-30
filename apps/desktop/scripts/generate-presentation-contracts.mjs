@@ -28,10 +28,20 @@ const source = await format(
     `\nexport type RunActivityRecord = PresentationContract["runActivity"];\n`,
   { parser: "typescript" },
 );
+const schemaOutput = path.join(
+  root,
+  "src/lib/agent-server/generated/presentation-contract.schema.json",
+);
+const schemaSource = await format(JSON.stringify(exported.schema), {
+  parser: "json",
+});
 if (process.argv.includes("--check")) {
+  if ((await readFile(schemaOutput, "utf8")) !== schemaSource)
+    throw new Error("Presentation schema is stale");
   if ((await readFile(output, "utf8")) !== source)
     throw new Error("Presentation contracts are stale");
 } else {
   await mkdir(path.dirname(output), { recursive: true });
   await writeFile(output, source);
+  await writeFile(schemaOutput, schemaSource);
 }

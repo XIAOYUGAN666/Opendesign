@@ -95,19 +95,28 @@ function ToolGroupRoot({
 function ToolGroupTrigger({
   count,
   active = false,
+  label: customLabel,
+  icon: Icon,
+  stateLabel,
+  stateError = false,
   className,
   ...props
 }: React.ComponentProps<typeof CollapsibleTrigger> & {
   count: number;
   active?: boolean;
+  label?: string;
+  icon?: React.ComponentType<{className?:string;strokeWidth?:number}>;
+  stateLabel?: string;
+  stateError?: boolean;
 }) {
-  const label = `${count} tool ${count === 1 ? "call" : "calls"}`;
+  const label = customLabel ?? `${count} tool ${count === 1 ? "call" : "calls"}`;
 
   return (
     <CollapsibleTrigger
       data-slot="tool-group-trigger"
+      title={customLabel}
       className={cn(
-        "aui-tool-group-trigger group/trigger flex origin-left items-center gap-2 text-sm transition-[color,scale] active:scale-[0.98]",
+        "aui-tool-group-trigger group/trigger flex max-w-full origin-left items-center gap-2 text-sm transition-[color,scale] active:scale-[0.98]",
         "group-data-[variant=ghost]/tool-group-root:text-muted-foreground group-data-[variant=ghost]/tool-group-root:hover:text-foreground group-data-[variant=ghost]/tool-group-root:py-1.5",
         "group-data-[variant=outline]/tool-group-root:w-full group-data-[variant=outline]/tool-group-root:px-4",
         "group-data-[variant=muted]/tool-group-root:w-full group-data-[variant=muted]/tool-group-root:px-4",
@@ -115,7 +124,8 @@ function ToolGroupTrigger({
       )}
       {...props}
     >
-      {active && (
+      {Icon && <Icon className="size-4 shrink-0" strokeWidth={1.75}/>}
+      {active && !Icon && (
         <LoaderIcon
           data-slot="tool-group-trigger-loader"
           className="aui-tool-group-trigger-loader size-3 shrink-0 animate-spin [animation-duration:0.6s]"
@@ -124,7 +134,7 @@ function ToolGroupTrigger({
       <span
         data-slot="tool-group-trigger-label"
         className={cn(
-          "aui-tool-group-trigger-label-wrapper inline-block text-start text-xs leading-none font-medium",
+          "aui-tool-group-trigger-label-wrapper inline-block min-w-0 truncate text-start text-xs leading-none font-medium",
           "group-data-[variant=ghost]/tool-group-root:font-normal",
           "group-data-[variant=outline]/tool-group-root:grow",
           "group-data-[variant=muted]/tool-group-root:grow",
@@ -133,6 +143,7 @@ function ToolGroupTrigger({
       >
         {label}
       </span>
+      {stateLabel && <span className={cn("shrink-0 text-xs text-muted-foreground",stateError&&"text-destructive")}>{stateLabel}</span>}
       <ChevronDownIcon
         data-slot="tool-group-trigger-chevron"
         className={cn(
@@ -154,6 +165,7 @@ function ToolGroupContent({
 }: React.ComponentProps<typeof CollapsibleContent>) {
   return (
     <CollapsibleContent
+      keepMounted
       data-slot="tool-group-content"
       className={cn(
         "aui-tool-group-content relative overflow-hidden text-sm outline-none",

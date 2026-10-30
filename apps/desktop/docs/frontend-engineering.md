@@ -212,6 +212,12 @@ function RootLayoutShell() {
 
 Todo 展示直接消费同一 runtime 的 `useLangChainState("todos")`。`todo-list.tsx` 内的 `TodoListPopover` 校验并派生展示数据，与官方 `TodoList` 同文件；不新增 Store、Runtime、独立 hook 或 `todo-list-popover.tsx`。`ThreadViewportControl` 保持箭头/等待指示器居中，Todo 入口独立位于左侧；浮窗使用现有 shadcn/Base UI Popover 的原生 `openOnHover` 行为。
 
+## 分类 Tool UI 的目录与注册
+
+应用工具 renderer 统一位于 `src/components/assistant-ui/elements/tool-ui/`，文件按类别使用 `-tool-ui.tsx` 后缀；共享 frame/context/presentation 与 toolkit 位于同目录。官方 TerminalBlock、CodeDiff、SyntaxHighlighter 及 ToolFallback/ToolGroup parts 保持 `elements/` 原名。基础官方文件不能反向导入产品分类 renderer。
+
+在唯一 `MyAssistantProvider` 用普通官方 toolkit 注册 render-only backend 条目，同类工具共享组件；动态 MCP 使用 `MCPToolUI`，通用 Fallback 保留。标题、图标、摘要从公开消息和经过校验的展示注释派生，不复制 Agent 状态、不注册前端 execute 或重复参数 schema。新增应用代码接受 lint/format 检查。循环依赖检查覆盖应用内路径，不预计算第三方语法包的 SCC，保留无深度上限的应用循环检测。
+
 ## 官方 source 规则
 
 `components/ui/`、`components/assistant-ui/elements/` 与其 hooks 是官方生成 source，保留官方路径、文件名、大小写和 package-compatible 内容。新增组件先阅读官方文档，执行 `pnpm exec shadcn info --json`、对应 registry `view`/`--dry-run`，再生成；产品布局和 Workspace 语义写在相邻 `components/chat/workspace-*` owner，不复制官方 Thread。已确认的局部组合包括主 Composer 的官方 `ComposerPrimitive` Runtime 示例、Tool Timeline 的稳定 id/step renderer seam，以及底部 Todo 控件：官方 Thread 没有对应的 Composer/底部控件 slot，因此只修改本地 `thread.aui.tsx` 的对应区域；按产品文件合并要求，Todo 浮窗与官方列表同放 `todo-list.tsx`。这些组合不新增私有 slot、权威 state 或 runtime adapter；更新 registry 时须保留这些局部组合。

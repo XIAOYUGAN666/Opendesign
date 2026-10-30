@@ -5,6 +5,10 @@ async function start(page: Page, prompt: string) {
   await page
     .getByRole("combobox", { name: /^(选择项目|浏览器项目)$/u })
     .click();
+  const option = page.getByRole("option", { name: "浏览器项目", exact: true });
+  const retry = page.getByRole("button", { name: "重试项目服务", exact: true });
+  await expect(option.or(retry)).toBeVisible();
+  if (await retry.isVisible()) await retry.click();
   await page.getByRole("option", { name: "浏览器项目", exact: true }).click();
   await page.getByRole("textbox", { name: "消息输入框" }).fill(prompt);
   await page.getByRole("button", { name: "发送消息" }).click();
@@ -26,8 +30,12 @@ test("persists official grouped tools and keeps the answer outside", async ({
   await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
   await trigger(page).click();
   await chain(page).locator('[data-slot="tool-group-trigger"]').click();
-  await expect(chain(page).getByText("fixture_tool_1")).toBeVisible();
-  await expect(chain(page).getByText("fixture_tool_2")).toBeVisible();
+  await expect(
+    chain(page).getByText("fixture tool 1", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    chain(page).getByText("fixture tool 2", { exact: true }),
+  ).toBeVisible();
   expect(
     await page
       .getByText(finalAnswer, { exact: true })
@@ -40,6 +48,30 @@ test("persists official grouped tools and keeps the answer outside", async ({
     .click();
   await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByText(finalAnswer, { exact: true })).toBeVisible();
+});
+
+test("keeps live shimmer on a manually collapsed tool group and honors reduced motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await start(page, "验证工具活动 闪光");
+  const group = chain(page).locator('[data-slot="tool-group-trigger"]');
+  const label = group.locator('[data-slot="tool-group-trigger-label"]');
+  await expect(group).toHaveAttribute("aria-expanded", "true");
+  await expect(label).toHaveClass(/shimmer/);
+  await expect(
+    chain(page).locator('[data-slot="tool-fallback-trigger-label"]').first(),
+  ).toHaveClass(/shimmer/);
+  await group.click();
+  await expect(group).toHaveAttribute("aria-expanded", "false");
+  await expect(label).toHaveClass(/shimmer/);
+  await expect(label).toHaveCSS("animation-name", "none");
+  await expect(page.getByText(finalAnswer, { exact: true })).toBeVisible({
+    timeout: 15000,
+  });
+  await trigger(page).click();
+  await expect(group).toHaveAttribute("aria-expanded", "false");
+  await expect(label).not.toHaveClass(/shimmer/);
 });
 
 test("uses only the standalone approval card and resumes the same grouped process", async ({
@@ -59,6 +91,9 @@ test("uses only the standalone approval card and resumes the same grouped proces
     page.getByRole("dialog", { name: "审批工具操作" }),
   ).toBeVisible();
   await expect(page.locator('[data-slot="approval-card"]')).toHaveCount(1);
+  await expect(
+    chain(page).locator('[data-slot="tool-group-trigger"]'),
+  ).toHaveAttribute("aria-expanded", "true");
   await expect(
     chain(page).getByRole("button", { name: /拒绝|允许/u }),
   ).toHaveCount(0);
@@ -134,7 +169,7 @@ test("renders and restores an MCP tool image with keyboard zoom", async ({
   await chain(page).locator('[data-slot="tool-group-trigger"]').click();
 
   const capture = chain(page).getByRole("button", {
-    name: /Used tool: fixture_capture_viewport/,
+    name: /Capture viewport/,
   });
   await capture.click();
   const preview = chain(page).getByRole("img", {
@@ -169,7 +204,7 @@ test("renders and restores an MCP tool image with keyboard zoom", async ({
   await trigger(page).click();
   await chain(page).locator('[data-slot="tool-group-trigger"]').click();
   await chain(page)
-    .getByRole("button", { name: /Used tool: fixture_capture_viewport/ })
+    .getByRole("button", { name: /Capture viewport/ })
     .click();
   await expect(
     chain(page).getByRole("img", { name: "MCP tool result image" }),
@@ -190,7 +225,7 @@ test("shows a media delivery error, the captured image, and the later tool resul
   await chain(page).locator('[data-slot="tool-group-trigger"]').click();
 
   await chain(page)
-    .getByRole("button", { name: /Failed tool: fixture_capture_viewport/ })
+    .getByRole("button", { name: /Capture viewport.*失败/ })
     .click();
   await expect(chain(page).getByText("Error:")).toBeVisible();
   await expect(
@@ -205,7 +240,7 @@ test("shows a media delivery error, the captured image, and the later tool resul
     chain(page).getByRole("img", { name: "MCP tool result image" }),
   ).toHaveAttribute("src", /^data:image\/png;base64,/);
   await expect(
-    chain(page).getByRole("button", { name: /Used tool: fixture_followup/ }),
+    chain(page).getByRole("button", { name: /Followup/ }),
   ).toBeVisible();
   await expect(
     page.getByText(
@@ -259,3 +294,89 @@ for (const provider of ["deepseek", "openai"]) {
     ).toBeVisible();
   });
 }
+
+test("renders all classified tool details and preserves captured diff after reload", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await start(page, "验证分类工具UI");
+  await expect(page.getByText(finalAnswer, { exact: true })).toBeVisible({
+    timeout: 20000,
+  });
+  await trigger(page).click();
+  for (const group of await chain(page)
+    .locator('[data-slot="tool-group-trigger"]')
+    .all()) {
+    if ((await group.getAttribute("aria-expanded")) === "false")
+      await group.click();
+  }
+  for (let i = 0; i < 15; i++) {
+    const call = chain(page).locator(
+      `[data-slot="tool-fallback-root"][data-tool-call-id="ui-call-${i}"]`,
+    );
+    await expect(call).toHaveCount(1);
+    const row = call.locator('[data-slot="tool-fallback-trigger"]');
+    await expect(
+      row.locator('[data-slot="tool-fallback-trigger-icon"]'),
+    ).not.toHaveClass(/animate-spin/);
+    await row.click();
+    await expect(
+      call.locator('[data-slot="tool-fallback-content"]'),
+    ).toBeVisible();
+    await call.screenshot({ path: `test-results/tool-ui-category-${i}.png` });
+  }
+  await expect(
+    chain(page).locator('[data-slot="terminal-block"]'),
+  ).toContainText("Model validation completed.");
+  await expect(chain(page).locator('[data-slot="code-diff"]')).toContainText(
+    "+1",
+  );
+  await expect(chain(page).locator('[data-slot="code-diff"]')).toContainText(
+    "return 2",
+  );
+  await expect(
+    chain(page).getByRole("link", { name: /Tool UI · assistant-ui/ }),
+  ).toHaveAttribute("href", "https://www.assistant-ui.com/docs/tools/tool-ui");
+  await page.screenshot({
+    path: "test-results/tool-ui-classified-light.png",
+    fullPage: true,
+  });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await page.getByRole("button", { name: "切换主题", exact: true }).click();
+  await page.getByRole("menuitem", { name: "深色", exact: true }).click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.screenshot({
+    path: "test-results/tool-ui-classified-dark.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 560, height: 900 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    ),
+  ).toBe(false);
+  await page.screenshot({
+    path: "test-results/tool-ui-classified-narrow.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.reload();
+  await page
+    .getByRole("navigation", { name: "主导航" })
+    .getByRole("button", { name: "验证分类工具UI", exact: true })
+    .click();
+  await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
+  await trigger(page).click();
+  const groups = chain(page).locator('[data-slot="tool-group-trigger"]');
+  for (const group of await groups.all())
+    if ((await group.getAttribute("aria-expanded")) === "false")
+      await group.click();
+  const edit = chain(page).locator(
+    '[data-slot="tool-fallback-root"][data-tool-call-id="ui-call-3"]',
+  );
+  await edit.locator('[data-slot="tool-fallback-trigger"]').click();
+  await expect(edit.locator('[data-slot="code-diff"]')).toContainText(
+    "return 2",
+  );
+});

@@ -101,7 +101,40 @@ it("public converter attaches canonical data only to its real AI identity", () =
   });
 });
 
-it("accepts actual child call identity but rejects invalid scope IDs",()=>{
- expect(parseRunActivityRecord({...run,taskToolCallId:"actual-task"})).toHaveProperty("taskToolCallId","actual-task");
- for(const taskToolCallId of ["",123,"x".repeat(513)])expect(parseRunActivityRecord({...run,taskToolCallId})).toBeUndefined();
+it("accepts actual child call identity but rejects invalid scope IDs", () => {
+  expect(
+    parseRunActivityRecord({ ...run, taskToolCallId: "actual-task" }),
+  ).toHaveProperty("taskToolCallId", "actual-task");
+  for (const taskToolCallId of ["", 123, "x".repeat(513)])
+    expect(parseRunActivityRecord({ ...run, taskToolCallId })).toBeUndefined();
+});
+
+it("keeps source classification when optional tool descriptors are invalid", () => {
+  const source = {
+    ...identity,
+    recordKind: "source",
+    sourceMessageId: "ai",
+    classification: "commentary",
+  };
+  expect(
+    parseRunActivityRecord({
+      ...source,
+      toolDisplays: [{ endpoint: "private" }],
+    }),
+  ).toEqual({ ...source, toolDisplays: [] });
+  expect(parseRunActivityRecord({ ...source, toolDisplays: [] })).toEqual({
+    ...source,
+    toolDisplays: [],
+  });
+  const descriptor = {
+    toolCallId: "call",
+    adapterToolName: "alias",
+    packageId: "docs",
+    sourceIdentity: "official",
+    nativeToolName: "search",
+    title: "🧰".repeat(300),
+  };
+  expect(
+    parseRunActivityRecord({ ...source, toolDisplays: [descriptor] }),
+  ).toEqual({ ...source, toolDisplays: [descriptor] });
 });

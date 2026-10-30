@@ -132,13 +132,17 @@ jest.mock("@/components/assistant-ui/elements/thread.aui", () => ({
 }));
 
 jest.mock("@/components/chat/run-activity-presentation", () => ({
-  ChatTranscript: (props:unknown) => {const {Thread}=jest.requireMock("@/components/assistant-ui/elements/thread.aui");return <Thread {...props as object}/>;},
+  ChatTranscript: (props: unknown) => {
+    const { Thread } = jest.requireMock(
+      "@/components/assistant-ui/elements/thread.aui",
+    );
+    return <Thread {...(props as object)} />;
+  },
   RootAssistantMessage: () => null,
   RunActivityFactsProvider: ({ children }: React.PropsWithChildren) => children,
   RunActivityHost: ({ children }: React.PropsWithChildren) => children,
   useRunActivityDisclosure: () => mockRunDisclosure,
 }));
-
 
 jest.mock("@/hooks/use-agent-server-lifecycle", () => ({
   useAgentServerLifecycle: () => mockUseAgentServerLifecycle(),
@@ -183,6 +187,9 @@ jest.mock("@assistant-ui/react-langchain", () => ({
 }));
 
 jest.mock("@assistant-ui/react", () => ({
+  defineToolkit: jest.requireActual("@assistant-ui/react").defineToolkit,
+  AuiConfig: jest.requireActual("@assistant-ui/react").AuiConfig,
+  Tools: jest.requireActual("@assistant-ui/react").Tools,
   makeAssistantDataUI: () => () => null,
   AssistantRuntimeProvider: ({ children }: React.PropsWithChildren) => (
     <div data-testid="official-runtime-provider">{children}</div>
@@ -404,11 +411,25 @@ describe("MyAssistant", () => {
   });
 
   it("keeps the workspace picker mounted across background status refreshes", () => {
-    const view=render(<MyAssistantProvider><MyAssistant/></MyAssistantProvider>);
-    fireEvent.click(screen.getByRole("combobox",{name:"选择项目"}));
-    expect(screen.getByRole("combobox",{name:"选择项目"})).toHaveAttribute("aria-expanded","true");
-    view.rerender(<MyAssistantProvider><MyAssistant/></MyAssistantProvider>);
-    expect(screen.getByRole("combobox",{name:"选择项目"})).toHaveAttribute("aria-expanded","true");
+    const view = render(
+      <MyAssistantProvider>
+        <MyAssistant />
+      </MyAssistantProvider>,
+    );
+    fireEvent.click(screen.getByRole("combobox", { name: "选择项目" }));
+    expect(screen.getByRole("combobox", { name: "选择项目" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    view.rerender(
+      <MyAssistantProvider>
+        <MyAssistant />
+      </MyAssistantProvider>,
+    );
+    expect(screen.getByRole("combobox", { name: "选择项目" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
   });
 
   it("keeps LangGraph client headers stable across ready-runtime rerenders", () => {

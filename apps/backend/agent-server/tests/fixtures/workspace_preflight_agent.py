@@ -22,6 +22,8 @@ from langgraph.graph.ui import AnyUIMessage, push_ui_message, ui_message_reducer
 from langgraph.types import interrupt
 
 
+from tests.fixtures.tool_activity_cases import CASE_PROMPT, tool_ui_calls, tool_ui_results, tool_ui_displays
+
 FULL_ANSWER = "OpenDesign deterministic streamed answer for chat verification."
 PARTIAL_ANSWER = "OpenDesign partial answer retained before transport failure."
 
@@ -128,6 +130,8 @@ def chain_prelude_node(state: ChatState) -> dict[str, object]:
 
 async def activity_node(state: ChatState) -> dict[str, object]:
     prompt = _prompt(state)
+    if CASE_PROMPT in prompt:
+        return {"messages":[AIMessage(id="fixture-tool-activity-ai",content="",tool_calls=tool_ui_calls())]}
     media_preview = "验证 MCP 图片预览" in prompt
     media_delivery_error = "验证图片交付失败后继续" in prompt
     if (
@@ -213,6 +217,8 @@ async def answer_node(state: ChatState) -> dict[str, object]:
 
     global _consumed_fault_inputs
     user_text = " ".join(str(message.content) for message in state["messages"])
+    if CASE_PROMPT in user_text:
+        return {"messages":tool_ui_results(_fixture_run(state))}
     if "验证 MCP 图片预览" in user_text:
         tool_call = next(
             call
@@ -277,7 +283,7 @@ async def answer_node(state: ChatState) -> dict[str, object]:
             ]
         }
     if "验证工具活动" in user_text or "phase6 工具审批" in user_text or "验证思维链" in user_text:
-        await asyncio.sleep(3 if "取消" in user_text else 1.2)
+        await asyncio.sleep(3 if "取消" in user_text or "闪光" in user_text else 1.2)
         tool_ai = next(
             message
             for message in state["messages"]
@@ -359,6 +365,7 @@ async def complete_node(state: ChatState) -> dict[str, object]:
         )]}
     if (
         "验证工具活动" in user_text
+        or CASE_PROMPT in user_text
         or "phase6 工具审批" in user_text
         or "验证 MCP 图片预览" in user_text
         or "验证图片交付失败后继续" in user_text
@@ -462,7 +469,7 @@ def annotated_node(function, classification):
         if record:
             for message in result.get("messages", []):
                 if not isinstance(message, AIMessage): continue
-                source = SourceActivityRecord(thread_id=record.thread_id, logical_run_id=record.logical_run_id, transport_run_id=record.transport_run_id, source_message_id=message.id, classification=classification)
+                source = SourceActivityRecord(thread_id=record.thread_id, logical_run_id=record.logical_run_id, transport_run_id=record.transport_run_id, source_message_id=message.id, classification=classification, tool_displays=tool_ui_displays(message.tool_calls))
                 push_ui_message("run_activity", source.model_dump(mode="json", by_alias=True, exclude_none=True), id=f"run-source:{record.logical_run_id}:{message.id}", message=message)
         return result
     return invoke

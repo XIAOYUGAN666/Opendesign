@@ -31,6 +31,14 @@ UI 中“项目”对应唯一业务实体 `Workspace`；`WorkspaceBinding` 仅�
 
 Windows Tauri 的所有 Agent clients 共享连接级 `lib/agent-server/http-transport.ts` fetch 适配器，官方 SDK 保持协议 owner。`src-tauri/src/agent_server/http_transport.rs` 的创建/发送/读取/取消 IPC 只转发当前 Agent 连接的网络字节，绑定窗口和 generation，强制 loopback、`no_proxy` 及禁止重定向。二进制按需读取和 AbortSignal 回收传输，不取消服务端任务；失败不静默回退到浏览器。DTO/Schema 由 Rust 生成，使用 `pnpm run check:agent-http-contracts` 检查。职责扩展及代价见 [ADR 0017](../../../docs/architecture/adr/0017-use-scoped-native-agent-http.md)。
 
+## 分类工具呈现
+
+`MyAssistant.tsx` 在原 `AssistantRuntimeProvider` 通过官方 `AuiConfig/Tools` 安装 `elements/tool-ui/toolkit.ts` 的 backend render-only toolkit。内置工具按类别复用 renderer；官方显式 tool UI 的优先级保持。`tool-fallback-router.tsx` 只处理未匹配调用：有精确、按调用冻结的 MCP 注释时使用 `mcp-tool-ui.tsx`，其他调用使用通用 Fallback。原审批、Todo、Task 和只读子会话 owner 不迁移。
+
+`tool-ui/` 保存应用 renderer、纯展示派生与窄 context；官方 `terminal-block.tsx`、`code-diff.tsx`、`syntax-highlighter.tsx` 保持在 `elements/`。工具组使用官方 Group parts，手动选择按 Thread、logical run、branch、task、source 与首 call 身份保存；实际消息和状态仍由官方 runtime 管理。源响应封口且组内全部 terminal 后自动收起，手动选择优先。已断开的历史 running 不持续闪光。
+
+编辑 diff 只消费通过生成 schema 校验、完整身份匹配且有界的 `ToolMessage.artifact` 前后像；纯前端差分计算限时 100ms，不读取当前文件补历史。不支持、证据冲突或超限时保留原执行结果并说明差异不可用。它不确认本机项目写回；Workspace ChangeSet/apply 仍是原 owner。
+
 ## Composer 引用
 
 `MyAssistant.tsx` 从现有技能与插件 clients 投影当前可用候选；异步结果绑定 connection 与目录快照，旧连接响应不再提供候选。`thread.aui.tsx` 组合官方 mention adapter、Trigger Popover、Lexical 输入及 DirectiveText，主输入与编辑输入各有独立 Trigger Root。选择只改变草稿，发送仍由唯一 `useStreamRuntime` 完成，原文以 `messages[].content` 进入 LangGraph；不增加 selected 字段、引用 Provider 或前端权威 Agent state。

@@ -34,7 +34,8 @@ export default defineConfig([
     files: ["src/**/*.{ts,tsx}"],
     rules: {
       "@typescript-eslint/no-explicit-any": "error",
-      "import/no-cycle": "error",
+      // Check application cycles without precomputing third-party grammar SCCs.
+      "import/no-cycle": ["error", { ignoreExternal: true, disableScc: true }],
       "import/no-relative-parent-imports": "off",
       "import/no-restricted-paths": ["error", { zones: restrictedPathZones }],
       "no-restricted-imports": [
@@ -70,7 +71,9 @@ export default defineConfig([
     ".playwright-cli/**",
     // assistant-ui registry output is upstream-owned and stays byte-aligned
     // with the official CLI rather than the OpenDesign lint profile.
-    "src/components/assistant-ui/elements/**",
+    "src/components/assistant-ui/elements/**/*",
+    "!src/components/assistant-ui/elements/tool-ui/",
+    "!src/components/assistant-ui/elements/tool-ui/**",
     "src/components/ui/**",
     "src/hooks/use-attachment-src.ts",
     "src/hooks/use-copy-to-clipboard.ts",

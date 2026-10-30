@@ -23,6 +23,7 @@ from app.agent.params.middleware.retry import (
     create_tool_retry_middleware,
 )
 from app.agent.params.middleware.run_activity import RunActivityMiddleware
+from app.agent.params.middleware.file_change import FileChangeMiddleware
 from app.agent.params.middleware.tool_media import ToolMediaMiddleware
 from app.agent.params.middleware.runtime import (
     create_runtime_model_middleware,
@@ -162,10 +163,11 @@ def create_middleware_param(
         workspace_scope=workspace_scope,
     )
     middleware = [
-        RunActivityMiddleware(effective_run_context=effective_run_context),
+        RunActivityMiddleware(effective_run_context=effective_run_context, plugin_catalog=plugin_catalog),
         TodoListMiddleware(),
         create_runtime_tool_selection_middleware(),
         create_tool_retry_middleware(),
+        FileChangeMiddleware(),
         approval,
         create_runtime_model_middleware(model_environment, logger),
         ToolMediaMiddleware(model_environment),

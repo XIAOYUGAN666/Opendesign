@@ -1,5 +1,11 @@
 # 测试
 
+## 分类工具 UI 与编辑证据
+
+Desktop 的 `tests/e2e/tool-activity.spec.ts` 覆盖 15 类展开、原审批/媒体、刷新 diff、浅深主题和窄窗口；`tool-ui/__tests__/` 使用真实官方 Runtime 验证 toolkit、只读继承和工具组状态。可在 Desktop 目录用 `pnpm exec playwright test --config playwright.responses.config.ts tests/e2e/tool-activity.spec.ts` 使用现有 Webpack 配置；`E2E_FRONTEND_PORT` 可避开日常端口，夹具 8123/8124 仍需串行独占。deterministic diff 样本不证明真实捕获。
+
+Agent 的 `tests/integration/test_file_change_roundtrip.py` 验证原门禁、执行一次和 checkpoint；`tests/live/test_file_change_capture.py` 使用真实 E2B，只写一次性 sandbox 合成文件并 finally kill，不触碰本机工程或 RFEM/Rhino。默认跳过；显式设置 `RUN_FILE_CHANGE_CAPTURE_LIVE=1` 并按既有 live 环境加载 E2B 凭据后运行 `uv run python -m pytest -q tests/live/test_file_change_capture.py`。不把凭据写进日志。浏览器与 E2B gate 不能代替 [Windows 原生验收](../../apps/desktop/tests/e2e/tool-activity-tauri-checklist.md)。
+
 最后核实：2026-10-30
 
 OpenDesign 的测试按 runtime owner 分层。当前代码、配置和本次实际命令输出高于历史快照或计划。

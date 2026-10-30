@@ -1,0 +1,382 @@
+{
+  "$defs": {
+    "AvailableFileChange": {
+      "additionalProperties": false,
+      "properties": {
+        "identity": { "$ref": "#/$defs/FileChangeIdentity" },
+        "operation": {
+          "enum": ["edit", "write"],
+          "title": "Operation",
+          "type": "string"
+        },
+        "virtualPath": {
+          "maxLength": 1024,
+          "pattern": "^/workspace/",
+          "title": "Virtualpath",
+          "type": "string"
+        },
+        "evidence": {
+          "const": "available",
+          "default": "available",
+          "title": "Evidence",
+          "type": "string"
+        },
+        "beforeText": {
+          "anyOf": [{ "type": "string" }, { "type": "null" }],
+          "title": "Beforetext"
+        },
+        "afterText": { "title": "Aftertext", "type": "string" },
+        "occurrences": {
+          "anyOf": [{ "minimum": 0, "type": "integer" }, { "type": "null" }],
+          "default": null,
+          "title": "Occurrences"
+        }
+      },
+      "required": [
+        "identity",
+        "operation",
+        "virtualPath",
+        "beforeText",
+        "afterText"
+      ],
+      "title": "AvailableFileChange",
+      "type": "object"
+    },
+    "FileChangeArtifactV1": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "file-change",
+          "default": "file-change",
+          "title": "Kind",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "fileChange": {
+          "discriminator": {
+            "mapping": {
+              "available": "#/$defs/AvailableFileChange",
+              "unavailable": "#/$defs/UnavailableFileChange"
+            },
+            "propertyName": "evidence"
+          },
+          "oneOf": [
+            { "$ref": "#/$defs/AvailableFileChange" },
+            { "$ref": "#/$defs/UnavailableFileChange" }
+          ],
+          "title": "Filechange"
+        },
+        "originalArtifact": { "default": null, "title": "Originalartifact" }
+      },
+      "required": ["fileChange"],
+      "title": "FileChangeArtifactV1",
+      "type": "object"
+    },
+    "FileChangeIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "threadId": { "format": "uuid", "title": "Threadid", "type": "string" },
+        "logicalRunId": {
+          "format": "uuid",
+          "title": "Logicalrunid",
+          "type": "string"
+        },
+        "branchCheckpointId": {
+          "anyOf": [{ "maxLength": 128, "type": "string" }, { "type": "null" }],
+          "title": "Branchcheckpointid"
+        },
+        "taskToolCallId": {
+          "anyOf": [{ "maxLength": 512, "type": "string" }, { "type": "null" }],
+          "title": "Tasktoolcallid"
+        },
+        "sourceMessageId": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Sourcemessageid",
+          "type": "string"
+        },
+        "toolCallId": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Toolcallid",
+          "type": "string"
+        },
+        "sandboxGeneration": {
+          "minimum": 1,
+          "title": "Sandboxgeneration",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "threadId",
+        "logicalRunId",
+        "branchCheckpointId",
+        "taskToolCallId",
+        "sourceMessageId",
+        "toolCallId",
+        "sandboxGeneration"
+      ],
+      "title": "FileChangeIdentity",
+      "type": "object"
+    },
+    "MCPToolDisplay": {
+      "additionalProperties": false,
+      "properties": {
+        "toolCallId": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Toolcallid",
+          "type": "string"
+        },
+        "adapterToolName": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Adaptertoolname",
+          "type": "string"
+        },
+        "packageId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Packageid",
+          "type": "string"
+        },
+        "sourceIdentity": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Sourceidentity",
+          "type": "string"
+        },
+        "nativeToolName": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Nativetoolname",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "toolCallId",
+        "adapterToolName",
+        "packageId",
+        "sourceIdentity",
+        "nativeToolName",
+        "title"
+      ],
+      "title": "MCPToolDisplay",
+      "type": "object"
+    },
+    "RunSummaryRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "taskToolCallId": {
+          "anyOf": [
+            { "maxLength": 512, "minLength": 1, "type": "string" },
+            { "type": "null" }
+          ],
+          "default": null,
+          "title": "Tasktoolcallid"
+        },
+        "schemaVersion": {
+          "const": 1,
+          "default": 1,
+          "title": "Schemaversion",
+          "type": "integer"
+        },
+        "threadId": { "format": "uuid", "title": "Threadid", "type": "string" },
+        "logicalRunId": {
+          "format": "uuid",
+          "title": "Logicalrunid",
+          "type": "string"
+        },
+        "transportRunId": {
+          "format": "uuid",
+          "title": "Transportrunid",
+          "type": "string"
+        },
+        "branchCheckpointId": {
+          "anyOf": [
+            { "maxLength": 128, "minLength": 1, "type": "string" },
+            { "type": "null" }
+          ],
+          "default": null,
+          "title": "Branchcheckpointid"
+        },
+        "recordKind": {
+          "const": "run",
+          "default": "run",
+          "title": "Recordkind",
+          "type": "string"
+        },
+        "startedAt": {
+          "format": "date-time",
+          "title": "Startedat",
+          "type": "string"
+        },
+        "userMessageId": {
+          "anyOf": [
+            { "maxLength": 512, "minLength": 1, "type": "string" },
+            { "type": "null" }
+          ],
+          "default": null,
+          "title": "Usermessageid"
+        },
+        "terminal": {
+          "anyOf": [
+            { "enum": ["complete", "error", "cancelled"], "type": "string" },
+            { "type": "null" }
+          ],
+          "default": null,
+          "title": "Terminal"
+        },
+        "terminalAt": {
+          "anyOf": [
+            { "format": "date-time", "type": "string" },
+            { "type": "null" }
+          ],
+          "default": null,
+          "title": "Terminalat"
+        }
+      },
+      "required": ["threadId", "logicalRunId", "transportRunId", "startedAt"],
+      "title": "RunSummaryRecord",
+      "type": "object"
+    },
+    "SourceActivityRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "taskToolCallId": {
+          "anyOf": [
+            { "maxLength": 512, "minLength": 1, "type": "string" },
+            { "type": "null" }
+          ],
+          "default": null,
+          "title": "Tasktoolcallid"
+        },
+        "schemaVersion": {
+          "const": 1,
+          "default": 1,
+          "title": "Schemaversion",
+          "type": "integer"
+        },
+        "threadId": { "format": "uuid", "title": "Threadid", "type": "string" },
+        "logicalRunId": {
+          "format": "uuid",
+          "title": "Logicalrunid",
+          "type": "string"
+        },
+        "transportRunId": {
+          "format": "uuid",
+          "title": "Transportrunid",
+          "type": "string"
+        },
+        "branchCheckpointId": {
+          "anyOf": [
+            { "maxLength": 128, "minLength": 1, "type": "string" },
+            { "type": "null" }
+          ],
+          "default": null,
+          "title": "Branchcheckpointid"
+        },
+        "recordKind": {
+          "const": "source",
+          "default": "source",
+          "title": "Recordkind",
+          "type": "string"
+        },
+        "sourceMessageId": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Sourcemessageid",
+          "type": "string"
+        },
+        "classification": {
+          "enum": ["commentary", "answer", "attention"],
+          "title": "Classification",
+          "type": "string"
+        },
+        "toolDisplays": {
+          "default": [],
+          "items": { "$ref": "#/$defs/MCPToolDisplay" },
+          "title": "Tooldisplays",
+          "type": "array"
+        }
+      },
+      "required": [
+        "threadId",
+        "logicalRunId",
+        "transportRunId",
+        "sourceMessageId",
+        "classification"
+      ],
+      "title": "SourceActivityRecord",
+      "type": "object"
+    },
+    "UnavailableFileChange": {
+      "additionalProperties": false,
+      "properties": {
+        "identity": { "$ref": "#/$defs/FileChangeIdentity" },
+        "operation": {
+          "enum": ["edit", "write"],
+          "title": "Operation",
+          "type": "string"
+        },
+        "virtualPath": {
+          "maxLength": 1024,
+          "pattern": "^/workspace/",
+          "title": "Virtualpath",
+          "type": "string"
+        },
+        "evidence": {
+          "const": "unavailable",
+          "default": "unavailable",
+          "title": "Evidence",
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "capture_failed",
+            "evidence_conflict",
+            "too_large",
+            "unsupported",
+            "not_public"
+          ],
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": ["identity", "operation", "virtualPath", "reason"],
+      "title": "UnavailableFileChange",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "runActivity": {
+      "discriminator": {
+        "mapping": {
+          "run": "#/$defs/RunSummaryRecord",
+          "source": "#/$defs/SourceActivityRecord"
+        },
+        "propertyName": "recordKind"
+      },
+      "oneOf": [
+        { "$ref": "#/$defs/RunSummaryRecord" },
+        { "$ref": "#/$defs/SourceActivityRecord" }
+      ],
+      "title": "Runactivity"
+    },
+    "fileChangeArtifact": { "$ref": "#/$defs/FileChangeArtifactV1" }
+  },
+  "required": ["runActivity", "fileChangeArtifact"],
+  "title": "PresentationContract",
+  "type": "object"
+}
