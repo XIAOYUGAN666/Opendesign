@@ -140,6 +140,8 @@ describe("ToolFallback error and media results", () => {
 
 it('preserves media nested inside validated file-change evidence',()=>{
  const artifact={kind:'file-change',version:1,fileChange:{identity:{threadId:'00000000-0000-0000-0000-000000000001',logicalRunId:'00000000-0000-0000-0000-000000000002',branchCheckpointId:null,taskToolCallId:null,sourceMessageId:'ai',toolCallId:'a',sandboxGeneration:1},operation:'edit',virtualPath:'/workspace/a',evidence:'unavailable',reason:'capture_failed'},originalArtifact:{kind:'media-delivery',version:1,phase:'tool_media_delivery',original_content:[{type:'image',data:'AQIDBA==',mimeType:'image/png'}],original_artifact:null,failures:[{code:'unsupported_media',media_index:0,safe_message:'Unsupported image'}]}};
- render(<ToolFallback.Result result='Delivery failed' artifact={artifact}/>);
+ const view=render(<ToolFallback.Result result='Delivery failed' artifact={artifact}/>);
+ expect(screen.getByAltText('MCP tool result image')).toBeVisible();
+ view.rerender(<ToolFallback.Result result='Delivery failed' artifact={{...artifact,fileChange:{evidence:'damaged'}}}/>);
  expect(screen.getByAltText('MCP tool result image')).toBeVisible();
 });

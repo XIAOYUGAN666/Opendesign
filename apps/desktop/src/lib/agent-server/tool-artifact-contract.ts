@@ -24,6 +24,8 @@ const identityKeys = [
   "toolCallId",
 ] as const;
 function boundedRecord(record: FileChangeRecordV1): boolean {
+  if (record.evidence !== "available" && record.evidence !== "unavailable")
+    return false;
   const path = record.virtualPath;
   if (
     !path.startsWith("/workspace/") ||
@@ -54,8 +56,19 @@ export function selectToolArtifact(
     depth: number,
   ): { fileChange?: FileChangeRecordV1; originalArtifact: unknown } {
     if (depth >= 4) return { originalArtifact: value };
-    if (validChange(value)) {
-      const nested = visit(value.originalArtifact, depth + 1);
+    if (
+      value !== null &&
+      typeof value === "object" &&
+      "kind" in value &&
+      value.kind === "file-change" &&
+      "version" in value &&
+      value.version === 1
+    ) {
+      const nested = visit(
+        "originalArtifact" in value ? value.originalArtifact : undefined,
+        depth + 1,
+      );
+      if (!validChange(value)) return nested;
       const record = value.fileChange;
       const matches =
         expected !== undefined &&

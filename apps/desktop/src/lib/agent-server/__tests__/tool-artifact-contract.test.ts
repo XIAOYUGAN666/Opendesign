@@ -13,6 +13,20 @@ it("preserves unrecognized artifacts and rejects cross-call evidence", () => {
   };
   expect(selectToolArtifact(forged, undefined).fileChange).toBeUndefined();
 });
+it("preserves the original artifact when optional file-change facts are damaged", () => {
+  const original = { exit_code: 0 };
+  expect(
+    selectToolArtifact(
+      {
+        kind: "file-change",
+        version: 1,
+        fileChange: { evidence: "damaged" },
+        originalArtifact: original,
+      },
+      undefined,
+    ),
+  ).toEqual({ originalArtifact: original });
+});
 
 it("accepts exact bounded per-call evidence while preserving its original artifact", () => {
   const identity = {
@@ -43,6 +57,22 @@ it("accepts exact bounded per-call evidence while preserving its original artifa
     fileChange: record,
     originalArtifact: { exit_code: 0 },
   });
+  expect(
+    selectToolArtifact({ ...artifact, originalArtifact: undefined }, expected)
+      .fileChange,
+  ).toEqual(record);
+  expect(
+    selectToolArtifact(
+      { kind: artifact.kind, version: artifact.version, fileChange: record },
+      expected,
+    ).fileChange,
+  ).toEqual(record);
+  expect(
+    selectToolArtifact(
+      { ...artifact, fileChange: { ...record, evidence: undefined } },
+      expected,
+    ).fileChange,
+  ).toBeUndefined();
   expect(
     selectToolArtifact(artifact, { ...expected, toolCallId: "other" })
       .fileChange,
