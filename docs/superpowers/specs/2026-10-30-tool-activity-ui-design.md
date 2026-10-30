@@ -18,18 +18,23 @@
 6. 工具组运行时自动展开，完成后自动收起；用户手动展开或收起后，该组保持用户选择。
 7. 尽量使用 assistant-ui 官方组件、官方分组与公开扩展点，只定制需要改变的展示部分。
 8. 使用第 6 节列出的已选 Lucide 图标；类型图标统一为 16px、`strokeWidth={1.75}`、单色线框、圆角端点、无底色圆片。该选择由用户在图标对照页选择并以截图确认。
+9. 不同类型工具使用各自适合的详情内容；命令采用 Shell 面板，文件采用内容/变更面板，搜索采用查询结果面板，MCP 采用统一 JSON/媒体面板。输入与结果仍同时可见，不要求都渲染成两块原始 JSON。
+10. 第一版包含 `edit_file` 成功操作的真实修改前后 diff，优先使用 assistant-ui 官方 Code Diff。只有替换参数、成功文字或当前磁盘文件不足以证明该次调用的实际 diff，必须补齐对应操作的事实。
+11. 本轮只完善 spec，不安装组件、不修改产品或测试代码，不提前进入实施计划。
 
 下文中的具体状态文案、文本容器尺寸、旧历史回退和数据补齐方式仍是本设计提出的默认值，供用户随本文一起审阅；不能将其记为用户逐项指定。类型图标的名称、尺寸和描边已确认，不再留给实施者另选。
 
 ## 2. 范围与职责
 
-主要职责属于 Desktop Frontend：工具展示分类、行头、分组摘要、展开选择、参数与结果的呈现。Agent Server 只在既有公开消息不能提供可靠 MCP 身份时，补充最少的安全展示事实。
+主要职责属于 Desktop Frontend：工具展示分类、行头、分组摘要、展开选择、分类详情，以及通过官方内容组件呈现参数与结果。Agent Server 补充按调用冻结的 MCP 安全展示事实，以及其文件执行 owner 捕获、验证和持久化的真实文件变更事实；后端不决定 UI 文案、图标或布局。
 
 Tauri Core、MCP Connector 的运行职责不变；不为此修改 RFEM、Rhino 的执行 schema、进程管理或工程软件操作。不新增 runtime、独立工具状态库、工具执行代理或前端执行器。
 
 本设计沿用现有 Run Activity 的时间、过程说明、最终回答与审批位置。子智能体继续使用已有调用入口和只读会话，不重新建设任务面板。计划继续使用已有 Todo 呈现，不在工具组里再复制一个计划列表。
 
-用户的“来源”截图用于说明 MCP 图标、工具名称和展开详情的视觉，不在本轮新增来源目录、来源侧栏、引用系统或附件管理功能。文件增删行数、可交互 diff、终端模拟器及 MCP Apps 不属于第一版；没有真实数据时不展示 `+9 −0` 等统计。
+用户的“来源”截图用于说明 MCP 图标、工具名称和展开详情的视觉，不在本轮新增来源目录、来源侧栏、引用系统或附件管理功能。第一版新增的是只读真实文件 diff 和基于真实 diff 的增删行统计；不新增应用/撤销补丁、接受/拒绝修改、交互终端或 MCP Apps。没有真实变更数据时不展示 `+9 −0` 等统计。
+
+真实 diff 的必选范围是主会话及具备相同文件工具的子会话中的 `edit_file`。`write_file` 在同一捕获机制能够确认新建或覆盖及真实前后内容时也采用变更视图，否则仍采用写入内容与结果面板。`execute` 或 MCP 工具造成的任意工程模型/文件副作用不自动扩展为逐文件 diff；Shell/MCP 仍展示实际调用输入和返回内容，不推测未提供的变更。
 
 ## 3. 当前行为与官方能力
 
@@ -46,10 +51,15 @@ Tauri Core、MCP Connector 的运行职责不变；不为此修改 RFEM、Rhino 
 | [工具选择](../../../apps/backend/agent-server/app/agent/params/middleware/runtime/tools.py) / [原生工具](../../../apps/backend/agent-server/app/agent/params/tools/native.py) | `web_search` 有配置、模式及 runtime 开关条件 | 不把源码存在等同于每轮均可调用 |
 | [MCP catalog](../../../apps/backend/agent-server/app/agent/plugin_runtime/catalog.py) / [discovery](../../../apps/backend/agent-server/app/agent/plugin_runtime/discovery.py) | Agent 知道插件身份、原生名称、模型别名及 MCP metadata；模型别名可能经过裁剪和哈希 | 不从名称前缀猜 MCP 来源或逆向还原名称 |
 | [Run Activity 注释](../../../apps/backend/agent-server/app/agent/params/middleware/run_activity.py) | `SourceActivityRecord` 当前记录来源与分类，尚无逐调用的 MCP 展示快照 | 必要的安全展示事实是拟新增内容，不能声称已接通 |
+| [现有 Workspace backend](../../../apps/backend/agent-server/app/agent/params/backend/lazy_workspace.py) / [E2B 适配](../../../apps/backend/agent-server/app/workspace_runtime/sandbox/e2b.py) | 通过官方 `SandboxBackendProtocol` 惰性委托给 `AsyncE2BSandbox`；尚无逐工具调用的真实 diff 记录 | 在现有 backend/middleware 扩展点捕获文件变更，不替换文件工具 schema 或重写官方执行器 |
+
+本轮另核对了安装依赖的文件工具：官方 `edit_file` 将 `EditResult` 的成功结果转为替换成功文字，结果对象只提供 path/occurrences/error，没有完整前后文件；`execute` 的 `ExecuteResponse` 提供合并输出、可空退出码及截断事实，官方工具使用 artifact 携带已知退出码。它们尚未等同于前端已经拥有 diff、独立 stdout/stderr 或每行实时输出。
+
+当前 `elements` 目录已有 ToolFallback、ToolGroup、Markdown、图片和文件组件，尚未安装本设计需要的 Terminal Block、Code Diff 或专属文件查询组件；官方站点提供组件不代表项目已经接通。
 
 assistant-ui 官方文档确认：ToolGroup 默认收起，支持受控展开；自动展开/收起是应用通过该接口组合出的策略，并非官方现成默认行为。工具 UI 可只提供 renderer，复用已有 LangGraph/MCP 后端，无需把执行逻辑移到前端。
 
-参考：[Tool Group](https://www.assistant-ui.com/elements/tool-group)、[Tool UI](https://www.assistant-ui.com/docs/tools/tool-ui)、[Tool Timeline](https://www.assistant-ui.com/elements/tool-timeline)。Tool Timeline 仅作图标、动作、对象的视觉参考，不用它替换已有 Run Activity 或新建平行步骤数组。
+参考：[Tool Group](https://www.assistant-ui.com/elements/tool-group)、[Tool UI](https://www.assistant-ui.com/docs/tools/tool-ui)、[Terminal Block](https://www.assistant-ui.com/elements/terminal-block)、[Code Diff](https://www.assistant-ui.com/elements/code-diff)、[Tool Timeline](https://www.assistant-ui.com/elements/tool-timeline)。Tool Timeline 仅作图标、动作、对象的视觉参考，不用它替换已有 Run Activity 或新建平行步骤数组。
 
 ## 4. 实现路线与取舍
 
@@ -57,12 +67,12 @@ assistant-ui 官方文档确认：ToolGroup 默认收起，支持受控展开；
 
 | 路线 | 做法 | 取舍 |
 | --- | --- | --- |
-| A：官方组件上的展示定制 | 在已安装的 ToolGroup、ToolFallback 和现有组合入口中调整展示；按官方工具 part 派生摘要；只补必要 MCP 展示事实 | 沿用现有分组、状态、动画和审批；需要局部扩展现有 Trigger 的标题与图标能力 |
+| A：官方组件上的展示定制 | 保留 ToolGroup 和 ToolFallback 基础能力，经官方工具 renderer 组合 Terminal Block、Code Diff 等分类详情；后端只补真实展示事实 | 沿用现有分组、状态、动画和审批；新增内容组件需要官方安装，并完成真实 diff 数据接线 |
 | B：后端声明整套 UI | 后端统一定义全部图标、中文动词、状态文案及分组标题，前端按声明绘制 | 增加展示契约与版本负担，将前端文案职责推入 Agent；第一版收益有限 |
 
 采用 A，并按用户后续要求进一步收紧为“官方组件优先”。不为展示定制复制 ToolGroup、ToolFallback 或创建第二套折叠基础组件。确需两个以上 owner 共享分类和摘要纯函数时，才增加小型共享模块，理由是共享职责，而非对官方组件套一层包装。
 
-后端的补齐仅限插件来源、工具名称等事实，不承担文案、图标、分组或展开状态。
+后端的补齐限于插件来源、工具名称及与实际文件操作绑定的前后内容/变更事实，不承担文案、图标、分组或展开状态。真实 diff 可以在前端用成熟差分库从已验证快照派生，再映射到官方 Code Diff 的公开 props；这只是展示计算，不生成文件执行动作或第二份文件权威状态。
 
 ## 5. 信息结构与视觉
 
@@ -73,11 +83,16 @@ assistant-ui 官方文档确认：ToolGroup 默认收起，支持受控展开；
 
 [终端] 运行了命令、搜索了网页 ▾       ← 工具组摘要
   [终端] 已运行 检查依赖 ▸           ← 单次调用
-  [网页] 已搜索 木结构节点 ▾
-      调用参数
-      { "query": "木结构节点" }
-      返回结果
-      ……
+  [终端] 已运行 检查依赖 ▾
+      Shell
+      $ 安全命令展示
+      实际输出……
+      实际结束状态
+
+  [编辑] 已编辑 model.py ▾
+      model.py                       +实际新增行数 −实际删除行数
+      实际修改前后形成的 unified diff……
+      本次编辑的参数摘要与执行结果
 
 助手的下一段过程说明……
 
@@ -180,21 +195,68 @@ MCP 以插件身份去重，展示“使用了 RFEM、Rhino”；同一个 RFEM 
 
 单次工具详情默认收起，仅用户展开；需要动作的已有详情沿用现有自动揭示行为。组展开不自动展开所有工具详情，组收起不清空已展开详情的选择。若官方折叠内容卸载导致选择丢失，使用其公开保留挂载能力或在现有 owner 中保存最少开闭选择，不新增工具状态缓存。
 
-## 10. 参数、结果与已有专属 UI
+## 10. 分类详情、参数和返回内容
 
-单次调用展开后顺序为：必要的插件/工具身份信息、调用参数、返回结果。参数和结果上下排列、同时可见，不采用二选一标签页。
+### 10.1 统一交互与官方组件组合
 
-对象/数组使用 JSON 格式文本；普通文字、命令输出沿用文本/代码展示；复用已有 ToolFallback 的媒体、图片缩放及 `MediaDeliveryArtifactV1` 处理，不把整个媒体 envelope 或 base64 当 JSON 展示。被隐藏的字段只展示安全占位，不向服务器索取原始副本。
+不同工具共享外部行头、状态和 disclosure；展开内容按操作类型变化。“输入与返回结果同时可见”指语义上的信息完整，不要求重复绘制“参数 JSON / 结果 JSON”两块。Shell 的命令行是输入，下面是输出；文件面板的文件名/读取范围是输入，正文是结果；MCP 的参数与结果仍采用有标签的两段内容。必要的额外参数以紧凑说明或 JSON 补充，不能因美化丢失 `replace_all`、读取范围等会改变调用含义的参数。
 
-参数尚未完整时展示当前公开的流式参数文本，不抛 JSON 解析异常；无参数显示“无调用参数”。运行中没有结果显示“等待返回结果”；已成功而没有内容显示“无返回内容”。有真实错误时同时保留参数与安全错误结果，避免只有红色提示而无法核对调用内容。
+本项目实施路径固定为现有 `useStreamRuntime`、官方 `ToolCallMessagePartComponent` 与 Thread/Parts 的 `tools.Fallback` seam：在已安装 `ToolFallback` owner 内按已确认分类选择详情内容，共用分类映射到同一内容 renderer；根 Run Activity 与子会话的 Fallback 组合都连接到它。已有 `part.toolUI` 或按名称注册的专属 UI 继续优先，不被分类 Fallback 覆盖。官方文档的 toolkit `render` 说明了通用能力，但本轮不为它引入新的 toolkit 接线或编译配置，也不更换 LangGraph runtime。全部展示继续留在现有工具组中，不使用 `standalone` 绕过已确认的组折叠。
 
-详情使用现有代码/文本组件及复制能力；没有现成复制入口时不强制新增。组内容建议最大高度为 `min(360px, 45vh)`，单个参数或结果文本区域建议最大高度为 `min(280px, 35vh)`；仅超出时内部滚动，不截断底层实际记录。小窗口减少高度，保留焦点可达。具体 CSS 可按真实渲染调整，不能把必要的审批按钮困在不可达滚动区。
+`ToolFallback.Root/Trigger/Content/Error/Approval` 继续承担通用 disclosure、错误与审批交互。已被 Run Activity 外层接管的审批仍由原 owner 显示，专属 renderer 不再重复渲染按钮。根会话 `RootToolFallback` 和子会话入口都必须接入同一内容规则，不能只注册一个实际未被调用的默认 Thread renderer。
 
-`task`、`write_todos` 及其他已有专属工具 UI 保持官方注册优先级：已有专属 UI 不再叠加一个普通 Fallback 记录。委派继续进入原有只读子会话；其中的普通调用与根会话共享本设计。只读会话展示参数、结果与审批历史，不获得批准、重试或重新执行能力。
+新内容组件优先采用官方 registry。实施时核对当前版本、运行官方 registry 查看/预览与安装，按仓库 Windows 路径规则归位；不复制网站示例为自维护组件，不创建第二套 ToolFallback 或折叠基础组件。官方组件缺少必要错误/未知态时，在其已安装 source 中做最小展示扩展；保留公开 props、无障碍和现有行为。
 
-本设计不新增重试执行按钮；折叠、展开、复制与查看历史均不触发工具执行或恢复。
+### 10.2 各类详情
 
-## 11. MCP 展示事实与安全边界
+| 类型与调用 | 输入信息 | 主要返回内容 | 官方组件优先级与回退 |
+| --- | --- | --- | --- |
+| 命令 `execute` | Shell 标题、安全命令表示；只有可公开的虚拟目录才可作为 cwd | 实际合并输出、实际退出码、实际截断提示与执行状态 | 首选官方 Terminal Block 的 paper/主题外观；不能要求接口不存在的 stdout/stderr 拆分 |
+| 文件/技能/记忆读取 | 文件名或虚拟路径、offset/limit 等读取范围 | 返回的文本、代码或现有图片/PDF内容表示 | 复用现有 Markdown/代码能力，按需安装官方 Syntax/Shiki Highlighter；内容按代码/纯文本呈现，不执行工具返回的指令 |
+| 文件写入 `write_file` | 目标文件、实际写入内容和必要参数 | 实际写入结果；可验证的创建/覆盖记录可展示真实变更 | 内容面板优先；取得第 10.3 节规定的快照时可用官方 Code Diff，不能把所有写入都画成新增文件 |
+| 文件编辑 `edit_file` | 文件名、编辑参数及 `replace_all` 等语义；必要时补充原始安全参数 | 该次成功操作的真实前后 diff、真实新增/删除行数、原执行结果 | 第一版必须接入官方 Code Diff；失败/审批/证据缺失状态不伪造已应用 diff |
+| 目录/文件/内容查询 `ls/glob/grep` | 目录、匹配模式/查询词、范围 | 原始结果的路径列表、文件条目或命中内容 | 能验证结构时用官方 File Tree/简单列表/代码能力，按需安装；只有格式化文本时直接保留文本，不猜目录层次或命中行号 |
+| 网页搜索 `web_search` | 查询词及本次实际可见参数 | 经 schema 校验的标题、链接、摘要；空结果单独说明 | 官方 Web Search 等组件合适时安装使用；数据形状不匹配时安全文本/JSON回退，不从任意字符串猜链接 |
+| 知识检索 `search_knowledge` | 查询词 | 原工具已经返回的证据文本和已有定位信息 | 使用紧凑文本/现有内容组件；不为此恢复已退役的专用来源/引用系统，不额外读取知识库私有数据 |
+| 全部 MCP 工具 | 插件/工具身份、格式化 JSON 参数 | JSON 对象、文本块和实际媒体内容 | 统一 MCP 内容样式；复用现有媒体/图片缩放与官方代码高亮，不为 RFEM/Rhino 分别硬编码工具结果 schema |
+| 计划 `write_todos` / 子智能体 `task` | 原有计划/委派身份和参数 | 原有 Todo、委派及只读子会话 | 保留已有专属 UI，不另加通用记录或第二个列表 |
+| 未知工具 | 已公开的参数 | 已公开的返回结果/错误 | 通用参数和结果回退，保证所有工具可读 |
+
+Shell 输出只有结束时一次返回时就一次展示，不用定时动画伪造实时逐行输出；只有实际增量输出才增量渲染。`exit_code=None`、取消、审批或未确认时不得让 Terminal Block 的默认 `exitCode=0` 生成成功勾号；显式传入真实事实，必要时在官方组件 source 增加未知状态的最小表示。合并输出不标成独立 stdout/stderr，真实截断/输出卸载不标成完整输出。
+
+MCP 对象使用 JSON 格式化与高亮；普通文字按文本显示；复用已有 `MediaDeliveryArtifactV1` 的原内容恢复和媒体检查，不把 envelope 或 base64 打成 JSON。参数和结果即使放在同一个视觉容器内也有清晰分隔和可访问名称；不以空对象代替实际缺失的数据。
+
+参数尚未完整时展示当前公开的流式参数文本，不抛 JSON 解析异常；无参数显示“无调用参数”。运行中没有结果显示“等待返回结果”；成功无内容显示“无返回内容”。返回错误时保留安全参数与实际错误，运行/审批中的编辑若展示 old/new 参数，必须标为“待执行的替换内容”，不能冒充已应用 diff。
+
+### 10.3 第一版真实文件 diff
+
+**含义与范围。** diff 对应一次确切 `edit_file` 在本 Thread 的 `/workspace` 执行环境内实际造成的文件内容变化。它是执行环境中的变更证据，不等于本机项目已经提交/同步成功；现有 Workspace seal、ChangeSet、apply/conflict 仍是本机写回事实源。整轮 base snapshot 到最终文件的差异不是单次工具 diff。
+
+**内容来源。** 使用同一次已授权文件操作前后的完整、未加行号的文件内容。不能把 `read_file` 的分页/截断文本当完整前像，不能把 `old_string/new_string` 当完整文件，也不能在用户展开历史时读取“现在的文件”回填旧 diff。`replace_all` 的所有实际替换、上下文、行号和增删统计都来自该操作的已验证前后内容。
+
+**官方扩展点内的捕获。** 在现有 `LazyWorkspaceBackend` / `SandboxBackendProtocol` 与标准 `AgentMiddleware.wrap_tool_call` 扩展点组成捕获机制：关联真实调用身份，取得精确字节前像，调用既有官方 backend 的编辑方法恰好一次，取得成功后的精确字节后像，验证后发布展示事实。读取用官方受限 backend 下载/读能力或现有执行环境 owner，不访问 Windows host，不修改依赖包、不复制工具 schema、不替换为模型可调用的新工具，也不直接使用官方私有编辑 helper。
+
+**授权顺序。** 捕获位于既有审批、permit 与立即执行 gate 允许的执行边界内；拒绝/待审批时不得为 diff 提前打开 Workspace、读取文件或消耗执行权限。所需内部只读捕获不能成为绕过文件读取权限的入口：按现有允许的文件范围及公开展示边界处理，不可公开时仅记录不可展示原因。对技能、记忆和附件的只读挂载不尝试捕获写入。捕获的内部读不另生成模型工具调用或污染用户可见调用计数。
+
+**并发与真实性。** 同一执行环境、同一规范化文件的受控编辑/写入由现有执行 owner 的操作级互斥串行捕获，并在成功后验证后像与前像、实际替换语义及执行结果一致。同文件后续操作等待当前前后像捕获结束；异文件不施加不必要的全局串行。实际写入仍委托给官方 backend，捕获不替代它的匹配、拒绝或 `replace_all` 行为。与命令或后台进程可能发生的外部写入不能仅靠应用锁排除；若前后像、文件身份、变更语义或执行结果不能排除混入其他修改，则标明证据冲突、不给出冒充该次调用的 diff。实施计划必须证明正常 UTF-8 文本编辑可获得一致证据，而不能把整个功能实现为恒定不可用。
+
+**身份与持久化。** 按 Thread、logical run、分支、task/source/tool-call ID 及执行环境 generation 绑定该次捕获；结果使用标准 `ToolMessage.artifact` 承载有版本、受大小约束的文件变更展示事实，并随现有 checkpoint 持久化和回放，不另开文件查询 API。调用局部关联/互斥只服务正在执行的操作，不成为第二份远端状态库；持久事实以对应 ToolMessage 为准。schema 来自 Python owner，纳入现有 presentation contract 导出/生成链；与既有 `exit_code`、其他 artifact 和媒体 envelope 组合，不能覆盖或丢弃原 artifact。不得把完整快照附加到模型可见 content、额外发模型请求或重复存入 source annotation。
+
+**展示。** 首选官方 Code Diff 的只读 unified 形式：文件名、真实新增/删除行数、上下文与增删行着色；参数语义与原执行结果在同一次展开内可见。差分计算使用完整已验证文本，统一处理行末换行、LF/CRLF 和空文件，不用简单参数行数相减。行号只能来自真实前后像；若安装版本的官方组件没有行号 seam，可省略行号而不能用文本伪造行号。刷新及同文件下一次编辑不能改变既有调用的 diff。
+
+**可用性与限制。** 正常、大小范围内的 UTF-8 文本成功编辑是第一版必须通过的场景。设计默认每个前/后像分别不超过 256 KiB，单调用公开展示 artifact 的序列化上限为 1 MiB；差分上下文默认前后各三行，长 diff 以官方折叠/滚动展示。大小以 UTF-8 bytes 计算，持久事实不能通过截断一半前像/后像伪装完整。完整证据超限、二进制/编码不支持、旧历史缺少快照、捕获失败或冲突时保留真实工具结果，并显示“此调用的差异不可用”及安全原因，隐藏总增删统计。展示失败不回滚、不重放、不把已成功的修改改判成失败；无操作或可验证零差异显示“无内容变化”。常规可验证场景不能使用该降级逃避第一版验收。
+
+不在第一版展示任意 shell 脚本或 MCP 内部写文件的完整变更，不追踪完整文件系统，不建设编辑器。若 `write_file` 获得受同一规则验证的缺失前像和真实新文件后像，可以正确显示新增；否则不声称文件原先不存在。
+
+### 10.4 内容尺寸、只读与错误
+
+内容组件沿用官方复制、展开及主题能力。组内容建议最大高度为 `min(360px, 45vh)`，单个代码/输出/diff 区域建议最大高度为 `min(280px, 35vh)`；超出时内部滚动，必要时横向滚动保留代码列，不横向撑开会话。局部折叠、分页或明确摘要不得默默丢掉真实参数和结果。具体 CSS 可按真实渲染调整，不能把必要审批控件困在不可达滚动区。
+
+`task`、`write_todos` 及其他已有专属 UI 保持官方注册优先级。委派继续进入原有只读子会话；其中普通调用采用相同分类详情和 diff。只读会话展示参数、结果、变更和审批历史，不获得批准、重试、应用补丁、回滚或重新执行能力。
+
+查看详情、计算展示 diff、折叠、复制和回放均不触发工程工具或恢复。所有工具返回内容按不可信数据呈现，不因富文本、URL 或文件内容执行嵌入代码。
+
+## 11. MCP 展示事实、文件变更与安全边界
 
 ### 数据来源与拟新增部分
 
@@ -217,6 +279,8 @@ MCP 以插件身份去重，展示“使用了 RFEM、Rhino”；同一个 RFEM 
 5. 注释存在但身份冲突、重复 tool-call 归属或字段校验失败时，忽略该显示增强并安全回退，不阻塞原消息，也不将它当作授权信息。
 6. schema 是公开 typed source 生成的结构；前端 runtime validation 使用它或对应权威验证逻辑，不维护另外一套松散 MCP 身份解析协议。
 
+MCP 的调用名称仍放在上述 source 展示注释；文件变更是操作完成后才产生的结果事实，按第 10.3 节放在对应 `ToolMessage.artifact`。两者不混装：前者没有 args/result 或文件内容，后者不重新定义工具执行状态。前端需要同时验证 artifact 版本、调用身份、路径范围、大小和前后像完整性；无效的展示 artifact 不影响原始安全工具结果和原审批事实。
+
 标题、参数和返回结果只消费已有公开消息或新增安全展示字段。Frontend 不读取 Host 私有安装文件、后端原始参数、secret 或本机工程目录；不将本机完整路径、raw command、environment、URL 凭据、控制 token 放入新标题、日志、tooltip、ARIA 或持久化。需要遮蔽的信息由知道它的现有 boundary owner 提供安全表示；不把前端正则脱敏当作授权或安全边界。
 
 ## 12. 组件与文件职责
@@ -224,13 +288,19 @@ MCP 以插件身份去重，展示“使用了 RFEM、Rhino”；同一个 RFEM 
 | Owner | 预期职责 |
 | --- | --- |
 | `tool-group.aui.tsx` | 保留官方 Root/Trigger/Content；局部支持操作摘要与类型图标；通过受控接口实现最少展开选择 |
-| `tool-fallback.aui.tsx` | 普通工具行头、独立状态、参数/结果层级；复用既有错误、媒体、审批内容 |
-| `run-activity-presentation.tsx` | 将已有 source annotations、官方 group 和工具 parts 交给上述组件；覆盖根调用实际入口，不重建消息列表 |
+| `tool-fallback.aui.tsx` | 通用行头、独立状态、MCP/未知工具内容分派；保留对分类 renderer 的组合能力及既有错误、媒体、审批 |
+| 官方新增 Terminal Block、Code Diff 及按需采用的代码/查询内容组件 | 位于现有 `apps/desktop/src/components/assistant-ui/elements/`；按官方 registry 安装和归位，不预先手写一套 source |
+| 分类详情 renderer（确需独立职责时增加） | 位于现有 ToolFallback owner 附近；经现有 Thread/Parts 的 Fallback seam 分派，组合官方内容组件，不另建 toolkit/provider、不执行工具 |
+| `run-activity-presentation.tsx` | 将已有 source annotations、官方 group 和工具 parts 交给上述组件；覆盖根调用实际入口与外层审批，不重建消息列表 |
 | `task-presentation.tsx` | 共享普通调用展示；保留委派入口、独立作用域与只读 capability |
-| `thread.aui.tsx` / `MyAssistant.tsx` | 仅在既有组合点连接必要 renderer/安全数据；不承载工具内部名称规则或另建 runtime |
+| `thread.aui.tsx` / `MyAssistant.tsx` | 保持现有 `useStreamRuntime` 与 Thread/Parts renderer seam，仅按需连接安全展示数据；不承载内容转换或内部名称规则、不另建 runtime/toolkit |
 | 小型共享展示模块（确有两个 owner 使用时） | 对现有 parts 派生分类、摘要和安全对象文本的纯函数；不持有远端权威状态 |
 | `run_activity.py` 及其现有工厂调用点 | 只发布最少 MCP 描述事实，沿用官方 middleware 和既有 UI 注释路径 |
-| 现有 presentation contract 生成及解析文件 | 从 Python owner 生成类型并校验新增可选字段 |
+| `app/agent/params/backend/lazy_workspace.py`、`factory.py` 及 `app/workspace_runtime/sandbox/e2b.py` 的现有适配点 | 以官方 backend 协议连接受限快照读取、一次实际编辑和证据验证；保持惰性 Workspace、权限及官方执行器 |
+| 现有 middleware 工厂/受控工具调用扩展点及必要的同职责捕获模块 | 把真实 tool-call 身份传入执行 owner，合并已验证文件变更 artifact，保留原 result/status/artifact；不成为 workflow router |
+| `app/agent/params/assembly.py`、子智能体工厂（仅接线需要时） | 让实际拥有同一文件能力的主/子会话共享捕获入口，保证各自身份隔离，不授予新的工具或权限 |
+| 现有 presentation contract 导出、生成及解析文件 | 从 Python owner 生成 source 注释与变更展示 artifact 类型并做 runtime validation |
+| 前后端对应 owner 的 `__tests__` / `tests`、`tests/e2e/tool-activity.spec.ts` | 分类详情、真实 diff、状态、只读、历史和权限/执行一次性验证 |
 
 组件扩展优先在已安装 registry source 内完成；不得为项目定制复制官方组件。实施前核对当时安装版本的公开接口；如果需要新组件，先检查官方 registry 和现有同职责 owner，再决定是否安装。更新官方组件时保留这些已接受的局部定制。
 
@@ -240,7 +310,7 @@ MCP 以插件身份去重，展示“使用了 RFEM、Rhino”；同一个 RFEM 
 
 | 场景 | 必须观察到的结果 |
 | --- | --- |
-| 内置文件、命令、网页、知识检索调用 | 对应类型图标和动作/对象摘要；没有伪造的创建、diff 或执行事实 |
+| 内置文件、命令、网页、知识检索调用 | 对应图标和动作摘要；详情确实按类型不同，不全部回到两个原始 JSON 块；没有伪造的创建或执行事实 |
 | RFEM、Rhino 及未知新 MCP 工具 | 相同 MCP 图标；按官方标题顺序回退；无逐插件工具硬编码 |
 | 同名 MCP 工具来自不同插件 | 可区分来源，原始身份在详情可查 |
 | 多种类型、重复调用与中间 commentary | 摘要有序去重；全部实际调用保留；不跨说明或 source 合组 |
@@ -248,7 +318,16 @@ MCP 以插件身份去重，展示“使用了 RFEM、Rhino”；同一个 RFEM 
 | 运行、完成、失败、取消、待审批 | 类型图标不切成状态图标；状态语义真实且可访问 |
 | 自动及手动展开 | 未手动时运行展开/完成收起；手动展开和手动收起都能抵抗后续流式更新 |
 | 流式追加调用、审批恢复、同一历史重读 | ID 稳定，无折叠闪动、重复调用或选择串组 |
-| 详情展开 | 参数和结果同时存在；部分 JSON、空结果、错误结果、图片、超长输出均可读 |
+| Shell 详情 | 安全命令和真实合并输出同面板；有真实退出码才呈现对应状态；未知退出码/断流/取消不因组件默认值成功 |
+| 文件/查询/搜索详情 | 路径/范围/查询与内容同次展开可见；结构化数据按权威 schema 验证；格式化文字不被误解析成虚构目录或搜索结果 |
+| 编辑成功 | 真实前后文件的 unified diff 与本次参数、结果可见；增删统计对应快照，不是 old/new 参数的估算 |
+| 多次替换、连续编辑 | `replace_all` 显示全部实际变更；同文件第二次编辑不改变第一次历史 diff |
+| 同文件并发、shell 外部写入 | 捕获串行且身份正确；无法排除混入其他操作时标明证据冲突，不给出错误归因的 diff |
+| 文件变更与本机写回 | diff 只说明本次执行环境内的变化；后续提交冲突或未同步不能被显示成已修改本机项目 |
+| diff 的异常/边界 | LF/CRLF、末尾换行、空文件、零变化、创建/覆盖、超限、非 UTF-8/二进制和捕获失败准确处理；不伪造总增删数 |
+| 审批/拒绝/失败/重试 | 允许之前没有为 diff 提前访问 Workspace；失败不画成功 diff；捕获错误不重放已执行修改；每次实际操作有独立记录 |
+| 详情展开与历史 | 参数和结果语义同时存在；部分 JSON、空结果、错误、媒体、超长输出可读；刷新不重新执行/读取当前文件补旧 diff |
+| artifact 组合 | 原 `exit_code`、其他 tool artifact、媒体 envelope 和 file-change 展示事实均保留；模型输入不包含额外文件快照 |
 | 专属 UI / 子会话 | 不重复呈现 Todo/委派；子会话风格一致且保持只读 |
 | 插件改名、更新、卸载后回放 | 有调用快照时标题保持历史事实；无快照时明确安全回退 |
 | 缺失/冲突注释、哈希别名、未知工具 | 原始记录仍可展示，不猜来源，不抛整页错误 |
@@ -272,16 +351,31 @@ node scripts/generate-presentation-contracts.mjs --check
 pnpm run check:media-result-contracts
 ```
 
-新增 ToolGroup/共享展示测试与 owner 就近放置，并加入 focused 集合。若实现涉及插件 public contract，另跑 `pnpm run check:plugin-contracts`；没有此变化不扩大契约修改范围。
+新增 ToolGroup/共享展示/分类详情 renderer 与官方组件组合测试，与 owner 就近放置并加入 focused 集合；Code Diff 验证正确变更事实和正常/异常交互，不重复测试官方内部差分着色细节。若实现涉及插件 public contract，另跑 `pnpm run check:plugin-contracts`；没有此变化不扩大契约修改范围。
 
-Agent 展示注释若按本设计补齐，从 `apps/backend/agent-server` 运行已有 owner 的 focused tests、contract 生成检查及作用域要求的完整 `uv run python -m pytest -q`；具体 focused 文件由实施计划从现有测试确定。只读检查、fixture、真实 Provider、MCP/RFEM/Rhino 和原生 Tauri 验收分别报告，不互相替代。
+Agent 展示注释和真实文件变更捕获按本设计补齐时，从 `apps/backend/agent-server` 运行 backend、approval/execution gate、run activity、artifact/media 及 checkpoint 历史的 focused tests、contract 生成检查，以及作用域要求的完整 `uv run python -m pytest -q`；具体 focused 文件由实施计划确定。真实 E2B 文件前后像、同路径并发和历史回放另作为受控集成/live gate，不能用纯函数 diff 单测代替整个工具链路。只读检查、fixture、真实 Provider、MCP/RFEM/Rhino 和原生 Tauri 验收分别报告，不互相替代。
 
 代码变更后按仓库规则运行 `graphify update .`；文档变更从根目录执行 `pwsh -NoProfile -File scripts/check-docs.ps1` 并检查受影响 path 的 `git diff --check`。只修改本任务文件，不修复或提交其他并行工作的失败。
 
 ## 14. 文档影响、实施前提及留给实施者的选择
 
-spec 批准后才进入实施计划和产品代码修改。实施时同步更新最近的 Desktop frontend/design-system/architecture 文档，记录稳定的工具呈现规则；Agent 展示注释变更更新 Agent architecture；user-visible behavior 写入已有 Changelog，成熟度只依据实际验证更新 status，不把本 spec 写成已实现能力。
+用户本轮授权继续完善分类详情、真实 diff 及下列修改范围；并未授权实施。本轮仅改本文，不安装官方组件、不修改产品/测试/依赖/生成文件、不运行付费或真实工程软件调用。spec 整体批准后才进入实施计划；后续代码执行仍须有明确授权。
 
-实施者可以决定：在现有 owner 内纯函数的命名、必要的 schema 字段命名与界限、符合真实布局的最终滚动高度，以及 focused tests 的新增文件。图标名称、16px 尺寸和 1.75 描边按已确认值实施；其余选择必须满足上述行为，不能引入新 runtime、复制 schema 或扩大权限。
+以下是实施阶段需要评估和更新的完整文档范围，不是本轮已修改清单：
 
-本设计需要用户一起审阅的默认值是：独立状态位置的文案、组内失败也在无人手动操作时自动收起但摘要显示异常、手动开闭不跨真正卸载/刷新保存、MCP 同名时补插件名，以及仅为可靠历史展示补充最少安全注释。除此之外不依赖用户再逐个选择工具图标或逐条命名 RFEM/Rhino 工具。
+| 项目文档位置 | 预期更新 |
+| --- | --- |
+| [本 spec](2026-10-30-tool-activity-ui-design.md) | 本轮唯一修改文档：分类、已选图标、组摘要、分类详情、真实 diff、边界和验收 |
+| [Desktop Design System](../../../apps/desktop/docs/design-system.md) | 稳定的行头、图标、Shell/文件/diff/JSON 内容规则和主题/可访问性 |
+| [Frontend Engineering](../../../apps/desktop/docs/frontend-engineering.md) | 官方 renderer/registry seam、单一 runtime、根/子会话共享及测试 owner |
+| [Desktop 架构](../../../apps/desktop/docs/architecture.md) | 当前真实接通后的组件组合、source 和 tool artifact 消费边界 |
+| [Agent Server 架构](../../../apps/backend/agent-server/docs/architecture.md) | MCP 展示注释、受授权文件捕获、工具 artifact 与执行环境/本机写回的区别 |
+| [Changelog](../../CHANGELOG.md) | 实施后实际用户可见变化 |
+| [当前状态](../../status.md) | 按实际代码和本轮测试证据记录成熟度，未验收的真实 diff/原生/E2B 检查明确保留限制 |
+| [测试](../../development/testing.md) | 测试入口、生成契约检查或人工验收变化时更新；不为本任务复制一套相同命令手册 |
+
+不因本设计改动 AGENTS、target 架构或目标 API Server，不新增永久 feature 文档，也不修改独立 RFEM/Rhino 插件仓库；若实施证据表明确实需要超出这些范围，先说明新增边界与原因。
+
+实施者可以决定：现有 owner 内纯函数/捕获模块的命名、schema 字段名、合适的成熟差分库、官方内容组件的具体安装组合、符合真实布局的最终滚动高度及 focused tests 新增文件。图标名称、16px 尺寸和 1.75 描边按已确认值实施；真实 diff 的每次操作归因、授权顺序、证据持久化与异常可见性不能省略。其余选择不得引入新 runtime、复制 schema 或扩大权限。
+
+本设计需要用户一起审阅的默认值是：独立状态位置的文案、组内失败在无人手动操作时自动收起但摘要显示异常、手动开闭不跨真正卸载/刷新保存、MCP 同名时补插件名、为可靠历史展示补充最少安全注释，以及真实 diff 采用只读 unified 形式、256 KiB 前/后像和 1 MiB 展示 artifact 界限。分类详情、第一版真实编辑 diff、修改范围及已选图标已由本轮需求确认，不再当作未决定的功能范围。
