@@ -21,7 +21,7 @@
 9. 不同类型工具使用各自适合的详情内容；命令采用 Shell 面板，文件采用内容/变更面板，搜索采用查询结果面板，MCP 采用统一 JSON/媒体面板。输入与结果仍同时可见，不要求都渲染成两块原始 JSON。
 10. 第一版包含 `edit_file` 成功操作的真实修改前后 diff，优先使用 assistant-ui 官方 Code Diff。只有替换参数、成功文字或当前磁盘文件不足以证明该次调用的实际 diff，必须补齐对应操作的事实。
 11. 本轮只完善 spec，不安装组件、不修改产品或测试代码，不提前进入实施计划。
-12. 已知内置工具通过官方 toolkit 注册只负责显示的 renderer，同类工具复用组件；动态 MCP 工具经 Fallback 入口使用统一的 MCPToolUI，未知工具保留通用 ToolFallback。分类 renderer 与其工具内容组件集中在 `components/assistant-ui/elements/tool-ui/`；renderer 统一命名为 `类别-tool-ui.tsx`。既有 ToolFallback、ToolGroup 保留原位置。
+12. 已知内置工具通过官方 toolkit 注册只负责显示的 renderer，同类工具复用组件；动态 MCP 工具经 Fallback 入口使用统一的 MCPToolUI，未知工具保留通用 ToolFallback。分类 renderer 集中在 `components/assistant-ui/elements/tool-ui/`，统一命名为 `类别-tool-ui.tsx`；TerminalBlock、CodeDiff 等官方基础内容组件放在 `components/assistant-ui/elements/`，既有 ToolFallback、ToolGroup 保留原位置。
 
 下文中的具体状态文案、文本容器尺寸、旧历史回退和数据补齐方式仍是本设计提出的默认值，供用户随本文一起审阅；不能将其记为用户逐项指定。类型图标的名称、尺寸和描边已确认，不再留给实施者另选。
 
@@ -300,13 +300,13 @@ MCP 的调用名称仍放在上述 source 展示注释；文件变更是操作�
 
 ### 12.1 新工具 UI 放置位置
 
-工具 UI 的确定目录是 `D:\AI\Opendesign\apps\desktop\src\components\assistant-ui\elements\tool-ui\`，按用户选择集中存放分类 renderer、TerminalBlock/CodeDiff 等工具内容组件、注册映射和 MCP 展示组合。既有 ToolFallback、ToolGroup 等官方通用交互组件保留原 elements 路径。以下是实施目标结构，本轮不创建或移动这些代码文件。
+工具 UI 的确定目录是 `D:\AI\Opendesign\apps\desktop\src\components\assistant-ui\elements\tool-ui\`，按用户选择集中存放分类 renderer、注册映射和 MCP 展示组合。TerminalBlock、CodeDiff 等官方基础内容组件放在上级 `assistant-ui/elements/`，既有 ToolFallback、ToolGroup 等官方通用交互组件保留原路径。以下是实施目标结构，本轮不创建或移动这些代码文件。
 
 官方 Terminal Block 文档示例使用 `run-command-tool-ui.tsx` / `RunCommandToolUI`，其中 import `terminal-block.tsx` / `TerminalBlock`；Code Diff 示例使用 `edit-file-tool-ui.tsx` / `EditFileToolUI`，其中 import `code-diff.tsx` / `CodeDiff`。前者是工具调用 renderer，后者是 renderer 使用的基础内容组件，两层名称不能混用。本项目沿用这两个 renderer 示例名称，分别适配已有 `execute` 和 `edit_file`，不重命名后端工具。参考：[Terminal Block](https://www.assistant-ui.com/elements/terminal-block)、[Code Diff](https://www.assistant-ui.com/elements/code-diff)。
 
-统一命名规则：分类 renderer 使用 `类别-tool-ui.tsx` 与对应 PascalCase 导出，例如 `run-command-tool-ui.tsx` / `RunCommandToolUI`、`edit-file-tool-ui.tsx` / `EditFileToolUI`、`mcp-tool-ui.tsx` / `MCPToolUI`。官方页面展示这一命名示例，本项目将其确定为目录内所有分类 renderer 的约定，不把它描述成官方强制规范。`terminal-block.tsx` / `code-diff.tsx` 保留官方基础组件名称，同样位于此目录；它们不另改名为 renderer，也不替代对应 `*-tool-ui.tsx`。toolkit、context、frame、router 等支持模块按职责命名，不伪装成某类工具 renderer。
+统一命名规则：分类 renderer 使用 `类别-tool-ui.tsx` 与对应 PascalCase 导出，例如 `run-command-tool-ui.tsx` / `RunCommandToolUI`、`edit-file-tool-ui.tsx` / `EditFileToolUI`、`mcp-tool-ui.tsx` / `MCPToolUI`。官方页面展示这一命名示例，本项目将其确定为目录内所有分类 renderer 的约定，不把它描述成官方强制规范。`terminal-block.tsx` / `code-diff.tsx` 保留官方基础组件名称及上级 elements 路径；它们不另改名为 renderer，也不替代对应 `*-tool-ui.tsx`。toolkit、context、frame、router 等支持模块按职责命名，不伪装成某类工具 renderer。
 
-“官方 Tool UI”包含官方注册/渲染机制和可组合组件；本项目的 RunCommandToolUI、EditFileToolUI 等是使用这些能力编写的应用 renderer，并不因此成为 registry 自动生成或由上游维护的文件。官方示例原本放在 elements 根层；本项目将 renderer 和工具内容组件归拢到其 `tool-ui/` 子目录，这是用户选择的项目布局。安装时先检查 registry target，再把相关内容 source 归位到此目录并更新 import；保持单份 source，不在父目录保留副本。后续 CLI 更新应核对迁移路径并保留局部定制，不能假设整个子目录都会被自动排除或自动迁移。
+“官方 Tool UI”包含官方注册/渲染机制和可组合组件；本项目的 RunCommandToolUI、EditFileToolUI 等是使用这些能力编写的应用 renderer，并不因此成为 registry 自动生成或由上游维护的文件。官方示例将 renderer 放在 elements 根层；本项目仅将应用 renderer 及其支持模块归拢到 `tool-ui/` 子目录。TerminalBlock、CodeDiff 按官方 registry 安装在 elements 根层，实施时核对实际 registry target 与仓库 Windows 路径规则，保持单份 source，不在子目录复制。后续 CLI 更新应核对 source 路径并保留局部定制，不能假设应用 renderer 会被自动维护。
 
 ```text
 D:\AI\Opendesign\apps\desktop\src\components\
@@ -315,10 +315,10 @@ D:\AI\Opendesign\apps\desktop\src\components\
 │  └─ elements\                            既有通用交互组件保留原位置
 │     ├─ tool-fallback.aui.tsx              通用 Fallback + 官方可组合 parts
 │     ├─ tool-group.aui.tsx                 工具组 Root/Trigger/Content
-│     └─ tool-ui\                          分类 renderer 及工具内容组件统一目录
-│        ├─ terminal-block.tsx             官方基础命令内容组件，拟安装后归位
-│        ├─ code-diff.tsx                  官方基础 Diff 内容组件，拟安装后归位
-│        ├─ 其他官方工具内容组件           仅按实际需要安装并归位，不复制 source
+│     ├─ terminal-block.tsx                拟安装的官方基础命令内容组件
+│     ├─ code-diff.tsx                     拟安装的官方基础 Diff 内容组件
+│     ├─ 其他官方工具内容组件              仅按实际需要安装，不复制 source
+│     └─ tool-ui\                          分类 renderer 及支持模块
 │        ├─ toolkit.ts                     已知工具名 → 只负责展示的 renderer
 │        ├─ tool-presentation.ts           共享图标、动作、摘要与安全展示派生
 │        ├─ tool-ui-context.tsx            原审批 owner/安全描述的窄展示投影
@@ -339,7 +339,7 @@ D:\AI\Opendesign\apps\desktop\src\components\
 
 这是按实际职责拆分，不是每个工具一份 UI：文件、技能、记忆读取共用文件内容组件，三种查询共用结果组件，所有 MCP 共用一个 MCPToolUI。`file-content-tool-ui.tsx` 可导出读取/写入两个薄适配并复用同一内容视图；已有 Todo/委派 renderer 由原 owner 提供给 toolkit，不复制到新目录。共享 frame/context 只有发生这里已明确的多 renderer 复用时才落实，不创建空壳 barrel、空适配层或另一个 provider 文件。
 
-目录内仍保留明确的职责边界：分类 renderer 知道应用工具身份、公开 artifact、参数语义及展示策略；同目录 TerminalBlock、CodeDiff 和上级 ToolFallback 负责通用内容/交互。renderer 单向组合基础组件，基础组件不反向 import renderer、toolkit 或 router；上级通用组件也不反向 import 此子目录。`MyAssistant`、Run Activity 与子会话 owner 只接线并提供窄展示投影。既有 Todo/委派 renderer 由原组合点传入 toolkit，避免 toolkit 反向 import `MyAssistant`、Run Activity 或 TaskPresentation 形成循环依赖。集中存放不改变来源或职责，也不允许复制官方组件。
+目录间保留明确的职责边界：分类 renderer 知道应用工具身份、公开 artifact、参数语义及展示策略；上级 TerminalBlock、CodeDiff 和 ToolFallback 负责通用内容/交互。子目录 renderer 单向组合上级基础组件，基础组件不反向 import renderer、toolkit 或 router。`MyAssistant`、Run Activity 与子会话 owner 只接线并提供窄展示投影。既有 Todo/委派 renderer 由原组合点传入 toolkit，避免 toolkit 反向 import `MyAssistant`、Run Activity 或 TaskPresentation 形成循环依赖。目录布局不改变来源或职责，也不允许复制官方组件。
 
 ### 12.2 注册、Fallback 与组合职责
 
@@ -351,7 +351,7 @@ MCP 不做逐工具静态注册，也不维护 RFEM/Rhino 工具字典。`tool-f
 | --- | --- |
 | `elements/tool-group.aui.tsx` | 保留官方 Root/Trigger/Content；通过最少展示 props 接受由产品 owner 派生的摘要/图标，受控展开，不 import 产品分类模块 |
 | `elements/tool-fallback.aui.tsx` | 保留官方通用 Fallback 样式、参数/结果布局、错误、媒体、审批及公开 parts；只做必要的图标/标题等兼容扩展，不负责工具类别 switch |
-| 官方新增 `tool-ui/terminal-block.tsx`、`tool-ui/code-diff.tsx` 及按需采用的工具内容组件 | 按官方 registry 安装后集中归位到 `assistant-ui/elements/tool-ui/` 并调整 import；保留基础组件名与单份 source，不预先手写替代品 |
+| 官方新增 `elements/terminal-block.tsx`、`elements/code-diff.tsx` 及按需采用的工具内容组件 | 按官方 registry 安装在 `assistant-ui/elements/`，由子目录 renderer 引用；保留基础组件名与单份 source，不预先手写替代品 |
 | `assistant-ui/elements/tool-ui/toolkit.ts` 与各分类 renderer | toolkit 按工具名注册 backend renderers；分类 renderer 共用官方内容组件和 frame，不执行工具或重复维护后端 schema |
 | `assistant-ui/elements/tool-ui/tool-fallback-router.tsx` / `mcp-tool-ui.tsx` | router 将已验证动态 MCP 交给 MCPToolUI，其余保留通用回退；不拦截已有按名称注册的 UI |
 | `assistant-ui/elements/tool-ui/tool-call-frame.tsx` | 为多个 renderer 复用官方 parts 组合，读取实际 part/capability；不复制官方交互内部实现 |
@@ -367,7 +367,7 @@ MCP 不做逐工具静态注册，也不维护 RFEM/Rhino 工具字典。`tool-f
 | 现有 presentation contract 导出、生成及解析文件 | 从 Python owner 生成 source 注释与变更展示 artifact 类型并做 runtime validation |
 | 前后端对应 owner 的 `__tests__` / `tests`、`tests/e2e/tool-activity.spec.ts` | 分类详情、真实 diff、状态、只读、历史和权限/执行一次性验证 |
 
-通用交互/内容能力的扩展优先在已安装 registry source 内完成；工具语义、注册和工具内容组件集中在用户已确认的 `assistant-ui/elements/tool-ui/` 子目录，不反向塞入上级官方通用文件。不得复制官方组件。实施前核对当时安装版本的公开接口；如果需要新通用组件，先检查官方 registry 和现有同职责 owner，再决定是否安装。更新 registry 时保留已接受的最少局部定制，核对集中归位的路径/import，并区分 CLI source 与项目 renderer，避免覆盖或在父目录重建副本。
+通用交互/内容能力的扩展优先在已安装 registry source 内完成；工具语义与注册集中在用户已确认的 `assistant-ui/elements/tool-ui/` 子目录，官方基础内容组件保留在上级 elements，不把应用语义反向塞入官方通用文件。不得复制官方组件。实施前核对当时安装版本的公开接口；如果需要新通用组件，先检查官方 registry 和现有同职责 owner，再决定是否安装。更新 registry 时保留已接受的最少局部定制，核对路径/import，并区分 CLI source 与项目 renderer，避免覆盖或创建副本。
 
 ## 13. 验收要求
 
@@ -435,7 +435,7 @@ Agent 展示注释和真实文件变更捕获按本设计补齐时，从 `apps/b
 | --- | --- |
 | [本 spec](2026-10-30-tool-activity-ui-design.md) | 本轮唯一修改文档：分类、已选图标、组摘要、分类详情、真实 diff、边界和验收 |
 | [Desktop Design System](../../../apps/desktop/docs/design-system.md) | 稳定的行头、图标、Shell/文件/diff/JSON 内容规则和主题/可访问性 |
-| [Frontend Engineering](../../../apps/desktop/docs/frontend-engineering.md) | 官方 toolkit/renderer/registry seam、`tool-ui/` 内官方内容 source 与应用 renderer 的来源划分、`类别-tool-ui` 命名、集中归位后的更新方式和单向依赖、单一 runtime、根/子会话共享及测试 owner |
+| [Frontend Engineering](../../../apps/desktop/docs/frontend-engineering.md) | 官方 toolkit/renderer/registry seam、elements 根层官方内容 source 与 `tool-ui/` 应用 renderer 的来源划分、`类别-tool-ui` 命名、registry 更新方式和单向依赖、单一 runtime、根/子会话共享及测试 owner |
 | [Desktop 架构](../../../apps/desktop/docs/architecture.md) | 当前真实接通后的 toolkit 注册、MCP/未知 fallback 组合、source 和 tool artifact 消费边界 |
 | [Agent Server 架构](../../../apps/backend/agent-server/docs/architecture.md) | MCP 展示注释、受授权文件捕获、工具 artifact 与执行环境/本机写回的区别 |
 | [Changelog](../../CHANGELOG.md) | 实施后实际用户可见变化 |
