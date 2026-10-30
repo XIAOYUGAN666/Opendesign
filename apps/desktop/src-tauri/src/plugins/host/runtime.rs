@@ -352,7 +352,10 @@ impl StatusObservation {
             connection_events: None,
         }
     }
-    pub fn bind_connection_events(&mut self, events: Arc<Mutex<super::connector_events::ConnectorEventDispatcher>>) {
+    pub fn bind_connection_events(
+        &mut self,
+        events: Arc<Mutex<super::connector_events::ConnectorEventDispatcher>>,
+    ) {
         self.connection_events = Some(events);
     }
     pub fn accept(&mut self, value: ConnectorExecutionViewV1) -> Result<(), PluginError> {
@@ -469,17 +472,36 @@ pub async fn consume_connector_status<R: AsyncBufRead + Unpin>(
         .await;
         let value = match (frame, decoder.as_ref()) {
             (Ok(Ok(Some(frame))), Some(decoder)) => {
-                let kind = serde_json::from_slice::<serde_json::Value>(&frame).ok()
-                    .and_then(|value| value.get("kind").and_then(|value| value.as_str()).map(str::to_owned));
-                if matches!(kind.as_deref(), Some("connectionCheckCompleted" | "softwareConnectionChanged")) {
-                    let events = observation.lock().ok().and_then(|state| state.connection_events.clone());
-                    let valid = events.is_some_and(|events| events.lock().ok().is_some_and(|mut events| events.dispatch(&frame).is_ok()));
-                    if valid { continue; }
+                let kind = serde_json::from_slice::<serde_json::Value>(&frame)
+                    .ok()
+                    .and_then(|value| {
+                        value
+                            .get("kind")
+                            .and_then(|value| value.as_str())
+                            .map(str::to_owned)
+                    });
+                if matches!(
+                    kind.as_deref(),
+                    Some("connectionCheckCompleted" | "softwareConnectionChanged")
+                ) {
+                    let events = observation
+                        .lock()
+                        .ok()
+                        .and_then(|state| state.connection_events.clone());
+                    let valid = events.is_some_and(|events| {
+                        events
+                            .lock()
+                            .ok()
+                            .is_some_and(|mut events| events.dispatch(&frame).is_ok())
+                    });
+                    if valid {
+                        continue;
+                    }
                     Err(PluginError::InvalidContract)
                 } else {
                     decoder.decode(&frame)
                 }
-            },
+            }
             (Ok(Ok(None)), _) => {
                 if let Ok(mut state) = observation.lock() {
                     state.complete_eof();
@@ -535,7 +557,10 @@ impl ManagedConnectorProcess {
         &self,
         events: Arc<Mutex<super::connector_events::ConnectorEventDispatcher>>,
     ) -> Result<(), PluginError> {
-        self.observation.lock().map_err(|_| PluginError::StorageUnavailable)?.bind_connection_events(events);
+        self.observation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .bind_connection_events(events);
         Ok(())
     }
 
@@ -580,7 +605,8 @@ impl ManagedConnectorProcess {
         installed: &super::installer::InstallationRecordV2,
         binding: super::connector_control::ConnectionBindingV1,
     ) -> Result<Self, PluginError> {
-        if !binding.valid() || installed.release.startup_envelope_version != 3
+        if !binding.valid()
+            || installed.release.startup_envelope_version != 3
             || binding.package_id != installed.release.package_id
             || binding.release_digest != installed.archive_digest
             || binding.connector_instance_id != installed.connector_instance_id
@@ -588,13 +614,26 @@ impl ManagedConnectorProcess {
         {
             return Err(PluginError::InvalidContract);
         }
-        let current = installer.package_records()?.into_iter().find(|record| record.connector_instance_id == installed.connector_instance_id).ok_or(PluginError::RevisionConflict)?;
-        if current.archive_digest != installed.archive_digest || current.release != installed.release || current.generation != installed.generation {
+        let current = installer
+            .package_records()?
+            .into_iter()
+            .find(|record| record.connector_instance_id == installed.connector_instance_id)
+            .ok_or(PluginError::RevisionConflict)?;
+        if current.archive_digest != installed.archive_digest
+            || current.release != installed.release
+            || current.generation != installed.generation
+        {
             return Err(PluginError::RevisionConflict);
         }
         let directory = installer.package_path(&installed.release)?;
         installer.verify_package_directory(&directory, installed)?;
-        let mut process = Self::spawn_owned(&directory.join(&installed.release.entrypoint), &directory, &installed.release.module, binding.generation).await?;
+        let mut process = Self::spawn_owned(
+            &directory.join(&installed.release.entrypoint),
+            &directory,
+            &installed.release.module,
+            binding.generation,
+        )
+        .await?;
         process.owner_binding = Some(binding);
         Ok(process)
     }
@@ -619,17 +658,28 @@ impl ManagedConnectorProcess {
         drop(decoded);
         let mut stdin = self.child.stdin.take().ok_or(PluginError::ResultUnknown)?;
         let deadline = tokio::time::Instant::now() + timeout;
-        tokio::time::timeout_at(deadline, super::connector_transport::write_bootstrap_frame(&mut stdin, envelope))
-            .await.map_err(|_| PluginError::ResultUnknown)??;
-        let events = Arc::new(Mutex::new(super::connector_events::ConnectorEventDispatcher::new(binding)));
+        tokio::time::timeout_at(
+            deadline,
+            super::connector_transport::write_bootstrap_frame(&mut stdin, envelope),
+        )
+        .await
+        .map_err(|_| PluginError::ResultUnknown)??;
+        let events = Arc::new(Mutex::new(
+            super::connector_events::ConnectorEventDispatcher::new(binding),
+        ));
         self.bind_connection_events(events.clone())?;
-        self.connector_control = Some(Arc::new(super::connector_transport::ConnectorTransport::new(stdin, events)));
+        self.connector_control = Some(Arc::new(
+            super::connector_transport::ConnectorTransport::new(stdin, events),
+        ));
         let stdout = self.stdout.as_mut().ok_or(PluginError::ResultUnknown)?;
         tokio::time::timeout_at(deadline, read_bounded_frame(stdout, STARTUP_LIMIT))
-            .await.map_err(|_| PluginError::ResultUnknown)?
+            .await
+            .map_err(|_| PluginError::ResultUnknown)?
     }
 
-    pub(crate) fn connector_control(&self) -> Option<Arc<super::connector_transport::ConnectorTransport<ChildStdin>>> {
+    pub(crate) fn connector_control(
+        &self,
+    ) -> Option<Arc<super::connector_transport::ConnectorTransport<ChildStdin>>> {
         self.connector_control.clone()
     }
 
@@ -836,7 +886,14 @@ pub(crate) mod shutdown_tests {
     async fn connection_completion_does_not_interrupt_execution_status_stream() {
         use super::super::connector_control::ConnectionBindingV1;
         use super::super::connector_events::ConnectorEventDispatcher;
-        let binding = ConnectionBindingV1 { package_id: "fixture".into(), release_digest: format!("sha256:{}", "a".repeat(64)), connector_instance_id: format!("ci_{}", "b".repeat(32)), generation: 1, configuration_revision: 1, secret_revision: 0 };
+        let binding = ConnectionBindingV1 {
+            package_id: "fixture".into(),
+            release_digest: format!("sha256:{}", "a".repeat(64)),
+            connector_instance_id: format!("ci_{}", "b".repeat(32)),
+            generation: 1,
+            configuration_revision: 1,
+            secret_revision: 0,
+        };
         let id = uuid::Uuid::new_v4();
         let mut events = ConnectorEventDispatcher::new(binding.clone());
         let completion = events.register(id).unwrap();
@@ -845,7 +902,12 @@ pub(crate) mod shutdown_tests {
         state.lock().unwrap().bind_connection_events(events);
         let event = serde_json::json!({"kind":"connectionCheckCompleted","schemaVersion":1,"operationId":id,"binding":binding,"sequence":1,"outcome":"confirmed","reason":"none","softwareInstanceId":"si_fixture"});
         let input = format!("2:i\n{}\n3:i\n", event);
-        consume_connector_status(BufReader::new(input.as_bytes()), state.clone(), Some(Arc::new(FixtureDecoder))).await;
+        consume_connector_status(
+            BufReader::new(input.as_bytes()),
+            state.clone(),
+            Some(Arc::new(FixtureDecoder)),
+        )
+        .await;
         assert!(completion.await.is_ok());
         assert_eq!(state.lock().unwrap().terminal_proof().unwrap().sequence, 4);
     }
@@ -1220,7 +1282,12 @@ pub(crate) mod shutdown_tests {
         let mut candidate = owned_native_fixture_state(2, true, ExecutionState::Unknown).await;
         let first = candidate.cleanup_prepared(Duration::from_millis(200)).await;
         let descendant_active = candidate._tree.has_active_processes().unwrap();
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        while candidate._tree.has_active_processes().unwrap()
+            && tokio::time::Instant::now() < deadline
+        {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
         let second = candidate.cleanup_prepared(Duration::from_secs(1)).await;
         assert!(
             matches!(first, Err(PluginError::ResultUnknown)),
@@ -1350,7 +1417,8 @@ mod tests {
             .unwrap()
             .accept(decoder.decode(&frame(1, 1)).unwrap())
             .unwrap();
-        consume_connector_status(BufReader::new(&b""[..]), observation.clone(), Some(decoder)).await;
+        consume_connector_status(BufReader::new(&b""[..]), observation.clone(), Some(decoder))
+            .await;
         assert_eq!(
             observation.lock().unwrap().snapshot().0.state,
             ExecutionState::Unverifiable
@@ -1385,7 +1453,14 @@ mod tests {
         let connector = format!("ci_{}", "a".repeat(32));
         let state = root.path().join("state");
         std::fs::create_dir(&state).unwrap();
-        let binding = super::super::connector_control::ConnectionBindingV1 { package_id:"fixture-engineering".into(), release_digest:format!("sha256:{}", "b".repeat(64)), connector_instance_id:connector.clone(), generation:1, configuration_revision:1, secret_revision:0 };
+        let binding = super::super::connector_control::ConnectionBindingV1 {
+            package_id: "fixture-engineering".into(),
+            release_digest: format!("sha256:{}", "b".repeat(64)),
+            connector_instance_id: connector.clone(),
+            generation: 1,
+            configuration_revision: 1,
+            secret_revision: 0,
+        };
         let envelope = serde_json::json!({
             "schemaVersion":3,"mode":"runtime","binding":binding,
             "bind":{"host":"127.0.0.1","port":port,"path":"/mcp"},
@@ -1408,13 +1483,17 @@ mod tests {
         .await
         .unwrap();
         process.owner_binding = Some(binding.clone());
-        let ready = process.bootstrap_v3(&bytes, Duration::from_secs(30)).await.unwrap();
+        let ready = process
+            .bootstrap_v3(&bytes, Duration::from_secs(30))
+            .await
+            .unwrap();
         use zeroize::Zeroize;
         bytes.zeroize();
         let ready: serde_json::Value = serde_json::from_slice(&ready).unwrap();
-        let schema: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(staged.join("execution-status.schema.json")).unwrap())
-                .unwrap();
+        let schema: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(staged.join("execution-status.schema.json")).unwrap(),
+        )
+        .unwrap();
         super::super::manifest::validate_configuration(&schema, &ready).unwrap();
         assert_eq!(
             ready,
@@ -1425,11 +1504,29 @@ mod tests {
         );
         assert!(process.is_running().unwrap());
         let control = process.connector_control().unwrap();
-        process.observe(Some(Arc::new(SchemaBoundStatusDecoder::new(schema, connector))));
+        process.observe(Some(Arc::new(SchemaBoundStatusDecoder::new(
+            schema, connector,
+        ))));
         let operation_id = uuid::Uuid::new_v4();
-        let command = super::super::connector_control::ConnectorControlCommandV1::EnsureSoftwareConnection { schema_version:1, operation_id, cause:super::super::connector_control::ConnectionCauseV1::Manual, binding, deadline_ms:10000 };
-        let result = control.request_connection(command, Duration::from_secs(10)).await.unwrap();
-        assert!(matches!(result, super::super::connector_control::ConnectorEventV1::ConnectionCheckCompleted { outcome:super::super::connector_control::ConnectionOutcomeV1::Confirmed, .. }));
+        let command =
+            super::super::connector_control::ConnectorControlCommandV1::EnsureSoftwareConnection {
+                schema_version: 1,
+                operation_id,
+                cause: super::super::connector_control::ConnectionCauseV1::Manual,
+                binding,
+                deadline_ms: 10000,
+            };
+        let result = control
+            .request_connection(command, Duration::from_secs(10))
+            .await
+            .unwrap();
+        assert!(matches!(
+            result,
+            super::super::connector_control::ConnectorEventV1::ConnectionCheckCompleted {
+                outcome: super::super::connector_control::ConnectionOutcomeV1::Confirmed,
+                ..
+            }
+        ));
         assert_eq!(std::fs::read_dir(&state).unwrap().count(), 0);
         process.stop(Duration::from_secs(5)).await.unwrap();
     }

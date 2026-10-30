@@ -306,7 +306,9 @@ fn test_exported_native_schema_matches_known_protocol_and_closed_routine_shape()
 
 #[test]
 fn test_connection_projection_and_connect_request_reject_secret_values_and_execution_parameters() {
-    use desktop_core::plugins::{commands::ConnectPluginRequestV1, host::types::SecretSlotStatusV1};
+    use desktop_core::plugins::{
+        commands::ConnectPluginRequestV1, host::types::SecretSlotStatusV1,
+    };
     let status = json!({"fieldId":"dlubal-api-key","componentId":"dlubal-rfem",
         "requiredForEngineering":true,"configured":false,"revision":0});
     assert!(serde_json::from_value::<SecretSlotStatusV1>(status.clone()).is_ok());

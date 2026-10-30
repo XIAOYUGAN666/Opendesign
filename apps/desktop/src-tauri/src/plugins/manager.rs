@@ -79,7 +79,8 @@ pub struct PluginManager {
     // One in-process control request whose commit ACK may have been lost.
     // Never reconstruct its observations or reuse it as an engineering grant.
     pending_snapshot: StdMutex<Option<super::host::agent_contract_generated::HostSnapshotV2>>,
-    skill_manager: StdMutex<std::sync::Weak<crate::skills::package_publisher::PackageSkillPublisher>>,
+    skill_manager:
+        StdMutex<std::sync::Weak<crate::skills::package_publisher::PackageSkillPublisher>>,
     reconciliation_started: AtomicBool,
     native_peer_broker_started: AtomicBool,
     native_peer_retry: super::host::native_peer::NativePeerRetryGate,
@@ -175,7 +176,15 @@ struct OwnedManagedResource {
     process: Mutex<Option<super::host::runtime::ManagedConnectorProcess>>,
     descriptor: super::host::agent_contract_generated::ConnectorDescriptorV2,
     connection_binding: Option<super::host::connector_control::ConnectionBindingV1>,
-    connection: StdMutex<Option<Arc<super::host::connection_coordinator::ConnectionCoordinator<tokio::process::ChildStdin>>>>,
+    connection: StdMutex<
+        Option<
+            Arc<
+                super::host::connection_coordinator::ConnectionCoordinator<
+                    tokio::process::ChildStdin,
+                >,
+            >,
+        >,
+    >,
     connection_shutdown: StdMutex<Option<tokio::sync::watch::Sender<bool>>>,
     attached_revision: AtomicU64,
     terminal: StdMutex<Option<TerminalResource>>,
@@ -586,46 +595,88 @@ impl PluginManager {
         for item in items {
             match self.verify_skill_package_origin(&item.origin) {
                 Ok(()) => allowed.push(item),
-                Err(PluginError::ReleaseRevoked) => {},
+                Err(PluginError::ReleaseRevoked) => {}
                 Err(error) => return Err(error),
             }
         }
         Ok(allowed)
     }
 
-    pub fn package_skill_references(&self) -> Result<Vec<super::local_skill_package::PackageSkillReferenceV1>, PluginError> {
+    pub fn package_skill_references(
+        &self,
+    ) -> Result<Vec<super::local_skill_package::PackageSkillReferenceV1>, PluginError> {
         use super::local_skill_package::{PackageOrigin, PackageSkillReferenceV1};
         use crate::plugins::skill_files::{sha256_bytes, SkillFileV1};
         let mut result = Vec::new();
         for item in self.local_skills()? {
-            let kind = match &item.origin { PackageOrigin::Local => "local", PackageOrigin::Official { .. } => "official" };
+            let kind = match &item.origin {
+                PackageOrigin::Local => "local",
+                PackageOrigin::Official { .. } => "official",
+            };
             let hash = sha256_bytes(format!("{kind}\0{}", item.package_id).as_bytes());
             result.push(PackageSkillReferenceV1 {
                 id: format!("package-{}--{}", &hash[7..23], item.skill.id),
-                name: item.skill.name, description: item.skill.description, digest: item.skill.digest,
+                name: item.skill.name,
+                description: item.skill.description,
+                digest: item.skill.digest,
             });
         }
         for item in self.installed_skills()? {
-            let hash = sha256_bytes(format!("{}\0{}", super::host::marketplace::OFFICIAL_REPOSITORY, item.package_id).as_bytes());
-            let files: Vec<_> = item.skill.files.iter().map(|(path, bytes)| SkillFileV1 {
-                relative_path: path.clone(), sha256: sha256_bytes(bytes), size_bytes: bytes.len() as u64,
-            }).collect();
-            let digest = sha256_bytes(&serde_json::to_vec(&files).map_err(|_| PluginError::InvalidContract)?);
+            let hash = sha256_bytes(
+                format!(
+                    "{}\0{}",
+                    super::host::marketplace::OFFICIAL_REPOSITORY,
+                    item.package_id
+                )
+                .as_bytes(),
+            );
+            let files: Vec<_> = item
+                .skill
+                .files
+                .iter()
+                .map(|(path, bytes)| SkillFileV1 {
+                    relative_path: path.clone(),
+                    sha256: sha256_bytes(bytes),
+                    size_bytes: bytes.len() as u64,
+                })
+                .collect();
+            let digest = sha256_bytes(
+                &serde_json::to_vec(&files).map_err(|_| PluginError::InvalidContract)?,
+            );
             let markdown: Vec<_> = item.skill.files.into_iter().collect();
-            let (name, description) = crate::plugins::skill_files::frontmatter(&markdown).map_err(|_| PluginError::InvalidContract)?;
-            result.push(PackageSkillReferenceV1 { id: format!("plugin-{}--{}", &hash[7..23], item.skill.id), name, description, digest });
+            let (name, description) = crate::plugins::skill_files::frontmatter(&markdown)
+                .map_err(|_| PluginError::InvalidContract)?;
+            result.push(PackageSkillReferenceV1 {
+                id: format!("plugin-{}--{}", &hash[7..23], item.skill.id),
+                name,
+                description,
+                digest,
+            });
         }
         Ok(result)
     }
 
-    fn verify_skill_package_origin(&self, origin: &super::local_skill_package::PackageOrigin) -> Result<(), PluginError> {
-        if let super::local_skill_package::PackageOrigin::Official { receipt, accepted_at, .. } = origin {
-            self.market.trust()?.verify_skill_release(receipt, *accepted_at, None)?;
+    fn verify_skill_package_origin(
+        &self,
+        origin: &super::local_skill_package::PackageOrigin,
+    ) -> Result<(), PluginError> {
+        if let super::local_skill_package::PackageOrigin::Official {
+            receipt,
+            accepted_at,
+            ..
+        } = origin
+        {
+            self.market
+                .trust()?
+                .verify_skill_release(receipt, *accepted_at, None)?;
         }
         Ok(())
     }
 
-    fn skill_package_view(&self, record: &super::local_skill_package::LocalPackageRecord) -> Result<super::local_skill_package::LocalPackageView, PluginError> {
+    fn skill_package_view(
+        &self,
+        record: &super::local_skill_package::LocalPackageRecord,
+    ) -> Result<super::local_skill_package::LocalPackageView, PluginError> {
         let revoked = match self.verify_skill_package_origin(&record.origin) {
             Ok(()) => false,
             Err(PluginError::ReleaseRevoked) => true,
@@ -640,39 +691,117 @@ impl PluginManager {
         &self,
     ) -> Result<Vec<super::local_skill_package::LocalPackageView>, PluginError> {
         let records = self.local_packages.list()?;
-        records.iter().map(|record| self.skill_package_view(record)).collect()
+        records
+            .iter()
+            .map(|record| self.skill_package_view(record))
+            .collect()
     }
 
-    pub fn list_available_skill_packages(&self) -> Result<Vec<super::local_skill_package::AvailableSkillPackageView>, PluginError> {
-        let Some(snapshot) = self.market.cached() else { return Err(self.market.cache_error().unwrap_or(PluginError::CatalogUnavailable)); };
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| PluginError::InvalidContract)?.as_secs();
+    pub fn list_available_skill_packages(
+        &self,
+    ) -> Result<Vec<super::local_skill_package::AvailableSkillPackageView>, PluginError> {
+        let Some(snapshot) = self.market.cached() else {
+            return Err(self
+                .market
+                .cache_error()
+                .unwrap_or(PluginError::CatalogUnavailable));
+        };
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| PluginError::InvalidContract)?
+            .as_secs();
         let installed = self.local_packages.list()?;
         let mut result = Vec::new();
         for receipt in snapshot.skill_releases() {
             let id = &receipt.release.package_id;
-            let root = snapshot.plugin_root_bytes(id).ok_or(PluginError::ArtifactMismatch)?;
+            let root = snapshot
+                .plugin_root_bytes(id)
+                .ok_or(PluginError::ArtifactMismatch)?;
             let manifest = super::host::manifest::parse_plugin_manifest(root)?;
-            let inventory = snapshot.skill_inventory(id).ok_or(PluginError::ArtifactMismatch)?;
+            let inventory = snapshot
+                .skill_inventory(id)
+                .ok_or(PluginError::ArtifactMismatch)?;
             let mut skills = Vec::new();
-            for file in inventory.files.iter().filter(|file| file.path.starts_with("skills/") && file.path.ends_with("/SKILL.md") && file.path.split('/').count() == 3) {
-                let content = snapshot.portable_file_bytes(id, &file.path).ok_or(PluginError::ArtifactMismatch)?;
-                let (skill_id, description) = crate::plugins::skill_files::frontmatter(&[("SKILL.md".into(), content.to_vec())]).map_err(|_| PluginError::InvalidContract)?;
-                skills.push(super::local_skill_package::LocalSkillView { name: skill_id.clone(), skill_id, description, enabled: true });
+            for file in inventory.files.iter().filter(|file| {
+                file.path.starts_with("skills/")
+                    && file.path.ends_with("/SKILL.md")
+                    && file.path.split('/').count() == 3
+            }) {
+                let content = snapshot
+                    .portable_file_bytes(id, &file.path)
+                    .ok_or(PluginError::ArtifactMismatch)?;
+                let (skill_id, description) = crate::plugins::skill_files::frontmatter(&[(
+                    "SKILL.md".into(),
+                    content.to_vec(),
+                )])
+                .map_err(|_| PluginError::InvalidContract)?;
+                skills.push(super::local_skill_package::LocalSkillView {
+                    name: skill_id.clone(),
+                    skill_id,
+                    description,
+                    enabled: true,
+                });
             }
-            let name = manifest.manifest.pointer("/extensions/com.openai/interface/displayName").and_then(serde_json::Value::as_str).unwrap_or(id).to_owned();
-            let description = manifest.manifest.get("description").and_then(serde_json::Value::as_str).unwrap_or("").to_owned();
-            result.push(super::local_skill_package::AvailableSkillPackageView { package_id: id.clone(), name, description, version: receipt.release.plugin_version.to_string(), digest: receipt.release.files_digest.clone(), installed: installed.iter().any(|record| record.id == *id), installable: self.market.authorize_skill_install(id, now).is_ok(), skills });
+            let name = manifest
+                .manifest
+                .pointer("/extensions/com.openai/interface/displayName")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or(id)
+                .to_owned();
+            let description = manifest
+                .manifest
+                .get("description")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            result.push(super::local_skill_package::AvailableSkillPackageView {
+                package_id: id.clone(),
+                name,
+                description,
+                version: receipt.release.plugin_version.to_string(),
+                digest: receipt.release.files_digest.clone(),
+                installed: installed.iter().any(|record| record.id == *id),
+                installable: self.market.authorize_skill_install(id, now).is_ok(),
+                skills,
+            });
         }
         Ok(result)
     }
 
-    pub fn preview_available_skill(&self, id: &str, digest: &str, skill_id: &str) -> Result<String, PluginError> {
-        if skill_id.len() > 64 || !skill_id.as_bytes().first().is_some_and(u8::is_ascii_lowercase) || !skill_id.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-') { return Err(PluginError::InvalidContract); }
-        let snapshot = self.market.cached().ok_or(PluginError::CatalogUnavailable)?;
-        let receipt = snapshot.skill_releases().find(|receipt| receipt.release.package_id == id).ok_or(PluginError::InvalidContract)?;
-        if receipt.release.files_digest != digest { return Err(PluginError::RevisionConflict); }
-        let bytes = snapshot.portable_file_bytes(id, &format!("skills/{skill_id}/SKILL.md")).ok_or(PluginError::InvalidContract)?;
-        if bytes.len() > 512 * 1024 { return Err(PluginError::InvalidContract); }
+    pub fn preview_available_skill(
+        &self,
+        id: &str,
+        digest: &str,
+        skill_id: &str,
+    ) -> Result<String, PluginError> {
+        if skill_id.len() > 64
+            || !skill_id
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_lowercase)
+            || !skill_id
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        {
+            return Err(PluginError::InvalidContract);
+        }
+        let snapshot = self
+            .market
+            .cached()
+            .ok_or(PluginError::CatalogUnavailable)?;
+        let receipt = snapshot
+            .skill_releases()
+            .find(|receipt| receipt.release.package_id == id)
+            .ok_or(PluginError::InvalidContract)?;
+        if receipt.release.files_digest != digest {
+            return Err(PluginError::RevisionConflict);
+        }
+        let bytes = snapshot
+            .portable_file_bytes(id, &format!("skills/{skill_id}/SKILL.md"))
+            .ok_or(PluginError::InvalidContract)?;
+        if bytes.len() > 512 * 1024 {
+            return Err(PluginError::InvalidContract);
+        }
         String::from_utf8(bytes.to_vec()).map_err(|_| PluginError::InvalidContract)
     }
 
@@ -700,7 +829,10 @@ impl PluginManager {
         skill_id: &str,
     ) -> Result<String, PluginError> {
         let records = self.local_packages.list()?;
-        let record = records.iter().find(|record| record.id == id).ok_or(PluginError::InvalidContract)?;
+        let record = records
+            .iter()
+            .find(|record| record.id == id)
+            .ok_or(PluginError::InvalidContract)?;
         self.verify_skill_package_origin(&record.origin)?;
         self.local_packages.read_skill(id, revision, skill_id)
     }
@@ -720,7 +852,11 @@ impl PluginManager {
         self.local_result(record).await
     }
 
-    pub async fn reconcile_local_confirmation(&self, token: &str, digest: &str) -> Result<Option<super::local_skill_package::LocalCommitResult>, PluginError> {
+    pub async fn reconcile_local_confirmation(
+        &self,
+        token: &str,
+        digest: &str,
+    ) -> Result<Option<super::local_skill_package::LocalCommitResult>, PluginError> {
         let _guard = self.local_mutation.lock().await;
         match self.local_packages.reconcile_confirmation(token, digest)? {
             Some(record) => self.local_result(record).await.map(Some),
@@ -728,17 +864,35 @@ impl PluginManager {
         }
     }
 
-    pub async fn install_official_skill_package(&self, id: &str) -> Result<super::local_skill_package::LocalCommitResult, PluginError> {
+    pub async fn install_official_skill_package(
+        &self,
+        id: &str,
+    ) -> Result<super::local_skill_package::LocalCommitResult, PluginError> {
         self.install_official_skill_package_revision(id, None).await
     }
 
-    pub async fn install_official_skill_package_revision(&self, id: &str, revision: Option<u64>) -> Result<super::local_skill_package::LocalCommitResult, PluginError> {
+    pub async fn install_official_skill_package_revision(
+        &self,
+        id: &str,
+        revision: Option<u64>,
+    ) -> Result<super::local_skill_package::LocalCommitResult, PluginError> {
         let _guard = self.local_mutation.lock().await;
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| PluginError::InvalidContract)?.as_secs();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| PluginError::InvalidContract)?
+            .as_secs();
         let verified = self.market.authorize_skill_install(id, now)?;
         let candidate = self.local_packages.stage_official(&verified)?;
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| PluginError::InvalidContract)?.as_secs();
-        let record = self.market.with_skill_install_authority(&verified, now, || self.local_packages.commit_official(&verified, &candidate, revision))?;
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| PluginError::InvalidContract)?
+            .as_secs();
+        let record = self
+            .market
+            .with_skill_install_authority(&verified, now, || {
+                self.local_packages
+                    .commit_official(&verified, &candidate, revision)
+            })?;
         self.local_result(record).await
     }
 
@@ -771,7 +925,12 @@ impl PluginManager {
     ) -> Result<super::local_skill_package::LocalCommitResult, PluginError> {
         let _guard = self.local_mutation.lock().await;
         if enabled {
-            let record = self.local_packages.list()?.into_iter().find(|record| record.id == id).ok_or(PluginError::InvalidContract)?;
+            let record = self
+                .local_packages
+                .list()?
+                .into_iter()
+                .find(|record| record.id == id)
+                .ok_or(PluginError::InvalidContract)?;
             self.verify_skill_package_origin(&record.origin)?;
         }
         let record = self
@@ -788,7 +947,12 @@ impl PluginManager {
     ) -> Result<super::local_skill_package::LocalCommitResult, PluginError> {
         let _guard = self.local_mutation.lock().await;
         if enabled {
-            let record = self.local_packages.list()?.into_iter().find(|record| record.id == id).ok_or(PluginError::InvalidContract)?;
+            let record = self
+                .local_packages
+                .list()?
+                .into_iter()
+                .find(|record| record.id == id)
+                .ok_or(PluginError::InvalidContract)?;
             self.verify_skill_package_origin(&record.origin)?;
         }
         let record = self.local_packages.set_enabled(id, revision, enabled)?;
@@ -844,7 +1008,10 @@ impl PluginManager {
     }
 
     pub(crate) async fn reconcile_pending_local_uninstalls(&self) -> Result<(), PluginError> {
-        let pending: Vec<_> = self.local_packages.list()?.into_iter()
+        let pending: Vec<_> = self
+            .local_packages
+            .list()?
+            .into_iter()
             .filter(|record| record.uninstall_pending)
             .map(|record| (record.id, record.revision))
             .collect();
@@ -1243,7 +1410,9 @@ impl PluginManager {
             mcp_ready,
             engineering_ready,
             secret_slots: configuration.secret_slots,
-            error: package_record.as_ref().and_then(|record| record.native_error),
+            error: package_record
+                .as_ref()
+                .and_then(|record| record.native_error),
         };
         if let Some(record) = package_record.as_ref() {
             Self::verify_projection_authority(&self.installer, &self.market, package_id, record)?;
@@ -1796,32 +1965,56 @@ impl PluginManager {
         request: &super::commands::InstallPluginRequestV3,
         target: &super::host::trust::VerifiedRelease,
     ) -> Result<(), PluginError> {
-        if target.manifest().native.is_none() { return Ok(()); }
-        let Some(previous) = self.installer.package_records()?.into_iter()
-            .find(|record| record.release.package_id == request.package_id) else { return Ok(()); };
-        let Some(journal) = self.packages.rhino.pending_install_journal()? else { return Ok(()); };
+        if target.manifest().native.is_none() {
+            return Ok(());
+        }
+        let Some(previous) = self
+            .installer
+            .package_records()?
+            .into_iter()
+            .find(|record| record.release.package_id == request.package_id)
+        else {
+            return Ok(());
+        };
+        let Some(journal) = self.packages.rhino.pending_install_journal()? else {
+            return Ok(());
+        };
         if previous.archive_digest == target.archive_digest()
-            || !matching_native_target(&journal, target.manifest(), target.archive_digest()) {
+            || !matching_native_target(&journal, target.manifest(), target.archive_digest())
+        {
             return Ok(());
         }
         // The current market authorizes the peer identity, not the local native journal.
-        self.market.authorize_install(&target.signed, now_ms()? / 1000)?;
+        self.market
+            .authorize_install(&target.signed, now_ms()? / 1000)?;
         Self::verify_shared_package(&self.installer, &self.market, &previous)?;
         {
-            let mut observation = self.native_update_observation.lock()
+            let mut observation = self
+                .native_update_observation
+                .lock()
                 .map_err(|_| PluginError::StorageUnavailable)?;
-            if observation.is_some() { return Err(PluginError::PluginBusy); }
+            if observation.is_some() {
+                return Err(PluginError::PluginBusy);
+            }
             *observation = Some(NativeUpdateObservation {
-                operation_id: request.request_id.to_string(), previous: previous.clone(),
-                closed: false, replacement_release: Some(target.manifest().clone()),
+                operation_id: request.request_id.to_string(),
+                previous: previous.clone(),
+                closed: false,
+                replacement_release: Some(target.manifest().clone()),
             });
         }
         self.native_peer_retry.request();
         if let Err(error) = self.wait_for_native_update_observation(&previous).await {
-            self.quiesce_rhino_session(&previous.connector_instance_id).await?;
-            let mut observation = self.native_update_observation.lock()
+            self.quiesce_rhino_session(&previous.connector_instance_id)
+                .await?;
+            let mut observation = self
+                .native_update_observation
+                .lock()
                 .map_err(|_| PluginError::StorageUnavailable)?;
-            if observation.as_ref().is_some_and(|item| item.operation_id == request.request_id.to_string()) {
+            if observation
+                .as_ref()
+                .is_some_and(|item| item.operation_id == request.request_id.to_string())
+            {
                 *observation = None;
             }
             return Err(error);
@@ -1830,9 +2023,15 @@ impl PluginManager {
     }
 
     #[cfg(windows)]
-    fn replacement_peer_release(&self) -> Result<Option<super::host::types::ReleaseManifestV1>, PluginError> {
-        Ok(self.native_update_observation.lock().map_err(|_| PluginError::StorageUnavailable)?
-            .as_ref().filter(|observation| !observation.closed)
+    fn replacement_peer_release(
+        &self,
+    ) -> Result<Option<super::host::types::ReleaseManifestV1>, PluginError> {
+        Ok(self
+            .native_update_observation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .as_ref()
+            .filter(|observation| !observation.closed)
             .and_then(|observation| observation.replacement_release.clone()))
     }
 
@@ -1841,12 +2040,18 @@ impl PluginManager {
         &self,
         previous: &super::host::installer::InstallationRecordV2,
         release: super::host::types::ReleaseManifestV1,
-        mut bridge: super::rhino::bridge_control::BridgeSession<super::rhino::bridge_control::ControlPipeServer>,
+        mut bridge: super::rhino::bridge_control::BridgeSession<
+            super::rhino::bridge_control::ControlPipeServer,
+        >,
     ) -> Result<(), PluginError> {
         let mut peer_record = previous.clone();
         peer_record.release = release;
         let context = AuthenticatedNativePeer::from_session(&peer_record, &bridge)?;
-        self.register_native_peer(&previous.release.package_id, context.connector_peer(), context.execution_credential_exported.clone())?;
+        self.register_native_peer(
+            &previous.release.package_id,
+            context.connector_peer(),
+            context.execution_credential_exported.clone(),
+        )?;
         let observed = self.observe_native_cold_resource(previous, &context).await;
         if observed.is_ok() {
             self.native_peer_changed.notify_waiters();
@@ -1858,7 +2063,10 @@ impl PluginManager {
         }
         self.revoke_native_peer(&previous.release.package_id, context.generation)?;
         drop(bridge);
-        if observed.is_ok() { self.retain_closed_native_observation(previous, &context).await?; }
+        if observed.is_ok() {
+            self.retain_closed_native_observation(previous, &context)
+                .await?;
+        }
         observed
     }
 
@@ -1883,8 +2091,13 @@ impl PluginManager {
                 .into_iter()
                 .find(|record| record.release.package_id == entry.operation.package_id)
                 .ok_or(PluginError::ResultUnknown)?;
-            let native_already_applied = self.packages.rhino.pending_install_journal()?
-                .is_some_and(|journal| matching_native_target(&journal, &current.release, &current.archive_digest));
+            let native_already_applied = self
+                .packages
+                .rhino
+                .pending_install_journal()?
+                .is_some_and(|journal| {
+                    matching_native_target(&journal, &current.release, &current.archive_digest)
+                });
             if current.release.native.is_some()
                 && current.archive_digest == entry.target.archive_digest
                 && !native_already_applied
@@ -1963,8 +2176,13 @@ impl PluginManager {
         // owner. A partially copied destination is never safe compensation.
         let current_target_grant = target_matches
             && request["resource"] == self.installed_resource(&record)?
-            && self.packages.rhino.pending_install_journal()?
-                .is_some_and(|journal| matching_native_target(&journal, &record.release, &record.archive_digest));
+            && self
+                .packages
+                .rhino
+                .pending_install_journal()?
+                .is_some_and(|journal| {
+                    matching_native_target(&journal, &record.release, &record.archive_digest)
+                });
         let previous = tokio::task::spawn_blocking(move || {
             Self::verify_shared_package(&installer, &market, &checked)?;
             if target_matches && checked.release.native.is_some() && !current_target_grant {
@@ -1990,7 +2208,8 @@ impl PluginManager {
             }
             true
         } else {
-            current_target_grant || (target_matches && original_revision.checked_add(1) == Some(revision))
+            current_target_grant
+                || (target_matches && original_revision.checked_add(1) == Some(revision))
         };
         let unchanged = revision == original_revision
             && Self::same_release_resource(
@@ -2084,11 +2303,19 @@ impl PluginManager {
         {
             return Err(PluginError::PluginBusy);
         }
-        let current = self.installer.package_records()?.into_iter()
+        let current = self
+            .installer
+            .package_records()?
+            .into_iter()
             .find(|record| record.release.package_id == previous.release.package_id)
             .ok_or(PluginError::InvalidContract)?;
-        let replacement_release = self.packages.rhino.pending_install_journal()?
-            .filter(|journal| matching_native_target(journal, &current.release, &current.archive_digest))
+        let replacement_release = self
+            .packages
+            .rhino
+            .pending_install_journal()?
+            .filter(|journal| {
+                matching_native_target(journal, &current.release, &current.archive_digest)
+            })
             .map(|_| current.release.clone());
         let mut observation = self
             .native_update_observation
@@ -2276,8 +2503,13 @@ impl PluginManager {
             });
         });
         let archive = download::download_for_operation(
-            verified, &downloads, operation_id, &entry.cancelled, Some(progress.as_ref()),
-        ).await?;
+            verified,
+            &downloads,
+            operation_id,
+            &entry.cancelled,
+            Some(progress.as_ref()),
+        )
+        .await?;
         let bytes = std::fs::read(archive.path()).map_err(|_| PluginError::StorageUnavailable)?;
         self.commit_generic_package(
             operation_id,
@@ -2465,9 +2697,15 @@ impl PluginManager {
                     // before the new package can replace its installation fact.
                     self.quiesce_rhino_session(&previous.connector_instance_id)
                         .await?;
-                    if let Some(observation) = self.native_update_observation.lock()
-                        .map_err(|_| PluginError::StorageUnavailable)?.as_mut() {
-                        if observation.operation_id == operation_id { observation.closed = true; }
+                    if let Some(observation) = self
+                        .native_update_observation
+                        .lock()
+                        .map_err(|_| PluginError::StorageUnavailable)?
+                        .as_mut()
+                    {
+                        if observation.operation_id == operation_id {
+                            observation.closed = true;
+                        }
                     }
                 }
                 Ok::<_, PluginError>(())
@@ -3203,7 +3441,8 @@ impl PluginManager {
                     installer.package_path(&checked_installation.release)?,
                     installer
                         .package_schema(&checked_installation, "startup-envelope.schema.json")?,
-                    installer.package_schema(&checked_installation, "execution-status.schema.json")?,
+                    installer
+                        .package_schema(&checked_installation, "execution-status.schema.json")?,
                     rules,
                 ))
             })
@@ -3226,7 +3465,8 @@ impl PluginManager {
             (super::host::routines::NativeRoutineAdapter::YakBridge, Some(context))
                 if context.previous_session_state
                     == super::rhino::bridge_control::PreviousSessionStateV2::Quiescent
-                    && self.active_native_peer_generation(package_id)? == Some(context.generation)
+                    && self.active_native_peer_generation(package_id)?
+                        == Some(context.generation)
                     && context.connector_build_id == installed.release.connector_build_id
                     && installed.release.native.as_ref().is_some_and(|native| {
                         native.contract_digest == context.contract_digest
@@ -3841,7 +4081,9 @@ impl PluginManager {
         })
     }
 
-    pub async fn list_v3(self: &Arc<Self>) -> Result<Vec<super::host::types::PluginViewV3>, PluginError> {
+    pub async fn list_v3(
+        self: &Arc<Self>,
+    ) -> Result<Vec<super::host::types::PluginViewV3>, PluginError> {
         let items = self.list()?;
         let mut result = Vec::with_capacity(items.len());
         for item in items {
@@ -3937,7 +4179,9 @@ impl PluginManager {
         self: &Arc<Self>,
         package_id: &str,
     ) -> Result<(), PluginError> {
-        self.ensure_connector_runtime(package_id, true).await.map(|_| ())
+        self.ensure_connector_runtime(package_id, true)
+            .await
+            .map(|_| ())
     }
 
     fn start_native_peer_broker(self: &Arc<Self>) {
@@ -3959,7 +4203,9 @@ impl PluginManager {
             return;
         };
         for record in records.into_iter().filter(|record| record.enabled) {
-            let _ = self.ensure_connector_runtime(&record.release.package_id, true).await;
+            let _ = self
+                .ensure_connector_runtime(&record.release.package_id, true)
+                .await;
         }
         self.start_native_peer_broker();
     }
@@ -3980,14 +4226,16 @@ impl PluginManager {
             .into_iter()
             .find(|record| record.release.package_id == request.package_id)
             .is_some_and(|record| record.release.native.is_some());
-        let owned = self.ensure_connector_runtime(&request.package_id, false).await?;
+        let owned = self
+            .ensure_connector_runtime(&request.package_id, false)
+            .await?;
         if native_component_installed && !self.has_native_peer(&request.package_id)? {
             self.native_peer_retry.request();
             self.wait_for_native_peer(
                 &request.package_id,
                 super::host::native_peer::NATIVE_PEER_WAIT_TIMEOUT,
             )
-                .await?;
+            .await?;
         }
         let coordinator = owned
             .connection
@@ -4001,9 +4249,7 @@ impl PluginManager {
             .map_err(|_| PluginError::StorageUnavailable)?
             .get(&request.package_id)
             .map(|lease| {
-                lease
-                    .credential_exported
-                    .store(true, Ordering::Release);
+                lease.credential_exported.store(true, Ordering::Release);
                 lease.peer.clone()
             });
         if let Some(peer) = native_peer {
@@ -4077,11 +4323,7 @@ impl PluginManager {
         Ok(())
     }
 
-    fn revoke_native_peer(
-        &self,
-        package_id: &str,
-        generation: u64,
-    ) -> Result<bool, PluginError> {
+    fn revoke_native_peer(&self, package_id: &str, generation: u64) -> Result<bool, PluginError> {
         let mut peers = self
             .native_peers
             .lock()
@@ -4138,7 +4380,11 @@ impl PluginManager {
     fn connector_data_directory(&self, connector: &str) -> Result<PathBuf, PluginError> {
         let checked = self.installer.prepare_resource_data_directory(connector)?;
         let operational = self.root.join("runtime-state").join(connector);
-        if operational.canonicalize().map_err(|_| PluginError::InvalidContract)? != checked {
+        if operational
+            .canonicalize()
+            .map_err(|_| PluginError::InvalidContract)?
+            != checked
+        {
             return Err(PluginError::InvalidContract);
         }
         Ok(operational)
@@ -4187,7 +4433,8 @@ impl PluginManager {
                     && binding.release_digest == installed.archive_digest
                     && binding.connector_instance_id == installed.connector_instance_id
                     && binding.configuration_revision == desired.revision
-                    && binding.secret_revision == desired.credential_bundle_revision().unwrap_or(u64::MAX)
+                    && binding.secret_revision
+                        == desired.credential_bundle_revision().unwrap_or(u64::MAX)
             });
             if matching {
                 let mut process = existing.process.lock().await;
@@ -4262,8 +4509,8 @@ impl PluginManager {
         if !binding.valid() {
             return Err(PluginError::InvalidContract);
         }
-        let reservation = std::net::TcpListener::bind("127.0.0.1:0")
-            .map_err(|_| PluginError::PortInUse)?;
+        let reservation =
+            std::net::TcpListener::bind("127.0.0.1:0").map_err(|_| PluginError::PortInUse)?;
         let port = reservation
             .local_addr()
             .map_err(|_| PluginError::PortInUse)?
@@ -4297,10 +4544,14 @@ impl PluginManager {
         };
         let secret_values = secrets
             .into_iter()
-            .map(|(field_id, value)| super::host::connector_control::ConnectorBootstrapSecretV3 {
-                field_id,
-                value: super::host::connector_control::PrivateText::new(value.expose_str().to_owned()),
-            })
+            .map(
+                |(field_id, value)| super::host::connector_control::ConnectorBootstrapSecretV3 {
+                    field_id,
+                    value: super::host::connector_control::PrivateText::new(
+                        value.expose_str().to_owned(),
+                    ),
+                },
+            )
             .collect();
         let envelope = super::host::connector_control::ConnectorBootstrapV3 {
             schema_version: 3,
@@ -4311,18 +4562,27 @@ impl PluginManager {
                 port,
                 path: "/mcp".into(),
             },
-            bearer_token: super::host::connector_control::PrivateText::new(bearer.as_str().to_owned()),
+            bearer_token: super::host::connector_control::PrivateText::new(
+                bearer.as_str().to_owned(),
+            ),
             connector_build_id: installed.release.connector_build_id.clone(),
             configuration: configuration.values.clone(),
             secrets: secret_values,
-            data_directory: Some(super::host::connector_control::PrivateText::new(data_directory)),
+            data_directory: Some(super::host::connector_control::PrivateText::new(
+                data_directory,
+            )),
             native_peer: None,
         };
         let bytes = super::host::connector_control::encode_bootstrap_frame(&envelope)?;
-        let ready = match process.bootstrap_v3(&bytes, std::time::Duration::from_secs(30)).await {
+        let ready = match process
+            .bootstrap_v3(&bytes, std::time::Duration::from_secs(30))
+            .await
+        {
             Ok(ready) => ready,
             Err(error) => {
-                let _ = process.cleanup_prepared(std::time::Duration::from_secs(2)).await;
+                let _ = process
+                    .cleanup_prepared(std::time::Duration::from_secs(2))
+                    .await;
                 return Err(error);
             }
         };
@@ -4333,7 +4593,9 @@ impl PluginManager {
             port,
         )?;
         let lifecycle_schema: serde_json::Value = serde_json::from_slice(
-            &self.installer.package_file(&installed, "execution-status.schema.json", 65536)?,
+            &self
+                .installer
+                .package_file(&installed, "execution-status.schema.json", 65536)?,
         )
         .map_err(|_| PluginError::InvalidContract)?;
         process.observe(Some(Arc::new(
@@ -4354,7 +4616,9 @@ impl PluginManager {
         let descriptor = super::host::agent_contract_validation::decode_private_control(
             &serde_json::to_vec(&descriptor).map_err(|_| PluginError::InvalidContract)?,
         )?;
-        let transport = process.connector_control().ok_or(PluginError::ConnectorExited)?;
+        let transport = process
+            .connector_control()
+            .ok_or(PluginError::ConnectorExited)?;
         let coordinator = Arc::new(
             super::host::connection_coordinator::ConnectionCoordinator::new(
                 binding.clone(),
@@ -4363,7 +4627,9 @@ impl PluginManager {
         );
         let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
         let connection_task = coordinator.clone();
-        tokio::spawn(async move { connection_task.run(shutdown_rx).await; });
+        tokio::spawn(async move {
+            connection_task.run(shutdown_rx).await;
+        });
         let owned = Arc::new(OwnedManagedResource {
             process: Mutex::new(Some(process)),
             descriptor,
@@ -4380,7 +4646,9 @@ impl PluginManager {
             .map_err(|_| PluginError::StorageUnavailable)?
             .insert(installed.connector_instance_id, owned.clone());
         let publisher = self.clone();
-        tauri::async_runtime::spawn(async move { let _ = publisher.publish_snapshot().await; });
+        tauri::async_runtime::spawn(async move {
+            let _ = publisher.publish_snapshot().await;
+        });
         Ok(owned)
     }
 
@@ -4505,7 +4773,9 @@ impl PluginManager {
         self.publish_snapshot().await?;
         drop(_guard);
         if request.enabled {
-            let _ = self.ensure_connector_runtime(&request.package_id, true).await;
+            let _ = self
+                .ensure_connector_runtime(&request.package_id, true)
+                .await;
         }
         self.get(&request.package_id)
     }
@@ -4737,24 +5007,24 @@ impl PluginManager {
             return Err(PluginError::PluginBusy);
         }
         self.with_authenticated_bridge(super::rhino::Package::ID, context.generation, || {
-                if owner.generation != record.generation {
-                    return Err(PluginError::RevisionConflict);
-                }
-                owner.resource = resource;
-                let sequence = owner
-                    .terminal
-                    .map_or(0, |view| view.sequence)
-                    .checked_add(1)
-                    .filter(|sequence| *sequence <= super::host::types::MAX_REVISION)
-                    .ok_or(PluginError::RevisionConflict)?;
-                owner.native_lease_generation = Some(context.generation);
-                owner.terminal = Some(super::host::runtime::ConnectorExecutionViewV1 {
-                    generation: record.generation,
-                    sequence,
-                    state: super::host::runtime::ExecutionState::Idle,
-                });
-                Ok(())
-            })
+            if owner.generation != record.generation {
+                return Err(PluginError::RevisionConflict);
+            }
+            owner.resource = resource;
+            let sequence = owner
+                .terminal
+                .map_or(0, |view| view.sequence)
+                .checked_add(1)
+                .filter(|sequence| *sequence <= super::host::types::MAX_REVISION)
+                .ok_or(PluginError::RevisionConflict)?;
+            owner.native_lease_generation = Some(context.generation);
+            owner.terminal = Some(super::host::runtime::ConnectorExecutionViewV1 {
+                generation: record.generation,
+                sequence,
+                state: super::host::runtime::ExecutionState::Idle,
+            });
+            Ok(())
+        })
     }
 
     async fn observe_cold_resource(&self, package_id: &str) -> Result<(), PluginError> {
@@ -5141,11 +5411,7 @@ impl PluginManager {
             .remove(&operation_id);
         Ok(ResourceMaintenance {
             cold_observation: self
-                .retain_cold_maintenance(
-                    &request,
-                    &record.connector_instance_id,
-                    record.generation,
-                )
+                .retain_cold_maintenance(&request, &record.connector_instance_id, record.generation)
                 .await?,
             agent,
             request,
@@ -5323,19 +5589,33 @@ impl PluginManager {
         // action settles it instead of offering a separate repair command.
         if let Some(operation) = self.operations.latest_for_package(&request.package_id)? {
             if operation.kind == PluginOperationKindV2::Update
-                && operation.state == PluginOperationStateV2::Failed {
+                && operation.state == PluginOperationStateV2::Failed
+            {
                 let entry = self.operations.entry(&operation.operation_id)?;
-                let current = self.installer.package_records()?.into_iter()
+                let current = self
+                    .installer
+                    .package_records()?
+                    .into_iter()
                     .find(|record| record.release.package_id == request.package_id)
                     .ok_or(PluginError::InvalidContract)?;
-                let snapshot = self.market.cached().ok_or(PluginError::CatalogUnavailable)?;
-                let receipt = snapshot.releases().find(|receipt| receipt.release.package_id == request.package_id)
+                let snapshot = self
+                    .market
+                    .cached()
+                    .ok_or(PluginError::CatalogUnavailable)?;
+                let receipt = snapshot
+                    .releases()
+                    .find(|receipt| receipt.release.package_id == request.package_id)
                     .ok_or(PluginError::CatalogUnavailable)?;
                 self.market.authorize_install(receipt, now)?;
                 if current.release.native.is_some()
                     && current.archive_digest == entry.target.archive_digest
-                    && current.archive_digest == receipt.archive.sha256 {
-                    self.validate_mutation_identity(&request.package_id, request.expected_revision, request.request_id)?;
+                    && current.archive_digest == receipt.archive.sha256
+                {
+                    self.validate_mutation_identity(
+                        &request.package_id,
+                        request.expected_revision,
+                        request.request_id,
+                    )?;
                     self.resume_package_update(&operation.operation_id).await?;
                     return self.operations.get(&operation.operation_id);
                 }
@@ -5695,7 +5975,9 @@ impl PluginManager {
             // The signed native routine was quiesced above. Retire its existing
             // admission only after the actual removal ACK, so reinstalling the
             // same release is a new admission rather than a manually stopped one.
-            if let Some(generation) = self.active_native_peer_generation(&record.release.package_id)? {
+            if let Some(generation) =
+                self.active_native_peer_generation(&record.release.package_id)?
+            {
                 self.revoke_native_peer(&record.release.package_id, generation)?;
             }
             self.native_peer_retry.request();
@@ -6030,7 +6312,8 @@ impl PluginManager {
                     .await?;
             }
             drop(guard);
-            self.ensure_connector_runtime(&request.package_id, true).await?;
+            self.ensure_connector_runtime(&request.package_id, true)
+                .await?;
             return self.get(&request.package_id);
         }
         drop(guard);
@@ -6155,10 +6438,14 @@ impl PluginManager {
                 // Disk markers cannot prove that this app lifetime has an authenticated peer.
                 self.installer.observe_native_loading(&generic, false)?;
             }
-            let native = if matches!(generic.native_activation,
-                NativeActivationStateV2::PendingStart | NativeActivationStateV2::Active) {
+            let native = if matches!(
+                generic.native_activation,
+                NativeActivationStateV2::PendingStart | NativeActivationStateV2::Active
+            ) {
                 Installer::observed_native_record(&generic)
-            } else { None };
+            } else {
+                None
+            };
             if let Some(native) = &native {
                 self.packages.rhino.observe_native_loaded(native, false)?;
             }
@@ -6207,7 +6494,9 @@ impl PluginManager {
                 .load(Ordering::Acquire)
             || self.closed.load(Ordering::Acquire)
             || !self.native_peer_retry.is_paused()
-            || self.active_native_peer_generation(&record.release.package_id)?.is_some()
+            || self
+                .active_native_peer_generation(&record.release.package_id)?
+                .is_some()
             || self
                 .owned_managed
                 .lock()
@@ -6410,7 +6699,11 @@ impl PluginManager {
             // A disabled or maintenance-held Connector may still need an
             // authenticated, observation-only native lease. Keep its drain
             // evidence inside Host; do not export the peer to Agent execution.
-            if self.observe_native_cold_resource(record, &context).await.is_ok() {
+            if self
+                .observe_native_cold_resource(record, &context)
+                .await
+                .is_ok()
+            {
                 // This is a safety projection for an independently running Agent,
                 // never a prerequisite or source of the software connection view.
                 let _ = self.publish_snapshot().await;
@@ -6446,7 +6739,8 @@ impl PluginManager {
             _ = bridge.wait_for_disconnect() => {},
             _ = self.native_peer_broker_stop.notified() => {},
         }
-        let removed_peer = self.revoke_native_peer(&record.release.package_id, context.generation)?;
+        let removed_peer =
+            self.revoke_native_peer(&record.release.package_id, context.generation)?;
         if removed_peer {
             let owned = self
                 .owned_managed
@@ -6454,9 +6748,8 @@ impl PluginManager {
                 .map_err(|_| PluginError::StorageUnavailable)?
                 .get(&record.connector_instance_id)
                 .cloned();
-            if let Some(coordinator) = owned.and_then(|owned| {
-                owned.connection.lock().ok()?.clone()
-            }) {
+            if let Some(coordinator) = owned.and_then(|owned| owned.connection.lock().ok()?.clone())
+            {
                 let _ = coordinator.update_native_peer(None).await;
             }
         }
@@ -6576,8 +6869,9 @@ impl PluginManager {
                 .generation
                 .checked_add(1)
                 .ok_or(PluginError::InvalidContract)
-                .and_then(|candidate| self.next_native_peer_generation(&record.release.package_id, candidate))
-            {
+                .and_then(|candidate| {
+                    self.next_native_peer_generation(&record.release.package_id, candidate)
+                }) {
                 Ok(generation) => generation,
                 Err(_) => continue,
             };
@@ -6618,12 +6912,16 @@ impl PluginManager {
                 Err(_) => continue,
             };
             let mut authenticated_record = record.clone();
-            if let Some(release) = &replacement_release { authenticated_record.release = release.clone(); }
+            if let Some(release) = &replacement_release {
+                authenticated_record.release = release.clone();
+            }
             let admission = BridgeAdmissionState {
                 software: state.software_state,
                 installation: if replacement_release.is_some() {
                     super::rhino::state::InstallationStateV1::ActivationPending
-                } else { state.installation_state },
+                } else {
+                    state.installation_state
+                },
             };
             let authenticated = tokio::select! {
                 result = self.packages.rhino.authenticate_control_pipe(
@@ -6650,7 +6948,9 @@ impl PluginManager {
             };
 
             if let Some(release) = replacement_release {
-                let _ = self.observe_replacement_peer(&generic, release, bridge).await;
+                let _ = self
+                    .observe_replacement_peer(&generic, release, bridge)
+                    .await;
                 continue;
             }
 
@@ -7188,7 +7488,8 @@ impl PluginManager {
         &self,
         pending_resource: Option<&serde_json::Value>,
     ) -> Result<(), PluginError> {
-        self.publish_snapshot_locked_with_inventory(pending_resource, true).await
+        self.publish_snapshot_locked_with_inventory(pending_resource, true)
+            .await
     }
 
     async fn publish_snapshot_locked_with_inventory(
@@ -7247,19 +7548,24 @@ impl PluginManager {
             .lock()
             .map_err(|_| PluginError::StorageUnavailable)?
             .clone();
-        let accepted = self.accepted_snapshot.lock()
-            .map_err(|_| PluginError::StorageUnavailable)?.clone();
-        let reuse_inventory = !full_inventory && accepted.as_ref().is_some_and(|snapshot| {
-            snapshot.revision.get() == published_revision
-                && snapshot.installations.len() == records.len()
-                && records.iter().all(|record| {
-                    self.installed_resource(record).is_ok_and(|resource| {
-                        snapshot.installations.iter().any(|installation| {
-                            serde_json::to_value(&installation.resource).ok().as_ref() == Some(&resource)
+        let accepted = self
+            .accepted_snapshot
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .clone();
+        let reuse_inventory = !full_inventory
+            && accepted.as_ref().is_some_and(|snapshot| {
+                snapshot.revision.get() == published_revision
+                    && snapshot.installations.len() == records.len()
+                    && records.iter().all(|record| {
+                        self.installed_resource(record).is_ok_and(|resource| {
+                            snapshot.installations.iter().any(|installation| {
+                                serde_json::to_value(&installation.resource).ok().as_ref()
+                                    == Some(&resource)
+                            })
                         })
                     })
-                })
-        });
+            });
         let mut connectors: Vec<serde_json::Value> = Vec::new();
         let mut observations = Vec::new();
         let mut prepared_records = Vec::new();
@@ -7273,10 +7579,22 @@ impl PluginManager {
             let installed = record.clone();
             let retained_eligibility = if reuse_inventory {
                 let resource = self.installed_resource(record)?;
-                Some(accepted.as_ref().ok_or(PluginError::ResultUnknown)?.installations.iter()
-                    .find(|installation| serde_json::to_value(&installation.resource).ok().as_ref() == Some(&resource))
-                    .ok_or(PluginError::RevisionConflict)?.enabled)
-            } else { None };
+                Some(
+                    accepted
+                        .as_ref()
+                        .ok_or(PluginError::ResultUnknown)?
+                        .installations
+                        .iter()
+                        .find(|installation| {
+                            serde_json::to_value(&installation.resource).ok().as_ref()
+                                == Some(&resource)
+                        })
+                        .ok_or(PluginError::RevisionConflict)?
+                        .enabled,
+                )
+            } else {
+                None
+            };
             let credentials = self.packages.credentials.clone();
             let preparation = tokio::task::spawn_blocking(move || {
                 let submission = Self::installed_submission_from(
@@ -7290,10 +7608,17 @@ impl PluginManager {
                     Self::installed_resource_from(&installer, &installed)?,
                     match retained_eligibility {
                         Some(eligible) => {
-                            Self::verify_projection_authority(&installer, &market, &installed.release.package_id, &installed)?;
+                            Self::verify_projection_authority(
+                                &installer,
+                                &market,
+                                &installed.release.package_id,
+                                &installed,
+                            )?;
                             eligible
-                        },
-                        None => Self::verify_shared_package(&installer, &market, &installed).is_ok(),
+                        }
+                        None => {
+                            Self::verify_shared_package(&installer, &market, &installed).is_ok()
+                        }
                     },
                 ))
             });
@@ -7322,12 +7647,18 @@ impl PluginManager {
             if reuse_inventory {
                 // A connection observation can retain an accepted owner, but
                 // cannot attach another plugin or resurrect an omitted owner.
-                execution_eligible &= managed.get(&record.connector_instance_id).is_none_or(|owner| {
-                    accepted.as_ref().is_some_and(|snapshot| snapshot.connectors.iter().any(|connector| {
-                        connector.connector_instance_id.as_str() == record.connector_instance_id
-                            && connector.generation == owner.descriptor.generation
-                    }))
-                });
+                execution_eligible &=
+                    managed
+                        .get(&record.connector_instance_id)
+                        .is_none_or(|owner| {
+                            accepted.as_ref().is_some_and(|snapshot| {
+                                snapshot.connectors.iter().any(|connector| {
+                                    connector.connector_instance_id.as_str()
+                                        == record.connector_instance_id
+                                        && connector.generation == owner.descriptor.generation
+                                })
+                            })
+                        });
             }
             agent.publish_installation(&submission).await?;
             installations.push(
@@ -7617,7 +7948,9 @@ impl PluginManager {
             .lock()
             .map_err(|_| PluginError::StorageUnavailable)? = expected;
         self.published_revision.store(revision, Ordering::Release);
-        *self.accepted_snapshot.lock()
+        *self
+            .accepted_snapshot
+            .lock()
             .map_err(|_| PluginError::StorageUnavailable)? = Some(snapshot.clone());
         *self
             .pending_snapshot
@@ -8609,7 +8942,10 @@ mod generic_package_transaction_tests {
         assert_eq!(configuration.effective_resource_revision, 1);
         assert_eq!(configuration.values, serde_json::json!({}));
         assert!(configuration.slots.is_empty());
-        assert_eq!(manager.installer.records().unwrap().revision, store_revision + 1);
+        assert_eq!(
+            manager.installer.records().unwrap().revision,
+            store_revision + 1
+        );
     }
 
     #[test]
@@ -8617,12 +8953,17 @@ mod generic_package_transaction_tests {
         let (_directory, manager) = installed_configuration_fixture();
         let store_revision = manager.installer.records().unwrap().revision;
 
-        let result = manager
-            .installer
-            .initialize_empty_configuration("fixture-engineering", store_revision, 0);
+        let result = manager.installer.initialize_empty_configuration(
+            "fixture-engineering",
+            store_revision,
+            0,
+        );
 
         assert!(matches!(result, Err(PluginError::UnsupportedOperation)));
-        assert_eq!(manager.installer.records().unwrap().revision, store_revision);
+        assert_eq!(
+            manager.installer.records().unwrap().revision,
+            store_revision
+        );
         let configuration = manager
             .installer
             .configuration("fixture-engineering")
@@ -8635,26 +8976,69 @@ mod generic_package_transaction_tests {
     fn connector_bootstrap_commits_without_agent_or_software_and_rejects_stale_binding() {
         let (_directory, manager) = installed_configuration_fixture();
         let schema = serde_json::json!({"type":"object","additionalProperties":false,"properties":{"units":{"type":"string"}}});
-        manager.installer.save_configuration("fixture-engineering", 2, 0, &schema, serde_json::json!({"units":"mm"})).unwrap();
+        manager
+            .installer
+            .save_configuration(
+                "fixture-engineering",
+                2,
+                0,
+                &schema,
+                serde_json::json!({"units":"mm"}),
+            )
+            .unwrap();
         let record = manager.installer.package_records().unwrap().remove(0);
-        let binding = super::super::host::connector_control::ConnectionBindingV1 { package_id:record.release.package_id.clone(), release_digest:record.archive_digest.clone(), connector_instance_id:record.connector_instance_id.clone(), generation:record.generation+1, configuration_revision:1, secret_revision:0 };
+        let binding = super::super::host::connector_control::ConnectionBindingV1 {
+            package_id: record.release.package_id.clone(),
+            release_digest: record.archive_digest.clone(),
+            connector_instance_id: record.connector_instance_id.clone(),
+            generation: record.generation + 1,
+            configuration_revision: 1,
+            secret_revision: 0,
+        };
         let revision = manager.installer.records().unwrap().revision;
-        let next = manager.installer.commit_connector_bootstrap(revision, &binding).unwrap();
+        let next = manager
+            .installer
+            .commit_connector_bootstrap(revision, &binding)
+            .unwrap();
         assert_eq!(next, revision + 1);
         let updated = manager.installer.package_records().unwrap().remove(0);
         assert_eq!(updated.generation, binding.generation);
         assert!(updated.software_identity.is_none());
-        assert!(manager.installer.commit_connector_bootstrap(next, &binding).is_err());
+        assert!(manager
+            .installer
+            .commit_connector_bootstrap(next, &binding)
+            .is_err());
     }
 
     #[tokio::test]
     async fn connector_bootstrap_rejects_non_executable_fixture() {
         let (_directory, manager) = installed_configuration_fixture();
         let schema = serde_json::json!({"type":"object","additionalProperties":false,"properties":{"units":{"type":"string"}}});
-        manager.installer.save_configuration("fixture-engineering", 2, 0, &schema, serde_json::json!({"units":"mm"})).unwrap();
+        manager
+            .installer
+            .save_configuration(
+                "fixture-engineering",
+                2,
+                0,
+                &schema,
+                serde_json::json!({"units":"mm"}),
+            )
+            .unwrap();
         let record = manager.installer.package_records().unwrap().remove(0);
-        let binding = super::super::host::connector_control::ConnectionBindingV1 { package_id:record.release.package_id.clone(), release_digest:record.archive_digest.clone(), connector_instance_id:record.connector_instance_id.clone(), generation:record.generation+1, configuration_revision:1, secret_revision:0 };
-        let result = super::super::host::runtime::ManagedConnectorProcess::spawn_connector_owned(&manager.installer, &record, binding).await;
+        let binding = super::super::host::connector_control::ConnectionBindingV1 {
+            package_id: record.release.package_id.clone(),
+            release_digest: record.archive_digest.clone(),
+            connector_instance_id: record.connector_instance_id.clone(),
+            generation: record.generation + 1,
+            configuration_revision: 1,
+            secret_revision: 0,
+        };
+        let result = super::super::host::runtime::ManagedConnectorProcess::spawn_connector_owned(
+            &manager.installer,
+            &record,
+            binding,
+        )
+        .await;
         assert!(matches!(result, Err(PluginError::ConnectorStartFailed)));
     }
 
@@ -8847,12 +9231,17 @@ mod generic_package_transaction_tests {
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("SKILL.md"), b"---\nname: fixture\ndescription: Independent imported skill\n---\n\nINDEPENDENT_IMPORTED_BODY\n").unwrap();
         let pending = manager.local_packages.capture(&folder, None).unwrap();
-        manager.local_packages.confirm(&pending.token, &pending.digest, None).unwrap();
+        manager
+            .local_packages
+            .confirm(&pending.token, &pending.digest, None)
+            .unwrap();
     }
 
     #[tokio::test]
     async fn signed_plugin_skills_publish_to_real_agent_handler_and_reject_misbound_bytes() {
-        use crate::skills::{agent_connection::AgentSkillClient, package_publisher::PackageSkillPublisher};
+        use crate::skills::{
+            agent_connection::AgentSkillClient, package_publisher::PackageSkillPublisher,
+        };
         use base64::Engine as _;
         let (directory, manager, verified, bytes, root) =
             setup_package_with_skill(false, "fixture-engineering", false, true);
@@ -8895,7 +9284,10 @@ mod generic_package_transaction_tests {
         assert!(snapshot.skills[0].id.as_str().ends_with("--fixture"));
         let plugin = &snapshot.skills[1];
         let references = manager.package_skill_references().unwrap();
-        let reference = references.iter().find(|item| item.id == plugin.id.as_str()).unwrap();
+        let reference = references
+            .iter()
+            .find(|item| item.id == plugin.id.as_str())
+            .unwrap();
         assert_eq!(reference.digest, plugin.digest.as_str());
         let ack = client.publish(&snapshot).await.unwrap();
         assert_eq!(ack.host_revision.unwrap() as u64, snapshot.revision);
@@ -8950,17 +9342,27 @@ mod generic_package_transaction_tests {
         let (directory, manager, _, _, _) = setup(false);
         let source = directory.path().join("reference-package-source");
         std::fs::create_dir_all(&source).unwrap();
-        std::fs::write(source.join("SKILL.md"), b"---\nname: example\ndescription: Example\n---\nBody\n").unwrap();
+        std::fs::write(
+            source.join("SKILL.md"),
+            b"---\nname: example\ndescription: Example\n---\nBody\n",
+        )
+        .unwrap();
         let skills = Arc::new(crate::skills::package_publisher::PackageSkillPublisher::default());
         skills.bind_plugins(&manager).unwrap();
         let candidate = manager.local_packages.capture(&source, None).unwrap();
-        let record = manager.local_packages.confirm(&candidate.token, &candidate.digest, None).unwrap();
+        let record = manager
+            .local_packages
+            .confirm(&candidate.token, &candidate.digest, None)
+            .unwrap();
         let snapshot = skills.bootstrap_snapshot().unwrap();
         let references = manager.package_skill_references().unwrap();
         assert_eq!(references.len(), 1);
         assert_eq!(references[0].id, snapshot.skills[0].id.as_str());
         assert_eq!(references[0].digest, snapshot.skills[0].digest.as_str());
-        manager.local_packages.set_enabled(&record.id, record.revision, false).unwrap();
+        manager
+            .local_packages
+            .set_enabled(&record.id, record.revision, false)
+            .unwrap();
         assert!(manager.package_skill_references().unwrap().is_empty());
     }
 
@@ -9014,10 +9416,18 @@ mod generic_package_transaction_tests {
             .unwrap();
         assert!(!result.synced);
         assert_eq!(manager.local_packages.list().unwrap().len(), 1);
-        let readback = manager.reconcile_local_confirmation(&candidate.token, &candidate.digest).await.unwrap().unwrap();
+        let readback = manager
+            .reconcile_local_confirmation(&candidate.token, &candidate.digest)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(readback.package.package_id, result.package.package_id);
         assert_eq!(readback.package.revision, result.package.revision);
-        assert!(manager.reconcile_local_confirmation(&candidate.token, &format!("sha256:{}", "0".repeat(64))).await.unwrap().is_none());
+        assert!(manager
+            .reconcile_local_confirmation(&candidate.token, &format!("sha256:{}", "0".repeat(64)))
+            .await
+            .unwrap()
+            .is_none());
     }
 
     #[tokio::test]
@@ -9070,7 +9480,10 @@ mod generic_package_transaction_tests {
         assert!(!result.removed);
         assert!(result.package.unwrap().uninstall_pending);
         assert_eq!(manager.local_packages.list().unwrap().len(), 1);
-        assert!(matches!(manager.reconcile_pending_local_uninstalls().await, Err(PluginError::AgentUnavailable)));
+        assert!(matches!(
+            manager.reconcile_pending_local_uninstalls().await,
+            Err(PluginError::AgentUnavailable)
+        ));
         assert!(manager.local_packages.list().unwrap()[0].uninstall_pending);
         assert!(source.join("SKILL.md").exists());
     }
@@ -10191,7 +10604,11 @@ mod generic_package_transaction_tests {
             .finish_generic_install(&operation.operation_id, Ok(()))
             .unwrap();
         #[cfg(windows)]
-        assert!(manager.refresh_rhino_connection_admission().await.unwrap().is_some());
+        assert!(manager
+            .refresh_rhino_connection_admission()
+            .await
+            .unwrap()
+            .is_some());
         captured.lock().unwrap().clear();
         let request_id = uuid::Uuid::new_v4();
         let removing = manager
@@ -10225,7 +10642,10 @@ mod generic_package_transaction_tests {
         assert_eq!(runner.uninstalls.load(Ordering::SeqCst), 1);
         #[cfg(windows)]
         assert!(
-            manager.active_native_peer_generation("rhino").unwrap().is_none(),
+            manager
+                .active_native_peer_generation("rhino")
+                .unwrap()
+                .is_none(),
             "acknowledged removal must retire native admission before a same-version reinstall"
         );
         let events = captured.lock().unwrap();
@@ -10689,7 +11109,11 @@ mod generic_package_transaction_tests {
                 original.expected_revision + 1
             );
             assert!(
-                reopened.refresh_rhino_connection_admission().await.unwrap().is_some(),
+                reopened
+                    .refresh_rhino_connection_admission()
+                    .await
+                    .unwrap()
+                    .is_some(),
                 "an unfinished uninstall retains native observation, never Connector admission"
             );
             let configuration = reopened.get_configuration("rhino").unwrap();
@@ -10855,7 +11279,11 @@ mod generic_package_transaction_tests {
         assert!(after.software_identity.is_none());
         let installs = runner.installs.load(Ordering::SeqCst);
         let lists = runner.lists.load(Ordering::SeqCst);
-        assert!(manager.refresh_rhino_connection_admission().await.unwrap().is_none());
+        assert!(manager
+            .refresh_rhino_connection_admission()
+            .await
+            .unwrap()
+            .is_none());
         assert_eq!(installs, 0, "connection observation cannot install a Yak");
         assert_eq!(runner.installs.load(Ordering::SeqCst), installs);
         assert_eq!(runner.lists.load(Ordering::SeqCst), lists);
@@ -10902,7 +11330,11 @@ mod generic_package_transaction_tests {
                 )
             };
             assert!(
-                manager.refresh_rhino_connection_admission().await.unwrap().is_none(),
+                manager
+                    .refresh_rhino_connection_admission()
+                    .await
+                    .unwrap()
+                    .is_none(),
                 "software detection is independent of Agent maintenance status"
             );
             assert_eq!(runner.installs.load(Ordering::SeqCst), 0);
@@ -11052,7 +11484,11 @@ mod generic_package_transaction_tests {
         #[cfg(windows)]
         {
             let lists_before = runner.lists.load(Ordering::SeqCst);
-            assert!(manager.refresh_rhino_connection_admission().await.unwrap().is_none());
+            assert!(manager
+                .refresh_rhino_connection_admission()
+                .await
+                .unwrap()
+                .is_none());
             assert_eq!(
                 runner.lists.load(Ordering::SeqCst),
                 lists_before,
@@ -11748,8 +12184,7 @@ mod generic_package_transaction_tests {
             previous.release.plugin_version.to_string()
         );
         assert_eq!(
-            snapshot["installations"][0]["enabled"],
-            true,
+            snapshot["installations"][0]["enabled"], true,
             "Agent enablement remains independent from software connection and native repair"
         );
         assert!(snapshot["connectors"].as_array().unwrap().is_empty());
@@ -11841,41 +12276,92 @@ mod generic_package_transaction_tests {
 
     #[tokio::test]
     async fn normal_update_settles_applied_native_at_current_generation() {
-        let ((directory, manager, target, bytes, root, runner), previous) = native_update_fixture().await;
+        let ((directory, manager, target, bytes, root, runner), previous) =
+            native_update_fixture().await;
         let request = super::super::commands::InstallPluginRequestV3 {
-            package_id: "rhino".into(), expected_revision: manager.installer.records().unwrap().revision,
+            package_id: "rhino".into(),
+            expected_revision: manager.installer.records().unwrap().revision,
             request_id: uuid::Uuid::new_v4(),
         };
         let operation = manager.create_generic_install(&request, &target).unwrap();
-        manager.installer.install_package(&target, &bytes,
-            &super::super::host::installer::PackageInstallOperationContext {
-                cancelled: &AtomicBool::new(false), operation_id: request.request_id,
-                connector_id: &previous.connector_instance_id, expected_revision: request.expected_revision,
-                accepted_at: 10, trusted_plugin_root: &root, report_stage: |_| {},
-            }).unwrap();
+        manager
+            .installer
+            .install_package(
+                &target,
+                &bytes,
+                &super::super::host::installer::PackageInstallOperationContext {
+                    cancelled: &AtomicBool::new(false),
+                    operation_id: request.request_id,
+                    connector_id: &previous.connector_instance_id,
+                    expected_revision: request.expected_revision,
+                    accepted_at: 10,
+                    trusted_plugin_root: &root,
+                    report_stage: |_| {},
+                },
+            )
+            .unwrap();
         let software = previous.software_identity.clone().unwrap();
-        manager.installer.activate_package(&previous.connector_instance_id, software, &*manager.market,
-            &AtomicBool::new(false), |record, path| manager.packages.rhino.reconcile_native_install(record, path)).unwrap();
-        manager.finish_generic_install(&operation.operation_id, Err(PluginError::OperationInterrupted)).unwrap();
+        manager
+            .installer
+            .activate_package(
+                &previous.connector_instance_id,
+                software,
+                &*manager.market,
+                &AtomicBool::new(false),
+                |record, path| {
+                    manager
+                        .packages
+                        .rhino
+                        .reconcile_native_install(record, path)
+                },
+            )
+            .unwrap();
+        manager
+            .finish_generic_install(
+                &operation.operation_id,
+                Err(PluginError::OperationInterrupted),
+            )
+            .unwrap();
         // A fixture-only connector startup after package publication advances its generation.
         let store = directory.path().join("installations.jsonl");
         let content = std::fs::read_to_string(&store).unwrap();
         let mut lines: Vec<_> = content.lines().map(str::to_owned).collect();
         let mut last: serde_json::Value = serde_json::from_str(lines.last().unwrap()).unwrap();
         last["payload"]["installations"][0]["record"]["generation"] = serde_json::json!(8);
-        last["payloadSha256"] = serde_json::json!(sha256(&canonical_bytes(&last["payload"]).unwrap()));
+        last["payloadSha256"] =
+            serde_json::json!(sha256(&canonical_bytes(&last["payload"]).unwrap()));
         *lines.last_mut().unwrap() = String::from_utf8(canonical_bytes(&last).unwrap()).unwrap();
         std::fs::write(&store, format!("{}\n", lines.join("\n"))).unwrap();
         let installs = runner.installs.load(Ordering::SeqCst);
-        let (captured, server) = super::process_test_fixture::agent_with_maintenance_capture(&manager, "granted", true).await;
-        let result = manager.update_generic(super::super::commands::UpdatePluginRequestV1 {
-            package_id: "rhino".into(), expected_revision: manager.installer.records().unwrap().revision,
-            request_id: uuid::Uuid::new_v4(),
-        }, 10).await.unwrap();
+        let (captured, server) =
+            super::process_test_fixture::agent_with_maintenance_capture(&manager, "granted", true)
+                .await;
+        let result = manager
+            .update_generic(
+                super::super::commands::UpdatePluginRequestV1 {
+                    package_id: "rhino".into(),
+                    expected_revision: manager.installer.records().unwrap().revision,
+                    request_id: uuid::Uuid::new_v4(),
+                },
+                10,
+            )
+            .await
+            .unwrap();
         assert_eq!(result.state, PluginOperationStateV2::Succeeded);
-        assert_eq!(manager.installer.package_records().unwrap()[0].generation, 8);
-        assert_eq!(runner.installs.load(Ordering::SeqCst), installs, "completed native apply must not be replayed");
-        assert!(captured.lock().unwrap().iter().filter_map(|row| row.get("maintenance"))
+        assert_eq!(
+            manager.installer.package_records().unwrap()[0].generation,
+            8
+        );
+        assert_eq!(
+            runner.installs.load(Ordering::SeqCst),
+            installs,
+            "completed native apply must not be replayed"
+        );
+        assert!(captured
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|row| row.get("maintenance"))
             .any(|request| request["resource"]["pluginVersion"] == "0.2.0"));
         server.abort();
     }
@@ -11887,17 +12373,37 @@ mod generic_package_transaction_tests {
         let release = target.manifest();
         let native = release.native.as_ref().unwrap();
         let mut journal = NativeInstallJournalV1::new(
-            ReleaseIdentityV1 { package_id: release.package_id.clone(), version: release.plugin_version.clone(), sha256: target.archive_digest().into() },
+            ReleaseIdentityV1 {
+                package_id: release.package_id.clone(),
+                version: release.plugin_version.clone(),
+                sha256: target.archive_digest().into(),
+            },
             None,
-            NativeIdentityV1 { package_id: native.package_id.clone(), version: native.version.clone(), sha256: native.sha256.clone() },
+            NativeIdentityV1 {
+                package_id: native.package_id.clone(),
+                version: native.version.clone(),
+                sha256: native.sha256.clone(),
+            },
             JournalPhase::Committed,
         );
-        assert!(matching_native_target(&journal, release, target.archive_digest()));
+        assert!(matching_native_target(
+            &journal,
+            release,
+            target.archive_digest()
+        ));
         journal.expected_native.sha256 = format!("sha256:{}", "0".repeat(64));
-        assert!(!matching_native_target(&journal, release, target.archive_digest()));
+        assert!(!matching_native_target(
+            &journal,
+            release,
+            target.archive_digest()
+        ));
         journal.expected_native.sha256 = native.sha256.clone();
         journal.phase = JournalPhase::NativeInstalling;
-        assert!(!matching_native_target(&journal, release, target.archive_digest()));
+        assert!(!matching_native_target(
+            &journal,
+            release,
+            target.archive_digest()
+        ));
     }
 
     #[tokio::test]
@@ -11958,7 +12464,8 @@ mod generic_package_transaction_tests {
             expected_revision: manager.installer.records().unwrap().revision,
             request_id: uuid::Uuid::new_v4(),
         };
-        let repair = tokio::spawn(async move { repair_manager.update_generic(retry_request, 10).await });
+        let repair =
+            tokio::spawn(async move { repair_manager.update_generic(retry_request, 10).await });
         tokio::time::timeout(std::time::Duration::from_secs(5), async {
             while manager.native_update_observation_record("rhino").unwrap().is_none() {
                 assert!(!repair.is_finished(), "repair must authenticate the signed predecessor, not probe the unobserved target");
@@ -12102,22 +12609,19 @@ mod generic_package_transaction_tests {
                     .observe_native_extension_peer(&observed, peer, activity)
                     .await
             });
-            tokio::time::timeout(
-                std::time::Duration::from_secs(5),
-                async {
-                    while manager
-                        .active_native_peer_generation("rhino")
-                        .unwrap()
-                        .is_none()
-                    {
-                        assert!(
-                            !observation.is_finished(),
-                            "the authenticated Rhino software peer must remain live before an update"
-                        );
-                        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-                    }
-                },
-            )
+            tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                while manager
+                    .active_native_peer_generation("rhino")
+                    .unwrap()
+                    .is_none()
+                {
+                    assert!(
+                        !observation.is_finished(),
+                        "the authenticated Rhino software peer must remain live before an update"
+                    );
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+            })
             .await
             .unwrap();
             let request = super::super::commands::InstallPluginRequestV3 {
@@ -12454,8 +12958,7 @@ mod generic_package_transaction_tests {
         )
         .await?
         .with_test_software_instance_id(
-            super::super::host::native_peer::software_instance_id("Rhino.exe", 4242, 1)
-                .unwrap(),
+            super::super::host::native_peer::software_instance_id("Rhino.exe", 4242, 1).unwrap(),
         );
         Ok((session, client))
     }
@@ -13051,8 +13554,8 @@ mod generic_package_transaction_tests {
 
     #[tokio::test]
     #[cfg(windows)]
-    async fn test_current_native_peer_is_observed_without_connector_agent_attachment_and_loss_returns_pending()
-    {
+    async fn test_current_native_peer_is_observed_without_connector_agent_attachment_and_loss_returns_pending(
+    ) {
         use super::super::host::installer::NativeActivationStateV2;
         let (directory, manager, verified, bytes, root, runner) = setup_rhino_native();
         let request = super::super::commands::InstallPluginRequestV3 {
@@ -13864,7 +14367,10 @@ mod generic_package_transaction_tests {
             zip.by_name(&name).unwrap().read_to_end(&mut bytes).unwrap();
             files.push((name, bytes));
         }
-        for name in ["startup-envelope.schema.json", "execution-status.schema.json"] {
+        for name in [
+            "startup-envelope.schema.json",
+            "execution-status.schema.json",
+        ] {
             let mut bytes = Vec::new();
             actual
                 .by_name(name)
@@ -15124,10 +15630,8 @@ mod generic_package_transaction_tests {
         manager
             .finish_generic_install(&operation.operation_id, Err(PluginError::AgentUnavailable))
             .unwrap();
-        let committed_legacy_installations = canonical_bytes(
-            &manager.installer.records().unwrap().installations,
-        )
-        .unwrap();
+        let committed_legacy_installations =
+            canonical_bytes(&manager.installer.records().unwrap().installations).unwrap();
         let committed_packages =
             canonical_bytes(&manager.installer.package_records().unwrap()).unwrap();
         let retried = manager.install_generic(&request, 10).await.unwrap();
@@ -16243,8 +16747,13 @@ mod generic_package_transaction_tests {
             PluginInstallationStateV1::ActivationPending
         );
         assert_eq!(
-            manager.get_v3("fixture-engineering").await.unwrap()
-                .software_connection.unwrap().state,
+            manager
+                .get_v3("fixture-engineering")
+                .await
+                .unwrap()
+                .software_connection
+                .unwrap()
+                .state,
             crate::plugins::host::types::SoftwareConnectionStateV1::Disconnected
         );
         let record = &manager.installer.package_records().unwrap()[0];
@@ -16343,8 +16852,13 @@ mod generic_package_transaction_tests {
             .unwrap()
             .is_none());
         assert_eq!(
-            manager.get_v3("fixture-engineering").await.unwrap()
-                .software_connection.unwrap().state,
+            manager
+                .get_v3("fixture-engineering")
+                .await
+                .unwrap()
+                .software_connection
+                .unwrap()
+                .state,
             crate::plugins::host::types::SoftwareConnectionStateV1::Disconnected
         );
         let mut observed = SoftwareIdentityV1 {
@@ -16366,8 +16880,13 @@ mod generic_package_transaction_tests {
             PluginInstallationStateV1::ActivationPending
         );
         assert_eq!(
-            manager.get_v3("fixture-engineering").await.unwrap()
-                .software_connection.unwrap().state,
+            manager
+                .get_v3("fixture-engineering")
+                .await
+                .unwrap()
+                .software_connection
+                .unwrap()
+                .state,
             crate::plugins::host::types::SoftwareConnectionStateV1::Disconnected
         );
         assert_eq!(view.error, Some(PluginError::UnsupportedRhinoVersion));
@@ -16914,8 +17433,13 @@ mod generic_package_transaction_tests {
             PluginInstallationStateV1::Installed
         );
         assert_eq!(
-            manager.get_v3("dlubal-rfem").await.unwrap()
-                .software_connection.unwrap().state,
+            manager
+                .get_v3("dlubal-rfem")
+                .await
+                .unwrap()
+                .software_connection
+                .unwrap()
+                .state,
             crate::plugins::host::types::SoftwareConnectionStateV1::Disconnected
         );
         let record = manager.installer.package_records().unwrap().remove(0);
@@ -16968,8 +17492,12 @@ mod generic_package_transaction_tests {
         store.delete_target(target).unwrap();
         assert_eq!(
             manager
-                .get_v3("dlubal-rfem").await.unwrap()
-                .software_connection.unwrap().state,
+                .get_v3("dlubal-rfem")
+                .await
+                .unwrap()
+                .software_connection
+                .unwrap()
+                .state,
             crate::plugins::host::types::SoftwareConnectionStateV1::Disconnected
         );
     }
@@ -17131,15 +17659,16 @@ mod acceptance_secret_initialization_tests {
     }
 }
 
-
 fn matching_native_target(
     journal: &super::rhino::state::NativeInstallJournalV1,
     release: &super::host::types::ReleaseManifestV1,
     digest: &str,
 ) -> bool {
     use super::rhino::state::JournalPhase;
-    matches!(journal.phase, JournalPhase::NativeInstalled | JournalPhase::Committed)
-        && journal.target_release.package_id == release.package_id
+    matches!(
+        journal.phase,
+        JournalPhase::NativeInstalled | JournalPhase::Committed
+    ) && journal.target_release.package_id == release.package_id
         && journal.target_release.version == release.plugin_version
         && journal.target_release.sha256 == digest
         && release.native.as_ref().is_some_and(|native| {

@@ -169,10 +169,15 @@ impl VerifiedPluginManifest {
         &self.original_bytes
     }
 
-    pub fn verify_skill_receipt(&self, release: &super::catalog::SkillReleaseV1) -> Result<(), PluginError> {
-        if !standard_validator()?.is_valid(&self.manifest) || self.native.is_some()
+    pub fn verify_skill_receipt(
+        &self,
+        release: &super::catalog::SkillReleaseV1,
+    ) -> Result<(), PluginError> {
+        if !standard_validator()?.is_valid(&self.manifest)
+            || self.native.is_some()
             || self.identity.package_id != release.package_id
-            || self.identity.plugin_version.as_deref() != Some(&release.plugin_version.to_string()) {
+            || self.identity.plugin_version.as_deref() != Some(&release.plugin_version.to_string())
+        {
             return Err(PluginError::InvalidContract);
         }
         Ok(())
@@ -284,7 +289,12 @@ pub fn parse_plugin_manifest(bytes: &[u8]) -> Result<VerifiedPluginManifest, Plu
                 .get("routine")
                 .and_then(|routine| routine.get("kind"))
                 .and_then(Value::as_str)
-                .is_some_and(|kind| !matches!(kind, "managed-connector" | "managed-provider" | "rhino-yak-bridge"))
+                .is_some_and(|kind| {
+                    !matches!(
+                        kind,
+                        "managed-connector" | "managed-provider" | "rhino-yak-bridge"
+                    )
+                })
             {
                 return Err(PluginError::UnsupportedOperation);
             }
@@ -405,10 +415,9 @@ fn validate_native(
     for slot in &native.secret_slots {
         if !valid_domain_id(&slot.field_id)
             || !fields.insert(&slot.field_id)
-            || !native
-                .components
-                .iter()
-                .any(|c| matches!(c.kind.as_str(), "connector" | "provider") && c.id == slot.component_id)
+            || !native.components.iter().any(|c| {
+                matches!(c.kind.as_str(), "connector" | "provider") && c.id == slot.component_id
+            })
         {
             return Err(PluginError::InvalidContract);
         }

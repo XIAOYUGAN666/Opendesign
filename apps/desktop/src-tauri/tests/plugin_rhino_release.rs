@@ -168,7 +168,13 @@ fn composite_connector_and_yak_layout_verifies_without_rfem_preview_or_notices()
 #[test]
 fn composite_layout_rejects_each_mismatched_signed_digest_before_activation() {
     for mismatch in [
-        "native", "contract", "connector", "tool", "sbom", "files", "file",
+        "native",
+        "contract",
+        "connector",
+        "tool",
+        "sbom",
+        "files",
+        "file",
     ] {
         let tree = native_release_tree(Some(mismatch));
 

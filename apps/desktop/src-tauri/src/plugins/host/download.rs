@@ -306,7 +306,7 @@ mod tests {
             archive: ArchiveV1 {
                 // The signed metadata must name the canonical asset URL; the loopback rewrite that
                 // keeps the tests offline happens after verification, on the verified value only.
-                url: "https://github.com/XIAOYUGAN666/opendesign-plugin-releases/releases/download/plugin-dlubal-rfem-v0.1.0/dlubal-rfem-0.1.0-windows-x86_64-rfem-6.14.0013.249-dlubal-api-2.14.13.zip".into(),
+                url: "https://github.com/XIAOYUGAN666/opendesign-plugins/releases/download/plugin-dlubal-rfem-v0.1.0/dlubal-rfem-0.1.0-windows-x86_64-rfem-6.14.0013.249-dlubal-api-2.14.13.zip".into(),
                 byte_length: body.len() as u64,
                 sha256: sha256(body),
             },

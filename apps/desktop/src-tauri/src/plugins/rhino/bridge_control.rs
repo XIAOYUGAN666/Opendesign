@@ -310,7 +310,10 @@ where
     validate_process_identity(process_id, expected_process, &evidence)?;
     let process_lifetime = evidence.process_lifetime.clone();
     #[cfg(windows)]
-    let software_instance_id = process_lifetime.as_ref().map(|lifetime| windows::software_instance_id(lifetime, process_id)).transpose()?;
+    let software_instance_id = process_lifetime
+        .as_ref()
+        .map(|lifetime| windows::software_instance_id(lifetime, process_id))
+        .transpose()?;
     #[cfg(not(windows))]
     let software_instance_id = None;
 
@@ -530,7 +533,9 @@ mod windows {
     };
     use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
     use windows_sys::Win32::{
-        Foundation::{CloseHandle, LocalFree, FILETIME, HANDLE, INVALID_HANDLE_VALUE, WAIT_TIMEOUT},
+        Foundation::{
+            CloseHandle, LocalFree, FILETIME, HANDLE, INVALID_HANDLE_VALUE, WAIT_TIMEOUT,
+        },
         Security::Authorization::{
             ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
             GetSecurityInfo, SE_KERNEL_OBJECT,
@@ -546,8 +551,9 @@ mod windows {
         System::{
             Pipes::{GetNamedPipeClientProcessId, GetNamedPipeInfo, PIPE_REJECT_REMOTE_CLIENTS},
             Threading::{
-                GetCurrentProcess, GetProcessTimes, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW,
-                WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+                GetCurrentProcess, GetProcessTimes, OpenProcess, OpenProcessToken,
+                QueryFullProcessImageNameW, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION,
+                PROCESS_SYNCHRONIZE,
             },
         },
     };
@@ -555,13 +561,18 @@ mod windows {
     const TOKEN_LOGON_ID: u32 = 0xC000_0000;
     const TOKEN_BUFFER_LIMIT: usize = 1024 * 1024;
 
-    pub(super) fn software_instance_id(lifetime: &BridgeProcessLifetime, process_id: u32) -> Result<String, PluginError> {
+    pub(super) fn software_instance_id(
+        lifetime: &BridgeProcessLifetime,
+        process_id: u32,
+    ) -> Result<String, PluginError> {
         let mut created: FILETIME = unsafe { zeroed() };
         let mut exited: FILETIME = unsafe { zeroed() };
         let mut kernel: FILETIME = unsafe { zeroed() };
         let mut user: FILETIME = unsafe { zeroed() };
         let handle = lifetime._handle.as_raw_handle().cast();
-        if unsafe { GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user) } == 0 {
+        if unsafe { GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user) }
+            == 0
+        {
             return Err(PluginError::AttachmentRejected);
         }
         let ticks = (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime);

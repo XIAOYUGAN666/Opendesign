@@ -376,7 +376,9 @@ fn verify_inventory_files(root: &Path, entries: &[PackageFileV1]) -> Result<(), 
             })
             .collect();
         for worker in workers {
-            worker.join().map_err(|_| PluginError::StorageUnavailable)??;
+            worker
+                .join()
+                .map_err(|_| PluginError::StorageUnavailable)??;
         }
         Ok(())
     })
@@ -1842,35 +1844,54 @@ impl Installer {
         if !binding.valid() {
             return Err(PluginError::InvalidContract);
         }
-        let _guard = self.mutation.lock().map_err(|_| PluginError::StorageUnavailable)?;
+        let _guard = self
+            .mutation
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
         let mut stored = self.stored_records()?;
         if stored.revision != expected_store_revision {
             return Err(PluginError::RevisionConflict);
         }
-        let configuration = stored.configurations.iter_mut()
+        let configuration = stored
+            .configurations
+            .iter_mut()
             .find(|record| record.package_id == binding.package_id)
             .ok_or(PluginError::RevisionConflict)?;
         if configuration.revision != binding.configuration_revision
-            || configuration.credential_bundle_revision()? != binding.secret_revision {
+            || configuration.credential_bundle_revision()? != binding.secret_revision
+        {
             return Err(PluginError::RevisionConflict);
         }
-        let installed = stored.installations.iter_mut().find_map(|entry| match entry {
-            StoredInstallation::Package(record) if record.release.package_id == binding.package_id => Some(record),
-            _ => None,
-        }).ok_or(PluginError::InvalidContract)?;
+        let installed = stored
+            .installations
+            .iter_mut()
+            .find_map(|entry| match entry {
+                StoredInstallation::Package(record)
+                    if record.release.package_id == binding.package_id =>
+                {
+                    Some(record)
+                }
+                _ => None,
+            })
+            .ok_or(PluginError::InvalidContract)?;
         if installed.release.startup_envelope_version != 3 {
             return Err(PluginError::UnsupportedOperation);
         }
         if installed.connector_instance_id != binding.connector_instance_id
             || installed.archive_digest != binding.release_digest
             || installed.generation.checked_add(1) != Some(binding.generation)
-            || installed.pending_secret_revision.is_some() {
+            || installed.pending_secret_revision.is_some()
+        {
             return Err(PluginError::RevisionConflict);
         }
         self.verify_package_directory(&self.package_path(&installed.release)?, installed)?;
         installed.generation = binding.generation;
         configuration.effective_resource_revision = configuration.revision;
-        stored.revision = stored.revision.checked_add(1).filter(|value| *value <= super::types::MAX_REVISION).ok_or(PluginError::RevisionConflict)?;
+        stored.revision = stored
+            .revision
+            .checked_add(1)
+            .filter(|value| *value <= super::types::MAX_REVISION)
+            .ok_or(PluginError::RevisionConflict)?;
         self.save_stored_records(&stored)?;
         Ok(stored.revision)
     }
@@ -1954,18 +1975,15 @@ impl Installer {
             .installations
             .iter()
             .find_map(|item| match item {
-                StoredInstallation::Package(record)
-                    if record.release.package_id == package_id =>
-                {
+                StoredInstallation::Package(record) if record.release.package_id == package_id => {
                     Some(record.clone())
                 }
                 _ => None,
             })
             .ok_or(PluginError::UnsupportedOperation)?;
         self.verify_package_directory(&self.package_path(&package.release)?, &package)?;
-        let manifest = super::manifest::parse_plugin_manifest(
-            package.trusted_plugin_root.as_bytes(),
-        )?;
+        let manifest =
+            super::manifest::parse_plugin_manifest(package.trusted_plugin_root.as_bytes())?;
         let native = manifest
             .native
             .as_ref()
@@ -1979,10 +1997,9 @@ impl Installer {
         if fs::metadata(&schema_path).map_err(io_error)?.len() > 65536 {
             return Err(PluginError::InvalidContract);
         }
-        let schema: serde_json::Value = serde_json::from_slice(
-            &fs::read(schema_path).map_err(io_error)?,
-        )
-        .map_err(|_| PluginError::InvalidContract)?;
+        let schema: serde_json::Value =
+            serde_json::from_slice(&fs::read(schema_path).map_err(io_error)?)
+                .map_err(|_| PluginError::InvalidContract)?;
         let rules = super::manifest::derive_configuration_rules(&schema, &native.secret_slots)?;
         if !rules
             .configuration_schema
@@ -2455,9 +2472,10 @@ impl Installer {
             {
                 return Err(PluginError::InvalidContract);
             }
-            let (skill, _) =
-                crate::plugins::skill_files::inspected_skill(&directory.join("skills").join(skill_id))
-                    .map_err(|_| PluginError::InvalidContract)?;
+            let (skill, _) = crate::plugins::skill_files::inspected_skill(
+                &directory.join("skills").join(skill_id),
+            )
+            .map_err(|_| PluginError::InvalidContract)?;
             if skill.id != skill_id {
                 return Err(PluginError::InvalidContract);
             }
@@ -4306,7 +4324,10 @@ mod installation_history_tests {
 
         assert!(migrated);
         let resource = &settlement.unwrap()["resource"];
-        assert_eq!(resource["connectorBuildId"], "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        assert_eq!(
+            resource["connectorBuildId"],
+            "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        );
         assert!(resource.get("providerBuildId").is_none());
     }
 
@@ -4333,7 +4354,10 @@ mod installation_history_tests {
     fn legacy_uninstall_settlement_migration_rejects_ambiguous_or_new_protocol_fields() {
         let build_id = format!("sha256:{}", "a".repeat(64));
         for (protocol, resource) in [
-            (2, serde_json::json!({"providerBuildId":build_id,"connectorBuildId":build_id})),
+            (
+                2,
+                serde_json::json!({"providerBuildId":build_id,"connectorBuildId":build_id}),
+            ),
             (3, serde_json::json!({"providerBuildId":build_id})),
         ] {
             let mut settlement = Some(serde_json::json!({"resource":resource}));
@@ -4394,23 +4418,20 @@ mod installation_history_tests {
             )
             .unwrap();
         installer
-            .commit_package_uninstall(
-                operation_id,
-                prepared.expected_store_revision(),
-                &trust,
-            )
+            .commit_package_uninstall(operation_id, prepared.expected_store_revision(), &trust)
             .unwrap();
 
         let journal_path = installer.uninstall_path(operation_id).unwrap();
-        let mut journal = installer.read_uninstall_journal(operation_id, &trust).unwrap();
+        let mut journal = installer
+            .read_uninstall_journal(operation_id, &trust)
+            .unwrap();
         journal.phase = PackageUninstallPhase::Uninstalled;
         let mut manifest: serde_json::Value =
             serde_json::from_str(&journal.record.trusted_plugin_root).unwrap();
         manifest["extensions"]["io.github.xiaoyugan666.native"]["startupEnvelopeVersion"] =
             serde_json::json!(2);
         let manifest_bytes = serde_json::to_vec(&manifest).unwrap();
-        journal.record.trusted_plugin_root =
-            String::from_utf8(manifest_bytes.clone()).unwrap();
+        journal.record.trusted_plugin_root = String::from_utf8(manifest_bytes.clone()).unwrap();
 
         let mut release = serde_json::to_value(&journal.record.release).unwrap();
         release["startupEnvelopeVersion"] = serde_json::json!(2);
@@ -4421,9 +4442,9 @@ mod installation_history_tests {
         let mut acceptance = serde_json::to_value(&journal.record.acceptance).unwrap();
         acceptance["startupEnvelopeVersion"] = serde_json::json!(2);
         acceptance["pluginRootDigest"] = serde_json::json!(sha256(&manifest_bytes));
-        acceptance["receiptSha256"] = serde_json::json!(
-            sha256(&journal.record.original_receipt.receipt_bytes().unwrap())
-        );
+        acceptance["receiptSha256"] = serde_json::json!(sha256(
+            &journal.record.original_receipt.receipt_bytes().unwrap()
+        ));
         journal.record.acceptance = serde_json::from_value(acceptance).unwrap();
         let configuration = journal.configuration();
         let resource = serde_json::json!({
@@ -4452,15 +4473,15 @@ mod installation_history_tests {
 
         installer.recover().unwrap();
 
-        let migrated: PackageUninstallJournal = read_json_state(
-            &journal_path,
-            MAX_UNINSTALL_BYTES,
-            MAX_UNINSTALL_LOG_BYTES,
-        )
-        .unwrap()
-        .unwrap();
+        let migrated: PackageUninstallJournal =
+            read_json_state(&journal_path, MAX_UNINSTALL_BYTES, MAX_UNINSTALL_LOG_BYTES)
+                .unwrap()
+                .unwrap();
         let resource = &migrated.settlement.unwrap()["resource"];
-        assert_eq!(resource["connectorBuildId"], record.release.connector_build_id);
+        assert_eq!(
+            resource["connectorBuildId"],
+            record.release.connector_build_id
+        );
         assert!(resource.get("providerBuildId").is_none());
         let migrated_bytes = fs::read(journal_path.with_extension("jsonl")).unwrap();
 

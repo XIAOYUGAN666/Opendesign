@@ -58,7 +58,7 @@ pub fn fixture_signed_release() -> desktop_core::plugins::host::catalog::SignedR
     let release: ReleaseManifestV1 = serde_json::from_value(release).unwrap();
     let mut signed = SignedReleaseV1 {
         release, archive: ArchiveV1 {
-            url: "https://github.com/XIAOYUGAN666/opendesign-plugin-releases/releases/download/internal-fixture/fixture-engineering.zip".into(),
+            url: "https://github.com/XIAOYUGAN666/opendesign-plugins/releases/download/internal-fixture/fixture-engineering.zip".into(),
             byte_length: 1, sha256: format!("sha256:{}", "e".repeat(64)),
         }, publisher_key_id: "internal-fixture-only".into(), not_before: 1, expires_at: 9999,
         revoked: false, signature: String::new(),

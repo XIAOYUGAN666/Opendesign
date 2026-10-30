@@ -6,8 +6,7 @@ use super::connector_control::{
 use super::types::PluginError;
 use tokio::sync::Notify;
 
-pub const NATIVE_PEER_PIPE_ACCEPT_WINDOW: std::time::Duration =
-    std::time::Duration::from_secs(8);
+pub const NATIVE_PEER_PIPE_ACCEPT_WINDOW: std::time::Duration = std::time::Duration::from_secs(8);
 pub const NATIVE_PEER_WAIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(9);
 
 /// Serializes native Bridge retries around startup and explicit user reconnects.

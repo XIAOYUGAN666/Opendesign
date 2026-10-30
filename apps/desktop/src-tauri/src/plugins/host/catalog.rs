@@ -52,7 +52,15 @@ impl SignedSkillReleaseV1 {
             expires_at: u64,
             revoked: bool,
         }
-        canonical_bytes(&Payload { signature_schema_version: 1, release: &self.release, archive: &self.archive, publisher_key_id: &self.publisher_key_id, not_before: self.not_before, expires_at: self.expires_at, revoked: self.revoked })
+        canonical_bytes(&Payload {
+            signature_schema_version: 1,
+            release: &self.release,
+            archive: &self.archive,
+            publisher_key_id: &self.publisher_key_id,
+            not_before: self.not_before,
+            expires_at: self.expires_at,
+            revoked: self.revoked,
+        })
     }
 }
 
@@ -88,7 +96,10 @@ impl SignedReleaseV1 {
 /// Releases signed before connector startup v3 used `providerBuildId`. Preserve that exact
 /// publisher byte contract while newly signed releases use `connectorBuildId`.
 pub(crate) fn preserve_legacy_build_key(release: &mut serde_json::Value) {
-    if release["startupEnvelopeVersion"].as_u64().is_some_and(|version| version < 3) {
+    if release["startupEnvelopeVersion"]
+        .as_u64()
+        .is_some_and(|version| version < 3)
+    {
         if let Some(object) = release.as_object_mut() {
             if let Some(value) = object.remove("connectorBuildId") {
                 object.insert("providerBuildId".into(), value);

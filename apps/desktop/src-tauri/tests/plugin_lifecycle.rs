@@ -37,7 +37,7 @@ async fn ready_read_ahead_and_each_following_frame_are_preserved_and_bounded() {
 #[test]
 fn status_generation_sequence_eof_and_stale_never_invent_idle() {
     use desktop_core::plugins::host::runtime::{
-        ExecutionState, ConnectorExecutionViewV1, StatusObservation,
+        ConnectorExecutionViewV1, ExecutionState, StatusObservation,
     };
     use std::time::Duration;
     let mut status = StatusObservation::new(7);
@@ -133,7 +133,7 @@ fn recovery_is_bounded_and_never_replays_action() {
 #[tokio::test]
 async fn signed_owner_decoder_consumes_many_bounded_frames_then_eof_invalidates_idle() {
     use desktop_core::plugins::host::runtime::{
-        consume_connector_status, ExecutionState, ConnectorExecutionViewV1, ConnectorStatusDecoder,
+        consume_connector_status, ConnectorExecutionViewV1, ConnectorStatusDecoder, ExecutionState,
         StatusObservation,
     };
     use std::sync::{
@@ -183,7 +183,7 @@ async fn signed_owner_decoder_consumes_many_bounded_frames_then_eof_invalidates_
 #[tokio::test]
 async fn cancelling_status_reader_invalidates_previous_idle() {
     use desktop_core::plugins::host::runtime::{
-        consume_connector_status, ExecutionState, ConnectorExecutionViewV1, ConnectorStatusDecoder,
+        consume_connector_status, ConnectorExecutionViewV1, ConnectorStatusDecoder, ExecutionState,
         StatusObservation,
     };
     use std::{sync::Mutex, time::Duration};

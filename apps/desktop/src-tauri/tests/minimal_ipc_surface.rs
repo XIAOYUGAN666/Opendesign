@@ -179,10 +179,7 @@ fn tauri_surface_matches_reviewed_local_commands() {
             .count(),
         2
     );
-    for tool in [
-        "export_plugin_contract.rs",
-        "export_agent_http_contract.rs",
-    ] {
+    for tool in ["export_plugin_contract.rs", "export_agent_http_contract.rs"] {
         assert!(manifest.join("tools").join(tool).is_file());
     }
 

@@ -1211,7 +1211,6 @@ fn test_active_or_unknown_resource_rejects_key_replace_and_delete() {
     assert_eq!(native.1.load(std::sync::atomic::Ordering::SeqCst), writes);
 }
 
-
 #[test]
 fn test_manual_key_has_no_ini_import_or_environment_fallback() {
     let (root, _installer, native, service, _, _) = generic_slot_fixture();

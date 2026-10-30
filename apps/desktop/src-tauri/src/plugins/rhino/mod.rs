@@ -25,9 +25,8 @@ use self::bridge_control::{
 use self::{
     software::VerifiedRhinoInstallation,
     state::{
-        InstallationStateV1, JournalPhase, NativeIdentityV1,
-        NativeInstallJournalV1, NativeRecoveryAction, ReleaseIdentityV1, RhinoPackageState,
-        SoftwareStateV1,
+        InstallationStateV1, JournalPhase, NativeIdentityV1, NativeInstallJournalV1,
+        NativeRecoveryAction, ReleaseIdentityV1, RhinoPackageState, SoftwareStateV1,
     },
     yak::{SystemYakRunner, YakClient, YakPackageV1, YakProcessRunner, RHINO_BRIDGE_PACKAGE_ID},
 };
@@ -492,7 +491,8 @@ impl Package {
             return Err(PluginError::ArtifactMismatch);
         }
         self.state.remove_journal()?;
-        self.state.set_installation(InstallationStateV1::NotInstalled)
+        self.state
+            .set_installation(InstallationStateV1::NotInstalled)
     }
 
     pub fn state(&self) -> Result<state::RhinoPublicStateV1, PluginError> {

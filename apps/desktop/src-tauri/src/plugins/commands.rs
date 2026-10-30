@@ -316,8 +316,13 @@ pub async fn reconcile_local_confirmation(
     request: ReconcileLocalConfirmationRequestV1,
     state: tauri::State<'_, PluginManagerState>,
 ) -> Result<Option<super::local_skill_package::LocalCommitResult>, PluginError> {
-    if !super::host::types::valid_digest(&request.digest) { return Err(PluginError::InvalidContract); }
-    state.manager()?.reconcile_local_confirmation(&request.token.to_string(), &request.digest).await
+    if !super::host::types::valid_digest(&request.digest) {
+        return Err(PluginError::InvalidContract);
+    }
+    state
+        .manager()?
+        .reconcile_local_confirmation(&request.token.to_string(), &request.digest)
+        .await
 }
 
 #[tauri::command]
@@ -391,25 +396,51 @@ pub async fn reconcile_local_package(
 }
 
 #[tauri::command]
-pub async fn list_available_skill_packages(state: tauri::State<'_, PluginManagerState>) -> Result<Vec<super::local_skill_package::AvailableSkillPackageView>, PluginError> {
+pub async fn list_available_skill_packages(
+    state: tauri::State<'_, PluginManagerState>,
+) -> Result<Vec<super::local_skill_package::AvailableSkillPackageView>, PluginError> {
     let manager = state.manager()?;
-    tokio::task::spawn_blocking(move || manager.list_available_skill_packages()).await.map_err(|_| PluginError::StorageUnavailable)?
+    tokio::task::spawn_blocking(move || manager.list_available_skill_packages())
+        .await
+        .map_err(|_| PluginError::StorageUnavailable)?
 }
 
 #[tauri::command]
-pub async fn install_official_skill_package(request: ListPluginSkillsRequestV1, state: tauri::State<'_, PluginManagerState>) -> Result<super::local_skill_package::LocalCommitResult, PluginError> {
-    state.manager()?.install_official_skill_package(&request.package_id).await
+pub async fn install_official_skill_package(
+    request: ListPluginSkillsRequestV1,
+    state: tauri::State<'_, PluginManagerState>,
+) -> Result<super::local_skill_package::LocalCommitResult, PluginError> {
+    state
+        .manager()?
+        .install_official_skill_package(&request.package_id)
+        .await
 }
 
 #[tauri::command]
-pub async fn update_official_skill_package(request: LocalPackageRevisionRequestV1, state: tauri::State<'_, PluginManagerState>) -> Result<super::local_skill_package::LocalCommitResult, PluginError> {
-    state.manager()?.install_official_skill_package_revision(&request.package_id, Some(request.expected_revision)).await
+pub async fn update_official_skill_package(
+    request: LocalPackageRevisionRequestV1,
+    state: tauri::State<'_, PluginManagerState>,
+) -> Result<super::local_skill_package::LocalCommitResult, PluginError> {
+    state
+        .manager()?
+        .install_official_skill_package_revision(
+            &request.package_id,
+            Some(request.expected_revision),
+        )
+        .await
 }
 
 #[tauri::command]
-pub async fn preview_available_skill(request: PreviewAvailableSkillRequestV1, state: tauri::State<'_, PluginManagerState>) -> Result<String, PluginError> {
+pub async fn preview_available_skill(
+    request: PreviewAvailableSkillRequestV1,
+    state: tauri::State<'_, PluginManagerState>,
+) -> Result<String, PluginError> {
     let manager = state.manager()?;
-    tokio::task::spawn_blocking(move || manager.preview_available_skill(&request.package_id, &request.digest, &request.skill_id)).await.map_err(|_| PluginError::StorageUnavailable)?
+    tokio::task::spawn_blocking(move || {
+        manager.preview_available_skill(&request.package_id, &request.digest, &request.skill_id)
+    })
+    .await
+    .map_err(|_| PluginError::StorageUnavailable)?
 }
 
 #[derive(Deserialize, JsonSchema)]

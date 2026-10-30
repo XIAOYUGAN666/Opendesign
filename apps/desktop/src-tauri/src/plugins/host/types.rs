@@ -513,14 +513,11 @@ pub fn valid_domain_id(value: &str) -> bool {
 }
 
 fn valid_component_profile(manifest: &ReleaseManifestV1) -> bool {
-    let has_connector = manifest
-        .components
-        .iter()
-        .any(|component| {
-            (component.kind == "connector"
-                || (manifest.startup_envelope_version < 3 && component.kind == "provider"))
-                && component.id == manifest.package_id
-        });
+    let has_connector = manifest.components.iter().any(|component| {
+        (component.kind == "connector"
+            || (manifest.startup_envelope_version < 3 && component.kind == "provider"))
+            && component.id == manifest.package_id
+    });
     if let Some(native) = &manifest.native {
         manifest.components.len() == 2
             && has_connector
@@ -565,7 +562,10 @@ impl ReleaseManifestV1 {
             })
             && valid_component_profile(self)
             && (self.startup_envelope_version < 3
-                || self.components.iter().all(|component| component.kind != "provider"))
+                || self
+                    .components
+                    .iter()
+                    .all(|component| component.kind != "provider"))
             && self.native.as_ref().is_none_or(NativePackageV1::validate)
             && self.mcp.transport == "streamable-http"
             && self.mcp.path == "/mcp"

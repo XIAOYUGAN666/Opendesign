@@ -95,19 +95,67 @@ async fn published_skill_is_available_through_package_manager() {
     use desktop_core::plugins::manager::PluginManager;
     let expected = std::env::var("STABLE_MARKET_COMMIT").unwrap();
     let directory = tempfile::tempdir().unwrap();
-    let mut market = MarketplaceClient::open(directory.path(), PublisherTrust::production()).unwrap();
+    let mut market =
+        MarketplaceClient::open(directory.path(), PublisherTrust::production()).unwrap();
     let snapshot = market.refresh(&OfficialSourceV1::approved()).await.unwrap();
     assert_eq!(snapshot.commit, expected);
     let manager = PluginManager::open_with_market(directory.path(), market).unwrap();
     let available = manager.list_available_skill_packages().unwrap();
-    let skill = available.iter().find(|item| item.package_id == "rfem-timber-engineering").unwrap();
+    let skill = available
+        .iter()
+        .find(|item| item.package_id == "rfem-timber-engineering")
+        .unwrap();
     assert!(skill.installable);
     assert_eq!(skill.skills.len(), 1);
     assert_eq!(skill.skills[0].skill_id, "rfem-timber-engineering");
-    assert!(manager.preview_available_skill(&skill.package_id, &skill.digest, &skill.skills[0].skill_id).unwrap().contains("RFEM"));
-    let installed = manager.install_official_skill_package(&skill.package_id).await.unwrap();
+    assert!(manager
+        .preview_available_skill(&skill.package_id, &skill.digest, &skill.skills[0].skill_id)
+        .unwrap()
+        .contains("RFEM"));
+    let installed = manager
+        .install_official_skill_package(&skill.package_id)
+        .await
+        .unwrap();
     assert_eq!(installed.package.package_id, "rfem-timber-engineering");
-    assert_eq!(installed.package.skills[0].skill_id, "rfem-timber-engineering");
+    assert_eq!(
+        installed.package.skills[0].skill_id,
+        "rfem-timber-engineering"
+    );
+    assert!(!installed.synced, "this test does not attach a real Agent");
+}
+
+#[tokio::test]
+#[ignore = "requires the published official dlubal-rhino skill market"]
+async fn published_dlubal_rhino_is_available_through_package_manager() {
+    use desktop_core::plugins::manager::PluginManager;
+    let expected = std::env::var("STABLE_MARKET_COMMIT").unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let mut market =
+        MarketplaceClient::open(directory.path(), PublisherTrust::production()).unwrap();
+    let snapshot = market.refresh(&OfficialSourceV1::approved()).await.unwrap();
+    assert_eq!(snapshot.commit, expected);
+    let manager = PluginManager::open_with_market(directory.path(), market).unwrap();
+    let available = manager.list_available_skill_packages().unwrap();
+    let skill = available
+        .iter()
+        .find(|item| item.package_id == "dlubal-rhino")
+        .unwrap();
+    assert!(skill.installable);
+    assert_eq!(skill.skills.len(), 1);
+    assert_eq!(skill.skills[0].skill_id, "rhino-to-rfem-structural-model");
+    assert!(manager
+        .preview_available_skill(&skill.package_id, &skill.digest, &skill.skills[0].skill_id)
+        .unwrap()
+        .contains("RFEM"));
+    let installed = manager
+        .install_official_skill_package(&skill.package_id)
+        .await
+        .unwrap();
+    assert_eq!(installed.package.package_id, "dlubal-rhino");
+    assert_eq!(
+        installed.package.skills[0].skill_id,
+        "rhino-to-rfem-structural-model"
+    );
     assert!(!installed.synced, "this test does not attach a real Agent");
 }
 
@@ -302,21 +350,37 @@ fn skill_only_fixture() -> (SignedMarketplaceV1, BTreeMap<String, Vec<u8>>) {
     let mut root: serde_json::Value = serde_json::from_slice(&files[root_key]).unwrap();
     root.as_object_mut().unwrap().remove("extensions");
     files.insert(root_key.into(), canonical_bytes(&root).unwrap());
-    files.insert("published/fixture-engineering/skills/fixture/SKILL.md".into(), b"---\nname: fixture\ndescription: Fixture\n---\n# Fixture\n".to_vec());
+    files.insert(
+        "published/fixture-engineering/skills/fixture/SKILL.md".into(),
+        b"---\nname: fixture\ndescription: Fixture\n---\n# Fixture\n".to_vec(),
+    );
     envelope.releases.clear();
-    envelope.views[0].files.retain(|file| file.path == "plugin.json" || file.path == "README.md" || file.path.starts_with("skills/"));
+    envelope.views[0].files.retain(|file| {
+        file.path == "plugin.json" || file.path == "README.md" || file.path.starts_with("skills/")
+    });
     for file in &mut envelope.views[0].files {
         let bytes = &files[&format!("published/fixture-engineering/{}", file.path)];
         file.sha256 = sha256(bytes);
         file.byte_length = bytes.len() as u64;
     }
-    files.retain(|key, _| !key.starts_with("published/") || envelope.views[0].files.iter().any(|file| key == &format!("published/fixture-engineering/{}", file.path)));
+    files.retain(|key, _| {
+        !key.starts_with("published/")
+            || envelope.views[0]
+                .files
+                .iter()
+                .any(|file| key == &format!("published/fixture-engineering/{}", file.path))
+    });
     let mut receipt = SignedSkillReleaseV1 {
         release: SkillReleaseV1 { package_id: "fixture-engineering".into(), plugin_version: "0.1.0".parse().unwrap(), release_sequence: 1, files_digest: sha256(&canonical_bytes(&envelope.views[0].files).unwrap()) },
         archive: ArchiveV1 { url: "https://github.com/XIAOYUGAN666/opendesign-plugins/releases/download/plugin-fixture-engineering-v0.1.0/fixture-engineering.zip".into(), byte_length: 42, sha256: format!("sha256:{}", "b".repeat(64)) },
         publisher_key_id: "internal-fixture-only".into(), not_before: 100, expires_at: 200, revoked: false, signature: String::new(),
     };
-    receipt.signature = SigningKey::from_bytes(&[9; 32]).sign(&receipt.signing_bytes().unwrap()).to_bytes().iter().map(|byte| format!("{byte:02x}")).collect();
+    receipt.signature = SigningKey::from_bytes(&[9; 32])
+        .sign(&receipt.signing_bytes().unwrap())
+        .to_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
     envelope.skill_releases = vec![receipt];
     seal(&mut envelope, &mut files);
     (envelope, files)
@@ -327,13 +391,22 @@ fn signed_skill_only_market_view_has_no_native_provider() {
     let (_, files) = skill_only_fixture();
     let directory = tempfile::tempdir().unwrap();
     let mut client = MarketplaceClient::open(directory.path(), trust()).unwrap();
-    let snapshot = client.refresh_tree(&OfficialSourceV1::approved(), COMMIT, files, 150).unwrap();
+    let snapshot = client
+        .refresh_tree(&OfficialSourceV1::approved(), COMMIT, files, 150)
+        .unwrap();
     assert_eq!(snapshot.skill_releases().count(), 1);
     assert!(snapshot.releases().next().is_none());
-    let verified = client.authorize_skill_install("fixture-engineering", 150).unwrap();
+    let verified = client
+        .authorize_skill_install("fixture-engineering", 150)
+        .unwrap();
     assert_eq!(verified.package_id(), "fixture-engineering");
-    assert_eq!(verified.file_bytes("skills/fixture/SKILL.md").unwrap(), b"---\nname: fixture\ndescription: Fixture\n---\n# Fixture\n");
-    assert!(client.authorize_skill_install("fixture-engineering", 201).is_err());
+    assert_eq!(
+        verified.file_bytes("skills/fixture/SKILL.md").unwrap(),
+        b"---\nname: fixture\ndescription: Fixture\n---\n# Fixture\n"
+    );
+    assert!(client
+        .authorize_skill_install("fixture-engineering", 201)
+        .is_err());
 }
 
 #[test]
@@ -341,46 +414,83 @@ fn skill_only_market_rejects_tampering_and_release_rollback() {
     let (mut envelope, mut files) = skill_only_fixture();
     let key = SigningKey::from_bytes(&[9; 32]);
     envelope.skill_releases[0].release.release_sequence = 2;
-    envelope.skill_releases[0].signature = key.sign(&envelope.skill_releases[0].signing_bytes().unwrap()).to_bytes().iter().map(|byte| format!("{byte:02x}")).collect();
+    envelope.skill_releases[0].signature = key
+        .sign(&envelope.skill_releases[0].signing_bytes().unwrap())
+        .to_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
     seal(&mut envelope, &mut files);
     let directory = tempfile::tempdir().unwrap();
     let mut client = MarketplaceClient::open(directory.path(), trust()).unwrap();
-    client.refresh_tree(&OfficialSourceV1::approved(), COMMIT, files.clone(), 150).unwrap();
+    client
+        .refresh_tree(&OfficialSourceV1::approved(), COMMIT, files.clone(), 150)
+        .unwrap();
     let mut tampered = files.clone();
-    tampered.insert("published/fixture-engineering/skills/fixture/SKILL.md".into(), b"changed".to_vec());
-    assert!(client.refresh_tree(&OfficialSourceV1::approved(), COMMIT, tampered, 150).is_err());
+    tampered.insert(
+        "published/fixture-engineering/skills/fixture/SKILL.md".into(),
+        b"changed".to_vec(),
+    );
+    assert!(client
+        .refresh_tree(&OfficialSourceV1::approved(), COMMIT, tampered, 150)
+        .is_err());
     let mut rollback = envelope.clone();
     rollback.sequence += 1;
     rollback.skill_releases[0].release.release_sequence = 1;
-    rollback.skill_releases[0].signature = key.sign(&rollback.skill_releases[0].signing_bytes().unwrap()).to_bytes().iter().map(|byte| format!("{byte:02x}")).collect();
+    rollback.skill_releases[0].signature = key
+        .sign(&rollback.skill_releases[0].signing_bytes().unwrap())
+        .to_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
     let mut rollback_files = files;
     seal(&mut rollback, &mut rollback_files);
-    assert!(client.refresh_tree(&OfficialSourceV1::approved(), COMMIT, rollback_files, 150).is_err());
+    assert!(client
+        .refresh_tree(&OfficialSourceV1::approved(), COMMIT, rollback_files, 150)
+        .is_err());
 }
 
 #[tokio::test]
 async fn signed_skill_package_installs_without_creating_a_connector() {
     use desktop_core::plugins::manager::PluginManager;
     let (mut envelope, mut files) = skill_only_fixture();
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
     envelope.not_before = now - 10;
     envelope.expires_at = now + 3600;
     envelope.skill_releases[0].not_before = now - 10;
     envelope.skill_releases[0].expires_at = now + 3600;
     let key = SigningKey::from_bytes(&[9; 32]);
-    envelope.skill_releases[0].signature = key.sign(&envelope.skill_releases[0].signing_bytes().unwrap()).to_bytes().iter().map(|byte| format!("{byte:02x}")).collect();
+    envelope.skill_releases[0].signature = key
+        .sign(&envelope.skill_releases[0].signing_bytes().unwrap())
+        .to_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
     seal(&mut envelope, &mut files);
     let directory = tempfile::tempdir().unwrap();
     let mut market = MarketplaceClient::open(directory.path(), trust()).unwrap();
-    market.refresh_tree(&OfficialSourceV1::approved(), COMMIT, files, now).unwrap();
+    market
+        .refresh_tree(&OfficialSourceV1::approved(), COMMIT, files, now)
+        .unwrap();
     let manager = PluginManager::open_with_market(directory.path(), market).unwrap();
     let available = manager.list_available_skill_packages().unwrap();
     assert_eq!(available.len(), 1);
     assert_eq!(available[0].package_id, "fixture-engineering");
     assert!(!available[0].installed);
-    assert!(manager.preview_available_skill("fixture-engineering", &available[0].digest, "fixture").unwrap().contains("name: fixture"));
-    assert!(manager.preview_available_skill("fixture-engineering", "sha256:bad", "fixture").is_err());
-    let result = manager.install_official_skill_package("fixture-engineering").await.unwrap();
+    assert!(manager
+        .preview_available_skill("fixture-engineering", &available[0].digest, "fixture")
+        .unwrap()
+        .contains("name: fixture"));
+    assert!(manager
+        .preview_available_skill("fixture-engineering", "sha256:bad", "fixture")
+        .is_err());
+    let result = manager
+        .install_official_skill_package("fixture-engineering")
+        .await
+        .unwrap();
     assert_eq!(result.package.package_id, "fixture-engineering");
     assert_eq!(result.package.skills[0].skill_id, "fixture");
     assert!(!result.synced);
@@ -392,63 +502,142 @@ async fn signed_skill_package_installs_without_creating_a_connector() {
 async fn installed_skill_release_cannot_be_downgraded_with_a_fresh_market_cache() {
     use desktop_core::plugins::manager::PluginManager;
     let (mut envelope, mut files) = skill_only_fixture();
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
-    envelope.not_before = now - 10; envelope.expires_at = now + 3600;
-    envelope.skill_releases[0].not_before = now - 10; envelope.skill_releases[0].expires_at = now + 3600;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    envelope.not_before = now - 10;
+    envelope.expires_at = now + 3600;
+    envelope.skill_releases[0].not_before = now - 10;
+    envelope.skill_releases[0].expires_at = now + 3600;
     let key = SigningKey::from_bytes(&[9; 32]);
     envelope.skill_releases[0].release.release_sequence = 2;
-    envelope.skill_releases[0].signature = key.sign(&envelope.skill_releases[0].signing_bytes().unwrap()).to_bytes().iter().map(|byte| format!("{byte:02x}")).collect();
+    envelope.skill_releases[0].signature = key
+        .sign(&envelope.skill_releases[0].signing_bytes().unwrap())
+        .to_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
     seal(&mut envelope, &mut files);
     let directory = tempfile::tempdir().unwrap();
     let mut market = MarketplaceClient::open(directory.path(), trust()).unwrap();
-    market.refresh_tree(&OfficialSourceV1::approved(), COMMIT, files.clone(), now).unwrap();
+    market
+        .refresh_tree(&OfficialSourceV1::approved(), COMMIT, files.clone(), now)
+        .unwrap();
     let manager = PluginManager::open_with_market(directory.path(), market).unwrap();
-    let installed = manager.install_official_skill_package("fixture-engineering").await.unwrap();
+    let installed = manager
+        .install_official_skill_package("fixture-engineering")
+        .await
+        .unwrap();
     drop(manager);
     envelope.skill_releases[0].release.release_sequence = 1;
-    envelope.skill_releases[0].signature = key.sign(&envelope.skill_releases[0].signing_bytes().unwrap()).to_bytes().iter().map(|byte| format!("{byte:02x}")).collect();
+    envelope.skill_releases[0].signature = key
+        .sign(&envelope.skill_releases[0].signing_bytes().unwrap())
+        .to_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
     seal(&mut envelope, &mut files);
     let alternate = tempfile::tempdir().unwrap();
     let mut fresh_market = MarketplaceClient::open(alternate.path(), trust()).unwrap();
-    fresh_market.refresh_tree(&OfficialSourceV1::approved(), COMMIT, files, now).unwrap();
+    fresh_market
+        .refresh_tree(&OfficialSourceV1::approved(), COMMIT, files, now)
+        .unwrap();
     let manager = PluginManager::open_with_market(directory.path(), fresh_market).unwrap();
-    assert_eq!(manager.install_official_skill_package_revision("fixture-engineering", Some(installed.package.revision)).await.unwrap_err(), PluginError::DowngradeRejected);
+    assert_eq!(
+        manager
+            .install_official_skill_package_revision(
+                "fixture-engineering",
+                Some(installed.package.revision)
+            )
+            .await
+            .unwrap_err(),
+        PluginError::DowngradeRejected
+    );
 }
 
 #[tokio::test]
 async fn revoked_skill_does_not_hide_other_packages_and_remains_removable() {
     use desktop_core::plugins::manager::PluginManager;
     let (mut envelope, mut files) = skill_only_fixture();
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
-    envelope.not_before = now - 10; envelope.expires_at = now + 3600;
-    envelope.skill_releases[0].not_before = now - 10; envelope.skill_releases[0].expires_at = now + 3600;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    envelope.not_before = now - 10;
+    envelope.expires_at = now + 3600;
+    envelope.skill_releases[0].not_before = now - 10;
+    envelope.skill_releases[0].expires_at = now + 3600;
     let key = SigningKey::from_bytes(&[9; 32]);
-    envelope.skill_releases[0].signature = key.sign(&envelope.skill_releases[0].signing_bytes().unwrap()).to_bytes().iter().map(|byte| format!("{byte:02x}")).collect();
+    envelope.skill_releases[0].signature = key
+        .sign(&envelope.skill_releases[0].signing_bytes().unwrap())
+        .to_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
     seal(&mut envelope, &mut files);
     let directory = tempfile::tempdir().unwrap();
     let mut market = MarketplaceClient::open(directory.path(), trust()).unwrap();
-    market.refresh_tree(&OfficialSourceV1::approved(), COMMIT, files.clone(), now).unwrap();
+    market
+        .refresh_tree(&OfficialSourceV1::approved(), COMMIT, files.clone(), now)
+        .unwrap();
     let manager = PluginManager::open_with_market(directory.path(), market).unwrap();
-    let installed = manager.install_official_skill_package("fixture-engineering").await.unwrap();
+    let installed = manager
+        .install_official_skill_package("fixture-engineering")
+        .await
+        .unwrap();
     let source = directory.path().join("local-source");
     std::fs::create_dir_all(&source).unwrap();
-    std::fs::write(source.join("SKILL.md"), b"---\nname: local-skill\ndescription: Local\n---\n# Local\n").unwrap();
+    std::fs::write(
+        source.join("SKILL.md"),
+        b"---\nname: local-skill\ndescription: Local\n---\n# Local\n",
+    )
+    .unwrap();
     let candidate = manager.capture_local_package(&source, None).unwrap();
-    manager.confirm_local_package(&candidate.token, &candidate.digest, None).await.unwrap();
+    manager
+        .confirm_local_package(&candidate.token, &candidate.digest, None)
+        .await
+        .unwrap();
     drop(manager);
     envelope.sequence += 1;
     envelope.skill_releases[0].revoked = true;
-    envelope.skill_releases[0].signature = key.sign(&envelope.skill_releases[0].signing_bytes().unwrap()).to_bytes().iter().map(|byte| format!("{byte:02x}")).collect();
+    envelope.skill_releases[0].signature = key
+        .sign(&envelope.skill_releases[0].signing_bytes().unwrap())
+        .to_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
     seal(&mut envelope, &mut files);
     let mut market = MarketplaceClient::open(directory.path(), trust()).unwrap();
     let _ = market.refresh_tree(&OfficialSourceV1::approved(), COMMIT, files, now);
     let manager = PluginManager::open_with_market(directory.path(), market).unwrap();
     let items = manager.list_local_packages().unwrap();
     assert_eq!(items.len(), 2);
-    assert!(items.iter().find(|item| item.package_id == "fixture-engineering").unwrap().revoked);
-    assert!(!items.iter().find(|item| item.source == "local").unwrap().revoked);
-    assert!(manager.set_local_package_enabled("fixture-engineering", installed.package.revision, true).await.is_err());
-    assert!(!manager.uninstall_local_package("fixture-engineering", installed.package.revision).await.unwrap().removed);
+    assert!(
+        items
+            .iter()
+            .find(|item| item.package_id == "fixture-engineering")
+            .unwrap()
+            .revoked
+    );
+    assert!(
+        !items
+            .iter()
+            .find(|item| item.source == "local")
+            .unwrap()
+            .revoked
+    );
+    assert!(manager
+        .set_local_package_enabled("fixture-engineering", installed.package.revision, true)
+        .await
+        .is_err());
+    assert!(
+        !manager
+            .uninstall_local_package("fixture-engineering", installed.package.revision)
+            .await
+            .unwrap()
+            .removed
+    );
 }
 
 #[test]

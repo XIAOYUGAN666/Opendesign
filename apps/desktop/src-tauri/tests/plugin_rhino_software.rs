@@ -2,9 +2,7 @@ use desktop_core::plugins::{
     host::types::Compatibility,
     rhino::{
         software::{assess, detect_from_evidence},
-        state::{
-            InstallationStateV1, RhinoPackageState, SoftwareStateV1,
-        },
+        state::{InstallationStateV1, RhinoPackageState, SoftwareStateV1},
     },
 };
 
@@ -111,8 +109,14 @@ fn native_installation_state_does_not_claim_a_software_connection() {
         initial.installation_state,
         InstallationStateV1::NotInstalled
     );
-    assert!(!serde_json::to_value(&initial).unwrap().to_string().contains("connection"));
-    assert!(!serde_json::to_value(&initial).unwrap().to_string().contains("attachment"));
+    assert!(!serde_json::to_value(&initial)
+        .unwrap()
+        .to_string()
+        .contains("connection"));
+    assert!(!serde_json::to_value(&initial)
+        .unwrap()
+        .to_string()
+        .contains("attachment"));
 
     state.set_software(SoftwareStateV1::Compatible).unwrap();
     state
@@ -124,6 +128,12 @@ fn native_installation_state_does_not_claim_a_software_connection() {
         updated.installation_state,
         InstallationStateV1::ActivationPending
     );
-    assert!(!serde_json::to_value(&updated).unwrap().to_string().contains("connection"));
-    assert!(!serde_json::to_value(&updated).unwrap().to_string().contains("attachment"));
+    assert!(!serde_json::to_value(&updated)
+        .unwrap()
+        .to_string()
+        .contains("connection"));
+    assert!(!serde_json::to_value(&updated)
+        .unwrap()
+        .to_string()
+        .contains("attachment"));
 }

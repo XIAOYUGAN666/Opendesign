@@ -27,16 +27,16 @@ use permission_profile::commands::{
 };
 use plugins::{
     commands::{
-        cancel_local_candidate, cancel_plugin_operation, confirm_local_package,
+        cancel_local_candidate, cancel_plugin_operation, confirm_local_package, connect_plugin,
         delete_plugin_secret, get_plugin, get_plugin_configuration, get_plugin_operation,
         install_official_skill_package, install_plugin, list_available_skill_packages,
         list_local_packages, list_package_skill_references, list_plugin_skills, list_plugins,
         open_plugin_link, pick_local_package, preview_available_skill, preview_local_candidate,
         purge_plugin, read_local_skill, read_plugin_asset, read_plugin_skill,
-        reconcile_local_confirmation, reconcile_local_package, refresh_plugin_marketplace, retry_plugin,
-        set_local_package_enabled, set_local_skill_enabled, set_plugin_config, set_plugin_enabled,
-        set_plugin_secret, set_plugin_skill_enabled, uninstall_local_package, uninstall_plugin,
-        update_official_skill_package, update_plugin_generic, connect_plugin,
+        reconcile_local_confirmation, reconcile_local_package, refresh_plugin_marketplace,
+        retry_plugin, set_local_package_enabled, set_local_skill_enabled, set_plugin_config,
+        set_plugin_enabled, set_plugin_secret, set_plugin_skill_enabled, uninstall_local_package,
+        uninstall_plugin, update_official_skill_package, update_plugin_generic,
     },
     manager::PluginManagerState,
 };

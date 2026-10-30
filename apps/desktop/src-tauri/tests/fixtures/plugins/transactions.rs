@@ -174,7 +174,10 @@ pub fn signed_package_with_configuration_and_slots(
                 "startup-envelope.schema.json",
                 br#"{"type":"object"}"#.to_vec(),
             ),
-            ("execution-status.schema.json", br#"{"type":"object"}"#.to_vec()),
+            (
+                "execution-status.schema.json",
+                br#"{"type":"object"}"#.to_vec(),
+            ),
         ]);
     }
     if native {

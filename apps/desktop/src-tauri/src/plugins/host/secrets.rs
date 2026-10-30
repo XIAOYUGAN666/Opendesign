@@ -179,20 +179,22 @@ impl<'a> BootstrapOwnerPermit<'a> {
         secret_revision: u64,
     ) -> Result<Self, PluginError> {
         let generation = process.execution_observation()?.0.generation;
-        if !process.is_running()? || generation == 0 || installed.generation.checked_add(1) != Some(generation)
+        if !process.is_running()?
+            || generation == 0
+            || installed.generation.checked_add(1) != Some(generation)
             || store_revision == 0
             || secret_revision > MAX_REVISION
         {
             return Err(PluginError::RevisionConflict);
         }
         let binding = super::connector_control::ConnectionBindingV1 {
-                package_id: installed.release.package_id.clone(),
-                release_digest: installed.archive_digest.clone(),
-                connector_instance_id: installed.connector_instance_id.clone(),
-                generation,
-                configuration_revision,
-                secret_revision,
-            };
+            package_id: installed.release.package_id.clone(),
+            release_digest: installed.archive_digest.clone(),
+            connector_instance_id: installed.connector_instance_id.clone(),
+            generation,
+            configuration_revision,
+            secret_revision,
+        };
         if process.owner_binding() != Some(&binding) {
             return Err(PluginError::AttachmentRejected);
         }
@@ -386,7 +388,10 @@ impl SecretStore {
             permit.store_revision,
             binding.configuration_revision,
             |configuration, _persist| {
-                let installed = self.installer.package_records()?.into_iter()
+                let installed = self
+                    .installer
+                    .package_records()?
+                    .into_iter()
                     .find(|record| record.release.package_id == binding.package_id)
                     .ok_or(PluginError::InvalidContract)?;
                 if installed.connector_instance_id != binding.connector_instance_id
@@ -443,7 +448,8 @@ impl SecretStore {
                     &value,
                 )?;
                 values.insert(definition.field_id.clone(), value);
-            } else if !allow_missing && rules.required_secret_fields.contains(&definition.field_id) {
+            } else if !allow_missing && rules.required_secret_fields.contains(&definition.field_id)
+            {
                 return Err(PluginError::MissingSecret);
             }
         }
