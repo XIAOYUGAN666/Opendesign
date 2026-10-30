@@ -58,7 +58,9 @@
     ".next/e2e-full-mcp/types/**/*.ts",
     ".next/e2e-full-mcp/dev/types/**/*.ts",
     ".next/e2e-mcp-final/types/**/*.ts",
-    ".next/e2e-mcp-final/dev/types/**/*.ts"
+    ".next/e2e-mcp-final/dev/types/**/*.ts",
+    ".next/e2e-reasoning-webpack/types/**/*.ts",
+    ".next/e2e-reasoning-webpack/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

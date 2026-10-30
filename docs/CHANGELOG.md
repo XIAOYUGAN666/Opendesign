@@ -37,6 +37,8 @@
 
 ### Changed
 
+- 修复 Responses 迁移后 DeepSeek 推理不可见：以官方 SDK 流和 LangChain 模型扩展点产出标准推理块；GPT 显式请求推理摘要，覆盖运行中、完成态和刷新回放。移除 DeepSeek 缓冲调用。
+
 - GPT-6 Luna 与 DeepSeek Flash/V4 Pro 改用官方 Responses 传输，MCP 工具图片按模型的公开能力和限制交付。交付失败保留图片与工具错误，Agent 可继续处理；Desktop 复用 assistant-ui 工具错误与图片预览组件。真实 Provider、Tauri WebView 和 Rhino 验收状态见[当前状态](status.md)。
 
 - 聊天附件接入官方 assistant-ui 适配器和现有 File/Image；原件保存在本地 API，Agent 可按模型能力读取图片/PDF或通过官方文件工具处理原件。MarkItDown 提供受限通用文本提取，保留 Knowledge/MinerU/Qdrant 边界；部署需更新数据库并构建提取 image。原生 WebView 验收与全仓回归限制见当前状态。

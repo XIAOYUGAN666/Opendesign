@@ -1,0 +1,171 @@
+[
+  {
+    "type": "response.created",
+    "sequence_number": 0,
+    "response": {
+      "id": "resp_reasoning_openai",
+      "object": "response",
+      "created_at": 1793300000,
+      "status": "in_progress",
+      "model": "gpt-6-luna",
+      "output": []
+    }
+  },
+  {
+    "type": "response.output_item.added",
+    "sequence_number": 1,
+    "output_index": 0,
+    "item": {
+      "type": "reasoning",
+      "id": "rs_1",
+      "summary": []
+    }
+  },
+  {
+    "type": "response.reasoning_summary_part.added",
+    "sequence_number": 2,
+    "item_id": "rs_1",
+    "output_index": 0,
+    "summary_index": 0,
+    "part": {
+      "type": "summary_text",
+      "text": ""
+    }
+  },
+  {
+    "type": "response.reasoning_summary_text.delta",
+    "sequence_number": 3,
+    "item_id": "rs_1",
+    "output_index": 0,
+    "summary_index": 0,
+    "delta": "Check "
+  },
+  {
+    "type": "response.reasoning_summary_text.delta",
+    "sequence_number": 4,
+    "item_id": "rs_1",
+    "output_index": 0,
+    "summary_index": 0,
+    "delta": "the drawing."
+  },
+  {
+    "type": "response.output_item.done",
+    "sequence_number": 5,
+    "output_index": 0,
+    "item": {
+      "type": "reasoning",
+      "id": "rs_1",
+      "summary": [
+        {
+          "type": "summary_text",
+          "text": "Check the drawing."
+        }
+      ]
+    }
+  },
+  {
+    "type": "response.output_item.added",
+    "sequence_number": 6,
+    "output_index": 1,
+    "item": {
+      "type": "message",
+      "id": "msg_1",
+      "role": "assistant",
+      "status": "in_progress",
+      "content": []
+    }
+  },
+  {
+    "type": "response.content_part.added",
+    "sequence_number": 7,
+    "item_id": "msg_1",
+    "output_index": 1,
+    "content_index": 0,
+    "part": {
+      "type": "output_text",
+      "text": "",
+      "annotations": []
+    }
+  },
+  {
+    "type": "response.output_text.delta",
+    "sequence_number": 8,
+    "item_id": "msg_1",
+    "output_index": 1,
+    "content_index": 0,
+    "delta": "Verified."
+  },
+  {
+    "type": "response.output_text.done",
+    "sequence_number": 9,
+    "item_id": "msg_1",
+    "output_index": 1,
+    "content_index": 0,
+    "text": "Verified."
+  },
+  {
+    "type": "response.output_item.done",
+    "sequence_number": 10,
+    "output_index": 1,
+    "item": {
+      "type": "message",
+      "id": "msg_1",
+      "role": "assistant",
+      "status": "completed",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "Verified.",
+          "annotations": []
+        }
+      ]
+    }
+  },
+  {
+    "type": "response.completed",
+    "sequence_number": 11,
+    "response": {
+      "id": "resp_reasoning_openai",
+      "object": "response",
+      "created_at": 1793300000,
+      "status": "completed",
+      "model": "gpt-6-luna",
+      "output": [
+        {
+          "type": "reasoning",
+          "id": "rs_1",
+          "summary": [
+            {
+              "type": "summary_text",
+              "text": "Check the drawing."
+            }
+          ]
+        },
+        {
+          "type": "message",
+          "id": "msg_1",
+          "role": "assistant",
+          "status": "completed",
+          "content": [
+            {
+              "type": "output_text",
+              "text": "Verified.",
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "usage": {
+        "input_tokens": 8,
+        "output_tokens": 6,
+        "total_tokens": 14,
+        "input_tokens_details": {
+          "cached_tokens": 0
+        },
+        "output_tokens_details": {
+          "reasoning_tokens": 4
+        }
+      }
+    }
+  }
+]

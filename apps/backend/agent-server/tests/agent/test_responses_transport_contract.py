@@ -11,6 +11,10 @@ import httpx
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_openai import ChatOpenAI
+from langchain_core.language_models.chat_models import BaseChatModel
+import openai
+from app.agent.params.model.deepseek_responses import DeepSeekResponses
+from tests.fixtures.responses.wire import response_for_request
 
 
 FIXTURE_ROOT = Path(__file__).parents[1] / "fixtures" / "responses"
@@ -52,7 +56,7 @@ def _model(
     provider: str,
     client: httpx.Client | None = None,
     async_client: httpx.AsyncClient | None = None,
-) -> ChatOpenAI:
+) -> BaseChatModel:
     if provider == "deepseek":
         model_name = "deepseek-flash"
         base_url = "https://api.deepseek.com"
@@ -62,25 +66,26 @@ def _model(
         base_url = "https://api.openai.com/v1"
         api_key = "synthetic-openai-key"
 
+    if provider == "deepseek":
+        return DeepSeekResponses(
+            model=model_name, api_key=api_key, max_retries=0,
+            client=openai.OpenAI(api_key=api_key, base_url=base_url, http_client=client),
+            async_client=openai.AsyncOpenAI(api_key=api_key, base_url=base_url, http_client=async_client),
+        )
     return ChatOpenAI(
         model=model_name,
         base_url=base_url,
         api_key=api_key,
         use_responses_api=True,
         output_version="responses/v1",
-        disable_streaming=provider == "deepseek",
         http_client=client,
         http_async_client=async_client,
         max_retries=0,
     )
 
 
-def _json_response(payload: dict[str, Any]) -> httpx.Response:
-    return httpx.Response(200, json=payload)
-
-
 @pytest.mark.parametrize("provider", ["openai", "deepseek"])
-def test_official_responses_adapter_serializes_mixed_tool_images_by_call_id(
+def test_responses_transport_serializes_mixed_tool_images_by_call_id(
     provider: str,
 ) -> None:
     requests: list[dict[str, Any]] = []
@@ -88,7 +93,7 @@ def test_official_responses_adapter_serializes_mixed_tool_images_by_call_id(
     def respond(request: httpx.Request) -> httpx.Response:
         assert request.url.path.endswith("/responses")
         requests.append(json.loads(request.content))
-        return _json_response(_text_response(model="gpt-6-luna" if provider == "openai" else "deepseek-flash"))
+        return response_for_request(request, _text_response(model="gpt-6-luna" if provider == "openai" else "deepseek-flash"))
 
     client = httpx.Client(transport=httpx.MockTransport(respond))
     model = _model(provider=provider, client=client)
@@ -167,8 +172,8 @@ def test_official_responses_adapter_serializes_mixed_tool_images_by_call_id(
     [
         (
             "openai",
-            {"reasoning": {"effort": "high", "summary": "auto"}},
-            {"effort": "high", "summary": "auto"},
+            {"reasoning": {"effort": "high", "summary": "detailed"}},
+            {"effort": "high", "summary": "detailed"},
         ),
         (
             "deepseek",
@@ -186,7 +191,7 @@ def test_model_reasoning_selection_uses_provider_responses_fields(
 
     def respond(request: httpx.Request) -> httpx.Response:
         requests.append(json.loads(request.content))
-        return _json_response(_text_response())
+        return response_for_request(request, _text_response())
 
     client = httpx.Client(transport=httpx.MockTransport(respond))
     _model(provider=provider, client=client).bind(**bind_kwargs).invoke(
@@ -205,7 +210,7 @@ def test_deepseek_plaintext_reasoning_survives_stateless_tool_round_trip() -> No
     def respond(request: httpx.Request) -> httpx.Response:
         requests.append(json.loads(request.content))
         response = DEEPSEEK_TOOL_RESPONSE if len(requests) == 1 else _text_response()
-        return _json_response(response)
+        return response_for_request(request, response)
 
     client = httpx.Client(transport=httpx.MockTransport(respond))
     model = _model(provider="deepseek", client=client)
@@ -251,7 +256,7 @@ def test_openai_stateless_tool_round_trip_replays_encrypted_reasoning() -> None:
     def respond(request: httpx.Request) -> httpx.Response:
         requests.append(json.loads(request.content))
         if len(requests) == 1:
-            return _json_response(
+            return response_for_request(request,
                 {
                     "id": "resp_openai_tool",
                     "object": "response",
@@ -282,7 +287,7 @@ def test_openai_stateless_tool_round_trip_replays_encrypted_reasoning() -> None:
                     },
                 }
             )
-        return _json_response(_text_response(model="gpt-6-luna"))
+        return response_for_request(request, _text_response(model="gpt-6-luna"))
 
     client = httpx.Client(transport=httpx.MockTransport(respond))
     model = _model(provider="openai", client=client).model_copy(
@@ -327,7 +332,7 @@ def test_legacy_deepseek_reasoning_content_is_not_replayed_to_responses() -> Non
 
     def respond(request: httpx.Request) -> httpx.Response:
         requests.append(json.loads(request.content))
-        return _json_response(_text_response())
+        return response_for_request(request, _text_response())
 
     client = httpx.Client(transport=httpx.MockTransport(respond))
     model = _model(provider="deepseek", client=client)
@@ -352,12 +357,12 @@ def test_legacy_deepseek_reasoning_content_is_not_replayed_to_responses() -> Non
     client.close()
 
 
-def test_deepseek_buffered_stream_preserves_reasoning_tool_arguments_and_usage() -> None:
+def test_deepseek_stream_preserves_reasoning_tool_arguments_and_usage() -> None:
     requests: list[dict[str, Any]] = []
 
     def respond(request: httpx.Request) -> httpx.Response:
         requests.append(json.loads(request.content))
-        return _json_response(DEEPSEEK_TOOL_RESPONSE)
+        return response_for_request(request, DEEPSEEK_TOOL_RESPONSE)
 
     client = httpx.Client(
         transport=httpx.MockTransport(respond)
@@ -371,17 +376,12 @@ def test_deepseek_buffered_stream_preserves_reasoning_tool_arguments_and_usage()
         message += chunk
 
     assert len(requests) == 1
-    assert requests[0].get("stream") is not True
+    assert requests[0].get("stream") is True
     reasoning_blocks = [
         block for block in message.content if block.get("type") == "reasoning"
     ]
     assert len(reasoning_blocks) == 1
-    assert reasoning_blocks[0].get("content") == [
-        {
-            "type": "reasoning_text",
-            "text": "I should inspect the returned image.",
-        }
-    ], {
+    assert reasoning_blocks[0].get("reasoning") == "I should inspect the returned image.", {
         "chunks": [chunk.model_dump() for chunk in chunks],
         "combined": message.model_dump(),
     }
@@ -403,13 +403,13 @@ def test_deepseek_buffered_stream_preserves_reasoning_tool_arguments_and_usage()
     client.close()
 
 
-def test_deepseek_ainvoke_and_astream_use_official_buffered_responses() -> None:
+def test_deepseek_ainvoke_and_astream_use_official_streaming_responses() -> None:
     async def exercise() -> None:
         requests: list[dict[str, Any]] = []
 
         async def respond(request: httpx.Request) -> httpx.Response:
             requests.append(json.loads(request.content))
-            return _json_response(DEEPSEEK_TOOL_RESPONSE)
+            return response_for_request(request, DEEPSEEK_TOOL_RESPONSE)
 
         client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
         model = _model(provider="deepseek", async_client=client)
@@ -419,12 +419,12 @@ def test_deepseek_ainvoke_and_astream_use_official_buffered_responses() -> None:
         streamed = [chunk async for chunk in model.astream(messages)]
 
         assert len(requests) == 2
-        assert all(request.get("stream") is not True for request in requests)
+        assert all(request.get("stream") is True for request in requests)
         assert invoked.tool_calls[0]["id"] == "call_image_1"
         assert "I should inspect the returned image." in str(invoked.content)
         assert streamed
-        assert "I should inspect the returned image." in str(
-            [chunk.content for chunk in streamed]
+        assert "I should inspect the returned image." == "".join(
+            block.get("reasoning", "") for chunk in streamed for block in chunk.content
         )
         await client.aclose()
 
@@ -445,7 +445,7 @@ def test_deepseek_failed_terminal_event_surfaces_provider_error() -> None:
         },
     }
     client = httpx.Client(
-        transport=httpx.MockTransport(lambda _: _json_response(failed))
+        transport=httpx.MockTransport(lambda request: response_for_request(request, failed))
     )
     model = _model(provider="deepseek", client=client)
 

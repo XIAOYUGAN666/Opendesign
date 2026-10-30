@@ -45,7 +45,7 @@ def _reasoning_bind_kwargs(selection: ModelSelection) -> dict[str, object]:
     if provider == "openai":
         if effort == "none":
             return {"reasoning": {"effort": "none"}}
-        return {"reasoning": {"effort": effort, "summary": "auto"}}
+        return {"reasoning": {"effort": effort, "summary": "detailed"}}
     if provider == "deepseek":
         return {"reasoning_effort": effort}
     return {}

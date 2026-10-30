@@ -112,12 +112,8 @@ def test_unsupported_tool_pdf_is_reported_without_projecting_its_encoded_bytes()
 
 
 def test_supported_flash_image_remains_standard_and_is_not_wrapped() -> None:
-    model = ChatOpenAI(
-        model="deepseek-flash",
-        api_key="fixture",
-        base_url="https://api.deepseek.com",
-        use_responses_api=True,
-    )
+    from app.agent.params.model.factory import create_model
+    model = create_model("deepseek:deepseek-flash", MODEL_ENV)
     original = ToolMessage(
         content=[IMAGE_BLOCK], tool_call_id="capture-call", artifact={"keep": True}
     )

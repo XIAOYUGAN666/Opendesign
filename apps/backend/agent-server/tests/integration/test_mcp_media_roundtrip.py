@@ -12,7 +12,10 @@ from fastmcp.utilities.types import Image
 from langchain.agents import create_agent
 from langchain.mcp import MCPAdapter
 from langchain_core.messages import HumanMessage
-from langchain_openai import ChatOpenAI
+import openai
+from app.agent.params.model.deepseek_responses import DeepSeekResponses
+from tests.fixtures.responses.wire import response_for_request
+from langgraph.checkpoint.memory import InMemorySaver
 
 from app.agent.params.context_schema.schema import AgentRuntimeContext
 from app.agent.params.middleware.tool_media import ToolMediaMiddleware
@@ -27,10 +30,6 @@ PNG_BYTES = (
     + (1).to_bytes(4, "big")
     + b"\x08\x06\x00\x00\x00"
 )
-
-
-def _response(payload: dict[str, Any]) -> httpx.Response:
-    return httpx.Response(200, json=payload)
 
 
 def _tool_response(tool_name: str) -> dict[str, Any]:
@@ -75,8 +74,8 @@ async def test_official_mcp_adapter_image_reaches_responses_function_output() ->
         payload = json.loads(request.content)
         requests.append(payload)
         if len(requests) == 1:
-            return _response(_tool_response("capture_viewport"))
-        return _response(
+            return response_for_request(request, _tool_response("capture_viewport"))
+        return response_for_request(request,
             {
                 "id": "resp_mcp_final",
                 "object": "response",
@@ -110,15 +109,9 @@ async def test_official_mcp_adapter_image_reaches_responses_function_output() ->
         )
 
     async_client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
-    model = ChatOpenAI(
-        model="deepseek-flash",
-        api_key="synthetic-deepseek-key",
-        base_url="https://api.deepseek.com",
-        use_responses_api=True,
-        output_version="responses/v1",
-        disable_streaming=True,
-        http_async_client=async_client,
-        max_retries=0,
+    model = DeepSeekResponses(
+        model="deepseek-flash", api_key="synthetic-deepseek-key", max_retries=0,
+        async_client=openai.AsyncOpenAI(api_key="synthetic-deepseek-key", base_url="https://api.deepseek.com", http_client=async_client),
     )
 
     async with MCPAdapter(mcp) as adapter:
@@ -127,10 +120,12 @@ async def test_official_mcp_adapter_image_reaches_responses_function_output() ->
             model=model,
             tools=tools,
             middleware=[ToolMediaMiddleware(MODEL_ENV)],
+            checkpointer=InMemorySaver(),
         )
         result = await graph.ainvoke(
             {"messages": [HumanMessage(content="Capture the viewport.")]},
             context=AgentRuntimeContext(model="deepseek:deepseek-flash"),
+            config={"configurable": {"thread_id": "mcp-stream-checkpoint"}},
         )
 
     assert len(requests) == 2

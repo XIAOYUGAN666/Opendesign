@@ -7,6 +7,7 @@ import struct
 from typing import Annotated
 from uuid import UUID
 import inspect
+import os
 import zlib
 
 from langchain_core.runnables import ensure_config
@@ -326,6 +327,25 @@ async def complete_node(state: ChatState) -> dict[str, object]:
     """Emit the final answer after a checkpointable streaming interval."""
 
     user_text = " ".join(str(message.content) for message in state["messages"])
+    if "验收真实 Responses 思考" in _prompt(state):
+        if os.getenv("RUN_RESPONSES_REASONING_E2E") != "1":
+            raise RuntimeError("Live Responses browser fixture requires explicit opt-in")
+        from app.agent.params.model.factory import create_model
+        from app.agent.params.model.environment import load_model_environment
+        model_id = "openai:gpt-6-luna" if "openai" in _prompt(state) else "deepseek:deepseek-flash"
+        model = create_model(model_id, load_model_environment())
+        model = model.bind(reasoning={"effort": "high", "summary": "detailed"}) if model_id.startswith("openai:") else model.bind(reasoning_effort="high")
+        answer = await model.ainvoke([HumanMessage(content=(
+            "Find and verify the shortest Hamiltonian tour starting at A for the symmetric distances "
+            "AB=12 AC=7 AD=18 AE=13 AF=9 BC=14 BD=8 BE=16 BF=11 CD=10 CE=6 CF=15 DE=17 DF=5 EF=19. "
+            "Work carefully, enumerate valid competitors internally, return the best tour and total length."
+        ))])
+        return {"messages": [RemoveMessage(id=_answer_id(state, "workbench-answer")), answer]}
+    if "验证 Responses 流式思考" in _prompt(state):
+        from tests.fixtures.responses.reasoning_model import invoke_reasoning_wire
+        provider = "deepseek" if "deepseek" in _prompt(state) else "openai"
+        answer = await invoke_reasoning_wire(provider, _answer_id(state, "reasoning-wire"), state["messages"])
+        return {"messages": [RemoveMessage(id=_answer_id(state, "workbench-answer")), answer]}
     if "验证思维链" in _prompt(state):
         await asyncio.sleep(1)
         return {"messages": [AIMessage(id="chain-reasoning", content=[

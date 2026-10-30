@@ -12,6 +12,7 @@ from typing import Any
 
 from langchain_core.runnables import RunnableBinding
 from langchain_openai import ChatOpenAI
+from app.agent.params.model.deepseek_responses import DeepSeekResponses
 
 DEEPSEEK_RESPONSES_LIMITS_URL = "https://api-docs.deepseek.com/guides/responses_api/"
 DEEPSEEK_VISION_LIMITS_URL = "https://api-docs.deepseek.com/guides/vision/"
@@ -64,17 +65,17 @@ _MIME_FORMAT = {mime_type: image_format for image_format, mime_type in _FORMAT_M
 def media_limits(model) -> MediaLimits:
     while isinstance(model, RunnableBinding):
         model = model.bound
-    if not isinstance(model, ChatOpenAI):
+    if not isinstance(model, (ChatOpenAI, DeepSeekResponses)):
         return MediaLimits()
 
-    endpoint = urlsplit(model.openai_api_base or "https://api.openai.com/v1")
+    endpoint = urlsplit(model.base_url if isinstance(model, DeepSeekResponses) else model.openai_api_base or "https://api.openai.com/v1")
     if endpoint.scheme != "https":
         return MediaLimits()
 
     if (
-        endpoint.hostname == "api.deepseek.com"
-        and model.model_name == "deepseek-flash"
-        and model.use_responses_api
+        isinstance(model, DeepSeekResponses)
+        and endpoint.hostname == "api.deepseek.com"
+        and model.model == "deepseek-flash"
     ):
         return MediaLimits(
             source_url=DEEPSEEK_RESPONSES_LIMITS_URL,
@@ -89,7 +90,7 @@ def media_limits(model) -> MediaLimits:
             max_request_body_bytes=48 * 1024 * 1024,
         )
 
-    if endpoint.hostname == "api.openai.com" and model.model_name == "gpt-6-luna":
+    if isinstance(model, ChatOpenAI) and endpoint.hostname == "api.openai.com" and model.model_name == "gpt-6-luna":
         return MediaLimits(
             source_url=OPENAI_IMAGE_LIMITS_URL,
             checked_on=LIMITS_CHECKED_ON,

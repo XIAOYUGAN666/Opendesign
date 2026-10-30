@@ -219,3 +219,43 @@ test("shows a media delivery error, the captured image, and the later tool resul
 function _viewportBase64Marker() {
   return "iVBORw0KGgoAAAANSUhEUgAA";
 }
+
+for (const provider of ["deepseek", "openai"]) {
+  test(`${provider} streams Responses reasoning and restores it after completion and reload`, async ({
+    page,
+  }) => {
+    const title = `验证 Responses 流式思考 ${provider}`;
+    await start(page, title);
+    await expect(page.getByText("Check", { exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByText("Verified.", { exact: true })).toBeHidden();
+    await expect(
+      page.getByText("Check the drawing.", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("Verified.", { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
+    await trigger(page).click();
+    const reasoning = page.locator('[data-slot="reasoning-trigger"]');
+    await expect(reasoning).toBeVisible();
+    if ((await reasoning.getAttribute("aria-expanded")) !== "true")
+      await reasoning.click();
+    await expect(
+      page.getByText("Check the drawing.", { exact: true }),
+    ).toBeVisible();
+    await page.reload();
+    await page
+      .getByRole("navigation", { name: "主导航" })
+      .getByRole("button", { name: title, exact: true })
+      .click();
+    await expect(page.getByText("Verified.", { exact: true })).toBeVisible();
+    await trigger(page).click();
+    await expect(reasoning).toBeVisible();
+    if ((await reasoning.getAttribute("aria-expanded")) !== "true")
+      await reasoning.click();
+    await expect(
+      page.getByText("Check the drawing.", { exact: true }),
+    ).toBeVisible();
+  });
+}

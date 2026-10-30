@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 
 from langchain_core.runnables import RunnableBinding
 from langchain_openai import ChatOpenAI
+from app.agent.params.model.deepseek_responses import DeepSeekResponses
 
 
 @dataclass(frozen=True)
@@ -15,11 +16,6 @@ class MediaCapabilities:
     tool_pdf: bool = False
 
 
-def _deepseek_endpoint(model: ChatOpenAI) -> bool:
-    endpoint = urlsplit(model.openai_api_base or "")
-    return endpoint.scheme == "https" and endpoint.hostname == "api.deepseek.com"
-
-
 def _openai_endpoint(model: ChatOpenAI) -> bool:
     endpoint = urlsplit(model.openai_api_base or "https://api.openai.com/v1")
     return endpoint.scheme == "https" and endpoint.hostname == "api.openai.com"
@@ -28,12 +24,12 @@ def _openai_endpoint(model: ChatOpenAI) -> bool:
 def model_capabilities(model) -> MediaCapabilities:
     while isinstance(model, RunnableBinding):
         model = model.bound
-    if not isinstance(model, ChatOpenAI):
-        return MediaCapabilities()
-
-    if _deepseek_endpoint(model):
-        if model.model_name == "deepseek-flash":
+    if isinstance(model, DeepSeekResponses):
+        endpoint = urlsplit(model.base_url)
+        if endpoint.scheme == "https" and endpoint.hostname == "api.deepseek.com" and model.model == "deepseek-flash":
             return MediaCapabilities(images=True, tool_images=True)
+        return MediaCapabilities()
+    if not isinstance(model, ChatOpenAI):
         return MediaCapabilities()
 
     if not _openai_endpoint(model):

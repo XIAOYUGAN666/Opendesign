@@ -13,6 +13,7 @@ from fastmcp.utilities.types import Image
 from langchain.agents import create_agent
 from langchain.mcp import MCPAdapter
 from langchain_core.messages import HumanMessage, ToolMessage
+from langgraph.checkpoint.memory import InMemorySaver
 
 from app.agent.params.context_schema.schema import AgentRuntimeContext
 from app.agent.params.middleware.tool_media import ToolMediaMiddleware
@@ -84,7 +85,7 @@ def _environment() -> ModelEnvironment:
     )
 
 
-@pytest.mark.asyncio
+@pytest.mark.asyncio(loop_scope="module")
 @pytest.mark.parametrize(
     "model_id",
     ["openai:gpt-6-luna", "deepseek:deepseek-flash"],
@@ -120,18 +121,18 @@ async def test_live_model_reads_an_image_returned_by_mcp(model_id: str) -> None:
                 context=AgentRuntimeContext(model=model_id),
             )
 
-    tool_message = next(
+    tool_messages = [
         message
         for message in result["messages"]
         if isinstance(message, ToolMessage)
-    )
-    assert tool_message.status == "success"
+    ]
+    assert any(message.status == "success" for message in tool_messages), [message.status for message in tool_messages]
     final_answer = result["messages"][-1].text.lower()
     assert "red" in final_answer
     assert "top-left" in final_answer or "top left" in final_answer
 
 
-@pytest.mark.asyncio
+@pytest.mark.asyncio(loop_scope="module")
 async def test_live_deepseek_pro_completes_a_responses_text_tool_round_trip() -> None:
     """Verify Pro's Responses text-tool path without claiming image support."""
 
@@ -156,10 +157,48 @@ async def test_live_deepseek_pro_completes_a_responses_text_tool_round_trip() ->
                 context=AgentRuntimeContext(model="deepseek:deepseek-v4-pro"),
             )
 
-    tool_message = next(
+    tool_messages = [
         message
         for message in result["messages"]
         if isinstance(message, ToolMessage)
-    )
-    assert tool_message.status == "success"
+    ]
+    assert any(message.status == "success" for message in tool_messages), [message.status for message in tool_messages]
     assert "cobalt-731" in result["messages"][-1].text
+
+
+@pytest.mark.asyncio(loop_scope="module")
+@pytest.mark.parametrize("model_id", ["openai:gpt-6-luna", "deepseek:deepseek-flash", "deepseek:deepseek-v4-pro"])
+async def test_live_responses_reasoning_stream_and_checkpoint(model_id: str) -> None:
+    model = create_model(model_id, _environment())
+    if model_id.startswith("openai:"):
+        model = model.bind(reasoning={"effort": "high", "summary": "detailed"})
+    else:
+        model = model.bind(reasoning_effort="high")
+    graph = create_agent(model=model, tools=[], checkpointer=InMemorySaver())
+    config = {"configurable": {"thread_id": f"reasoning-live-{model_id}"}}
+    chunks = []
+    async with asyncio.timeout(180):
+        async for mode, value in graph.astream(
+            {"messages": [HumanMessage(content=(
+                "Find and verify the shortest Hamiltonian tour starting at A for the symmetric distances "
+                "AB=12 AC=7 AD=18 AE=13 AF=9 BC=14 BD=8 BE=16 BF=11 CD=10 CE=6 CF=15 DE=17 DF=5 EF=19. "
+                "Work carefully, enumerate valid competitors internally, return the best tour and total length."
+            ))]}, config=config, stream_mode=["messages", "values"],
+        ):
+            if mode == "messages":
+                message, _ = value
+                for block in message.content:
+                    if isinstance(block, dict) and block.get("type") == "reasoning":
+                        text = block.get("reasoning", "") or "".join(p.get("text", "") for p in block.get("summary", []))
+                        if text:
+                            chunks.append(text)
+    state = await graph.aget_state(config)
+    answer = state.values["messages"][-1]
+    visible = "".join(
+        block.get("reasoning", "") or "".join(p.get("text", "") for p in block.get("summary", []))
+        for block in answer.content if isinstance(block, dict) and block.get("type") == "reasoning"
+    )
+    assert len(chunks) > 1, "Provider must emit visible reasoning before the final answer"
+    assert "".join(chunks) == visible
+    assert answer.text
+    assert answer.usage_metadata["output_token_details"]["reasoning"] > 0

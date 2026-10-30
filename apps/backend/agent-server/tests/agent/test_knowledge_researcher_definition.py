@@ -114,7 +114,7 @@ def test_fixed_luna_model_uses_official_responses_transport() -> None:
     )
     assert model.model_name == "gpt-6-luna"
     assert model.use_responses_api is True
-    assert model.reasoning_effort == "low"
+    assert model.reasoning == {"effort": "low", "summary": "detailed"}
 
 
 async def test_child_run_deadline_is_private_but_persisted_for_resume(

@@ -33,8 +33,10 @@ def create_luna_research_model(model_environment: ModelEnvironment) -> ChatOpenA
     return ChatOpenAI(
         model="gpt-6-luna",
         api_key=model_environment.openai_api_key,
-        reasoning_effort="low",
-        **MODEL_INIT_KWARGS["openai:gpt-6-luna"],
+        **{
+            **MODEL_INIT_KWARGS["openai:gpt-6-luna"],
+            "reasoning": {"effort": "low", "summary": "detailed"},
+        },
     )
 
 

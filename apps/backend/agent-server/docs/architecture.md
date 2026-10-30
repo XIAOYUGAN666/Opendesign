@@ -22,13 +22,17 @@ Auth 的 Thread metadata、API runtime-binding 及 Workspace runtime 的 Thread/
 
 `AttachmentMiddleware` claim 官方 opaque file ID，只对 model request 副本 hydrate；checkpoint 保留 ID。模型选择、Composer references 先执行，hydrate 后进入官方 FilesystemMiddleware；附件内容不成为显式技能/插件选择。直接附件文本提取仍合计限制为 32 KiB；图片不再使用应用自定的 10 MiB budget。`media_limits.py` 按供应商、模型、HTTPS endpoint 与输入方式记录公开限制来源，未公布的字段保持 `None`，预检不替供应商补设阈值。
 
-主 Agent 与通用子 Agent 通过 `ToolMediaMiddleware` 检查 MCP/工具返回的图片，并只投影本轮模型请求副本。Responses 模型将标准 ToolMessage 的混合文字/图片结果交给官方 `langchain-openai` 编码为 `function_call_output` 内容数组；checkpoint 仍保留 LangChain 消息、`tool_call_id` 与原 artifact，不依赖供应商 conversation 或 `previous_response_id`。GPT-6 Luna 使用 `store=False` 并包含加密 reasoning 内容，以支持从本地 checkpoint 重新构建请求。DeepSeek Flash/V4 Pro 使用官方 `ChatOpenAI` Responses 适配器；DeepSeek 路径关闭增量流并通过官方完整响应调用，避免安装适配器不能解析 DeepSeek 专有 reasoning stream event 时丢失推理或工具项。当前 Agent 锁定 `langchain-openai==1.7.3` 与 `langchain-core==1.7.0`，旧 `langchain-deepseek` 和自定义 Chat Completions 适配器已删除。
+主 Agent 与通用子 Agent 通过 `ToolMediaMiddleware` 检查 MCP/工具返回的图片，并只投影本轮模型请求副本。GPT 的标准 ToolMessage 混合文字/图片结果由官方 `langchain-openai` 编码，DeepSeek 由模型适配按官方 Responses 合同编码为 `function_call_output` 内容数组；checkpoint 仍保留 LangChain 消息、`tool_call_id` 与原 artifact，不依赖供应商 conversation 或 `previous_response_id`。GPT-6 Luna 使用 `store=False` 并包含加密 reasoning 内容，以支持从本地 checkpoint 重新构建请求。
+
+GPT 使用官方 `ChatOpenAI` 流式 Responses，启用推理时请求 `reasoning.summary="detailed"`，显式 none 不请求摘要；知识子 Agent 也使用 Responses 的 `reasoning` 对象。DeepSeek Flash/V4 Pro 由 `deepseek_responses.py` 实现官方 `BaseChatModel` 扩展点，经官方 OpenAI SDK 的 `responses.create(stream=True)` 直接消费 DeepSeek 的 `reasoning_text`、文字、工具参数及终止事件，输出 LangChain 标准 reasoning/text/tool-call chunks。同步、异步与非流式调用方均走这一条流，不再缓冲完整响应；EOF 缺少终止事件报模型错误，关闭或取消时关闭 SDK 流。checkpoint 中的标准 reasoning 内容可直接交给 assistant-ui，下一次请求再编码为 DeepSeek 原生 reasoning item。没有私有解析器覆写、site-packages patch、旧 Chat Completions 分支或回退。
+
+核对的官方 `langchain-deepseek==1.1.1` 仍处理 Chat Completions 消息和推理字段，不能直接满足 Responses 工具图片及推理流；`langchain-openai==1.7.3` 的推理流也只处理 OpenAI 摘要事件。Agent 显式依赖官方 OpenAI SDK，保留 `langchain-core==1.7.0`。
 
 工具执行成功但图片无效、不受所选模型支持或超出已公开图片限制时，以及模型不支持的工具 PDF，middleware 把对应模型输入媒体替换为明确失败文字，将原始 `content` 与既有 `artifact` 包进版本化 `MediaDeliveryArtifactV1`，并设置标准 `ToolMessage.status="error"`。模型可根据真实错误决定后续操作；middleware 不取消 Run、不伪造最终答案，也不重新执行已完成工具。普通工具错误继续由原工具与 LangChain error status 表达。未知供应商限制留给实际模型响应处理。
 
 `AttachmentBackend` 是只读 `BackendProtocol`，挂在 `/attachments/`，沿用官方文件工具；读取不启动 E2B。既有授权 execute 前才复制原件到当前 generation，复制失败不执行命令。输入副本不进入 `/workspace` ChangeSet。真实模型/E2B 合成探针与原生 UI 验收分别记录。
 
-最后核实：2026-10-29
+最后核实：2026-10-30
 
 作用域：`apps/backend/agent-server`。本文只记录当前 Agent Server 的 LangGraph 实现；目标系统形态见仓库级 [目标架构](../../../../docs/architecture/target-architecture.md)。
 

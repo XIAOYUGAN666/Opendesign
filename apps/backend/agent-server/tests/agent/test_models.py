@@ -3,6 +3,7 @@ import logging
 import pytest
 from langgraph.runtime import Runtime
 from langchain_openai import ChatOpenAI
+from app.agent.params.model.deepseek_responses import DeepSeekResponses
 
 from app.agent.params.context_schema import AgentRuntimeContext
 import app.agent.params.middleware.runtime.model as runtime_model
@@ -178,17 +179,16 @@ def test_create_model_uses_fixed_catalog_kwargs_and_provider_key(monkeypatch: py
         ("deepseek:deepseek-v4-pro", "deepseek-v4-pro"),
     ],
 )
-def test_deepseek_models_use_official_responses_adapter_and_endpoint(
+def test_deepseek_models_use_native_responses_transport_and_endpoint(
     model_id: str, provider_model: str
 ) -> None:
     model = create_model(model_id, MODEL_ENV)
 
-    assert isinstance(model, ChatOpenAI)
-    assert model.model_name == provider_model
-    assert model.openai_api_base.rstrip("/") == "https://api.deepseek.com"
-    assert model.use_responses_api is True
-    assert model.disable_streaming is True
-    assert model.openai_api_key.get_secret_value() == "deepseek"
+    assert isinstance(model, DeepSeekResponses)
+    assert model.model == provider_model
+    assert model.base_url.rstrip("/") == "https://api.deepseek.com"
+    assert model.disable_streaming is False
+    assert model.api_key.get_secret_value() == "deepseek"
 
 
 @pytest.mark.asyncio
@@ -240,10 +240,10 @@ async def test_runtime_model_middleware_records_selection_in_runnable_metadata(m
 
     assert handler_called is True
     assert result == {
-        "model": ("bound-model", {"reasoning": {"effort": "low", "summary": "auto"}})
+        "model": ("bound-model", {"reasoning": {"effort": "low", "summary": "detailed"}})
     }
     assert fake_model.bound_kwargs == {
-        "reasoning": {"effort": "low", "summary": "auto"}
+        "reasoning": {"effort": "low", "summary": "detailed"}
     }
     assert config["metadata"]["context.model"] == "openai:gpt-6-luna"
     assert config["metadata"]["context.reasoning_effort"] == "low"
