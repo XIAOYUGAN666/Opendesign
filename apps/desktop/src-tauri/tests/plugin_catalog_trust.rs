@@ -199,14 +199,14 @@ fn compiled_publisher_policy_is_typed_closed_and_contains_both_current_roots() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|value| value == "rfem-timber-engineering")
+            .all(|value| value != "rfem-timber-engineering")
     );
     assert!(
         base["publishers"]["rfem-publisher-v1"]["scope"]["marketplacePackages"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|value| value == "rfem-timber-engineering")
+            .all(|value| value != "rfem-timber-engineering")
     );
     assert!(base["publishers"].get("rhino-publisher-v1").is_some());
     for kind in 0..5 {

@@ -270,11 +270,12 @@ def test_skills_mount_uses_managed_snapshot_only(
     assert isinstance(skills_backend, FilesystemBackend)
     assert skills_backend.virtual_mode is True
     assert skills_backend.cwd.resolve() != (agent_server_root / "skills").resolve()
-    assert not (skills_backend.cwd / "rfem-timber-engineering" / "SKILL.md").exists()
+    assert not (skills_backend.cwd / "example-skill" / "SKILL.md").exists()
     listing = backend.ls("/skills/")
-    assert listing.error is None
-    listed_skill_paths = {entry["path"] for entry in listing.entries if entry["is_dir"]}
-    assert listed_skill_paths == set()
+    if listing.error is not None:
+        assert listing.error == "Path '/': path_not_found"
+    else:
+        assert not listing.entries
 
     memory_backend = backend.routes["/memories/"]
     assert isinstance(memory_backend, FilesystemBackend)

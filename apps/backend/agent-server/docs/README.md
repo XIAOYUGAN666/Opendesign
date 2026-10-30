@@ -42,7 +42,6 @@ suite 覆盖 graph export、parameter boundary、Runtime Context、model/native-
 
 ## 当前资源
 
-- skills/rfem-timber-engineering/SKILL.md 是唯一内置 domain skill，提供 RFEM timber-engineering instruction；不是 callable tool 或 workflow engine。
 - memories/AGENTS.md 是当前手工维护的 memory resource，以只读方式挂载在 /memories/AGENTS.md。
 
 ## 延伸阅读

@@ -328,6 +328,30 @@ impl PublisherTrust {
         merge_revocations(&mut self.revoked_archives, archives);
     }
 
+    /// Exact published proofs are readable during checkpoint replay only. This
+    /// does not authorize a market refresh, package installation or execution.
+    pub(crate) fn verify_recorded_market_signature(
+        &self,
+        key_id: &str,
+        bytes: &[u8],
+        signature: &str,
+    ) -> Result<(), PluginError> {
+        let digest = sha256(bytes);
+        if key_id != PUBLISHER_RFEM_V1_KEY_ID
+            || ![
+                "sha256:55ae416ef71f0080d8b5ceddfb7b8155a2375a3d78e21abe8c6615ac3c7187d7",
+                "sha256:be2cdb931c035d3548d1158866140283470acede784f3de16d4959d877111eb5",
+                "sha256:0be66ccff7a8af0f262b0a43333cec5a065196c3263d95fc318897680720bce3",
+                "sha256:3386fccb2e27fa728d3f890573d58991eb5c004c0958a89f45fb470ae6a6bb5d",
+                "sha256:82d0e6be4824fefdcfdb6abc22f9a50ec8cde716195431cfc42a96e52371c5f0",
+            ]
+            .contains(&digest.as_str())
+        {
+            return Err(PluginError::UntrustedRelease);
+        }
+        self.verify_signature(key_id, bytes, signature)
+    }
+
     pub(crate) fn verify_market_signature(
         &self,
         key_id: &str,

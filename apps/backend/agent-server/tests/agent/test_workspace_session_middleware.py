@@ -120,8 +120,8 @@ async def test_workspace_session_middleware_marks_file_tool_and_model_output() -
 @pytest.mark.parametrize(
     ("name", "args"),
     [
-        ("read_file", {"file_path": "/skills/rfem-timber-engineering/SKILL.md"}),
-        ("ls", {"path": "/skills/rfem-timber-engineering"}),
+        ("read_file", {"file_path": "/skills/example-skill/SKILL.md"}),
+        ("ls", {"path": "/skills/example-skill"}),
         ("grep", {"pattern": "timber", "path": "/memories"}),
         ("glob", {"pattern": "*.md", "path": "/conversation_history"}),
     ],
@@ -171,21 +171,21 @@ async def test_workspace_skill_read_returns_file_without_creating_e2b(tmp_path: 
         raise AssertionError("local skill read must not create an execution session")
 
     scope = WorkspaceRunScope(forbidden_session_factory)
-    skill_file = tmp_path / "rfem-timber-engineering" / "SKILL.md"
+    skill_file = tmp_path / "example-skill" / "SKILL.md"
     skill_file.parent.mkdir()
-    skill_file.write_text("# rfem-timber-engineering\n", encoding="utf-8")
+    skill_file.write_text("# example-skill\n", encoding="utf-8")
     backend = create_backend_param(backend=scope.backend, skills_root=tmp_path)
 
     class Request:
         tool_call = {
             "name": "read_file",
-            "args": {"file_path": "/skills/rfem-timber-engineering/SKILL.md"},
+            "args": {"file_path": "/skills/example-skill/SKILL.md"},
         }
 
     async def handler(_request):
-        return await backend.aread("/skills/rfem-timber-engineering/SKILL.md", 0, 5)
+        return await backend.aread("/skills/example-skill/SKILL.md", 0, 5)
 
     result = await WorkspaceSessionMiddleware(scope).awrap_tool_call(Request(), handler)
     assert result.file_data is not None
-    assert "rfem-timber-engineering" in result.file_data["content"].lower()
+    assert "example-skill" in result.file_data["content"].lower()
     assert scope.started is False

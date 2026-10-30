@@ -13,10 +13,7 @@ async function prepareSkill(page: Page, count = 1) {
         hostGeneration: "fixture",
         hostRevision: 1,
         skills: Array.from({ length: count }, (_, index) => ({
-          id:
-            index === 0
-              ? "rfem-timber-engineering"
-              : `reference-fixture-${index}`,
+          id: `package-0000000000000000--example-${index}`,
           digest: `sha256:${"0".repeat(64)}`,
           synced: true,
           enabled: true,
@@ -24,16 +21,7 @@ async function prepareSkill(page: Page, count = 1) {
       },
     }),
   );
-  await page.goto("/plugins/skills");
-  await page.getByRole("button", { name: "查看技能 RFEM 木结构工程" }).click();
-  await page.getByRole("button", { name: "安装", exact: true }).click();
-  await page.getByRole("button", { name: "确认", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "卸载", exact: true }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "关闭详情" }).click();
-  await page.getByRole("button", { name: "新对话", exact: true }).click();
-  await expect(page).toHaveURL(/\/$/u);
+  await page.goto("/");
 }
 
 test("composition Enter does not select, and official clipboard preserves directive identity", async ({
@@ -55,10 +43,10 @@ test("composition Enter does not select, and official clipboard preserves direct
     bubbles: true,
   });
   await expect(menu).toBeVisible();
-  await expect(input).not.toContainText("RFEM 木结构工程");
+  await expect(input).not.toContainText("示例技能");
   await input.dispatchEvent("compositionend", { data: "" });
   await input.press("Enter");
-  await expect(input).toContainText("RFEM 木结构工程");
+  await expect(input).toContainText("示例技能");
   await input.press("Control+z");
   await expect(input.locator('[data-directive-type="skill"]')).toHaveCount(0);
   await input.press("Control+Shift+z");
@@ -67,10 +55,10 @@ test("composition Enter does not select, and official clipboard preserves direct
   await input.press("Control+c");
   await input.fill("");
   await input.press("Control+v");
-  await expect(input).toContainText("RFEM 木结构工程");
+  await expect(input).toContainText("示例技能");
   // Accepted upstream 0.2.15 limitation: paste retains wire identity as plain text.
   await expect(input).toHaveText(
-    ":skill[RFEM 木结构工程]{name=rfem-timber-engineering}",
+    ":skill[示例技能]{name=package-0000000000000000--example-0}",
   );
   await expect(input.locator('[data-directive-type="skill"]')).toHaveCount(0);
 });
@@ -130,12 +118,8 @@ async function preparePlugin(page: Page) {
   await page.getByRole("button", { name: "安装", exact: true }).click();
   await expect(page.getByRole("switch", { name: "启用插件" })).toBeChecked();
   await expect(
-    page
-      .getByRole("region", { name: "连接器" })
-      .getByRole("status")
-      .filter({ hasText: /^等待激活$/u }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "关闭详情" }).click();
+    page.getByRole("region", { name: "软件连接" }).getByRole("status"),
+  ).toContainText("本机软件未启动");
   await page.getByRole("button", { name: "新对话", exact: true }).click();
   await expect(page).toHaveURL(/\/$/u);
 }
@@ -159,9 +143,7 @@ test("official selection inserts a chip without a run, then sends one original m
   await input.fill("/");
   const menu = page.getByRole("listbox", { name: "技能" });
   await expect(menu).toBeVisible();
-  const option = menu
-    .getByRole("option")
-    .filter({ hasText: "RFEM 木结构工程" });
+  const option = menu.getByRole("option").filter({ hasText: "示例技能" });
   await expect(option).toBeVisible();
   const menuBox = await menu.boundingBox();
   const shell = await page
@@ -175,7 +157,7 @@ test("official selection inserts a chip without a run, then sends one original m
   await page.screenshot({ path: testInfo.outputPath("skill-menu.png") });
   await input.press("Enter");
   await expect(menu).toHaveCount(0);
-  await expect(input).toContainText("RFEM 木结构工程");
+  await expect(input).toContainText("示例技能");
   const skillChip = input.locator('[data-directive-type="skill"]');
   await expect(skillChip.locator("svg")).toBeVisible();
   await input.pressSequentially(" @");
@@ -209,21 +191,21 @@ test("official selection inserts a chip without a run, then sends one original m
   await expect.poll(() => submissions.length).toBe(1);
   const wire = JSON.stringify(submissions[0]);
   expect(wire).toContain(
-    ":skill[RFEM 木结构工程]{name=rfem-timber-engineering}",
+    ":skill[示例技能]{name=package-0000000000000000--example-0}",
   );
   expect(wire).toContain(":plugin[Rhino]{name=rhino}");
   expect(wire).not.toMatch(/selectedSkills|selectedPlugins/u);
   expect(wire).toContain("deepseek:deepseek-flash");
   await expect(
     page.locator('[data-slot="aui_user-message-root"]'),
-  ).toContainText("RFEM 木结构工程");
+  ).toContainText("示例技能");
   await expect(page.getByRole("button", { name: "停止生成" })).toHaveCount(0);
   await input.fill("保留主草稿");
   const user = page.locator('[data-slot="aui_user-message-root"]');
   await user.hover();
   await user.getByRole("button", { name: "Edit", exact: true }).click();
   const edit = page.getByRole("textbox", { name: "编辑消息" });
-  await expect(edit).toContainText("RFEM 木结构工程");
+  await expect(edit).toContainText("示例技能");
   await expect(edit.locator('[data-directive-type="skill"] svg')).toBeVisible();
   await expect(
     edit.locator('[data-directive-type="plugin"] img'),
@@ -258,7 +240,7 @@ test("escape closes first, atomic deletion and narrow viewport keep a usable dra
   await input.press("Control+End");
   await input.press("Backspace");
   await input.press("Backspace");
-  await expect(input).not.toContainText("RFEM 木结构工程");
+  await expect(input).not.toContainText("示例技能");
   await page.setViewportSize({ width: 700, height: 450 });
   await input.fill("/");
   const menu = page.getByRole("listbox", { name: "技能" });

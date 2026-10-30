@@ -3,10 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentServerConnection } from "@/lib/agent-server/agent-server-contract";
 import { createLocalPackagesClient } from "@/lib/plugins/local-packages";
+import { createPackageE2EClient } from "@/lib/plugins/package-e2e-client";
 import { createSkillAgentClient } from "@/lib/skills/agent-client";
 import type { PackageSkillReferenceV1 } from "@/lib/plugins/generated/host-contract.v3";
 
-const host = createLocalPackagesClient();
+const host =
+  process.env.NODE_ENV !== "production" &&
+  process.env.NEXT_PUBLIC_SKILL_E2E_FIXTURE === "1"
+    ? createPackageE2EClient()
+    : createLocalPackagesClient();
 type Entry = PackageSkillReferenceV1 & {
   synced: boolean;
   enabled: boolean;

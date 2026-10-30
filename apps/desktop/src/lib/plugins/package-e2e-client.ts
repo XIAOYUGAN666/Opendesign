@@ -32,7 +32,19 @@ export function createPackageE2EClient(): LocalPackagesClient {
   let installed = true;
   const result = () => ({ package: structuredClone(item), synced: false });
   return {
-    references: async () => [],
+    references: async () => {
+      const count =
+        typeof window !== "undefined" &&
+        sessionStorage.getItem("skill-e2e-catalog-size") === "50"
+          ? 50
+          : 1;
+      return Array.from({ length: count }, (_, index) => ({
+        id: `package-0000000000000000--example-${index}`,
+        digest: `sha256:${"0".repeat(64)}`,
+        name: index === 0 ? "示例技能" : `Fixture ${index}`,
+        description: "Synthetic browser fixture",
+      }));
+    },
     list: async () => (installed ? [structuredClone(item)] : []),
     listAvailable: async () => [],
     pick: async () => ({ token, digest, skills: structuredClone(item.skills) }),

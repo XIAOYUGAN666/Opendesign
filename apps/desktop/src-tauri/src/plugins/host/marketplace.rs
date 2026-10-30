@@ -466,11 +466,24 @@ impl MarketplaceClient {
         };
         let mut rebuilt = TrustCheckpoint::default();
         for fact in &result.checkpoint.statements {
-            result.authenticate_market_provenance(
-                &OfficialSourceV1::approved(),
-                &fact.envelope,
-                fact.authenticated_at,
-            )?;
+            result
+                .authenticate_market_provenance(
+                    &OfficialSourceV1::approved(),
+                    &fact.envelope,
+                    fact.authenticated_at,
+                )
+                .or_else(|error| {
+                    if error != PluginError::UntrustedRelease
+                        || fact.envelope.not_before > fact.authenticated_at
+                    {
+                        return Err(error);
+                    }
+                    result.trust.verify_recorded_market_signature(
+                        &fact.envelope.publisher_key_id,
+                        &marketplace_signing_bytes(&fact.envelope)?,
+                        &fact.envelope.signature,
+                    )
+                })?;
             if fact.envelope.sequence > rebuilt.sequence {
                 rebuilt.sequence = fact.envelope.sequence;
                 rebuilt.digest = sha256(&marketplace_signing_bytes(&fact.envelope)?);

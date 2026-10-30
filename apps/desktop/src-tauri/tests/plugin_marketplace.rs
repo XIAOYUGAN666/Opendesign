@@ -90,41 +90,6 @@ async fn published_stable_market_refreshes_from_one_commit_and_reopens_offline()
 }
 
 #[tokio::test]
-#[ignore = "requires the published official skill market"]
-async fn published_skill_is_available_through_package_manager() {
-    use desktop_core::plugins::manager::PluginManager;
-    let expected = std::env::var("STABLE_MARKET_COMMIT").unwrap();
-    let directory = tempfile::tempdir().unwrap();
-    let mut market =
-        MarketplaceClient::open(directory.path(), PublisherTrust::production()).unwrap();
-    let snapshot = market.refresh(&OfficialSourceV1::approved()).await.unwrap();
-    assert_eq!(snapshot.commit, expected);
-    let manager = PluginManager::open_with_market(directory.path(), market).unwrap();
-    let available = manager.list_available_skill_packages().unwrap();
-    let skill = available
-        .iter()
-        .find(|item| item.package_id == "rfem-timber-engineering")
-        .unwrap();
-    assert!(skill.installable);
-    assert_eq!(skill.skills.len(), 1);
-    assert_eq!(skill.skills[0].skill_id, "rfem-timber-engineering");
-    assert!(manager
-        .preview_available_skill(&skill.package_id, &skill.digest, &skill.skills[0].skill_id)
-        .unwrap()
-        .contains("RFEM"));
-    let installed = manager
-        .install_official_skill_package(&skill.package_id)
-        .await
-        .unwrap();
-    assert_eq!(installed.package.package_id, "rfem-timber-engineering");
-    assert_eq!(
-        installed.package.skills[0].skill_id,
-        "rfem-timber-engineering"
-    );
-    assert!(!installed.synced, "this test does not attach a real Agent");
-}
-
-#[tokio::test]
 #[ignore = "requires the published official dlubal-rhino skill market"]
 async fn published_dlubal_rhino_is_available_through_package_manager() {
     use desktop_core::plugins::manager::PluginManager;
@@ -1680,4 +1645,95 @@ fn shared_market_final_authority_rechecks_time_and_exact_root() {
             .unwrap(),
         7
     );
+}
+
+#[test]
+#[ignore = "requires exact historical and replacement signed marketplace trees"]
+fn retired_scope_replays_history_without_authorizing_old_market() {
+    fn tree(root: &std::path::Path) -> BTreeMap<String, Vec<u8>> {
+        fn visit(
+            root: &std::path::Path,
+            path: &std::path::Path,
+            files: &mut BTreeMap<String, Vec<u8>>,
+        ) {
+            for entry in std::fs::read_dir(path).unwrap() {
+                let entry = entry.unwrap();
+                assert!(!entry.file_type().unwrap().is_symlink());
+                if entry.path().is_dir() {
+                    visit(root, &entry.path(), files);
+                } else if entry.file_name() != "review.json" {
+                    files.insert(
+                        entry
+                            .path()
+                            .strip_prefix(root)
+                            .unwrap()
+                            .to_str()
+                            .unwrap()
+                            .replace('\\', "/"),
+                        std::fs::read(entry.path()).unwrap(),
+                    );
+                }
+            }
+        }
+        let mut files = BTreeMap::new();
+        visit(root, root, &mut files);
+        files
+    }
+    let old = tree(&std::path::PathBuf::from(
+        std::env::var("HISTORICAL_MARKET_ROOT").unwrap(),
+    ));
+    let next = tree(&std::path::PathBuf::from(
+        std::env::var("CANDIDATE_MARKET_ROOT").unwrap(),
+    ));
+    let old_envelope: SignedMarketplaceV1 = serde_json::from_slice(&old[SNAPSHOT_PATH]).unwrap();
+    let now = old_envelope.not_before + 1;
+    let mut policy: serde_json::Value = serde_json::from_slice(include_bytes!(
+        "../resources/plugins/publisher-trust.v1.json"
+    ))
+    .unwrap();
+    for field in ["releasePackages", "marketplacePackages"] {
+        policy["publishers"]["rfem-publisher-v1"]["scope"][field]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!("rfem-timber-engineering"));
+    }
+    let original =
+        PublisherTrust::from_protected_policy(&serde_json::to_vec(&policy).unwrap()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let source = OfficialSourceV1::approved();
+    let mut client = MarketplaceClient::open(dir.path(), original).unwrap();
+    client
+        .refresh_tree(&source, COMMIT, old.clone(), now)
+        .unwrap();
+    drop(client);
+    let mut upgraded = MarketplaceClient::open(dir.path(), PublisherTrust::production()).unwrap();
+    assert!(upgraded.cached().is_none());
+    assert_eq!(
+        upgraded.refresh_tree(&source, COMMIT, old, now).err(),
+        Some(PluginError::UntrustedRelease)
+    );
+    let next_envelope: SignedMarketplaceV1 = serde_json::from_slice(&next[SNAPSHOT_PATH]).unwrap();
+    let snapshot = upgraded
+        .refresh_tree(&source, COMMIT, next, next_envelope.not_before + 1)
+        .unwrap();
+    assert!(snapshot.plugin_root_bytes("dlubal-rhino").is_some());
+    assert!(snapshot
+        .plugin_root_bytes("rfem-timber-engineering")
+        .is_none());
+    drop(upgraded);
+    assert!(
+        MarketplaceClient::open(dir.path(), PublisherTrust::production())
+            .unwrap()
+            .cached()
+            .is_some()
+    );
+    let log = dir.path().join("market-trust.jsonl");
+    let raw = std::fs::read_to_string(&log).unwrap();
+    let mut line: serde_json::Value = serde_json::from_str(raw.lines().last().unwrap()).unwrap();
+    line["payload"]["statements"][0]["envelope"]["signature"] = serde_json::json!("0".repeat(128));
+    line["payloadSha256"] = serde_json::json!(sha256(&canonical_bytes(&line["payload"]).unwrap()));
+    let mut bytes = canonical_bytes(&line).unwrap();
+    bytes.push(b'\n');
+    std::fs::write(&log, bytes).unwrap();
+    assert!(MarketplaceClient::open(dir.path(), PublisherTrust::production()).is_err());
 }
