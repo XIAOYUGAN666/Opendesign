@@ -31,7 +31,7 @@
 
 Typecheck、ESLint（0 errors / 4 既有 warnings）、静态构建、生成 presentation/media 契约检查通过。循环检查跳过第三方依赖及其 SCC 预计算，仍对应用导入无深度上限检查；临时双模块循环已验证会被拒绝并已删除。全量 Prettier 检查仍报告未修改的历史格式问题；只格式化本次应用 renderer 和必要支持模块，保留已有未格式化片段。根文档检查和 diff whitespace 检查通过，执行 `graphify update .` 更新 AST 图（无 LLM 调用）。截图及完整日志保存在本会话 `.superpowers/sdd/2026-10-30-tool-activity-ui/`，不提交大量生成截图。
 
-Windows Tauri WebView、缩放及真实 RFEM/Rhino 联合操作未执行，已在[原生清单](../../../apps/desktop/tests/e2e/tool-activity-tauri-checklist.md)明确记录。不存在由浏览器截图、合成 checkpoint 或 E2B 文件测试推导的工程软件/本机写回成功主张。执行期间发现并修复了 Pre 覆盖官方深浅主题类、`artifact:null` 被误当附加结果、source 到来覆盖手动开闭等实际边界；最终截图与测试使用修正后的代码。最终逐条对账另补齐失败/取消的中性摘要、全部待审批/取消计数、外部审批 owner 的只读等待投影，以及命令待批时不显示运行中的终端；真实 Runtime 和审批浏览器断言覆盖这些规则。MCP 可选注释与文件 artifact 都直接使用生成的 Pydantic schema 进行 runtime 校验，最后契约/Runtime 定向 `57 passed`；没有再维护一套注释字段验证表。
+Windows Tauri 工具详情、缩放及真实 RFEM/Rhino 联合操作未执行；原生启动与历史加载的基础 smoke 见本文末尾，已在[原生清单](../../../apps/desktop/tests/e2e/tool-activity-tauri-checklist.md)明确记录。不存在由浏览器截图、合成 checkpoint 或 E2B 文件测试推导的工程软件/本机写回成功主张。执行期间发现并修复了 Pre 覆盖官方深浅主题类、`artifact:null` 被误当附加结果、source 到来覆盖手动开闭等实际边界；最终截图与测试使用修正后的代码。最终逐条对账另补齐失败/取消的中性摘要、全部待审批/取消计数、外部审批 owner 的只读等待投影，以及命令待批时不显示运行中的终端；真实 Runtime 和审批浏览器断言覆盖这些规则。MCP 可选注释与文件 artifact 都直接使用生成的 Pydantic schema 进行 runtime 校验，最后契约/Runtime 定向 `57 passed`；没有再维护一套注释字段验证表。
 
 ## Global Constraints
 
@@ -268,3 +268,7 @@ Windows Tauri WebView、缩放及真实 RFEM/Rhino 联合操作未执行，已�
 本次用户已明确选择当前会话直接执行，不使用子智能体或隔离分支。未执行的原生/工程软件验收按执行记录保留限制，不计为通过。
 
 提交后补充回退验收：已识别的 v1 file-change envelope 即使其可选 diff 事实损坏，也继续解析并独立校验原媒体/原 artifact；无有效 evidence tag 时不能显示差异统计，缺省 originalArtifact 仍兼容。补充集合 `17 passed`，最后边界集合 `10 passed`，typecheck、构建和 lint 通过。
+
+最终逐项审计：Tasks 1–3 的冻结来源、artifact 权威与执行后真实捕获；Tasks 4–7 的全部类别、官方组件/注册、原审批与只读 owner；Task 8 的封口/手动优先/闪光；Task 9 的浏览器、真实 E2B、全量检查、文档与提交均已对账。按 Task 9 Step 4/6 的条件门禁规则，未执行的原生工程联合验收保留限制，不伪称通过，也不为完成 UI 验收操作用户当前工程文档。
+
+2026-10-31 补充原生基础 smoke：现有 Tauri debug 窗口加载当前前端与已有会话历史，确认原生上下文、1280×840 viewport、历史无持续 shimmer；未发起新模型或工程工具调用。此项仅替代“尚未启动原生窗口”的旧记录，不覆盖工具详情交互、系统缩放或 RFEM/Rhino 联合验收，详见原生清单。
