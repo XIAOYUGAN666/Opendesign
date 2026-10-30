@@ -1,8 +1,15 @@
 import { useEffect } from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import {
   AssistantRuntimeProvider,
   useExternalStoreRuntime,
+  useAuiState,
   type ThreadMessage,
 } from "@assistant-ui/react";
 import {
@@ -34,7 +41,9 @@ const snapshot = {
   completedAt: new Date(),
 };
 const mockAgents = new Map([["a", snapshot]]);
+const mockHistory = jest.fn().mockResolvedValue([]);
 const mockStream = {
+  client: { threads: { getHistory: mockHistory } },
   threadId: "remote",
   isLoading: false,
   isThreadLoading: false,
@@ -58,6 +67,12 @@ const selection: TaskSelection = {
   parentTaskIds: [],
   toolCallId: "a",
 };
+function MessageProbe() {
+  const messages = useAuiState((s) => s.thread.messages);
+  return (
+    <output aria-label="child transcript">{JSON.stringify(messages)}</output>
+  );
+}
 function Read() {
   const panel = useSidePanel();
   useEffect(() => {
@@ -68,6 +83,7 @@ function Read() {
       {({ phase, retryRead }) => (
         <>
           <output aria-label="read phase">{phase}</output>
+          <MessageProbe />
           <button onClick={retryRead}>Retry read</button>
         </>
       )}
@@ -110,4 +126,32 @@ test("an empty selector is not successful history; timeout and retry stay read-o
   } finally {
     jest.useRealTimers();
   }
+});
+
+test("completed calls read their exact checkpoint even when stream projections are empty", async () => {
+  mockHistory.mockResolvedValueOnce([
+    {
+      values: {
+        messages: [
+          { type: "ai", id: "old-final", content: "previous run answer" },
+        ],
+      },
+    },
+  ]);
+  render(<Scope />);
+  await waitFor(() =>
+    expect(screen.getByLabelText("read phase")).toHaveTextContent("ready"),
+  );
+  await waitFor(() =>
+    expect(screen.getByLabelText("child transcript")).toHaveTextContent(
+      "previous run answer",
+    ),
+  );
+  expect(mockHistory).toHaveBeenLastCalledWith(
+    "remote",
+    expect.objectContaining({
+      limit: 1,
+      checkpoint: { checkpoint_ns: "official-execution-scope" },
+    }),
+  );
 });

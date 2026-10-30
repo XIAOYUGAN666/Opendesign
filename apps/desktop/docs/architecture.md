@@ -100,7 +100,7 @@ Windows 热重载的当前限制：启动配置已移除 `--no-reload`，但锁�
 - `plugins/layout.tsx` 以静态 Link 提供“插件／技能”二级导航；`plugins/page.tsx` 与 `plugins/skills/page.tsx` 分别形成 `/plugins`、`/plugins/skills`。两页使用唯一 `MyAssistantProvider` 与 SidebarProvider。卡片进入带面包屑的包详情页面，单项技能在弹窗中预览 Markdown；纯技能包显示在技能目录。
 - `(knowledge)/knowledge/page.tsx` 在静态 `Suspense` 边界内组合 `KnowledgePage` 并形成 `/knowledge`；可恢复选择只使用已校验的 `?base=<uuid>`。`ApiServerProvider` 是 Workspace 与 Knowledge 共用的唯一 API lifecycle owner，Knowledge route 不创建 assistant runtime、API state 副本或 Qdrant client。
 
-子智能体唯一入口位于 `ChatHeader` 的右侧栏按钮左边，按当前会话当前分支的全部原生调用列出任务；选择后在 `@sidepanel` 展示只读会话。侧栏没有标签或第二选择器。主区仅保留委派工具摘要，子历史不再内嵌。主子共用 `ChatTranscript`、消息／推理／工具／Run Activity 与 viewport；只读能力隐藏 Composer、编辑、重新生成、独立 Stop、模型选择和审批提交。知识来源 parser、卡片、Sources data UI 已移除，普通答案沿用 Markdown。
+子智能体唯一入口位于 `ChatHeader` 的右侧栏按钮左边，按当前会话当前分支的全部原生调用列出任务；选择后在 `@sidepanel` 展示只读会话。侧栏没有标签或第二选择器。 标题栏入口及调用列表在运行时复用 `ThreadItemLoader` 九宫格指示，停止或结束后恢复圆点。完成调用的会话通过官方 SDK 按 discovery namespace 读取 checkpoint history，独立于实时事件重放；读取绑定当前 Thread／调用，卸载取消，失败允许重读。主区仅保留委派工具摘要，子历史不再内嵌。主子共用 `ChatTranscript`、消息／推理／工具／Run Activity 与 viewport；只读能力隐藏 Composer、编辑、重新生成、独立 Stop、模型选择和审批提交。知识来源 parser、卡片、Sources data UI 已移除，普通答案沿用 Markdown。
 
 子代理使用 assistant-ui LangChain runtime 的 subagent/subgraph discovery 和 view，在同一父 AI 消息活动区显示“知识库研究员 · 子代理”卡片；它与工具步骤相邻，但语义仍是独立子代理，不以通用 handoff 元素替代真实 graph 状态。2026-09-16 原生隔离手册单题观察到该卡片完成及父 AI 最终答案，[E3] 引用卡来自手册 PDF 第 24 页；Frontend 不自行映射 E 编号或构造页码。开发态权威 activity 完成边界缺失而 assistant-ui 消息流停止时，展示停止无期限计时并标注“状态未确认”，不将没有 completion 的运行显示为已结束；首次审批状态自读超时及重启后会话回放仍需另行验证。
 

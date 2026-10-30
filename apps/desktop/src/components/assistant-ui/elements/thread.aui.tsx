@@ -362,6 +362,7 @@ const ThreadRoot: FC<ReferenceProps & {
         onWheel={()=>{restoreScroll.current.pending=false;}}
         onPointerDown={()=>{restoreScroll.current.pending=false;}}
         turnAnchor="top"
+        autoScroll
         data-slot="aui_thread-viewport"
         className="relative flex flex-1 flex-col overflow-x-auto overflow-y-scroll scroll-smooth"
       >
@@ -470,7 +471,7 @@ const ThreadScrollToBottom: FC = () => {
         isRunning ? (
           <button
             type="button"
-            className="aui-thread-typing-indicator bg-background border-border hover:bg-accent flex items-center justify-center rounded-full border shadow-sm transition-opacity disabled:invisible cursor-pointer px-3 py-1.5"
+            className="aui-thread-typing-indicator flex cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 shadow-none transition-opacity disabled:invisible focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label="回到底部"
           />
         ) : (

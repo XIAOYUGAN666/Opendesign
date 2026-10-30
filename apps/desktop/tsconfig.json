@@ -48,7 +48,17 @@
     ".next-e2e-unified-connector/types/**/*.ts",
     ".next-e2e-unified-connector/dev/types/**/*.ts",
     ".next/e2e/unified-connector/types/**/*.ts",
-    ".next/e2e/unified-connector/dev/types/**/*.ts"
+    ".next/e2e/unified-connector/dev/types/**/*.ts",
+    ".next/e2e/types/**/*.ts",
+    ".next/e2e/dev/types/**/*.ts",
+    ".next/e2e-mcp-media/types/**/*.ts",
+    ".next/e2e-mcp-media/dev/types/**/*.ts",
+    ".next/browser-e2e/types/**/*.ts",
+    ".next/browser-e2e/dev/types/**/*.ts",
+    ".next/e2e-full-mcp/types/**/*.ts",
+    ".next/e2e-full-mcp/dev/types/**/*.ts",
+    ".next/e2e-mcp-final/types/**/*.ts",
+    ".next/e2e-mcp-final/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

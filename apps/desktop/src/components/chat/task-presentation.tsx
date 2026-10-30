@@ -26,7 +26,11 @@ import {
   formatElapsed,
   useTaskElapsed,
 } from "@/components/assistant-ui/utils/task";
-import { assembledToBaseMessage } from "@langchain/langgraph-sdk/stream";
+import {
+  assembledToBaseMessage,
+  NAMESPACE_SEPARATOR,
+} from "@langchain/langgraph-sdk/stream";
+import { ThreadItemLoader } from "./thread-item-loader";
 import { useChannel, useMessages } from "@langchain/react";
 import {
   Popover,
@@ -172,14 +176,18 @@ function TaskRow({ entry, onSelect }: { entry: Entry; onSelect: () => void }) {
         className="h-auto w-full justify-start gap-2 py-2 text-left"
         onClick={onSelect}
       >
-        <span
-          aria-hidden="true"
-          className={
-            snapshot.status === "error" ? "text-destructive" : "text-primary"
-          }
-        >
-          ●
-        </span>
+        {snapshot.status === "running" && parentRunning ? (
+          <ThreadItemLoader aria-label="子智能体运行中" />
+        ) : (
+          <span
+            aria-hidden="true"
+            className={
+              snapshot.status === "error" ? "text-destructive" : "text-primary"
+            }
+          >
+            ●
+          </span>
+        )}
         <span className="min-w-0 flex-1">
           <span className="block truncate">
             {snapshot.name} · 调用 {ordinal}
@@ -208,6 +216,10 @@ export function SubagentSelector() {
   const index = useTaskIndex();
   const panel = useSidePanel();
   const [open, setOpen] = useState(false);
+  const parentRunning = !!useLangChainStream()?.isLoading;
+  const running =
+    parentRunning &&
+    index.entries.some((entry) => entry.snapshot.status === "running");
   if (
     index.phase === "loading" ||
     (index.phase === "ready" && !index.entries.length)
@@ -223,9 +235,19 @@ export function SubagentSelector() {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
-          <Button variant="ghost" size="sm" data-subagent-selector-trigger />
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={`${index.entries.length} 个子智能体`}
+            data-subagent-selector-trigger
+          />
         }
       >
+        {running ? (
+          <ThreadItemLoader aria-label="子智能体运行中" />
+        ) : (
+          <span aria-hidden="true">●</span>
+        )}
         {index.entries.length} 个子智能体
       </PopoverTrigger>
       <PopoverContent align="end" className="w-96 max-w-[calc(100vw-2rem)] p-1">
@@ -378,11 +400,62 @@ function BoundTask({
   retryRead: () => void;
 }) {
   const messages = useMessages(stream, target);
+  const checkpointNamespace = target.namespace.join(NAMESPACE_SEPARATOR);
+  const [history, setHistory] = useState<{
+    namespace: string;
+    messages: LangChainBaseMessage[];
+    ui?: readonly unknown[];
+  }>();
+  useEffect(() => {
+    // Raw channel subscriptions can start the pump before the SDK idle history
+    // seed completes. A previous run's transcript needs its own checkpoint read.
+    if (target.status === "running" && stream.isLoading) return;
+    const controller = new AbortController();
+    let current = true;
+    void stream.client?.threads
+      .getHistory(stream.threadId!, {
+        limit: 1,
+        checkpoint: { checkpoint_ns: checkpointNamespace },
+        signal: controller.signal,
+      })
+      .then((states) => {
+        const values = states[0]?.values as
+          | { messages?: LangChainBaseMessage[]; ui?: readonly unknown[] }
+          | undefined;
+        if (
+          current &&
+          values &&
+          Array.isArray(values.messages) &&
+          values.messages.length
+        ) {
+          setHistory({
+            namespace: checkpointNamespace,
+            messages: values.messages,
+            ui: values.ui,
+          });
+        }
+      })
+      .catch(() => {
+        /* The read timeout exposes retry without losing live data. */
+      });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [
+    stream.client,
+    stream.threadId,
+    stream.isLoading,
+    target.status,
+    checkpointNamespace,
+  ]);
+  const historical =
+    history?.namespace === checkpointNamespace ? history : undefined;
   // The locked SDK values/messages projections end at a model pause. The
   // public raw channel projection resumes and replays; retain a bounded buffer
   // and select only events at the exact official namespace, never descendants.
   const events = useChannel(stream, VALUE_CHANNEL, target, { bufferSize: 64 });
-  const state = useMemo(
+  const streamedState = useMemo(
     () =>
       events.findLast(
         (event) =>
@@ -396,8 +469,10 @@ function BoundTask({
         | undefined,
     [events, target.namespace],
   );
+  const state = historical ?? streamedState;
   const visibleMessages = useMemo(() => {
-    if (target.status === "running" || !state?.messages) return messages;
+    if ((target.status === "running" && stream.isLoading) || !state?.messages)
+      return messages;
     return state.messages.map((message) => {
       const record = message as LangChainBaseMessage & {
         type?: string;
@@ -413,7 +488,7 @@ function BoundTask({
           })
         : message;
     });
-  }, [messages, state, target.status]);
+  }, [messages, state, target.status, stream.isLoading]);
   const [timedOut, setTimedOut] = useState(false);
   const ready =
     (nativeMessages?.length ?? 0) > 0 ||
@@ -454,7 +529,8 @@ function BoundTask({
   return (
     <ReadonlyThreadProvider
       messages={
-        target.status === "running" && nativeMessages?.length
+        nativeMessages?.length &&
+        (target.status === "running" || !visibleMessages.length)
           ? nativeMessages
           : converted
       }

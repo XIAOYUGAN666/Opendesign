@@ -943,10 +943,10 @@ describe("authoritative root activity composition", () => {
       />,
     );
     expect(screen.queryByText("streaming process")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /用时/ })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
+    const trigger = screen.getByRole("button", { name: /用时/ });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger.firstElementChild).toHaveTextContent("用时");
+    expect(trigger.lastElementChild?.tagName).toBe("svg");
     expect(screen.getByText("finished")).toBeVisible();
   });
   it("attention stays outside and can later enter history after authoritative reclassification", () => {

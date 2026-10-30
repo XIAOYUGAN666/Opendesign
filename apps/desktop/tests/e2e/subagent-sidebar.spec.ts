@@ -129,6 +129,21 @@ test("three concurrent calls and later turns stay separate", async ({
   const sidebar = await choose(page, 3);
   await expect(sidebar).toContainText("通用检查已完成", { timeout: 30000 });
   await expect(sidebar).not.toContainText("12 米");
+  await page.getByRole("button", { name: "关闭右侧栏" }).click();
+  await choose(page, 0);
+  await expect(sidebar).toContainText("12 米");
+  await expect(sidebar).not.toContainText("通用检查已完成");
+  await page.reload();
+  await page
+    .getByRole("navigation", { name: "主导航" })
+    .getByRole("button", { name: "知识库并发", exact: true })
+    .click();
+  await expect(page.getByRole("button", { name: "4 个子智能体" })).toBeVisible({
+    timeout: 30000,
+  });
+  await choose(page, 0);
+  await expect(sidebar).toContainText("12 米", { timeout: 30000 });
+  await expect(sidebar).not.toContainText("通用检查已完成");
 });
 
 test("parent cancellation stops presentation clocks without a child write control", async ({

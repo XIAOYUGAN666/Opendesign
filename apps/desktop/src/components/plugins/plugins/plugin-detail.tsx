@@ -175,7 +175,7 @@ export function PluginDetail({
   const [pending, setPending] = useState<{
     key: string;
     token: symbol;
-    intent: "connection" | "operation";
+    intent: "connection" | "operation" | "update";
   }>();
   const [permissionPending, setPermissionPending] = useState<{
     key: string;
@@ -212,12 +212,6 @@ export function PluginDetail({
   const current = snapshot?.key === identity ? snapshot.value : undefined;
   const removalFailed =
     operation?.kind === "uninstall" && operation.state === "failed";
-  const installationIncomplete =
-    operation?.packageId === plugin.packageId &&
-    operation?.operationId === plugin.operationId &&
-    (operation?.kind === "install" || operation?.kind === "update") &&
-    operation.state === "failed" &&
-    (operation.stage === "activating" || operation.stage === "reconciling");
   const permissionBusy =
     (permissionPending?.key === promptScope &&
       permissionPending.client === client) ||
@@ -378,10 +372,14 @@ export function PluginDetail({
       setPending((value) => (value?.token === token ? undefined : value));
     }
   };
-  const run = async (action: () => Promise<unknown>, source?: "reconnect") => {
+  const run = async (
+    action: () => Promise<unknown>,
+    source?: "reconnect",
+    intent: "operation" | "update" = "operation",
+  ) => {
     if (resourceBusy) return;
     const token = Symbol();
-    setPending({ key: identity, token, intent: "operation" });
+    setPending({ key: identity, token, intent });
     noticeToken.current = null;
     setNotice(undefined);
     try {
@@ -454,29 +452,38 @@ export function PluginDetail({
       );
     }
   };
+  const [startedOperation, setStartedOperation] = useState<{
+    key: string;
+    id: string;
+  }>();
+  const operationForDisplay =
+    operation &&
+    (operation.kind === "uninstall" ||
+      operation.kind === "purge" ||
+      operation.state === "queued" ||
+      operation.state === "running" ||
+      (startedOperation?.key === identity &&
+        startedOperation.id === operation.operationId))
+      ? operation
+      : undefined;
   const register = (value: PluginOperationV3) => {
-    if (currentIdentity.current === identity) onOperationStarted?.(value);
+    if (currentIdentity.current === identity) {
+      setStartedOperation({ key: identity, id: value.operationId });
+      onOperationStarted?.(value);
+    }
   };
   const installed = plugin.installationState !== "notInstalled";
   const connectorStatus = pluginConnectionStatus(plugin);
-  const installationCanRetry =
-    installed &&
-    !removalFailed &&
-    (plugin.installationState === "repairRequired" ||
-      plugin.installationState === "activationPending" ||
-      installationIncomplete);
-  const installationRecoveryLabel = installationIncomplete
-    ? operation.kind === "update"
-      ? "继续本次更新"
-      : "继续本次安装"
-    : plugin.installationState === "repairRequired"
-      ? "修复安装"
-      : "继续安装";
   return (
     <article className="min-w-0">
       <aside aria-label="插件详情" className="flex min-w-0 flex-col gap-8">
+        {pending?.key === identity && pending.intent === "update" ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            正在检查最新版本并准备更新…
+          </p>
+        ) : null}
         <PluginOperationProgress
-          operation={operation}
+          operation={operationForDisplay}
           onCancel={onCancelOperation}
           onRetry={
             onRetryUninstall
@@ -485,14 +492,6 @@ export function PluginDetail({
           }
           retryDisabled={!nativeRuntime || !!resourceBusy}
         />
-        {plugin.error ? (
-          <section aria-label="插件状态" className="space-y-2" role="region">
-            <h3 className="font-medium">插件状态</h3>
-            <p role="status" className="text-sm text-muted-foreground">
-              {pluginDetailErrorMessage(plugin.error)}
-            </p>
-          </section>
-        ) : null}
         <section aria-label="概览" className="space-y-3">
           <h3 className="font-medium">概览</h3>
           <Separator className="h-px w-full" />
@@ -624,25 +623,17 @@ export function PluginDetail({
                           !nativeRuntime || !!resourceBusy || removalFailed
                         }
                         onClick={() =>
-                          void run(async () => {
-                            register(await client.update(request()));
-                          })
+                          void run(
+                            async () => {
+                              register(await client.update(request()));
+                            },
+                            undefined,
+                            "update",
+                          )
                         }
                       >
                         更新
                       </DropdownMenuItem>
-                      {installationCanRetry ? (
-                        <DropdownMenuItem
-                          disabled={
-                            !nativeRuntime || !!resourceBusy || removalFailed
-                          }
-                          onClick={() =>
-                            void run(() => client.retry(request()))
-                          }
-                        >
-                          {installationRecoveryLabel}
-                        </DropdownMenuItem>
-                      ) : null}
                       <DropdownMenuItem
                         variant="destructive"
                         disabled={

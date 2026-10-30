@@ -421,10 +421,25 @@ fn valid_signed_asset_url(value: &str) -> bool {
         && url.port().is_none()
         && url.query().is_none()
         && url.fragment().is_none()
-        && url
-            .path()
-            .split('/')
-            .filter(|segment| !segment.is_empty())
-            .count()
-            >= 4
+        && url.path().strip_prefix("/XIAOYUGAN666/opendesign-plugins/releases/download/")
+            .is_some_and(|path| {
+                let parts: Vec<_> = path.split('/').collect();
+                parts.len() == 2 && parts.iter().all(|part| !part.is_empty())
+            })
+}
+
+#[cfg(test)]
+mod official_asset_origin_tests {
+    use super::valid_signed_asset_url;
+    #[test]
+    fn only_official_repository_release_assets_are_installable() {
+        let path = "/XIAOYUGAN666/opendesign-plugins/releases/download/plugin-rhino-v0.1.19/rhino.zip";
+        assert!(valid_signed_asset_url(&format!("https://github.com{path}")));
+        for url in [
+            "file:///C:/rhino.zip",
+            "https://example.com/rhino.zip",
+            "https://github.com/other/plugins/releases/download/v1/rhino.zip",
+            "https://github.com/XIAOYUGAN666/opendesign-plugins/blob/main/rhino.zip",
+        ] { assert!(!valid_signed_asset_url(url), "accepted {url}"); }
+    }
 }

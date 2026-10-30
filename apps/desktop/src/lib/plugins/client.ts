@@ -282,13 +282,16 @@ export function createPluginHostClient({
       ),
     connect: (r) =>
       mutation("connect_plugin", "ConnectPluginRequestV1", "PluginViewV3", r),
-    update: (r) =>
-      mutation(
+    update: async (r) => {
+      parse("UpdatePluginRequestV1", r);
+      await catalog("refresh_plugin_marketplace");
+      return mutation(
         "update_plugin_generic",
         "UpdatePluginRequestV1",
         "PluginOperationV3",
         r,
-      ),
+      );
+    },
     uninstall: (r) =>
       mutation(
         "uninstall_plugin",

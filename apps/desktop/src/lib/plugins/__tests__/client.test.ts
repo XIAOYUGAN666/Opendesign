@@ -228,7 +228,9 @@ it("uses every narrow mutation command with generated package requests", async (
     await (client[method] as (r: unknown) => Promise<unknown>)(request);
     expect(invokeImpl).toHaveBeenLastCalledWith(command, { request });
   }
-  invokeImpl.mockResolvedValue(operation);
+  invokeImpl.mockImplementation(async (command) =>
+    command === "refresh_plugin_marketplace" ? [view] : operation,
+  );
   for (const [method, command] of [
     ["install", "install_plugin"],
     ["update", "update_plugin_generic"],

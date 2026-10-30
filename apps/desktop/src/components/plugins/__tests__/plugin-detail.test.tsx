@@ -379,7 +379,7 @@ it("keeps a failed removal separate from activation and new mutation intents", a
   await userEvent.click(screen.getByRole("button", { name: "重试本次卸载" }));
   expect(retry).toHaveBeenCalledWith("removal");
 });
-it("keeps authoritative package errors visible", () => {
+it("does not replay stored package errors as a permanent status section", () => {
   render(
     <PluginDetail
       plugin={{ ...plugin, error: "tampered" }}
@@ -388,7 +388,9 @@ it("keeps authoritative package errors visible", () => {
       onRefresh={jest.fn()}
     />,
   );
-  expect(screen.getByText(/已安装内容与发布记录不一致/u)).toBeVisible();
+  expect(
+    screen.queryByRole("region", { name: "插件状态" }),
+  ).not.toBeInTheDocument();
 });
 it("test_explicit_install_missing_secret_requests_configuration_once", async () => {
   const prompt = jest.fn();
@@ -899,179 +901,46 @@ it("installs a generic package with its authoritative revision", async () => {
   expect(registered).toHaveBeenCalledWith({ operationId: "op" });
 });
 it.each(["repairRequired", "activationPending"] as const)(
-  "recovers %s installation explicitly with the current package revision",
+  "updates %s through the normal update action without a repair menu",
   async (installationState) => {
-    let complete!: (value: PluginViewV3) => void;
-    const retry = jest.fn().mockImplementation(
-      () =>
-        new Promise<PluginViewV3>((resolve) => {
-          complete = resolve;
-        }),
-    );
-    const refresh = jest.fn();
+    const update = jest
+      .fn()
+      .mockResolvedValue({ operationId: "update-operation" });
+    const retry = jest.fn();
     render(
       <PluginDetail
-        plugin={{ ...plugin, enabled: true, installationState }}
-        client={{ retry } as unknown as PluginHostClient}
+        plugin={{
+          ...plugin,
+          enabled: true,
+          installationState,
+          error: "operationInterrupted",
+        }}
+        client={{ update, retry } as unknown as PluginHostClient}
         nativeRuntime
-        onRefresh={refresh}
+        onRefresh={jest.fn()}
       />,
     );
-    expect(retry).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
-    const action =
-      installationState === "repairRequired" ? "修复安装" : "继续安装";
-    const button = await screen.findByRole("menuitem", { name: action });
-    await userEvent.click(button);
-    expect(retry).toHaveBeenCalledWith({
-      packageId: "third-package",
-      expectedRevision: 3,
-      requestId: expect.any(String),
-    });
+    expect(
+      screen.queryByRole("region", { name: "插件状态" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/上次安装因/u)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
     expect(
-      await screen.findByRole("menuitem", { name: action }),
-    ).toHaveAttribute("aria-disabled", "true");
-    expect(retry).toHaveBeenCalledTimes(1);
-    await act(async () =>
-      complete({ ...plugin, installationState: "installed", revision: 4 }),
-    );
-    expect(refresh).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("menuitem", { name: action })).not.toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-  },
-);
-it("continues an incomplete native update through the existing typed retry intent", async () => {
-  const retry = jest.fn().mockResolvedValue({ ...plugin, revision: 4 });
-  const update = jest.fn();
-  render(
-    <PluginDetail
-      plugin={{
-        ...plugin,
-        enabled: true,
-        installationState: "activationPending",
-        operationId: installOperation.operationId,
-      }}
-      operation={{
-        ...installOperation,
-        kind: "update",
-        state: "failed",
-        stage: "activating",
-        error: "attachmentRejected",
-      }}
-      client={{ retry, update } as unknown as PluginHostClient}
-      nativeRuntime
-      onRefresh={jest.fn()}
-    />,
-  );
-  await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
-  await userEvent.click(
-    await screen.findByRole("menuitem", { name: "继续本次更新" }),
-  );
-  expect(retry).toHaveBeenCalledTimes(1);
-  expect(retry).toHaveBeenCalledWith({
-    packageId: "third-package",
-    expectedRevision: 3,
-    requestId: expect.any(String),
-  });
-  expect(update).not.toHaveBeenCalled();
-});
-it.each(["install", "update"] as const)(
-  "continues a committed %s whose final reconciliation failed after activation",
-  async (kind) => {
-    const retry = jest.fn().mockResolvedValue({ ...plugin, revision: 4 });
-    const install = jest.fn();
-    const update = jest.fn();
-    await act(async () => {
-      render(
-        <PluginDetail
-          plugin={{
-            ...plugin,
-            enabled: true,
-            installationState: "installed",
-            operationId: installOperation.operationId,
-          }}
-          operation={{
-            ...installOperation,
-            kind,
-            state: "failed",
-            stage: "reconciling",
-            error: "attachmentRejected",
-          }}
-          client={{ retry, install, update } as unknown as PluginHostClient}
-          nativeRuntime
-          onRefresh={jest.fn()}
-        />,
-      );
-    });
-    await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
+      screen.queryByRole("menuitem", { name: /修复安装|继续安装|继续本次/u }),
+    ).not.toBeInTheDocument();
     await userEvent.click(
-      await screen.findByRole("menuitem", {
-        name: kind === "install" ? "继续本次安装" : "继续本次更新",
+      await screen.findByRole("menuitem", { name: "更新" }),
+    );
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith({
+        packageId: "third-package",
+        expectedRevision: 3,
+        requestId: expect.any(String),
       }),
     );
-    expect(retry).toHaveBeenCalledTimes(1);
-    expect(retry).toHaveBeenCalledWith({
-      packageId: "third-package",
-      expectedRevision: 3,
-      requestId: expect.any(String),
-    });
-    expect(install).not.toHaveBeenCalled();
-    expect(update).not.toHaveBeenCalled();
+    expect(retry).not.toHaveBeenCalled();
   },
 );
-it("shows a refused activation retry without replaying it", async () => {
-  const retry = jest.fn().mockRejectedValue({ category: "pluginBusy" });
-  render(
-    <PluginDetail
-      plugin={{ ...plugin, enabled: true, installationState: "repairRequired" }}
-      client={{ retry } as unknown as PluginHostClient}
-      nativeRuntime
-      onRefresh={jest.fn()}
-    />,
-  );
-  await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
-  await userEvent.click(
-    await screen.findByRole("menuitem", { name: "修复安装" }),
-  );
-  await waitFor(() =>
-    expect(screen.getByText(/现有任务仍在使用插件/u)).toBeVisible(),
-  );
-  expect(retry).toHaveBeenCalledTimes(1);
-});
-it("disables activation retry outside the native runtime", async () => {
-  render(
-    <PluginDetail
-      plugin={{ ...plugin, installationState: "activationPending" }}
-      client={{} as PluginHostClient}
-      nativeRuntime={false}
-      onRefresh={jest.fn()}
-    />,
-  );
-  await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
-  expect(
-    await screen.findByRole("menuitem", { name: "继续安装" }),
-  ).toHaveAttribute("aria-disabled", "true");
-  expect(screen.queryByLabelText("连接凭据")).not.toBeInTheDocument();
-});
-it("keeps plugin operation errors out of the software connection section", () => {
-  render(
-    <PluginDetail
-      plugin={{ ...plugin, error: "downloadFailed" }}
-      client={{} as PluginHostClient}
-      nativeRuntime
-      onRefresh={jest.fn()}
-    />,
-  );
-  const connection = screen.getByRole("region", { name: "软件连接" });
-  const error = screen.getByRole("region", { name: "插件状态" });
-  expect(connection).not.toHaveTextContent(error.textContent ?? "");
-  expect(screen.getByRole("region", { name: "插件状态" })).toHaveTextContent(
-    "下载",
-  );
-});
 it("submits the overall enabled intent and reads status back", async () => {
   const setEnabled = jest.fn().mockResolvedValue(plugin);
   const refresh = jest.fn();
@@ -1185,4 +1054,26 @@ it("closes an old package uninstall confirmation before a replacement can be sub
   );
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   expect(uninstall).not.toHaveBeenCalled();
+});
+
+it("does not replay a historical failed update when the detail page opens", () => {
+  render(
+    <PluginDetail
+      plugin={{ ...plugin, installationState: "installed" }}
+      operation={{
+        ...installOperation,
+        kind: "update",
+        state: "failed",
+        stage: "activating",
+        error: "operationInterrupted",
+      }}
+      client={{} as PluginHostClient}
+      nativeRuntime
+      onRefresh={jest.fn()}
+    />,
+  );
+  expect(screen.queryByText("更新未完成")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("region", { name: "插件状态" }),
+  ).not.toBeInTheDocument();
 });

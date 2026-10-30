@@ -85,11 +85,11 @@ export function RunActivity({
           <CollapsibleTrigger
             className="group/trigger text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex max-w-full items-center gap-1.5 rounded-md py-1 text-sm outline-none focus-visible:ring-[3px]"
           >
+            {summary}
             <ChevronRightIcon
               aria-hidden="true"
               className="size-3.5 shrink-0 transition-transform duration-200 group-data-open/trigger:rotate-90 group-data-panel-open/trigger:rotate-90 motion-reduce:transition-none"
             />
-            {summary}
           </CollapsibleTrigger>
           <Separator />
           <CollapsibleContent className={cn(collapsePanel, "peer")}>

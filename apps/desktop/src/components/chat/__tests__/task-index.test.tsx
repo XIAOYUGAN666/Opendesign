@@ -126,3 +126,21 @@ test("partial discovery is not reported as a complete count", () => {
   expect(screen.getByText("子智能体记录暂不可用")).toBeVisible();
   expect(screen.queryByRole("button")).not.toBeInTheDocument();
 });
+
+test("running calls reuse sidebar pixel loader in both selector and menu and return to dots", async () => {
+  mockStream.isLoading = true;
+  mockAgents.set("a", {
+    ...snapshot("a"),
+    status: "running",
+    completedAt: undefined,
+  });
+  const view = render(<Scope />);
+  expect(screen.getAllByLabelText("子智能体运行中")).toHaveLength(1);
+  await userEvent
+    .setup()
+    .click(screen.getByRole("button", { name: /3 个子智能体/ }));
+  expect(screen.getAllByLabelText("子智能体运行中")).toHaveLength(2);
+  mockAgents.set("a", snapshot("a"));
+  view.rerender(<Scope />);
+  expect(screen.queryByLabelText("子智能体运行中")).not.toBeInTheDocument();
+});

@@ -29,6 +29,7 @@ let mockState = {
 
 let mockGroupedPartsMode: "default" | "reasoning" = "default";
 const mockEditAddAttachment = jest.fn().mockResolvedValue(undefined);
+const mockViewportProps = jest.fn();
 
 function MockAuiIf({
   condition,
@@ -49,6 +50,19 @@ function mockPrimitive(tag: "div" | "button" | "textarea") {
   }: React.PropsWithChildren<Record<string, unknown>>) {
     return React.createElement(tag, props, children);
   };
+}
+
+function MockThreadViewport({
+  children,
+  ...props
+}: React.PropsWithChildren<Record<string, unknown>>) {
+  mockViewportProps(props);
+  const domProps = Object.fromEntries(
+    Object.entries(props).filter(
+      ([key]) => key !== "autoScroll" && key !== "turnAnchor",
+    ),
+  );
+  return React.createElement("div", domProps, children);
 }
 
 function mockNull() {
@@ -201,7 +215,7 @@ jest.mock("@assistant-ui/react", () => {
       Messages: jest.requireActual<typeof import("react")>("react").memo(MockMessages),
       Root: Primitive,
       ScrollToBottom: Button,
-      Viewport: Primitive,
+      Viewport: MockThreadViewport,
       ViewportFooter: Primitive,
     },
     groupPartByType: () => () => [],
@@ -271,6 +285,7 @@ describe("Thread generic composition", () => {
   });
   beforeEach(() => {
     mockGroupedPartsMode = "default";
+    mockViewportProps.mockClear();
     mockState = {
       thread: {
         isEmpty: true,
@@ -289,6 +304,14 @@ describe("Thread generic composition", () => {
         parts: [],
       },
     };
+  });
+
+  test("auto-follows output at the bottom while preserving the top turn anchor", () => {
+    render(<Thread autoFocus={false} />);
+
+    expect(mockViewportProps).toHaveBeenCalledWith(
+      expect.objectContaining({ autoScroll: true, turnAnchor: "top" }),
+    );
   });
 
   test("renders the workspace footer below the empty-thread composer only", () => {
