@@ -21,6 +21,7 @@
 9. 不同类型工具使用各自适合的详情内容；命令采用 Shell 面板，文件采用内容/变更面板，搜索采用查询结果面板，MCP 采用统一 JSON/媒体面板。输入与结果仍同时可见，不要求都渲染成两块原始 JSON。
 10. 第一版包含 `edit_file` 成功操作的真实修改前后 diff，优先使用 assistant-ui 官方 Code Diff。只有替换参数、成功文字或当前磁盘文件不足以证明该次调用的实际 diff，必须补齐对应操作的事实。
 11. 本轮只完善 spec，不安装组件、不修改产品或测试代码，不提前进入实施计划。
+12. 已知内置工具通过官方 toolkit 注册只负责显示的 renderer，同类工具复用组件；动态 MCP 工具统一进入 MCP Fallback，未知工具保留通用 ToolFallback。项目自有工具 UI 位于 `components/assistant-ui/elements/tool-ui/`，官方 registry 组件保留在 `components/assistant-ui/elements/`。
 
 下文中的具体状态文案、文本容器尺寸、旧历史回退和数据补齐方式仍是本设计提出的默认值，供用户随本文一起审阅；不能将其记为用户逐项指定。类型图标的名称、尺寸和描边已确认，不再留给实施者另选。
 
@@ -67,10 +68,12 @@ assistant-ui 官方文档确认：ToolGroup 默认收起，支持受控展开；
 
 | 路线 | 做法 | 取舍 |
 | --- | --- | --- |
-| A：官方组件上的展示定制 | 保留 ToolGroup 和 ToolFallback 基础能力，经官方工具 renderer 组合 Terminal Block、Code Diff 等分类详情；后端只补真实展示事实 | 沿用现有分组、状态、动画和审批；新增内容组件需要官方安装，并完成真实 diff 数据接线 |
+| A：官方组件上的展示定制 | 已知工具用官方 toolkit 的 backend `render` 注册，同类复用内容组件；动态 MCP/未知调用分别用 MCP/通用 Fallback；复用官方 ToolGroup、Terminal Block、Code Diff | 沿用现有状态、动画和审批；需要在唯一 provider 接入 toolkit，并完成真实 diff 数据接线 |
 | B：后端声明整套 UI | 后端统一定义全部图标、中文动词、状态文案及分组标题，前端按声明绘制 | 增加展示契约与版本负担，将前端文案职责推入 Agent；第一版收益有限 |
 
 采用 A，并按用户后续要求进一步收紧为“官方组件优先”。不为展示定制复制 ToolGroup、ToolFallback 或创建第二套折叠基础组件。确需两个以上 owner 共享分类和摘要纯函数时，才增加小型共享模块，理由是共享职责，而非对官方组件套一层包装。
+
+已知工具采用官方 toolkit 注册，Fallback 只处理未匹配的动态 MCP/未知调用。官方 Toolkit API 可用于普通 backend renderer 对象，不要求 `"use generative"` 编译或更换现有 LangGraph runtime；参考 [Tool UI 的已有后端工具章节](https://www.assistant-ui.com/docs/tools/tool-ui#2-ui-only-for-existing-tools)与 [defineToolkit](https://www.assistant-ui.com/docs/api-reference/tools/toolkits#definetoolkit)。
 
 后端的补齐限于插件来源、工具名称及与实际文件操作绑定的前后内容/变更事实，不承担文案、图标、分组或展开状态。真实 diff 可以在前端用成熟差分库从已验证快照派生，再映射到官方 Code Diff 的公开 props；这只是展示计算，不生成文件执行动作或第二份文件权威状态。
 
@@ -201,9 +204,19 @@ MCP 以插件身份去重，展示“使用了 RFEM、Rhino”；同一个 RFEM 
 
 不同工具共享外部行头、状态和 disclosure；展开内容按操作类型变化。“输入与返回结果同时可见”指语义上的信息完整，不要求重复绘制“参数 JSON / 结果 JSON”两块。Shell 的命令行是输入，下面是输出；文件面板的文件名/读取范围是输入，正文是结果；MCP 的参数与结果仍采用有标签的两段内容。必要的额外参数以紧凑说明或 JSON 补充，不能因美化丢失 `replace_all`、读取范围等会改变调用含义的参数。
 
-本项目实施路径固定为现有 `useStreamRuntime`、官方 `ToolCallMessagePartComponent` 与 Thread/Parts 的 `tools.Fallback` seam：在已安装 `ToolFallback` owner 内按已确认分类选择详情内容，共用分类映射到同一内容 renderer；根 Run Activity 与子会话的 Fallback 组合都连接到它。已有 `part.toolUI` 或按名称注册的专属 UI 继续优先，不被分类 Fallback 覆盖。官方文档的 toolkit `render` 说明了通用能力，但本轮不为它引入新的 toolkit 接线或编译配置，也不更换 LangGraph runtime。全部展示继续留在现有工具组中，不使用 `standalone` 绕过已确认的组折叠。
+本项目实施路径采用官方 `defineToolkit`、`Tools({ toolkit })` 和 `AuiConfig`：在现有唯一 `AssistantRuntimeProvider` 上注册已知内置工具的 backend renderer，继续使用同一个 `useStreamRuntime`。toolkit 条目仅声明后端工具身份与展示 renderer，不重复 Python 工具参数 schema、不设置前端 `execute`、不改变模型可用工具；使用普通 TypeScript toolkit，不增加 `"use generative"` 编译器或 Next 服务端 route。
 
-`ToolFallback.Root/Trigger/Content/Error/Approval` 继续承担通用 disclosure、错误与审批交互。已被 Run Activity 外层接管的审批仍由原 owner 显示，专属 renderer 不再重复渲染按钮。根会话 `RootToolFallback` 和子会话入口都必须接入同一内容规则，不能只注册一个实际未被调用的默认 Thread renderer。
+显示选择顺序为：官方已注册工具 UI（包括 toolkit 的已知内置工具 renderer）→ 未注册工具的 Fallback router → 有验证过来源的 MCP 使用统一 MCP Fallback，其余使用官方通用 ToolFallback。不能把已知内置工具也塞进 Fallback 的工具名 switch。缺少 MCP 身份证据的旧历史仍按既有安全回退规则处理，不从名称猜插件来源。所有组件在原有 ToolGroup 内以 inline 方式显示，不用 `standalone` 绕过组折叠。
+
+按名称注册的是条目，不是要求每个工具各建一个文件：`ls/glob/grep` 共用 QueryResultsToolUI；`read_file` 的普通文件、技能和记忆共用文件内容组件；`write_file` 使用同文件中的写入适配与共享内容视图；`execute/edit_file/web_search/search_knowledge` 各用其有独立内容职责的 renderer。`task/write_todos` 的 toolkit 展示适配仍委托已有委派/Todo owner，原分组、侧栏和状态读取路径不变，不为注册而复制一份计划或子会话。原有特殊 UI 的注册/分组优先级须在真实 Runtime 测试中验证。
+
+原始 schema、工具可用性与执行状态仍由 Agent/官方 runtime 提供；前端 renderer 的类型和 runtime validation 只保护公开展示输入，不成为第二份工具定义或权限表。
+
+`ToolFallback.Root/Trigger/Content/Error/Approval` 继续作为可复用的官方组成部分，保留通用 disclosure、错误与审批能力。官方 ToolFallback 本体保留原通用参数/结果排版，承担未知工具回退；不把 Shell、Diff、搜索等产品分类逻辑搬进该文件。为已确认图标、标题配置所需的最小官方组件扩展保留默认行为，不能借此重写成一个集中式工具 UI 引擎。
+
+多个专属 renderer 如需共享行头、参数摘要和官方 parts 组合，可在项目工具 UI 目录提供一个共享 frame；它只复用官方 Root/Trigger/Content/Error/Approval，不复制折叠/动画、错误解析、焦点恢复、媒体或审批状态机。已被 Run Activity 外层接管的审批仍由原 owner 显示；通过窄的展示 context 将该所有权及安全 MCP 描述投影给 toolkit renderer，不能因为 renderer 绕过 RootToolFallback 就重复出现审批按钮。展示 context 不保存 messages/tool result/approval 副本，不是新的 assistant runtime/provider。
+
+根 Run Activity 和子会话都必须保留官方 renderer 解析和 `part.toolUI` 优先级，再为未注册调用连接同一个 MCP/未知 Fallback router。只读子会话须在原 readonly runtime scope 内取得 renderer，不能把根会话捕获的结果/回调带进去。
 
 新内容组件优先采用官方 registry。实施时核对当前版本、运行官方 registry 查看/预览与安装，按仓库 Windows 路径规则归位；不复制网站示例为自维护组件，不创建第二套 ToolFallback 或折叠基础组件。官方组件缺少必要错误/未知态时，在其已安装 source 中做最小展示扩展；保留公开 props、无障碍和现有行为。
 
@@ -285,16 +298,66 @@ MCP 的调用名称仍放在上述 source 展示注释；文件变更是操作�
 
 ## 12. 组件与文件职责
 
+### 12.1 新工具 UI 放置位置
+
+工具 UI 的确定目录是 `D:\AI\Opendesign\apps\desktop\src\components\assistant-ui\elements\tool-ui\`，按用户选择作为现有 elements 的子目录存放 renderer、注册映射和 MCP 回退组合；官方通用 registry source 继续保留原 elements 路径。以下是实施目标结构，本轮不创建这些代码文件；官方组件文件名以实际 registry item 的 target 为准。
+
+官方 Terminal Block 文档示例将 renderer 放在 `components/assistant-ui/elements/run-command-tool-ui.tsx`，Code Diff 示例放在 `components/assistant-ui/elements/edit-file-tool-ui.tsx`；这是与 elements 同域的放置示例，并非文档要求所有项目必须建立 `tool-ui/` 子目录。本项目在同域内增加该子目录以归拢多个 renderer。参考：[Terminal Block](https://www.assistant-ui.com/elements/terminal-block)、[Code Diff](https://www.assistant-ui.com/elements/code-diff)。
+
+“官方 Tool UI”包含官方注册/渲染机制和可组合组件；本项目的 ShellToolUI、FileDiffToolUI 等是使用这些能力编写的应用 renderer，并不因此成为 registry 自动生成或由上游维护的文件。目录靠近官方组件不改变来源与职责，更新 CLI 不应覆盖该子目录。
+
+```text
+D:\AI\Opendesign\apps\desktop\src\components\
+├─ MyAssistant.tsx                         现有唯一 runtime/provider；挂载 toolkit
+├─ assistant-ui\
+│  └─ elements\                            官方通用组件保持原文件名/路径
+│     ├─ tool-fallback.aui.tsx              通用 Fallback + 官方可组合 parts
+│     ├─ tool-group.aui.tsx                 工具组 Root/Trigger/Content
+│     ├─ terminal-block.tsx                拟通过官方 registry 安装
+│     ├─ code-diff.tsx                     拟通过官方 registry 安装
+│     ├─ 其他官方代码/搜索/查询内容组件     仅按实际需要安装
+│     └─ tool-ui\                          规划新增，项目编写的官方 Tool UI 组合
+│        ├─ toolkit.ts                     已知工具名 → 只负责展示的 renderer
+│        ├─ tool-presentation.ts           共享图标、动作、摘要与安全展示派生
+│        ├─ tool-ui-context.tsx            原审批 owner/安全描述的窄展示投影
+│        ├─ tool-call-frame.tsx            多个 renderer 复用的官方 parts 组合
+│        ├─ shell-tool-ui.tsx              execute → Shell/Terminal Block
+│        ├─ file-content-tool-ui.tsx       read_file/write_file → 共享文件内容视图
+│        ├─ file-diff-tool-ui.tsx          edit_file → 真实 Code Diff
+│        ├─ query-results-tool-ui.tsx      ls/glob/grep → 共享查询结果视图
+│        ├─ web-search-tool-ui.tsx         web_search → 网页搜索内容
+│        ├─ knowledge-search-tool-ui.tsx   search_knowledge → 既有证据内容
+│        ├─ mcp-tool-fallback.tsx          所有已确认 MCP → 统一 JSON/媒体视图
+│        ├─ tool-fallback-router.tsx       未注册调用 → MCP/通用 Fallback
+│        └─ __tests__\                     各 owner 的就近测试
+└─ chat\
+   ├─ run-activity-presentation.tsx         根运行区及工具组组合
+   └─ task-presentation.tsx                 既有委派/子会话呈现
+```
+
+这是按实际职责拆分，不是每个工具一份 UI：文件、技能、记忆读取共用文件内容组件，三种查询共用结果组件，所有 MCP 共用一个 MCP Fallback。`file-content-tool-ui.tsx` 可导出读取/写入两个薄适配并复用同一内容视图；已有 Todo/委派 renderer 由原 owner 提供给 toolkit，不复制到新目录。共享 frame/context 只有发生这里已明确的多 renderer 复用时才落实，不创建空壳 barrel、空适配层或另一个 provider 文件。
+
+子目录保留明确的职责边界：其中的 renderer 知道应用工具身份、公开 artifact、参数语义及展示策略；上级 Terminal Block、Code Diff 和 ToolFallback 负责通用内容/交互。子目录组合上级组件，上级基础组件不反向 import 该子目录；`MyAssistant`、Run Activity 与子会话 owner 只接线并提供窄展示投影。既有 Todo/委派 renderer 由原组合点传入 toolkit，避免 toolkit 反向 import `MyAssistant`、Run Activity 或 TaskPresentation 形成循环依赖。新增目录的理由是多个 renderer 共享注册与组合职责，不是复制官方组件。
+
+### 12.2 注册、Fallback 与组合职责
+
+已知工具的 toolkit 仅提供 `type: "backend"` 和 `render` 等必要展示设置；通过 `MyAssistant.tsx` 的现有唯一 provider 配置安装 `Tools({ toolkit })`。同一个 toolkit 在根/只读子会话的既有 runtime/client scope 中可用；如果子会话建立独立的 readonly client scope，在其现有 scope 配置相同展示资源并验证 capability，不为工具 UI 新建第二个 assistant runtime。
+
+MCP 不做逐工具静态注册，也不维护 RFEM/Rhino 工具字典。`tool-fallback-router.tsx` 只处理官方 renderer 未匹配的调用：可靠 MCP 来源 → `mcp-tool-fallback.tsx`；否则 → `elements/tool-fallback.aui.tsx`。未知工具保持官方通用参数/结果布局，按已确认 Wrench 图标等必要展示配置接入；MCP 统一使用 Waypoints 和 JSON/媒体内容。ToolFallback 不 import router 或任何项目专属 renderer。
+
 | Owner | 预期职责 |
 | --- | --- |
-| `tool-group.aui.tsx` | 保留官方 Root/Trigger/Content；局部支持操作摘要与类型图标；通过受控接口实现最少展开选择 |
-| `tool-fallback.aui.tsx` | 通用行头、独立状态、MCP/未知工具内容分派；保留对分类 renderer 的组合能力及既有错误、媒体、审批 |
+| `elements/tool-group.aui.tsx` | 保留官方 Root/Trigger/Content；通过最少展示 props 接受由产品 owner 派生的摘要/图标，受控展开，不 import 产品分类模块 |
+| `elements/tool-fallback.aui.tsx` | 保留官方通用 Fallback 样式、参数/结果布局、错误、媒体、审批及公开 parts；只做必要的图标/标题等兼容扩展，不负责工具类别 switch |
 | 官方新增 Terminal Block、Code Diff 及按需采用的代码/查询内容组件 | 位于现有 `apps/desktop/src/components/assistant-ui/elements/`；按官方 registry 安装和归位，不预先手写一套 source |
-| 分类详情 renderer（确需独立职责时增加） | 位于现有 ToolFallback owner 附近；经现有 Thread/Parts 的 Fallback seam 分派，组合官方内容组件，不另建 toolkit/provider、不执行工具 |
-| `run-activity-presentation.tsx` | 将已有 source annotations、官方 group 和工具 parts 交给上述组件；覆盖根调用实际入口与外层审批，不重建消息列表 |
-| `task-presentation.tsx` | 共享普通调用展示；保留委派入口、独立作用域与只读 capability |
-| `thread.aui.tsx` / `MyAssistant.tsx` | 保持现有 `useStreamRuntime` 与 Thread/Parts renderer seam，仅按需连接安全展示数据；不承载内容转换或内部名称规则、不另建 runtime/toolkit |
-| 小型共享展示模块（确有两个 owner 使用时） | 对现有 parts 派生分类、摘要和安全对象文本的纯函数；不持有远端权威状态 |
+| `assistant-ui/elements/tool-ui/toolkit.ts` 与各分类 renderer | toolkit 按工具名注册 backend renderers；分类 renderer 共用官方内容组件和 frame，不执行工具或重复维护后端 schema |
+| `assistant-ui/elements/tool-ui/tool-fallback-router.tsx` / `mcp-tool-fallback.tsx` | 只负责动态 MCP 与未知调用回退；不拦截已有按名称注册的 UI |
+| `assistant-ui/elements/tool-ui/tool-call-frame.tsx` | 为多个 renderer 复用官方 parts 组合，读取实际 part/capability；不复制官方交互内部实现 |
+| `assistant-ui/elements/tool-ui/tool-ui-context.tsx` | 将原 owner 的审批归属及安全 MCP 描述以窄只读投影供 renderer 使用；不复制权威状态或执行回调到错误 scope |
+| `assistant-ui/elements/tool-ui/tool-presentation.ts` | 主/子会话及组摘要共享的图标/动作/安全对象文本派生；无 store，不维护第二份工具 schema |
+| `chat/run-activity-presentation.tsx` | 保留官方工具 UI 优先级；设置窄展示 context、派生组摘要，并为未注册调用连接 router；不重建消息列表或替换已注册 renderer |
+| `chat/task-presentation.tsx` | 保留既有委派 UI，子会话使用相同 toolkit/回退组合；保持 task 作用域与只读 capability |
+| `thread.aui.tsx` / `MyAssistant.tsx` | 前者只连接已有 Thread/Parts 公共工具渲染 seam；后者在唯一 provider 挂载官方 toolkit，不承载内容转换或名称规则、不另建 runtime/provider |
 | `run_activity.py` 及其现有工厂调用点 | 只发布最少 MCP 描述事实，沿用官方 middleware 和既有 UI 注释路径 |
 | `app/agent/params/backend/lazy_workspace.py`、`factory.py` 及 `app/workspace_runtime/sandbox/e2b.py` 的现有适配点 | 以官方 backend 协议连接受限快照读取、一次实际编辑和证据验证；保持惰性 Workspace、权限及官方执行器 |
 | 现有 middleware 工厂/受控工具调用扩展点及必要的同职责捕获模块 | 把真实 tool-call 身份传入执行 owner，合并已验证文件变更 artifact，保留原 result/status/artifact；不成为 workflow router |
@@ -302,7 +365,7 @@ MCP 的调用名称仍放在上述 source 展示注释；文件变更是操作�
 | 现有 presentation contract 导出、生成及解析文件 | 从 Python owner 生成 source 注释与变更展示 artifact 类型并做 runtime validation |
 | 前后端对应 owner 的 `__tests__` / `tests`、`tests/e2e/tool-activity.spec.ts` | 分类详情、真实 diff、状态、只读、历史和权限/执行一次性验证 |
 
-组件扩展优先在已安装 registry source 内完成；不得为项目定制复制官方组件。实施前核对当时安装版本的公开接口；如果需要新组件，先检查官方 registry 和现有同职责 owner，再决定是否安装。更新官方组件时保留这些已接受的局部定制。
+通用交互/内容能力的扩展优先在已安装 registry source 内完成；工具语义与注册集中在用户已确认的 `assistant-ui/elements/tool-ui/` 子目录，不反向塞入上级官方通用文件。不得复制官方组件。实施前核对当时安装版本的公开接口；如果需要新通用组件，先检查官方 registry 和现有同职责 owner，再决定是否安装。更新 registry 时保留已接受的最少局部定制，并按来源区分 CLI 生成文件与项目 renderer，避免覆盖。
 
 ## 13. 验收要求
 
@@ -311,6 +374,9 @@ MCP 的调用名称仍放在上述 source 展示注释；文件变更是操作�
 | 场景 | 必须观察到的结果 |
 | --- | --- |
 | 内置文件、命令、网页、知识检索调用 | 对应图标和动作摘要；详情确实按类型不同，不全部回到两个原始 JSON 块；没有伪造的创建或执行事实 |
+| toolkit 注册与共享组件 | 已知内置调用命中官方 toolkit renderer，同类复用；不会再次进入 Fallback 的静态工具名 switch；不为显示而复制 schema 或启用前端执行 |
+| Fallback 分流 | 新增 MCP 工具无需逐条注册即进入统一 MCP Fallback；未知调用保持官方通用回退；已注册工具 UI 不被 router 覆盖 |
+| 主/子会话与原审批 owner | 相同展示资源在正确 runtime/client scope 可用；只读子会话无动作能力；注册 renderer 后不重复显示审批，也不遗失原有审批焦点恢复 |
 | RFEM、Rhino 及未知新 MCP 工具 | 相同 MCP 图标；按官方标题顺序回退；无逐插件工具硬编码 |
 | 同名 MCP 工具来自不同插件 | 可区分来源，原始身份在详情可查 |
 | 多种类型、重复调用与中间 commentary | 摘要有序去重；全部实际调用保留；不跨说明或 source 合组 |
@@ -351,7 +417,7 @@ node scripts/generate-presentation-contracts.mjs --check
 pnpm run check:media-result-contracts
 ```
 
-新增 ToolGroup/共享展示/分类详情 renderer 与官方组件组合测试，与 owner 就近放置并加入 focused 集合；Code Diff 验证正确变更事实和正常/异常交互，不重复测试官方内部差分着色细节。若实现涉及插件 public contract，另跑 `pnpm run check:plugin-contracts`；没有此变化不扩大契约修改范围。
+新增 toolkit 注册、Fallback 分流、ToolGroup/共享展示/分类详情 renderer 与官方组件组合测试，与 owner 就近放置并加入 focused 集合。`assistant-ui/elements/tool-ui/` 的测试放在其自身 `__tests__/`，现有官方组件/运行区/子会话测试仍就近保留，不集中搬家。Code Diff 验证正确变更事实和正常/异常交互，不重复测试官方内部差分着色细节。若实现涉及插件 public contract，另跑 `pnpm run check:plugin-contracts`；没有此变化不扩大契约修改范围。
 
 Agent 展示注释和真实文件变更捕获按本设计补齐时，从 `apps/backend/agent-server` 运行 backend、approval/execution gate、run activity、artifact/media 及 checkpoint 历史的 focused tests、contract 生成检查，以及作用域要求的完整 `uv run python -m pytest -q`；具体 focused 文件由实施计划确定。真实 E2B 文件前后像、同路径并发和历史回放另作为受控集成/live gate，不能用纯函数 diff 单测代替整个工具链路。只读检查、fixture、真实 Provider、MCP/RFEM/Rhino 和原生 Tauri 验收分别报告，不互相替代。
 
@@ -367,8 +433,8 @@ Agent 展示注释和真实文件变更捕获按本设计补齐时，从 `apps/b
 | --- | --- |
 | [本 spec](2026-10-30-tool-activity-ui-design.md) | 本轮唯一修改文档：分类、已选图标、组摘要、分类详情、真实 diff、边界和验收 |
 | [Desktop Design System](../../../apps/desktop/docs/design-system.md) | 稳定的行头、图标、Shell/文件/diff/JSON 内容规则和主题/可访问性 |
-| [Frontend Engineering](../../../apps/desktop/docs/frontend-engineering.md) | 官方 renderer/registry seam、单一 runtime、根/子会话共享及测试 owner |
-| [Desktop 架构](../../../apps/desktop/docs/architecture.md) | 当前真实接通后的组件组合、source 和 tool artifact 消费边界 |
+| [Frontend Engineering](../../../apps/desktop/docs/frontend-engineering.md) | 官方 toolkit/renderer/registry seam、elements 中官方生成文件与 `tool-ui/` 应用组合的来源划分和单向依赖、单一 runtime、根/子会话共享及测试 owner |
+| [Desktop 架构](../../../apps/desktop/docs/architecture.md) | 当前真实接通后的 toolkit 注册、MCP/未知 fallback 组合、source 和 tool artifact 消费边界 |
 | [Agent Server 架构](../../../apps/backend/agent-server/docs/architecture.md) | MCP 展示注释、受授权文件捕获、工具 artifact 与执行环境/本机写回的区别 |
 | [Changelog](../../CHANGELOG.md) | 实施后实际用户可见变化 |
 | [当前状态](../../status.md) | 按实际代码和本轮测试证据记录成熟度，未验收的真实 diff/原生/E2B 检查明确保留限制 |
@@ -376,6 +442,6 @@ Agent 展示注释和真实文件变更捕获按本设计补齐时，从 `apps/b
 
 不因本设计改动 AGENTS、target 架构或目标 API Server，不新增永久 feature 文档，也不修改独立 RFEM/Rhino 插件仓库；若实施证据表明确实需要超出这些范围，先说明新增边界与原因。
 
-实施者可以决定：现有 owner 内纯函数/捕获模块的命名、schema 字段名、合适的成熟差分库、官方内容组件的具体安装组合、符合真实布局的最终滚动高度及 focused tests 新增文件。图标名称、16px 尺寸和 1.75 描边按已确认值实施；真实 diff 的每次操作归因、授权顺序、证据持久化与异常可见性不能省略。其余选择不得引入新 runtime、复制 schema 或扩大权限。
+实施者可以决定：现有 owner 内纯函数/捕获模块的命名、schema 字段名、合适的成熟差分库、官方内容组件的具体安装组合、符合真实布局的最终滚动高度及 focused tests 新增文件。项目 renderer、toolkit 与 MCP fallback 统一落在第 12 节确定的 `assistant-ui/elements/tool-ui/`，不另选集中目录；内部文件可按实际复用合并，不能为每个工具复制同一组件。图标名称、16px 尺寸和 1.75 描边按已确认值实施；真实 diff 的每次操作归因、授权顺序、证据持久化与异常可见性不能省略。其余选择不得引入新 runtime、复制 schema 或扩大权限。
 
 本设计需要用户一起审阅的默认值是：独立状态位置的文案、组内失败在无人手动操作时自动收起但摘要显示异常、手动开闭不跨真正卸载/刷新保存、MCP 同名时补插件名、为可靠历史展示补充最少安全注释，以及真实 diff 采用只读 unified 形式、256 KiB 前/后像和 1 MiB 展示 artifact 界限。分类详情、第一版真实编辑 diff、修改范围及已选图标已由本轮需求确认，不再当作未决定的功能范围。
