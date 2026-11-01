@@ -524,40 +524,47 @@ const Segment = memo(function Segment() {
       sourceId={scope.sourceId}
       externallyOwnedApprovalIds={scope.ownedToolCallIds}
     >
-      <MessagePrimitive.GroupedParts groupBy={groupBy} indicator="never">
-        {({ part, children }) => {
-          if (part.type === "group-omit" || part.type === "indicator")
-            return <></>;
-          if (part.type === "group-task")
-            return (
-              <TaskGroupContent
-                group={part}
-                contentComponents={components}
-                externallyOwnedToolCallIds={scope.ownedToolCallIds}
-              />
-            );
-          if (part.type === "group-tool")
-            return (
-              <ToolActivityGroup
-                liveRunning={liveRunning}
-                group={part}
-                source={
-                  scope.sourceId ? scope.sources.get(scope.sourceId) : undefined
-                }
-              >
-                {children}
-              </ToolActivityGroup>
-            );
-          if (part.type === "group-reasoning")
-            return (
-              <ReasoningRoot streaming={part.status.type === "running"}>
-                <ReasoningTrigger active={part.status.type === "running"} />
-                <ReasoningContent>{children}</ReasoningContent>
-              </ReasoningRoot>
-            );
-          return <MessagePartComponent components={components} />;
-        }}
-      </MessagePrimitive.GroupedParts>
+      <div
+        data-slot="activity-segment"
+        className={scope.outside ? "contents" : "flex min-w-0 flex-col gap-3"}
+      >
+        <MessagePrimitive.GroupedParts groupBy={groupBy} indicator="never">
+          {({ part, children }) => {
+            if (part.type === "group-omit" || part.type === "indicator")
+              return <></>;
+            if (part.type === "group-task")
+              return (
+                <TaskGroupContent
+                  group={part}
+                  contentComponents={components}
+                  externallyOwnedToolCallIds={scope.ownedToolCallIds}
+                />
+              );
+            if (part.type === "group-tool")
+              return (
+                <ToolActivityGroup
+                  liveRunning={liveRunning}
+                  group={part}
+                  source={
+                    scope.sourceId
+                      ? scope.sources.get(scope.sourceId)
+                      : undefined
+                  }
+                >
+                  {children}
+                </ToolActivityGroup>
+              );
+            if (part.type === "group-reasoning")
+              return (
+                <ReasoningRoot streaming={part.status.type === "running"}>
+                  <ReasoningTrigger active={part.status.type === "running"} />
+                  <ReasoningContent>{children}</ReasoningContent>
+                </ReasoningRoot>
+              );
+            return <MessagePartComponent components={components} />;
+          }}
+        </MessagePrimitive.GroupedParts>
+      </div>
     </ToolUIContextProvider>
   );
 });

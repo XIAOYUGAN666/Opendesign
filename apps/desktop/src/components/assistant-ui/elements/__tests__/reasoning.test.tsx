@@ -28,6 +28,15 @@ function ReasoningFixture({
 }
 
 describe("ReasoningRoot", () => {
+  it("uses a borderless default and switches the Chinese label with real activity", () => {
+    const view = render(<ReasoningFixture active streaming />);
+    expect(view.container.querySelector('[data-slot="reasoning-root"]')).not.toHaveClass("border");
+    expect(screen.getByRole("button", { name: "正在深度思考" })).toBeInTheDocument();
+    view.rerender(<ReasoningFixture />);
+    expect(screen.getByRole("button", { name: "已思考" })).toBeInTheDocument();
+    expect(view.container.querySelector('[data-slot="reasoning-trigger-label"]')).not.toHaveClass("shimmer");
+  });
+
   it("shows a shimmer on the reasoning label while active", () => {
     const view = render(<ReasoningFixture active />);
 
@@ -52,8 +61,8 @@ describe("ReasoningRoot", () => {
 
     if (!root) throw new Error("Reasoning root was not rendered");
 
-    fireEvent.click(screen.getByRole("button", { name: "Reasoning" }));
-    fireEvent.click(screen.getByRole("button", { name: "Reasoning" }));
+    fireEvent.click(screen.getByRole("button", { name: "已思考" }));
+    fireEvent.click(screen.getByRole("button", { name: "已思考" }));
     expect(root).toHaveAttribute("data-closed");
 
     view.rerender(<ReasoningFixture streaming />);
@@ -66,7 +75,7 @@ describe("ReasoningRoot", () => {
 
     if (!root) throw new Error("Reasoning root was not rendered");
 
-    fireEvent.click(screen.getByRole("button", { name: "Reasoning" }));
+    fireEvent.click(screen.getByRole("button", { name: "已思考" }));
     expect(root).toHaveAttribute("data-open");
 
     view.rerender(<ReasoningFixture streaming />);
@@ -78,7 +87,7 @@ describe("ReasoningRoot", () => {
 
   it("follows streaming until the reader makes an explicit choice", () => {
     const view = render(<ReasoningFixture />);
-    const trigger = screen.getByRole("button", { name: "Reasoning" });
+    const trigger = screen.getByRole("button", { name: "已思考" });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     view.rerender(<ReasoningFixture streaming />);
     expect(trigger).toHaveAttribute("aria-expanded", "true");

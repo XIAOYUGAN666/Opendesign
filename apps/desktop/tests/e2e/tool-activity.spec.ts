@@ -29,7 +29,45 @@ test("persists official grouped tools and keeps the answer outside", async ({
   });
   await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
   await trigger(page).click();
-  await chain(page).locator('[data-slot="tool-group-trigger"]').click();
+  const group = chain(page).locator('[data-slot="tool-group-trigger"]');
+  const groupArrow = group.locator('[data-slot="tool-group-trigger-chevron"]');
+  await page.mouse.move(0, 0);
+  await expect(groupArrow).toHaveCSS("opacity", "0");
+  await group.hover();
+  await expect(groupArrow).toHaveCSS("opacity", "1");
+  await group.click();
+  await page.mouse.move(0, 0);
+  await expect(groupArrow).toHaveCSS("opacity", "1");
+  const row = chain(page)
+    .locator('[data-slot="tool-fallback-trigger"]')
+    .first();
+  const rowArrow = row.locator('[data-slot="tool-fallback-trigger-chevron"]');
+  await expect(
+    row.locator('[data-slot="tool-fallback-trigger-label"]'),
+  ).toHaveCSS(
+    "font-size",
+    await group
+      .locator('[data-slot="tool-group-trigger-label"]')
+      .evaluate((label) => getComputedStyle(label).fontSize),
+  );
+  await expect(rowArrow).toHaveCSS("width", "12px");
+  // An expanded parent must not reveal the chevrons of collapsed child tools.
+  await expect(rowArrow).toHaveCSS("opacity", "0");
+  await row.hover();
+  await expect(rowArrow).toHaveCSS("opacity", "1");
+  await row.click();
+  await page.mouse.move(0, 0);
+  await expect(rowArrow).toHaveCSS("opacity", "1");
+  await row.click();
+  await page.mouse.move(0, 0);
+  await expect(rowArrow).toHaveCSS("opacity", "0");
+  await page.keyboard.press("Tab");
+  await row.focus();
+  await expect(rowArrow).toHaveCSS("opacity", "1");
+  await group.click();
+  await page.mouse.move(0, 0);
+  await expect(groupArrow).toHaveCSS("opacity", "0");
+  await group.click();
   await expect(
     chain(page).getByText("fixture tool 1", { exact: true }),
   ).toBeVisible();
@@ -264,6 +302,10 @@ for (const provider of ["deepseek", "openai"]) {
     await expect(page.getByText("Check", { exact: true })).toBeVisible({
       timeout: 20_000,
     });
+    const reasoning = page.locator('[data-slot="reasoning-trigger"]');
+    const label = reasoning.locator('[data-slot="reasoning-trigger-label"]');
+    await expect(label).toHaveText("正在深度思考");
+    await expect(label).toHaveClass(/shimmer/);
     await expect(page.getByText("Verified.", { exact: true })).toBeHidden();
     await expect(
       page.getByText("Check the drawing.", { exact: true }),
@@ -272,10 +314,26 @@ for (const provider of ["deepseek", "openai"]) {
       timeout: 15_000,
     });
     await trigger(page).click();
-    const reasoning = page.locator('[data-slot="reasoning-trigger"]');
     await expect(reasoning).toBeVisible();
+    await expect(label).toHaveText("已思考");
+    await expect(label).not.toHaveClass(/shimmer/);
+    await expect(label).toHaveCSS("font-size", "12px");
+    await expect(page.locator('[data-slot="reasoning-root"]')).toHaveCSS(
+      "border-top-width",
+      "0px",
+    );
+    const arrow = reasoning.locator('[data-slot="reasoning-trigger-chevron"]');
+    await page.mouse.move(0, 0);
+    await expect(arrow).toHaveCSS("opacity", "0");
+    await reasoning.hover();
+    await expect(arrow).toHaveCSS("opacity", "1");
     if ((await reasoning.getAttribute("aria-expanded")) !== "true")
       await reasoning.click();
+    await page.mouse.move(0, 0);
+    await expect(arrow).toHaveCSS("opacity", "1");
+    await page.screenshot({
+      path: `test-results/reasoning-simple-${provider}.png`,
+    });
     await expect(
       page.getByText("Check the drawing.", { exact: true }),
     ).toBeVisible();
@@ -295,6 +353,49 @@ for (const provider of ["deepseek", "openai"]) {
   });
 }
 
+test("keeps mixed reasoning commentary and tool groups on a consistent spacing rhythm", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await start(page, "验证思维链");
+  await expect(page.getByText("完整结论。", { exact: true })).toBeVisible({
+    timeout: 25000,
+  });
+  await trigger(page).click();
+  const firstReasoning = chain(page)
+    .locator('[data-slot="reasoning-root"]')
+    .first();
+  const gap = await firstReasoning.evaluate((root) => {
+    const next = root.nextElementSibling;
+    return next
+      ? next.getBoundingClientRect().top - root.getBoundingClientRect().bottom
+      : null;
+  });
+  expect(gap).toBe(12);
+  await expect(
+    firstReasoning.locator('[data-slot="reasoning-trigger"]'),
+  ).toHaveCSS("height", "24px");
+  await page.screenshot({
+    path: "test-results/activity-spacing-collapsed.png",
+    animations: "disabled",
+  });
+  const group = chain(page).locator('[data-slot="tool-group-trigger"]').first();
+  await group.click();
+  await page.screenshot({
+    path: "test-results/activity-spacing-expanded.png",
+    animations: "disabled",
+  });
+  await chain(page)
+    .locator('[data-slot="tool-fallback-trigger"]')
+    .first()
+    .click();
+  await page.screenshot({
+    path: "test-results/activity-spacing-detail.png",
+    animations: "disabled",
+  });
+});
+
 test("renders all classified tool details and preserves captured diff after reload", async ({
   page,
 }) => {
@@ -311,6 +412,16 @@ test("renders all classified tool details and preserves captured diff after relo
     if ((await group.getAttribute("aria-expanded")) === "false")
       await group.click();
   }
+  const firstGroup = chain(page)
+    .locator('[data-slot="tool-group-root"]')
+    .first();
+  await expect(
+    firstGroup.locator('[data-slot="tool-group-trigger"]'),
+  ).toHaveCSS("height", "24px");
+  const childRows = firstGroup.locator('[data-slot="tool-fallback-trigger"]');
+  const firstRowBox = await childRows.nth(0).boundingBox();
+  const secondRowBox = await childRows.nth(1).boundingBox();
+  expect(secondRowBox!.y - firstRowBox!.y).toBe(24);
   for (let i = 0; i < 15; i++) {
     const call = chain(page).locator(
       `[data-slot="tool-fallback-root"][data-tool-call-id="ui-call-${i}"]`,

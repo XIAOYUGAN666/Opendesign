@@ -188,7 +188,7 @@ function ToolFallbackTrigger({
       title={title}
       aria-label={title ? `${title}${failed ? "，失败" : statusType === "complete" ? "，成功" : stateLabel ? `，${stateLabel}` : ""}` : undefined}
       className={cn(
-        "aui-tool-fallback-trigger group/trigger text-muted-foreground hover:text-foreground flex w-fit max-w-full origin-left items-center gap-2 py-1.5 text-sm transition-[color,scale] active:scale-[0.98]",
+        "aui-tool-fallback-trigger group/trigger text-muted-foreground hover:text-foreground flex w-fit max-w-full origin-left items-center gap-2 py-1 text-xs transition-[color,scale] active:scale-[0.98]",
         className,
       )}
       {...props}
@@ -218,7 +218,8 @@ function ToolFallbackTrigger({
       <ChevronDownIcon
         data-slot="tool-fallback-trigger-chevron"
         className={cn(
-          "aui-tool-fallback-trigger-chevron size-4 shrink-0",
+          "aui-tool-fallback-trigger-chevron size-3 shrink-0",
+          "opacity-0 group-hover/trigger:opacity-100 group-focus-visible/trigger:opacity-100 group-data-open/trigger:opacity-100 group-data-panel-open/trigger:opacity-100",
           "transition-transform duration-(--animation-duration) ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
           "-rotate-90",
           "group-data-open/trigger:rotate-0",

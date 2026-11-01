@@ -844,7 +844,7 @@ describe("authoritative root activity composition", () => {
     await user.click(screen.getByRole("button", { name: /已处理/ }));
     expect(screen.getByText("public process")).toBeVisible();
     expect(screen.getAllByText("public process")).toHaveLength(1);
-    await user.click(screen.getByRole("button", { name: /Reasoning/ }));
+    await user.click(screen.getByRole("button", { name: /已思考/ }));
     expect(screen.getAllByText("public thought")).toHaveLength(1);
     if (
       screen
