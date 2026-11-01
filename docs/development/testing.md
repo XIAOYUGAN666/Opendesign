@@ -14,7 +14,7 @@ OpenDesign 的测试按 runtime owner 分层。当前代码、配置和本次实
 
 ### Responses 与 MCP 工具图片
 
-2026-10-30 推理回归的 focused 检查包含 `tests/agent/test_reasoning_stream.py`：两类 Provider 的实际 Responses SSE 形状经过生产模型、LangChain chunk 合并、checkpoint 序列化与已安装 assistant-ui 官方 converter，验证增量、完成态、并行工具参数、提前断流与取消关闭。真实 Provider 的推理流/checkpoint gate 在 `tests/live/test_mcp_media_responses.py`，与真实 MCP 图片 gate 使用同一个显式开关。
+2026-10-30 推理回归的 focused 检查包含 `tests/agent/test_reasoning_stream.py`：OpenAI Luna/Terra 与 DeepSeek 的 Responses SSE 夹具经过生产模型、LangChain chunk 合并、checkpoint 序列化与已安装 assistant-ui 官方 converter，验证推理增量和完成态；同组测试另覆盖并行工具参数、提前断流与取消关闭。真实 Provider 的推理流/checkpoint gate 在 `tests/live/test_mcp_media_responses.py`，与真实 MCP 图片 gate 使用同一个显式开关。
 
 浏览器标准用例在 `tests/e2e/tool-activity.spec.ts`；真实 Provider 页面用例在 `tests/e2e/responses-reasoning-live.spec.ts`，默认 skip。`playwright.responses.config.ts` 使用 Next 官方 `--webpack` 开发服务、原 LangGraph HTTP fixture 和原产品 Runtime；启动等待允许 180 秒，避免把字体 CDN 下载耗时误记成推理路径失败。浏览器 permission fixture 仅在 development 生效，因此静态 production 构建不能替代这个门禁。该验收使用真实 Provider 与合成数学问题，不调用工程软件，也不能代替 Tauri WebView 验收。从 Desktop cwd 显式运行：
 
@@ -38,7 +38,7 @@ pnpm exec jest --runInBand --runTestsByPath src/components/assistant-ui/elements
 pnpm exec playwright test tests/e2e/tool-activity.spec.ts
 ```
 
-真实 Provider 检查默认跳过。仅在明确执行 live gate 时，在 Agent Server 当前 shell 中设置 `RUN_MCP_MEDIA_RESPONSES_LIVE=1` 并运行 `uv run python -m pytest -q tests/live/test_mcp_media_responses.py`；它向 OpenAI/DeepSeek 发送合成图片并可能产生费用。失败、无凭据与 skip 分开报告。真实 Windows Tauri WebView/Rhino 操作按 [MCP 媒体清单](../../apps/desktop/tests/e2e/mcp-media-tauri-checklist.md)独立记录；浏览器 fixture、离线 Responses 构造和 live 模型结果不能互相替代。
+真实 Provider 检查默认跳过。仅在明确执行 live gate 时，在 Agent Server 当前 shell 中设置 `RUN_MCP_MEDIA_RESPONSES_LIVE=1` 并运行 `uv run python -m pytest -q tests/live/test_mcp_media_responses.py`；该矩阵包括 GPT-6 Luna、GPT-6.1 Terra 与 DeepSeek Flash 的合成工具图片，以及 DeepSeek V4 Pro 的文本工具路径，并可能产生费用。失败、无凭据与 skip 分开报告。真实 Windows Tauri WebView/Rhino 操作按 [MCP 媒体清单](../../apps/desktop/tests/e2e/mcp-media-tauri-checklist.md)独立记录；浏览器 fixture、离线 Responses 构造和 live 模型结果不能互相替代。
 
 2026-10-30 实测：Agent 最终 focused 回归 `64 passed, 1 warning`；全量 pytest 曾运行至结束，为 `1252 passed, 60 skipped, 9 failed, 2 warnings`，失败仍在既有 canary、Composer registry、E2B/general-purpose 子 Agent 断言、skills 虚拟路径和 runtime control API；focused 在后续 GPT 参数与测试 loop 调整后重跑。Desktop typecheck、媒体生成契约、build 通过；全量 Jest 为 `709 passed / 1 failed`（既有 Conversation layout），lint 为 `0 errors / 4 warnings`，全量 Prettier 有 12 个既有文件失败。最终 `playwright.responses.config.ts` 包含真实 DeepSeek Flash/GPT Provider 到产品页面的增量推理、完成态、刷新回放，以及原工具/取消/图片回归，共 `10 passed`；该轮使用 Next 官方 webpack 开发服务，字体 CDN 曾重试。Turbopack 字体启动失败、被并行构建干扰的开发服务和 production 静态产物权限 fixture 不适用的尝试均不计为通过。真实 Provider 的图片、文字工具及推理六项分批通过：最近一次全文件运行曾为 `5 passed / 1 failed`，Pro 首次工具参数错误导致原先“首个工具必须成功”的断言失败；用例改为检查整个往返中成功的工具结果，允许 Agent 从错误恢复，定向重跑该项 `1 passed`。Provider 用例共用 module event loop，避免官方缓存 HTTP client 被上一用例的已关闭事件循环复用。正常 product build 已重建；Tauri WebView 未执行本轮验收。
 
@@ -88,7 +88,7 @@ Agent unit 执行 `uv run python -m pytest tests/agent/test_attachment_*.py -q`�
 
 Desktop 执行 `pnpm run check:attachment-contracts`、附件 adapter/runtime 的就近 Jest，以及 `pnpm exec playwright test tests/e2e/attachments.spec.ts`。Playwright 的附件 HTTP 使用边界 double，验证真实官方 runtime/UI 与 LangGraph history；它不证明 API 原件持久性，该部分由真实数据库和跨服务 HTTP tests 验证。
 
-已配置 Agent 私有凭据后，显式设置 `RUN_CHAT_ATTACHMENTS_LIVE=1`、`LANGSMITH_TRACING=false`，运行 `uv run --env-file .env python -m pytest tests/live/test_chat_attachments.py -q`：仅发送合成 PNG/PDF，创建并回收测试自有 E2B，产生模型/E2B 费用。Windows Tauri picker、paste、drop 与安装包是单独的 native gate，不能由 Chrome 替代；已执行 TXT/DOCX/下载/正常关闭恢复及尚未通过的条目见[原生清单](../../apps/desktop/tests/e2e/chat-attachments-tauri-checklist.md)。
+已配置 Agent 私有凭据后，显式设置 `RUN_CHAT_ATTACHMENTS_LIVE=1`、`LANGSMITH_TRACING=false`，运行 `uv run --env-file .env python -m pytest tests/live/test_chat_attachments.py -q`：对 GPT-6 Luna 和 GPT-6.1 Terra 分别发送合成 PNG/PDF，创建并回收测试自有 E2B，产生模型/E2B 费用。Windows Tauri picker、paste、drop 与安装包是单独的 native gate，不能由 Chrome 替代；已执行 TXT/DOCX/下载/正常关闭恢复及尚未通过的条目见[原生清单](../../apps/desktop/tests/e2e/chat-attachments-tauri-checklist.md)。
 
 在 `apps/desktop` 执行：
 

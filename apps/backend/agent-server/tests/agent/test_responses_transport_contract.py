@@ -84,6 +84,77 @@ def _model(
     )
 
 
+def test_terra_catalog_sends_image_and_tools_via_responses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.agent.params.model import factory
+    from app.agent.params.model.environment import ModelEnvironment
+
+    requests: list[dict[str, Any]] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/responses"
+        requests.append(json.loads(request.content))
+        return response_for_request(request, _text_response(model="gpt-6.1-terra"))
+
+    client = httpx.Client(transport=httpx.MockTransport(respond))
+    original_init = factory.init_chat_model
+
+    def init_with_transport(model_id: str, **kwargs: Any) -> BaseChatModel:
+        return original_init(model_id, http_client=client, max_retries=0, **kwargs)
+
+    monkeypatch.setattr(factory, "init_chat_model", init_with_transport)
+    model = factory.create_model(
+        "openai:gpt-6.1-terra",
+        ModelEnvironment(openai_api_key="fixture", deepseek_api_key="fixture"),
+    )
+    model.bind_tools(
+        [{
+            "type": "function",
+            "name": "inspect_image",
+            "description": "Inspect an image.",
+            "parameters": {"type": "object", "properties": {}},
+        }]
+    ).bind(reasoning={"effort": "medium", "summary": "detailed"}).invoke(
+        [
+            HumanMessage(content=[
+                {"type": "text", "text": "Inspect this image."},
+                {"type": "image", "base64": "YWJj", "mime_type": "image/png"},
+            ]),
+            AIMessage(content="", tool_calls=[{
+                "name": "inspect_image",
+                "args": {},
+                "id": "call-image",
+                "type": "tool_call",
+            }]),
+            ToolMessage(content=[{
+                "type": "image_url",
+                "image_url": {"url": "data:image/png;base64,YWJj"},
+            }], tool_call_id="call-image"),
+        ]
+    )
+
+    assert len(requests) == 1
+    payload = requests[0]
+    assert payload["model"] == "gpt-6.1-terra"
+    assert payload["store"] is False
+    assert payload["include"] == ["reasoning.encrypted_content"]
+    assert payload["reasoning"] == {"effort": "medium", "summary": "detailed"}
+    assert payload["tools"][0]["name"] == "inspect_image"
+    assert payload["input"][0]["content"][1] == {
+        "type": "input_image",
+        "image_url": "data:image/png;base64,YWJj",
+    }
+    tool_output = next(
+        item for item in payload["input"] if item.get("type") == "function_call_output"
+    )
+    assert tool_output["call_id"] == "call-image"
+    assert tool_output["output"] == [
+        {"type": "input_image", "image_url": "data:image/png;base64,YWJj"}
+    ]
+    client.close()
+
+
 @pytest.mark.parametrize("provider", ["openai", "deepseek"])
 def test_responses_transport_serializes_mixed_tool_images_by_call_id(
     provider: str,

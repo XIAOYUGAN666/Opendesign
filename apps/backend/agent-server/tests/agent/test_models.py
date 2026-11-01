@@ -34,6 +34,7 @@ def test_model_ids_match_spec_order() -> None:
         "deepseek:deepseek-flash",
         "deepseek:deepseek-v4-pro",
         "openai:gpt-6-luna",
+        "openai:gpt-6.1-terra",
     )
 
 
@@ -105,6 +106,33 @@ def test_openai_none_reasoning_effort_is_sent_explicitly() -> None:
     assert runtime_model._reasoning_bind_kwargs(selection) == {
         "reasoning": {"effort": "none"}
     }
+
+
+@pytest.mark.parametrize(
+    "effort", ["none", "low", "medium", "high", "xhigh", "max"]
+)
+def test_terra_runtime_selection_accepts_openai_reasoning_efforts(effort: str) -> None:
+    selection = resolve_model_selection(
+        AgentRuntimeContext(model="openai:gpt-6.1-terra", reasoning_effort=effort),
+        logging.getLogger("test"),
+    )
+    assert selection.model == "openai:gpt-6.1-terra"
+    assert selection.reasoning_effort == effort
+    reasoning = {"effort": effort}
+    if effort != "none":
+        reasoning["summary"] = "detailed"
+    assert runtime_model._reasoning_bind_kwargs(selection) == {"reasoning": reasoning}
+
+
+def test_terra_uses_responses_with_local_reasoning_continuity() -> None:
+    model = create_model("openai:gpt-6.1-terra", MODEL_ENV)
+
+    assert isinstance(model, ChatOpenAI)
+    assert model.model_name == "gpt-6.1-terra"
+    assert model.use_responses_api is True
+    assert model.store is False
+    assert model.include == ["reasoning.encrypted_content"]
+    assert model.reasoning == {"summary": "detailed"}
 
 
 def test_deepseek_reasoning_effort_is_validated() -> None:

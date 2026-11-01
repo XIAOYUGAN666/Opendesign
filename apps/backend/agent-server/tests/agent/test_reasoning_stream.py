@@ -27,6 +27,11 @@ def wire_response(provider, request):
         assert "reasoning_effort" not in body
     family = "deepseek" if provider == "deepseek" else "openai"
     events = json.loads((FIXTURES / f"{family}_reasoning_stream.json").read_text())
+    if provider == "terra":
+        assert body["model"] == "gpt-6.1-terra"
+        for event in events:
+            if isinstance(event.get("response"), dict):
+                event["response"]["model"] = "gpt-6.1-terra"
     data = "".join(
         f"event: {event['type']}\ndata: {json.dumps(event)}\n\n" for event in events
     )
@@ -47,7 +52,7 @@ def reasoning_text(message):
     )
 
 
-@pytest.mark.parametrize("provider", ["deepseek", "openai", "knowledge"])
+@pytest.mark.parametrize("provider", ["deepseek", "openai", "terra", "knowledge"])
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.asyncio
 async def test_wire_reasoning_stream_and_checkpoint_render_in_official_ui(
@@ -73,9 +78,12 @@ async def test_wire_reasoning_stream_and_checkpoint_render_in_official_ui(
 
     monkeypatch.setattr(openai, "OpenAI", sync_client)
     monkeypatch.setattr(openai, "AsyncOpenAI", async_client)
-    model_id = (
-        "deepseek:deepseek-flash" if provider == "deepseek" else "openai:gpt-6-luna"
-    )
+    model_id = {
+        "deepseek": "deepseek:deepseek-flash",
+        "openai": "openai:gpt-6-luna",
+        "terra": "openai:gpt-6.1-terra",
+        "knowledge": "openai:gpt-6-luna",
+    }[provider]
     model = create_model(
         model_id,
         ModelEnvironment(openai_api_key="synthetic", deepseek_api_key="synthetic"),

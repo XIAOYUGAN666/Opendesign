@@ -88,7 +88,7 @@ def _environment() -> ModelEnvironment:
 @pytest.mark.asyncio(loop_scope="module")
 @pytest.mark.parametrize(
     "model_id",
-    ["openai:gpt-6-luna", "deepseek:deepseek-flash"],
+    ["openai:gpt-6-luna", "openai:gpt-6.1-terra", "deepseek:deepseek-flash"],
 )
 async def test_live_model_reads_an_image_returned_by_mcp(model_id: str) -> None:
     """Exercise the real graph, MCP adapter, image tool result, and Responses call."""
@@ -167,7 +167,15 @@ async def test_live_deepseek_pro_completes_a_responses_text_tool_round_trip() ->
 
 
 @pytest.mark.asyncio(loop_scope="module")
-@pytest.mark.parametrize("model_id", ["openai:gpt-6-luna", "deepseek:deepseek-flash", "deepseek:deepseek-v4-pro"])
+@pytest.mark.parametrize(
+    "model_id",
+    [
+        "openai:gpt-6-luna",
+        "openai:gpt-6.1-terra",
+        "deepseek:deepseek-flash",
+        "deepseek:deepseek-v4-pro",
+    ],
+)
 async def test_live_responses_reasoning_stream_and_checkpoint(model_id: str) -> None:
     model = create_model(model_id, _environment())
     if model_id.startswith("openai:"):

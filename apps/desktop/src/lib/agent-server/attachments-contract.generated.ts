@@ -14,7 +14,8 @@ export interface paths {
           model?:
             | "deepseek:deepseek-flash"
             | "deepseek:deepseek-v4-pro"
-            | "openai:gpt-6-luna";
+            | "openai:gpt-6-luna"
+            | "openai:gpt-6.1-terra";
         };
         header?: never;
         path?: never;

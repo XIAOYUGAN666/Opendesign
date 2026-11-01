@@ -90,7 +90,11 @@ def media_limits(model) -> MediaLimits:
             max_request_body_bytes=48 * 1024 * 1024,
         )
 
-    if isinstance(model, ChatOpenAI) and endpoint.hostname == "api.openai.com" and model.model_name == "gpt-6-luna":
+    if (
+        isinstance(model, ChatOpenAI)
+        and endpoint.hostname == "api.openai.com"
+        and model.model_name in {"gpt-6-luna", "gpt-6.1-terra"}
+    ):
         return MediaLimits(
             source_url=OPENAI_IMAGE_LIMITS_URL,
             checked_on=LIMITS_CHECKED_ON,

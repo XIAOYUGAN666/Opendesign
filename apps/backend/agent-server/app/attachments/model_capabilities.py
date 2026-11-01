@@ -34,7 +34,7 @@ def model_capabilities(model) -> MediaCapabilities:
 
     if not _openai_endpoint(model):
         return MediaCapabilities()
-    if model.model_name == "gpt-6-luna":
+    if model.model_name in {"gpt-6-luna", "gpt-6.1-terra"}:
         return MediaCapabilities(images=True, pdf=True, tool_images=True)
 
     profile = model.profile or {}

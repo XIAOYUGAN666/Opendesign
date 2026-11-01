@@ -54,6 +54,9 @@ def test_current_model_limits_are_provider_and_model_specific() -> None:
     assert luna_limits.max_inline_image_bytes is None
     assert luna_limits.max_image_dimension_px is None
 
+    terra_limits = media_limits(create_model("openai:gpt-6.1-terra", environment))
+    assert terra_limits == luna_limits
+
 
 def test_unknown_official_limits_do_not_create_an_application_cap() -> None:
     unknown = ChatOpenAI(

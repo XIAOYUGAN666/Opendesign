@@ -29,5 +29,9 @@ def test_current_models_expose_their_official_media_inputs():
     luna = model_capabilities(create_model("openai:gpt-6-luna", environment))
     assert luna.images and luna.pdf and luna.tool_images
 
+    terra = model_capabilities(create_model("openai:gpt-6.1-terra", environment))
+    assert terra.images and terra.pdf and terra.tool_images
+    assert not terra.tool_pdf
+
     flash = model_capabilities(create_model("deepseek:deepseek-flash", environment))
     assert flash.images and flash.tool_images and not flash.pdf

@@ -148,6 +148,44 @@ test.describe("Next.js App Router chat", () => {
       .toBe(true);
   });
 
+  test("sends GPT-6.1 Terra with its default reasoning effort", async ({
+    page,
+  }) => {
+    const commandConfigs: Array<Record<string, unknown> | undefined> = [];
+    page.on("request", (request) => {
+      if (
+        request.method() === "POST" &&
+        /\/threads\/[^/]+\/commands$/u.test(request.url())
+      ) {
+        const body = request.postDataJSON() as {
+          params?: { config?: { configurable?: Record<string, unknown> } };
+        };
+        commandConfigs.push(body.params?.config?.configurable);
+      }
+    });
+
+    await page.goto("/");
+    await selectBrowserWorkspace(page);
+    const modelSelector = page.locator('[data-slot="model-selector-trigger"]');
+    await modelSelector.click();
+    await expect(
+      page.getByRole("option", { name: "GPT-6 Luna" }),
+    ).toBeVisible();
+    await page.getByRole("option", { name: "GPT-6.1 Terra" }).click();
+    await expect(modelSelector).toContainText("GPT-6.1 Terra");
+    await expect(modelSelector).toContainText("Med");
+
+    await page
+      .getByRole("textbox", { name: "消息输入框" })
+      .fill("Terra 模型验证");
+    await page.getByRole("button", { name: "发送消息" }).click();
+    await expect.poll(() => commandConfigs).toHaveLength(1);
+    expect(commandConfigs[0]).toMatchObject({
+      model: "openai:gpt-6.1-terra",
+      reasoning_effort: "medium",
+    });
+  });
+
   test("places the model selector left of send and applies a changed selection to the next run", async ({
     page,
   }) => {

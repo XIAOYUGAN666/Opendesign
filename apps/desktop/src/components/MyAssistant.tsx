@@ -185,6 +185,7 @@ const MODEL_REASONING_EFFORTS: Readonly<
   "deepseek:deepseek-flash": ["low", "high", "max"],
   "deepseek:deepseek-v4-pro": ["high", "max"],
   "openai:gpt-6-luna": ["low", "medium", "high", "xhigh", "max"],
+  "openai:gpt-6.1-terra": ["low", "medium", "high", "xhigh", "max"],
 };
 
 const AgentServerRuntimeContext = createContext<

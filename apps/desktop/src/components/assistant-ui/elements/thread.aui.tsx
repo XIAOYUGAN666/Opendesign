@@ -193,6 +193,18 @@ const MODEL_OPTIONS: readonly {
     ],
     defaultEffort: "medium",
   },
+  {
+    id: "openai:gpt-6.1-terra",
+    name: "GPT-6.1 Terra",
+    efforts: [
+      { id: "low", name: "Low" },
+      { id: "medium", name: "Med" },
+      { id: "high", name: "High" },
+      { id: "xhigh", name: "XHigh" },
+      { id: "max", name: "Max" },
+    ],
+    defaultEffort: "medium",
+  },
 ];
 
 const messageGroupBy = groupPartByType({
