@@ -164,3 +164,27 @@
 @custom-variant data-open (&:where([data-state="open"], [data-open]:not([data-open="false"])));
 
 @custom-variant data-closed (&:where([data-state="closed"], [data-closed]:not([data-closed="false"])));
+
+/* Shared catalog interaction roles; complements the existing knowledge tokens. */
+@theme inline {
+  --color-selection-surface: var(--selection-surface);
+  --color-selection-foreground: var(--selection-foreground);
+  --color-catalog-card-hover-border: var(--catalog-card-hover-border);
+  --shadow-catalog-card-hover: var(--catalog-card-hover-shadow);
+}
+:root {
+  --selection-surface: #525252;
+  --selection-foreground: #ffffff;
+  --catalog-card-hover-border: var(--brand-border, #a9b8e8);
+  --catalog-card-hover-shadow: var(--elevation-card-hover, 0 3px 12px #1c366409);
+  --layer-sticky: 10;
+  --layer-menu: 40;
+  --layer-dialog: 50;
+  --layer-dialog-menu: 60;
+  --layer-toast: 80;
+}
+.dark {
+  --selection-surface: #666666;
+  --selection-foreground: #ffffff;
+  --catalog-card-hover-border: var(--brand-border, #8295ca);
+}

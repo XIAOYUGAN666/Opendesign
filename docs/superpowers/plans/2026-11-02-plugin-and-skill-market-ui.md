@@ -97,11 +97,11 @@
 
 **Interfaces:** Consumes 当前 `toast` / `Toaster`、Button variant 和 Base UI Portal API。Produces 既有 `toast.add/update/close` 协议不变；新增 Button `soft-selected` variant（供路径与说明按钮）及主题 token `selection-surface/selection-foreground`、`catalog-card-hover-border/catalog-card-hover-shadow`、`layer-sticky/layer-menu/layer-dialog/layer-toast`，在 `:root/.dark/@theme inline` 同源定义。不创建插件专属 Toast manager。
 
-- [ ] **先写测试**：`operation_feedback_updates_same_id` 断言同一 loading ID 更新为 success/error 而非新增，两个操作保留两个 ID；`shared_toaster_has_one_provider` 断言知识库/插件切换不增加 provider；loading 不自动消失，成功 3600ms、错误 6000ms。补层级/焦点用例到 E2E，避免 jsdom 假装验证几何。
-- [ ] **运行定位失败**：`pnpm exec jest --runInBand --runTestsByPath src/components/ui/__tests__/catalog-feedback.test.tsx`。新 variant/反馈边界尚缺时应失败；官方 manager API 按已安装源码核对，不猜测参数。
-- [ ] **实现主题与公开 slot**：浅色 selected `#525252`，深色有成对对比色；卡片 hover border `#a9b8e8`、shadow `0 3px 12px #1c366409`。Toast top-center 32px、宽 `min(360px, calc(100vw - 32px))`、min-height 50px、padding 13px 14px、gap 10px、radius 9px、icon 17px/close 13px；折叠 3 层、展开最多 5 层，新消息在前。基础层角色顺序 page < sticky < menu < dialog < toast，页面建立局部 isolation；Base UI positioner 自身消费角色。保持 Dialog 内部菜单可在 Dialog 上方，不能只给 popup 加 z-index。
-- [ ] **验证共享边界**：本 Task Jest 通过；记录 Task 11 必验知识库/插件同位置尺寸、Dialog 上 Toast、减弱动画和键盘焦点。设计系统登记新增语义，不改全局 primary、不批量重生成 registry 文件。
-- [ ] **提交此切片**：`feat: unify catalog interaction and feedback tokens`；包含必要 Design System 说明及精确 UI 文件。
+- [x] **先写测试**：`operation_feedback_updates_same_id` 断言同一 loading ID 更新为 success/error 而非新增，两个操作保留两个 ID；`shared_toaster_has_one_provider` 断言知识库/插件切换不增加 provider；loading 不自动消失，成功 3600ms、错误 6000ms。补层级/焦点用例到 E2E，避免 jsdom 假装验证几何。
+- [x] **运行定位失败**：`pnpm exec jest --runInBand --runTestsByPath src/components/ui/__tests__/catalog-feedback.test.tsx`。新 variant/反馈边界尚缺时应失败；官方 manager API 按已安装源码核对，不猜测参数。
+- [x] **实现主题与公开 slot**：浅色 selected `#525252`，深色有成对对比色；卡片 hover border `#a9b8e8`、shadow `0 3px 12px #1c366409`。Toast top-center 32px、宽 `min(360px, calc(100vw - 32px))`、min-height 50px、padding 13px 14px、gap 10px、radius 9px、icon 17px/close 13px；折叠 3 层、展开最多 5 层，新消息在前。基础层角色顺序 page < sticky < menu < dialog < toast，页面建立局部 isolation；Base UI positioner 自身消费角色。保持 Dialog 内部菜单可在 Dialog 上方，不能只给 popup 加 z-index。
+- [x] **验证共享边界**：本 Task Jest 通过；记录 Task 11 必验知识库/插件同位置尺寸、Dialog 上 Toast、减弱动画和键盘焦点。设计系统登记新增语义，不改全局 primary、不批量重生成 registry 文件。
+- [x] **提交此切片**：`feat: unify catalog interaction and feedback tokens`；包含必要 Design System 说明及精确 UI 文件。
 
 ## Task 5：扩展原运行投影，统一查询缓存与操作反馈
 

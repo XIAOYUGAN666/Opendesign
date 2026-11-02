@@ -196,3 +196,9 @@ pnpm exec shadcn info --json
 - 真实产物 preview/data、Settings 和生产 installer 完整验收仍缺失；工具活动、Approval Card 与 Thread 重命名/删除已有接线，归档展示不等于完整归档/恢复操作路径。
 - Composer 引用菜单的大规模列表和完整读屏关联仍有官方兼容限制；本轮未测量所有页面的性能或无障碍符合性。
 - 附件原生输入、插件/技能、真实 model 与工程软件的验证边界见[当前状态](../../../docs/status.md)及对应 native checklist，不能由 Jest/浏览器 fixture 代替。
+
+## Portal 层级与插件交互
+
+插件与知识库共用基础控件、Toast 和卡片 hover 阴影；插件路径与说明按钮采用 `soft-selected` 深灰 variant，不改变全局 primary。`selection-surface/foreground` 与 `catalog-card-hover-*` 在 globals.css 中同源声明，卡片动作槽使用 `catalog-action` 尺寸。
+
+页面内 sticky 使用局部 isolation；普通菜单、Dialog、Dialog 内菜单和 Toast 分别消费 `layer-menu/dialog/dialog-menu/toast`。菜单 Positioner 通过只负责界面层级的 React context 跟随 Dialog，避免 Portal 丢失 CSS 继承导致遮挡。此 context 不持有业务状态、操作或安装数据；焦点和 modal 行为仍由 Base UI 拥有。

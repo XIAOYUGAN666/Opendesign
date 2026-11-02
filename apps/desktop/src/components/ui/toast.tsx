@@ -22,7 +22,7 @@ function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
     <ToastPrimitive.Viewport
       data-slot="toast-viewport"
       className={cn(
-        "pointer-events-none fixed inset-x-4 top-6 z-50 mx-auto w-auto max-w-sm outline-none",
+        "pointer-events-none fixed inset-x-4 top-6 z-(--layer-toast) mx-auto w-auto max-w-sm outline-none",
         className
       )}
       {...props}
@@ -201,10 +201,11 @@ function Toaster({
   children,
   toastManager = toast,
   limit = 5,
+  timeout = 3600,
   ...props
 }: ToastPrimitive.Provider.Props) {
   return (
-    <ToastProvider toastManager={toastManager} limit={limit} {...props}>
+    <ToastProvider toastManager={toastManager} limit={limit} timeout={timeout} {...props}>
       {children}
       <ToastPortal>
         <ToastViewport>

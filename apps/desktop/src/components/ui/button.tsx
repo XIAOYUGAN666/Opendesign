@@ -17,6 +17,7 @@ const buttonVariants = cva(
           "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
+        "soft-selected": "hover:bg-selection-surface hover:text-selection-foreground hover:shadow-sm focus-visible:bg-selection-surface focus-visible:text-selection-foreground aria-expanded:bg-selection-surface aria-expanded:text-selection-foreground aria-expanded:shadow-sm",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
@@ -31,6 +32,7 @@ const buttonVariants = cva(
         "icon-sm":
           "size-7 rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg",
         "icon-lg": "size-9",
+        "catalog-action": "size-9 text-foreground [&_svg]:size-[22px] [&_svg]:stroke-[1.8]",
       },
     },
     defaultVariants: {
