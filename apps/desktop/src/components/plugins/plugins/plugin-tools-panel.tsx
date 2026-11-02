@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
@@ -72,9 +72,9 @@ function ToolDescription({
       </p>
       {truncated || expanded ? (
         <Button
-          variant="link"
+          variant="soft-selected"
           size="xs"
-          className="h-auto px-0"
+          className="h-auto px-1.5 py-0.5"
           aria-controls={id}
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
@@ -135,7 +135,7 @@ export function PluginToolsPanel({
 
   return (
     <section aria-label="工具" className="@container flex flex-col gap-4">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <h3 className="font-medium">
           管理权限{runtime ? ` (${tools.length})` : ""}
         </h3>
@@ -157,9 +157,6 @@ export function PluginToolsPanel({
           </InputGroup>
         ) : null}
       </header>
-      <p className="text-xs text-muted-foreground">
-        允许仍受安全硬限制、实际连接状态与审批策略约束；权限在下一新任务生效。
-      </p>
       {searching ? (
         <p id={searchHint} className="text-xs text-muted-foreground">
           搜索期间仅可修改单个工具。
@@ -198,14 +195,22 @@ export function PluginToolsPanel({
                 else setExpanded((previous) => ({ ...previous, [key]: value }));
               }}
             >
-              <div className="flex items-center gap-3 rounded-lg bg-muted/60 px-3 py-2">
+              <div className="sticky top-0 z-(--layer-sticky) flex items-center gap-3 rounded-lg bg-muted px-3 py-2">
                 <CollapsibleTrigger className="group flex min-w-0 flex-1 items-center gap-2 rounded-sm text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  <ChevronDown
-                    aria-hidden="true"
-                    className="size-4 shrink-0 -rotate-90 transition-transform group-aria-expanded:rotate-0"
-                  />
+                  {open ? (
+                    <ChevronDown
+                      aria-hidden="true"
+                      className="size-4 shrink-0"
+                    />
+                  ) : (
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="size-4 shrink-0"
+                    />
+                  )}
                   <span>
-                    {label} ({members.length})
+                    {label}
+                    {open ? "" : ` (${members.length})`}
                   </span>
                 </CollapsibleTrigger>
                 <Select
@@ -227,7 +232,7 @@ export function PluginToolsPanel({
                   >
                     <SelectValue placeholder="混合" />
                   </SelectTrigger>
-                  <SelectContent align="end">
+                  <SelectContent align="end" alignItemWithTrigger={false}>
                     <SelectGroup>
                       {permissionValues.map((permission) => (
                         <SelectItem key={permission} value={permission}>
@@ -239,7 +244,7 @@ export function PluginToolsPanel({
                 </Select>
               </div>
               <CollapsibleContent>
-                <ul className="divide-y">
+                <ul className="divide-y divide-border">
                   {members.map((tool) => (
                     <li
                       key={tool.name}

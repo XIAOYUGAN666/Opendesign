@@ -176,7 +176,7 @@ it("disables group updates while searching but permits a matching single-tool ch
   const search = screen.getByRole("searchbox");
   await userEvent.type(search, "  READ_A  ");
   expect(screen.getByRole("heading", { name: "管理权限 (1)" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "只读工具 (1)" })).toHaveAttribute(
+  expect(screen.getByRole("button", { name: "只读工具" })).toHaveAttribute(
     "aria-expanded",
     "true",
   );
@@ -246,5 +246,25 @@ it("shows empty search and disables permission controls while busy", async () =>
   ).toBeDisabled();
   await userEvent.type(screen.getByRole("searchbox"), "no match");
   expect(screen.getByText("没有匹配的工具。")).toBeVisible();
-  expect(screen.getByText(/允许仍受安全硬限制/u)).toBeVisible();
+  expect(screen.queryByText(/允许仍受安全硬限制/u)).not.toBeInTheDocument();
+});
+
+it("group_count_and_arrow_follow_the_actual_open_state", async () => {
+  render(
+    <PluginToolsPanel
+      runtime={runtime}
+      preferences={preferences}
+      onPreference={jest.fn()}
+    />,
+  );
+  const folded = screen.getByRole("button", { name: "只读工具 (2)" });
+  expect(folded.querySelector(".lucide-chevron-right")).not.toBeNull();
+  await userEvent.click(folded);
+  const expanded = screen.getByRole("button", { name: "只读工具" });
+  expect(expanded).toHaveAttribute("aria-expanded", "true");
+  expect(expanded.querySelector(".lucide-chevron-down")).not.toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "只读工具 (2)" }),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByText(/允许仍受安全硬限制/)).not.toBeInTheDocument();
 });

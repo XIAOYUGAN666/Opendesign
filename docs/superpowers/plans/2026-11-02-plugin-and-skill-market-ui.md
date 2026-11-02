@@ -157,11 +157,11 @@
 
 **Interfaces:** Consumes 原面板 props、`components["schemas"]["PluginToolsV2"]`、`PreferenceResponseV2`、`ToolPreferenceV2`；现有单项/整组提交签名不变。Produces 同一 `PluginToolsPanel`，不新增工具/偏好 DTO；只用 `readOnlyHint === true` 分组，mixed 为计算摘要不是 permission 选项。
 
-- [ ] **先写测试**：折叠组有数量/右箭头，展开无数量/下箭头；真实列表改变时标题总数变化，RFEM 8 项夹具为 2/6，不硬编码生产数量。搜索只查 name/description、trim/casefold，命中自动展开，搜索期间组修改禁用但单项可改，清空恢复之前展开状态。选择已选 permission 不清空；整组一次 batch；过期 source/fingerprint/revision 保守 ask 并提示。`expect(onBatchChange).toHaveBeenCalledTimes(1)`，过期 identity 的 mutation 不被接受。
-- [ ] **运行定位失败**：`pnpm exec jest --runInBand --runTestsByPath src/components/plugins/__tests__/plugin-tools.test.tsx src/components/plugins/__tests__/plugin-preference-conflict.test.tsx`；E2E 增加层级反例但先记录失败，不能用 jsdom 代替 sticky/portal 几何验证。
-- [ ] **实现现有面板**：移除安全提示小字但不改审批语义。说明两行截断，确实溢出才显示展开；无下划线，hover/focus/展开使用 soft-selected 深灰框；恢复收起按钮状态。Collapsible state 直接驱动一个 Chevron，避免旋转叠加。组头在自身工具组边界内 sticky、背景不透明，下一组替换，不同时悬浮两条覆盖正文；浅分隔线。SelectContent 使用官方 Portal/Positioner，下方右对齐、gap、collision、`alignItemWithTrigger=false`，正确的 layer 作用到 positioner 而非只 popup。
-- [ ] **重跑验证**：上述 Jest 通过；补搜索期间“搜索期间仅可修改单个工具”提示、只有显式 readOnly 的分组反例；真实未连接时显示发现状态，不用发布 preview 填成可操作目录。Task 11 验证菜单跨下组与 Dialog 不穿透。
-- [ ] **提交此切片**：`feat: refine tool groups without changing permission ownership`。
+- [x] **先写测试**：折叠组有数量/右箭头，展开无数量/下箭头；真实列表改变时标题总数变化，RFEM 8 项夹具为 2/6，不硬编码生产数量。搜索只查 name/description、trim/casefold，命中自动展开，搜索期间组修改禁用但单项可改，清空恢复之前展开状态。选择已选 permission 不清空；整组一次 batch；过期 source/fingerprint/revision 保守 ask 并提示。`expect(onBatchChange).toHaveBeenCalledTimes(1)`，过期 identity 的 mutation 不被接受。
+- [x] **运行定位失败**：`pnpm exec jest --runInBand --runTestsByPath src/components/plugins/__tests__/plugin-tools.test.tsx src/components/plugins/__tests__/plugin-preference-conflict.test.tsx`；E2E 增加层级反例但先记录失败，不能用 jsdom 代替 sticky/portal 几何验证。
+- [x] **实现现有面板**：移除安全提示小字但不改审批语义。说明两行截断，确实溢出才显示展开；无下划线，hover/focus/展开使用 soft-selected 深灰框；恢复收起按钮状态。Collapsible state 直接驱动一个 Chevron，避免旋转叠加。组头在自身工具组边界内 sticky、背景不透明，下一组替换，不同时悬浮两条覆盖正文；浅分隔线。SelectContent 使用官方 Portal/Positioner，下方右对齐、gap、collision、`alignItemWithTrigger=false`，正确的 layer 作用到 positioner 而非只 popup。
+- [x] **重跑验证**：上述 Jest 通过；补搜索期间“搜索期间仅可修改单个工具”提示、只有显式 readOnly 的分组反例；真实未连接时显示发现状态，不用发布 preview 填成可操作目录。Task 11 验证菜单跨下组与 Dialog 不穿透。
+- [x] **提交此切片**：`feat: refine tool groups without changing permission ownership`。
 
 ## Task 10：统一技能详情、内容预览与上传入口
 
