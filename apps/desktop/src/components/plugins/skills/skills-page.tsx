@@ -1,8 +1,8 @@
 "use client";
 import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { usePluginRuntime } from "../plugins/plugin-runtime-provider";
-import { CatalogSkeleton } from "../catalog-skeleton";
+import { usePluginRuntime } from "@/components/plugins/plugins/plugin-runtime-provider";
+import { CatalogSkeleton } from "@/components/plugins/catalog-skeleton";
 import { LocalPackagesPageContent } from "./local-packages-page";
 function SkillsContent() {
   const runtime = usePluginRuntime();

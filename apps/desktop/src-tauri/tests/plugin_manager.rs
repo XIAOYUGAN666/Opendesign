@@ -191,7 +191,7 @@ mod generic_tests {
         assert_eq!(view.presentation.name, "fixture-engineering");
         assert_eq!(view.presentation.author.as_deref(), Some("OpenDesign team"));
         assert_eq!(view.presentation.version.as_deref(), Some("0.1.0"));
-        assert_eq!(view.presentation.category, "Engineering Design");
+        assert!(view.presentation.category.is_empty());
         assert_eq!(
             view.installation_state,
             desktop_core::plugins::manager::PluginInstallationStateV1::NotInstalled

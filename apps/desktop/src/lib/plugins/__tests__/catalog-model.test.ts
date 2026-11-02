@@ -3,12 +3,12 @@ import {
   getCatalogCategory,
   catalogEntryId,
   catalogEntryStatus,
-} from "../catalog-model";
+} from "@/lib/plugins/catalog-model";
 import type {
   PluginViewV3,
   AvailableSkillPackageView,
   LocalPackageView,
-} from "../generated/host-contract.v3";
+} from "@/lib/plugins/generated/host-contract.v3";
 const plugin = {
   packageId: "connector",
   presentation: { category: "Engineering Design" },
@@ -75,4 +75,29 @@ it("skill_business_status_does_not_infer_software_connection", () => {
       installed: { ...installed("skill"), enabled: false },
     })?.label,
   ).toBe("已停用");
+});
+
+it("plugin_status_preserves_unconfirmed_and_activation_states", () => {
+  const active = {
+    ...plugin,
+    installationState: "installed" as const,
+    enabled: true,
+  };
+  expect(
+    catalogEntryStatus({
+      kind: "plugin",
+      plugin: {
+        ...active,
+        softwareConnection: {
+          state: "unconfirmed",
+        } as PluginViewV3["softwareConnection"],
+      },
+    })?.label,
+  ).toBe("待确认");
+  expect(
+    catalogEntryStatus({
+      kind: "plugin",
+      plugin: { ...active, installationState: "activationPending" },
+    })?.label,
+  ).toBe("未就绪");
 });

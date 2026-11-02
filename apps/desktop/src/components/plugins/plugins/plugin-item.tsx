@@ -1,5 +1,6 @@
 "use client";
-import { CatalogCard } from "../catalog-card";
+import { isPluginNativeRuntime } from "plugin-host-client";
+import { CatalogCard } from "@/components/plugins/catalog-card";
 import { useOptionalPluginRuntime } from "./plugin-runtime-provider";
 import { newRequestId } from "@/lib/plugins/client";
 import { toast } from "@/components/ui/toast";
@@ -42,22 +43,24 @@ export function PluginItem({
     <CatalogCard
       entry={{ kind: "plugin", plugin }}
       operation={runtime?.operations[plugin.packageId] ?? null}
-      busy={!runtime || !!runtime.quickActions[plugin.packageId]}
+      busy={
+        !isPluginNativeRuntime() ||
+        !runtime ||
+        !!runtime.quickActions[plugin.packageId]
+      }
       onOpen={onSelect}
       onInstall={() => perform("install")}
       onUninstall={() => perform("uninstall")}
       onCancel={() => {
         const operation = runtime?.operations[plugin.packageId];
         if (operation)
-          void runtime
-            ?.cancelOperation(operation.operationId)
-            .catch(() =>
-              toast.add({
-                title: "取消结果尚未确认，请检查状态",
-                type: "error",
-                timeout: 6000,
-              }),
-            );
+          void runtime?.cancelOperation(operation.operationId).catch(() =>
+            toast.add({
+              title: "取消结果尚未确认，请检查状态",
+              type: "error",
+              timeout: 6000,
+            }),
+          );
       }}
     />
   );

@@ -1,5 +1,7 @@
 # 当前状态
 
+2026-11-03，插件与技能统一目录为**已实现、部分验证**：共享卡片/筛选/分类、固定返回栏、详情菜单、对应 shimmer 骨架与有界内存缓存已接入现有 provider；官方技能安装/更新使用 Host operation，取消按发布/清理事实结算，新安装默认停用，更新保留偏好。API Key 已配置时留空保存不写/删凭据。自动测试、浏览器与原生证据分别见[目录测试](development/testing.md#插件与技能统一目录)和 [RFEM](../apps/desktop/tests/e2e/dlubal-rfem-plugin-tauri-checklist.md)/[Rhino](../apps/desktop/tests/e2e/rhino-plugin-tauri-checklist.md) checklist。当前改造未完成隔离 WebView 安装/取消与系统缩放联合验收，也未证明当前已安装签名制品的真实软件连接。
+
 2026-11-02 知识库 UI 与分块修订为**已实现、部分原生验收**：卡片目录、库文档表、主侧栏右侧完整原文/分块双栏，七类管理合同、不可变候选 CAS、目标级 pending、scoped assets/Range、批量结果和窄原生保存已落地，PDF 自动处理替代确认门。证据见[管理服务](../apps/backend/api-server/src/modules/knowledge/service.py)、[修订发布](../apps/backend/api-server/src/modules/knowledge/revisions.py)、[reader](../apps/desktop/src/components/knowledge/reader/document-reader.tsx)及[测试](development/testing.md#知识库管理与分块修订验证)。实际开发知识测试数据已不备份清空并升级到 0010；真实 MinerU/向量存储、修订后检索及 Tauri MCP 的预览/编辑/启停/新增/取消重试/重启恢复已验证。Windows 原生文件选择和保存对话框仍未取得本轮实际操作证据；范围外完整测试失败保留，不能表述为全部验收通过。
 
 分类工具 UI **已接通**：内置工具在唯一 provider 使用官方 toolkit 注册，同类复用；动态 MCP 与未知工具分别使用专属和通用 Fallback。图标、语义组摘要、运行闪光与手动折叠接入原消息流。实现与浏览器证据见 [toolkit](../apps/desktop/src/components/assistant-ui/elements/tool-ui/toolkit.ts)、[工具活动 E2E](../apps/desktop/tests/e2e/tool-activity.spec.ts)。

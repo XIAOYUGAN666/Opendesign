@@ -455,3 +455,11 @@ Agent focused tests 包括 `test_run_activity.py`、`test_subagent_concurrency.p
 在 `apps/backend/agent-server` 运行 `uv run python -m pytest -q tests/integration/test_subagent_process_restart.py tests/agent/test_task_sessions.py tests/agent/test_task_session_auth.py tests/agent/test_run_activity.py`。集成测试使用独立临时目录与动态 loopback port，实际停止第一个 Agent Server 并启动第二个进程，比较成功／失败／取消后的原始时间、状态及任务提示、工具消息和最终答案。模型和工具均为确定性 fixture，无付费模型调用。dev runtime 落盘等待与断电持久性不是同一验证。
 
 Desktop 对应 focused tests 为 `task-index.test.tsx`、`scoped-task-read.test.tsx`、`task-presentation.test.tsx` 和 `run-activity-presentation.test.tsx`；`subagent-sidebar.spec.ts` 覆盖只读展示、刷新、跨轮次及并发调用隔离。浏览器刷新不能替代上述 Server 进程重启回归。
+
+### 插件与技能统一目录
+
+`pnpm exec playwright test tests/e2e/plugin-management.spec.ts` 使用明确的 test-only plugin adapter；四种窗口尺寸及浅/深主题、菜单、焦点、取消、设置与工具权限测试均为浏览器证据。它不证明原生文件下载清理、Credential Manager 或真实 RFEM/Rhino 连接。Rust `plugin_skill_operations`、`plugin_installer`、`plugin_maintenance`、`plugin_download` 和 manager fixtures 分别覆盖签名事务、取消、恢复与默认停用。需要运行状态的 fixture 必须显式启用，不能依赖安装副作用。资源有限时使用自有 CARGO_TARGET_DIR、`-j 1`，不得停止用户的 Desktop。
+
+本轮原生 WebView 的隔离安装/取消、系统缩放和真实软件连接结果以 RFEM/Rhino checklist 中新增的目录验收区为准；历史原生记录不可自动继承为新 UI 验收。全量门禁中的无关失败与忽略项需独立记录。
+
+2026-11-03 自动验证：Rust 库测试 309 passed / 20 ignored，41 个集成 target 合计 270 passed / 13 ignored，doc test 0；fmt、all-target clippy 与 check 通过。Desktop 静态导出、类型/生成契约检查通过；全量 Jest 794 passed / 1 failed，失败是既有 Conversation layout 缺少 SidePanelProvider；全量格式检查剩六个聊天/tsconfig 文件，全量 lint 为零错误、四个既有警告。标准 Playwright 的一次全量为 81 passed / 6 failed / 3 skipped；其中两个旧技能入口测试已迁移并定向通过，剩余四项涉及聊天、引用和知识库拖动。插件/技能最终定向 25 passed，覆盖两类市场、主题/窄屏/缩放、菜单层级、共享 Toast、缓存、取消、更新失败、权限隔离与可信上传；这些结果及未完成的原生项目不与上述全量数字混计。

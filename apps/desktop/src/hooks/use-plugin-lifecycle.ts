@@ -520,6 +520,7 @@ export function usePluginLifecycle(
     };
   }, [
     client,
+    skillClient,
     publish,
     refresh,
     registerOperation,

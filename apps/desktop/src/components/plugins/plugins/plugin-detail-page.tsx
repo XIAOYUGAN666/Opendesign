@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 
-import { CatalogBreadcrumb } from "../catalog-header";
+import { CatalogBreadcrumb } from "@/components/plugins/catalog-header";
 import { pluginConnectionStatus } from "@/lib/plugins/plugin-error-guidance";
 import { catalogEntryStatus } from "@/lib/plugins/catalog-model";
 import { PluginDetail } from "./plugin-detail";

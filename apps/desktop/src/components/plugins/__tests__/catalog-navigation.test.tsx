@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { CatalogHeader } from "../catalog-header";
+import { CatalogHeader } from "@/components/plugins/catalog-header";
 const props = {
   kind: "plugin" as const,
   view: "discover" as const,

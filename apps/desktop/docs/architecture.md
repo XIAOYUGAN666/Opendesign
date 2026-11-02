@@ -276,3 +276,7 @@ Frontend 复用唯一插件 runtime、官方引用 adapter 和 `iconMap`，不�
 子智能体的真实起止时间、终态与完整只读会话由 Agent Server 写入官方 Store 的 `task-sessions/<thread UUID>` 展示投影，按 logical run 与 tool-call ID 隔离。前端经官方 SDK 只读搜索摘要、按需读取所选会话，响应使用 Python 导出的 schema 校验，并核对 connection、Thread、当前分支 source/run 和调用身份。SDK discovery 只负责发现调用和实时 namespace，不用其重新生成的时间计算历史耗时。
 
 主标题栏列表和委派工具记录共用持久化时间。没有可靠时间时留空，不显示伪造的 `<1s`；缺少终态时显示未确认。完整会话继续使用同一只读 `ChatTranscript`；运行时使用官方 scoped messages，结束后使用 Store 中保存的 native messages。运行状态仍复用 `ThreadItemLoader`，不会向子智能体提交消息或恢复执行。
+
+### 目录查询与安装操作投影
+
+Desktop 插件根 provider 聚合 connector 与独立技能包的展示快照、操作进度和内存查询缓存；它不拥有签名信任、文件事务、凭据或 Agent 权限。官方技能安装/更新返回与插件相同的 Host operation 句柄，按 operation ID/revision 查询、订阅、取消，终态后从各自 owner 重读。包内技能保留父包身份，不重复出现在市场。分类来自 Host 校验的 interface 元数据，缺失分类不由前端硬编码推断。

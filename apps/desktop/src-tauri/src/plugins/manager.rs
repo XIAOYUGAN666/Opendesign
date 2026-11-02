@@ -9401,9 +9401,13 @@ mod generic_package_transaction_tests {
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("SKILL.md"), b"---\nname: fixture\ndescription: Independent imported skill\n---\n\nINDEPENDENT_IMPORTED_BODY\n").unwrap();
         let pending = manager.local_packages.capture(&folder, None).unwrap();
-        manager
+        let installed = manager
             .local_packages
             .confirm(&pending.token, &pending.digest, None)
+            .unwrap();
+        manager
+            .local_packages
+            .set_enabled(&installed.id, installed.revision, true)
             .unwrap();
     }
 
@@ -9429,6 +9433,15 @@ mod generic_package_transaction_tests {
                     trusted_plugin_root: &root,
                     report_stage: |_| {},
                 },
+            )
+            .unwrap();
+        manager
+            .installer
+            .set_package_enabled(
+                "fixture-engineering",
+                manager.installer.records().unwrap().revision,
+                true,
+                &*manager.market,
             )
             .unwrap();
         let skills = Arc::new(PackageSkillPublisher::default());
@@ -9524,6 +9537,12 @@ mod generic_package_transaction_tests {
             .local_packages
             .confirm(&candidate.token, &candidate.digest, None)
             .unwrap();
+        assert!(!record.enabled);
+        assert!(skills.bootstrap_snapshot().unwrap().skills.is_empty());
+        let record = manager
+            .local_packages
+            .set_enabled(&record.id, record.revision, true)
+            .unwrap();
         let snapshot = skills.bootstrap_snapshot().unwrap();
         let references = manager.package_skill_references().unwrap();
         assert_eq!(references.len(), 1);
@@ -9553,6 +9572,12 @@ mod generic_package_transaction_tests {
         let record = manager
             .local_packages
             .confirm(&candidate.token, &candidate.digest, None)
+            .unwrap();
+        assert!(!record.enabled);
+        assert!(skills.bootstrap_snapshot().unwrap().skills.is_empty());
+        let record = manager
+            .local_packages
+            .set_enabled(&record.id, record.revision, true)
             .unwrap();
         let snapshot = skills.bootstrap_snapshot().unwrap();
         assert_eq!(snapshot.skills.len(), 1);
@@ -9697,6 +9722,10 @@ mod generic_package_transaction_tests {
             .local_packages
             .confirm(&candidate.token, &candidate.digest, None)
             .unwrap();
+        let record = manager
+            .local_packages
+            .set_enabled(&record.id, record.revision, true)
+            .unwrap();
         let skills = Arc::new(crate::skills::package_publisher::PackageSkillPublisher::default());
         skills.bind_plugins(&manager).unwrap();
         manager.bind_skills(&skills).unwrap();
@@ -9785,6 +9814,15 @@ mod generic_package_transaction_tests {
                 bytes,
             )
             .await
+            .unwrap();
+        manager
+            .installer
+            .set_package_enabled(
+                "fixture-engineering",
+                manager.installer.records().unwrap().revision,
+                true,
+                &*manager.market,
+            )
             .unwrap();
         let skills = Arc::new(crate::skills::package_publisher::PackageSkillPublisher::default());
         install_fixture_skill_package(&manager, directory.path());
@@ -9877,6 +9915,15 @@ mod generic_package_transaction_tests {
                 bytes,
             )
             .await
+            .unwrap();
+        manager
+            .installer
+            .set_package_enabled(
+                "fixture-engineering",
+                manager.installer.records().unwrap().revision,
+                true,
+                &*manager.market,
+            )
             .unwrap();
         let (_, server) = super::process_test_fixture::agent(&manager).await;
         let revision = manager.installer.records().unwrap().revision;
@@ -10958,6 +11005,15 @@ mod generic_package_transaction_tests {
             manager
                 .finish_generic_install(&operation.operation_id, Ok(()))
                 .unwrap();
+            manager
+                .installer
+                .set_package_enabled(
+                    "rhino",
+                    manager.installer.records().unwrap().revision,
+                    true,
+                    &*manager.market,
+                )
+                .unwrap();
             show_rhino_software(&directory, &manager);
             let (_, server) =
                 super::process_test_fixture::agent_with_maintenance(&manager, "granted").await;
@@ -11427,6 +11483,15 @@ mod generic_package_transaction_tests {
         manager
             .finish_generic_install(&operation.operation_id, Ok(()))
             .unwrap();
+        manager
+            .installer
+            .set_package_enabled(
+                "rhino",
+                manager.installer.records().unwrap().revision,
+                true,
+                &*manager.market,
+            )
+            .unwrap();
         let before = manager.installer.package_records().unwrap().remove(0);
         assert!(before.enabled && before.software_identity.is_none());
         assert_eq!(
@@ -11484,6 +11549,15 @@ mod generic_package_transaction_tests {
                 .unwrap();
             manager
                 .finish_generic_install(&operation.operation_id, Ok(()))
+                .unwrap();
+            manager
+                .installer
+                .set_package_enabled(
+                    "rhino",
+                    manager.installer.records().unwrap().revision,
+                    true,
+                    &*manager.market,
+                )
                 .unwrap();
             show_rhino_software(&directory, &manager);
             let (denied, initial_server) = if let Some(status) = initial_status {
@@ -12229,6 +12303,15 @@ mod generic_package_transaction_tests {
         manager
             .commit_generic_package(&first.operation_id, &initial, &verified, &root, 10, bytes)
             .await
+            .unwrap();
+        manager
+            .installer
+            .set_package_enabled(
+                "rhino",
+                manager.installer.records().unwrap().revision,
+                true,
+                &*manager.market,
+            )
             .unwrap();
         manager
             .finish_generic_install(&first.operation_id, Ok(()))
@@ -13568,6 +13651,15 @@ mod generic_package_transaction_tests {
             manager
                 .finish_generic_install(&operation.operation_id, Ok(()))
                 .unwrap();
+            manager
+                .installer
+                .set_package_enabled(
+                    "rhino",
+                    manager.installer.records().unwrap().revision,
+                    true,
+                    &*manager.market,
+                )
+                .unwrap();
             show_rhino_software(&directory, &manager);
             let (_, server) =
                 super::process_test_fixture::agent_with_maintenance(&manager, "granted").await;
@@ -13747,6 +13839,15 @@ mod generic_package_transaction_tests {
             .unwrap();
         manager
             .finish_generic_install(&operation.operation_id, Ok(()))
+            .unwrap();
+        manager
+            .installer
+            .set_package_enabled(
+                "rhino",
+                manager.installer.records().unwrap().revision,
+                true,
+                &*manager.market,
+            )
             .unwrap();
         show_rhino_software(&directory, &manager);
         let (_, installation_server) =
@@ -14236,7 +14337,7 @@ mod generic_package_transaction_tests {
             snapshot["installations"][0]["resource"]["resourceRevision"],
             0
         );
-        assert_eq!(snapshot["installations"][0]["enabled"], true);
+        assert_eq!(snapshot["installations"][0]["enabled"], false);
         assert_eq!(snapshot["installations"][0]["generation"], 0);
         assert_eq!(snapshot["connectors"], serde_json::json!([]));
         assert_eq!(snapshot["executionObservations"], serde_json::json!([]));
@@ -15403,6 +15504,16 @@ mod generic_package_transaction_tests {
                     },
                 )
                 .unwrap();
+            // Runtime fixture explicitly opts in; installing never enables a package.
+            manager
+                .installer
+                .set_package_enabled(
+                    "fixture-engineering",
+                    manager.installer.records().unwrap().revision,
+                    true,
+                    &*manager.market,
+                )
+                .unwrap();
             let software = SoftwareIdentityV1 {
                 safe_identity: format!("si_{}", "a".repeat(32)),
                 display_name: "Synthetic native component".into(),
@@ -15420,7 +15531,7 @@ mod generic_package_transaction_tests {
             } else {
                 None
             };
-            let first = manager.installer.save_configuration("fixture-engineering", 2, 0,
+            let first = manager.installer.save_configuration("fixture-engineering", manager.installer.records().unwrap().revision, 0,
                 &serde_json::json!({"type":"object","additionalProperties":false,"properties":{}}), serde_json::json!({})).unwrap();
             let first_grant = manager
                 .acquire_resource_maintenance(
@@ -15449,7 +15560,7 @@ mod generic_package_transaction_tests {
             manager
                 .finalize_prepared_resource(
                     &first_grant,
-                    (3, &first),
+                    (manager.installer.records().unwrap().revision, &first),
                     (first_descriptor, &software),
                     &mut first_process,
                     None,
@@ -15463,7 +15574,7 @@ mod generic_package_transaction_tests {
                 .get(&connector)
                 .unwrap()
                 .clone();
-            let desired = manager.installer.save_configuration("fixture-engineering", 4, 1,
+            let desired = manager.installer.save_configuration("fixture-engineering", manager.installer.records().unwrap().revision, 1,
                 &serde_json::json!({"type":"object","additionalProperties":false,"properties":{}}), serde_json::json!({})).unwrap();
             let maintenance = manager
                 .acquire_resource_maintenance(
@@ -15486,6 +15597,7 @@ mod generic_package_transaction_tests {
                 )
                 .await,
             );
+            let store_revision = manager.installer.records().unwrap().revision;
             Self {
                 _directory: directory,
                 manager,
@@ -15494,7 +15606,7 @@ mod generic_package_transaction_tests {
                 target,
                 software,
                 maintenance,
-                store_revision: 5,
+                store_revision,
                 candidate,
                 captured,
                 server,
@@ -16223,7 +16335,11 @@ mod generic_package_transaction_tests {
         let mut fixture = ReplacementFixture::new().await;
         fixture
             .manager
-            .save_configuration("fixture-engineering", 5, serde_json::json!({}))
+            .save_configuration(
+                "fixture-engineering",
+                fixture.store_revision,
+                serde_json::json!({}),
+            )
             .unwrap();
         let result = fixture.finish().await;
         let old_live = fixture
@@ -16256,7 +16372,11 @@ mod generic_package_transaction_tests {
         let mut fixture = ReplacementFixture::new().await;
         fixture
             .manager
-            .save_configuration("fixture-engineering", 5, serde_json::json!({}))
+            .save_configuration(
+                "fixture-engineering",
+                fixture.store_revision,
+                serde_json::json!({}),
+            )
             .unwrap();
         let result = fixture.finish().await;
         let connector = fixture.target.connector_instance_id.to_string();
@@ -16911,7 +17031,7 @@ mod generic_package_transaction_tests {
             .unwrap();
         assert_eq!(terminal.state, PluginOperationStateV2::Succeeded);
         let view = manager.get("fixture-engineering").unwrap();
-        assert!(view.enabled && !view.mcp_ready && !view.engineering_ready);
+        assert!(!view.enabled && !view.mcp_ready && !view.engineering_ready);
         assert_eq!(
             view.installation_state,
             PluginInstallationStateV1::ActivationPending
@@ -16950,7 +17070,7 @@ mod generic_package_transaction_tests {
             PluginOperationStateV2::Succeeded
         );
         assert_eq!(reopened.list().unwrap().len(), 1);
-        assert!(reopened.get("fixture-engineering").unwrap().enabled);
+        assert!(!reopened.get("fixture-engineering").unwrap().enabled);
     }
 
     #[tokio::test]
@@ -17015,6 +17135,15 @@ mod generic_package_transaction_tests {
                 bytes,
             )
             .await
+            .unwrap();
+        manager
+            .installer
+            .set_package_enabled(
+                "fixture-engineering",
+                manager.installer.records().unwrap().revision,
+                true,
+                &*manager.market,
+            )
             .unwrap();
         let installed = manager.installer.package_records().unwrap().remove(0);
         assert!(manager
@@ -17094,6 +17223,15 @@ mod generic_package_transaction_tests {
                 bytes,
             )
             .await
+            .unwrap();
+        manager
+            .installer
+            .set_package_enabled(
+                "rhino",
+                manager.installer.records().unwrap().revision,
+                true,
+                &*manager.market,
+            )
             .unwrap();
         let record = manager.installer.package_records().unwrap().remove(0);
         let observed = SoftwareIdentityV1 {
@@ -17274,6 +17412,15 @@ mod generic_package_transaction_tests {
             .await;
         manager
             .finish_generic_install(&operation.operation_id, result)
+            .unwrap();
+        manager
+            .installer
+            .set_package_enabled(
+                "fixture-engineering",
+                manager.installer.records().unwrap().revision,
+                true,
+                &*manager.market,
+            )
             .unwrap();
         let installed = manager.installer.package_records().unwrap().remove(0);
         let mut forged = old.clone();
@@ -17595,6 +17742,15 @@ mod generic_package_transaction_tests {
                 bytes,
             )
             .await
+            .unwrap();
+        manager
+            .installer
+            .set_package_enabled(
+                "dlubal-rfem",
+                manager.installer.records().unwrap().revision,
+                true,
+                &*manager.market,
+            )
             .unwrap();
         let missing = manager.get("dlubal-rfem").unwrap();
         assert!(missing.enabled && !missing.engineering_ready && !missing.mcp_ready);

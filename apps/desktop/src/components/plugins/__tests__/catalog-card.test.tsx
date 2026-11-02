@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { CatalogCard } from "../catalog-card";
+import { CatalogCard } from "@/components/plugins/catalog-card";
 import { browserPluginCatalog } from "@/lib/plugins/browser-fixture";
 const props = {
   entry: {

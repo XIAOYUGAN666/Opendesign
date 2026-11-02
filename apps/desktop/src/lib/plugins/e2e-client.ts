@@ -14,8 +14,13 @@ const plugins = new Map<string, PluginViewV3>(
     p.packageId,
     {
       ...structuredClone(p),
+      description:
+        p.packageId === "dlubal-rfem"
+          ? "RFEM 6 structural modeling, calculation and results tools."
+          : "Rhino 8 geometry and Grasshopper tools.",
       presentation: {
         ...p.presentation,
+        category: "Engineering Design",
         interface: {
           presentationDigest: `sha256:${"a".repeat(64)}`,
           capabilities: ["Synthetic fixture"],
@@ -68,10 +73,14 @@ const operationListeners = new Set<(operation: PluginOperationV3) => void>();
 const commands: { command: string; packageId: string }[] = [];
 const busy = new Set<string>();
 let connectionState: SoftwareConnectionStateV1 = "disconnected";
+let skillReadDelayMs = 0;
 if (typeof window !== "undefined") {
   Object.assign(window, {
     __pluginE2E: {
       commands,
+      delaySkillReads(milliseconds: number) {
+        skillReadDelayMs = milliseconds;
+      },
       setBusy(id: string, value: boolean) {
         if (value) busy.add(id);
         else busy.delete(id);
@@ -82,6 +91,21 @@ if (typeof window !== "undefined") {
       patch,
       view(id: string) {
         return structuredClone(get(id));
+      },
+      failOperation(id: string) {
+        const current = operations.get(id) ?? fail("invalidContract");
+        const next: PluginOperationV3 = {
+          ...current,
+          revision: current.revision + 1,
+          state: "failed",
+          canCancel: false,
+          error: "downloadFailed",
+          updatedAtMs: Date.now(),
+        };
+        operations.set(id, next);
+        operationListeners.forEach((listener) =>
+          listener(structuredClone(next)),
+        );
       },
       emitOperation(operation: PluginOperationV3) {
         operationListeners.forEach((listener) =>
@@ -198,7 +222,7 @@ function begin(
   operationListeners.forEach((listener) => listener(op));
   setTimeout(() => {
     const current = operations.get(op.operationId)!;
-    if (current.state === "cancelled") return;
+    if (current.state !== "queued" && current.state !== "running") return;
     const completed: PluginOperationV3 = {
       ...current,
       revision: current.revision + 1,
@@ -241,7 +265,7 @@ function begin(
             : "installed",
       enabled:
         kind === "install"
-          ? true
+          ? false
           : kind === "update"
             ? get(r.packageId).enabled
             : false,
@@ -317,6 +341,8 @@ export function createPluginHostClient(): PluginHostClient {
       };
     },
     async readSkill(request) {
+      if (skillReadDelayMs > 0)
+        await new Promise((resolve) => setTimeout(resolve, skillReadDelayMs));
       check(request);
       if (
         !fixtureSkills

@@ -170,7 +170,10 @@ describe("PluginsPage", () => {
     mockSearchParams = new URLSearchParams("package=rhino");
     renderPage();
     await userEvent.click(
-      await screen.findByRole("button", { name: "重新连接" }),
+      await screen.findByRole("button", { name: "插件操作" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "重新连接" }),
     );
     await waitFor(() => expect(connect).toHaveBeenCalledTimes(1));
   });
@@ -210,7 +213,6 @@ describe("PluginsPage", () => {
     await userEvent.click(
       await screen.findByRole("menuitem", { name: "卸载" }),
     );
-    await userEvent.click(screen.getByRole("button", { name: "确认卸载" }));
     await waitFor(() => expect(uninstall).toHaveBeenCalledTimes(1));
     const original = uninstall.mock.calls[0][0];
     mockSearchParams = new URLSearchParams();
@@ -398,8 +400,8 @@ describe("PluginsPage", () => {
   it.each([
     ["notInstalled", ""],
     ["installed", "未连接"],
-    ["activationPending", "未连接"],
-    ["repairRequired", "未连接"],
+    ["activationPending", "未就绪"],
+    ["repairRequired", "未就绪"],
   ] as const)(
     "keeps installation state %s separate from software connection status %s",
     (installationState, marker) => {

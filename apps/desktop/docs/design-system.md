@@ -202,3 +202,5 @@ pnpm exec shadcn info --json
 插件与知识库共用基础控件、Toast 和卡片 hover 阴影；插件路径与说明按钮采用 `soft-selected` 深灰 variant，不改变全局 primary。`selection-surface/foreground` 与 `catalog-card-hover-*` 在 globals.css 中同源声明，卡片动作槽使用 `catalog-action` 尺寸。
 
 页面内 sticky 使用局部 isolation；普通菜单、Dialog、Dialog 内菜单和 Toast 分别消费 `layer-menu/dialog/dialog-menu/toast`。菜单 Positioner 通过只负责界面层级的 React context 跟随 Dialog，避免 Portal 丢失 CSS 继承导致遮挡。此 context 不持有业务状态、操作或安装数据；焦点和 modal 行为仍由 Base UI 拥有。
+
+目录卡片统一 104px 高、18px 内边距、36px 图标与操作命中区，动作图标为 22px，描述保留两行空间；悬停/聚焦/菜单打开只改变 token 控制的边框和阴影，不改变几何尺寸。设置 Dialog 约 560px，技能 Markdown Dialog 约 674px；二者使用同一 modal 行为与 overlay roles，页面滚动容器保留 stable gutter。

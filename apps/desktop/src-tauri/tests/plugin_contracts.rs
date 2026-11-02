@@ -457,7 +457,10 @@ fn standard_root_is_sufficient_for_generic_presentation_without_optional_extensi
     );
     assert_eq!(presentation.author.as_deref(), Some("Root author"));
     assert_eq!(presentation.version.as_deref(), Some("0.1.0"));
-    assert_eq!(presentation.category, "Engineering Design");
+    assert!(
+        presentation.category.is_empty(),
+        "missing verified metadata must not invent a category"
+    );
 }
 
 #[test]

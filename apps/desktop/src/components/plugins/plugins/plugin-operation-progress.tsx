@@ -103,7 +103,11 @@ export function PluginOperationProgress({
             : pluginOperationMessage(operation.error ?? "resultUnknown")}
         </AlertDescription>
         {operation.kind === "update" ? (
-          <Button size="sm" variant="ghost" onClick={() => setDismissedOperation(notificationKey)}>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setDismissedOperation(notificationKey)}
+          >
             关闭更新提示
           </Button>
         ) : null}

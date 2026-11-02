@@ -290,6 +290,7 @@ function ConfigurationContent({
     nativeRuntime,
     onInitialIntentConsumed,
     plugin.packageId,
+    setOpen,
   ]);
   const readBack = async (
     captured: object | null,

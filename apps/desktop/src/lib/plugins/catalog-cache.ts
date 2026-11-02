@@ -27,16 +27,26 @@ const identity = (key: CatalogResourceKey) =>
 /** Validated, memory-only presentation snapshots. Never store credentials or commands. */
 export function createCatalogCache() {
   const snapshots = new Map<string, Snapshot>();
+  const capacity = 64;
   return {
     peek<T>(key: CatalogResourceKey): T | undefined {
-      return snapshots.get(identity(key))?.value as T | undefined;
+      const id = identity(key);
+      const entry = snapshots.get(id);
+      if (entry) {
+        snapshots.delete(id);
+        snapshots.set(id, entry);
+      }
+      return entry?.value as T | undefined;
     },
     read<T>(key: CatalogResourceKey, load: () => Promise<T>): Promise<T> {
       const id = identity(key);
       let entry = snapshots.get(id);
       if (entry?.pending) return entry.pending as Promise<T>;
       entry ??= { key: { ...key } };
+      snapshots.delete(id);
       snapshots.set(id, entry);
+      while (snapshots.size > capacity)
+        snapshots.delete(snapshots.keys().next().value!);
       const current = entry;
       const pending = Promise.resolve()
         .then(load)

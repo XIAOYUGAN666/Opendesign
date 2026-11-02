@@ -60,7 +60,7 @@ test("a skill package opens as a page and preserves individual switches", async 
   await expect(skill).not.toBeChecked();
   await page.getByRole("button", { name: "返回技能" }).click();
   await expect(
-    page.getByRole("heading", { name: "技能", exact: true }),
+    page.getByRole("heading", { name: "插件", exact: true }),
   ).toBeVisible();
 });
 
@@ -68,7 +68,8 @@ test("local import previews candidate skills before one trust confirmation", asy
   page,
 }) => {
   await page.goto("/plugins/skills");
-  await page.getByRole("button", { name: "导入本机技能" }).click();
+  await page.getByRole("button", { name: "添加", exact: true }).click();
+  await page.getByRole("menuitem", { name: "上传技能", exact: true }).click();
   const candidate = page.getByRole("dialog", { name: "确认信任技能包" });
   await candidate.getByRole("button", { name: /预览 Fixture First/ }).click();
   await expect(candidate).toContainText("Synthetic browser fixture");

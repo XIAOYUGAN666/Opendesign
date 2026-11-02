@@ -34,8 +34,14 @@ function useCatalogRuntime() {
     uploadIntent.current = false;
     return pending;
   }, []);
-  const cache = useMemo(createCatalogCache, [runtime.client, localClient]);
-  const scope = useMemo(newRequestId, [runtime.client, localClient]);
+  // Cache identity must reset when either owning client changes.
+  const cache = useMemo(
+    () => createCatalogCache(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [runtime.client, localClient],
+  );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const scope = useMemo(() => newRequestId(), [runtime.client, localClient]);
   const observed = useRef(
     new Map<string, { revision: number; state: string }>(),
   );

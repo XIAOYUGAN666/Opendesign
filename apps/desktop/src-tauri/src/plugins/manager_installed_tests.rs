@@ -14,6 +14,7 @@ async fn empty_worker_reset_republishes_current_host_and_skills_without_task_rep
             connector_id: &format!("ci_{}", "5".repeat(32)), expected_revision: 1,
             accepted_at: 10, trusted_plugin_root: &root, report_stage: |_| {},
         }).unwrap();
+    manager.installer.set_package_enabled("fixture-engineering", manager.installer.records().unwrap().revision, true, &*manager.market).unwrap();
     let skills = Arc::new(PackageSkillPublisher::default());
     install_fixture_skill_package(&manager, directory.path());
     skills.bind_plugins(&manager).unwrap();
@@ -3586,7 +3587,7 @@ async fn intent_scan_rechecks_store_revision_after_blocking_work() {
             revision,
             uuid::Uuid::new_v4(),
             move || {
-                installer.set_package_enabled("fixture-engineering", revision, false, &*market)?;
+                installer.set_package_enabled("fixture-engineering", revision, true, &*market)?;
                 Ok(())
             },
         )
@@ -4474,11 +4475,12 @@ async fn preparation_rechecks_crash_after_earlier_live_observation_before_any_ha
             },
         )
         .unwrap();
+    manager.installer.set_package_enabled("dlubal-rfem", manager.installer.records().unwrap().revision, true, &*manager.market).unwrap();
     let desired = manager
         .installer
         .save_configuration(
             "dlubal-rfem",
-            2,
+            manager.installer.records().unwrap().revision,
             0,
             &serde_json::json!({"type":"object","additionalProperties":false,"properties":{}}),
             serde_json::json!({}),
@@ -4514,7 +4516,7 @@ async fn preparation_rechecks_crash_after_earlier_live_observation_before_any_ha
     manager
         .finalize_prepared_resource(
             &grant,
-            (3, &desired),
+            (manager.installer.records().unwrap().revision, &desired),
             (descriptor, &software),
             &mut process,
             None,

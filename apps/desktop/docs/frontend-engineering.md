@@ -337,3 +337,11 @@ Prettier 的唯一配置入口是 Desktop 根 `.prettierrc.json`；保留当前�
 插件和技能包详情的概览将现有说明按行展示为分点；插件声明的能力标签位于分点下方，网站、支持等已声明链接位于信息区。未提供的说明或链接不凭空补充。
 
 子智能体与主会话统一使用 `ChatTranscript`。共享 `Thread` 的 `readOnly` capability 贯穿消息动作、工具审批与 Composer；`ReadonlyThreadProvider` 禁止写入仍须配合 UI capability，不能只隐藏输入框。scoped adapter 在进入只读 provider 前捕获根 stream／原生 task part，使用真实调用身份，不复制任务 registry；临时 discovery namespace 提升不改变选择键。`components/chat/conversation/` 已移除，标题组件为 `chat/chat-header.tsx`；App Router `(conversation)` group 保留。
+
+### 插件与技能目录呈现
+
+插件与独立技能包共用卡片、两维筛选、分类导航和固定返回栏；技能仅有已启用/已停用两种业务状态。卡片主体与操作按钮为平级命中区，短描述也保留两行空间。安装/更新使用 Host operation 的进度与取消能力，不以定时器模拟百分比或成功。
+
+根 PluginRuntimeProvider 继续持有唯一生命周期投影和最多 64 项的内存查询缓存。缓存绑定 client scope、来源、package、revision、digest 和资源身份，保留热快照并后台重读；安装/更新/卸载或版本变化会失效旧快照。凭据不缓存。首次内容读取使用对应布局的 shimmer skeleton，reduced-motion 关闭动画。工具分组吸顶限制在自身组内，折叠才显示数量；权限仍由 Agent contract 拥有。
+
+菜单、Select 和 Dialog 使用已安装 shadcn/Base UI 的 Portal/Positioner。共享 overlay roles 处理 sticky、菜单、Dialog 内菜单和 Toast 的层级；Dialog 中的安全 Markdown 不执行 HTML、不加载远程图片。API Key 已配置时留空保存只重读 presence，不写入或删除旧凭据。

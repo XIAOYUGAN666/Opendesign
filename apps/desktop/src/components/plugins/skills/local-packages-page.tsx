@@ -1,38 +1,34 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Plus,
   Trash2,
   RefreshCw,
-  Loader2,
   Boxes,
   FileText,
-  FolderPlus,
   MoreHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
-import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item";
 import { SkillMarkdown, SkillPreviewDialog } from "./skill-preview-dialog";
-import { useOptionalPluginRuntime } from "../plugins/plugin-runtime-provider";
+import { useOptionalPluginRuntime } from "@/components/plugins/plugins/plugin-runtime-provider";
 import {
   CatalogHeader,
   CatalogBreadcrumb,
   CatalogCategoryHeading,
-} from "../catalog-header";
-import { CatalogSkeleton } from "../catalog-skeleton";
-import { CatalogOperationAction } from "../catalog-card";
-import { PluginOperationProgress } from "../plugins/plugin-operation-progress";
-import { CatalogCard } from "../catalog-card";
+} from "@/components/plugins/catalog-header";
+import { CatalogSkeleton } from "@/components/plugins/catalog-skeleton";
+import { CatalogOperationAction } from "@/components/plugins/catalog-card";
+import { PluginOperationProgress } from "@/components/plugins/plugins/plugin-operation-progress";
+import { CatalogCard } from "@/components/plugins/catalog-card";
 import {
   buildCatalogEntries,
   catalogEntryId,
@@ -41,15 +37,9 @@ import {
   getCatalogCategory,
 } from "@/lib/plugins/catalog-model";
 import { toast } from "@/components/ui/toast";
+import { pluginOperationMessage } from "@/lib/plugins/plugin-error-guidance";
 import { catalogCategoryPresentation } from "@/lib/plugins/catalog-model";
 import { OverviewList } from "@/components/plugins/plugins/overview-list";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
 import {
   Dialog,
   DialogContent,
@@ -137,7 +127,9 @@ export function LocalPackagesPageContent({
     onSelectPackage?.(id);
   };
   const selectedRef = useRef(selected);
-  selectedRef.current = selected;
+  useLayoutEffect(() => {
+    selectedRef.current = selected;
+  }, [selected]);
   const [search, setSearch] = useState("");
   const [localFilter, setFilter] = useState<"all" | "installed">("all");
   const filter = initialView
@@ -242,7 +234,13 @@ export function LocalPackagesPageContent({
     }
   };
   useEffect(() => {
-    if (runtime?.takeSkillUpload()) void pick();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active && runtime?.takeSkillUpload()) void pick();
+    });
+    return () => {
+      active = false;
+    };
   });
   const cancel = async () => {
     if (!candidate || busy) return;
@@ -347,7 +345,11 @@ export function LocalPackagesPageContent({
       await refresh();
     } catch (caught) {
       setError(message(caught));
-      toast.add({ title: message(caught), type: "error", timeout: 6000 });
+      toast.add({
+        title: pluginOperationMessage(message(caught)),
+        type: "error",
+        timeout: 6000,
+      });
       await refresh();
     } finally {
       setBusy(false);
@@ -457,7 +459,11 @@ export function LocalPackagesPageContent({
       }
     } catch (caught) {
       setError(message(caught));
-      toast.add({ title: message(caught), type: "error", timeout: 6000 });
+      toast.add({
+        title: pluginOperationMessage(message(caught)),
+        type: "error",
+        timeout: 6000,
+      });
       await refresh();
     } finally {
       setBusy(false);
@@ -781,6 +787,16 @@ export function LocalPackagesPageContent({
                 onRefresh={() => void refresh()}
                 refreshing={busy}
               />
+              {process.env.NODE_ENV !== "production" &&
+              process.env.NEXT_PUBLIC_SKILL_E2E_FIXTURE === "1" ? (
+                <p
+                  role="note"
+                  className="rounded-md border border-dashed p-3 text-sm"
+                >
+                  SKILL_E2E_FIXTURE_ONLY：确定性浏览器夹具不会执行原生安装、凭据或
+                  Agent 操作。
+                </p>
+              ) : null}
               <section className="space-y-4" aria-label="技能目录内容">
                 {runtime?.skillsPhase === "loading" ? (
                   <CatalogSkeleton
@@ -888,7 +904,9 @@ export function LocalPackagesPageContent({
                     })}
                 </div>
                 {marketError ? (
-                  <p role="status">官方技能目录不可用：{marketError}</p>
+                  <p role="status">
+                    官方技能目录不可用。{pluginOperationMessage(marketError)}
+                  </p>
                 ) : null}
               </section>
             </>
@@ -898,7 +916,7 @@ export function LocalPackagesPageContent({
               {notice}
             </p>
           ) : null}
-          {error ? <p role="alert">操作未完成：{error}</p> : null}
+          {error ? <p role="alert">{pluginOperationMessage(error)}</p> : null}
           <Dialog
             open={!!candidate}
             onOpenChange={(open) => {

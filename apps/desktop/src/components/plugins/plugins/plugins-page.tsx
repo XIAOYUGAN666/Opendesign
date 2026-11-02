@@ -10,8 +10,8 @@ import {
   CatalogHeader,
   CatalogBreadcrumb,
   CatalogCategoryHeading,
-} from "../catalog-header";
-import { CatalogSkeleton } from "../catalog-skeleton";
+} from "@/components/plugins/catalog-header";
+import { CatalogSkeleton } from "@/components/plugins/catalog-skeleton";
 import { catalogCategoryPresentation } from "@/lib/plugins/catalog-model";
 import { PluginItem } from "@/components/plugins/plugins/plugin-item";
 import { PluginDetailPage } from "@/components/plugins/plugins/plugin-detail-page";

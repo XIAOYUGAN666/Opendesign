@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import {
   SkillMarkdown,
   SkillPreviewDialog,
-} from "../skills/skill-preview-dialog";
+} from "@/components/plugins/skills/skill-preview-dialog";
 it("renders_static_skill_content_without_execution_or_external_navigation", () => {
   render(
     <SkillMarkdown

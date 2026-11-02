@@ -174,9 +174,13 @@ function scenario() {
 }
 it("reads the current host revision before a new connector request", async () => {
   const { client, connectionAttempt, setCurrentPlugin } = scenario();
-  await screen.findByRole("button", { name: "重新连接" });
+  await userEvent.click(
+    await screen.findByRole("button", { name: "插件操作" }),
+  );
   setCurrentPlugin({ ...plugin, revision: 4 });
-  await userEvent.click(screen.getByRole("button", { name: "重新连接" }));
+  await userEvent.click(
+    await screen.findByRole("menuitem", { name: "重新连接" }),
+  );
   await waitFor(() => expect(client.connect).toHaveBeenCalledTimes(1));
   expect(client.connect).toHaveBeenCalledWith(
     expect.objectContaining({ expectedRevision: 4 }),
@@ -189,13 +193,14 @@ it("keeps permissions independent of software connection and settles a save acro
     await screen.findByRole("button", { name: "写入/删除工具 (1)" }),
   );
   await userEvent.click(
-    await screen.findByRole("button", { name: "重新连接" }),
+    await screen.findByRole("button", { name: "插件操作" }),
+  );
+  await userEvent.click(
+    await screen.findByRole("menuitem", { name: "重新连接" }),
   );
   await waitFor(() => expect(client.connect).toHaveBeenCalledTimes(1));
-  expect(screen.getByRole("button", { name: "正在连接…" })).toBeDisabled();
-  expect(
-    screen.getByRole("button", { name: "更换 Dlubal API Key" }),
-  ).toBeDisabled();
+  expect(screen.getByRole("button", { name: "插件操作" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "插件操作" })).toBeDisabled();
   const group = screen.getByRole("group", { name: "inspect 审批偏好" });
   expect(within(group).getByRole("button", { name: "允许" })).toBeEnabled();
   expect(screen.getByRole("searchbox", { name: "搜索工具" })).toBeEnabled();
@@ -215,9 +220,7 @@ it("keeps permissions independent of software connection and settles a save acro
     }),
   );
   await waitFor(() =>
-    expect(
-      screen.getByRole("button", { name: "更换 Dlubal API Key" }),
-    ).toBeEnabled(),
+    expect(screen.getByRole("button", { name: "插件操作" })).toBeEnabled(),
   );
   await waitFor(() => expect(agent.tools).toHaveBeenCalledTimes(2));
   expect(

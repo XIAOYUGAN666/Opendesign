@@ -1,4 +1,7 @@
-import { createCatalogCache, type CatalogResourceKey } from "../catalog-cache";
+import {
+  createCatalogCache,
+  type CatalogResourceKey,
+} from "@/lib/plugins/catalog-cache";
 const key: CatalogResourceKey = {
   scope: "host-1",
   source: "official",
@@ -76,4 +79,14 @@ it("cached_snapshot_remains_available_during_background_validation", async () =>
   finish("fresh");
   await next;
   expect(cache.peek(key)).toBe("fresh");
+});
+
+it("evicts_old_snapshots_at_the_memory_bound", async () => {
+  const cache = createCatalogCache();
+  for (let index = 0; index < 65; index++)
+    await cache.read({ ...key, identity: String(index) }, async () =>
+      String(index),
+    );
+  expect(cache.peek({ ...key, identity: "0" })).toBeUndefined();
+  expect(cache.peek({ ...key, identity: "64" })).toBe("64");
 });

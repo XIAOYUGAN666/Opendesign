@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useOptionalPluginRuntime } from "./plugin-runtime-provider";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
@@ -29,18 +29,27 @@ export function PluginSkillsPanel({
   const runtimeValue = useOptionalPluginRuntime();
   const runtime = runtimeValue?.client === client ? runtimeValue : null;
   const sharedCache = runtime?.cache;
-  const catalogKey = {
-    scope: runtime?.scope ?? "standalone",
-    source: "official",
-    packageId: plugin.packageId,
-    revision: plugin.revision,
-    digest:
-      plugin.presentation.interface?.presentationDigest ??
-      plugin.pluginVersion ??
-      null,
-    resource: "detail" as const,
-    identity: "bundled-skills",
-  };
+  const catalogKey = useMemo(
+    () => ({
+      scope: runtime?.scope ?? "standalone",
+      source: "official",
+      packageId: plugin.packageId,
+      revision: plugin.revision,
+      digest:
+        plugin.presentation.interface?.presentationDigest ??
+        plugin.pluginVersion ??
+        null,
+      resource: "detail" as const,
+      identity: "bundled-skills",
+    }),
+    [
+      runtime?.scope,
+      plugin.packageId,
+      plugin.revision,
+      plugin.presentation.interface?.presentationDigest,
+      plugin.pluginVersion,
+    ],
+  );
   const cachedCatalog = sharedCache?.peek<PluginSkillsV1>(catalogKey);
   const [loaded, setLoaded] = useState<
     | {
@@ -94,6 +103,7 @@ export function PluginSkillsPanel({
   }, [
     client,
     sharedCache,
+    catalogKey,
     plugin.packageId,
     plugin.revision,
     plugin.installationState,

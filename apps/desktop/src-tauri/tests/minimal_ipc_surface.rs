@@ -255,6 +255,7 @@ fn tauri_surface_matches_reviewed_local_commands() {
             "allow-reconcile-local-package",
             "allow-list-available-skill-packages",
             "allow-install-official-skill-package",
+            "allow-list-official-skill-operations",
             "allow-update-official-skill-package",
             "allow-preview-available-skill",
             "allow-get-plugin-configuration",

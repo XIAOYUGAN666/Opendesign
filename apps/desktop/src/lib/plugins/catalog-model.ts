@@ -91,10 +91,17 @@ export function catalogEntryStatus(
     };
   const plugin = entry.plugin;
   if (!plugin.enabled) return { label: "已停用", tone: "muted" };
+  if (
+    plugin.installationState === "activationPending" ||
+    plugin.installationState === "repairRequired"
+  )
+    return { label: "未就绪", tone: "warning" };
   if (plugin.softwareConnection?.state === "connected")
     return { label: "已连接", tone: "success" };
   return {
-    label: plugin.softwareConnection?.state === "unconfirmed" ? "未知" : "未连接",
-    tone: plugin.softwareConnection?.state === "unconfirmed" ? "warning" : "muted",
+    label:
+      plugin.softwareConnection?.state === "unconfirmed" ? "待确认" : "未连接",
+    tone:
+      plugin.softwareConnection?.state === "unconfirmed" ? "warning" : "muted",
   };
 }
