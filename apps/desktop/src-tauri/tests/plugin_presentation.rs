@@ -134,3 +134,13 @@ fn independent_candidate_images_decode_through_the_production_host() {
         }
     }
 }
+
+#[test]
+fn category_requires_explicit_verified_manifest_metadata() {
+    let manifest = parse_plugin_manifest(br#"{"$schema":"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json","name":"uncategorized"}"#).unwrap();
+    assert_eq!(category_for_manifest(&manifest), None);
+    assert!(presentation_for_manifest(&manifest).category.is_empty());
+    let raw = json!({"$schema":"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json","name":"categorized","extensions":{"com.openai":{"interface":{"category":"Engineering Design"}}}});
+    let manifest = parse_plugin_manifest(&serde_json::to_vec(&raw).unwrap()).unwrap();
+    assert_eq!(category_for_manifest(&manifest).as_deref(), Some("Engineering Design"));
+}

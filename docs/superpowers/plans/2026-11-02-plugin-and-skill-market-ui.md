@@ -85,11 +85,11 @@
 
 **Interfaces:** Consumes `PluginViewV3`、`AvailableSkillPackageView`、`LocalPackageView` 与验证后的市场 category。Produces UI-only `CatalogKind = "plugin" | "skill"`；`CatalogEntry = {kind:"plugin"; plugin:PluginViewV3} | {kind:"skill"; available:AvailableSkillPackageView|null; installed:LocalPackageView|null}`（技能两来源不得同时为 null）；`buildCatalogEntries(plugins: readonly PluginViewV3[], available: readonly AvailableSkillPackageView[], installed: readonly LocalPackageView[]): readonly CatalogEntry[]`；`getCatalogCategory(entry: CatalogEntry): string | null`。技能展示 DTO 增加 Rust-owned optional category，从已验证元数据投影，不从包名推断。
 
-- [ ] **先写测试**：`bundled_skills_do_not_duplicate_connector_package`、`pure_skill_package_appears_once`、`unknown_category_is_not_engineering_by_default`、`revoked_market_item_is_not_discoverable`。断言 `expect(entries.filter(hasTargetId)).toHaveLength(1)`、未知分类为 `null`，未知/无效市场字段不能使包变为可安装。
-- [ ] **运行定位失败**：`pnpm exec jest --runInBand --runTestsByPath src/lib/plugins/__tests__/catalog-model.test.ts` 和 `cargo test --test plugin_presentation --test plugin_catalog_trust`。预期缺失映射/技能 category 的断言失败。
-- [ ] **实现投影**：包成员/信任仍由 Host 定义。复用签名市场已有 `Engineering Design` 标识，中文 label “工程设计”和说明“用于工程设计与分析的插件和技能。”作为集中展示文案，不作为安装授权或分类成员表；未知标识保留安全文本，无分类不强归工程。若官方技能来源确无 category，就在已有签名元数据 owner 补齐后再展示分类，不给 UI 写静态 packageId 映射。任何外仓元数据调整先读其 AGENTS，并单列生成/签名变更；本计划不授权发布远端 release，也不阻塞已有插件分类交付。
-- [ ] **生成并验证**：重跑上述测试与 `pnpm run generate:plugin-contracts` / `pnpm run check:plugin-contracts`；检查插件 fallback 不能盖过真实 metadata。技能未分类时仍在“所有类别”可见，分类结果不捏造。
-- [ ] **提交此切片**：`feat: project unified catalog entries from verified package metadata`；提交范围仅上述实际变更及生成产物。
+- [x] **先写测试**：`bundled_skills_do_not_duplicate_connector_package`、`pure_skill_package_appears_once`、`unknown_category_is_not_engineering_by_default`、`revoked_market_item_is_not_discoverable`。断言 `expect(entries.filter(hasTargetId)).toHaveLength(1)`、未知分类为 `null`，未知/无效市场字段不能使包变为可安装。
+- [x] **运行定位失败**：`pnpm exec jest --runInBand --runTestsByPath src/lib/plugins/__tests__/catalog-model.test.ts` 和 `cargo test --test plugin_presentation --test plugin_catalog_trust`。预期缺失映射/技能 category 的断言失败。
+- [x] **实现投影**：包成员/信任仍由 Host 定义。复用签名市场已有 `Engineering Design` 标识，中文 label “工程设计”和说明“用于工程设计与分析的插件和技能。”作为集中展示文案，不作为安装授权或分类成员表；未知标识保留安全文本，无分类不强归工程。若官方技能来源确无 category，就在已有签名元数据 owner 补齐后再展示分类，不给 UI 写静态 packageId 映射。任何外仓元数据调整先读其 AGENTS，并单列生成/签名变更；本计划不授权发布远端 release，也不阻塞已有插件分类交付。
+- [x] **生成并验证**：重跑上述测试与 `pnpm run generate:plugin-contracts` / `pnpm run check:plugin-contracts`；检查插件 fallback 不能盖过真实 metadata。技能未分类时仍在“所有类别”可见，分类结果不捏造。
+- [x] **提交此切片**：`feat: project unified catalog entries from verified package metadata`；提交范围仅上述实际变更及生成产物。
 
 ## Task 4：共享 tokens、反馈和弹层角色
 

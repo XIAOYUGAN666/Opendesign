@@ -154,6 +154,7 @@ export interface HostContractV3 {
   [k: string]: unknown;
 }
 export interface AvailableSkillPackageView {
+  category?: string | null;
   description: string;
   digest: string;
   installable: boolean;
@@ -217,6 +218,7 @@ export interface LocalCommitResult {
   synced: boolean;
 }
 export interface LocalPackageView {
+  category?: string | null;
   digest: string;
   enabled: boolean;
   packageId: string;

@@ -684,6 +684,13 @@ impl PluginManager {
         };
         let mut view = super::local_skill_package::package_view(record);
         view.revoked = revoked;
+        if let super::local_skill_package::PackageOrigin::Official { metadata, .. } = &record.origin
+        {
+            if let Some(raw) = metadata.get("plugin.json") {
+                let manifest = super::host::manifest::parse_plugin_manifest(raw)?;
+                view.category = super::presentation::category_for_manifest(&manifest);
+            }
+        }
         Ok(view)
     }
 
@@ -714,6 +721,12 @@ impl PluginManager {
         let mut result = Vec::new();
         for receipt in snapshot.skill_releases() {
             let id = &receipt.release.package_id;
+            if matches!(
+                self.market.authorize_skill_install(id, now),
+                Err(PluginError::ReleaseRevoked)
+            ) {
+                continue;
+            }
             let root = snapshot
                 .plugin_root_bytes(id)
                 .ok_or(PluginError::ArtifactMismatch)?;
@@ -755,6 +768,7 @@ impl PluginManager {
                 .unwrap_or("")
                 .to_owned();
             result.push(super::local_skill_package::AvailableSkillPackageView {
+                category: super::presentation::category_for_manifest(&manifest),
                 package_id: id.clone(),
                 name,
                 description,

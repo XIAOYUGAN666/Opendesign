@@ -54,6 +54,12 @@ pub struct PluginPresentationV2 {
     pub interface: Option<PluginInterfaceV1>,
 }
 
+pub fn category_for_manifest(
+    manifest: &super::host::manifest::VerifiedPluginManifest,
+) -> Option<String> {
+    text(&interface_value(manifest)["category"], 128)
+}
+
 pub fn presentation_for_manifest(
     manifest: &super::host::manifest::VerifiedPluginManifest,
 ) -> PluginPresentationV2 {
@@ -64,7 +70,7 @@ pub fn presentation_for_manifest(
         author: manifest.manifest["author"]["name"]
             .as_str()
             .map(str::to_owned),
-        category: "Engineering Design".into(),
+        category: category_for_manifest(manifest).unwrap_or_default(),
         icon_key: "plugin".into(),
         interface: None,
     }

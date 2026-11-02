@@ -56,6 +56,8 @@ pub struct LocalCandidateView {
 #[derive(Clone, Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LocalPackageView {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
     pub package_id: String,
     pub revision: u64,
     pub digest: String,
@@ -84,6 +86,8 @@ pub struct LocalUninstallResult {
 #[derive(Clone, Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AvailableSkillPackageView {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
     pub package_id: String,
     pub name: String,
     pub description: String,
@@ -96,6 +100,7 @@ pub struct AvailableSkillPackageView {
 
 pub fn package_view(record: &LocalPackageRecord) -> LocalPackageView {
     LocalPackageView {
+        category: None,
         package_id: record.id.clone(),
         revision: record.revision,
         digest: record.digest.clone(),
