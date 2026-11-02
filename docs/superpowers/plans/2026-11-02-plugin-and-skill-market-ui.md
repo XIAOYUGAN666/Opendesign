@@ -133,11 +133,11 @@
 
 **Interfaces:** Consumes `CatalogEntry`、`PluginOperationV3` 和原运行投影。Produces `CatalogCard(props:{entry:CatalogEntry;operation:PluginOperationV3|null;busy:boolean;onOpen:()=>void;onInstall:()=>void;onCancel:()=>void;onUninstall:()=>void}): React.JSX.Element`。管理调用 `onOpen`；状态映射集中在 `catalog-model.ts`，技能 enabled/disabled 与操作阶段分开。
 
-- [ ] **先写测试**：加号点击 `expect(onInstall).toHaveBeenCalledTimes(1)` 且 `expect(onOpen).not.toHaveBeenCalled()`；卡片正文进入详情。已安装 hover/focus 显示更多，管理在上、Separator、红色卸载在下；菜单开着卡片继续高亮；触屏有可发现入口。`canCancel=false` 不提供有效取消；cancelRequested 显示取消中直到 Host 确认；未知失败有恢复入口。技能已安装状态断言只含“已启用/已停用”，撤销/不可用说明独立。
-- [ ] **运行定位失败**：`pnpm exec jest --runInBand --runTestsByPath src/components/plugins/__tests__/catalog-card.test.tsx src/components/plugins/__tests__/plugin-operation-progress.test.tsx src/components/plugins/__tests__/plugin-action-concurrency.test.tsx`。
-- [ ] **实现相同框架**：104px 基准高度、18px padding、12px gap/radius、36px 图标；说明固定两行 40px 区域，最多两行省略。插件使用原静态资源；技能统一 Boxes。右槽对齐卡片垂直中点，所有动作图标 22px/1.8 stroke、36px 命中区、主题 foreground，不只改加号。installed 名称右有点+≤3字说明。正文与动作平级命中区，不嵌套按钮；hover/focus/pressed/menu-open 使用 Task 4 tokens，不产生持久选择或布局偏移。
-- [ ] **验证状态分支**：有真实总量才用 Progress 显示百分比，下方进度条在安装/更新中展示；总量未知则阶段/不确定动画，下载 100% 仍可校验/发布。悬停或聚焦操作按钮变取消，触屏可达；成功后才显示勾，失败 Toast+重试，不重置 Host 未确认状态。上述测试通过；几何/图标尺寸由 Task 11 实测。
-- [ ] **提交此切片**：`feat: share catalog cards and cancellable operation presentation`。
+- [x] **先写测试**：加号点击 `expect(onInstall).toHaveBeenCalledTimes(1)` 且 `expect(onOpen).not.toHaveBeenCalled()`；卡片正文进入详情。已安装 hover/focus 显示更多，管理在上、Separator、红色卸载在下；菜单开着卡片继续高亮；触屏有可发现入口。`canCancel=false` 不提供有效取消；cancelRequested 显示取消中直到 Host 确认；未知失败有恢复入口。技能已安装状态断言只含“已启用/已停用”，撤销/不可用说明独立。
+- [x] **运行定位失败**：`pnpm exec jest --runInBand --runTestsByPath src/components/plugins/__tests__/catalog-card.test.tsx src/components/plugins/__tests__/plugin-operation-progress.test.tsx src/components/plugins/__tests__/plugin-action-concurrency.test.tsx`。
+- [x] **实现相同框架**：104px 基准高度、18px padding、12px gap/radius、36px 图标；说明固定两行 40px 区域，最多两行省略。插件使用原静态资源；技能统一 Boxes。右槽对齐卡片垂直中点，所有动作图标 22px/1.8 stroke、36px 命中区、主题 foreground，不只改加号。installed 名称右有点+≤3字说明。正文与动作平级命中区，不嵌套按钮；hover/focus/pressed/menu-open 使用 Task 4 tokens，不产生持久选择或布局偏移。
+- [x] **验证状态分支**：有真实总量才用 Progress 显示百分比，下方进度条在安装/更新中展示；总量未知则阶段/不确定动画，下载 100% 仍可校验/发布。悬停或聚焦操作按钮变取消，触屏可达；成功后才显示勾，失败 Toast+重试，不重置 Host 未确认状态。上述测试通过；几何/图标尺寸由 Task 11 实测。
+- [x] **提交此切片**：`feat: share catalog cards and cancellable operation presentation`。
 
 ## Task 8：重组插件详情、连接菜单和安全设置
 

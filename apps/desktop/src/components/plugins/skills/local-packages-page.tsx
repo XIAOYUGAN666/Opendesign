@@ -27,6 +27,15 @@ import {
   CatalogCategoryHeading,
 } from "../catalog-header";
 import { CatalogSkeleton } from "../catalog-skeleton";
+import { CatalogCard } from "../catalog-card";
+import {
+  buildCatalogEntries,
+  catalogEntryId,
+  catalogEntryTitle,
+  catalogEntryDescription,
+  getCatalogCategory,
+} from "@/lib/plugins/catalog-model";
+import { toast } from "@/components/ui/toast";
 import { catalogCategoryPresentation } from "@/lib/plugins/catalog-model";
 import { OverviewList } from "@/components/plugins/plugins/overview-list";
 import {
@@ -721,79 +730,89 @@ export function LocalPackagesPageContent({
                     ))
                   : null}
                 <div className="grid gap-3 md:grid-cols-2">
-                  {packages
+                  {buildCatalogEntries([], available, packages)
                     .filter(
-                      (pack) =>
+                      (entry) =>
+                        entry.kind === "skill" &&
+                        (filter !== "installed" || entry.installed) &&
                         (!selectedCategory ||
-                          (pack.category ??
-                            available.find(
-                              (item) => item.packageId === pack.packageId,
-                            )?.category) === selectedCategory) &&
+                          getCatalogCategory(entry) === selectedCategory) &&
                         matches(
-                          `${available.find((item) => item.packageId === pack.packageId)?.name ?? nameOf(pack)} ${pack.skills.map((skill) => skill.description).join(" ")}`,
+                          `${catalogEntryTitle(entry)} ${catalogEntryDescription(entry)}`,
                         ),
                     )
-                    .map((pack) => (
-                      <Item
-                        key={pack.packageId}
-                        variant="outline"
-                        className="h-24 flex-nowrap cursor-pointer bg-card p-4 text-left hover:bg-accent/50"
-                        render={
-                          <button
-                            type="button"
-                            onClick={() => setSelected(pack.packageId)}
-                          />
-                        }
-                      >
-                        <ItemMedia className="size-9">
-                          <Boxes aria-hidden="true" className="size-full" />
-                        </ItemMedia>
-                        <ItemContent className="min-w-0">
-                          <ItemTitle className="max-w-full">
-                            {available.find(
-                              (item) => item.packageId === pack.packageId,
-                            )?.name ?? nameOf(pack)}
-                          </ItemTitle>
-                          <ItemDescription>
-                            {pack.skills[0]?.description}
-                          </ItemDescription>
-                        </ItemContent>
-                      </Item>
-                    ))}
-                  {available
-                    .filter(
-                      (item) =>
-                        filter !== "installed" &&
-                        (!selectedCategory ||
-                          item.category === selectedCategory) &&
-                        !packages.some(
-                          (pack) => pack.packageId === item.packageId,
-                        ) &&
-                        matches(`${item.name} ${item.description}`),
-                    )
-                    .map((item) => (
-                      <Item
-                        key={item.packageId}
-                        variant="outline"
-                        className="h-24 flex-nowrap cursor-pointer bg-card p-4 text-left hover:bg-accent/50"
-                        render={
-                          <button
-                            type="button"
-                            onClick={() => setSelected(item.packageId)}
-                          />
-                        }
-                      >
-                        <ItemMedia className="size-9">
-                          <Boxes aria-hidden="true" className="size-full" />
-                        </ItemMedia>
-                        <ItemContent className="min-w-0">
-                          <ItemTitle className="max-w-full">
-                            {item.name}
-                          </ItemTitle>
-                          <ItemDescription>{item.description}</ItemDescription>
-                        </ItemContent>
-                      </Item>
-                    ))}
+                    .map((entry) => {
+                      const id = catalogEntryId(entry);
+                      return (
+                        <CatalogCard
+                          key={id}
+                          entry={entry}
+                          operation={runtime?.operations[id] ?? null}
+                          busy={runtime ? !!runtime.quickActions[id] : busy}
+                          onOpen={() => setSelected(id)}
+                          onInstall={() => {
+                            if (!runtime) {
+                              void change(() => client.installOfficial(id));
+                              return;
+                            }
+                            void runtime
+                              .runQuickAction(id, async () => {
+                                await runtime.registerSkillOperation(
+                                  await client.installOfficial(id),
+                                );
+                              })
+                              .catch(() =>
+                                toast.add({
+                                  title: "安装请求未完成，请检查状态",
+                                  type: "error",
+                                  timeout: 6000,
+                                }),
+                              );
+                          }}
+                          onCancel={() => {
+                            const operation = runtime?.operations[id];
+                            if (operation)
+                              void runtime
+                                ?.cancelOperation(operation.operationId)
+                                .catch(() =>
+                                  toast.add({
+                                    title: "取消结果尚未确认，请检查状态",
+                                    type: "error",
+                                    timeout: 6000,
+                                  }),
+                                );
+                          }}
+                          onUninstall={() => {
+                            if (entry.kind !== "skill" || !entry.installed)
+                              return;
+                            const installed = entry.installed;
+                            const remove = async () => {
+                              try {
+                                const result = await client.uninstall(
+                                  id,
+                                  installed.revision,
+                                );
+                                if (!result.removed)
+                                  throw { category: "resultUnknown" };
+                                if (selected === id) setSelected(undefined);
+                              } finally {
+                                await refresh();
+                              }
+                            };
+                            if (runtime)
+                              void runtime
+                                .runQuickAction(id, () =>
+                                  runtime.feedback("卸载技能", remove),
+                                )
+                                .catch(() => undefined);
+                            else
+                              void remove().catch((caught) =>
+                                setError(message(caught)),
+                              );
+                          }}
+                        />
+                      );
+                    })}
                 </div>
                 {marketError ? (
                   <p role="status">官方技能目录不可用：{marketError}</p>

@@ -133,8 +133,12 @@ test("skill cards and details use the shared compact presentation without a sync
   } as unknown as LocalPackagesClient;
   render(<LocalPackagesPageContent client={client} />);
   const card = await screen.findByRole("button", { name: /First/ });
-  expect(card).toHaveClass("h-24");
-  expect(within(card).getByText("First skill")).toHaveClass("line-clamp-2");
+  expect(card).toBeEnabled();
+  expect(
+    within(card.closest('[data-slot="item"]') as HTMLElement).getByText(
+      "First skill",
+    ),
+  ).toHaveClass("line-clamp-2");
   await userEvent.click(card);
   expect(screen.queryByText(/同步状态未确认/)).not.toBeInTheDocument();
   expect(

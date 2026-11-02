@@ -1,16 +1,9 @@
-import { PluginIcon } from "./plugin-icon";
-
-import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item";
+"use client";
+import { CatalogCard } from "../catalog-card";
+import { useOptionalPluginRuntime } from "./plugin-runtime-provider";
+import { newRequestId } from "@/lib/plugins/client";
+import { toast } from "@/components/ui/toast";
 import type { PluginViewV3 } from "@/lib/plugins/generated/host-contract.v3";
-import { pluginConnectionStatus } from "@/lib/plugins/plugin-error-guidance";
-import { Badge } from "@/components/ui/badge";
-
 export function PluginItem({
   plugin,
   onSelect,
@@ -18,27 +11,54 @@ export function PluginItem({
   readonly plugin: PluginViewV3;
   readonly onSelect: () => void;
 }) {
-  const state = plugin.installationState;
-  const installed = state !== "notInstalled";
-  const stateText = installed ? pluginConnectionStatus(plugin) : "未安装";
+  const runtime = useOptionalPluginRuntime();
+  const request = () => ({
+    packageId: plugin.packageId,
+    expectedRevision: plugin.revision,
+    requestId: newRequestId(),
+  });
+  const perform = (kind: "install" | "uninstall") => {
+    if (!runtime) return;
+    void runtime
+      .runQuickAction(plugin.packageId, async () => {
+        const operation =
+          kind === "install"
+            ? await runtime.client.install(request())
+            : await runtime.client.uninstall(request());
+        await runtime.registerOperation(operation);
+      })
+      .catch(() =>
+        toast.add({
+          title:
+            kind === "install"
+              ? "安装请求未完成，请检查状态"
+              : "卸载请求未完成，请检查状态",
+          type: "error",
+          timeout: 6000,
+        }),
+      );
+  };
   return (
-    <Item
-      variant="outline"
-      className="h-24 flex-nowrap cursor-pointer bg-card p-4 text-left hover:bg-accent/50"
-      render={<button type="button" onClick={onSelect} />}
-    >
-      <ItemMedia className="size-9">
-        <PluginIcon plugin={plugin} className="size-full" />
-      </ItemMedia>
-      <ItemContent className="min-w-0">
-        <ItemTitle className="max-w-full">{plugin.displayName}</ItemTitle>
-        <ItemDescription>
-          {plugin.description ?? plugin.presentation.description}
-        </ItemDescription>
-      </ItemContent>
-      <Badge variant="secondary" className="max-w-40 truncate">
-        {stateText}
-      </Badge>
-    </Item>
+    <CatalogCard
+      entry={{ kind: "plugin", plugin }}
+      operation={runtime?.operations[plugin.packageId] ?? null}
+      busy={!runtime || !!runtime.quickActions[plugin.packageId]}
+      onOpen={onSelect}
+      onInstall={() => perform("install")}
+      onUninstall={() => perform("uninstall")}
+      onCancel={() => {
+        const operation = runtime?.operations[plugin.packageId];
+        if (operation)
+          void runtime
+            ?.cancelOperation(operation.operationId)
+            .catch(() =>
+              toast.add({
+                title: "取消结果尚未确认，请检查状态",
+                type: "error",
+                timeout: 6000,
+              }),
+            );
+      }}
+    />
   );
 }

@@ -32,7 +32,7 @@ const buttonVariants = cva(
         "icon-sm":
           "size-7 rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg",
         "icon-lg": "size-9",
-        "catalog-action": "size-9 text-foreground [&_svg]:size-[22px] [&_svg]:stroke-[1.8]",
+        "catalog-action": "size-9 text-foreground [&_svg:not([class*='size-'])]:size-[22px] [&_svg]:stroke-[1.8]",
       },
     },
     defaultVariants: {

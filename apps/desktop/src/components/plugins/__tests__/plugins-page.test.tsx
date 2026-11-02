@@ -41,7 +41,7 @@ it("test_plain_standard_manifest_displays_correct_identity", () => {
       onSelect={jest.fn()}
     />,
   );
-  expect(screen.getByRole("button")).toHaveTextContent("Root title");
+  expect(screen.getByRole("button", { name: "Root title" })).toBeEnabled();
   expect(screen.getByText("Root description")).toBeVisible();
   expect(screen.queryByText(/Engineering Design/u)).not.toBeInTheDocument();
   expect(screen.queryByText(/Root author/u)).not.toBeInTheDocument();
@@ -339,8 +339,10 @@ describe("PluginsPage", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "已安装" }));
     expect(
-      screen.getByRole("button", { name: /Verified cached package/u }),
-    ).toHaveTextContent("本机软件未启动，请启动后点击重新连接。");
+      screen
+        .getByRole("button", { name: /Verified cached package/u })
+        .closest('[data-slot="item"]'),
+    ).toHaveTextContent("未连接");
   });
 
   it("shows a two-column catalog without opening a detail by default", async () => {
@@ -359,7 +361,7 @@ describe("PluginsPage", () => {
     const user = userEvent.setup();
     renderPage();
     const item = await screen.findByRole("button", { name: /Dlubal RFEM/u });
-    expect(item).toHaveTextContent("未安装");
+    expect(item.closest('[data-slot="item"]')).not.toHaveTextContent("已连接");
     await user.click(item);
     expect(mockPush).toHaveBeenCalledWith("/plugins?package=dlubal-rfem", {
       scroll: false,
@@ -394,10 +396,10 @@ describe("PluginsPage", () => {
   });
 
   it.each([
-    ["notInstalled", "未安装"],
-    ["installed", "本机软件未启动"],
-    ["activationPending", "本机软件未启动"],
-    ["repairRequired", "本机软件未启动"],
+    ["notInstalled", ""],
+    ["installed", "未连接"],
+    ["activationPending", "未连接"],
+    ["repairRequired", "未连接"],
   ] as const)(
     "keeps installation state %s separate from software connection status %s",
     (installationState, marker) => {
@@ -410,7 +412,12 @@ describe("PluginsPage", () => {
         />,
       );
       const item = screen.getByRole("button", { name: /Rhino/u });
-      expect(item).toHaveTextContent(marker);
+      if (marker)
+        expect(item.closest('[data-slot="item"]')).toHaveTextContent(marker);
+      else
+        expect(item.closest('[data-slot="item"]')).not.toHaveTextContent(
+          "未连接",
+        );
       expect(item.querySelector("button")).toBeNull();
     },
   );
