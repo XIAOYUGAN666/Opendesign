@@ -640,3 +640,41 @@ it("does not let an old action refresh or unlock a replacement client", async ()
   expect(result.current.state).toMatchObject({ plugins: [{ revision: 10 }] });
   expect(result.current.quickActions[packageId]).toBe(false);
 });
+
+it("projects_skill_operations_without_connector_only_get", async () => {
+  const operation = {
+    schemaVersion: 3,
+    packageId: "skill-only",
+    operationId: crypto.randomUUID(),
+    kind: "install",
+    state: "running",
+    stage: "extracting",
+    revision: 2,
+    canCancel: true,
+    cancelRequested: false,
+    startedAtMs: 1,
+    updatedAtMs: 2,
+  } as const;
+  const skills = {
+    list: jest.fn().mockResolvedValue([]),
+    listAvailable: jest.fn().mockResolvedValue([]),
+    listOperations: jest.fn().mockResolvedValue([operation]),
+  } as unknown as import("@/lib/plugins/local-packages").LocalPackagesClient;
+  const get = jest.fn();
+  const client = fake({ get });
+  const { result } = renderHook(() => usePluginLifecycle(client, skills));
+  await waitFor(() =>
+    expect(result.current.operations["skill-only"]).toEqual(operation),
+  );
+  expect(get).not.toHaveBeenCalledWith("skill-only");
+  await act(async () => {
+    await result.current.registerSkillOperation({
+      ...operation,
+      revision: 3,
+      state: "succeeded",
+      canCancel: false,
+    });
+  });
+  expect(get).not.toHaveBeenCalledWith("skill-only");
+  expect(skills.list).toHaveBeenCalled();
+});

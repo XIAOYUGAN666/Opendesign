@@ -1,12 +1,15 @@
 "use client";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPluginHostClient } from "plugin-host-client";
+import type { LocalPackagesClient } from "@/lib/plugins/local-packages";
 import {
   newRequestId,
   type PluginClientError,
   type PluginHostClient,
 } from "@/lib/plugins/client";
 import type {
+  LocalPackageView,
+  AvailableSkillPackageView,
   PluginOperationV3,
   PluginViewV3,
   SetPluginConfigurationRequestV1,
@@ -31,11 +34,26 @@ const safeError = (caught: unknown): PluginClientError => ({
       ? caught.category
       : "hostUnavailable",
 });
-export function usePluginLifecycle(clientOverride?: PluginHostClient) {
+export function usePluginLifecycle(
+  clientOverride?: PluginHostClient,
+  skillClient?: LocalPackagesClient,
+) {
   const client = useMemo(
     () => clientOverride ?? createPluginHostClient(),
     [clientOverride],
   );
+  const [skillPackages, setSkillPackages] = useState<
+    readonly LocalPackageView[]
+  >([]);
+  const [availableSkills, setAvailableSkills] = useState<
+    readonly AvailableSkillPackageView[]
+  >([]);
+  const [skillsPhase, setSkillsPhase] = useState<
+    "loading" | "ready" | "failed"
+  >(skillClient ? "loading" : "ready");
+  const [skillsError, setSkillsError] = useState<PluginClientError>();
+  const skillReads = useRef(0);
+  const skillIds = useRef(new Set<string>());
   const [state, setState] = useState<PluginLifecycleState>({
     phase: "loading",
   });
@@ -65,6 +83,12 @@ export function usePluginLifecycle(clientOverride?: PluginHostClient) {
     (operation: PluginOperationV3): boolean => {
       const current = operationsRef.current[operation.packageId];
       if (
+        current &&
+        current.operationId !== operation.operationId &&
+        current.startedAtMs > operation.startedAtMs
+      )
+        return false;
+      if (
         current?.operationId === operation.operationId &&
         current.revision >= operation.revision
       )
@@ -79,8 +103,68 @@ export function usePluginLifecycle(clientOverride?: PluginHostClient) {
     },
     [],
   );
+  const refreshSkills = useCallback(async () => {
+    if (!skillClient) return;
+    const scope = active.current;
+    const read = ++skillReads.current;
+    const results = await Promise.allSettled([
+      skillClient.list(),
+      skillClient.listAvailable(),
+      skillClient.listOperations(),
+    ]);
+    if (
+      scope !== active.current ||
+      scope?.disposed ||
+      read !== skillReads.current
+    )
+      return;
+    const [installed, available, pendingOperations] = results;
+    if (installed.status === "fulfilled") setSkillPackages(installed.value);
+    if (available.status === "fulfilled") setAvailableSkills(available.value);
+    if (pendingOperations.status === "fulfilled") {
+      const latest = new Set<string>();
+      for (const operation of pendingOperations.value) {
+        skillIds.current.add(operation.packageId);
+        if (latest.has(operation.packageId)) continue;
+        latest.add(operation.packageId);
+        mergeOperation(operation);
+      }
+    }
+    const failed =
+      installed.status === "rejected" || available.status === "rejected";
+    setSkillsError(
+      failed
+        ? safeError(
+            installed.status === "rejected"
+              ? installed.reason
+              : available.status === "rejected"
+                ? available.reason
+                : undefined,
+          )
+        : undefined,
+    );
+    setSkillsPhase(
+      installed.status === "rejected" && available.status === "rejected"
+        ? "failed"
+        : "ready",
+    );
+  }, [skillClient, mergeOperation]);
+  const registerSkillOperation = useCallback(
+    async (operation: PluginOperationV3) => {
+      const scope = active.current;
+      if (!scope || scope.disposed || scope.client !== client) return;
+      skillIds.current.add(operation.packageId);
+      mergeOperation(operation);
+      await refreshSkills();
+    },
+    [client, mergeOperation, refreshSkills],
+  );
   const registerOperation = useCallback(
     async (operation: PluginOperationV3): Promise<void> => {
+      if (skillIds.current.has(operation.packageId)) {
+        await registerSkillOperation(operation);
+        return;
+      }
       const scope = active.current;
       const read = ++nextRead.current;
       packageReads.current.set(operation.packageId, read);
@@ -108,7 +192,7 @@ export function usePluginLifecycle(clientOverride?: PluginHostClient) {
         /* Keep the last confirmed operation when owner readback is unavailable. */
       }
     },
-    [client, mergeOperation],
+    [client, mergeOperation, registerSkillOperation],
   );
   const readProjection = useCallback(
     async (packageId?: string, marketplace = false) => {
@@ -346,7 +430,8 @@ export function usePluginLifecycle(clientOverride?: PluginHostClient) {
         if (active.current === scope && !scope?.disposed) {
           // The Host mutation can settle after its detail was closed. Refresh
           // the shared projection even when that detail rejects its late reply.
-          await refresh(packageId);
+          if (skillIds.current.has(packageId)) await refreshSkills();
+          else await refresh(packageId);
           if (active.current === scope && !scope?.disposed) {
             const count = Math.max(
               0,
@@ -361,12 +446,21 @@ export function usePluginLifecycle(clientOverride?: PluginHostClient) {
         }
       }
     },
-    [refresh],
+    [refresh, refreshSkills],
   );
   useLayoutEffect(() => {
     const scope = { client, disposed: false };
     active.current = scope;
     operationsRef.current = {};
+    skillIds.current.clear();
+    ++skillReads.current;
+    queueMicrotask(() => {
+      if (scope.disposed) return;
+      setSkillPackages([]);
+      setAvailableSkills([]);
+      setSkillsError(undefined);
+      setSkillsPhase(skillClient ? "loading" : "ready");
+    });
     marketplaceRequest.current = null;
     queueMicrotask(() => {
       if (!scope.disposed) {
@@ -398,22 +492,48 @@ export function usePluginLifecycle(clientOverride?: PluginHostClient) {
       .catch(() => undefined);
     void client
       .subscribeOperations((operation) => {
-        if (!scope.disposed && active.current === scope)
-          void refresh(operation.packageId);
+        if (!scope.disposed && active.current === scope) {
+          if (skillIds.current.has(operation.packageId))
+            void registerSkillOperation(operation);
+          else if (
+            stateRef.current.phase === "ready" &&
+            stateRef.current.plugins.some(
+              (p) => p.packageId === operation.packageId,
+            )
+          )
+            void refresh(operation.packageId);
+          else void refreshSkills();
+        }
       })
       .then(retain)
       .catch(() => undefined);
     queueMicrotask(() => {
-      if (!scope.disposed) void refresh();
+      if (!scope.disposed) {
+        void refresh();
+        void refreshSkills();
+      }
     });
     return () => {
       scope.disposed = true;
       disposers.forEach((dispose) => dispose());
     };
-  }, [client, publish, refresh, registerOperation]);
+  }, [
+    client,
+    publish,
+    refresh,
+    registerOperation,
+    refreshSkills,
+    registerSkillOperation,
+  ]);
   return useMemo(
     () => ({
       client,
+      skillPackages,
+      availableSkills,
+      skillsPhase,
+      skillsError,
+      refreshSkills,
+      registerSkillOperation,
       state,
       operations,
       quickActions,
@@ -430,6 +550,12 @@ export function usePluginLifecycle(clientOverride?: PluginHostClient) {
     }),
     [
       client,
+      skillPackages,
+      availableSkills,
+      skillsPhase,
+      skillsError,
+      refreshSkills,
+      registerSkillOperation,
       state,
       operations,
       quickActions,

@@ -109,11 +109,11 @@
 
 **Interfaces:** Consumes Task 2 的真实操作和 Task 3 DTO、现有 `registerOperation`、`cancelOperation`、`runQuickAction`。Produces `CatalogResourceKey = {scope:string;source:string;packageId:string|null;revision:number|null;digest:string|null;resource:"catalog"|"detail"|"skillContent"|"tools";identity:string}`；`createCatalogCache(): {peek<T>(key:CatalogResourceKey):T|undefined; read<T>(key:CatalogResourceKey,load:()=>Promise<T>):Promise<T>; invalidate(predicate:(key:CatalogResourceKey)=>boolean):void; clear():void}`。cache 仅由既有 provider 一次创建；scope 来自当前 Host/Agent 生命周期身份，identity 为真实连接/fingerprint 或相应来源身份。
 
-- [ ] **先写测试**：同 key 并发 `expect(load).toHaveBeenCalledTimes(1)`；generation 变化/卸载/更新后旧 Promise resolve 不可写回；失败后 `peek` 无成功值且下次可重试；cached revisit 首帧有数据并可背景校验。`operation_survives_route_change` 断言只安装一次/只订阅一次、晚到低 revision 无效；`two_targets_keep_separate_feedback` 断言 Toast ID 与 operation ID 对应且互不覆盖。
-- [ ] **运行定位失败**：`pnpm exec jest --runInBand --runTestsByPath src/lib/plugins/__tests__/catalog-cache.test.ts src/hooks/__tests__/use-plugin-lifecycle.test.tsx`。预期缓存/技能投影缺失断言失败，不替换现有 race 断言。
-- [ ] **实现内存投影**：延伸当前 provider/hook 的单订阅和 read-token 防迟到机制；并行读取独立目录和技能 `listOperations()`，按 owner identity 去重。技能和 connector 操作共用原操作 map；技能终态重读技能 list，不调用 connector-only `get(packageId)`。缓存销毁/invalidate 递增内部 epoch，迟到结果不落盘；包变更按 source/package/revision/digest 失效，工具缓存另受 Agent 连接/fingerprint 约束。禁止缓存 configuration 输入、secret、路径和错误作为成功值。实际同步成功后才反馈，未知结果保留安全状态与恢复动作。
-- [ ] **重跑验证**：上述测试及 `src/components/plugins/__tests__/plugin-action-concurrency.test.tsx`、`plugin-preference-conflict.test.tsx`；严格模式 mount/unmount 无泄漏。确认不因卡片/详情切换创建第二个 runtime 或重复后台操作。
-- [ ] **提交此切片**：`feat: share catalog queries and host operation projections`。
+- [x] **先写测试**：同 key 并发 `expect(load).toHaveBeenCalledTimes(1)`；generation 变化/卸载/更新后旧 Promise resolve 不可写回；失败后 `peek` 无成功值且下次可重试；cached revisit 首帧有数据并可背景校验。`operation_survives_route_change` 断言只安装一次/只订阅一次、晚到低 revision 无效；`two_targets_keep_separate_feedback` 断言 Toast ID 与 operation ID 对应且互不覆盖。
+- [x] **运行定位失败**：`pnpm exec jest --runInBand --runTestsByPath src/lib/plugins/__tests__/catalog-cache.test.ts src/hooks/__tests__/use-plugin-lifecycle.test.tsx`。预期缓存/技能投影缺失断言失败，不替换现有 race 断言。
+- [x] **实现内存投影**：延伸当前 provider/hook 的单订阅和 read-token 防迟到机制；并行读取独立目录和技能 `listOperations()`，按 owner identity 去重。技能和 connector 操作共用原操作 map；技能终态重读技能 list，不调用 connector-only `get(packageId)`。缓存销毁/invalidate 递增内部 epoch，迟到结果不落盘；包变更按 source/package/revision/digest 失效，工具缓存另受 Agent 连接/fingerprint 约束。禁止缓存 configuration 输入、secret、路径和错误作为成功值。实际同步成功后才反馈，未知结果保留安全状态与恢复动作。
+- [x] **重跑验证**：上述测试及 `src/components/plugins/__tests__/plugin-action-concurrency.test.tsx`、`plugin-preference-conflict.test.tsx`；严格模式 mount/unmount 无泄漏。确认不因卡片/详情切换创建第二个 runtime 或重复后台操作。
+- [x] **提交此切片**：`feat: share catalog queries and host operation projections`。
 
 ## Task 6：统一首页工具栏、分类页和首访骨架
 
