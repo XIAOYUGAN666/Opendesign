@@ -9,14 +9,21 @@ import {
   useSidePanel,
   type PanelOwner,
 } from "@/components/chat/sidepanel/sidepanel-context";
+const mockUi: unknown[] = [];
 const mockMessages = jest.fn();
 const mockValues = jest.fn();
 let mockAgents = new Map();
 let mockStream: Record<string, unknown> = {};
+jest.mock("@assistant-ui/react", () => ({
+  ...jest.requireActual("@assistant-ui/react"),
+  useAuiState: (selector: (s: { thread: { isRunning: boolean } }) => unknown) =>
+    selector({ thread: { isRunning: !!mockStream.isLoading } }),
+}));
 jest.mock("@assistant-ui/react-langchain", () => ({
   ...jest.requireActual("@assistant-ui/react-langchain"),
   useLangChainSubagents: () => mockAgents,
   useLangChainStream: () => mockStream,
+  useLangChainState: () => mockUi,
 }));
 jest.mock("@langchain/react", () => ({
   ...jest.requireActual("@langchain/react"),
@@ -140,7 +147,33 @@ test("running calls reuse sidebar pixel loader in both selector and menu and ret
     .setup()
     .click(screen.getByRole("button", { name: /3 个子智能体/ }));
   expect(screen.getAllByLabelText("子智能体运行中")).toHaveLength(2);
-  mockAgents.set("a", snapshot("a"));
+  mockAgents = new Map(mockAgents).set("a", snapshot("a"));
   view.rerender(<Scope />);
   expect(screen.queryByLabelText("子智能体运行中")).not.toBeInTheDocument();
+});
+
+test("rehydrated SDK timestamps never masquerade as original elapsed time", async () => {
+  const summary = {
+    kind: "summary",
+    threadId: "remote",
+    logicalRunId: "00000000-0000-0000-0000-000000000001",
+    transportRunId: "00000000-0000-0000-0000-000000000001",
+    toolCallId: "a",
+    ownerMessageId: "turn1",
+    startedAt: "2026-10-28T00:00:00Z",
+    terminalAt: "2026-10-28T00:00:19Z",
+    terminal: "error",
+  };
+  mockStream.client = {
+    store: {
+      searchItems: jest.fn().mockResolvedValue({ items: [{ value: summary }] }),
+    },
+  };
+  render(<Scope />);
+  await userEvent
+    .setup()
+    .click(screen.getByRole("button", { name: "3 个子智能体" }));
+  await waitFor(() => expect(screen.getByText("19s")).toBeVisible());
+  expect(screen.getByText("运行失败")).toBeVisible();
+  expect(screen.queryByText("<1s")).not.toBeInTheDocument();
 });

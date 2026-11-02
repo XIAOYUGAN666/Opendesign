@@ -26,12 +26,8 @@ import {
   formatElapsed,
   useTaskElapsed,
 } from "@/components/assistant-ui/utils/task";
-import {
-  assembledToBaseMessage,
-  NAMESPACE_SEPARATOR,
-} from "@langchain/langgraph-sdk/stream";
 import { ThreadItemLoader } from "./thread-item-loader";
-import { useChannel, useMessages } from "@langchain/react";
+import { useMessages } from "@langchain/react";
 import {
   Popover,
   PopoverContent,
@@ -54,8 +50,29 @@ type Snapshot =
   ReturnType<typeof useLangChainSubagents> extends ReadonlyMap<string, infer T>
     ? T
     : never;
-type Entry = { snapshot: Snapshot; selection: TaskSelection; ordinal: number };
+type Entry = {
+  snapshot: Snapshot;
+  selection: TaskSelection;
+  ordinal: number;
+  summary?: TaskSessionSummary;
+};
+import type {
+  TaskSessionSummary,
+  TaskSessionTranscript,
+} from "@/lib/agent-server/generated/presentation-contract";
+import Ajv2020 from "ajv/dist/2020";
+import presentationSchema from "@/lib/agent-server/generated/presentation-contract.schema.json";
+const sessionValidator = new Ajv2020({ strict: false, validateFormats: false });
+const validSummary = sessionValidator.compile<TaskSessionSummary>({
+  $defs: presentationSchema.$defs,
+  $ref: "#/$defs/TaskSessionSummary",
+});
+const validTranscript = sessionValidator.compile<TaskSessionTranscript>({
+  $defs: presentationSchema.$defs,
+  $ref: "#/$defs/TaskSessionTranscript",
+});
 type TaskIndex = {
+  running?: boolean;
   phase: "loading" | "unavailable" | "ready";
   entries: readonly Entry[];
 };
@@ -135,7 +152,101 @@ export function TaskPresentationProvider({
   const agents = useLangChainSubagents();
   const stream = useLangChainStream();
   const panel = useSidePanel();
-  const index = projectTaskIndex(agents, stream, panel.owner);
+  const [stored, setStored] = useState<{
+    threadId: string;
+    connectionKey: string;
+    records: TaskSessionSummary[];
+  }>();
+  const storeClient = stream?.client?.store;
+  const threadId = stream?.threadId;
+  const threadLoading = stream?.isThreadLoading;
+  const parentRunning = useAuiState((s) => s.thread.isRunning);
+  const expectedCallsKey = JSON.stringify([...agents.keys()]);
+  const messageCount = stream?.messages.length;
+  const connectionKey = panel.owner.connectionKey;
+  useEffect(() => {
+    if (!storeClient || !threadId || threadLoading) return;
+    // Ignore stale finite reads instead of aborting SDK requests during React
+    // effect remounts; the connection owner handles transport cancellation.
+    let current = true;
+    const expectedCalls = JSON.parse(expectedCallsKey) as string[];
+    let timer: ReturnType<typeof setTimeout>;
+    let attempts = 0;
+    async function read() {
+      if (!parentRunning) attempts++;
+      const recordsSettled = new Set<string>();
+      try {
+        const records: TaskSessionSummary[] = [];
+        for (let offset = 0; ; offset += 100) {
+          const page = await storeClient!.searchItems(
+            ["task-sessions", threadId!],
+            {
+              filter: { kind: "summary" },
+              limit: 100,
+              offset,
+            },
+          );
+          for (const item of page.items)
+            if (validSummary(item.value) && item.value.threadId === threadId) {
+              records.push(item.value);
+              if (item.value.terminal)
+                recordsSettled.add(item.value.toolCallId);
+            }
+          if (page.items.length < 100) break;
+        }
+        if (current)
+          setStored({
+            threadId: threadId!,
+            connectionKey,
+            records,
+          });
+      } catch {
+        /* The view stays unconfirmed if its projection cannot be read. */
+      }
+      if (
+        current &&
+        (parentRunning ||
+          (attempts < 15 &&
+            expectedCalls.some((id) => !recordsSettled.has(id))))
+      )
+        timer = setTimeout(read, 1000);
+    }
+    void read();
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [
+    storeClient,
+    threadId,
+    threadLoading,
+    parentRunning,
+    messageCount,
+    connectionKey,
+    expectedCallsKey,
+  ]);
+  const index = useMemo(() => {
+    const projected = projectTaskIndex(agents, stream, panel.owner);
+    const records =
+      stored?.threadId === stream?.threadId &&
+      stored?.connectionKey === panel.owner.connectionKey
+        ? [...stored.records].sort(
+            (a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt),
+          )
+        : [];
+    return {
+      ...projected,
+      running: parentRunning,
+      entries: projected.entries.map((entry) => ({
+        ...entry,
+        summary: records.find(
+          (record) =>
+            record.toolCallId === entry.snapshot.id &&
+            record.ownerMessageId === entry.selection.ownerMessageId,
+        ),
+      })),
+    };
+  }, [agents, stream, panel.owner, stored, parentRunning]);
   useEffect(() => {
     if (
       index.phase === "ready" &&
@@ -153,23 +264,24 @@ export function TaskPresentationProvider({
 }
 export const useTaskIndex = () => useContext(IndexContext);
 function TaskRow({ entry, onSelect }: { entry: Entry; onSelect: () => void }) {
-  const { snapshot, ordinal } = entry;
-  const parentRunning = !!useLangChainStream()?.isLoading;
+  const { snapshot, ordinal, summary } = entry;
+  const index = useTaskIndex();
+  const parentRunning = !!index.running;
   const panel = useSidePanel();
   const selected =
     panel.selection &&
     taskSelectionKey(panel.selection) === taskSelectionKey(entry.selection);
-  const timing = {
-    startedAt: snapshot.startedAt.getTime(),
-    ...(snapshot.completedAt
-      ? { completedAt: snapshot.completedAt.getTime() }
-      : {}),
-  };
-  const elapsed = useTaskElapsed(
-    timing,
-    snapshot.status === "running" && parentRunning,
-    true,
-  );
+  const running =
+    !summary?.terminal && snapshot.status === "running" && parentRunning;
+  const timing = summary
+    ? {
+        startedAt: Date.parse(summary.startedAt),
+        ...(summary.terminalAt
+          ? { completedAt: Date.parse(summary.terminalAt) }
+          : {}),
+      }
+    : undefined;
+  const elapsed = useTaskElapsed(timing, running, true);
   return (
     <li>
       <Button
@@ -178,13 +290,15 @@ function TaskRow({ entry, onSelect }: { entry: Entry; onSelect: () => void }) {
         className="h-auto w-full justify-start gap-2 py-2 text-left"
         onClick={onSelect}
       >
-        {snapshot.status === "running" && parentRunning ? (
+        {running ? (
           <ThreadItemLoader aria-label="子智能体运行中" />
         ) : (
           <span
             aria-hidden="true"
             className={
-              snapshot.status === "error" ? "text-destructive" : "text-primary"
+              summary?.terminal === "error" || snapshot.status === "error"
+                ? "text-destructive"
+                : "text-primary"
             }
           >
             ●
@@ -200,13 +314,17 @@ function TaskRow({ entry, onSelect }: { entry: Entry; onSelect: () => void }) {
         </span>
         <span className="shrink-0 text-right text-xs">
           <span className="block">
-            {snapshot.status === "complete"
-              ? "已完成"
-              : snapshot.status === "error"
+            {summary?.terminal === "cancelled"
+              ? "已取消"
+              : summary?.terminal === "error"
                 ? "运行失败"
-                : parentRunning
-                  ? "运行中"
-                  : "状态未确认"}
+                : summary?.terminal === "complete"
+                  ? "已完成"
+                  : snapshot.status === "error"
+                    ? "运行失败"
+                    : running
+                      ? "运行中"
+                      : "状态未确认"}
           </span>
           {elapsed !== undefined && <span>{formatElapsed(elapsed)}</span>}
         </span>
@@ -218,10 +336,13 @@ export function SubagentSelector() {
   const index = useTaskIndex();
   const panel = useSidePanel();
   const [open, setOpen] = useState(false);
-  const parentRunning = !!useLangChainStream()?.isLoading;
+  const parentRunning = !!index.running;
   const running =
     parentRunning &&
-    index.entries.some((entry) => entry.snapshot.status === "running");
+    index.entries.some(
+      (entry) =>
+        !entry.summary?.terminal && entry.snapshot.status === "running",
+    );
   if (
     index.phase === "loading" ||
     (index.phase === "ready" && !index.entries.length)
@@ -292,6 +413,19 @@ export function TaskToolUI(
   const entry = index.entries.find(
     (item) => item.selection.toolCallId === props.toolCallId,
   );
+  const summary = entry?.summary;
+  const part = summary
+    ? {
+        ...props,
+        timing: {
+          startedAt: Date.parse(summary.startedAt),
+          ...(summary.terminalAt
+            ? { completedAt: Date.parse(summary.terminalAt) }
+            : {}),
+        },
+        isError: summary.terminal === "error" || props.isError,
+      }
+    : props;
   if (
     props.toolName !== "task" &&
     !agents.has(props.toolCallId) &&
@@ -299,7 +433,7 @@ export function TaskToolUI(
   )
     return <ToolFallbackRouter {...props} />;
   return (
-    <ToolCallFrame part={props}>
+    <ToolCallFrame part={part}>
       <div
         className="space-y-3 rounded-xl border bg-muted/40 p-4 text-xs"
         data-slot="delegation-call"
@@ -413,7 +547,6 @@ export function ScopedTaskMessages({
   );
 }
 const EMPTY_UI: readonly unknown[] = [];
-const VALUE_CHANNEL = ["values"] as const;
 function BoundTask({
   stream,
   nativeMessages,
@@ -430,100 +563,63 @@ function BoundTask({
   retryRead: () => void;
 }) {
   const messages = useMessages(stream, target);
-  const checkpointNamespace = target.namespace.join(NAMESPACE_SEPARATOR);
-  const [history, setHistory] = useState<{
-    namespace: string;
-    messages: LangChainBaseMessage[];
-    ui?: readonly unknown[];
-  }>();
+  const index = useTaskIndex();
+  const summary = index.entries.find(
+    (entry) => entry.snapshot.id === target.id,
+  )?.summary;
+  const sessionRunId = summary?.logicalRunId;
+  const [transcript, setTranscript] = useState<TaskSessionTranscript>();
+  const running =
+    !summary?.terminal && target.status === "running" && !!index.running;
   useEffect(() => {
-    // Raw channel subscriptions can start the pump before the SDK idle history
-    // seed completes. A previous run's transcript needs its own checkpoint read.
-    if (target.status === "running" && stream.isLoading) return;
-    const controller = new AbortController();
+    if (!sessionRunId) return;
     let current = true;
-    void stream.client?.threads
-      .getHistory(stream.threadId!, {
-        limit: 1,
-        checkpoint: { checkpoint_ns: checkpointNamespace },
-        signal: controller.signal,
-      })
-      .then((states) => {
-        const values = states[0]?.values as
-          | { messages?: LangChainBaseMessage[]; ui?: readonly unknown[] }
-          | undefined;
-        if (
-          current &&
-          values &&
-          Array.isArray(values.messages) &&
-          values.messages.length
-        ) {
-          setHistory({
-            namespace: checkpointNamespace,
-            messages: values.messages,
-            ui: values.ui,
-          });
-        }
-      })
-      .catch(() => {
-        /* The read timeout exposes retry without losing live data. */
-      });
+    let timer: ReturnType<typeof setTimeout>;
+    let attempts = 0;
+    async function read() {
+      attempts++;
+      let loaded = false;
+      await stream.client.store
+        .getItem(
+          ["task-sessions", stream.threadId!],
+          `transcript:${sessionRunId}:${target.id}`,
+        )
+        .then((item) => {
+          if (
+            current &&
+            validTranscript(item?.value) &&
+            item!.value.threadId === stream.threadId &&
+            item!.value.toolCallId === target.id &&
+            item!.value.logicalRunId === sessionRunId
+          ) {
+            setTranscript(item!.value);
+            loaded = true;
+          }
+        })
+        .catch(() => {
+          /* The read state exposes a retry. */
+        });
+      if (current && (running || (!loaded && attempts < 15)))
+        timer = setTimeout(read, 1000);
+    }
+    void read();
     return () => {
       current = false;
-      controller.abort();
+      clearTimeout(timer);
     };
-  }, [
-    stream.client,
-    stream.threadId,
-    stream.isLoading,
-    target.status,
-    checkpointNamespace,
-  ]);
-  const historical =
-    history?.namespace === checkpointNamespace ? history : undefined;
-  // The locked SDK values/messages projections end at a model pause. The
-  // public raw channel projection resumes and replays; retain a bounded buffer
-  // and select only events at the exact official namespace, never descendants.
-  const events = useChannel(stream, VALUE_CHANNEL, target, { bufferSize: 64 });
-  const streamedState = useMemo(
-    () =>
-      events.findLast(
-        (event) =>
-          event.method === "values" &&
-          event.params.namespace.length === target.namespace.length &&
-          event.params.namespace.every(
-            (part, index) => part === target.namespace[index],
-          ),
-      )?.params.data as
-        | { messages?: LangChainBaseMessage[]; ui?: readonly unknown[] }
-        | undefined,
-    [events, target.namespace],
-  );
-  const state = historical ?? streamedState;
-  const visibleMessages = useMemo(() => {
-    if ((target.status === "running" && stream.isLoading) || !state?.messages)
-      return messages;
-    return state.messages.map((message) => {
-      const record = message as LangChainBaseMessage & {
-        type?: string;
-        contentBlocks?: Parameters<typeof assembledToBaseMessage>[0]["blocks"];
-      };
-      return record.type === "ai" &&
-        record.content == null &&
-        record.contentBlocks
-        ? assembledToBaseMessage({
-            id: record.id,
-            role: "ai",
-            blocks: record.contentBlocks,
-          })
-        : message;
-    });
-  }, [messages, state, target.status, stream.isLoading]);
+  }, [stream.client, stream.threadId, target.id, sessionRunId, running]);
+  const persisted =
+    transcript?.logicalRunId === sessionRunId &&
+    transcript?.threadId === stream.threadId &&
+    transcript?.toolCallId === target.id
+      ? transcript
+      : undefined;
+  const visibleMessages =
+    (persisted?.messages as LangChainBaseMessage[] | undefined) ?? messages;
   const [timedOut, setTimedOut] = useState(false);
-  const ready =
-    (nativeMessages?.length ?? 0) > 0 ||
-    state !== undefined ||
-    messages.length > 0;
+  const ready = summary?.terminal
+    ? !!persisted
+    : (nativeMessages?.length ?? 0) > 0 || visibleMessages.length > 0;
   useEffect(() => {
     if (ready) return;
     const timer = setTimeout(() => setTimedOut(true), 15000);
@@ -532,17 +628,42 @@ function BoundTask({
   const converted = useExternalMessageConverter({
     messages: visibleMessages,
     callback: convertLangChainBaseMessage,
-    isRunning: target.status === "running" && stream.isLoading,
+    isRunning: running,
   });
+  const taskUserMessageId = transcript?.messages.findLast(
+    (message) => message.type === "human",
+  )?.id;
   const input = {
     threadId: stream.threadId!,
     taskToolCallId: target.id,
-    // The installed adapter already composes exact-namespace native transcripts.
-    // SDK selectors currently include descendant values at depth 1; never let
-    // those overwrite the native transcript or publish sibling activity.
+    // The shared view consumes the same official scoped messages and UI facts.
     ui: [
-      ...(state?.ui ?? []),
       ...rootUi,
+      ...(summary?.transportRunId
+        ? [
+            {
+              name: "run_activity",
+              props: {
+                schemaVersion: 1,
+                recordKind: "run",
+                threadId: summary.threadId,
+                logicalRunId: summary.logicalRunId,
+                transportRunId: summary.transportRunId,
+                taskToolCallId: summary.toolCallId,
+                ...(taskUserMessageId
+                  ? { userMessageId: taskUserMessageId }
+                  : {}),
+                startedAt: summary.startedAt,
+                ...(summary.terminal
+                  ? {
+                      terminal: summary.terminal,
+                      terminalAt: summary.terminalAt,
+                    }
+                  : {}),
+              },
+            },
+          ]
+        : []),
       ...(nativeMessages ?? []).flatMap((m) =>
         m.content.flatMap((p) =>
           p.type === "data" && p.name === "run_activity"
@@ -551,16 +672,15 @@ function BoundTask({
         ),
       ),
     ],
-    isRunning: target.status === "running" && stream.isLoading,
+    isRunning: running,
     isLoading: !ready && !timedOut,
     pending: false,
-    error: target.error,
+    error: summary?.terminal === "error" ? "子智能体运行失败" : target.error,
   };
   return (
     <ReadonlyThreadProvider
       messages={
-        nativeMessages?.length &&
-        (target.status === "running" || !visibleMessages.length)
+        nativeMessages?.length && (running || !persisted)
           ? nativeMessages
           : converted
       }

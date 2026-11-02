@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { StrictMode, useEffect } from "react";
 import {
   act,
   fireEvent,
@@ -26,10 +26,6 @@ const mockReadMessages = jest.fn((...args: unknown[]) => {
   void args;
   return empty;
 });
-const mockReadChannel = jest.fn((...args: unknown[]) => {
-  void args;
-  return empty;
-});
 const snapshot = {
   id: "a",
   name: "worker",
@@ -41,9 +37,15 @@ const snapshot = {
   completedAt: new Date(),
 };
 const mockAgents = new Map([["a", snapshot]]);
-const mockHistory = jest.fn().mockResolvedValue([]);
+const mockSessionRead = jest.fn().mockResolvedValue(null);
+const mockSessionSearch = jest.fn().mockResolvedValue({ items: [] });
 const mockStream = {
-  client: { threads: { getHistory: mockHistory } },
+  client: {
+    store: {
+      getItem: mockSessionRead,
+      searchItems: mockSessionSearch,
+    },
+  },
   threadId: "remote",
   isLoading: false,
   isThreadLoading: false,
@@ -58,7 +60,6 @@ jest.mock("@assistant-ui/react-langchain", () => ({
 jest.mock("@langchain/react", () => ({
   ...jest.requireActual("@langchain/react"),
   useMessages: (...args: unknown[]) => mockReadMessages(...args),
-  useChannel: (...args: unknown[]) => mockReadChannel(...args),
 }));
 const selection: TaskSelection = {
   connectionKey: "server",
@@ -110,48 +111,200 @@ function Scope() {
     </AssistantRuntimeProvider>
   );
 }
-test("an empty selector is not successful history; timeout and retry stay read-only", () => {
+test("an empty selector is not successful history; timeout and retry stay read-only", async () => {
   jest.useFakeTimers();
   try {
     render(<Scope />);
     expect(screen.getByLabelText("read phase")).toHaveTextContent("loading");
-    act(() => jest.advanceTimersByTime(15000));
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(15000);
+    });
     expect(screen.getByLabelText("read phase")).toHaveTextContent(
       "unconfirmed",
     );
     fireEvent.click(screen.getByRole("button", { name: "Retry read" }));
     expect(screen.getByLabelText("read phase")).toHaveTextContent("loading");
-    expect(mockReadChannel.mock.calls.at(-1)?.[1]).toEqual(["values"]);
-    expect(mockReadChannel.mock.calls.at(-1)?.[2]).toBe(snapshot);
+    expect(mockReadMessages.mock.calls.at(-1)?.[1]).toBe(snapshot);
   } finally {
     jest.useRealTimers();
   }
 });
 
-test("completed calls read their exact checkpoint even when stream projections are empty", async () => {
-  mockHistory.mockResolvedValueOnce([
-    {
-      values: {
-        messages: [
-          { type: "ai", id: "old-final", content: "previous run answer" },
-        ],
+test("official scoped useMessages supplies the readonly view", async () => {
+  mockReadMessages.mockReturnValue([
+    { type: "ai", id: "scoped-final", content: "scoped answer" },
+  ] as never[]);
+  try {
+    render(<Scope />);
+    await waitFor(() =>
+      expect(screen.getByLabelText("child transcript")).toHaveTextContent(
+        "scoped answer",
+      ),
+    );
+    expect(mockReadMessages.mock.calls.at(-1)?.[1]).toBe(snapshot);
+  } finally {
+    mockReadMessages.mockReturnValue(empty);
+  }
+});
+
+test("durable transcript restores prompt, tools and answer without a live stream", async () => {
+  mockSessionSearch.mockResolvedValueOnce({
+    items: [
+      {
+        value: {
+          kind: "summary",
+          threadId: "remote",
+          toolCallId: "a",
+          ownerMessageId: "source-msg",
+          logicalRunId: "00000000-0000-0000-0000-000000000001",
+          transportRunId: "00000000-0000-0000-0000-000000000001",
+          startedAt: "2026-10-28T00:00:00Z",
+          terminalAt: "2026-10-28T00:00:19Z",
+          terminal: "complete",
+        },
       },
+    ],
+  });
+  mockSessionRead.mockResolvedValueOnce({
+    value: {
+      kind: "transcript",
+      logicalRunId: "00000000-0000-0000-0000-000000000001",
+      threadId: "remote",
+      toolCallId: "a",
+      messages: [
+        { type: "human", id: "prompt", content: "persisted child prompt" },
+        {
+          type: "ai",
+          id: "call",
+          content: "persisted commentary",
+          tool_calls: [{ id: "lookup", name: "lookup", args: {} }],
+        },
+        {
+          type: "tool",
+          id: "tool-result",
+          content: "persisted tool result",
+          tool_call_id: "lookup",
+        },
+        { type: "ai", id: "answer", content: "persisted final answer" },
+      ],
     },
-  ]);
+  });
   render(<Scope />);
   await waitFor(() =>
-    expect(screen.getByLabelText("read phase")).toHaveTextContent("ready"),
-  );
-  await waitFor(() =>
     expect(screen.getByLabelText("child transcript")).toHaveTextContent(
-      "previous run answer",
+      "persisted final answer",
     ),
   );
-  expect(mockHistory).toHaveBeenLastCalledWith(
-    "remote",
-    expect.objectContaining({
-      limit: 1,
-      checkpoint: { checkpoint_ns: "official-execution-scope" },
-    }),
+  expect(screen.getByLabelText("child transcript")).toHaveTextContent(
+    "persisted child prompt",
   );
+  expect(screen.getByLabelText("child transcript")).toHaveTextContent(
+    "persisted tool result",
+  );
+});
+
+test("an interrupted first Store read retries without settling on partial scoped history", async () => {
+  const runId = "00000000-0000-0000-0000-000000000001";
+  mockSessionSearch.mockResolvedValueOnce({
+    items: [
+      {
+        value: {
+          kind: "summary",
+          threadId: "remote",
+          logicalRunId: runId,
+          transportRunId: runId,
+          toolCallId: "a",
+          ownerMessageId: "source-msg",
+          startedAt: "2026-10-28T00:00:00Z",
+          terminal: "complete",
+          terminalAt: "2026-10-28T00:00:19Z",
+        },
+      },
+    ],
+  });
+  mockSessionRead
+    .mockRejectedValueOnce(new DOMException("interrupted read", "AbortError"))
+    .mockResolvedValueOnce({
+      value: {
+        kind: "transcript",
+        threadId: "remote",
+        logicalRunId: runId,
+        toolCallId: "a",
+        messages: [
+          { type: "ai", id: "recovered", content: "complete persisted answer" },
+        ],
+      },
+    });
+  render(<Scope />);
+  await waitFor(
+    () =>
+      expect(screen.getByLabelText("child transcript")).toHaveTextContent(
+        "complete persisted answer",
+      ),
+    { timeout: 3000 },
+  );
+});
+
+test("React effect remounts cannot cancel the next readonly Store request", async () => {
+  const runId = "00000000-0000-0000-0000-000000000001";
+  mockSessionSearch.mockResolvedValue({
+    items: [
+      {
+        value: {
+          kind: "summary",
+          threadId: "remote",
+          logicalRunId: runId,
+          transportRunId: runId,
+          toolCallId: "a",
+          ownerMessageId: "source-msg",
+          startedAt: "2026-10-28T00:00:00Z",
+          terminal: "complete",
+          terminalAt: "2026-10-28T00:00:19Z",
+        },
+      },
+    ],
+  });
+  mockSessionRead.mockImplementation(
+    (_namespace, _key, options) =>
+      new Promise((resolve, reject) => {
+        const timer = setTimeout(
+          () =>
+            resolve({
+              value: {
+                kind: "transcript",
+                threadId: "remote",
+                logicalRunId: runId,
+                toolCallId: "a",
+                messages: [
+                  {
+                    type: "ai",
+                    id: "final",
+                    content: "restored after remount",
+                  },
+                ],
+              },
+            }),
+          10,
+        );
+        options?.signal?.addEventListener("abort", () => {
+          clearTimeout(timer);
+          reject(new DOMException("The operation was aborted.", "AbortError"));
+        });
+      }),
+  );
+  try {
+    render(
+      <StrictMode>
+        <Scope />
+      </StrictMode>,
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("child transcript")).toHaveTextContent(
+        "restored after remount",
+      ),
+    );
+  } finally {
+    mockSessionSearch.mockResolvedValue({ items: [] });
+    mockSessionRead.mockReset().mockResolvedValue(null);
+  }
 });

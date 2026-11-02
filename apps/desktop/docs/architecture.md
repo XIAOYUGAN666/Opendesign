@@ -108,7 +108,7 @@ Windows 热重载的当前限制：启动配置已移除 `--no-reload`，但锁�
 - `plugins/layout.tsx` 以静态 Link 提供“插件／技能”二级导航；`plugins/page.tsx` 与 `plugins/skills/page.tsx` 分别形成 `/plugins`、`/plugins/skills`。两页使用唯一 `MyAssistantProvider` 与 SidebarProvider。卡片进入带面包屑的包详情页面，单项技能在弹窗中预览 Markdown；纯技能包显示在技能目录。
 - `(knowledge)/knowledge/page.tsx` 在静态 `Suspense` 边界内组合 `KnowledgePage` 并形成 `/knowledge`；可恢复选择只使用已校验的 `?base=<uuid>`。`ApiServerProvider` 是 Workspace 与 Knowledge 共用的唯一 API lifecycle owner，Knowledge route 不创建 assistant runtime、API state 副本或 Qdrant client。
 
-子智能体唯一入口位于 `ChatHeader` 的右侧栏按钮左边，按当前会话当前分支的全部原生调用列出任务；选择后在 `@sidepanel` 展示只读会话。侧栏没有标签或第二选择器。 标题栏入口及调用列表在运行时复用 `ThreadItemLoader` 九宫格指示，停止或结束后恢复圆点。完成调用的会话通过官方 SDK 按 discovery namespace 读取 checkpoint history，独立于实时事件重放；读取绑定当前 Thread／调用，卸载取消，失败允许重读。主区仅保留委派工具摘要，子历史不再内嵌。主子共用 `ChatTranscript`、消息／推理／工具／Run Activity 与 viewport；只读能力隐藏 Composer、编辑、重新生成、独立 Stop、模型选择和审批提交。知识来源 parser、卡片、Sources data UI 已移除，普通答案沿用 Markdown。
+子智能体唯一入口位于 `ChatHeader` 的右侧栏按钮左边，按当前会话当前分支的全部原生调用列出任务；选择后在 `@sidepanel` 展示只读会话。侧栏没有标签或第二选择器。 标题栏入口及调用列表在运行时复用 `ThreadItemLoader` 九宫格指示，停止或结束后恢复圆点。完成调用的会话通过官方 SDK 读取 Agent Server Store；读取绑定当前 Thread／调用，卸载后忽略迟到响应，连接生命周期负责 transport 取消；失败允许重读。主区仅保留委派工具摘要，子历史不再内嵌。主子共用 `ChatTranscript`、消息／推理／工具／Run Activity 与 viewport；只读能力隐藏 Composer、编辑、重新生成、独立 Stop、模型选择和审批提交。知识来源 parser、卡片、Sources data UI 已移除，普通答案沿用 Markdown。
 
 子代理使用 assistant-ui LangChain runtime 的 subagent/subgraph discovery 和 view，在同一父 AI 消息活动区显示“知识库研究员 · 子代理”卡片；它与工具步骤相邻，但语义仍是独立子代理，不以通用 handoff 元素替代真实 graph 状态。2026-09-16 原生隔离手册单题观察到该卡片完成及父 AI 最终答案，[E3] 引用卡来自手册 PDF 第 24 页；Frontend 不自行映射 E 编号或构造页码。开发态权威 activity 完成边界缺失而 assistant-ui 消息流停止时，展示停止无期限计时并标注“状态未确认”，不将没有 completion 的运行显示为已结束；首次审批状态自读超时及重启后会话回放仍需另行验证。
 
@@ -265,6 +265,12 @@ Jest 覆盖 Root Layout、nested layouts/pages、global/chat leaves、主题、l
 
 Frontend 复用唯一插件 runtime、官方引用 adapter 和 `iconMap`，不改变工具资格或运行状态。已安装插件展示随安装更新生效，市场新版不会提前替换本机图标。旧包和坏图保留通用图标；没有截图图库或插件提示词功能。发行候选和正式市场仍分别验收。
 
-右侧栏开闭、选择、滚动与折叠归 `SidePanelProvider`，不存 Agent state；仅开闭 boolean 可持久化，采用 `chat.sidepanel-visibility.v1`，不读取旧 artifact key。实际消息与状态来自官方 discovery、selectors 和原生 `part.messages`。锁定 SDK 的 scoped values/messages projection 会在模型暂停点结束，且默认深度包含 descendant values；详情通过公开 `useChannel` 的可续读／重放 values channel 保留有界 64 项事件，只消费 namespace 与官方 target 完全相等的快照。运行中使用适配器原生 transcript 保留流式展示，终态使用该 scoped 快照与官方 `assembledToBaseMessage` 转换 protocol v1 contentBlocks。不新增自定义传输、持久状态或 namespace 解析。Run Activity 事实从真实 ui／消息 data 合并后按 call ID 筛选。
+右侧栏开闭、选择、滚动与折叠归 `SidePanelProvider`；仅开闭 boolean 使用 `chat.sidepanel-visibility.v1` 持久化。调用发现与实时会话沿用 assistant-ui 官方 [subagent discovery / scoped views](https://www.assistant-ui.com/docs/runtimes/langchain#subagent-and-subgraph-discovery)、`useMessages(stream, target)` 和原生 `part.messages`。终态会话从 Agent Server Store 读取 native messages，通过官方 converter 交给同一 `ReadonlyThreadProvider`。Run Activity 使用真实起止时间和调用身份；有限读取在 effect cleanup 后忽略迟到响应，由连接生命周期统一负责 transport 取消。
 
 内容容器达到 56rem 使用可调 60/40 双栏，最小宽度 24/22rem；更窄使用同一详情内容的 Sheet。关闭或切换只影响展示，不提交、停止或恢复运行。文件、终端、浏览器仍不在本轮实现范围。
+
+### 子智能体历史恢复
+
+子智能体的真实起止时间、终态与完整只读会话由 Agent Server 写入官方 Store 的 `task-sessions/<thread UUID>` 展示投影，按 logical run 与 tool-call ID 隔离。前端经官方 SDK 只读搜索摘要、按需读取所选会话，响应使用 Python 导出的 schema 校验，并核对 connection、Thread、当前分支 source/run 和调用身份。SDK discovery 只负责发现调用和实时 namespace，不用其重新生成的时间计算历史耗时。
+
+主标题栏列表和委派工具记录共用持久化时间。没有可靠时间时留空，不显示伪造的 `<1s`；缺少终态时显示未确认。完整会话继续使用同一只读 `ChatTranscript`；运行时使用官方 scoped messages，结束后使用 Store 中保存的 native messages。运行状态仍复用 `ThreadItemLoader`，不会向子智能体提交消息或恢复执行。

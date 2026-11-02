@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from dataclasses import replace
@@ -28,6 +30,13 @@ from pydantic.alias_generators import to_camel
 
 from app.agent.run_context import EffectiveRunContext
 from app.agent.plugin_runtime.catalog import PluginToolCatalog
+from app.agent.params.middleware.task_sessions import (
+    CURRENT_TASK_SESSION,
+    TaskSessionSummary,
+    TaskSessionWriter,
+    capture_task_messages,
+)
+from langgraph.errors import GraphInterrupt
 
 _TASK_SCOPE: ContextVar[str | None] = ContextVar("activity_task_scope", default=None)
 
@@ -211,14 +220,83 @@ class RunActivityMiddleware(AgentMiddleware):
 
     async def awrap_tool_call(self, request, handler):
         if request.tool_call.get("name") != "task":
-            return await handler(request)
+            result = await handler(request)
+            if self.scope == "task":
+                from langgraph.types import Command
+
+                messages = (
+                    result.update.get("messages", [])
+                    if isinstance(result, Command) and isinstance(result.update, dict)
+                    else [result]
+                )
+                await capture_task_messages(
+                    [*request.state.get("messages", []), *messages]
+                )
+            return result
         token = _TASK_SCOPE.set(request.tool_call["id"])
+        writer = None
+        session_token = None
         try:
-            return await handler(request)
+            if (
+                self.context is not None
+                and getattr(getattr(request, "runtime", None), "store", None)
+                is not None
+            ):
+                writer = TaskSessionWriter(
+                    request.runtime.store,
+                    TaskSessionSummary(
+                        thread_id=self.context.thread_id,
+                        logical_run_id=self.context.logical_run_id,
+                        transport_run_id=UUID(
+                            str(
+                                ensure_config()
+                                .get("configurable", {})
+                                .get("run_id", self.context.logical_run_id)
+                            )
+                        ),
+                        owner_message_id=next(
+                            message.id
+                            for message in reversed(request.state["messages"])
+                            if isinstance(message, AIMessage)
+                            and any(
+                                call["id"] == request.tool_call["id"]
+                                for call in message.tool_calls
+                            )
+                        ),
+                        tool_call_id=request.tool_call["id"],
+                        started_at=datetime.now(timezone.utc).isoformat(),
+                    ),
+                )
+                await writer.start()
+                session_token = CURRENT_TASK_SESSION.set(writer)
+            result = await handler(request)
+            if writer is not None:
+                await writer.finish(
+                    "error"
+                    if getattr(result, "status", None) == "error"
+                    else "complete"
+                )
+            return result
+        except GraphInterrupt:
+            raise
+        except BaseException as error:
+            if writer is not None:
+                await asyncio.shield(
+                    writer.finish(
+                        "cancelled"
+                        if isinstance(error, asyncio.CancelledError)
+                        else "error"
+                    )
+                )
+            raise
         finally:
+            if session_token is not None:
+                CURRENT_TASK_SESSION.reset(session_token)
             _TASK_SCOPE.reset(token)
 
     async def abefore_agent(self, state, runtime):
+        if self.scope == "task":
+            await capture_task_messages(state.get("messages", []))
         record = self._run(state, runtime, create=True)
         if record is not None:
             self._publish_run(record)
@@ -236,6 +314,8 @@ class RunActivityMiddleware(AgentMiddleware):
         # Official composition collects ExtendedModelResponse commands and
         # presents ModelResponse to outer handlers; those updates stay owned by it.
         messages = response.result
+        if self.scope == "task":
+            await capture_task_messages([*request.state.get("messages", []), *messages])
         classified = []
         for message in messages:
             if isinstance(message, AIMessage):
@@ -261,6 +341,8 @@ class RunActivityMiddleware(AgentMiddleware):
         return replace(response, result=classified)
 
     async def aafter_agent(self, state, runtime):
+        if self.scope == "task":
+            await capture_task_messages(state.get("messages", []))
         # Placed first in application middleware: reverse-order after_agent
         # reaches this hook only after Workspace finish/finalize succeeded.
         record = self._run(state, runtime)

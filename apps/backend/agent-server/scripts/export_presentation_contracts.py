@@ -4,6 +4,7 @@ import json
 
 from app.agent.params.middleware.run_activity import RunActivityRecord
 from app.agent.params.middleware.file_change import FileChangeArtifactV1
+from app.agent.params.middleware.task_sessions import TaskSessionSummary, TaskSessionTranscript
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
@@ -12,6 +13,8 @@ class PresentationContract(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel)
     run_activity: RunActivityRecord
     file_change_artifact: FileChangeArtifactV1
+    task_session_summary: TaskSessionSummary
+    task_session_transcript: TaskSessionTranscript
 
 
 if __name__ == "__main__":

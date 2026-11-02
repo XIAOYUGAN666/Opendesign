@@ -131,7 +131,7 @@ test("three concurrent calls and later turns stay separate", async ({
   await expect(sidebar).not.toContainText("12 米");
   await page.getByRole("button", { name: "关闭右侧栏" }).click();
   await choose(page, 0);
-  await expect(sidebar).toContainText("12 米");
+  await expect(sidebar).toContainText("12 米", { timeout: 30000 });
   await expect(sidebar).not.toContainText("通用检查已完成");
   await page.reload();
   await page

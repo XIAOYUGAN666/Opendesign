@@ -53,10 +53,205 @@ export type Reason =
   | "too_large"
   | "unsupported"
   | "not_public";
+export type Kind1 = "summary";
+export type Threadid3 = string;
+export type Logicalrunid3 = string;
+export type Transportrunid2 = string;
+export type Toolcallid2 = string;
+export type Ownermessageid = string;
+export type Startedat1 = string;
+export type Terminal1 = ("complete" | "error" | "cancelled") | null;
+export type Terminalat1 = string | null;
+export type Kind2 = "transcript";
+export type Threadid4 = string;
+export type Toolcallid3 = string;
+export type Logicalrunid4 = string;
+export type Content =
+  | string
+  | (
+      | string
+      | {
+          [k: string]: unknown;
+        }
+    )[];
+export type Type = "ai";
+export type Name = string | null;
+export type Id = string | null;
+export type Name1 = string;
+export type Id1 = string | null;
+export type Type1 = "tool_call";
+export type ToolCalls = ToolCall[];
+export type Type2 = "invalid_tool_call";
+export type Id2 = string | null;
+export type Name2 = string | null;
+export type Args1 = string | null;
+export type Error = string | null;
+export type Index = number | string;
+export type InvalidToolCalls = InvalidToolCall[];
+export type InputTokens = number;
+export type OutputTokens = number;
+export type TotalTokens = number;
+export type Audio = number;
+export type CacheCreation = number;
+export type CacheRead = number;
+export type Audio1 = number;
+export type Reasoning = number;
+export type Content1 =
+  | string
+  | (
+      | string
+      | {
+          [k: string]: unknown;
+        }
+    )[];
+export type Type3 = "human";
+export type Name3 = string | null;
+export type Id3 = string | null;
+export type Content2 =
+  | string
+  | (
+      | string
+      | {
+          [k: string]: unknown;
+        }
+    )[];
+export type Type4 = "chat";
+export type Name4 = string | null;
+export type Id4 = string | null;
+export type Role = string;
+export type Content3 =
+  | string
+  | (
+      | string
+      | {
+          [k: string]: unknown;
+        }
+    )[];
+export type Type5 = "system";
+export type Name5 = string | null;
+export type Id5 = string | null;
+export type Content4 =
+  | string
+  | (
+      | string
+      | {
+          [k: string]: unknown;
+        }
+    )[];
+export type Type6 = "function";
+export type Name6 = string;
+export type Id6 = string | null;
+export type Content5 =
+  | string
+  | (
+      | string
+      | {
+          [k: string]: unknown;
+        }
+    )[];
+export type Type7 = "tool";
+export type Name7 = string | null;
+export type Id7 = string | null;
+export type ToolCallId = string;
+export type Status = "success" | "error";
+export type Content6 =
+  | string
+  | (
+      | string
+      | {
+          [k: string]: unknown;
+        }
+    )[];
+export type Type8 = "AIMessageChunk";
+export type Name8 = string | null;
+export type Id8 = string | null;
+export type ToolCalls1 = ToolCall[];
+export type InvalidToolCalls1 = InvalidToolCall[];
+export type Name9 = string | null;
+export type Args2 = string | null;
+export type Id9 = string | null;
+export type Index1 = number | null;
+export type Type9 = "tool_call_chunk";
+export type ToolCallChunks = ToolCallChunk[];
+export type ChunkPosition = "last" | null;
+export type Content7 =
+  | string
+  | (
+      | string
+      | {
+          [k: string]: unknown;
+        }
+    )[];
+export type Type10 = "HumanMessageChunk";
+export type Name10 = string | null;
+export type Id10 = string | null;
+export type Content8 =
+  | string
+  | (
+      | string
+      | {
+          [k: string]: unknown;
+        }
+    )[];
+export type Type11 = "ChatMessageChunk";
+export type Name11 = string | null;
+export type Id11 = string | null;
+export type Role1 = string;
+export type Content9 =
+  | string
+  | (
+      | string
+      | {
+          [k: string]: unknown;
+        }
+    )[];
+export type Type12 = "SystemMessageChunk";
+export type Name12 = string | null;
+export type Id12 = string | null;
+export type Content10 =
+  | string
+  | (
+      | string
+      | {
+          [k: string]: unknown;
+        }
+    )[];
+export type Type13 = "FunctionMessageChunk";
+export type Name13 = string;
+export type Id13 = string | null;
+export type Content11 =
+  | string
+  | (
+      | string
+      | {
+          [k: string]: unknown;
+        }
+    )[];
+export type Type14 = "ToolMessageChunk";
+export type Name14 = string | null;
+export type Id14 = string | null;
+export type ToolCallId1 = string;
+export type Status1 = "success" | "error";
+export type Messages = (
+  | AIMessage
+  | HumanMessage
+  | ChatMessage
+  | SystemMessage
+  | FunctionMessage
+  | ToolMessage
+  | AIMessageChunk
+  | HumanMessageChunk
+  | ChatMessageChunk
+  | SystemMessageChunk
+  | FunctionMessageChunk
+  | ToolMessageChunk
+)[];
 
 export interface PresentationContract {
   runActivity: Runactivity;
   fileChangeArtifact: FileChangeArtifactV1;
+  taskSessionSummary: TaskSessionSummary;
+  taskSessionTranscript: TaskSessionTranscript;
 }
 export interface RunSummaryRecord {
   taskToolCallId?: Tasktoolcallid;
@@ -123,6 +318,504 @@ export interface UnavailableFileChange {
   reason: Reason;
 }
 export interface Originalartifact {
+  [k: string]: unknown;
+}
+export interface TaskSessionSummary {
+  kind?: Kind1;
+  threadId: Threadid3;
+  logicalRunId: Logicalrunid3;
+  transportRunId: Transportrunid2;
+  toolCallId: Toolcallid2;
+  ownerMessageId: Ownermessageid;
+  startedAt: Startedat1;
+  terminal?: Terminal1;
+  terminalAt?: Terminalat1;
+}
+export interface TaskSessionTranscript {
+  kind?: Kind2;
+  threadId: Threadid4;
+  toolCallId: Toolcallid3;
+  logicalRunId: Logicalrunid4;
+  messages: Messages;
+}
+/**
+ * Message from an AI.
+ *
+ * An `AIMessage` is returned from a chat model as a response to a prompt.
+ *
+ * This message represents the output of the model and consists of both
+ * the raw output as returned by the model and standardized fields
+ * (e.g., tool calls, usage metadata) added by the LangChain framework.
+ */
+export interface AIMessage {
+  content: Content;
+  additional_kwargs?: AdditionalKwargs;
+  response_metadata?: ResponseMetadata;
+  type?: Type;
+  name?: Name;
+  id?: Id;
+  tool_calls?: ToolCalls;
+  invalid_tool_calls?: InvalidToolCalls;
+  usage_metadata?: UsageMetadata | null;
+  [k: string]: unknown;
+}
+export interface AdditionalKwargs {
+  [k: string]: unknown;
+}
+export interface ResponseMetadata {
+  [k: string]: unknown;
+}
+/**
+ * Represents an AI's request to call a tool.
+ *
+ * Example:
+ *     ```python
+ *     {"name": "foo", "args": {"a": 1}, "id": "123"}
+ *     ```
+ *
+ *     This represents a request to call the tool named `'foo'` with arguments
+ *     `{"a": 1}` and an identifier of `'123'`.
+ *
+ * !!! note "Factory function"
+ *
+ *     `tool_call` may also be used as a factory to create a `ToolCall`. Benefits
+ *     include:
+ *
+ *     * Required arguments strictly validated at creation time
+ */
+export interface ToolCall {
+  name: Name1;
+  args: Args;
+  id: Id1;
+  type?: Type1;
+  [k: string]: unknown;
+}
+export interface Args {
+  [k: string]: unknown;
+}
+/**
+ * Allowance for errors made by LLM.
+ *
+ * Here we add an `error` key to surface errors made during generation
+ * (e.g., invalid JSON arguments.)
+ */
+export interface InvalidToolCall {
+  type: Type2;
+  id: Id2;
+  name: Name2;
+  args: Args1;
+  error: Error;
+  index?: Index;
+  extras?: Extras;
+  [k: string]: unknown;
+}
+export interface Extras {
+  [k: string]: unknown;
+}
+/**
+ * Usage metadata for a message, such as token counts.
+ *
+ * This is a standard representation of token usage that is consistent across models.
+ *
+ * Example:
+ *     ```python
+ *     {
+ *         "input_tokens": 350,
+ *         "output_tokens": 240,
+ *         "total_tokens": 590,
+ *         "input_token_details": {
+ *             "audio": 10,
+ *             "cache_creation": 200,
+ *             "cache_read": 100,
+ *         },
+ *         "output_token_details": {
+ *             "audio": 10,
+ *             "reasoning": 200,
+ *         },
+ *     }
+ *     ```
+ *
+ * !!! warning "Behavior changed in `langchain-core` 0.3.9"
+ *
+ *     Added `input_token_details` and `output_token_details`.
+ *
+ * !!! note "LangSmith SDK"
+ *
+ *     The LangSmith SDK also has a `UsageMetadata` class. While the two share fields,
+ *     LangSmith's `UsageMetadata` has additional fields to capture cost information
+ *     used by the LangSmith platform.
+ */
+export interface UsageMetadata {
+  input_tokens: InputTokens;
+  output_tokens: OutputTokens;
+  total_tokens: TotalTokens;
+  input_token_details?: InputTokenDetails;
+  output_token_details?: OutputTokenDetails;
+  [k: string]: unknown;
+}
+/**
+ * Breakdown of input token counts.
+ *
+ * Does *not* need to sum to full input token count. Does *not* need to have all keys.
+ *
+ * Example:
+ *     ```python
+ *     {
+ *         "audio": 10,
+ *         "cache_creation": 200,
+ *         "cache_read": 100,
+ *     }
+ *     ```
+ *
+ * May also hold extra provider-specific keys.
+ *
+ * !!! version-added "Added in `langchain-core` 0.3.9"
+ */
+export interface InputTokenDetails {
+  audio?: Audio;
+  cache_creation?: CacheCreation;
+  cache_read?: CacheRead;
+  [k: string]: unknown;
+}
+/**
+ * Breakdown of output token counts.
+ *
+ * Does *not* need to sum to full output token count. Does *not* need to have all keys.
+ *
+ * Example:
+ *     ```python
+ *     {
+ *         "audio": 10,
+ *         "reasoning": 200,
+ *     }
+ *     ```
+ *
+ * May also hold extra provider-specific keys.
+ *
+ * !!! version-added "Added in `langchain-core` 0.3.9"
+ */
+export interface OutputTokenDetails {
+  audio?: Audio1;
+  reasoning?: Reasoning;
+  [k: string]: unknown;
+}
+/**
+ * Message from the user.
+ *
+ * A `HumanMessage` is a message that is passed in from a user to the model.
+ *
+ * Example:
+ *     ```python
+ *     from langchain_core.messages import HumanMessage, SystemMessage
+ *
+ *     messages = [
+ *         SystemMessage(content="You are a helpful assistant! Your name is Bob."),
+ *         HumanMessage(content="What is your name?"),
+ *     ]
+ *
+ *     # Instantiate a chat model and invoke it with the messages
+ *     model = ...
+ *     print(model.invoke(messages))
+ *     ```
+ */
+export interface HumanMessage {
+  content: Content1;
+  additional_kwargs?: AdditionalKwargs1;
+  response_metadata?: ResponseMetadata1;
+  type?: Type3;
+  name?: Name3;
+  id?: Id3;
+  [k: string]: unknown;
+}
+export interface AdditionalKwargs1 {
+  [k: string]: unknown;
+}
+export interface ResponseMetadata1 {
+  [k: string]: unknown;
+}
+/**
+ * Message that can be assigned an arbitrary speaker (i.e. role).
+ */
+export interface ChatMessage {
+  content: Content2;
+  additional_kwargs?: AdditionalKwargs2;
+  response_metadata?: ResponseMetadata2;
+  type?: Type4;
+  name?: Name4;
+  id?: Id4;
+  role: Role;
+  [k: string]: unknown;
+}
+export interface AdditionalKwargs2 {
+  [k: string]: unknown;
+}
+export interface ResponseMetadata2 {
+  [k: string]: unknown;
+}
+/**
+ * Message for priming AI behavior.
+ *
+ * The system message is usually passed in as the first of a sequence
+ * of input messages.
+ *
+ * Example:
+ *     ```python
+ *     from langchain_core.messages import HumanMessage, SystemMessage
+ *
+ *     messages = [
+ *         SystemMessage(content="You are a helpful assistant! Your name is Bob."),
+ *         HumanMessage(content="What is your name?"),
+ *     ]
+ *
+ *     # Define a chat model and invoke it with the messages
+ *     print(model.invoke(messages))
+ *     ```
+ */
+export interface SystemMessage {
+  content: Content3;
+  additional_kwargs?: AdditionalKwargs3;
+  response_metadata?: ResponseMetadata3;
+  type?: Type5;
+  name?: Name5;
+  id?: Id5;
+  [k: string]: unknown;
+}
+export interface AdditionalKwargs3 {
+  [k: string]: unknown;
+}
+export interface ResponseMetadata3 {
+  [k: string]: unknown;
+}
+/**
+ * Message for passing the result of executing a tool back to a model.
+ *
+ * `FunctionMessage` are an older version of the `ToolMessage` schema, and
+ * do not contain the `tool_call_id` field.
+ *
+ * The `tool_call_id` field is used to associate the tool call request with the
+ * tool call response. Useful in situations where a chat model is able
+ * to request multiple tool calls in parallel.
+ */
+export interface FunctionMessage {
+  content: Content4;
+  additional_kwargs?: AdditionalKwargs4;
+  response_metadata?: ResponseMetadata4;
+  type?: Type6;
+  name: Name6;
+  id?: Id6;
+  [k: string]: unknown;
+}
+export interface AdditionalKwargs4 {
+  [k: string]: unknown;
+}
+export interface ResponseMetadata4 {
+  [k: string]: unknown;
+}
+/**
+ * Message for passing the result of executing a tool back to a model.
+ *
+ * `ToolMessage` objects contain the result of a tool invocation. Typically, the result
+ * is encoded inside the `content` field.
+ *
+ * `tool_call_id` is used to associate the tool call request with the tool call
+ * response. Useful in situations where a chat model is able to request multiple tool
+ * calls in parallel.
+ *
+ * Example:
+ *     A `ToolMessage` representing a result of `42` from a tool call with id
+ *
+ *     ```python
+ *     from langchain_core.messages import ToolMessage
+ *
+ *     ToolMessage(content="42", tool_call_id="call_Jja7J89XsjrOLA5r!MEOW!SL")
+ *     ```
+ *
+ * Example:
+ *     A `ToolMessage` where only part of the tool output is sent to the model
+ *     and the full output is passed in to artifact.
+ *
+ *     ```python
+ *     from langchain_core.messages import ToolMessage
+ *
+ *     tool_output = {
+ *         "stdout": "From the graph we can see that the correlation between "
+ *         "x and y is ...",
+ *         "stderr": None,
+ *         "artifacts": {"type": "image", "base64_data": "/9j/4gIcSU..."},
+ *     }
+ *
+ *     ToolMessage(
+ *         content=tool_output["stdout"],
+ *         artifact=tool_output,
+ *         tool_call_id="call_Jja7J89XsjrOLA5r!MEOW!SL",
+ *     )
+ *     ```
+ */
+export interface ToolMessage {
+  content: Content5;
+  additional_kwargs?: AdditionalKwargs5;
+  response_metadata?: ResponseMetadata5;
+  type?: Type7;
+  name?: Name7;
+  id?: Id7;
+  tool_call_id: ToolCallId;
+  artifact?: Artifact;
+  status?: Status;
+  [k: string]: unknown;
+}
+export interface AdditionalKwargs5 {
+  [k: string]: unknown;
+}
+export interface ResponseMetadata5 {
+  [k: string]: unknown;
+}
+export interface Artifact {
+  [k: string]: unknown;
+}
+/**
+ * Message chunk from an AI (yielded when streaming).
+ */
+export interface AIMessageChunk {
+  content: Content6;
+  additional_kwargs?: AdditionalKwargs6;
+  response_metadata?: ResponseMetadata6;
+  type?: Type8;
+  name?: Name8;
+  id?: Id8;
+  tool_calls?: ToolCalls1;
+  invalid_tool_calls?: InvalidToolCalls1;
+  usage_metadata?: UsageMetadata | null;
+  tool_call_chunks?: ToolCallChunks;
+  chunk_position?: ChunkPosition;
+  [k: string]: unknown;
+}
+export interface AdditionalKwargs6 {
+  [k: string]: unknown;
+}
+export interface ResponseMetadata6 {
+  [k: string]: unknown;
+}
+/**
+ * A chunk of a tool call (yielded when streaming).
+ *
+ * When merging `ToolCallChunk` objects (e.g., via `AIMessageChunk.__add__`), all
+ * string attributes are concatenated. Chunks are only merged if their values of
+ * `index` are equal and not `None`.
+ *
+ * Example:
+ * ```python
+ * left_chunks = [ToolCallChunk(name="foo", args='{"a":', index=0)]
+ * right_chunks = [ToolCallChunk(name=None, args="1}", index=0)]
+ *
+ * (
+ *     AIMessageChunk(content="", tool_call_chunks=left_chunks)
+ *     + AIMessageChunk(content="", tool_call_chunks=right_chunks)
+ * ).tool_call_chunks == [ToolCallChunk(name="foo", args='{"a":1}', index=0)]
+ * ```
+ */
+export interface ToolCallChunk {
+  name: Name9;
+  args: Args2;
+  id: Id9;
+  index: Index1;
+  type?: Type9;
+  [k: string]: unknown;
+}
+/**
+ * Human Message chunk.
+ */
+export interface HumanMessageChunk {
+  content: Content7;
+  additional_kwargs?: AdditionalKwargs7;
+  response_metadata?: ResponseMetadata7;
+  type?: Type10;
+  name?: Name10;
+  id?: Id10;
+  [k: string]: unknown;
+}
+export interface AdditionalKwargs7 {
+  [k: string]: unknown;
+}
+export interface ResponseMetadata7 {
+  [k: string]: unknown;
+}
+/**
+ * Chat Message chunk.
+ */
+export interface ChatMessageChunk {
+  content: Content8;
+  additional_kwargs?: AdditionalKwargs8;
+  response_metadata?: ResponseMetadata8;
+  type?: Type11;
+  name?: Name11;
+  id?: Id11;
+  role: Role1;
+  [k: string]: unknown;
+}
+export interface AdditionalKwargs8 {
+  [k: string]: unknown;
+}
+export interface ResponseMetadata8 {
+  [k: string]: unknown;
+}
+/**
+ * System Message chunk.
+ */
+export interface SystemMessageChunk {
+  content: Content9;
+  additional_kwargs?: AdditionalKwargs9;
+  response_metadata?: ResponseMetadata9;
+  type?: Type12;
+  name?: Name12;
+  id?: Id12;
+  [k: string]: unknown;
+}
+export interface AdditionalKwargs9 {
+  [k: string]: unknown;
+}
+export interface ResponseMetadata9 {
+  [k: string]: unknown;
+}
+/**
+ * Function Message chunk.
+ */
+export interface FunctionMessageChunk {
+  content: Content10;
+  additional_kwargs?: AdditionalKwargs10;
+  response_metadata?: ResponseMetadata10;
+  type?: Type13;
+  name: Name13;
+  id?: Id13;
+  [k: string]: unknown;
+}
+export interface AdditionalKwargs10 {
+  [k: string]: unknown;
+}
+export interface ResponseMetadata10 {
+  [k: string]: unknown;
+}
+/**
+ * Tool Message chunk.
+ */
+export interface ToolMessageChunk {
+  content: Content11;
+  additional_kwargs?: AdditionalKwargs11;
+  response_metadata?: ResponseMetadata11;
+  type?: Type14;
+  name?: Name14;
+  id?: Id14;
+  tool_call_id: ToolCallId1;
+  artifact?: Artifact1;
+  status?: Status1;
+  [k: string]: unknown;
+}
+export interface AdditionalKwargs11 {
+  [k: string]: unknown;
+}
+export interface ResponseMetadata11 {
+  [k: string]: unknown;
+}
+export interface Artifact1 {
   [k: string]: unknown;
 }
 

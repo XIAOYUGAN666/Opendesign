@@ -485,6 +485,34 @@ async def allow_workspace_runtime_store(
     """Grant runtime owned records and exact bound-thread ExecutionAttempt reads."""
 
     namespace = value.get("namespace")
+    candidate_namespace = tuple(namespace or ())
+    if candidate_namespace[:1] == ("task-sessions",):
+        action = getattr(ctx, "action", None)
+        if (
+            _role(ctx) not in {"ui", "runtime"}
+            or action not in {"get", "search"}
+            or len(candidate_namespace) != 2
+        ):
+            return False
+        if action == "get" and (
+            not isinstance(value.get("key"), str)
+            or not re.fullmatch(
+                r"(?:summary|transcript):[0-9a-f-]{36}:.{1,512}", value["key"]
+            )
+        ):
+            return False
+        if action == "search" and value.get("filter") != {"kind": "summary"}:
+            return False
+        try:
+            thread_id = UUID(candidate_namespace[1])
+            if str(thread_id) != candidate_namespace[1]:
+                return False
+            metadata, binding = await _bound_thread_metadata(thread_id)
+            _require_execution_version(metadata)
+            await _revalidate_binding(binding)
+        except (ValueError, TypeError, Auth.exceptions.HTTPException):
+            return False
+        return True
     if _role(ctx) != "runtime":
         return False
     from app.agent.params.middleware.approval.gate import ATTEMPT_NAMESPACE

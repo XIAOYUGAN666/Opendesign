@@ -239,3 +239,11 @@ Remove-Item Env:RUN_E2B_LIVE_TESTS
 ```
 
 集成 persistence test 位于 `tests/integration/test_agent_server_persistence.py`。Phase 3 deterministic integration 另覆盖不同 Workspace 并发、同 Workspace race、冲突、取消/partial failure、Agent/API crash recovery、relink invalidation 与 credential/provider failure；Phase 5 deterministic/live tests 另覆盖 online creation、generation rotation、correlation discovery、版本化默认策略与 eager kill-confirm。Workspace binding、Auth、Desktop/Tauri、online E2B 与人工 native picker 边界见仓库 [测试](../../../../docs/development/testing.md)。Approval Card/user resume 已由 Phase 6 接通；MCP/RFEM production execution 仍保留各自范围与证据边界。
+
+### 子智能体会话的持久展示投影
+
+`params/middleware/task_sessions.py` 通过官方 `BaseStore` 保存按 Thread／logical run／tool-call ID 隔离的摘要和 native LangChain `AnyMessage` 会话。`RunActivityMiddleware` 的原生 task wrapper 记录实际开始与 complete/error/cancelled 确认时间；子图 hooks 保存任务输入、模型消息、工具调用和工具返回。GraphInterrupt 保持未确认，不冒充结束；异常与取消原样传播。每个调用的展示写入串行，不改变原生调度、审批、checkpointer 或返回结果；展示写入失败只记录安全类别，不触发工具重放。
+
+Store 读取通过现有 Auth hook 限定为可用绑定 Thread 的摘要搜索和指定会话读取，UI 不能写入、删除或列举整个 namespace。typed source 随 presentation contract 一起生成。前端实时展示沿用 assistant-ui 官方 discovery／scoped messages／ReadonlyThreadProvider。
+
+`tests/integration/test_subagent_process_restart.py` 真正启动、停止并重新启动本地 Agent Server，逐值验证成功、失败及取消的摘要和完整会话。测试等待一次本地 dev Store 的落盘后终止进程；它证明进程重启恢复，不证明断电 fsync 或生产 PostgreSQL。

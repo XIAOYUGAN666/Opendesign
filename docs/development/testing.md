@@ -432,3 +432,9 @@ git diff --check
 Desktop 运行 `pnpm exec jest --runInBand --runTestsByPath src/components/chat/__tests__/task-index.test.tsx src/components/chat/__tests__/readonly-transcript.test.tsx src/components/chat/sidepanel/__tests__/sidepanel-context.test.tsx`，并验证相邻 Run Activity、ChatHeader 与 route tests。`pnpm run test:e2e:knowledge` 明确收集 `knowledge-subagent.spec.ts` 和 `subagent-sidebar.spec.ts`，单 worker；默认 E2E 排除两者。可通过 `E2E_FRONTEND_PORT`、`NEXT_DIST_DIR`、`E2E_OUTPUT_DIR` 使用自有前端端口／缓存／结果目录，不能复用其他任务进程。字体响应替身只能作为浏览器结构 fixture，不能证明原字体或原生 WebView 渲染。
 
 Agent focused tests 包括 `test_run_activity.py`、`test_subagent_concurrency.py`、知识 tool/client/limits/visuals/definition/publication/fixture 以及 run-request 防伪。已退役的来源结果验证器和 UI ledger evaluator 不再执行；保留的 answer_correctness／answer_relevance 只是 lexical fixture proxy，不证明真实检索质量。现有 API gold 与语料不改动。生成器 `node scripts/generate-presentation-contracts.mjs --check` 在 Desktop 执行，Python authority 仅导出当前 Run Activity contract。
+
+### 子智能体历史与进程重启回归
+
+在 `apps/backend/agent-server` 运行 `uv run python -m pytest -q tests/integration/test_subagent_process_restart.py tests/agent/test_task_sessions.py tests/agent/test_task_session_auth.py tests/agent/test_run_activity.py`。集成测试使用独立临时目录与动态 loopback port，实际停止第一个 Agent Server 并启动第二个进程，比较成功／失败／取消后的原始时间、状态及任务提示、工具消息和最终答案。模型和工具均为确定性 fixture，无付费模型调用。dev runtime 落盘等待与断电持久性不是同一验证。
+
+Desktop 对应 focused tests 为 `task-index.test.tsx`、`scoped-task-read.test.tsx`、`task-presentation.test.tsx` 和 `run-activity-presentation.test.tsx`；`subagent-sidebar.spec.ts` 覆盖只读展示、刷新、跨轮次及并发调用隔离。浏览器刷新不能替代上述 Server 进程重启回归。

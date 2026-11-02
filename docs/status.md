@@ -301,4 +301,6 @@ Desktop `typecheck`、Jest（26 suites / 102 tests）、focused ESLint、全量 
 
 ## 子智能体只读侧栏与知识返回协议
 
+2026-11-01，子智能体会话与实际起止时间、complete/error/cancelled 展示事实由 Agent Server 写入官方 Store；Frontend 使用官方 discovery、scoped messages 和 ReadonlyThreadProvider，共享现有聊天 UI。记录按 Thread／logical run／原 AI 消息与 tool-call ID 关联；类型由 Python 导出，UI 只有绑定 Thread 的读取权限。进程重启恢复由 [实际 Server 重启测试](../apps/backend/agent-server/tests/integration/test_subagent_process_restart.py) 覆盖；本地 dev Store 的周期落盘不等同于断电 fsync，真实 Tauri/生产数据库与付费 Provider 仍为独立验收。
+
 当前源码已接入主标题栏唯一子智能体入口与右侧只读会话，主子共享聊天展示；旧主区任务托盘、嵌入历史及知识证据 JSON／Sources 发布消费链路已移除。原生 task 返回普通文字，检索权限、snapshot、预算与私有视觉隔离继续保留。执行格式更新为 `agent-chat-20261028`，历史数据不迁移；机器核验引用不再是当前能力。具体职责见 [Desktop 架构](../apps/desktop/docs/architecture.md) 与 [Agent 架构](../apps/backend/agent-server/docs/architecture.md)。本轮使用 focused pytest/Jest 和确定性浏览器 fixture 验证；未运行全量 suite，真实 Tauri、Windows 缩放矩阵与付费模型验收未执行。
