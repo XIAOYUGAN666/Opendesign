@@ -121,8 +121,8 @@ function PluginsPageContent() {
 
   if (selectedPlugin) {
     return (
-      <main className="h-full overflow-y-auto p-6 lg:p-8">
-        <div className="mx-auto max-w-6xl">
+      <main className="h-full min-h-0">
+        <div className="h-full min-h-0">
           {pluginFixtureLabel ? (
             <p role="note" className="mb-4 text-sm text-muted-foreground">
               {pluginFixtureLabel}

@@ -54,7 +54,12 @@ export function CatalogBreadcrumb({
     <Breadcrumb className="shrink-0 border-b bg-background px-6 py-4 [scrollbar-gutter:stable] lg:px-8">
       <BreadcrumbList>
         <BreadcrumbItem>
-          <Button variant="soft-selected" size="sm" onClick={onBack}>
+          <Button
+            aria-label={kind === "plugin" ? "返回插件" : "返回技能"}
+            variant="soft-selected"
+            size="sm"
+            onClick={onBack}
+          >
             {kind === "plugin" ? "插件" : "技能"}
           </Button>
         </BreadcrumbItem>

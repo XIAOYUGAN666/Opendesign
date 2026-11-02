@@ -123,9 +123,9 @@ it("saves a secret without connecting, verifying or exposing its value", async (
   await user.click(
     await screen.findByRole("button", { name: "设置 Dlubal API Key" }),
   );
-  const dialog = screen.getByRole("dialog", { name: "配置 Dlubal RFEM" });
+  const dialog = screen.getByRole("dialog", { name: "Dlubal RFEM 设置" });
   await user.type(screen.getByLabelText("Dlubal API Key"), "test-secret-value");
-  await user.click(screen.getByRole("button", { name: "保存凭据" }));
+  await user.click(screen.getByRole("button", { name: "保存" }));
   await waitFor(() => expect(client.setSecret).toHaveBeenCalledTimes(1));
   expect(client.connect).not.toHaveBeenCalled();
   expect(JSON.stringify(current())).not.toContain("test-secret-value");
@@ -150,7 +150,7 @@ it("leaves connection state unchanged when the credential write is refused", asy
     await screen.findByRole("button", { name: "设置 Dlubal API Key" }),
   );
   await user.type(screen.getByLabelText("Dlubal API Key"), "test-secret-value");
-  await user.click(screen.getByRole("button", { name: "保存凭据" }));
+  await user.click(screen.getByRole("button", { name: "保存" }));
   expect(await screen.findByText(/现有任务仍在使用插件/u)).toBeVisible();
   expect(client.connect).not.toHaveBeenCalled();
   expect(current().softwareConnection).toEqual(plugin.softwareConnection);
@@ -172,11 +172,42 @@ it("opens the existing configuration dialog for an explicit install intent", asy
     />,
   );
   expect(
-    await screen.findByRole("dialog", { name: "配置 Dlubal RFEM" }),
+    await screen.findByRole("dialog", { name: "Dlubal RFEM 设置" }),
   ).toBeVisible();
   await waitFor(() => expect(consumed).toHaveBeenCalledTimes(1));
-  await user.click(screen.getByRole("button", { name: "稍后设置" }));
+  await user.click(screen.getByRole("button", { name: "取消" }));
   await waitFor(() =>
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
   );
+});
+
+it("configured_empty_key_uses_the_saved_credential_without_secret_writes", async () => {
+  const configured = { ...slot, configured: true };
+  const { client: base } = host();
+  const client = {
+    ...base,
+    get: jest.fn().mockResolvedValue({ ...plugin, secretSlots: [configured] }),
+    getConfiguration: jest
+      .fn()
+      .mockResolvedValue({ ...configuration, secretSlots: [configured] }),
+  };
+  render(
+    <PluginConfigurationPanel
+      plugin={{ ...plugin, secretSlots: [configured] }}
+      client={client as unknown as PluginHostClient}
+      initialIntent={null}
+      onInitialIntentConsumed={jest.fn()}
+    />,
+  );
+  await userEvent.click(
+    await screen.findByRole("button", { name: "更换 Dlubal API Key" }),
+  );
+  expect(
+    screen.getByPlaceholderText("留空以继续使用已保存的 API Key"),
+  ).toHaveValue("");
+  await userEvent.click(screen.getByRole("button", { name: /保存/ }));
+  expect(await screen.findByText("设置已保存")).toBeVisible();
+  expect(client.get).toHaveBeenCalled();
+  expect(client.setSecret).not.toHaveBeenCalled();
+  expect(client.deleteSecret).not.toHaveBeenCalled();
 });

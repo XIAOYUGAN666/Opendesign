@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
-import { PluginDetail } from "@/components/plugins/plugins/plugin-detail";
+import { PluginDetailPage } from "@/components/plugins/plugins/plugin-detail-page";
+import userEvent from "@testing-library/user-event";
 import { PluginItem } from "@/components/plugins/plugins/plugin-item";
 import { browserPluginCatalog } from "@/lib/plugins/browser-fixture";
 import type { PluginHostClient } from "@/lib/plugins/client";
@@ -7,9 +8,10 @@ jest.mock("@/components/plugins/plugins/plugin-skills-panel", () => ({
   PluginSkillsPanel: () => null,
 }));
 
-it("shows the same connector-owned software state in list and detail", () => {
+it("shows the same connector-owned software state in list and detail", async () => {
   const plugin = {
     ...browserPluginCatalog[0],
+    enabled: true,
     installationState: "installed" as const,
     softwareConnection: {
       state: "connected" as const,
@@ -22,7 +24,8 @@ it("shows the same connector-owned software state in list and detail", () => {
   render(
     <>
       <PluginItem plugin={plugin} onSelect={jest.fn()} />
-      <PluginDetail
+      <PluginDetailPage
+        onClose={jest.fn()}
         plugin={plugin}
         client={{} as PluginHostClient}
         nativeRuntime
@@ -31,18 +34,22 @@ it("shows the same connector-owned software state in list and detail", () => {
     </>,
   );
   expect(
-    within(screen.getByRole("button", { name: /Dlubal RFEM/u })).getByText(
-      "已连接",
-    ),
+    within(
+      screen
+        .getByRole("button", { name: "Dlubal RFEM" })
+        .closest('[data-slot="item"]') as HTMLElement,
+    ).getByText("已连接"),
   ).toBeVisible();
-  const connector = screen.getByRole("region", { name: "软件连接" });
-  expect(within(connector).getByText("已连接")).toBeVisible();
   expect(
-    within(connector).getByRole("button", { name: "重新连接" }),
+    screen.queryByRole("region", { name: "软件连接" }),
+  ).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
+  expect(
+    await screen.findByRole("menuitem", { name: "重新连接" }),
   ).toBeVisible();
 });
 
-it("shows the connector's hard reason without inferring Agent readiness", () => {
+it("shows the connector's hard reason without inferring Agent readiness", async () => {
   const plugin = {
     ...browserPluginCatalog[1],
     enabled: true,
@@ -56,13 +63,17 @@ it("shows the connector's hard reason without inferring Agent readiness", () => 
     },
   };
   render(
-    <PluginDetail
+    <PluginDetailPage
+      onClose={jest.fn()}
       plugin={plugin}
       client={{} as PluginHostClient}
       nativeRuntime
       onRefresh={jest.fn()}
     />,
   );
-  expect(screen.getByText(/未检测到软件内连接组件/u)).toBeVisible();
-  expect(screen.getByRole("button", { name: "重新连接" })).toBeVisible();
+  expect(screen.getByTitle(/未检测到软件内连接组件/u)).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
+  expect(
+    await screen.findByRole("menuitem", { name: "重新连接" }),
+  ).toBeVisible();
 });

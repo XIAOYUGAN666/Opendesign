@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { PluginDetail } from "@/components/plugins/plugins/plugin-detail";
+import { PluginDetailPage } from "@/components/plugins/plugins/plugin-detail-page";
 import { browserPluginCatalog } from "@/lib/plugins/browser-fixture";
 import type { PluginHostClient } from "@/lib/plugins/client";
 import type { PluginViewV3 } from "@/lib/plugins/generated/host-contract.v3";
@@ -25,7 +25,8 @@ it("uses the same explicit connector action for Rhino while the package is disab
   const connect = jest.fn().mockResolvedValue(plugin);
   const install = jest.fn();
   render(
-    <PluginDetail
+    <PluginDetailPage
+      onClose={jest.fn()}
       plugin={plugin}
       client={
         {
@@ -38,7 +39,8 @@ it("uses the same explicit connector action for Rhino while the package is disab
       onRefresh={jest.fn()}
     />,
   );
-  await user.click(screen.getByRole("button", { name: "重新连接" }));
+  await user.click(screen.getByRole("button", { name: "插件操作" }));
+  await user.click(await screen.findByRole("menuitem", { name: "重新连接" }));
   await waitFor(() => expect(connect).toHaveBeenCalledTimes(1));
   expect(connect).toHaveBeenCalledWith(
     expect.objectContaining({ packageId: "rhino" }),
@@ -46,9 +48,10 @@ it("uses the same explicit connector action for Rhino while the package is disab
   expect(install).not.toHaveBeenCalled();
 });
 
-it("offers the same reconnection control after a confirmed native software connection", () => {
+it("offers the same reconnection control after a confirmed native software connection", async () => {
   render(
-    <PluginDetail
+    <PluginDetailPage
+      onClose={jest.fn()}
       plugin={{
         ...plugin,
         softwareConnection: {
@@ -62,6 +65,9 @@ it("offers the same reconnection control after a confirmed native software conne
       onRefresh={jest.fn()}
     />,
   );
-  expect(screen.getByRole("button", { name: "重新连接" })).toBeEnabled();
-  expect(screen.getByText("已连接")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
+  expect(
+    await screen.findByRole("menuitem", { name: "重新连接" }),
+  ).not.toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByText("已停用")).toBeInTheDocument();
 });

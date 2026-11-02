@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import Ajv2020, { type ValidateFunction } from "ajv/dist/2020";
+import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -48,6 +49,9 @@ type Props = {
   readonly onRefresh?: () => Promise<void>;
   readonly onRunQuickAction?: PluginQuickActionRunner;
   readonly onPendingChange?: (pending: boolean) => void;
+  readonly open?: boolean;
+  readonly onOpenChange?: (open: boolean) => void;
+  readonly hideTrigger?: boolean;
 };
 type PendingConfigurationAction = "save" | "delete";
 type FieldSchema = Record<string, unknown> & {
@@ -169,6 +173,9 @@ function ConfigurationContent({
   onRefresh,
   onRunQuickAction,
   onPendingChange,
+  open: controlledOpen,
+  onOpenChange,
+  hideTrigger = false,
   readRevision,
   onConfirmedRevision,
 }: Props & {
@@ -198,7 +205,15 @@ function ConfigurationContent({
   const confirmedView =
     viewRead?.client === client ? viewRead.value : undefined;
   const [secrets, setSecrets] = useState<Record<string, string>>({});
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = controlledOpen ?? localOpen;
+  const setOpen = useCallback(
+    (value: boolean) => {
+      setLocalOpen(value);
+      onOpenChange?.(value);
+    },
+    [onOpenChange],
+  );
   const [pendingAction, setPendingAction] =
     useState<PendingConfigurationAction | null>(null);
   const pending = pendingAction !== null;
@@ -330,7 +345,14 @@ function ConfigurationContent({
         } catch {
           /* Preserve the original safe error and last confirmed state. */
         }
-        if (valid(captured)) setNotice(pluginConfigurationError(error));
+        if (valid(captured)) {
+          setNotice(pluginConfigurationError(error));
+          toast.add({
+            title: pluginConfigurationError(error),
+            type: "error",
+            timeout: 6000,
+          });
+        }
       }
     } finally {
       if (valid(captured)) {
@@ -361,6 +383,8 @@ function ConfigurationContent({
         view: { ...view, revision: configurationRead!.viewRevision },
         configuration: configuration!,
       };
+      if (!Object.values(entered).some(Boolean))
+        current = await readBack(captured);
       for (const field of slots) {
         if (!entered[field.fieldId]) continue;
         const saved = await client.setSecret({
@@ -377,6 +401,10 @@ function ConfigurationContent({
         )
       )
         throw { category: "missingSecret" };
+      if (valid(captured)) {
+        setNotice("设置已保存");
+        toast.add({ title: "设置已保存", type: "success", timeout: 3600 });
+      }
     }, "save").finally(() => {
       for (const key of Object.keys(entered)) entered[key] = "";
     });
@@ -395,7 +423,7 @@ function ConfigurationContent({
   if (configuration?.secretSlots.length === 0) return null;
   return (
     <section aria-label="连接凭据" className="flex flex-col gap-3">
-      {!configuration ? (
+      {hideTrigger ? null : !configuration ? (
         <p role="status">{loadingError ?? "正在读取插件配置…"}</p>
       ) : (
         <Button
@@ -421,11 +449,9 @@ function ConfigurationContent({
           setOpen(value);
         }}
       >
-        <DialogContent className="max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-h-[85vh] overflow-y-auto [scrollbar-gutter:stable] sm:max-w-[560px]">
           <DialogHeader>
-            <DialogTitle>
-              配置 {text(root.title) ?? plugin.displayName}
-            </DialogTitle>
+            <DialogTitle>{plugin.displayName} 设置</DialogTitle>
             <DialogDescription>
               {text(root.description) ??
                 "保存凭据后，点击“重新连接”确认本机软件连接。"}
@@ -460,6 +486,11 @@ function ConfigurationContent({
                       id={`${id}-secret-${field.fieldId}`}
                       type="password"
                       autoComplete="new-password"
+                      placeholder={
+                        slot?.configured
+                          ? "留空以继续使用已保存的 API Key"
+                          : "输入 API Key"
+                      }
                       value={secrets[field.fieldId] ?? ""}
                       disabled={disabled}
                       onChange={(event) =>
@@ -475,7 +506,7 @@ function ConfigurationContent({
                         : "尚未配置"}{" "}
                       <Guide description={text(field.schema.description)} />
                     </FieldDescription>
-                    {slot?.configured ? (
+                    {slot?.configured && !hideTrigger ? (
                       <Button
                         variant="outline"
                         disabled={disabled}
@@ -507,13 +538,13 @@ function ConfigurationContent({
                 setOpen(false);
               }}
             >
-              稍后设置
+              取消
             </Button>
             <Button
               disabled={disabled || !slots || requiredMissing}
               onClick={saveSecrets}
             >
-              保存凭据
+              保存
             </Button>
           </DialogFooter>
         </DialogContent>

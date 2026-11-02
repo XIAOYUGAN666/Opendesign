@@ -9,32 +9,28 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
-import { MoreHorizontal } from "lucide-react";
+import {
+  Plus,
+  Loader2,
+  RefreshCw,
+  Settings,
+  Trash2,
+  MoreHorizontal,
+} from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuSeparator,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
-  pluginConnectionStatus,
-  pluginDetailErrorMessage,
-} from "@/lib/plugins/plugin-error-guidance";
+
+import { pluginDetailErrorMessage } from "@/lib/plugins/plugin-error-guidance";
 import { Separator } from "@/components/ui/separator";
+import { toast } from "@/components/ui/toast";
+import { CatalogOperationAction } from "../catalog-card";
 import { PluginActions } from "./plugin-actions";
 import { PluginOperationProgress } from "./plugin-operation-progress";
 import { PluginToolsPanel } from "./plugin-tools-panel";
@@ -71,7 +67,6 @@ export function PluginDetail({
   actionsTarget,
   interactive = true,
   onInitialConfigurationIntent,
-  onInteractivityChange,
   onOpenThread,
   configurationIntent = null,
   onConfigurationIntentConsumed,
@@ -97,7 +92,7 @@ export function PluginDetail({
   readonly configurationIntent?: InitialConfigurationIntent | null;
   readonly onConfigurationIntentConsumed?: () => void;
 }) {
-  const [uninstallScope, setUninstallScope] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const installAttempt = useRef<{
     packageId: string;
     requestId: string;
@@ -163,7 +158,6 @@ export function PluginDetail({
     if (operation) void inspectInstall(operation);
   });
   const identity = `${plugin.packageId}\0${plugin.revision}\0${connection?.agentServerUrl}\0${connection?.uiAccessToken}\0${connection?.assistantId}`;
-  const uninstallOpen = uninstallScope === identity;
   const currentIdentity = useRef(identity);
   useLayoutEffect(() => {
     currentIdentity.current = identity;
@@ -241,6 +235,11 @@ export function PluginDetail({
         typeof error === "object" && error !== null && "category" in error
           ? String(error.category)
           : "resultUnknown";
+      toast.add({
+        title: pluginDetailErrorMessage(category),
+        type: "error",
+        timeout: 6000,
+      });
       setNotice({
         key: noticeIdentity,
         message: pluginDetailErrorMessage(category),
@@ -346,6 +345,13 @@ export function PluginDetail({
     if (!nativeRuntime || connectBusy || currentIdentity.current !== identity)
       return;
     const token = Symbol();
+    const feedbackId = `reconnect-${newRequestId()}`;
+    toast.add({
+      id: feedbackId,
+      title: "正在重新连接…",
+      type: "loading",
+      timeout: 0,
+    });
     setPending({ key: identity, token, intent: "connection" });
     noticeToken.current = null;
     setNotice(undefined);
@@ -358,15 +364,32 @@ export function PluginDetail({
         latest.installationState === "notInstalled"
       )
         throw { category: "contractViolation" };
-      await client.connect({
+      const connected = await client.connect({
         ...request(),
         expectedRevision: latest.revision,
       });
       if (currentIdentity.current === identity) {
         setNotice(undefined);
         await onRefresh();
-      }
+        toast.update(feedbackId, {
+          title:
+            connected.softwareConnection?.state === "connected"
+              ? "重新连接成功"
+              : "连接尚未就绪，请检查本机软件和设置",
+          type:
+            connected.softwareConnection?.state === "connected"
+              ? "success"
+              : "warning",
+          timeout:
+            connected.softwareConnection?.state === "connected" ? 3600 : 6000,
+        });
+      } else toast.close(feedbackId);
     } catch (error) {
+      toast.update(feedbackId, {
+        title: "重新连接未完成，请检查状态",
+        type: "error",
+        timeout: 6000,
+      });
       showError(error, "reconnect");
     } finally {
       setPending((value) => (value?.token === token ? undefined : value));
@@ -473,7 +496,6 @@ export function PluginDetail({
     }
   };
   const installed = plugin.installationState !== "notInstalled";
-  const connectorStatus = pluginConnectionStatus(plugin);
   return (
     <article className="min-w-0">
       <aside aria-label="插件详情" className="flex min-w-0 flex-col gap-8">
@@ -484,7 +506,6 @@ export function PluginDetail({
         ) : null}
         <PluginOperationProgress
           operation={operationForDisplay}
-          onCancel={onCancelOperation}
           onRetry={
             onRetryUninstall
               ? (id) => run(() => onRetryUninstall(id))
@@ -504,49 +525,13 @@ export function PluginDetail({
           />
           <PluginCapabilities plugin={plugin} />
         </section>
-        <section aria-label="软件连接" className="space-y-3">
-          <h3 className="font-medium">软件连接</h3>
-          <Separator className="h-px w-full" />
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm font-medium">{plugin.displayName}</p>
-            <Badge
-              role="status"
-              className="h-auto min-h-5 max-w-full whitespace-normal py-1 text-left leading-snug"
-            >
-              {connectorStatus}
-            </Badge>
-            {installed && plugin.softwareConnection ? (
-              <Button
-                variant="outline"
-                size="sm"
-                className="ml-auto"
-                disabled={!nativeRuntime || connectBusy || removalFailed}
-                onClick={() => void connectToSoftware()}
-              >
-                {pending?.key === identity && pending.intent === "connection"
-                  ? "正在连接…"
-                  : "重新连接"}
-              </Button>
-            ) : null}
-          </div>
-          {plugin.softwareConnection?.lastVerifiedAt ? (
-            <p className="text-xs text-muted-foreground">
-              上次连接确认：
-              {new Date(
-                plugin.softwareConnection.lastVerifiedAt * 1000,
-              ).toLocaleString()}
-            </p>
-          ) : null}
-          {notice?.key === identity && notice.source === "reconnect" ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              {notice.message}
-            </p>
-          ) : null}
-        </section>
         {installed && plugin.secretSlots.length > 0 ? (
           <PluginConfigurationPanel
             plugin={plugin}
             client={client}
+            hideTrigger
+            open={settingsOpen}
+            onOpenChange={setSettingsOpen}
             initialIntent={configurationIntent}
             onInitialIntentConsumed={() => onConfigurationIntentConsumed?.()}
             nativeRuntime={nativeRuntime}
@@ -565,7 +550,13 @@ export function PluginDetail({
         ) : null}
         <PluginActions target={actionsTarget}>
           <div className="flex flex-wrap gap-2">
-            {!installed ? (
+            {operation &&
+            (operation.state === "queued" || operation.state === "running") ? (
+              <CatalogOperationAction
+                operation={operation}
+                onCancel={() => void onCancelOperation?.(operation.operationId)}
+              />
+            ) : !installed ? (
               <Button
                 disabled={!nativeRuntime || resourceBusy || removalFailed}
                 onClick={() =>
@@ -585,36 +576,45 @@ export function PluginDetail({
                   })
                 }
               >
+                <Plus data-icon="inline-start" />
                 安装
               </Button>
             ) : (
               <>
-                <Label>
-                  启用插件
-                  <Switch
-                    checked={plugin.enabled}
-                    disabled={!nativeRuntime || resourceBusy || removalFailed}
-                    onCheckedChange={() =>
-                      void run(() =>
-                        client.setEnabled({
-                          ...request(),
-                          enabled: !plugin.enabled,
-                        }),
-                      )
-                    }
-                  />
-                </Label>
+                <Switch
+                  aria-label="启用插件"
+                  checked={plugin.enabled}
+                  disabled={!nativeRuntime || resourceBusy || removalFailed}
+                  onCheckedChange={() =>
+                    void run(async () => {
+                      await client.setEnabled({
+                        ...request(),
+                        enabled: !plugin.enabled,
+                      });
+                      toast.add({
+                        title: plugin.enabled ? "插件已关闭" : "插件已启用",
+                        type: "success",
+                        timeout: 3600,
+                      });
+                    })
+                  }
+                />
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     render={
                       <Button
                         aria-label="插件操作"
                         variant="outline"
-                        size="icon"
+                        size="catalog-action"
+                        disabled={!!resourceBusy}
                       />
                     }
                   >
-                    <MoreHorizontal aria-hidden="true" />
+                    {pending?.key === identity ? (
+                      <Loader2 className="animate-spin" />
+                    ) : (
+                      <MoreHorizontal aria-hidden="true" />
+                    )}
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuGroup>
@@ -632,43 +632,32 @@ export function PluginDetail({
                           )
                         }
                       >
+                        <RefreshCw />
                         更新
                       </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={
+                          !nativeRuntime || connectBusy || removalFailed
+                        }
+                        onClick={() => void connectToSoftware()}
+                      >
+                        <RefreshCw />
+                        重新连接
+                      </DropdownMenuItem>
+                      {plugin.secretSlots.length > 0 ? (
+                        <DropdownMenuItem
+                          disabled={!nativeRuntime || !!resourceBusy}
+                          onClick={() => setSettingsOpen(true)}
+                        >
+                          <Settings />
+                          设置
+                        </DropdownMenuItem>
+                      ) : null}
+                      <DropdownMenuSeparator />
                       <DropdownMenuItem
                         variant="destructive"
                         disabled={
                           !nativeRuntime || !!resourceBusy || removalFailed
-                        }
-                        onClick={() => setUninstallScope(identity)}
-                      >
-                        卸载
-                      </DropdownMenuItem>
-                    </DropdownMenuGroup>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                <AlertDialog
-                  key={identity}
-                  open={uninstallOpen}
-                  onOpenChange={(open) => {
-                    setUninstallScope(open ? identity : null);
-                    if (open) installAttempt.current = null;
-                    onInteractivityChange?.(!open);
-                  }}
-                >
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>
-                        卸载 {plugin.displayName}？
-                      </AlertDialogTitle>
-                      <AlertDialogDescription>
-                        卸载插件会移除已安装的插件，配置保留。正在使用的资源须先由运行任务释放。
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>取消</AlertDialogCancel>
-                      <AlertDialogAction
-                        disabled={
-                          !nativeRuntime || resourceBusy || removalFailed
                         }
                         onClick={() =>
                           void run(async () => {
@@ -676,11 +665,12 @@ export function PluginDetail({
                           })
                         }
                       >
-                        确认卸载
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
+                        <Trash2 />
+                        卸载
+                      </DropdownMenuItem>
+                    </DropdownMenuGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </>
             )}
           </div>

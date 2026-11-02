@@ -112,32 +112,7 @@ export function CatalogCard({
       </div>
       <div className="relative z-10 self-center">
         {pending ? (
-          <Button
-            size="catalog-action"
-            variant="ghost"
-            className="group/action"
-            disabled={!!operation?.cancelRequested || !operation?.canCancel}
-            aria-busy="true"
-            aria-label={
-              operation?.cancelRequested
-                ? "正在取消"
-                : operation?.canCancel
-                  ? `取消${action}`
-                  : `正在${action}`
-            }
-            onClick={onCancel}
-          >
-            <Loader2
-              className={
-                operation?.canCancel && !operation.cancelRequested
-                  ? "animate-spin group-hover/action:hidden group-focus-visible/action:hidden [@media(hover:none)]:hidden"
-                  : "animate-spin"
-              }
-            />
-            {operation?.canCancel && !operation.cancelRequested ? (
-              <X className="hidden group-hover/action:block group-focus-visible/action:block [@media(hover:none)]:block" />
-            ) : null}
-          </Button>
+          <CatalogOperationAction operation={operation!} onCancel={onCancel} />
         ) : installed ? (
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <DropdownMenuTrigger
@@ -205,5 +180,48 @@ export function CatalogCard({
         </span>
       ) : null}
     </Item>
+  );
+}
+
+export function CatalogOperationAction({
+  operation,
+  onCancel,
+}: {
+  operation: PluginOperationV3;
+  onCancel: () => void;
+}) {
+  const action =
+    operation.kind === "update"
+      ? "更新"
+      : operation.kind === "uninstall"
+        ? "卸载"
+        : "安装";
+  return (
+    <Button
+      size="catalog-action"
+      variant="ghost"
+      className="group/action"
+      disabled={!!operation?.cancelRequested || !operation?.canCancel}
+      aria-busy="true"
+      aria-label={
+        operation?.cancelRequested
+          ? "正在取消"
+          : operation?.canCancel
+            ? `取消${action}`
+            : `正在${action}`
+      }
+      onClick={onCancel}
+    >
+      <Loader2
+        className={
+          operation?.canCancel && !operation.cancelRequested
+            ? "animate-spin group-hover/action:hidden group-focus-visible/action:hidden [@media(hover:none)]:hidden"
+            : "animate-spin"
+        }
+      />
+      {operation?.canCancel && !operation.cancelRequested ? (
+        <X className="hidden group-hover/action:block group-focus-visible/action:block [@media(hover:none)]:block" />
+      ) : null}
+    </Button>
   );
 }

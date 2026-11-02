@@ -40,7 +40,13 @@ fn installed_skills_only_project_signed_inventory_bytes_and_reject_tampering() {
             b"not in signed inventory",
         )
         .unwrap();
-        let skills = installer.package_skill_files(&record, &trust).unwrap();
+        assert!(installer
+            .package_skill_files(&record, &trust)
+            .unwrap()
+            .is_empty());
+        let skills = installer
+            .package_skill_files_for_display(&record, &trust)
+            .unwrap();
         assert_eq!(skills.len(), 1, "only the signed skill is projected");
         assert_eq!(skills[0].id, "fixture");
         assert_eq!(
@@ -49,19 +55,19 @@ fn installed_skills_only_project_signed_inventory_bytes_and_reject_tampering() {
         );
         let wrong_trust = desktop_core::plugins::host::trust::PublisherTrust::new([]);
         assert!(installer
-            .package_skill_files(&record, &wrong_trust)
+            .package_skill_files_for_display(&record, &wrong_trust)
             .is_err());
         let inventory_path = package.join("files.json");
         let inventory = fs::read(&inventory_path).unwrap();
         fs::write(&inventory_path, b"{}").unwrap();
         assert_eq!(
-            installer.package_skill_files(&record, &trust),
+            installer.package_skill_files_for_display(&record, &trust),
             Err(PluginError::Tampered)
         );
         fs::write(&inventory_path, inventory).unwrap();
         fs::write(package.join("skills/fixture/SKILL.md"), b"tampered").unwrap();
         assert_eq!(
-            installer.package_skill_files(&record, &trust),
+            installer.package_skill_files_for_display(&record, &trust),
             Err(PluginError::Tampered)
         );
     }
@@ -143,7 +149,7 @@ fn signed_inventory_larger_than_one_mebibyte_supports_installed_skill_reads() {
     // This public API first reads the inventory and then reads each skill via
     // package_file: both paths must accept the same authenticated inventory.
     let skills = installer
-        .package_skill_files(&record, &trust)
+        .package_skill_files_for_display(&record, &trust)
         .expect("verified inventory above 1 MiB must support inventory-bound package_file reads");
     assert_eq!(skills.len(), 1);
     assert_eq!(
@@ -283,7 +289,7 @@ fn active_package_journal_never_recovers_tampered_assets_as_success() {
     )
     .unwrap();
     assert_eq!(installer.recover(), Err(PluginError::Tampered));
-    assert!(installer.package_records().unwrap()[0].enabled);
+    assert!(!installer.package_records().unwrap()[0].enabled);
     let final_line = fs::read_to_string(&log).unwrap();
     let payload: serde_json::Value =
         serde_json::from_str(final_line.lines().last().unwrap()).unwrap();
@@ -385,7 +391,7 @@ fn terminal_package_journals_do_not_grow_on_repeated_recovery() {
 }
 
 #[test]
-fn no_engineering_software_or_key_still_commits_enabled_package() {
+fn installation_does_not_enable_package_without_explicit_user_intent() {
     use desktop_core::plugins::host::installer::{
         NativeActivationStateV2, PackageInstallOperationContext,
     };
@@ -409,7 +415,7 @@ fn no_engineering_software_or_key_still_commits_enabled_package() {
             },
         )
         .expect("software and Key are not package transaction preconditions");
-    assert!(record.enabled && record.software_identity.is_none());
+    assert!(!record.enabled && record.software_identity.is_none());
     assert_eq!(
         record.native_activation,
         NativeActivationStateV2::NotRequired
@@ -482,7 +488,7 @@ fn native_failure_and_post_commit_cancel_preserve_the_trusted_package() {
             },
         )
         .unwrap();
-    assert!(installed.enabled && installed.software_identity.is_none());
+    assert!(!installed.enabled && installed.software_identity.is_none());
     assert_eq!(
         installed.native_activation,
         NativeActivationStateV2::PendingSoftware
@@ -519,7 +525,7 @@ fn native_failure_and_post_commit_cancel_preserve_the_trusted_package() {
             },
         )
         .unwrap();
-    assert!(failed.enabled && failed.software_identity.is_some());
+    assert!(!failed.enabled && failed.software_identity.is_some());
     assert_eq!(failed.native_activation, NativeActivationStateV2::Repair);
     assert_eq!(failed.native_error, Some(PluginError::ArtifactMismatch));
     installer.verify_package_record(&failed, &trust).unwrap();
@@ -621,7 +627,7 @@ fn mixed_store_preserves_legacy_mutations_and_rejects_conflicting_legacy_install
         ),
         Err(PluginError::RevisionConflict)
     ));
-    assert!(installer.package_records().unwrap()[0].enabled);
+    assert!(!installer.package_records().unwrap()[0].enabled);
 }
 
 #[test]

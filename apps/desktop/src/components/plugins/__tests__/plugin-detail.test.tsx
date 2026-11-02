@@ -170,7 +170,7 @@ it("separates overview, connector, and metadata without redundant status cards",
     within(sidebar)
       .getAllByRole("heading")
       .map((heading) => heading.textContent),
-  ).toEqual(["概览", "软件连接", "管理权限", "信息"]);
+  ).toEqual(["概览", "管理权限", "信息"]);
   expect(
     within(screen.getByRole("region", { name: "概览" })).getByText(
       "Engineering tools",
@@ -207,8 +207,8 @@ it("test_installed_without_software_is_not_install_failure", async () => {
   await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
   expect(await screen.findByRole("menuitem", { name: "更新" })).toBeVisible();
   expect(
-    screen.getByText("本机软件未启动，请启动后点击重新连接。"),
-  ).toBeVisible();
+    screen.queryByRole("region", { name: "软件连接" }),
+  ).not.toBeInTheDocument();
   expect(screen.getAllByRole("switch")).toHaveLength(1);
   expect(screen.queryByText(/安装失败/u)).not.toBeInTheDocument();
 });
@@ -974,7 +974,7 @@ it("does not offer native mutations in browser mode", () => {
     />,
   );
   expect(screen.getByRole("button", { name: "安装" })).toBeDisabled();
-  expect(screen.getByText("等待连接")).toBeVisible();
+  expect(screen.queryByRole("switch")).not.toBeInTheDocument();
 });
 it("does not carry pending mutation into a replacement package or clear its newer action", async () => {
   let resolveOld!: () => void;
@@ -1024,8 +1024,14 @@ it("does not carry pending mutation into a replacement package or clear its newe
   await act(async () => resolveNew());
   expect(screen.getByRole("switch", { name: "启用插件" })).toBeEnabled();
 });
-it("closes an old package uninstall confirmation before a replacement can be submitted", async () => {
-  const uninstall = jest.fn();
+it("an_uninstall_intent_cannot_change_target_after_package_replacement", async () => {
+  let finish!: (value: PluginOperationV3) => void;
+  const uninstall = jest.fn(
+    () =>
+      new Promise<PluginOperationV3>((resolve) => {
+        finish = resolve;
+      }),
+  );
   const props = {
     client: { uninstall } as unknown as PluginHostClient,
     nativeRuntime: true,
@@ -1039,7 +1045,10 @@ it("closes an old package uninstall confirmation before a replacement can be sub
   );
   await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
   await userEvent.click(await screen.findByRole("menuitem", { name: "卸载" }));
-  expect(screen.getByRole("alertdialog")).toBeVisible();
+  expect(uninstall).toHaveBeenCalledWith(
+    expect.objectContaining({ packageId: plugin.packageId }),
+  );
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   rerender(
     <PluginDetail
       {...props}
@@ -1052,8 +1061,8 @@ it("closes an old package uninstall confirmation before a replacement can be sub
       }}
     />,
   );
-  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-  expect(uninstall).not.toHaveBeenCalled();
+  await act(async () => finish({ ...installOperation, kind: "uninstall" }));
+  expect(uninstall).toHaveBeenCalledTimes(1);
 });
 
 it("does not replay a historical failed update when the detail page opens", () => {
@@ -1076,4 +1085,24 @@ it("does not replay a historical failed update when the detail page opens", () =
   expect(
     screen.queryByRole("region", { name: "插件状态" }),
   ).not.toBeInTheDocument();
+});
+
+it("installed_detail_actions_replace_the_software_connection_section", async () => {
+  render(
+    <PluginDetail
+      plugin={{ ...plugin, installationState: "installed", enabled: true }}
+      client={{} as PluginHostClient}
+      nativeRuntime
+      onRefresh={jest.fn()}
+    />,
+  );
+  expect(
+    screen.queryByRole("region", { name: "软件连接" }),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByText("启用插件")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "插件操作" }));
+  await screen.findByRole("menuitem", { name: "更新" });
+  expect(
+    screen.getAllByRole("menuitem").map((item) => item.textContent),
+  ).toEqual(["更新", "重新连接", "卸载"]);
 });

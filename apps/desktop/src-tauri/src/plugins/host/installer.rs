@@ -1203,7 +1203,7 @@ impl Installer {
             }
         }
         let mut previous = None;
-        let mut enabled = true;
+        let mut enabled = false;
         let mut skill_preferences = crate::plugins::skill_preferences::SkillPreferences::default();
         for item in &store.installations {
             let old = match item {

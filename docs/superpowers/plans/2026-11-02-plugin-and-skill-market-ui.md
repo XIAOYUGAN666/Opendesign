@@ -145,11 +145,11 @@
 
 **Interfaces:** Consumes Task 5 运行投影、Task 7 进度呈现；保留 `PluginDetailPage` 的 `ComponentProps<typeof PluginDetail> & {readonly onClose:()=>void}` 接口。连接仍调用现有 `PluginHostClient.connect(request): Promise<PluginViewV3>`，设置沿现有 `getConfiguration/setConfiguration/setSecret`，不增加读旧凭据接口。
 
-- [ ] **先写测试**：未安装只有“+ 安装”，无 switch/更多；安装后 unlabeled switch 有可访问名；软件状态与真实 lastVerifiedAt 在名称后。菜单顺序更新/重新连接/设置/分隔/卸载；重新连接关闭菜单、更多槽 loading、同包互斥，disabled 包不会被 connect 自动启用。已配置留空保存 `expect(client.setSecret).not.toHaveBeenCalled()`、`expect(client.deleteSecret).not.toHaveBeenCalled()`；未配置空值禁用；提交/关闭后输入清空，错误无 secret。
-- [ ] **运行定位失败**：`pnpm exec jest --runInBand --runTestsByPath src/components/plugins/__tests__/plugin-detail.test.tsx src/components/plugins/__tests__/plugin-configuration.test.tsx src/components/plugins/__tests__/plugin-connection-status.test.tsx src/components/plugins/__tests__/rhino-detail.test.tsx`。
-- [ ] **实现详情组合**：删除“软件连接”区及宽 API Key 按钮；固定 breadcrumb 在滚动容器外，只有返回文字使用 soft-selected variant。名称后点/短文案/连接时间只读 Host connection fields；错误进 Toast，不把 presence 当 connected。设置仅在该包 schema 支持时可见；Dialog 宽约 560px，已配置 placeholder“留空以继续使用已保存的 API Key”，未配置“输入 API Key”；已配置空保存合法并提示“设置已保存”，不写/删 secret，新值写入后重读 Host。
-- [ ] **验证更新/卸载语义**：更新复用安装进度/取消模板，latest 显示无可用更新，不假跑进度；安装/更新结束后沿 Host 重读，未安装不启用。switch 没有“启用插件”可见文字，由 Toast 提示插件启用/停用；不声称启动外部 RFEM。卸载提交现有意图，不额外加确认，不调用 purge/删凭据，busy/未知/active-run 错误保留恢复状态。上述测试通过，旧软件设置和安全链接行为保留。
-- [ ] **提交此切片**：`feat: align plugin detail actions and credential settings`。
+- [x] **先写测试**：未安装只有“+ 安装”，无 switch/更多；安装后 unlabeled switch 有可访问名；软件状态与真实 lastVerifiedAt 在名称后。菜单顺序更新/重新连接/设置/分隔/卸载；重新连接关闭菜单、更多槽 loading、同包互斥，disabled 包不会被 connect 自动启用。已配置留空保存 `expect(client.setSecret).not.toHaveBeenCalled()`、`expect(client.deleteSecret).not.toHaveBeenCalled()`；未配置空值禁用；提交/关闭后输入清空，错误无 secret。
+- [x] **运行定位失败**：`pnpm exec jest --runInBand --runTestsByPath src/components/plugins/__tests__/plugin-detail.test.tsx src/components/plugins/__tests__/plugin-configuration.test.tsx src/components/plugins/__tests__/plugin-connection-status.test.tsx src/components/plugins/__tests__/rhino-detail.test.tsx`。
+- [x] **实现详情组合**：删除“软件连接”区及宽 API Key 按钮；固定 breadcrumb 在滚动容器外，只有返回文字使用 soft-selected variant。名称后点/短文案/连接时间只读 Host connection fields；错误进 Toast，不把 presence 当 connected。设置仅在该包 schema 支持时可见；Dialog 宽约 560px，已配置 placeholder“留空以继续使用已保存的 API Key”，未配置“输入 API Key”；已配置空保存合法并提示“设置已保存”，不写/删 secret，新值写入后重读 Host。
+- [x] **验证更新/卸载语义**：更新复用安装进度/取消模板，latest 显示无可用更新，不假跑进度；安装/更新结束后沿 Host 重读，未安装不启用。switch 没有“启用插件”可见文字，由 Toast 提示插件启用/停用；不声称启动外部 RFEM。卸载提交现有意图，不额外加确认，不调用 purge/删凭据，busy/未知/active-run 错误保留恢复状态。上述测试通过，旧软件设置和安全链接行为保留。
+- [x] **提交此切片**：`feat: align plugin detail actions and credential settings`。
 
 ## Task 9：调整工具分组呈现，保留完整权限语义
 
