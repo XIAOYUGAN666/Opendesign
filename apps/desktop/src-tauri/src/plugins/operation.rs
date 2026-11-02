@@ -347,19 +347,43 @@ impl OperationRegistry {
     }
 
     pub fn cancel_requested(&self, operation_id: &str) -> Result<PluginOperationV3, PluginError> {
-        let entry = self.entry(operation_id)?;
-        entry
-            .cancelled
-            .store(true, std::sync::atomic::Ordering::Release);
-        self.update(operation_id, true, |operation| {
-            if matches!(
-                operation.state,
+        // The phase check and cancellation flag must share the publication lock.
+        // A manager-side snapshot can become stale before this method runs.
+        let operation = {
+            let mut entries = self
+                .entries
+                .lock()
+                .map_err(|_| PluginError::StorageUnavailable)?;
+            let entry = entries
+                .get_mut(operation_id)
+                .ok_or(PluginError::InvalidContract)?;
+            if !matches!(
+                entry.operation.state,
                 PluginOperationStateV2::Queued | PluginOperationStateV2::Running
             ) {
-                operation.cancel_requested = true;
-                operation.can_cancel = false;
+                return Ok(entry.operation.clone());
             }
-        })
+            if entry.operation.cancel_requested {
+                return Ok(entry.operation.clone());
+            }
+            if !entry.operation.can_cancel {
+                return Err(PluginError::UnsupportedOperation);
+            }
+            if entry.operation.revision >= super::host::types::MAX_REVISION {
+                return Err(PluginError::RevisionConflict);
+            }
+            let updated_at_ms = now_ms()?;
+            entry
+                .cancelled
+                .store(true, std::sync::atomic::Ordering::Release);
+            entry.operation.cancel_requested = true;
+            entry.operation.can_cancel = false;
+            entry.operation.revision += 1;
+            entry.operation.updated_at_ms = updated_at_ms;
+            entry.operation.clone()
+        };
+        self.persist_if_current(&operation)?;
+        Ok(operation)
     }
 
     pub fn recover_active<F>(&self, mut committed: F) -> Result<Vec<PluginOperationV3>, PluginError>
