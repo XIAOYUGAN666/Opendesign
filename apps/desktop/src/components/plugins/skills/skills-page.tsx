@@ -1,23 +1,51 @@
 "use client";
-
-import { createLocalPackagesClient } from "@/lib/plugins/local-packages";
-import { createPackageE2EClient } from "@/lib/plugins/package-e2e-client";
+import { Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { usePluginRuntime } from "../plugins/plugin-runtime-provider";
+import { CatalogSkeleton } from "../catalog-skeleton";
 import { LocalPackagesPageContent } from "./local-packages-page";
-
-const fixture =
-  process.env.NODE_ENV !== "production" &&
-  process.env.NEXT_PUBLIC_SKILL_E2E_FIXTURE === "1";
-const client = fixture ? createPackageE2EClient() : createLocalPackagesClient();
-
+function SkillsContent() {
+  const runtime = usePluginRuntime();
+  const router = useRouter();
+  const params = useSearchParams();
+  const view = params.get("view") === "installed" ? "installed" : "discover";
+  const navigate = (path: string, change: (query: URLSearchParams) => void) => {
+    const next = new URLSearchParams(params);
+    change(next);
+    router.push(`${path}?${next}`, { scroll: false });
+  };
+  return (
+    <LocalPackagesPageContent
+      client={runtime.localClient}
+      initialView={view}
+      routeCategory={params.get("category")}
+      onNavigateKind={(kind) => {
+        if (kind === "plugin")
+          navigate("/plugins", (next) => {
+            next.delete("category");
+            next.delete("package");
+          });
+      }}
+      onViewChange={(value) =>
+        navigate("/plugins/skills", (next) => {
+          if (value === "installed") next.set("view", value);
+          else next.delete("view");
+        })
+      }
+      onNavigateCategory={(category) =>
+        navigate("/plugins/skills", (next) => {
+          if (category) next.set("category", category);
+          else next.delete("category");
+          next.delete("package");
+        })
+      }
+    />
+  );
+}
 export function SkillsPage() {
   return (
-    <>
-      <LocalPackagesPageContent client={client} />
-      {fixture ? (
-        <p role="note">
-          SKILL_E2E_FIXTURE_ONLY：浏览器夹具不访问本机文件或 Agent。
-        </p>
-      ) : null}
-    </>
+    <Suspense fallback={<CatalogSkeleton variant="list" />}>
+      <SkillsContent />
+    </Suspense>
   );
 }

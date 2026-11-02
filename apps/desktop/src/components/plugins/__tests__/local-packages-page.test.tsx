@@ -21,6 +21,12 @@ const skills = [
   },
 ];
 const candidate = { token, digest, skills };
+async function openUpload() {
+  await userEvent.click(screen.getByRole("button", { name: "添加" }));
+  await userEvent.click(
+    await screen.findByRole("menuitem", { name: "上传技能" }),
+  );
+}
 const pack = {
   packageId: id,
   revision: 1,
@@ -43,9 +49,7 @@ test("previews every candidate before one package trust confirmation", async () 
     confirm: jest.fn().mockResolvedValue({ package: pack, synced: false }),
   } as unknown as LocalPackagesClient;
   render(<LocalPackagesPageContent client={client} />);
-  await userEvent.click(
-    await screen.findByRole("button", { name: "导入本机技能" }),
-  );
+  await openUpload();
   expect(
     await screen.findByRole("dialog", { name: "确认信任技能包" }),
   ).toBeInTheDocument();
@@ -70,9 +74,7 @@ test("an unknown confirmation result is read back without submitting the import 
       .mockResolvedValue({ package: pack, synced: true }),
   } as unknown as LocalPackagesClient;
   render(<LocalPackagesPageContent client={client} />);
-  await userEvent.click(
-    await screen.findByRole("button", { name: "导入本机技能" }),
-  );
+  await openUpload();
   await userEvent.click(
     await screen.findByRole("button", { name: "确认信任并导入" }),
   );
@@ -215,16 +217,12 @@ test("a late preview from a cancelled candidate cannot replace the next candidat
       .mockResolvedValueOnce("# Current preview"),
   } as unknown as LocalPackagesClient;
   render(<LocalPackagesPageContent client={client} />);
-  await userEvent.click(
-    await screen.findByRole("button", { name: "导入本机技能" }),
-  );
+  await openUpload();
   await userEvent.click(
     await screen.findByRole("button", { name: /预览 First/ }),
   );
   await userEvent.click(screen.getByRole("button", { name: "取消" }));
-  await userEvent.click(
-    await screen.findByRole("button", { name: "导入本机技能" }),
-  );
+  await openUpload();
   await userEvent.click(
     await screen.findByRole("button", { name: /预览 Second/ }),
   );
@@ -250,24 +248,22 @@ test("official skill package opens as a package and can be installed", async () 
     list: jest.fn().mockResolvedValue([]),
     listAvailable: jest.fn().mockResolvedValue([official]),
     previewAvailable: jest.fn().mockResolvedValue("# Official preview"),
-    installOfficial: jest
-      .fn()
-      .mockResolvedValue({
-        schemaVersion: 3,
-        operationId: token,
-        packageId: official.packageId,
-        kind: "install",
-        state: "queued",
-        stage: "queued",
-        revision: 1,
-        bytesCompleted: null,
-        bytesTotal: null,
-        cancelRequested: false,
-        canCancel: true,
-        startedAtMs: 1,
-        updatedAtMs: 1,
-        error: null,
-      }),
+    installOfficial: jest.fn().mockResolvedValue({
+      schemaVersion: 3,
+      operationId: token,
+      packageId: official.packageId,
+      kind: "install",
+      state: "queued",
+      stage: "queued",
+      revision: 1,
+      bytesCompleted: null,
+      bytesTotal: null,
+      cancelRequested: false,
+      canCancel: true,
+      startedAtMs: 1,
+      updatedAtMs: 1,
+      error: null,
+    }),
   } as unknown as LocalPackagesClient;
   render(<LocalPackagesPageContent client={client} />);
   await userEvent.click(
@@ -356,9 +352,9 @@ test("filters packages by installation state and searches their names", async ()
   expect(
     screen.queryByRole("button", { name: /Official/ }),
   ).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "全部" }));
+  await userEvent.click(screen.getByRole("button", { name: "发现" }));
   await userEvent.type(
-    screen.getByRole("searchbox", { name: "搜索技能包" }),
+    screen.getByRole("searchbox", { name: "搜索技能" }),
     "Official",
   );
   expect(

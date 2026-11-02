@@ -333,7 +333,7 @@ describe("PluginsPage", () => {
     expect(
       await screen.findByRole("button", { name: /Verified cached package/u }),
     ).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "刷新插件" }));
+    await userEvent.click(screen.getByRole("button", { name: "刷新市场" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "downloadFailed",
     );
@@ -457,7 +457,7 @@ describe("PluginsPage", () => {
       .mockReturnValueOnce({ ...actual, refreshMarketplace });
     renderPage();
     await screen.findByRole("button", { name: /Dlubal RFEM/u });
-    const button = screen.getByRole("button", { name: "刷新插件" });
+    const button = screen.getByRole("button", { name: "刷新市场" });
     await userEvent.click(button);
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute("aria-busy", "true");

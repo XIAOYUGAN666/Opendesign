@@ -121,11 +121,11 @@
 
 **Interfaces:** Consumes Task 3 entries 和 Task 5 cache。Produces `CatalogHeader(props: {kind:CatalogKind;view:"discover"|"installed";search:string;category:string|null;onSearch:(value:string)=>void;onViewChange:(value:"discover"|"installed")=>void;onKindChange:(value:CatalogKind)=>void;onCategoryChange:(value:string|null)=>void;onRefresh:()=>void;onUpload:()=>void;refreshing:boolean}): React.JSX.Element`；`CatalogSkeleton({variant}:{variant:"list"|"category"|"detail"}): React.JSX.Element`。分类/详情使用现有静态 route + 校验后的 `?category=` / `?package=`，安装维度用 `?view=installed`；不创建动态服务器路由。
 
-- [ ] **先写测试**：固定标题/说明；类型切换保留 installed、清空搜索/类别；搜索 trim+casefold 只匹配当前类型 name/description；分类、搜索、installed 取交集。断言 `expect(screen.queryByText("已运行")).not.toBeInTheDocument()`；添加只有“上传技能”。类别名称/箭头均能进入；未知 query 不打开任意对象；分类返回保留 view；冷缓存有对应 skeleton，命中缓存无 skeleton。
-- [ ] **运行定位失败**：`pnpm exec jest --runInBand --runTestsByPath src/components/plugins/__tests__/plugins-page.test.tsx src/components/plugins/__tests__/local-packages-page.test.tsx src/components/plugins/__tests__/catalog-navigation.test.tsx`。
-- [ ] **实现页面组合**：首页第一排左标题说明，右搜索/刷新/添加；第二排两个独立 ToggleGroup，中间 Separator，右侧 Select。所有类别单独组并留白/浅分隔，选中打勾、内部滚动。分类只显示固定 breadcrumb、分类名/说明及搜索/刷新，不显示首页添加和筛选排。主内容居中且有最大宽度，正文滚动容器 `scrollbar-gutter: stable`，固定路径壳层预留同宽 gutter；Dialog 内滚动也保留 gutter，不用出现滚动条后再移动整页的脚本。沿 spec 冻结基准确认间距。skeleton 使用官方 Skeleton+共享 shimmer，对应列表/分类/详情结构，`aria-busy` 和 reduced-motion；等待真实请求，不用固定延迟控制首访。
-- [ ] **重跑验证**：上述测试通过，TypeScript 检查 route composition；键盘可操作两个选择维度且不意外取消选择，empty/error 有重试。移除旧顶部二级导航，保持现有详情链接能恢复，不增加历史 runtime 兼容分支。
-- [ ] **提交此切片**：`feat: unify plugin and skill catalog navigation`。
+- [x] **先写测试**：固定标题/说明；类型切换保留 installed、清空搜索/类别；搜索 trim+casefold 只匹配当前类型 name/description；分类、搜索、installed 取交集。断言 `expect(screen.queryByText("已运行")).not.toBeInTheDocument()`；添加只有“上传技能”。类别名称/箭头均能进入；未知 query 不打开任意对象；分类返回保留 view；冷缓存有对应 skeleton，命中缓存无 skeleton。
+- [x] **运行定位失败**：`pnpm exec jest --runInBand --runTestsByPath src/components/plugins/__tests__/plugins-page.test.tsx src/components/plugins/__tests__/local-packages-page.test.tsx src/components/plugins/__tests__/catalog-navigation.test.tsx`。
+- [x] **实现页面组合**：首页第一排左标题说明，右搜索/刷新/添加；第二排两个独立 ToggleGroup，中间 Separator，右侧 Select。所有类别单独组并留白/浅分隔，选中打勾、内部滚动。分类只显示固定 breadcrumb、分类名/说明及搜索/刷新，不显示首页添加和筛选排。主内容居中且有最大宽度，正文滚动容器 `scrollbar-gutter: stable`，固定路径壳层预留同宽 gutter；Dialog 内滚动也保留 gutter，不用出现滚动条后再移动整页的脚本。沿 spec 冻结基准确认间距。skeleton 使用官方 Skeleton+共享 shimmer，对应列表/分类/详情结构，`aria-busy` 和 reduced-motion；等待真实请求，不用固定延迟控制首访。
+- [x] **重跑验证**：上述测试通过，TypeScript 检查 route composition；键盘可操作两个选择维度且不意外取消选择，empty/error 有重试。移除旧顶部二级导航，保持现有详情链接能恢复，不增加历史 runtime 兼容分支。
+- [x] **提交此切片**：`feat: unify plugin and skill catalog navigation`。
 
 ## Task 7：统一卡片、安装进度及可取消动作
 

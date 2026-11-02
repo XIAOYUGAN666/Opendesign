@@ -3,6 +3,7 @@ import {
   createContext,
   useContext,
   useMemo,
+  useCallback,
   useRef,
   useEffect,
   type ReactNode,
@@ -24,6 +25,15 @@ function useCatalogRuntime() {
     [],
   );
   const runtime = usePluginLifecycle(undefined, localClient);
+  const uploadIntent = useRef(false);
+  const requestSkillUpload = useCallback(() => {
+    uploadIntent.current = true;
+  }, []);
+  const takeSkillUpload = useCallback(() => {
+    const pending = uploadIntent.current;
+    uploadIntent.current = false;
+    return pending;
+  }, []);
   const cache = useMemo(createCatalogCache, [runtime.client, localClient]);
   const scope = useMemo(newRequestId, [runtime.client, localClient]);
   const observed = useRef(
@@ -116,7 +126,15 @@ function useCatalogRuntime() {
       },
     [],
   );
-  return { ...runtime, localClient, cache, scope, feedback };
+  return {
+    ...runtime,
+    localClient,
+    cache,
+    scope,
+    feedback,
+    requestSkillUpload,
+    takeSkillUpload,
+  };
 }
 type PluginRuntimeValue = ReturnType<typeof useCatalogRuntime>;
 const PluginRuntimeContext = createContext<PluginRuntimeValue | null>(null);

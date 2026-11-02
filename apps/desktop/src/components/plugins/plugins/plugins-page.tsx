@@ -1,22 +1,26 @@
 "use client";
 
-import { RefreshCw } from "lucide-react";
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAui } from "@assistant-ui/react";
 import { useThreadLoading } from "@/components/chat/thread-loading-context";
 
 import { useAgentServerRuntime } from "@/components/MyAssistant";
+import {
+  CatalogHeader,
+  CatalogBreadcrumb,
+  CatalogCategoryHeading,
+} from "../catalog-header";
+import { CatalogSkeleton } from "../catalog-skeleton";
+import { catalogCategoryPresentation } from "@/lib/plugins/catalog-model";
 import { PluginItem } from "@/components/plugins/plugins/plugin-item";
 import { PluginDetailPage } from "@/components/plugins/plugins/plugin-detail-page";
 import { usePluginRuntime } from "@/components/plugins/plugins/plugin-runtime-provider";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { isPluginNativeRuntime, pluginFixtureLabel } from "plugin-host-client";
 
 export function PluginsPage() {
   return (
-    <Suspense fallback={<p role="status">正在读取插件目录…</p>}>
+    <Suspense fallback={<CatalogSkeleton variant="list" />}>
       <PluginsPageContent />
     </Suspense>
   );
@@ -24,7 +28,9 @@ export function PluginsPage() {
 
 function PluginsPageContent() {
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<"all" | "installed" | "running">("all");
+  const [filter, setFilter] = useState<"all" | "installed">("all");
+  const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+  const runtime = usePluginRuntime();
   const {
     client,
     state,
@@ -39,12 +45,45 @@ function PluginsPageContent() {
     runQuickAction,
     canRetryUninstall,
     retryUninstall,
-  } = usePluginRuntime();
+  } = runtime;
   const router = useRouter();
   const aui = useAui();
   const threadLoading = useThreadLoading();
   const searchParams = useSearchParams();
   const requestedPackage = searchParams.get("package");
+  const view =
+    searchParams.get("view") === "installed" ? "installed" : "discover";
+  const effectiveFilter = view === "installed" ? "installed" : filter;
+  const categories =
+    state.phase === "ready"
+      ? [
+          ...new Set(
+            state.plugins.map((p) => p.presentation.category).filter(Boolean),
+          ),
+        ]
+      : [];
+  const requestedCategory = searchParams.get("category");
+  const categoryPage =
+    requestedCategory && categories.includes(requestedCategory)
+      ? requestedCategory
+      : null;
+  const selectedCategory = categoryPage ?? categoryFilter;
+  const changeView = (value: "discover" | "installed") => {
+    setFilter(value === "installed" ? "installed" : "all");
+    const next = new URLSearchParams(searchParams);
+    next.delete("package");
+    if (value === "installed") next.set("view", "installed");
+    else next.delete("view");
+    router.replace(`/plugins?${next}`, { scroll: false });
+  };
+  const openCategory = (id: string | null) => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("package");
+    if (id) next.set("category", id);
+    else next.delete("category");
+    router.push(`/plugins?${next}`, { scroll: false });
+  };
+
   const agent = useAgentServerRuntime();
   const selectedPlugin =
     state.phase === "ready"
@@ -55,14 +94,14 @@ function PluginsPageContent() {
     state.phase === "ready"
       ? state.plugins.filter((plugin) => {
           const installed = plugin.installationState !== "notInstalled";
-          const running = plugin.enabled && plugin.mcpReady;
           return (
-            (filter === "all" ||
-              (filter === "installed" && installed) ||
-              (filter === "running" && running)) &&
+            (effectiveFilter === "all" ||
+              (effectiveFilter === "installed" && installed)) &&
+            (!selectedCategory ||
+              plugin.presentation.category === selectedCategory) &&
             `${plugin.displayName} ${plugin.description ?? plugin.presentation.description ?? ""}`
               .toLocaleLowerCase()
-              .includes(search.toLocaleLowerCase())
+              .includes(search.trim().toLocaleLowerCase())
           );
         })
       : [];
@@ -124,97 +163,114 @@ function PluginsPageContent() {
   }
 
   return (
-    <main className="h-full overflow-y-auto p-6 lg:p-8">
-      <div className="mx-auto max-w-6xl space-y-6">
-        <header className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-semibold tracking-tight">插件</h1>
-            <p className="mt-1 text-muted-foreground">
-              连接并管理本机工程软件能力。
+    <div className="flex h-full min-h-0 flex-col">
+      {categoryPage ? (
+        <CatalogBreadcrumb
+          kind="plugin"
+          title={catalogCategoryPresentation(categoryPage).name}
+          onBack={() => openCategory(null)}
+        />
+      ) : null}
+      <main className="min-h-0 flex-1 overflow-y-auto p-6 [scrollbar-gutter:stable] lg:p-8">
+        <div className="mx-auto max-w-6xl space-y-6">
+          <CatalogHeader
+            kind="plugin"
+            view={effectiveFilter === "installed" ? "installed" : "discover"}
+            search={search}
+            category={categoryFilter}
+            categories={categories}
+            categoryPage={categoryPage}
+            onSearch={setSearch}
+            onCategoryChange={setCategoryFilter}
+            onViewChange={changeView}
+            onKindChange={(kind) => {
+              if (kind === "skill")
+                router.push(
+                  `/plugins/skills${effectiveFilter === "installed" ? "?view=installed" : ""}`,
+                );
+            }}
+            onUpload={() => {
+              runtime.requestSkillUpload();
+              router.push(
+                `/plugins/skills${effectiveFilter === "installed" ? "?view=installed" : ""}`,
+              );
+            }}
+            onRefresh={() =>
+              void runtime
+                .feedback("刷新市场", async () => {
+                  await refreshMarketplace();
+                  await runtime.refreshSkills();
+                })
+                .catch(() => undefined)
+            }
+            refreshing={marketplaceRefreshing}
+          />
+          {pluginFixtureLabel ? (
+            <p
+              className="rounded-md border border-dashed p-3 text-sm"
+              role="note"
+            >
+              {pluginFixtureLabel}
             </p>
-          </div>
-          <Button
-            aria-label="刷新插件"
-            title="刷新市场"
-            aria-busy={marketplaceRefreshing}
-            disabled={marketplaceRefreshing}
-            onClick={() => void refreshMarketplace()}
-            size="icon"
-            variant="outline"
-          >
-            <RefreshCw
-              aria-hidden="true"
-              className={marketplaceRefreshing ? "animate-spin" : undefined}
-            />
-          </Button>
-        </header>
-        {pluginFixtureLabel ? (
-          <p
-            className="rounded-md border border-dashed p-3 text-sm"
-            role="note"
-          >
-            {pluginFixtureLabel}
-          </p>
-        ) : null}
-        {marketplaceError ? (
-          <p role="alert">市场刷新失败：{marketplaceError.category}</p>
-        ) : null}
-        {state.phase === "loading" ? (
-          <p role="status">正在读取插件目录…</p>
-        ) : null}
-        {state.phase === "failed" ? (
-          <p role="alert">插件目录不可用：{state.error.category}</p>
-        ) : null}
-        {state.phase === "ready" ? (
-          <section className="space-y-4" aria-label="插件目录内容">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div
-                className="flex items-center gap-1"
-                role="group"
-                aria-label="筛选插件"
-              >
-                {(["all", "installed", "running"] as const).map((value) => (
-                  <Button
-                    key={value}
-                    size="sm"
-                    variant={filter === value ? "secondary" : "ghost"}
-                    onClick={() => setFilter(value)}
+          ) : null}
+          {marketplaceError ? (
+            <p role="alert">市场刷新失败：{marketplaceError.category}</p>
+          ) : null}
+          {state.phase === "loading" ? (
+            <CatalogSkeleton variant={categoryPage ? "category" : "list"} />
+          ) : null}
+          {state.phase === "failed" ? (
+            <p role="alert">插件目录不可用：{state.error.category}</p>
+          ) : null}
+          {state.phase === "ready" ? (
+            <section className="space-y-4" aria-label="插件目录内容">
+              {(categoryPage || selectedCategory || categories.length === 0
+                ? [null]
+                : [
+                    ...new Set(
+                      visiblePlugins.map(
+                        (p) => p.presentation.category || null,
+                      ),
+                    ),
+                  ]
+              ).map((category) => (
+                <div key={category ?? "uncategorized"} className="space-y-4">
+                  {category ? (
+                    <CatalogCategoryHeading
+                      id={category}
+                      onOpen={() => openCategory(category)}
+                    />
+                  ) : null}
+                  <ul
+                    aria-label="插件目录"
+                    className="grid gap-3 md:grid-cols-2"
                   >
-                    {
-                      { all: "全部", installed: "已安装", running: "运行中" }[
-                        value
-                      ]
-                    }
-                  </Button>
-                ))}
-              </div>
-              <Input
-                aria-label="搜索插件"
-                className="w-full sm:w-64"
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="搜索插件"
-                type="search"
-                value={search}
-              />
-            </div>
-            <ul aria-label="插件目录" className="grid gap-3 md:grid-cols-2">
-              {visiblePlugins.map((plugin) => (
-                <li key={plugin.packageId}>
-                  <PluginItem
-                    onSelect={() => selectPackage(plugin.packageId)}
-                    plugin={plugin}
-                  />
-                </li>
+                    {visiblePlugins
+                      .filter(
+                        (plugin) =>
+                          !category ||
+                          plugin.presentation.category === category,
+                      )
+                      .map((plugin) => (
+                        <li key={plugin.packageId}>
+                          <PluginItem
+                            plugin={plugin}
+                            onSelect={() => selectPackage(plugin.packageId)}
+                          />
+                        </li>
+                      ))}
+                  </ul>
+                </div>
               ))}
-            </ul>
-            {visiblePlugins.length === 0 ? (
-              <p className="py-12 text-center text-muted-foreground">
-                没有符合条件的插件。
-              </p>
-            ) : null}
-          </section>
-        ) : null}
-      </div>
-    </main>
+              {visiblePlugins.length === 0 ? (
+                <p className="py-12 text-center text-muted-foreground">
+                  没有符合条件的插件。
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+        </div>
+      </main>
+    </div>
   );
 }
