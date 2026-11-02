@@ -18,14 +18,12 @@ _TERMINAL = frozenset(
         IngestionStage.DUPLICATE,
         IngestionStage.ACTION_REQUIRED,
         IngestionStage.TERMINAL_FAILED,
+        IngestionStage.CANCELED,
     }
 )
 _FORWARD: dict[IngestionStage, frozenset[IngestionStage]] = {
     IngestionStage.ACCEPTED: frozenset({IngestionStage.STAGED}),
-    IngestionStage.STAGED: frozenset(
-        {IngestionStage.AWAITING_CONFIRMATION, IngestionStage.SOURCE_PREPARED}
-    ),
-    IngestionStage.AWAITING_CONFIRMATION: frozenset({IngestionStage.SOURCE_PREPARED}),
+    IngestionStage.STAGED: frozenset({IngestionStage.SOURCE_PREPARED}),
     IngestionStage.SOURCE_PREPARED: frozenset({IngestionStage.MINERU_SUBMITTED}),
     IngestionStage.MINERU_SUBMITTED: frozenset(
         {IngestionStage.MINERU_PROCESSING, IngestionStage.ARTIFACTS_SAVED}

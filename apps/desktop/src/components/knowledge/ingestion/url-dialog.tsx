@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { LinkIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -59,7 +60,16 @@ export function UrlDialog({
   }
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button disabled={disabled} variant="outline" />}>
+      <DialogTrigger
+        render={
+          <Button
+            disabled={disabled}
+            variant="outline"
+            className="h-24 flex-col gap-3"
+          />
+        }
+      >
+        <LinkIcon />
         添加网页链接
       </DialogTrigger>
       <DialogContent>
@@ -91,6 +101,14 @@ export function UrlDialog({
             </Field>
           </FieldGroup>
           <DialogFooter className="mt-4">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pending}
+              onClick={() => setOpen(false)}
+            >
+              取消
+            </Button>
             <Button disabled={pending} type="submit">
               {pending ? "提交中…" : "开始处理"}
             </Button>

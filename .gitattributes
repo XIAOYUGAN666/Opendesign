@@ -16,3 +16,14 @@ apps/desktop/src/lib/plugins/generated/host-contract.v3.schema.json text eol=lf
 apps/desktop/src/lib/plugins/generated/host-contract.v3.ts text eol=lf
 apps/desktop/src/lib/plugins/generated/agent-contract.ts text eol=lf
 apps/desktop/src/lib/plugins/generated/agent-contract.schema.json text eol=lf
+# Knowledge contract checks and upstream PDF assets require stable bytes on Windows.
+apps/backend/api-server/schema/knowledge-public.openapi.json text eol=lf
+apps/backend/api-server/schema/knowledge-internal.openapi.json text eol=lf
+apps/desktop/src/lib/api-server/knowledge-contract.generated.ts text eol=lf
+apps/desktop/src/lib/api-server/knowledge.schema.generated.json text eol=lf
+apps/desktop/src-tauri/src/knowledge/api_contract_generated.rs text eol=lf
+apps/desktop/public/pdf.worker.min.mjs -text
+apps/desktop/public/pdfjs/** -text
+# Preserve verbatim upstream licenses, including their original whitespace.
+apps/desktop/public/pdfjs/**/LICENSE* -whitespace
+apps/desktop/tests/e2e/fixtures/knowledge-source.pdf binary

@@ -11,6 +11,7 @@ import {
   parseKnowledgeIngestionList,
   parseKnowledgeIngestionPolicy,
   parseKnowledgeVersionList,
+  parseKnowledgeSchema,
   type KnowledgeBaseDetail,
   type KnowledgeBaseSummary,
   type KnowledgeDeletion,
@@ -19,6 +20,13 @@ import {
   type KnowledgeDocumentVersion,
   type KnowledgeIngestion,
   type KnowledgeIngestionPolicy,
+} from "./knowledge-contract";
+import type {
+  KnowledgeBaseOrderCommand,
+  KnowledgeDocumentPatch,
+  KnowledgeChunkQuery,
+  KnowledgeChunkMutationCommand,
+  KnowledgeDocumentBatchCommand,
 } from "./knowledge-contract";
 
 export type KnowledgeClientErrorCategory =
@@ -107,6 +115,176 @@ export class KnowledgeClient {
     this.publicAccessToken = connection.publicAccessToken;
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
     this.timeoutMs = options.timeoutMs ?? 10_000;
+  }
+
+  private documentPath(base: string, document: string) {
+    return `/api/v1/knowledge-bases/${assertKnowledgeId(base)}/documents/${assertKnowledgeId(document)}`;
+  }
+
+  getKnowledgeBaseOrder(options?: KnowledgeRequestOptions) {
+    return this.request("/api/v1/knowledge-bases/order", {
+      method: "GET",
+      parse: (value) => parseKnowledgeSchema("KnowledgeBaseOrderView", value),
+      signal: options?.signal,
+    });
+  }
+  reorderKnowledgeBases(
+    command: KnowledgeBaseOrderCommand,
+    idempotencyKey = crypto.randomUUID(),
+  ) {
+    return this.request("/api/v1/knowledge-bases/order", {
+      method: "PUT",
+      body: command,
+      headers: { "Idempotency-Key": assertKnowledgeId(idempotencyKey) },
+      parse: (value) => parseKnowledgeSchema("KnowledgeBaseOrderView", value),
+    });
+  }
+  patchKnowledgeDocument(
+    base: string,
+    document: string,
+    command: KnowledgeDocumentPatch,
+    idempotencyKey = crypto.randomUUID(),
+  ) {
+    return this.request(this.documentPath(base, document), {
+      method: "PATCH",
+      body: command,
+      headers: { "Idempotency-Key": assertKnowledgeId(idempotencyKey) },
+      parse: parseKnowledgeDocumentDetail,
+    });
+  }
+  getKnowledgeDocumentInfo(
+    base: string,
+    document: string,
+    options?: KnowledgeRequestOptions,
+  ) {
+    return this.request(this.documentPath(base, document) + "/info", {
+      method: "GET",
+      parse: (value) => parseKnowledgeSchema("KnowledgeDocumentInfo", value),
+      signal: options?.signal,
+    });
+  }
+  listKnowledgeChunks(
+    base: string,
+    document: string,
+    query: KnowledgeChunkQuery,
+    options?: KnowledgeRequestOptions,
+  ) {
+    const parameters = new URLSearchParams();
+    for (const [key, value] of Object.entries(query)) {
+      if (value === undefined || value === null || value === "") continue;
+      for (const item of Array.isArray(value) ? value : [value])
+        parameters.append(key, String(item));
+    }
+    return this.request(
+      this.documentPath(base, document) + `/chunks?${parameters}`,
+      {
+        method: "GET",
+        parse: (value) => parseKnowledgeSchema("KnowledgeChunkPage", value),
+        signal: options?.signal,
+      },
+    );
+  }
+  mutateKnowledgeChunks(
+    base: string,
+    document: string,
+    command: KnowledgeChunkMutationCommand,
+    idempotencyKey = crypto.randomUUID(),
+  ) {
+    return this.request(
+      this.documentPath(base, document) + "/chunk-mutations",
+      {
+        method: "POST",
+        body: command,
+        headers: { "Idempotency-Key": assertKnowledgeId(idempotencyKey) },
+        parse: (value) => parseKnowledgeSchema("KnowledgeOperationView", value),
+      },
+    );
+  }
+  mutateKnowledgeDocuments(
+    base: string,
+    command: KnowledgeDocumentBatchCommand,
+    idempotencyKey = crypto.randomUUID(),
+  ) {
+    return this.request(
+      `/api/v1/knowledge-bases/${assertKnowledgeId(base)}/document-batch-operations`,
+      {
+        method: "POST",
+        body: command,
+        headers: { "Idempotency-Key": assertKnowledgeId(idempotencyKey) },
+        parse: (value) => parseKnowledgeSchema("KnowledgeOperationView", value),
+      },
+    );
+  }
+  getKnowledgeOperation(id: string, options?: KnowledgeRequestOptions) {
+    return this.request(
+      `/api/v1/knowledge-operations/${assertKnowledgeId(id)}`,
+      {
+        method: "GET",
+        parse: (value) => parseKnowledgeSchema("KnowledgeOperationView", value),
+        signal: options?.signal,
+      },
+    );
+  }
+  getKnowledgePreview(
+    base: string,
+    document: string,
+    version: string,
+    options?: KnowledgeRequestOptions,
+  ) {
+    return this.request(
+      this.documentPath(base, document) +
+        `/previews/${assertKnowledgeId(version)}`,
+      {
+        method: "GET",
+        parse: (value) => parseKnowledgeSchema("KnowledgePreviewView", value),
+        signal: options?.signal,
+      },
+    );
+  }
+  getKnowledgeAssetRequest(
+    base: string,
+    document: string,
+    version: string,
+    asset: string,
+  ) {
+    return {
+      url:
+        this.apiServerUrl +
+        this.documentPath(base, document) +
+        `/versions/${assertKnowledgeId(version)}/assets/${assertKnowledgeId(asset)}`,
+      headers: { Authorization: `Bearer ${this.publicAccessToken}` },
+    };
+  }
+  async readKnowledgeAsset(
+    base: string,
+    document: string,
+    version: string,
+    asset: string,
+    options?: KnowledgeRequestOptions,
+  ) {
+    const request = this.getKnowledgeAssetRequest(
+      base,
+      document,
+      version,
+      asset,
+    );
+    const response = await this.fetchImpl(request.url, {
+      headers: request.headers,
+      signal: options?.signal,
+      redirect: "error",
+    });
+    if (!response.ok)
+      throw new KnowledgeClientError(categoryForStatus(response.status));
+    const media = (response.headers.get("content-type") ?? "").split(";")[0];
+    if (
+      !media ||
+      !/^(application\/(json|pdf)|image\/(png|jpeg|webp|gif|bmp|jp2)|text\/html)$/u.test(
+        media,
+      ) ||
+      !/^"[a-f0-9]{64}"$/u.test(response.headers.get("etag") ?? "")
+    )
+      throw new KnowledgeClientError("contractViolation", false);
+    return response;
   }
 
   getIngestionPolicy(
@@ -286,11 +464,11 @@ export class KnowledgeClient {
     );
   }
 
-  confirmKnowledgeIngestion(
+  cancelKnowledgeIngestion(
     jobId: string,
     options?: KnowledgeRequestOptions,
   ): Promise<KnowledgeIngestion> {
-    return this.ingestionCommand(jobId, "confirm", options);
+    return this.ingestionCommand(jobId, "cancel", options);
   }
 
   retryKnowledgeIngestion(
@@ -302,7 +480,7 @@ export class KnowledgeClient {
 
   private ingestionCommand(
     jobId: string,
-    action: "confirm" | "retry",
+    action: "cancel" | "retry",
     options?: KnowledgeRequestOptions,
   ) {
     return this.request(
@@ -310,6 +488,7 @@ export class KnowledgeClient {
       {
         method: "POST",
         body: {},
+        headers: { "Idempotency-Key": crypto.randomUUID() },
         parse: parseKnowledgeIngestion,
         signal: options?.signal,
       },
@@ -319,7 +498,7 @@ export class KnowledgeClient {
   private async request<T>(
     path: string,
     options: {
-      readonly method: "GET" | "POST" | "PATCH" | "DELETE";
+      readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
       readonly body?: unknown;
       readonly headers?: Readonly<Record<string, string>>;
       readonly parse: (value: unknown) => T;

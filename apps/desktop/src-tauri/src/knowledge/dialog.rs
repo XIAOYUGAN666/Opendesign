@@ -10,6 +10,13 @@ pub(crate) type KnowledgeDialogFuture<'a> =
 
 pub(crate) trait KnowledgeFileDialog: Send + Sync + 'static {
     fn pick_files(&self, extensions: Vec<String>) -> KnowledgeDialogFuture<'_>;
+    fn save_file(&self, _filename: String) -> KnowledgeDialogFuture<'_> {
+        Box::pin(async {
+            Err(KnowledgeCommandError::for_category(
+                KnowledgeErrorCategory::DialogFailure,
+            ))
+        })
+    }
 }
 
 pub(crate) struct NativeKnowledgeFileDialog {
@@ -23,6 +30,30 @@ impl NativeKnowledgeFileDialog {
 }
 
 impl KnowledgeFileDialog for NativeKnowledgeFileDialog {
+    fn save_file(&self, filename: String) -> KnowledgeDialogFuture<'_> {
+        let app = self.app.clone();
+        Box::pin(async move {
+            let (sender, receiver) = oneshot::channel();
+            app.dialog()
+                .file()
+                .set_file_name(filename)
+                .save_file(move |selected| {
+                    let result = selected
+                        .map(|item| {
+                            item.into_path().map(|path| vec![path]).map_err(|_| {
+                                KnowledgeCommandError::for_category(
+                                    KnowledgeErrorCategory::DialogFailure,
+                                )
+                            })
+                        })
+                        .transpose();
+                    let _ = sender.send(result);
+                });
+            receiver.await.map_err(|_| {
+                KnowledgeCommandError::for_category(KnowledgeErrorCategory::DialogFailure)
+            })?
+        })
+    }
     fn pick_files(&self, extensions: Vec<String>) -> KnowledgeDialogFuture<'_> {
         let app = self.app.clone();
         Box::pin(async move {

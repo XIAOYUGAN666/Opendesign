@@ -104,5 +104,22 @@
   ],
   "pending_gates": [
     "native-picker-and-path-secrecy-release-smoke"
-  ]
+  ],
+  "current_qualification": {
+    "date": "2026-11-02",
+    "sdk_distribution": "mineru-open-sdk",
+    "sdk_version": "0.2.5",
+    "requested_document_model": "vlm",
+    "reported_output_versions": [
+      "3.4.4"
+    ],
+    "reported_backends": [
+      "hybrid",
+      "office"
+    ],
+    "observed_v2_shape": "page-grouped arrays of typed content objects",
+    "format_cases_passed": 16,
+    "rich_pdf_passed": true,
+    "scope": "Synthetic format upload, polling and complete archive checks; not application pipeline or retrieval acceptance."
+  }
 }

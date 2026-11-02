@@ -267,6 +267,35 @@ at a maintenance database. Do not place credentials or actual URLs in reports.
 
 ## Official references
 
+## 2026-11-02 current format qualification
+
+After network routing was repaired, the unmodified SDK upload/poll/download/ZIP
+probe passed for all 16 supported input-format cases and the rich synthetic PDF
+(17 passed). The installed SDK is 0.2.5; task metadata reported engine 3.4.4,
+with hybrid/office backends. This is cloud metadata, not a claim that public
+release-3.0.0 source is the same deployed engine.
+
+Current V2 output is a list of page lists; block fields are inside `content`.
+Observed types include paragraph, title, image, chart, table, equation_interline,
+code, page_header, page_footer and page_number. The full 16-type mapping also
+uses official documented structures; this run did not emit every declared type.
+The synthetic field-variant manifest records optional/empty fields separately
+from captured producer evidence. No cloud archive is committed as a fixture.
+
+Archives supplied full Markdown, layout JSON and V2 lists; HTML also supplied
+main.html. No origin.pdf was observed. Therefore an Office/image full PDF preview
+must not be inferred from successful parsing. Source availability and application
+publication, embeddings, current-version retrieval and native viewing remain
+separate gates.
+
+2026-11-02 current-model live gate `test_current_revision_edit_and_exclusion_reach_real_retrieval`
+passed with actual MinerU/OpenAI/OpenRouter/Qdrant: synthetic PDF publication,
+edited text retrieved from the new current version, then all-disabled content
+excluded from retrieval. It owns a disposable PostgreSQL database and a unique
+collection; it does not reuse the deleted developer corpus. The final rerun took
+63.90 seconds. This does not prove the Windows OS picker/save dialogs or emission
+of all 16 documented producer types.
+
 - [MinerU Precision API](https://mineru.net/doc/docs/)
 - [Official Python SDK](https://github.com/opendatalab/MinerU-Ecosystem/tree/main/sdk/python)
 - [OpenRouter embeddings OpenAPI](https://openrouter.ai/openapi.json)

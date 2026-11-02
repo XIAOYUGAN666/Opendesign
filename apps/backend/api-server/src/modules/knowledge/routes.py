@@ -3,7 +3,8 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query, status
+from fastapi import APIRouter, Depends, Header, Query, Request, status
+from fastapi.responses import StreamingResponse
 
 from src.infrastructure.auth.principals import Principal, require_public_principal
 from src.interfaces.api.dependencies import get_knowledge_service
@@ -12,18 +13,155 @@ from src.modules.knowledge.schemas import (
     EmptyKnowledgeCommand,
     KnowledgeBaseCreate,
     KnowledgeBaseDetailView,
+    KnowledgeBaseOrderCommand,
+    KnowledgeBaseOrderView,
     KnowledgeBasePatch,
     KnowledgeBaseView,
+    KnowledgeChunkMutationCommand,
+    KnowledgeChunkPage,
+    KnowledgeChunkQuery,
+    KnowledgeDocumentBatchCommand,
     KnowledgeDocumentDetailView,
+    KnowledgeDocumentInfo,
+    KnowledgeDocumentPatch,
     KnowledgeDocumentVersionView,
     KnowledgeDocumentView,
+    KnowledgeDownloadView,
     KnowledgeIngestionPolicyView,
     KnowledgeIngestionView,
+    KnowledgeOperationView,
+    KnowledgePreviewView,
     UrlIngestionRequest,
 )
 from src.modules.knowledge.service import KnowledgeService
 
 router = APIRouter(tags=["knowledge"], dependencies=[Depends(require_public_principal)])
+
+
+@router.get(
+    "/knowledge-bases/{knowledge_base_id}/documents/{document_id}/versions/{version_id}/download",
+    response_model=KnowledgeDownloadView,
+)
+async def get_download(
+    knowledge_base_id: UUID,
+    document_id: UUID,
+    version_id: UUID,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> KnowledgeDownloadView:
+    return await service.get_download(knowledge_base_id, document_id, version_id)
+
+
+@router.patch(
+    "/knowledge-bases/{knowledge_base_id}/documents/{document_id}",
+    response_model=KnowledgeDocumentDetailView,
+)
+async def patch_document(
+    knowledge_base_id: UUID,
+    document_id: UUID,
+    command: KnowledgeDocumentPatch,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+    idempotency_key: Annotated[UUID, Header(alias="Idempotency-Key")],
+) -> KnowledgeDocumentDetailView:
+    return await service.patch_document(knowledge_base_id, document_id, command, idempotency_key)
+
+
+@router.get(
+    "/knowledge-bases/{knowledge_base_id}/documents/{document_id}/info",
+    response_model=KnowledgeDocumentInfo,
+)
+async def get_document_info(
+    knowledge_base_id: UUID,
+    document_id: UUID,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> KnowledgeDocumentInfo:
+    return await service.get_document_info(knowledge_base_id, document_id)
+
+
+@router.post(
+    "/knowledge-bases/{knowledge_base_id}/document-batch-operations",
+    response_model=KnowledgeOperationView,
+    status_code=202,
+)
+async def document_batch(
+    knowledge_base_id: UUID,
+    command: KnowledgeDocumentBatchCommand,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+    idempotency_key: Annotated[UUID, Header(alias="Idempotency-Key")],
+) -> KnowledgeOperationView:
+    return await service.submit_document_batch(knowledge_base_id, command, idempotency_key)
+
+
+@router.get(
+    "/knowledge-bases/{knowledge_base_id}/documents/{document_id}/previews/{version_id}",
+    response_model=KnowledgePreviewView,
+)
+async def get_preview(
+    knowledge_base_id: UUID,
+    document_id: UUID,
+    version_id: UUID,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> KnowledgePreviewView:
+    return await service.get_preview(knowledge_base_id, document_id, version_id)
+
+
+@router.get(
+    "/knowledge-bases/{knowledge_base_id}/documents/{document_id}/versions/{version_id}/assets/{asset_id}",
+    response_class=StreamingResponse,
+)
+async def get_asset(
+    knowledge_base_id: UUID,
+    document_id: UUID,
+    version_id: UUID,
+    asset_id: UUID,
+    request: Request,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> StreamingResponse:
+    from src.modules.knowledge.assets import stream_asset
+
+    asset = await service.get_asset(knowledge_base_id, document_id, version_id, asset_id)
+    return await stream_asset(
+        service.artifact_store(),
+        asset,
+        request.headers.get("range"),
+        request.headers.get("if-range"),
+    )
+
+
+@router.get(
+    "/knowledge-bases/{knowledge_base_id}/documents/{document_id}/chunks",
+    response_model=KnowledgeChunkPage,
+)
+async def list_chunks(
+    knowledge_base_id: UUID,
+    document_id: UUID,
+    query: Annotated[KnowledgeChunkQuery, Query()],
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> KnowledgeChunkPage:
+    return await service.list_chunks(knowledge_base_id, document_id, query)
+
+
+@router.post(
+    "/knowledge-bases/{knowledge_base_id}/documents/{document_id}/chunk-mutations",
+    response_model=KnowledgeOperationView,
+    status_code=202,
+)
+async def mutate_chunks(
+    knowledge_base_id: UUID,
+    document_id: UUID,
+    command: KnowledgeChunkMutationCommand,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+    idempotency_key: Annotated[UUID, Header(alias="Idempotency-Key")],
+) -> KnowledgeOperationView:
+    return await service.submit_chunk_mutation(
+        knowledge_base_id, document_id, command, idempotency_key
+    )
+
+
+@router.get("/knowledge-operations/{operation_id}", response_model=KnowledgeOperationView)
+async def get_operation(
+    operation_id: UUID, service: Annotated[KnowledgeService, Depends(get_knowledge_service)]
+) -> KnowledgeOperationView:
+    return await service.get_operation(operation_id)
 
 
 @router.get("/knowledge-ingestion-policy", response_model=KnowledgeIngestionPolicyView)
@@ -55,6 +193,22 @@ async def list_knowledge_bases(
 ) -> list[KnowledgeBaseView]:
     del principal
     return await service.list_bases(include_deleting=include_deleting)
+
+
+@router.get("/knowledge-bases/order", response_model=KnowledgeBaseOrderView)
+async def get_base_order(
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> KnowledgeBaseOrderView:
+    return await service.get_base_order()
+
+
+@router.put("/knowledge-bases/order", response_model=KnowledgeBaseOrderView)
+async def reorder_bases(
+    request: KnowledgeBaseOrderCommand,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+    idempotency_key: Annotated[UUID, Header(alias="Idempotency-Key")],
+) -> KnowledgeBaseOrderView:
+    return await service.reorder_bases(request, idempotency_key)
 
 
 @router.get("/knowledge-bases/{knowledge_base_id}", response_model=KnowledgeBaseDetailView)
@@ -155,20 +309,6 @@ async def list_knowledge_versions(
     return await service.list_versions(knowledge_base_id, document_id)
 
 
-@router.post(
-    "/knowledge-ingestions/{job_id}/confirm",
-    response_model=KnowledgeIngestionView,
-)
-async def confirm_knowledge_ingestion(
-    job_id: UUID,
-    command: EmptyKnowledgeCommand,
-    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
-    principal: Annotated[Principal, Depends(require_public_principal)],
-) -> KnowledgeIngestionView:
-    del command, principal
-    return await service.confirm_ingestion(job_id)
-
-
 @router.get(
     "/knowledge-ingestions/{job_id}",
     response_model=KnowledgeIngestionView,
@@ -182,6 +322,17 @@ async def get_knowledge_ingestion(
     return await service.get_ingestion(job_id)
 
 
+@router.post("/knowledge-ingestions/{job_id}/cancel", response_model=KnowledgeIngestionView)
+async def cancel_ingestion(
+    job_id: UUID,
+    command: EmptyKnowledgeCommand,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+    idempotency_key: Annotated[UUID, Header(alias="Idempotency-Key")],
+) -> KnowledgeIngestionView:
+    del command
+    return await service.cancel_ingestion(job_id, idempotency_key)
+
+
 @router.post(
     "/knowledge-ingestions/{job_id}/retry",
     response_model=KnowledgeIngestionView,
@@ -191,9 +342,10 @@ async def retry_knowledge_ingestion(
     command: EmptyKnowledgeCommand,
     service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
     principal: Annotated[Principal, Depends(require_public_principal)],
+    idempotency_key: Annotated[UUID, Header(alias="Idempotency-Key")],
 ) -> KnowledgeIngestionView:
     del command, principal
-    return await service.retry_ingestion(job_id)
+    return await service.retry_ingestion(job_id, idempotency_key)
 
 
 @router.post(

@@ -1,31 +1,44 @@
 "use client";
-
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-
+import {
+  SearchIcon,
+  MoreHorizontalIcon,
+  PencilIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { useApiServerRuntime } from "@/components/api-server-provider";
-import { KnowledgeEmptyState } from "@/components/knowledge/catalog/knowledge-empty-state";
-import { KnowledgeFormDialog } from "@/components/knowledge/catalog/knowledge-form-dialog";
-import { KnowledgeList } from "@/components/knowledge/catalog/knowledge-list";
-import { DocumentTable } from "@/components/knowledge/detail/document-table";
-import { KnowledgeHeader } from "@/components/knowledge/detail/knowledge-header";
-import { IngestionList } from "@/components/knowledge/ingestion/ingestion-list";
-import { SourcePanel } from "@/components/knowledge/ingestion/source-panel";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty";
+import { KnowledgeList } from "./catalog/knowledge-list";
+import { KnowledgeFormDialog } from "./catalog/knowledge-form-dialog";
+import { KnowledgeHeader } from "./detail/knowledge-header";
+import { DocumentTable } from "./detail/document-table";
+import { SourceDialog } from "./ingestion/source-dialog";
+import { DeleteDialog } from "./shared/delete-dialog";
+import { DocumentReader } from "./reader/document-reader";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Toaster, toast } from "@/components/ui/toast";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+} from "@/components/ui/select";
+import {
+  InputGroup,
+  InputGroupInput,
+  InputGroupAddon,
+} from "@/components/ui/input-group";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
 import { useKnowledgeCatalog } from "@/hooks/use-knowledge-catalog";
 import { useKnowledgeDetail } from "@/hooks/use-knowledge-detail";
 import { useKnowledgeIngestions } from "@/hooks/use-knowledge-ingestions";
@@ -35,206 +48,416 @@ import {
   type KnowledgeIngestion,
   type KnowledgeIngestionPolicy,
 } from "@/lib/api-server/knowledge-contract";
-import { pickKnowledgeFiles } from "@/lib/desktop/knowledge";
+import {
+  pickKnowledgeFiles,
+  saveKnowledgeDocument,
+} from "@/lib/desktop/knowledge";
 
-function validId(value: string | null) {
+function valid(value: string | null) {
   try {
     return value ? assertKnowledgeId(value) : null;
   } catch {
     return null;
   }
 }
-
+class PartialOperation extends Error {
+  constructor(readonly count: number) {
+    super("Partial operation");
+  }
+}
 export function KnowledgePage() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const api = useApiServerRuntime();
+  return (
+    <Toaster>
+      <KnowledgeContent />
+    </Toaster>
+  );
+}
+function KnowledgeContent() {
+  const router = useRouter(),
+    parameters = useSearchParams(),
+    api = useApiServerRuntime();
   const catalog = useKnowledgeCatalog();
-  const requestedId = validId(searchParams.get("base"));
-  const selectedId =
-    requestedId && catalog.byId.has(requestedId) ? requestedId : null;
-  const detail = useKnowledgeDetail(selectedId);
+  const baseId = valid(parameters.get("base"));
+  const detail = useKnowledgeDetail(baseId);
+  const documentId = valid(parameters.get("document"));
+  const connection = api.state.phase === "ready" ? api.state.connection : null;
   const client = useMemo(
-    () =>
-      api.state.phase === "ready"
-        ? new KnowledgeClient(api.state.connection)
-        : null,
-    [api.state],
+    () => (connection ? new KnowledgeClient(connection) : null),
+    [connection],
   );
-  const [policyState, setPolicyState] = useState<{
-    readonly client: KnowledgeClient;
-    readonly policy: KnowledgeIngestionPolicy;
+  const [search, setSearch] = useState(""),
+    [sort, setSort] = useState("manual");
+  const [rename, setRename] = useState<string | null>(null),
+    [remove, setRemove] = useState<string | null>(null);
+  const [policy, setPolicy] = useState<{
+    client: KnowledgeClient;
+    value: KnowledgeIngestionPolicy;
   } | null>(null);
-  const policy = policyState?.client === client ? policyState.policy : null;
-  const [intakeJobs, setIntakeJobs] = useState<readonly KnowledgeIngestion[]>(
-    [],
-  );
-
+  const [intake, setIntake] = useState<readonly KnowledgeIngestion[]>([]);
+  const ingestions = useKnowledgeIngestions({
+    knowledgeBaseId: baseId,
+    ingestions: intake,
+    enabled: !!client,
+    refreshCatalog: catalog.reload,
+    refreshDetail: detail.reload,
+  });
+  const viewport = useRef<HTMLDivElement | null>(null),
+    scroll = useRef(0);
   useEffect(() => {
     if (!client) return;
     const controller = new AbortController();
     void client
       .getIngestionPolicy({ signal: controller.signal })
-      .then((nextPolicy) => setPolicyState({ client, policy: nextPolicy }))
+      .then((value) => {
+        if (!controller.signal.aborted) setPolicy({ client, value });
+      })
       .catch(() => undefined);
     return () => controller.abort();
   }, [client]);
-
-  const ingestions = useKnowledgeIngestions({
-    knowledgeBaseId: selectedId,
-    ingestions: intakeJobs,
-    enabled: !!client,
-    refreshCatalog: catalog.reload,
-    refreshDetail: detail.reload,
-  });
-
-  async function addUrl(url: string) {
-    if (!client || !selectedId)
-      throw new Error("Knowledge service unavailable");
-    const job = await client.acceptUrlIngestion(selectedId, {
-      url,
-      idempotencyKey: crypto.randomUUID(),
-    });
-    setIntakeJobs((current) => [...current, job]);
-    ingestions.upsert([job]);
+  useEffect(() => {
+    if (!baseId && viewport.current)
+      viewport.current.scrollTop = scroll.current;
+  }, [baseId]);
+  const feedback = useCallback(
+    async (label: string, action: () => Promise<void | boolean>) => {
+      const id = crypto.randomUUID();
+      toast.add({ id, title: `${label}中…`, type: "loading", timeout: 0 });
+      try {
+        const completed = await action();
+        toast.update(id, {
+          title: completed === false ? "已取消" : `${label}成功`,
+          type: completed === false ? "info" : "success",
+          timeout: 3500,
+        });
+      } catch (error) {
+        toast.update(id, {
+          title:
+            error instanceof PartialOperation
+              ? `部分操作未完成：${error.count} 项`
+              : `${label}失败，请重试`,
+          type: error instanceof PartialOperation ? "warning" : "error",
+          timeout: 6000,
+        });
+        throw error;
+      }
+    },
+    [],
+  );
+  const base = detail.base?.id === baseId ? detail.base : null;
+  const selectedDocument = base?.documents.find(
+    (item) => item.id === documentId,
+  );
+  const bases = catalog.bases
+    .filter((base) =>
+      base.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
+    )
+    .slice()
+    .sort((a, b) =>
+      sort === "name"
+        ? a.name.localeCompare(b.name, "zh-CN")
+        : sort === "updated"
+          ? Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
+          : a.sortOrder - b.sortOrder,
+    );
+  const pending = new Set(detail.pendingById);
+  for (const job of ingestions.jobs)
+    if (ingestions.pendingById.has(job.id) && job.documentId)
+      pending.add(job.documentId);
+  const target = catalog.byId.get(rename ?? "");
+  const deleted = catalog.byId.get(remove ?? "");
+  const menu = base ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={<Button size="icon" variant="ghost" aria-label="知识库操作" />}
+      >
+        <MoreHorizontalIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuGroup>
+          <DropdownMenuItem onClick={() => setRename(base.id)}>
+            <PencilIcon />
+            重命名
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => setRemove(base.id)}
+          >
+            <Trash2Icon />
+            删除
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : null;
+  async function download(document: NonNullable<typeof selectedDocument>) {
+    const version =
+      document.currentVersionId ??
+      (await detail.loadDocument(document.id)).versions[0]?.id;
+    if (!baseId || !version) throw new Error("Source unavailable");
+    const result = await saveKnowledgeDocument(baseId, document.id, version);
+    return result === "saved";
   }
-  async function pickFiles() {
-    if (!selectedId) return;
-    const outcome = await pickKnowledgeFiles(selectedId, crypto.randomUUID());
-    if (outcome.outcome === "accepted") {
-      setIntakeJobs((current) => [...current, ...outcome.ingestions]);
-      ingestions.upsert(outcome.ingestions);
-    }
-  }
-
   return (
-    <div className="grid h-full min-h-0 grid-cols-1 overflow-y-auto lg:grid-cols-[18rem_minmax(0,1fr)] lg:overflow-hidden">
-      <aside
-        aria-label="知识库目录"
-        className="flex min-w-0 flex-col gap-3 border-b p-4 lg:overflow-y-auto lg:border-r lg:border-b-0"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="text-2xl font-medium tracking-tight">知识库</h1>
-          <KnowledgeFormDialog
-            onSubmit={async (name) => {
-              const created = await catalog.createBase({ name });
-              router.push(`/knowledge?base=${created.id}`);
-            }}
-          />
-        </div>
-        {catalog.phase === "loading" ? (
-          <div className="flex flex-col gap-2" aria-label="知识库目录加载中">
-            <Skeleton className="h-14 w-full" />
-            <Skeleton className="h-14 w-full" />
+    <div className="h-full min-h-0 min-w-0 overflow-hidden bg-background">
+      {!baseId ? (
+        <div
+          ref={viewport}
+          className="flex h-full flex-col gap-8 overflow-y-auto p-6 lg:p-10"
+        >
+          <KnowledgeHeader title="知识库">
+            <InputGroup className="w-40 lg:w-60">
+              <InputGroupInput
+                aria-label="搜索知识库"
+                placeholder="搜索知识库…"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+              <InputGroupAddon>
+                <SearchIcon />
+              </InputGroupAddon>
+            </InputGroup>
+            <KnowledgeFormDialog
+              onSubmit={async (name) =>
+                feedback("新建知识库", async () => {
+                  await catalog.createBase({ name });
+                })
+              }
+            />
+          </KnowledgeHeader>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-medium">
+              全部知识库
+              <Badge variant="secondary">{catalog.bases.length}</Badge>
+            </div>
+            <Select
+              value={sort}
+              onValueChange={(value) => {
+                if (value) setSort(value);
+              }}
+            >
+              <SelectTrigger aria-label="知识库排序">
+                <SelectValue>
+                  {sort === "manual"
+                    ? "手动排序"
+                    : sort === "updated"
+                      ? "按最近更新排序"
+                      : "按名称排序"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="manual">手动排序</SelectItem>
+                  <SelectItem value="updated">按最近更新排序</SelectItem>
+                  <SelectItem value="name">按名称排序</SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
           </div>
-        ) : catalog.phase === "unavailable" ? (
-          <Alert variant="destructive">
-            <AlertTitle>知识库暂时不可用</AlertTitle>
-            <AlertDescription>
-              <button
-                type="button"
-                className="underline"
-                onClick={() => void catalog.reload()}
-              >
-                重试
-              </button>
-            </AlertDescription>
-          </Alert>
-        ) : catalog.bases.length === 0 ? (
-          <KnowledgeEmptyState />
-        ) : (
-          <KnowledgeList bases={catalog.bases} selectedId={selectedId} />
-        )}
-      </aside>
-      <section
-        aria-label="知识库详情"
-        className="min-h-0 min-w-0 overflow-y-auto p-4 sm:p-6"
-      >
-        {!selectedId ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyTitle>
-                {requestedId ? "找不到这个知识库" : "选择一个知识库"}
-              </EmptyTitle>
-              <EmptyDescription>
-                {requestedId
-                  ? "链接可能已过期，或知识库正在删除。"
-                  : "从左侧目录选择，或新建知识库。"}
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : detail.phase === "loading" || detail.phase === "idle" ? (
-          <Skeleton aria-label="知识库详情加载中" className="h-64 w-full" />
-        ) : detail.phase === "unavailable" || !detail.base ? (
-          <Alert variant="destructive">
-            <AlertTitle>知识库详情不可用</AlertTitle>
-            <AlertDescription>
-              <button
-                type="button"
-                className="underline"
-                onClick={() => void detail.reload()}
-              >
-                重试
-              </button>
-            </AlertDescription>
-          </Alert>
-        ) : (
-          <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-            <Breadcrumb>
-              <BreadcrumbList>
-                <BreadcrumbItem>知识库</BreadcrumbItem>
-                <BreadcrumbSeparator />
-                <BreadcrumbItem>
-                  <BreadcrumbPage>{detail.base.name}</BreadcrumbPage>
-                </BreadcrumbItem>
-              </BreadcrumbList>
-            </Breadcrumb>
-            <KnowledgeHeader
-              key={detail.base.id}
-              base={detail.base}
-              onRename={async (name) => {
-                await catalog.patchBase(detail.base!.id, { name });
-                await detail.reload();
+          {catalog.phase === "unavailable" ? (
+            <Button variant="outline" onClick={() => void catalog.reload()}>
+              读取失败，重试
+            </Button>
+          ) : catalog.phase === "loading" && !catalog.bases.length ? (
+            <Skeleton className="h-40" />
+          ) : (
+            <KnowledgeList
+              bases={bases}
+              manualEnabled={
+                sort === "manual" && !search && !!catalog.orderRevision
+              }
+              onOpen={(id) => {
+                scroll.current = viewport.current?.scrollTop ?? 0;
+                router.push(`/knowledge?base=${id}`);
               }}
-              onDelete={async () => {
-                await catalog.deleteBase(detail.base!.id);
-                router.push("/knowledge");
+              onRename={setRename}
+              onDelete={setRemove}
+              onReorder={async (ids) => {
+                try {
+                  await catalog.reorder(ids);
+                } catch (error) {
+                  toast.add({ title: "排序保存失败", type: "error" });
+                  throw error;
+                }
               }}
             />
-            <SourcePanel
-              policy={policy}
-              disabled={!client || detail.base.state !== "active"}
-              onPickFiles={pickFiles}
-              onAddUrl={addUrl}
-            />
-            <IngestionList
-              jobs={ingestions.jobs}
-              onConfirm={async (id) => {
-                await ingestions.confirm(id);
-              }}
-              onRetry={async (id) => {
-                await ingestions.retry(id);
-              }}
-            />
-            <section aria-labelledby="documents-title">
-              <h3 id="documents-title" className="mb-3 font-medium">
-                文档
-              </h3>
-              {detail.base.documents.length ? (
-                <DocumentTable
-                  documents={detail.base.documents}
-                  loadDocument={detail.loadDocument}
-                  deleteDocument={async (id) => {
-                    await detail.deleteDocument(id);
+          )}
+        </div>
+      ) : base ? (
+        <>
+          <div className={documentId ? "hidden" : "h-full p-6 lg:p-10"}>
+            <DocumentTable
+              title={base.name}
+              documents={base.documents.map((document) => ({
+                ...document,
+                latestIngestion:
+                  ingestions.jobs
+                    .filter((job) => job.documentId === document.id)
+                    .sort(
+                      (a, b) =>
+                        Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
+                    )[0] ?? document.latestIngestion,
+              }))}
+              onBack={() => router.push("/knowledge")}
+              headerMenu={menu}
+              sourceAction={
+                <SourceDialog
+                  policy={policy?.client === client ? policy.value : null}
+                  disabled={!client || base.state !== "active"}
+                  onPickFiles={async () => {
+                    const result = await pickKnowledgeFiles(
+                      base.id,
+                      crypto.randomUUID(),
+                    );
+                    if (result.outcome === "accepted") {
+                      setIntake((previous) => [
+                        ...previous,
+                        ...result.ingestions,
+                      ]);
+                      ingestions.upsert(result.ingestions);
+                      await detail.reload();
+                      toast.add({
+                        title: "文件已接收，开始处理",
+                        type: "info",
+                      });
+                    }
+                  }}
+                  onAddUrl={async (url) => {
+                    if (!client) return;
+                    const job = await client.acceptUrlIngestion(base.id, {
+                      url,
+                      idempotencyKey: crypto.randomUUID(),
+                    });
+                    ingestions.upsert([job]);
+                    await detail.reload();
+                    toast.add({ title: "来源已接收，开始处理", type: "info" });
                   }}
                 />
-              ) : (
-                <p className="text-sm text-muted-foreground">还没有文档。</p>
-              )}
-            </section>
+              }
+              onOpen={(id) =>
+                router.push(`/knowledge?base=${base.id}&document=${id}`)
+              }
+              onPatch={(id, command) =>
+                feedback(
+                  command.displayName ? "重命名" : "更新启用状态",
+                  async () => {
+                    await detail.patchDocument(id, command);
+                  },
+                )
+              }
+              onDelete={(id) =>
+                feedback("删除文档", async () => {
+                  const result = await detail.deleteDocument(id);
+                  if (result.state !== "deleted")
+                    throw new Error("Deletion incomplete");
+                })
+              }
+              onDownload={(document) =>
+                feedback("下载", () => download(document))
+              }
+              onBatch={(command) =>
+                feedback("批量操作", async () => {
+                  const result = await detail.batchDocuments(command);
+                  if (command.action === "download")
+                    for (const item of result.items ?? []) {
+                      if (item.state === "applied") {
+                        const document = base.documents.find(
+                          (document) => document.id === item.targetId,
+                        );
+                        if (document) await download(document);
+                      }
+                    }
+                  if (result.state !== "applied") {
+                    throw new PartialOperation(
+                      (result.items ?? []).filter(
+                        (item) =>
+                          item.state === "failed" || item.state === "conflict",
+                      ).length,
+                    );
+                  }
+                })
+              }
+              onInfo={detail.loadInfo}
+              onCancel={(id) =>
+                feedback("取消处理", async () => {
+                  await ingestions.cancel(id);
+                  await detail.reload();
+                })
+              }
+              onRetry={(id) =>
+                feedback("重新提交处理", async () => {
+                  await ingestions.retry(id);
+                  await detail.reload();
+                })
+              }
+              pendingById={pending}
+            />
           </div>
-        )}
-      </section>
+          {documentId ? (
+            selectedDocument && client ? (
+              <DocumentReader
+                key={documentId}
+                baseId={base.id}
+                document={selectedDocument}
+                client={client}
+                onBack={() => router.push(`/knowledge?base=${base.id}`)}
+              />
+            ) : (
+              <div className="p-10">
+                找不到此文档
+                <Button
+                  variant="link"
+                  onClick={() => router.push(`/knowledge?base=${base.id}`)}
+                >
+                  返回
+                </Button>
+              </div>
+            )
+          ) : null}
+        </>
+      ) : detail.phase === "unavailable" ? (
+        <div className="p-10">
+          <Button onClick={() => void detail.reload()}>读取失败，重试</Button>
+          <Button variant="link" onClick={() => router.push("/knowledge")}>
+            返回
+          </Button>
+        </div>
+      ) : (
+        <Skeleton className="m-8 h-40" />
+      )}
+      {target ? (
+        <KnowledgeFormDialog
+          key={target.id}
+          mode="rename"
+          initialName={target.name}
+          open
+          onOpenChange={(open) => {
+            if (!open) setRename(null);
+          }}
+          onSubmit={(name) =>
+            feedback("重命名", async () => {
+              await catalog.patchBase(target.id, { name });
+              await detail.reload();
+            })
+          }
+        />
+      ) : null}
+      <DeleteDialog
+        label="删除知识库"
+        description={`确定删除“${deleted?.name ?? ""}”及其中的文档、解析产物和索引？此操作无法撤销。`}
+        open={!!remove}
+        onOpenChange={(open) => {
+          if (!open) setRemove(null);
+        }}
+        onDelete={() =>
+          feedback("删除知识库", async () => {
+            if (!remove) return;
+            const result = await catalog.deleteBase(remove);
+            if (result.state !== "deleted")
+              throw new Error("Deletion incomplete");
+            if (baseId === remove) router.push("/knowledge");
+          })
+        }
+      />
     </div>
   );
 }

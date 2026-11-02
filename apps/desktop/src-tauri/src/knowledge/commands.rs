@@ -8,6 +8,99 @@ use super::{
 use crate::api_server::{ApiServerLifecycleSnapshot, ApiServerLifecycleState};
 
 #[tauri::command]
+pub async fn save_knowledge_document(
+    knowledge_base_id: String,
+    document_id: String,
+    version_id: String,
+    app: tauri::AppHandle,
+    api_server: tauri::State<'_, ApiServerLifecycleState>,
+) -> Result<super::types::KnowledgeSaveOutcome, KnowledgeCommandError> {
+    let base = Uuid::parse_str(&knowledge_base_id).map_err(|_| invalid_request())?;
+    let document = Uuid::parse_str(&document_id).map_err(|_| invalid_request())?;
+    let version = Uuid::parse_str(&version_id).map_err(|_| invalid_request())?;
+    let connection = match api_server.snapshot().await {
+        ApiServerLifecycleSnapshot::Ready { connection } => connection,
+        _ => {
+            return Err(KnowledgeCommandError::for_category(
+                KnowledgeErrorCategory::ApiUnavailable,
+            ))
+        }
+    };
+    let client = LocalKnowledgeIntakeClient::new()?;
+    let info = client
+        .download_info(
+            connection.endpoint(),
+            connection.public_access_token.clone(),
+            base,
+            document,
+            version,
+        )
+        .await?;
+    let dialog = NativeKnowledgeFileDialog::new(app);
+    let Some(mut paths) = dialog.save_file(info.filename.clone()).await? else {
+        return Ok(super::types::KnowledgeSaveOutcome::Cancelled);
+    };
+    let destination = paths.pop().ok_or_else(invalid_request)?;
+    client
+        .save_original(
+            connection.endpoint(),
+            connection.public_access_token.clone(),
+            base,
+            document,
+            &info,
+            destination,
+        )
+        .await?;
+    Ok(super::types::KnowledgeSaveOutcome::Saved)
+}
+
+#[tauri::command]
+pub async fn pick_knowledge_chunk_image(
+    knowledge_base_id: String,
+    document_id: String,
+    idempotency_key: String,
+    app: tauri::AppHandle,
+    api_server: tauri::State<'_, ApiServerLifecycleState>,
+) -> Result<super::types::KnowledgeImageOutcome, KnowledgeCommandError> {
+    let base = Uuid::parse_str(&knowledge_base_id).map_err(|_| invalid_request())?;
+    let document = Uuid::parse_str(&document_id).map_err(|_| invalid_request())?;
+    let key = Uuid::parse_str(&idempotency_key).map_err(|_| invalid_request())?;
+    let connection = match api_server.snapshot().await {
+        ApiServerLifecycleSnapshot::Ready { connection } => connection,
+        _ => {
+            return Err(KnowledgeCommandError::for_category(
+                KnowledgeErrorCategory::ApiUnavailable,
+            ))
+        }
+    };
+    let dialog = NativeKnowledgeFileDialog::new(app);
+    let Some(mut paths) = dialog
+        .pick_files(vec![
+            "png".into(),
+            "jpg".into(),
+            "jpeg".into(),
+            "webp".into(),
+        ])
+        .await?
+    else {
+        return Ok(super::types::KnowledgeImageOutcome::Cancelled);
+    };
+    if paths.len() != 1 {
+        return Err(KnowledgeCommandError::for_category(
+            KnowledgeErrorCategory::SelectionRejected,
+        ));
+    }
+    let path = paths.pop().ok_or_else(invalid_request)?;
+    let token = api_server
+        .internal_access_token()
+        .map_err(|_| KnowledgeCommandError::for_category(KnowledgeErrorCategory::ApiUnavailable))?;
+    let asset = LocalKnowledgeIntakeClient::new()?
+        .submit_image(connection.endpoint(), token, base, document, key, path)
+        .await?;
+    Ok(super::types::KnowledgeImageOutcome::Accepted { asset })
+}
+
+#[tauri::command]
 pub async fn pick_knowledge_files(
     knowledge_base_id: String,
     idempotency_key: String,
@@ -84,7 +177,7 @@ fn validate_selection(
     let Some(paths) = selected.filter(|paths| !paths.is_empty()) else {
         return Ok(None);
     };
-    if paths.len() > usize::from(policy.max_files_per_selection)
+    if paths.len() > usize::try_from(policy.max_files_per_selection).unwrap_or(0)
         || paths.iter().any(|path| !policy.accepts_path(path))
     {
         return Err(KnowledgeCommandError::for_category(
@@ -117,7 +210,6 @@ mod tests {
             provider_submission_bytes: 1,
             provider_submission_pages: 1,
             pdf_auto_segmentation: true,
-            segment_confirmation_threshold: 5,
         }
     }
 

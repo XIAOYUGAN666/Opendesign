@@ -44,6 +44,56 @@ def _clear(database_url: str) -> None:
     engine.dispose()
 
 
+def test_catalog_order_uses_complete_set_and_current_revision(
+    postgres_url: str, tmp_path: Path
+) -> None:
+    from uuid import uuid4
+
+    command.upgrade(_config(postgres_url), "head")
+    app = create_app(_settings(postgres_url, tmp_path))
+    with TestClient(app) as client:
+        for name in ("A", "B", "C"):
+            assert (
+                client.post(
+                    "/api/v1/knowledge-bases", headers=HEADERS, json={"name": name}
+                ).status_code
+                == 201
+            )
+        response = client.get("/api/v1/knowledge-bases/order", headers=HEADERS)
+        assert response.status_code == 200
+        current = response.json()
+        ids = list(reversed(current["baseIds"]))
+        headers = {**HEADERS, "Idempotency-Key": str(uuid4())}
+        response = client.put(
+            "/api/v1/knowledge-bases/order",
+            headers=headers,
+            json={"baseIds": ids, "expectedOrderRevision": current["orderRevision"]},
+        )
+        assert response.status_code == 200 and response.json()["baseIds"] == ids
+        assert (
+            client.put(
+                "/api/v1/knowledge-bases/order",
+                headers=headers,
+                json={
+                    "baseIds": current["baseIds"],
+                    "expectedOrderRevision": current["orderRevision"],
+                },
+            ).status_code
+            == 409
+        )
+        assert (
+            client.put(
+                "/api/v1/knowledge-bases/order",
+                headers=headers,
+                json={
+                    "baseIds": ids[:-1],
+                    "expectedOrderRevision": response.json()["orderRevision"],
+                },
+            ).status_code
+            == 409
+        )
+
+
 def test_catalog_create_order_detail_and_patch(postgres_url: str, tmp_path: Path) -> None:
     command.upgrade(_config(postgres_url), "head")
     _clear(postgres_url)

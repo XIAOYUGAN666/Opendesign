@@ -178,6 +178,14 @@ class VectorStorePort(Protocol):
 
     async def delete_base(self, knowledge_base_id: UUID) -> None: ...
 
+    async def delete_version(
+        self, knowledge_base_id: UUID, document_id: UUID, version_id: UUID
+    ) -> None: ...
+
+    async def count_version(
+        self, knowledge_base_id: UUID, document_id: UUID, version_id: UUID
+    ) -> int: ...
+
 
 @dataclass(frozen=True, slots=True)
 class KnowledgeIntegrations:

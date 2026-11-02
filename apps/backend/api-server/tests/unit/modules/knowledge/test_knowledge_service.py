@@ -23,4 +23,4 @@ def test_ingestion_policy_is_derived_from_qualified_policy() -> None:
     assert view.provider_submission_bytes == MINERU_POLICY.max_submission_bytes
     assert view.provider_submission_pages == MINERU_POLICY.max_submission_pages
     assert view.pdf_auto_segmentation is True
-    assert view.segment_confirmation_threshold == 5
+    assert "segmentConfirmationThreshold" not in view.model_dump(by_alias=True)

@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import mimetypes
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import PurePosixPath
 from typing import Literal, Protocol
@@ -13,6 +15,7 @@ from pydantic import SecretStr
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from src.modules.knowledge.artifacts.manifest import ArtifactRecord, write_publication_manifest
 from src.modules.knowledge.artifacts.store import (
     ArtifactIds,
     ArtifactReference,
@@ -75,11 +78,14 @@ from src.modules.knowledge.ingestion.stages.parse import MinerUParseStage, Miner
 from src.modules.knowledge.ingestion.worker import KnowledgeWorker
 from src.modules.knowledge.integrations.mineru import SourceSegmentInput
 from src.modules.knowledge.integrations.qdrant import KnowledgePoint, PointVerification
+from src.modules.knowledge.management import prepare_initial_snapshot, seed_initial_revision
 from src.modules.knowledge.models import (
     KnowledgeDocument,
     KnowledgeDocumentVersion,
     KnowledgeIngestionJob,
 )
+from src.modules.knowledge.previews import prepare_preview_artifacts
+from src.modules.knowledge.revisions import KnowledgeRevisionPublisher
 
 
 class CoverageIncompleteError(RuntimeError):
@@ -121,7 +127,10 @@ class CoverageVerifier:
             )
         except (KeyError, TypeError, ValueError):
             raise CoverageIncompleteError() from None
-        return CoverageSummary(len(blocks), len(chunks), len(points))
+        logical_count = len(chunks) + len(
+            {point.payload.block_id for point in points if point.payload.chunk_id is None}
+        )
+        return CoverageSummary(len(blocks), logical_count, len(points))
 
     @staticmethod
     def _verify(
@@ -134,7 +143,7 @@ class CoverageVerifier:
         verification: PointVerification,
         artifacts_verified: bool,
     ) -> None:
-        if not artifacts_verified or not blocks or not chunks or not points:
+        if not artifacts_verified or not blocks or not points:
             raise ValueError("missing coverage input")
         block_map = {block.block_id: block for block in blocks}
         chunk_map = {chunk.chunk_id: chunk for chunk in chunks}
@@ -216,6 +225,7 @@ class PipelineJob:
     stage: IngestionStage
     attempt: int
     checkpoint_json: dict[str, object]
+    generation: UUID | None = None
     source_kind: SourceKind = SourceKind.LOCAL_FILE
     display_name: str = "source"
     source_url_sha256: str | None = None
@@ -315,6 +325,7 @@ class MinerUPipelineStageRunner:
                             job.display_name,
                             job.source_url_sha256,
                         ),
+                        generation=job.generation,
                     )
                 else:
                     if self.source_loader is None:
@@ -326,9 +337,10 @@ class MinerUPipelineStageRunner:
                         job.id,
                         ids,
                         self.source_loader.load_files(job),
+                        generation=job.generation,
                     )
             else:
-                result = await self.stage.resume(job.id, ids)
+                result = await self.stage.resume(job.id, ids, generation=job.generation)
         except MinerUStageError as error:
             raise PipelineStageFailure(
                 error.category,
@@ -1192,6 +1204,9 @@ class IndexingPipelineStageRunner:
             result = await self.stage.index(source, state.chunks, state.blocks, embeddings)
             ledger = update_indexing_coverage(state.ledger, result.points)
             ids = ArtifactIds(job.knowledge_base_id, job.document_id, job.version_id)
+            management_record = prepare_initial_snapshot(
+                self.store, ids, result.points, state.blocks
+            )
             coverage_record = self.store.write_immutable(
                 ids,
                 PurePosixPath("manifests/coverage.indexed.json"),
@@ -1230,6 +1245,7 @@ class IndexingPipelineStageRunner:
                     checkpoint.artifacts,
                     coverage_record,
                     manifest_record,
+                    management_record,
                 ),
                 counts={**checkpoint.counts, "pointCount": len(result.points)},
                 vector_names=vector_names,
@@ -1268,6 +1284,40 @@ class IndexingPipelineStageRunner:
                 verification=verification,
                 artifacts_verified=True,
             )
+            source_hash = job.checkpoint_json.get("artifactManifestSha256")
+            if not isinstance(source_hash, str):
+                raise CoverageIncompleteError()
+            preview_records = prepare_preview_artifacts(
+                self.store,
+                ArtifactIds(job.knowledge_base_id, job.document_id, job.version_id),
+                source_hash,
+                tuple(
+                    ArtifactRecord(
+                        PurePosixPath(item.relative_path),
+                        mimetypes.guess_type(item.relative_path)[0] or "application/octet-stream",
+                        "pipeline",
+                        item.size_bytes,
+                        item.sha256,
+                    )
+                    for item in checkpoint.artifacts
+                ),
+            )
+            publication_record = write_publication_manifest(
+                self.store,
+                ArtifactIds(job.knowledge_base_id, job.document_id, job.version_id),
+                source_hash,
+                preview_records
+                + tuple(
+                    ArtifactRecord(
+                        PurePosixPath(item.relative_path),
+                        mimetypes.guess_type(item.relative_path)[0] or "application/octet-stream",
+                        "pipeline",
+                        item.size_bytes,
+                        item.sha256,
+                    )
+                    for item in checkpoint.artifacts
+                ),
+            )
             cache_record.path.unlink(missing_ok=True)
         except PipelineStageFailure:
             raise
@@ -1283,7 +1333,9 @@ class IndexingPipelineStageRunner:
             progress=97,
             checkpoint=IngestionCheckpoint(
                 stage=IngestionStage.COVERAGE_VERIFIED,
-                artifacts=checkpoint.artifacts,
+                artifacts=_merge_checkpoint_artifacts(
+                    checkpoint.artifacts, *preview_records, publication_record
+                ),
                 counts={
                     "blockCount": summary.block_count,
                     "chunkCount": summary.chunk_count,
@@ -1328,7 +1380,7 @@ class PipelineArtifactLoader:
             if "schemaVersion" in raw_ledger:
                 raw_ledger["schema_version"] = raw_ledger.pop("schemaVersion")
             ledger = CoverageLedger.model_validate(raw_ledger)
-            if not blocks or not chunks or not ledger.entries:
+            if not blocks or not ledger.entries:
                 raise ValueError("chunked recovery artifacts are empty")
             return ChunkedPipelineState(blocks, chunks, ledger)
         except PipelineStageFailure:
@@ -1378,7 +1430,7 @@ class PipelineArtifactLoader:
             if "schemaVersion" in raw_ledger:
                 raw_ledger["schema_version"] = raw_ledger.pop("schemaVersion")
             ledger = CoverageLedger.model_validate(raw_ledger)
-            if not blocks or not chunks or not ledger.entries:
+            if not blocks or not ledger.entries:
                 raise ValueError("embedded recovery artifacts are empty")
             return ChunkedPipelineState(blocks, chunks, ledger)
         except PipelineStageFailure:
@@ -1405,7 +1457,7 @@ class PipelineArtifactLoader:
             if "schemaVersion" in raw_ledger:
                 raw_ledger["schema_version"] = raw_ledger.pop("schemaVersion")
             ledger = CoverageLedger.model_validate(raw_ledger)
-            if not blocks or not chunks or not ledger.entries:
+            if not blocks or not ledger.entries:
                 raise ValueError("indexed recovery artifacts are empty")
             return ChunkedPipelineState(blocks, chunks, ledger)
         except PipelineStageFailure:
@@ -1525,7 +1577,8 @@ class KnowledgePipeline:
             if not acquired:
                 return
             try:
-                await claim_session.commit()
+                # Keep the physical connection until this session-level claim
+                # is unlocked. No document/catalog row is locked here.
                 job = await self._claim(job_id)
                 if job is None:
                     return
@@ -1535,6 +1588,8 @@ class KnowledgePipeline:
                     await self._persist_failure(job, error)
                     return
                 for _ in range(16):
+                    if not await self._attempt_is_current(job):
+                        return
                     try:
                         advance = await self.runner.advance(job)
                         job = await self._persist_advance(job, advance)
@@ -1556,6 +1611,21 @@ class KnowledgePipeline:
             finally:
                 await claim_session.scalar(select(func.pg_advisory_unlock(lock_key)))
 
+    async def _attempt_is_current(self, current: PipelineJob) -> bool:
+        async with self.session_factory() as session:
+            job = await session.get(KnowledgeIngestionJob, current.id)
+            return bool(
+                job is not None
+                and job.generation == current.generation
+                and job.cancel_requested_at is None
+                and job.stage
+                not in {
+                    IngestionStage.CANCELED,
+                    IngestionStage.CANCEL_REQUESTED,
+                    IngestionStage.TERMINAL_FAILED,
+                }
+            )
+
     async def _claim(self, job_id: UUID) -> PipelineJob | None:
         async with self.session_factory.begin() as session:
             job = await session.scalar(
@@ -1565,9 +1635,11 @@ class KnowledgePipeline:
             )
             if (
                 job is None
+                or job.cancel_requested_at is not None
                 or job.stage
                 in {
-                    IngestionStage.AWAITING_CONFIRMATION,
+                    IngestionStage.CANCEL_REQUESTED,
+                    IngestionStage.CANCELED,
                     IngestionStage.PUBLISHED,
                     IngestionStage.DUPLICATE,
                     IngestionStage.ACTION_REQUIRED,
@@ -1578,6 +1650,8 @@ class KnowledgePipeline:
                 or job.version_id is None
             ):
                 return None
+            if job.started_at is None:
+                job.started_at = await session.scalar(select(func.now()))
             return _pipeline_job(job)
 
     async def _persist_advance(self, current: PipelineJob, advance: PipelineAdvance) -> PipelineJob:
@@ -1587,7 +1661,11 @@ class KnowledgePipeline:
                 .where(KnowledgeIngestionJob.id == current.id)
                 .with_for_update()
             )
-            if job is None:
+            if (
+                job is None
+                or job.generation != current.generation
+                or job.cancel_requested_at is not None
+            ):
                 raise PipelineStageFailure(
                     KnowledgeErrorCategory.COVERAGE_INCOMPLETE, retryable=False
                 )
@@ -1618,6 +1696,17 @@ class KnowledgePipeline:
                 job.stage = advance.next_stage
                 job.progress = max(job.progress, advance.progress)
                 job.safe_error_category = None
+            job.checkpoint_json = {
+                **job.checkpoint_json,
+                "processingLogs": [
+                    *job.checkpoint_json.get("processingLogs", []),
+                    {
+                        "time": datetime.now(UTC).isoformat(),
+                        "stage": advance.next_stage.value,
+                        "attempt": job.attempt,
+                    },
+                ],
+            }
             await session.flush()
             await session.refresh(job)
             return _pipeline_job(job)
@@ -1655,6 +1744,39 @@ class KnowledgePipeline:
         now = await session.scalar(select(func.now()))
         if now is None:
             raise RuntimeError("database clock unavailable")
+        current = _pipeline_job(job)
+        checkpoint = _stage_checkpoint(current, IngestionStage.COVERAGE_VERIFIED)
+        management_artifact = next(
+            (
+                item
+                for item in checkpoint.artifacts
+                if item.relative_path == "manifests/management.json"
+            ),
+            None,
+        )
+        if management_artifact is None:
+            raise PipelineStageFailure(KnowledgeErrorCategory.COVERAGE_INCOMPLETE, retryable=False)
+        publication_artifact = next(
+            (
+                item
+                for item in checkpoint.artifacts
+                if item.relative_path == "manifests/publication.json"
+            ),
+            None,
+        )
+        if publication_artifact is None:
+            raise PipelineStageFailure(KnowledgeErrorCategory.COVERAGE_INCOMPLETE, retryable=False)
+        await seed_initial_revision(
+            session,
+            self.checkpoint_verifier.store,
+            ArtifactReference(
+                ArtifactIds(job.knowledge_base_id, document.id, version.id),
+                PurePosixPath(management_artifact.relative_path),
+                management_artifact.size_bytes,
+                management_artifact.sha256,
+            ),
+            summary.chunk_count,
+        )
         if document.current_version_id is not None:
             previous = await session.get(
                 KnowledgeDocumentVersion, document.current_version_id, with_for_update=True
@@ -1665,6 +1787,7 @@ class KnowledgePipeline:
         version.chunk_count = summary.chunk_count
         version.point_count = summary.point_count
         version.publish_state = VersionPublishState.PUBLISHED
+        version.artifact_manifest_sha256 = publication_artifact.sha256
         version.published_at = now
         document.current_version_id = version.id
         document.state = DocumentState.ACTIVE
@@ -1672,8 +1795,8 @@ class KnowledgePipeline:
         job.progress = 100
         job.safe_error_category = None
         job.full_source_url_private = None
-        job.confirmation_required = False
         job.terminal_at = now
+        job.finished_at = now
 
     async def _persist_failure(self, current: PipelineJob, error: PipelineStageFailure) -> None:
         async with self.session_factory.begin() as session:
@@ -1682,7 +1805,12 @@ class KnowledgePipeline:
                 .where(KnowledgeIngestionJob.id == current.id)
                 .with_for_update()
             )
-            if job is None or job.stage != current.stage:
+            if (
+                job is None
+                or job.stage != current.stage
+                or job.generation != current.generation
+                or job.cancel_requested_at is not None
+            ):
                 return
             job.checkpoint_json = {
                 **job.checkpoint_json,
@@ -1694,6 +1822,19 @@ class KnowledgePipeline:
                 else IngestionStage.TERMINAL_FAILED
             )
             job.safe_error_category = error.category
+            job.finished_at = datetime.now(UTC)
+            job.checkpoint_json = {
+                **job.checkpoint_json,
+                "processingLogs": [
+                    *job.checkpoint_json.get("processingLogs", []),
+                    {
+                        "time": job.finished_at.isoformat(),
+                        "stage": job.stage.value,
+                        "attempt": job.attempt,
+                        "errorCategory": error.category.value,
+                    },
+                ],
+            }
             if not error.retryable:
                 now = await session.scalar(select(func.now()))
                 job.terminal_at = now
@@ -1710,6 +1851,7 @@ def _pipeline_job(job: KnowledgeIngestionJob) -> PipelineJob:
         version_id=job.version_id,
         stage=IngestionStage(job.stage),
         attempt=job.attempt,
+        generation=job.generation,
         checkpoint_json=dict(job.checkpoint_json),
         source_kind=SourceKind(job.source_kind),
         display_name=job.display_name,
@@ -1894,10 +2036,17 @@ def compose_knowledge_worker(
         PipelineCheckpointVerifier(store),
     )
     deletion = KnowledgeDeletionCoordinator(session_factory, store, integrations.vector_store)
+    from src.modules.knowledge.service import KnowledgeService
+
+    document_commands = KnowledgeService(
+        session_factory, store.root, integrations, max_source_bytes=store.max_source_bytes
+    )
     return KnowledgeWorker(
         pipeline,
         session_factory=session_factory,
         concurrency=concurrency,
         deletion_recovery=deletion.resume_pending,
         shutdown_grace_seconds=shutdown_grace_seconds,
+        revision_publisher=KnowledgeRevisionPublisher(session_factory, store.root, integrations),
+        document_batch_runner=document_commands.run_document_batch,
     )

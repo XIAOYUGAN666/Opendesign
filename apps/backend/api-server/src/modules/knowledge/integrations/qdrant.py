@@ -492,6 +492,31 @@ class QdrantKnowledgeStore:
     async def delete_base(self, knowledge_base_id: UUID) -> None:
         await self._delete(_scope(knowledge_base_id))
 
+    async def delete_version(
+        self, knowledge_base_id: UUID, document_id: UUID, version_id: UUID
+    ) -> None:
+        await self._delete(
+            _scope(knowledge_base_id, document_id=document_id, version_id=version_id)
+        )
+
+    async def count_version(
+        self, knowledge_base_id: UUID, document_id: UUID, version_id: UUID
+    ) -> int:
+        try:
+            result = await self.client.count(
+                self.collection_name,
+                count_filter=_scope(
+                    knowledge_base_id, document_id=document_id, version_id=version_id
+                ),
+                exact=True,
+            )
+            count = result.count
+            if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+                raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_UNAVAILABLE)
+            return count
+        except Exception:  # noqa: BLE001 - safe vector boundary.
+            raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_UNAVAILABLE) from None
+
     async def _delete(self, scope: models.Filter) -> None:
         try:
             result = await self.client.delete(
@@ -559,7 +584,9 @@ def _validate_schema(info: Any) -> None:
         raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_SCHEMA_MISMATCH)
 
 
-def _scope(knowledge_base_id: UUID, *, document_id: UUID | None = None) -> models.Filter:
+def _scope(
+    knowledge_base_id: UUID, *, document_id: UUID | None = None, version_id: UUID | None = None
+) -> models.Filter:
     conditions = [
         models.FieldCondition(
             key="knowledge_base_id", match=models.MatchValue(value=str(knowledge_base_id))
@@ -570,6 +597,10 @@ def _scope(knowledge_base_id: UUID, *, document_id: UUID | None = None) -> model
             models.FieldCondition(
                 key="document_id", match=models.MatchValue(value=str(document_id))
             )
+        )
+    if version_id is not None:
+        conditions.append(
+            models.FieldCondition(key="version_id", match=models.MatchValue(value=str(version_id)))
         )
     return models.Filter(must=cast(Any, conditions))
 

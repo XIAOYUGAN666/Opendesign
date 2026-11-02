@@ -4,6 +4,7 @@ use reqwest::{redirect::Policy, Client, Response, StatusCode};
 use serde::Serialize;
 use uuid::Uuid;
 
+use super::api_contract_generated::{KnowledgeDownloadView, KnowledgeImageIntakeView};
 use super::{
     types::{validate_ingestions, KnowledgeIngestionPolicy},
     KnowledgeCommandError, KnowledgeErrorCategory, KnowledgeIngestionView,
@@ -61,6 +62,126 @@ impl LocalKnowledgeIntakeClient {
                 KnowledgeCommandError::for_category(KnowledgeErrorCategory::ApiUnavailable)
             })
     }
+
+    pub(crate) async fn download_info(
+        &self,
+        endpoint: &str,
+        token: PublicApiAccessToken,
+        base: Uuid,
+        document: Uuid,
+        version: Uuid,
+    ) -> Result<KnowledgeDownloadView, KnowledgeCommandError> {
+        let response = self.client.get(format!("{endpoint}/api/v1/knowledge-bases/{base}/documents/{document}/versions/{version}/download")).bearer_auth(token.secret()).timeout(POLICY_TIMEOUT).send().await.map_err(map_transport_error)?;
+        require_status(response.status(), StatusCode::OK)?;
+        let info: KnowledgeDownloadView =
+            serde_json::from_slice(&read_bounded(response).await?).map_err(|_| contract_error())?;
+        if info.version_id != version
+            || info.size_bytes < 0
+            || info.sha256.len() != 64
+            || !info.sha256.bytes().all(|b| b.is_ascii_hexdigit())
+            || info.filename.is_empty()
+            || info.filename.len() > 1024
+            || info.filename.contains(['/', '\\', ':'])
+            || info.filename.chars().any(char::is_control)
+            || matches!(info.filename.as_str(), "." | "..")
+        {
+            return Err(contract_error());
+        }
+        Ok(info)
+    }
+
+    pub(crate) async fn save_original(
+        &self,
+        endpoint: &str,
+        token: PublicApiAccessToken,
+        base: Uuid,
+        document: Uuid,
+        info: &KnowledgeDownloadView,
+        destination: PathBuf,
+    ) -> Result<(), KnowledgeCommandError> {
+        let response = self.client.get(format!("{endpoint}/api/v1/knowledge-bases/{base}/documents/{document}/versions/{}/assets/{}", info.version_id, info.asset_id)).bearer_auth(token.secret()).timeout(INTAKE_TIMEOUT).send().await.map_err(map_transport_error)?;
+        require_status(response.status(), StatusCode::OK)?;
+        save_verified_response(response, info, destination).await
+    }
+
+    pub(crate) async fn submit_image(
+        &self,
+        endpoint: &str,
+        token: TauriInternalApiToken,
+        base: Uuid,
+        document: Uuid,
+        key: Uuid,
+        path: PathBuf,
+    ) -> Result<KnowledgeImageIntakeView, KnowledgeCommandError> {
+        let selected_path = path.to_str().ok_or_else(contract_error)?;
+        let response = self.client.post(format!("{endpoint}/api/internal/v1/knowledge-bases/{base}/documents/{document}/image-intakes")).bearer_auth(token.secret()).timeout(INTAKE_TIMEOUT).json(&serde_json::json!({"idempotencyKey": key, "selectedPath": selected_path})).send().await.map_err(map_transport_error)?;
+        require_status(response.status(), StatusCode::OK)?;
+        let asset: KnowledgeImageIntakeView =
+            serde_json::from_slice(&read_bounded(response).await?).map_err(|_| contract_error())?;
+        if asset.media_type != "image/png"
+            || asset.size_bytes <= 0
+            || asset.sha256.len() != 64
+            || !asset.sha256.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Err(contract_error());
+        }
+        Ok(asset)
+    }
+}
+
+async fn save_verified_response(
+    mut response: Response,
+    info: &KnowledgeDownloadView,
+    destination: PathBuf,
+) -> Result<(), KnowledgeCommandError> {
+    use sha2::{Digest, Sha256};
+    use tokio::io::AsyncWriteExt;
+
+    let fail = || KnowledgeCommandError::for_category(KnowledgeErrorCategory::SaveFailed);
+    if response.content_length() != u64::try_from(info.size_bytes).ok()
+        || response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(|value| value.split(';').next().unwrap_or_default())
+            != Some(info.media_type.as_str())
+    {
+        return Err(contract_error());
+    }
+    let parent = destination.parent().ok_or_else(fail)?.to_owned();
+    // A private temporary file in the chosen directory keeps an existing target
+    // intact until complete byte count and SHA verification, including cancellation.
+    let temporary =
+        tauri::async_runtime::spawn_blocking(move || tempfile::NamedTempFile::new_in(parent))
+            .await
+            .map_err(|_| fail())?
+            .map_err(|_| fail())?;
+    let mut output = tokio::fs::File::from_std(temporary.reopen().map_err(|_| fail())?);
+    let mut digest = Sha256::new();
+    let mut size = 0u64;
+    while let Some(chunk) = response.chunk().await.map_err(|_| fail())? {
+        size = size.checked_add(chunk.len() as u64).ok_or_else(fail)?;
+        if size > info.size_bytes as u64 {
+            return Err(contract_error());
+        }
+        digest.update(&chunk);
+        output.write_all(&chunk).await.map_err(|_| fail())?;
+    }
+    let checksum = digest
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    if size != info.size_bytes as u64 || checksum != info.sha256 {
+        return Err(contract_error());
+    }
+    output.sync_all().await.map_err(|_| fail())?;
+    drop(output);
+    tauri::async_runtime::spawn_blocking(move || temporary.persist(destination))
+        .await
+        .map_err(|_| fail())?
+        .map_err(|_| fail())?;
+    Ok(())
 }
 
 impl KnowledgeIntakeClient for LocalKnowledgeIntakeClient {
@@ -231,6 +352,59 @@ mod tests {
     use super::{read_bounded, require_status, MAX_RESPONSE_BYTES};
     use crate::knowledge::KnowledgeErrorCategory;
 
+    #[tokio::test]
+    async fn save_verifies_original_before_replacing_selected_target() {
+        use super::{save_verified_response, KnowledgeDownloadView};
+        use sha2::{Digest, Sha256};
+        let directory = tempfile::tempdir().expect("test directory");
+        let destination = directory.path().join("selected.pdf");
+        std::fs::write(&destination, b"existing original").expect("existing target");
+        let bytes = b"%PDF-synthetic original bytes";
+        let checksum = Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        let info = KnowledgeDownloadView {
+            asset_id: uuid::Uuid::new_v4(),
+            version_id: uuid::Uuid::new_v4(),
+            filename: "selected.pdf".into(),
+            media_type: "application/pdf".into(),
+            size_bytes: bytes.len() as i64,
+            sha256: checksum,
+        };
+        let mut raw = format!("HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", bytes.len()).into_bytes();
+        raw.extend_from_slice(bytes);
+        let mut invalid = info.clone();
+        invalid.sha256 = "0".repeat(64);
+        assert!(save_verified_response(
+            response_for(raw.clone()).await,
+            &invalid,
+            destination.clone()
+        )
+        .await
+        .is_err());
+        assert_eq!(
+            std::fs::read(&destination).expect("preserved target"),
+            b"existing original"
+        );
+        assert_eq!(
+            std::fs::read_dir(directory.path())
+                .expect("directory")
+                .count(),
+            1
+        );
+        save_verified_response(response_for(raw).await, &info, destination.clone())
+            .await
+            .expect("verified save");
+        assert_eq!(std::fs::read(destination).expect("saved original"), bytes);
+        assert_eq!(
+            std::fs::read_dir(directory.path())
+                .expect("directory")
+                .count(),
+            1
+        );
+    }
+
     async fn response_for(raw_response: Vec<u8>) -> reqwest::Response {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
@@ -265,6 +439,31 @@ mod tests {
             .expect("receive test response");
         server.await.expect("test server task");
         response
+    }
+
+    #[tokio::test]
+    async fn interrupted_save_preserves_existing_target_and_cleans_partial() {
+        use super::{save_verified_response, KnowledgeDownloadView};
+        let directory = tempfile::tempdir().unwrap();
+        let destination = directory.path().join("existing.pdf");
+        std::fs::write(&destination, b"original").unwrap();
+        let info = KnowledgeDownloadView {
+            asset_id: uuid::Uuid::new_v4(),
+            version_id: uuid::Uuid::new_v4(),
+            filename: "existing.pdf".into(),
+            media_type: "application/pdf".into(),
+            size_bytes: 100,
+            sha256: "0".repeat(64),
+        };
+        let truncated =
+            b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\nshort".to_vec();
+        assert!(
+            save_verified_response(response_for(truncated).await, &info, destination.clone())
+                .await
+                .is_err()
+        );
+        assert_eq!(std::fs::read(destination).unwrap(), b"original");
+        assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
     }
 
     #[tokio::test]

@@ -57,6 +57,13 @@ def _block(
     )
 
 
+def test_does_not_merge_distinct_application_categories() -> None:
+    blocks = (_block(0, "paragraph"), _block(1, "footnote", block_type="page_footnote"))
+    chunks = KnowledgeChunker(UUID(int=100)).chunk(blocks)
+    assert len(chunks) == 2
+    assert all(len(chunk.block_ids) == 1 for chunk in chunks)
+
+
 def test_chunks_mixed_text_by_openai_tokens_with_stable_retry_ids() -> None:
     fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
     text = "\n\n".join([fixture["mixed_engineering"]] * 120)

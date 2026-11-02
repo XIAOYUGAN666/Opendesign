@@ -20,6 +20,12 @@ const document = {
   displayUrl: null,
   currentVersionId: null,
   state: "processing",
+  enabled: true,
+  revision: 1,
+  chunkCount: null,
+  sourceMimeType: "application/pdf",
+  sourceSizeBytes: 2048,
+  latestIngestion: null,
   createdAt: timestamp,
   updatedAt: timestamp,
 };
@@ -45,13 +51,21 @@ const ingestion = {
   progress: 0,
   attempt: 1,
   segmentCount: null,
-  confirmationRequired: false,
   errorCategory: null,
   createdAt: timestamp,
   updatedAt: timestamp,
 };
 
 describe("knowledge public contracts", () => {
+  test("rejects retired confirmation fields", () => {
+    expect(() => parseKnowledgeIngestion(ingestion)).not.toThrow();
+    expect(() =>
+      parseKnowledgeIngestion({ ...ingestion, confirmationRequired: false }),
+    ).toThrow();
+    expect(() =>
+      parseKnowledgeIngestion({ ...ingestion, stage: "awaiting_confirmation" }),
+    ).toThrow();
+  });
   test("parses exact policy, catalog and detail DTOs", () => {
     expect(
       parseKnowledgeIngestionPolicy({
@@ -61,7 +75,6 @@ describe("knowledge public contracts", () => {
         providerSubmissionBytes: 512,
         providerSubmissionPages: 100,
         pdfAutoSegmentation: true,
-        segmentConfirmationThreshold: 5,
       }),
     ).toMatchObject({ maxFilesPerSelection: 20 });
     expect(parseKnowledgeBaseList([base])).toEqual([base]);

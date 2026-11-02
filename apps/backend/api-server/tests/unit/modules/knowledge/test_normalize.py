@@ -125,17 +125,19 @@ def test_normalizes_every_boundary_losslessly_with_stable_relations() -> None:
     parents = [item for item in first.blocks if item.source_format == "content_list_v2"]
     assert len(parents) == len(blocks)
     assert parents[0].page_index == 10 and parents[-1].page_index == 11
+    assert parents[0].bbox_coordinate_space == "normalized_1000"
     assert parents[0].next_block_id == parents[1].block_id
     assert parents[1].previous_block_id == parents[0].block_id
     image = next(item for item in parents if item.type == "image")
     children = [item for item in first.blocks if item.parent_block_id == image.block_id]
-    assert {item.sub_type for item in children} == {"caption", "footnote"}
+    assert children == []
+    assert image.captions and image.footnotes
     assert image.raw_block == blocks[2]
     assert image.asset_refs[0].relative_path == "assets/image.png"
-    unknown = next(item for item in parents if item.type == "unknown")
-    assert unknown.text == "Unknown searchable content"
-    assert unknown.raw_block["custom"] == {"preserved": True}
-    assert len(unknown.raw_block_sha256) == 64
+    known = next(item for item in parents if item.type == "index")
+    assert known.text == "Index content"
+    assert known.raw_block["custom"] == {"preserved": True}
+    assert len(known.raw_block_sha256) == 64
 
 
 def test_overlap_is_observed_but_only_core_owner_becomes_canonical() -> None:
@@ -249,7 +251,7 @@ def test_content_list_code_body_and_caption_remain_searchable() -> None:
     assert blocks[0].text == "```python\nassert beam.ok\n```"
     assert blocks[0].text_format == "code"
     assert blocks[0].captions == ("Verification example",)
-    assert blocks[1].parent_block_id == blocks[0].block_id
+    assert len(blocks) == 1
 
 
 def test_structured_webpage_title_and_paragraph_content_remain_searchable() -> None:
@@ -342,3 +344,37 @@ def test_official_content_list_v2_fields_preserve_searchable_content_and_assets(
     assert parents[6].text == "<table><tr><td>42</td></tr></table>"
     assert parents[6].text_format == "html"
     assert parents[6].captions == ("Results",)
+
+
+def test_office_list_retains_producer_prefix_and_indentation() -> None:
+    raw = {
+        "type": "list",
+        "content": {
+            "list_type": "text",
+            "attribute": "ordered",
+            "list_items": [
+                {
+                    "item_type": "text",
+                    "ilevel": 0,
+                    "prefix": "1.",
+                    "item_content": [{"type": "text", "content": "Root"}],
+                },
+                {
+                    "item_type": "text",
+                    "ilevel": 1,
+                    "prefix": "    -",
+                    "item_content": [{"type": "text", "content": "Nested"}],
+                },
+            ],
+        },
+    }
+    source = SegmentRepresentation(
+        segment_id="office",
+        source_format="content_list_v2",
+        source_file="content_list_v2.json",
+        blocks=[raw],
+        page_map={},
+        core_original_pages=frozenset(),
+    )
+    block = MinerUNormalizer(VERSION_ID, {}).normalize((source,)).blocks[0]
+    assert block.text == "1. Root\n    - Nested"

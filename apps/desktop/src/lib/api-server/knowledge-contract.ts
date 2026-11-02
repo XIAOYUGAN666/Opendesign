@@ -1,172 +1,77 @@
-export const KNOWLEDGE_BASE_STATES = [
-  "active",
-  "deleting",
-  "delete_failed",
-  "deleted",
-] as const;
-export const KNOWLEDGE_DOCUMENT_STATES = [
-  "processing",
-  "active",
-  "failed",
-  "deleting",
-  "delete_failed",
-  "deleted",
-] as const;
-export const KNOWLEDGE_SOURCE_KINDS = [
-  "local_file",
-  "direct_file_url",
-  "web_page",
-] as const;
-export const KNOWLEDGE_VERSION_STATES = [
-  "pending",
-  "published",
-  "superseded",
-  "failed",
-] as const;
-export const KNOWLEDGE_INGESTION_STAGES = [
-  "accepted",
-  "staged",
-  "awaiting_confirmation",
-  "source_prepared",
-  "mineru_submitted",
-  "mineru_processing",
-  "artifacts_saved",
-  "normalized",
-  "chunked",
-  "embedded",
-  "qdrant_staged",
-  "coverage_verified",
-  "published",
-  "duplicate",
-  "action_required",
-  "retryable_failed",
-  "terminal_failed",
-] as const;
-export const KNOWLEDGE_ERROR_CATEGORIES = [
-  "unsupported_file_type",
-  "file_too_large",
-  "file_empty",
-  "file_unreadable",
-  "file_changed_during_copy",
-  "source_exceeds_local_limit",
-  "insufficient_storage",
-  "duplicate_content",
-  "pdf_segment_failed",
-  "pdf_single_page_too_large",
-  "oversize_requires_pdf",
-  "url_invalid",
-  "url_not_public",
-  "url_redirect_rejected",
-  "url_download_too_large",
-  "webpage_fetch_failed",
-  "webpage_output_incomplete",
-  "mineru_auth_failed",
-  "mineru_rate_limited",
-  "mineru_unavailable",
-  "mineru_parse_failed",
-  "mineru_output_invalid",
-  "mineru_output_unsupported",
-  "artifact_integrity_failed",
-  "openai_auth_failed",
-  "openai_rate_limited",
-  "openai_unavailable",
-  "openrouter_auth_failed",
-  "openrouter_rate_limited",
-  "openrouter_unavailable",
-  "openrouter_batch_failed",
-  "visual_embedding_failed",
-  "qdrant_unavailable",
-  "qdrant_schema_mismatch",
-  "qdrant_write_failed",
-  "coverage_incomplete",
-  "delete_incomplete",
-] as const;
+import Ajv2020 from "ajv/dist/2020";
+import schema from "./knowledge.schema.generated.json";
+import type { components, operations } from "./knowledge-contract.generated";
 
-export type KnowledgeBaseState = (typeof KNOWLEDGE_BASE_STATES)[number];
-export type KnowledgeDocumentState = (typeof KNOWLEDGE_DOCUMENT_STATES)[number];
-export type KnowledgeSourceKind = (typeof KNOWLEDGE_SOURCE_KINDS)[number];
-export type KnowledgeVersionState = (typeof KNOWLEDGE_VERSION_STATES)[number];
-export type KnowledgeIngestionStage =
-  (typeof KNOWLEDGE_INGESTION_STAGES)[number];
-export type KnowledgeErrorCategory =
-  (typeof KNOWLEDGE_ERROR_CATEGORIES)[number];
+type Schemas = components["schemas"];
+export type KnowledgeBaseState = Schemas["KnowledgeBaseState"];
+export type KnowledgeDocumentState = Schemas["DocumentState"];
+export type KnowledgeSourceKind = Schemas["SourceKind"];
+export type KnowledgeVersionState = Schemas["VersionPublishState"];
+export type KnowledgeIngestionStage = Schemas["IngestionStage"];
+export type KnowledgeErrorCategory = Schemas["KnowledgeErrorCategory"];
+export type KnowledgeIngestionPolicy = Schemas["KnowledgeIngestionPolicyView"];
+export type KnowledgeBaseSummary = Schemas["KnowledgeBaseView"];
+export type KnowledgeDocumentSummary = Schemas["KnowledgeDocumentView"];
+export type KnowledgeDocumentVersion = Schemas["KnowledgeDocumentVersionView"];
+export type KnowledgeDocumentDetail = Schemas["KnowledgeDocumentDetailView"];
+export type KnowledgeBaseDetail = Schemas["KnowledgeBaseDetailView"];
+export type KnowledgeIngestion = Schemas["KnowledgeIngestionView"];
+export type KnowledgeDeletion = Schemas["DeletionView"];
+export type KnowledgeChunkQuery = NonNullable<
+  operations["list_chunks_api_v1_knowledge_bases__knowledge_base_id__documents__document_id__chunks_get"]["parameters"]["query"]
+>;
+export type KnowledgeChunkPage = Schemas["KnowledgeChunkPage"];
+export type KnowledgeChunkView = Schemas["KnowledgeChunkView"];
+export type KnowledgeChunkContent = Schemas["KnowledgeChunkCreate"]["content"];
+export type KnowledgeChunkMutationCommand =
+  Schemas["KnowledgeChunkMutationCommand"];
+export type KnowledgeOperationView = Schemas["KnowledgeOperationView"];
+export type KnowledgeDocumentPatch = Schemas["KnowledgeDocumentPatch"];
+export type KnowledgeDocumentInfo = Schemas["KnowledgeDocumentInfo"];
+export type KnowledgePreviewView = Schemas["KnowledgePreviewView"];
+export type KnowledgeBaseOrderView = Schemas["KnowledgeBaseOrderView"];
+export type KnowledgeBaseOrderCommand = Schemas["KnowledgeBaseOrderCommand"];
+export type KnowledgeDocumentBatchCommand =
+  Schemas["KnowledgeDocumentBatchCommand"];
+export const KNOWLEDGE_BASE_STATES = schema.components.schemas
+  .KnowledgeBaseState.enum as readonly KnowledgeBaseState[];
+export const KNOWLEDGE_DOCUMENT_STATES = schema.components.schemas.DocumentState
+  .enum as readonly KnowledgeDocumentState[];
+export const KNOWLEDGE_SOURCE_KINDS = schema.components.schemas.SourceKind
+  .enum as readonly KnowledgeSourceKind[];
+export const KNOWLEDGE_VERSION_STATES = schema.components.schemas
+  .VersionPublishState.enum as readonly KnowledgeVersionState[];
+export const KNOWLEDGE_INGESTION_STAGES = schema.components.schemas
+  .IngestionStage.enum as readonly KnowledgeIngestionStage[];
+export const KNOWLEDGE_ERROR_CATEGORIES = schema.components.schemas
+  .KnowledgeErrorCategory.enum as readonly KnowledgeErrorCategory[];
 
-export type KnowledgeIngestionPolicy = {
-  readonly acceptedExtensions: readonly string[];
-  readonly maxFilesPerSelection: 20;
-  readonly maxLocalSourceBytes: number;
-  readonly providerSubmissionBytes: number;
-  readonly providerSubmissionPages: number;
-  readonly pdfAutoSegmentation: true;
-  readonly segmentConfirmationThreshold: 5;
-};
-export type KnowledgeBaseSummary = {
-  readonly id: string;
-  readonly name: string;
-  readonly description: string | null;
-  readonly sortOrder: number;
-  readonly state: KnowledgeBaseState;
-  readonly documentCount: number;
-  readonly processingCount: number;
-  readonly failedCount: number;
-  readonly createdAt: string;
-  readonly updatedAt: string;
-};
-export type KnowledgeDocumentSummary = {
-  readonly id: string;
-  readonly knowledgeBaseId: string;
-  readonly sourceKind: KnowledgeSourceKind;
-  readonly displayName: string;
-  readonly displayUrl: string | null;
-  readonly currentVersionId: string | null;
-  readonly state: KnowledgeDocumentState;
-  readonly createdAt: string;
-  readonly updatedAt: string;
-};
-export type KnowledgeDocumentVersion = {
-  readonly id: string;
-  readonly versionNumber: number;
-  readonly sourceMimeType: string;
-  readonly sourceSizeBytes: number;
-  readonly segmented: boolean;
-  readonly segmentCount: number;
-  readonly blockCount: number;
-  readonly chunkCount: number;
-  readonly pointCount: number;
-  readonly publishState: KnowledgeVersionState;
-  readonly createdAt: string;
-  readonly publishedAt: string | null;
-};
-export type KnowledgeDocumentDetail = KnowledgeDocumentSummary & {
-  readonly versions: readonly KnowledgeDocumentVersion[];
-};
-export type KnowledgeBaseDetail = KnowledgeBaseSummary & {
-  readonly documents: readonly KnowledgeDocumentSummary[];
-};
-export type KnowledgeIngestion = {
-  readonly id: string;
-  readonly knowledgeBaseId: string;
-  readonly documentId: string | null;
-  readonly sourceKind: KnowledgeSourceKind;
-  readonly displayName: string;
-  readonly stage: KnowledgeIngestionStage;
-  readonly progress: number;
-  readonly attempt: number;
-  readonly segmentCount: number | null;
-  readonly confirmationRequired: boolean;
-  readonly errorCategory: KnowledgeErrorCategory | null;
-  readonly createdAt: string;
-  readonly updatedAt: string;
-};
-export type KnowledgeDeletion = {
-  readonly id: string;
-  readonly knowledgeBaseId: string;
-  readonly documentId: string | null;
-  readonly state: "deleting" | "delete_failed" | "deleted";
-  readonly errorCategory: KnowledgeErrorCategory | null;
-  readonly createdAt: string;
-  readonly updatedAt: string;
-};
+const ajv = new Ajv2020({ strict: false });
+ajv.addFormat(
+  "uuid",
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu,
+);
+ajv.addFormat(
+  "date-time",
+  (value: string) =>
+    !Number.isNaN(Date.parse(value)) && /(?:Z|\+00:00)$/u.test(value),
+);
+ajv.addSchema(schema, "knowledge-public");
+const validators = new Map<string, ReturnType<typeof ajv.compile>>();
+export function parseKnowledgeSchema<K extends keyof Schemas>(
+  name: K,
+  value: unknown,
+): Schemas[K] {
+  let validate = validators.get(name);
+  if (!validate) {
+    validate = ajv.compile({
+      $ref: `knowledge-public#/components/schemas/${name}`,
+    });
+    validators.set(name, validate);
+  }
+  if (!validate(value)) throw new Error("Invalid knowledge contract");
+  return value as Schemas[K];
+}
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -250,6 +155,7 @@ function text(value: unknown, min: number, max: number, label: string) {
 export function parseKnowledgeIngestionPolicy(
   value: unknown,
 ): KnowledgeIngestionPolicy {
+  parseKnowledgeSchema("KnowledgeIngestionPolicyView", value);
   const item = record(
     value,
     [
@@ -259,7 +165,6 @@ export function parseKnowledgeIngestionPolicy(
       "providerSubmissionBytes",
       "providerSubmissionPages",
       "pdfAutoSegmentation",
-      "segmentConfirmationThreshold",
     ],
     "knowledge ingestion policy",
   );
@@ -279,8 +184,7 @@ export function parseKnowledgeIngestionPolicy(
         index > 0 && acceptedExtensions[index - 1] >= extension,
     ) ||
     item.maxFilesPerSelection !== 20 ||
-    item.pdfAutoSegmentation !== true ||
-    item.segmentConfirmationThreshold !== 5
+    item.pdfAutoSegmentation !== true
   ) {
     throw new Error("Invalid knowledge ingestion policy");
   }
@@ -291,13 +195,13 @@ export function parseKnowledgeIngestionPolicy(
     providerSubmissionBytes: integer(item.providerSubmissionBytes, 1),
     providerSubmissionPages: integer(item.providerSubmissionPages, 1),
     pdfAutoSegmentation: true,
-    segmentConfirmationThreshold: 5,
   };
 }
 
 export function parseKnowledgeBaseSummary(
   value: unknown,
 ): KnowledgeBaseSummary {
+  parseKnowledgeSchema("KnowledgeBaseView", value);
   const item = record(
     value,
     [
@@ -341,6 +245,7 @@ export function parseKnowledgeBaseList(
 export function parseKnowledgeDocumentSummary(
   value: unknown,
 ): KnowledgeDocumentSummary {
+  parseKnowledgeSchema("KnowledgeDocumentView", value);
   const item = record(
     value,
     [
@@ -351,6 +256,12 @@ export function parseKnowledgeDocumentSummary(
       "displayUrl",
       "currentVersionId",
       "state",
+      "enabled",
+      "revision",
+      "chunkCount",
+      "sourceMimeType",
+      "sourceSizeBytes",
+      "latestIngestion",
       "createdAt",
       "updatedAt",
     ],
@@ -367,6 +278,16 @@ export function parseKnowledgeDocumentSummary(
         : text(item.displayUrl, 1, 2048, "display URL"),
     currentVersionId: nullableId(item.currentVersionId, "version id"),
     state: member(item.state, KNOWLEDGE_DOCUMENT_STATES, "document state"),
+    enabled: item.enabled as boolean,
+    revision: integer(item.revision, 1),
+    chunkCount: item.chunkCount === null ? null : integer(item.chunkCount, 0),
+    sourceMimeType: item.sourceMimeType as string | null,
+    sourceSizeBytes:
+      item.sourceSizeBytes === null ? null : integer(item.sourceSizeBytes, 0),
+    latestIngestion:
+      item.latestIngestion === null
+        ? null
+        : parseKnowledgeIngestion(item.latestIngestion),
     createdAt: utc(item.createdAt, "createdAt"),
     updatedAt: utc(item.updatedAt, "updatedAt"),
   };
@@ -382,6 +303,7 @@ export function parseKnowledgeDocumentList(
 export function parseKnowledgeVersion(
   value: unknown,
 ): KnowledgeDocumentVersion {
+  parseKnowledgeSchema("KnowledgeDocumentVersionView", value);
   const item = record(
     value,
     [
@@ -441,6 +363,7 @@ export function parseKnowledgeVersionList(
 export function parseKnowledgeDocumentDetail(
   value: unknown,
 ): KnowledgeDocumentDetail {
+  parseKnowledgeSchema("KnowledgeDocumentDetailView", value);
   const item = record(
     value,
     [
@@ -451,6 +374,12 @@ export function parseKnowledgeDocumentDetail(
       "displayUrl",
       "currentVersionId",
       "state",
+      "enabled",
+      "revision",
+      "chunkCount",
+      "sourceMimeType",
+      "sourceSizeBytes",
+      "latestIngestion",
       "createdAt",
       "updatedAt",
       "versions",
@@ -463,11 +392,12 @@ export function parseKnowledgeDocumentDetail(
         Object.entries(item).filter(([key]) => key !== "versions"),
       ),
     ),
-    versions: parseKnowledgeVersionList(item.versions),
+    versions: [...parseKnowledgeVersionList(item.versions)],
   };
 }
 
 export function parseKnowledgeBaseDetail(value: unknown): KnowledgeBaseDetail {
+  parseKnowledgeSchema("KnowledgeBaseDetailView", value);
   const item = record(
     value,
     [
@@ -491,7 +421,7 @@ export function parseKnowledgeBaseDetail(value: unknown): KnowledgeBaseDetail {
         Object.entries(item).filter(([key]) => key !== "documents"),
       ),
     ),
-    documents: parseKnowledgeDocumentList(item.documents),
+    documents: [...parseKnowledgeDocumentList(item.documents)],
   };
 }
 
@@ -502,6 +432,7 @@ function nullableError(value: unknown): KnowledgeErrorCategory | null {
 }
 
 export function parseKnowledgeIngestion(value: unknown): KnowledgeIngestion {
+  parseKnowledgeSchema("KnowledgeIngestionView", value);
   const item = record(
     value,
     [
@@ -514,7 +445,6 @@ export function parseKnowledgeIngestion(value: unknown): KnowledgeIngestion {
       "progress",
       "attempt",
       "segmentCount",
-      "confirmationRequired",
       "errorCategory",
       "createdAt",
       "updatedAt",
@@ -533,11 +463,7 @@ export function parseKnowledgeIngestion(value: unknown): KnowledgeIngestion {
     "retryable_failed",
     "terminal_failed",
   ].includes(stage);
-  if (
-    typeof item.confirmationRequired !== "boolean" ||
-    item.confirmationRequired !== (stage === "awaiting_confirmation") ||
-    failureStage !== (errorCategory !== null)
-  ) {
+  if (failureStage !== (errorCategory !== null)) {
     throw new Error("Invalid ingestion state combination");
   }
   const progress = integer(item.progress, 0, 100);
@@ -554,7 +480,6 @@ export function parseKnowledgeIngestion(value: unknown): KnowledgeIngestion {
     attempt: integer(item.attempt, 1),
     segmentCount:
       item.segmentCount === null ? null : integer(item.segmentCount, 0),
-    confirmationRequired: item.confirmationRequired,
     errorCategory,
     createdAt: utc(item.createdAt, "createdAt"),
     updatedAt: utc(item.updatedAt, "updatedAt"),
@@ -569,6 +494,7 @@ export function parseKnowledgeIngestionList(
 }
 
 export function parseDeletion(value: unknown): KnowledgeDeletion {
+  parseKnowledgeSchema("DeletionView", value);
   const item = record(
     value,
     [

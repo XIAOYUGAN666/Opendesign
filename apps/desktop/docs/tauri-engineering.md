@@ -102,6 +102,8 @@ src-tauri/
 
 ## IPC
 
+知识来源选择、分块选图与原件保存位于既有 `knowledge` dialog/client ports。下载合同由 API 同源生成，固定 loopback 请求禁代理/重定向；原生确认后流式写同目录临时文件，长度/SHA 验证成功再替换选择目标，失败清自身临时文件。图片选择只向私有 intake 传路径，WebView 只收到资产 ID。Native 不解析 MinerU 或访问 Qdrant。command、build manifest、capability、TS adapter、generated Rust 同步验证；port tests 与 Windows 实际操作分列。
+
 - 每个 command 使用 explicit request/response DTO；input Deserialize，success/error Serialize，跨 IPC JSON field 使用 camelCase。
 - return 使用 typed category，例如 `Result<T, AgentServerPublicError>`；只暴露 category/retryable，不压为 generic error。
 - IPC response/error 不泄露 path、raw command、environment variable、credential、control token 或 secret。

@@ -28,7 +28,6 @@ const ingestion = {
   progress: 0,
   attempt: 1,
   segmentCount: null,
-  confirmationRequired: false,
   errorCategory: null,
   createdAt: timestamp,
   updatedAt: timestamp,

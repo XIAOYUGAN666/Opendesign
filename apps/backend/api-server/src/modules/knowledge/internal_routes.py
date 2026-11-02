@@ -16,7 +16,12 @@ from src.modules.knowledge.retrieval.contracts import (
     KnowledgeSearchResponse,
 )
 from src.modules.knowledge.retrieval.coordinator import KnowledgeRetrievalCoordinator
-from src.modules.knowledge.schemas import KnowledgeIngestionView, LocalFileIngestionRequest
+from src.modules.knowledge.schemas import (
+    KnowledgeImageIntakeRequest,
+    KnowledgeImageIntakeView,
+    KnowledgeIngestionView,
+    LocalFileIngestionRequest,
+)
 from src.modules.knowledge.service import KnowledgeService
 
 router = APIRouter(
@@ -26,6 +31,18 @@ router = APIRouter(
 )
 
 agent_knowledge_router = APIRouter(prefix="/knowledge", include_in_schema=False)
+
+
+@router.post(
+    "/{base_id}/documents/{document_id}/image-intakes", response_model=KnowledgeImageIntakeView
+)
+async def accept_chunk_image(
+    base_id: UUID,
+    document_id: UUID,
+    request: KnowledgeImageIntakeRequest,
+    service: Annotated[KnowledgeService, Depends(get_knowledge_service)],
+) -> KnowledgeImageIntakeView:
+    return await service.accept_chunk_image(base_id, document_id, request)
 
 
 @agent_knowledge_router.post("/search", response_model=KnowledgeSearchResponse)

@@ -157,7 +157,7 @@ def test_parse_stage_persists_resume_and_every_archive_member(
     assert row.checkpoint_json["mineruArtifactManifestSha256"] == result.manifest_sha256
 
 
-def test_parse_stage_does_not_submit_before_confirmation(postgres_url: str, tmp_path: Path) -> None:
+def test_parse_stage_does_not_submit_canceled_job(postgres_url: str, tmp_path: Path) -> None:
     command.upgrade(_config(postgres_url), "head")
     _clear(postgres_url)
     create_app(_settings(postgres_url, tmp_path))
@@ -173,13 +173,13 @@ def test_parse_stage_does_not_submit_before_confirmation(postgres_url: str, tmp_
         connection.execute(
             text(
                 "INSERT INTO knowledge_ingestion_jobs "
-                "(id,knowledge_base_id,source_kind,idempotency_key,display_name,stage,progress,attempt,confirmation_required) "
-                "VALUES (:id,:base,'local_file',gen_random_uuid(),'large.pdf','awaiting_confirmation',15,1,true)"
+                "(id,knowledge_base_id,source_kind,idempotency_key,display_name,stage,progress,attempt) "
+                "VALUES (:id,:base,'local_file',gen_random_uuid(),'large.pdf','canceled',15,1)"
             ),
             {"id": job_id, "base": base_id},
         )
 
-    async def reject_unconfirmed() -> None:
+    async def reject_canceled() -> None:
         session_factory = create_session_factory(_settings(postgres_url, tmp_path))
         stage = MinerUParseStage(
             session_factory,
@@ -196,7 +196,7 @@ def test_parse_stage_does_not_submit_before_confirmation(postgres_url: str, tmp_
             await session_factory.kw["bind"].dispose()
 
     with pytest.raises(MinerUStageError) as raised:
-        asyncio.run(reject_unconfirmed())
+        asyncio.run(reject_canceled())
     assert raised.value.category is KnowledgeErrorCategory.MINERU_PARSE_FAILED
     assert mineru.submit_count == 0
 
@@ -218,9 +218,9 @@ def test_retryable_mineru_failure_persists_the_exact_resume_stage(
             text(
                 "INSERT INTO knowledge_ingestion_jobs "
                 "(id,knowledge_base_id,source_kind,idempotency_key,display_name,stage,"
-                "progress,attempt,confirmation_required) VALUES "
+                "progress,attempt) VALUES "
                 "(:id,:base,'local_file',gen_random_uuid(),'retry.pdf',"
-                "'mineru_processing',25,1,false)"
+                "'mineru_processing',25,1)"
             ),
             {"id": job_id, "base": base_id},
         )

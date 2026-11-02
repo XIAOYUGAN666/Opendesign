@@ -12,6 +12,8 @@ fn main() {
             "pick_workspace_folder",
             "get_workspace_display",
             "pick_knowledge_files",
+            "save_knowledge_document",
+            "pick_knowledge_chunk_image",
             "get_application_permission_profile",
             "set_application_permission_profile",
             "reset_application_permission_profile",

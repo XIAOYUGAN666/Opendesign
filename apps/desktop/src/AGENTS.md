@@ -16,7 +16,7 @@
 
 - `src/app/layout.tsx` 是唯一 Root Layout，并声明 `html`、`body`、metadata、global CSS、`ThemeProvider` 与全局 Desktop shell。
 - `src/app/(chat)/layout.tsx` 直接接收隐式 `children` 和 `@artifact` named slot，用 shadcn Resizable 组成两个并列区域。
-- `src/app/(knowledge)/knowledge/page.tsx` 形成静态 `/knowledge`，只用经校验的 `?base=<uuid>` 恢复选择；不得创建动态 segment、第二 assistant runtime 或第二 API lifecycle owner。
+- `src/app/(knowledge)/knowledge/page.tsx` 形成静态 `/knowledge`，用经校验的 `?base=<uuid>&document=<uuid>` 恢复选择，文档必须属于该库；不得创建动态 segment、第二 assistant runtime 或第二 API lifecycle owner。总览、库文档和 reader 均保留同一主侧栏，reader 只占右侧内容。
 - `(conversation)/layout.tsx` 与 `@artifact/layout.tsx` 只负责各自区域的 header/viewport；两个 page 分别拥有 `/` 的对话页面和产物占位页面。
 - 默认使用 Server Component；hooks、browser/Tauri API、`next-themes` 或 assistant-ui runtime 的最小文件才使用 `"use client"`。
 - 保持 Next static export；不使用依赖 Node server 的服务器文件约定。
@@ -27,7 +27,7 @@
 - assistant-ui 使用官方 registry Elements、单一 `useStreamRuntime`、`AssistantRuntimeProvider` 与 LangGraph thread-list adapter，不复制 message/stream protocol。
 - Agent Server 在 Tauri application setup 时启动并由 Tauri process lifetime 持有；`use-agent-server-lifecycle.ts` 只通过 `lib/agent-server` typed client 订阅/查询状态并提交显式 retry。Frontend 不在 mount/refresh 时启动或监督 process、不复制 thread/checkpoint，也不调用 raw Tauri command。
 - 所有外部 response/event 做 runtime validation；错误只向用户暴露安全的 owner/category/message，不泄露 secret、credential、raw command、environment 或控制 token。
-- Knowledge Frontend 只呈现 public catalog/job 并提交 picker/URL/confirm/retry/delete 意图；不得获得 raw path、provider body、artifact key、Qdrant client/credential 或复制权威 ingestion state。Tauri 2.11.2 的原生 drag event 会暴露路径，因此 Phase 1 禁止 drag/drop。
+- Knowledge Frontend 只呈现 public catalog/job 并提交 picker/URL/cancel/retry/retry/delete 意图；不得获得 raw path、provider body、artifact key、Qdrant client/credential 或复制权威 ingestion state。Tauri 2.11.2 的原生 drag event 会暴露路径，因此 Phase 1 禁止 drag/drop。
 
 ## 文件与验证
 

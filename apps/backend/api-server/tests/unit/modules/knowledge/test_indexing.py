@@ -117,7 +117,7 @@ def _source() -> IndexingSource:
 
 
 def test_builds_deterministic_allowlisted_points_for_all_point_kinds() -> None:
-    kinds = ("text", "image", "chart", "table", "formula", "code", "caption", "mystery")
+    kinds = ("text", "image", "chart", "table", "formula", "code", "caption", "page_footnote")
     blocks = tuple(
         _block(index, kind, visual=kind in {"image", "chart", "table", "formula"})
         for index, kind in enumerate(kinds)

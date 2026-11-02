@@ -14,7 +14,6 @@ fn sample_ingestion() -> KnowledgeIngestionView {
         progress: 0,
         attempt: 1,
         segment_count: None,
-        confirmation_required: false,
         error_category: None,
         created_at: "2026-09-13T00:00:00Z".to_string(),
         updated_at: "2026-09-13T00:00:00Z".to_string(),

@@ -54,6 +54,173 @@ class _SafePhaseLabel:
         return f"representative knowledge corpus phase={self.state['phase']}"
 
 
+def test_current_revision_edit_and_exclusion_reach_real_retrieval(
+    postgres_url, tmp_path, qdrant_collection
+):
+    """Synthetic source, actual providers, disposable DB/artifacts/collection only."""
+    from fastapi.testclient import TestClient
+
+    from src.infrastructure.app_factory import create_app
+    from tests.compatibility.knowledge.fixtures import make_rich_pdf
+    from tests.integration.knowledge.test_knowledge_catalog_api import HEADERS
+    from tests.integration.knowledge.test_local_file_ingestion_api import TAURI_HEADERS
+
+    phase = {"phase": "new_model_setup"}
+    with safe_probe(_SafePhaseLabel(phase)):
+        command.upgrade(_config(postgres_url), "head")
+        data = tmp_path / "data"
+        data.mkdir()
+        settings = _settings(postgres_url, data).model_copy(
+            update={
+                "mineru_token": SecretStr(os.environ["MINERU_TOKEN"]),
+                "openai_api_key": SecretStr(os.environ["OPENAI_API_KEY"]),
+                "openrouter_api_key": SecretStr(os.environ["OPENROUTER_API_KEY"]),
+                "qdrant_url": AnyHttpUrl(os.environ.get("QDRANT_URL", "http://127.0.0.1:6333")),
+            }
+        )
+        source = make_rich_pdf(tmp_path / "synthetic-current.pdf")
+        cached = (
+            Path(os.environ["LOCALAPPDATA"])
+            / "ai.opendesign.desktop/knowledge/provider-cache/fastembed"
+        )
+        if cached.is_dir():
+            shutil.copytree(cached, data / "knowledge/provider-cache/fastembed")
+
+        def factory(config, store):
+            bundle = _default_knowledge_integrations(config, store)
+            bundle.vector_store.collection_name = qdrant_collection[1]
+            return bundle
+
+        app = create_app(settings, knowledge_integration_factory=factory)
+        with TestClient(app) as client:
+            base = client.post(
+                "/api/v1/knowledge-bases",
+                headers=HEADERS,
+                json={"name": "Synthetic live revisions"},
+            ).json()["id"]
+            job = client.post(
+                f"/api/internal/v1/knowledge-bases/{base}/ingestions",
+                headers=TAURI_HEADERS,
+                json={
+                    "idempotencyKey": str(uuid4()),
+                    "files": [{"ordinal": 0, "selectedPath": str(source)}],
+                },
+            ).json()[0]
+            deadline = time.monotonic() + 660
+            phase["phase"] = "real_ingestion"
+            while time.monotonic() < deadline:
+                result = client.get(
+                    f"/api/v1/knowledge-ingestions/{job['id']}", headers=HEADERS
+                ).json()
+                if result["stage"] in {
+                    "published",
+                    "terminal_failed",
+                    "retryable_failed",
+                    "action_required",
+                }:
+                    break
+                time.sleep(0.5)
+            phase["phase"] = "ingestion:" + result["stage"] + ":" + str(result.get("errorCategory"))
+            assert result["stage"] == "published"
+            path = f"/api/v1/knowledge-bases/{base}/documents/{job['documentId']}"
+            original = client.get(path + "/chunks?pageSize=100", headers=HEADERS).json()
+            assert original["total"] > 0
+            assert {row["pointKind"] for row in original["items"]} <= {
+                "text_chunk",
+                "image",
+                "chart",
+                "table",
+                "formula",
+                "code",
+                "auxiliary",
+            }
+
+            def mutate(body):
+                response = client.post(
+                    path + "/chunk-mutations",
+                    headers={**HEADERS, "Idempotency-Key": str(uuid4())},
+                    json=body,
+                )
+                assert response.status_code == 202
+                operation = response.json()
+                deadline = time.monotonic() + 240
+                while operation["state"] in {"queued", "running"} and time.monotonic() < deadline:
+                    time.sleep(0.25)
+                    operation = client.get(
+                        f"/api/v1/knowledge-operations/{operation['operationId']}", headers=HEADERS
+                    ).json()
+                phase["phase"] = (
+                    "revision:" + operation["state"] + ":" + str(operation.get("errorCategory"))
+                )
+                assert operation["state"] == "applied"
+                return operation
+
+            def search(question):
+                response = client.post(
+                    "/api/internal/v1/knowledge/search",
+                    headers={"authorization": "Bearer agent-token-for-integration-tests"},
+                    json={
+                        "query": question,
+                        "scope": {"kind": "selected", "knowledgeBaseIds": [base]},
+                    },
+                )
+                phase["phase"] = "retrieval_http:" + str(response.status_code)
+                assert response.status_code == 200
+                return response.json()
+
+            chunk = str(uuid4())
+            phase["phase"] = "create_real_embeddings"
+            mutate(
+                {
+                    "action": "create",
+                    "create": {
+                        "chunkId": chunk,
+                        "content": {
+                            "kind": "text_chunk",
+                            "text": "Quartz otter ledger: the synthetic beam verification code is ALPHA 739.",
+                        },
+                    },
+                }
+            )
+            page = client.get(path + "/chunks?pageSize=100", headers=HEADERS).json()
+            row = next(row for row in page["items"] if row["chunkId"] == chunk)
+            phase["phase"] = "patch_real_embeddings"
+            operation = mutate(
+                {
+                    "action": "patch",
+                    "patch": {
+                        "chunkId": chunk,
+                        "expectedRevision": row["revision"],
+                        "fields": {
+                            "text": "Quartz otter ledger: the synthetic beam verification code is BETA 941."
+                        },
+                    },
+                }
+            )
+            answer = search("What is the Quartz otter ledger verification code?")
+            assert answer["evidence"] and all(
+                item["versionId"] == operation["publishedVersionId"] for item in answer["evidence"]
+            )
+            assert any("BETA 941" in item["excerpt"] for item in answer["evidence"])
+            phase["phase"] = "all_disabled_real_index"
+            page = client.get(path + "/chunks?pageSize=100", headers=HEADERS).json()
+            operation = mutate(
+                {
+                    "action": "disable",
+                    "targets": [
+                        {"chunkId": row["chunkId"], "expectedRevision": row["revision"]}
+                        for row in page["items"]
+                    ],
+                }
+            )
+            assert search("Quartz otter ledger")["evidence"] == []
+            assert (
+                client.get(path + "/chunks?pageSize=100", headers=HEADERS).json()["total"]
+                == page["total"]
+            )
+            phase["phase"] = "complete"
+
+
 def test_real_pdf_publishes_then_searches_only_its_base(
     postgres_url: str, tmp_path: Path, record_property
 ) -> None:
@@ -189,7 +356,7 @@ def test_real_pdf_publishes_then_searches_only_its_base(
                             f"retry_document={document_ordinal + 1}_attempt={retry_ordinal + 1}:"
                             f"{row.safe_error_category or 'none'}"
                         )
-                        runner.run(service.retry_ingestion(UUID(str(accepted.id))))
+                        runner.run(service.retry_ingestion(UUID(str(accepted.id)), uuid4()))
                         runner.run(worker.pipeline.run(UUID(str(accepted.id))))
                     phase["phase"] = (
                         f"publication_check_document={document_ordinal + 1}:"

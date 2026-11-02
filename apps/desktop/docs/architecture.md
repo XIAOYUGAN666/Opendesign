@@ -1,5 +1,7 @@
 # Desktop 当前架构
 
+知识库在既有静态 `/knowledge` 和主侧栏右侧组合卡片目录、库文档及完整原文/分块 reader，使用同一 API lifecycle。Frontend 经 KnowledgeClient 提交目录/修订/状态/资产请求，本机选图和原件保存经窄 Tauri IPC；后台事实归 API/PostgreSQL。实现见 [页面](../src/components/knowledge/knowledge-page.tsx)、[reader](../src/components/knowledge/reader/document-reader.tsx)及[验证说明](../../../docs/development/testing.md#知识库管理与分块修订验证)。
+
 最后核实：2026-10-29
 
 前端文档复核：2026-10-07（核对 source/config/test 入口；未重新执行 runtime 验收）。前端改进顺序见[路线图](../../../docs/roadmap.md#desktop-前端设计与工程改进)，视觉与验收目标见 [Design System](design-system.md)。

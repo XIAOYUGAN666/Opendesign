@@ -27,7 +27,7 @@ def test_initial_coverage_accounts_for_every_normalized_boundary_canonically(
         blocks=[
             {"type": "text", "text": "alpha", "page_idx": 0},
             {"type": "header", "text": "header", "page_idx": 0},
-            {"type": "future", "text": "unknown", "page_idx": 0},
+            {"type": "index", "text": "index content", "page_idx": 0},
         ],
         page_map={0: 0},
         core_original_pages=frozenset({0}),

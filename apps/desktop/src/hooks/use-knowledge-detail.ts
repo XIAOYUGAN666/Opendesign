@@ -10,12 +10,23 @@ import {
 import type {
   KnowledgeBaseDetail,
   KnowledgeDocumentDetail,
+  KnowledgeDocumentPatch,
+  KnowledgeDocumentBatchCommand,
 } from "@/lib/api-server/knowledge-contract";
 
 type DetailClient = Pick<
   KnowledgeClient,
   "getKnowledgeBase" | "getKnowledgeDocument" | "deleteKnowledgeDocument"
->;
+> &
+  Partial<
+    Pick<
+      KnowledgeClient,
+      | "patchKnowledgeDocument"
+      | "mutateKnowledgeDocuments"
+      | "getKnowledgeOperation"
+      | "getKnowledgeDocumentInfo"
+    >
+  >;
 export type UseKnowledgeDetailOptions = {
   readonly client?: DetailClient;
   readonly enabled?: boolean;
@@ -34,6 +45,14 @@ export function useKnowledgeDetail(
     [api.state, options.client],
   );
   const client = options.client ?? generatedClient;
+  const identity = useMemo(
+    () => ({ client, knowledgeBaseId }),
+    [client, knowledgeBaseId],
+  );
+  const activeIdentity = useRef(identity);
+  useEffect(() => {
+    activeIdentity.current = identity;
+  }, [identity]);
   const enabled = options.enabled ?? true;
   const [state, setState] = useState<{
     phase: "idle" | "loading" | "ready" | "unavailable";
@@ -42,6 +61,12 @@ export function useKnowledgeDetail(
   }>({ phase: "idle", base: null, error: null });
   const generationRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  const pendingRef = useRef(
+    new Map<string, { identity: typeof identity; key: string }>(),
+  );
+  const [pendingById, setPendingById] = useState<
+    ReadonlyMap<string, { identity: typeof identity; key: string }>
+  >(new Map());
 
   const reload = useCallback(async () => {
     const generation = ++generationRef.current;
@@ -98,14 +123,148 @@ export function useKnowledgeDetail(
         knowledgeBaseId,
         documentId,
       );
-      await reload();
+      if (activeIdentity.current === identity) await reload();
       return deletion;
     },
-    [client, knowledgeBaseId, reload],
+    [client, knowledgeBaseId, reload, identity],
+  );
+
+  const patchDocument = useCallback(
+    async (id: string, command: KnowledgeDocumentPatch) => {
+      if (!client?.patchKnowledgeDocument || !knowledgeBaseId)
+        throw new KnowledgeClientError("apiUnavailable");
+      if (pendingRef.current.get(id)?.identity === identity)
+        throw new KnowledgeClientError("conflict", false);
+      const key = crypto.randomUUID();
+      pendingRef.current.set(id, { identity, key });
+      setPendingById(new Map(pendingRef.current));
+      try {
+        let result;
+        try {
+          result = await client.patchKnowledgeDocument(
+            knowledgeBaseId,
+            id,
+            command,
+            key,
+          );
+        } catch (error) {
+          if (
+            !(error instanceof KnowledgeClientError) ||
+            !error.retryable ||
+            activeIdentity.current !== identity
+          )
+            throw error;
+          result = await client.patchKnowledgeDocument(
+            knowledgeBaseId,
+            id,
+            command,
+            key,
+          );
+        }
+        if (activeIdentity.current === identity) await reload();
+        return result;
+      } finally {
+        if (pendingRef.current.get(id)?.key === key)
+          pendingRef.current.delete(id);
+        if (activeIdentity.current === identity)
+          setPendingById(new Map(pendingRef.current));
+      }
+    },
+    [client, knowledgeBaseId, reload, identity],
+  );
+  const batchDocuments = useCallback(
+    async (command: KnowledgeDocumentBatchCommand) => {
+      if (
+        !client?.mutateKnowledgeDocuments ||
+        !client.getKnowledgeOperation ||
+        !knowledgeBaseId
+      )
+        throw new KnowledgeClientError("apiUnavailable");
+      const ids = command.targets.map((item) => item.documentId);
+      if (ids.some((id) => pendingRef.current.get(id)?.identity === identity))
+        throw new KnowledgeClientError("conflict", false);
+      const key = crypto.randomUUID();
+      ids.forEach((id) => pendingRef.current.set(id, { identity, key }));
+      setPendingById(new Map(pendingRef.current));
+      try {
+        let result;
+        try {
+          result = await client.mutateKnowledgeDocuments(
+            knowledgeBaseId,
+            command,
+            key,
+          );
+        } catch (error) {
+          if (
+            !(error instanceof KnowledgeClientError) ||
+            !error.retryable ||
+            activeIdentity.current !== identity
+          )
+            throw error;
+          result = await client.mutateKnowledgeDocuments(
+            knowledgeBaseId,
+            command,
+            key,
+          );
+        }
+        while (result.state === "queued" || result.state === "running") {
+          if (activeIdentity.current !== identity)
+            throw new DOMException("Read cancelled", "AbortError");
+          await new Promise((resolve) => setTimeout(resolve, 750));
+          try {
+            result = await client.getKnowledgeOperation(result.operationId);
+          } catch (error) {
+            if (!(error instanceof KnowledgeClientError) || !error.retryable)
+              throw error;
+          }
+        }
+        if (activeIdentity.current === identity) await reload();
+        return result;
+      } finally {
+        ids.forEach((id) => {
+          if (pendingRef.current.get(id)?.key === key)
+            pendingRef.current.delete(id);
+        });
+        if (activeIdentity.current === identity)
+          setPendingById(new Map(pendingRef.current));
+      }
+    },
+    [client, knowledgeBaseId, reload, identity],
+  );
+  const loadInfo = useCallback(
+    async (id: string, signal?: AbortSignal) => {
+      if (!client?.getKnowledgeDocumentInfo || !knowledgeBaseId)
+        throw new KnowledgeClientError("apiUnavailable");
+      return client.getKnowledgeDocumentInfo(knowledgeBaseId, id, { signal });
+    },
+    [client, knowledgeBaseId],
   );
 
   return useMemo(
-    () => ({ ...state, reload, loadDocument, deleteDocument }),
-    [deleteDocument, loadDocument, reload, state],
+    () => ({
+      ...state,
+      reload,
+      loadDocument,
+      deleteDocument,
+      patchDocument,
+      batchDocuments,
+      loadInfo,
+      pendingById: new Set(
+        [...pendingById]
+          .filter(([, entry]) => entry.identity === identity)
+          .map(([id]) => id),
+      ),
+    }),
+    [
+      deleteDocument,
+      loadDocument,
+      reload,
+      state,
+      patchDocument,
+      batchDocuments,
+      loadInfo,
+      pendingById,
+      identity,
+    ],
   );
 }

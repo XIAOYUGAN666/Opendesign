@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { useApiServerRuntime } from "@/components/api-server-provider";
 import {
@@ -18,12 +25,13 @@ const TERMINAL_STAGES = new Set<KnowledgeIngestionStage>([
   "action_required",
   "retryable_failed",
   "terminal_failed",
+  "canceled",
 ]);
 type IngestionClient = Pick<
   KnowledgeClient,
   | "listKnowledgeIngestions"
   | "getKnowledgeIngestion"
-  | "confirmKnowledgeIngestion"
+  | "cancelKnowledgeIngestion"
   | "retryKnowledgeIngestion"
 >;
 export type UseKnowledgeIngestionsOptions = {
@@ -55,12 +63,28 @@ export function useKnowledgeIngestions(options: UseKnowledgeIngestionsOptions) {
     [api.state, options.client],
   );
   const client = options.client ?? generatedClient;
+  const identity = useMemo(
+    () => ({ client, knowledgeBaseId }),
+    [client, knowledgeBaseId],
+  );
+  const currentIdentity = useRef(identity);
   const enabled = options.enabled ?? true;
   const [jobs, setJobs] = useState<ReadonlyMap<string, KnowledgeIngestion>>(
     () => new Map(ingestions.map((job) => [job.id, job])),
   );
   const [visibilityRevision, setVisibilityRevision] = useState(0);
   const refreshedTerminalIds = useRef(new Set<string>());
+  const pendingIds = useRef(new Set<string>());
+  const [pendingById, setPendingById] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
+  useLayoutEffect(() => {
+    currentIdentity.current = identity;
+    pendingIds.current.clear();
+    // Connection changes retire only this view's pending projection, not server tasks.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPendingById(new Set());
+  }, [identity]);
 
   useEffect(() => {
     // Intake responses are seeds only; subsequent state remains server-authoritative.
@@ -155,8 +179,17 @@ export function useKnowledgeIngestions(options: UseKnowledgeIngestionsOptions) {
       setJobs((current) => {
         const next = new Map(current);
         settled.forEach((result, index) => {
-          if (result.status === "fulfilled")
-            next.set(active[index].id, result.value);
+          if (result.status === "fulfilled") {
+            const previous = next.get(active[index].id);
+            if (
+              !previous ||
+              result.value.attempt > previous.attempt ||
+              (result.value.attempt === previous.attempt &&
+                Date.parse(result.value.updatedAt) >=
+                  Date.parse(previous.updatedAt))
+            )
+              next.set(active[index].id, result.value);
+          }
         });
         return next;
       });
@@ -181,28 +214,59 @@ export function useKnowledgeIngestions(options: UseKnowledgeIngestionsOptions) {
       return next;
     });
   }, []);
-  const confirm = useCallback(
+  const cancel = useCallback(
     async (jobId: string) => {
       if (!client) throw new KnowledgeClientError("apiUnavailable");
-      const job = await client.confirmKnowledgeIngestion(jobId);
-      upsert([job]);
-      return job;
+      if (pendingIds.current.has(jobId))
+        throw new KnowledgeClientError("conflict", false);
+      pendingIds.current.add(jobId);
+      setPendingById(new Set(pendingIds.current));
+      try {
+        const job = await client.cancelKnowledgeIngestion(jobId);
+        if (currentIdentity.current === identity) upsert([job]);
+        return job;
+      } finally {
+        if (currentIdentity.current === identity) {
+          pendingIds.current.delete(jobId);
+          setPendingById(new Set(pendingIds.current));
+        }
+      }
     },
-    [client, upsert],
+    [client, upsert, identity],
   );
   const retry = useCallback(
     async (jobId: string) => {
       if (!client) throw new KnowledgeClientError("apiUnavailable");
-      const job = await client.retryKnowledgeIngestion(jobId);
-      refreshedTerminalIds.current.delete(jobId);
-      upsert([job]);
-      return job;
+      if (pendingIds.current.has(jobId))
+        throw new KnowledgeClientError("conflict", false);
+      pendingIds.current.add(jobId);
+      setPendingById(new Set(pendingIds.current));
+      try {
+        const job = await client.retryKnowledgeIngestion(jobId);
+        if (currentIdentity.current === identity) {
+          refreshedTerminalIds.current.delete(jobId);
+          upsert([job]);
+        }
+        return job;
+      } finally {
+        if (currentIdentity.current === identity) {
+          pendingIds.current.delete(jobId);
+          setPendingById(new Set(pendingIds.current));
+        }
+      }
     },
-    [client, upsert],
+    [client, upsert, identity],
   );
 
   return useMemo(
-    () => ({ jobs: [...jobs.values()], byId: jobs, upsert, confirm, retry }),
-    [confirm, jobs, retry, upsert],
+    () => ({
+      jobs: [...jobs.values()],
+      byId: jobs,
+      upsert,
+      cancel,
+      retry,
+      pendingById,
+    }),
+    [cancel, jobs, retry, upsert, pendingById],
   );
 }

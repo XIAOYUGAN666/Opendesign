@@ -1,5 +1,7 @@
 # Knowledge Base Retrieval Phase 2 Implementation Plan
 
+> 历史记录：确认门、分类、管理 UI、启停/修订资格及测试数据保留方案已由 [2026-11-02 spec](../specs/2026-11-02-knowledge-base-ui-and-block-management-design.md) 取代。本记录不作为本次实施清单；旧验收不证明新模型已通过。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:executing-plans` to implement this plan task-by-task in the current session and current branch. The user explicitly requires no subagents and no worktree. Do not stage, commit, merge, push, reset, clean, or upgrade `deepagents` unless the user separately authorizes that exact mutation; every “checkpoint” below is a read-only review boundary.
 
 **Goal:** 在已完成的 Sources → Qdrant 摄取能力上，交付 User Query → `knowledge-researcher` → API Server exact-snapshot hybrid retrieval → grounded Answer 的完整闭环，并在 parent AI message 的 `task` 位置实时显示同步子代理过程、证据和最终状态。

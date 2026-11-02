@@ -130,7 +130,10 @@ def test_visual_read_requires_manifest_hash_mime_and_byte_budget(tmp_path) -> No
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg=="
     )
     image = store.write_immutable(ids, PurePosixPath("mineru/visual.png"), ChunkOnly(pixel))
-    manifest = store.write_manifest(ids, (image,))
+    initial = store.write_manifest(ids, (image,))
+    from src.modules.knowledge.artifacts.manifest import write_publication_manifest
+
+    manifest = write_publication_manifest(store, ids, initial.sha256, ())
     verified = store.read_visual_asset(
         ids,
         str(image.relative_path),
@@ -165,7 +168,10 @@ def test_visual_read_rejects_traversal_and_missing_manifest_entry(tmp_path) -> N
     image = store.write_immutable(
         ids, PurePosixPath("mineru/visual.png"), ChunkOnly(b"synthetic-png")
     )
-    manifest = store.write_manifest(ids, ())
+    initial = store.write_manifest(ids, ())
+    from src.modules.knowledge.artifacts.manifest import write_publication_manifest
+
+    manifest = write_publication_manifest(store, ids, initial.sha256, ())
     for path in ("../visual.png", str(image.relative_path)):
         with pytest.raises(ArtifactStoreError):
             store.read_visual_asset(
@@ -183,7 +189,10 @@ def test_visual_read_rejects_mime_spoof_and_symlink(tmp_path) -> None:
     image = store.write_immutable(
         ids, PurePosixPath("mineru/spoof.png"), ChunkOnly(b"not-an-image")
     )
-    manifest = store.write_manifest(ids, (image,))
+    initial = store.write_manifest(ids, (image,))
+    from src.modules.knowledge.artifacts.manifest import write_publication_manifest
+
+    manifest = write_publication_manifest(store, ids, initial.sha256, ())
     with pytest.raises(ArtifactStoreError, match="integrity"):
         store.read_visual_asset(
             ids,

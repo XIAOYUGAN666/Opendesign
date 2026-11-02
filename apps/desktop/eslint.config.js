@@ -60,6 +60,8 @@ export default defineConfig([
   },
   prettier,
   globalIgnores([
+    "public/pdf.worker.min.mjs",
+    "public/pdfjs/**",
     ".next/**",
     "tests/fixtures/phase0-interrupt-ui/.next/**",
     "coverage/**",

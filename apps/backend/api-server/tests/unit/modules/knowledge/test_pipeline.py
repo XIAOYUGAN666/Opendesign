@@ -103,6 +103,30 @@ async def test_worker_deduplicates_enqueue_and_stops_gracefully() -> None:
 
 
 @pytest.mark.asyncio
+async def test_retry_generation_is_not_lost_while_old_attempt_is_scheduled(monkeypatch) -> None:
+    pipeline = _Pipeline()
+    worker = KnowledgeWorker(
+        pipeline, concurrency=1, recovery_loader=lambda: _ready(()), shutdown_grace_seconds=1
+    )
+    current = UUID(int=1)
+
+    async def generation(_job_id):
+        return current
+
+    monkeypatch.setattr(worker, "_current_generation", generation)
+    job_id = UUID(int=9)
+    await worker.start()
+    await worker.enqueue(job_id)
+    await asyncio.wait_for(pipeline.started.wait(), timeout=1)
+    current = UUID(int=2)
+    await worker.enqueue(job_id)
+    pipeline.release.set()
+    await asyncio.wait_for(worker.wait_idle(), timeout=1)
+    await worker.stop()
+    assert pipeline.calls == [job_id, job_id]
+
+
+@pytest.mark.asyncio
 async def test_recovery_enqueues_every_authoritative_nonterminal_job_once() -> None:
     pipeline = _Pipeline()
     pipeline.release.set()
@@ -388,15 +412,15 @@ class _ResumeOnlyParseStage:
         self.result = result
         self.calls: list[tuple[UUID, ArtifactIds]] = []
 
-    async def resume(self, job_id: UUID, ids: ArtifactIds) -> MinerUStageResult:
+    async def resume(self, job_id: UUID, ids: ArtifactIds, *, generation=None) -> MinerUStageResult:
         self.calls.append((job_id, ids))
         return self.result
 
-    async def run_files(self, job_id, ids, segments):
+    async def run_files(self, job_id, ids, segments, *, generation=None):
         self.file_call = (job_id, ids, segments)
         return self.result
 
-    async def run_webpage(self, job_id, ids, source):
+    async def run_webpage(self, job_id, ids, source, *, generation=None):
         self.web_call = (job_id, ids, source)
         return self.result
 
@@ -1377,6 +1401,10 @@ async def test_indexing_pipeline_runner_reverifies_coverage_deletes_cache_then_p
         "manifests/coverage.indexed.json": indexed.model_dump_json().encode() + b"\n",
     }.items():
         records.append(store.write_immutable(ids, PurePosixPath(name), BytesIO(payload)))
+    from src.modules.knowledge.management import prepare_initial_snapshot
+
+    records.append(prepare_initial_snapshot(store, ids, points, (block,)))
+    source_manifest = store.write_manifest(ids, ())
     cache_record = EmbeddingRecoveryCache(root).write(UUID(int=4), "version", embeddings)
     checkpoint = IngestionCheckpoint(
         stage=IngestionStage.QDRANT_STAGED,
@@ -1400,7 +1428,10 @@ async def test_indexing_pipeline_runner_reverifies_coverage_deletes_cache_then_p
         version_id=ids.version_id,
         stage=IngestionStage.QDRANT_STAGED,
         attempt=1,
-        checkpoint_json={"pipelineStages": {"qdrant_staged": checkpoint.model_dump(mode="json")}},
+        checkpoint_json={
+            "artifactManifestSha256": source_manifest.sha256,
+            "pipelineStages": {"qdrant_staged": checkpoint.model_dump(mode="json")},
+        },
     )
     vector_store = _FakeVectorStore(verification)
     runner = IndexingPipelineStageRunner(
@@ -1563,6 +1594,54 @@ def test_coverage_gate_accepts_complete_exact_model_and_vector_evidence() -> Non
         artifacts_verified=True,
     )
     assert (summary.block_count, summary.chunk_count, summary.point_count) == (1, 1, 1)
+
+
+def test_coverage_gate_accepts_pure_image_without_text_chunks() -> None:
+    block, _, point, ledger, _, _ = _coverage_fixture()
+    block = block.model_copy(update={"type": "image", "text": None, "text_format": None})
+    values = (1.0,) + (0.0,) * 767
+    point = replace(
+        point,
+        vectors={"multimodal_dense": values},
+        payload=point.payload.model_copy(
+            update={"point_kind": PointKind.IMAGE, "chunk_id": None, "content": None}
+        ),
+    )
+    ledger = ledger.model_copy(
+        update={
+            "entries": (
+                ledger.entries[0].model_copy(
+                    update={"chunk_ids": (), "vector_names": ("multimodal_dense",)}
+                ),
+            )
+        }
+    )
+    embeddings = EmbeddingBatch(
+        multimodal_dense=(
+            DenseEmbedding(
+                attribution_id=block.block_id,
+                model="google/gemini-embedding-2",
+                dimensions=768,
+                input_sha256="c" * 64,
+                values=values,
+            ),
+        )
+    )
+    summary = CoverageVerifier().verify(
+        version_id=UUID(int=3),
+        ledger=ledger,
+        blocks=(block,),
+        chunks=(),
+        points=(point,),
+        embeddings=embeddings,
+        verification=PointVerification(
+            verified_ids=(point.point_id,),
+            vector_names={point.point_id: frozenset(point.vectors)},
+            version_ids={point.point_id: UUID(int=3)},
+        ),
+        artifacts_verified=True,
+    )
+    assert summary.point_count == 1 and summary.chunk_count == 1
 
 
 def test_coverage_gate_accepts_only_hash_accounted_empty_mineru_text_without_point() -> None:

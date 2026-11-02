@@ -81,21 +81,29 @@ class MinerUParseStage:
         job_id: UUID,
         ids: ArtifactIds,
         segments: tuple[SourceSegmentInput, ...],
+        *,
+        generation: UUID | None = None,
     ) -> MinerUStageResult:
         if not segments:
             raise ValueError("at least one source segment is required")
-        return await self._run(job_id, ids, tuple((item, False) for item in segments))
+        return await self._run(
+            job_id, ids, tuple((item, False) for item in segments), generation=generation
+        )
 
     async def run_webpage(
         self,
         job_id: UUID,
         ids: ArtifactIds,
         source: PublicWebPageSource,
+        *,
+        generation: UUID | None = None,
     ) -> MinerUStageResult:
-        return await self._run(job_id, ids, ((source, True),))
+        return await self._run(job_id, ids, ((source, True),), generation=generation)
 
-    async def resume(self, job_id: UUID, ids: ArtifactIds) -> MinerUStageResult:
-        job = await self._load(job_id)
+    async def resume(
+        self, job_id: UUID, ids: ArtifactIds, *, generation: UUID | None = None
+    ) -> MinerUStageResult:
+        job = await self._load(job_id, generation)
         if (
             job.knowledge_base_id != ids.knowledge_base_id
             or job.document_id != ids.document_id
@@ -116,7 +124,7 @@ class MinerUParseStage:
         all_records: list[ArtifactRecord] = []
         try:
             for submission in submissions.values():
-                await self._wait(job_id, submission)
+                await self._wait(job_id, submission, job.generation)
                 html_source = PurePosixPath(job.display_name).suffix.casefold() in {
                     ".html",
                     ".htm",
@@ -136,15 +144,17 @@ class MinerUParseStage:
                 BytesIO(manifest.to_bytes()),
             )
             all_records.append(manifest_record)
-            await self._persist_saved(job_id, manifest_record.sha256, tuple(all_records))
+            await self._persist_saved(
+                job_id, manifest_record.sha256, tuple(all_records), job.generation
+            )
             self.store.discard_job_staging(job_id)
             return MinerUStageResult(manifest_record.sha256, tuple(all_records))
         except MinerUProviderError as error:
-            await self._persist_failure(job_id, error.category)
+            await self._persist_failure(job_id, error.category, job.generation)
             raise MinerUStageError(error.category) from None
         except (ArchiveExtractionError, ArtifactStoreError, OSError):
             category = KnowledgeErrorCategory.MINERU_OUTPUT_INVALID
-            await self._persist_failure(job_id, category)
+            await self._persist_failure(job_id, category, job.generation)
             raise MinerUStageError(category) from None
 
     async def _run(
@@ -152,8 +162,10 @@ class MinerUParseStage:
         job_id: UUID,
         ids: ArtifactIds,
         sources: tuple[tuple[SourceSegmentInput | PublicWebPageSource, bool], ...],
+        *,
+        generation: UUID | None = None,
     ) -> MinerUStageResult:
-        job = await self._load(job_id)
+        job = await self._load(job_id, generation)
         if (
             job.knowledge_base_id != ids.knowledge_base_id
             or job.document_id != ids.document_id
@@ -183,8 +195,8 @@ class MinerUParseStage:
                         else await self.mineru.submit_file(source)
                     )
                     submissions[data_id] = submission
-                    await self._persist_submitted(job_id, submissions)
-                await self._wait(job_id, submission)
+                    await self._persist_submitted(job_id, submissions, job.generation)
+                await self._wait(job_id, submission, job.generation)
                 html_file = isinstance(source, SourceSegmentInput) and source.model == "html"
                 records = await self._save_segment(
                     job_id,
@@ -200,26 +212,31 @@ class MinerUParseStage:
                 BytesIO(manifest.to_bytes()),
             )
             all_records.append(manifest_record)
-            await self._persist_saved(job_id, manifest_record.sha256, tuple(all_records))
+            await self._persist_saved(
+                job_id, manifest_record.sha256, tuple(all_records), job.generation
+            )
             self.store.discard_job_staging(job_id)
             return MinerUStageResult(manifest_record.sha256, tuple(all_records))
         except MinerUProviderError as error:
-            await self._persist_failure(job_id, error.category)
+            await self._persist_failure(job_id, error.category, job.generation)
             raise MinerUStageError(error.category) from None
         except (ArchiveExtractionError, ArtifactStoreError, OSError):
             category = KnowledgeErrorCategory.MINERU_OUTPUT_INVALID
-            await self._persist_failure(job_id, category)
+            await self._persist_failure(job_id, category, job.generation)
             raise MinerUStageError(category) from None
 
-    async def _wait(self, job_id: UUID, submission: MinerUSubmission) -> MinerUStatus:
+    async def _wait(
+        self, job_id: UUID, submission: MinerUSubmission, generation: UUID
+    ) -> MinerUStatus:
         deadline = self.clock() + self.deadline_seconds
         for _ in range(self.max_polls):
             if self.clock() >= deadline:
                 break
+            await self._load(job_id, generation)
             status = await self.mineru.poll(submission)
             if status.state is MinerUState.SUCCEEDED:
                 return status
-            await self._persist_processing(job_id, status.progress)
+            await self._persist_processing(job_id, status.progress, generation)
             if self.poll_interval_seconds:
                 jitter = self._jitter.uniform(0, min(1.0, self.poll_interval_seconds * 0.25))
                 await self.sleeper(self.poll_interval_seconds + jitter)
@@ -312,18 +329,22 @@ class MinerUParseStage:
                 if not target.is_file() or target.stat().st_size == 0:
                     raise ArchiveExtractionError("MinerU asset reference is missing")
 
-    async def _load(self, job_id: UUID) -> KnowledgeIngestionJob:
+    async def _load(self, job_id: UUID, generation: UUID | None = None) -> KnowledgeIngestionJob:
         async with self.session_factory() as session:
             job = await session.get(KnowledgeIngestionJob, job_id)
-            if job is None:
+            if (
+                job is None
+                or job.cancel_requested_at is not None
+                or (generation is not None and job.generation != generation)
+            ):
                 raise MinerUStageError(KnowledgeErrorCategory.MINERU_PARSE_FAILED)
             return job
 
     async def _persist_submitted(
-        self, job_id: UUID, submissions: dict[str, MinerUSubmission]
+        self, job_id: UUID, submissions: dict[str, MinerUSubmission], generation: UUID | None = None
     ) -> None:
         async with self.session_factory.begin() as session:
-            job = await self._locked_job(session, job_id)
+            job = await self._locked_job(session, job_id, generation)
             job.provider_request_ids_json = {
                 "mineru": {key: value.private_checkpoint() for key, value in submissions.items()}
             }
@@ -333,9 +354,11 @@ class MinerUParseStage:
             job.safe_error_category = None
             job.full_source_url_private = None
 
-    async def _persist_processing(self, job_id: UUID, provider_progress: int) -> None:
+    async def _persist_processing(
+        self, job_id: UUID, provider_progress: int, generation: UUID | None = None
+    ) -> None:
         async with self.session_factory.begin() as session:
-            job = await self._locked_job(session, job_id)
+            job = await self._locked_job(session, job_id, generation)
             job.stage = IngestionStage.MINERU_PROCESSING
             job.progress = max(job.progress, min(55, 25 + provider_progress // 4))
             job.safe_error_category = None
@@ -345,9 +368,10 @@ class MinerUParseStage:
         job_id: UUID,
         manifest_sha256: str,
         records: tuple[ArtifactRecord, ...],
+        generation: UUID | None = None,
     ) -> None:
         async with self.session_factory.begin() as session:
-            job = await self._locked_job(session, job_id)
+            job = await self._locked_job(session, job_id, generation)
             job.stage = IngestionStage.ARTIFACTS_SAVED
             job.progress = 60
             job.checkpoint_json = {
@@ -357,13 +381,15 @@ class MinerUParseStage:
             }
             job.safe_error_category = None
 
-    async def _persist_failure(self, job_id: UUID, category: KnowledgeErrorCategory) -> None:
+    async def _persist_failure(
+        self, job_id: UUID, category: KnowledgeErrorCategory, generation: UUID | None = None
+    ) -> None:
         retryable = category in {
             KnowledgeErrorCategory.MINERU_RATE_LIMITED,
             KnowledgeErrorCategory.MINERU_UNAVAILABLE,
         }
         async with self.session_factory.begin() as session:
-            job = await self._locked_job(session, job_id)
+            job = await self._locked_job(session, job_id, generation)
             if retryable:
                 job.checkpoint_json = {
                     **job.checkpoint_json,
@@ -378,13 +404,19 @@ class MinerUParseStage:
                 job.terminal_at = datetime.now(UTC)
 
     @staticmethod
-    async def _locked_job(session: AsyncSession, job_id: UUID) -> KnowledgeIngestionJob:
+    async def _locked_job(
+        session: AsyncSession, job_id: UUID, generation: UUID | None = None
+    ) -> KnowledgeIngestionJob:
         job = await session.scalar(
             select(KnowledgeIngestionJob)
             .where(KnowledgeIngestionJob.id == job_id)
             .with_for_update()
         )
-        if job is None:
+        if (
+            job is None
+            or job.cancel_requested_at is not None
+            or (generation is not None and job.generation != generation)
+        ):
             raise MinerUStageError(KnowledgeErrorCategory.MINERU_PARSE_FAILED)
         return job
 

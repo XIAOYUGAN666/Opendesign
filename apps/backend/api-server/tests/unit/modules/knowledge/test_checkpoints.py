@@ -18,7 +18,6 @@ from src.modules.knowledge.ingestion.checkpoints import (
     [
         (IngestionStage.ACCEPTED, IngestionStage.STAGED),
         (IngestionStage.STAGED, IngestionStage.SOURCE_PREPARED),
-        (IngestionStage.AWAITING_CONFIRMATION, IngestionStage.SOURCE_PREPARED),
         (IngestionStage.SOURCE_PREPARED, IngestionStage.MINERU_SUBMITTED),
         (IngestionStage.MINERU_SUBMITTED, IngestionStage.MINERU_PROCESSING),
         (IngestionStage.MINERU_PROCESSING, IngestionStage.ARTIFACTS_SAVED),

@@ -35,7 +35,8 @@ class SourceKind(StrEnum):
 class IngestionStage(StrEnum):
     ACCEPTED = "accepted"
     STAGED = "staged"
-    AWAITING_CONFIRMATION = "awaiting_confirmation"
+    CANCEL_REQUESTED = "cancel_requested"
+    CANCELED = "canceled"
     SOURCE_PREPARED = "source_prepared"
     MINERU_SUBMITTED = "mineru_submitted"
     MINERU_PROCESSING = "mineru_processing"
@@ -71,7 +72,6 @@ class PointKind(StrEnum):
     FORMULA = "formula"
     CODE = "code"
     AUXILIARY = "auxiliary"
-    UNKNOWN = "unknown"
 
 
 class KnowledgeSearchErrorCode(StrEnum):

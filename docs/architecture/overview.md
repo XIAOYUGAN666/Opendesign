@@ -1,5 +1,7 @@
 # 当前架构
 
+知识库文档/分块管理沿 Frontend → API HTTP；原件通过 API scoped asset → Native 保存，手工图片通过 Native → API 私有 intake → public asset ID。Frontend 保留同一个主侧栏/API lifecycle；API 是目录、修订、发布、删除及 Qdrant application owner。Tauri 仅拥有选择/保存和校验传输，Agent 不访问私有路径或直连向量库。合同与验证范围见[API 架构](../../apps/backend/api-server/docs/architecture.md)及 [Desktop 架构](../../apps/desktop/docs/architecture.md)。
+
 最后核实：2026-09-24
 
 OpenDesign 是由 Desktop Host、api-server、Agent Server 与 MCP Connectors 协作的本地多进程系统。本页只记录当前职责与通信边界；产品边界见 [产品](../product.md)，长期演进见 [目标架构](target-architecture.md)。

@@ -1,5 +1,7 @@
 # Knowledge Base Ingestion Phase 1 Implementation Plan
 
+> 历史记录：确认门、分类、管理 UI、启停/修订资格及测试数据保留方案已由 [2026-11-02 spec](../specs/2026-11-02-knowledge-base-ui-and-block-management-design.md) 取代。本记录不作为本次实施清单；旧验收不证明新模型已通过。
+
 > **For Codex:** REQUIRED SUB-SKILL: Use `superpowers:executing-plans` to execute this plan task-by-task in the current session and current branch. The user explicitly requires no subagents and no worktree. Do not stage, commit, merge, push, reset, or clean unless the user separately authorizes those Git mutations; each task still names a proposed commit checkpoint so the intended review boundary remains explicit.
 
 **Goal:** 在现有单一 `apps/backend/api-server` 中交付 application-global 多知识库与“本机文件/公开 HTTPS URL → 完整 MinerU artifacts → 结构化 chunks → OpenAI text dense + FastEmbed BM25 sparse + OpenRouter Gemini multimodal dense → Qdrant → coverage gate → 原子发布”的首版摄取纵切，并在 Desktop 以静态 `/knowledge?base=<uuid>` 页面提供中文的目录、详情、上传、进度、重试与删除体验。

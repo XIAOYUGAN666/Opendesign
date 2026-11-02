@@ -81,9 +81,9 @@ def test_document_deletion_journals_scope_and_finishes_all_stores(
             text(
                 "INSERT INTO knowledge_ingestion_jobs "
                 "(id,knowledge_base_id,document_id,version_id,source_kind,idempotency_key,"
-                "display_name,stage,progress,attempt,confirmation_required) "
+                "display_name,stage,progress,attempt) "
                 "VALUES (:id,:base,:document,:version,'local_file',:key,'beam.pdf',"
-                "'source_prepared',20,1,false)"
+                "'source_prepared',20,1)"
             ),
             {
                 "id": ingestion_id,

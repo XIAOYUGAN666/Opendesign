@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
+import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, text
@@ -45,6 +46,10 @@ def _settings(database_url: str, data_dir: Path) -> Settings:
 
 
 class _Runner:
+    def __init__(self, before_publish=None, artifacts=()):
+        self.artifacts = artifacts
+        self.before_publish = before_publish
+
     async def advance(self, job):
         if job.stage == IngestionStage.QDRANT_STAGED:
             return PipelineAdvance(
@@ -52,11 +57,14 @@ class _Runner:
                 progress=95,
                 checkpoint=IngestionCheckpoint(
                     stage=IngestionStage.COVERAGE_VERIFIED,
+                    artifacts=self.artifacts,
                     counts={"blockCount": 2, "chunkCount": 2, "pointCount": 2},
                     vector_names=("text_dense", "text_sparse"),
                     point_ids=(UUID(int=101), UUID(int=102)),
                 ),
             )
+        if self.before_publish is not None:
+            self.before_publish()
         return PipelineAdvance(
             next_stage=IngestionStage.PUBLISHED,
             progress=100,
@@ -65,8 +73,9 @@ class _Runner:
         )
 
 
+@pytest.mark.parametrize("interrupt", [None, "cancel", "retry_generation"])
 def test_pipeline_atomically_switches_current_version_after_coverage(
-    postgres_url: str, tmp_path: Path
+    postgres_url: str, tmp_path: Path, interrupt: str | None
 ) -> None:
     command.upgrade(_config(postgres_url), "head")
     engine = create_engine(postgres_url)
@@ -120,9 +129,9 @@ def test_pipeline_atomically_switches_current_version_after_coverage(
             text(
                 "INSERT INTO knowledge_ingestion_jobs "
                 "(id,knowledge_base_id,document_id,version_id,source_kind,idempotency_key,"
-                "display_name,stage,progress,attempt,confirmation_required) "
+                "display_name,stage,progress,attempt) "
                 "VALUES (:id,:base,:document,:version,'local_file',:key,'beam.pdf',"
-                "'qdrant_staged',90,1,false)"
+                "'qdrant_staged',90,1)"
             ),
             {
                 "id": job_id,
@@ -135,7 +144,65 @@ def test_pipeline_atomically_switches_current_version_after_coverage(
 
     session_factory = create_session_factory(_settings(postgres_url, tmp_path))
     store = ArtifactStore(tmp_path / "knowledge", max_source_bytes=1024)
-    pipeline = KnowledgePipeline(session_factory, _Runner(), PipelineCheckpointVerifier(store))
+
+    def interrupt_attempt():
+        with engine.begin() as connection:
+            if interrupt == "cancel":
+                connection.execute(
+                    text(
+                        "UPDATE knowledge_ingestion_jobs SET stage='canceled',cancel_requested_at=now() WHERE id=:id"
+                    ),
+                    {"id": job_id},
+                )
+            elif interrupt == "retry_generation":
+                connection.execute(
+                    text(
+                        "UPDATE knowledge_ingestion_jobs SET generation=gen_random_uuid() WHERE id=:id"
+                    ),
+                    {"id": job_id},
+                )
+
+    import json
+    from io import BytesIO
+    from pathlib import PurePosixPath
+
+    from src.modules.knowledge.artifacts.manifest import write_publication_manifest
+    from src.modules.knowledge.artifacts.store import ArtifactIds
+    from src.modules.knowledge.ingestion.checkpoints import CheckpointArtifact
+
+    ids = ArtifactIds(base_id, document_id, new_version_id)
+    initial = store.write_manifest(ids, ())
+    record = store.write_immutable(
+        ids,
+        PurePosixPath("manifests/management.json"),
+        BytesIO(
+            json.dumps(
+                {
+                    "chunks": [
+                        {
+                            "chunk_id": str(UUID(int=101 + i)),
+                            "revision": 1,
+                            "ordinal": i,
+                            "content": {"kind": "text_chunk", "text": "synthetic"},
+                        }
+                        for i in range(2)
+                    ]
+                }
+            ).encode()
+        ),
+    )
+    publication = write_publication_manifest(store, ids, initial.sha256, (record,))
+    artifacts = tuple(
+        CheckpointArtifact(
+            relative_path=str(item.relative_path), size_bytes=item.size_bytes, sha256=item.sha256
+        )
+        for item in (record, publication)
+    )
+    pipeline = KnowledgePipeline(
+        session_factory,
+        _Runner(interrupt_attempt if interrupt else None, artifacts),
+        PipelineCheckpointVerifier(store),
+    )
     with asyncio.Runner(loop_factory=uvicorn_selector_event_loop_factory) as runner:
         runner.run(pipeline.run(job_id))
 
@@ -157,6 +224,11 @@ def test_pipeline_atomically_switches_current_version_after_coverage(
             ).all()
         )
     engine.dispose()
+    if interrupt:
+        assert document.current_version_id == old_version_id
+        assert versions == {old_version_id: "published", new_version_id: "pending"}
+        assert job.stage == ("canceled" if interrupt == "cancel" else "coverage_verified")
+        return
     assert job.stage == "published" and job.progress == 100 and job.terminal_at is not None
     assert document.current_version_id == new_version_id and document.state == "active"
     assert versions == {old_version_id: "superseded", new_version_id: "published"}
@@ -227,9 +299,9 @@ def test_pipeline_accepts_verified_stage_that_persisted_its_own_target_state(
             text(
                 "INSERT INTO knowledge_ingestion_jobs "
                 "(id,knowledge_base_id,document_id,version_id,source_kind,idempotency_key,"
-                "display_name,stage,progress,attempt,confirmation_required) "
+                "display_name,stage,progress,attempt) "
                 "VALUES (:id,:base,:document,:version,'local_file',:key,'beam.pdf',"
-                "'source_prepared',20,1,false)"
+                "'source_prepared',20,1)"
             ),
             {
                 "id": job_id,

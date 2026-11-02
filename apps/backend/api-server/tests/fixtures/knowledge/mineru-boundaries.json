@@ -12,5 +12,5 @@
   {"type":"page_number","text":"2","page_idx":1},
   {"type":"aside","text":"Aside","page_idx":1},
   {"type":"reference","text":"Reference","page_idx":1},
-  {"type":"future_shape","content":"Unknown searchable content","custom":{"preserved":true},"page_idx":1}
+  {"type":"index","content":"Index content","custom":{"preserved":true},"page_idx":1}
 ]

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
 from typing import Protocol
@@ -17,13 +18,18 @@ from src.modules.knowledge.enums import (
     KnowledgeBaseState,
     KnowledgeErrorCategory,
 )
-from src.modules.knowledge.exceptions import KnowledgeBaseNotFound, KnowledgeDocumentNotFound
+from src.modules.knowledge.exceptions import (
+    KnowledgeBaseNotFound,
+    KnowledgeDocumentNotFound,
+    KnowledgeRevisionConflict,
+)
 from src.modules.knowledge.models import (
     KnowledgeBase,
     KnowledgeDeletionJob,
     KnowledgeDocument,
     KnowledgeDocumentVersion,
     KnowledgeIngestionJob,
+    KnowledgeMutation,
 )
 from src.modules.knowledge.schemas import DeletionJournalSnapshot, DeletionView
 
@@ -46,7 +52,7 @@ class KnowledgeDeletionCoordinator:
         self.vector_store = vector_store
 
     async def request_document_delete(
-        self, knowledge_base_id: UUID, document_id: UUID
+        self, knowledge_base_id: UUID, document_id: UUID, *, expected_revision: int | None = None
     ) -> DeletionView:
         async with self.session_factory() as session:
             replay = await session.scalar(
@@ -85,6 +91,8 @@ class KnowledgeDeletionCoordinator:
             )
             if document is None or document.state == DocumentState.DELETED:
                 raise KnowledgeDocumentNotFound()
+            if expected_revision is not None and document.revision != expected_revision:
+                raise KnowledgeRevisionConflict()
             existing = await session.scalar(
                 select(KnowledgeDeletionJob).where(
                     KnowledgeDeletionJob.knowledge_base_id == knowledge_base_id,
@@ -102,6 +110,17 @@ class KnowledgeDeletionCoordinator:
                             select(KnowledgeDocumentVersion.id)
                             .where(KnowledgeDocumentVersion.document_id == document_id)
                             .order_by(KnowledgeDocumentVersion.id)
+                        )
+                    ).all()
+                )
+                version_ids += tuple(
+                    (
+                        await session.scalars(
+                            select(KnowledgeMutation.id).where(
+                                KnowledgeMutation.document_id == document_id,
+                                KnowledgeMutation.command_json["scope"].as_string()
+                                == "image_intake",
+                            )
                         )
                     ).all()
                 )
@@ -195,6 +214,15 @@ class KnowledgeDeletionCoordinator:
                     if document_ids
                     else ()
                 )
+                intake_rows = (
+                    await session.execute(
+                        select(KnowledgeMutation.id, KnowledgeMutation.document_id).where(
+                            KnowledgeMutation.knowledge_base_id == knowledge_base_id,
+                            KnowledgeMutation.command_json["scope"].as_string() == "image_intake",
+                        )
+                    )
+                ).all()
+                versions = (*versions, *intake_rows)
                 job_id = uuid4()
                 cancelled_ids: list[UUID] = []
                 for document in documents:
@@ -422,14 +450,27 @@ class KnowledgeDeletionCoordinator:
             raise ArtifactStoreError("deletion checkpoint is invalid") from None
         if len(job_ids) != len(raw_ids):
             raise ArtifactStoreError("deletion checkpoint is invalid")
-        for ingestion_id in job_ids:
+        # Admission is sealed by the document/base row before waiting for owners.
+        async with self.session_factory() as session:
+            mutations = select(KnowledgeMutation.id).where(
+                KnowledgeMutation.knowledge_base_id == job.knowledge_base_id,
+                KnowledgeMutation.command_json["scope"].as_string().is_(None),
+            )
+            if job.document_id is not None:
+                mutations = mutations.where(KnowledgeMutation.document_id == job.document_id)
+            mutation_ids = tuple((await session.scalars(mutations)).all())
+        for ingestion_id in (*job_ids, *mutation_ids):
             lock_key = int.from_bytes(ingestion_id.bytes[:8], byteorder="big", signed=True)
-            async with self.session_factory() as session:
-                await session.scalar(select(func.pg_advisory_lock(lock_key)))
-                try:
-                    await session.commit()
-                finally:
-                    await session.scalar(select(func.pg_advisory_unlock(lock_key)))
+            while True:
+                async with self.session_factory() as session:
+                    acquired = await session.scalar(select(func.pg_try_advisory_lock(lock_key)))
+                    if acquired:
+                        # Unlock on the same physical connection. Never reserve a
+                        # pooled connection while waiting: the owner needs a spare
+                        # connection to persist its terminal state and release its claim.
+                        await session.scalar(select(func.pg_advisory_unlock(lock_key)))
+                        break
+                await asyncio.sleep(0.05)
 
     @staticmethod
     def _snapshot(

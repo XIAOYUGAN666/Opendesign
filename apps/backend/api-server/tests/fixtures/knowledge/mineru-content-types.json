@@ -1,0 +1,173 @@
+{
+  "schema_version": 1,
+  "provenance": "Synthetic mapping expectations from the approved spec and official release-3.0.0 enum. Not captured provider responses and not live qualification evidence.",
+  "cases": [
+    {
+      "content_type": "paragraph",
+      "point_kind": "text_chunk"
+    },
+    {
+      "content_type": "title",
+      "point_kind": "text_chunk"
+    },
+    {
+      "content_type": "list",
+      "point_kind": "text_chunk"
+    },
+    {
+      "content_type": "index",
+      "point_kind": "text_chunk"
+    },
+    {
+      "content_type": "image",
+      "point_kind": "image"
+    },
+    {
+      "content_type": "seal",
+      "point_kind": "image"
+    },
+    {
+      "content_type": "chart",
+      "point_kind": "chart"
+    },
+    {
+      "content_type": "table",
+      "point_kind": "table"
+    },
+    {
+      "content_type": "equation_interline",
+      "point_kind": "formula"
+    },
+    {
+      "content_type": "code",
+      "point_kind": "code"
+    },
+    {
+      "content_type": "algorithm",
+      "point_kind": "code"
+    },
+    {
+      "content_type": "page_header",
+      "point_kind": "auxiliary"
+    },
+    {
+      "content_type": "page_footer",
+      "point_kind": "auxiliary"
+    },
+    {
+      "content_type": "page_number",
+      "point_kind": "auxiliary"
+    },
+    {
+      "content_type": "page_aside_text",
+      "point_kind": "auxiliary"
+    },
+    {
+      "content_type": "page_footnote",
+      "point_kind": "auxiliary"
+    }
+  ],
+  "field_variants": [
+    {
+      "id": "image_only",
+      "type": "image",
+      "present": [
+        "image_source"
+      ],
+      "optional_empty": [
+        "image_caption",
+        "image_footnote",
+        "content"
+      ]
+    },
+    {
+      "id": "image_with_caption",
+      "type": "image",
+      "present": [
+        "image_source",
+        "image_caption",
+        "image_footnote"
+      ]
+    },
+    {
+      "id": "seal_without_text",
+      "type": "seal",
+      "present": [
+        "image_source"
+      ],
+      "optional_empty": [
+        "seal_content"
+      ]
+    },
+    {
+      "id": "chart_image_only",
+      "type": "chart",
+      "present": [
+        "image_source"
+      ],
+      "optional_empty": [
+        "content",
+        "chart_caption",
+        "chart_footnote"
+      ]
+    },
+    {
+      "id": "chart_with_html",
+      "type": "chart",
+      "present": [
+        "image_source",
+        "content"
+      ]
+    },
+    {
+      "id": "merged_table",
+      "type": "table",
+      "present": [
+        "html",
+        "image_source",
+        "table_type",
+        "table_nest_level"
+      ]
+    },
+    {
+      "id": "formula_image_only",
+      "type": "equation_interline",
+      "present": [
+        "image_source"
+      ],
+      "optional_empty": [
+        "math_content"
+      ]
+    },
+    {
+      "id": "formula_latex",
+      "type": "equation_interline",
+      "present": [
+        "math_content",
+        "math_type"
+      ]
+    },
+    {
+      "id": "reference_list",
+      "type": "list",
+      "present": [
+        "list_items",
+        "list_type"
+      ]
+    },
+    {
+      "id": "algorithm",
+      "type": "algorithm",
+      "present": [
+        "algorithm_content"
+      ]
+    },
+    {
+      "id": "page_footnote",
+      "type": "page_footnote",
+      "present": [
+        "page_footnote_content"
+      ]
+    }
+  ]
+}

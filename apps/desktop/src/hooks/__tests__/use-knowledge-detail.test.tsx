@@ -1,4 +1,5 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { KnowledgeClientError } from "@/lib/api-server/knowledge-client";
 
 import { useKnowledgeDetail } from "@/hooks/use-knowledge-detail";
 
@@ -16,6 +17,99 @@ jest.mock("@/components/api-server-provider", () => ({
 }));
 
 describe("useKnowledgeDetail", () => {
+  test("an old connection cannot lock or clear the same target in a new connection", async () => {
+    let finishA!: (value: unknown) => void, finishB!: (value: unknown) => void;
+    const make = () => ({
+      getKnowledgeBase: jest.fn().mockResolvedValue({}),
+      getKnowledgeDocument: jest.fn(),
+      deleteKnowledgeDocument: jest.fn(),
+      patchKnowledgeDocument: jest.fn(),
+    });
+    const first = make(),
+      second = make();
+    first.patchKnowledgeDocument.mockReturnValue(
+      new Promise((resolve) => {
+        finishA = resolve;
+      }),
+    );
+    second.patchKnowledgeDocument.mockReturnValue(
+      new Promise((resolve) => {
+        finishB = resolve;
+      }),
+    );
+    const target = "22222222-2222-4222-8222-222222222222",
+      base = "11111111-1111-4111-8111-111111111111";
+    const command = { expectedRevision: 1, enabled: false };
+    const { result, rerender } = renderHook(
+      ({ client }) => useKnowledgeDetail(base, { client }),
+      { initialProps: { client: first } },
+    );
+    let a!: Promise<unknown>, b!: Promise<unknown>;
+    act(() => {
+      a = result.current.patchDocument(target, command);
+    });
+    rerender({ client: second });
+    expect(result.current.pendingById.has(target)).toBe(false);
+    act(() => {
+      b = result.current.patchDocument(target, command);
+    });
+    await act(async () => {
+      finishA({});
+      await a;
+    });
+    expect(result.current.pendingById.has(target)).toBe(true);
+    await act(async () => {
+      finishB({});
+      await b;
+    });
+    expect(result.current.pendingById.has(target)).toBe(false);
+  });
+  test.each(["patch", "batch"])(
+    "reconciles unknown %s admission with its original idempotency key",
+    async (mode) => {
+      const admission = jest
+        .fn()
+        .mockRejectedValueOnce(new KnowledgeClientError("apiUnavailable", true))
+        .mockResolvedValue({
+          operationId: "11111111-1111-4111-8111-111111111111",
+          state: "applied",
+        });
+      const client = {
+        getKnowledgeBase: jest.fn().mockResolvedValue({}),
+        getKnowledgeDocument: jest.fn(),
+        deleteKnowledgeDocument: jest.fn(),
+        patchKnowledgeDocument: admission,
+        mutateKnowledgeDocuments: admission,
+        getKnowledgeOperation: jest.fn(),
+      };
+      const { result } = renderHook(() =>
+        useKnowledgeDetail("11111111-1111-4111-8111-111111111111", { client }),
+      );
+      await act(async () => {
+        const promise =
+          mode === "patch"
+            ? result.current.patchDocument(
+                "22222222-2222-4222-8222-222222222222",
+                { expectedRevision: 1, enabled: false },
+              )
+            : result.current.batchDocuments({
+                action: "disable",
+                targets: [
+                  {
+                    documentId: "22222222-2222-4222-8222-222222222222",
+                    expectedRevision: 1,
+                  },
+                ],
+              });
+        await expect(promise).resolves.toMatchObject({ state: "applied" });
+      });
+      expect(admission).toHaveBeenCalledTimes(2);
+      const first = admission.mock.calls[0],
+        second = admission.mock.calls[1];
+      expect(first[first.length - 1]).toMatch(/^[0-9a-f-]{36}$/);
+      expect(second).toEqual(first);
+    },
+  );
   test("aborts the stale base request when selection changes", async () => {
     const calls: Array<{ id: string; signal?: AbortSignal }> = [];
     const client = {

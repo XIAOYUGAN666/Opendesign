@@ -17,3 +17,6 @@ src/hooks/use-attachment-src.ts
 src/hooks/use-copy-to-clipboard.ts
 src/app/globals.css
 src/lib/utils.ts
+
+public/pdf.worker.min.mjs
+public/pdfjs

@@ -53,7 +53,7 @@ fn generic_plugin_public_commands_use_the_existing_generic_owner() {
     assert!(commands.contains("PluginLifecycleHintV2 {"));
 }
 
-const ALLOWED_RUST_SOURCE: [&str; 86] = [
+const ALLOWED_RUST_SOURCE: [&str; 87] = [
     "src/agent_server/client.rs",
     "src/agent_server/commands.rs",
     "src/agent_server/http_transport.rs",
@@ -72,6 +72,7 @@ const ALLOWED_RUST_SOURCE: [&str; 86] = [
     "src/lib.rs",
     "src/loopback_port.rs",
     "src/main.rs",
+    "src/knowledge/api_contract_generated.rs",
     "src/knowledge/client.rs",
     "src/knowledge/commands.rs",
     "src/knowledge/dialog.rs",
@@ -219,6 +220,8 @@ fn tauri_surface_matches_reviewed_local_commands() {
             "allow-pick-workspace-folder",
             "allow-get-workspace-display",
             "allow-pick-knowledge-files",
+            "allow-save-knowledge-document",
+            "allow-pick-knowledge-chunk-image",
             "allow-get-application-permission-profile",
             "allow-set-application-permission-profile",
             "allow-reset-application-permission-profile",
@@ -275,6 +278,8 @@ fn tauri_surface_matches_reviewed_local_commands() {
         "get_api_server_status",
         "pick_workspace_folder",
         "pick_knowledge_files",
+        "save_knowledge_document",
+        "pick_knowledge_chunk_image",
         "get_application_permission_profile",
         "set_application_permission_profile",
         "reset_application_permission_profile",

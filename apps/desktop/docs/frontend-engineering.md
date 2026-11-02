@@ -12,6 +12,14 @@ Windows 所有 Agent clients 复用同一连接级原生 fetch 适配器，官�
 
 本文适用于 `apps/desktop/src/**`。Frontend 使用 Next.js App Router static export，由 Tauri 加载 `out/`；它负责用户意图、页面组合、assistant-ui presentation 与安全的 approval/resume submission，不拥有 model/tool、Agent state 或 process lifecycle。视觉、界面状态与设计稿验收由 [Design System](design-system.md) 拥有；后续工作顺序见[前端改进路线](../../../docs/roadmap.md#desktop-前端设计与工程改进)。
 
+## 知识库管理与阅读
+
+`knowledge-page.tsx` 组合总览、库文档和 reader；`use-knowledge-catalog/detail/ingestions/chunks` 读取同一 KnowledgeClient。pending/error 按稳定目标 ID 管理；换 connection/库/文档后忽略旧结果，离开只 abort 读取，后台取消必须提交 cancel intent。TS/AJV 及 Native 合同由 API routers/Pydantic 生成，不保留旧确认字段。
+
+完整原文独立于分块选择/筛选；缺 bbox 只定位页。PDF.js worker/CMaps/字体/WASM 与锁定依赖同版，由 `prepare:knowledge-assets` 和 prebuild 复制；HTML 清理后在空 sandbox/CSP 中显示，媒体只用授权响应的临时 Blob URL 并释放。Office 无合格完整派生预览时提供不可用和原件下载。分块无必填标题，现有类型/来源/图片不可变，编辑字段来自服务器。Jest/浏览器 fixture 不能代替 Windows 或在线验收。
+
+分块行以稳定 chunk ID 保持节点身份，不能用每次发布变化的 version ID 作为 React key。读取资产仍使用当前行的 version scope。窄窗口保留双栏和主侧栏，在阅读区域内水平滚动使两侧工具栏可达；页码跟随完整来源的独立滚动，不依赖分块筛选。
+
 ## 聊天附件接线
 
 唯一 runtime `MyAssistant.tsx` 显式注册官方 `adapters.attachments`。`use-chat-attachment-adapter.ts` 负责本地上传/封存/撤销和异步 owner 校验，草稿和消息由 assistant-ui 管理。选择器打开时捕获 Thread，切换后的结果不能误绑；粘贴使用 DOM File 和公开 Composer API，保留文本/IME。

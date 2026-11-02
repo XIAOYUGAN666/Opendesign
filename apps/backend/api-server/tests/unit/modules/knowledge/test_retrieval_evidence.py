@@ -99,7 +99,10 @@ async def test_verified_visual_bytes_appear_only_in_private_visual_part(tmp_path
     )
     ids = ArtifactIds(BASE, DOC, VERSION)
     record = store.write_immutable(ids, PurePosixPath("mineru/visual.png"), BytesIO(pixel))
-    manifest = store.write_manifest(ids, (record,))
+    initial = store.write_manifest(ids, (record,))
+    from src.modules.knowledge.artifacts.manifest import write_publication_manifest
+
+    manifest = write_publication_manifest(store, ids, initial.sha256, ())
     frozen = build_snapshot(
         [BASE],
         [

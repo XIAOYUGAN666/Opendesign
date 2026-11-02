@@ -167,7 +167,7 @@ class EmbeddingStage:
     ) -> EmbeddingStageResult:
         text_inputs = tuple(
             TextEmbeddingInput.from_content(
-                _text_embedding_content(chunk), attribution_id=chunk.chunk_id
+                _text_embedding_content(chunk, blocks), attribution_id=chunk.chunk_id
             )
             for chunk in chunks
         )
@@ -177,11 +177,17 @@ class EmbeddingStage:
             _verify_cached_batch(batch, text_inputs, visual_inputs)
             return EmbeddingStageResult(batch, cached, reused=True)
 
-        dense_rows = await self.text_embeddings.embed_documents(text_inputs)
-        sparse_rows = await self.sparse_embeddings.embed_documents(
-            tuple(item.content for item in text_inputs)
+        dense_rows = await self.text_embeddings.embed_documents(text_inputs) if text_inputs else ()
+        sparse_rows = (
+            await self.sparse_embeddings.embed_documents(
+                tuple(item.content for item in text_inputs)
+            )
+            if text_inputs
+            else ()
         )
-        visual_rows = await self.multimodal_embeddings.embed_assets(visual_inputs)
+        visual_rows = (
+            await self.multimodal_embeddings.embed_assets(visual_inputs) if visual_inputs else ()
+        )
         if len(dense_rows) != len(text_inputs) or len(sparse_rows) != len(text_inputs):
             raise ValueError("partial text embedding stage")
         if len(visual_rows) != len(visual_inputs):
@@ -279,9 +285,16 @@ def update_embedding_coverage(
     return ledger.model_copy(update={"entries": tuple(entries)})
 
 
-def _text_embedding_content(chunk: KnowledgeChunk) -> str:
+def _text_embedding_content(chunk: KnowledgeChunk, blocks: tuple[NormalizedBlock, ...] = ()) -> str:
     section = " > ".join(chunk.section_path)
-    return "\n\n".join(value for value in (section, chunk.content) if value)
+    actual_notes = tuple(
+        value
+        for block in blocks
+        if block.block_id in chunk.block_ids
+        for value in (*block.captions, *block.footnotes)
+        if value and value not in chunk.content
+    )
+    return "\n\n".join(value for value in (section, chunk.content, *actual_notes) if value)
 
 
 def _needs_visual(block: NormalizedBlock) -> bool:

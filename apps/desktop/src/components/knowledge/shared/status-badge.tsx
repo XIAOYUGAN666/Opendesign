@@ -1,46 +1,39 @@
-import { Badge } from "@/components/ui/badge";
-
-const LABELS: Readonly<Record<string, string>> = {
-  active: "可用",
-  processing: "处理中",
-  accepted: "已接收",
-  staged: "已暂存",
-  awaiting_confirmation: "等待确认",
-  source_prepared: "来源已准备",
-  mineru_submitted: "已提交 MinerU",
-  mineru_processing: "MinerU 解析中",
-  artifacts_saved: "产物已保存",
-  normalized: "已规范化",
-  chunked: "已分块",
-  embedded: "已嵌入",
-  qdrant_staged: "索引已暂存",
-  coverage_verified: "覆盖已校验",
-  published: "已发布",
-  superseded: "已替代",
-  pending: "等待发布",
-  duplicate: "重复内容",
-  action_required: "需要操作",
-  retryable_failed: "可重试失败",
-  terminal_failed: "处理失败",
-  failed: "失败",
-  deleting: "删除中",
-  delete_failed: "删除失败",
-  deleted: "已删除",
-};
-
-export function KnowledgeStatusBadge({ status }: { readonly status: string }) {
-  const destructive = status.includes("failed") || status === "action_required";
+import { cn } from "@/lib/utils";
+export function knowledgeStatusLabel(status: string) {
+  if (["active", "published"].includes(status)) return "可用";
+  if (["accepted", "staged", "source_prepared", "pending"].includes(status))
+    return "等待处理";
+  if (status === "cancel_requested") return "取消中";
+  if (status === "canceled") return "已取消";
+  if (status.includes("failed"))
+    return status === "delete_failed" ? "删除失败" : "处理失败";
+  if (status === "deleting") return "删除中";
+  if (status === "deleted") return "已删除";
+  if (status === "duplicate") return "重复内容";
+  if (status === "action_required") return "需要操作";
+  if (status === "superseded") return "已替代";
+  return "处理中";
+}
+export function KnowledgeStatusBadge({ status }: { status: string }) {
+  const label = knowledgeStatusLabel(status);
   return (
-    <Badge
-      variant={
-        destructive
-          ? "destructive"
-          : status === "active" || status === "published"
-            ? "default"
-            : "secondary"
-      }
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 whitespace-nowrap text-xs",
+        label === "可用"
+          ? "text-emerald-700 dark:text-emerald-400"
+          : label.includes("失败")
+            ? "text-destructive"
+            : label === "处理中"
+              ? "text-primary"
+              : "text-muted-foreground",
+      )}
     >
-      {LABELS[status] ?? "未知状态"}
-    </Badge>
+      <span
+        aria-hidden="true"
+        className="size-1 shrink-0 rounded-full bg-current"
+      />
+      {label}
+    </span>
   );
 }

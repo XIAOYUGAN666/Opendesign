@@ -100,6 +100,18 @@ def test_snapshot_excludes_deleting_and_superseded_rows_and_detects_publish(
                 sessions, SelectedScope(kind="selected", knowledge_base_ids=(base,))
             )
             assert selected.version_ids == (second_version,)
+            with sync_engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "UPDATE knowledge_documents SET enabled=false,revision=revision+1 WHERE id=:id"
+                    ),
+                    {"id": document},
+                )
+            disabled = await freeze_snapshot(
+                sessions, SelectedScope(kind="selected", knowledge_base_ids=(base,))
+            )
+            assert disabled.documents == ()
+            assert not await revalidate_snapshot(sessions, selected)
         finally:
             await async_engine.dispose()
 

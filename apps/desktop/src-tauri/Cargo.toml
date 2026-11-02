@@ -69,11 +69,11 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-mcp-bridge = "0.13"
 thiserror = "1"
+tempfile = "3"
 tokio = { version = "1", features = ["process", "rt-multi-thread", "macros", "time", "sync", "io-util", "fs", "net"] }
 
 [dev-dependencies]
 ed25519-dalek = "=3.0.0"
-tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]
 keyring-core = { version = "=1.0.0", default-features = false }

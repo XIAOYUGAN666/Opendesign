@@ -21,6 +21,16 @@ def install_middleware(app: FastAPI, settings: Settings) -> None:
             "Content-Type",
             "Idempotency-Key",
             "X-Correlation-ID",
+            "Range",
+            "If-Range",
+        ],
+        expose_headers=[
+            "Content-Length",
+            "Content-Range",
+            "Accept-Ranges",
+            "ETag",
+            "Content-Type",
+            "Content-Disposition",
         ],
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.api_server_allowed_hosts))

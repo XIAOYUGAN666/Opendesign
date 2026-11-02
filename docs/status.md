@@ -1,5 +1,7 @@
 # 当前状态
 
+2026-11-02 知识库 UI 与分块修订为**已实现、部分原生验收**：卡片目录、库文档表、主侧栏右侧完整原文/分块双栏，七类管理合同、不可变候选 CAS、目标级 pending、scoped assets/Range、批量结果和窄原生保存已落地，PDF 自动处理替代确认门。证据见[管理服务](../apps/backend/api-server/src/modules/knowledge/service.py)、[修订发布](../apps/backend/api-server/src/modules/knowledge/revisions.py)、[reader](../apps/desktop/src/components/knowledge/reader/document-reader.tsx)及[测试](development/testing.md#知识库管理与分块修订验证)。实际开发知识测试数据已不备份清空并升级到 0010；真实 MinerU/向量存储、修订后检索及 Tauri MCP 的预览/编辑/启停/新增/取消重试/重启恢复已验证。Windows 原生文件选择和保存对话框仍未取得本轮实际操作证据；范围外完整测试失败保留，不能表述为全部验收通过。
+
 分类工具 UI **已接通**：内置工具在唯一 provider 使用官方 toolkit 注册，同类复用；动态 MCP 与未知工具分别使用专属和通用 Fallback。图标、语义组摘要、运行闪光与手动折叠接入原消息流。实现与浏览器证据见 [toolkit](../apps/desktop/src/components/assistant-ui/elements/tool-ui/toolkit.ts)、[工具活动 E2E](../apps/desktop/tests/e2e/tool-activity.spec.ts)。
 
 真实编辑 diff **已接通，原生联合验收未完成**：受授权操作通过官方 backend 执行一次，前后像进入标准 artifact/checkpoint；冲突、超限和捕获失败不改变原结果。真实 E2B 合成文件验证包含 CRLF、全部替换、连续编辑、外部写入冲突、符号链接和超限拒绝；权限与 checkpoint 另由[集成测试](../apps/backend/agent-server/tests/integration/test_file_change_roundtrip.py)验证。它不证明本机写回或工程软件结果。Windows/RFEM/Rhino 门禁见[原生清单](../apps/desktop/tests/e2e/tool-activity-tauri-checklist.md)。

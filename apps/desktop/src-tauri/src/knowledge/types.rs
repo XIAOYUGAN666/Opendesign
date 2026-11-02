@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -7,6 +7,22 @@ pub enum KnowledgeFileIntakeOutcome {
     Cancelled,
     Accepted {
         ingestions: Vec<KnowledgeIngestionView>,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(tag = "outcome", rename_all = "camelCase")]
+pub enum KnowledgeSaveOutcome {
+    Cancelled,
+    Saved,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(tag = "outcome", rename_all = "camelCase")]
+pub enum KnowledgeImageOutcome {
+    Cancelled,
+    Accepted {
+        asset: super::api_contract_generated::KnowledgeImageIntakeView,
     },
 }
 
@@ -20,6 +36,7 @@ pub enum KnowledgeErrorCategory {
     IntakeRejected,
     SelectionRejected,
     DialogFailure,
+    SaveFailed,
 }
 
 #[derive(Debug, Clone, Serialize, thiserror::Error, PartialEq, Eq)]
@@ -42,107 +59,12 @@ impl KnowledgeCommandError {
     }
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum KnowledgeSourceKind {
-    LocalFile,
-    DirectFileUrl,
-    WebPage,
-}
-
-#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum KnowledgeIngestionStage {
-    Accepted,
-    Staged,
-    AwaitingConfirmation,
-    SourcePrepared,
-    MineruSubmitted,
-    MineruProcessing,
-    ArtifactsSaved,
-    Normalized,
-    Chunked,
-    Embedded,
-    QdrantStaged,
-    CoverageVerified,
-    Published,
-    Duplicate,
-    ActionRequired,
-    RetryableFailed,
-    TerminalFailed,
-}
-
-#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum KnowledgeIngestionErrorCategory {
-    UnsupportedFileType,
-    FileTooLarge,
-    FileEmpty,
-    FileUnreadable,
-    FileChangedDuringCopy,
-    SourceExceedsLocalLimit,
-    InsufficientStorage,
-    DuplicateContent,
-    PdfSegmentFailed,
-    PdfSinglePageTooLarge,
-    OversizeRequiresPdf,
-    UrlInvalid,
-    UrlNotPublic,
-    UrlRedirectRejected,
-    UrlDownloadTooLarge,
-    WebpageFetchFailed,
-    WebpageOutputIncomplete,
-    MineruAuthFailed,
-    MineruRateLimited,
-    MineruUnavailable,
-    MineruParseFailed,
-    MineruOutputInvalid,
-    MineruOutputUnsupported,
-    ArtifactIntegrityFailed,
-    OpenaiAuthFailed,
-    OpenaiRateLimited,
-    OpenaiUnavailable,
-    OpenrouterAuthFailed,
-    OpenrouterRateLimited,
-    OpenrouterUnavailable,
-    OpenrouterBatchFailed,
-    VisualEmbeddingFailed,
-    QdrantUnavailable,
-    QdrantSchemaMismatch,
-    QdrantWriteFailed,
-    CoverageIncomplete,
-    DeleteIncomplete,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct KnowledgeIngestionView {
-    pub id: Uuid,
-    pub knowledge_base_id: Uuid,
-    pub document_id: Option<Uuid>,
-    pub source_kind: KnowledgeSourceKind,
-    pub display_name: String,
-    pub stage: KnowledgeIngestionStage,
-    pub progress: u8,
-    pub attempt: u32,
-    pub segment_count: Option<u32>,
-    pub confirmation_required: bool,
-    pub error_category: Option<KnowledgeIngestionErrorCategory>,
-    pub created_at: String,
-    pub updated_at: String,
-}
-
-#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct KnowledgeIngestionPolicy {
-    pub accepted_extensions: Vec<String>,
-    pub max_files_per_selection: u8,
-    pub max_local_source_bytes: u64,
-    pub provider_submission_bytes: u64,
-    pub provider_submission_pages: u32,
-    pub pdf_auto_segmentation: bool,
-    pub segment_confirmation_threshold: u32,
-}
+pub(crate) use super::api_contract_generated::KnowledgeIngestionPolicyView as KnowledgeIngestionPolicy;
+pub use super::api_contract_generated::{
+    IngestionStage as KnowledgeIngestionStage,
+    KnowledgeErrorCategory as KnowledgeIngestionErrorCategory, KnowledgeIngestionView,
+    SourceKind as KnowledgeSourceKind,
+};
 
 impl KnowledgeIngestionPolicy {
     pub(crate) fn validate(self) -> Result<Self, KnowledgeCommandError> {
@@ -162,11 +84,10 @@ impl KnowledgeIngestionPolicy {
             });
         if !valid_extensions
             || self.max_files_per_selection != 20
-            || self.max_local_source_bytes == 0
-            || self.provider_submission_bytes == 0
-            || self.provider_submission_pages == 0
+            || self.max_local_source_bytes <= 0
+            || self.provider_submission_bytes <= 0
+            || self.provider_submission_pages <= 0
             || !self.pdf_auto_segmentation
-            || self.segment_confirmation_threshold == 0
         {
             return Err(KnowledgeCommandError::for_category(
                 KnowledgeErrorCategory::ContractViolation,
@@ -199,7 +120,7 @@ pub(crate) fn validate_ingestions(
         && ingestions.iter().all(|ingestion| {
             ingestion.knowledge_base_id == knowledge_base_id
                 && ingestion.source_kind == KnowledgeSourceKind::LocalFile
-                && ingestion.progress <= 100
+                && (0..=100).contains(&ingestion.progress)
                 && ingestion.attempt > 0
                 && !ingestion.display_name.is_empty()
                 && ingestion.display_name.len() <= 255
@@ -236,8 +157,7 @@ mod tests {
             "maxLocalSourceBytes": 1,
             "providerSubmissionBytes": 1,
             "providerSubmissionPages": 1,
-            "pdfAutoSegmentation": true,
-            "segmentConfirmationThreshold": 5
+            "pdfAutoSegmentation": true
         })
     }
 

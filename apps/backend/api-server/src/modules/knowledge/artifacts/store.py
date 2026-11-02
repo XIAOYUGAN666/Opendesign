@@ -410,7 +410,7 @@ class ArtifactStore:
         except ArtifactPathError:
             raise ArtifactStoreError("invalid visual asset reference") from None
         version_root = self.version_root(ids)
-        manifest_path = version_root / "manifests" / "artifacts.json"
+        manifest_path = version_root / "manifests" / "publication.json"
         asset_path = version_root.joinpath(*relative.parts)
         _require_private_regular_file(version_root, manifest_path)
         _require_private_regular_file(version_root, asset_path)

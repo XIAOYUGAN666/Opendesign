@@ -1,42 +1,60 @@
-import { KnowledgeFormDialog } from "@/components/knowledge/catalog/knowledge-form-dialog";
-import { DeleteDialog } from "@/components/knowledge/shared/delete-dialog";
-import { KnowledgeStatusBadge } from "@/components/knowledge/shared/status-badge";
-import type { KnowledgeBaseDetail } from "@/lib/api-server/knowledge-contract";
+import type { ReactNode } from "react";
+import { Undo2Icon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 
 export function KnowledgeHeader({
-  base,
-  onRename,
-  onDelete,
+  title,
+  count,
+  onBack,
+  children,
+  compact = false,
+  icon,
 }: {
-  readonly base: KnowledgeBaseDetail;
-  readonly onRename: (name: string) => Promise<void>;
-  readonly onDelete: () => Promise<void>;
+  title: string;
+  count?: number;
+  onBack?: () => void;
+  children?: ReactNode;
+  compact?: boolean;
+  icon?: ReactNode;
 }) {
-  const deleting = base.state === "deleting";
   return (
-    <header className="flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <h2 className="truncate text-xl font-semibold">{base.name}</h2>
-          <KnowledgeStatusBadge status={base.state} />
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {base.description || `${base.documentCount} 个文档`}
-        </p>
+    <header className="flex min-h-10 w-full min-w-0 items-center justify-between gap-4">
+      <div className="flex min-w-0 items-center gap-3">
+        {onBack ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 shrink-0 gap-1.5 [&_svg]:size-3.5"
+            onClick={onBack}
+          >
+            <Undo2Icon data-icon="inline-start" />
+            返回
+          </Button>
+        ) : null}
+        {icon}
+        <h1
+          title={title}
+          className={
+            compact
+              ? "truncate text-base font-semibold"
+              : "truncate text-2xl font-semibold tracking-tight"
+          }
+        >
+          {title}
+        </h1>
+        {count !== undefined ? (
+          <Badge
+            variant="secondary"
+            className="shrink-0 px-1.5 text-xs font-normal tabular-nums"
+          >
+            {count}
+          </Badge>
+        ) : null}
       </div>
-      <div className="flex gap-2">
-        <KnowledgeFormDialog
-          mode="rename"
-          initialName={base.name}
-          onSubmit={onRename}
-        />
-        <DeleteDialog
-          disabled={deleting}
-          label="删除知识库"
-          description="这会删除知识库、其中的文档、本地保留产物和 Qdrant 索引。"
-          onDelete={onDelete}
-        />
-      </div>
+      {children ? (
+        <div className="flex shrink-0 items-center gap-2">{children}</div>
+      ) : null}
     </header>
   );
 }

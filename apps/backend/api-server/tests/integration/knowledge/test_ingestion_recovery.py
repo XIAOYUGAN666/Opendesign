@@ -89,10 +89,10 @@ def test_status_and_retry_restore_precise_checkpoint_and_enqueue_once(
             text(
                 "INSERT INTO knowledge_ingestion_jobs "
                 "(id,knowledge_base_id,document_id,version_id,source_kind,idempotency_key,"
-                "display_name,stage,progress,attempt,checkpoint_json,safe_error_category,"
-                "confirmation_required) VALUES (:id,:base,:document,:version,'local_file',"
+                "display_name,stage,progress,attempt,checkpoint_json,safe_error_category"
+                ") VALUES (:id,:base,:document,:version,'local_file',"
                 ":key,'beam.pdf','retryable_failed',80,1,CAST(:checkpoint AS jsonb),"
-                "'qdrant_unavailable',false)"
+                "'qdrant_unavailable')"
             ),
             {
                 "id": job_id,
@@ -121,7 +121,6 @@ def test_status_and_retry_restore_precise_checkpoint_and_enqueue_once(
                 "progress": 80,
                 "attempt": 1,
                 "segmentCount": None,
-                "confirmationRequired": False,
                 "errorCategory": "qdrant_unavailable",
                 "createdAt": recovered.json()[0]["createdAt"],
                 "updatedAt": recovered.json()[0]["updatedAt"],
@@ -130,15 +129,24 @@ def test_status_and_retry_restore_precise_checkpoint_and_enqueue_once(
         status = client.get(f"/api/v1/knowledge-ingestions/{job_id}", headers=HEADERS)
         assert status.status_code == 200
         assert status.json()["errorCategory"] == "qdrant_unavailable"
+        retry_headers = {**HEADERS, "Idempotency-Key": str(uuid4())}
         retry = client.post(
-            f"/api/v1/knowledge-ingestions/{job_id}/retry", headers=HEADERS, json={}
+            f"/api/v1/knowledge-ingestions/{job_id}/retry", headers=retry_headers, json={}
         )
         assert retry.status_code == 200
         assert retry.json()["stage"] == "embedded"
         assert retry.json()["attempt"] == 2
         assert retry.json()["errorCategory"] is None
         duplicate = client.post(
-            f"/api/v1/knowledge-ingestions/{job_id}/retry", headers=HEADERS, json={}
+            f"/api/v1/knowledge-ingestions/{job_id}/retry", headers=retry_headers, json={}
         )
-        assert duplicate.status_code == 409
+        assert duplicate.json() == retry.json()
+        assert (
+            client.post(
+                f"/api/v1/knowledge-ingestions/{job_id}/retry",
+                headers={**HEADERS, "Idempotency-Key": str(uuid4())},
+                json={},
+            ).status_code
+            == 409
+        )
     assert worker.enqueued == [job_id]

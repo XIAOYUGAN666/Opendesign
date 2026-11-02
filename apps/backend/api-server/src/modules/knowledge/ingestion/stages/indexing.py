@@ -10,6 +10,7 @@ from uuid import UUID, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.modules.knowledge.classification import classify_content
 from src.modules.knowledge.composition import DenseEmbedding, SparseEmbedding
 from src.modules.knowledge.enums import PointKind, SourceKind
 from src.modules.knowledge.ingestion.stages.chunk import KnowledgeChunk
@@ -106,6 +107,10 @@ def build_knowledge_points(
         if not related:
             raise ValueError("chunk does not reference a normalized block")
         primary = related[0]
+        kinds = {_point_kind(block.type) for block in related}
+        if len(kinds) != 1:
+            raise ValueError("chunk crosses application category boundaries")
+        point_kind = kinds.pop()
         raw_block, redactions = _safe_raw_projection(primary.raw_block, covered_text=chunk.content)
         vectors: dict[str, tuple[float, ...] | SparseVectorValues] = {
             "text_dense": dense[chunk.chunk_id].values,
@@ -126,7 +131,7 @@ def build_knowledge_points(
                     primary,
                     raw_block,
                     redactions,
-                    point_kind=_point_kind(primary.type),
+                    point_kind=point_kind,
                     chunk=chunk,
                 ),
             )
@@ -251,25 +256,7 @@ def _sparse_embedding_map(
 
 
 def _point_kind(block_type: str) -> PointKind:
-    return {
-        "text": PointKind.TEXT_CHUNK,
-        "paragraph": PointKind.TEXT_CHUNK,
-        "title": PointKind.TEXT_CHUNK,
-        "image": PointKind.IMAGE,
-        "chart": PointKind.CHART,
-        "table": PointKind.TABLE,
-        "equation": PointKind.FORMULA,
-        "formula": PointKind.FORMULA,
-        "code": PointKind.CODE,
-        "algorithm": PointKind.CODE,
-        "caption": PointKind.AUXILIARY,
-        "footnote": PointKind.AUXILIARY,
-        "header": PointKind.AUXILIARY,
-        "footer": PointKind.AUXILIARY,
-        "page_number": PointKind.AUXILIARY,
-        "aside": PointKind.AUXILIARY,
-        "reference": PointKind.AUXILIARY,
-    }.get(block_type, PointKind.UNKNOWN)
+    return classify_content(block_type, output_format="normalized")
 
 
 def _safe_raw_projection(

@@ -6,6 +6,8 @@
 
 ## 职责
 
+Knowledge 管理 slice 包含库顺序、文档元数据/启停、七类分块修订、批量逐项结果、完整预览和原件资格。API 继续拥有 PostgreSQL 版本、私有不可变资产及单个 Qdrant collection；Provider 准备不持文档长锁，最终短事务 CAS 发布。PDF 自动分段/合并原页映射，不设确认门。测试语料可按开发授权直接清理，不提供旧模型兼容分支；实际能力以[API 架构](../../apps/backend/api-server/docs/architecture.md)和[当前状态](../status.md)为准。
+
 api-server 是独立的本地 FastAPI business API，拥有 OpenDesign business data、business rule、business database、authentication、authorization、admin、cache、rate limit 与 async business task。
 
 它不代理 LangGraph stream、MCP tool call 或 Provider lifecycle；不拥有 Agent checkpoint、thread、run、interrupt/resume；不管理本地 Agent 或 Provider process。

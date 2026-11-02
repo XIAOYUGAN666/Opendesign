@@ -18,6 +18,61 @@ from src.modules.knowledge.schemas import (
 )
 
 
+def test_chunk_query_accepts_only_qualified_page_sizes() -> None:
+    from src.modules.knowledge import schemas
+
+    assert hasattr(schemas, "KnowledgeChunkQuery"), "chunk query contract is missing"
+    for size in (10, 20, 50, 100):
+        assert schemas.KnowledgeChunkQuery(page_size=size).page_size == size
+    for size in (0, 3, 25, 101):
+        with pytest.raises(ValidationError):
+            schemas.KnowledgeChunkQuery(page_size=size)
+
+
+def test_chunk_command_rejects_immutable_metadata() -> None:
+    from src.modules.knowledge import schemas
+
+    assert hasattr(schemas, "KnowledgeChunkPatch"), "chunk patch contract is missing"
+    for forbidden in ("pointKind", "sourceLinks", "assetPath", "description", "title"):
+        with pytest.raises(ValidationError):
+            schemas.KnowledgeChunkPatch.model_validate(
+                {"chunkId": str(uuid4()), "expectedRevision": 1, forbidden: "forged"}
+            )
+
+
+def test_image_only_chunk_content_has_no_invented_text() -> None:
+    from src.modules.knowledge import schemas
+
+    assert hasattr(schemas, "KnowledgeImageContent"), "typed image content is missing"
+    content = schemas.KnowledgeImageContent(asset_ids=(uuid4(),))
+    assert content.caption is None and content.recognized_text is None
+    with pytest.raises(ValidationError):
+        schemas.KnowledgeImageContent.model_validate({"assetIds": [], "description": "fake"})
+
+
+def test_source_link_never_invents_coordinates() -> None:
+    from src.modules.knowledge import schemas
+
+    assert hasattr(schemas, "KnowledgeSourceLink"), "source link contract is missing"
+    assert schemas.KnowledgeSourceLink(page_index=2).bbox is None
+    with pytest.raises(ValidationError):
+        schemas.KnowledgeSourceLink(page_index=2, bbox=(0, 0, 1, 1))
+
+
+def test_code_content_preserves_indentation_and_trailing_newline() -> None:
+    from src.modules.knowledge.schemas import KnowledgeCodeContent
+
+    code = "    print('hello')\n"
+    assert KnowledgeCodeContent(text=code).text == code
+
+
+def test_text_content_preserves_actual_list_indentation() -> None:
+    from src.modules.knowledge.schemas import KnowledgeTextContent
+
+    text = "    - Nested item\n"
+    assert KnowledgeTextContent(text=text).text == text
+
+
 def test_knowledge_base_inputs_trim_and_serialize_camel_case() -> None:
     request = KnowledgeBaseCreate(name="  Design codes  ", description="  Notes  ")
     assert request.name == "Design codes"
@@ -103,7 +158,6 @@ def test_ingestion_view_is_safe_and_camel_case() -> None:
         "progress": 0,
         "attempt": 1,
         "segmentCount": None,
-        "confirmationRequired": False,
         "errorCategory": None,
         "createdAt": now,
         "updatedAt": now,

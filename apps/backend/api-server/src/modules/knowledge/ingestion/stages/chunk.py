@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from src.modules.knowledge.artifacts.manifest import ArtifactRecord
 from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactStore
+from src.modules.knowledge.classification import classify_content
 from src.modules.knowledge.ingestion.stages.coverage import (
     CoverageLedger,
     coverage_json,
@@ -37,6 +38,9 @@ _ATOMIC_TYPES = {
     "image",
     "list",
     "page_number",
+    "page_footnote",
+    "algorithm",
+    "index",
     "reference",
     "table",
 }
@@ -89,6 +93,7 @@ class KnowledgeChunker:
         self.encoder = tiktoken.get_encoding(encoding_name)
         self.recursive_splitter = RecursiveCharacterTextSplitter.from_tiktoken_encoder(
             encoding_name=encoding_name,
+            strip_whitespace=False,
             chunk_size=chunk_size,
             chunk_overlap=chunk_overlap,
             separators=["\n\n", "\n", "。", "．", ".", "，", ",", "、", " ", ""],
@@ -166,6 +171,12 @@ class KnowledgeChunker:
         )
 
     def _block_pieces(self, block: NormalizedBlock) -> tuple[_Piece, ...]:
+        if block.type in _VISUAL_TYPES and block.type != "table":
+            actual_text = "\n\n".join(
+                value for value in (block.text, *block.captions, *block.footnotes) if value
+            )
+            if actual_text:
+                block = block.model_copy(update={"text": actual_text})
         if block.text is None or not block.text.strip():
             if is_empty_source_text(block):
                 return ()
@@ -343,7 +354,12 @@ class KnowledgeChunker:
 
 
 def _compatible(left: _Piece, right: _Piece) -> bool:
-    return left.section_path == right.section_path and left.text_format == right.text_format
+    return (
+        left.section_path == right.section_path
+        and left.text_format == right.text_format
+        and {classify_content(block.type, output_format="normalized") for block in left.blocks}
+        == {classify_content(block.type, output_format="normalized") for block in right.blocks}
+    )
 
 
 def _combine(pieces: list[_Piece]) -> _Piece:

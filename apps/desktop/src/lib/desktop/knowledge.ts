@@ -4,7 +4,59 @@ import {
   assertKnowledgeId,
   parseKnowledgeIngestionList,
   type KnowledgeIngestion,
+  parseKnowledgeSchema,
 } from "@/lib/api-server/knowledge-contract";
+import type { components } from "@/lib/api-server/knowledge-contract.generated";
+
+export async function saveKnowledgeDocument(
+  knowledgeBaseId: string,
+  documentId: string,
+  versionId: string,
+  options: PickKnowledgeFilesOptions = {},
+): Promise<"saved" | "cancelled"> {
+  if (!(options.isTauriRuntime ?? isTauri)())
+    throw new KnowledgePickerError("browserDevelopmentUnavailable", false);
+  const payload = await (options.invokeImpl ?? tauriInvoke)(
+    "save_knowledge_document",
+    {
+      knowledgeBaseId: assertKnowledgeId(knowledgeBaseId),
+      documentId: assertKnowledgeId(documentId),
+      versionId: assertKnowledgeId(versionId),
+    },
+  );
+  if (
+    !isRecord(payload) ||
+    Object.keys(payload).length !== 1 ||
+    !["saved", "cancelled"].includes(String(payload.outcome))
+  )
+    throw new KnowledgePickerError("contractViolation", false);
+  return payload.outcome as "saved" | "cancelled";
+}
+
+export async function pickKnowledgeChunkImage(
+  knowledgeBaseId: string,
+  documentId: string,
+  idempotencyKey: string,
+  options: PickKnowledgeFilesOptions = {},
+): Promise<components["schemas"]["KnowledgeImageIntakeView"] | null> {
+  if (!(options.isTauriRuntime ?? isTauri)())
+    throw new KnowledgePickerError("browserDevelopmentUnavailable", false);
+  const payload = await (options.invokeImpl ?? tauriInvoke)(
+    "pick_knowledge_chunk_image",
+    {
+      knowledgeBaseId: assertKnowledgeId(knowledgeBaseId),
+      documentId: assertKnowledgeId(documentId),
+      idempotencyKey: assertKnowledgeId(idempotencyKey),
+    },
+  );
+  if (!isRecord(payload))
+    throw new KnowledgePickerError("contractViolation", false);
+  if (payload.outcome === "cancelled" && Object.keys(payload).length === 1)
+    return null;
+  if (payload.outcome !== "accepted" || Object.keys(payload).length !== 2)
+    throw new KnowledgePickerError("contractViolation", false);
+  return parseKnowledgeSchema("KnowledgeImageIntakeView", payload.asset);
+}
 
 export type KnowledgeFileIntakeOutcome =
   | { readonly outcome: "cancelled" }

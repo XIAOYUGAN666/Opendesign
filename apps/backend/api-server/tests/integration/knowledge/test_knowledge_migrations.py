@@ -35,6 +35,22 @@ def test_metadata_and_migration_have_one_head() -> None:
     assert len(script.get_heads()) == 1
 
 
+def test_current_knowledge_metadata_has_revision_owners() -> None:
+    expected = {
+        "knowledge_chunk_identities",
+        "knowledge_chunk_versions",
+        "knowledge_mutations",
+    }
+    assert expected <= set(Base.metadata.tables)
+    document = Base.metadata.tables["knowledge_documents"]
+    assert {"enabled", "revision"} <= set(document.columns.keys())
+    job = Base.metadata.tables["knowledge_ingestion_jobs"]
+    assert {"confirmation_required", "confirmed_at"}.isdisjoint(job.columns.keys())
+    assert {"generation", "cancel_requested_at", "started_at", "finished_at"} <= set(
+        job.columns.keys()
+    )
+
+
 def test_knowledge_migration_round_trip_preserves_workspace_data(postgres_url: str) -> None:
     config = _config(postgres_url)
     command.upgrade(config, "head")
@@ -110,4 +126,55 @@ def test_knowledge_migration_round_trip_preserves_workspace_data(postgres_url: s
 
     command.upgrade(config, "head")
     assert KNOWLEDGE_TABLES <= set(inspect(engine).get_table_names())
+    engine.dispose()
+
+
+def test_chunk_revision_and_composite_ownership_constraints(postgres_url: str) -> None:
+    from uuid import uuid4
+
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+
+    command.upgrade(_config(postgres_url), "head")
+    engine = create_engine(postgres_url)
+    base, left, right, version, chunk = (uuid4() for _ in range(5))
+    with engine.begin() as connection:
+        connection.execute(
+            text("INSERT INTO knowledge_bases(id,name) VALUES (:id,'constraints')"), {"id": base}
+        )
+        for document in (left, right):
+            connection.execute(
+                text(
+                    "INSERT INTO knowledge_documents(id,knowledge_base_id,source_kind,source_identity_sha256,display_name) VALUES (:id,:base,'local_file',:sha,'source.pdf')"
+                ),
+                {"id": document, "base": base, "sha": document.hex * 2},
+            )
+        connection.execute(
+            text(
+                "INSERT INTO knowledge_document_versions(id,document_id,version_number,source_sha256,content_fingerprint_sha256,source_mime_type,source_size_bytes,artifact_manifest_sha256,mineru_model,mineru_output_version) VALUES (:id,:document,1,:sha,:sha,'application/pdf',1,:sha,'vlm','content_list_v2')"
+            ),
+            {"id": version, "document": left, "sha": "a" * 64},
+        )
+        connection.execute(
+            text("INSERT INTO knowledge_chunk_identities(id,document_id) VALUES (:id,:document)"),
+            {"id": chunk, "document": left},
+        )
+    sql = text(
+        "INSERT INTO knowledge_chunk_versions(version_id,chunk_id,document_id,revision,point_kind,content_json,source_links_json,asset_ids_json,origin,input_sha256) VALUES (:version,:chunk,:document,:revision,:kind,'{}','[]','[]','parsed',:sha)"
+    )
+    valid = {
+        "version": version,
+        "chunk": chunk,
+        "document": left,
+        "revision": 1,
+        "kind": "text_chunk",
+        "sha": "a" * 64,
+    }
+    for changes in ({"document": right}, {"revision": 0}, {"kind": "unknown"}):
+        with pytest.raises(IntegrityError), engine.begin() as connection:
+            connection.execute(sql, {**valid, **changes})
+    with engine.begin() as connection:
+        connection.execute(sql, valid)
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        connection.execute(sql, valid)
     engine.dispose()

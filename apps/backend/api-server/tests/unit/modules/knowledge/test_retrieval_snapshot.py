@@ -94,6 +94,7 @@ async def test_freeze_rejects_inactive_selected_base_and_revalidation_detects_ch
             VERSION,
             "a" * 64,
             datetime(2026, 9, 15, tzinfo=UTC),
+            1,
         )
     ]
     frozen = await freeze_snapshot(lambda: _Session(current), scope)
@@ -107,6 +108,7 @@ async def test_freeze_rejects_inactive_selected_base_and_revalidation_detects_ch
             VERSION,
             "b" * 64,
             datetime(2026, 9, 15, tzinfo=UTC),
+            1,
         )
     ]
     assert not await revalidate_snapshot(lambda: _Session(changed), frozen)

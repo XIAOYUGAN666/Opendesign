@@ -5,7 +5,6 @@ import { Trash2Icon } from "lucide-react";
 
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -21,13 +20,22 @@ export function DeleteDialog({
   description,
   onDelete,
   disabled = false,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   readonly label: string;
   readonly description: string;
   readonly onDelete: () => Promise<void>;
   readonly disabled?: boolean;
+  readonly open?: boolean;
+  readonly onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = (value: boolean) => {
+    setInternalOpen(value);
+    onOpenChange?.(value);
+  };
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,15 +54,26 @@ export function DeleteDialog({
   }
 
   return (
-    <AlertDialog open={open} onOpenChange={setOpen}>
-      <AlertDialogTrigger
-        render={
-          <Button disabled={disabled || pending} size="sm" variant="outline" />
-        }
-      >
-        <Trash2Icon data-icon="inline-start" aria-hidden="true" />
-        {label}
-      </AlertDialogTrigger>
+    <AlertDialog
+      open={open}
+      onOpenChange={(value) => {
+        if (!pending) setOpen(value);
+      }}
+    >
+      {controlledOpen === undefined ? (
+        <AlertDialogTrigger
+          render={
+            <Button
+              disabled={disabled || pending}
+              size="sm"
+              variant="outline"
+            />
+          }
+        >
+          <Trash2Icon data-icon="inline-start" aria-hidden="true" />
+          {label}
+        </AlertDialogTrigger>
+      ) : null}
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{label}？</AlertDialogTitle>
@@ -67,9 +86,13 @@ export function DeleteDialog({
         ) : null}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>取消</AlertDialogCancel>
-          <AlertDialogAction disabled={pending} onClick={() => void remove()}>
+          <Button
+            variant="destructive"
+            disabled={pending}
+            onClick={() => void remove()}
+          >
             {pending ? "删除中…" : "确认删除"}
-          </AlertDialogAction>
+          </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

@@ -20,6 +20,8 @@
     "allow-pick-workspace-folder",
     "allow-get-workspace-display",
     "allow-pick-knowledge-files",
+    "allow-save-knowledge-document",
+    "allow-pick-knowledge-chunk-image",
     "allow-get-application-permission-profile",
     "allow-set-application-permission-profile",
     "allow-reset-application-permission-profile",

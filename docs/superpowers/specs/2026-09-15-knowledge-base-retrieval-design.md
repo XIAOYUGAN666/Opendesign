@@ -1,5 +1,7 @@
 # OpenDesign：知识库检索闭环与 knowledge-researcher Spec
 
+> 历史记录：确认门、分类、管理 UI、启停/修订资格及测试数据保留方案已由 [2026-11-02 spec](2026-11-02-knowledge-base-ui-and-block-management-design.md) 取代。本记录不作为本次实施清单；旧验收不证明新模型已通过。
+
 日期：2026-09-15
 
 状态：设计已逐段确认，等待最终文档复核；当前仓库仍未实现 Agent-facing retrieval route、knowledge-researcher 或对应前端子代理视图。本稿只交付设计，不证明任何新增运行能力。

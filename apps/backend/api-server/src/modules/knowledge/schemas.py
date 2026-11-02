@@ -2,10 +2,18 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import PurePosixPath
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
 from pydantic.alias_generators import to_camel
 
 from src.modules.knowledge.enums import (
@@ -90,6 +98,12 @@ class KnowledgeDocumentView(KnowledgeSchema):
     display_url: str | None = Field(default=None, max_length=2048)
     current_version_id: UUID | None
     state: DocumentState
+    enabled: bool
+    revision: int = Field(gt=0)
+    chunk_count: int | None = Field(default=None, ge=0)
+    source_mime_type: str | None = None
+    source_size_bytes: int | None = Field(default=None, ge=0)
+    latest_ingestion: KnowledgeIngestionView | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -115,7 +129,6 @@ class KnowledgeIngestionView(KnowledgeSchema):
     progress: int = Field(ge=0, le=100)
     attempt: int = Field(ge=1)
     segment_count: int | None = Field(default=None, ge=0)
-    confirmation_required: bool
     error_category: KnowledgeErrorCategory | None
     created_at: datetime
     updated_at: datetime
@@ -128,7 +141,6 @@ class KnowledgeIngestionPolicyView(KnowledgeSchema):
     provider_submission_bytes: int = Field(gt=0)
     provider_submission_pages: int = Field(gt=0)
     pdf_auto_segmentation: Literal[True]
-    segment_confirmation_threshold: Literal[5]
 
 
 class DeletionView(KnowledgeSchema):
@@ -177,3 +189,290 @@ class LocalFileIngestionRequest(KnowledgeSchema):
         if ordinals != sorted(ordinals):
             raise ValueError("local files must be supplied in ordinal order")
         return self
+
+
+KnowledgePointKind = Literal[
+    "text_chunk", "image", "chart", "table", "formula", "code", "auxiliary"
+]
+
+
+class KnowledgeSourceLink(KnowledgeSchema):
+    page_index: int | None = Field(default=None, ge=0)
+    bbox: tuple[float, float, float, float] | None = None
+    coordinate_space: Literal["normalized_1000", "normalized_1", "page_points"] | None = None
+
+    @model_validator(mode="after")
+    def coordinates_require_space(self) -> KnowledgeSourceLink:
+        if self.bbox is not None:
+            if self.page_index is None or self.coordinate_space is None:
+                raise ValueError("coordinates require a page and coordinate space")
+            x1, y1, x2, y2 = self.bbox
+            if not (0 <= x1 <= x2 and 0 <= y1 <= y2):
+                raise ValueError("invalid bounding rectangle")
+            limit = {"normalized_1000": 1000, "normalized_1": 1}.get(self.coordinate_space)
+            if limit is not None and (x2 > limit or y2 > limit):
+                raise ValueError("coordinates exceed declared space")
+        return self
+
+
+class KnowledgeContentSchema(KnowledgeSchema):
+    model_config = ConfigDict(str_strip_whitespace=False)
+
+
+class KnowledgeTextContent(KnowledgeContentSchema):
+    kind: Literal["text_chunk"] = "text_chunk"
+    text: str
+    structure: tuple[JsonValue, ...] = ()
+
+
+class KnowledgeImageContent(KnowledgeContentSchema):
+    kind: Literal["image"] = "image"
+    asset_ids: tuple[UUID, ...] = Field(min_length=1)
+    caption: str | None = None
+    footnotes: str | None = None
+    recognized_text: str | None = None
+
+
+class KnowledgeChartContent(KnowledgeContentSchema):
+    kind: Literal["chart"] = "chart"
+    asset_ids: tuple[UUID, ...] = ()
+    html: str | None = None
+    caption: str | None = None
+    footnotes: str | None = None
+
+
+class KnowledgeTableContent(KnowledgeContentSchema):
+    kind: Literal["table"] = "table"
+    html: str | None = None
+    asset_ids: tuple[UUID, ...] = ()
+    caption: str | None = None
+    footnotes: str | None = None
+
+
+class KnowledgeFormulaContent(KnowledgeContentSchema):
+    kind: Literal["formula"] = "formula"
+    latex: str | None = None
+    math_type: str | None = None
+    asset_ids: tuple[UUID, ...] = ()
+
+
+class KnowledgeCodeContent(KnowledgeContentSchema):
+    model_config = ConfigDict(str_strip_whitespace=False)
+    kind: Literal["code"] = "code"
+    text: str
+    language: str | None = None
+    caption: str | None = None
+
+
+class KnowledgeAuxiliaryContent(KnowledgeContentSchema):
+    kind: Literal["auxiliary"] = "auxiliary"
+    text: str
+    role: Literal["page_header", "page_footer", "page_number", "page_footnote", "page_aside_text"]
+
+
+KnowledgeChunkContent = Annotated[
+    KnowledgeTextContent
+    | KnowledgeImageContent
+    | KnowledgeChartContent
+    | KnowledgeTableContent
+    | KnowledgeFormulaContent
+    | KnowledgeCodeContent
+    | KnowledgeAuxiliaryContent,
+    Field(discriminator="kind"),
+]
+
+
+class KnowledgeChunkQuery(KnowledgeSchema):
+    page: int = Field(default=1, ge=1)
+    page_size: Literal[10, 20, 50, 100] = 10
+    search: str = Field(default="", max_length=255)
+    point_kinds: tuple[KnowledgePointKind, ...] = ()
+    enabled: tuple[bool, ...] = ()
+
+    @field_validator("page_size", mode="before")
+    @classmethod
+    def parse_http_page_size(cls, value: object) -> object:
+        return int(value) if isinstance(value, str) and value.isdecimal() else value
+
+
+class KnowledgeChunkView(KnowledgeSchema):
+    chunk_id: UUID
+    version_id: UUID
+    revision: int = Field(gt=0)
+    point_kind: KnowledgePointKind
+    enabled: bool
+    content: KnowledgeChunkContent | None = None
+    content_asset_id: UUID | None = None
+    source_links: tuple[KnowledgeSourceLink, ...] = ()
+    editable_fields: tuple[str, ...] = ()
+    origin: Literal["parsed", "manual"]
+
+    @model_validator(mode="after")
+    def exactly_one_content(self) -> KnowledgeChunkView:
+        if (self.content is None) == (self.content_asset_id is None):
+            raise ValueError("exactly one content representation is required")
+        if self.content is not None and self.content.kind != self.point_kind:
+            raise ValueError("content kind does not match point kind")
+        return self
+
+
+class KnowledgeFacet(KnowledgeSchema):
+    value: str
+    count: int = Field(ge=0)
+
+
+class KnowledgeChunkPage(KnowledgeSchema):
+    knowledge_base_id: UUID
+    document_id: UUID
+    version_id: UUID
+    items: tuple[KnowledgeChunkView, ...]
+    total: int = Field(ge=0)
+    filtered_total: int = Field(ge=0)
+    page: int = Field(ge=1)
+    page_size: Literal[10, 20, 50, 100]
+    facets: dict[str, tuple[KnowledgeFacet, ...]]
+
+
+class KnowledgeChunkPatch(KnowledgeSchema):
+    model_config = ConfigDict(str_strip_whitespace=False)
+    chunk_id: UUID
+    expected_revision: int = Field(gt=0)
+    fields: dict[str, str | None] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def safe_editable_fields(self) -> KnowledgeChunkPatch:
+        allowed = {"text", "caption", "footnotes", "recognized_text", "html", "latex", "language"}
+        if not self.fields or not set(self.fields) <= allowed:
+            raise ValueError("patch requires editable content fields")
+        return self
+
+
+class KnowledgeChunkCreate(KnowledgeSchema):
+    chunk_id: UUID
+    content: KnowledgeChunkContent
+    enabled: bool = True
+    source_links: tuple[KnowledgeSourceLink, ...] = ()
+
+
+class KnowledgeChunkTarget(KnowledgeSchema):
+    chunk_id: UUID
+    expected_revision: int = Field(gt=0)
+
+
+class KnowledgeChunkMutationCommand(KnowledgeSchema):
+    action: Literal["create", "patch", "enable", "disable", "delete"]
+    targets: tuple[KnowledgeChunkTarget, ...] = ()
+    create: KnowledgeChunkCreate | None = None
+    patch: KnowledgeChunkPatch | None = None
+
+    @model_validator(mode="after")
+    def exact_action_payload(self) -> KnowledgeChunkMutationCommand:
+        if self.action == "create":
+            valid = self.create is not None and self.patch is None and not self.targets
+        elif self.action == "patch":
+            valid = self.patch is not None and self.create is None and not self.targets
+        else:
+            valid = bool(self.targets) and self.create is None and self.patch is None
+        if not valid or len({item.chunk_id for item in self.targets}) != len(self.targets):
+            raise ValueError("action payload is invalid")
+        return self
+
+
+class KnowledgeOperationItem(KnowledgeSchema):
+    target_id: UUID
+    state: Literal["applied", "skipped", "conflict", "failed"]
+    reason: str | None = None
+
+
+class KnowledgeOperationView(KnowledgeSchema):
+    operation_id: UUID
+    state: Literal["queued", "running", "applied", "partial", "failed", "conflict"]
+    items: tuple[KnowledgeOperationItem, ...] = ()
+    published_version_id: UUID | None = None
+    error_category: KnowledgeErrorCategory | None = None
+
+
+class KnowledgeAssetView(KnowledgeSchema):
+    asset_id: UUID
+    media_type: str
+    size_bytes: int = Field(ge=0)
+    sha256: str = Field(pattern="^[0-9a-f]{64}$")
+
+
+class KnowledgePreviewView(KnowledgeSchema):
+    status: Literal["ready", "unavailable"]
+    kind: Literal["pdf", "image", "html", "none"]
+    asset_id: UUID | None = None
+    page_count: int | None = Field(default=None, gt=0)
+    reason: str | None = None
+
+
+class KnowledgeDocumentPatch(KnowledgeSchema):
+    expected_revision: int = Field(gt=0)
+    display_name: str | None = Field(default=None, min_length=1, max_length=255)
+    enabled: bool | None = None
+
+    @model_validator(mode="after")
+    def requires_change(self) -> KnowledgeDocumentPatch:
+        if self.display_name is None and self.enabled is None:
+            raise ValueError("document patch requires a change")
+        return self
+
+
+class KnowledgeBaseOrderView(KnowledgeSchema):
+    base_ids: tuple[UUID, ...]
+    order_revision: str = Field(pattern="^[0-9a-f]{64}$")
+
+
+class KnowledgeBaseOrderCommand(KnowledgeSchema):
+    base_ids: tuple[UUID, ...]
+    expected_order_revision: str = Field(pattern="^[0-9a-f]{64}$")
+
+
+class KnowledgeProcessingLog(KnowledgeSchema):
+    time: datetime
+    stage: IngestionStage
+    attempt: int = Field(ge=1)
+    error_category: KnowledgeErrorCategory | None = None
+
+
+class KnowledgeDocumentInfo(KnowledgeSchema):
+    document: KnowledgeDocumentDetailView
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    logs: tuple[KnowledgeProcessingLog, ...] = ()
+
+
+class KnowledgeDocumentTarget(KnowledgeSchema):
+    document_id: UUID
+    expected_revision: int = Field(gt=0)
+
+
+class KnowledgeDocumentBatchCommand(KnowledgeSchema):
+    action: Literal["enable", "disable", "download", "delete"]
+    targets: tuple[KnowledgeDocumentTarget, ...] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def unique_targets(self) -> KnowledgeDocumentBatchCommand:
+        if len({item.document_id for item in self.targets}) != len(self.targets):
+            raise ValueError("document targets must be unique")
+        return self
+
+
+class KnowledgeDownloadView(KnowledgeAssetView):
+    version_id: UUID
+    filename: str
+
+
+class KnowledgeImageIntakeRequest(KnowledgeSchema):
+    idempotency_key: UUID
+    selected_path: str = Field(min_length=1, max_length=32767, repr=False)
+
+
+class KnowledgeImageIntakeView(KnowledgeAssetView):
+    intake_id: UUID
+
+
+KnowledgeDocumentView.model_rebuild()
+KnowledgeDocumentDetailView.model_rebuild()
+KnowledgeBaseDetailView.model_rebuild()

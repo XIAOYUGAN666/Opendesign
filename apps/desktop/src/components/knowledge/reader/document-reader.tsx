@@ -1,0 +1,337 @@
+"use client";
+import { useState, useRef, useEffect } from "react";
+import { PlusIcon, SearchIcon } from "lucide-react";
+import { KnowledgeHeader } from "@/components/knowledge/detail/knowledge-header";
+import { FileTypeIcon } from "@/components/knowledge/shared/file-type-icon";
+import {
+  KnowledgeFilter,
+  type KnowledgeFilterValue,
+} from "@/components/knowledge/shared/knowledge-filter";
+import { DeleteDialog } from "@/components/knowledge/shared/delete-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  InputGroup,
+  InputGroupInput,
+  InputGroupAddon,
+} from "@/components/ui/input-group";
+import { toast } from "@/components/ui/toast";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useKnowledgeChunks } from "@/hooks/use-knowledge-chunks";
+import { saveKnowledgeDocument } from "@/lib/desktop/knowledge";
+import type { KnowledgeClient } from "@/lib/api-server/knowledge-client";
+import type {
+  KnowledgeDocumentSummary,
+  KnowledgeChunkQuery,
+  KnowledgeChunkView,
+  KnowledgeChunkContent,
+  KnowledgeChunkMutationCommand,
+} from "@/lib/api-server/knowledge-contract";
+import { SourcePreview } from "./source-preview";
+import { ChunkList } from "./chunk-list";
+import { ChunkEditorDialog } from "./chunk-editor-dialog";
+import { KIND_LABELS } from "./chunk-content";
+
+export function DocumentReader({
+  client,
+  baseId,
+  document,
+  onBack,
+}: {
+  client: KnowledgeClient;
+  baseId: string;
+  document: KnowledgeDocumentSummary;
+  onBack: () => void;
+}) {
+  const [query, setQuery] = useState<KnowledgeChunkQuery>({
+      page: 1,
+      pageSize: 10,
+    }),
+    [filter, setFilter] = useState<KnowledgeFilterValue>({}),
+    [compact, setCompact] = useState(false),
+    [links, setLinks] = useState<
+      NonNullable<KnowledgeChunkView["sourceLinks"]>
+    >([]);
+  const chunks = useKnowledgeChunks(baseId, document.id, query, { client });
+  const [editor, setEditor] = useState<{
+      chunk?: KnowledgeChunkView;
+      content?: KnowledgeChunkContent;
+    } | null>(null),
+    [remove, setRemove] = useState<KnowledgeChunkView[]>([]);
+  const pendingDelete = useRef<{
+    resolve: () => void;
+    reject: (error: Error) => void;
+  } | null>(null);
+  useEffect(
+    () => () => {
+      pendingDelete.current?.reject(new Error("View closed"));
+    },
+    [],
+  );
+  const page = chunks.page,
+    versionId = page?.versionId ?? document.currentVersionId;
+  async function mutate(command: KnowledgeChunkMutationCommand) {
+    const id = crypto.randomUUID();
+    let settled = false;
+    toast.add({ id, title: "正在更新分块…", type: "loading", timeout: 0 });
+    try {
+      const result = await chunks.mutate(command);
+      if (result.state !== "applied") {
+        settled = true;
+        toast.update(id, {
+          title:
+            result.state === "partial"
+              ? "部分分块更新未完成"
+              : "分块更新失败或版本已变化",
+          type: "warning",
+          timeout: 6000,
+          data: { operationId: result.operationId },
+        });
+        throw new Error("Revision not applied");
+      }
+      toast.update(id, {
+        title: "分块更新成功",
+        type: "success",
+        timeout: 3500,
+        data: { operationId: result.operationId },
+      });
+    } catch (error) {
+      if (!settled)
+        toast.update(id, {
+          title: "分块更新未完成，请重试",
+          type: "error",
+          timeout: 6000,
+        });
+      throw error;
+    }
+  }
+  const groups = [
+    {
+      key: "type",
+      label: "类型",
+      options: Object.entries(KIND_LABELS).map(([value, label]) => ({
+        value,
+        label,
+        count:
+          page?.facets.type?.find((facet) => facet.value === value)?.count ?? 0,
+      })),
+    },
+    {
+      key: "status",
+      label: "状态",
+      options: [
+        {
+          value: "enabled",
+          label: "已启用",
+          count:
+            page?.facets.status?.find((facet) => facet.value === "enabled")
+              ?.count ?? 0,
+        },
+        {
+          value: "disabled",
+          label: "已禁用",
+          count:
+            page?.facets.status?.find((facet) => facet.value === "disabled")
+              ?.count ?? 0,
+        },
+      ],
+    },
+  ];
+  if (!versionId)
+    return (
+      <div className="p-6">
+        此文档尚未发布
+        <Button variant="link" onClick={onBack}>
+          返回
+        </Button>
+      </div>
+    );
+  return (
+    <div
+      className="h-full min-h-0 min-w-0 overflow-x-auto p-4 lg:p-6"
+      aria-label="文档详情"
+    >
+      <div className="grid h-full min-h-0 min-w-[960px] grid-cols-[minmax(0,0.45fr)_minmax(0,0.55fr)]">
+        <section className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-l-xl border">
+          <div className="flex h-20 shrink-0 items-center gap-2 border-b px-4">
+            <div className="min-w-0 flex-1">
+              <KnowledgeHeader
+                compact
+                icon={
+                  <FileTypeIcon
+                    mimeType={document.sourceMimeType}
+                    filename={document.displayName}
+                  />
+                }
+                title={document.displayName}
+                onBack={onBack}
+              />
+            </div>
+          </div>
+          <SourcePreview
+            client={client}
+            baseId={baseId}
+            documentId={document.id}
+            versionId={versionId}
+            links={links}
+            onDownload={async () => {
+              await saveKnowledgeDocument(baseId, document.id, versionId);
+            }}
+          />
+        </section>
+        <section
+          className="relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-r-xl border border-l-0"
+          aria-label="分块结果"
+        >
+          <div className="flex h-20 shrink-0 items-center border-b px-4">
+            <KnowledgeHeader compact title="分块结果" count={page?.total}>
+              <KnowledgeFilter
+                groups={groups}
+                value={filter}
+                onApply={(value) => {
+                  setFilter(value);
+                  setQuery((previous) => ({
+                    ...previous,
+                    page: 1,
+                    pointKinds: (value.type ??
+                      []) as KnowledgeChunkQuery["pointKinds"],
+                    enabled: (value.status ?? []).map(
+                      (state) => state === "enabled",
+                    ),
+                  }));
+                }}
+              />
+              <InputGroup className="w-28 min-[1400px]:w-48">
+                <InputGroupInput
+                  aria-label="搜索分块"
+                  placeholder="搜索分块…"
+                  value={query.search ?? ""}
+                  onChange={(event) =>
+                    setQuery((previous) => ({
+                      ...previous,
+                      page: 1,
+                      search: event.target.value,
+                    }))
+                  }
+                />
+                <InputGroupAddon>
+                  <SearchIcon />
+                </InputGroupAddon>
+              </InputGroup>
+              <Button size="sm" onClick={() => setEditor({})}>
+                <PlusIcon />
+                新增分块
+              </Button>
+            </KnowledgeHeader>
+          </div>
+          {page ? (
+            <ChunkList
+              client={client}
+              baseId={baseId}
+              documentId={document.id}
+              page={page}
+              selectionScope={JSON.stringify([
+                query.search ?? "",
+                query.pointKinds ?? [],
+                query.enabled ?? [],
+              ])}
+              compact={compact}
+              setCompact={setCompact}
+              pendingById={chunks.pendingById}
+              onPage={(value) =>
+                setQuery((previous) => ({ ...previous, page: value }))
+              }
+              onPageSize={(value) =>
+                setQuery((previous) => ({
+                  ...previous,
+                  page: 1,
+                  pageSize: value,
+                }))
+              }
+              onLocate={(row) => {
+                setLinks(row.sourceLinks ?? []);
+                if (
+                  (row.sourceLinks ?? []).some(
+                    (link) =>
+                      link.pageIndex !== null &&
+                      link.pageIndex !== undefined &&
+                      !link.bbox,
+                  )
+                )
+                  toast.add({
+                    title: "已定位对应页，缺少精确区域坐标",
+                    type: "info",
+                  });
+              }}
+              onEdit={(chunk, content) => setEditor({ chunk, content })}
+              onDelete={(row) => setRemove([row])}
+              onToggle={(row) =>
+                mutate({
+                  action: row.enabled ? "disable" : "enable",
+                  targets: [
+                    { chunkId: row.chunkId, expectedRevision: row.revision },
+                  ],
+                })
+              }
+              onBatch={async (action, rows) => {
+                if (action === "delete") {
+                  setRemove(rows);
+                  return new Promise<void>((resolve, reject) => {
+                    pendingDelete.current = { resolve, reject };
+                  });
+                }
+                await mutate({
+                  action,
+                  targets: rows.map((row) => ({
+                    chunkId: row.chunkId,
+                    expectedRevision: row.revision,
+                  })),
+                });
+              }}
+            />
+          ) : chunks.phase === "unavailable" ? (
+            <Button variant="outline" onClick={() => void chunks.reload()}>
+              读取失败，重试
+            </Button>
+          ) : (
+            <Skeleton className="m-5 h-56" />
+          )}
+        </section>
+        {editor ? (
+          <ChunkEditorDialog
+            key={editor.chunk?.chunkId ?? "new"}
+            client={client}
+            baseId={baseId}
+            documentId={document.id}
+            versionId={versionId}
+            {...editor}
+            onClose={() => setEditor(null)}
+            onSubmit={mutate}
+          />
+        ) : null}
+        <DeleteDialog
+          label="删除分块"
+          description={`确定删除所选的 ${remove.length} 个分块？此操作无法撤销。`}
+          open={!!remove.length}
+          onOpenChange={(open) => {
+            if (!open) {
+              pendingDelete.current?.reject(new Error("Cancelled"));
+              pendingDelete.current = null;
+              setRemove([]);
+            }
+          }}
+          onDelete={async () => {
+            await mutate({
+              action: "delete",
+              targets: remove.map((row) => ({
+                chunkId: row.chunkId,
+                expectedRevision: row.revision,
+              })),
+            });
+            pendingDelete.current?.resolve();
+            pendingDelete.current = null;
+          }}
+        />
+      </div>
+    </div>
+  );
+}

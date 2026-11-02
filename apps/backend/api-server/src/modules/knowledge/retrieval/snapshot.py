@@ -29,6 +29,7 @@ class SnapshotDocumentVersion(BaseModel):
     knowledge_base_name: str
     document_id: UUID
     document_name: str
+    document_revision: int = Field(default=1, gt=0)
     version_id: UUID
     artifact_manifest_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     published_at: datetime
@@ -102,6 +103,7 @@ async def freeze_snapshot(
             KnowledgeDocumentVersion.id,
             KnowledgeDocumentVersion.artifact_manifest_sha256,
             KnowledgeDocumentVersion.published_at,
+            KnowledgeDocument.revision,
         )
         .select_from(KnowledgeBase)
         .outerjoin(
@@ -109,6 +111,7 @@ async def freeze_snapshot(
             and_(
                 KnowledgeDocument.knowledge_base_id == KnowledgeBase.id,
                 KnowledgeDocument.state == DocumentState.ACTIVE,
+                KnowledgeDocument.enabled.is_(True),
             ),
         )
         .outerjoin(
@@ -138,6 +141,7 @@ async def freeze_snapshot(
             version_id=version_id,
             artifact_manifest_sha256=manifest_hash,
             published_at=published_at,
+            document_revision=document_revision,
         )
         for (
             base_id,
@@ -147,6 +151,7 @@ async def freeze_snapshot(
             version_id,
             manifest_hash,
             published_at,
+            document_revision,
         ) in rows
         if document_id is not None and version_id is not None and published_at is not None
     ]

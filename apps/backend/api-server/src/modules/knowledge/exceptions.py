@@ -13,6 +13,18 @@ class KnowledgeBaseNotFound(ApiError):
     retryable = False
 
 
+class KnowledgeRevisionConflict(ApiError):
+    category = "KNOWLEDGE_REVISION_CONFLICT"
+    status_code = 409
+    retryable = False
+
+
+class KnowledgeChunkContentInvalid(ApiError):
+    category = "KNOWLEDGE_CHUNK_CONTENT_INVALID"
+    status_code = 422
+    retryable = False
+
+
 class KnowledgeBaseNotWritable(ApiError):
     category = "KNOWLEDGE_BASE_NOT_WRITABLE"
     status_code = 409
@@ -24,6 +36,12 @@ class KnowledgeBaseNotWritable(ApiError):
 
 class KnowledgeDocumentNotFound(ApiError):
     category = "KNOWLEDGE_DOCUMENT_NOT_FOUND"
+    status_code = 404
+    retryable = False
+
+
+class KnowledgeOperationNotFound(ApiError):
+    category = "KNOWLEDGE_OPERATION_NOT_FOUND"
     status_code = 404
     retryable = False
 

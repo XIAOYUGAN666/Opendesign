@@ -102,7 +102,28 @@ class _VerifiedVectorStore:
 
     async def upsert_points(self, knowledge_base_id, points):
         assert all(point.payload.knowledge_base_id == knowledge_base_id for point in points)
-        self.points = points
+        by_id = {point.point_id: point for point in self.points}
+        by_id.update({point.point_id: point for point in points})
+        self.points = tuple(by_id.values())
+
+    async def count_version(self, base_id, document_id, version_id):
+        return sum(
+            point.payload.knowledge_base_id == base_id
+            and point.payload.document_id == document_id
+            and point.payload.version_id == version_id
+            for point in self.points
+        )
+
+    async def delete_version(self, base_id, document_id, version_id):
+        self.points = tuple(
+            point
+            for point in self.points
+            if not (
+                point.payload.knowledge_base_id == base_id
+                and point.payload.document_id == document_id
+                and point.payload.version_id == version_id
+            )
+        )
 
     async def verify_points(self, knowledge_base_id, point_ids):
         selected = tuple(point for point in self.points if point.point_id in point_ids)
@@ -210,6 +231,10 @@ def test_composed_pipeline_publishes_from_verified_source_with_real_postgresql(
         runner.run(_resume_twice(worker.pipeline, UUID(str(result.id))))
 
     with engine.connect() as connection:
+        assert (
+            connection.execute(text("SELECT count(*) FROM knowledge_chunk_versions")).scalar_one()
+            > 0
+        )
         row = connection.execute(
             text(
                 "SELECT j.stage,v.publish_state,d.current_version_id,v.id AS version_id,"

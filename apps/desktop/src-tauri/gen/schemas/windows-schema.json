@@ -309,6 +309,12 @@
           "markdownDescription": "Enables the open_plugin_link command without any pre-configured scope."
         },
         {
+          "description": "Enables the pick_knowledge_chunk_image command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pick-knowledge-chunk-image",
+          "markdownDescription": "Enables the pick_knowledge_chunk_image command without any pre-configured scope."
+        },
+        {
           "description": "Enables the pick_knowledge_files command without any pre-configured scope.",
           "type": "string",
           "const": "allow-pick-knowledge-files",
@@ -409,6 +415,12 @@
           "type": "string",
           "const": "allow-retry-plugin",
           "markdownDescription": "Enables the retry_plugin command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the save_knowledge_document command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-save-knowledge-document",
+          "markdownDescription": "Enables the save_knowledge_document command without any pre-configured scope."
         },
         {
           "description": "Enables the send_agent_http_request command without any pre-configured scope.",
@@ -615,6 +627,12 @@
           "markdownDescription": "Denies the open_plugin_link command without any pre-configured scope."
         },
         {
+          "description": "Denies the pick_knowledge_chunk_image command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pick-knowledge-chunk-image",
+          "markdownDescription": "Denies the pick_knowledge_chunk_image command without any pre-configured scope."
+        },
+        {
           "description": "Denies the pick_knowledge_files command without any pre-configured scope.",
           "type": "string",
           "const": "deny-pick-knowledge-files",
@@ -715,6 +733,12 @@
           "type": "string",
           "const": "deny-retry-plugin",
           "markdownDescription": "Denies the retry_plugin command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the save_knowledge_document command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-save-knowledge-document",
+          "markdownDescription": "Denies the save_knowledge_document command without any pre-configured scope."
         },
         {
           "description": "Denies the send_agent_http_request command without any pre-configured scope.",

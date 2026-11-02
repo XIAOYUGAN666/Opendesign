@@ -20,7 +20,7 @@ use api_server::{
     commands::{get_api_server_status, retry_api_server},
     ApiServerLifecycleState,
 };
-use knowledge::pick_knowledge_files;
+use knowledge::{pick_knowledge_chunk_image, pick_knowledge_files, save_knowledge_document};
 use permission_profile::commands::{
     get_application_permission_profile, reset_application_permission_profile,
     set_application_permission_profile,
@@ -210,6 +210,8 @@ pub fn run() {
             pick_workspace_folder,
             get_workspace_display,
             pick_knowledge_files,
+            save_knowledge_document,
+            pick_knowledge_chunk_image,
             get_application_permission_profile,
             set_application_permission_profile,
             reset_application_permission_profile,

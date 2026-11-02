@@ -136,6 +136,27 @@ class _VisualPort:
         )
 
 
+@pytest.mark.asyncio
+async def test_pure_image_uses_no_text_embedding_request(tmp_path: Path) -> None:
+    block = _normalized_blocks()[1].model_copy(
+        update={"text": None, "text_format": None, "section_path": ()}
+    )
+    text, sparse, visual = _TextPort(), _SparsePort(), _VisualPort()
+    stage = EmbeddingStage(
+        text,
+        sparse,
+        visual,
+        EmbeddingRecoveryCache(tmp_path / "knowledge"),
+        asset_loader=lambda block: (b"png", "image/png"),
+    )
+    chunks = KnowledgeChunker(UUID(int=20)).chunk((block,))
+    assert chunks == ()
+    result = await stage.embed(UUID(int=30), "image-only", chunks, (block,))
+    assert text.calls == sparse.calls == 0
+    assert visual.calls == 1 and visual.inputs[0].text is None
+    assert result.batch.text_dense == result.batch.text_sparse == ()
+
+
 def _normalized_blocks() -> tuple[NormalizedBlock, ...]:
     return (
         NormalizedBlock(

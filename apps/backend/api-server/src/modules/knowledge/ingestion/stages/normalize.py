@@ -39,9 +39,12 @@ _KNOWN_TYPES = {
     "reference",
     "footnote",
     "caption",
+    "seal",
+    "page_footnote",
 }
 _TYPE_ALIASES = {
     "equation_interline": "equation",
+    "seal": "image",
     "page_header": "header",
     "page_footer": "footer",
     "page_aside_text": "aside",
@@ -199,10 +202,6 @@ class MinerUNormalizer:
             owner_ids[candidate.dedupe_key] = block.block_id
             if block.type == "title" and block.text:
                 section_path = (block.text,)
-            for ordinal, value in enumerate(block.captions):
-                drafts.append(self._derived_child(block, "caption", ordinal, value, len(drafts)))
-            for ordinal, value in enumerate(block.footnotes):
-                drafts.append(self._derived_child(block, "footnote", ordinal, value, len(drafts)))
         for representation in selected:
             for role, links in (
                 ("cross_page_table_continuation", representation.table_merge_owner_ordinals),
@@ -344,9 +343,9 @@ class MinerUNormalizer:
         raw = copy.deepcopy(candidate.raw)
         normalized_source = {**candidate.enrichment, **raw}
         raw_type = str(normalized_source.get("type", "unknown")).casefold()
-        block_type = _TYPE_ALIASES.get(
-            raw_type, raw_type if raw_type in _KNOWN_TYPES else "unknown"
-        )
+        block_type = _TYPE_ALIASES.get(raw_type, raw_type)
+        if block_type not in _KNOWN_TYPES:
+            raise MinerUNormalizationError(KnowledgeErrorCategory.MINERU_OUTPUT_UNSUPPORTED)
         text, text_format = _extract_text(normalized_source, raw_type)
         structured = normalized_source.get("content")
         captions = _strings(
@@ -379,8 +378,6 @@ class MinerUNormalizer:
         asset_refs = self._assets(normalized_source)
         if block_type == "image" and not asset_refs and self.source_image is not None:
             asset_refs = (self.source_image,)
-        if block_type == "unknown" and text is None and not asset_refs:
-            raise MinerUNormalizationError(KnowledgeErrorCategory.MINERU_OUTPUT_UNSUPPORTED)
         block_id = uuid5(self.version_id, candidate.pointer + "\0" + candidate.raw_hash)
         return NormalizedBlock(
             block_id=block_id,
@@ -398,6 +395,9 @@ class MinerUNormalizer:
             bbox_coordinate_space=(
                 str(normalized_source["bbox_coordinate_space"])
                 if normalized_source.get("bbox_coordinate_space") is not None
+                else "normalized_1000"
+                if candidate.representation.source_format == "content_list_v2"
+                and _float_tuple(normalized_source.get("bbox"), 4) is not None
                 else None
             ),
             section_path=section_path,
@@ -423,33 +423,6 @@ class MinerUNormalizer:
             if isinstance(value, str) and value in self.assets:
                 references.append(self.assets[value])
         return tuple(dict.fromkeys(references))
-
-    def _derived_child(
-        self,
-        parent: NormalizedBlock,
-        kind: Literal["caption", "footnote"],
-        ordinal: int,
-        value: str,
-        reading_order: int,
-    ) -> NormalizedBlock:
-        raw: dict[str, object] = {"kind": kind, "text": value}
-        pointer = f"{parent.source_pointer}/{kind}/{ordinal}"
-        raw_hash = _canonical_sha(raw)
-        return NormalizedBlock(
-            block_id=uuid5(self.version_id, pointer + "\0" + raw_hash),
-            source_format="derived",
-            source_pointer=pointer,
-            type="footnote" if kind == "footnote" else "caption",
-            sub_type=kind,
-            parent_block_id=parent.block_id,
-            page_index=parent.page_index,
-            section_path=parent.section_path,
-            reading_order=reading_order,
-            text=value,
-            text_format=TextFormat.PLAIN,
-            raw_block=raw,
-            raw_block_sha256=raw_hash,
-        )
 
 
 def _canonical_sha(value: dict[str, object]) -> str:
@@ -529,10 +502,17 @@ def _structured_content_text(value: object) -> str | None:
         return "".join(parts) or None
     if not isinstance(value, dict):
         return None
+    if "item_content" in value:
+        body = _structured_content_text(value["item_content"])
+        prefix = value.get("prefix")
+        return (
+            f"{prefix} {body}" if body is not None and isinstance(prefix, str) and prefix else body
+        )
     for key in (
         "title_content",
         "paragraph_content",
         "math_content",
+        "seal_content",
         "code_content",
         "algorithm_content",
         "page_header_content",

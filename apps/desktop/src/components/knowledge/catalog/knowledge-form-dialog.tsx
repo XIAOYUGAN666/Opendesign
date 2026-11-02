@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useId } from "react";
+import { PlusIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -24,12 +24,22 @@ export function KnowledgeFormDialog({
   mode = "create",
   initialName = "",
   onSubmit,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   readonly mode?: "create" | "rename";
   readonly initialName?: string;
   readonly onSubmit: (name: string) => Promise<void>;
+  readonly open?: boolean;
+  readonly onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = (value: boolean) => {
+    setInternalOpen(value);
+    onOpenChange?.(value);
+  };
+  const inputId = useId();
   const [name, setName] = useState(initialName);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -54,29 +64,32 @@ export function KnowledgeFormDialog({
   }
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={
-          <Button
-            size="sm"
-            variant={mode === "create" ? "default" : "outline"}
-          />
-        }
-      >
-        {label}
-      </DialogTrigger>
+      {controlledOpen === undefined ? (
+        <DialogTrigger
+          render={
+            <Button
+              size="sm"
+              variant={mode === "create" ? "default" : "outline"}
+            />
+          }
+        >
+          {mode === "create" ? <PlusIcon data-icon="inline-start" /> : null}
+          {label}
+        </DialogTrigger>
+      ) : null}
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{label}</DialogTitle>
-          <DialogDescription>名称用于在目录中识别此知识库。</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit}>
           <FieldGroup>
             <Field data-invalid={!!error}>
-              <FieldLabel htmlFor={`knowledge-name-${mode}`}>名称</FieldLabel>
+              <FieldLabel htmlFor={inputId}>名称</FieldLabel>
               <Input
-                id={`knowledge-name-${mode}`}
+                id={inputId}
                 name="name"
                 autoComplete="off"
+                maxLength={120}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 aria-invalid={!!error}
@@ -85,6 +98,14 @@ export function KnowledgeFormDialog({
             </Field>
           </FieldGroup>
           <DialogFooter className="mt-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setOpen(false)}
+              disabled={pending}
+            >
+              取消
+            </Button>
             <Button disabled={pending} type="submit">
               {pending ? "保存中…" : "保存"}
             </Button>

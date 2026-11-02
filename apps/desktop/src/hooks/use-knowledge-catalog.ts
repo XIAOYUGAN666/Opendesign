@@ -18,12 +18,16 @@ type CatalogClient = Pick<
   | "createKnowledgeBase"
   | "patchKnowledgeBase"
   | "deleteKnowledgeBase"
->;
+> &
+  Partial<
+    Pick<KnowledgeClient, "getKnowledgeBaseOrder" | "reorderKnowledgeBases">
+  >;
 export type KnowledgeCatalogState = {
   readonly phase: "loading" | "ready" | "unavailable";
   readonly bases: readonly KnowledgeBaseSummary[];
   readonly byId: ReadonlyMap<string, KnowledgeBaseSummary>;
   readonly error: KnowledgeClientError | null;
+  readonly orderRevision: string | null;
 };
 export type UseKnowledgeCatalogOptions = {
   readonly client?: CatalogClient;
@@ -52,6 +56,7 @@ export function useKnowledgeCatalog(options: UseKnowledgeCatalogOptions = {}) {
     bases: [],
     byId: new Map(),
     error: null,
+    orderRevision: null,
   });
   const generationRef = useRef(0);
 
@@ -63,18 +68,31 @@ export function useKnowledgeCatalog(options: UseKnowledgeCatalogOptions = {}) {
         bases: [],
         byId: new Map(),
         error: null,
+        orderRevision: null,
       });
       return;
     }
     setState((current) => ({ ...current, phase: "loading", error: null }));
     try {
-      const bases = await client.listKnowledgeBases();
+      const [received, order] = await Promise.all([
+        client.listKnowledgeBases(),
+        client.getKnowledgeBaseOrder?.(),
+      ]);
+      const byId = new Map(received.map((base) => [base.id, base]));
+      if (
+        order &&
+        (order.baseIds.length !== byId.size ||
+          order.baseIds.some((id) => !byId.has(id)))
+      )
+        throw new KnowledgeClientError("conflict", false);
+      const bases = order ? order.baseIds.map((id) => byId.get(id)!) : received;
       if (generation !== generationRef.current) return;
       setState({
         phase: "ready",
         bases,
         byId: new Map(bases.map((base) => [base.id, base])),
         error: null,
+        orderRevision: order?.orderRevision ?? null,
       });
     } catch (error) {
       if (generation !== generationRef.current) return;
@@ -83,6 +101,7 @@ export function useKnowledgeCatalog(options: UseKnowledgeCatalogOptions = {}) {
         bases: [],
         byId: new Map(),
         error: safeError(error),
+        orderRevision: null,
       });
     }
   }, [client, enabled]);
@@ -126,9 +145,24 @@ export function useKnowledgeCatalog(options: UseKnowledgeCatalogOptions = {}) {
     },
     [client, reload],
   );
+  const reorder = useCallback(
+    async (baseIds: string[]) => {
+      if (!client?.reorderKnowledgeBases || !state.orderRevision)
+        throw new KnowledgeClientError("apiUnavailable");
+      try {
+        await client.reorderKnowledgeBases({
+          baseIds,
+          expectedOrderRevision: state.orderRevision,
+        });
+      } finally {
+        await reload();
+      }
+    },
+    [client, reload, state.orderRevision],
+  );
 
   return useMemo(
-    () => ({ ...state, reload, createBase, patchBase, deleteBase }),
-    [createBase, deleteBase, patchBase, reload, state],
+    () => ({ ...state, reload, createBase, patchBase, deleteBase, reorder }),
+    [createBase, deleteBase, patchBase, reload, state, reorder],
   );
 }

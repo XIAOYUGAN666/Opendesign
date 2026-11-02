@@ -1,8 +1,8 @@
 # 知识库 UI 与分块管理 Spec
 
-日期：2026-11-02。状态：根据用户已逐轮审阅的原型整理，供整体复核；尚未授权产品开发。
+日期：2026-11-02。状态：根据用户已逐轮审阅的原型完成整合，初稿已通过独立建造者检查；已加入随后确认的“开发测试数据直接清理、无旧代码兼容”和文件树要求。用户随后授权据此生成[实施计划](../plans/2026-11-02-knowledge-base-ui-and-block-management.md)，用户后续已明确授权在当前会话、当前分支、不使用子智能体执行全部任务；实际进度与资格阻塞见计划执行记录。
 
-本文是本次讨论的完整设计基准。相同事项以后确认的要求为准；不应从早期截图、旧原型或历史摄取 spec 恢复已撤销方案。本轮只编写 spec，不修改产品代码、数据库、解析流程或索引，不生成执行计划，也不提交 Git。
+本文是本次讨论的完整设计基准。相同事项以后确认的要求为准；不应从早期截图、旧原型或历史摄取 spec 恢复已撤销方案。前序阶段只整理 spec；后续已按用户要求生成配套计划。用户后续已授权按计划实施，本文前序“当前阶段”表述记录当时仅规划的范围，不撤销该执行授权；实际已执行项与未通过闸门以配套计划记录为准，未授权自动提交 Git。
 
 ## 1. 意图、范围与证据
 
@@ -47,6 +47,18 @@ C:/Users/我爱小鱼干/.codex/visualizations/2026/11/01/01a196f0-e923-7420-9dc
 | 早期详情占满应用或用侧抽屉替代阅读工作区 | 后续明确要求详情只占主侧栏右侧；信息弹窗与阅读页分别承担概览和核对职责 |
 
 后文“已确认”指用户要求和最终原型；“设计补齐”指为形成可实施 spec 补充的语义，集中列于第 15 节，不能将其表述为用户逐项指定过的技术方案。
+
+### 1.4 开发阶段的数据和代码替换规则（用户后续明确要求）
+
+当前仍处于开发阶段，本项目现有知识库处理的文档及 Qdrant 中的相关内容均为可丢弃测试数据。后续实施新方案时，**直接删除旧测试数据，不备份、不归档、不迁移、不恢复旧测试内容**。这项要求覆盖本文初稿曾提出的旧确认任务迁移、旧分类点重建并保留原数据等升级方案。
+
+- 可清理本项目 knowledge 模块的旧测试目录 / 文档 / 分块 / 版本 / 任务元数据、应用保存的原件副本、MinerU 解析和派生产物、旧修订 / 删除记录及对应 Qdrant 测试索引。允许清空或重建本项目专用的 knowledge collection；先核定实际目标归属，不清空同一 Qdrant 实例里的无关 collection，也不重置整个业务数据库。
+- 清理前不创建数据库 dump、Qdrant snapshot、文件备份、导出包或“以防万一”的旧数据副本；无需为恢复这些测试数据建设迁移、回填或兼容机制。建立新结构后，使用新测试来源重新摄取和验收。
+- 旧业务代码以最新 spec 为准直接替换和删除，包括被替代的 UI、确认流程、旧分类 / unknown 兜底、旧 DTO / 客户端分支及仅服务这些旧行为的测试和 fixture；不保留双读、双写、legacy adapter、旧路由回退或开关切回旧方案。
+- 新数据库结构调整服务于新模型，不搬运旧测试记录；不为保留旧数据增加兼容迁移。现有仍被新方案使用的基础设施、官方组件和职责边界继续复用，不能把“删除旧代码”扩大成删除无关模块。
+- 本规则限于本项目知识库测试数据和被新方案替代的代码，不包含用户在应用外的源文件、Workspace / 会话、其他模块数据或原型 / spec 本身。正式新功能内的版本发布、并发控制、原件不可变和删除确认仍按后文执行；它们不是升级时的旧数据备份。
+
+用户此次确认的是后续实施时的清理与替换策略；当前仍只修订 spec，不立即执行删除或开发。
 
 ## 2. 术语与全局布局
 
@@ -166,6 +178,8 @@ OpenDesign 现有应用壳层
 
 保留必要的处理披露与政策信息：外部服务会处理来源、实际支持格式、当前可选文件数量和来源大小限制。说明简短、按需展开，不将产品界面变成技术手册。当前原型展示每次最多 20 文件、本地来源上限 2,048 MB，这些是应用政策，正式显示必须读取服务端 policy；不得和 MinerU 单任务限制混淆或在前端另维护数字。
 
+沿用实际配置的披露：来源交给 MinerU 解析，文本表示由 OpenAI 处理，视觉表示经 OpenRouter 发给配置中的 Google provider；稀疏处理和索引 / 保留产物的本机边界按当前配置说明。provider 变更时同步更新披露，不能把全部过程笼统称为仅在本机处理。
+
 删除“原型不会读取 / 删除真实文件”“修改名称，内容保持不变”等无助于操作的解释。**必要的外部处理披露、真实删除后果、错误原因、缺少原文定位等说明仍保留**，不作全站小字清除。删除“PDF 自动分段；超过 5 段需要你确认后继续”及所有待确认入口。
 
 文件选择完成或 URL 受理后自动开始处理，不要求再点解析。多文件分别展示进度和结果；单个失败不阻塞其他文档。取消原生选择器不创建空文档，也不提示操作失败。
@@ -214,7 +228,7 @@ OpenDesign 现有应用壳层
 - 发布与取消竞争由 API Server 在同一权威任务边界判定：若发布已提交，取消返回“已完成”并刷新；若取消先提交，旧结果无法发布。删除同样使旧任务失去发布资格。
 - 重试 / 重新处理生成新的 attempt / generation，保留旧日志，安全复用经验证的可恢复阶段，不重复创建文档或复用过期回调。网络结果未知时先查询，不重复盲发。
 - 自动分段保留原始页映射、重叠页处理和 coverage / 完整性校验；拼接仅依据可信续接关系，不能因页码相邻而合并不同表格或段落。不降低大文档安全限制以绕过确认门。
-- 迁移旧 `awaiting_confirmation` 任务时，由可恢复迁移标识幂等推进到自动处理；删除 / 终止任务不恢复运行。移除旧确认路由、policy 阈值与前端 confirm 依赖须同步升级契约，不只隐藏一个按钮。
+- 按第 1.4 节直接删除旧 `awaiting_confirmation` 测试任务，不迁移或自动恢复它们。旧确认路由、枚举、policy 阈值、前端 confirm 依赖及专属测试一并移除，不保留兼容入口，也不只隐藏一个按钮。
 
 ## 7. 文档详情与原文阅读
 
@@ -320,7 +334,7 @@ OpenDesign 现有应用壳层
 
 以上为 16 种顶层类型。`simple_table` / `complex_table`、`text_list` / `reference_list` 属于子信息；`text`、`equation_inline`、`phonetic`、`md`、`code_inline` 是父内容中的 span，不另建内容类别。字段依据见 [MinerU 官方枚举](https://github.com/opendatalab/MinerU/blob/release-3.0.0/mineru/utils/enum_class.py) 与 [输出说明](https://github.com/opendatalab/MinerU/blob/release-3.0.0/docs/en/reference/output_files.md)。
 
-V1 / middle 的 `text`、equation / formula / interline_equation、header / footer / aside_text、ref_text / reference 等表达在同一适配边界显式转换。图题、图注、表注及视觉子块保留父子关联，避免既归入父内容又被当作独立辅助块重复索引。
+仅对最新选定的 MinerU 接入实际产生的格式建立适配。若其仍实际输出 V1 / middle，须显式映射其中的 `text`、equation / formula / interline_equation、header / footer / aside_text、ref_text / reference 等；这些是当前 provider 输入，不是为旧应用数据保留兼容。未选定、未使用的历史格式和别名不为兼容旧数据继续维护。图题、图注、表注及视觉子块保留父子关联，避免既归入父内容又被当作独立辅助块重复索引。
 
 ### 10.2 接入前完整核对
 
@@ -353,7 +367,7 @@ V1 / middle 的 `text`、equation / formula / interline_equation、header / foot
 
 ### 11.1 权威状态和检索资格
 
-PostgreSQL 拥有文档 / 分块标识、业务 revision、启用标志、删除状态、修订任务及 current-version 切换；artifact store 保存不可变原件和解析产物；Qdrant 是可重建索引，不是业务编辑事实源。
+本节描述新方案运行后的功能一致性，不要求保留升级前的任何测试数据。PostgreSQL 拥有文档 / 分块标识、业务 revision、启用标志、删除状态、修订任务及 current-version 切换；artifact store 保存不可变原件和解析产物；Qdrant 是可重建索引，不是业务编辑事实源。
 
 有效检索资格为“库和文档未删除、当前版本已发布、文档启用、分块启用且未删除”。文档禁用不逐条覆盖分块自己的启用设置，重新启用恢复原来的分块设置。分块禁用仍可浏览和编辑。每次 search、download、asset read 和 mutation 均校验所属知识库 / 文档 / 版本，不允许凭资产 ID 越过范围。
 
@@ -410,7 +424,7 @@ PostgreSQL 拥有文档 / 分块标识、业务 revision、启用标志、删除
 | --- | --- | --- |
 | [knowledge-page.tsx](../../../apps/desktop/src/components/knowledge/knowledge-page.tsx)、catalog / detail 组件 | 静态 `/knowledge`、选库、现有目录与文档表、摄取列表、版本信息侧抽屉 | 总览 / 库内 / 阅读布局、统一控件与全部管理交互 |
 | [routes.py](../../../apps/backend/api-server/src/modules/knowledge/routes.py)、[schemas.py](../../../apps/backend/api-server/src/modules/knowledge/schemas.py) | 建库、列库、库详情 / PATCH（含 sort_order）、列文档 / 版本、任务 / 重试、URL intake、文档 / 库删除 | 安全原文与资产读取 / 下载、日志详情、文档改名 / 启停、分块列表 / 增删改 / 启停、批量和取消等缺少本 spec 所需 public 契约 |
-| [service.py](../../../apps/backend/api-server/src/modules/knowledge/service.py)、[enums.py](../../../apps/backend/api-server/src/modules/knowledge/enums.py) | 自动摄取流水线及 `segment_count > 5` 待确认门；枚举与 public policy 仍含确认规则 | 删除确认产品流程、旧任务迁移、取消 / 重试结算与新管理修订 |
+| [service.py](../../../apps/backend/api-server/src/modules/knowledge/service.py)、[enums.py](../../../apps/backend/api-server/src/modules/knowledge/enums.py) | 自动摄取流水线及 `segment_count > 5` 待确认门；枚举与 public policy 仍含确认规则 | 删除旧确认流程和测试任务，直接实现取消 / 重试结算与新管理修订，不做旧任务迁移 |
 | [normalize.py](../../../apps/backend/api-server/src/modules/knowledge/ingestion/stages/normalize.py)、[chunk.py](../../../apps/backend/api-server/src/modules/knowledge/ingestion/stages/chunk.py)、[indexing.py](../../../apps/backend/api-server/src/modules/knowledge/ingestion/stages/indexing.py) | 现有规范化、分块和三路表示；PointKind 仍有 `unknown`，分类存在首个关联块决定的路径 | 全类型适配、七类无遗漏、混并规则、纯图像 / 可选输入索引资格及覆盖校验 |
 | Tauri picker、现有 typed clients / hooks | 原生来源 intake、受控连接及服务端任务投影 | 扩展必要窄资产 / 保存意图，仍不把原始路径送给前端 |
 
@@ -425,7 +439,7 @@ PostgreSQL 拥有文档 / 分块标识、业务 revision、启用标志、删除
 | Tauri Core | 现有生命周期、原生 picker、必要的窄原件保存 / 文件 intake 适配；不接管业务事务和解析状态 |
 | Agent Server | 继续经现有窄检索 API 使用知识库，不直连 Qdrant，不持有目录或编辑状态副本 |
 
-沿用单一 API lifecycle provider、现有 public client 和静态导出路由；不新增 Next 服务端运行依赖、独立知识库 runtime、第二套权威 store 或新 deployable unit。详情导航只持有校验后的业务 ID 和允许的展示状态，不放原始路径、token、资产 key 或完整敏感 URL。新增文档 / 版本定位参数应在现有静态 `/knowledge` 范围内由 typed navigation 校验，不需要动态路由来实现整页观感。
+沿用单一 API lifecycle provider、现有 public client 和静态导出路由；不新增 Next 服务端运行依赖、独立知识库 runtime、第二套权威 store 或新 deployable unit。详情导航只持有校验后的业务 ID 和允许的展示状态，不放原始路径、token、资产 key 或完整敏感 URL。当前静态 `/knowledge` 以经 UUID 校验的 `base / document` 恢复页面；读取和编辑版本来自 API 当前已发布快照，不让 URL 覆盖权威版本，不新增历史版本直接链接或动态路由。
 
 ### 13.3 必要服务能力清单
 
@@ -439,7 +453,7 @@ PostgreSQL 拥有文档 / 分块标识、业务 revision、启用标志、删除
 6. 分块新增 / 修改 / 启停 / 删除、批量命令、revision 冲突、幂等操作身份和最终发布结果。
 7. 来源 / 内容 / 资产的安全校验和错误分类。HTML 清洗与媒体响应不允许内容获得桌面权限。
 
-具体 HTTP 名称、迁移文件、数据表和组件拆分留给后续计划；不能以目前无接口为由把正式交互替换成模拟成功。现有 [ADR 0011](../../architecture/adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md) 的单 collection、tenant scope、三 store 与 API ownership 继续有效。
+具体 HTTP 名称、新结构 DDL、数据表和组件拆分留给后续计划；以新 schema 直接替换被废弃的 contract 和调用，不维持旧客户端兼容。不能以目前无接口为由把正式交互替换成模拟成功。现有 [ADR 0011](../../architecture/adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md) 的单 collection、tenant scope、三 store 与 API ownership 继续有效。
 
 ## 14. 验收规范
 
@@ -460,12 +474,13 @@ PostgreSQL 拥有文档 / 分块标识、业务 revision、启用标志、删除
 | 筛选 | 两页统一带计数样式；多选 OR / AND、草稿应用、清空、已选徽标、计数口径和零结果正确 |
 | 选择和并发 | 两种浮动栏在对应内容区中下方；只操作目标 ID；同时启停、编辑、删除互不全局锁定；乱序 / 失败不丢更改 |
 | 编辑和新增 | 无通用必填标题；固定既有类型和原文关联；字段与真实产物匹配；纯图无虚构文本；手工资产不冒充原件 |
-| 分类资格 | 16 种 V2 顶层、V1 / middle 别名、子类型 / span / 父子和可选字段均有资格夹具，无 unknown / 重复索引 / 只取首块 |
+| 分类资格 | 16 种 V2 顶层、实际接入格式的表达、子类型 / span / 父子和可选字段均有资格夹具，无 unknown / 重复索引 / 只取首块；不为未使用的历史格式保留适配 |
 | 索引和修订 | 三 store 可恢复；纯图不补造文本；失败保留有效版；启停检索生效；旧引用保持事实；重解析不抹掉编辑 / 删除 |
 | 删除 / 下载 | 真实作用范围和逐项结果正确；取消确认不删除；验证 scoped 清理；下载是真实原件且无路径泄漏 |
 | 视觉和反馈 | 所有弹窗居中统一，选择器一致；提示独立更新、连续堆叠有动效；无冗余原型免责声明，必要说明保留 |
+| 开发阶段切换 | 旧 knowledge 测试元数据、应用产物和 scoped Qdrant 数据直接清理，无备份 / 归档 / 旧数据迁移；新结构重新摄取验证；废弃代码、路由、类型和专属测试移除，无兼容分支，未波及无关数据和源码 |
 
-证据必须分开：类型 / 单元 / 组件检查；真实浏览器布局与动效；隔离 PostgreSQL / artifact / Qdrant 集成与迁移；真实 MinerU 各格式契约；原生 Tauri picker / 下载 / 导航；真实检索和修订竞争。mock 或一次成功调用不替代其他层次。涉及真实存储 / provider 验收使用已授权的隔离数据与 task-owned 环境，不操作用户现有库来证明删除。
+证据必须分开：类型 / 单元 / 组件检查；真实浏览器布局与动效；新结构 PostgreSQL / artifact / Qdrant 集成及旧测试数据清理；真实 MinerU 各格式契约；原生 Tauri picker / 下载 / 导航；真实检索和修订竞争。mock 或一次成功调用不替代其他层次。第 1.4 节已授权的旧知识库测试数据可在实施时直接清理；常规真实存储 / provider 验收仍使用已授权的测试数据与 task-owned 环境，不将该授权扩大到无关数据。
 
 文档检查执行仓库 `scripts/check-docs.ps1` 和受影响 path 的 `git diff --check`。进入产品开发后，按各 owner 的 AGENTS 和[测试规范](../../development/testing.md)确定 focused / full 门禁，正式计划须列出，不在本 spec 把未执行命令记为通过。
 
@@ -481,17 +496,369 @@ PostgreSQL 拥有文档 / 分块标识、业务 revision、启用标志、删除
 - 计数受搜索与另一筛选组约束；库标题数量始终是全库真实文档总数。
 - 成功发布后默认启用；文档开关不覆盖分块个人启用状态。
 - 手工新增允许未关联原文，手工图像通过窄 intake；原解析资产不被任意换图。
-- 修订候选发布、目标 revision 冲突、不同目标合并、取消发布竞态、旧确认任务迁移和索引资格规则。
+- 新功能内的修订候选发布、目标 revision 冲突、不同目标合并、取消发布竞态和索引资格规则。旧测试数据直接清理、不备份、不兼容是用户明确要求，不属于补齐默认值。
 - 采用完整受控派生预览覆盖非 PDF 来源；缺预览时明确不可用并提供原件，而不展示假版式。
 
 ### 15.2 开发前必须落实的证据与后续文档
 
 1. 复核本 spec，尤其第 15.1 节的补齐项；用户未要求本轮立即实施。
 2. 核定实际 MinerU 接入版本 / 模式和全类型样例资格，确认云端产物字段，不能把开源 release 当作云端返回保证。
-3. 在后续计划中从 API Server typed source 明确管理、资产、取消、日志和修订契约，落实旧 unknown 点、旧确认任务及现有索引的重建 / 迁移方案。旧索引在资格验证前不直接改标签假装已迁移；按原件重规范化 / 重索引候选版本、验证后切换，保留恢复依据。
-4. 计划同时列出受影响的长期文档更新：当前状态、API / Desktop 架构、设计系统、路由与确认流程相关 AGENTS、测试、Changelog；在行为落地时同步，不提前把目标写成当前能力。
+3. 在后续计划中从 API Server typed source 明确管理、资产、取消、日志和修订契约，并列明第 1.4 节的旧测试数据清理目标与废弃代码清单。旧 unknown 点、旧确认任务和旧索引直接删除，不备份、不迁移、不回填；建立最新七类模型后重新摄取测试来源，不开发旧模型兼容层。
+4. 计划落实第 15.3—15.5 节的文档影响清单及第 15.6—15.8 节的文件放置方案，在对应行为落地和取得证据时同步，不提前把目标写成当前能力。计划应逐项记录已更新 / 无需修改及理由，不能只写“同步相关文档”。
 
-本文不授权修改数据库、启动真实解析、重建索引、开发组件或执行迁移。下一步如获授权，先形成实施计划，再按计划开发。
+当前阶段不执行数据库 / Qdrant 清理、真实解析、索引重建或组件开发。后续实施按用户已明确的第 1.4 节直接清理旧测试数据、替换旧代码，无需再把备份或兼容迁移作为前置条件；先形成实施计划，再按计划开发。
+
+### 15.3 本次开发必须同步更新的项目文档
+
+本清单基于当前仓库路径核对。**本轮只将影响清单写进 spec；下列长期文档在正式实现对应能力时再更新。**现有事实不能预先改写为“新功能已实现”。跨模块文档仅修改与本次知识库行为有关的段落，保留无关任务的变更。
+
+| 项目文档 | 本次必须更新的内容 | 更新时机 / 事实依据 |
+| --- | --- | --- |
+| [当前状态](../../status.md) — `docs/status.md` | 知识库三级页面、文档和分块管理、七类、自动处理 / 取消 / 重试、原文预览 / 下载的实际成熟度；移除把五段确认门当作当前流程的描述；分别列出未接通项和验收限制 | 对应 code / configuration / test 已落地后，按真实证据逐项更新，不覆盖成笼统“全部完成” |
+| [API Server 架构](../../../apps/backend/api-server/docs/architecture.md) — `apps/backend/api-server/docs/architecture.md` | 新模型和 typed contract owner、七类与分块边界、资产读取、完整预览、日志、启停 / 修订 / 批量、取消发布竞争；删除旧确认流程与不再使用的 legacy 适配描述；说明新结构与测试数据直接重建 | 后端 schema / service / route 和相应验证落地时同步；链接权威源码，不在 Markdown 手写第二份 DTO |
+| [Desktop 架构](../../../apps/desktop/docs/architecture.md) — `apps/desktop/docs/architecture.md` | 卡片总览 / 库内 / 右侧阅读页组合，主侧栏边界、静态导航及返回恢复，已有单一 provider / client 的新查询和 mutation，局部操作投影及受控资产交互 | Frontend 与对应安全 client / IPC 接通时；删除旧双侧栏、信息侧抽屉和确认 UI 的当前实现描述 |
+| [Design System](../../../apps/desktop/docs/design-system.md) — `apps/desktop/docs/design-system.md` | 两页对齐节奏、固定状态区、统一返回图标 / 格式图标、带计数多选筛选、Select、居中弹窗、中上方堆叠提示、浮动批量栏、拖动与减少运动；提炼成可复用规则 | 组件行为和视觉验收落实后同步；不把某一套模拟数据的像素写成全部产品的固定布局 |
+| [Frontend 工程规范](../../../apps/desktop/docs/frontend-engineering.md) — `apps/desktop/docs/frontend-engineering.md` | 新允许的静态详情导航参数和校验、返回上下文、服务端权威状态 / 目标级 pending、同一官方组件与反馈机制；移除确认流程的过期工程描述 | 路由 / hooks / typed client 规则变化时同步；不引入第二 runtime 或业务 store |
+| [Frontend AGENTS](../../../apps/desktop/src/AGENTS.md) — `apps/desktop/src/AGENTS.md` | 当前规则仍列出 Knowledge 的 `confirm` 提交；正式实现后删除该旧职责，纳入新的文档 / 分块管理与受控预览 / 下载意图，继续约束无原始路径、无 Qdrant client、无原生文件拖放 | 新 contract 和 owner 确定并实现时同步；只保留硬规则，不把全套 spec 塞入 AGENTS |
+| [测试规范](../../development/testing.md) — `docs/development/testing.md` | 本次 Frontend / API / 必要 Tauri 的 focused 和完整门禁，七类与真实格式资格、独立并发、取消 / 发布竞争、资产安全、清空测试数据后重建、视觉 / 原生验收；替换废弃确认与旧分类测试说明 | 测试入口确定时更新可执行命令，结果与限制在实际运行后补齐 |
+| [Knowledge fixtures 说明](../../../apps/backend/api-server/tests/fixtures/knowledge/README.md) — `apps/backend/api-server/tests/fixtures/knowledge/README.md` | 最新 MinerU 契约夹具、16 类到七类映射、可选字段 / 纯图 / 复杂表 / 跨页案例及安全字段；删除已废弃旧行为的 fixture 说明，保留无敏感合成输入约束 | 新夹具与断言落地时同步；样例真实来源和覆盖范围可核对 |
+| [Provider / store 资格检查](../../../apps/backend/api-server/tests/compatibility/knowledge/README.md) — `apps/backend/api-server/tests/compatibility/knowledge/README.md` | 当前选定 MinerU 模式 / 输出资格、图像 / 文本输入覆盖、七类真实摄取、Qdrant 和完整原文资格、现有测试语料可直接删除的边界及重新摄取步骤；清理已失效的当前能力主张 | 新资格命令、夹具或 live 结果产生时同步；这里的 compatibility 是 provider / store 接口资格检查，不是为旧应用代码或数据保留兼容 |
+| [目标 API Server](../../architecture/target-api-server.md) — `docs/architecture/target-api-server.md` | 更新 Knowledge 管理 slice 的目标范围：分块管理、资产 / 下载、版本与检索资格，沿用三 store / API ownership；删除与本 spec 冲突的确认 / 旧数据保留目标 | 设计整体确认后更新目标段落；不能拿目标文档证明新能力已接通 |
+| [架构总览](../../architecture/overview.md) — `docs/architecture/overview.md` | 用简短摘要更新 Frontend 的文档 / 分块管理及 API 的新职责，补充必要窄资产 / 保存通信路径和安全边界；具体七类 / DTO 留给模块文档和权威 schema | owner 与通信接通后同步总览，不扩大到无关 Workspace / Agent / connector 职责 |
+| [Changelog](../../CHANGELOG.md) — `docs/CHANGELOG.md` | 按实际交付记录知识库 UI、文档 / 分块管理、自动处理和取消、七类及旧流程移除；开发环境清空测试数据和不兼容升级需明确，未实现内容不当作已发布功能 | 功能形成可交付变化时记录，不能在本轮 spec 整理阶段提前宣布发布 |
+
+当前 spec 自身也在文档范围内：`docs/superpowers/specs/2026-11-02-knowledge-base-ui-and-block-management-design.md`。讨论阶段持续吸收用户新裁决；实施后稳定结论进入上述长期事实源，spec 不取代当前架构与状态文档。
+
+### 15.4 按实际改动触发的文档
+
+以下已列入核对范围，但不是无条件修改清单。后续计划确定是否触发，未触发就记录“无需修改”及理由，不为了增加文档数量而扩大工程范围。
+
+| 文档 | 触发条件与更新内容 |
+| --- | --- |
+| [Tauri AGENTS](../../../apps/desktop/src-tauri/AGENTS.md) — `apps/desktop/src-tauri/AGENTS.md`；[Tauri 工程规范](../../../apps/desktop/docs/tauri-engineering.md) — `apps/desktop/docs/tauri-engineering.md` | 新增窄原件保存、手工资产 intake 或相应 command / permission 时，更新允许的 IPC、职责、验证与路径不进入 WebView 规则。第 15.6 节当前拟定方案已触发本项，实施时须同步这两份文档 |
+| [API Server AGENTS](../../../apps/backend/api-server/AGENTS.md) — `apps/backend/api-server/AGENTS.md` | 若管理能力引入必须长期执行的新 owner / 安全 / 验证硬规则则更新。第 1.4 节一次性的开发测试清理授权留在本 spec 和后续计划，不改成所有测试都可清空业务数据库的永久例外 |
+| [Desktop README](../../../apps/desktop/README.md) — `apps/desktop/README.md`；[Desktop 文档入口](../../../apps/desktop/docs/README.md) — `apps/desktop/docs/README.md` | 若新 reader / preview / client 入口使现有目录导览、页面说明、启动命令或限制失真，则更新相应入口；`/knowledge` 未变不能据此新增一套动态路由文档 |
+| [开发环境](../../development/setup.md) — `docs/development/setup.md` | 若完整预览增加实际依赖、原生权限、构建或运行配置，补充安装 / 启动说明；本次不主动改 embedding 配置或增加独立服务 |
+| [Agent Server 架构](../../../apps/backend/agent-server/docs/architecture.md) — `apps/backend/agent-server/docs/architecture.md`；[参数与检索说明](../../../apps/backend/agent-server/app/agent/params/README.md) — `apps/backend/agent-server/app/agent/params/README.md` | 仅当七类 / 启停 / 修订变化实际影响 Agent 消费的证据 contract 或 citation 语义时，更新消费者说明；不因此增加 Agent 的管理或 Qdrant 访问职责 |
+| [文档地图](../../README.md) — `docs/README.md` | 若新增长期文档或移动 / 删除入口，同步导航和文档治理登记；本次 spec 不要求另建永久 feature 文档，也不要求把临时 Spec/Plan 登记为长期事实源 |
+
+### 15.5 旧设计记录与保持有效的基础文档
+
+以下旧记录已存在，会被后续开发读取，必须核对取代关系，不能让其中的旧确认门、旧分类、旧布局或保留旧测试数据方案继续充当执行要求：
+
+| 旧记录 | 本次处理要求 |
+| --- | --- |
+| [摄取 Spec](2026-09-09-knowledge-base-ingestion-design.md) — `docs/superpowers/specs/2026-09-09-knowledge-base-ingestion-design.md` | 被本 spec 改变的确认、分类和 UI 以新规则为准；若仍作为历史背景引用，入口明确标明对应部分已被取代 |
+| [检索 Spec](2026-09-15-knowledge-base-retrieval-design.md) — `docs/superpowers/specs/2026-09-15-knowledge-base-retrieval-design.md` | 七类、启停和修订造成的检索资格变化按新规则处理，旧验收证据不冒充新模型资格 |
+| [摄取 Plan](../plans/2026-09-11-knowledge-base-ingestion-phase-1.md) — `docs/superpowers/plans/2026-09-11-knowledge-base-ingestion-phase-1.md` | 不是本次实施计划；其旧任务 / 接口 / 确认步骤不能为兼容而保留。稳定事实收敛后，按治理淘汰不再有作用的临时记录 |
+| [检索 Plan](../plans/2026-09-15-knowledge-base-retrieval-phase-2.md) — `docs/superpowers/plans/2026-09-15-knowledge-base-retrieval-phase-2.md` | 同样不沿用为本次开发清单；新功能的测试、数据和索引从最新资格基线重新建立 |
+
+若淘汰旧 Spec/Plan，先同步有效入链和长期事实源，不留下断链，不另建备份 / archive 目录。历史记录的处理不构成为旧代码和测试数据提供兼容。用户后续已授权生成[本次配套计划](../plans/2026-11-02-knowledge-base-ui-and-block-management.md)，当前只编写计划，未执行其中任务。
+
+[ADR 0011](../../architecture/adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md)、[产品](../../product.md)、[目标架构](../../architecture/target-architecture.md)、[文档治理](../../governance.md)以及根 / Desktop `AGENTS.md` 的通用边界继续有效。本次不因为 UI 重构重写产品定位、变更单 collection 决策或建立新的 runtime。若实施发现确需改变这些长期边界，须先明确设计变化，不能用“同步文档”掩盖扩展。
+
+### 15.6 拟定产品文件树：修改、新增、替换与删除
+
+本节是供用户审阅的**文件放置方案，不是已经执行的改动，也不是实施计划**。目录以当前仓库核对结果为基础，新增路径只有下列明确职责；现有文件优先原位修改。不将原型的 `reader-v14`、`assemble-v31`、legacy HTML bridge、研究快照或模拟数据复制进产品。
+
+标记：`[M]` 修改现有文件；`[A]` 新增；`[R]` 由现有文件重命名并重写；`[D]` 删除；`[G+]` 新增的生成产物，不能手工维护；`[=]` 复用、预计不修改。树未列出的业务源码不自动进入修改范围；实现需要增删路径时，应先补充本清单及用途，不能无说明另建一套目录。
+
+**Desktop Frontend**
+
+```text
+D:/AI/Opendesign/apps/desktop/
+├─ src/
+│  ├─ app/
+│  │  └─ (knowledge)/knowledge/page.tsx       [=] 保持静态 /knowledge，只组合 KnowledgePage
+│  ├─ components/
+│  │  ├─ knowledge/
+│  │  │  ├─ knowledge-page.tsx              [M] 总览 / 库内 / 阅读组合与安全导航
+│  │  │  ├─ catalog/
+│  │  │  │  ├─ knowledge-list.tsx           [M] 原目录改卡片、排序、拖动、菜单
+│  │  │  │  ├─ knowledge-form-dialog.tsx    [M] 新建 / 重命名共用现有表单 owner
+│  │  │  │  └─ knowledge-empty-state.tsx    [M] 空库与无匹配结果
+│  │  │  ├─ detail/
+│  │  │  │  ├─ knowledge-header.tsx         [M] 共用标题节奏、返回、数量与工具区域
+│  │  │  │  ├─ document-table.tsx           [M] 八列、选择、状态、行菜单、批量操作
+│  │  │  │  ├─ document-details-sheet.tsx  [D] 移除旧侧抽屉及其入口
+│  │  │  │  └─ document-info-dialog.tsx    [A] 居中文档信息和处理日志，替代旧侧抽屉
+│  │  │  ├─ ingestion/
+│  │  │  │  ├─ source-panel.tsx             [R→source-dialog.tsx] 移除页面常驻大面板
+│  │  │  │  ├─ source-dialog.tsx            [R] 复用并改为居中来源选择弹窗
+│  │  │  │  ├─ url-dialog.tsx               [M] 复用公开网页输入与校验
+│  │  │  │  ├─ ingestion-list.tsx           [D] 独立进度列表并入文档行与信息日志
+│  │  │  │  └─ oversize-dialog.tsx          [D] 删除超过五段确认组件
+│  │  │  ├─ reader/                         [A] 仅新增这一组阅读业务组件目录
+│  │  │  │  ├─ document-reader.tsx          [A] 左右分栏、标题 / 工具组合和原文联动
+│  │  │  │  ├─ source-preview.tsx           [A] 整份原文、页码 / 缩放、可靠区域定位
+│  │  │  │  ├─ chunk-list.tsx               [A] 七类分块、选择、分页和批量操作
+│  │  │  │  ├─ chunk-content.tsx            [A] 列表与编辑预览共用的真实内容渲染
+│  │  │  │  └─ chunk-editor-dialog.tsx      [A] 新增 / 编辑及按真实字段生成表单
+│  │  │  └─ shared/
+│  │  │     ├─ status-badge.tsx             [M] 实际状态与固定进度 / 动作槽位
+│  │  │     ├─ delete-dialog.tsx            [M] 复用各类删除确认与统一结果处理
+│  │  │     ├─ knowledge-filter.tsx         [A] 文档 / 分块共用的带计数多选筛选
+│  │  │     └─ file-type-icon.tsx           [A] 文档列表 / 阅读共用 MIME 图标映射
+│  │  └─ ui/
+│  │     └─ toast.tsx                       [A] 通过官方 Base UI registry 补齐提示组件
+│  ├─ hooks/
+│  │  ├─ use-knowledge-catalog.ts           [M] 目录投影、改名删除和顺序保存
+│  │  ├─ use-knowledge-detail.ts            [M] 文档查询 / 信息 / 修改和目标级结果
+│  │  ├─ use-knowledge-ingestions.ts        [M] 自动处理、取消重试，移除 confirm
+│  │  └─ use-knowledge-chunks.ts            [A] 分块查询 / mutation 的安全投影
+│  └─ lib/
+│     ├─ api-server/
+│     │  ├─ knowledge-client.ts             [M] 在现有 client 扩展 typed HTTP 能力
+│     │  ├─ knowledge-contract.ts           [M] 安全校验 / 展示适配，移除手写重复枚举
+│     │  ├─ knowledge-contract.generated.ts [G+] 从 API public schema 生成类型
+│     │  └─ knowledge.schema.generated.json [G+] 同源 runtime validation schema
+│     └─ desktop/
+│        └─ knowledge.ts                   [M] 现有窄 IPC adapter，来源 / 保存意图
+├─ public/
+│  └─ file-icons/                           [A] 真实图标资源，不含文档或示例正文
+│     ├─ pdf.svg                            [A]
+│     ├─ word.svg                           [A]
+│     ├─ excel.svg                          [A]
+│     ├─ powerpoint.svg                     [A]
+│     ├─ html.svg                           [A]
+│     ├─ image.svg                          [A]
+│     ├─ generic.svg                        [A]
+│     ├─ LICENSE                            [A] 上游资源许可
+│     └─ SOURCES.md                         [A] 上游来源、版本与覆盖格式
+├─ scripts/
+│  └─ generate-knowledge-contracts.mjs       [A] 沿用现有附件 contract 的生成组织方式
+└─ package.json                             [M] 增加生成 / check 命令；依赖见 15.8
+```
+
+`source-panel.tsx → source-dialog.tsx` 是一次替换，落地后只保留新文件，不保留旧组件转发或旧导出兼容。`document-details-sheet.tsx` 的新替代文件同样不建立 Sheet 兼容壳。
+
+返回按钮、三点菜单、表格批量栏、选择框等在所属现有组件中组合，不逐个新增 `BackButton`、`MoreMenu`、`BatchToolbar` 包装文件。只有两页真正共用的筛选和文件图标增加 shared owner。`chunk-content.tsx` 统一七类渲染并复用官方表格 / 数学 / 代码能力，不为了七类各建一套目录。提示通过官方 `ui/toast.tsx` 的公开 API 和 Knowledge 页面上的单个 viewport 组合，不额外建立通知状态库或新 app provider。
+
+**API Server knowledge 模块**
+
+```text
+D:/AI/Opendesign/apps/backend/api-server/
+├─ src/
+│  ├─ modules/knowledge/
+│  │  ├─ enums.py                         [M] 七类、任务新状态，移除旧确认 / unknown
+│  │  ├─ models.py                        [M] 当前文档 / 分块 / revision / 任务模型
+│  │  ├─ schemas.py                       [M] public / internal typed contract 权威源
+│  │  ├─ routes.py                        [M] 文档 / 分块 / 资产 public 薄路由
+│  │  ├─ internal_routes.py               [M] 窄本机 intake；不扩大 Agent 管理权限
+│  │  ├─ service.py                       [M] 现有业务入口与命令分派，移除旧分段确认
+│  │  ├─ crud.py                          [M] 当前模型查询、排序、目标 revision 条件
+│  │  ├─ deletion.py                      [M] 当前文档 / 分块 / 库的 scoped 删除与结算
+│  │  ├─ composition.py                   [M] 延用现有 integrations / ports 注入
+│  │  ├─ exceptions.py                    [M] 安全冲突、资产与管理错误
+│  │  ├─ classification.py                [A] 当前 MinerU→七类的唯一转换规则
+│  │  ├─ management.py                    [A] 文档 / 分块命令、字段校验与逐项结果
+│  │  ├─ revisions.py                     [A] 候选修订、输入差异、并发合并和发布协调
+│  │  ├─ assets.py                        [A] 版本绑定、鉴权 / scope 检查后的媒体读取
+│  │  ├─ previews.py                      [A] 完整来源预览产物与页 / 区域关联
+│  │  ├─ artifacts/
+│  │  │  ├─ store.py                      [M] 扩展已校验的原件 / 资产读取与修订存储
+│  │  │  ├─ manifest.py                   [M] 当前完整产物 / 预览 / 修订清单
+│  │  │  └─ path_policy.py                [=] 复用现有私有相对路径校验
+│  │  ├─ ingestion/
+│  │  │  ├─ worker.py                     [M] 同一 worker 的任务 / attempt 失效与恢复
+│  │  │  ├─ pipeline.py                   [M] 自动分段 / 拼接、取消、修订发布复用
+│  │  │  ├─ checkpoints.py                [M] 当前阶段 / 取消 / 发布的持久化判定
+│  │  │  ├─ stages/
+│  │  │  │  ├─ parse.py                   [M] 当前产物资格、资产与原文页映射
+│  │  │  │  ├─ normalize.py               [M] 完整字段 / 关系保留，调用唯一分类规则
+│  │  │  │  ├─ chunk.py                   [M] 不跨类别混并、原子 / 跨页续接与逻辑 ID
+│  │  │  │  ├─ embed.py                   [M] 只对真实存在的文字 / 图像生成表示
+│  │  │  │  ├─ indexing.py                [M] 当前类别 / 表示，移除取首块分类路径
+│  │  │  │  └─ coverage.py                [M] 按当前逻辑分块与可用表示校验
+│  │  │  └─ sources/
+│  │  │     └─ pdf_segments.py            [=] 复用现有分段和原始页映射
+│  │  ├─ integrations/
+│  │  │  ├─ mineru.py                     [M] 当前选定模式与真实产物 contract
+│  │  │  └─ qdrant.py                     [M] 七类 payload / 资格过滤和 scoped 索引
+│  │  └─ retrieval/
+│  │     ├─ snapshot.py                   [M] 当前版本、文档 / 分块启用资格
+│  │     ├─ coordinator.py                [M] 检索资格和发布版本校验
+│  │     ├─ contracts.py                  [M] 适用的类别 / 修订 / 来源安全投影
+│  │     └─ evidence.py                   [M] 当前资产 / 分块关联，保留证据真实性
+│  ├─ interfaces/api/dependencies.py       [M] 在原有 composition 注入上述职责
+│  ├─ infrastructure/app_factory.py       [M] 扩展原 worker composition，不新建 runtime
+│  └─ infrastructure/middleware.py        [M] 现有 CORS 增加受控资产 Range 请求支持
+├─ migrations/versions/
+│  └─ NNNN_replace_knowledge_model.py      [A] 最新知识库结构；不迁移旧测试内容
+├─ scripts/
+│  ├─ export_knowledge_openapi.py          [A] 从真实 route / schema 导出，不读取密钥
+│  └─ reset_knowledge_dev_data.py          [A] 开发阶段定向清理，不备份、不自动启动
+└─ schema/
+   ├─ knowledge-public.openapi.json       [G+] public 权威 contract 产物
+   └─ knowledge-internal.openapi.json     [G+] internal 权威 contract 产物
+```
+
+新增后端文件都是同一 `modules/knowledge` 内职责拆分，不是新服务、第二份权威状态或通用 framework：`management.py` 承担管理规则；`revisions.py` 复用既有 worker / 索引阶段完成候选发布；`assets.py` 管受控读取；`previews.py` 管完整预览产物；`classification.py` 管唯一映射。不能在这些文件复制旧 pipeline、Qdrant client 或另一套 CRUD schema。内容 provider 的鉴权、网络和错误仍在现有 integration owner。
+
+`NNNN` 是明确的编号占位：当前已核对到 `0009`，正式实施按当时最新 Alembic head 分配编号，不能抢占另一任务版本。新 DDL 仅调整 knowledge 相关结构，旧测试数据按第 1.4 节清理，不保留旧模型运行分支。已有共享迁移历史包含 Workspace / 附件等结构，不为删除旧知识库业务代码而重写这些共享历史。
+
+清理工具放在 **API Server 自己的 scripts**，使用其环境和 owner 配置，不放仓库根目录，不做启动钩子，不提供通用目录 / 数据库删除 API。执行前核对本项目 knowledge 数据库对象、artifact 绝对根和 Qdrant 归属；只清理授权目标，不生成备份，不波及外部原件或无关业务表。
+
+**Tauri：沿用已有 knowledge 模块，不新增另一套下载 / 文件服务目录**
+
+```text
+D:/AI/Opendesign/apps/desktop/src-tauri/
+├─ src/
+│  ├─ knowledge/
+│  │  ├─ mod.rs                            [M] 原模块导出
+│  │  ├─ commands.rs                       [M] 原 picker + 窄原件保存 / 手工图像 intake
+│  │  ├─ dialog.rs                         [M] 现有 dialog port 扩展保存 / 选图
+│  │  ├─ client.rs                         [M] 固定 API 目标、受控流式传输
+│  │  ├─ types.rs                          [M] IPC 结果 / 原生错误，移除旧确认字段
+│  │  └─ api_contract_generated.rs         [G+] 从 API schema 生成所用类型 / 枚举
+│  └─ lib.rs                               [M] 唯一 command registration 入口
+├─ build.rs                                [M] 注册窄保存 / 选图 command 的权限
+├─ capabilities/default.json               [M] 仅授予对应窄 command
+└─ permissions/autogenerated/
+   ├─ save_knowledge_document.toml          [G+] 拟定 command 的生成权限文件
+   └─ pick_knowledge_chunk_image.toml       [G+] 拟定 command 的生成权限文件
+```
+
+原件保存和手工图像选择的拟定 command 名分别为 `save_knowledge_document`、`pick_knowledge_chunk_image`；传入业务 ID / 已校验类型等窄意图，原始选择路径和保存路径留在 Tauri / API trusted boundary，不从 WebView 接收任意路径或下载 URL。正式 typed contract 若调整命名，须同步本清单、注册、权限与生成物，不能漏一层。
+
+API 的 `schemas.py` / 实际 route 是 structured contract 的权威来源。沿用项目附件 contract 的组织方式：API 导出真实 schema，Desktop generator 生成 public TypeScript / validation 和 Tauri 所用类型；`knowledge-contract.ts` 只保留安全校验与展示适配，不再手工重复一套枚举。internal schema 不生成 WebView 可调用的任意本机路径接口。生成文件位置固定，不能再建第二个 `generated/knowledge` 目录或手抄 Rust reference。
+
+### 15.7 测试与样例文件放置
+
+保持已有测试框架和 owner 组织：复用现有 Knowledge 根测试；新增 reader / shared 测试就近放在其 owner 下，API 继续使用现有 unit / integration / compatibility 三种目录；不新增顶层 `tests/knowledge-v2`、专用测试 runtime 或第二套数据库环境。
+
+```text
+D:/AI/Opendesign/apps/desktop/
+├─ src/components/knowledge/
+│  ├─ __tests__/
+│  │  ├─ knowledge-page.test.tsx           [M] 三级导航、返回、上下文与提示隔离
+│  │  ├─ document-table.test.tsx           [M] 排序 / 多选 / 状态 / 菜单 / 批量
+│  │  ├─ source-panel.test.tsx             [R→source-dialog.test.tsx]
+│  │  ├─ source-dialog.test.tsx            [R] 来源弹窗与必要披露 / 自动处理
+│  │  └─ ingestion-list.test.tsx           [D] 旧独立列表断言由文档行测试替代
+│  ├─ catalog/__tests__/
+│  │  └─ knowledge-list.test.tsx           [A] 卡片菜单、排序、拖动与持久化结果
+│  ├─ reader/__tests__/
+│  │  ├─ document-reader.test.tsx          [A] 完整原文 / 联动、分页 / 多选 / 独立操作
+│  │  └─ chunk-editor-dialog.test.tsx      [A] 七类真实字段、无必填标题、保存竞争
+│  └─ shared/__tests__/
+│     └─ knowledge-filter.test.tsx         [A] 两页复用筛选的 OR / AND 和计数
+├─ src/hooks/__tests__/
+│  ├─ use-knowledge-catalog.test.tsx       [M]
+│  ├─ use-knowledge-detail.test.tsx        [M]
+│  ├─ use-knowledge-ingestions.test.tsx    [M]
+│  └─ use-knowledge-chunks.test.tsx        [A]
+├─ src/lib/api-server/__tests__/
+│  ├─ knowledge-client.test.ts            [M] 新 contract / mutation / 资产传输
+│  └─ knowledge-contract.test.ts          [M] 同源类型、runtime validation 与拒绝越界
+├─ src/lib/desktop/__tests__/
+│  └─ knowledge.test.ts                   [M] 窄 IPC adapter
+└─ tests/e2e/
+   ├─ knowledge-ingestion.spec.ts         [M] 自动分段 / 取消 / 重试 / 无确认门
+   ├─ knowledge-management.spec.ts        [A] 卡片 / 文档、多选、菜单和堆叠反馈
+   └─ knowledge-reader.spec.ts            [A] 阅读、定位、分类、编辑及布局验收
+
+D:/AI/Opendesign/apps/desktop/src-tauri/tests/
+└─ knowledge_commands.rs                  [M] picker / 保存 / 选图和路径不出边界
+
+D:/AI/Opendesign/apps/backend/api-server/tests/
+├─ unit/modules/knowledge/
+│  ├─ test_schemas.py                     [M]
+│  ├─ test_knowledge_service.py           [M]
+│  ├─ test_pipeline.py                    [M]
+│  ├─ test_checkpoints.py                 [M]
+│  ├─ test_normalize.py                   [M]
+│  ├─ test_chunk.py                       [M]
+│  ├─ test_indexing.py                    [M]
+│  ├─ test_coverage.py                    [M]
+│  ├─ test_qdrant_integration.py          [M]
+│  ├─ test_retrieval_snapshot.py           [M]
+│  ├─ test_classification.py              [A] 当前全类型 / 可选字段映射
+│  ├─ test_management.py                  [A] 真实编辑字段、目标级错误与批量结果
+│  ├─ test_revisions.py                   [A] 输入差异、同目标冲突 / 异目标合并
+│  ├─ test_assets.py                      [A] scope、媒体类型和资产边界
+│  └─ test_previews.py                    [A] 完整来源与可靠页 / 区域映射
+├─ integration/knowledge/
+│  ├─ test_knowledge_catalog_api.py       [M]
+│  ├─ test_local_file_ingestion_api.py    [M]
+│  ├─ test_url_ingestion_api.py           [M]
+│  ├─ test_ingestion_publication.py       [M]
+│  ├─ test_ingestion_recovery.py          [M]
+│  ├─ test_knowledge_deletion.py          [M]
+│  ├─ test_knowledge_security.py          [M] 同时覆盖开发清理目标不越界
+│  ├─ test_knowledge_migrations.py        [M] 新结构及定向清空，不保留旧测试记录
+│  ├─ test_knowledge_e2e.py               [M]
+│  ├─ test_qdrant_indexing.py             [M]
+│  ├─ test_default_ingestion_pipeline.py  [M]
+│  ├─ test_pdf_confirmation.py            [D] 删除旧确认门测试
+│  ├─ test_pdf_auto_processing.py         [A] 自动分段、拼接与原始页映射
+│  ├─ test_knowledge_management_api.py    [A] 文档 / 分块读写与批量结果
+│  ├─ test_knowledge_assets_api.py        [A] 安全预览 / 下载 / 资产 intake
+│  └─ test_knowledge_revision_concurrency.py [A] 取消 / 发布 / 删除与并发修订
+├─ compatibility/knowledge/
+│  ├─ test_mineru_contract.py             [M] 当前实际接入资格，不是旧代码兼容
+│  ├─ test_qdrant_contract.py             [M]
+│  ├─ test_embedding_contracts.py         [M]
+│  └─ test_representative_corpus_live.py  [M] 新模型重新摄取的真实格式资格
+└─ fixtures/knowledge/
+   ├─ chunk-cases.json                    [M]
+   ├─ mineru-boundaries.json              [M]
+   ├─ fixture-manifest.json               [M]
+   └─ mineru-content-types.json           [A] 16 类 / 七类及实际字段组合的合成案例
+```
+
+`[R]` 测试替换后不保留旧文件。现有真实输入格式夹具 `fixtures/knowledge/legacy/*.doc|ppt|xls` 中的 legacy 指 Office 二进制格式，仍是本次要求覆盖的 MinerU 输入，不是旧应用 schema 兼容，不能因名称含 legacy 误删格式覆盖。新 MinerU 样例只保存合格的无敏感输入 / 脱敏契约，不把开发清理前的用户测试语料备份进 fixtures。
+
+本节列出测试主责文件；若契约变化使已有调用者测试也需要同步，先补本清单，不为旧行为保留适配代码。浏览器 fixtures 沿用现有 Playwright 安装方式，不复制原型的 JSDOM pseudo-selector 补丁或自定义 bundler 到产品测试。
+
+### 15.8 条件触发文件、禁止扩散的目录与文档
+
+以下路径只有在实际依赖 / 官方生成 / 验证入口变化时才修改，不把“可能需要”当作创建授权。渲染和拖动库先核对现有能力，新增依赖只放所属 deployable unit。
+
+| 文件或位置 | 标记与触发条件 |
+| --- | --- |
+| `apps/desktop/pnpm-lock.yaml` | `[M 条件]` 官方 toast 或合格预览 / 拖动 / 公式渲染能力确需依赖变化；与该项目 package.json 同步 |
+| `apps/desktop/public/pdf.worker.min.mjs` | `[G+ 条件]` 若最终选择的浏览器 PDF renderer 需要独立 worker，在此由已锁定依赖复制 / 构建，不手写、不在线临时加载 |
+| `apps/desktop/next.config.mjs`、`apps/desktop/src/app/globals.css` | `[M 条件]` 仅新增依赖构建要求或官方组件 / 统一 theme token 必需；不在全局 CSS 堆原型页面样式 |
+| `apps/desktop/src/components/ui/` 现有官方文件 | `[M 条件]` 若统一行为确属已安装官方组件职责，先原位调整；除已列 toast 外，不创建第二套 Dialog / Select / Popover |
+| `apps/desktop/src-tauri/Cargo.toml`、`Cargo.lock` | `[M 条件]` 窄保存 / 传输确需现有 crate 的 feature 或依赖变化；不新增通用本机执行能力 |
+| `apps/backend/api-server/pyproject.toml`、`uv.lock` | `[M 条件]` 当前 provider / 预览或 schema 导出资格确需依赖变化；不建立仓库根 Python 环境 |
+| `apps/backend/api-server/src/infrastructure/config/settings.py` | `[M 条件]` 新预览 / 管理任务确需 typed policy；只放该 owner 配置，不把密钥 / 路径推给 WebView |
+| `apps/desktop/src-tauri/gen/schemas/` | `[生成更新条件]` 由 Tauri command / capability 工具产生的索引，按现有 tracked policy 处理，不手写 |
+| `scripts/check-docs.ps1` | `[M 条件]` 仅实际新增长期文档且需要治理登记时触发；本轮不需要新增永久 feature 文档 |
+
+文档文件按第 15.3—15.5 节清单修改，其中新增的图标 `SOURCES.md` / `LICENSE` 已在资源树明确登记。后续计划若需要新的长期说明，必须先补文档地图和本清单；不把 spec / 原型的研究材料散放到 `docs`、`public` 或产品 `src`。
+
+当前预计不修改 `src/app/layout.tsx`、`components/MyAssistant.tsx`、`components/api-server-provider.tsx`、主侧栏、聊天 runtime、Agent Server、MCP Connector 和插件仓库。预览与下载仍从既有 app shell 和 API lifecycle 接入。不得新增根目录 `knowledge/`、`src/services/knowledge-v2/`、第二套 `runtime/`、`compat/`、`legacy/`、通用工具大杂烩或独立后端工程。现有目录中当前真实输入格式或官方固定名称不因字符串相同机械删除。
+
+### 15.9 实施时核定的文件落点补充
+
+下列为前述 owner 的必要补充，不增加 runtime、业务 store 或通用本机能力。实际迁移文件是 `apps/backend/api-server/migrations/versions/0010_knowledge_revision_model.py`。
+
+根目录既有 `.gitattributes` 追加本次精确资源/生成合同路径：合同固定 LF、上游 PDF worker/resources 保持字节、合成 PDF 标记 binary；上游许可证保留原始空白，不为 Git whitespace 检查修改第三方正文。
+
+```text
+apps/desktop/
+├─ .prettierignore / eslint.config.js       [M] 排除锁定版本上游 PDF 生成资源
+├─ public/pdfjs/
+│  ├─ cmaps/                               [G+] 同版本 CMap
+│  ├─ standard_fonts/                      [G+] 同版本字体及上游许可
+│  ├─ wasm/                                [G+] 同版本解码器及上游许可
+│  ├─ LICENSE                              [G+] PDF.js Apache-2.0
+│  └─ SOURCES.md                           [A] 复制方法及版本来源
+├─ src/components/ui/checkbox.tsx           [A] 官方 Base UI 多选控件
+├─ tests/e2e/fixtures/
+│  ├─ knowledge.ts                         [A] 三个知识页面共享路由夹具
+│  └─ knowledge-source.pdf                 [A] 完整三页合成来源，无用户文档
+└─ src-tauri/tests/minimal_ipc_surface.rs    [M] 两个新窄命令的既有接线审查
+apps/backend/api-server/tests/
+├─ integration/test_workspace_security.py  [M] 同一 public route allowlist 增量
+├─ integration/knowledge/test_embedding_stage.py [M] 当前管理快照发布的既有调用者
+├─ integration/knowledge/test_mineru_stage.py    [M] 自动处理合同的既有调用者
+└─ unit/modules/knowledge/test_retrieval_evidence.py [M] 当前七类证据合同
+```
+
+`src-tauri/gen/schemas/{acl-manifests,capabilities,desktop-schema,windows-schema}.json` 由现有 Tauri build 生成，随两个已列权限更新。上述现有调用者只同步当前合同，不保留旧 DTO 别名。被替代的 `test_pdf_confirmation.py` 删除，由 `test_pdf_auto_processing.py` 覆盖自动分段；reader 的两个计划内 focused test 文件仍落在原定 `reader/__tests__/`。
 
 ## 16. 被最终要求覆盖的旧方案
 
@@ -516,6 +883,8 @@ PostgreSQL 拥有文档 / 分块标识、业务 revision、启用标志、删除
 | 整页 busy、多操作共用提示、单项操作清空所有选择 | 目标独立、结果不覆盖、保留无关上下文 |
 | 超过五段待确认、上传后手动再开始 | 自动分段 / 拼接 / 处理，无确认门 |
 | 状态文字随进度上移、按钮挨眼睛、宽度跳动 | 中央状态词、下置进度、动作紧随进度、眼睛独立固定 |
+| 初稿中的旧确认任务迁移、旧索引 / 分类回填和保留恢复数据 | 开发阶段直接清理旧 knowledge 测试数据及索引，不备份、不迁移，按新模型重新摄取 |
+| 为旧方案保留业务代码、旧 DTO / 路由、legacy fallback 或切换开关 | 直接删除被替代部分，以最新 spec 和当前实际 provider 契约为准 |
 
 ## 17. 资料与事实源
 

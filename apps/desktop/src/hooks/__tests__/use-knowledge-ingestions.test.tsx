@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 
 import { useKnowledgeIngestions } from "@/hooks/use-knowledge-ingestions";
 
@@ -25,18 +25,51 @@ const terminal = {
   progress: 100,
   attempt: 1,
   segmentCount: null,
-  confirmationRequired: false,
   errorCategory: null,
   createdAt: "2026-09-12T01:02:03Z",
   updatedAt: "2026-09-12T01:02:03Z",
 };
 
 describe("useKnowledgeIngestions", () => {
+  test("late cancellation result cannot repopulate a different base", async () => {
+    let finish!: (job: typeof terminal) => void;
+    const client = {
+      listKnowledgeIngestions: jest.fn(async () => []),
+      getKnowledgeIngestion: jest.fn(),
+      cancelKnowledgeIngestion: jest.fn(
+        () =>
+          new Promise<typeof terminal>((resolve) => {
+            finish = resolve;
+          }),
+      ),
+      retryKnowledgeIngestion: jest.fn(),
+    };
+    const { result, rerender } = renderHook(
+      ({ base }) =>
+        useKnowledgeIngestions({
+          client,
+          knowledgeBaseId: base,
+          ingestions: [],
+        }),
+      { initialProps: { base: terminal.knowledgeBaseId } },
+    );
+    let request!: Promise<unknown>;
+    act(() => {
+      request = result.current.cancel(terminal.id);
+    });
+    rerender({ base: "44444444-4444-4444-8444-444444444444" });
+    await act(async () => {
+      finish(terminal);
+      await request;
+    });
+    expect(result.current.jobs).toEqual([]);
+    expect(result.current.pendingById.size).toBe(0);
+  });
   test("does not poll terminal jobs and refreshes authoritative views once", async () => {
     const client = {
       listKnowledgeIngestions: jest.fn(),
       getKnowledgeIngestion: jest.fn(),
-      confirmKnowledgeIngestion: jest.fn(),
+      cancelKnowledgeIngestion: jest.fn(),
       retryKnowledgeIngestion: jest.fn(),
     };
     const refreshCatalog = jest.fn(async () => undefined);
@@ -64,7 +97,7 @@ describe("useKnowledgeIngestions", () => {
     const client = {
       listKnowledgeIngestions: jest.fn(async () => [recoverable]),
       getKnowledgeIngestion: jest.fn(),
-      confirmKnowledgeIngestion: jest.fn(),
+      cancelKnowledgeIngestion: jest.fn(),
       retryKnowledgeIngestion: jest.fn(),
     };
     const { result } = renderHook(() =>

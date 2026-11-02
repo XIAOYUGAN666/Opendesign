@@ -1,5 +1,22 @@
 # 测试
 
+## 知识库管理与分块修订验证
+
+API `uv run --frozen python scripts/export_knowledge_openapi.py --check` 与 Desktop `pnpm run check:knowledge-contracts` 检查同源合同。分类/修订/资产 tests 位于 API `tests/unit/modules/knowledge`、`tests/integration/knowledge`，只操作临时 PostgreSQL/artifact/vector double。DDL 为 0010；开发清理工具默认 dry-run，`--execute` 只清理已核定 knowledge 数据、不备份，保护 Workspace、附件及外部原件。
+
+Desktop `pnpm run test:e2e:knowledge` 覆盖摄取、状态、拖动、筛选、全文阅读和编辑；共享合成 fixture 不含敏感数据。知识 Jest 检查合同、目标独立、迟到响应和内容安全。Native `cargo test --test knowledge_commands` 与 knowledge unit ports 不代替真实 Windows 对话框/保存验收。
+
+2026-11-02 核验结果按证据层分别记录：
+
+- 官方 MinerU SDK PDF 全链路 1 项、格式与 rich-PDF 矩阵 17 项通过；实测 10 个文档化顶层类型，16 类字段变体另外由合成契约覆盖。真实当前模型摄取→修订→检索→全禁用排除的最终 live gate 1 项通过（63.90 秒）。不声称在线产出全部 16 类。
+- API 最终全量在物理 claim 和两连接池删除屏障修复后为 650 passed / 16 skipped（456.14 秒）；相关并发/删除专项 9 项通过。Ruff format/check、mypy、lock 和合同漂移检查分别运行。
+- Desktop 知识库 Jest 17 suites / 48 tests 通过；专项三份 Playwright 文件共 11 项通过，包括 820×620 reader、完整三页来源、七类/16 来源变体、多选/批量取消及独立操作。完整 Jest 为 120 suites / 763 tests 通过，1 项未改动的会话 layout 测试因缺 SidePanelProvider 失败。完整 Playwright 为 80 passed / 3 skipped / 5 failed，失败在未改动的 chat、composer 引用、plugin 取消安装和 deepseek reasoning 路径，不改断言规避。
+- Rust 完整 `cargo test --jobs 1 -- --test-threads=1` 通过；默认 all-targets Clippy 通过。all-features Clippy 在未改动的 `src/plugins/acceptance.rs:413` 报 `read_verified` dead_code，未作范围外修复。此前并行测试线程下的插件时间限制失败不隐藏，最终单线程结果单列。
+- 实际开发知识数据已直接清空并升级 0010，无备份；17 张无关表与 24 个受保护文件未变。测试只对明确归属的知识目录和专用索引操作，不动外部原件、Workspace 或附件。
+- Windows Tauri MCP 已验证真实三页 PDF、原图/表格、文档信息/真实日志、分块编辑/启停/新增、带数量的多选筛选、取消/重试及应用重启恢复；临时合成库按唯一 UUID 删除并返回 deleted/404。源文件由 API-owned 合成 intake 提交，不能据此声称 OS picker 已验收。按用户要求后续不用 Computer Use；MCP 不提供 Windows OS 文件对话框控制，本轮文件选择的多选/取消、保存的成功/取消/中断仍只有 Rust port 证据；超过五段的自动推进由 API 测试覆盖，本轮也未进行长文档 Windows 联合实测。这些保留为实际原生验收缺口。
+
+PDF.js 固定为 6.4.299，worker、CMaps、字体和 WASM 从同一安装版本复制，Apache-2.0 及各资源许可证一并保留。此版没有旧 `isEvalSupported` 选项，也不注册 PDF scripting/action handler；不为计划中的旧选项名创建兼容 shim。资源生成、版本和许可见 Desktop `public/pdfjs/SOURCES.md`。
+
 ## 分类工具 UI 与编辑证据
 
 Desktop 的 `tests/e2e/tool-activity.spec.ts` 覆盖 15 类展开、原审批/媒体、刷新 diff、浅深主题和窄窗口；`tool-ui/__tests__/` 使用真实官方 Runtime 验证 toolkit、只读继承和工具组状态。可在 Desktop 目录用 `pnpm exec playwright test --config playwright.responses.config.ts tests/e2e/tool-activity.spec.ts` 使用现有 Webpack 配置；`E2E_FRONTEND_PORT` 可避开日常端口，夹具 8123/8124 仍需串行独占。deterministic diff 样本不证明真实捕获。

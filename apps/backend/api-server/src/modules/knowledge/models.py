@@ -118,6 +118,8 @@ class KnowledgeDocument(Base):
     source_identity_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     display_name: Mapped[str] = mapped_column(String(255), nullable=False)
     display_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
     current_version_id: Mapped[UUID | None] = mapped_column(
         PostgresUUID(as_uuid=True), nullable=True
     )
@@ -217,7 +219,7 @@ class KnowledgeIngestionJob(Base):
         ),
         CheckConstraint("attempt > 0", name="knowledge_ingestion_jobs_attempt_positive"),
         CheckConstraint(
-            "stage IN ('accepted', 'staged', 'awaiting_confirmation', 'source_prepared', 'mineru_submitted', 'mineru_processing', 'artifacts_saved', 'normalized', 'chunked', 'embedded', 'qdrant_staged', 'coverage_verified', 'published', 'duplicate', 'action_required', 'retryable_failed', 'terminal_failed')",
+            "stage IN ('accepted', 'staged', 'cancel_requested', 'canceled', 'source_prepared', 'mineru_submitted', 'mineru_processing', 'artifacts_saved', 'normalized', 'chunked', 'embedded', 'qdrant_staged', 'coverage_verified', 'published', 'duplicate', 'action_required', 'retryable_failed', 'terminal_failed', 'canceled')",
             name="knowledge_ingestion_jobs_stage_check",
         ),
         CheckConstraint(
@@ -267,7 +269,7 @@ class KnowledgeIngestionJob(Base):
             "knowledge_ingestion_jobs_one_nonterminal_stage",
             "stage",
             postgresql_where=text(
-                "stage NOT IN ('published', 'duplicate', 'action_required', 'retryable_failed', 'terminal_failed')"
+                "stage NOT IN ('published', 'duplicate', 'action_required', 'retryable_failed', 'terminal_failed', 'canceled')"
             ),
         ),
     )
@@ -284,6 +286,12 @@ class KnowledgeIngestionJob(Base):
     )
     progress: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     attempt: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
+    generation: Mapped[UUID] = mapped_column(
+        PostgresUUID(as_uuid=True), nullable=False, server_default=func.gen_random_uuid()
+    )
+    cancel_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     checkpoint_json: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'{}'::jsonb")
     )
@@ -301,10 +309,6 @@ class KnowledgeIngestionJob(Base):
     safe_error_category: Mapped[KnowledgeErrorCategory | None] = mapped_column(
         String(40), nullable=True
     )
-    confirmation_required: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, server_default="false"
-    )
-    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -405,3 +409,108 @@ class KnowledgeDeletionJob(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
     )
     terminal_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class KnowledgeChunkIdentity(Base):
+    """Stable identity independent of immutable published document versions."""
+
+    __tablename__ = "knowledge_chunk_identities"
+    __table_args__ = (
+        ForeignKeyConstraint(["document_id"], ["knowledge_documents.id"], ondelete="RESTRICT"),
+        UniqueConstraint("id", "document_id", name="knowledge_chunk_id_document_unique"),
+    )
+    id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
+    document_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class KnowledgeChunkVersion(Base):
+    """A chunk's content, source links and eligibility in one immutable version."""
+
+    __tablename__ = "knowledge_chunk_versions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["version_id", "document_id"],
+            ["knowledge_document_versions.id", "knowledge_document_versions.document_id"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["chunk_id", "document_id"],
+            ["knowledge_chunk_identities.id", "knowledge_chunk_identities.document_id"],
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("revision > 0", name="knowledge_chunk_revision_positive"),
+        UniqueConstraint(
+            "version_id", "content_asset_id", name="knowledge_chunk_versions_version_asset_unique"
+        ),
+        CheckConstraint(
+            "point_kind IN ('text_chunk','image','chart','table','formula','code','auxiliary')",
+            name="knowledge_chunk_kind_check",
+        ),
+        CheckConstraint("origin IN ('parsed','manual')", name="knowledge_chunk_origin_check"),
+        CheckConstraint("char_length(input_sha256) = 64", name="knowledge_chunk_input_sha256"),
+        Index("knowledge_chunk_versions_document_idx", "document_id", "version_id"),
+    )
+    version_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
+    chunk_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
+    document_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    ordinal: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    content_asset_id: Mapped[UUID] = mapped_column(
+        PostgresUUID(as_uuid=True), nullable=False, server_default=func.gen_random_uuid()
+    )
+    point_kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    content_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    source_links_json: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    asset_ids_json: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    origin: Mapped[str] = mapped_column(String(12), nullable=False)
+    input_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class KnowledgeMutation(Base):
+    """Durable command identity and per-target outcome; never UI-owned state."""
+
+    __tablename__ = "knowledge_mutations"
+    __table_args__ = (
+        ForeignKeyConstraint(["knowledge_base_id"], ["knowledge_bases.id"], ondelete="RESTRICT"),
+        ForeignKeyConstraint(
+            ["document_id", "knowledge_base_id"],
+            ["knowledge_documents.id", "knowledge_documents.knowledge_base_id"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["candidate_version_id", "document_id"],
+            ["knowledge_document_versions.id", "knowledge_document_versions.document_id"],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint(
+            "knowledge_base_id",
+            "idempotency_key",
+            name="knowledge_mutations_base_idempotency_unique",
+        ),
+        CheckConstraint(
+            "state IN ('queued','running','applied','partial','failed','conflict')",
+            name="knowledge_mutations_state_check",
+        ),
+        CheckConstraint(
+            "char_length(command_sha256) = 64", name="knowledge_mutations_command_sha256"
+        ),
+        Index("knowledge_mutations_state_created_idx", "state", "created_at"),
+    )
+    id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
+    knowledge_base_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    document_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    idempotency_key: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    command_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    command_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    expected_revisions_json: Mapped[dict[str, int]] = mapped_column(JSONB, nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False, server_default="queued")
+    candidate_version_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True))
+    result_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    error_category: Mapped[str | None] = mapped_column(String(40))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
