@@ -101,3 +101,40 @@ it("reads back an uncertain import using its exact token and digest", async () =
     category: "contractViolation",
   });
 });
+
+it("returns the authoritative skill operation and can rediscover it after a lost response", async () => {
+  const operation = {
+    schemaVersion: 3,
+    operationId: token,
+    packageId: "example-pack",
+    kind: "install",
+    state: "queued",
+    stage: "queued",
+    revision: 1,
+    bytesCompleted: null,
+    bytesTotal: null,
+    cancelRequested: false,
+    canCancel: true,
+    startedAtMs: 1,
+    updatedAtMs: 1,
+    error: null,
+  };
+  const invokeImpl = jest.fn().mockResolvedValue(operation);
+  const client = createLocalPackagesClient({
+    invokeImpl,
+    isTauriRuntime: () => true,
+  });
+  await expect(client.installOfficial("example-pack")).resolves.toEqual(
+    operation,
+  );
+  invokeImpl.mockResolvedValue([operation]);
+  await expect(client.listOperations()).resolves.toEqual([operation]);
+  expect(invokeImpl).toHaveBeenLastCalledWith(
+    "list_official_skill_operations",
+    {},
+  );
+  invokeImpl.mockResolvedValue([{ ...operation, root: "private" }]);
+  await expect(client.listOperations()).rejects.toEqual({
+    category: "contractViolation",
+  });
+});

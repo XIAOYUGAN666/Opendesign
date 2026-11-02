@@ -47,6 +47,7 @@ fn main() {
             "reconcile_local_package",
             "list_available_skill_packages",
             "install_official_skill_package",
+            "list_official_skill_operations",
             "update_official_skill_package",
             "preview_available_skill",
             "get_plugin_configuration",

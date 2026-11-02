@@ -95,6 +95,7 @@ fn cancellation_fixture(
                 error: None,
             },
             OperationTarget {
+                kind: desktop_core::plugins::operation::OperationTargetKind::Connector,
                 release_sequence: 1,
                 plugin_version: "0.1.0".parse().unwrap(),
                 archive_digest: format!("sha256:{}", "a".repeat(64)),

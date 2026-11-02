@@ -476,6 +476,7 @@ fn generic_operation_registry_preserves_identity_revision_and_rejects_unsafe_rec
     }))
     .unwrap();
     let target = OperationTarget {
+        kind: desktop_core::plugins::operation::OperationTargetKind::Connector,
         release_sequence: 1,
         plugin_version: semver::Version::new(0, 1, 0),
         archive_digest: format!("sha256:{}", "a".repeat(64)),
@@ -531,6 +532,7 @@ fn generic_operation_readback_prefers_active_then_newest_start_with_deterministi
             .create(
                 operation,
                 OperationTarget {
+                    kind: desktop_core::plugins::operation::OperationTargetKind::Connector,
                     release_sequence: 1,
                     plugin_version: semver::Version::new(0, 1, 0),
                     archive_digest: format!("sha256:{}", "a".repeat(64)),

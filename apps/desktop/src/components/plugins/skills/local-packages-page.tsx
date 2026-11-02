@@ -53,6 +53,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import type {
+  PluginOperationV3,
   LocalCandidateView,
   LocalPackageView,
   AvailableSkillPackageView,
@@ -237,13 +238,20 @@ export function LocalPackagesPageContent({
     }
   };
   const change = async (
-    action: () => Promise<{ package: LocalPackageView; synced: boolean }>,
+    action: () => Promise<
+      { package: LocalPackageView; synced: boolean } | PluginOperationV3
+    >,
   ) => {
     if (busy) return;
     setBusy(true);
     setError(undefined);
     try {
       const result = await action();
+      if ("operationId" in result) {
+        setNotice(result.kind === "update" ? "正在更新…" : "正在安装…");
+        await refresh();
+        return;
+      }
       window.dispatchEvent(new Event("package-skills-changed"));
       setPackages((previous) => [
         ...previous.filter(
@@ -687,10 +695,7 @@ export function LocalPackagesPageContent({
                       }
                     >
                       <ItemMedia className="size-9">
-                        <Boxes
-                          aria-hidden="true"
-                          className="size-full"
-                        />
+                        <Boxes aria-hidden="true" className="size-full" />
                       </ItemMedia>
                       <ItemContent className="min-w-0">
                         <ItemTitle className="max-w-full">
@@ -726,10 +731,7 @@ export function LocalPackagesPageContent({
                       }
                     >
                       <ItemMedia className="size-9">
-                        <Boxes
-                          aria-hidden="true"
-                          className="size-full"
-                        />
+                        <Boxes aria-hidden="true" className="size-full" />
                       </ItemMedia>
                       <ItemContent className="min-w-0">
                         <ItemTitle className="max-w-full">

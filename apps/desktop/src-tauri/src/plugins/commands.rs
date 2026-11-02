@@ -406,10 +406,17 @@ pub async fn list_available_skill_packages(
 }
 
 #[tauri::command]
+pub fn list_official_skill_operations(
+    state: tauri::State<'_, PluginManagerState>,
+) -> Result<Vec<super::operation::PluginOperationV3>, PluginError> {
+    state.manager()?.list_official_skill_operations()
+}
+
+#[tauri::command]
 pub async fn install_official_skill_package(
     request: ListPluginSkillsRequestV1,
     state: tauri::State<'_, PluginManagerState>,
-) -> Result<super::local_skill_package::LocalCommitResult, PluginError> {
+) -> Result<super::operation::PluginOperationV3, PluginError> {
     state
         .manager()?
         .install_official_skill_package(&request.package_id)
@@ -420,7 +427,7 @@ pub async fn install_official_skill_package(
 pub async fn update_official_skill_package(
     request: LocalPackageRevisionRequestV1,
     state: tauri::State<'_, PluginManagerState>,
-) -> Result<super::local_skill_package::LocalCommitResult, PluginError> {
+) -> Result<super::operation::PluginOperationV3, PluginError> {
     state
         .manager()?
         .install_official_skill_package_revision(

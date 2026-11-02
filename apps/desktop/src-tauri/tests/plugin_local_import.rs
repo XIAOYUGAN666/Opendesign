@@ -190,6 +190,11 @@ fn only_trusted_enabled_package_skills_are_projected_for_runtime() {
     let package = store
         .confirm(&candidate.token, &candidate.digest, None)
         .unwrap();
+    assert!(!package.enabled);
+    assert!(store.active_skills().unwrap().is_empty());
+    let package = store
+        .set_enabled(&package.id, package.revision, true)
+        .unwrap();
     let package = store
         .set_skill_enabled(&package.id, package.revision, "first", false)
         .unwrap();

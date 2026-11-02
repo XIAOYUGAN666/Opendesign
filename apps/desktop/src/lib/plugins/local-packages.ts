@@ -2,6 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import Ajv2020 from "ajv/dist/2020";
 import schema from "./generated/host-contract.v3.schema.json";
 import type {
+  PluginOperationV3,
   LocalCandidateView,
   LocalCommitResult,
   LocalPackageView,
@@ -97,11 +98,12 @@ export interface LocalPackagesClient {
     packageId: string,
     expectedRevision: number,
   ): Promise<LocalCommitResult>;
-  installOfficial(packageId: string): Promise<LocalCommitResult>;
+  installOfficial(packageId: string): Promise<PluginOperationV3>;
+  listOperations(): Promise<PluginOperationV3[]>;
   updateOfficial(
     packageId: string,
     expectedRevision: number,
-  ): Promise<LocalCommitResult>;
+  ): Promise<PluginOperationV3>;
   previewAvailable(
     packageId: string,
     digest: string,
@@ -143,6 +145,19 @@ export function createLocalPackagesClient({
     )
       throw invalid();
     return value;
+  };
+  const officialOperation = async (
+    command: string,
+    request: Record<string, unknown>,
+    packageId: string,
+  ): Promise<PluginOperationV3> => {
+    const operation = parse<PluginOperationV3>(
+      "PluginOperationV3",
+      await call(command, { request }),
+    );
+    if (operation.packageId !== packageId || !isToken(operation.operationId))
+      throw invalid();
+    return operation;
   };
   const mutation = async (
     command: string,
@@ -344,10 +359,29 @@ export function createLocalPackagesClient({
         packageId,
       );
     },
+    async listOperations() {
+      const value = await call("list_official_skill_operations", {});
+      if (!Array.isArray(value) || value.length > 32) throw invalid();
+      const operations = value.map((item) =>
+        parse<PluginOperationV3>("PluginOperationV3", item),
+      );
+      if (
+        new Set(operations.map((op) => op.operationId)).size !==
+          operations.length ||
+        operations.some(
+          (op) =>
+            !isToken(op.operationId) ||
+            !isPackage(op.packageId) ||
+            op.packageId.startsWith("local-"),
+        )
+      )
+        throw invalid();
+      return operations;
+    },
     async installOfficial(packageId) {
       if (!isPackage(packageId) || packageId.startsWith("local-"))
         throw invalid();
-      return mutation(
+      return officialOperation(
         "install_official_skill_package",
         { packageId },
         packageId,
@@ -360,7 +394,7 @@ export function createLocalPackagesClient({
         !isRevision(expectedRevision)
       )
         throw invalid();
-      return mutation(
+      return officialOperation(
         "update_official_skill_package",
         { packageId, expectedRevision },
         packageId,

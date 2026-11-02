@@ -864,36 +864,174 @@ impl PluginManager {
         }
     }
 
+    pub fn list_official_skill_operations(&self) -> Result<Vec<PluginOperationV3>, PluginError> {
+        self.operations.skill_operations()
+    }
+
     pub async fn install_official_skill_package(
-        &self,
+        self: &Arc<Self>,
         id: &str,
-    ) -> Result<super::local_skill_package::LocalCommitResult, PluginError> {
+    ) -> Result<PluginOperationV3, PluginError> {
         self.install_official_skill_package_revision(id, None).await
     }
 
     pub async fn install_official_skill_package_revision(
-        &self,
+        self: &Arc<Self>,
         id: &str,
         revision: Option<u64>,
-    ) -> Result<super::local_skill_package::LocalCommitResult, PluginError> {
-        let _guard = self.local_mutation.lock().await;
+    ) -> Result<PluginOperationV3, PluginError> {
+        let _guard = self.mutation.lock().await;
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|_| PluginError::InvalidContract)?
             .as_secs();
         let verified = self.market.authorize_skill_install(id, now)?;
-        let candidate = self.local_packages.stage_official(&verified)?;
+        if let Some(op) = self.operations.latest_for_package(id)? {
+            if matches!(
+                op.state,
+                PluginOperationStateV2::Queued | PluginOperationStateV2::Running
+            ) {
+                let target = self.operations.entry(&op.operation_id)?.target;
+                if target.kind == super::operation::OperationTargetKind::OfficialSkill
+                    && target.archive_digest == verified.receipt.archive.sha256
+                    && target.expected_revision == revision
+                {
+                    return Ok(op);
+                }
+                return Err(PluginError::PluginBusy);
+            }
+        }
+        let old = self
+            .local_packages
+            .list()?
+            .into_iter()
+            .find(|item| item.id == id);
+        if old.as_ref().map(|item| item.revision) != revision {
+            return Err(PluginError::RevisionConflict);
+        }
+        if let Some(super::local_skill_package::LocalPackageRecord {
+            origin: super::local_skill_package::PackageOrigin::Official { receipt, .. },
+            ..
+        }) = old.as_ref()
+        {
+            if verified.receipt.release.release_sequence < receipt.release.release_sequence {
+                return Err(PluginError::DowngradeRejected);
+            }
+            if verified.receipt.release.release_sequence == receipt.release.release_sequence
+                && (verified.receipt.release != receipt.release
+                    || verified.receipt.archive != receipt.archive)
+            {
+                return Err(PluginError::ArtifactMismatch);
+            }
+        }
+        let time = now_ms()?;
+        let operation = PluginOperationV3 {
+            schema_version: 3,
+            operation_id: uuid::Uuid::new_v4().to_string(),
+            package_id: id.into(),
+            kind: if revision.is_some() {
+                PluginOperationKindV2::Update
+            } else {
+                PluginOperationKindV2::Install
+            },
+            state: PluginOperationStateV2::Queued,
+            stage: PluginOperationStageV2::Queued,
+            revision: 1,
+            bytes_completed: None,
+            bytes_total: None,
+            cancel_requested: false,
+            can_cancel: true,
+            started_at_ms: time,
+            updated_at_ms: time,
+            error: None,
+        };
+        let operation = self.operations.create(
+            operation,
+            super::operation::OperationTarget {
+                kind: super::operation::OperationTargetKind::OfficialSkill,
+                release_sequence: verified.receipt.release.release_sequence,
+                plugin_version: verified.receipt.release.plugin_version.clone(),
+                archive_digest: verified.receipt.archive.sha256.clone(),
+                request_id: None,
+                expected_revision: revision,
+                software_identity: None,
+            },
+            Arc::new(AtomicBool::new(false)),
+        )?;
+        self.emit_operation(&operation);
+        let manager = Arc::clone(self);
+        let operation_id = operation.operation_id.clone();
+        let task = tauri::async_runtime::spawn(async move {
+            let result = manager
+                .run_official_skill_operation(&operation_id, verified, revision)
+                .await;
+            let _ = manager.finish_generic_install(&operation_id, result);
+        });
+        self.operation_tasks
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?
+            .insert(operation.operation_id.clone(), task);
+        Ok(operation)
+    }
+
+    async fn run_official_skill_operation(
+        self: &Arc<Self>,
+        operation_id: &str,
+        verified: super::host::marketplace::VerifiedSkillPackage,
+        revision: Option<u64>,
+    ) -> Result<(), PluginError> {
+        let _guard = self.local_mutation.lock().await;
+        let cancellation = self.operations.entry(operation_id)?.cancelled;
+        if cancellation.load(Ordering::Acquire) {
+            return Err(PluginError::OperationCancelled);
+        }
+        self.update_operation(operation_id, true, |op| {
+            op.state = PluginOperationStateV2::Running;
+            op.stage = PluginOperationStageV2::Extracting;
+        })?;
+        let manager = Arc::clone(self);
+        let staged_verified = verified.clone();
+        let staged_cancel = cancellation.clone();
+        let staging_id = operation_id.to_owned();
+        let candidate = tokio::task::spawn_blocking(move || {
+            manager.local_packages.stage_official_cancellable(
+                &staged_verified,
+                &staged_cancel,
+                &staging_id,
+            )
+        })
+        .await
+        .map_err(|_| PluginError::StorageUnavailable)??;
+        let boundary = self.update_operation(operation_id, true, |op| {
+            op.can_cancel = false;
+            op.stage = PluginOperationStageV2::Publishing;
+        })?;
+        if boundary.cancel_requested || cancellation.load(Ordering::Acquire) {
+            self.local_packages.discard_official_candidate(&candidate)?;
+            return Err(PluginError::OperationCancelled);
+        }
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|_| PluginError::InvalidContract)?
             .as_secs();
-        let record = self
+        let committed = self
             .market
             .with_skill_install_authority(&verified, now, || {
                 self.local_packages
                     .commit_official(&verified, &candidate, revision)
-            })?;
-        self.local_result(record).await
+            });
+        let record = match committed {
+            Ok(record) => record,
+            Err(error) => {
+                self.local_packages.discard_official_candidate(&candidate)?;
+                return Err(error);
+            }
+        };
+        self.update_operation(operation_id, true, |op| {
+            op.stage = PluginOperationStageV2::Reconciling
+        })?;
+        self.local_result(record).await?;
+        Ok(())
     }
 
     async fn local_result(
@@ -2462,6 +2600,7 @@ impl PluginManager {
         let operation = self.operations.create(
             operation,
             super::operation::OperationTarget {
+                kind: super::operation::OperationTargetKind::Connector,
                 release_sequence: verified.manifest().release_sequence,
                 plugin_version: verified.manifest().plugin_version.clone(),
                 archive_digest: verified.archive_digest().into(),
@@ -6018,6 +6157,7 @@ impl PluginManager {
                 error: None,
             },
             super::operation::OperationTarget {
+                kind: super::operation::OperationTargetKind::Connector,
                 release_sequence: record.release.release_sequence,
                 plugin_version: record.release.plugin_version.clone(),
                 archive_digest: record.archive_digest.clone(),
@@ -8112,7 +8252,16 @@ impl PluginManager {
                 Self::verify_shared_package(&self.installer, &self.market, record).is_ok()
             })
             .collect();
+        let skill_records = self.local_packages.list()?;
         let recovered = self.operations.recover_active(|entry| {
+            if entry.target.kind == super::operation::OperationTargetKind::OfficialSkill {
+                return skill_records.iter().any(|record| record.id == entry.operation.package_id
+                    && self.verify_skill_package_origin(&record.origin).is_ok()
+                    && matches!(&record.origin, super::local_skill_package::PackageOrigin::Official { receipt, .. }
+                        if receipt.release.release_sequence == entry.target.release_sequence
+                        && receipt.release.plugin_version == entry.target.plugin_version
+                        && receipt.archive.sha256 == entry.target.archive_digest));
+            }
             records.installations.iter().any(|record| {
                 record.release.package_id == entry.operation.package_id.as_str()
                     && record.release.release_sequence == entry.target.release_sequence
@@ -8126,6 +8275,13 @@ impl PluginManager {
             })
         })?;
         for operation in recovered {
+            if self.operations.entry(&operation.operation_id)?.target.kind
+                == super::operation::OperationTargetKind::OfficialSkill
+            {
+                self.local_packages
+                    .cleanup_skill_operation(&operation.operation_id)?;
+                continue;
+            }
             let _ = std::fs::remove_file(
                 self.root
                     .join("downloads")

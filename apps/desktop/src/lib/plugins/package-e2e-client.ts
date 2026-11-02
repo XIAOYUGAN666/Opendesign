@@ -47,6 +47,7 @@ export function createPackageE2EClient(): LocalPackagesClient {
     },
     list: async () => (installed ? [structuredClone(item)] : []),
     listAvailable: async () => [],
+    listOperations: async () => [],
     pick: async () => ({ token, digest, skills: structuredClone(item.skills) }),
     preview: async (_token, id) => `# ${id}\n\nSynthetic browser fixture.`,
     cancel: async () => {},

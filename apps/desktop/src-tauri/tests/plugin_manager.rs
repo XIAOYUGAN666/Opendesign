@@ -147,6 +147,7 @@ mod generic_tests {
             .create(
                 operation,
                 OperationTarget {
+                    kind: desktop_core::plugins::operation::OperationTargetKind::Connector,
                     release_sequence: 1,
                     plugin_version: semver::Version::new(0, 1, 0),
                     archive_digest: format!("sha256:{}", "a".repeat(64)),

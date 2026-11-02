@@ -195,62 +195,125 @@ pub struct LocalPackageStore {
 }
 
 impl LocalPackageStore {
-    pub(crate) fn stage_official(
+    pub(crate) fn stage_official_cancellable(
         &self,
         verified: &super::host::marketplace::VerifiedSkillPackage,
+        cancelled: &std::sync::atomic::AtomicBool,
+        operation_id: &str,
     ) -> Result<PendingLocalPackage, PluginError> {
-        let token = Uuid::new_v4().to_string();
+        let token = Uuid::parse_str(operation_id)
+            .map_err(|_| PluginError::InvalidContract)?
+            .to_string();
         let root = self.root.join("versions").join(&token);
         fs::create_dir(&root).map_err(|_| PluginError::StorageUnavailable)?;
-        let mut names = BTreeSet::new();
-        for (path, bytes) in &verified.files {
-            let Some(relative) = path.strip_prefix("skills/") else {
-                continue;
+        let result = (|| {
+            let mut names = BTreeSet::new();
+            for (path, bytes) in &verified.files {
+                if cancelled.load(std::sync::atomic::Ordering::Acquire) {
+                    return Err(PluginError::OperationCancelled);
+                }
+                let Some(relative) = path.strip_prefix("skills/") else {
+                    continue;
+                };
+                let (skill, subpath) = relative
+                    .split_once('/')
+                    .ok_or(PluginError::InvalidContract)?;
+                if !crate::plugins::skill_files::safe_relative_path(relative) {
+                    return Err(PluginError::InvalidContract);
+                }
+                names.insert(skill.to_owned());
+                let target = root
+                    .join(skill)
+                    .join(subpath.replace('/', std::path::MAIN_SEPARATOR_STR));
+                fs::create_dir_all(target.parent().ok_or(PluginError::InvalidContract)?)
+                    .map_err(|_| PluginError::StorageUnavailable)?;
+                let mut file = fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(target)
+                    .map_err(|_| PluginError::StorageUnavailable)?;
+                file.write_all(bytes)
+                    .and_then(|_| file.sync_all())
+                    .map_err(|_| PluginError::StorageUnavailable)?;
+            }
+            let mut skills = Vec::new();
+            for name in names {
+                let (skill, _) =
+                    inspected_skill(&root.join(&name)).map_err(|_| PluginError::Tampered)?;
+                if skill.id != name {
+                    return Err(PluginError::InvalidContract);
+                }
+                skills.push(skill);
+            }
+            if skills.is_empty() {
+                return Err(PluginError::InvalidContract);
+            }
+            skills.sort_by(|a, b| a.id.cmp(&b.id));
+            let digest = sha256_bytes(
+                &serde_json::to_vec(&skills).map_err(|_| PluginError::InvalidContract)?,
+            );
+            let candidate = PendingLocalPackage {
+                token,
+                digest,
+                skills,
+                root: root.clone(),
             };
-            let (skill, subpath) = relative
-                .split_once('/')
-                .ok_or(PluginError::InvalidContract)?;
-            if !crate::plugins::skill_files::safe_relative_path(relative) {
-                return Err(PluginError::InvalidContract);
-            }
-            names.insert(skill.to_owned());
-            let target = root
-                .join(skill)
-                .join(subpath.replace('/', std::path::MAIN_SEPARATOR_STR));
-            fs::create_dir_all(target.parent().ok_or(PluginError::InvalidContract)?)
-                .map_err(|_| PluginError::StorageUnavailable)?;
-            let mut file = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(target)
-                .map_err(|_| PluginError::StorageUnavailable)?;
-            file.write_all(bytes)
-                .and_then(|_| file.sync_all())
-                .map_err(|_| PluginError::StorageUnavailable)?;
+            verify_local_package(&candidate).map_err(|_| PluginError::Tampered)?;
+            Ok(candidate)
+        })();
+        if result.is_err() {
+            reject_reparse(&root)?;
+            fs::remove_dir_all(&root).map_err(|_| PluginError::StorageUnavailable)?;
         }
-        let mut skills = Vec::new();
-        for name in names {
-            let (skill, _) =
-                inspected_skill(&root.join(&name)).map_err(|_| PluginError::Tampered)?;
-            if skill.id != name {
-                return Err(PluginError::InvalidContract);
-            }
-            skills.push(skill);
+        result
+    }
+
+    pub(crate) fn cleanup_skill_operation(&self, operation_id: &str) -> Result<(), PluginError> {
+        let token = Uuid::parse_str(operation_id)
+            .map_err(|_| PluginError::InvalidContract)?
+            .to_string();
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        if inner
+            .state
+            .packages
+            .values()
+            .any(|record| record.version_history.contains(&token))
+        {
+            return Ok(());
         }
-        if skills.is_empty() {
-            return Err(PluginError::InvalidContract);
+        let root = self.root.join("versions").join(token);
+        if root.exists() {
+            reject_reparse(&root)?;
+            fs::remove_dir_all(root).map_err(|_| PluginError::StorageUnavailable)?;
         }
-        skills.sort_by(|a, b| a.id.cmp(&b.id));
-        let digest =
-            sha256_bytes(&serde_json::to_vec(&skills).map_err(|_| PluginError::InvalidContract)?);
-        let candidate = PendingLocalPackage {
-            token,
-            digest,
-            skills,
-            root,
-        };
-        verify_local_package(&candidate).map_err(|_| PluginError::Tampered)?;
-        Ok(candidate)
+        Ok(())
+    }
+
+    pub(crate) fn discard_official_candidate(
+        &self,
+        candidate: &PendingLocalPackage,
+    ) -> Result<(), PluginError> {
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        if inner
+            .state
+            .packages
+            .values()
+            .any(|record| record.version_token == candidate.token)
+        {
+            return Err(PluginError::RevisionConflict);
+        }
+        let expected = self.root.join("versions").join(&candidate.token);
+        if Uuid::parse_str(&candidate.token).is_err() || candidate.root != expected {
+            return Err(PluginError::Tampered);
+        }
+        reject_reparse(&expected)?;
+        fs::remove_dir_all(expected).map_err(|_| PluginError::StorageUnavailable)
     }
 
     pub(crate) fn commit_official(
@@ -308,7 +371,7 @@ impl LocalPackageStore {
             id: id.into(),
             revision: next.revision,
             digest: candidate.digest.clone(),
-            enabled: old.map(|record| record.enabled).unwrap_or(true),
+            enabled: old.map(|record| record.enabled).unwrap_or(false),
             uninstall_pending: false,
             skills: candidate.skills.clone(),
             preferences,
@@ -656,7 +719,7 @@ impl LocalPackageStore {
                 .unwrap_or_else(|| format!("local-{}", Uuid::new_v4())),
             revision: next.revision,
             digest: candidate.digest.clone(),
-            enabled: old.map(|record| record.enabled).unwrap_or(true),
+            enabled: old.map(|record| record.enabled).unwrap_or(false),
             uninstall_pending: false,
             skills: candidate.skills.clone(),
             preferences,
@@ -1044,4 +1107,93 @@ pub fn capture_local_package(
         skills,
         root,
     })
+}
+
+#[cfg(test)]
+mod operation_tests {
+    use super::*;
+    use std::sync::atomic::AtomicBool;
+
+    fn staged_fixture() -> super::super::host::marketplace::VerifiedSkillPackage {
+        use super::super::host::{
+            catalog::{ArchiveV1, SignedSkillReleaseV1, SkillReleaseV1},
+            types::StableViewInventoryV1,
+        };
+        super::super::host::marketplace::VerifiedSkillPackage {
+            receipt: SignedSkillReleaseV1 {
+                release: SkillReleaseV1 {
+                    package_id: "fixture-skill".into(),
+                    plugin_version: "1.0.0".parse().unwrap(),
+                    release_sequence: 1,
+                    files_digest: format!("sha256:{}", "a".repeat(64)),
+                },
+                archive: ArchiveV1 {
+                    url: "https://example.invalid/test-only.zip".into(),
+                    byte_length: 1,
+                    sha256: format!("sha256:{}", "b".repeat(64)),
+                },
+                publisher_key_id: "test-only".into(),
+                not_before: 1,
+                expires_at: 2,
+                revoked: false,
+                signature: "test-only".into(),
+            },
+            inventory: StableViewInventoryV1 {
+                package_id: "fixture-skill".into(),
+                source_path: "published/fixture-skill".into(),
+                files: vec![],
+            },
+            files: BTreeMap::from([(
+                "skills/test/SKILL.md".into(),
+                b"---\nname: test\ndescription: fixture\n---\nTest".to_vec(),
+            )]),
+            accepted_at: 1,
+        }
+    }
+
+    #[test]
+    fn cancelled_skill_staging_removes_only_operation_owned_candidate() {
+        let root = tempfile::tempdir().unwrap();
+        let store = LocalPackageStore::open(root.path().join("store")).unwrap();
+        let operation = Uuid::new_v4().to_string();
+        let unrelated = store.root.join("versions").join(Uuid::new_v4().to_string());
+        fs::create_dir(&unrelated).unwrap();
+        fs::write(unrelated.join("preserve"), b"other-operation").unwrap();
+        let result =
+            store.stage_official_cancellable(&staged_fixture(), &AtomicBool::new(true), &operation);
+        assert!(matches!(result, Err(PluginError::OperationCancelled)));
+        assert!(!store.root.join("versions").join(operation).exists());
+        assert_eq!(
+            fs::read(unrelated.join("preserve")).unwrap(),
+            b"other-operation"
+        );
+    }
+
+    #[test]
+    fn failed_skill_staging_keeps_previous_package_digest_and_enabled_preference() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        fs::create_dir(&source).unwrap();
+        fs::write(
+            source.join("SKILL.md"),
+            b"---\nname: original\ndescription: fixture\n---\nOriginal",
+        )
+        .unwrap();
+        let store = LocalPackageStore::open(root.path().join("store")).unwrap();
+        let candidate = store.capture(&source, None).unwrap();
+        let old = store
+            .confirm(&candidate.token, &candidate.digest, None)
+            .unwrap();
+        let old = store.set_enabled(&old.id, old.revision, true).unwrap();
+        let result = store.stage_official_cancellable(
+            &staged_fixture(),
+            &AtomicBool::new(true),
+            &Uuid::new_v4().to_string(),
+        );
+        assert!(matches!(result, Err(PluginError::OperationCancelled)));
+        let retained = store.list().unwrap().pop().unwrap();
+        assert_eq!(retained.digest, old.digest);
+        assert_eq!(retained.enabled, old.enabled);
+        assert_eq!(retained.revision, old.revision);
+    }
 }

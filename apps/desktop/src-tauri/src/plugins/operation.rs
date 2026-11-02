@@ -95,8 +95,17 @@ impl PluginOperationV3 {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OperationTargetKind {
+    #[default]
+    Connector,
+    OfficialSkill,
+}
+
 #[derive(Clone, Debug)]
 pub struct OperationTarget {
+    pub kind: OperationTargetKind,
     pub release_sequence: u64,
     pub plugin_version: Version,
     pub archive_digest: String,
@@ -117,6 +126,8 @@ pub struct OperationEntry {
 struct PersistedOperationV3 {
     schema_version: u32,
     operation: PluginOperationV3,
+    #[serde(default)]
+    target_kind: OperationTargetKind,
     target_release_sequence: u64,
     target_plugin_version: String,
     target_archive_digest: String,
@@ -185,6 +196,7 @@ impl OperationRegistry {
                 OperationEntry {
                     operation: persisted.operation,
                     target: OperationTarget {
+                        kind: persisted.target_kind,
                         release_sequence: persisted.target_release_sequence,
                         plugin_version,
                         archive_digest: persisted.target_archive_digest,
@@ -271,6 +283,21 @@ impl OperationRegistry {
             return Ok(Some(entry.operation.clone()));
         }
         Ok(None)
+    }
+
+    pub fn skill_operations(&self) -> Result<Vec<PluginOperationV3>, PluginError> {
+        let entries = self
+            .entries
+            .lock()
+            .map_err(|_| PluginError::StorageUnavailable)?;
+        let mut operations: Vec<_> = entries
+            .values()
+            .filter(|entry| entry.target.kind == OperationTargetKind::OfficialSkill)
+            .map(|entry| entry.operation.clone())
+            .collect();
+        operations.sort_by_key(|op| std::cmp::Reverse(op.updated_at_ms));
+        operations.truncate(MAX_OPERATION_RECORDS);
+        Ok(operations)
     }
 
     pub fn active_for_package(&self, package_id: &str) -> Result<bool, PluginError> {
@@ -488,6 +515,7 @@ impl OperationRegistry {
         let persisted = PersistedOperationV3 {
             schema_version: 3,
             operation: target.operation,
+            target_kind: target.target.kind,
             target_release_sequence: target.target.release_sequence,
             target_plugin_version: target.target.plugin_version.to_string(),
             target_archive_digest: target.target.archive_digest,
@@ -608,6 +636,7 @@ mod tests {
                 .create(
                     operation.clone(),
                     OperationTarget {
+                        kind: OperationTargetKind::Connector,
                         release_sequence: 1,
                         plugin_version: Version::new(1, 0, 0),
                         archive_digest: "a".repeat(64),
@@ -636,6 +665,7 @@ mod tests {
             .create(
                 operation.clone(),
                 OperationTarget {
+                    kind: OperationTargetKind::Connector,
                     release_sequence: 1,
                     plugin_version: Version::new(1, 0, 0),
                     archive_digest: "a".repeat(64),
@@ -681,6 +711,7 @@ mod tests {
             .create(
                 operation.clone(),
                 OperationTarget {
+                    kind: OperationTargetKind::Connector,
                     release_sequence: 1,
                     plugin_version: Version::new(1, 0, 0),
                     archive_digest: "b".repeat(64),
@@ -716,6 +747,7 @@ mod tests {
         operation.schema_version = 2;
         let record = PersistedOperationV3 {
             schema_version: 2,
+            target_kind: OperationTargetKind::Connector,
             operation: operation.clone(),
             target_release_sequence: 1,
             target_plugin_version: "1.0.0".into(),

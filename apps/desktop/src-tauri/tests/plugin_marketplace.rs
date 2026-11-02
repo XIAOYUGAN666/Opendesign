@@ -116,12 +116,12 @@ async fn published_dlubal_rhino_is_available_through_package_manager() {
         .install_official_skill_package(&skill.package_id)
         .await
         .unwrap();
-    assert_eq!(installed.package.package_id, "dlubal-rhino");
+    let installed = settled_skill_package(&manager, installed).await;
+    assert_eq!(installed.package_id, "dlubal-rhino");
     assert_eq!(
-        installed.package.skills[0].skill_id,
+        installed.skills[0].skill_id,
         "rhino-to-rfem-structural-model"
     );
-    assert!(!installed.synced, "this test does not attach a real Agent");
 }
 
 #[test]
@@ -456,9 +456,18 @@ async fn signed_skill_package_installs_without_creating_a_connector() {
         .install_official_skill_package("fixture-engineering")
         .await
         .unwrap();
-    assert_eq!(result.package.package_id, "fixture-engineering");
-    assert_eq!(result.package.skills[0].skill_id, "fixture");
-    assert!(!result.synced);
+    assert_eq!(
+        result.state,
+        desktop_core::plugins::operation::PluginOperationStateV2::Queued
+    );
+    assert!(manager
+        .list_official_skill_operations()
+        .unwrap()
+        .iter()
+        .any(|op| op.operation_id == result.operation_id));
+    let result = settled_skill_package(&manager, result).await;
+    assert_eq!(result.package_id, "fixture-engineering");
+    assert_eq!(result.skills[0].skill_id, "fixture");
     assert!(manager.list_available_skill_packages().unwrap()[0].installed);
     assert!(manager.list().unwrap().is_empty());
 }
@@ -494,6 +503,7 @@ async fn installed_skill_release_cannot_be_downgraded_with_a_fresh_market_cache(
         .install_official_skill_package("fixture-engineering")
         .await
         .unwrap();
+    let installed = settled_skill_package(&manager, installed).await;
     drop(manager);
     envelope.skill_releases[0].release.release_sequence = 1;
     envelope.skill_releases[0].signature = key
@@ -513,7 +523,7 @@ async fn installed_skill_release_cannot_be_downgraded_with_a_fresh_market_cache(
         manager
             .install_official_skill_package_revision(
                 "fixture-engineering",
-                Some(installed.package.revision)
+                Some(installed.revision)
             )
             .await
             .unwrap_err(),
@@ -551,6 +561,7 @@ async fn revoked_skill_does_not_hide_other_packages_and_remains_removable() {
         .install_official_skill_package("fixture-engineering")
         .await
         .unwrap();
+    let installed = settled_skill_package(&manager, installed).await;
     let source = directory.path().join("local-source");
     std::fs::create_dir_all(&source).unwrap();
     std::fs::write(
@@ -593,12 +604,12 @@ async fn revoked_skill_does_not_hide_other_packages_and_remains_removable() {
             .revoked
     );
     assert!(manager
-        .set_local_package_enabled("fixture-engineering", installed.package.revision, true)
+        .set_local_package_enabled("fixture-engineering", installed.revision, true)
         .await
         .is_err());
     assert!(
         !manager
-            .uninstall_local_package("fixture-engineering", installed.package.revision)
+            .uninstall_local_package("fixture-engineering", installed.revision)
             .await
             .unwrap()
             .removed
@@ -1736,4 +1747,40 @@ fn retired_scope_replays_history_without_authorizing_old_market() {
     bytes.push(b'\n');
     std::fs::write(&log, bytes).unwrap();
     assert!(MarketplaceClient::open(dir.path(), PublisherTrust::production()).is_err());
+}
+
+async fn settled_skill_package(
+    manager: &std::sync::Arc<desktop_core::plugins::manager::PluginManager>,
+    operation: desktop_core::plugins::operation::PluginOperationV3,
+) -> desktop_core::plugins::local_skill_package::LocalPackageView {
+    use desktop_core::plugins::operation::PluginOperationStateV2;
+    let id = uuid::Uuid::parse_str(&operation.operation_id).unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        loop {
+            let op = manager.get_operation(id).unwrap();
+            if !matches!(
+                op.state,
+                PluginOperationStateV2::Queued | PluginOperationStateV2::Running
+            ) {
+                assert_eq!(
+                    op.state,
+                    PluginOperationStateV2::Succeeded,
+                    "{:?}",
+                    op.error
+                );
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let view = manager
+        .list_local_packages()
+        .unwrap()
+        .into_iter()
+        .find(|item| item.package_id == operation.package_id)
+        .unwrap();
+    assert!(!view.enabled, "installing a skill must not enable it");
+    view
 }

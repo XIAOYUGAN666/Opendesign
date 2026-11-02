@@ -246,19 +246,28 @@ test("official skill package opens as a package and can be installed", async () 
     installable: true,
     skills,
   };
-  const installed = {
-    ...pack,
-    packageId: official.packageId,
-    source: "official",
-    version: official.version,
-  };
   const client = {
     list: jest.fn().mockResolvedValue([]),
     listAvailable: jest.fn().mockResolvedValue([official]),
     previewAvailable: jest.fn().mockResolvedValue("# Official preview"),
     installOfficial: jest
       .fn()
-      .mockResolvedValue({ package: installed, synced: true }),
+      .mockResolvedValue({
+        schemaVersion: 3,
+        operationId: token,
+        packageId: official.packageId,
+        kind: "install",
+        state: "queued",
+        stage: "queued",
+        revision: 1,
+        bytesCompleted: null,
+        bytesTotal: null,
+        cancelRequested: false,
+        canCancel: true,
+        startedAtMs: 1,
+        updatedAtMs: 1,
+        error: null,
+      }),
   } as unknown as LocalPackagesClient;
   render(<LocalPackagesPageContent client={client} />);
   await userEvent.click(
@@ -269,7 +278,8 @@ test("official skill package opens as a package and can be installed", async () 
   await waitFor(() =>
     expect(client.installOfficial).toHaveBeenCalledWith("official-pack"),
   );
-  expect(await screen.findByText(/更改已同步/)).toBeInTheDocument();
+  expect(await screen.findByText("正在安装…")).toBeInTheDocument();
+  expect(screen.queryByText(/更改已同步/)).not.toBeInTheDocument();
 });
 
 test("reimporting unchanged content keeps the existing trust and settings", async () => {

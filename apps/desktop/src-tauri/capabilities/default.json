@@ -55,6 +55,7 @@
     "allow-reconcile-local-package",
     "allow-list-available-skill-packages",
     "allow-install-official-skill-package",
+    "allow-list-official-skill-operations",
     "allow-update-official-skill-package",
     "allow-preview-available-skill",
     "allow-get-plugin-configuration",
