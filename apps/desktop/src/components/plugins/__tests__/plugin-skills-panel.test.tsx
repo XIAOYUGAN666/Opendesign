@@ -143,9 +143,11 @@ it("omits an empty skill section and preserves the visible choice when a package
     <PluginSkillsPanel plugin={plugin} client={client} nativeRuntime />,
   );
   await waitFor(() => expect(listSkills).toHaveBeenCalled());
-  expect(
-    screen.queryByRole("region", { name: "技能" }),
-  ).not.toBeInTheDocument();
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("region", { name: "技能" }),
+    ).not.toBeInTheDocument(),
+  );
   listSkills.mockResolvedValueOnce({
     packageId: plugin.packageId,
     revision: 5,

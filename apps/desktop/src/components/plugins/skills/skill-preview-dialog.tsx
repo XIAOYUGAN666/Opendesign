@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { Skeleton } from "@/components/ui/skeleton";
 import { FileText } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
@@ -53,7 +54,7 @@ export function SkillPreviewDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby={undefined}
-        className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
+        className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[674px]"
       >
         <header className="flex shrink-0 items-center gap-3 px-5 py-4 pr-12">
           <FileText
@@ -65,7 +66,7 @@ export function SkillPreviewDialog({
           </DialogTitle>
           {control}
         </header>
-        <div className="min-h-0 overflow-y-auto px-5 pb-5">
+        <div className="min-h-0 overflow-y-auto px-5 pb-5 [scrollbar-gutter:stable]">
           <dl className="grid grid-cols-[5rem_minmax(0,1fr)] gap-x-4 gap-y-3 rounded-xl border bg-background p-4 text-sm sm:grid-cols-[7rem_minmax(0,1fr)]">
             <dt className="text-muted-foreground">名称</dt>
             <dd className="min-w-0 break-words">{name}</dd>
@@ -87,7 +88,15 @@ export function SkillPreviewDialog({
             {error ? (
               <p role="alert">无法读取技能内容。</p>
             ) : markdown === undefined ? (
-              <p role="status">正在读取技能内容…</p>
+              <div
+                role="status"
+                aria-label="正在加载技能内容"
+                className="space-y-3"
+              >
+                <Skeleton className="h-5 w-2/3" />
+                <Skeleton className="h-20 w-full" />
+                <Skeleton className="h-24 w-full" />
+              </div>
             ) : (
               <SkillMarkdown markdown={markdown} />
             )}

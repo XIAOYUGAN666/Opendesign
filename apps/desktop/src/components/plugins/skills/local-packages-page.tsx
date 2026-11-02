@@ -2,11 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Plus,
+  Trash2,
+  RefreshCw,
+  Loader2,
   Boxes,
   FileText,
   FolderPlus,
   MoreHorizontal,
-  RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +30,8 @@ import {
   CatalogCategoryHeading,
 } from "../catalog-header";
 import { CatalogSkeleton } from "../catalog-skeleton";
+import { CatalogOperationAction } from "../catalog-card";
+import { PluginOperationProgress } from "../plugins/plugin-operation-progress";
 import { CatalogCard } from "../catalog-card";
 import {
   buildCatalogEntries,
@@ -57,18 +62,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import type {
   PluginOperationV3,
   LocalCandidateView,
@@ -96,8 +92,12 @@ export function LocalPackagesPageContent({
   routeCategory,
   onNavigateCategory,
   onViewChange,
+  selectedPackage,
+  onSelectPackage,
 }: {
   readonly client: LocalPackagesClient;
+  readonly selectedPackage?: string | null;
+  readonly onSelectPackage?: (id: string | undefined) => void;
   readonly initialView?: "discover" | "installed";
   readonly onNavigateKind?: (kind: "plugin" | "skill") => void;
   readonly routeCategory?: string | null;
@@ -127,7 +127,17 @@ export function LocalPackagesPageContent({
   const categoryPage =
     routeCategory && categories.includes(routeCategory) ? routeCategory : null;
   const selectedCategory = categoryPage ?? categoryFilter;
-  const [selected, setSelected] = useState<string>();
+  const [localSelected, setLocalSelected] = useState<string>();
+  const selected =
+    selectedPackage === undefined
+      ? localSelected
+      : (selectedPackage ?? undefined);
+  const setSelected = (id: string | undefined) => {
+    setLocalSelected(id);
+    onSelectPackage?.(id);
+  };
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   const [search, setSearch] = useState("");
   const [localFilter, setFilter] = useState<"all" | "installed">("all");
   const filter = initialView
@@ -147,10 +157,10 @@ export function LocalPackagesPageContent({
     id: string;
     name: string;
     description: string;
-    markdown: string;
+    markdown?: string;
+    error?: boolean;
   }>();
   const [busy, setBusy] = useState(false);
-  const [uninstallOpen, setUninstallOpen] = useState(false);
   const [notice, setNotice] = useState<string>();
   const [error, setError] = useState<string>();
   const epoch = useRef(0);
@@ -195,6 +205,12 @@ export function LocalPackagesPageContent({
   }, [refresh]);
   const current = packages.find((item) => item.packageId === selected);
   const official = available.find((item) => item.packageId === selected);
+  const selectedOperation = selected
+    ? runtime?.operations[selected]
+    : undefined;
+  const operationPending =
+    selectedOperation?.state === "queued" ||
+    selectedOperation?.state === "running";
   const title =
     current && current.source === "official"
       ? (official?.name ?? current.packageId)
@@ -317,11 +333,21 @@ export function LocalPackagesPageContent({
         ),
         result.package,
       ]);
+      const feedback = result.synced
+        ? "技能设置已同步"
+        : "技能设置已保存，等待 Agent 同步";
+      toast.add({
+        title: feedback,
+        type: result.synced ? "success" : "info",
+        timeout: 3600,
+      });
       setNotice(
         result.synced ? "更改已同步。" : "更改已保存，尚未同步到 Agent。",
       );
+      await refresh();
     } catch (caught) {
       setError(message(caught));
+      toast.add({ title: message(caught), type: "error", timeout: 6000 });
       await refresh();
     } finally {
       setBusy(false);
@@ -333,23 +359,35 @@ export function LocalPackagesPageContent({
     name: string,
   ) => {
     const currentEpoch = ++previewEpoch.current;
+    const key = {
+      scope: runtime?.scope ?? "standalone",
+      source: pack.source,
+      packageId: pack.packageId,
+      revision: pack.revision,
+      digest: pack.digest,
+      resource: "skillContent" as const,
+      identity: skillId,
+    };
+    const metadata = {
+      id: skillId,
+      name,
+      description:
+        pack.skills.find((skill) => skill.skillId === skillId)?.description ??
+        "",
+    };
+    setPreview({ ...metadata, markdown: runtime?.cache.peek<string>(key) });
     try {
-      const markdown = await client.readSkill(
-        pack.packageId,
-        pack.revision,
-        skillId,
-      );
+      const load = () =>
+        client.readSkill(pack.packageId, pack.revision, skillId);
+      const markdown = await (runtime ? runtime.cache.read(key, load) : load());
       if (previewEpoch.current === currentEpoch)
-        setPreview({
-          id: skillId,
-          name,
-          description:
-            pack.skills.find((skill) => skill.skillId === skillId)
-              ?.description ?? "",
-          markdown,
-        });
+        setPreview({ ...metadata, markdown });
     } catch (caught) {
-      if (previewEpoch.current === currentEpoch) setError(message(caught));
+      if (previewEpoch.current === currentEpoch) {
+        setPreview({ ...metadata, error: true });
+        setError(message(caught));
+        toast.add({ title: "无法读取技能内容", type: "error", timeout: 6000 });
+      }
     }
   };
   const openAvailableSkill = async (
@@ -358,23 +396,35 @@ export function LocalPackagesPageContent({
     name: string,
   ) => {
     const currentEpoch = ++previewEpoch.current;
+    const key = {
+      scope: runtime?.scope ?? "standalone",
+      source: "official",
+      packageId: pack.packageId,
+      revision: null,
+      digest: pack.digest,
+      resource: "skillContent" as const,
+      identity: skillId,
+    };
+    const metadata = {
+      id: skillId,
+      name,
+      description:
+        pack.skills.find((skill) => skill.skillId === skillId)?.description ??
+        "",
+    };
+    setPreview({ ...metadata, markdown: runtime?.cache.peek<string>(key) });
     try {
-      const markdown = await client.previewAvailable(
-        pack.packageId,
-        pack.digest,
-        skillId,
-      );
+      const load = () =>
+        client.previewAvailable(pack.packageId, pack.digest, skillId);
+      const markdown = await (runtime ? runtime.cache.read(key, load) : load());
       if (previewEpoch.current === currentEpoch)
-        setPreview({
-          id: skillId,
-          name,
-          description:
-            pack.skills.find((skill) => skill.skillId === skillId)
-              ?.description ?? "",
-          markdown,
-        });
+        setPreview({ ...metadata, markdown });
     } catch (caught) {
-      if (previewEpoch.current === currentEpoch) setError(message(caught));
+      if (previewEpoch.current === currentEpoch) {
+        setPreview({ ...metadata, error: true });
+        setError(message(caught));
+        toast.add({ title: "无法读取技能内容", type: "error", timeout: 6000 });
+      }
     }
   };
   const uninstall = async (pack: LocalPackageView) => {
@@ -388,8 +438,9 @@ export function LocalPackagesPageContent({
         setPackages((items) =>
           items.filter((item) => item.packageId !== pack.packageId),
         );
-        setSelected(undefined);
+        if (selectedRef.current === pack.packageId) setSelected(undefined);
         setNotice("技能包已卸载。");
+        toast.add({ title: "技能包已卸载", type: "success", timeout: 3600 });
       } else if (result.package) {
         const pending = result.package;
         setPackages((items) =>
@@ -398,18 +449,32 @@ export function LocalPackagesPageContent({
           ),
         );
         setNotice("等待同步后完成卸载。");
+        toast.add({
+          title: "卸载结果尚待同步确认",
+          type: "warning",
+          timeout: 6000,
+        });
       }
     } catch (caught) {
       setError(message(caught));
+      toast.add({ title: message(caught), type: "error", timeout: 6000 });
       await refresh();
     } finally {
       setBusy(false);
-      setUninstallOpen(false);
     }
   };
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {categoryPage && !current && !official ? (
+      {(current || official) && title ? (
+        <CatalogBreadcrumb
+          kind="skill"
+          title={title}
+          onBack={() => {
+            previewEpoch.current++;
+            setSelected(undefined);
+          }}
+        />
+      ) : categoryPage ? (
         <CatalogBreadcrumb
           kind="skill"
           title={catalogCategoryPresentation(categoryPage).name}
@@ -422,27 +487,6 @@ export function LocalPackagesPageContent({
         >
           {current ? (
             <>
-              <Breadcrumb>
-                <BreadcrumbList>
-                  <BreadcrumbItem>
-                    <Button
-                      aria-label="返回技能"
-                      variant="link"
-                      onClick={() => {
-                        previewEpoch.current++;
-                        setSelected(undefined);
-                        setNotice(undefined);
-                      }}
-                    >
-                      技能
-                    </Button>
-                  </BreadcrumbItem>
-                  <BreadcrumbSeparator />
-                  <BreadcrumbItem>
-                    <BreadcrumbPage>{title}</BreadcrumbPage>
-                  </BreadcrumbItem>
-                </BreadcrumbList>
-              </Breadcrumb>
               <header className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                   <Boxes
@@ -450,80 +494,110 @@ export function LocalPackagesPageContent({
                     aria-hidden="true"
                   />
                   <div>
-                    <h1 className="text-lg font-semibold">{title}</h1>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h1 className="text-lg font-semibold">{title}</h1>
+                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <span
+                          className={`size-1.5 rounded-full ${current.enabled ? "bg-status-success" : "bg-muted-foreground/60"}`}
+                        />
+                        {current.enabled ? "已启用" : "已停用"}
+                      </span>
+                    </div>
                     <p className="text-sm text-muted-foreground">
                       {official?.description ?? current.skills[0]?.description}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-3">
-                  <span>启用技能包</span>
-                  <Switch
-                    aria-label="启用技能包"
-                    checked={current.enabled}
-                    disabled={
-                      busy || current.uninstallPending || current.revoked
-                    }
-                    onCheckedChange={(enabled) =>
-                      void change(() =>
-                        client.setEnabled(
-                          current.packageId,
-                          current.revision,
-                          enabled,
-                        ),
-                      )
+                {operationPending && selectedOperation ? (
+                  <CatalogOperationAction
+                    operation={selectedOperation}
+                    onCancel={() =>
+                      void runtime
+                        ?.cancelOperation(selectedOperation.operationId)
+                        .catch(() =>
+                          toast.add({
+                            title: "取消结果尚未确认",
+                            type: "error",
+                            timeout: 6000,
+                          }),
+                        )
                     }
                   />
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={
-                        <Button
-                          aria-label="技能包操作"
-                          variant="outline"
-                          size="icon"
-                        />
+                ) : (
+                  <div className="flex items-center gap-3">
+                    <Switch
+                      aria-label="启用技能包"
+                      checked={current.enabled}
+                      disabled={
+                        busy || current.uninstallPending || current.revoked
                       }
-                    >
-                      <MoreHorizontal />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {current.source === "local" ? (
-                        <DropdownMenuItem
-                          disabled={busy || current.uninstallPending}
-                          onClick={() => void pick(current)}
-                        >
-                          更新
-                        </DropdownMenuItem>
-                      ) : (
-                        <DropdownMenuItem
-                          disabled={
-                            busy ||
-                            current.uninstallPending ||
-                            !official?.installable ||
-                            official.version === current.version
-                          }
-                          onClick={() =>
-                            void change(() =>
-                              client.updateOfficial(
-                                current.packageId,
-                                current.revision,
-                              ),
-                            )
-                          }
-                        >
-                          更新
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem
-                        disabled={busy}
-                        onClick={() => setUninstallOpen(true)}
+                      onCheckedChange={(enabled) =>
+                        void change(() =>
+                          client.setEnabled(
+                            current.packageId,
+                            current.revision,
+                            enabled,
+                          ),
+                        )
+                      }
+                    />
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            aria-label="技能包操作"
+                            variant="outline"
+                            size="icon"
+                          />
+                        }
                       >
-                        {current.uninstallPending ? "继续卸载" : "卸载"}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
+                        <MoreHorizontal />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {current.source === "local" ? (
+                          <DropdownMenuItem
+                            disabled={busy || current.uninstallPending}
+                            onClick={() => void pick(current)}
+                          >
+                            <RefreshCw />
+                            更新
+                          </DropdownMenuItem>
+                        ) : (
+                          <DropdownMenuItem
+                            disabled={
+                              busy ||
+                              current.uninstallPending ||
+                              !official?.installable ||
+                              official.version === current.version
+                            }
+                            onClick={() =>
+                              void change(() =>
+                                client.updateOfficial(
+                                  current.packageId,
+                                  current.revision,
+                                ),
+                              )
+                            }
+                          >
+                            <RefreshCw />
+                            更新
+                          </DropdownMenuItem>
+                        )}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          variant="destructive"
+                          disabled={busy}
+                          onClick={() => void uninstall(current)}
+                        >
+                          <Trash2 />
+                          {current.uninstallPending ? "继续卸载" : "卸载"}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                )}
               </header>
+              <PluginOperationProgress operation={selectedOperation} />
               {current.revoked ? (
                 <p role="alert">
                   此技能包的签名版本已撤销，无法启用。可更新到可信版本或卸载。
@@ -597,26 +671,6 @@ export function LocalPackagesPageContent({
             </>
           ) : official ? (
             <>
-              <Breadcrumb>
-                <BreadcrumbList>
-                  <BreadcrumbItem>
-                    <Button
-                      aria-label="返回技能"
-                      variant="link"
-                      onClick={() => {
-                        previewEpoch.current++;
-                        setSelected(undefined);
-                      }}
-                    >
-                      技能
-                    </Button>
-                  </BreadcrumbItem>
-                  <BreadcrumbSeparator />
-                  <BreadcrumbItem>
-                    <BreadcrumbPage>{official.name}</BreadcrumbPage>
-                  </BreadcrumbItem>
-                </BreadcrumbList>
-              </Breadcrumb>
               <header className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                   <Boxes
@@ -630,17 +684,36 @@ export function LocalPackagesPageContent({
                     </p>
                   </div>
                 </div>
-                <Button
-                  disabled={busy || !official.installable}
-                  onClick={() =>
-                    void change(() =>
-                      client.installOfficial(official.packageId),
-                    )
-                  }
-                >
-                  安装
-                </Button>
+                {operationPending && selectedOperation ? (
+                  <CatalogOperationAction
+                    operation={selectedOperation}
+                    onCancel={() =>
+                      void runtime
+                        ?.cancelOperation(selectedOperation.operationId)
+                        .catch(() =>
+                          toast.add({
+                            title: "取消结果尚未确认",
+                            type: "error",
+                            timeout: 6000,
+                          }),
+                        )
+                    }
+                  />
+                ) : (
+                  <Button
+                    disabled={busy || !official.installable}
+                    onClick={() =>
+                      void change(() =>
+                        client.installOfficial(official.packageId),
+                      )
+                    }
+                  >
+                    <Plus data-icon="inline-start" />
+                    安装
+                  </Button>
+                )}
               </header>
+              <PluginOperationProgress operation={selectedOperation} />
               <section aria-label="概览" className="space-y-3">
                 <h2 className="font-medium">概览</h2>
                 <Separator />
@@ -878,6 +951,7 @@ export function LocalPackagesPageContent({
             name={preview?.id ?? ""}
             description={preview?.description}
             markdown={preview?.markdown}
+            error={preview?.error}
             controlError={!!error}
             control={
               preview &&
@@ -904,28 +978,6 @@ export function LocalPackagesPageContent({
               ) : undefined
             }
           />
-          <AlertDialog open={uninstallOpen} onOpenChange={setUninstallOpen}>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>卸载技能包？</AlertDialogTitle>
-                <AlertDialogDescription>
-                  将移除应用管理的技能包副本，不会删除原始导入目录。
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel disabled={busy}>取消</AlertDialogCancel>
-                <AlertDialogAction
-                  disabled={busy}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    if (current) void uninstall(current);
-                  }}
-                >
-                  确认卸载
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
         </div>
       </main>
     </div>

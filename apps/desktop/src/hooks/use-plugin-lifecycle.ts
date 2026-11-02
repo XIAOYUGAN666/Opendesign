@@ -106,6 +106,7 @@ export function usePluginLifecycle(
   const refreshSkills = useCallback(async () => {
     if (!skillClient) return;
     const scope = active.current;
+    if (!scope || scope.disposed || scope.client !== client) return;
     const read = ++skillReads.current;
     const results = await Promise.allSettled([
       skillClient.list(),
@@ -148,7 +149,7 @@ export function usePluginLifecycle(
         ? "failed"
         : "ready",
     );
-  }, [skillClient, mergeOperation]);
+  }, [client, skillClient, mergeOperation]);
   const registerSkillOperation = useCallback(
     async (operation: PluginOperationV3) => {
       const scope = active.current;

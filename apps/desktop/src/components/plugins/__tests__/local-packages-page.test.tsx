@@ -150,7 +150,7 @@ test("skill cards and details use the shared compact presentation without a sync
   ).not.toBeInTheDocument();
 });
 
-test("uninstall asks for confirmation and keeps a pending result visible", async () => {
+test("uninstall submits directly and keeps an unconfirmed result visible", async () => {
   if (!window.PointerEvent)
     Object.defineProperty(window, "PointerEvent", {
       configurable: true,
@@ -173,9 +173,7 @@ test("uninstall asks for confirmation and keeps a pending result visible", async
   await userEvent.click(await screen.findByRole("button", { name: /First/ }));
   await userEvent.click(screen.getByRole("button", { name: "技能包操作" }));
   await userEvent.click(await screen.findByRole("menuitem", { name: "卸载" }));
-  await userEvent.click(
-    await screen.findByRole("button", { name: "确认卸载" }),
-  );
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   await waitFor(() => expect(client.uninstall).toHaveBeenCalledWith(id, 1));
   expect(await screen.findByText(/等待同步后完成卸载/)).toBeInTheDocument();
 });
@@ -365,4 +363,23 @@ test("filters packages by installation state and searches their names", async ()
     screen.queryByRole("button", { name: /First/ }),
   ).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: /Official/ })).toBeInTheDocument();
+});
+
+it("skill_detail_has_only_enabled_status_and_update_uninstall_menu", async () => {
+  const client = {
+    list: jest.fn().mockResolvedValue([pack]),
+    listAvailable: jest.fn().mockResolvedValue([]),
+  } as unknown as LocalPackagesClient;
+  render(<LocalPackagesPageContent client={client} />);
+  await userEvent.click(await screen.findByRole("button", { name: "First" }));
+  expect(screen.queryByText("启用技能包")).not.toBeInTheDocument();
+  expect(screen.getByText("已启用")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "技能包操作" }));
+  await screen.findByRole("menuitem", { name: "更新" });
+  expect(
+    screen.getAllByRole("menuitem").map((item) => item.textContent),
+  ).toEqual(["更新", "卸载"]);
+  expect(
+    within(screen.getByRole("menu")).getByRole("separator"),
+  ).toBeInTheDocument();
 });

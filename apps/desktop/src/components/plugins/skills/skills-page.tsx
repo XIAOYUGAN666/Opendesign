@@ -19,6 +19,13 @@ function SkillsContent() {
       client={runtime.localClient}
       initialView={view}
       routeCategory={params.get("category")}
+      selectedPackage={params.get("package")}
+      onSelectPackage={(id) =>
+        navigate("/plugins/skills", (next) => {
+          if (id) next.set("package", id);
+          else next.delete("package");
+        })
+      }
       onNavigateKind={(kind) => {
         if (kind === "plugin")
           navigate("/plugins", (next) => {

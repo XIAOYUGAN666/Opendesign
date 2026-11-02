@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useOptionalPluginRuntime } from "./plugin-runtime-provider";
+import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "@/components/ui/toast";
 import { FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SkillPreviewDialog } from "@/components/plugins/skills/skill-preview-dialog";
@@ -23,15 +26,46 @@ export function PluginSkillsPanel({
   readonly nativeRuntime: boolean;
   readonly onRefresh?: () => Promise<void>;
 }) {
-  const [loaded, setLoaded] = useState<{
-    client: PluginHostClient;
-    value: PluginSkillsV1;
-  }>();
-  const catalog = loaded?.client === client ? loaded.value : undefined;
+  const runtimeValue = useOptionalPluginRuntime();
+  const runtime = runtimeValue?.client === client ? runtimeValue : null;
+  const sharedCache = runtime?.cache;
+  const catalogKey = {
+    scope: runtime?.scope ?? "standalone",
+    source: "official",
+    packageId: plugin.packageId,
+    revision: plugin.revision,
+    digest:
+      plugin.presentation.interface?.presentationDigest ??
+      plugin.pluginVersion ??
+      null,
+    resource: "detail" as const,
+    identity: "bundled-skills",
+  };
+  const cachedCatalog = sharedCache?.peek<PluginSkillsV1>(catalogKey);
+  const [loaded, setLoaded] = useState<
+    | {
+        client: PluginHostClient;
+        value: PluginSkillsV1;
+        viewRevision: number;
+      }
+    | undefined
+  >(() =>
+    cachedCatalog
+      ? { client, value: cachedCatalog, viewRevision: plugin.revision }
+      : undefined,
+  );
+  const catalog =
+    loaded?.client === client &&
+    loaded.viewRevision === plugin.revision &&
+    loaded.value.packageId === plugin.packageId
+      ? loaded.value
+      : cachedCatalog;
   const [error, setError] = useState(false);
   const [pending, setPending] = useState(false);
   const [preview, setPreview] = useState<{
     id: string;
+    packageId: string;
+    viewRevision: number;
     markdown?: string;
     error?: boolean;
   }>();
@@ -41,14 +75,13 @@ export function PluginSkillsPanel({
     const current = ++generation.current;
     previewRequest.current += 1;
     if (plugin.installationState !== "notInstalled") {
-      void client
-        .listSkills(plugin.packageId)
+      const load = () => client.listSkills(plugin.packageId);
+      void (sharedCache ? sharedCache.read(catalogKey, load) : load())
         .then((value) => {
           if (generation.current === current) {
-            setLoaded({ client, value });
+            setLoaded({ client, value, viewRevision: plugin.revision });
             setError(false);
             setPending(false);
-            setPreview(undefined);
           }
         })
         .catch(() => {
@@ -58,25 +91,63 @@ export function PluginSkillsPanel({
     return () => {
       generation.current += 1;
     };
-  }, [client, plugin.packageId, plugin.revision, plugin.installationState]);
+  }, [
+    client,
+    sharedCache,
+    plugin.packageId,
+    plugin.revision,
+    plugin.installationState,
+  ]);
+  const activePreview =
+    preview?.viewRevision === plugin.revision &&
+    preview.packageId === plugin.packageId
+      ? preview
+      : undefined;
   const open = (id: string) => {
     if (!catalog) return;
     const current = generation.current;
     const request = ++previewRequest.current;
-    setPreview({ id });
-    void client
-      .readSkill({
-        packageId: plugin.packageId,
-        skillId: id,
-        expectedRevision: catalog.revision,
-      })
+    const key = {
+      scope: runtime?.scope ?? "standalone",
+      source: "official",
+      packageId: plugin.packageId,
+      revision: catalog.revision,
+      digest:
+        plugin.presentation.interface?.presentationDigest ??
+        plugin.pluginVersion ??
+        null,
+      resource: "skillContent" as const,
+      identity: id,
+    };
+    setPreview({
+      packageId: plugin.packageId,
+      id,
+      viewRevision: plugin.revision,
+      markdown: runtime?.cache.peek<string>(key),
+    });
+    const load = async () =>
+      (
+        await client.readSkill({
+          packageId: plugin.packageId,
+          skillId: id,
+          expectedRevision: catalog.revision,
+        })
+      ).markdown;
+    void (runtime ? runtime.cache.read(key, load) : load())
       .then((result) => {
         if (
           generation.current === current &&
           previewRequest.current === request
         )
           setPreview((previous) =>
-            previous?.id === id ? { id, markdown: result.markdown } : previous,
+            previous?.id === id
+              ? {
+                  id,
+                  packageId: plugin.packageId,
+                  viewRevision: plugin.revision,
+                  markdown: result,
+                }
+              : previous,
           );
       })
       .catch(() => {
@@ -85,7 +156,14 @@ export function PluginSkillsPanel({
           previewRequest.current === request
         )
           setPreview((previous) =>
-            previous?.id === id ? { id, error: true } : previous,
+            previous?.id === id
+              ? {
+                  id,
+                  packageId: plugin.packageId,
+                  viewRevision: plugin.revision,
+                  error: true,
+                }
+              : previous,
           );
       });
   };
@@ -103,10 +181,24 @@ export function PluginSkillsPanel({
         enabled,
       });
       const updated = await client.listSkills(plugin.packageId);
-      if (generation.current === current) setLoaded({ client, value: updated });
+      if (generation.current === current)
+        setLoaded({ client, value: updated, viewRevision: plugin.revision });
       await onRefresh?.();
+      if (generation.current === current)
+        toast.add({
+          title: enabled ? "技能已启用" : "技能已停用",
+          type: "success",
+          timeout: 3600,
+        });
     } catch {
-      if (generation.current === current) setError(true);
+      if (generation.current === current) {
+        setError(true);
+        toast.add({
+          title: "技能操作未完成，请重试",
+          type: "error",
+          timeout: 6000,
+        });
+      }
       await onRefresh?.().catch(() => undefined);
     } finally {
       if (generation.current === current) setPending(false);
@@ -114,7 +206,14 @@ export function PluginSkillsPanel({
   };
   if (plugin.installationState === "notInstalled") return null;
   if (error && !catalog) return <p role="alert">无法读取插件技能。</p>;
-  if (!catalog || catalog.skills.length === 0) return null;
+  if (!catalog)
+    return (
+      <section aria-label="技能" className="space-y-3">
+        <h3>技能</h3>
+        <Skeleton className="h-12 w-full" />
+      </section>
+    );
+  if (catalog.skills.length === 0) return null;
   return (
     <section aria-label="技能" className="flex flex-col gap-3">
       <h3 className="font-medium">技能 ({catalog.skills.length})</h3>
@@ -155,33 +254,36 @@ export function PluginSkillsPanel({
         ))}
       </ul>
       <SkillPreviewDialog
-        open={!!preview}
+        open={!!activePreview}
         onOpenChange={(open) => {
           if (!open) {
             previewRequest.current += 1;
             setPreview(undefined);
           }
         }}
-        title={preview?.id ?? ""}
-        name={preview?.id ?? ""}
+        title={activePreview?.id ?? ""}
+        name={activePreview?.id ?? ""}
         description={
-          catalog.skills.find((skill) => skill.skillId === preview?.id)
+          catalog.skills.find((skill) => skill.skillId === activePreview?.id)
             ?.description
         }
-        markdown={preview?.markdown}
-        error={preview?.error}
+        markdown={activePreview?.markdown}
+        error={activePreview?.error}
         controlError={error}
         control={
-          preview &&
-          catalog.skills.find((skill) => skill.skillId === preview.id) ? (
+          activePreview &&
+          catalog.skills.find((skill) => skill.skillId === activePreview.id) ? (
             <Switch
-              aria-label={`启用技能 ${preview.id}`}
+              aria-label={`启用技能 ${activePreview.id}`}
               checked={
-                catalog.skills.find((skill) => skill.skillId === preview.id)
-                  ?.enabled ?? false
+                catalog.skills.find(
+                  (skill) => skill.skillId === activePreview.id,
+                )?.enabled ?? false
               }
               disabled={!nativeRuntime || !plugin.enabled || pending}
-              onCheckedChange={(enabled) => void change(preview.id, enabled)}
+              onCheckedChange={(enabled) =>
+                void change(activePreview.id, enabled)
+              }
             />
           ) : undefined
         }

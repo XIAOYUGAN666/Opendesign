@@ -169,11 +169,11 @@
 
 **Interfaces:** Consumes Task 2 `LocalPackagesClient`、Task 5 cache、Task 7 card。保留 `pick(targetPackageId|null)`、`preview(token,skillId)`、`confirm(token,digest,expectedRevision)`、`reconcileConfirmation(token,digest)`、`setEnabled(...)`、`setSkillEnabled(...)`、`readSkill(...)` 和 `SkillMarkdown` 当前安全 contract。Produces 同框架技能详情，更新/卸载菜单和无文字 switch，不新增技能连接协议。
 
-- [ ] **先写测试**：已安装技能只出现“已启用/已停用”，更多只有更新/分隔/卸载，无 reconnect/settings；父包停用/恢复保留子技能偏好。pick 取消不报安装失败；候选确认必须显式信任；确认超时先 reconcile，不重复提交；本机更新走替换候选，官方更新用 Host operation。Markdown frontmatter/raw HTML/图片/外链不可变成执行/导航入口；关闭 preview 归还焦点且不取消当前安装。
-- [ ] **运行定位失败**：`pnpm exec jest --runInBand --runTestsByPath src/components/plugins/__tests__/local-packages-page.test.tsx src/components/plugins/__tests__/plugin-skills-panel.test.tsx src/components/plugins/__tests__/skill-preview-dialog.test.tsx`。
-- [ ] **实现技能组合**：沿 Task 8 相同 fixed breadcrumb、头部布局、安装进度、无文字 switch 和菜单样式；移除“启用技能包”可见文字，保留可访问名和 Toast。技能内容 Dialog 约 674px、可滚动，与 560px 设置 Dialog 分职责；使用同一 overlay roles。上传只接原生 policy 支持格式，候选取消与 operation cancel 严格区分，不因为原型 ZIP 加新 intake。包内技能保持原包身份与偏好 owner，不展开成重复市场包。
-- [ ] **重跑验证**：上述测试及 `src/lib/plugins/__tests__/local-packages.test.ts` 通过；缓存 key 绑定 source/package/digest/skillId，更新后旧 Markdown 不回流。未知同步结果显示恢复入口，不以 Toast 自动消失代表已生效。
-- [ ] **提交此切片**：`feat: align skill detail and trusted import interactions`。
+- [x] **先写测试**：已安装技能只出现“已启用/已停用”，更多只有更新/分隔/卸载，无 reconnect/settings；父包停用/恢复保留子技能偏好。pick 取消不报安装失败；候选确认必须显式信任；确认超时先 reconcile，不重复提交；本机更新走替换候选，官方更新用 Host operation。Markdown frontmatter/raw HTML/图片/外链不可变成执行/导航入口；关闭 preview 归还焦点且不取消当前安装。
+- [x] **运行定位失败**：`pnpm exec jest --runInBand --runTestsByPath src/components/plugins/__tests__/local-packages-page.test.tsx src/components/plugins/__tests__/plugin-skills-panel.test.tsx src/components/plugins/__tests__/skill-preview-dialog.test.tsx`。
+- [x] **实现技能组合**：沿 Task 8 相同 fixed breadcrumb、头部布局、安装进度、无文字 switch 和菜单样式；移除“启用技能包”可见文字，保留可访问名和 Toast。技能内容 Dialog 约 674px、可滚动，与 560px 设置 Dialog 分职责；使用同一 overlay roles。上传只接原生 policy 支持格式，候选取消与 operation cancel 严格区分，不因为原型 ZIP 加新 intake。包内技能保持原包身份与偏好 owner，不展开成重复市场包。
+- [x] **重跑验证**：上述测试及 `src/lib/plugins/__tests__/local-packages.test.ts` 通过；缓存 key 绑定 source/package/digest/skillId，更新后旧 Markdown 不回流。未知同步结果显示恢复入口，不以 Toast 自动消失代表已生效。
+- [x] **提交此切片**：`feat: align skill detail and trusted import interactions`。
 
 ## Task 11：渲染、原生证据与长期文档收敛
 
