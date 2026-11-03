@@ -2,15 +2,18 @@
 
 ## 统一目录 UI 原生复验（2026-11-03）
 
-本节只记录当前目录改造的证明范围；历史原生记录不能作为本次改造自动通过的证据。Rust 临时目录/合成进程和浏览器 fixture 分别验证事务与呈现；本节实机项目未验证。不得操作用户已有安装、凭据或工程模型来补齐结果。
+使用独立 app identifier/private data、UUID 临时 PostgreSQL 数据库、真实 API/Agent child 和当前生产静态导出；未接管用户的 Desktop。数据库连接仅从 API Server 本机 `.env` 在 helper 内存中派生，不打印凭据、不迁移业务库。下列结果不继承历史工程验收。
 
-- [ ] 独立 app data 下从官方签名市场安装，确认默认停用；进度来自实际字节和阶段。
-- [ ] 可取消阶段取消后，原操作拥有的候选被清理；不可取消阶段不提供可兑现取消；更新取消保留旧摘要与偏好。
-- [ ] 中断/重启重读原 operation，unknown/清理失败不假报取消或成功；其他包未改变。
-- [ ] 原生 picker 取消、候选显式信任和原包替换；未确认候选不进入 Agent。
-- [ ] 独立测试 Credential Manager slot 已配置时留空保存不写/删；新值不进入日志或前端缓存。
-- [ ] WebView 100%/125%/150% 缩放、sticky/菜单/Dialog/Toast 层级、键盘焦点与滚动 gutter。
-- [ ] 真实软件运行时仅执行有界只读连接/重连，记录 Host lastVerifiedAt；不写模型、不计算。
+- [x] 官方签名 RFEM 0.1.3 完整安装：实际下载总量 171,802,422 bytes，观察 downloading → extracting → verifying → publishing → completed；Host 最终 succeeded，enabled=false。下载到 100% 后仍展示校验／发布，未提前报完成。制品含 11,506 个文件，本机解压、复制与复验耗时较长。
+- [x] 下载取消：operation `8f85f940-7af3-4deb-bb26-84370ac920ee` 在下载 7,314 bytes 后确认 cancelled／operationCancelled；下载目录零文件，包仍未安装。完整安装后 downloads/staging 均零文件；发布阶段 canCancel=false。
+- [x] 正常退出／重启：成功安装 operation `d4a2b511-29dd-461b-ab2a-5b8c9691dc86` 和取消记录被重读，0.1.3 仍安装且停用，没有重放取消操作。此项不证明任意硬杀、断电或清理失败。
+- [x] Windows picker 取消及静态测试技能预览／显式信任、默认停用、启停和卸载；见[技能原生验收](skill-catalog-tauri-checklist.md)。来源文件保留，未选择用户文件。
+- [x] WebView 官方 setZoom 的 100%／125%／150% 下 viewport 分别为 1280×840、1024×672、853×560，均无横向溢出；设置 Dialog 实测宽 560px、z=50。菜单更新／重新连接／设置／分割线／卸载次序正确。完整 sticky／焦点／Toast 最终几何由浏览器 25 项回归覆盖；不将 WebView zoom 称为 Windows 全局 DPI。
+- [ ] 本轮未写入或删除 Credential Manager Key：读取 presence 为 configured=false、revision=0；未配置时空保存不可提交。slot 由 source/package/field 定位，不按测试 app identifier 隔离，因此没有为了覆盖配置分支写入假 Key。已配置留空保留由 Jest／browser 证明，不计为本轮原生通过。
+- [ ] 当前市场目标与安装版本相同，未执行原生旧版→新版更新取消；旧包摘要、启用偏好保留及发布竞争由 Rust owner tests 覆盖。
+- [ ] 本轮未进行 RFEM/Rhino 工程连接或工具执行。重新连接入口已触发加载提示；缺少 Key，不把该反馈计为连接成功，也没有新的 lastVerifiedAt 或模型／计算结果。
+
+完整回归及无关失败见[统一目录测试](../../../../docs/development/testing.md#插件与技能统一目录)。production 安装包、全局系统 DPI 和任意硬杀持久性仍需独立验收。
 
 Current unified-plugin acceptance: pending (2026-10-18).
 

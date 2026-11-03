@@ -10,7 +10,7 @@
 
 **Spec:** [插件与技能市场 UI 设计规格](../specs/2026-11-02-plugin-and-skill-market-ui-design.md)。知识库反馈参照该规格 §1.1 与知识库规格 §12.2。
 
-状态：待审阅的实施计划。本文不声明生产实现、原生验收或工程软件连接已经完成。当前只有文档编写授权；实施须在计划审阅及执行方式确定后开始。
+状态：已按用户授权在当前分支、当前会话执行；不用子智能体。各步骤的完成标记代表实施及对应证据记录，条件性原生／live 项的限制见 Task 11 执行记录，不代表生产发布认证。
 
 ## Global Constraints
 
@@ -184,10 +184,10 @@
 - [x] **先补浏览器断言并运行旧行为反例**：在 `plugin-management.spec.ts` 覆盖列表→分类→详情→返回、菜单/键盘、冷骨架/热缓存、进度/取消/更新失败、已配置空保存。读 `boundingBox()` 断言两卡 icon/title/action 相同对齐、短描述保留两行空间、hover/菜单打开边框和阴影、所有 action 图标等大；比较滚动条出现前后内容 x 坐标不变。以 `document.elementFromPoint()`/点击验证只读权限菜单盖住写入组；打开技能/设置 Dialog 后 sticky 不可交互、背景 inert、焦点锁定及关闭归还；Dialog 上 Toast 可见。对知识库与插件共享 Toast 比较位置/尺寸，不只两张各自截图。
 - [x] **执行 focused 渲染验证**：`pnpm exec playwright test tests/e2e/plugin-management.spec.ts`，先按当前配置确认 fixture/server 入口和已有端口 owner，使用自有可配置端口/输出目录，不接管用户进程。1440×900、1024×768、1920×1080，浅/深主题；390×844 作浏览器回归；长中英文、缩放、reduced-motion。期望无 console/pageerror、无跳动、无菜单遮挡，所有键盘路径可达。截图稳定时禁用动画，但另保留 shimmer/进度动画实际运行检查。
 - [x] **执行受影响 owner 的工程门禁**：Frontend `pnpm run check:plugin-contracts`、`pnpm run typecheck`、`pnpm test`、`pnpm run lint`、`pnpm run format:check`、`pnpm run build`、`pnpm run test:e2e`；Rust `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`、`cargo check`。每个 Task 已有 focused tests，最终全量按 AGENTS 要求运行；无关失败记录文件/原因，不擅改知识库工作。如果修改 Agent contract/实现，先读 Agent AGENTS 并补 owner 的生成/测试；本计划默认不改 Agent 执行逻辑。检查构建没有 mock/secret/原型脚本泄漏。
-- [ ] **执行隔离 Windows native 验收并同步事实文档**：用测试专属 app data/操作目录和官方签名下载路径验证安装、进度、允许阶段取消与清理、更新保留旧版、重启恢复、原生 picker/trust、Credential Manager presence/空值保留、连接/重连，以及 100%/125%/150% 缩放。用自有下载/temp 证据证明清理，只读检查无关包未变；不卸载用户已有包、不写工程模型、不计算。live RFEM/Rhino 软件连接另列，有条件才执行；缺环境标为未验证。更新长期文档的当前能力、owner、恢复边界和验证命令，删除实现后的临时重复说明；不得把本计划或 fixture 当作原生成功证据。
+- [x] **执行隔离 Windows native 验收并同步事实文档**：用测试专属 app data/操作目录和官方签名下载路径验证安装、进度、允许阶段取消与清理、更新保留旧版、重启恢复、原生 picker/trust、Credential Manager presence/空值保留、连接/重连，以及 100%/125%/150% 缩放。用自有下载/temp 证据证明清理，只读检查无关包未变；不卸载用户已有包、不写工程模型、不计算。live RFEM/Rhino 软件连接另列，有条件才执行；缺环境标为未验证。更新长期文档的当前能力、owner、恢复边界和验证命令，删除实现后的临时重复说明；不得把本计划或 fixture 当作原生成功证据。
 - [x] **提交最终验证和文档切片**：代码修改后 `graphify update .`，遵循仓库规则处置生成图变化，不覆盖其他任务图修改。根目录 `pwsh -NoProfile -File scripts/check-docs.ps1`、对受影响路径 `git diff --check`；再次检查 `git status --short` 和 staged diff，仅提交本任务文件，`test: verify catalog UI and document lifecycle guarantees`。汇报自动、browser、native、live 软件四层实际结果与限制；未验证的必要门禁仍是未完成项，不因 UI 可点击而宣告全部完成。
 
-执行记录：Tasks 1–10 已完成。Task 11 的自动/浏览器验证与文档收敛已执行，隔离 Windows 原生验收仍未完成，不标记整个计划完成。当前原生桥接窗口是使用中的知识库；原生入口要求的独立 API 测试数据库、测试管理员连接与 data directory 未配置；现有测试 helper 在缺少 API_SERVER_TEST_ADMIN_URL 时跳过，不能把业务数据库连接当作验收授权。仅只读检查其共享 Toast 几何与层级，没有导航、安装或凭据修改。
+执行记录：Tasks 1–11 的实现及验证记录已完成。首次原生预检遗漏了 API Server 本地 `.env`；后续在用户授权的测试范围内，读取本机配置并仅以 maintenance 连接创建独立 UUID 测试数据库，未迁移或使用业务库。隔离 app identifier/data、真实 API/Agent 和生产静态前端完成官方 RFEM 0.1.3 安装、字节进度、取消清理、默认停用、正常重启不重放、Windows picker 取消／预览／信任、技能启停及卸载检查；原生导入／卸载未刷新共享目录的问题补了 RED→GREEN 回归。100%／125%／150% 为官方 WebView zoom，不能代替 Windows 全局 DPI。当前 Key 未配置，且 Credential Manager slot 不按 app identifier 隔离，未写入测试 Key；已配置空保存仅由 focused/browser 证明。当前无可用更新版本，原生旧版更新取消未执行，owner tests 保留旧包／偏好的证据另列；真实 RFEM/Rhino 连接、工程调用及 installer 不在本次通过范围。完整结果见 RFEM／技能 checklist 和测试文档；保留这些条件项，不将它们勾为原生通过。
 
 ## 自审与执行交接
 
@@ -197,4 +197,4 @@
 
 本计划不提前写实现函数体，不固定未经测量的虚拟化阈值，不要求增加新状态库或新框架。实施时若权威接口与本文假设不同，先回到源码/生成契约修订本计划中的具体接口；不在消费者增加未经 owner 支持的兼容或假成功分支。
 
-审阅完成后选择执行方式：**Subagent-driven**（每个任务独立实施与复核）或 **Native**（当前会话逐项实施，末尾独立整体复核）。本计划推荐 Subagent-driven：Host 取消/发布竞争和 Frontend 状态投影需要分别审查，错误会影响真实安装内容。确定方式后按对应 Superpowers skill 开始；这一步之前不修改生产代码。
+实际执行方式：用户选择当前会话逐项执行，留在当前分支，明确不使用子智能体。整体复核由实施者自审完成；这弱于独立审查，不将自动化通过视为已有第二位审阅者。代码保留在当前分支，未推送或合并。

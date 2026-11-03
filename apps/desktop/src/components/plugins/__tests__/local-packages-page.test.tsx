@@ -2,6 +2,12 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { LocalPackagesPageContent } from "@/components/plugins/skills/local-packages-page";
 import type { LocalPackagesClient } from "@/lib/plugins/local-packages";
+import * as runtimeProvider from "@/components/plugins/plugins/plugin-runtime-provider";
+
+jest.mock("@/components/plugins/plugins/plugin-runtime-provider", () => ({
+  ...jest.requireActual("@/components/plugins/plugins/plugin-runtime-provider"),
+  useOptionalPluginRuntime: jest.fn(() => null),
+}));
 
 const id = "local-9af13617-15fa-4ab8-8e3c-a261372c70cd";
 const token = "9af13617-15fa-4ab8-8e3c-a261372c70cd";
@@ -38,6 +44,72 @@ const pack = {
   version: null,
   skills,
 };
+
+test("trusted import refreshes the owning runtime instead of only standalone state", async () => {
+  const client = {
+    pick: jest.fn().mockResolvedValue(candidate),
+    confirm: jest.fn().mockResolvedValue({ package: pack, synced: true }),
+  } as unknown as LocalPackagesClient;
+  const refreshSkills = jest.fn().mockResolvedValue(undefined);
+  const runtimeHook = jest.mocked(runtimeProvider.useOptionalPluginRuntime);
+  runtimeHook.mockReturnValue({
+    localClient: client,
+    skillPackages: [],
+    availableSkills: [],
+    skillsPhase: "ready",
+    refreshSkills,
+    takeSkillUpload: () => false,
+    operations: {},
+    quickActions: {},
+  } as unknown as NonNullable<
+    ReturnType<typeof runtimeProvider.useOptionalPluginRuntime>
+  >);
+  try {
+    render(<LocalPackagesPageContent client={client} />);
+    await waitFor(() => expect(refreshSkills).toHaveBeenCalledTimes(1));
+    await openUpload();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "确认信任并导入" }),
+    );
+    await waitFor(() => expect(client.confirm).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(refreshSkills).toHaveBeenCalledTimes(2));
+  } finally {
+    runtimeHook.mockReturnValue(null);
+  }
+});
+
+test("completed uninstall refreshes the owning runtime catalog", async () => {
+  const client = {
+    uninstall: jest.fn().mockResolvedValue({ removed: true }),
+  } as unknown as LocalPackagesClient;
+  const refreshSkills = jest.fn().mockResolvedValue(undefined);
+  const runtimeHook = jest.mocked(runtimeProvider.useOptionalPluginRuntime);
+  runtimeHook.mockReturnValue({
+    localClient: client,
+    skillPackages: [pack],
+    availableSkills: [],
+    skillsPhase: "ready",
+    refreshSkills,
+    takeSkillUpload: () => false,
+    operations: {},
+    quickActions: {},
+  } as unknown as NonNullable<
+    ReturnType<typeof runtimeProvider.useOptionalPluginRuntime>
+  >);
+  try {
+    render(<LocalPackagesPageContent client={client} />);
+    await waitFor(() => expect(refreshSkills).toHaveBeenCalledTimes(1));
+    await userEvent.click(screen.getByRole("button", { name: /First/ }));
+    await userEvent.click(screen.getByRole("button", { name: "技能包操作" }));
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "卸载" }),
+    );
+    await waitFor(() => expect(client.uninstall).toHaveBeenCalledWith(id, 1));
+    await waitFor(() => expect(refreshSkills).toHaveBeenCalledTimes(2));
+  } finally {
+    runtimeHook.mockReturnValue(null);
+  }
+});
 
 test("previews every candidate before one package trust confirmation", async () => {
   const client = {

@@ -1,5 +1,15 @@
 # 技能目录原生 Tauri 验收
 
+## 统一目录复验（2026-11-03）
+
+本轮使用独立 app identifier/private data、真实 API/Agent 与生产静态前端；不复用用户知识库窗口。通过 Windows 原生目录选择器选择本次创建的静态技能，先预览内容、再显式信任；未通过 WebView 传入文件路径。取消选择器没有生成安装包。导入后默认“已停用”，开启／关闭成功，菜单只有更新和分割线下的卸载；正常重启保留停用偏好。卸载仅移除受管副本，两个测试来源 `SKILL.md` 均仍存在。
+
+真实操作发现共享 runtime 下导入、卸载仅更新 standalone snapshot，导致目录显示滞后；两项回归先失败，再改为交易后重读原 runtime。focused Jest 36 项及插件／技能 browser 25 项通过；该修复未增加第二状态 owner。官方包跨版本更新取消仍由 Rust owner tests 覆盖，没有将本地可信导入冒充官方签名市场安装。测试不调用模型或工程工具。
+
+最终生产构建再次经原生 picker 导入同一测试来源：未手动刷新即进入新详情；卸载后卡片立即消失。受管技能文件 0、保留来源文件 2、downloads/staging 文件均 0。RFEM 包内技能 Dialog 实测宽 674px、z=50，中心命中 Dialog 内容，未被展开的工具 sticky 覆盖。验收实例已正常退出，UUID 测试数据库已删除，测试 bridge 端口已关闭，原有用户 Desktop 仍运行。隔离 app data 内保留的停用签名包不属于用户安装，也不是 installer 验收。
+
+## 历史验收
+
 最后核实：2026-09-26。以下是开发态 `pnpm tauri dev` 的真实 Windows WebView 观察；浏览器 fixture 和单元测试不计入原生结果。
 
 | 检查项                        | 结果     | 证据与限制                                                                                                                                                                                                           |

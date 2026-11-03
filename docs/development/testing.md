@@ -460,6 +460,8 @@ Desktop 对应 focused tests 为 `task-index.test.tsx`、`scoped-task-read.test.
 
 `pnpm exec playwright test tests/e2e/plugin-management.spec.ts` 使用明确的 test-only plugin adapter；四种窗口尺寸及浅/深主题、菜单、焦点、取消、设置与工具权限测试均为浏览器证据。它不证明原生文件下载清理、Credential Manager 或真实 RFEM/Rhino 连接。Rust `plugin_skill_operations`、`plugin_installer`、`plugin_maintenance`、`plugin_download` 和 manager fixtures 分别覆盖签名事务、取消、恢复与默认停用。需要运行状态的 fixture 必须显式启用，不能依赖安装副作用。资源有限时使用自有 CARGO_TARGET_DIR、`-j 1`，不得停止用户的 Desktop。
 
-本轮原生 WebView 的隔离安装/取消、系统缩放和真实软件连接结果以 RFEM/Rhino checklist 中新增的目录验收区为准；历史原生记录不可自动继承为新 UI 验收。全量门禁中的无关失败与忽略项需独立记录。
+本轮原生 WebView 的隔离安装/取消、缩放和真实软件连接结果以 RFEM/Rhino checklist 中新增的目录验收区为准；历史原生记录不可自动继承为新 UI 验收。全量门禁中的无关失败与忽略项需独立记录。
 
 2026-11-03 自动验证：Rust 库测试 309 passed / 20 ignored，41 个集成 target 合计 270 passed / 13 ignored，doc test 0；fmt、all-target clippy 与 check 通过。Desktop 静态导出、类型/生成契约检查通过；全量 Jest 794 passed / 1 failed，失败是既有 Conversation layout 缺少 SidePanelProvider；全量格式检查剩六个聊天/tsconfig 文件，全量 lint 为零错误、四个既有警告。标准 Playwright 的一次全量为 81 passed / 6 failed / 3 skipped；其中两个旧技能入口测试已迁移并定向通过，剩余四项涉及聊天、引用和知识库拖动。插件/技能最终定向 25 passed，覆盖两类市场、主题/窄屏/缩放、菜单层级、共享 Toast、缓存、取消、更新失败、权限隔离与可信上传；这些结果及未完成的原生项目不与上述全量数字混计。
+
+同日原生补验从 API Server 本地 `.env` 的 loopback PostgreSQL 配置在 helper 内存中派生 maintenance 连接，仅创建、迁移及删除独立 `api_server_test_<uuid>`；未使用业务库。以独立 app identifier/data 启动真实 API/Agent 和当前生产静态导出，完成官方 RFEM 0.1.3（171,802,422 bytes）的取消清理、完整签名安装、默认停用、正常退出／重启不重放，以及 Windows picker 的取消、静态技能预览／显式信任／启停／卸载。导入和卸载未刷新共享目录的原生反例补为两项 RED→GREEN；对应组件／lifecycle focused Jest 36 passed。生产前端重新构建，native helper 使用相对 `frontendDist` 指向该次自有静态输出，不能误用旧 `out/`。只执行官方 WebView zoom 的 100%／125%／150%（无横向溢出），未改变系统 DPI。Key presence 未配置，且 slot 不按 app identifier 隔离，故不写假 Key；配置后空保存、旧版跨版本更新取消、硬杀和真实工程连接仍按各自 checklist 保留限制。

@@ -291,6 +291,9 @@ export function LocalPackagesPageContent({
         ),
         result.package,
       ]);
+      // Production reads from the shared runtime; the local snapshot only serves
+      // standalone consumers. Re-read the owner after the trust transaction.
+      if (runtimeRefresh) await runtimeRefresh();
     } catch (caught) {
       setError(message(caught));
     } finally {
@@ -457,6 +460,7 @@ export function LocalPackagesPageContent({
           timeout: 6000,
         });
       }
+      if (runtimeRefresh) await runtimeRefresh();
     } catch (caught) {
       setError(message(caught));
       toast.add({
