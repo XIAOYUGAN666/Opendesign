@@ -401,6 +401,7 @@ async def test_api_client_uses_thread_task_overlay_contract_and_validates_identi
             body = __import__("json").loads(request.content)
             assert body["expectedOverlayVersion"] == 3
             assert body["logicalRunId"] == str(logical_run_id)
+            assert body.get("leaseId") == str(lease_id)
             assert body["operations"][0]["kind"] == "add"
             return httpx.Response(
                 201,
@@ -449,6 +450,7 @@ async def test_api_client_uses_thread_task_overlay_contract_and_validates_identi
 
     stage, operation_map = await client.stage_workspace_task_overlay(
         task_id,
+        lease_id=lease_id,
         expected_overlay_version=3,
         logical_run_id=logical_run_id,
         interrupt_id=None,

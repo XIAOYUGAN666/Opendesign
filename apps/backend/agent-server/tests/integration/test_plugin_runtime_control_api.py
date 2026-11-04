@@ -477,6 +477,11 @@ def test_official_sdk_attempt_read_uses_production_auth_and_exact_thread_binding
     auth_path = application / "app/security/auth.py"
     with auth_path.open("a", encoding="utf-8") as source:
         source.write('''
+# Production's HTTP application imports the approval graph during startup.
+# This minimal graph fixture must preload the same module before Store auth
+# runs on the guarded event loop; no authorization handler is replaced.
+from app.agent.params.middleware.approval.gate import ATTEMPT_NAMESPACE as _startup_attempt_namespace
+
 async def _fixture_binding(binding):
     import asyncio
     from pathlib import Path

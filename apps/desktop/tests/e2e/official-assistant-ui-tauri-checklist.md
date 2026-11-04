@@ -85,3 +85,27 @@ node tests/e2e/compatibility/scoped-values-replay.mjs
 当前 GRAPH_SCHEMA_VERSION 和服务器严格准入保留：客户端不能伪造标记，缺失/不匹配不能 run/resume/state write。正常读取、加载失败、Workspace 权限、审批以及原生子会话 ReadonlyThreadProvider 保留。不得为此清空数据库、取消任务、删除 Workspace/知识库/真实记录或改写 checkpoint。
 
 本轮仅执行静态/类型、单元及现有合成浏览器验收；不执行真实 Windows Tauri、Provider、知识服务、长期 checkpoint 或版本切换验收。以下历史记录不再构成旧版本兼容的现行要求。
+
+## ADS 设计系统接入的原生复核（2026-11-04）
+
+本节只记录当前代码的设计系统采用证据，不取代上文运行机制、真实 Provider 和工程操作的独立验收。规范入口为 [Foundations](../../docs/design-system-foundations.md)、[Components](../../docs/design-system-components.md) 和 [项目采用](../../docs/design-system.md)。本次未创建产品预览或新路由。
+
+- [x] 当前 `pnpm run tauri dev` 构建并运行实际 debug Desktop；Tauri MCP 验证窗口 OpenDesign 品牌、同源 Atlassian Sans 字体、标题栏与全局通知的共同高度角色。
+- [x] 原生插件目录、真实 RFEM／Rhino 品牌与独立就绪状态、详情和技能弹窗；明暗主题、1280×840 与 820×620、最大化／还原／关闭；未执行安装、凭据更新或软件操作。
+- [x] 实际 WebView Body 为官方 body 字体，弹窗标题采用 heading.small；通知 top 为 56px、标题栏为 40px；窄窗口无文档级水平溢出。
+- [x] Computer Use 的实际 OS Unicode 输入“设计校验”、Ctrl+A 和 Backspace 在搜索框生效；这不代表已验证中文输入法候选／composition。
+- [x] 技能上传打开真实原生“选择文件夹”窗口，没有选择或导入内容。取消输入的工具调用报告 geometry 错误；随后独立窗口枚举证实选择器关闭，页面无候选确认或虚假成功。此处保留工具返回错误，不冒称每个自动化调用成功。
+- [x] 续验恢复现有 Docker Desktop 与 `postgres_opendesign`、`qdrant_opendesign` 容器后，API 和 Agent 均 ready。原超时原因是 PostgreSQL 5432 无监听；未修改 timeout、凭据、数据库内容或迁移版本。知识库刷新后恢复既有两项数据。
+- [x] 依赖就绪后关闭本次 Desktop 并重新 `pnpm run tauri dev`，无手动 retry，API／Agent 自动 ready，空白对话显示正常，验证冷启动而非仅重试成功。
+- [x] 搜索框与 assistant-ui 聊天框均以真实 OS `n`、`i` 按键出现中文候选并用空格提交“你”；实际 WebView 记录 compositionstart、compositionupdate 与 compositionend，聊天框保留中文草稿。搜索框合成文本与聊天框中文分别完成 Ctrl+A／Ctrl+X／Ctrl+V，清空及恢复结果符合预期；未读取用户原有剪贴板内容。
+- [x] 选择既有测试项目后，原生聊天通过当前 DeepSeek Flash／High 配置发送一条明确禁止工具及文件操作的合成消息，实际返回“原生验收通过”。保留此验收会话；该结果只证明本次文本运行，不代表任意工具、审批恢复或工程操作成功。
+- [x] 经用户明确批准，在一次性实例安装官方签名 RFEM 0.1.3（171,802,422 字节；SHA-256 `663ef65c1b45b994541210e0fbadb4e322bfc2144011e189e67848d3dcce30f1`），真实 operation 成功，安装后停用、无 Key，正常重启仍保留原成功回执和版本。静态无工具／脚本技能包经真实文件夹 picker、内容 hash 核对和信任确认导入，重启后摘要与公开读取内容一致。未改变日常包状态。
+- [x] 新官方 ApprovalCard 使用生产静态页面、真实 Tauri／API／Agent 和隔离 PostgreSQL 0011：拒绝不写文件；一次允许后拒绝余项仅写一次 `approved\n`（9 字节）；会话内精确授权两次写入共 18 字节。刷新与切页保留精确 pending；同 tick 重复激活仅一次恢复；Card 位于 Composer 区域，3 个决定、0 全屏 dialog、0 多余控制。模型／E2B 为受控边界，不代表 live Provider 或工程操作。
+- [x] 最终 Card 经官方 Computer Use 原生 Size 菜单和右边拖动，在 871×611 窗口无文档横向溢出，三个按钮换行后仍可达；随后最大化窗口，以允许的 Tauri WebView zoom 100%／125%／150% 验证实际 DPR 和几何。CDP 在实际 WebView 检查 System light／dark 和 reduced motion，恢复媒体与 zoom 后继续拒绝并验证无写入。没有改变 Windows 全局 DPI／主题。
+- [x] 日常库在用户明确许可后由维护命令升级 0011；可空 stage lease 外键不猜测历史回填。当前整进程重启丢失冻结 scope 的 pending 只可读、恢复拒绝，是既有 fail-closed 边界；页面刷新恢复通过不外推为任意进程续跑。
+
+MinerU ingestion／Qdrant 检索、MSI 安装器及真实工程软件运行不属于此次新增验收；数据库和 Qdrant 容器启动不证明这些业务事务。
+
+本次真实壳层之外，Chrome 测试直接导入生产共享组件并消费实际 CSS，单独验证主题、对比、焦点、Portal、通知分组和排序键盘行为；这些结果不等于完整读屏／WCAG 或原生运行验收。
+
+最终日常冷启动（2026-11-04）：默认 `ai.opendesign.desktop`，未启用测试环境变量，加载当前生产静态页面。Tauri metadata、原生 PID／binary 与 bridge 身份核对后，API／Agent 均自动 ready；实际知识库 2 项、既有 372 分块文档可读。body 为 Atlassian Sans 14px／20px／400，无文档横向溢出；真实更多菜单 Escape 后回到同一 trigger，console error 查询为空。该实例使用日常维护后的 0011，不复用隔离测试数据库。

@@ -68,7 +68,7 @@ export function ChunkContent({
         })
       : null;
   return (
-    <div className="flex min-w-0 flex-col gap-3 text-sm leading-7">
+    <div className="flex min-w-0 flex-col gap-3 text-body">
       {visual.map((asset) => (
         <ChunkImage key={asset} assetId={asset} {...context} />
       ))}
@@ -103,7 +103,7 @@ export function ChunkContent({
       ) : null}
       {text !== null ? (
         content.kind === "code" ? (
-          <pre className="max-w-full overflow-x-auto rounded-md bg-muted/60 p-3 font-mono text-xs whitespace-pre">
+          <pre className="max-w-full overflow-x-auto rounded-[var(--ds-radius-medium)] bg-muted p-3 text-code whitespace-pre">
             <code>{shortened ? text.slice(0, 600) + "…" : text}</code>
           </pre>
         ) : (
@@ -177,7 +177,7 @@ function ChunkImage({ assetId, ...context }: Context & { assetId: string }) {
     <img
       src={image}
       alt="原文图像"
-      className="mx-auto h-auto max-w-full rounded-md object-contain"
+      className="mx-auto h-auto max-w-full rounded-[var(--ds-radius-medium)] object-contain"
     />
   );
 }

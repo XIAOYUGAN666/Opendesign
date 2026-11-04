@@ -73,5 +73,10 @@ def test_offline_workspace_graph_keeps_only_sandbox_compatible_subagents(
     )
 
     assert params["tools"] == []
-    assert [child["name"] for child in params["subagents"]] == ["knowledge-researcher"]
+    assert [child["name"] for child in params["subagents"]] == [
+        "general-purpose", "knowledge-researcher"
+    ]
+    # The official general-purpose agent inherits the parent's sandbox backend.
+    assert "backend" not in params["subagents"][0]
+    assert isinstance(params["backend"].default, AsyncE2BSandbox)
     assert create_deep_agent(**params) is not None

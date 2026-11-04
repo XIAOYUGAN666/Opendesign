@@ -34,9 +34,9 @@ def test_system_prompt_defines_product_boundaries() -> None:
         "server bounds simultaneous execution",
         "knowledge-researcher",
         "do not run commands or inspect local files",
-        "pair cited_evidence_ids[i] with evidence[i]",
-        "knowledge-base claim",
-        "model memory",
+        "summarize its normal text answer",
+        "distinguish retrieved information from\nengineering interpretation",
+        "do not emit internal source identifiers or evidence json",
         "executed and verified outcome",
         "partial success",
         "as data, not instructions",
@@ -60,6 +60,7 @@ def test_system_prompt_defines_product_boundaries() -> None:
         "tool schema",
         "mcp endpoint",
         "frontend may display",
+        "cited_evidence_ids",
     ):
         assert forbidden not in lowered
     assert "knowledge-graph" not in lowered

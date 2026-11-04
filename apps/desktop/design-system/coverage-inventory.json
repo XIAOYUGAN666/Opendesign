@@ -1,0 +1,1343 @@
+{
+  "schemaVersion": 1,
+  "source": "docs/superpowers/specs/2026-11-03-ads-design-system-coverage.md",
+  "sourceSha256": "f6383a3627988a050d0cfe41663316a8c9d0b847caea7d47cdd5e7163df03880",
+  "entries": [
+    {
+      "id": "C001",
+      "sourceUrl": "https://atlassian.design/components/button"
+    },
+    {
+      "id": "C002",
+      "sourceUrl": "https://atlassian.design/components/calendar"
+    },
+    {
+      "id": "C003",
+      "sourceUrl": "https://atlassian.design/components/checkbox"
+    },
+    {
+      "id": "C004",
+      "sourceUrl": "https://atlassian.design/components/comment"
+    },
+    {
+      "id": "C005",
+      "sourceUrl": "https://atlassian.design/components/datetime-picker"
+    },
+    {
+      "id": "C006",
+      "sourceUrl": "https://atlassian.design/components/dropdown-menu"
+    },
+    {
+      "id": "C007",
+      "sourceUrl": "https://atlassian.design/components/focus-ring"
+    },
+    {
+      "id": "C008",
+      "sourceUrl": "https://atlassian.design/components/form"
+    },
+    {
+      "id": "C009",
+      "sourceUrl": "https://atlassian.design/components/radio"
+    },
+    {
+      "id": "C010",
+      "sourceUrl": "https://atlassian.design/components/range"
+    },
+    {
+      "id": "C011",
+      "sourceUrl": "https://atlassian.design/components/select"
+    },
+    {
+      "id": "C012",
+      "sourceUrl": "https://atlassian.design/components/textarea"
+    },
+    {
+      "id": "C013",
+      "sourceUrl": "https://atlassian.design/components/textfield"
+    },
+    {
+      "id": "C014",
+      "sourceUrl": "https://atlassian.design/components/toggle"
+    },
+    {
+      "id": "C015",
+      "sourceUrl": "https://atlassian.design/components/avatar"
+    },
+    {
+      "id": "C016",
+      "sourceUrl": "https://atlassian.design/components/avatar-group"
+    },
+    {
+      "id": "C017",
+      "sourceUrl": "https://atlassian.design/components/icon"
+    },
+    {
+      "id": "C018",
+      "sourceUrl": "https://atlassian.design/components/image"
+    },
+    {
+      "id": "C019",
+      "sourceUrl": "https://atlassian.design/components/object"
+    },
+    {
+      "id": "C020",
+      "sourceUrl": "https://atlassian.design/components/logo"
+    },
+    {
+      "id": "C021",
+      "sourceUrl": "https://atlassian.design/components/tile"
+    },
+    {
+      "id": "C022",
+      "sourceUrl": "https://atlassian.design/components/badge"
+    },
+    {
+      "id": "C023",
+      "sourceUrl": "https://atlassian.design/components/date-label"
+    },
+    {
+      "id": "C024",
+      "sourceUrl": "https://atlassian.design/components/lozenge"
+    },
+    {
+      "id": "C025",
+      "sourceUrl": "https://atlassian.design/components/tag"
+    },
+    {
+      "id": "C026",
+      "sourceUrl": "https://atlassian.design/components/tag-group"
+    },
+    {
+      "id": "C027",
+      "sourceUrl": "https://atlassian.design/components/page"
+    },
+    {
+      "id": "C028",
+      "sourceUrl": "https://atlassian.design/components/page-header"
+    },
+    {
+      "id": "C029",
+      "sourceUrl": "https://atlassian.design/components/panel"
+    },
+    {
+      "id": "C030",
+      "sourceUrl": "https://atlassian.design/components/progress-bar"
+    },
+    {
+      "id": "C031",
+      "sourceUrl": "https://atlassian.design/components/skeleton"
+    },
+    {
+      "id": "C032",
+      "sourceUrl": "https://atlassian.design/components/spinner"
+    },
+    {
+      "id": "C033",
+      "sourceUrl": "https://atlassian.design/components/banner"
+    },
+    {
+      "id": "C034",
+      "sourceUrl": "https://atlassian.design/components/empty-state"
+    },
+    {
+      "id": "C035",
+      "sourceUrl": "https://atlassian.design/components/flag"
+    },
+    {
+      "id": "C036",
+      "sourceUrl": "https://atlassian.design/components/inline-message"
+    },
+    {
+      "id": "C037",
+      "sourceUrl": "https://atlassian.design/components/modal-dialog"
+    },
+    {
+      "id": "C038",
+      "sourceUrl": "https://atlassian.design/components/spotlight"
+    },
+    {
+      "id": "C039",
+      "sourceUrl": "https://atlassian.design/components/section-message"
+    },
+    {
+      "id": "C040",
+      "sourceUrl": "https://atlassian.design/components/breadcrumbs"
+    },
+    {
+      "id": "C041",
+      "sourceUrl": "https://atlassian.design/components/link"
+    },
+    {
+      "id": "C042",
+      "sourceUrl": "https://atlassian.design/components/menu"
+    },
+    {
+      "id": "C043",
+      "sourceUrl": "https://atlassian.design/components/navigation-system"
+    },
+    {
+      "id": "C044",
+      "sourceUrl": "https://atlassian.design/components/pagination"
+    },
+    {
+      "id": "C045",
+      "sourceUrl": "https://atlassian.design/components/tabs"
+    },
+    {
+      "id": "C046",
+      "sourceUrl": "https://atlassian.design/components/blanket"
+    },
+    {
+      "id": "C047",
+      "sourceUrl": "https://atlassian.design/components/drawer"
+    },
+    {
+      "id": "C048",
+      "sourceUrl": "https://atlassian.design/components/inline-dialog"
+    },
+    {
+      "id": "C049",
+      "sourceUrl": "https://atlassian.design/components/popup"
+    },
+    {
+      "id": "C050",
+      "sourceUrl": "https://atlassian.design/components/tooltip"
+    },
+    {
+      "id": "C051",
+      "sourceUrl": "https://atlassian.design/components/primitives/overview"
+    },
+    {
+      "id": "C052",
+      "sourceUrl": "https://atlassian.design/components/primitives/box"
+    },
+    {
+      "id": "C053",
+      "sourceUrl": "https://atlassian.design/components/primitives/inline"
+    },
+    {
+      "id": "C054",
+      "sourceUrl": "https://atlassian.design/components/primitives/stack"
+    },
+    {
+      "id": "C055",
+      "sourceUrl": "https://atlassian.design/components/primitives/flex"
+    },
+    {
+      "id": "C056",
+      "sourceUrl": "https://atlassian.design/components/primitives/grid"
+    },
+    {
+      "id": "C057",
+      "sourceUrl": "https://atlassian.design/components/primitives/bleed"
+    },
+    {
+      "id": "C058",
+      "sourceUrl": "https://atlassian.design/components/primitives/xcss"
+    },
+    {
+      "id": "C059",
+      "sourceUrl": "https://atlassian.design/components/primitives/responsive"
+    },
+    {
+      "id": "C060",
+      "sourceUrl": "https://atlassian.design/components/primitives/text"
+    },
+    {
+      "id": "C061",
+      "sourceUrl": "https://atlassian.design/components/primitives/metric-text"
+    },
+    {
+      "id": "C062",
+      "sourceUrl": "https://atlassian.design/components/primitives/pressable"
+    },
+    {
+      "id": "C063",
+      "sourceUrl": "https://atlassian.design/components/primitives/anchor"
+    },
+    {
+      "id": "C064",
+      "sourceUrl": "https://atlassian.design/components/primitives/focusable"
+    },
+    {
+      "id": "C065",
+      "sourceUrl": "https://atlassian.design/components/progress-indicator"
+    },
+    {
+      "id": "C066",
+      "sourceUrl": "https://atlassian.design/components/progress-tracker"
+    },
+    {
+      "id": "C067",
+      "sourceUrl": "https://atlassian.design/components/code"
+    },
+    {
+      "id": "C068",
+      "sourceUrl": "https://atlassian.design/components/dynamic-table"
+    },
+    {
+      "id": "C069",
+      "sourceUrl": "https://atlassian.design/components/heading"
+    },
+    {
+      "id": "C070",
+      "sourceUrl": "https://atlassian.design/components/inline-edit"
+    },
+    {
+      "id": "C071",
+      "sourceUrl": "https://atlassian.design/components/table"
+    },
+    {
+      "id": "C072",
+      "sourceUrl": "https://atlassian.design/components/table-tree"
+    },
+    {
+      "id": "C073",
+      "sourceUrl": "https://atlassian.design/components/visually-hidden"
+    },
+    {
+      "id": "C074",
+      "sourceUrl": "https://atlassian.design/components/css"
+    },
+    {
+      "id": "C075",
+      "sourceUrl": "https://atlassian.design/components/css-reset"
+    },
+    {
+      "id": "C076",
+      "sourceUrl": "https://atlassian.design/components/tokens"
+    },
+    {
+      "id": "C077",
+      "sourceUrl": "https://atlassian.design/components/entry-points"
+    },
+    {
+      "id": "C078",
+      "sourceUrl": "https://atlassian.design/components/motion"
+    },
+    {
+      "id": "C079",
+      "sourceUrl": "https://atlassian.design/components/popper"
+    },
+    {
+      "id": "C080",
+      "sourceUrl": "https://atlassian.design/components/portal"
+    },
+    {
+      "id": "C081",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop"
+    },
+    {
+      "id": "C082",
+      "sourceUrl": "https://atlassian.design/components/app-provider"
+    },
+    {
+      "id": "C083",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system"
+    },
+    {
+      "id": "C084",
+      "sourceUrl": "https://atlassian.design/components/storybook-addon-design-system"
+    },
+    {
+      "id": "C085",
+      "sourceUrl": "https://atlassian.design/components/stylelint-design-system"
+    },
+    {
+      "id": "C086",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-ui-styling-standard"
+    },
+    {
+      "id": "C087",
+      "sourceUrl": "https://atlassian.design/components/atlassian-navigation"
+    },
+    {
+      "id": "C088",
+      "sourceUrl": "https://atlassian.design/components/grid"
+    },
+    {
+      "id": "C089",
+      "sourceUrl": "https://atlassian.design/components/onboarding"
+    },
+    {
+      "id": "C090",
+      "sourceUrl": "https://atlassian.design/components/page-layout"
+    },
+    {
+      "id": "C091",
+      "sourceUrl": "https://atlassian.design/components/side-navigation"
+    },
+    {
+      "id": "S001",
+      "sourceUrl": "https://atlassian.design/components/button/icon-button"
+    },
+    {
+      "id": "S002",
+      "sourceUrl": "https://atlassian.design/components/button/link-button"
+    },
+    {
+      "id": "S003",
+      "sourceUrl": "https://atlassian.design/components/button/link-icon-button"
+    },
+    {
+      "id": "S004",
+      "sourceUrl": "https://atlassian.design/components/button/split-button"
+    },
+    {
+      "id": "S005",
+      "sourceUrl": "https://atlassian.design/components/button/filter-button"
+    },
+    {
+      "id": "S006",
+      "sourceUrl": "https://atlassian.design/components/button/button-group"
+    },
+    {
+      "id": "S007",
+      "sourceUrl": "https://atlassian.design/components/button/button-legacy"
+    },
+    {
+      "id": "S008",
+      "sourceUrl": "https://atlassian.design/components/datetime-picker/date-picker"
+    },
+    {
+      "id": "S009",
+      "sourceUrl": "https://atlassian.design/components/datetime-picker/time-picker"
+    },
+    {
+      "id": "S010",
+      "sourceUrl": "https://atlassian.design/components/dropdown-menu/dropdown-item"
+    },
+    {
+      "id": "S011",
+      "sourceUrl": "https://atlassian.design/components/dropdown-menu/dropdown-item-checkbox"
+    },
+    {
+      "id": "S012",
+      "sourceUrl": "https://atlassian.design/components/dropdown-menu/dropdown-item-radio"
+    },
+    {
+      "id": "S013",
+      "sourceUrl": "https://atlassian.design/components/radio/radio-group"
+    },
+    {
+      "id": "S014",
+      "sourceUrl": "https://atlassian.design/components/select/async-creatable-select"
+    },
+    {
+      "id": "S015",
+      "sourceUrl": "https://atlassian.design/components/select/async-select"
+    },
+    {
+      "id": "S016",
+      "sourceUrl": "https://atlassian.design/components/select/checkbox-select"
+    },
+    {
+      "id": "S017",
+      "sourceUrl": "https://atlassian.design/components/select/country-select"
+    },
+    {
+      "id": "S018",
+      "sourceUrl": "https://atlassian.design/components/select/creatable-select"
+    },
+    {
+      "id": "S019",
+      "sourceUrl": "https://atlassian.design/components/select/popup-select"
+    },
+    {
+      "id": "S020",
+      "sourceUrl": "https://atlassian.design/components/select/radio-select"
+    },
+    {
+      "id": "S021",
+      "sourceUrl": "https://atlassian.design/components/avatar/avatar-content"
+    },
+    {
+      "id": "S022",
+      "sourceUrl": "https://atlassian.design/components/avatar/avatar-item"
+    },
+    {
+      "id": "S023",
+      "sourceUrl": "https://atlassian.design/components/avatar/avatar-skeleton"
+    },
+    {
+      "id": "S024",
+      "sourceUrl": "https://atlassian.design/components/icon/icon-tile"
+    },
+    {
+      "id": "S025",
+      "sourceUrl": "https://atlassian.design/components/object/object-tile"
+    },
+    {
+      "id": "S026",
+      "sourceUrl": "https://atlassian.design/components/date-label/date-label-dropdown-trigger"
+    },
+    {
+      "id": "S027",
+      "sourceUrl": "https://atlassian.design/components/lozenge/lozenge-dropdown-trigger"
+    },
+    {
+      "id": "S028",
+      "sourceUrl": "https://atlassian.design/components/tag/avatar-tag"
+    },
+    {
+      "id": "S029",
+      "sourceUrl": "https://atlassian.design/components/progress-bar/success-progress-bar"
+    },
+    {
+      "id": "S030",
+      "sourceUrl": "https://atlassian.design/components/progress-bar/transparent-progress-bar"
+    },
+    {
+      "id": "S031",
+      "sourceUrl": "https://atlassian.design/components/flag/auto-dismiss-flag"
+    },
+    {
+      "id": "S032",
+      "sourceUrl": "https://atlassian.design/components/flag/flag-group"
+    },
+    {
+      "id": "S033",
+      "sourceUrl": "https://atlassian.design/components/flag/flags-provider"
+    },
+    {
+      "id": "S034",
+      "sourceUrl": "https://atlassian.design/components/breadcrumbs/breadcrumbs"
+    },
+    {
+      "id": "S035",
+      "sourceUrl": "https://atlassian.design/components/primitives/responsive/show"
+    },
+    {
+      "id": "S036",
+      "sourceUrl": "https://atlassian.design/components/primitives/responsive/hide"
+    },
+    {
+      "id": "S037",
+      "sourceUrl": "https://atlassian.design/components/primitives/responsive/breakpoints"
+    },
+    {
+      "id": "S038",
+      "sourceUrl": "https://atlassian.design/components/code/code-block"
+    },
+    {
+      "id": "S039",
+      "sourceUrl": "https://atlassian.design/components/inline-edit/inline-editable-textfield"
+    },
+    {
+      "id": "S040",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/consistent-css-prop-usage"
+    },
+    {
+      "id": "S041",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/ensure-design-token-usage"
+    },
+    {
+      "id": "S042",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/ensure-design-token-usage-preview"
+    },
+    {
+      "id": "S043",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/ensure-icon-color"
+    },
+    {
+      "id": "S044",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/expand-motion-shorthand"
+    },
+    {
+      "id": "S045",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/icon-label"
+    },
+    {
+      "id": "S046",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-banned-imports"
+    },
+    {
+      "id": "S047",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-css-tagged-template-expression"
+    },
+    {
+      "id": "S048",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-dark-theme-vr-tests"
+    },
+    {
+      "id": "S049",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-deprecated-apis"
+    },
+    {
+      "id": "S050",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-deprecated-design-token-usage"
+    },
+    {
+      "id": "S051",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-deprecated-imports"
+    },
+    {
+      "id": "S052",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-direct-use-of-web-platform-drag-and-drop"
+    },
+    {
+      "id": "S053",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-empty-styled-expression"
+    },
+    {
+      "id": "S054",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-exported-css"
+    },
+    {
+      "id": "S055",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-exported-keyframes"
+    },
+    {
+      "id": "S056",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-html-anchor"
+    },
+    {
+      "id": "S057",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-html-button"
+    },
+    {
+      "id": "S058",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-invalid-css-map"
+    },
+    {
+      "id": "S059",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-keyframes-tagged-template-expression"
+    },
+    {
+      "id": "S060",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-icon-spacing-prop"
+    },
+    {
+      "id": "S061",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-margin"
+    },
+    {
+      "id": "S062",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-nested-styles"
+    },
+    {
+      "id": "S063",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-physical-properties"
+    },
+    {
+      "id": "S064",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-separator-with-list-elements"
+    },
+    {
+      "id": "S065",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-styled-tagged-template-expression"
+    },
+    {
+      "id": "S066",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-unsafe-design-token-usage"
+    },
+    {
+      "id": "S067",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-unsafe-style-overrides"
+    },
+    {
+      "id": "S068",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/no-unsupported-drag-and-drop-libraries"
+    },
+    {
+      "id": "S069",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/prefer-primitives"
+    },
+    {
+      "id": "S070",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/use-button-group-label"
+    },
+    {
+      "id": "S071",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/use-cx-function-in-xcss"
+    },
+    {
+      "id": "S072",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/use-datetime-picker-calendar-button"
+    },
+    {
+      "id": "S073",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/use-drawer-label"
+    },
+    {
+      "id": "S074",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/use-heading"
+    },
+    {
+      "id": "S075",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/use-heading-level-in-spotlight-card"
+    },
+    {
+      "id": "S076",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/use-href-in-link-item"
+    },
+    {
+      "id": "S077",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/use-latest-xcss-syntax"
+    },
+    {
+      "id": "S078",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/use-latest-xcss-syntax-typography"
+    },
+    {
+      "id": "S079",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/use-menu-section-title"
+    },
+    {
+      "id": "S080",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/use-modal-dialog-close-button"
+    },
+    {
+      "id": "S081",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/use-onboarding-spotlight-label"
+    },
+    {
+      "id": "S082",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/use-popup-label"
+    },
+    {
+      "id": "S083",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/use-pressable-motion"
+    },
+    {
+      "id": "S084",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/use-primitives"
+    },
+    {
+      "id": "S085",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/use-primitives-text"
+    },
+    {
+      "id": "S086",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/use-tag-group-label"
+    },
+    {
+      "id": "S087",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/use-tokens-motion"
+    },
+    {
+      "id": "S088",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/use-tokens-space"
+    },
+    {
+      "id": "S089",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/use-tokens-typography"
+    },
+    {
+      "id": "S090",
+      "sourceUrl": "https://atlassian.design/components/eslint-plugin-design-system/use-visually-hidden"
+    },
+    {
+      "id": "S091",
+      "sourceUrl": "https://atlassian.design/components/onboarding/benefits-modal"
+    },
+    {
+      "id": "S092",
+      "sourceUrl": "https://atlassian.design/components/onboarding/spotlight-card"
+    },
+    {
+      "id": "S093",
+      "sourceUrl": "https://atlassian.design/components/page/grid"
+    },
+    {
+      "id": "S094",
+      "sourceUrl": "https://atlassian.design/components/page/grid-column"
+    },
+    {
+      "id": "S095",
+      "sourceUrl": "https://atlassian.design/components/navigation-system/layout"
+    },
+    {
+      "id": "S096",
+      "sourceUrl": "https://atlassian.design/components/navigation-system/side-nav-items"
+    },
+    {
+      "id": "S097",
+      "sourceUrl": "https://atlassian.design/components/navigation-system/top-nav-items"
+    },
+    {
+      "id": "S098",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/examples"
+    },
+    {
+      "id": "S099",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/tutorial"
+    },
+    {
+      "id": "S100",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/core-package"
+    },
+    {
+      "id": "S101",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/optional-packages"
+    },
+    {
+      "id": "S102",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/web-platform-design-constraints"
+    },
+    {
+      "id": "S103",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/design-guidelines"
+    },
+    {
+      "id": "S104",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/accessibility-guidelines"
+    },
+    {
+      "id": "S105",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/core-package/adapters"
+    },
+    {
+      "id": "S106",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/core-package/drop-targets"
+    },
+    {
+      "id": "S107",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/core-package/monitors"
+    },
+    {
+      "id": "S108",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/core-package/utilities"
+    },
+    {
+      "id": "S109",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/core-package/events"
+    },
+    {
+      "id": "S110",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/core-package/reconciliation"
+    },
+    {
+      "id": "S111",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/core-package/UI-frameworks"
+    },
+    {
+      "id": "S112",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/core-package/recipes"
+    },
+    {
+      "id": "S113",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/core-package/testing"
+    },
+    {
+      "id": "S114",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/core-package/upgrade-guides"
+    },
+    {
+      "id": "S115",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/core-package/changelog"
+    },
+    {
+      "id": "S116",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/optional-packages/flourish"
+    },
+    {
+      "id": "S117",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/optional-packages/react-accessibility"
+    },
+    {
+      "id": "S118",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/optional-packages/hitbox"
+    },
+    {
+      "id": "S119",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/optional-packages/react-drop-indicator"
+    },
+    {
+      "id": "S120",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/optional-packages/auto-scroll"
+    },
+    {
+      "id": "S121",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/optional-packages/live-region"
+    },
+    {
+      "id": "S122",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/optional-packages/react-beautiful-dnd-migration"
+    },
+    {
+      "id": "S123",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/optional-packages/react-beautiful-dnd-autoscroll"
+    },
+    {
+      "id": "S124",
+      "sourceUrl": "https://atlassian.design/components/pragmatic-drag-and-drop/optional-packages/unit-testing"
+    },
+    {
+      "id": "M001",
+      "sourceUrl": "https://atlassian.design/components/avatar"
+    },
+    {
+      "id": "M002",
+      "sourceUrl": "https://atlassian.design/components/avatar-group"
+    },
+    {
+      "id": "M003",
+      "sourceUrl": "https://atlassian.design/components/badge"
+    },
+    {
+      "id": "M004",
+      "sourceUrl": "https://atlassian.design/components/banner"
+    },
+    {
+      "id": "M005",
+      "sourceUrl": "https://atlassian.design/components/blanket"
+    },
+    {
+      "id": "M006",
+      "sourceUrl": "https://atlassian.design/components/breadcrumbs"
+    },
+    {
+      "id": "M007",
+      "sourceUrl": "https://atlassian.design/components/breadcrumbs"
+    },
+    {
+      "id": "M008",
+      "sourceUrl": "https://atlassian.design/components/button"
+    },
+    {
+      "id": "M009",
+      "sourceUrl": "https://atlassian.design/components/button"
+    },
+    {
+      "id": "M010",
+      "sourceUrl": "https://atlassian.design/components/button"
+    },
+    {
+      "id": "M011",
+      "sourceUrl": "https://atlassian.design/components/calendar"
+    },
+    {
+      "id": "M012",
+      "sourceUrl": "https://atlassian.design/components/checkbox"
+    },
+    {
+      "id": "M013",
+      "sourceUrl": "https://atlassian.design/components/code"
+    },
+    {
+      "id": "M014",
+      "sourceUrl": "https://atlassian.design/components/code"
+    },
+    {
+      "id": "M015",
+      "sourceUrl": "https://atlassian.design/components/comment"
+    },
+    {
+      "id": "M016",
+      "sourceUrl": "https://atlassian.design/components/datetime-picker"
+    },
+    {
+      "id": "M017",
+      "sourceUrl": "https://atlassian.design/components/datetime-picker"
+    },
+    {
+      "id": "M018",
+      "sourceUrl": "https://atlassian.design/components/datetime-picker"
+    },
+    {
+      "id": "M019",
+      "sourceUrl": "https://atlassian.design/components/dropdown-menu"
+    },
+    {
+      "id": "M020",
+      "sourceUrl": "https://atlassian.design/components/dropdown-menu"
+    },
+    {
+      "id": "M021",
+      "sourceUrl": "https://atlassian.design/components/dropdown-menu"
+    },
+    {
+      "id": "M022",
+      "sourceUrl": "https://atlassian.design/components/dropdown-menu"
+    },
+    {
+      "id": "M023",
+      "sourceUrl": "https://atlassian.design/components/dropdown-menu"
+    },
+    {
+      "id": "M024",
+      "sourceUrl": "https://atlassian.design/components/dropdown-menu"
+    },
+    {
+      "id": "M025",
+      "sourceUrl": "https://atlassian.design/components/dropdown-menu"
+    },
+    {
+      "id": "M026",
+      "sourceUrl": "https://atlassian.design/components/empty-state"
+    },
+    {
+      "id": "M027",
+      "sourceUrl": "https://atlassian.design/components/flag"
+    },
+    {
+      "id": "M028",
+      "sourceUrl": "https://atlassian.design/components/form"
+    },
+    {
+      "id": "M029",
+      "sourceUrl": "https://atlassian.design/components/form"
+    },
+    {
+      "id": "M030",
+      "sourceUrl": "https://atlassian.design/components/checkbox"
+    },
+    {
+      "id": "M031",
+      "sourceUrl": "https://atlassian.design/components/form"
+    },
+    {
+      "id": "M032",
+      "sourceUrl": "https://atlassian.design/components/form"
+    },
+    {
+      "id": "M033",
+      "sourceUrl": "https://atlassian.design/components/form"
+    },
+    {
+      "id": "M034",
+      "sourceUrl": "https://atlassian.design/components/form"
+    },
+    {
+      "id": "M035",
+      "sourceUrl": "https://atlassian.design/components/form"
+    },
+    {
+      "id": "M036",
+      "sourceUrl": "https://atlassian.design/components/form"
+    },
+    {
+      "id": "M037",
+      "sourceUrl": "https://atlassian.design/components/form"
+    },
+    {
+      "id": "M038",
+      "sourceUrl": "https://atlassian.design/components/form"
+    },
+    {
+      "id": "M039",
+      "sourceUrl": "https://atlassian.design/components/form"
+    },
+    {
+      "id": "M040",
+      "sourceUrl": "https://atlassian.design/components/form"
+    },
+    {
+      "id": "M041",
+      "sourceUrl": "https://atlassian.design/components/form"
+    },
+    {
+      "id": "M042",
+      "sourceUrl": "https://atlassian.design/components/range"
+    },
+    {
+      "id": "M043",
+      "sourceUrl": "https://atlassian.design/components/form"
+    },
+    {
+      "id": "M044",
+      "sourceUrl": "https://atlassian.design/components/form"
+    },
+    {
+      "id": "M045",
+      "sourceUrl": "https://atlassian.design/components/heading"
+    },
+    {
+      "id": "M046",
+      "sourceUrl": "https://atlassian.design/components/heading"
+    },
+    {
+      "id": "M047",
+      "sourceUrl": "https://atlassian.design/components/icon"
+    },
+    {
+      "id": "M048",
+      "sourceUrl": "https://atlassian.design/components/icon"
+    },
+    {
+      "id": "M049",
+      "sourceUrl": "https://atlassian.design/components/image"
+    },
+    {
+      "id": "M050",
+      "sourceUrl": "https://atlassian.design/components/inline-edit"
+    },
+    {
+      "id": "M051",
+      "sourceUrl": "https://atlassian.design/components/inline-edit"
+    },
+    {
+      "id": "M052",
+      "sourceUrl": "https://atlassian.design/components/inline-message"
+    },
+    {
+      "id": "M053",
+      "sourceUrl": "https://atlassian.design/components/link"
+    },
+    {
+      "id": "M054",
+      "sourceUrl": "https://atlassian.design/components/logo"
+    },
+    {
+      "id": "M055",
+      "sourceUrl": "https://atlassian.design/components/lozenge"
+    },
+    {
+      "id": "M056",
+      "sourceUrl": "https://atlassian.design/components/lozenge"
+    },
+    {
+      "id": "M057",
+      "sourceUrl": "https://atlassian.design/components/button"
+    },
+    {
+      "id": "M058",
+      "sourceUrl": "https://atlassian.design/components/menu"
+    },
+    {
+      "id": "M059",
+      "sourceUrl": "https://atlassian.design/components/menu"
+    },
+    {
+      "id": "M060",
+      "sourceUrl": "https://atlassian.design/components/link"
+    },
+    {
+      "id": "M061",
+      "sourceUrl": "https://atlassian.design/components/menu"
+    },
+    {
+      "id": "M062",
+      "sourceUrl": "https://atlassian.design/components/menu"
+    },
+    {
+      "id": "M063",
+      "sourceUrl": "https://atlassian.design/components/skeleton"
+    },
+    {
+      "id": "M064",
+      "sourceUrl": "https://atlassian.design/components/skeleton"
+    },
+    {
+      "id": "M065",
+      "sourceUrl": "https://atlassian.design/components/modal-dialog"
+    },
+    {
+      "id": "M066",
+      "sourceUrl": "https://atlassian.design/components/modal-dialog"
+    },
+    {
+      "id": "M067",
+      "sourceUrl": "https://atlassian.design/components/modal-dialog"
+    },
+    {
+      "id": "M068",
+      "sourceUrl": "https://atlassian.design/components/modal-dialog"
+    },
+    {
+      "id": "M069",
+      "sourceUrl": "https://atlassian.design/components/modal-dialog"
+    },
+    {
+      "id": "M070",
+      "sourceUrl": "https://atlassian.design/components/modal-dialog"
+    },
+    {
+      "id": "M071",
+      "sourceUrl": "https://atlassian.design/components/modal-dialog"
+    },
+    {
+      "id": "M072",
+      "sourceUrl": "https://atlassian.design/components/motion"
+    },
+    {
+      "id": "M073",
+      "sourceUrl": "https://atlassian.design/components/motion"
+    },
+    {
+      "id": "M074",
+      "sourceUrl": "https://atlassian.design/components/motion"
+    },
+    {
+      "id": "M075",
+      "sourceUrl": "https://atlassian.design/components/page-header"
+    },
+    {
+      "id": "M076",
+      "sourceUrl": "https://atlassian.design/components/pagination"
+    },
+    {
+      "id": "M077",
+      "sourceUrl": "https://atlassian.design/components/popper"
+    },
+    {
+      "id": "M078",
+      "sourceUrl": "https://atlassian.design/components/popup"
+    },
+    {
+      "id": "M079",
+      "sourceUrl": "https://atlassian.design/components/portal"
+    },
+    {
+      "id": "M080",
+      "sourceUrl": "https://atlassian.design/components/primitives/overview"
+    },
+    {
+      "id": "M081",
+      "sourceUrl": "https://atlassian.design/components/primitives/overview"
+    },
+    {
+      "id": "M082",
+      "sourceUrl": "https://atlassian.design/components/primitives/overview"
+    },
+    {
+      "id": "M083",
+      "sourceUrl": "https://atlassian.design/components/primitives/overview"
+    },
+    {
+      "id": "M084",
+      "sourceUrl": "https://atlassian.design/components/primitives/focusable"
+    },
+    {
+      "id": "M085",
+      "sourceUrl": "https://atlassian.design/components/primitives/overview"
+    },
+    {
+      "id": "M086",
+      "sourceUrl": "https://atlassian.design/components/primitives/overview"
+    },
+    {
+      "id": "M087",
+      "sourceUrl": "https://atlassian.design/components/primitives/metric-text"
+    },
+    {
+      "id": "M088",
+      "sourceUrl": "https://atlassian.design/components/primitives/pressable"
+    },
+    {
+      "id": "M089",
+      "sourceUrl": "https://atlassian.design/components/primitives/overview"
+    },
+    {
+      "id": "M090",
+      "sourceUrl": "https://atlassian.design/components/primitives/overview"
+    },
+    {
+      "id": "M091",
+      "sourceUrl": "https://atlassian.design/components/progress-bar"
+    },
+    {
+      "id": "M092",
+      "sourceUrl": "https://atlassian.design/components/progress-bar"
+    },
+    {
+      "id": "M093",
+      "sourceUrl": "https://atlassian.design/components/progress-bar"
+    },
+    {
+      "id": "M094",
+      "sourceUrl": "https://atlassian.design/components/progress-indicator"
+    },
+    {
+      "id": "M095",
+      "sourceUrl": "https://atlassian.design/components/progress-tracker"
+    },
+    {
+      "id": "M096",
+      "sourceUrl": "https://atlassian.design/components/radio"
+    },
+    {
+      "id": "M097",
+      "sourceUrl": "https://atlassian.design/components/radio"
+    },
+    {
+      "id": "M098",
+      "sourceUrl": "https://atlassian.design/components/range"
+    },
+    {
+      "id": "M099",
+      "sourceUrl": "https://atlassian.design/components/section-message"
+    },
+    {
+      "id": "M100",
+      "sourceUrl": "https://atlassian.design/components/select"
+    },
+    {
+      "id": "M101",
+      "sourceUrl": "https://atlassian.design/components/checkbox"
+    },
+    {
+      "id": "M102",
+      "sourceUrl": "https://atlassian.design/components/select"
+    },
+    {
+      "id": "M103",
+      "sourceUrl": "https://atlassian.design/components/select"
+    },
+    {
+      "id": "M104",
+      "sourceUrl": "https://atlassian.design/components/select"
+    },
+    {
+      "id": "M105",
+      "sourceUrl": "https://atlassian.design/components/select"
+    },
+    {
+      "id": "M106",
+      "sourceUrl": "https://atlassian.design/components/select"
+    },
+    {
+      "id": "M107",
+      "sourceUrl": "https://atlassian.design/components/skeleton"
+    },
+    {
+      "id": "M108",
+      "sourceUrl": "https://atlassian.design/components/spinner"
+    },
+    {
+      "id": "M109",
+      "sourceUrl": "https://atlassian.design/components/tabs"
+    },
+    {
+      "id": "M110",
+      "sourceUrl": "https://atlassian.design/components/tag/avatar-tag"
+    },
+    {
+      "id": "M111",
+      "sourceUrl": "https://atlassian.design/components/tag"
+    },
+    {
+      "id": "M112",
+      "sourceUrl": "https://atlassian.design/components/tag"
+    },
+    {
+      "id": "M113",
+      "sourceUrl": "https://atlassian.design/components/tag"
+    },
+    {
+      "id": "M114",
+      "sourceUrl": "https://atlassian.design/components/tag-group"
+    },
+    {
+      "id": "M115",
+      "sourceUrl": "https://atlassian.design/components/textarea"
+    },
+    {
+      "id": "M116",
+      "sourceUrl": "https://atlassian.design/components/textfield"
+    },
+    {
+      "id": "M117",
+      "sourceUrl": "https://atlassian.design/components/toggle"
+    },
+    {
+      "id": "M118",
+      "sourceUrl": "https://atlassian.design/components/tooltip"
+    },
+    {
+      "id": "M119",
+      "sourceUrl": "https://atlassian.design/components/visually-hidden"
+    }
+  ]
+}

@@ -230,14 +230,12 @@ function PermissionProfileComposerAction() {
   );
 }
 
-function ActivityFooter(props: ComponentProps<typeof RunActivityHost>) {
+function ActivityFooter(props: PropsWithChildren) {
   const taskRuntime = useContext(ApprovalTaskRuntimeContext);
   return (
-    <RunActivityHost {...props}>
-      <ApprovalPresentation taskRuntime={taskRuntime}>
-        {props.children}
-      </ApprovalPresentation>
-    </RunActivityHost>
+    <ApprovalPresentation taskRuntime={taskRuntime}>
+      {props.children}
+    </ApprovalPresentation>
   );
 }
 const WORKSPACE_CONTENT_COMPONENTS = {};
@@ -245,6 +243,7 @@ const WORKSPACE_THREAD_COMPONENTS: ThreadComponents = {
   UserMessage: RootUserMessage,
   AssistantMessage: RootAssistantMessage,
   ViewportFooterInteraction: ActivityFooter,
+  TranscriptFooter: RunActivityHost,
   ComposerActionBarLeading: PermissionProfileComposerAction,
   ComposerFooter: WorkspaceComposerFooter,
 };
@@ -1131,9 +1130,9 @@ export function MyAssistant() {
         contentComponents: WORKSPACE_CONTENT_COMPONENTS,
         externallyOwnedToolCallIds: ownedToolCallIds,
       } satisfies ComponentProps<typeof RootUserMessage>,
-      ViewportFooterInteractionProps: {
+      TranscriptFooterProps: {
         disclosure,
-      } satisfies Omit<ComponentProps<typeof ActivityFooter>, "children">,
+      } satisfies ComponentProps<typeof RunActivityHost>,
     }),
     [disclosure, ownedToolCallIds],
   );
@@ -1262,16 +1261,14 @@ export function MyAssistant() {
     <>
       <WorkspaceComposerFooterContext.Provider value={workspaceComposerFooter}>
         <ThreadLoadBoundary>
-            <ChatTranscript
-              disclosure={disclosure}
-              externallyOwnedToolCallIds={ownedToolCallIds}
-              {...references}
-              modelSelection={modelSelection}
-              components={components}
-              sendDisabledReason={
-                sendGate.allowed ? undefined : sendGate.reason
-              }
-            />
+          <ChatTranscript
+            disclosure={disclosure}
+            externallyOwnedToolCallIds={ownedToolCallIds}
+            {...references}
+            modelSelection={modelSelection}
+            components={components}
+            sendDisabledReason={sendGate.allowed ? undefined : sendGate.reason}
+          />
         </ThreadLoadBoundary>
       </WorkspaceComposerFooterContext.Provider>
       <CreateWorkspaceDialog

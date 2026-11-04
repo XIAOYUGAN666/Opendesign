@@ -441,12 +441,14 @@ class ApiServerWorkspaceClient:
         self,
         task_id: UUID,
         *,
+        lease_id: UUID,
         expected_overlay_version: int,
         logical_run_id: UUID,
         interrupt_id: str | None,
         operations: tuple[WorkspaceStageOperation, ...],
     ) -> tuple[UUID, dict[UUID, tuple[UUID, bool]]]:
         body: dict[str, object] = {
+            "leaseId": str(lease_id),
             "expectedOverlayVersion": expected_overlay_version,
             "logicalRunId": str(logical_run_id),
             "operations": [_stage_operation_payload(operation) for operation in operations],

@@ -5,6 +5,7 @@ import { FileUpIcon, InfoIcon, PlusIcon } from "lucide-react";
 import { UrlDialog } from "./url-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field";
 import {
   Dialog,
   DialogContent,
@@ -43,7 +44,12 @@ export function SourceDialog({
     }
   }
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(value) => {
+        if (!pending) setOpen(value);
+      }}
+    >
       <DialogTrigger render={<Button disabled={disabled} />}>
         <PlusIcon data-icon="inline-start" />
         添加来源
@@ -70,7 +76,7 @@ export function SourceDialog({
             }}
           />
         </div>
-        <Alert>
+        <Alert variant="info">
           <InfoIcon />
           <AlertTitle>来源将由外部 AI 服务处理</AlertTitle>
           <AlertDescription>
@@ -79,7 +85,7 @@ export function SourceDialog({
           </AlertDescription>
         </Alert>
         {policy ? (
-          <p className="text-xs leading-6 wrap-anywhere text-muted-foreground">
+          <p className="text-body-small wrap-anywhere text-muted-foreground">
             支持 {policy.acceptedExtensions.join("、")}。单次最多{" "}
             {policy.maxFilesPerSelection} 个文件；本地来源上限{" "}
             {new Intl.NumberFormat("zh-CN").format(
@@ -90,13 +96,11 @@ export function SourceDialog({
         ) : (
           <p className="text-sm text-muted-foreground">正在读取支持格式…</p>
         )}
-        {error ? (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        ) : null}
+        {error ? <FieldError>{error}</FieldError> : null}
         <DialogFooter>
-          <DialogClose render={<Button variant="outline" />}>关闭</DialogClose>
+          <DialogClose render={<Button variant="outline" disabled={pending} />}>
+            关闭
+          </DialogClose>
         </DialogFooter>
       </DialogContent>
     </Dialog>

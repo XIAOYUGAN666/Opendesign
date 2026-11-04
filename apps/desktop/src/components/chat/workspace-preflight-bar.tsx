@@ -64,7 +64,7 @@ export function WorkspacePreflightBar({
     <div
       data-testid="workspace-preflight-bar"
       className={cn(
-        "relative z-0 -mt-2 mx-3 flex min-w-0 flex-col rounded-b-[20px] bg-muted/40 px-3 pb-1.5 pt-3 text-sm",
+        "relative z-0 -mt-2 mx-3 flex min-w-0 flex-col rounded-b-[var(--ds-radius-xxlarge)] bg-muted/40 px-3 pb-1.5 pt-3 text-sm",
         className,
       )}
     >

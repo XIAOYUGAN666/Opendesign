@@ -1,5 +1,7 @@
 # Desktop Frontend 工程规范
 
+基础主题与字体由 [设计系统 Foundations](design-system-foundations.md) 及其同源生成资产维护。`pnpm run generate:design-system -- --check` 检查派生漂移，`pnpm run check:design-system -- --phase foundations` 检查来源／正文／字体接线；这些静态检查不替代浏览器与原生验证。基础层可用、共享组件可用、业务页面已迁移分别记录，页面不得另维护一份 token 值或字体栈。
+
 ## 统一线程读取
 
 主侧栏“新对话”仅在聊天路由 `/` 且 assistant-ui 的当前 Thread 为新 Thread 时选中；切到知识库或插件页时清除其选中样式与 `aria-current`，不改变共享 Runtime 的当前 Thread。选中状态直接组合路由与官方 Thread store，不额外持久化。
@@ -61,7 +63,7 @@ Playwright 可用 `E2E_FRONTEND_PORT` 指定独立前端端口，夹具同步扩
 - React 19、Next.js 16 App Router、TypeScript strict。
 - `next.config.mjs` 使用 `output: "export"`，`images.unoptimized: true`；production 产物为 `out/`。
 - Tailwind CSS v4、shadcn `base-nova`、Base UI、Lucide。
-- `next/font/google` 在构建期获取 Noto Sans SC Variable 与 Geist Mono Variable，并由静态产物 self-host。
+- Atlassian Sans／Mono 采用已验证的官方字体资产与 OFL 许可，由静态产物同源提供；来源与字形回退见 Foundations。
 - assistant-ui `@assistant-ui/react`、`@assistant-ui/react-langchain` 与 LangGraph SDK。
 - `next-themes` 管理 Light/Dark/System；Jest + Testing Library + jsdom 和 Playwright 负责验证。
 
@@ -159,11 +161,11 @@ Host 已确认 `notInstalled` 时，通用详情不再请求该包的 Agent 工�
 
 Tailwind 的扫描范围在 `src/app/globals.css` 通过官方 `source("../")` 显式限定为 `src`，唯一额外登记为 `tests/native` 的原生验收入口。不得依赖启动命令的当前目录自动扫描整个项目：临时构建目录、录屏／截图记录、生成文件和缓存可能包含被误识别的 class，进而生成非法 CSS。新增源码入口若位于这些范围外，应明确登记实际源码路径，不能把扫描根扩大到仓库或输出目录。该范围不限制 CSS 的正常 `@import` 或官方插件加载。
 
-`src/app/layout.tsx` 是字体定义 owner，只在这里调用 `Noto_Sans_SC` 与 `Geist_Mono`。Root Layout 在 `<html>` 组合两个 `.variable` class 与 `antialiased`；`src/app/globals.css` 通过 Tailwind CSS v4 `@theme inline` 将它们映射为 `font-sans`、`font-heading`、`font-mono`。不要在 page、component 或测试中再次调用相同 loader。
+`src/styles/fonts.css` 声明已验证的同源字体资产，`foundations.generated.css` 提供官方字体角色；Root Layout 通过唯一 `globals.css` 入口加载。Tailwind `font-sans`、`font-heading`、`font-mono` 映射同一 Foundation，不在 page、component 或测试中另建字体加载器。 语义排版 utility 与类名合并的契约见 [Foundations Typography](design-system-foundations.md#typography)：升级 Tailwind／tailwind-merge 或增加角色时，必须保留字号角色、颜色及显式字重的组合，运行 `src/lib/__tests__/utils.test.ts` 和真实计算样式回归。
 
-产品自有 UI 按 [Design System Typography](design-system.md#typography) 选择语义角色。shadcn 与 assistant-ui registry source 保留官方排版，不为统一观感直接改写；assistant-ui Markdown map 继续拥有 rich-text heading、paragraph、list、inline code 与 code block 比例。
+产品自有 UI 按 [Design System Typography](design-system.md#typography) 选择语义角色。共享 shadcn source 按 [Components](design-system-components.md) 消费 [Foundations](design-system-foundations.md)；保留 Base UI 的公开 API 和交互语义。assistant-ui 在公开样式入口映射共同角色，Markdown map 继续拥有 rich-text heading、paragraph、list、inline code 与 code block；必要比例在采用清单逐项说明，不改 Runtime、滚动和消息机制。
 
-不得新增 `tailwind.config`、Google Fonts `<link>`、远程字体 `@import`、`@next/font`、`@fontsource` 或手写 fallback metrics。生产构建环境必须能在 build time 访问字体源；运行时只允许从静态产物的 `_next/static/media` 读取字体。
+不得新增 `tailwind.config`、Google Fonts `<link>`、远程字体 `@import`、`@next/font`、`@fontsource` 或手写 fallback metrics。冻结字体资产由 `public/fonts/atlassian` 发布到同源 `/fonts/atlassian/`；正常构建不下载远程字体，更新时核验官方来源、二进制摘要与许可。
 
 ## Runtime、生命周期与错误
 

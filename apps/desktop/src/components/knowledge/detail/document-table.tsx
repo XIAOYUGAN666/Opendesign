@@ -37,6 +37,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
@@ -199,7 +200,6 @@ export function DocumentTable({
       <Button
         variant="ghost"
         size="sm"
-        className="h-8 gap-1 px-0"
         onClick={() =>
           setSort({ field, direction: active && sort.direction === 1 ? -1 : 1 })
         }
@@ -255,7 +255,7 @@ export function DocumentTable({
             <col className="w-32" />
             <col className="w-24" />
           </colgroup>
-          <TableHeader className="bg-muted [&_th]:h-[46px] [&_th]:text-xs [&_th]:font-normal [&_th]:text-muted-foreground">
+          <TableHeader>
             <TableRow>
               <TableHead>
                 <Checkbox
@@ -367,7 +367,7 @@ export function DocumentTable({
                   </TableCell>
                   <TableCell>
                     <button
-                      className="flex w-full min-w-0 items-center gap-3 text-left outline-none hover:text-brand focus-visible:underline disabled:cursor-default disabled:text-muted-foreground"
+                      className="flex w-full min-w-0 items-center gap-3 text-left outline-none hover:text-[var(--ds-link)] focus-visible:underline disabled:cursor-default disabled:text-muted-foreground"
                       disabled={!document.currentVersionId}
                       title={document.displayName}
                       onClick={() => onOpen(document.id)}
@@ -398,15 +398,15 @@ export function DocumentTable({
                         <div className="absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-center justify-between gap-1">
                           <KnowledgeStatusBadge status={stage} />
                           {progress ? (
-                            <span className="text-[10px] tabular-nums text-brand">
+                            <span className="text-xs tabular-nums text-[var(--ds-text-information)]">
                               {job.progress}%
                             </span>
                           ) : null}
                         </div>
                         {progress ? (
-                          <progress
+                          <Progress
                             aria-label={`${document.displayName}处理进度`}
-                            className="absolute inset-x-0 bottom-0 h-0.5 w-full overflow-hidden rounded-full accent-primary"
+                            className="absolute inset-x-0 bottom-0 w-full"
                             max={100}
                             value={job.progress}
                           />
@@ -532,9 +532,9 @@ export function DocumentTable({
         <div
           role="toolbar"
           aria-label="文档批量操作"
-          className="absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-xl border bg-popover px-3 py-2 shadow-lg"
+          className="absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-[var(--ds-radius-large)] border bg-popover px-3 py-2 shadow-[var(--ds-shadow-overlay)]"
         >
-          <Badge variant="secondary">已选择 {selectedDocuments.length}</Badge>
+          <Badge variant="count">已选择 {selectedDocuments.length}</Badge>
           <Button
             variant="ghost"
             size="sm"
@@ -636,15 +636,34 @@ function RenameDocumentDialog({
   onClose: () => void;
   onSubmit: (name: string) => Promise<void>;
 }) {
-  const [name, setName] = useState(document.displayName),
+  const draftKey = `knowledge-document-name-draft:${document.id}`;
+  const [name, setName] = useState(() => {
+      try {
+        return sessionStorage.getItem(draftKey) ?? document.displayName;
+      } catch {
+        return document.displayName;
+      }
+    }),
     [pending, setPending] = useState(false),
     [error, setError] = useState(false);
   const id = useId();
+  function clearDraft() {
+    try {
+      sessionStorage.removeItem(draftKey);
+    } catch {
+      // Ordinary names remain editable when storage is unavailable.
+    }
+  }
+  function cancel() {
+    if (pending) return;
+    clearDraft();
+    onClose();
+  }
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) cancel();
       }}
     >
       <DialogContent>
@@ -660,6 +679,7 @@ function RenameDocumentDialog({
             setError(false);
             try {
               await onSubmit(name.trim());
+              clearDraft();
               onClose();
             } catch {
               setError(true);
@@ -675,7 +695,16 @@ function RenameDocumentDialog({
               value={name}
               maxLength={255}
               autoComplete="off"
-              onChange={(event) => setName(event.target.value)}
+              disabled={pending}
+              onChange={(event) => {
+                const value = event.target.value;
+                setName(value);
+                try {
+                  sessionStorage.setItem(draftKey, value);
+                } catch {
+                  // Failure feedback retains the in-memory draft.
+                }
+              }}
               aria-invalid={error}
             />
             {error ? <FieldError>保存失败，请重试</FieldError> : null}
@@ -685,7 +714,7 @@ function RenameDocumentDialog({
               type="button"
               variant="outline"
               disabled={pending}
-              onClick={onClose}
+              onClick={cancel}
             >
               取消
             </Button>

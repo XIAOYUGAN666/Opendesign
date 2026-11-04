@@ -14,16 +14,16 @@ apps/desktop/
 │   │   ├── plugins/{layout,page}.tsx      # `/plugins`
 │   │   ├── plugins/skills/page.tsx        # `/plugins/skills`
 │   │   └── (chat)/
-│   │       ├── layout.tsx                   # children + @artifact Resizable
+│   │       ├── layout.tsx                   # children + @sidepanel Resizable
 │   │       ├── (conversation)/layout.tsx    # 对话区域布局
 │   │       ├── (conversation)/page.tsx      # `/` 对话页面
-│   │       └── @artifact/{layout,page}.tsx  # 产物区域与占位页
+│   │       └── @sidepanel/{layout,page}.tsx  # 只读子智能体会话区域
 │   ├── components/
 │   │   ├── MyAssistant.tsx               # 唯一 runtime/provider 与官方 Thread
 │   │   ├── api-server-provider.tsx        # 共用 API lifecycle
 │   │   ├── app-title-bar.tsx                # 全局标题栏 UI
 │   │   ├── app-sidebar.tsx                  # shadcn 主侧边栏与 Thread List
-│   │   ├── chat/{conversation,artifact}/   # 聊天 route 专属组件
+│   │   ├── chat/                          # 聊天呈现与 sidepanel/ 子会话组件
 │   │   ├── knowledge/                     # 知识库产品组件
 │   │   ├── plugins/                       # 插件/技能产品组件与 Host 投影
 │   │   ├── assistant-ui/elements/           # assistant-ui 官方 registry
@@ -36,7 +36,7 @@ apps/desktop/
 └── src-tauri/
 ```
 
-Root Layout 提供 `ThemeProvider`、标题栏、`ApiServerProvider → PluginRuntimeProvider → MyAssistantProvider → SidebarProvider` 和主导航；`(chat)/layout.tsx` 使用 Next.js Parallel Route 的 `@artifact` slot，当前 Thread 非空时通过 shadcn Resizable 呈现对话与产物区域。lifecycle ready 后，provider 创建唯一的官方 assistant-ui LangGraph runtime，并同时提供给 `AppSidebar` 的 Thread List 与 `MyAssistant` 的 Thread 界面。
+Root Layout 提供 `ThemeProvider`、唯一全局 `Toaster`、标题栏、`ApiServerProvider → PluginRuntimeProvider → MyAssistantProvider → SidebarProvider` 和主导航；`(chat)/layout.tsx` 使用 Next.js Parallel Route 的 `@sidepanel` slot，通过 shadcn Resizable 及窄窗 Sheet 呈现对话与按需只读子会话区域。lifecycle ready 后，provider 创建唯一的官方 assistant-ui LangGraph runtime，并同时提供给 `AppSidebar` 的 Thread List 与 `MyAssistant` 的 Thread 界面。
 
 ## 运行
 

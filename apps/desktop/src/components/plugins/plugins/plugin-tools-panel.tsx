@@ -72,9 +72,8 @@ function ToolDescription({
       </p>
       {truncated || expanded ? (
         <Button
-          variant="soft-selected"
+          variant="ghost"
           size="xs"
-          className="h-auto px-1.5 py-0.5"
           aria-controls={id}
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
@@ -158,16 +157,16 @@ export function PluginToolsPanel({
         ) : null}
       </header>
       {searching ? (
-        <p id={searchHint} className="text-xs text-muted-foreground">
+        <p id={searchHint} className="text-body-small text-muted-foreground">
           搜索期间仅可修改单个工具。
         </p>
       ) : null}
       {!runtime ? (
-        <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+        <p className="rounded-[var(--ds-radius-small)] border border-dashed p-4 text-body text-muted-foreground">
           连接 Agent 后显示插件声明的工具。
         </p>
       ) : !tools.length ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           {searching ? "没有匹配的工具。" : "插件当前未声明工具。"}
         </p>
       ) : (
@@ -195,8 +194,8 @@ export function PluginToolsPanel({
                 else setExpanded((previous) => ({ ...previous, [key]: value }));
               }}
             >
-              <div className="sticky top-0 z-(--layer-sticky) flex items-center gap-3 rounded-lg bg-muted px-3 py-2">
-                <CollapsibleTrigger className="group flex min-w-0 flex-1 items-center gap-2 rounded-sm text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <div className="sticky top-0 z-(--layer-sticky) flex items-center gap-3 rounded-[var(--ds-radius-medium)] bg-muted px-3 py-2">
+                <CollapsibleTrigger className="group flex min-w-0 flex-1 items-center gap-2 rounded-[var(--ds-radius-small)] text-left text-body outline-none focus-visible:outline-solid focus-visible:outline-[length:var(--ds-border-width-focused)] focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-border-focused)]">
                   {open ? (
                     <ChevronDown
                       aria-hidden="true"
@@ -228,7 +227,7 @@ export function PluginToolsPanel({
                     aria-label={`${label}整组权限`}
                     aria-describedby={searching ? searchHint : undefined}
                     size="sm"
-                    className="shrink-0 text-xs"
+                    className="shrink-0"
                   >
                     <SelectValue placeholder="混合" />
                   </SelectTrigger>
@@ -248,7 +247,7 @@ export function PluginToolsPanel({
                   {members.map((tool) => (
                     <li
                       key={tool.name}
-                      className="grid min-w-0 items-start gap-3 px-3 py-4 text-sm @min-[42rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto]"
+                      className="grid min-w-0 items-start gap-3 px-3 py-4 text-body @min-[42rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto]"
                     >
                       <div className="min-w-0">
                         <p className="font-medium break-words">{tool.name}</p>
@@ -257,7 +256,7 @@ export function PluginToolsPanel({
                         preferences?.tools.some(
                           (item) => item.nativeToolName === tool.name,
                         ) ? (
-                          <p className="text-xs text-muted-foreground">
+                          <p className="text-body-small text-muted-foreground">
                             工具版本或风险已变化，请重新判断权限。
                           </p>
                         ) : null}
@@ -270,7 +269,7 @@ export function PluginToolsPanel({
                         disabled={disabled}
                         size="sm"
                         spacing={0}
-                        className="w-fit shrink-0 self-start rounded-lg bg-muted p-0.5"
+                        className="w-fit shrink-0 self-start"
                         onValueChange={(values) => {
                           const value = values[0];
                           if (
@@ -282,11 +281,7 @@ export function PluginToolsPanel({
                         }}
                       >
                         {permissionValues.map((permission) => (
-                          <ToggleGroupItem
-                            key={permission}
-                            value={permission}
-                            className="px-2 text-xs data-pressed:bg-background data-pressed:shadow-sm"
-                          >
+                          <ToggleGroupItem key={permission} value={permission}>
                             {permissionLabels[permission]}
                           </ToggleGroupItem>
                         ))}

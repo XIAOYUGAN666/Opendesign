@@ -25,7 +25,7 @@ export function KnowledgeHeader({
           <Button
             variant="outline"
             size="sm"
-            className="h-8 min-w-[76px] shrink-0 gap-1.5 [&_svg]:size-3.5"
+            className="shrink-0"
             onClick={onBack}
           >
             <Undo2Icon data-icon="inline-start" />
@@ -37,20 +37,13 @@ export function KnowledgeHeader({
           title={title}
           className={
             compact
-              ? "truncate text-base font-semibold"
-              : "truncate text-2xl font-semibold tracking-tight"
+              ? "truncate [font:var(--ds-font-heading-small)]"
+              : "truncate [font:var(--ds-font-heading-large)]"
           }
         >
           {title}
         </h1>
-        {count !== undefined ? (
-          <Badge
-            variant="secondary"
-            className="shrink-0 px-1.5 text-xs font-normal tabular-nums"
-          >
-            {count}
-          </Badge>
-        ) : null}
+        {count !== undefined ? <Badge variant="count">{count}</Badge> : null}
       </div>
       {children ? (
         <div className="flex shrink-0 items-center gap-2.5">{children}</div>

@@ -1,11 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": [
-      "DOM",
-      "DOM.Iterable",
-      "ES2023"
-    ],
+    "lib": ["DOM", "DOM.Iterable", "ES2023"],
     "allowJs": false,
     "skipLibCheck": true,
     "strict": true,
@@ -23,18 +19,10 @@
       }
     ],
     "paths": {
-      "@/*": [
-        "./src/*"
-      ],
-      "plugin-host-client": [
-        "./src/lib/plugins/client.ts"
-      ]
+      "@/*": ["./src/*"],
+      "plugin-host-client": ["./src/lib/plugins/client.ts"]
     },
-    "types": [
-      "node",
-      "jest",
-      "@testing-library/jest-dom"
-    ]
+    "types": ["node", "jest", "@testing-library/jest-dom"]
   },
   "include": [
     "next-env.d.ts",
@@ -44,28 +32,7 @@
     "tests/**/*.ts",
     "tests/**/*.tsx",
     ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts",
-    ".next-e2e-unified-connector/types/**/*.ts",
-    ".next-e2e-unified-connector/dev/types/**/*.ts",
-    ".next/e2e/unified-connector/types/**/*.ts",
-    ".next/e2e/unified-connector/dev/types/**/*.ts",
-    ".next/e2e/types/**/*.ts",
-    ".next/e2e/dev/types/**/*.ts",
-    ".next/e2e-mcp-media/types/**/*.ts",
-    ".next/e2e-mcp-media/dev/types/**/*.ts",
-    ".next/browser-e2e/types/**/*.ts",
-    ".next/browser-e2e/dev/types/**/*.ts",
-    ".next/e2e-full-mcp/types/**/*.ts",
-    ".next/e2e-full-mcp/dev/types/**/*.ts",
-    ".next/e2e-mcp-final/types/**/*.ts",
-    ".next/e2e-mcp-final/dev/types/**/*.ts",
-    ".next/e2e-reasoning-webpack/types/**/*.ts",
-    ".next/e2e-reasoning-webpack/dev/types/**/*.ts",
-    ".next/native-knowledge-visual-review/types/**/*.ts",
-    ".next/native-knowledge-visual-review/dev/types/**/*.ts"
+    ".next/dev/types/**/*.ts"
   ],
-  "exclude": [
-    "node_modules",
-    "tests/fixtures/phase0-interrupt-ui/.next/**"
-  ]
+  "exclude": ["node_modules", "tests/fixtures/phase0-interrupt-ui/.next/**"]
 }

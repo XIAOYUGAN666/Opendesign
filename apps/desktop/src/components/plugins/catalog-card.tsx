@@ -76,12 +76,12 @@ export function CatalogCard({
     <Item
       variant="outline"
       data-menu-open={menuOpen || undefined}
-      className="group/catalog-card relative grid h-[104px] grid-cols-[36px_minmax(0,1fr)_36px] items-start gap-3 rounded-xl border bg-card p-[18px] text-left transition-[border-color,box-shadow,background-color] hover:border-catalog-card-hover-border hover:shadow-catalog-card-hover focus-within:border-catalog-card-hover-border focus-within:shadow-catalog-card-hover active:bg-muted/40 data-[menu-open=true]:border-catalog-card-hover-border data-[menu-open=true]:shadow-catalog-card-hover [&>button]:active:translate-y-0"
+      className="group/catalog-card relative grid h-[104px] grid-cols-[36px_minmax(0,1fr)_36px] items-start gap-3 p-[18px] text-left"
     >
       <Button
         variant="ghost"
         aria-label={title}
-        className="absolute inset-0 h-full w-full rounded-xl p-0 hover:bg-transparent focus-visible:ring-2"
+        className="absolute inset-0 h-full w-full p-0"
         onClick={onOpen}
       />
       <div className="pointer-events-none relative size-9 shrink-0">
@@ -93,20 +93,20 @@ export function CatalogCard({
       </div>
       <div className="pointer-events-none relative min-w-0">
         <div className="flex min-w-0 items-center gap-2">
-          <span id={titleId} className="truncate text-sm font-medium leading-5">
+          <span id={titleId} className="truncate text-body font-medium">
             {title}
           </span>
           {status ? (
-            <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+            <span className="flex shrink-0 items-center gap-1 text-body-small text-muted-foreground">
               <span
                 aria-hidden="true"
-                className={`size-1.5 rounded-full ${status.tone === "success" ? "bg-status-success" : status.tone === "warning" ? "bg-status-warning" : "bg-muted-foreground/60"}`}
+                className={`size-1.5 rounded-full ${status.tone === "success" ? "bg-[var(--ds-icon-success)]" : status.tone === "warning" ? "bg-[var(--ds-icon-warning)]" : "bg-[var(--ds-icon-subtle)]"}`}
               />
               {status.label}
             </span>
           ) : null}
         </div>
-        <p className="mt-1 line-clamp-2 h-10 text-sm leading-5 text-muted-foreground">
+        <p className="mt-1 line-clamp-2 h-10 text-body text-muted-foreground">
           {description}
         </p>
       </div>
@@ -118,7 +118,7 @@ export function CatalogCard({
             <DropdownMenuTrigger
               render={
                 <Button
-                  size="catalog-action"
+                  size="icon"
                   variant="ghost"
                   className="group/action"
                   disabled={busy}
@@ -144,7 +144,7 @@ export function CatalogCard({
           </DropdownMenu>
         ) : (
           <Button
-            size="catalog-action"
+            size="icon"
             variant="ghost"
             disabled={busy || !installable}
             aria-label={retry ? "重试安装" : "安装"}
@@ -163,19 +163,19 @@ export function CatalogCard({
             className="gap-0 [&_[data-slot=progress-track]]:h-0.5"
           />
           {percentage !== null ? (
-            <span className="absolute -top-4 right-0 text-[10px] text-muted-foreground">
+            <span className="absolute -top-4 right-0 text-body-small text-muted-foreground">
               {percentage}%
             </span>
           ) : null}
         </div>
       ) : null}
       {operation?.state === "failed" ? (
-        <span className="pointer-events-none absolute bottom-1 right-[18px] text-[10px] text-destructive">
+        <span className="pointer-events-none absolute bottom-1 right-[18px] text-body-small text-destructive">
           未完成
         </span>
       ) : null}
       {entry.kind === "skill" && entry.installed?.revoked ? (
-        <span className="pointer-events-none absolute bottom-1 right-[18px] text-[10px] text-destructive">
+        <span className="pointer-events-none absolute bottom-1 right-[18px] text-body-small text-destructive">
           不可用
         </span>
       ) : null}
@@ -198,7 +198,7 @@ export function CatalogOperationAction({
         : "安装";
   return (
     <Button
-      size="catalog-action"
+      size="icon"
       variant="ghost"
       className="group/action"
       disabled={!!operation?.cancelRequested || !operation?.canCancel}

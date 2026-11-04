@@ -56,7 +56,7 @@ export function CatalogBreadcrumb({
         <BreadcrumbItem>
           <Button
             aria-label={kind === "plugin" ? "返回插件" : "返回技能"}
-            variant="soft-selected"
+            variant="ghost"
             size="sm"
             onClick={onBack}
           >
@@ -107,10 +107,8 @@ export function CatalogHeader({
     <header className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-5">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">
-            {description?.name ?? "插件"}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <h1 className="text-heading-large">{description?.name ?? "插件"}</h1>
+          <p className="mt-1 text-body text-muted-foreground">
             {description?.description ??
               "发现和管理插件与技能，扩展智能体的能力。"}
           </p>
@@ -140,7 +138,7 @@ export function CatalogHeader({
           </Button>
           {!categoryPage ? (
             <DropdownMenu>
-              <DropdownMenuTrigger render={<Button className="rounded-full" />}>
+              <DropdownMenuTrigger render={<Button />}>
                 添加
                 <ChevronDown data-icon="inline-end" />
               </DropdownMenuTrigger>
@@ -189,7 +187,7 @@ export function CatalogHeader({
               onCategoryChange(value === "all" ? null : value)
             }
           >
-            <SelectTrigger aria-label="选择类别" className="rounded-full">
+            <SelectTrigger aria-label="选择类别">
               <SelectValue>
                 {category
                   ? catalogCategoryPresentation(category).name
@@ -228,11 +226,7 @@ export function CatalogCategoryHeading({
 }) {
   return (
     <h2>
-      <Button
-        variant="ghost"
-        onClick={onOpen}
-        className="-ml-2 h-auto py-2 text-base font-medium"
-      >
+      <Button variant="ghost" onClick={onOpen} className="-ml-2">
         {catalogCategoryPresentation(id).name}
         <ChevronRight data-icon="inline-end" />
       </Button>

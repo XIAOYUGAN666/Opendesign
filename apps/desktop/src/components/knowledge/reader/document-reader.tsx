@@ -83,7 +83,7 @@ export function DocumentReader({
               ? "部分分块更新未完成"
               : "分块更新失败或版本已变化",
           type: "warning",
-          timeout: 6000,
+          timeout: 0,
           data: { operationId: result.operationId },
         });
         throw new Error("Revision not applied");
@@ -91,15 +91,15 @@ export function DocumentReader({
       toast.update(id, {
         title: "分块更新成功",
         type: "success",
-        timeout: 3500,
-        data: { operationId: result.operationId },
+        timeout: 0,
+        data: { operationId: result.operationId, autoDismiss: true },
       });
     } catch (error) {
       if (!settled)
         toast.update(id, {
           title: "分块更新未完成，请重试",
           type: "error",
-          timeout: 6000,
+          timeout: 0,
         });
       throw error;
     }
@@ -151,7 +151,7 @@ export function DocumentReader({
       aria-label="文档详情"
     >
       <div className="grid h-full min-h-0 min-w-[960px] grid-cols-[minmax(0,0.45fr)_minmax(0,0.55fr)]">
-        <section className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-l-xl border">
+        <section className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-l-[var(--ds-radius-large)] border">
           <div className="flex h-20 shrink-0 items-center gap-2 border-b px-4">
             <div className="min-w-0 flex-1">
               <KnowledgeHeader
@@ -179,7 +179,7 @@ export function DocumentReader({
           />
         </section>
         <section
-          className="relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-r-xl border border-l-0"
+          className="relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-r-[var(--ds-radius-large)] border border-l-0"
           aria-label="分块结果"
         >
           <div className="flex h-20 shrink-0 items-center border-b px-4">
@@ -260,6 +260,8 @@ export function DocumentReader({
                   toast.add({
                     title: "已定位对应页，缺少精确区域坐标",
                     type: "info",
+                    timeout: 0,
+                    data: { autoDismiss: true },
                   });
               }}
               onEdit={(chunk, content) => setEditor({ chunk, content })}

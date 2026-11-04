@@ -105,11 +105,12 @@ function ToolGroupTrigger({
   count: number;
   active?: boolean;
   label?: string;
-  icon?: React.ComponentType<{className?:string;strokeWidth?:number}>;
+  icon?: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   stateLabel?: string;
   stateError?: boolean;
 }) {
-  const label = customLabel ?? `${count} tool ${count === 1 ? "call" : "calls"}`;
+  const label =
+    customLabel ?? `${count} tool ${count === 1 ? "call" : "calls"}`;
 
   return (
     <CollapsibleTrigger
@@ -124,7 +125,7 @@ function ToolGroupTrigger({
       )}
       {...props}
     >
-      {Icon && <Icon className="size-4 shrink-0" strokeWidth={1.75}/>}
+      {Icon && <Icon className="size-4 shrink-0" strokeWidth={1.75} />}
       {active && !Icon && (
         <LoaderIcon
           data-slot="tool-group-trigger-loader"
@@ -143,13 +144,22 @@ function ToolGroupTrigger({
       >
         {label}
       </span>
-      {stateLabel && <span className={cn("shrink-0 text-xs text-muted-foreground",stateError&&"text-destructive")}>{stateLabel}</span>}
+      {stateLabel && (
+        <span
+          className={cn(
+            "shrink-0 text-xs text-muted-foreground",
+            stateError && "text-destructive",
+          )}
+        >
+          {stateLabel}
+        </span>
+      )}
       <ChevronDownIcon
         data-slot="tool-group-trigger-chevron"
         className={cn(
           "aui-tool-group-trigger-chevron size-3 shrink-0",
           "opacity-0 group-hover/trigger:opacity-100 group-focus-visible/trigger:opacity-100 group-data-open/trigger:opacity-100 group-data-panel-open/trigger:opacity-100",
-          "transition-transform duration-(--animation-duration) ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
+          "transition-transform duration-(--animation-duration) ease-out motion-reduce:transition-none",
           "-rotate-90",
           "group-data-open/trigger:rotate-0",
           "group-data-panel-open/trigger:rotate-0",
@@ -170,7 +180,7 @@ function ToolGroupContent({
       data-slot="tool-group-content"
       className={cn(
         "aui-tool-group-content relative overflow-hidden text-sm outline-none",
-        "group/collapsible-content ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:animate-none",
+        "group/collapsible-content ease-out motion-reduce:animate-none",
         "data-closed:animate-collapsible-up",
         "data-open:animate-collapsible-down",
         "data-closed:fill-mode-forwards",
@@ -186,7 +196,7 @@ function ToolGroupContent({
           "group-data-[variant=ghost]/tool-group-root:mt-0 group-data-[variant=ghost]/tool-group-root:gap-0",
           "group-data-[variant=outline]/tool-group-root:mt-3 group-data-[variant=outline]/tool-group-root:border-t group-data-[variant=outline]/tool-group-root:px-4 group-data-[variant=outline]/tool-group-root:pt-3",
           "group-data-[variant=muted]/tool-group-root:mt-3 group-data-[variant=muted]/tool-group-root:border-t group-data-[variant=muted]/tool-group-root:px-4 group-data-[variant=muted]/tool-group-root:pt-3",
-          "[&>*]:animate-in [&>*]:fade-in-0 [&>*]:blur-in-[2px] [&>*]:slide-in-from-top-1 [&>*]:animation-duration-(--animation-duration) [&>*]:ease-[cubic-bezier(0.32,0.72,0,1)]",
+          "[&>*]:animate-in [&>*]:fade-in-0 [&>*]:blur-in-[2px] [&>*]:slide-in-from-top-1 [&>*]:animation-duration-(--animation-duration) [&>*]:ease-out",
           "[&>*]:motion-reduce:animate-none",
           "[&>*:nth-child(2)]:[animation-delay:40ms]",
           "[&>*:nth-child(3)]:[animation-delay:80ms]",

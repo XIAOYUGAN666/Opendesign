@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("immediate send feedback, locked process, human dialog and settled answer form one stable turn", async ({
+test("immediate send feedback, locked process, approval card and settled answer form one stable turn", async ({
   page,
 }, testInfo) => {
   test.setTimeout(60_000);
@@ -53,13 +53,18 @@ test("immediate send feedback, locked process, human dialog and settled answer f
     release();
   }
   await expect(
-    page.getByRole("dialog", { name: "审批工具操作" }),
+    page.getByRole("region", { name: "待确认的操作" }),
   ).toBeVisible();
   await expect(activity).toHaveAttribute("data-status", "requires-action");
   await expect(activity.locator("ol")).toBeVisible();
-  await expect(activity.getByRole("button", { name: /等待审批/u })).toHaveCount(
-    0,
-  );
+  // A non-modal composer pane leaves the real tool disclosure accessible.
+  // Decision buttons still belong exclusively to the composer approval owner.
+  await expect(
+    activity.getByRole("button", { name: /等待审批/u }),
+  ).toBeVisible();
+  await expect(
+    activity.getByRole("button", { name: /拒绝|允许/u }),
+  ).toHaveCount(0);
   expect(
     await activity.evaluate((element) =>
       element.previousElementSibling?.getAttribute("data-role"),
@@ -68,7 +73,7 @@ test("immediate send feedback, locked process, human dialog and settled answer f
   await page.screenshot({ path: testInfo.outputPath("02-human-approval.png") });
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.emulateMedia({ colorScheme: "dark" });
-  const dialog = page.getByRole("dialog", { name: "审批工具操作" });
+  const dialog = page.getByRole("region", { name: "待确认的操作" });
   const bounds = await dialog.boundingBox();
   expect(bounds!.x).toBeGreaterThanOrEqual(0);
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(1024);

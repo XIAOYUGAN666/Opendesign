@@ -20,17 +20,29 @@ function readCustomProperty(name: string): string {
 }
 
 describe("Desktop typography CSS contract", () => {
-  test("maps font utilities to Next font variables without self-references", () => {
+  test("maps font utilities to official ADS font families without self-references", () => {
     const sans = readCustomProperty("--font-sans");
     const heading = readCustomProperty("--font-heading");
     const mono = readCustomProperty("--font-mono");
 
-    expect(sans).toContain("var(--font-noto-sans-sc)");
+    expect(sans).toBe("var(--ds-font-family-body)");
     expect(sans).not.toContain("var(--font-sans)");
-    expect(heading).toContain("var(--font-noto-sans-sc)");
+    expect(heading).toBe("var(--ds-font-family-heading)");
     expect(heading).not.toContain("var(--font-heading)");
-    expect(mono).toContain("var(--font-geist-mono)");
-    expect(mono).toContain("var(--font-noto-sans-sc)");
+    expect(mono).toBe("var(--ds-font-family-code)");
     expect(mono).not.toContain("var(--font-mono)");
+  });
+
+  test("loads the shared foundation and font styles instead of maintaining a parallel palette", () => {
+    expect(GLOBAL_CSS).toContain(
+      '@import "../styles/foundations.generated.css"',
+    );
+    expect(GLOBAL_CSS).toContain('@import "../styles/fonts.css"');
+    expect(GLOBAL_CSS).not.toMatch(/--font-(?:noto-sans-sc|geist-mono)/u);
+    expect(readCustomProperty("--background")).toBe("var(--ds-surface)");
+    expect(readCustomProperty("--ring")).toBe("var(--ds-border-focused)");
+    expect(readCustomProperty("--selection-surface")).toBe(
+      "var(--ds-background-selected)",
+    );
   });
 });

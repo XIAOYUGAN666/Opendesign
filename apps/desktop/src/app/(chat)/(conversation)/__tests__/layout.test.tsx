@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 
 import ConversationLayout from "@/app/(chat)/(conversation)/layout";
+import { SidePanelProvider } from "@/components/chat/sidepanel/sidepanel-context";
 
 jest.mock("@assistant-ui/react", () => ({
   useAuiState: (selector: (state: unknown) => unknown) =>
@@ -18,9 +19,11 @@ jest.mock("@/components/MyAssistant", () => ({
 describe("Conversation route layout", () => {
   test("provides a full-height conversation region without an empty-thread header", () => {
     render(
-      <ConversationLayout>
-        <div>Conversation child</div>
-      </ConversationLayout>,
+      <SidePanelProvider>
+        <ConversationLayout>
+          <div>Conversation child</div>
+        </ConversationLayout>
+      </SidePanelProvider>,
     );
 
     expect(

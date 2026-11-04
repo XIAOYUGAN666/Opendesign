@@ -178,6 +178,7 @@ WorkspaceChangeOperation = Annotated[
 
 
 class WorkspaceTaskOverlayStageCreate(WorkspaceSchema):
+    lease_id: UUID
     expected_overlay_version: int = Field(ge=0)
     logical_run_id: UUID
     interrupt_id: str | None = Field(default=None, min_length=1, max_length=128)

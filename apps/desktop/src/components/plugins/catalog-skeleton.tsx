@@ -14,13 +14,13 @@ export function CatalogSkeleton({
       {variant === "detail" ? (
         <>
           <div className="flex items-center gap-3">
-            <Skeleton className="size-10 rounded-lg" />
+            <Skeleton className="size-10 rounded-[var(--ds-radius-medium)]" />
             <Skeleton className="h-6 w-56" />
           </div>
           {Array.from({ length: 4 }, (_, i) => (
             <div key={i} className="space-y-3">
               <Skeleton className="h-5 w-24" />
-              <Skeleton className="h-20 w-full rounded-xl" />
+              <Skeleton className="h-20 w-full rounded-[var(--ds-radius-large)]" />
             </div>
           ))}
         </>
@@ -31,9 +31,9 @@ export function CatalogSkeleton({
             {Array.from({ length: 6 }, (_, i) => (
               <div
                 key={i}
-                className="flex h-[104px] items-start gap-3 rounded-xl border p-[18px]"
+                className="flex h-[104px] items-start gap-3 rounded-[var(--ds-radius-large)] border p-[18px]"
               >
-                <Skeleton className="size-9 shrink-0 rounded-lg" />
+                <Skeleton className="size-9 shrink-0 rounded-[var(--ds-radius-medium)]" />
                 <div className="flex-1 space-y-3">
                   <Skeleton className="h-4 w-28" />
                   <Skeleton className="h-9 w-full" />

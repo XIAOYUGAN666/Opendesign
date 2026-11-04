@@ -213,6 +213,8 @@ def test_windows_capture_failure_stops_original_root_and_reports_unknown_tree(
     monkeypatch.setattr(helper, "_windows_kernel", lambda: Kernel())
     monkeypatch.setattr(helper, "_all_windows_process_rows", rows)
     monkeypatch.setattr(helper, "_port_accepts_connections", lambda _: False)
+    # This case tests root ownership after a fake Popen failure, not netsh.
+    monkeypatch.setattr(helper, "_reserve_loopback_port", lambda: 32123)
     monkeypatch.setattr(helper.subprocess, "Popen", lambda *_, **__: Process())
 
     with (

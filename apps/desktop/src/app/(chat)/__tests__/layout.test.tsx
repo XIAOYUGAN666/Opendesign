@@ -21,7 +21,11 @@ jest.mock("@/components/MyAssistant", () => ({
   useOptionalWorkspaceExecutionRuntime: () => null,
 }));
 
-jest.mock("@/components/chat/task-presentation",()=>({SubagentSelector:()=>null,TaskPresentationProvider:({children}:{children:React.ReactNode})=>children}));
+jest.mock("@/components/chat/task-presentation", () => ({
+  SubagentSelector: () => null,
+  TaskPresentationProvider: ({ children }: { children: React.ReactNode }) =>
+    children,
+}));
 describe("Chat route layout", () => {
   beforeEach(() => {
     mockThreadIsEmpty = false;
@@ -71,7 +75,9 @@ describe("Chat route layout", () => {
     const user = userEvent.setup();
 
     render(
-      <ChatLayout sidepanel={<aside aria-label="产物区域">Artifact slot</aside>}>
+      <ChatLayout
+        sidepanel={<aside aria-label="产物区域">Artifact slot</aside>}
+      >
         <ConversationLayout>
           <section>Conversation slot</section>
         </ConversationLayout>
@@ -108,7 +114,9 @@ describe("Chat route layout", () => {
     const user = userEvent.setup();
 
     render(
-      <ChatLayout sidepanel={<aside aria-label="产物区域">Artifact slot</aside>}>
+      <ChatLayout
+        sidepanel={<aside aria-label="产物区域">Artifact slot</aside>}
+      >
         <ConversationLayout>
           <section>Conversation slot</section>
         </ConversationLayout>
@@ -129,11 +137,13 @@ describe("Chat route layout", () => {
   test("restores persisted per-thread open state from localStorage", () => {
     window.localStorage.setItem(
       SIDEPANEL_VISIBILITY_STORAGE_KEY,
-      JSON.stringify({ [JSON.stringify(["default|agent","thread-1"])]: true }),
+      JSON.stringify({ [JSON.stringify(["default|agent", "thread-1"])]: true }),
     );
 
     render(
-      <ChatLayout sidepanel={<aside aria-label="产物区域">Artifact slot</aside>}>
+      <ChatLayout
+        sidepanel={<aside aria-label="产物区域">Artifact slot</aside>}
+      >
         <ConversationLayout>
           <section>Conversation slot</section>
         </ConversationLayout>

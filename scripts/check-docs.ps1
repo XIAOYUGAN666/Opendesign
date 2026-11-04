@@ -48,6 +48,8 @@ $requiredDocuments = @(
   "apps/desktop/docs/README.md",
   "apps/desktop/docs/architecture.md",
   "apps/desktop/docs/design-system.md",
+  "apps/desktop/docs/design-system-foundations.md",
+  "apps/desktop/docs/design-system-components.md",
   "apps/desktop/docs/frontend-engineering.md",
   "apps/desktop/docs/tauri-engineering.md",
   "apps/backend/agent-server/AGENTS.md",

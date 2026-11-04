@@ -88,6 +88,7 @@ def test_same_path_task_commit_stays_exportable_after_another_thread_changes_it(
             f"/api/internal/v1/workspace-tasks/{task.json()['taskId']}/overlay-stages",
             headers=auth,
             json={
+                "leaseId": lease_one.json()["leaseId"],
                 "expectedOverlayVersion": 0,
                 "logicalRunId": run_one,
                 "interruptId": None,
@@ -228,6 +229,7 @@ def test_refresh_rebases_overlay_after_an_untouched_file_changes(
             f"/api/internal/v1/workspace-tasks/{task.json()['taskId']}/overlay-stages",
             headers=auth,
             json={
+                "leaseId": lease_one.json()["leaseId"],
                 "expectedOverlayVersion": 0,
                 "logicalRunId": run_one,
                 "interruptId": None,

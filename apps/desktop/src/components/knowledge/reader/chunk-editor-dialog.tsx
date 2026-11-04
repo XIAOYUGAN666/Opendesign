@@ -33,6 +33,7 @@ import type {
 import type { KnowledgeClient } from "@/lib/api-server/knowledge-client";
 import { pickKnowledgeChunkImage } from "@/lib/desktop/knowledge";
 import { ChunkContent, KIND_LABELS } from "./chunk-content";
+import { cn } from "@/lib/utils";
 
 const names: Record<string, string> = {
   text: "内容",
@@ -157,6 +158,7 @@ export function ChunkEditorDialog({
                   />
                 ) : (
                   <Select
+                    disabled={pending}
                     value={content.kind}
                     onValueChange={(kind) => {
                       if (kind) {
@@ -208,12 +210,18 @@ export function ChunkEditorDialog({
                   {names[field] ?? field}
                 </FieldLabel>
                 <Textarea
+                  disabled={pending}
                   id={`${id}-${field}`}
-                  className={
-                    field === "text" || field === "html" || field === "latex"
-                      ? "min-h-52 font-mono"
-                      : "min-h-16"
-                  }
+                  className={cn(
+                    ["text", "html", "latex"].includes(field)
+                      ? "min-h-52"
+                      : "min-h-16",
+                    (field === "html" ||
+                      field === "latex" ||
+                      (field === "text" && content.kind === "code")) &&
+                      "[font:var(--ds-font-code)]",
+                  )}
+                  aria-invalid={!!error}
                   value={String(
                     (content as unknown as Record<string, unknown>)[
                       camel(field)
@@ -257,7 +265,7 @@ export function ChunkEditorDialog({
             ) : null}
             {error ? <FieldError>{error}</FieldError> : null}
           </FieldGroup>
-          <section className="min-w-0 rounded-lg bg-muted/30 p-4">
+          <section className="min-w-0 rounded-[var(--ds-radius-large)] bg-muted p-4">
             <p className="mb-4 text-xs text-muted-foreground">内容预览</p>
             <ChunkContent
               content={content}
@@ -272,6 +280,7 @@ export function ChunkEditorDialog({
           <div className="mr-auto flex items-center gap-2">
             {!chunk ? (
               <Switch
+                disabled={pending}
                 checked={enabled}
                 onCheckedChange={setEnabled}
                 aria-label="保存后参与检索"

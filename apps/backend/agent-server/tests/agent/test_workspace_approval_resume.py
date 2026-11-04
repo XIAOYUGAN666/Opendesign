@@ -26,6 +26,178 @@ from app.workspace_runtime.sandbox.repository import SandboxStoreRepository
 from app.workspace_runtime.workspace_draft import DraftReference
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("decision", ["approve", "reject"])
+async def test_second_interrupt_checkpoints_the_opened_workspace_authority(decision):
+    from langchain.agents import create_agent
+    from langchain_core.messages import AIMessage, ToolMessage
+    from langchain_core.tools import tool
+    from langgraph.checkpoint.memory import InMemorySaver
+    from langgraph.types import Command
+
+    from app.agent.approval_state import ApprovalStateClient
+    from app.agent.params.backend.lazy_workspace import WorkspaceRunScope
+    from app.agent.params.middleware.approval.interrupts import (
+        ApprovalInterruptResponse,
+    )
+    from app.agent.params.middleware.approval.middleware import ApprovalPolicyMiddleware
+    from app.agent.params.middleware.workspace_session.middleware import (
+        WorkspaceSessionMiddleware,
+    )
+    from app.security.approval_resume import ApprovalResumeCoordinator
+    from app.security.approval_resume import ApprovalResumeError as BoundaryError
+    from tests.agent.test_approval_hitl import Model
+
+    context = _context().model_copy(
+        update={
+            "workspace_snapshot_id": None,
+            "workspace_run_lease_id": None,
+            "sandbox_generation": None,
+        }
+    )
+    task_id, snapshot_id, lease_id = uuid4(), uuid4(), uuid4()
+    writes = []
+    seals = []
+
+    class Session:
+        task = SimpleNamespace(
+            task_id=task_id, overlay_version=0, base_snapshot_id=snapshot_id
+        )
+        lease = SimpleNamespace(lease_id=lease_id)
+        managed = SimpleNamespace(record=SimpleNamespace(generation=3))
+
+        async def __aenter__(self):
+            return self
+
+        async def finish(self, **_kwargs):
+            pass
+
+        async def seal_pending_draft(self, interrupt_id):
+            reference = DraftReference(
+                task_id=task_id,
+                overlay_version=1,
+                logical_run_id=context.logical_run_id,
+                interrupt_id=interrupt_id,
+            )
+            seals.append(reference)
+            return reference
+
+    async def open_session():
+        return Session()
+
+    scope = WorkspaceRunScope(open_session)
+    scope.effective_run_context = context
+
+    @tool
+    async def execute(command: str) -> str:
+        """Write a deterministic in-memory workspace marker."""
+        writes.append(command)
+        return "8 bytes written"
+
+    graph = create_agent(
+        Model(
+            responses=[
+                AIMessage(
+                    content="",
+                    tool_calls=[
+                        {"id": call_id, "name": "execute", "args": {"command": call_id}}
+                    ],
+                )
+                for call_id in ("first-write", "second-write")
+            ]
+            + [AIMessage(content="finished")]
+        ),
+        tools=[execute],
+        middleware=[
+            ApprovalPolicyMiddleware(workspace_scope=scope),
+            WorkspaceSessionMiddleware(scope, context),
+        ],
+        checkpointer=InMemorySaver(),
+        store=InMemoryStore(),
+    )
+    config = {
+        "configurable": {"thread_id": str(context.thread_id), "run_id": str(uuid4())}
+    }
+    assert UUID(config["configurable"]["run_id"]) != context.logical_run_id
+
+    class CheckpointReader(ApprovalStateClient):
+        async def _get_state(self, thread_id):
+            assert thread_id == context.thread_id
+            snapshot = await graph.aget_state(config)
+            return {
+                "values": snapshot.values,
+                "checkpoint": {
+                    "checkpoint_id": snapshot.config["configurable"]["checkpoint_id"]
+                },
+                "tasks": [
+                    {
+                        "name": task.name,
+                        "interrupts": [
+                            {"id": item.id, "value": item.value}
+                            for item in task.interrupts
+                        ],
+                    }
+                    for task in snapshot.tasks
+                ],
+            }
+
+    reader = CheckpointReader(None)
+    coordinator = ApprovalResumeCoordinator(reader)
+    await graph.ainvoke(
+        {"messages": [{"role": "user", "content": "write twice"}]}, config
+    )
+    first = await reader.read_pending(context.thread_id)
+    assert first.workspace_draft is None
+    assert first.effective_run_context == context
+    assert not scope.started
+    first_id = first.interrupts[0].interrupt_id
+    claim = await coordinator.validate_and_claim(
+        context.thread_id,
+        {first_id: ApprovalInterruptResponse(decisions=[{"type": "approve"}])},
+    )
+    config["configurable"]["run_id"] = str(uuid4())
+    await graph.ainvoke(
+        Command(resume={first_id: claim.responses[first_id].official_response()}),
+        config,
+    )
+    assert writes == ["first-write"]
+    assert len(seals) == 1
+
+    # Read the real compiled graph's public checkpoint through the production
+    # strict reader, rather than constructing a matching context/draft by hand.
+    pending = await reader.read_pending(context.thread_id)
+    assert pending.workspace_draft == seals[0]
+    assert pending.effective_run_context == scope.effective_run_context
+    effective = pending.effective_run_context
+    assert effective.workspace_task_id == task_id
+    assert effective.workspace_overlay_version == 0
+    assert effective.workspace_snapshot_id == snapshot_id
+    assert effective.workspace_run_lease_id == lease_id
+    assert effective.sandbox_generation == 3
+    assert effective.logical_run_id == context.logical_run_id
+    second_id = pending.interrupts[0].interrupt_id
+    responses = {second_id: ApprovalInterruptResponse(decisions=[{"type": decision}])}
+    claim = await coordinator.validate_and_claim(context.thread_id, responses)
+    with pytest.raises(BoundaryError, match="APPROVAL_RESPONSE_CONFLICT"):
+        await coordinator.validate_and_claim(context.thread_id, responses)
+    config["configurable"]["run_id"] = str(uuid4())
+    final = await graph.ainvoke(
+        Command(resume={second_id: claim.responses[second_id].official_response()}),
+        config,
+    )
+    assert writes == (
+        ["first-write", "second-write"] if decision == "approve" else ["first-write"]
+    )
+    receipts = [item for item in final["messages"] if isinstance(item, ToolMessage)]
+    assert len(receipts) == 2
+    assert receipts[0].content == "8 bytes written"
+    assert receipts[1].status == ("success" if decision == "approve" else "error")
+    assert await reader.read_pending(context.thread_id) is None
+    with pytest.raises(BoundaryError, match="APPROVAL_INTERRUPT_STALE"):
+        await coordinator.validate_and_claim(context.thread_id, responses)
+    assert final["workspace_draft"] is None
+
+
 def _profile(profile: str, revision: int) -> ApplicationPermissionProfile:
     return ApplicationPermissionProfile.model_validate(
         {

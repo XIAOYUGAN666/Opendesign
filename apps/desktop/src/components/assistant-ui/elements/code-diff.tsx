@@ -49,27 +49,29 @@ export function CodeDiff({
       {...props}
     >
       <div className="flex items-center justify-between px-4 pt-3 pb-2">
-        <span className="text-foreground/90">{filename}</span>
+        <span className="text-[var(--ds-text)]">{filename}</span>
         <span className={cn(mono, "tabular-nums")}>
-          <span className="text-emerald-600 dark:text-emerald-400">
-            +{additions}
-          </span>{" "}
-          <span className="text-red-600 dark:text-red-400">−{deletions}</span>
+          <span className="text-[var(--ds-text-success)]">+{additions}</span>{" "}
+          <span className="text-[var(--ds-text-danger)]">−{deletions}</span>
         </span>
       </div>
-      <div data-slot="code-diff-content" className={cn(codeScroll,"max-h-[min(280px,35vh)] overflow-auto")}>
+      <div
+        data-slot="code-diff-content"
+        className={cn(codeScroll, "max-h-[min(280px,35vh)] overflow-auto")}
+      >
         <div className={codeSurface}>
           {lines.map((line, i) => (
             <div
               key={`${cycle}-${i}-${line.text}`}
               className={cn(
                 "flex px-4 py-0.5 leading-relaxed whitespace-pre",
-                animate && "fade-in animate-in fill-mode-both duration-300 motion-reduce:animate-none",
+                animate &&
+                  "fade-in animate-in fill-mode-both duration-300 motion-reduce:animate-none",
                 line.kind === "context" && "text-muted-foreground",
                 line.kind === "added" &&
-                  "bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300",
+                  "bg-[var(--ds-background-code-added-line)] text-[var(--ds-text-success)]",
                 line.kind === "removed" &&
-                  "bg-red-500/10 text-red-700 dark:text-red-300",
+                  "bg-[var(--ds-background-code-removed-line)] text-[var(--ds-text-danger)]",
               )}
               style={animate ? { animationDelay: `${i * 60}ms` } : undefined}
             >

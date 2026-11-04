@@ -8,22 +8,7 @@ import { ghostButton, mono, paper } from "./surfaces";
 import { clamp, take } from "../utils/range";
 
 export type AnsiColor =
-  | 30
-  | 31
-  | 32
-  | 33
-  | 34
-  | 35
-  | 36
-  | 37
-  | 90
-  | 91
-  | 92
-  | 93
-  | 94
-  | 95
-  | 96
-  | 97;
+  30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 90 | 91 | 92 | 93 | 94 | 95 | 96 | 97;
 
 export type AnsiSegment = {
   text: string;
@@ -151,20 +136,20 @@ export function parseAnsi(line: string): AnsiSegment[] {
 const ansiColor = (color: AnsiColor, ink: boolean) => {
   const paperColors: Record<AnsiColor, string> = {
     30: "text-foreground/70",
-    31: "text-red-600 dark:text-red-400",
-    32: "text-emerald-600 dark:text-emerald-400",
-    33: "text-amber-600 dark:text-amber-400",
-    34: "text-blue-600 dark:text-blue-400",
-    35: "text-fuchsia-600 dark:text-fuchsia-400",
-    36: "text-cyan-600 dark:text-cyan-400",
+    31: "text-[var(--ds-text-accent-red-bolder)]",
+    32: "text-[var(--ds-text-accent-green-bolder)]",
+    33: "text-[var(--ds-text-accent-yellow-bolder)]",
+    34: "text-[var(--ds-text-accent-blue-bolder)]",
+    35: "text-[var(--ds-text-accent-magenta-bolder)]",
+    36: "text-[var(--ds-text-accent-teal-bolder)]",
     37: "text-foreground/85",
     90: "text-muted-foreground",
-    91: "text-red-500 dark:text-red-400",
-    92: "text-emerald-500 dark:text-emerald-400",
-    93: "text-amber-500 dark:text-amber-400",
-    94: "text-blue-500 dark:text-blue-400",
-    95: "text-fuchsia-500 dark:text-fuchsia-400",
-    96: "text-cyan-500 dark:text-cyan-400",
+    91: "text-[var(--ds-text-danger)]",
+    92: "text-[var(--ds-text-accent-green-bolder)]",
+    93: "text-[var(--ds-text-accent-yellow-bolder)]",
+    94: "text-[var(--ds-text-brand)]",
+    95: "text-[var(--ds-text-accent-magenta-bolder)]",
+    96: "text-[var(--ds-text-accent-teal-bolder)]",
     97: "text-foreground/85",
   };
   const inkColors: Record<AnsiColor, string> = {
@@ -252,7 +237,13 @@ export function TerminalBlock({
   const unknownExit = exitCodeProp === null;
   const exitCode = exitCodeProp ?? 0;
   const failed = done && exitCode !== 0;
-  const state = !done ? "running" : unknownExit ? "unknown" : failed ? "failed" : "done";
+  const state = !done
+    ? "running"
+    : unknownExit
+      ? "unknown"
+      : failed
+        ? "failed"
+        : "done";
   const output = [
     ...lines.map((line) => ({ line, stderr: false })),
     ...(stderr ?? []).map((line) => ({ line, stderr: true })),
@@ -309,15 +300,15 @@ export function TerminalBlock({
         {done ? (
           <div className="flex shrink-0 items-center gap-1">
             {unknownExit ? null : failed ? (
-              <XIcon className="size-3 text-red-600 dark:text-red-400" />
+              <XIcon className="size-3 text-[var(--ds-text-danger)]" />
             ) : (
-              <CheckIcon className="size-3 text-emerald-500" />
+              <CheckIcon className="size-3 text-[var(--ds-icon-success)]" />
             )}
             <span
               className={cn(
                 mono,
                 failed
-                  ? "text-red-600 dark:text-red-400"
+                  ? "text-[var(--ds-text-danger)]"
                   : ink
                     ? "text-background/40 dark:text-muted-foreground"
                     : "text-muted-foreground",
@@ -354,7 +345,7 @@ export function TerminalBlock({
                 )}
               >
                 {isCopied ? (
-                  <CheckIcon className="size-3.5 text-emerald-500" />
+                  <CheckIcon className="size-3.5 text-[var(--ds-icon-success)]" />
                 ) : (
                   <CopyIcon className="size-3.5" />
                 )}
@@ -389,7 +380,7 @@ export function TerminalBlock({
                 className={cn(
                   "fade-in animate-in fill-mode-both break-words whitespace-pre-wrap duration-300 motion-reduce:animate-none",
                   isStderr
-                    ? "text-red-600 dark:text-red-400"
+                    ? "text-[var(--ds-text-danger)]"
                     : isLast &&
                         (ink
                           ? "text-background/90 dark:text-foreground/90"
@@ -445,7 +436,7 @@ export function TerminalBlock({
         {!done && (
           <span
             aria-hidden
-            className="inline-block h-3 w-1.5 animate-pulse bg-blue-500/70 motion-reduce:animate-none dark:bg-blue-400/70"
+            className="inline-block h-3 w-1.5 animate-pulse bg-[var(--ds-background-brand-bold)] motion-reduce:animate-none"
           />
         )}
       </div>

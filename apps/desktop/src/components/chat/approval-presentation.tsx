@@ -17,13 +17,6 @@ import {
 } from "@assistant-ui/react-langchain";
 import { ApprovalCard } from "@/components/assistant-ui/elements/approval-card";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
 import { useThreadLoading } from "@/components/chat/thread-loading-context";
 import { useEndTaskRecovery } from "@/hooks/use-end-task-recovery";
 import {
@@ -146,17 +139,10 @@ export function ApprovalPresentation({
     }
     if (raw.length > 0) failedResume.current.hadPending = true;
   }, [threadId, taskRuntime, userMessageId, runError, raw.length]);
-  const [heldEnd, setHeldEnd] = useState<{
-    threadId: string;
-    runtime: ApprovalTaskRuntime;
-    request: EndTaskRequest;
-    interrupts: readonly ApprovalInterrupt[];
-  } | null>(null);
   const [scope, setScope] = useState({ threadId, taskRuntime, revision: 0 });
   // A connection/Thread transition ends this component-local request lifetime.
   if (scope.threadId !== threadId || scope.taskRuntime !== taskRuntime) {
     setScope({ threadId, taskRuntime, revision: scope.revision + 1 });
-    setHeldEnd(null);
   }
   const [readRevision, setReadRevision] = useState(0);
   const threadLoading = useThreadLoading();
@@ -168,14 +154,8 @@ export function ApprovalPresentation({
     enabled: !threadLoading,
   });
   const recovery = threadLoading?.recovery ?? standaloneRecovery;
-  const held =
-    heldEnd?.threadId === threadId && heldEnd.runtime === taskRuntime
-      ? heldEnd
-      : null;
-  const currentInterrupts =
-    held?.interrupts ?? (raw.length ? parseCurrentInterrupts(raw) : []);
-  const invalidInterrupts =
-    !held && raw.length > 0 && currentInterrupts === null;
+  const currentInterrupts = raw.length ? parseCurrentInterrupts(raw) : [];
+  const invalidInterrupts = raw.length > 0 && currentInterrupts === null;
   const recovered = recovery.state;
   const interruptKey = JSON.stringify(raw.map((item) => item.id).sort());
   const endBlocksReconciliation =
@@ -214,7 +194,7 @@ export function ApprovalPresentation({
       report("loading");
       return;
     }
-    if ((running || streamLoading) && !held) {
+    if (running || streamLoading) {
       // The official running runtime is already a usable state. Its interrupt
       // projection can lag a new run; loading must not wait for that run to end.
       report("ready");
@@ -233,7 +213,6 @@ export function ApprovalPresentation({
       running ||
       streamLoading ||
       (!composerEmpty && !coordinating) ||
-      held ||
       endBlocksReconciliation ||
       !taskRuntime ||
       !streamClient ||
@@ -360,7 +339,6 @@ export function ApprovalPresentation({
     running,
     streamLoading,
     composerEmpty,
-    held,
     endBlocksReconciliation,
     recovered,
     checkpointRevision,
@@ -370,7 +348,6 @@ export function ApprovalPresentation({
     invalidInterrupts,
   ]);
   if (
-    !held &&
     staleCheckpoint &&
     staleCheckpoint.threadId === threadId &&
     staleCheckpoint.remoteId === remoteId &&
@@ -382,7 +359,6 @@ export function ApprovalPresentation({
   // Read the existing owner once after Thread hydration. This local readback is
   // neither a task store nor execution evidence and never dispatches a POST.
   if (
-    !held &&
     taskRuntime?.readEndTask &&
     remoteId &&
     (!threadLoading ||
@@ -417,46 +393,12 @@ export function ApprovalPresentation({
         </p>
       );
     if (recovered.result?.status === "ending" && recovered.continuation)
-      return (
-        <ApprovalChoices
-          key={JSON.stringify([
-            scope.revision,
-            threadId,
-            recovered.continuation.requestId,
-          ])}
-          interrupts={[]}
-          taskRuntime={taskRuntime}
-          heldRequest={recovered.continuation}
-          recoveredRequest={recovered.continuation}
-          holdRequest={() => {}}
-          releaseRequest={() =>
-            recovery.confirmEnded(recovered.continuation!.requestId)
-          }
-        />
-      );
+      return <p role="status">任务结束请求仍在结算，请先核实任务状态。</p>;
     // An old ended intent is not the state of a later logical Run. The official
     // current interrupts remain authoritative; do not refresh repeatedly here.
   }
-  if (raw.length === 0 && !held)
-    return (
-      <>
-        {Boolean(runError) &&
-          (!threadLoading || threadLoading.state.phase === "ready") &&
-          !loading &&
-          !running &&
-          !streamLoading && (
-            <p role="alert">
-              {runError instanceof Error &&
-              runError.message === "409: leaseExpired"
-                ? "插件连接状态已过期，当前请求未完成。请先核实连接与任务状态，不要重复提交工程操作。"
-                : "运行请求失败，请先核实任务状态；工程结果未知时不要重复操作。"}
-            </p>
-          )}
-        {children}
-      </>
-    );
-  if (loading && !held)
-    return threadLoading ? null : <p role="status">正在加载对话…</p>;
+  if (raw.length === 0) return children;
+  if (loading) return threadLoading ? null : <p role="status">正在加载对话…</p>;
   const interrupts = currentInterrupts;
   if (!interrupts)
     return coordinating ? null : (
@@ -467,18 +409,11 @@ export function ApprovalPresentation({
     <ApprovalChoices
       key={JSON.stringify([scope.revision, threadId, interrupts])}
       interrupts={interrupts}
-      visible={!threadLoading || !(running || streamLoading) || Boolean(held)}
-      taskRuntime={taskRuntime}
-      heldRequest={held?.request}
-      holdRequest={(request) => {
-        if (taskRuntime)
-          setHeldEnd({ threadId, runtime: taskRuntime, request, interrupts });
-      }}
-      releaseRequest={() => setHeldEnd(null)}
+      visible={!threadLoading || !(running || streamLoading)}
     />
   );
   if (!threadLoading) return choices;
-  const activeRun = (running || streamLoading) && !held;
+  const activeRun = running || streamLoading;
   return (
     <>
       <div hidden={activeRun}>{choices}</div>
@@ -490,57 +425,21 @@ export function ApprovalPresentation({
 function ApprovalChoices({
   visible = true,
   interrupts,
-  taskRuntime,
-  heldRequest,
-  recoveredRequest,
-  holdRequest,
-  releaseRequest,
 }: {
   visible?: boolean;
   interrupts: readonly ApprovalInterrupt[];
-  taskRuntime?: ApprovalTaskRuntime;
-  heldRequest?: EndTaskRequest;
-  recoveredRequest?: EndTaskRequest;
-  holdRequest: (request: EndTaskRequest) => void;
-  releaseRequest: () => void;
 }) {
-  const [dialogOpen, setDialogOpen] = useState(true);
-  const stream = useLangChainStream();
-  const remoteId = useAuiState((s) => s.threadListItem.remoteId);
-  const currentIdentity = useRef({
-    taskRuntime,
-    remoteId,
-    threadId: stream?.threadId,
-  });
-  const streamThreadId = stream?.threadId;
+  const panelRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    currentIdentity.current = {
-      taskRuntime,
-      remoteId,
-      threadId: streamThreadId,
-    };
-  }, [taskRuntime, remoteId, streamThreadId]);
+    if (visible) panelRef.current?.focus({ preventScroll: true });
+  }, [visible]);
   const respond = useLangChainRespond();
   const respondAll = useLangChainRespondAll();
   const [selections, setSelections] = useState<
     ReadonlyMap<string, ApprovalOptionId>
   >(new Map());
-  const [pending, setPending] = useState(Boolean(recoveredRequest));
+  const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [endState, setEndState] = useState<
-    | "submitting"
-    | "ending"
-    | "unknown"
-    | "stale"
-    | "refreshing"
-    | "refreshFailed"
-    | null
-  >(recoveredRequest ? "ending" : null);
-  const endRequest = useRef<EndTaskRequest | null>(recoveredRequest ?? null);
-  const requestRuntime = useRef<ApprovalTaskRuntime | undefined>(
-    recoveredRequest ? taskRuntime : undefined,
-  );
-  const continuing = useRef(false);
   const submitted = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -598,272 +497,81 @@ function ApprovalChoices({
     }
   }
 
-  function isCurrentEnd(runtime: ApprovalTaskRuntime, threadId: string) {
-    return (
-      mounted.current &&
-      currentIdentity.current.taskRuntime === runtime &&
-      currentIdentity.current.remoteId === threadId &&
-      currentIdentity.current.threadId === threadId
-    );
-  }
-
-  async function refreshEnded(
-    request: EndTaskRequest,
-    runtime: ApprovalTaskRuntime,
-  ) {
-    if (!isCurrentEnd(runtime, request.threadId)) return;
-    setEndState("refreshing");
-    try {
-      await runtime.refresh();
-      if (isCurrentEnd(runtime, request.threadId)) releaseRequest();
-    } catch {
-      if (isCurrentEnd(runtime, request.threadId)) setEndState("refreshFailed");
-    }
-  }
-
-  async function dispatchEnd(
-    request: EndTaskRequest,
-    runtime: ApprovalTaskRuntime,
-  ) {
-    continuing.current = true;
-    setEndState("submitting");
-    try {
-      const result = await runtime.endTask(request);
-      if (!isCurrentEnd(runtime, request.threadId)) return;
-      if (result.status === "ended") await refreshEnded(request, runtime);
-      else
-        setEndState(
-          result.status === "externalResultUnknown" ? "unknown" : "ending",
-        );
-    } catch {
-      // A lost response may follow mutation; never offer a replay for unknown results.
-      if (isCurrentEnd(runtime, request.threadId)) setEndState("unknown");
-    } finally {
-      continuing.current = false;
-    }
-  }
-
-  async function continueEnd() {
-    const request = endRequest.current;
-    if (
-      endState !== "ending" ||
-      continuing.current ||
-      !request ||
-      heldRequest !== request ||
-      !taskRuntime ||
-      requestRuntime.current !== taskRuntime ||
-      !isCurrentEnd(taskRuntime, request.threadId)
-    )
-      return;
-    await dispatchEnd(request, taskRuntime);
-  }
-
-  async function endTask() {
-    if (
-      submitted.current ||
-      !mounted.current ||
-      !taskRuntime ||
-      !stream?.threadId ||
-      remoteId !== stream.threadId
-    )
-      return;
-    submitted.current = true;
-    setPending(true);
-    setFailed(false);
-    setEndState("submitting");
-    const threadId = stream.threadId;
-    const interruptIds = interrupts.map((item) => item.interruptId).sort();
-    try {
-      // Read once through the official SDK; never infer a checkpoint from messages.
-      const state = await stream.client.threads.getState(threadId);
-      if (!isCurrentEnd(taskRuntime, threadId)) return;
-      const currentIds = state.tasks
-        .flatMap((task) => task.interrupts ?? [])
-        .map((item) => item.id);
-      const uniqueIds = [...new Set(currentIds)].sort();
-      const checkpointId = state.checkpoint?.checkpoint_id;
-      if (
-        !checkpointId ||
-        currentIds.length !== uniqueIds.length ||
-        JSON.stringify(uniqueIds) !== JSON.stringify(interruptIds)
-      ) {
-        submitted.current = false;
-        setPending(false);
-        setEndState("stale");
-        return;
-      }
-      const request = {
-        threadId,
-        checkpointId,
-        interruptIds,
-        requestId: crypto.randomUUID(),
-      };
-      endRequest.current = request;
-      requestRuntime.current = taskRuntime;
-      // Local in-flight intent only: keep the existing presentation mounted even
-      // when END has removed interrupts but resource settlement is still ending.
-      holdRequest(request);
-      await dispatchEnd(request, taskRuntime);
-    } catch {
-      if (!isCurrentEnd(taskRuntime, threadId)) return;
-      submitted.current = false;
-      setPending(false);
-      setEndState("stale");
-    }
-  }
-
   function choose(id: string, call: string, option: ApprovalOptionId) {
     if (submitted.current) return;
     const next = new Map(selections).set(selectionKey(id, call), option);
     setSelections(next);
-    if (total === 1) void submit(next);
+    // One ordered response only after every actual action has a decision.
+    if (next.size === total) void submit(next);
   }
-
+  if (!visible) return null;
   return (
-    <>
-      <Dialog open={visible && dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent showCloseButton={false} className="sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>审批工具操作</DialogTitle>
-            <DialogDescription>
-              请确认以下操作。关闭此窗口会保留待审批状态。
-            </DialogDescription>
-          </DialogHeader>
-          <section
-            aria-label="待确认的操作"
-            className="mx-auto flex max-h-[65vh] w-full max-w-(--composer-max-width) flex-col gap-3 overflow-y-auto p-1"
-          >
-            {interrupts.flatMap((item) =>
-              item.payload.actions.map((action) => {
-                const selected = selections.get(
-                  selectionKey(item.interruptId, action.tool_call_id),
-                );
-                return (
-                  <ApprovalCard
-                    key={selectionKey(item.interruptId, action.tool_call_id)}
-                    className="max-w-none"
-                    state="request"
-                    title={action.display.title}
-                    subtitle={action.reason}
-                    command={[action.display.summary, action.display.detail]
-                      .filter(Boolean)
-                      .join(" — ")}
-                    disabled={pending}
-                    selectedOption={selected === "thread" ? "always" : selected}
-                    labels={{
-                      deny: "拒绝",
-                      once: "允许一次",
-                      always: `在本对话中允许：${action.grant_descriptor?.display ?? ""}`,
-                    }}
-                    onDeny={() =>
-                      choose(item.interruptId, action.tool_call_id, "deny")
-                    }
-                    onAllowOnce={
-                      action.allowed_options.includes("once")
-                        ? () =>
-                            choose(
-                              item.interruptId,
-                              action.tool_call_id,
-                              "once",
-                            )
-                        : undefined
-                    }
-                    onAlwaysAllow={
-                      action.allowed_options.includes("thread") &&
-                      action.grant_descriptor
-                        ? () =>
-                            choose(
-                              item.interruptId,
-                              action.tool_call_id,
-                              "thread",
-                            )
-                        : undefined
-                    }
-                  />
-                );
-              }),
-            )}
-            {total > 1 && selections.size === total && (
-              <Button
-                disabled={pending}
-                onClick={() => void submit(selections)}
-              >
-                提交审批决定
-              </Button>
-            )}
-            {taskRuntime && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={pending || !stream?.threadId}
-                onClick={() => void endTask()}
-              >
-                结束任务
-              </Button>
-            )}
-            {endState === "ending" && heldRequest && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => void continueEnd()}
-              >
-                继续结束任务
-              </Button>
-            )}
-            {endState === "refreshFailed" && heldRequest && taskRuntime && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => void refreshEnded(heldRequest, taskRuntime)}
-              >
-                重新加载任务状态
-              </Button>
-            )}
-            {endState === "stale" && (
-              <p role="alert">
-                当前任务状态已变化或无法读取，请重新打开此对话后核实。
-              </p>
-            )}
-            {endState && endState !== "stale" && (
-              <p role="status" aria-live="polite">
-                {endState === "unknown"
-                  ? "任务结束结果待核实，请重新打开此对话核实；不要重复提交结束请求。"
-                  : endState === "ending"
-                    ? "结束请求已接受，资源尚未结清；可继续结束任务。"
-                    : endState === "refreshFailed"
-                      ? "任务已结束，但状态加载失败；请重新加载任务状态。"
-                      : "正在结束任务，请等待权威状态确认…"}
-              </p>
-            )}
-            {pending && !endState && (
-              <p role="status" aria-live="polite">
-                正在提交审批决定…
-              </p>
-            )}
-            {failed && (
-              <p role="alert" aria-live="polite">
-                审批提交失败，请重试；如果仍无法提交，请重新打开此对话。
-              </p>
-            )}
-          </section>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => setDialogOpen(false)}
-          >
-            稍后处理
-          </Button>
-        </DialogContent>
-      </Dialog>
-      {visible && !dialogOpen && (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => setDialogOpen(true)}
-        >
-          查看待审批操作
-        </Button>
+    <section
+      ref={panelRef}
+      tabIndex={-1}
+      aria-label="待确认的操作"
+      data-slot="approval-composer-panel"
+      className="mx-auto flex max-h-[60vh] w-full min-w-0 max-w-(--composer-max-width) flex-col gap-3 overflow-y-auto overscroll-contain outline-none"
+    >
+      {interrupts.flatMap((item) =>
+        item.payload.actions.map((action) => {
+          const selected = selections.get(
+            selectionKey(item.interruptId, action.tool_call_id),
+          );
+          return (
+            <fieldset
+              key={selectionKey(item.interruptId, action.tool_call_id)}
+              disabled={pending}
+              aria-busy={pending}
+              className="m-0 min-w-0 border-0 p-0"
+            >
+              <ApprovalCard
+                className="max-w-none"
+                state="request"
+                title={action.display.title}
+                subtitle={action.reason}
+                command={[action.display.summary, action.display.detail]
+                  .filter(Boolean)
+                  .join(" — ")}
+                description={
+                  total > 1 && selected
+                    ? `已选择：${selected === "deny" ? "拒绝" : selected === "once" ? "允许一次" : `在本对话中允许：${action.grant_descriptor?.display ?? ""}`}`
+                    : undefined
+                }
+                denyLabel="拒绝"
+                allowOnceLabel="允许一次"
+                alwaysAllowLabel={`在本对话中允许：${action.grant_descriptor?.display ?? ""}`}
+                onDeny={() =>
+                  choose(item.interruptId, action.tool_call_id, "deny")
+                }
+                onAllowOnce={
+                  action.allowed_options.includes("once")
+                    ? () =>
+                        choose(item.interruptId, action.tool_call_id, "once")
+                    : undefined
+                }
+                onAlwaysAllow={
+                  action.allowed_options.includes("thread") &&
+                  action.grant_descriptor
+                    ? () =>
+                        choose(item.interruptId, action.tool_call_id, "thread")
+                    : undefined
+                }
+              />
+            </fieldset>
+          );
+        }),
       )}
-    </>
+      {pending && (
+        <p role="status" aria-live="polite" className="sr-only">
+          正在提交审批决定…
+        </p>
+      )}
+      {failed && (
+        <p role="alert" aria-live="polite">
+          审批提交失败，请重试；如果仍无法提交，请重新打开此对话。
+        </p>
+      )}
+    </section>
   );
 }

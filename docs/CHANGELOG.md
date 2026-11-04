@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-04 — ADS 设计基础与共享组件
+
+- 新增互相关联的 Foundations、Components 和项目采用规范；冻结官方 token 与字体来源、逐项中文说明及许可，支持生成和漂移检查。
+- 共享 shadcn/Base UI 控件消费同一基础，现有知识库、插件和 assistant-ui 通过公开样式入口接入；保留页面组成、运行与审批 owner。
+- 统一通知宿主、状态角色和焦点；自动化与实际 Tauri 验证的范围和限制分别记录在[项目规范](../apps/desktop/docs/design-system.md#验证与当前缺口)及[原生清单](../apps/desktop/tests/e2e/official-assistant-ui-tauri-checklist.md#ads-设计系统接入的原生复核2026-11-04)。
+- ApprovalCard 从官方 registry 重新导入，保留公开接口与焦点行为；ADS 样式通过共享 surface 和公开样式入口接入。审批只占 Composer 区域，移除额外结束／稍后／批量提交控制，运行错误归属对应工具或消息记录。
+- 修复审批恢复时物理 lease 与逻辑 run 身份混用、checkpoint 上下文发布，以及封存草稿提交的来源验证；0011 仅增加可空 stage lease 外键，不猜测历史归属。边界与证据见 API／Agent 架构和对应回归测试。
+
 ## 2026-11-03 — 插件与技能统一目录
 
 - 统一目录卡片、分类筛选、详情操作和骨架加载；复用 shadcn/Base UI、共享反馈与层级 token。

@@ -135,7 +135,7 @@ export function DocumentInfoDialog({
             </dl>
             <section className="flex min-h-0 flex-col gap-2">
               <h3 className="text-sm font-medium">处理日志</h3>
-              <div className="max-h-64 overflow-auto rounded-lg bg-muted/60 p-3 font-mono text-xs leading-6">
+              <div className="max-h-64 overflow-auto rounded-[var(--ds-radius-large)] bg-muted p-3 text-body-small">
                 {(info.logs ?? []).length ? (
                   (info.logs ?? []).map((log, index) => (
                     <div key={`${log.time}-${index}`}>

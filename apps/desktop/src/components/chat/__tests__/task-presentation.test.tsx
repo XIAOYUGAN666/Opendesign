@@ -148,31 +148,57 @@ function Scope({
   );
 }
 
-jest.mock("@assistant-ui/react-langchain",()=>({...jest.requireActual("@assistant-ui/react-langchain"),useLangChainSubagents:()=>new Map()}));
-describe("native task delegation summary",()=>{
- it("keeps each delegation compact without leaking child history or JSON",()=>{render(<Scope messages={[parent([task("call-a",[child("private child history")],'{"sources":["long-hash"]}')])]} />);expect(screen.getByText(/调用子智能体/)).toBeVisible();expect(screen.queryByText("private child history")).not.toBeInTheDocument();expect(screen.queryByText(/long-hash/)).not.toBeInTheDocument();});
- it("preserves registered tool UIs",()=>{render(<Scope registered messages={[parent([task("call-a",[])])]} />);expect(screen.getByText("registered tool UI")).toBeVisible();expect(screen.queryByText(/调用子智能体/)).not.toBeInTheDocument();});
- it("shows completed task tool errors after the turn finishes", async () => {
-  const message = parent([
-    {
-      type: "tool-call",
-      toolCallId: "call-failed",
-      toolName: "capture_viewport",
-      args: {},
-      argsText: "{}",
-      result: "The screenshot was captured but could not be delivered.",
-      isError: true,
-    },
-  ]);
-  const user = userEvent.setup();
-  render(<Scope messages={[message]} />);
-  const trigger = screen.getByRole("button", {
-    name: /Failed tool: capture_viewport/,
+jest.mock("@assistant-ui/react-langchain", () => ({
+  ...jest.requireActual("@assistant-ui/react-langchain"),
+  useLangChainSubagents: () => new Map(),
+}));
+describe("native task delegation summary", () => {
+  it("keeps each delegation compact without leaking child history or JSON", () => {
+    render(
+      <Scope
+        messages={[
+          parent([
+            task(
+              "call-a",
+              [child("private child history")],
+              '{"sources":["long-hash"]}',
+            ),
+          ]),
+        ]}
+      />,
+    );
+    expect(screen.getByText(/调用子智能体/)).toBeVisible();
+    expect(screen.queryByText("private child history")).not.toBeInTheDocument();
+    expect(screen.queryByText(/long-hash/)).not.toBeInTheDocument();
   });
-  await user.click(trigger);
-  expect(screen.getByText("Error:")).toBeVisible();
-  expect(
-    screen.getByText("The screenshot was captured but could not be delivered."),
-  ).toBeVisible();
- });
+  it("preserves registered tool UIs", () => {
+    render(<Scope registered messages={[parent([task("call-a", [])])]} />);
+    expect(screen.getByText("registered tool UI")).toBeVisible();
+    expect(screen.queryByText(/调用子智能体/)).not.toBeInTheDocument();
+  });
+  it("shows completed task tool errors after the turn finishes", async () => {
+    const message = parent([
+      {
+        type: "tool-call",
+        toolCallId: "call-failed",
+        toolName: "capture_viewport",
+        args: {},
+        argsText: "{}",
+        result: "The screenshot was captured but could not be delivered.",
+        isError: true,
+      },
+    ]);
+    const user = userEvent.setup();
+    render(<Scope messages={[message]} />);
+    const trigger = screen.getByRole("button", {
+      name: /Failed tool: capture_viewport/,
+    });
+    await user.click(trigger);
+    expect(screen.getByText("Error:")).toBeVisible();
+    expect(
+      screen.getByText(
+        "The screenshot was captured but could not be delivered.",
+      ),
+    ).toBeVisible();
+  });
 });

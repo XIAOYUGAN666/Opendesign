@@ -35,7 +35,7 @@ export function PluginItem({
               ? "安装请求未完成，请检查状态"
               : "卸载请求未完成，请检查状态",
           type: "error",
-          timeout: 6000,
+          timeout: 0,
         }),
       );
   };
@@ -58,7 +58,7 @@ export function PluginItem({
             toast.add({
               title: "取消结果尚未确认，请检查状态",
               type: "error",
-              timeout: 6000,
+              timeout: 0,
             }),
           );
       }}

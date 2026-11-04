@@ -1,5 +1,5 @@
 "use client";
-import {useThreadReadOnly} from "./thread-readonly";
+import { useThreadReadOnly } from "./thread-readonly";
 
 import {
   forwardRef,
@@ -33,8 +33,8 @@ import {
   type ToolCallMessagePartComponent,
 } from "@assistant-ui/react";
 import { cn } from "@/lib/utils";
-import {selectToolArtifact} from "@/lib/agent-server/tool-artifact-contract";
-import type {LucideIcon} from "lucide-react";
+import { selectToolArtifact } from "@/lib/agent-server/tool-artifact-contract";
+import type { LucideIcon } from "lucide-react";
 import {
   CollapsibleRoot as Collapsible,
   CollapsibleContent,
@@ -171,22 +171,25 @@ function ToolFallbackTrigger({
     status?.type === "incomplete" && status.reason === "cancelled";
 
   const Icon = TypeIcon ?? (failed ? XCircleIcon : statusIconMap[statusType]);
-  const label =
-    failed
-      ? "Failed tool"
-      : statusType === "running"
-        ? "Running tool"
-        : statusType === "requires-action"
-          ? "Waiting on tool"
-          : statusType === "incomplete"
-            ? `${isCancelled ? "Cancelled" : "Failed"} tool`
-            : "Used tool";
+  const label = failed
+    ? "Failed tool"
+    : statusType === "running"
+      ? "Running tool"
+      : statusType === "requires-action"
+        ? "Waiting on tool"
+        : statusType === "incomplete"
+          ? `${isCancelled ? "Cancelled" : "Failed"} tool`
+          : "Used tool";
 
   return (
     <CollapsibleTrigger
       data-slot="tool-fallback-trigger"
       title={title}
-      aria-label={title ? `${title}${failed ? "，失败" : statusType === "complete" ? "，成功" : stateLabel ? `，${stateLabel}` : ""}` : undefined}
+      aria-label={
+        title
+          ? `${title}${failed ? "，失败" : statusType === "complete" ? "，成功" : stateLabel ? `，${stateLabel}` : ""}`
+          : undefined
+      }
       className={cn(
         "aui-tool-fallback-trigger group/trigger text-muted-foreground hover:text-foreground flex w-fit max-w-full origin-left items-center gap-2 py-1 text-xs transition-[color,scale] active:scale-[0.98]",
         className,
@@ -211,16 +214,24 @@ function ToolFallbackTrigger({
           isRunning && "shimmer motion-reduce:animate-none",
         )}
       >
-        {title ?? <>{label}: <b>{toolName}</b></>}
+        {title ?? (
+          <>
+            {label}: <b>{toolName}</b>
+          </>
+        )}
       </span>
-      {stateLabel && <span className={cn("shrink-0 text-xs", failed && "text-destructive")}>{stateLabel}</span>}
+      {stateLabel && (
+        <span className={cn("shrink-0 text-xs", failed && "text-destructive")}>
+          {stateLabel}
+        </span>
+      )}
       <ToolFallbackDuration />
       <ChevronDownIcon
         data-slot="tool-fallback-trigger-chevron"
         className={cn(
           "aui-tool-fallback-trigger-chevron size-3 shrink-0",
           "opacity-0 group-hover/trigger:opacity-100 group-focus-visible/trigger:opacity-100 group-data-open/trigger:opacity-100 group-data-panel-open/trigger:opacity-100",
-          "transition-transform duration-(--animation-duration) ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
+          "transition-transform duration-(--animation-duration) ease-out motion-reduce:transition-none",
           "-rotate-90",
           "group-data-open/trigger:rotate-0",
           "group-data-panel-open/trigger:rotate-0",
@@ -240,7 +251,7 @@ function ToolFallbackContent({
       data-slot="tool-fallback-content"
       className={cn(
         "aui-tool-fallback-content relative overflow-hidden text-sm outline-none",
-        "group/collapsible-content ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:animate-none",
+        "group/collapsible-content ease-out motion-reduce:animate-none",
         "data-closed:animate-collapsible-up",
         "data-open:animate-collapsible-down",
         "data-closed:fill-mode-forwards",
@@ -252,7 +263,7 @@ function ToolFallbackContent({
     >
       <div
         className={cn(
-          "flex flex-col gap-2 ps-6 pt-1 pb-2 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:animate-none",
+          "flex flex-col gap-2 ps-6 pt-1 pb-2 ease-out motion-reduce:animate-none",
           "group-data-open/collapsible-content:animate-in group-data-open/collapsible-content:fade-in-0 group-data-open/collapsible-content:blur-in-[2px] group-data-open/collapsible-content:slide-in-from-top-1",
           "group-data-closed/collapsible-content:animate-out group-data-closed/collapsible-content:fade-out-0 group-data-closed/collapsible-content:blur-out-[2px] group-data-closed/collapsible-content:slide-out-to-top-1",
           "group-data-closed/collapsible-content:animation-duration-(--animation-duration) group-data-open/collapsible-content:animation-duration-(--animation-duration)",
@@ -279,7 +290,7 @@ function ToolFallbackArgs({
       className={cn("aui-tool-fallback-args", className)}
       {...props}
     >
-      <pre className="aui-tool-fallback-args-value bg-muted/50 text-foreground/90 rounded-md p-2.5 text-xs break-words whitespace-pre-wrap">
+      <pre className="aui-tool-fallback-args-value bg-muted/50 text-[var(--ds-text)] rounded-md p-2.5 text-xs break-words whitespace-pre-wrap">
         {argsText}
       </pre>
     </div>
@@ -315,7 +326,9 @@ const mediaDeliveryArtifact = (
   artifact: unknown,
 ): MediaDeliveryArtifactV1 | undefined => {
   const value = selectToolArtifact(artifact, undefined).originalArtifact;
-  return validateMediaDeliveryArtifact(value) ? value as MediaDeliveryArtifactV1 : undefined;
+  return validateMediaDeliveryArtifact(value)
+    ? (value as MediaDeliveryArtifactV1)
+    : undefined;
 };
 
 const imageDataUrl = (block: Record<string, unknown>): string | undefined => {
@@ -386,7 +399,7 @@ function ToolResultContent({ value }: { value: unknown }) {
   }
   if (!Array.isArray(value)) {
     return (
-      <pre className="aui-tool-fallback-result-content bg-muted/50 text-foreground/90 mt-1 rounded-md p-2.5 text-xs break-words whitespace-pre-wrap">
+      <pre className="aui-tool-fallback-result-content bg-muted/50 text-[var(--ds-text)] mt-1 rounded-md p-2.5 text-xs break-words whitespace-pre-wrap">
         {formatUnknownValue(value, 2)}
       </pre>
     );
@@ -439,7 +452,7 @@ function ToolResultContent({ value }: { value: unknown }) {
         return (
           <pre
             key={index}
-            className="bg-muted/50 text-foreground/90 mt-1 rounded-md p-2.5 text-xs break-words whitespace-pre-wrap"
+            className="bg-muted/50 text-[var(--ds-text)] mt-1 rounded-md p-2.5 text-xs break-words whitespace-pre-wrap"
           >
             {formatUnknownValue(block, 2)}
           </pre>
@@ -496,9 +509,11 @@ function ToolFallbackError({
   const errorText =
     incompleteError !== undefined && incompleteError !== null
       ? formatUnknownValue(incompleteError)
-      : mediaArtifact?.failures.map((failure) => failure.safe_message).join("\n") ??
+      : (mediaArtifact?.failures
+          .map((failure) => failure.safe_message)
+          .join("\n") ??
         toolResultText(result) ??
-        (isError ? "The tool reported an error." : undefined);
+        (isError ? "The tool reported an error." : undefined));
 
   if (!errorText) return null;
 
@@ -1377,11 +1392,17 @@ function ToolFallbackApprovalImpl({
   );
 }
 
-type ComposedToolFallbackProps = React.ComponentProps<ToolCallMessagePartComponent> & {
-  children?: React.ReactNode;
-  presentation?: {icon?:LucideIcon;title?:string;stateLabel?:string;liveRunning?:boolean};
-  approvalOwned?: boolean;
-};
+type ComposedToolFallbackProps =
+  React.ComponentProps<ToolCallMessagePartComponent> & {
+    children?: React.ReactNode;
+    presentation?: {
+      icon?: LucideIcon;
+      title?: string;
+      stateLabel?: string;
+      liveRunning?: boolean;
+    };
+    approvalOwned?: boolean;
+  };
 const ToolFallbackImpl: React.FC<ComposedToolFallbackProps> = ({
   toolCallId,
   children,
@@ -1440,7 +1461,11 @@ const ToolFallbackImpl: React.FC<ComposedToolFallbackProps> = ({
   }, [approval, isRequiresAction, status?.type]);
 
   return (
-    <ToolFallbackRoot data-tool-call-id={toolCallId} open={open} onOpenChange={setOpen}>
+    <ToolFallbackRoot
+      data-tool-call-id={toolCallId}
+      open={open}
+      onOpenChange={setOpen}
+    >
       <ToolFallbackTrigger
         {...presentation}
         toolName={toolName}
@@ -1454,10 +1479,12 @@ const ToolFallbackImpl: React.FC<ComposedToolFallbackProps> = ({
           result={result}
           artifact={artifact}
         />
-        {children === undefined && <ToolFallbackArgs
-          argsText={argsText}
-          className={cn(isCancelled && "opacity-60")}
-        />}
+        {children === undefined && (
+          <ToolFallbackArgs
+            argsText={argsText}
+            className={cn(isCancelled && "opacity-60")}
+          />
+        )}
         {shouldRenderApproval && !approvalOwned && (
           <ToolFallbackApproval
             addResult={addResult}
@@ -1488,10 +1515,12 @@ const ToolFallbackImpl: React.FC<ComposedToolFallbackProps> = ({
             }}
           />
         )}
-        {children ?? <ToolFallbackResult
-          result={isError && artifact === undefined ? undefined : result}
-          artifact={artifact}
-        />}
+        {children ?? (
+          <ToolFallbackResult
+            result={isError && artifact === undefined ? undefined : result}
+            artifact={artifact}
+          />
+        )}
       </ToolFallbackContent>
     </ToolFallbackRoot>
   );

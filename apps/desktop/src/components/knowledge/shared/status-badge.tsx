@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 export function knowledgeStatusLabel(status: string) {
   if (["active", "published"].includes(status)) return "可用";
   if (["accepted", "staged", "source_prepared", "pending"].includes(status))
@@ -17,23 +17,21 @@ export function knowledgeStatusLabel(status: string) {
 export function KnowledgeStatusBadge({ status }: { status: string }) {
   const label = knowledgeStatusLabel(status);
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 whitespace-nowrap text-xs",
+    <Badge
+      variant="status"
+      tone={
         label === "可用"
-          ? "text-status-success"
+          ? "success"
           : label.includes("失败")
-            ? "text-destructive"
-            : label === "处理中"
-              ? "text-brand"
-              : "text-muted-foreground",
-      )}
+            ? "danger"
+            : label === "需要操作"
+              ? "warning"
+              : ["处理中", "等待处理", "取消中", "删除中"].includes(label)
+                ? "information"
+                : "neutral"
+      }
     >
-      <span
-        aria-hidden="true"
-        className="size-1 shrink-0 rounded-full bg-current"
-      />
       {label}
-    </span>
+    </Badge>
   );
 }

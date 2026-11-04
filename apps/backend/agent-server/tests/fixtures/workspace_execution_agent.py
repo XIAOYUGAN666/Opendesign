@@ -78,7 +78,7 @@ class _Files:
             raise PermissionError("deterministic fixture only permits /workspace")
 
     async def exists(self, path: str, *, user: str | None = None) -> bool:
-        self._check(path)
+        self._check(path, user)
         return path in self._directories or path in self._contents
 
     async def remove(self, path: str, *, user: str | None = None) -> None:

@@ -126,7 +126,7 @@ test("uses only the standalone approval card and resumes the same grouped proces
   await start(page, "phase6 工具审批");
   await expect(chain(page)).toHaveAttribute("data-status", "requires-action");
   await expect(
-    page.getByRole("dialog", { name: "审批工具操作" }),
+    page.getByRole("region", { name: "待确认的操作" }),
   ).toBeVisible();
   await expect(page.locator('[data-slot="approval-card"]')).toHaveCount(1);
   await expect(
@@ -299,11 +299,16 @@ for (const provider of ["deepseek", "openai"]) {
   }) => {
     const title = `验证 Responses 流式思考 ${provider}`;
     await start(page, title);
-    await expect(page.getByText("Check", { exact: true })).toBeVisible({
-      timeout: 20_000,
-    });
     const reasoning = page.locator('[data-slot="reasoning-trigger"]');
     const label = reasoning.locator('[data-slot="reasoning-trigger-label"]');
+    const reasoningText = page.locator('[data-slot="reasoning-text"]');
+    // The wire emits another reasoning delta after 500 ms. Observe cumulative
+    // reasoning in its actual region; an exact transient token can fall between
+    // Playwright's polls even when it was visibly rendered in the trace.
+    await expect(reasoningText).toContainText(/^Check(?:\s|$)/u, {
+      timeout: 20_000,
+    });
+    await expect(reasoningText).toBeVisible();
     await expect(label).toHaveText("正在深度思考");
     await expect(label).toHaveClass(/shimmer/);
     await expect(page.getByText("Verified.", { exact: true })).toBeHidden();

@@ -116,7 +116,7 @@ export function ConversationMap({
                 so the rail says which turn the card belongs to. */}
             <span
               className={cn(
-                "w-3 rounded-full transition-[width,height,background-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
+                "w-3 rounded-full transition-[width,height,background-color] duration-200 ease-out motion-reduce:transition-none",
                 current
                   ? "bg-foreground/90 h-[3px] group-focus-within/rail:w-6 group-hover/rail:w-6"
                   : cn(
@@ -140,16 +140,16 @@ export function ConversationMap({
                 className={cn(
                   floating,
                   "z-50 w-60 origin-(--transform-origin) rounded-2xl p-3.5 outline-none",
-                  "transition-[opacity,scale] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
+                  "transition-[opacity,scale] duration-200 ease-out motion-reduce:transition-none",
                   "data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0",
                   "data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0",
                 )}
               >
-                <p className="line-clamp-2 text-[13px] leading-snug font-medium">
+                <p className="line-clamp-2 text-body leading-snug font-medium">
                   {payload?.title}
                 </p>
                 {payload?.preview && (
-                  <p className="text-foreground/50 mt-1 line-clamp-3 text-[13px] leading-relaxed">
+                  <p className="text-[var(--ds-text-subtle)] mt-1 line-clamp-3 text-body leading-relaxed">
                     {payload.preview}
                   </p>
                 )}

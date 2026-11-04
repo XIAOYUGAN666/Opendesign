@@ -4,7 +4,7 @@
 
 最后核实：2026-10-29
 
-前端文档复核：2026-10-07（核对 source/config/test 入口；未重新执行 runtime 验收）。前端改进顺序见[路线图](../../../docs/roadmap.md#desktop-前端设计与工程改进)，视觉与验收目标见 [Design System](design-system.md)。
+前端文档复核：2026-11-04（核对 source/config/test；原生验收范围和限制见现行设计规范及清单）。前端改进顺序见[路线图](../../../docs/roadmap.md#desktop-前端设计与工程改进)，视觉与验收目标见 [Design System](design-system.md)。
 
 本文只记录 `apps/desktop` 当前代码、配置和可执行验证。跨 deployable unit 的职责见仓库 [架构总览](../../../docs/architecture/overview.md)，长期演进方向见 [目标架构](../../../docs/architecture/target-architecture.md)。
 
@@ -136,6 +136,13 @@ approval store。`defaultHeaders` 按 UI access token memoize，避免 Ready rer
 identity 改变而重建 LangGraph Client/StreamController、隐藏已经 hydrate 的 Thread state。
 组件和 deterministic browser 验证不等于真实 Tauri/model/E2B 产品验收。
 
+当前 Card 由官方 `elements-approval-card` registry 重新导入，源码指纹与 ADS
+样式桥登记在 `design-system/adoption.json`。产品 adapter 只传公开 props 和真实
+decision callbacks；待提交期间通过原生 fieldset 禁用，不把本地点击当作运行成功。
+Composer 区域只显示 Card，不增加全屏遮罩、结束任务、稍后处理或批量提交按钮。
+工具错误由实际工具呈现；无法关联工具的 run/transport 错误由对应轮次的
+`RunActivityHost` 经 `TranscriptFooter` 展示，不进入 Composer footer。
+
 2026-09-13 的真实 Tauri follow-up 已在 debug-only 临时 Agent state seam 中验证 Ask
 deny/once/thread、跨受控进程重启的 card/transcript hydration、同 generation resume、
 服务端 Thread grant 与快速重复激活单提交；独立 live E2B gate 保留 hosted-provider 证据。
@@ -144,6 +151,11 @@ in-memory runtime 的最后 checkpoint file flush 仍无强保证；该能力属
 production-persistence 范围，需要 PostgreSQL-backed、production-like Agent Server
 persistence/lifecycle 验收，不由 Phase 6 的受控重启证据代替。
 详见 `tests/e2e/approval-phase6-tauri-checklist.md`。
+
+上述 2026-09 的重启记录是历史证据。当前冻结 Workspace scope 是进程内能力，
+普通页面刷新可重新读取精确 pending；整个 Agent 进程重启后缺失 scope 时，旧
+pending 可读但恢复必须拒绝，不能重建最新 scope 或代替原上下文。当前边界以
+[Agent 架构](../../backend/agent-server/docs/architecture.md)为准。
 
 单 interrupt 的 `respond` 显式传入当前公开 `interruptId`，因此 SDK 网络重试耗尽后
 再次提交不依赖已被清空的隐式 target；服务器仍对当前 checkpoint 做完整校验。
@@ -239,7 +251,9 @@ export function MyAssistant() {
 }
 ```
 
-`src/components/app-sidebar.tsx` 使用官方 `ThreadListPrimitive.New`、`Items`、`LoadMore` 和 `ThreadListItemPrimitive.Trigger/Title`；当前线程高亮直接来自 assistant-ui active state，Workspace 分组是同一 Thread store 的展示投影。每个 Workspace folder 的展开状态和已加载 Thread 的完整预览状态、最近 Workspace 选择与每个 remote thread 的 Composer model/reasoning 选择都是 localStorage UI 偏好，不是 Agent state；后者只保存 remote ID、model ID 与 effort，当前选择作为下一次消息的 `runConfig.custom` 发送。`src/components/app-title-bar.tsx` 负责全局窗口标题栏 UI，`src/lib/desktop/window.ts` 提供跨组件复用的 Tauri 窗口能力；对话/产物 route 专属组件位于 `components/chat/conversation/`、`components/chat/artifact/` 与 `components/chat/workspace-*`。`SidebarHeader`、`ConversationHeader` 和 `ArtifactHeader` 统一为 `h-12`；Thread 内容列最大 `50rem`，主 Composer 使用 `20rem` 理想最小宽度和 `48rem` 最大宽度，并在可用宽度不足时随对话区域安全收缩。产物目前没有 data、preview、编辑或 persistence contract，布局只保留基础 pointer/keyboard resize，开关也只是 route-local UI state。
+`src/components/app-sidebar.tsx` 使用官方 `ThreadListPrimitive.New`；`components/chat/workspace-thread-tree.tsx` 通过官方 `ThreadListPrimitive.Items` 呈现同一 Thread store 的 Workspace 分组，当前线程高亮来自 assistant-ui active state。每个 Workspace folder 的展开状态和已加载 Thread 的完整预览状态、最近 Workspace 选择与每个 remote thread 的 Composer model/reasoning 选择都是 localStorage UI 偏好，不是 Agent state；后者只保存 remote ID、model ID 与 effort，当前选择作为下一次消息的 `runConfig.custom` 发送。
+
+`src/components/app-title-bar.tsx` 负责全局窗口标题栏 UI，`src/lib/desktop/window.ts` 提供跨组件复用的 Tauri 窗口能力；聊天 header、Task 呈现与 Workspace 组合位于 `components/chat/`，右侧只读子会话位于其 `sidepanel/`。`SidebarHeader`、`ChatHeader` 和 `SidePanelHeader` 使用 `h-12`；Thread 内容列最大 `50rem`，主 Composer 使用 `20rem` 理想最小宽度和 `48rem` 最大宽度，并在可用宽度不足时随对话区域安全收缩。`SidePanelProvider` 拥有按连接／Thread 隔离的选中 Task 和视图偏好，只把开关偏好持久化；它不复制权威 Agent 状态。宽窗使用可调整面板，窄窗使用 Sheet；选中子会话通过既有 Task 呈现读取，只读内容不提供发送或审批入口。此侧栏不代表通用产物编辑或持久化能力。
 
 ## 验证边界
 

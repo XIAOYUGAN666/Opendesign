@@ -398,6 +398,11 @@ class WorkspaceTaskOverlayStage(Base):
             name="workspace_task_overlay_stages_task_fk",
             ondelete="CASCADE",
         ),
+        ForeignKeyConstraint(
+            ["lease_id"],
+            ["workspace_run_leases.id"],
+            name="workspace_task_overlay_stages_lease_fk",
+        ),
         UniqueConstraint(
             "task_id",
             "logical_run_id",
@@ -431,6 +436,7 @@ class WorkspaceTaskOverlayStage(Base):
 
     id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
     task_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    lease_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True), nullable=True)
     expected_overlay_version: Mapped[int] = mapped_column(Integer, nullable=False)
     logical_run_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
     interrupt_id: Mapped[str | None] = mapped_column(String(128), nullable=True)

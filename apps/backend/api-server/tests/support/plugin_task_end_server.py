@@ -114,6 +114,7 @@ def _prepare_draft(
                 task_url + "/overlay-stages",
                 headers=agent,
                 json={
+                    "leaseId": lease["leaseId"],
                     "expectedOverlayVersion": 0,
                     "logicalRunId": str(logical_run_id),
                     "interruptId": interrupt_id,

@@ -55,15 +55,27 @@ export function RunActivity({
   className,
 }: RunActivityProps) {
   const lockedOpen =
-    status === "thinking" || status === "running" || status === "requires-action";
+    status === "thinking" ||
+    status === "running" ||
+    status === "requires-action";
   const active = lockedOpen || status === "answering";
-  const content = <ol className="flex min-w-0 flex-col gap-3 pt-2 text-sm wrap-anywhere">
-    {entries.map((entry) => <li key={entry.id} data-activity-kind={entry.kind}>{entry.content}</li>)}
-  </ol>;
+  const content = (
+    <ol className="flex min-w-0 flex-col gap-3 pt-2 text-sm wrap-anywhere">
+      {entries.map((entry) => (
+        <li key={entry.id} data-activity-kind={entry.kind}>
+          {entry.content}
+        </li>
+      ))}
+    </ol>
+  );
 
   const summary = (
     <span className="text-start tabular-nums">
-      {status === "thinking" ? <ShimmerLabel>{statusLabel}</ShimmerLabel> : statusLabel}
+      {status === "thinking" ? (
+        <ShimmerLabel>{statusLabel}</ShimmerLabel>
+      ) : (
+        statusLabel
+      )}
       {durationLabel != null && <> {durationLabel}</>}
     </span>
   );
@@ -76,15 +88,22 @@ export function RunActivity({
     >
       {lockedOpen ? (
         <div aria-busy={status === "thinking" || status === "running"}>
-          <p data-slot="run-activity-heading" className="text-muted-foreground py-1 text-sm">{summary}</p>
+          <p
+            data-slot="run-activity-heading"
+            className="text-muted-foreground py-1 text-sm"
+          >
+            {summary}
+          </p>
           <Separator />
           {entries.length > 0 && content}
         </div>
       ) : entries.length > 0 ? (
-        <Collapsible open={open} onOpenChange={onOpenChange} aria-busy={status === "answering"}>
-          <CollapsibleTrigger
-            className="group/trigger text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex max-w-full items-center gap-1.5 rounded-md py-1 text-sm outline-none focus-visible:ring-[3px]"
-          >
+        <Collapsible
+          open={open}
+          onOpenChange={onOpenChange}
+          aria-busy={status === "answering"}
+        >
+          <CollapsibleTrigger className="group/trigger text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex max-w-full items-center gap-1.5 rounded-md py-1 text-sm outline-none focus-visible:ring-[length:var(--ds-border-width-focused)]">
             {summary}
             <ChevronRightIcon
               aria-hidden="true"
@@ -97,7 +116,10 @@ export function RunActivity({
           </CollapsibleContent>
         </Collapsible>
       ) : (
-        <div><p className="text-muted-foreground py-1 text-sm">{summary}</p><Separator /></div>
+        <div>
+          <p className="text-muted-foreground py-1 text-sm">{summary}</p>
+          <Separator />
+        </div>
       )}
       {/* Announce the settled duration without announcing streaming timer ticks. */}
       <span role="status" aria-atomic="true" className="sr-only">

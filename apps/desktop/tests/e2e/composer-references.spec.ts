@@ -113,13 +113,20 @@ async function preparePlugin(page: Page) {
     .getByRole("link", { name: "插件", exact: true })
     .click();
   await page.getByRole("button", { name: /^Rhino/u }).click();
-  // The unified installation enables the plugin before native activation.
-  // Reference selection depends on installation, not simulated engineering readiness.
-  await page.getByRole("button", { name: "安装", exact: true }).click();
-  await expect(page.getByRole("switch", { name: "启用插件" })).toBeChecked();
+  const detailHeader = page.locator("header").filter({
+    has: page.getByRole("heading", { name: "Rhino", level: 1 }),
+  });
+  await expect(detailHeader).toBeVisible();
+  // New packages are disabled by default; explicitly enable the installed package.
+  // Reference selection remains independent of simulated engineering readiness.
+  await detailHeader.getByRole("button", { name: "安装", exact: true }).click();
+  const enabled = page.getByRole("switch", { name: "启用插件" });
+  await expect(enabled).not.toBeChecked();
+  await enabled.click();
+  await expect(enabled).toBeChecked();
   await expect(
-    page.getByRole("region", { name: "软件连接" }).getByRole("status"),
-  ).toContainText("本机软件未启动");
+    detailHeader.getByText("未就绪", { exact: true }),
+  ).toHaveAttribute("title", /本机软件未启动/u);
   await page.getByRole("button", { name: "新对话", exact: true }).click();
   await expect(page).toHaveURL(/\/$/u);
 }

@@ -198,7 +198,8 @@ export function PluginSkillsPanel({
         toast.add({
           title: enabled ? "技能已启用" : "技能已停用",
           type: "success",
-          timeout: 3600,
+          timeout: 0,
+          data: { autoDismiss: true },
         });
     } catch {
       if (generation.current === current) {
@@ -206,7 +207,7 @@ export function PluginSkillsPanel({
         toast.add({
           title: "技能操作未完成，请重试",
           type: "error",
-          timeout: 6000,
+          timeout: 0,
         });
       }
       await onRefresh?.().catch(() => undefined);
@@ -229,7 +230,7 @@ export function PluginSkillsPanel({
       <h3 className="font-medium">技能 ({catalog.skills.length})</h3>
       <Separator />
       {!plugin.enabled ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           插件已关闭，技能当前不可用；原有开关状态会保留。
         </p>
       ) : null}
@@ -245,11 +246,11 @@ export function PluginSkillsPanel({
             >
               <FileText
                 aria-hidden="true"
-                className="mr-3 size-9 shrink-0 rounded-md bg-muted p-2"
+                className="mr-3 size-9 shrink-0 rounded-[var(--ds-radius-small)] bg-muted p-2"
               />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate">{skill.skillId}</span>
-                <span className="truncate text-sm text-muted-foreground">
+                <span className="truncate text-body text-muted-foreground">
                   {skill.description}
                 </span>
               </span>

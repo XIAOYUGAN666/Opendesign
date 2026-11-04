@@ -13,7 +13,7 @@ export function SkillMarkdown({ markdown }: { readonly markdown: string }) {
     "",
   );
   return (
-    <article className="prose prose-sm dark:prose-invert max-w-none break-words text-foreground prose-headings:font-semibold prose-h1:text-xl prose-h2:text-lg prose-h3:text-base prose-pre:overflow-x-auto prose-pre:rounded-xl prose-pre:bg-muted prose-pre:text-foreground prose-code:break-words">
+    <article className="prose max-w-none break-words text-body text-foreground [--tw-prose-body:var(--ds-text)] [--tw-prose-headings:var(--ds-text)] [--tw-prose-bold:var(--ds-text)] [--tw-prose-counters:var(--ds-text-subtle)] [--tw-prose-bullets:var(--ds-icon-subtle)] [--tw-prose-hr:var(--ds-border)] [--tw-prose-quotes:var(--ds-text-subtle)] [--tw-prose-quote-borders:var(--ds-border)] [--tw-prose-captions:var(--ds-text-subtle)] [--tw-prose-code:var(--ds-text)] [--tw-prose-pre-code:var(--ds-text)] [--tw-prose-pre-bg:var(--ds-surface-sunken)] [--tw-prose-th-borders:var(--ds-border)] [--tw-prose-td-borders:var(--ds-border)] prose-headings:[font:var(--ds-font-heading-small)] prose-h1:[font:var(--ds-font-heading-large)] prose-h2:[font:var(--ds-font-heading-medium)] prose-pre:overflow-x-auto prose-pre:rounded-[var(--ds-radius-medium)] prose-pre:bg-muted prose-pre:text-foreground prose-code:break-words">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         skipHtml
@@ -59,15 +59,15 @@ export function SkillPreviewDialog({
         <header className="flex shrink-0 items-center gap-3 px-5 py-4 pr-12">
           <FileText
             aria-hidden="true"
-            className="size-10 shrink-0 rounded-lg border bg-muted/50 p-2.5"
+            className="size-10 shrink-0 rounded-[var(--ds-radius-medium)] border bg-muted p-2.5"
           />
-          <DialogTitle className="min-w-0 flex-1 break-words text-lg leading-snug">
+          <DialogTitle className="min-w-0 flex-1 break-words">
             {title}
           </DialogTitle>
           {control}
         </header>
         <div className="min-h-0 overflow-y-auto px-5 pb-5 [scrollbar-gutter:stable]">
-          <dl className="grid grid-cols-[5rem_minmax(0,1fr)] gap-x-4 gap-y-3 rounded-xl border bg-background p-4 text-sm sm:grid-cols-[7rem_minmax(0,1fr)]">
+          <dl className="grid grid-cols-[5rem_minmax(0,1fr)] gap-x-4 gap-y-3 rounded-[var(--ds-radius-large)] border bg-background p-4 text-body sm:grid-cols-[7rem_minmax(0,1fr)]">
             <dt className="text-muted-foreground">名称</dt>
             <dd className="min-w-0 break-words">{name}</dd>
             {description ? (
@@ -80,7 +80,7 @@ export function SkillPreviewDialog({
             ) : null}
           </dl>
           {controlError ? (
-            <p role="alert" className="mt-3 text-sm text-destructive">
+            <p role="alert" className="mt-3 text-body text-destructive">
               技能操作未完成，请重试。
             </p>
           ) : null}

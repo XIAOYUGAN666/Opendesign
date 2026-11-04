@@ -86,7 +86,7 @@ def _draft_fixture(client: TestClient, tmp_path: Path, workspace_id: str | None 
         workspace_id = workspace["id"]
     root = tmp_path / "workspaces" / workspace_id / "workspace"
     (root / "applied.txt").write_bytes(b"already applied")
-    thread_id, run_id = str(uuid4()), str(uuid4())
+    thread_id, run_id, logical_run_id = str(uuid4()), str(uuid4()), str(uuid4())
     binding = {"threadId": thread_id, "workspaceBindingVersion": 1}
     task = client.post(
         f"/api/internal/v1/workspaces/{workspace_id}/workspace-tasks", headers=agent, json=binding
@@ -105,8 +105,9 @@ def _draft_fixture(client: TestClient, tmp_path: Path, workspace_id: str | None 
         == 200
     )
     stage_request = {
+        "leaseId": lease["leaseId"],
         "expectedOverlayVersion": 0,
-        "logicalRunId": run_id,
+        "logicalRunId": logical_run_id,
         "interruptId": "approval-1",
         "operations": [
             {
@@ -138,7 +139,7 @@ def _draft_fixture(client: TestClient, tmp_path: Path, workspace_id: str | None 
         "task_id": task["taskId"],
         "workspace_id": workspace_id,
         "request": {
-            "logicalRunId": run_id,
+            "logicalRunId": logical_run_id,
             "interruptId": "approval-1",
             "expectedOverlayVersion": 1,
         },
@@ -332,6 +333,7 @@ def test_abandon_cleanup_retry_keeps_new_overlay_and_other_thread(
         )
         payload = {
             **draft["stage_request"],
+            "leaseId": new_lease.json()["leaseId"],
             "logicalRunId": new_run_id,
             "expectedOverlayVersion": 2,
             "interruptId": "approval-new",
@@ -522,6 +524,237 @@ def test_abandon_clears_cumulative_overlay_without_accepting_older_stage_referen
         assert not list(
             (tmp_path / "workspace-sync" / "task-overlays" / draft["task_id"]).glob("*.blob")
         )
+
+
+def test_abandon_after_two_interrupts_uses_each_stages_physical_lease(
+    postgres_url: str, tmp_path: Path
+) -> None:
+    command.upgrade(_migration_config(postgres_url), "head")
+    with TestClient(create_app(_settings(postgres_url, tmp_path))) as client:
+        draft = _draft_fixture(client, tmp_path)
+        auth, url = draft["agent"], draft["task_url"]
+        assert client.post(draft["stage_url"] + "/seal", headers=auth).status_code == 200
+        assert client.post(draft["lease_url"] + "/interrupt", headers=auth).status_code == 200
+        thread_id = client.get(url, headers=auth).json()["threadId"]
+        lease = client.post(
+            f"/api/internal/v1/workspaces/{draft['workspace_id']}/workspace-run-leases",
+            headers=auth,
+            json={"threadId": thread_id, "runId": str(uuid4()), "workspaceBindingVersion": 1},
+        ).json()
+        lease_url = "/api/internal/v1/workspace-run-leases/" + lease["leaseId"]
+        assert (
+            client.post(
+                url + "/refresh", headers=auth, json={"leaseId": lease["leaseId"]}
+            ).status_code
+            == 200
+        )
+        payload = {
+            **draft["stage_request"],
+            "leaseId": lease["leaseId"],
+            "expectedOverlayVersion": 1,
+            "interruptId": "approval-2",
+            "operations": [
+                {
+                    **draft["stage_request"]["operations"][0],
+                    "clientOperationId": str(uuid4()),
+                    "relativePath": "second.txt",
+                }
+            ],
+        }
+        staged = client.post(url + "/overlay-stages", headers=auth, json=payload)
+        assert staged.status_code == 201, staged.text
+        assert (
+            client.post(url + "/overlay-stages", headers=auth, json=payload).json() == staged.json()
+        )
+        swapped = {**payload, "leaseId": draft["stage_request"]["leaseId"]}
+        assert client.post(url + "/overlay-stages", headers=auth, json=swapped).status_code == 409
+        stage_url = url + "/overlay-stages/" + staged.json()["stageId"]
+        assert (
+            client.put(
+                stage_url + "/contents/" + staged.json()["operations"][0]["operationId"],
+                headers=auth,
+                content=b"draft",
+            ).status_code
+            == 200
+        )
+        assert client.post(stage_url + "/seal", headers=auth).status_code == 200
+        assert client.post(lease_url + "/interrupt", headers=auth).status_code == 200
+        exact = {**draft["request"], "interruptId": "approval-2", "expectedOverlayVersion": 2}
+        response = client.post(url + "/drafts/abandon", headers=auth, json=exact)
+        assert response.status_code == 200, response.text
+        assert client.get(lease_url, headers=auth).json()["state"] == "aborted"
+        assert client.get(draft["lease_url"], headers=auth).json()["state"] == "interrupted"
+        assert (
+            client.post(url + "/drafts/abandon", headers=auth, json=exact).json() == response.json()
+        )
+
+
+@pytest.mark.parametrize("case", ["workspace", "thread", "binding", "version", "state", "missing"])
+def test_stage_requires_exact_active_lease_owner(
+    postgres_url: str, tmp_path: Path, case: str
+) -> None:
+    command.upgrade(_migration_config(postgres_url), "head")
+    with TestClient(create_app(_settings(postgres_url, tmp_path))) as client:
+        draft = _draft_fixture(client, tmp_path)
+        auth, url = draft["agent"], draft["task_url"]
+        other = _draft_fixture(client, tmp_path)
+        payload = {**draft["stage_request"], "interruptId": "another-interrupt"}
+        engine = create_engine(postgres_url)
+        try:
+            with engine.begin() as connection:
+                lease_id = UUID(draft["stage_request"]["leaseId"])
+                other_lease = connection.execute(
+                    text(
+                        "SELECT workspace_id, workspace_binding_id FROM workspace_run_leases WHERE id = :id"
+                    ),
+                    {"id": UUID(other["stage_request"]["leaseId"])},
+                ).one()
+                fields = {
+                    "workspace": ("workspace_id", other_lease.workspace_id),
+                    "thread": ("thread_id", str(uuid4())),
+                    "binding": ("workspace_binding_id", other_lease.workspace_binding_id),
+                    "version": ("workspace_binding_version", 2),
+                    "state": ("state", "interrupted"),
+                }
+                if case == "missing":
+                    payload["leaseId"] = str(uuid4())
+                else:
+                    field, value = fields[case]
+                    connection.execute(
+                        text(f"UPDATE workspace_run_leases SET {field} = :value WHERE id = :id"),
+                        {"value": value, "id": lease_id},
+                    )
+            response = client.post(url + "/overlay-stages", headers=auth, json=payload)
+            assert response.status_code == 409, response.text
+        finally:
+            engine.dispose()
+
+
+@pytest.mark.parametrize("missing_anchor", ["exact", "earlier"])
+def test_abandon_refuses_stage_without_persisted_lease_anchor(
+    postgres_url: str, tmp_path: Path, missing_anchor: str
+) -> None:
+    command.upgrade(_migration_config(postgres_url), "head")
+    with TestClient(create_app(_settings(postgres_url, tmp_path))) as client:
+        draft = _draft_fixture(client, tmp_path)
+        auth = draft["agent"]
+        assert client.post(draft["stage_url"] + "/seal", headers=auth).status_code == 200
+        reference = draft["request"]
+        if missing_anchor == "earlier":
+            payload = {
+                **draft["stage_request"],
+                "expectedOverlayVersion": 1,
+                "interruptId": "approval-2",
+                "operations": [
+                    {
+                        **draft["stage_request"]["operations"][0],
+                        "clientOperationId": str(uuid4()),
+                        "relativePath": "second.txt",
+                    }
+                ],
+            }
+            staged = client.post(draft["task_url"] + "/overlay-stages", headers=auth, json=payload)
+            assert staged.status_code == 201, staged.text
+            stage_url = draft["task_url"] + "/overlay-stages/" + staged.json()["stageId"]
+            assert (
+                client.put(
+                    stage_url + "/contents/" + staged.json()["operations"][0]["operationId"],
+                    headers=auth,
+                    content=b"draft",
+                ).status_code
+                == 200
+            )
+            assert client.post(stage_url + "/seal", headers=auth).status_code == 200
+            reference = {**reference, "interruptId": "approval-2", "expectedOverlayVersion": 2}
+        assert client.post(draft["lease_url"] + "/interrupt", headers=auth).status_code == 200
+        engine = create_engine(postgres_url)
+        try:
+            if missing_anchor == "exact":
+                # Recreate a pre-0011 row, then verify forward migration never guesses its lease.
+                command.downgrade(_migration_config(postgres_url), "0010_knowledge_revision_model")
+                command.upgrade(_migration_config(postgres_url), "head")
+                with engine.connect() as connection:
+                    assert (
+                        connection.execute(
+                            text(
+                                "SELECT lease_id FROM workspace_task_overlay_stages WHERE id = :id"
+                            ),
+                            {"id": UUID(draft["stage_url"].rsplit("/", 1)[1])},
+                        ).scalar_one()
+                        is None
+                    )
+            else:
+                with engine.begin() as connection:
+                    connection.execute(
+                        text(
+                            "UPDATE workspace_task_overlay_stages SET lease_id = NULL WHERE id = :id"
+                        ),
+                        {"id": UUID(draft["stage_url"].rsplit("/", 1)[1])},
+                    )
+            response = client.post(
+                draft["task_url"] + "/drafts/abandon", headers=auth, json=reference
+            )
+            assert response.status_code == 409, response.text
+            assert (
+                client.get(draft["task_url"], headers=auth).json()["overlayVersion"]
+                == reference["expectedOverlayVersion"]
+            )
+            assert client.get(draft["lease_url"], headers=auth).json()["state"] == "interrupted"
+        finally:
+            engine.dispose()
+
+
+@pytest.mark.parametrize("blocker", ["other-active", "other-changeset", "exact-changeset"])
+def test_abandon_preserves_other_active_lease_and_changeset_guards(
+    postgres_url: str, tmp_path: Path, blocker: str
+) -> None:
+    command.upgrade(_migration_config(postgres_url), "head")
+    with TestClient(create_app(_settings(postgres_url, tmp_path))) as client:
+        draft = _draft_fixture(client, tmp_path)
+        auth, url = draft["agent"], draft["task_url"]
+        assert client.post(draft["stage_url"] + "/seal", headers=auth).status_code == 200
+        assert client.post(draft["lease_url"] + "/interrupt", headers=auth).status_code == 200
+        thread_id = client.get(url, headers=auth).json()["threadId"]
+        other = client.post(
+            f"/api/internal/v1/workspaces/{draft['workspace_id']}/workspace-run-leases",
+            headers=auth,
+            json={"threadId": thread_id, "runId": str(uuid4()), "workspaceBindingVersion": 1},
+        ).json()
+        other_url = "/api/internal/v1/workspace-run-leases/" + other["leaseId"]
+        assert (
+            client.post(
+                url + "/refresh", headers=auth, json={"leaseId": other["leaseId"]}
+            ).status_code
+            == 200
+        )
+        if blocker != "other-active":
+            assert client.post(other_url + "/interrupt", headers=auth).status_code == 200
+            engine = create_engine(postgres_url)
+            try:
+                with engine.begin() as connection:
+                    connection.execute(
+                        text(
+                            "INSERT INTO workspace_changesets (id, workspace_id, workspace_binding_id, "
+                            "workspace_binding_version, lease_id, snapshot_id, sandbox_generation, state, expires_at) "
+                            "SELECT :id, workspace_id, workspace_binding_id, workspace_binding_version, id, "
+                            "snapshot_id, 1, :state, now() + interval '1 day' FROM workspace_run_leases WHERE id = :lease"
+                        ),
+                        {
+                            "id": uuid4(),
+                            "state": "applied" if blocker == "exact-changeset" else "conflicted",
+                            "lease": UUID(
+                                draft["stage_request"]["leaseId"]
+                                if blocker == "exact-changeset"
+                                else other["leaseId"]
+                            ),
+                        },
+                    )
+            finally:
+                engine.dispose()
+        response = client.post(url + "/drafts/abandon", headers=auth, json=draft["request"])
+        assert response.status_code == 409, response.text
+        assert client.get(url, headers=auth).json()["overlayVersion"] == 1
+        assert client.get(draft["lease_url"], headers=auth).json()["state"] == "interrupted"
 
 
 def test_abandon_waits_for_the_real_task_row_lock(postgres_url: str, tmp_path: Path) -> None:

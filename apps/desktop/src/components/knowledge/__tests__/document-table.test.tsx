@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  within,
+  waitFor,
+} from "@testing-library/react";
 import { DocumentTable } from "@/components/knowledge/detail/document-table";
 import type { KnowledgeDocumentSummary } from "@/lib/api-server/knowledge-contract";
 beforeAll(() =>
@@ -38,6 +44,7 @@ function props() {
     onRetry: jest.fn(async () => undefined),
   };
 }
+afterEach(() => sessionStorage.clear());
 test("selects document targets and exposes only requested batch actions", async () => {
   const actions = props();
   render(<DocumentTable {...actions} />);
@@ -65,4 +72,83 @@ test("keeps MIME icon after rename and opens document information separately", (
   ).toHaveAttribute("src", "/file-icons/file_type_pdf.svg");
   fireEvent.click(screen.getByRole("button", { name: "Renamed.xlsx" }));
   expect(actions.onOpen).toHaveBeenCalledWith(document.id);
+});
+
+test("distinguishes an empty library from a search with no matching documents", () => {
+  const actions = props();
+  const { rerender } = render(<DocumentTable {...actions} documents={[]} />);
+  expect(screen.getByText("暂无文档")).toBeInTheDocument();
+  rerender(<DocumentTable {...actions} />);
+  fireEvent.change(screen.getByRole("textbox", { name: "搜索库内文档" }), {
+    target: { value: "unmatched" },
+  });
+  expect(screen.getByText("没有符合条件的文档")).toBeInTheDocument();
+  expect(screen.queryByText("暂无文档")).not.toBeInTheDocument();
+});
+
+test.each([
+  ["mineru_processing", "处理中", "取消"],
+  ["retryable_failed", "处理失败", "重试"],
+])(
+  "%s retains the server stage and its actual action",
+  (stage, label, action) => {
+    const actions = props();
+    render(
+      <DocumentTable
+        {...actions}
+        documents={[
+          {
+            ...document,
+            currentVersionId: null,
+            latestIngestion: {
+              id: "44444444-4444-4444-8444-444444444444",
+              stage,
+              progress: 42,
+            } as NonNullable<KnowledgeDocumentSummary["latestIngestion"]>,
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: action })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "guide.pdf" })).toBeDisabled();
+    expect(screen.queryByText("可用")).not.toBeInTheDocument();
+    if (stage === "mineru_processing") {
+      expect(
+        screen.getByRole("progressbar", { name: "guide.pdf处理进度" }),
+      ).toHaveAttribute("aria-valuenow", "42");
+    }
+  },
+);
+
+test("failed rename keeps its editable name across remount and cancel is never a save", async () => {
+  const actions = props();
+  actions.onPatch.mockRejectedValue(new Error("conflict"));
+  const first = render(<DocumentTable {...actions} />);
+  async function openRename() {
+    fireEvent.click(screen.getByRole("button", { name: "guide.pdf的操作" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "重命名" }));
+  }
+  await openRename();
+  fireEvent.change(screen.getByRole("textbox", { name: "文档名称" }), {
+    target: { value: "retained.pdf" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "保存" }));
+  expect(await screen.findByText("保存失败，请重试")).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "文档名称" })).toHaveValue(
+    "retained.pdf",
+  );
+  first.unmount();
+  render(<DocumentTable {...actions} />);
+  await openRename();
+  expect(screen.getByRole("textbox", { name: "文档名称" })).toHaveValue(
+    "retained.pdf",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: "重命名文档" }),
+    ).not.toBeInTheDocument(),
+  );
+  expect(actions.onPatch).toHaveBeenCalledTimes(1);
 });

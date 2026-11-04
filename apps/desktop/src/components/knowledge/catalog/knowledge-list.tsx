@@ -230,7 +230,9 @@ export function KnowledgeList({
                 <Card
                   aria-hidden="true"
                   data-knowledge-drag-overlay=""
-                  className="h-[146px] gap-0 rounded-card py-0 shadow-card-lift ring-brand/20"
+                  surface="overlay"
+                  size="sm"
+                  className="h-[146px] gap-0 py-0"
                 >
                   <KnowledgeCardContent base={activeBase} />
                 </Card>
@@ -279,13 +281,16 @@ function SortableKnowledgeCard({
       style={{ transform: CSS.Transform.toString(transform), transition }}
     >
       <Card
+        surface="raised"
+        size="sm"
         role="link"
         tabIndex={0}
         aria-label={base.name}
         data-drag-placeholder={isDragging || undefined}
         className={cn(
-          "group relative h-[146px] cursor-pointer select-none gap-0 overflow-visible rounded-card py-0 transition-shadow hover:shadow-card-hover hover:ring-brand-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          isDragging && "bg-accent opacity-40 ring-2 ring-brand-border",
+          "group relative h-[146px] cursor-pointer select-none gap-0 overflow-visible py-0 transition-shadow hover:shadow-[var(--ds-shadow-overlay)] hover:ring-[var(--ds-border-selected)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          isDragging &&
+            "bg-[var(--ds-background-selected)] opacity-40 ring-2 ring-[var(--ds-border-selected)]",
         )}
         onClick={() => {
           if (!active) onOpen(base.id);
@@ -321,7 +326,7 @@ function SortableKnowledgeCard({
                 size="icon-sm"
                 variant="ghost"
                 aria-label={`${base.name}的操作`}
-                className="absolute top-[26px] right-3 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-popup-open:opacity-100"
+                className="absolute top-[26px] right-3"
                 onClick={(event) => event.stopPropagation()}
               />
             }
@@ -360,18 +365,15 @@ function KnowledgeCardContent({ base }: { base: KnowledgeBaseSummary }) {
   return (
     <>
       <CardHeader className="flex min-w-0 flex-row items-center gap-3 px-5 pt-[22px] pr-12">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-[9px] bg-accent text-brand">
-          <FolderClosedIcon className="size-[21px]" strokeWidth={1.65} />
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-[var(--ds-radius-medium)] bg-[var(--ds-background-brand-subtlest)] text-[var(--ds-icon-brand)]">
+          <FolderClosedIcon className="size-5" aria-hidden="true" />
         </span>
-        <CardTitle
-          className="min-w-0 flex-1 truncate text-sm"
-          title={base.name}
-        >
+        <CardTitle className="min-w-0 flex-1 truncate" title={base.name}>
           {base.name}
         </CardTitle>
       </CardHeader>
       <CardContent className="flex-1" />
-      <CardFooter className="justify-between gap-3 border-0 bg-transparent px-5 pt-0 pb-4 text-xs text-muted-foreground">
+      <CardFooter className="justify-between gap-3 px-5 py-4 text-xs text-muted-foreground">
         <span>{base.documentCount} 个文档</span>
         <span>{updatedDate.format(new Date(base.updatedAt))}更新</span>
       </CardFooter>

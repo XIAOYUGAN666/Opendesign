@@ -74,7 +74,7 @@ export function PluginOperationProgress({
     return (
       <p
         aria-live="polite"
-        className="text-sm text-muted-foreground"
+        className="text-body text-muted-foreground"
         role="status"
       >
         {actionLabel}完成。
@@ -153,7 +153,7 @@ export function PluginOperationProgress({
     <section
       aria-label={`插件${actionLabel}进度`}
       aria-live="polite"
-      className="flex flex-col gap-3 rounded-lg border p-3"
+      className="flex flex-col gap-3 rounded-[var(--ds-radius-medium)] border p-3"
       role="region"
     >
       <div className="flex items-center gap-2">
@@ -161,7 +161,7 @@ export function PluginOperationProgress({
         {operation.state === "queued" ? null : (
           <Spinner aria-label={`${actionLabel}进行中`} />
         )}
-        <span className="text-sm text-muted-foreground">
+        <span className="text-body text-muted-foreground">
           {cancelling ? "正在取消…" : stageLabels[operation.stage]}
         </span>
         {onCancel && operation.canCancel ? (
@@ -181,7 +181,7 @@ export function PluginOperationProgress({
         {determinate ? <ProgressValue /> : null}
       </Progress>
       {determinate ? (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-body-small text-muted-foreground">
           {formatBytes(completed)} / {formatBytes(total)}
         </p>
       ) : null}

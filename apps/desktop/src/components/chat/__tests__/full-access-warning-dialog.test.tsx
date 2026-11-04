@@ -36,7 +36,7 @@ describe("FullAccessWarningDialog", () => {
 
     const confirm = screen.getByRole("button", { name: "确认并切换" });
     expect(confirm).toBeDisabled();
-    expect(screen.getByRole("status", { name: "Loading" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "加载中" })).toBeInTheDocument();
   });
 
   test("requires the explicit confirmation action", () => {

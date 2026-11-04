@@ -92,7 +92,16 @@ class WorkspaceExecutionApi(Protocol):
         self, task_id: UUID, entry_id: UUID
     ) -> bytes: ...
 
-    async def stage_workspace_task_overlay(self, task_id: UUID, **kwargs: Any) -> Any: ...
+    async def stage_workspace_task_overlay(
+        self,
+        task_id: UUID,
+        *,
+        lease_id: UUID,
+        expected_overlay_version: int,
+        logical_run_id: UUID,
+        interrupt_id: str | None,
+        operations: tuple[WorkspaceStageOperation, ...],
+    ) -> Any: ...
 
     async def upload_workspace_task_overlay_content(
         self, task_id: UUID, stage_id: UUID, operation_id: UUID, content: bytes
@@ -802,6 +811,7 @@ class WorkspaceExecutionSession:
         task_id = self.task.task_id
         stage_id, operation_ids = await self._api.stage_workspace_task_overlay(
             task_id,
+            lease_id=self.lease.lease_id,
             expected_overlay_version=self.task.overlay_version,
             logical_run_id=self._logical_run_id,
             interrupt_id=interrupt_id,

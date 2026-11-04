@@ -70,6 +70,9 @@ test("failed text edit retains draft and submits only permitted fields with revi
     expect(screen.getByText(/草稿已保留/)).toBeInTheDocument(),
   );
   expect(screen.getByDisplayValue("Retained draft")).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "内容" })).not.toHaveClass(
+    "font-mono",
+  );
   expect(close).not.toHaveBeenCalled();
   expect(submit).toHaveBeenCalledWith({
     action: "patch",

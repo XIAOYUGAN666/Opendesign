@@ -15,7 +15,7 @@ async function buttonStyle(button: Locator) {
 }
 
 for (const theme of ["浅色", "深色"]) {
-  test(`send state uses official runtime and muted disabled colors in ${theme}`, async ({
+  test(`send state uses official runtime and ADS disabled roles in ${theme}`, async ({
     page,
   }) => {
     let runs = 0;
@@ -36,16 +36,31 @@ for (const theme of ["浅色", "深色"]) {
     const send = page.getByRole("button", { name: "发送消息" });
     const stop = page.getByRole("button", { name: "停止生成" });
     await expect(send).toBeDisabled();
+    const disabledRoles = await send.evaluate((element) => {
+      const probe = document.createElement("span");
+      probe.style.backgroundColor = "var(--ds-background-disabled)";
+      probe.style.color = "var(--ds-text-disabled)";
+      element.append(probe);
+      const style = getComputedStyle(probe);
+      const roles = {
+        background: style.backgroundColor,
+        color: style.color,
+        defined: ["--ds-background-disabled", "--ds-text-disabled"].every(
+          (token) => getComputedStyle(element).getPropertyValue(token).trim(),
+        ),
+      };
+      probe.remove();
+      return roles;
+    });
+    expect(disabledRoles.defined).toBe(true);
     await expect
-      .poll(async () => (await buttonStyle(send)).background)
-      .toMatch(
-        theme === "深色"
-          ? /(?:\/\s*0\.09|,\s*0\.09\))/u
-          : /(?:\/\s*0\.06|,\s*0\.06\))/u,
-      );
+      .poll(() => buttonStyle(send))
+      .toMatchObject({
+        background: disabledRoles.background,
+        color: disabledRoles.color,
+      });
     await expect(send).toHaveAttribute("data-slot", "composer-send");
     const muted = await buttonStyle(send);
-    expect(muted.color).toMatch(/(?:\/\s*0\.3|,\s*0\.3\))/u);
     expect(muted).toMatchObject({
       opacity: "1",
       width: "32px",

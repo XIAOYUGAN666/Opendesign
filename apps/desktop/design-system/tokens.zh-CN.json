@@ -1,0 +1,3018 @@
+{
+  "motion.avatar.enter": {
+    "usage": "用于头像组进入过渡。",
+    "sourceDigest": "97604a4b13c6a1713a895d0c7b9e55ecacda2e08964428ff87a52d87e4821b9c"
+  },
+  "motion.avatar.exit": {
+    "usage": "用于头像组退出过渡。",
+    "sourceDigest": "0d15a40e90851cd474da7859a96b0416b47f06f136b9c0180bacfc8842db8291"
+  },
+  "motion.avatar.hovered": {
+    "usage": "用于头像元素的悬停状态。",
+    "sourceDigest": "0808f59bb50b25ede5fe52f97fd492206416af4bb529218656e8e06755c86daf"
+  },
+  "motion.blanket.enter": {
+    "usage": "用于遮罩进入过渡。",
+    "sourceDigest": "8e7155f200dc687c6b0324155f64a3226c35058349cb580a846f6501044e6db3"
+  },
+  "motion.blanket.exit": {
+    "usage": "用于遮罩退出过渡。",
+    "sourceDigest": "1e7626e4f40b3d43ecbf7cb5a83805f976ecf7c112f493f7224586f3a68b6bc6"
+  },
+  "motion.button.hovered": {
+    "usage": "用于按钮悬停状态过渡。",
+    "sourceDigest": "64a40bc4930b3eb1480ea75c66a0ff7b3ad34edc18b89d2572e9b87f2e916bd7"
+  },
+  "motion.button.pressed": {
+    "usage": "用于按钮按下状态过渡。",
+    "sourceDigest": "6c3ebe0fffcf1707069e5b886f10d3a2e8b004a6201364ed69a31e8891591009"
+  },
+  "motion.duration.instant": {
+    "usage": "用于没有可感知延迟的即时反馈，例如列表项悬停、选中和焦点状态。",
+    "sourceDigest": "7d8387d0d2f36bdaa6c8b88d139337d873b8770dee7c8d6a01112680168f8022"
+  },
+  "motion.duration.long": {
+    "usage": "用于中等规模的进入过渡，例如模态窗口和 Flag 进入。",
+    "sourceDigest": "a06deaf2d7ec17df3682f718f97fa31e976fd8c224db4267bf4cf1c15b3dd590"
+  },
+  "motion.duration.medium": {
+    "usage": "用于中等规模的退出过渡，例如模态窗口和 Flag 退出。",
+    "sourceDigest": "f648a312572a0cd5f5c717dfc6dbc18427b65f7a1b69115aa51facfa66b5e5f7"
+  },
+  "motion.duration.short": {
+    "usage": "用于强调交互状态和小型进入过渡，例如按钮悬停及按下、弹出层进入和头像出现。",
+    "sourceDigest": "ec3deae3146c146e372695c0befe4b330242f2595dfeb6337e2d520dafdbe90d"
+  },
+  "motion.duration.xlong": {
+    "usage": "用于大型过渡，例如面板进入或退出、页面切换和全屏覆盖层。",
+    "sourceDigest": "23a6f9de8f51bdee30fe2600f93883686661804d5c54216acce03af01c33bc73"
+  },
+  "motion.duration.xshort": {
+    "usage": "用于细微的按下状态和快速退出，例如组件按下反馈、弹出层关闭及头像过渡。",
+    "sourceDigest": "4ce4270fb2f7c274fd36fdb2ebc38433737dd37a9adfd518b47ec0de63bff0e5"
+  },
+  "motion.duration.xxlong": {
+    "usage": "用于大型过渡，例如引导步骤和全屏覆盖层。",
+    "sourceDigest": "6c19d730c6219b27b23aef7c2c6ec0bfdd80d22e07b1d98fc8dd26403b972290"
+  },
+  "motion.duration.xxshort": {
+    "usage": "用于即时反馈，例如列表项悬停、选中和焦点状态。",
+    "sourceDigest": "304cb8a1a01464a59db05f36f0b9b1b0384ce0526486a3c2637672715254190b"
+  },
+  "motion.easing.in.practical": {
+    "usage": "开始缓慢并逐渐加速；适合退出过渡，使离开屏幕的元素呈现让出空间的感觉。",
+    "sourceDigest": "fc4788e7d0b7ca8002e72ff5bbd4de8842eca8c984ffbfff39582ffc8a9b8716"
+  },
+  "motion.easing.inout.bold": {
+    "usage": "强烈的进入退出曲线自然适配元素缩放和重新定位，并控制动效的起始和结束。",
+    "sourceDigest": "9068412a0a0372c2602c13fb22303a91c25a40da61ce0450df2e9b4251026781"
+  },
+  "motion.easing.out.practical": {
+    "usage": "实用的日常进入曲线，比强烈变体更平缓；适合内容替换、标签页切换和列表重排等细微过渡。",
+    "sourceDigest": "a2d2764146e1f43eb36f3b1d8816885f3d4fe54d73f06dd382726292953dcf80"
+  },
+  "motion.easing.out.bold": {
+    "usage": "元素快速进入并减速停止；快速起步吸引注意，平缓停下使动作显得受控。",
+    "sourceDigest": "f35b47eece8142e46bf95fdacfafb27d4824384229b7923a9dc7db3e4b6b4fd5"
+  },
+  "motion.easing.spring": {
+    "usage": "弹簧曲线会略微越过目标后稳定；用于头像悬停等小型品牌元素的活泼触感反馈，轻微回弹带来生动感。",
+    "sourceDigest": "918ff5185e1ff32941db19ce1e162e2940cb963a37edc7f961c09e2e10906075"
+  },
+  "motion.flag.enter": {
+    "usage": "用于 Flag 进入过渡。",
+    "sourceDigest": "b5bc35c16c05f9f537a9a0a5ed5ddfd4a44793e28beb6ae5c28b22ad515b88e0"
+  },
+  "motion.flag.exit": {
+    "usage": "用于 Flag 退出过渡。",
+    "sourceDigest": "0b6a9f4add82001fbab7ee09186b39f53d264b1d160320d8b8e91a72727db159"
+  },
+  "motion.flag.reposition": {
+    "usage": "用于 Flag 元素重新定位。",
+    "sourceDigest": "fbd12bd9d0414164088fc4c0d6996a28132687efe8bf00d3a882ca48c62631b1"
+  },
+  "motion.form.message.enter": {
+    "usage": "用于表单消息进入。",
+    "sourceDigest": "79c31ee962b415d42afe58d8b4f9ed3ebba1cd7ba4d8e95ee7fe4375bbd1ed4a"
+  },
+  "motion.form.message.exit": {
+    "usage": "用于表单消息退出。",
+    "sourceDigest": "bf218f12c10129220ad4dbd390570508bdade541501f68a0a5896cc08adad15a"
+  },
+  "motion.iconography.enter.cycle.up": {
+    "usage": "用于图标从下方上滑进入；与 motion.iconography.exit.cycle.up 配对。",
+    "sourceDigest": "98901b409dfee63be950d4634d6965cd3c9b52b97bcd19d4343b58b250dcef5c"
+  },
+  "motion.iconography.enter.fade": {
+    "usage": "用于图标出现或替换另一个图标时淡入；与 motion.iconography.exit.fade 配对。",
+    "sourceDigest": "35006b5e7b632c12e1949f2455b21159d8c4f71f4ee1f311c7c85332a108f86f"
+  },
+  "motion.iconography.exit.cycle.up": {
+    "usage": "用于图标向上滑出其容器；与 motion.iconography.enter.cycle.up 配对。",
+    "sourceDigest": "1a38458ba71049ddd2c1574934ca140134df13b58354af291c6ab24083d38aeb"
+  },
+  "motion.iconography.exit.fade": {
+    "usage": "用于图标消失或被另一个图标替换时淡出；与 motion.iconography.enter.fade 配对。",
+    "sourceDigest": "ebaedefee1a1bc2b98f8ea03fff1abffb5fef1b3f1a6bb74d20c330f9bf5942c"
+  },
+  "motion.input": {
+    "usage": "用于输入控件的悬停、焦点及错误状态过渡。",
+    "sourceDigest": "005cfc188eaf884a80e91b99673a8d9d61734529d1fab2a7d1a36ff8f1943464"
+  },
+  "motion.input.selection": {
+    "usage": "用于复选框和单选框的表面、边框与指示器状态交叉淡化。",
+    "sourceDigest": "f9ba7a3c83dcecec71bae579dfb0055d8c73e4bb4eb45bd77ac8974fe1bcea0d"
+  },
+  "motion.input.toggle": {
+    "usage": "用于开关轨道颜色、滑块移动和图标的过渡。",
+    "sourceDigest": "6510f4eb24ae92eb3ee5d401fc78405af16d132eaeaeb3cc2104afe7ca441514"
+  },
+  "motion.keyframe.fade.in": {
+    "usage": "用于元素从完全透明变为完全不透明的淡入过渡。",
+    "sourceDigest": "027a1521826f88cda8f97241db66f93d700b8a2fb15b0a3a233374dd0549f1c8"
+  },
+  "motion.keyframe.fade.out": {
+    "usage": "用于元素从完全不透明变为完全透明的淡出过渡。",
+    "sourceDigest": "30e5e762b16207cd38d641524919fc4bda9442d313667d7a9ed104ec5ea23901"
+  },
+  "motion.keyframe.grid.column.in": {
+    "usage": "用于进入时将行内网格列从 80% 展开至完整尺寸。",
+    "sourceDigest": "b1dfc59849eb1bf6365234c4f7bcef9a82c0344819f8a7d4ac451aafc634bcaf"
+  },
+  "motion.keyframe.grid.column.out": {
+    "usage": "用于退出时将行内网格列从完整尺寸收缩至零。",
+    "sourceDigest": "6cfac78fce3c077c2058e15b50b9b931cbff2bb96adec044d6406214832ab565"
+  },
+  "motion.keyframe.scale.in.medium": {
+    "usage": "用于中等幅度的放大进入，元素从 80% 增长至完整尺寸。",
+    "sourceDigest": "3a52bd3b34ab0d65cc299366b046ff430893cb27037a8bbb07702db70184e830"
+  },
+  "motion.keyframe.scale.in.small": {
+    "usage": "用于小幅放大进入，元素从 95% 增长至完整尺寸。",
+    "sourceDigest": "eea82bca55302d0b2ab5c466ab392e02d9b4ffaa237f1e230b1c358837bfeaa6"
+  },
+  "motion.keyframe.scale.out.medium": {
+    "usage": "用于中等幅度的缩小退出，元素从完整尺寸缩小至 80%。",
+    "sourceDigest": "286e1b5e1160cc59571f2959a5fe7a0e5a9dbce933a264d51520834ad738a51b"
+  },
+  "motion.keyframe.scale.out.small": {
+    "usage": "用于小幅缩小退出，元素从完整尺寸缩小至 95%。",
+    "sourceDigest": "1c2a81354403d4c22c8d211760eab9e67c70f900209aa325953b882021947157"
+  },
+  "motion.keyframe.slide.in.bottom.short": {
+    "usage": "用于短距离滑入，元素从最终位置下方 8px 进入。",
+    "sourceDigest": "e0654c32d7cc39b930db0480e594baf154e95884b0ac38bda25d82fad3030f18"
+  },
+  "motion.keyframe.slide.in.left.half": {
+    "usage": "用于滑入，元素从最终位置左侧 50% 的距离进入。",
+    "sourceDigest": "35cfcb808738e9395a3d7d578e5d5fb567e7212cb63e4fcf58096166d047a849"
+  },
+  "motion.keyframe.slide.in.left.short": {
+    "usage": "用于短距离滑入，元素从最终位置左侧 8px 进入。",
+    "sourceDigest": "3b17190c0510c1f8b51a3a10d2d713ade1f91161950045d9bfbb6b181e295527"
+  },
+  "motion.keyframe.slide.in.right.short": {
+    "usage": "用于短距离滑入，元素从最终位置右侧 8px 进入。",
+    "sourceDigest": "b11e991057e5c6fc778e9f241d6a11913e9c61b45d1461cce83bf0743047c336"
+  },
+  "motion.keyframe.slide.in.top.short": {
+    "usage": "用于短距离滑入，元素从最终位置上方 8px 进入。",
+    "sourceDigest": "08f0f1a3fc7de29eae79befc03ded392df1377fb0a8590a0b694d538ecdf3cf9"
+  },
+  "motion.keyframe.slide.out.bottom.short": {
+    "usage": "用于短距离滑出，元素从起始位置向下退出 8px。",
+    "sourceDigest": "b1bd7982faeab6ad337d296eb70c245c23d76dcff9082b7c6cc9d5f52db5af3f"
+  },
+  "motion.keyframe.slide.out.left.half": {
+    "usage": "用于滑出，元素从起始位置向左退出 15% 的距离。",
+    "sourceDigest": "5b16207bf79f63da530e72f3d3f7cbca2f2021b023c2b37367a69286cf714a26"
+  },
+  "motion.keyframe.slide.out.left.short": {
+    "usage": "用于短距离滑出，元素从起始位置向左退出 8px。",
+    "sourceDigest": "5850de32f4c64edea5800a145d2e174d2908157f57341f12f0f10c1dce3229b4"
+  },
+  "motion.keyframe.slide.out.right.short": {
+    "usage": "用于短距离滑出，元素从起始位置向右退出 8px。",
+    "sourceDigest": "0280dbf8e9f28b2fbbe78fea7481b7ef7ea6339a6e4a6f58d47012aa51c96f2b"
+  },
+  "motion.keyframe.slide.out.top.short": {
+    "usage": "用于短距离滑出，元素从起始位置向上退出 8px。",
+    "sourceDigest": "01012f7e0a50822ca6498a5d6b2665283210491f5fa414969b55dce4ca412769"
+  },
+  "motion.label.enter": {
+    "usage": "用于标签进入过渡，例如 Tag 组件。",
+    "sourceDigest": "ac8752e28df48854c507cf240f2e9a1eecb8ed4bd86431fcd0197c9ce26efb0b"
+  },
+  "motion.label.exit": {
+    "usage": "用于标签退出过渡，例如 Tag 组件。",
+    "sourceDigest": "536a834c0b54d5b5c205bac25765895088fd7270ab320f73f71ad9cb9b8d6c9b"
+  },
+  "motion.listitem.hovered": {
+    "usage": "用于列表项悬停状态过渡。",
+    "sourceDigest": "fb2f4f795580948ca7cfaffa20714981a94bd92a0d587267cfd3d9016c43d253"
+  },
+  "motion.listitem.pressed": {
+    "usage": "用于列表项按下状态过渡。",
+    "sourceDigest": "7485a5044cc08d9631cf40f0ca87b33f9b33c58fae02df7e753964699cc6c74c"
+  },
+  "motion.listitem.selected": {
+    "usage": "用于列表项选中状态过渡。",
+    "sourceDigest": "bd3b2f095fc89407798c600db45d318f9869e1da6d7d62b93b36967135af263b"
+  },
+  "motion.modal.enter": {
+    "usage": "用于模态窗口进入过渡。",
+    "sourceDigest": "684ac4896481ff338d6f821c6c7a291688bb9d591e819d98c33c7c325a6c4cdc"
+  },
+  "motion.modal.exit": {
+    "usage": "用于模态窗口退出过渡。",
+    "sourceDigest": "af53c42b652e910005410bfd123c48962d8de81ad9761227b4e9d895314e9616"
+  },
+  "motion.panel.content.enter": {
+    "usage": "用于面板内容进入。",
+    "sourceDigest": "f5941b46228bceb215b0ad61cad606aa78b669479e8748a47da476ebe673f3dd"
+  },
+  "motion.panel.content.exit": {
+    "usage": "用于面板内容退出。",
+    "sourceDigest": "e408242f005375742b5ea407f5da2eaeb861d4b8f9e0b343f7c40cbeeb11244a"
+  },
+  "motion.panel.enter": {
+    "usage": "用于面板进入过渡。",
+    "sourceDigest": "d32e57819b22e3faec098ac4c746fb2d353ad829ad990354910a2c5bfa49d353"
+  },
+  "motion.panel.enter.left": {
+    "usage": "用于面板从左侧进入。",
+    "sourceDigest": "38fd3aad5d9b82bdb2fd12e2e735ec615b009f8f49a74dc60ed0bda94d20908f"
+  },
+  "motion.panel.enter.right": {
+    "usage": "用于面板从右侧进入。",
+    "sourceDigest": "94b94a324f0487a2da14dcf001fc1247967cb3437e3df048ad5e6bb9ace5f9ad"
+  },
+  "motion.panel.exit": {
+    "usage": "用于面板退出过渡。",
+    "sourceDigest": "ec94b2232c79ec98d484438f9c9043fd97f4aeb7bf624cd55455aa7c38ef1c9a"
+  },
+  "motion.panel.exit.left": {
+    "usage": "用于面板向左侧退出。",
+    "sourceDigest": "bfb99f8ab097c468f0a2d62e8cfc7d6ecfb9227f1925c286bbdf719d8ae16684"
+  },
+  "motion.panel.exit.right": {
+    "usage": "用于面板向右侧退出。",
+    "sourceDigest": "ee4430e093a11a911fc7ef0dec96b036cffa711e868cf1b41cb0e55ad0776a96"
+  },
+  "motion.popup.enter.bottom": {
+    "usage": "用于弹出层从下方进入。",
+    "sourceDigest": "338230555de7c09718655bcba0c4f515b5a6e24d8ce8c1c798f839cf85284393"
+  },
+  "motion.popup.enter.left": {
+    "usage": "用于弹出层从左侧进入。",
+    "sourceDigest": "25b22e9e571ae9e26c93d5fccf498b7339713b75dcfcd9fc9ccabb1e9b1faaf3"
+  },
+  "motion.popup.enter.right": {
+    "usage": "用于弹出层从右侧进入。",
+    "sourceDigest": "1995581213799a9c146c07b26c18d703457871b65431542d131d196e857a9fbb"
+  },
+  "motion.popup.enter.top": {
+    "usage": "用于从上方进入的弹出层，例如 Popup、Tooltip、下拉菜单、行内消息和行内对话框。",
+    "sourceDigest": "b206972f00878e6fa0d32e242ae0e958ce847fdb809d1e84e08032036ffe03c2"
+  },
+  "motion.popup.exit.bottom": {
+    "usage": "用于弹出层向下方退出。",
+    "sourceDigest": "5d2fac11b76be663cb29fc270db890807b66076569d70875962d8b11a4399d22"
+  },
+  "motion.popup.exit.left": {
+    "usage": "用于弹出层向左侧退出。",
+    "sourceDigest": "e65d8d52a65f72cd6f8672e77f6a8543eb5b5525df514804e9e0cf7b4b3b654c"
+  },
+  "motion.popup.exit.right": {
+    "usage": "用于弹出层向右侧退出。",
+    "sourceDigest": "fed963e9ffbf455aa3bbdf53fc51f8924d10aa4a3bf0b76724de3b9fc72f12fd"
+  },
+  "motion.popup.exit.top": {
+    "usage": "用于弹出层向上方退出。",
+    "sourceDigest": "411696a60f3d9495ea02af06b7969a4d4ae23bf5acd36587e3e9487793bc40ff"
+  },
+  "motion.sidenav.enter.left": {
+    "usage": "用于侧边导航从左侧进入。",
+    "sourceDigest": "3330b7fe23c5c1f10db62387693024e0b2e46d2c46a0cf4d2f8469964e73fbab"
+  },
+  "motion.sidenav.enter.right": {
+    "usage": "用于侧边导航从右侧进入。",
+    "sourceDigest": "e853209293dc1446b4bca364df41a6f4f1a74986496fc2cd8f94c5d6941a745a"
+  },
+  "motion.sidenav.exit.left": {
+    "usage": "用于侧边导航向左侧退出。",
+    "sourceDigest": "8b76bdc6fcdf29c75e689c7ae72e38f239224311e1faab709c0bcb3f309286a5"
+  },
+  "motion.sidenav.exit.right": {
+    "usage": "用于侧边导航向右侧退出。",
+    "sourceDigest": "383957f01825da735caa1e5f375fe76bd0720d20dc8babc2cc872637a942f820"
+  },
+  "motion.spotlight.enter": {
+    "usage": "用于 Spotlight 进入过渡。",
+    "sourceDigest": "0f18c47e29a0b240148a53010965d92dbe74917eaaca567e146b520e2a1cda04"
+  },
+  "motion.spotlight.exit": {
+    "usage": "用于 Spotlight 退出过渡。",
+    "sourceDigest": "517e27ff57e943c4a078c40d2228e9b727e150c159c47a4dfdf159cac21ac0df"
+  },
+  "motion.tab": {
+    "usage": "用于标签页文字颜色和中性指示器透明度的过渡。",
+    "sourceDigest": "7cc3903d8f66efb8d6a0f2cc4570d0bd0915de72c162dfad8193f2146c041132"
+  },
+  "motion.tab.indicator.enter.left": {
+    "usage": "用于标签页指示器从左侧进入。",
+    "sourceDigest": "a3d55e02845b9b9cc55a37af643c1f86f85403c2f18af1cb5b299c333bf7c162"
+  },
+  "motion.tab.indicator.enter.right": {
+    "usage": "用于标签页指示器从右侧进入。",
+    "sourceDigest": "ebf851ee92dccab8058c8bc47619775aae69478ed69ab15e21034986f5d072a6"
+  },
+  "motion.tab.indicator.exit.left": {
+    "usage": "用于标签页指示器向左侧退出。",
+    "sourceDigest": "b23bb712f3d36e573afec024e0cee49c0bd9468db1287edc8f1883f3e2ccfee9"
+  },
+  "motion.tab.indicator.exit.right": {
+    "usage": "用于标签页指示器向右侧退出。",
+    "sourceDigest": "0cde3133a069c2864f043bfbfadbfe1ded773f4ef35cf0c5a02322175bf4f940"
+  },
+  "color.background.accent.lime.subtlest": {
+    "usage": "用于颜色不承载特定含义的背景；仅在需要轻微色彩提示时使用。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "0221835ac6d0b8b6242fea7f5681fab194d436e90ee085171fce598f2e9513d2"
+  },
+  "color.background.accent.lime.subtlest.hovered": {
+    "usage": "用于 `color.background.accent.lime.subtlest` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "2907ca45865758f648c3e5704285d3e2a0425f323b93bd4531957dc680e94e16"
+  },
+  "color.background.accent.lime.subtlest.pressed": {
+    "usage": "用于 `color.background.accent.lime.subtlest` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "9a0b97a0e9531abedfd2eef38cdc0f73d747fec5cfa89069ee90d310bec599ea"
+  },
+  "color.background.accent.lime.subtler": {
+    "usage": "用于颜色不承载特定含义的背景，例如彩色标签。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "c8a3696e211dcc08a7ec7d6ca9fa32b85e9ce1de90de1e31d805057145df2447"
+  },
+  "color.background.accent.lime.subtler.hovered": {
+    "usage": "用于 `color.background.accent.lime.subtler` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "085bfecf83a03909fe2ecd8fcd01d59f1edbc260017b85bb1c955c4de5d1215c"
+  },
+  "color.background.accent.lime.subtler.pressed": {
+    "usage": "用于 `color.background.accent.lime.subtler` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "8e23b4726876095ab8f7b396741471a5b64c99e5786a81c6d9fa82f7eee2291f"
+  },
+  "color.background.accent.lime.subtle": {
+    "usage": "用于颜色不承载特定含义的鲜亮背景，例如彩色标签。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "1dff77dbd1e3964332721d228b50bd0e21392d49ba7d745026cf523c42d737ed"
+  },
+  "color.background.accent.lime.subtle.hovered": {
+    "usage": "用于 `color.background.accent.lime.subtle` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "fe36f33669674e6b2b480328a0481c5db40119f90fc1d9aa6deac3c5a6918533"
+  },
+  "color.background.accent.lime.subtle.pressed": {
+    "usage": "用于 `color.background.accent.lime.subtle` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "b6cb67271c77bd54ca95e27485a4b166cc9f80ca96fdbf7a9f72fc9a5db66485"
+  },
+  "color.background.accent.lime.bolder": {
+    "usage": "用于颜色不承载特定含义的背景，且背景需满足至少 3:1 的对比度要求。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "d1f346ff2ca22c3bbd3951581fa4ae821787cdcf9ffc37af4715ae3da03a03f2"
+  },
+  "color.background.accent.lime.bolder.hovered": {
+    "usage": "用于 `color.background.accent.lime.bolder` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "db38c60547baa0141aa7ab5e59239862a1b8f14863c413a0ae83a72bd9162863"
+  },
+  "color.background.accent.lime.bolder.pressed": {
+    "usage": "用于 `color.background.accent.lime.bolder` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "7c63ec48bdac3e871abd0dfb74c8f7f495baaf3179fa1582fede0e15e92f6afa"
+  },
+  "color.background.accent.red.subtlest": {
+    "usage": "用于颜色不承载特定含义的红色背景；仅在需要轻微色彩提示时使用。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "9279ed9638ec8cd8c341ffc54e216dffa255e6214faa4b188ba4c713d7fc044e"
+  },
+  "color.background.accent.red.subtlest.hovered": {
+    "usage": "用于 `color.background.accent.red.subtlest` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "6650ac671eb4aeb78b6d8402070ca379480aec19bdc4a788a06fba48dcd06180"
+  },
+  "color.background.accent.red.subtlest.pressed": {
+    "usage": "用于 `color.background.accent.red.subtlest` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "51869521fb4b069f8856b5cfecb3cc1157830b723c2e28fbedabbaf42c7efa90"
+  },
+  "color.background.accent.red.subtler": {
+    "usage": "用于颜色不承载特定含义的红色背景，例如彩色标签。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "bdfc9372f11b240929b145518de21e51babe74aaf476d67129fd4115d1614558"
+  },
+  "color.background.accent.red.subtler.hovered": {
+    "usage": "用于 `color.background.accent.red.subtler` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "56a2b2e22f12c86dc42607bbdd48a73febda8044d136ff380b252a45b3641e0a"
+  },
+  "color.background.accent.red.subtler.pressed": {
+    "usage": "用于 `color.background.accent.red.subtler` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "a04469dff6403cd888653fcf29a5cb22c0e360cf0b67cd9cc8dd579757394e87"
+  },
+  "color.background.accent.red.subtle": {
+    "usage": "用于颜色不承载特定含义的鲜亮红色背景，例如彩色标签。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "85b771fa363e30a6b4b90118ea61e644970715aab1e65d2391d29d1edf56a7df"
+  },
+  "color.background.accent.red.subtle.hovered": {
+    "usage": "用于 `color.background.accent.red.subtle` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "06fd65acd767e4e617bb74def541d696796443f502b9ee0be342d2f8b06bc6ea"
+  },
+  "color.background.accent.red.subtle.pressed": {
+    "usage": "用于 `color.background.accent.red.subtle` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "d8bb3c83d36f33bf5e919863226366c315de04670e107cbeb3d15bf1345e478f"
+  },
+  "color.background.accent.red.bolder": {
+    "usage": "用于颜色不承载特定含义的红色背景，且背景需满足至少 3:1 的对比度要求。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "3662bb479a770eb02d0274ad3a07aa75f22c518bf11ff912a4e6821d59901e04"
+  },
+  "color.background.accent.red.bolder.hovered": {
+    "usage": "用于 `color.background.accent.red.bolder` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "ffead5562401b5bc0176fee80c75b462fa99d663e093fb00c8b682948584f5bb"
+  },
+  "color.background.accent.red.bolder.pressed": {
+    "usage": "用于 `color.background.accent.red.bolder` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "208b14866ca7549e719e61e796aa930916242e91bb02a6248d2b59b5288e3619"
+  },
+  "color.background.accent.orange.subtlest": {
+    "usage": "用于颜色不承载特定含义的橙色背景；仅在需要轻微色彩提示时使用。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "650783631a75da861dc82c25981c295f48850955184f931618daf2759b51a21f"
+  },
+  "color.background.accent.orange.subtlest.hovered": {
+    "usage": "用于 `color.background.accent.orange.subtlest` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "595c363d158a43ad0eb92db9521144394d43b1e098d447996a6097dd4ffd4793"
+  },
+  "color.background.accent.orange.subtlest.pressed": {
+    "usage": "用于 `color.background.accent.orange.subtlest` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "85a846bc84db5e6e3d9962a843a36a5f60a11a3ed8e7b5edaf7f720c4ec985a3"
+  },
+  "color.background.accent.orange.subtler": {
+    "usage": "用于颜色不承载特定含义的橙色背景，例如彩色标签。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "a8e5ba0bdf2352597e3dbe9d37d2361fe33a04cefbf7d4f66965d84e83840302"
+  },
+  "color.background.accent.orange.subtler.hovered": {
+    "usage": "用于 `color.background.accent.orange.subtler` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "0d374ba1c527d2537a3e1891b2a3710b73a798ef87f0cb35937774cbd9f12b72"
+  },
+  "color.background.accent.orange.subtler.pressed": {
+    "usage": "用于 `color.background.accent.orange.subtler` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "e043a94675ac1c27fd8141d3201526eff852cede95c6f88c4ae85b8702fa6352"
+  },
+  "color.background.accent.orange.subtle": {
+    "usage": "用于颜色不承载特定含义的鲜亮橙色背景，例如彩色标签。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "33ca608e55f3a80f2dd955d27b7f9f1a70de7934fb0a44bfdeddacaf6a01a8b8"
+  },
+  "color.background.accent.orange.subtle.hovered": {
+    "usage": "用于 `color.background.accent.orange.subtle` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "8c476fb60cb6b89c22bdeaa8e0bc30eb8b0a89ac0af7d2b94c8c3abeb5a4d581"
+  },
+  "color.background.accent.orange.subtle.pressed": {
+    "usage": "用于 `color.background.accent.orange.subtle` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "c01a85bb8f1456a23e77bee9243e0e7646adfb77b868f3ce20d25ca9389fcc51"
+  },
+  "color.background.accent.orange.bolder": {
+    "usage": "用于颜色不承载特定含义的橙色背景，且背景需满足至少 3:1 的对比度要求。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "ca0cbd695b4626433306c5a1908368d34916c8b84387f7e906e4fee117f63333"
+  },
+  "color.background.accent.orange.bolder.hovered": {
+    "usage": "用于 `color.background.accent.orange.bolder` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "87cdf8bc3f8ed2edfd44a17ddf724808c5e62aaf3bc703f3040d854252355c82"
+  },
+  "color.background.accent.orange.bolder.pressed": {
+    "usage": "用于 `color.background.accent.orange.bolder` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "c893f87a795c519cda202993abb95668813d4100973d985423ee6c13524f190c"
+  },
+  "color.background.accent.yellow.subtlest": {
+    "usage": "用于颜色不承载特定含义的黄色背景；仅在需要轻微色彩提示时使用。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "d10f792be9a9382e1ea78601999abcfaa119938eee7899a78561fea77b1f420f"
+  },
+  "color.background.accent.yellow.subtlest.hovered": {
+    "usage": "用于 `color.background.accent.yellow.subtlest` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "e597f07155bb911948a80f8ea94f0c745454ba4ec23a61aa9b1b8626c08ea726"
+  },
+  "color.background.accent.yellow.subtlest.pressed": {
+    "usage": "用于 `color.background.accent.yellow.subtlest` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "7304beb1a601d607912ba38930065e9d6b2ae6d7e00628e66b60d75c6e89a180"
+  },
+  "color.background.accent.yellow.subtler": {
+    "usage": "用于颜色不承载特定含义的黄色背景，例如彩色标签。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "a91090e284ff47a0c7fbb9a648a14e485188d90f6c56f9b753696c54c23c64b9"
+  },
+  "color.background.accent.yellow.subtler.hovered": {
+    "usage": "用于 `color.background.accent.yellow.subtler` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "ef9a0a3bcd448248857704927708703cb97c502fd1c47111c7fc3dfde59f14a0"
+  },
+  "color.background.accent.yellow.subtler.pressed": {
+    "usage": "用于 `color.background.accent.yellow.subtler` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "96843ff3e66931842373142fe5f9fad7af0ad03a672b3f0608bdba980d505a37"
+  },
+  "color.background.accent.yellow.subtle": {
+    "usage": "用于颜色不承载特定含义的鲜亮黄色背景，例如彩色标签。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "1c83b07535811e0a945c80669b2da608963bf88179370cde9c3ad9c02a033fa0"
+  },
+  "color.background.accent.yellow.subtle.hovered": {
+    "usage": "用于 `color.background.accent.yellow.subtle` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "33345069e83444a5c8aa371040be188e1e8d79bef35c4f5845ceded16cb8706a"
+  },
+  "color.background.accent.yellow.subtle.pressed": {
+    "usage": "用于 `color.background.accent.yellow.subtle` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "64b3b531c1e45153f8d8d62d8355fff5245f17a7147999fab59582ca091d881b"
+  },
+  "color.background.accent.yellow.bolder": {
+    "usage": "用于颜色不承载特定含义的黄色背景，且背景需满足至少 3:1 的对比度要求。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "a510520f80c114401be776990bb91875e6ed259991f92f0ac987817190cce66c"
+  },
+  "color.background.accent.yellow.bolder.hovered": {
+    "usage": "用于 `color.background.accent.yellow.bolder` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "95b8fdfdf69c2411d35a29d84a5dc620e557ecdcbfc57544b44bc9877dd0beb6"
+  },
+  "color.background.accent.yellow.bolder.pressed": {
+    "usage": "用于 `color.background.accent.yellow.bolder` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "19454e3c5ad17898a8c35604838509fad6610f5d305ed61d935e1b3b89c1909f"
+  },
+  "color.background.accent.green.subtlest": {
+    "usage": "用于颜色不承载特定含义的绿色背景；仅在需要轻微色彩提示时使用。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "19783b6b2a3d77ae52845b7b973f30426534adff364d4daceec431b208e683d2"
+  },
+  "color.background.accent.green.subtlest.hovered": {
+    "usage": "用于 `color.background.accent.green.subtlest` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "512e228f64c3dba627b71a64cbfa53c8c3a0c4995d23c6802141ee8b988a0a5f"
+  },
+  "color.background.accent.green.subtlest.pressed": {
+    "usage": "用于 `color.background.accent.green.subtlest` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "cee2791d9f25557aa0dcb52dccf06253181fc6868f1291c1efc0744580b7bd4c"
+  },
+  "color.background.accent.green.subtler": {
+    "usage": "用于颜色不承载特定含义的绿色背景，例如彩色标签。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "357a98ff25b7b55933db3f4c191f5b4c9bba8ea439578b6b9c13106aa95e9592"
+  },
+  "color.background.accent.green.subtler.hovered": {
+    "usage": "用于 `color.background.accent.green.subtler` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "4da4b402b2e4c866ca97da06b255b5008b3d8467589d8584de9105a2b2427e2e"
+  },
+  "color.background.accent.green.subtler.pressed": {
+    "usage": "用于 `color.background.accent.green.subtler` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "e13cdb0ed96b8a87bfdf272af50518d701aed40fe2c58ee010767a31710ceadd"
+  },
+  "color.background.accent.green.subtle": {
+    "usage": "用于颜色不承载特定含义的鲜亮绿色背景，例如彩色标签。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "3138d832c2a2ed0e8c405239b81a99e8e7592e97b32e5cff28cbef1b1b059852"
+  },
+  "color.background.accent.green.subtle.hovered": {
+    "usage": "用于 `color.background.accent.green.subtle` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "84d0d0cc85a43506392e9333467fa54966e850720aba8c2ed1a29fa42d5eb3a4"
+  },
+  "color.background.accent.green.subtle.pressed": {
+    "usage": "用于 `color.background.accent.green.subtle` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "2c83a754457dd1515748ce35bc381484fdd8612c77ed55395e14f81f2287ea48"
+  },
+  "color.background.accent.green.bolder": {
+    "usage": "用于颜色不承载特定含义的绿色背景，且背景需满足至少 3:1 的对比度要求。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "916b244936c3f1e8ebfe783ada195d30c9f60f7fd83b1896f55b130f7e91f5a6"
+  },
+  "color.background.accent.green.bolder.hovered": {
+    "usage": "用于 `color.background.accent.green.bolder` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "2e7f22ef733eb4b14d24b951aa9551fde27d377957d096e4dfe6093def3ee5d8"
+  },
+  "color.background.accent.green.bolder.pressed": {
+    "usage": "用于 `color.background.accent.green.bolder` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "cc867ba531a05eaecae35dfbcebff165a5cb8848a700c2e1414d6fbb98ab0544"
+  },
+  "color.background.accent.teal.subtlest": {
+    "usage": "用于颜色不承载特定含义的青绿色背景；仅在需要轻微色彩提示时使用。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "a4844fc14cc46c85aca91e853039f11df91e13148e69a2ba7935bfcb6ee68008"
+  },
+  "color.background.accent.teal.subtlest.hovered": {
+    "usage": "用于 `color.background.accent.teal.subtlest` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "a7fde293651fe88329914d0c1a75720057706fd67f0610d003b6be5574478a6d"
+  },
+  "color.background.accent.teal.subtlest.pressed": {
+    "usage": "用于 `color.background.accent.teal.subtlest` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "4c2746b71fbfb247db551a63f5cf9b8d8bea0b6afadfba11e7b462ba73284bfc"
+  },
+  "color.background.accent.teal.subtler": {
+    "usage": "用于颜色不承载特定含义的青绿色背景，例如彩色标签。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "8321cf174bce474c7dba94ac4cbe5dee074c9698746838cece69acfc65415601"
+  },
+  "color.background.accent.teal.subtler.hovered": {
+    "usage": "用于 `color.background.accent.teal.subtler` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "2c811f28f833b50123d8126b4f5ffbb885dfa78c03215ce931248bc839474565"
+  },
+  "color.background.accent.teal.subtler.pressed": {
+    "usage": "用于 `color.background.accent.teal.subtler` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "f04b4a3085f73a8a004dc4c484c91cac82b4b565b5066637bcf0e14b486c0e2f"
+  },
+  "color.background.accent.teal.subtle": {
+    "usage": "用于颜色不承载特定含义的鲜亮青绿色背景，例如彩色标签。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "65be566c88114c78646f3c441ea25775d12415702d54ca7a0501aa8e3999441f"
+  },
+  "color.background.accent.teal.subtle.hovered": {
+    "usage": "用于 `color.background.accent.teal.subtle` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "d8f5c8d2c620cd3d663f9bd4e0d5c8a4cdd178a79c2df10a0363de7e8b7363ee"
+  },
+  "color.background.accent.teal.subtle.pressed": {
+    "usage": "用于 `color.background.accent.teal.subtle` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "d54d7f3f96e099af206ee5ddf5a8fcd8e4003f25a7ed1443a8e11dc9174fea40"
+  },
+  "color.background.accent.teal.bolder": {
+    "usage": "用于颜色不承载特定含义的青绿色背景，且背景需满足至少 3:1 的对比度要求。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "0ff883c3390c0fd14a57b08ba7a2040a3dd0cc6b85d3d82970739c2abf9b5afd"
+  },
+  "color.background.accent.teal.bolder.hovered": {
+    "usage": "用于 `color.background.accent.teal.bolder` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "b0dd770001dd4489bb9b8139734769c56fcdf606a2193e853c3f4d4eb689c3c9"
+  },
+  "color.background.accent.teal.bolder.pressed": {
+    "usage": "用于 `color.background.accent.teal.bolder` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "61dc83bdc8752a742df92744fa632ede1cf6daacf80842a6c1168203f3316e75"
+  },
+  "color.background.accent.blue.subtlest": {
+    "usage": "用于颜色不承载特定含义的蓝色背景；仅在需要轻微色彩提示时使用。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "e2b3def31b6dfd6ae9d65b88ea6d288b23d9d11f8c1edd00d6b005095fa17f6a"
+  },
+  "color.background.accent.blue.subtlest.hovered": {
+    "usage": "用于 `color.background.accent.blue.subtlest` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "9bd16cfea7f536d9b7e606bf0b47fc0dda77f2dda22e4fc0313b27563edd67cf"
+  },
+  "color.background.accent.blue.subtlest.pressed": {
+    "usage": "用于 `color.background.accent.blue.subtlest` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "25ed6b87b77a9b6f89a4d7a920f504e423b1259bef2310fdd0cda3979f0de45a"
+  },
+  "color.background.accent.blue.subtler": {
+    "usage": "用于颜色不承载特定含义的蓝色背景，例如彩色标签。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "5602fedc5b922c132235e41073304c042729f14884e31af14b0fc237be8a9cff"
+  },
+  "color.background.accent.blue.subtler.hovered": {
+    "usage": "用于 `color.background.accent.blue.subtler` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "dc76de4b32c3887ca6de4eb68ee8eaf6810a641f92b50650c7b7892cf9e38064"
+  },
+  "color.background.accent.blue.subtler.pressed": {
+    "usage": "用于 `color.background.accent.blue.subtler` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "cc3c852c373a9411b36616032746f748d521be9b9bfcdcbb717cf2214d39ed05"
+  },
+  "color.background.accent.blue.subtle": {
+    "usage": "用于颜色不承载特定含义的鲜亮蓝色背景，例如彩色标签。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "bc1be04c68fc279b1971971ea35f1baf29430781350186b4cbae582dbfec20cb"
+  },
+  "color.background.accent.blue.subtle.hovered": {
+    "usage": "用于 `color.background.accent.blue.subtle` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "52b2b12bd3a6b4c1f7ae58ab33a62f571a2e7ae641d2d9a4e312591f5f24cdba"
+  },
+  "color.background.accent.blue.subtle.pressed": {
+    "usage": "用于 `color.background.accent.blue.subtle` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "f223fbf11b82ae99dd5f0121edbc081ff568423220e4308750b5455c7b6669bb"
+  },
+  "color.background.accent.blue.bolder": {
+    "usage": "用于颜色不承载特定含义的蓝色背景，且背景需满足至少 3:1 的对比度要求。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "32eadc4fdb977b8599d5142cb63eda0f5097aa0fb50a68f305e46744fd19b34b"
+  },
+  "color.background.accent.blue.bolder.hovered": {
+    "usage": "用于 `color.background.accent.blue.bolder` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "46240b0fc00c4d9ff913e15d18001f30492110e00eb5b42f7d59216bcfd76f19"
+  },
+  "color.background.accent.blue.bolder.pressed": {
+    "usage": "用于 `color.background.accent.blue.bolder` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "616b7eb0ae5578019f2a18b764a844242767fac5342af7b67f17c6a39e412f55"
+  },
+  "color.background.accent.purple.subtlest": {
+    "usage": "用于颜色不承载特定含义的紫色背景；仅在需要轻微色彩提示时使用。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "4d2ad5c6a1f132b76d919a76643eab9ed8d12a70c8f3a776d3375451b2e1221b"
+  },
+  "color.background.accent.purple.subtlest.hovered": {
+    "usage": "用于 `color.background.accent.purple.subtlest` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "33a33b0009c7f0a63d78e4314b7084cbb36c4880c2175e4a01e2a9c6061398ad"
+  },
+  "color.background.accent.purple.subtlest.pressed": {
+    "usage": "用于 `color.background.accent.purple.subtlest` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "7dffd6bc5b6ef99cceffb99648fbb3251dc0756f4562a203991ed8758d0219d5"
+  },
+  "color.background.accent.purple.subtler": {
+    "usage": "用于颜色不承载特定含义的紫色背景，例如彩色标签。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "b5f2acd741fbe7108fd445fb59ecb0190b07d1fca846f1670a7975a5552f0d78"
+  },
+  "color.background.accent.purple.subtler.hovered": {
+    "usage": "用于 `color.background.accent.purple.subtler` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "3a2e781c5a728b4ad82b2fe75cf9dcf30a0fc990aada7862c5ce682f4f49b7ee"
+  },
+  "color.background.accent.purple.subtler.pressed": {
+    "usage": "用于 `color.background.accent.purple.subtler` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "7e109aa9d6392d7ca9be5dc5457f2a0242e90107107ce27c5b1ab7542159473b"
+  },
+  "color.background.accent.purple.subtle": {
+    "usage": "用于颜色不承载特定含义的鲜亮紫色背景，例如彩色标签。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "82cc7fc5571012a3970b8df0a0fee48bacc9ecee06f00a3b09a47bc49d0a8025"
+  },
+  "color.background.accent.purple.subtle.hovered": {
+    "usage": "用于 `color.background.accent.purple.subtle` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "bdf2991118cf8d40ceaec6c81df8aefd7c80f564e31eaaa0c61ca08a3b9a89fd"
+  },
+  "color.background.accent.purple.subtle.pressed": {
+    "usage": "用于 `color.background.accent.purple.subtle` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "95d8dcc2a77566cbc6a912931424e4354c2bdc943c139b6bcc9ae140ba9856d2"
+  },
+  "color.background.accent.purple.bolder": {
+    "usage": "用于颜色不承载特定含义的紫色背景，且背景需满足至少 3:1 的对比度要求。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "c2b19a0d7709fb31e518bdc4fbe702554e58da59fe87109f68c35c7d38ec3c11"
+  },
+  "color.background.accent.purple.bolder.hovered": {
+    "usage": "用于 `color.background.accent.purple.bolder` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "e39fc43c64f1c560cdb76adb473bd168abb65ed3e2dc040b640640a21cbb3904"
+  },
+  "color.background.accent.purple.bolder.pressed": {
+    "usage": "用于 `color.background.accent.purple.bolder` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "db6110beeb6e53cfaecc2d6b7cf07f5e7fd4acfa0e7e3bc0418a89426c5e106e"
+  },
+  "color.background.accent.magenta.subtlest": {
+    "usage": "用于颜色不承载特定含义的洋红色背景；仅在需要轻微色彩提示时使用。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "121b0198f6b27622414b22778218dd941423eda8ac5a48853b45fbdfec64404c"
+  },
+  "color.background.accent.magenta.subtlest.hovered": {
+    "usage": "用于 `color.background.accent.magenta.subtlest` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "71aa23213fb129f19977026c09381106927252f30e4175f20ab7a3f6cbacfc5b"
+  },
+  "color.background.accent.magenta.subtlest.pressed": {
+    "usage": "用于 `color.background.accent.magenta.subtlest` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "589346f1c231e9bb3ecccde84a22b3bf2da47e34a866bedfd6216ac5c14b2029"
+  },
+  "color.background.accent.magenta.subtler": {
+    "usage": "用于颜色不承载特定含义的洋红色背景，例如彩色标签。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "a32c6f2d348310cddb6d0d5e59976a7fa9e18302ebe29682aa031e6309c8525f"
+  },
+  "color.background.accent.magenta.subtler.hovered": {
+    "usage": "用于 `color.background.accent.magenta.subtler` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "30a6a0c2ea417ba5daa61fa46e40a7718cd4f656185f07ecd9c58e23d8f1bb34"
+  },
+  "color.background.accent.magenta.subtler.pressed": {
+    "usage": "用于 `color.background.accent.magenta.subtler` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "f33b938534bb154b384e453cafc98df8a891ee1b0177db73aeb09028af8895b4"
+  },
+  "color.background.accent.magenta.subtle": {
+    "usage": "用于颜色不承载特定含义的鲜亮洋红色背景，例如彩色标签。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "fb606a7d563920937b51b38a04781de0347a7a07cd6f3e8cd179397752813164"
+  },
+  "color.background.accent.magenta.subtle.hovered": {
+    "usage": "用于 `color.background.accent.magenta.subtle` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "2a099ef614823ef2528d9b10eb12f09e8d7c379a35e9c4dcc0371b6b77d8fd66"
+  },
+  "color.background.accent.magenta.subtle.pressed": {
+    "usage": "用于 `color.background.accent.magenta.subtle` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "a63e32425e5f357582ff6b7d2a328194a32fa3f268cce15e0f4801cfbd6bcac5"
+  },
+  "color.background.accent.magenta.bolder": {
+    "usage": "用于颜色不承载特定含义的洋红色背景，且背景需满足至少 3:1 的对比度要求。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "60d4481d5078eae1833b125aada778a4a7e7533aa778dca0b101b3b1a3fef0a0"
+  },
+  "color.background.accent.magenta.bolder.hovered": {
+    "usage": "用于 `color.background.accent.magenta.bolder` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "692f8b35fd94b3c1895daa54437eb3e94e85b945bba1dc1480fcbd0e14ce65ff"
+  },
+  "color.background.accent.magenta.bolder.pressed": {
+    "usage": "用于 `color.background.accent.magenta.bolder` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "15c8db5ff7470f421c2a4d98755a0dcb402d4fc8dd9bfc9b548952a35c3b21da"
+  },
+  "color.background.accent.gray.subtlest": {
+    "usage": "用于颜色不承载特定含义的灰色背景；仅在需要轻微色彩提示时使用。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "5108570f963c740a2298e4d52e124aa9fe1b09663114f2f83d2d7e536ad1e3a1"
+  },
+  "color.background.accent.gray.subtlest.hovered": {
+    "usage": "用于 `color.background.accent.gray.subtlest` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "c6027933b8c4686151413ab9be2f624bf4d7715c7102cc8dd47b0b74bfc44fe9"
+  },
+  "color.background.accent.gray.subtlest.pressed": {
+    "usage": "用于 `color.background.accent.gray.subtlest` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "e53c7a5cf9fed6e6e145fca43462dc1a0b60a43b6263a5cf9930db5e5b359a86"
+  },
+  "color.background.accent.gray.subtler": {
+    "usage": "用于颜色不承载特定含义的灰色背景，例如彩色标签。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "e3d769d82afab1f2f1bcc25acb0b532d4961d72f48f9d5bfb2a29cd88cea3bed"
+  },
+  "color.background.accent.gray.subtler.hovered": {
+    "usage": "用于 `color.background.accent.gray.subtler` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "8e9af9f982c220907aceedfb7514e2701c2fb5a46cbf7db315672f06fedd6016"
+  },
+  "color.background.accent.gray.subtler.pressed": {
+    "usage": "用于 `color.background.accent.gray.subtler` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "e21ac602a7b1302b5a9a55e4e4c053d39676d1760280463daee951420aa8de8a"
+  },
+  "color.background.accent.gray.subtle": {
+    "usage": "用于颜色不承载特定含义的鲜亮灰色背景，例如彩色标签。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "5726169aca7feac6a656f5a80bae12d246505618165f146901b182db02952724"
+  },
+  "color.background.accent.gray.subtle.hovered": {
+    "usage": "用于 `color.background.accent.gray.subtle` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "b3fc8c568c834c6d192b06a3bcea2bcde487a8b1aac264cd004817eefd9caca4"
+  },
+  "color.background.accent.gray.subtle.pressed": {
+    "usage": "用于 `color.background.accent.gray.subtle` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "4ccff132c5a2961d15fd860034294ff4826487bb96110f60144cc0b6b8793bdb"
+  },
+  "color.background.accent.gray.bolder": {
+    "usage": "用于颜色不承载特定含义的灰色背景，且背景需满足至少 3:1 的对比度要求。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "45bf87a4075f5637fb55d56b8e23596213befb7d1cced7e7da78cbfbbed3c697"
+  },
+  "color.background.accent.gray.bolder.hovered": {
+    "usage": "用于 `color.background.accent.gray.bolder` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "b991b573ee1801925a3d65dc4af64300523a2329ddc713c44d8a2c0be17d133a"
+  },
+  "color.background.accent.gray.bolder.pressed": {
+    "usage": "用于 `color.background.accent.gray.subtlest` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "e53c7a5cf9fed6e6e145fca43462dc1a0b60a43b6263a5cf9930db5e5b359a86"
+  },
+  "color.background.code.added.highlight": {
+    "usage": "用于突出显示新增的代码行。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "2fcf1d14623b8aeaae62a8c55c5993a1d467a6a91f8f1729801c227489903046"
+  },
+  "color.background.code.added.line": {
+    "usage": "用于新增代码行的背景。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "1678f9a394c6e793929809cb8afcff4d340be1c64c7e40da411070be31a6c5f4"
+  },
+  "color.background.code.default": {
+    "usage": "用于代码块和代码差异视图的默认背景。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "5a977e7814ed3bd8e00f884a36814193a7f94652509178150ca87854b6fded12"
+  },
+  "color.background.code.gutter": {
+    "usage": "用于代码行号栏的背景。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "0071b313cedd3fc42de2e73a6d87abda5865828cd98b504e510a0bc0ad3f9090"
+  },
+  "color.background.code.highlight": {
+    "usage": "用于突出显示未更改代码行的背景。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "800549cfd48d68a574f1159e25e3e7bc4577bb23cbb5b79cd4c864ef03c8aff0"
+  },
+  "color.background.code.removed.highlight": {
+    "usage": "用于突出显示已删除代码行的背景。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "92a9b7dd55f109e7fd51c58dab57830513a758d4e6341597ffc1bdf4f019ce0e"
+  },
+  "color.background.code.removed.line": {
+    "usage": "用于已删除代码行的背景。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "9aec7aa47f8b2a18303c2b38af5a9e6603b57e6d988f7ffac9e8fe0f93439277"
+  },
+  "color.background.disabled": {
+    "usage": "用于处于禁用状态的元素背景。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "fcba6edd21c63aac7e4b5b363a391eabe747ff630219f03d639d15e0f489621d"
+  },
+  "color.background.input": {
+    "usage": "用于表单界面元素的背景，例如文本框、复选框和单选按钮。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "4a58ec4a626cf679e0a6c30f0e1bfeceb33a43a125bd41a5e9b9b15816f9e176"
+  },
+  "color.background.input.hovered": {
+    "usage": "用于 `color.background.input` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "6cf0b56007ec897c6eae862a064a7d8d53c5c4b28d2e9440de8e55758c598d9d"
+  },
+  "color.background.input.pressed": {
+    "usage": "用于 `color.background.input` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "5d341b8fc1b7fa9d15838fc5b64021539f6dfcf7ce6ca3c37b7fa74b4bf5e30a"
+  },
+  "color.background.inverse.subtle": {
+    "usage": "用于醒目背景上的元素背景，例如聚焦卡片中的按钮。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "3034c005536de041670f7d6e4a4388a582212d5b708232a7864facff95f582a3"
+  },
+  "color.background.inverse.subtle.hovered": {
+    "usage": "用于 `color.background.inverse.subtle` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "5d36c6672a128823a462dd4c1cfa2e8a1d02d253ad6e6b8a55d9faa58551c5e5"
+  },
+  "color.background.inverse.subtle.pressed": {
+    "usage": "用于 `color.background.inverse.subtle` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "ccdc0d30132b43011f3b53c5b29bcb1d2350bc8276ab5147cd0856827b86396e"
+  },
+  "color.background.neutral": {
+    "usage": "用于中性元素的默认背景，例如默认按钮。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "9d2f6f29517bc0bf9d9b1af643638e7953aa4553333ecfd7929ab27764744968"
+  },
+  "color.background.neutral.hovered": {
+    "usage": "用于 `color.background.neutral` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "afd2ddcd20b41efa6e082c724c72c8de8b2ac479ff5c31e5d6d694c7e59116b4"
+  },
+  "color.background.neutral.pressed": {
+    "usage": "用于 `color.background.neutral` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "8d582f7aa209ce4dd05ddb5542e7e6a1118ff5257ae092f2b5d59b9a15c90b24"
+  },
+  "color.background.neutral.subtle": {
+    "usage": "用于静止状态下看起来没有背景的元素，例如低强调按钮和菜单项。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "e7561bec2255d8540bb8487e336b3325211e1118faeb4a2e2a40fc6fb1365de1"
+  },
+  "color.background.neutral.subtle.hovered": {
+    "usage": "用于 `color.background.neutral.subtle` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "482d3a2c55488e7323d0dee15dabc862afb095b664e5d41b6bf9f6e8c7b5b88b"
+  },
+  "color.background.neutral.subtle.pressed": {
+    "usage": "用于 `color.background.neutral.subtle` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "1a811e7956704585a828d5c95310880582b516d3362274f0c0c0219a925e7c3c"
+  },
+  "color.background.neutral.bold": {
+    "usage": "为中性界面元素提供鲜明背景，例如公告横幅。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "f7796ccfa0f8fc6a37a69a1dffc605c829a71a7d7653e4ecf2011771f2a48d12"
+  },
+  "color.background.neutral.bold.hovered": {
+    "usage": "用于 `color.background.neutral.bold` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "81f72e2c823979cee9adb55310f03d666e3e1f70843938ee7c1d5961c28f0d0c"
+  },
+  "color.background.neutral.bold.pressed": {
+    "usage": "用于 `color.background.neutral.bold` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "12011a517ed330218218f1326d0d251b2e532b6727dece6eafa2ba0f5e3364db"
+  },
+  "color.background.selected": {
+    "usage": "用于表达选中状态的元素背景，例如已选中的导航项或已展开下拉菜单的触发器。与已选中元素交互时，使用 `color.background.selected.hovered` 或 `color.background.selected.pressed`。选中状态不同于键盘焦点，也不同于单独的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "b74a0902da72f2783a36a468f2e60b30545bad963c731f0b08089f029beabf77"
+  },
+  "color.background.selected.hovered": {
+    "usage": "用于已选中且正被悬停的元素背景；这样既保留选中状态，也显示指针悬停。不可用于未选中的元素，也不可单独表示键盘焦点。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "80f1eb87b3e85488423ba09a663c545d259d236f507dcd690fc6e2f6ad2651d4"
+  },
+  "color.background.selected.pressed": {
+    "usage": "用于已选中元素在按下时的背景。若松开后元素仍处于选中状态，应恢复为 `color.background.selected` 或 `color.background.selected.hovered`。不可用于未选中的元素，也不可单独表示键盘焦点。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "ff44835605d0bfeed173dc737859bc36fd38fa0d5bb8df454d24f48b36954757"
+  },
+  "color.background.selected.bold": {
+    "usage": "用于选中控件的醒目背景，例如已勾选的复选框和已选中的单选按钮。前景内容应搭配 `color.text.inverse` 或 `color.icon.inverse`。不可用于主要操作，也不可单独表示键盘焦点。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "28d8d04feb3efa79aab043ede485b17330353e0aadcab81d18009344c8787087"
+  },
+  "color.background.selected.bold.hovered": {
+    "usage": "用于采用 `color.background.selected.bold` 的已选中控件在悬停时的背景，例如已勾选的复选框。前景内容应搭配 `color.text.inverse` 或 `color.icon.inverse`。不可用于未选中的控件，也不可单独表示键盘焦点。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "4db300c697299d46bcc57536253e546695f4bb4ba98fb4f43ea55e04c6545787"
+  },
+  "color.background.selected.bold.pressed": {
+    "usage": "用于采用 `color.background.selected.bold` 的已选中控件在按下时的背景，例如已勾选的复选框。前景内容应搭配 `color.text.inverse` 或 `color.icon.inverse`。不可用于未选中的控件，也不可单独表示键盘焦点。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "c5f771c5d40db2b6b3564ff4895aa3487812d0efcb12cc8ced817fe0f912139d"
+  },
+  "color.background.brand.subtlest": {
+    "usage": "用于强化品牌表达但强调程度较低的元素背景。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "e9415677ab4216799ed3d99ef5a8972de15ef2b3bef96623050acfdef18eaa1b"
+  },
+  "color.background.brand.subtlest.hovered": {
+    "usage": "用于 `color.background.brand.subtlest` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "472a1be7fcf24dd2ecb08bb7af8069642b7ac675e3f025e60cda8563d9506806"
+  },
+  "color.background.brand.subtlest.pressed": {
+    "usage": "用于 `color.background.brand.subtlest` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "f632cb2d622959daa92215fd562b6ba1f386ec622ba777f9b59ba062f7d38c06"
+  },
+  "color.background.brand.bold": {
+    "usage": "用于强化品牌表达的元素背景，强调程度较高。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "27f894ae9da70eef74b067be2d3f214a0b30c4a071411fc8ed0076a733bc00c9"
+  },
+  "color.background.brand.bold.hovered": {
+    "usage": "用于 `color.background.brand.bold` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "313320a31a7f334d9c61b0381854ab46fe25063a2532740387885ae35799e0d2"
+  },
+  "color.background.brand.bold.pressed": {
+    "usage": "用于 `color.background.brand.bold` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "d38f6c66c4f25a4ce472bd08e54f30a243f3b38f27de09818aeb9787af9eca64"
+  },
+  "color.background.brand.boldest": {
+    "usage": "用于强化品牌表达、且需要非常醒目的元素背景。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "5e8842485933c09e3808a22fc403bcba0387baa237e10b7af2d522e7ab9b25f0"
+  },
+  "color.background.brand.boldest.hovered": {
+    "usage": "用于 `color.background.brand.boldest` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "b6487f64f4cbf442fd7449f1fa156ceab160fccb86520c9daf4a590ca3b75712"
+  },
+  "color.background.brand.boldest.pressed": {
+    "usage": "用于 `color.background.brand.boldest` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "03e08fd15d76be1e95877e81ea67526f525e998798bbb9a8e9a9b1260e2d9a68"
+  },
+  "color.background.danger": {
+    "usage": "用于传达关键信息的背景，例如错误区块消息。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "8f8909b1c22207f9ee60d471d4c3ef8254f91068e825af982796023c8d676bc1"
+  },
+  "color.background.danger.hovered": {
+    "usage": "用于 `color.background.danger` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "cf585d5844579f6aebc0949ee5e5cd1a51c8b40348662fcf74b457a5c587c7a1"
+  },
+  "color.background.danger.pressed": {
+    "usage": "用于 `color.background.danger` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "8b05dff29f92d4fed856b97cac713164ea9187a1106d76a59860413d86963473"
+  },
+  "color.background.danger.subtler": {
+    "usage": "用于危险状态胶囊标签和徽标的背景，以确保可访问性并达到预期视觉效果。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "5034e5484d57589a24e009609a0da8e334c425243d906b52dc41770d6bedcd28"
+  },
+  "color.background.danger.subtler.hovered": {
+    "usage": "用于 `color.background.danger.subtler` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "47163938769242a3073cd870ec414479d2691a76e020e94af9b5c5007f747661"
+  },
+  "color.background.danger.subtler.pressed": {
+    "usage": "用于 `color.background.danger.subtler` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "087c75f60bf3614e25e0252eec0856d86db60217930d265dd438048ac0183257"
+  },
+  "color.background.danger.subtle": {
+    "usage": "用于传达严重危险信息的非交互元素背景，例如语义徽标、状态胶囊标签和提示标签块。视觉强调程度介于 subtler 与 bold 之间。不可用于交互表面；交互状态请使用 `color.background.danger.bold` 或 `color.background.danger.subtler`。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "1290a59fbb586d2c2dab11c3baf2ac792be0faa20e46cc5c161f757ee421cba8"
+  },
+  "color.background.danger.bold": {
+    "usage": "以鲜明背景传达关键信息，例如危险操作按钮和错误横幅。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "e05f8a63087908b0c95bf474ce36c15c2fa41787d0b94bbd792f8edae24753e1"
+  },
+  "color.background.danger.bold.hovered": {
+    "usage": "用于 `color.background.danger.bold` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "367c8bb9cdc878ed2a83ea6a46bc72c731e650d3cfc641ea4cf64f4576ca60b4"
+  },
+  "color.background.danger.bold.pressed": {
+    "usage": "用于 `color.background.danger.bold` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "dd671e3a02f75aa89bc0ec8f0ed59430eb38590d7cec3a2387cb3073c6214c82"
+  },
+  "color.background.warning": {
+    "usage": "用于传达警示的背景，例如警示类区块消息。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "9c453e6f48d4d94b5ce7e770dbc6b2a897db74e80742dbfe1dc119b1d074ef5f"
+  },
+  "color.background.warning.hovered": {
+    "usage": "用于 `color.background.warning` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "1af1673ad333fc4f28a61e6a16cd52ddebd119caef471ddad7ebdb8d1c7dc577"
+  },
+  "color.background.warning.pressed": {
+    "usage": "用于 `color.background.warning` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "9b3be1127fc55968233508b0a90f2af1845fd5efb4aafce1cb2b8176d10612ec"
+  },
+  "color.background.warning.subtler": {
+    "usage": "用于警示状态胶囊标签和徽标的背景，以确保可访问性并达到预期视觉效果。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "33b51cb8026bdf0d031a9104986db1f856055e82737a11cf3ce204b718c9fe53"
+  },
+  "color.background.warning.subtler.hovered": {
+    "usage": "用于 `color.background.warning.subtler` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "ad783661d2066ec18c0e2e95577b94f69ee3347813fb0e15cd0c2e2b92ddc814"
+  },
+  "color.background.warning.subtler.pressed": {
+    "usage": "用于 `color.background.warning.subtler` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "1f3c96271c5360eff7b079a07b54016924a3d773edbe6461f34c472a72ab5c9c"
+  },
+  "color.background.warning.subtle": {
+    "usage": "用于传达警示的非交互元素背景，例如状态胶囊标签和提示标签块。视觉强调程度介于 subtler 与 bold 之间。不可用于交互表面；交互状态请使用 `color.background.warning.bold` 或 `color.background.warning.subtler`。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "454fb987d3d0d326c165c71113f3d27aa00348441584d4d78484a46d610c3129"
+  },
+  "color.background.warning.bold": {
+    "usage": "以鲜明背景传达警示，例如警示按钮和警示横幅。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "7320263f60866d7dc593a4ba32a222086a4257604251f29440ba322c0ba44509"
+  },
+  "color.background.warning.bold.hovered": {
+    "usage": "用于 `color.background.warning.bold` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "ceb3ea0abe8538521f7d215ca51c623392ee08c7c034664c701fcf6dc906c904"
+  },
+  "color.background.warning.bold.pressed": {
+    "usage": "用于 `color.background.warning.bold` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "62ae01a743e516f31ef7baaaf1715da7a80a97a3c3291f9f8536ca3a99dcc0ce"
+  },
+  "color.background.success": {
+    "usage": "用于传达有利结果的背景，例如成功类区块消息。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "ef7ba1b4be014ecf19cde15667bf4f40fab276995ef798936e5a878f9254324c"
+  },
+  "color.background.success.hovered": {
+    "usage": "用于 `color.background.success` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "48ea912da5e22043fae6a4e1e813f3a4b29c4015017d918a41a3e3c894849e04"
+  },
+  "color.background.success.pressed": {
+    "usage": "用于 `color.background.success` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "7a9e2977a0cb78e602c0efa0159fb4974a65b5ba0ee261dce23628259936ef5a"
+  },
+  "color.background.success.subtler": {
+    "usage": "用于成功状态胶囊标签和徽标的背景，以确保可访问性并达到预期视觉效果。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "0b716f33a197905a20bdd1aa9e485bab26738907c267b6421b9fb03ad00964a4"
+  },
+  "color.background.success.subtler.hovered": {
+    "usage": "用于 `color.background.success.subtler` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "5a116957867bf10f9fb1d446dde8bee43df0b83ef53d7dce83c27aeb737c9bd3"
+  },
+  "color.background.success.subtler.pressed": {
+    "usage": "用于 `color.background.success.subtler` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "964f3c9f6df1760262a74a4e1233cc4f169b396c309e995de0d17ada2658c670"
+  },
+  "color.background.success.subtle": {
+    "usage": "用于传达成功状态的非交互元素背景，例如语义徽标、状态胶囊标签和提示标签块。视觉强调程度介于 subtler 与 bold 之间。不可用于交互表面；交互状态请使用 `color.background.success.bold` 或 `color.background.success.subtler`。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "d9464e369d3a93e5e43c6a0cdfdc3f766b29fabef342c5b3325c23b753e18d50"
+  },
+  "color.background.success.bold": {
+    "usage": "以鲜明背景传达有利结果，例如已勾选的切换控件。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "5d2dbd0496088c31605fd3b716984b800a4cc2fe0752735a78432e32cdfb6699"
+  },
+  "color.background.success.bold.hovered": {
+    "usage": "用于 `color.background.success.bold` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "e8b50ea8a917d55ff8ccd33d7f8bef17ac0d4beb5f8e73ab50d7254eaf45578c"
+  },
+  "color.background.success.bold.pressed": {
+    "usage": "用于 `color.background.success.bold` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "ca0ac2c569f4d130c4c5765674e432725687d8864f8966e50f567950e09bed41"
+  },
+  "color.background.discovery": {
+    "usage": "用于传达变化或新内容的背景，例如发现类区块消息。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "a87fd7ec51669925b875f7b71201ab119c10662999949884e692d4b1d373d33a"
+  },
+  "color.background.discovery.hovered": {
+    "usage": "用于 `color.background.discovery` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "bef85d78103f09c5103e5e78eccb881fb31d50e1e772a22ddb0f02507a3662d5"
+  },
+  "color.background.discovery.pressed": {
+    "usage": "用于 `color.background.discovery` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "b6e047e31688e935f9df7fa96695ebf5abb5dd0b2caa2ee9d0c92509ea92c3fd"
+  },
+  "color.background.discovery.subtler": {
+    "usage": "用于发现状态胶囊标签和徽标的背景，以确保可访问性并达到预期视觉效果。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "b7758c033bfc497f559ea2de4dcf829bd4a5be7e7377c979ded8cd9e86d9df07"
+  },
+  "color.background.discovery.subtler.hovered": {
+    "usage": "用于 `color.background.discovery.subtler` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "0ef4b0b184bc9f3a5ba6f92654ce6c56bddf3f457af169872b8cecdd830103d8"
+  },
+  "color.background.discovery.subtler.pressed": {
+    "usage": "用于 `color.background.discovery.subtler` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "7fda342dc285529e65bc0a5557b4bba54d9ac07209f0e6ebd1932350e8d174f6"
+  },
+  "color.background.discovery.subtle": {
+    "usage": "用于传达新发现的非交互元素背景，例如语义徽标、状态胶囊标签和提示标签块。视觉强调程度介于 subtler 与 bold 之间。不可用于交互表面；交互状态请使用 `color.background.discovery.bold` 或 `color.background.discovery.subtler`。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "5af385fcb21cb6bdcb0cfed0e1849f523502c21c0eb8788ea7dfc96715074d05"
+  },
+  "color.background.discovery.bold": {
+    "usage": "以鲜明背景传达变化或新内容，例如新手引导中的聚焦提示。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "79d73121a7ff6dac6e987a429400d6ff71dd76993dc97e7081918254fd0cb3df"
+  },
+  "color.background.discovery.bold.hovered": {
+    "usage": "用于 `color.background.discovery.bold` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "0290eff156d447b851684380e64b0ca4102ed9d9bf853bb7bbbbf68e44d2a584"
+  },
+  "color.background.discovery.bold.pressed": {
+    "usage": "用于 `color.background.discovery.bold` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "60593086f338a51fc8a90adbe1f81ba6532f8c059bdda09eef0f32ad4bfaa1c2"
+  },
+  "color.background.information": {
+    "usage": "用于传达信息或进行中状态的背景，例如信息类区块消息。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "a064612e7c68a051d92be67354ba1f27ac3244ae7d83746de45f76420d827df2"
+  },
+  "color.background.information.hovered": {
+    "usage": "用于 `color.background.information` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "9b195ce5ea2c9d10f4311a1665d5b74ca2bac87433cef8a99d6fc5b1d3bcf734"
+  },
+  "color.background.information.pressed": {
+    "usage": "用于 `color.background.information` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "7713f828ddacf986f846dd82f9226e38b2cfbecf1bfa2fa7e6eae7ac230f5b30"
+  },
+  "color.background.information.subtler": {
+    "usage": "用于信息状态胶囊标签和徽标的背景，以确保可访问性并达到预期视觉效果。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "872620c1e608735b11159516f9cf9f880973a80449e7f69613b40f8f3de4e3e5"
+  },
+  "color.background.information.subtler.hovered": {
+    "usage": "用于 `color.background.information.subtler` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "1edcbf5081d7b98773c463061e679fd56074d9b67e7b86b0cdc457e8d306fefc"
+  },
+  "color.background.information.subtler.pressed": {
+    "usage": "用于 `color.background.information.subtler` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "adeacc4ffc4a6915ba47eea7aa5e6a8fa4c3d1a2be58b01e97b3a96d2cd1f3f4"
+  },
+  "color.background.information.subtle": {
+    "usage": "用于传达信息的非交互元素背景，例如语义徽标、状态胶囊标签和提示标签块。视觉强调程度介于 subtler 与 bold 之间。不可用于交互表面；交互状态请使用 `color.background.information.bold` 或 `color.background.information.subtler`。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "031741d2728e3465c71b9c340884b90d96c22c4b29b026c89b3eb91ffc467623"
+  },
+  "color.background.information.bold": {
+    "usage": "以鲜明背景传达信息或进行中状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "ed69087f46636101aa2fd87a00c639a578e015d44de4d947175c9841140f5bcb"
+  },
+  "color.background.information.bold.hovered": {
+    "usage": "用于 `color.background.information.bold` 对应的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "58d79f330adb93da5fcfcbdc73da75e3357214ffac5e49539c5629dda4e7e028"
+  },
+  "color.background.information.bold.pressed": {
+    "usage": "用于 `color.background.information.bold` 对应的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "5ad29cd21147023447ec5a716dc7d902130d11df8282fa615b00442c4b49f0b1"
+  },
+  "color.border": {
+    "usage": "用于在视觉上分组或分隔界面元素，例如平面卡片或侧边面板分隔线。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "87aeea619e16c5649769d52dada8c3334c65026af7288fd089995aea1f2c2caf"
+  },
+  "color.border.accent.lime": {
+    "usage": "当颜色不承载特定含义时，用于非醒目背景上的青柠绿边框。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "3a118adb594e14718c3d6656b6a3cabfb6820b0fff6a96fe399a02d9788ef07f"
+  },
+  "color.border.accent.lime.subtle": {
+    "usage": "用于装饰性青柠绿边框；这类边框无需满足至少 3:1 的对比度要求。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "593a7f214e7f1350e7a2eac430720a324aac4ff5427e9105c49d8228839c3b90"
+  },
+  "color.border.accent.red": {
+    "usage": "用于非高强调背景上的红色边框，颜色本身不承载特定语义。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "e7777cf2b7b04bf1ee124d57e8772d0683356be9ae4b71faa289d38781eb7a4d"
+  },
+  "color.border.accent.red.subtle": {
+    "usage": "用于装饰性的红色边框，适用于无需满足 3:1 对比度要求的情形。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "2d5bdd4df670a1e75c6e61d640f6cdb1a9d8b21ad4fdf5e39d81a14ca027aced"
+  },
+  "color.border.accent.orange": {
+    "usage": "用于非高强调背景上的橙色边框，颜色本身不承载特定语义。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "43f49e48e04c27f3aee59af38f6f0184dac3e621729ef13a833d0ce0ec08afcb"
+  },
+  "color.border.accent.orange.subtle": {
+    "usage": "用于装饰性的橙色边框，适用于无需满足 3:1 对比度要求的情形。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "24d624409f7a120a9564242484a2097fac2b1d52b83ba9a387118442c7d6ddd7"
+  },
+  "color.border.accent.yellow": {
+    "usage": "用于非高强调背景上的黄色边框，颜色本身不承载特定语义。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "6b8af91ffb7c5856cd6a324720cefe5e44c7089f4f33035f3b48d61c84bb966a"
+  },
+  "color.border.accent.yellow.subtle": {
+    "usage": "用于装饰性的黄色边框，适用于无需满足 3:1 对比度要求的情形。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "591a2ef9d18048e91a0ffd09aa02aa17180d9f5c91f9086569f3c9a3b62ed7b8"
+  },
+  "color.border.accent.green": {
+    "usage": "当颜色不承载特定含义时，用于非醒目背景上的绿色边框。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "a1433b82546d08b90c656c31cbdcc4f6488083b99df85cfdf5cf1e5467ca8d02"
+  },
+  "color.border.accent.green.subtle": {
+    "usage": "用于装饰性绿色边框；这类边框无需满足至少 3:1 的对比度要求。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "4b4154dbfda63c335eedc2497b89cbb0cbe033424337d0f1d5168a836bd61a35"
+  },
+  "color.border.accent.teal": {
+    "usage": "用于非高强调背景上的蓝绿色边框，颜色本身不承载特定语义。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "2062e4086aa1f7bc6117cc6e108e20eb8ccec5b42aa33411b9ba22f1a4e19b8b"
+  },
+  "color.border.accent.teal.subtle": {
+    "usage": "用于装饰性的蓝绿色边框，适用于无需满足 3:1 对比度要求的情形。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "1b1ce540c8ab54890ee4ff508eed081a8c50f09953c4e984e13459fb801c851f"
+  },
+  "color.border.accent.blue": {
+    "usage": "当颜色不承载特定含义时，用于非醒目背景上的蓝色边框。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "5a0b0dfadf05aa59fe11c324a8c3da275901e893c74ce54c862e212151ab6ef3"
+  },
+  "color.border.accent.blue.subtle": {
+    "usage": "用于装饰性蓝色边框；这类边框无需满足至少 3:1 的对比度要求。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "cb8b2995e28701fe730cada6f747e19bf0605c7f11955a1cef08d60c095fc5d0"
+  },
+  "color.border.accent.purple": {
+    "usage": "用于非高强调背景上的紫色边框，颜色本身不承载特定语义。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "df935dcc4aa97b413b51effc89ac043df6db3d00ddaeea0e6e9456b121995732"
+  },
+  "color.border.accent.purple.subtle": {
+    "usage": "用于装饰性的紫色边框，适用于无需满足 3:1 对比度要求的情形。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "2f999650fb8d91593d1e29bf245e4569f28fbe5e64dc6d6dee206c6e9b783e81"
+  },
+  "color.border.accent.magenta": {
+    "usage": "当颜色不承载特定含义时，用于非醒目背景上的洋红色边框。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "f7f3934a655b3f3bfbd26c63276e3ac3e15937191919dfab2e6d6cfe9efe81f0"
+  },
+  "color.border.accent.magenta.subtle": {
+    "usage": "用于装饰性的品红色边框，适用于无需满足 3:1 对比度要求的情形。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "13caefbadb42af11d5324e27aa51afcbc1bce535850b16a64846f2c560c4f9a9"
+  },
+  "color.border.accent.gray": {
+    "usage": "用于非醒目的灰色强调色背景上的边框。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "3efd4c748f8ffc5ff7e9876613a18029561eb9540d10d20126d842c286fcf96b"
+  },
+  "color.border.accent.gray.subtle": {
+    "usage": "用于装饰性灰色边框；这类边框无需满足至少 3:1 的对比度要求。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "78f77d22d81b5803329ef5d327e7eb4ef8fb11f020e562826ace962f17b508d1"
+  },
+  "color.border.code": {
+    "usage": "用于代码块和代码差异区域的边框。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "4c544b344c4b5b5459e00269e004f07beea0691b16adc826a99758ab38666d40"
+  },
+  "color.border.disabled": {
+    "usage": "用于禁用状态元素的边框。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "de75317c218cde8817653f71ae1cf8f7afb47fda4ddd73a596f3d587f8bf58ac"
+  },
+  "color.border.focused": {
+    "usage": "用于当前具有键盘或输入焦点的元素的焦点环或边框。不能仅用于表示选中或悬停。元素同时选中且聚焦时，保留选中外观并另加焦点指示。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "915920ded17ed7b2867afb72aebca8e451696ca32b231eb1681fd16d3a4da230"
+  },
+  "color.border.input": {
+    "usage": "用于表单控件的边框，例如文本字段、复选框和单选按钮。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "4dd1936bc32e87248bbf04dcb0f5ae5b77abc930d801019e952a66d88ce6c5c5"
+  },
+  "color.border.input.search": {
+    "usage": "用于搜索输入框的边框。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "bb1dd24ba6fde1241427647a0a23870ee5b304ef2154cd816b69892fd03961b5"
+  },
+  "color.border.inverse": {
+    "usage": "用于高强调（bold）背景上的边框。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "a964a41e7ac56b2a31f04efd0011a898121895e1c5bf330444b65c125e8d967f"
+  },
+  "color.border.selected": {
+    "usage": "用于表示选中状态的边框或视觉指示，例如活动标签页、选中的菜单项，或下拉触发器的展开状态。不能用作键盘焦点指示；焦点使用 color.border.focused，两种状态同时存在时保留选中外观。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "04e9118cb97f1eff52cfdbc46828c6014d91253b52b66708bf810566af14d10f"
+  },
+  "color.border.brand": {
+    "usage": "用于强化品牌的元素边框或视觉指示，例如标志或主按钮。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "43e91cee0b12055677e70189b5b1b3503aa1098978d243cea7e6f219b7dd4f7d"
+  },
+  "color.border.danger": {
+    "usage": "用于传达严重问题的边框，例如无效文本字段的边框。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "82fd62f78469a5229aea247ca9999b66122aa598ec30adaa2da157dd2847948e"
+  },
+  "color.border.danger.subtle": {
+    "usage": "用于装饰性的危险／严重问题边框，适用于无需满足 3:1 对比度要求的情形。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "6e02661bbfb5de53c3941fa7731d87829094ae5fd4ed066fab8f96320dc20664"
+  },
+  "color.border.warning": {
+    "usage": "用于表示警示的边框。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "c9ae7710ee666e02ab5f08c6cd86c50857d8d108cb0ff5ffb9d94f674d5b5ed9"
+  },
+  "color.border.warning.subtle": {
+    "usage": "用于装饰性的警告边框，适用于无需满足 3:1 对比度要求的情形。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "07707e430e87e6921040671d5c32f39ac0636037d1e50f4ccf1cef52cf4e0f53"
+  },
+  "color.border.success": {
+    "usage": "用于表示良好结果的边框，例如已通过校验的文本字段边框。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "74f3854a82681e51e3649213e0aced1a51e44af3112fbc70d15033777c1b33c1"
+  },
+  "color.border.success.subtle": {
+    "usage": "用于装饰性的成功边框，适用于无需满足 3:1 对比度要求的情形。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "a1d5021b3443eca135010c97a699f118bd2ea35d4fac943748e7c3853fc00798"
+  },
+  "color.border.discovery": {
+    "usage": "用于表示变化或新内容的边框，例如入门引导 Spotlight 的边框。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "e2ff4e2dcde796006ce0f78d275cbf2a1d724bdf7164987101243305e835ea2c"
+  },
+  "color.border.discovery.subtle": {
+    "usage": "用于装饰性的变化或新内容边框，适用于无需满足 3:1 对比度要求的情形。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "b798d5524c1d0490f1d06aed0d77751c35ea3aa8b31a61f08d3c567a21796049"
+  },
+  "color.border.information": {
+    "usage": "用于传达信息或进行中状态的边框。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "cc2b506b3797d399a31b6d34b2192d3e62e901c1afaddde916276408d58a4070"
+  },
+  "color.border.information.subtle": {
+    "usage": "用于装饰性的信息边框，适用于无需满足 3:1 对比度要求的情形。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "29928bf1c0bf643b1df9f33680de7cf053f8a976d83d7419bc2a412455b1f1fa"
+  },
+  "color.border.bold": {
+    "usage": "中性边框选项，至少满足 3:1 的对比度。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "7aba33215c0cf279f0b2418694f313036bbe9b32957cda8c54e6717973fc41ff"
+  },
+  "color.text": {
+    "usage": "用于主要文字，例如正文、sentence case 标题和按钮文字。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "a7c25410372f7ca7502c9d6800a1b8c1f5da4489b7b5d5b83f93ab886a85b05e"
+  },
+  "color.text.accent.lime": {
+    "usage": "用于 subtlest 和 subtler 级青柠色 accent 背景上的青柠色文字，颜色本身不承载特定语义。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "fe395e139f4a02276d65bcaa44bfab7220752112ddfdb467dfdfc531fc6b1b61"
+  },
+  "color.text.accent.lime.bolder": {
+    "usage": "用于 subtle 级青柠色 accent 背景上的青柠色文字，颜色本身不承载特定语义。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "e1da69b56be7d8b15f848811418ade70a5d2907d62acaebdd1b88b6b47514e80"
+  },
+  "color.text.accent.red": {
+    "usage": "用于 subtlest 和 subtler 级红色 accent 背景上的红色文字，颜色本身不承载特定语义。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "1dba281286d2031720394a695607cf8ec5abac60cb28cc9b86da16b9796175cf"
+  },
+  "color.text.accent.red.bolder": {
+    "usage": "用于 subtle 级红色 accent 背景上的红色文字，颜色本身不承载特定语义。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "3018d4ea4ac1bd972486f41cd0b3d7674845bd94622614c08a372d757026e2cf"
+  },
+  "color.text.accent.orange": {
+    "usage": "用于 subtlest 和 subtler 级橙色 accent 背景上的橙色文字，颜色本身不承载特定语义。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "ffa2a931a3ae6a8671c03659b36d975d12859c272097e8b7e510768cecd718dd"
+  },
+  "color.text.accent.orange.bolder": {
+    "usage": "用于 subtle 级橙色 accent 背景上的橙色文字，颜色本身不承载特定语义。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "4ede49e09570cce40ed35d06ff5953c93e768e53a80ae36ead6d71ad39dcbcf1"
+  },
+  "color.text.accent.yellow": {
+    "usage": "用于 subtlest 和 subtler 级黄色 accent 背景上的黄色文字，颜色本身不承载特定语义。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "991a557469afb4576ac5d542f5cf1f14caae6b05ba52bf6f039d18b38b36c073"
+  },
+  "color.text.accent.yellow.bolder": {
+    "usage": "用于 subtle 级黄色 accent 背景上的黄色文字，颜色本身不承载特定语义。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "bc147a18ae36c7fee1bd2f64bc46ae9a55ab627d4766d9c8734716d4ef092f79"
+  },
+  "color.text.accent.green": {
+    "usage": "用于 subtlest 和 subtler 级绿色 accent 背景上的绿色文字，颜色本身不承载特定语义。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "ec9acb1280de040c782cff842b252b9667c6880aa9b536de763e060537e0b8ca"
+  },
+  "color.text.accent.green.bolder": {
+    "usage": "用于 subtle 级绿色 accent 背景上的绿色文字，颜色本身不承载特定语义。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "a4a202507f7f3f2e305d4ac4f0d4e8611e2ea08804ad1d4c81988122a65c61ec"
+  },
+  "color.text.accent.teal": {
+    "usage": "用于 subtlest 和 subtler 级蓝绿色 accent 背景上的蓝绿色文字，颜色本身不承载特定语义。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "02fd93adba029997a01c915d8ba07c7cef48555bd188006ae0697701d590dd04"
+  },
+  "color.text.accent.teal.bolder": {
+    "usage": "用于 subtle 级蓝绿色 accent 背景上的蓝绿色文字，颜色本身不承载特定语义。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "7345036e955863090b31f4ec7fb8f410568c468335a1fc98d5feb98d46fe2d3c"
+  },
+  "color.text.accent.blue": {
+    "usage": "用于 subtlest 和 subtler 级蓝色 accent 背景上的蓝色文字，颜色本身不承载特定语义。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "d3e8e48ee35afc8f604a2cba0bc827465606251d0fe1744dbaaa950495eff683"
+  },
+  "color.text.accent.blue.bolder": {
+    "usage": "用于 subtle 级蓝色 accent 背景上的蓝色文字，颜色本身不承载特定语义。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "102c91fbf39039ee98da9d2001295660b5c453c5c956e6a8e0a5d2386ef3662f"
+  },
+  "color.text.accent.purple": {
+    "usage": "用于 subtlest 和 subtler 级紫色 accent 背景上的紫色文字，颜色本身不承载特定语义。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "aabbe5779d1dbff8a9b276e7b69ac60cdf71724e90bc8556ac4db2b870aab0e1"
+  },
+  "color.text.accent.purple.bolder": {
+    "usage": "用于 subtle 级紫色 accent 背景上的紫色文字，颜色本身不承载特定语义。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "b754f8db44c85775d239a24376e8c0451eb2a0764f5b6927ebdd8b3e0776ad7f"
+  },
+  "color.text.accent.magenta": {
+    "usage": "用于 subtlest 和 subtler 级品红色 accent 背景上的品红色文字，颜色本身不承载特定语义。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "d8be62cd4a8e501bdfb3340a37ceec162252e1b298f309082c0331bf9302b39a"
+  },
+  "color.text.accent.magenta.bolder": {
+    "usage": "用于 subtle 级品红色 accent 背景上的品红色文字，颜色本身不承载特定语义。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "e79285853c2198bec20e1efa0092449cbbd00987ff342c2eaaf35ee46916ad59"
+  },
+  "color.text.accent.gray": {
+    "usage": "用于非高强调灰色 accent 背景上的文字，例如彩色标签。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "917fc647b63ba84ba5c497b9a165d19b76afc1a7b9a79160a6a2dd0e504326bc"
+  },
+  "color.text.accent.gray.bolder": {
+    "usage": "用于灰色 subtle 级 accent 背景上的文字和图标。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "42235fe4279105ddb0ce66c9d3abb3e43bdb204b64b110f5376c66e37c3cc48e"
+  },
+  "color.text.code.accent.1": {
+    "usage": "用于语法高亮的补充文字颜色。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "555aa1ee2284e1e821b041ddb8e3c383b21483d453cde2b776149269a70c140a"
+  },
+  "color.text.code.accent.2": {
+    "usage": "用于语法高亮的补充文字颜色。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "555aa1ee2284e1e821b041ddb8e3c383b21483d453cde2b776149269a70c140a"
+  },
+  "color.text.code.comments": {
+    "usage": "用于语法高亮代码中的注释。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "713e80fc1bb89334d5061ea5dd5c8f2f2177fcf24e330f6ac3e870071762076f"
+  },
+  "color.text.code.default": {
+    "usage": "用于代码块和代码差异中的默认文字。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "36b7ccb9ce3d5ca8a305973f9f364afb1fdcb569e637b09c493c1ef41cba1e1c"
+  },
+  "color.text.code.functions": {
+    "usage": "用于语法高亮代码中的函数。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "4407d8a5cb0ca83e2e650c2e825bdb859ad4ab5584b4b56cb613601aef4f8608"
+  },
+  "color.text.code.gutter": {
+    "usage": "用于行号和代码侧边栏中的其他文字。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "22f215ff93b91146c40a64c5eb699d4eb9724c70a599a2b9624f44912190e95c"
+  },
+  "color.text.code.keywords": {
+    "usage": "用于语法高亮代码中的语言关键字。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "7b51cfe7d0c377c1116d9b24a64c38eca6ce9a9afa03de06e96f1ef3431e51e0"
+  },
+  "color.text.code.numbers": {
+    "usage": "用于语法高亮代码中的数值。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "717ed03d727556ed1945d8bea86138bb04a1a887e7709bfc488a0e83ca6cd4d8"
+  },
+  "color.text.code.operators": {
+    "usage": "用于语法高亮代码中的运算符和标点。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "e583ba1a3f0ad266dee423f670c45ca0a3dd01cf556b298bc998106eeb815582"
+  },
+  "color.text.code.strings": {
+    "usage": "用于语法高亮代码中的字符串值。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "ced4ee596204481c5aaa2762e2be96b1ed1890291fdb948e30c1116a45ee3e9e"
+  },
+  "color.text.code.tags": {
+    "usage": "用于语法高亮代码中的标签。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "7586e2f122b17912b3c6ef1f7bdd8736be7186d3b5cf14d0834697348b2304ca"
+  },
+  "color.text.disabled": {
+    "usage": "用于禁用状态的文字。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "783c4f7239964b8116c3a9b62776d40d8f32c7fb40753b889d0d999179d1a57a"
+  },
+  "color.text.inverse": {
+    "usage": "用于高强调（bold）背景上的文字。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "f1a09443824e5e973ebc7337cba036c6bd3ee75157aeba2d08641d876048f92c"
+  },
+  "color.text.selected": {
+    "usage": "用于表示选中状态的文字，例如活动标签页、选中导航项，或下拉触发器的展开状态。在高强调选中背景上改用 color.text.inverse。不能仅用于未选中的链接、品牌强调或悬停；元素同时聚焦时保留选中文字外观。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "5be8b0847e9b7983e9be632aaf2613ba166073607721c3fa2bde1f8006a489a3"
+  },
+  "color.text.brand": {
+    "usage": "用于强化品牌的文字。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "9448b0f4f8eeb9de834837d77b5c2f7e0f585af8695e72a0822fe094e29ad3af"
+  },
+  "color.text.danger": {
+    "usage": "用于传达严重问题的文字，例如输入字段的错误消息。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "22a3bd64f67416c972f5ad7040465a65700a2f6613fb3dd2b7201ae7f87e594d"
+  },
+  "color.text.danger.bolder": {
+    "usage": "用于 danger 语义标签上的文字，确保可访问性和预期视觉效果。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "cfcaa07f02b6175afd8e78f9c38b5dfb50a4607ef33062ca546ae9db1e3e4743"
+  },
+  "color.text.warning": {
+    "usage": "用于强调警示的文字，例如表示“已移动”的 Lozenge。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "3fd9de30c0f8ef519d4fea198551a2a525b7a87e87113809f827e3e066123114"
+  },
+  "color.text.warning.inverse": {
+    "usage": "用于高强调 warning 背景上的文字。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "88525a27a7d7ea5265c2672ae311df6ed928fbec78bad8f9f4cab21db341f9c0"
+  },
+  "color.text.warning.bolder": {
+    "usage": "用于 warning 语义标签上的文字，确保可访问性和预期视觉效果。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "9bd26e56ccfb38c5258f0f584ee3553051e959605c23e5395877db327dd02054"
+  },
+  "color.text.success": {
+    "usage": "用于表示良好结果的文字，例如输入字段的成功消息。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "e7ea3ad44a03342872dbb7f288ee35f35ae3ef018e7d1e2fcf228430a37f68cd"
+  },
+  "color.text.success.bolder": {
+    "usage": "用于 success 语义标签上的文字，确保可访问性和预期视觉效果。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "335db529788f4362ca210e54cd0553402b210ab03657c0cb177860d292ce147b"
+  },
+  "color.text.discovery": {
+    "usage": "用于强调变化或新内容的文字，例如表示“新增”的 Lozenge。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "dd6ace07c9e1a93df13ef450825aab31b85d491642b855a4bf9d6fd1b0d54c5f"
+  },
+  "color.text.discovery.bolder": {
+    "usage": "用于 discovery 语义标签上的文字，确保可访问性和预期视觉效果。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "b921d95a403dfc2c3bacc7b9a289734139b66733da2cb14b59a95fcf426d14e7"
+  },
+  "color.text.information": {
+    "usage": "用于信息性文字或表示进行中状态，例如表示“进行中”的 Lozenge。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "6a9cd2df7a79b902444ca5c4e8fd18bc2df2d0452d552183ccb47a253b298b65"
+  },
+  "color.text.information.bolder": {
+    "usage": "用于 information 语义标签上的文字，确保可访问性和预期视觉效果。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "ed6762ed67fc42b29e56456076113e61a8c8c0cc6158fe8d9c2d719b1d3ba2ea"
+  },
+  "color.text.subtlest": {
+    "usage": "用于第三层级文字，例如元数据、面包屑、输入字段的占位文字和帮助文字。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "2ab0bad965961dc2bf31ae6eff36dfe2de1f04daf1dfdb8ddc0ce67381d8f32e"
+  },
+  "color.text.subtle": {
+    "usage": "用于次要文字，例如导航、低强调的按钮链接、输入字段标签和全大写小标题。",
+    "guidance": "标准文字颜色，用于大多数界面的主要可读文本，例如 color.text 和 color.text.subtle。",
+    "sourceDigest": "4ac8e93e63ba3cb5951c4a14e8c781b6feb4c8373ca867175e0cc75fc38336b5"
+  },
+  "color.icon": {
+    "usage": "用于纯图标按钮，或与 color.text 配对的图标。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "c6cd3bdf1fd6e2883a387e4857dc61ee69e0960498651716b44ec2a1d82db8f8"
+  },
+  "color.icon.accent.lime": {
+    "usage": "用于非高强调背景上的青柠色图标，例如文件类型图标；颜色本身不承载特定语义。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "ba7a9c2cf68302d629e2f833525280f5b01c27ceadd59d247c9c1de557f702e5"
+  },
+  "color.icon.accent.red": {
+    "usage": "用于非高强调背景上的红色图标，例如文件类型图标；颜色本身不承载特定语义。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "dd97cce31a00e315fbcad638e29c1fc27cf32cbf3e1d62f8a755d407b73c3d65"
+  },
+  "color.icon.accent.orange": {
+    "usage": "用于非高强调背景上的橙色图标，例如文件类型图标；颜色本身不承载特定语义。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "f478b1e79afb653af6765486f819c730b32d2f221e684c146327edccad9f25cb"
+  },
+  "color.icon.accent.yellow": {
+    "usage": "用于非高强调背景上的黄色图标，例如文件类型图标；颜色本身不承载特定语义。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "3893ffcd7058f56091e4cdeb927a6bf4dcb72b97bad03cdbf6064b9078d9e746"
+  },
+  "color.icon.accent.green": {
+    "usage": "用于非高强调背景上的绿色图标，例如文件类型图标；颜色本身不承载特定语义。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "f61fdc47d7d26dcffb38eb4fef38840dbe7cb90249e207e4acaaec1a345aa735"
+  },
+  "color.icon.accent.teal": {
+    "usage": "用于非高强调背景上的蓝绿色图标，例如文件类型图标；颜色本身不承载特定语义。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "95e57a191ee895e8a78e951301c08d067735334094e9105acbf91f33af9ca70b"
+  },
+  "color.icon.accent.blue": {
+    "usage": "用于非高强调背景上的蓝色图标，例如文件类型图标；颜色本身不承载特定语义。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "956bc353d924d8b871f0f3fc4079fe01d441b2c48e4d69daee08a6308a54aa12"
+  },
+  "color.icon.accent.purple": {
+    "usage": "用于非高强调背景上的紫色图标，例如文件类型图标；颜色本身不承载特定语义。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "435c871bdfde0278cdf2ca108e23e55538ec45978cab0461a8c46dd61088cdbe"
+  },
+  "color.icon.accent.magenta": {
+    "usage": "用于非高强调背景上的品红色图标，例如文件类型图标；颜色本身不承载特定语义。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "ad7a6aa899e6352cb3e6a170db499ff95391eb43603a8e8a0c93611be8d7343a"
+  },
+  "color.icon.accent.gray": {
+    "usage": "用于非高强调灰色 accent 背景上的图标，例如文件类型图标。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "0cc2a989e8fe93769be70c91ba63d9c0a52940e4eae5b0348088a96ed4d739f9"
+  },
+  "color.icon.disabled": {
+    "usage": "用于禁用状态的图标。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "3d63e3694eb9fb32a3a7454178baa0dad8a54ef606fb9c18f1941717e191b96f"
+  },
+  "color.icon.inverse": {
+    "usage": "用于高强调（bold）背景上的图标。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "5e762fd169f7d1776b07c2811a7e7c95157c867230b43eeabf743d1f413a5406"
+  },
+  "color.icon.selected": {
+    "usage": "用于表示选中状态的图标，例如选中导航项内的图标，或下拉触发器的展开状态。在高强调选中背景上改用 color.icon.inverse。不能仅用于品牌强调或悬停；元素同时聚焦时保留选中图标外观。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "89dd3e9b3f5cce1e3f61140623c3b23231a238f99e2ecd0913c7ac9c6367f441"
+  },
+  "color.icon.brand": {
+    "usage": "用于强化品牌的图标。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "1c344104f70d33c219263c2adaa16507f78c4c109de1d5428251e0bb35ca27f4"
+  },
+  "color.icon.danger": {
+    "usage": "用于传达严重问题的图标，例如错误处理中的图标。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "4324569412c3f007ce5718a3cc9dc3bbb313033d0599d3186107df1013189a56"
+  },
+  "color.icon.warning": {
+    "usage": "用于表示警示的图标，例如警告类型的 Section message 中的图标。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "b65461daef9e842168e2d884e5675f886bca7edb39245f37c305bbb3b584bd0e"
+  },
+  "color.icon.warning.inverse": {
+    "usage": "用于高强调 warning 背景上的图标。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "3d96b357ec30076d6ba0ad727d17fa9e1a0ddda73cf6d10ec9d83435e53ef4f8"
+  },
+  "color.icon.success": {
+    "usage": "用于表示良好结果的图标，例如成功类型的 Section message 中的图标。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "7a687a566f281ce61f5d1f5078574c4b37e0a9af894d22aed00d8a8b70347580"
+  },
+  "color.icon.discovery": {
+    "usage": "用于表示变化或新内容的图标，例如功能发现类型的 Section message。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "84c7b83bab09006f1af7e3a1a29b91f92f42fd9d03b367f1b64f99ec9798248d"
+  },
+  "color.icon.information": {
+    "usage": "用于表示信息或进行中状态的图标，例如信息类型的 Section message。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "1362b77a3b15822299fa3814ba3db24ec3672c9557353e0f783551a1da52e622"
+  },
+  "color.icon.subtlest": {
+    "usage": "用于与 color.text.subtlest 配对的图标。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "2e8eb3f3a573f370203de78cbeca4dfa6c360cfad0be9132c7f8f6eb00bcda25"
+  },
+  "color.icon.subtle": {
+    "usage": "用于与 color.text.subtle 配对的图标。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "e092746c1e49074c48f9b7a46c9ac474381d36722dd5a701e549e839ee98369b"
+  },
+  "color.link": {
+    "usage": "用于默认或悬停状态的链接；悬停时添加下划线。",
+    "guidance": "超链接颜色，用于指向外部资源或导航目的地的链接，例如 color.link。",
+    "sourceDigest": "b4d52a85fcb9588ba629f8f1c45d529069c6b625e06ecde08db4514e37ced56e"
+  },
+  "color.link.pressed": {
+    "usage": "用于按下状态的链接。",
+    "guidance": "超链接颜色，用于指向外部资源或导航目的地的链接，例如 color.link。",
+    "sourceDigest": "0024478587ef8078377c1120e54e94a566d02df3502f93fc1e43588c53a338fd"
+  },
+  "color.link.visited": {
+    "usage": "用于已访问的链接。",
+    "guidance": "超链接颜色，用于指向外部资源或导航目的地的链接，例如 color.link。",
+    "sourceDigest": "9cac05f23a5e56384bb572e1afef2ae84a2a27867f6e91815de0ae1ffa29598b"
+  },
+  "color.link.visited.pressed": {
+    "usage": "用于已访问链接的按下状态。",
+    "guidance": "超链接颜色，用于指向外部资源或导航目的地的链接，例如 color.link。",
+    "sourceDigest": "66bf36400f6786eee1dfe7b7b8fa11c71ade92870887d325f2fd8c6b4e9c3aaf"
+  },
+  "color.interaction.hovered": {
+    "usage": "当元素自身背景色无法改变时，用作悬停状态的背景叠加层，例如头像。",
+    "guidance": "透明的交互状态，用于背景颜色无法改变的元素之上，例如图片和头像。",
+    "sourceDigest": "562e8bc85330f6ea4295ea08756d2d4523c228953b24c74b224f250ada7b12cf"
+  },
+  "color.interaction.pressed": {
+    "usage": "当元素自身背景色无法改变时，用作按下状态的背景叠加层，例如头像。",
+    "guidance": "透明的交互状态，用于背景颜色无法改变的元素之上，例如图片和头像。",
+    "sourceDigest": "821a5e9dd85bd76c776747643c23de04ff961eca6b5f344d28b25bf5dbb93dfd"
+  },
+  "color.skeleton": {
+    "usage": "用于骨架屏加载状态。",
+    "guidance": "骨架屏和加载占位的颜色，例如 color.skeleton。",
+    "sourceDigest": "b1ce747e1046e6fa911305e4224cd2c657d68bbb91197b02f03ea4880b390e03"
+  },
+  "color.skeleton.subtle": {
+    "usage": "用于骨架屏加载状态中的脉动或微光效果。",
+    "guidance": "骨架屏和加载占位的颜色，例如 color.skeleton。",
+    "sourceDigest": "ec9250d316d1b92dfb7d0942f88ea5c1602a6e59b30474017325f168cac5935f"
+  },
+  "color.blanket": {
+    "usage": "用于模态对话框出现时覆盖屏幕的遮罩。",
+    "guidance": "遮罩颜色，用于模态窗口等覆盖层或调暗背景，例如 color.blanket。",
+    "sourceDigest": "41813446980b4c004c62333b23f5dc15813ee5bd249348603e61e8bdb84836fc"
+  },
+  "color.blanket.selected": {
+    "usage": "无法更改所选内容背景时，用半透明遮罩表达选中状态，例如编辑器中选中的内容块。遮罩下的内容仍可见。不可单独用于表示键盘焦点或悬停状态。",
+    "guidance": "遮罩颜色，用于模态窗口等覆盖层或调暗背景，例如 color.blanket。",
+    "sourceDigest": "6d46b4555738e8bcf344bf52d3338cf654747398b9c84043e97ddcc30747ec3e"
+  },
+  "color.blanket.danger": {
+    "usage": "无法通过简单更改背景色表达时，用遮罩传达危险状态，例如删除编辑器内容块。",
+    "guidance": "遮罩颜色，用于模态窗口等覆盖层或调暗背景，例如 color.blanket。",
+    "sourceDigest": "32d0ec4b4232bf74a50b7d8c8ca5964d46bf6baca2be7a464158aef80972d694"
+  },
+  "color.chart.categorical.1": {
+    "usage": "仅用于数据可视化，并按编号顺序使用。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "6e7c5116908a988cfb3907b8093cc6dbd40bce1843e923bdd1dc07341d48dbb6"
+  },
+  "color.chart.categorical.1.hovered": {
+    "usage": "color.chart.categorical.1 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "ee4af273457d52e2b50c24811434e83eb83ba5667e2ae886460f949596b68fb6"
+  },
+  "color.chart.categorical.2": {
+    "usage": "仅用于数据可视化，并按编号顺序使用。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "6e7c5116908a988cfb3907b8093cc6dbd40bce1843e923bdd1dc07341d48dbb6"
+  },
+  "color.chart.categorical.2.hovered": {
+    "usage": "color.chart.categorical.2 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "fb48d0139ea452d11dc1fdab08d306b80ad55a1b45bcaf7629185ca5f1ba9f56"
+  },
+  "color.chart.categorical.3": {
+    "usage": "仅用于数据可视化，并按编号顺序使用。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "6e7c5116908a988cfb3907b8093cc6dbd40bce1843e923bdd1dc07341d48dbb6"
+  },
+  "color.chart.categorical.3.hovered": {
+    "usage": "color.chart.categorical.3 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "8d7ac38dbcc0dd08fc3113fe8e2956a4f772f839cc5be7c4224ee079275352c5"
+  },
+  "color.chart.categorical.4": {
+    "usage": "仅用于数据可视化，并按编号顺序使用。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "6e7c5116908a988cfb3907b8093cc6dbd40bce1843e923bdd1dc07341d48dbb6"
+  },
+  "color.chart.categorical.4.hovered": {
+    "usage": "color.chart.categorical.4 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "2c2e232729b0e7553a335a3122b6462d853e9fcfce8a305af6382c8e65a66825"
+  },
+  "color.chart.categorical.5": {
+    "usage": "仅用于数据可视化，并按编号顺序使用。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "6e7c5116908a988cfb3907b8093cc6dbd40bce1843e923bdd1dc07341d48dbb6"
+  },
+  "color.chart.categorical.5.hovered": {
+    "usage": "color.chart.categorical.5 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "d2cf369001ec350df86a75f1ba1996870a6f3dcab027b40597a8b4c462bc073e"
+  },
+  "color.chart.categorical.6": {
+    "usage": "仅用于数据可视化，并按编号顺序使用。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "6e7c5116908a988cfb3907b8093cc6dbd40bce1843e923bdd1dc07341d48dbb6"
+  },
+  "color.chart.categorical.6.hovered": {
+    "usage": "color.chart.categorical.6 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "0326970520215520c0d7ded5ff31f089ee8a2ef882f097d52d912bfc94ed85a6"
+  },
+  "color.chart.categorical.7": {
+    "usage": "仅用于数据可视化，并按编号顺序使用。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "6e7c5116908a988cfb3907b8093cc6dbd40bce1843e923bdd1dc07341d48dbb6"
+  },
+  "color.chart.categorical.7.hovered": {
+    "usage": "color.chart.categorical.7 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "5dd3b44f343aa6053c4f217d1fe86ff7b846a5140f4155230ffa6c2214fbb02e"
+  },
+  "color.chart.categorical.8": {
+    "usage": "仅用于数据可视化，并按编号顺序使用。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "6e7c5116908a988cfb3907b8093cc6dbd40bce1843e923bdd1dc07341d48dbb6"
+  },
+  "color.chart.categorical.8.hovered": {
+    "usage": "color.chart.categorical.8 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "98b296ee660dca2a9486bc52d12175034d0e8b3aed5fc31a8a9192a8b8eea23d"
+  },
+  "color.chart.lime.bold": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.lime.bold.hovered": {
+    "usage": "color.chart.lime.bold 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "e8db179d33b0d0f0ab78ef16b2ae2824704e7b051548056b5a2f9748a82f6a27"
+  },
+  "color.chart.lime.bolder": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.lime.bolder.hovered": {
+    "usage": "color.chart.lime.bolder 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "44c4ad7b92bff63dc15dd991111e7533114672c81a04c452b270bb0eb2405384"
+  },
+  "color.chart.lime.boldest": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.lime.boldest.hovered": {
+    "usage": "color.chart.lime.boldest 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "8a6659f1e087bc113d28654836c02ec698f1332f097dfcb0f11ed9e55d87092a"
+  },
+  "color.chart.neutral": {
+    "usage": "数据可视化的次要颜色，也可用于表达“待办”状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "7d7c110ffe3f155ff30d5f77c7dff52bc691b8331dc45f1da806e49c83acca67"
+  },
+  "color.chart.neutral.hovered": {
+    "usage": "color.chart.neutral 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "4124f1861e71a535ae8ae5d37b93e7a30f7177532fd5381d724d75c9da698c02"
+  },
+  "color.chart.red.bold": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.red.bold.hovered": {
+    "usage": "color.chart.red.bold 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "5bfc28f057afb5b3feba0a1be4d76c28eae4eacf54502437cec160ed595e9c63"
+  },
+  "color.chart.red.bolder": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.red.bolder.hovered": {
+    "usage": "color.chart.red.bolder 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "dfb03d4c221d12a7d3ce61d444a6bf301aa2f30c07eb8b60d0dfc73521ca222a"
+  },
+  "color.chart.red.boldest": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.red.boldest.hovered": {
+    "usage": "color.chart.red.boldest 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "641d992894be3071e5db9aff19dea4f6fc874d38a42f2324903572c50f2005a3"
+  },
+  "color.chart.orange.bold": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.orange.bold.hovered": {
+    "usage": "color.chart.orange.bold 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "0d501796393f96eeefd45b75ba029a654d710057431bb7bfe3432c480bd7f5ed"
+  },
+  "color.chart.orange.bolder": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.orange.bolder.hovered": {
+    "usage": "color.chart.orange.bolder 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "4e79e58ce826b522dda67a866ed8b38b6fb45df8c260064c2fd6cae38987446a"
+  },
+  "color.chart.orange.boldest": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.orange.boldest.hovered": {
+    "usage": "color.chart.orange.boldest 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "741675f93ba5a8e57c05e526245638a5542e4b6d7712efd9411d31973444995a"
+  },
+  "color.chart.yellow.bold": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.yellow.bold.hovered": {
+    "usage": "color.chart.yellow.bold 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "ec2efa3b80c32fa1cc24417e1bb2b724fdbbd2161507d76e60719e1e4315ecf0"
+  },
+  "color.chart.yellow.bolder": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.yellow.bolder.hovered": {
+    "usage": "color.chart.yellow.bolder 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "57430ff0fd07b3e77f7722e91014a9c8ee96e13a96f322d438e506d1542f8038"
+  },
+  "color.chart.yellow.boldest": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.yellow.boldest.hovered": {
+    "usage": "color.chart.yellow.boldest 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "14d050ac37fa5cadd99ca4f15b64a7d6c98f71a76eb5579bb7d59c5c57a9dc78"
+  },
+  "color.chart.green.bold": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.green.bold.hovered": {
+    "usage": "color.chart.green.bold 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "4d800ba30b864c073fe7c1bfa10c33b9d585317effdaf35d25a1c495cd03d991"
+  },
+  "color.chart.green.bolder": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.green.bolder.hovered": {
+    "usage": "color.chart.green.bolder 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "f84f0a53ba457a774823013f5cb5756919296cd76d1efba9bf692147643c1a82"
+  },
+  "color.chart.green.boldest": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.green.boldest.hovered": {
+    "usage": "color.chart.green.boldest 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "1ae4fda922f0e82f7a60058bce45747a0e1b897ee63db53054fd77474e0d273c"
+  },
+  "color.chart.teal.bold": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.teal.bold.hovered": {
+    "usage": "color.chart.teal.bold 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "e097216c8eacf3d5ffd1d91004d7c01640db8c0e704a2a856c39879be0e45718"
+  },
+  "color.chart.teal.bolder": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.teal.bolder.hovered": {
+    "usage": "color.chart.teal.bolder 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "c2707abfd126510909718d9b4f613ecb6377a84e61819b4ad3d2dc61291238b6"
+  },
+  "color.chart.teal.boldest": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.teal.boldest.hovered": {
+    "usage": "color.chart.teal.boldest 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "e8143185a9572704a92d87855fb4537a8d662cd3ad78117f3aa4310486079e69"
+  },
+  "color.chart.blue.bold": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.blue.bold.hovered": {
+    "usage": "color.chart.blue.bold 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "9e0028b9043e1620c6b4aa202967fffb055655ce807867294b169a521d959ec8"
+  },
+  "color.chart.blue.bolder": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.blue.bolder.hovered": {
+    "usage": "color.chart.blue.bolder 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "219f692dd7fb2d4e772a506bad391410c6d48f0dc5b6308e26ce0cb52409a106"
+  },
+  "color.chart.blue.boldest": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.blue.boldest.hovered": {
+    "usage": "color.chart.blue.boldest 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "8da105510c040e967bbbada1e06f7dbe5a3c8d4cd16ff9986d0ed9606a7f276b"
+  },
+  "color.chart.purple.bold": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.purple.bold.hovered": {
+    "usage": "color.chart.purple.bold 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "245de397c44d7f56839cd7e7d7f292cc50e26aa9de46a509cd3fff7fb828830c"
+  },
+  "color.chart.purple.bolder": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.purple.bolder.hovered": {
+    "usage": "color.chart.purple.bolder 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "88acf5c9a45e10f20aaedf679cc2374bc1c7a8ccbe57cceffd3a08504f230ddf"
+  },
+  "color.chart.purple.boldest": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.purple.boldest.hovered": {
+    "usage": "color.chart.purple.boldest 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "00454ea961413c4b60d480b231afd373b9ee3c0f27bed294bff14bbe20071234"
+  },
+  "color.chart.magenta.bold": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.magenta.bold.hovered": {
+    "usage": "color.chart.magenta.bold 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "066e796f3a58d29ccd8988f15160f5522a9e989f06e030bd50c18496812b3193"
+  },
+  "color.chart.magenta.bolder": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.magenta.bolder.hovered": {
+    "usage": "color.chart.magenta.bolder 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "2494232cfd803108262c5ed5ea4c7534ea7fddce9f24899430d713883fa6166b"
+  },
+  "color.chart.magenta.boldest": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.magenta.boldest.hovered": {
+    "usage": "color.chart.magenta.boldest 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "d6c42713e7638e2e4498f531f5c2429c2b810eacfee0875c023dc9d4ac5a0dc3"
+  },
+  "color.chart.gray.bold": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.gray.bold.hovered": {
+    "usage": "color.chart.gray.bold 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "c9f89262c4585e815ef1d05d5fce941c7979160b8f10ea8e663a036cf3df068c"
+  },
+  "color.chart.gray.bolder": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.gray.bolder.hovered": {
+    "usage": "color.chart.gray.bolder 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "d114c28a6efdd5481b1e3745a66b8a4d99825593fe441314d2466934ad348440"
+  },
+  "color.chart.gray.boldest": {
+    "usage": "仅用于数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "650e00e4ed517ae2127d06a9bcb0c842d1843b42a6dde3c656728923951896bc"
+  },
+  "color.chart.gray.boldest.hovered": {
+    "usage": "color.chart.gray.boldest 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "1edcfa61bcbc77df329dbdc2060ae239e4150951cfcb216406eec7ae7b8cff1c"
+  },
+  "color.chart.brand": {
+    "usage": "数据可视化的主要颜色；仅需要一种颜色时使用。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "f6da43e94364f8e3ac701c34f8af7e0aad04bc166f86ff3c27fe69e41f6cf7f1"
+  },
+  "color.chart.brand.hovered": {
+    "usage": "color.chart.brand 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "fbf24abb5cf2354e0e99260cfbea295f1b7e55d6d3f986ff7a04882e69371d43"
+  },
+  "color.chart.danger": {
+    "usage": "用于传达负面信息的数据可视化，例如“偏离计划”。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "5d3213a6342cf275530683317e3291c76e42742d4970ad5037bd5d28a0f68976"
+  },
+  "color.chart.danger.hovered": {
+    "usage": "color.chart.danger 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "5a28db092acbbe82816966cc306fb6bdbacc1d9dcdc89a042023597a16427d40"
+  },
+  "color.chart.danger.bold": {
+    "usage": "color.chart.danger 的更强强调选项。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "4e087cd70d9616561a02f9387cd89910071db49f8659cec7a8ad66a8725b9182"
+  },
+  "color.chart.danger.bold.hovered": {
+    "usage": "color.chart.danger.bold 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "db8fe0a571dfe9456903b27e926eb87aaf3dfcbf85c0009a29bbdb8dbf5d0568"
+  },
+  "color.chart.warning": {
+    "usage": "用于传达警示的数据可视化，例如“存在风险”状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "62f1c12c83b85075d93f5e04ab6e844f137e80c95577dd81e3e02ed77599519f"
+  },
+  "color.chart.warning.hovered": {
+    "usage": "color.chart.warning 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "37a03851ca8e7cb487a707369472103008b59804ef7ced491c54e5ce57a81c1e"
+  },
+  "color.chart.warning.bold": {
+    "usage": "color.chart.warning 的更强强调选项。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "e46edfd1517338b675257287f369105fe111afc5e31784caae06817a6b5b9ff6"
+  },
+  "color.chart.warning.bold.hovered": {
+    "usage": "color.chart.warning.bold 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "5ee963856d2af6e2b9f3dc661bfb3560fe7876b2bb7ea9c89f63d3832b9efcc7"
+  },
+  "color.chart.success": {
+    "usage": "用于传达正面信息的数据可视化，例如“按计划进行”。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "529139a316e4a41dd4696705f3a941ede494f55f0ffc49c9c4e594e87de4c4ae"
+  },
+  "color.chart.success.hovered": {
+    "usage": "color.chart.success 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "552cdcc14b4c31710c42d890018074c3908e8dbdf08a2f8d5eb51f6ca1869118"
+  },
+  "color.chart.success.bold": {
+    "usage": "color.chart.success 的更强强调选项。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "f49e82af5e86b862a0374462988c860cbabfb8aa334b3a56135e1f9867a1b5fc"
+  },
+  "color.chart.success.bold.hovered": {
+    "usage": "color.chart.success.bold 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "dc09bf688379be4d1b1c498f54c9e27f45bf28e3a316da9b4e03ac58bcf2dd08"
+  },
+  "color.chart.discovery": {
+    "usage": "用于表示“新增”状态的数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "068d54ffd4f40d89e6a20a11c6aec830f2b7612a05285f81b871ec551dbb9ad2"
+  },
+  "color.chart.discovery.hovered": {
+    "usage": "color.chart.discovery 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "cdd99dff06bc13186265b20cccd2173a3c20eff2c605fba15b66c6c4399e2c80"
+  },
+  "color.chart.discovery.bold": {
+    "usage": "color.chart.discovery 的更强强调选项。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "3a72a09281a100f5c27eba449764a54ea4392e9c2bb9384499055ee950fb1928"
+  },
+  "color.chart.discovery.bold.hovered": {
+    "usage": "color.chart.discovery.bold 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "796e4994e50b122e22572bd9e1b5f40e8aa40e16f9230a6b2459fc088f18bbd4"
+  },
+  "color.chart.information": {
+    "usage": "用于表示低优先级或进行中状态的数据可视化。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "083582dbd047f414814c7116a9bb3f62377922d94104c8765569e857f034111a"
+  },
+  "color.chart.information.hovered": {
+    "usage": "color.chart.information 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "fb62612d26452a5548c7a9dfcc553c6f35623ad95c8ebedae12f6c4cd66cfb86"
+  },
+  "color.chart.information.bold": {
+    "usage": "color.chart.information 的更强强调选项。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "c6aa8437ec032613e71b0703e00194d6c407aef14aa00aa2cce70f7d42e58fb1"
+  },
+  "color.chart.information.bold.hovered": {
+    "usage": "color.chart.information.bold 的悬停状态。",
+    "guidance": "图表和数据可视化元素的颜色，例如 color.chart。",
+    "sourceDigest": "3350925f11fd2921a8cc6ca6bc75313f8423fea95f3fc2e819322d0cb92adb47"
+  },
+  "color.rovo.background.brand.bold": {
+    "usage": "用于 Rovo 品牌强调的背景色。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "43ced1dede05ada1c6e1168295678b4ef244b1e58a1de7f9a78eb63b94b90d72"
+  },
+  "color.rovo.background.brand.bold.hovered": {
+    "usage": "color.rovo.background.brand.bold 的悬停状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "e8ac7ed7d15fe7b6ab04c3cfcc075426ac3e9a28d5a64b0a873b8cf249079565"
+  },
+  "color.rovo.background.brand.bold.pressed": {
+    "usage": "color.rovo.background.brand.bold 的按下状态。",
+    "guidance": "背景颜色，用于内容后方的区域，例如 color.background.neutral 和 color.background.selected。",
+    "sourceDigest": "c9302fbe10c7ab3706c8b90c4d2a11bada696098e51659b01d60d7735d4ee575"
+  },
+  "color.rovo.border.lime": {
+    "usage": "用于 Rovo 的青柠色边框。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "fab9d4aad73de7296af17c6d4c69830a89f3df7bf3db1e5252119e4421c00349"
+  },
+  "color.rovo.border.saffron": {
+    "usage": "用于 Rovo 的藏红花色边框。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "df6c4f91248c5105d48daf1e2a10b29704f0adf7406fb765ff23480993db1bb2"
+  },
+  "color.rovo.border.blue": {
+    "usage": "用于 Rovo 的蓝色边框。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "7c9bf214a6d7b5b606d1dcc6c78b3832457aa5b1a85681e6e8462396f20163b1"
+  },
+  "color.rovo.border.purple": {
+    "usage": "用于 Rovo 的紫色边框。",
+    "guidance": "边框或轮廓颜色，用于组件的 border 与 outline，例如 color.border 和 color.border.focused。",
+    "sourceDigest": "7b31ae65619c4dafa06c778eb5ad5d782eac22578853f04f83b6361854bfedf1"
+  },
+  "color.rovo.icon.lime": {
+    "usage": "用于 Rovo 的青柠色图标。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "cf1c72f694dba1c50a50b405674280b04455b30baca3baa2745a9926293e8231"
+  },
+  "color.rovo.icon.saffron": {
+    "usage": "用于 Rovo 的藏红花色图标。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "a21888ca8f4bb8d8e99d5882b932e29566be9a14422204ad7bdc89e08d48ffa7"
+  },
+  "color.rovo.icon.blue": {
+    "usage": "用于 Rovo 的蓝色图标。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "3f1273d20d06795cc220ef23858e75bbcb9777dcd9c122982294ed84901c3c55"
+  },
+  "color.rovo.icon.purple": {
+    "usage": "用于 Rovo 的紫色图标。",
+    "guidance": "图标颜色，用于图形化图标元素，例如 color.icon.brand。",
+    "sourceDigest": "5782a2337d3ab6d203de3774993933bb18e3a62aff4b2ded88e46a3a0e054c3a"
+  },
+  "elevation.surface": {
+    "usage": "用作界面的主背景。",
+    "guidance": "应用及组件表面的基础颜色；raised 和 overlay 表面与对应阴影配合使用，例如 elevation.surface.raised 配合 elevation.shadow.raised。",
+    "sourceDigest": "aad2662f4d4d8229faccc0a1269b1a10a74b73de2bccac1b1ae8daf38eb50239"
+  },
+  "elevation.surface.hovered": {
+    "usage": "elevation.surface 的悬停状态。",
+    "guidance": "应用及组件表面的基础颜色；raised 和 overlay 表面与对应阴影配合使用，例如 elevation.surface.raised 配合 elevation.shadow.raised。",
+    "sourceDigest": "0f5e66a8abf971e696653b2199ed78dbdc0f89f4b8157a789b9b880211697af7"
+  },
+  "elevation.surface.pressed": {
+    "usage": "elevation.surface 的按下状态。",
+    "guidance": "应用及组件表面的基础颜色；raised 和 overlay 表面与对应阴影配合使用，例如 elevation.surface.raised 配合 elevation.shadow.raised。",
+    "sourceDigest": "a15c1c83430ce5caced8b5ee2786d5a11419c89f28157f9560d883fc74a9ed4a"
+  },
+  "elevation.surface.container": {
+    "usage": "用作中性容器表面背景。",
+    "guidance": "应用及组件表面的基础颜色；raised 和 overlay 表面与对应阴影配合使用，例如 elevation.surface.raised 配合 elevation.shadow.raised。",
+    "sourceDigest": "39932475e26900d7cce87c2f53b37ae6704a47ec3367a906bbcd5eaa3d689c6c"
+  },
+  "elevation.surface.container.hovered": {
+    "usage": "elevation.surface.container 的悬停状态。",
+    "guidance": "应用及组件表面的基础颜色；raised 和 overlay 表面与对应阴影配合使用，例如 elevation.surface.raised 配合 elevation.shadow.raised。",
+    "sourceDigest": "7a4a7c8603f1285193ac0061d66449ff634b5c6a8d31f13e0cbece2fb1066acf"
+  },
+  "elevation.surface.container.pressed": {
+    "usage": "elevation.surface.container 的按下状态。",
+    "guidance": "应用及组件表面的基础颜色；raised 和 overlay 表面与对应阴影配合使用，例如 elevation.surface.raised 配合 elevation.shadow.raised。",
+    "sourceDigest": "6a24a0d73ff4e4d1b55b07d92ba2c3c22f3cb961236911e299b7f8c245b8736b"
+  },
+  "elevation.surface.overlay": {
+    "usage": "用于界面上方元素的背景，例如模态窗口、对话框、下拉菜单、浮动工具栏及浮动单操作按钮；也用于拖动状态下的 raised 卡片背景。与 elevation.shadow.overlay 配合。",
+    "guidance": "应用及组件表面的基础颜色；raised 和 overlay 表面与对应阴影配合使用，例如 elevation.surface.raised 配合 elevation.shadow.raised。",
+    "sourceDigest": "bd660afc5f55ca98ee8964470ba2f08d99f661770d3f27fe12f9f3b27d19c791"
+  },
+  "elevation.surface.overlay.hovered": {
+    "usage": "elevation.surface.overlay 的悬停状态。",
+    "guidance": "应用及组件表面的基础颜色；raised 和 overlay 表面与对应阴影配合使用，例如 elevation.surface.raised 配合 elevation.shadow.raised。",
+    "sourceDigest": "4eab2ba48a790da3962c292bbd3d054332ac6d3f9f85eabcea50bc64232c67b0"
+  },
+  "elevation.surface.overlay.pressed": {
+    "usage": "elevation.surface.overlay 的按下状态。",
+    "guidance": "应用及组件表面的基础颜色；raised 和 overlay 表面与对应阴影配合使用，例如 elevation.surface.raised 配合 elevation.shadow.raised。",
+    "sourceDigest": "6016238b199beddf2d02bb6d2125d8ae99f729f16385a793495dfa4ff6a49cb1"
+  },
+  "elevation.surface.raised": {
+    "usage": "用于可移动卡片的背景，例如看板上的 Jira 卡片；与 elevation.shadow.raised 配合。",
+    "guidance": "应用及组件表面的基础颜色；raised 和 overlay 表面与对应阴影配合使用，例如 elevation.surface.raised 配合 elevation.shadow.raised。",
+    "sourceDigest": "10ebcbfe8dfb6f94d0f2b201402aecc546c4f9f49be0ab6eaa5e139a293c3998"
+  },
+  "elevation.surface.raised.hovered": {
+    "usage": "elevation.surface.raised 的悬停状态。",
+    "guidance": "应用及组件表面的基础颜色；raised 和 overlay 表面与对应阴影配合使用，例如 elevation.surface.raised 配合 elevation.shadow.raised。",
+    "sourceDigest": "0c38291ab9e130d946651139e75316598fb92414c1f492464bea99ac2f0447e9"
+  },
+  "elevation.surface.raised.pressed": {
+    "usage": "elevation.surface.raised 的按下状态。",
+    "guidance": "应用及组件表面的基础颜色；raised 和 overlay 表面与对应阴影配合使用，例如 elevation.surface.raised 配合 elevation.shadow.raised。",
+    "sourceDigest": "a9dde97fa6f38473d4b3e9cc0931d64af2e8d7f2c89c90aba44aebbd459f25aa"
+  },
+  "elevation.surface.sunken": {
+    "usage": "界面的次级背景，常用于分组，例如列中的 Jira 卡片。",
+    "guidance": "应用及组件表面的基础颜色；raised 和 overlay 表面与对应阴影配合使用，例如 elevation.surface.raised 配合 elevation.shadow.raised。",
+    "sourceDigest": "ca6e60c1f99dd1e00a993aebb9bd9442c6783402aca87ff94c58569df7fb135a"
+  },
+  "elevation.rovo.surface.overlay": {
+    "usage": "用于 Rovo 覆盖层的表面背景。",
+    "guidance": "应用及组件表面的基础颜色；raised 和 overlay 表面与对应阴影配合使用，例如 elevation.surface.raised 配合 elevation.shadow.raised。",
+    "sourceDigest": "e6724514aa57b392b28a42da6d6496c17246842c874823cc7f3f0d75367cc955"
+  },
+  "elevation.rovo.surface.overlay.hovered": {
+    "usage": "elevation.rovo.surface.overlay 的悬停状态。",
+    "guidance": "应用及组件表面的基础颜色；raised 和 overlay 表面与对应阴影配合使用，例如 elevation.surface.raised 配合 elevation.shadow.raised。",
+    "sourceDigest": "7154d45291932fd304e7a8167eb36bb139e8662db36d96d49ce9bd8f015219cd"
+  },
+  "elevation.rovo.surface.overlay.pressed": {
+    "usage": "elevation.rovo.surface.overlay 的按下状态。",
+    "guidance": "应用及组件表面的基础颜色；raised 和 overlay 表面与对应阴影配合使用，例如 elevation.surface.raised 配合 elevation.shadow.raised。",
+    "sourceDigest": "b1fb04eb5bc6a991d4a37144eaf95ad527e26b1316c9d1ae91ef7d32d2016863"
+  },
+  "elevation.shadow.overflow": {
+    "usage": "用于内容滚动到其他内容下方时产生阴影。",
+    "guidance": "通过阴影表现深度和层级，例如 elevation.shadow.raised 与 elevation.shadow.overlay；用于 box-shadow 属性以表达图层层次。",
+    "sourceDigest": "1f1b282b8d1248891593117b4b183c954308b5a09e189b2bd4b35e74133f524d"
+  },
+  "elevation.shadow.overflow.perimeter": {
+    "usage": "仅在无法通过技术手段实现 elevation.shadow.overflow 时使用；与 elevation.shadow.overflow.spread 配对以复现溢出阴影。",
+    "guidance": "通过阴影表现深度和层级，例如 elevation.shadow.raised 与 elevation.shadow.overlay；用于 box-shadow 属性以表达图层层次。",
+    "sourceDigest": "d23afee4aefb623b19bd63f344478175e14601d3b05c29ac771b4b2e84336377"
+  },
+  "elevation.shadow.overflow.spread": {
+    "usage": "仅在无法通过技术手段实现 elevation.shadow.overflow 时使用；与 elevation.shadow.overflow.perimeter 配对以复现溢出阴影。",
+    "guidance": "通过阴影表现深度和层级，例如 elevation.shadow.raised 与 elevation.shadow.overlay；用于 box-shadow 属性以表达图层层次。",
+    "sourceDigest": "a779d8d72ac1ad6244385cd37d079c849d51139a2c60819ffcc4210356cfa534"
+  },
+  "elevation.shadow.overlay": {
+    "usage": "用于界面上方元素的盒阴影，例如模态窗口、下拉菜单、Flag 和行内对话框；与 elevation.surface.overlay 配合。也用于拖动中 raised 卡片的盒阴影。",
+    "guidance": "通过阴影表现深度和层级，例如 elevation.shadow.raised 与 elevation.shadow.overlay；用于 box-shadow 属性以表达图层层次。",
+    "sourceDigest": "7017fdf21bb5e6be8e2b5511ef0a8eef66d54c72eb1a893eac020857f8ab206f"
+  },
+  "elevation.shadow.raised": {
+    "usage": "用于 raised 卡片元素的盒阴影，例如看板中的 Jira 卡片；与 elevation.surface.raised 配合。",
+    "guidance": "通过阴影表现深度和层级，例如 elevation.shadow.raised 与 elevation.shadow.overlay；用于 box-shadow 属性以表达图层层次。",
+    "sourceDigest": "56a4a1cea3a90fcdd868ce3786d0ec7d3196c04c6c4157db55306589a622c201"
+  },
+  "opacity.disabled": {
+    "usage": "应用于禁用状态的图片。",
+    "guidance": "控制元素透明度，用于表达加载或禁用状态，例如 opacity.loading 和 opacity.disabled。",
+    "sourceDigest": "cbcb6928e50e12fee02bbb5cace3a82c675b8f345bd0d61ba0fafe0a4265ad54"
+  },
+  "opacity.loading": {
+    "usage": "应用于加载 Spinner 下方的内容。",
+    "guidance": "控制元素透明度，用于表达加载或禁用状态，例如 opacity.loading 和 opacity.disabled。",
+    "sourceDigest": "8933576186001af92d3ec587ed23960394a53b8d500a6c3e3f16fff9ce102558"
+  },
+  "utility.UNSAFE.transparent": {
+    "usage": "用于新旧主题方案向后兼容的透明 token。",
+    "guidance": "代码专用 token，用于迁移或支持自动检测表面层级等功能。",
+    "sourceDigest": "65b36f7fba00118fe77206d4669d044e13b30d721be9c137997dc99fd07a6c13"
+  },
+  "utility.elevation.surface.current": {
+    "usage": "动态表示父元素设置的当前表面颜色；默认值为 elevation.surface。",
+    "guidance": "代码专用 token，用于迁移或支持自动检测表面层级等功能。",
+    "sourceDigest": "5b87f2e97b3e42ac4703951d072729fa015a0d743db1765a6268f7cedc1a09c3"
+  },
+  "space.0": {
+    "usage": "等于 0，用于重置默认间距样式。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "34268459c59930a7fe91f261c698e67fd4d115741e51d280a52f5ccddcc70636"
+  },
+  "space.025": {
+    "usage": "用于小型、紧凑的界面元素。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "99841b576a3d5c1e7502ce8f943459e8b5e482207671a31f1cdec08df074ac24"
+  },
+  "space.050": {
+    "usage": "用于小型、紧凑的界面元素。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "99841b576a3d5c1e7502ce8f943459e8b5e482207671a31f1cdec08df074ac24"
+  },
+  "space.075": {
+    "usage": "用于小型、紧凑的界面元素。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "99841b576a3d5c1e7502ce8f943459e8b5e482207671a31f1cdec08df074ac24"
+  },
+  "space.100": {
+    "usage": "用于小型、紧凑的界面元素。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "99841b576a3d5c1e7502ce8f943459e8b5e482207671a31f1cdec08df074ac24"
+  },
+  "space.150": {
+    "usage": "用于较大且密度较低的界面元素。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "00bdc16af127c1c28053b9ad51531c99ad0c3f6291b7140bd364a565d6735ec1"
+  },
+  "space.200": {
+    "usage": "用于较大且密度较低的界面元素。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "00bdc16af127c1c28053b9ad51531c99ad0c3f6291b7140bd364a565d6735ec1"
+  },
+  "space.250": {
+    "usage": "用于较大且密度较低的界面元素。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "00bdc16af127c1c28053b9ad51531c99ad0c3f6291b7140bd364a565d6735ec1"
+  },
+  "space.300": {
+    "usage": "用于较大且密度较低的界面元素。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "00bdc16af127c1c28053b9ad51531c99ad0c3f6291b7140bd364a565d6735ec1"
+  },
+  "space.400": {
+    "usage": "用于最大型的界面元素及布局元素。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "416b01bd3dbf7c289b324e4d1614b280086f86b244bb848d9dd72c406062ef99"
+  },
+  "space.500": {
+    "usage": "用于最大型的界面元素及布局元素。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "416b01bd3dbf7c289b324e4d1614b280086f86b244bb848d9dd72c406062ef99"
+  },
+  "space.600": {
+    "usage": "用于最大型的界面元素及布局元素。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "416b01bd3dbf7c289b324e4d1614b280086f86b244bb848d9dd72c406062ef99"
+  },
+  "space.800": {
+    "usage": "用于最大型的界面元素及布局元素。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "416b01bd3dbf7c289b324e4d1614b280086f86b244bb848d9dd72c406062ef99"
+  },
+  "space.1000": {
+    "usage": "用于最大型的界面元素及布局元素。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "416b01bd3dbf7c289b324e4d1614b280086f86b244bb848d9dd72c406062ef99"
+  },
+  "space.gap.large": {
+    "usage": "用于水平或垂直布局中元素之间的大间隔；不要用于组件内边距或尺寸。",
+    "sourceDigest": "2723d532f9e85cbeb1dbe4184680591e92bec1996b454f6cd5a11e652184471a"
+  },
+  "space.gap.medium": {
+    "usage": "用于水平或垂直布局中相关元素之间的中等间隔；不要用于组件内边距或尺寸。",
+    "sourceDigest": "bc032f548f03df418d56e76967ca2cbe3472a4cd881eafd90d3efc5a9666ebf2"
+  },
+  "space.gap.small": {
+    "usage": "用于相关元素之间的小间隔，例如图标和文字之间；不要用于组件内边距或尺寸。",
+    "sourceDigest": "3ea757c2c3723477e42799ef7302b0fa80322b4395a252bc6cc7af84917098bc"
+  },
+  "space.gap.xlarge": {
+    "usage": "用于元素或相关内容组之间的超大间隔；不要用于组件内边距或尺寸。",
+    "sourceDigest": "73acf4a6112d0b483474ed0a4a6952af07db63b3414068109d101f2de8b76d42"
+  },
+  "space.gap.xsmall": {
+    "usage": "用于紧密相关元素之间的极小间隔；不要用于组件内边距或尺寸。",
+    "sourceDigest": "00b67eec40a3d70c563f2d5f6c629b7ac52a4ab84d3e4d5ea17974b9f8f34f3e"
+  },
+  "space.gap.xxlarge": {
+    "usage": "用于相关内容组之间最大的间隔；不要用于组件内边距或尺寸。",
+    "sourceDigest": "624f5250b0b5d7cc68b7e3462312f397940256fdecabf6a216b291d531c4069b"
+  },
+  "space.gap.xxsmall": {
+    "usage": "用于紧密相关元素之间最小的间隔；不要用于组件内边距或尺寸。",
+    "sourceDigest": "7edbca9a800aceddec886174116d895853a9a626b67a0d13c7230de6847de8c5"
+  },
+  "space.inset.3xlarge": {
+    "usage": "用于表面与其内容之间最大的内边距，可应用于单边或所有边；不要用于元素间隔、外边距或尺寸。",
+    "sourceDigest": "8e3ac3207c54e555b2e2b40d8df744c2053e3af920f95c08f2d362ccb8f0e94c"
+  },
+  "space.inset.large": {
+    "usage": "用于表面与其内容之间的大内边距，可应用于单边或所有边；不要用于元素间隔、外边距或尺寸。",
+    "sourceDigest": "4888a2d025e11a1de6acb0e795a88fc864858d8551ac02a9b0ff0db9526f33b6"
+  },
+  "space.inset.medium": {
+    "usage": "用于表面与其内容之间的中等内边距，可应用于单边或所有边；不要用于元素间隔、外边距或尺寸。",
+    "sourceDigest": "9cd9bef421858fedab22e05713fd163a94df9b65f61eef191e6f24d214629987"
+  },
+  "space.inset.small": {
+    "usage": "用于表面与其内容之间的小内边距，可应用于单边或所有边；不要用于元素间隔、外边距或尺寸。",
+    "sourceDigest": "b55023a3b6bd3546a1d202c52ac9aee5c83dfacf4198c126f74fe38c194884f0"
+  },
+  "space.inset.xlarge": {
+    "usage": "用于表面与其内容之间的超大内边距，可应用于单边或所有边；不要用于元素间隔、外边距或尺寸。",
+    "sourceDigest": "0bd2d31b7e758dd7abe48e3fdff9ce24caaba4d7c4734645ded500d51df1add6"
+  },
+  "space.inset.xsmall": {
+    "usage": "用于表面与其内容之间的极小内边距，可应用于单边或所有边；不要用于元素间隔、外边距或尺寸。",
+    "sourceDigest": "9024f3ba0756a5931955071298acb80d85e2525e6a3f3a415564b87b2426967d"
+  },
+  "space.inset.xxlarge": {
+    "usage": "用于表面与其内容之间的特大内边距，可应用于单边或所有边；不要用于元素间隔、外边距或尺寸。",
+    "sourceDigest": "7f403c13b8624ccddcd1c698dabd4baf38571bfab929d5488c74c00db247f6d0"
+  },
+  "space.inset.xxsmall": {
+    "usage": "用于表面与其内容之间最小的内边距，可应用于单边或所有边；不要用于元素间隔、外边距或尺寸。",
+    "sourceDigest": "5577ac9df0f8e2560f5a8c68f5f2cbad26ca1db930a89491aaa10c761280e018"
+  },
+  "space.negative.025": {
+    "usage": "用于抵消父级留白或使小型界面元素重叠。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "bfc7e0d106353757f221c663c911948267dede5730e844743b30862e82d60911"
+  },
+  "space.negative.050": {
+    "usage": "用于抵消父级留白或使小型界面元素重叠。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "bfc7e0d106353757f221c663c911948267dede5730e844743b30862e82d60911"
+  },
+  "space.negative.075": {
+    "usage": "用于抵消父级留白或使小型界面元素重叠。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "bfc7e0d106353757f221c663c911948267dede5730e844743b30862e82d60911"
+  },
+  "space.negative.100": {
+    "usage": "用于抵消父级留白或使小型界面元素重叠。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "bfc7e0d106353757f221c663c911948267dede5730e844743b30862e82d60911"
+  },
+  "space.negative.150": {
+    "usage": "用于抵消父级留白或使较大型界面元素重叠。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "5e03a427823f7c70dee8fd3ae59d4e8fc42096d47a470cfdf33b45985b3b59f1"
+  },
+  "space.negative.200": {
+    "usage": "用于抵消父级留白或使较大型界面元素重叠。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "5e03a427823f7c70dee8fd3ae59d4e8fc42096d47a470cfdf33b45985b3b59f1"
+  },
+  "space.negative.250": {
+    "usage": "用于抵消父级留白或使较大型界面元素重叠。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "5e03a427823f7c70dee8fd3ae59d4e8fc42096d47a470cfdf33b45985b3b59f1"
+  },
+  "space.negative.300": {
+    "usage": "用于抵消父级留白或使较大型界面元素重叠。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "5e03a427823f7c70dee8fd3ae59d4e8fc42096d47a470cfdf33b45985b3b59f1"
+  },
+  "space.negative.400": {
+    "usage": "用于抵消父级留白或使最大型界面元素重叠。",
+    "guidance": "间距 token 定义距离、对齐和布局位置，例如 space.100、space.200、space.050；用于 margin、padding、gap 及 top、left 等定位。",
+    "sourceDigest": "1869df84fbad09efc8e20b8a84fc963e4e2c52b5a957feb538217e5915151064"
+  },
+  "font.heading.xxlarge": {
+    "usage": "用于品牌与应用宣传内容交叠的场景，例如市场内容；将 H900 迁移至 Heading XXL。",
+    "guidance": "标题复合字体 token，包含字号、字重、行高和字体族，例如 font.heading.xlarge。",
+    "sourceDigest": "3834ea7c0916ae2809c82ae6c2159450137927e261acf10b697e07740fd359b1"
+  },
+  "font.heading.xlarge": {
+    "usage": "用于品牌与应用宣传内容交叠的场景，例如市场内容；将 H800 迁移至 Heading XL。",
+    "guidance": "标题复合字体 token，包含字号、字重、行高和字体族，例如 font.heading.xlarge。",
+    "sourceDigest": "af5816a0e3068d6500a68aa1330284f6418f99ac23c1613438b3f1af8a0e2645"
+  },
+  "font.heading.large": {
+    "usage": "用于应用页面标题，例如表单页面；将 H700 迁移至 Heading L。",
+    "guidance": "标题复合字体 token，包含字号、字重、行高和字体族，例如 font.heading.xlarge。",
+    "sourceDigest": "395b79f600866234e5ee00651a7c920cd4e4670c92fbe5da81c510d13ea009fc"
+  },
+  "font.heading.medium": {
+    "usage": "用于大型组件标题，例如模态对话框；将 H600 迁移至 Heading M。",
+    "guidance": "标题复合字体 token，包含字号、字重、行高和字体族，例如 font.heading.xlarge。",
+    "sourceDigest": "6f6621396d97c27b939ea7c72ebae63ef88744df9acbd109b6a23aea89530db1"
+  },
+  "font.heading.small": {
+    "usage": "用于空间有限的小型组件标题；将 H500 迁移至 Heading S。",
+    "guidance": "标题复合字体 token，包含字号、字重、行高和字体族，例如 font.heading.xlarge。",
+    "sourceDigest": "f2264614f50e29b97e232890229f661675e49e8e030fcdbee41e087a25842219"
+  },
+  "font.heading.xsmall": {
+    "usage": "用于空间有限的小型组件标题；将 H400 迁移至 Heading XS。",
+    "guidance": "标题复合字体 token，包含字号、字重、行高和字体族，例如 font.heading.xlarge。",
+    "sourceDigest": "5bf142ec10daf61e4ba346037a531c8192477c60ec2addc9935696e7eb499194"
+  },
+  "font.heading.xxsmall": {
+    "usage": "用于细则文字或狭窄空间中的标题，应谨慎使用；将 H100、H200 和 H300 迁移至 Heading XXS。",
+    "guidance": "标题复合字体 token，包含字号、字重、行高和字体族，例如 font.heading.xlarge。",
+    "sourceDigest": "59004d9befde03efbb385ea3e5dde016055e028c9eebd2ebf3da7733fb2187be"
+  },
+  "font.body.large": {
+    "usage": "用于长篇文本，例如博客。",
+    "guidance": "标准正文的复合字体 token，设置完整字体属性，例如 font.body。",
+    "sourceDigest": "6298cde583e673aa4d7c2bfde3f1fa966728df3e8ba1be01ae1e23bd53f60f0a"
+  },
+  "font.body": {
+    "usage": "用于简短描述或标签，是组件文字的默认尺寸；将 Paragraph Default 和 UI Text 迁移至 Body M。",
+    "guidance": "标准正文的复合字体 token，设置完整字体属性，例如 font.body。",
+    "sourceDigest": "467405a031cd128029223e52e076b89c20bd4f8d1dbe066931e42b4dff3524db"
+  },
+  "font.body.small": {
+    "usage": "用于次级内容，例如细则文字或语义消息，应谨慎使用；将 Small text 迁移至 Body S。",
+    "guidance": "标准正文的复合字体 token，设置完整字体属性，例如 font.body。",
+    "sourceDigest": "63387cb3360669ea160bfdb11b20b73a4f50e637fb87e8e25c2fea824050b225"
+  },
+  "font.metric.large": {
+    "usage": "用于突出大型环形图中的数字。",
+    "guidance": "数字或指标的字体设置，用以保证可读性和对齐，例如 font.metric。",
+    "sourceDigest": "ebf6f07d7034e983d1e3680ad1099bdd3d0b6b419f3a7f897252c3cd49ef3c41"
+  },
+  "font.metric.medium": {
+    "usage": "用于突出中型环形图中的数字。",
+    "guidance": "数字或指标的字体设置，用以保证可读性和对齐，例如 font.metric。",
+    "sourceDigest": "65838d581e56e26975271c42075c67a1a6dd500f1fea777681cda9f30e75e687"
+  },
+  "font.metric.small": {
+    "usage": "用于突出单值图块或小型环形图中的数字和文字。",
+    "guidance": "数字或指标的字体设置，用以保证可读性和对齐，例如 font.metric。",
+    "sourceDigest": "219577b6f97fe4240be58a2dc288864272be8c51aec6d8b1dfa1e5360e690f73"
+  },
+  "font.code": {
+    "usage": "仅用于表示代码，包括行内代码或代码块。",
+    "guidance": "行内代码和代码块的字体设置，使用等宽字体及相应字号，例如 font.code。",
+    "sourceDigest": "e1268cc5090515879be9f2f6ae39519161fc1f859c7b9b73d8ecabea649af084"
+  },
+  "font.weight.regular": {
+    "usage": "正文文字样式的默认字重。",
+    "guidance": "细粒度字重设置，例如 font.weight.regular 和 font.weight.semibold；仅在 Text、MetricText 与 Heading 不支持的自定义排版组件中覆盖默认字体 token。",
+    "sourceDigest": "33a40ae243e972d213a58494f2f75310fe62524011da96d40985587d42a30255"
+  },
+  "font.weight.medium": {
+    "usage": "用于可能与图标并列的所有文字，例如按钮文字。",
+    "guidance": "细粒度字重设置，例如 font.weight.regular 和 font.weight.semibold；仅在 Text、MetricText 与 Heading 不支持的自定义排版组件中覆盖默认字体 token。",
+    "sourceDigest": "60264b2fbb5bf9feaa0d4b2f71280d8a3beb538d7a4c16a304835f5d8e6a568e"
+  },
+  "font.weight.semibold": {
+    "usage": "谨慎使用：后备字体不支持此字重，会默认使用粗体。",
+    "guidance": "细粒度字重设置，例如 font.weight.regular 和 font.weight.semibold；仅在 Text、MetricText 与 Heading 不支持的自定义排版组件中覆盖默认字体 token。",
+    "sourceDigest": "1dda96031964e19e12247ac39e687123bb360423d3a94e840b3ed88ad04342e1"
+  },
+  "font.weight.bold": {
+    "usage": "少量用于强调文字，例如 Lozenge 中的文字。",
+    "guidance": "细粒度字重设置，例如 font.weight.regular 和 font.weight.semibold；仅在 Text、MetricText 与 Heading 不支持的自定义排版组件中覆盖默认字体 token。",
+    "sourceDigest": "de4aae9c768391f402bd59c5e45589c8d8b4a03b4479fad48fc183bd5243b8bf"
+  },
+  "font.family.heading": {
+    "usage": "用于默认界面标题文字。",
+    "guidance": "细粒度字体族设置，例如 font.family.body；仅在覆盖复合字体 token 的默认字体族时使用。",
+    "sourceDigest": "c9cca93d3680edb970c87026eae94fb96868e025ec1a7d2b456ef31b13dce054"
+  },
+  "font.family.body": {
+    "usage": "用于默认界面正文文字。",
+    "guidance": "细粒度字体族设置，例如 font.family.body；仅在覆盖复合字体 token 的默认字体族时使用。",
+    "sourceDigest": "2595360347a2f725138421a192243eba9faa408a7432fb036cb9d63e893b066a"
+  },
+  "font.family.code": {
+    "usage": "仅用于表示代码。",
+    "guidance": "细粒度字体族设置，例如 font.family.body；仅在覆盖复合字体 token 的默认字体族时使用。",
+    "sourceDigest": "14f6c2ae0eb109d2a5b2ec8d992dc42c86b277e6b94c97fd62d7f905b5b3ec9f"
+  },
+  "font.family.brand.heading": {
+    "usage": "用于品牌标题文字，使用 Charlie Display。",
+    "guidance": "细粒度字体族设置，例如 font.family.body；仅在覆盖复合字体 token 的默认字体族时使用。",
+    "sourceDigest": "73e22b8359eb2fdbf83f27a7f98a22bcc27d1921e18d5d5ab62a47993108c9c0"
+  },
+  "font.family.brand.body": {
+    "usage": "用于品牌正文文字，使用 Charlie Text。",
+    "guidance": "细粒度字体族设置，例如 font.family.body；仅在覆盖复合字体 token 的默认字体族时使用。",
+    "sourceDigest": "c8e21a958e266852806aef13ee6f8de59d351853c35101cad721c1fd26fd8892"
+  },
+  "radius.xsmall": {
+    "usage": "用于小型细节元素：徽标、复选框、头像标签及键盘快捷键。",
+    "guidance": "控制元素角部圆度，常用于容器，例如 radius.medium 和 radius.circle。",
+    "sourceDigest": "1373c57ac9cd7f022fc93148314fc990a338627c209b1dc8609bf447550bb628"
+  },
+  "radius.small": {
+    "usage": "用于辅助元素：标签、Lozenge、时间戳、Tag、日期、Tooltip 容器、表格内图片及紧凑按钮。",
+    "guidance": "控制元素角部圆度，常用于容器，例如 radius.medium 和 radius.circle。",
+    "sourceDigest": "987d5364a03e65518ff70f16c2ba8ceef69a38d508d218e4ac4fbd3d346b804d"
+  },
+  "radius.medium": {
+    "usage": "用于交互元素：按钮、输入框、文本域、选择器、导航项及智能链接。",
+    "guidance": "控制元素角部圆度，常用于容器，例如 radius.medium 和 radius.circle。",
+    "sourceDigest": "5a429b37ce99c17be28c1b71d7935a801e7854c6d3c6958072c699a564b0cb17"
+  },
+  "radius.large": {
+    "usage": "用于容纳内容的元素：卡片、页面内容器、浮动界面及下拉菜单。",
+    "guidance": "控制元素角部圆度，常用于容器，例如 radius.medium 和 radius.circle。",
+    "sourceDigest": "a3a44f5e520455423bdcf65580ec1a00ee14fe515e450c3648f90e5cf55db49e"
+  },
+  "radius.xlarge": {
+    "usage": "用于大型页面元素：全页容器、大型容器、模态窗口、看板列和表格。",
+    "guidance": "控制元素角部圆度，常用于容器，例如 radius.medium 和 radius.circle。",
+    "sourceDigest": "492a6e6eefb9ee791af977d86ca5709ac0fcbbd2ce20ececb7bbdde66f1b7951"
+  },
+  "radius.xxlarge": {
+    "usage": "用于视频播放器容器。",
+    "guidance": "控制元素角部圆度，常用于容器，例如 radius.medium 和 radius.circle。",
+    "sourceDigest": "6994e60a92ebdc1c05370009af42f24a8ba4869f6d85765101a8a5fbd0d7bbfb"
+  },
+  "radius.full": {
+    "usage": "用于与用户或人物相关的圆形元素：头像、姓名、用户相关界面及表情反应。",
+    "guidance": "控制元素角部圆度，常用于容器，例如 radius.medium 和 radius.circle。",
+    "sourceDigest": "b6b2305848df7b6fadaa098219a6b1ab7266a42959cd4fb273c543eae2f69411"
+  },
+  "radius.tile": {
+    "usage": "仅用于 Tile 组件系统的专用圆角 token。",
+    "guidance": "控制元素角部圆度，常用于容器，例如 radius.medium 和 radius.circle。",
+    "sourceDigest": "3d5e51570a262fc8a5fc24de58c250b1e2808f16a0663b16e46a92ee895d0631"
+  },
+  "border.width": {
+    "usage": "所有标准组件边框和分隔线的默认宽度。",
+    "guidance": "控制边框或分隔线的厚度，用于统一界面中的边框宽度，例如 border.width 和 border.width.selected。",
+    "sourceDigest": "e48d5e3c077476d0eefd556532737167119f78d7bee29856a043e152dde0e700"
+  },
+  "border.width.selected": {
+    "usage": "用于传达选中的边框或视觉指示器宽度，例如当前标签页或选中项；与 color.border.selected 配合，不得替代独立的键盘焦点指示器。",
+    "guidance": "控制边框或分隔线的厚度，用于统一界面中的边框宽度，例如 border.width 和 border.width.selected。",
+    "sourceDigest": "c1e4254b417d17c7f1d9305498af88b8182a0ea72b1a7cfbead4241e2624f009"
+  },
+  "border.width.focused": {
+    "usage": "用于当前具有键盘或输入焦点的交互元素焦点环宽度；与 color.border.focused 配合。元素同时被选中时，保留选中指示并增加焦点环。",
+    "guidance": "控制边框或分隔线的厚度，用于统一界面中的边框宽度，例如 border.width 和 border.width.selected。",
+    "sourceDigest": "e13498a32495f91697dfeec468b72a40fb27ecbc1b5b002f91bcbffb8a5c557d"
+  }
+}

@@ -88,6 +88,7 @@ def test_task_overlay_stages_compose_and_survive_service_recreation(
         hashes = {item["relativePath"]: item["sha256"] for item in manifest.json()["items"]}
 
         first_stage_request = {
+            "leaseId": lease.json()["leaseId"],
             "expectedOverlayVersion": 0,
             "logicalRunId": run_id,
             "interruptId": None,
@@ -142,6 +143,7 @@ def test_task_overlay_stages_compose_and_survive_service_recreation(
         assert sealed.json()["overlayVersion"] == 1
 
         second_stage_request = {
+            "leaseId": lease.json()["leaseId"],
             "expectedOverlayVersion": 1,
             "logicalRunId": run_id,
             "interruptId": None,

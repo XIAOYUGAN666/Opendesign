@@ -69,7 +69,7 @@ export function PluginDetailPage({
                   <h1
                     ref={heading}
                     tabIndex={-1}
-                    className="text-lg font-semibold"
+                    className="text-heading-medium"
                   >
                     {detail.plugin.displayName}
                   </h1>
@@ -81,10 +81,10 @@ export function PluginDetailPage({
                     return status ? (
                       <span
                         title={pluginConnectionStatus(detail.plugin)}
-                        className="flex items-center gap-1 text-xs text-muted-foreground"
+                        className="flex items-center gap-1 text-body-small text-muted-foreground"
                       >
                         <span
-                          className={`size-1.5 rounded-full ${status.tone === "success" ? "bg-status-success" : "bg-muted-foreground/60"}`}
+                          className={`size-1.5 rounded-full ${status.tone === "success" ? "bg-[var(--ds-icon-success)]" : "bg-[var(--ds-icon-subtle)]"}`}
                         />
                         {status.label}
                         {detail.plugin.softwareConnection?.lastVerifiedAt ? (
@@ -103,7 +103,7 @@ export function PluginDetailPage({
                     ) : null;
                   })()}
                 </div>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-body text-muted-foreground">
                   {detail.plugin.description ??
                     detail.plugin.presentation.description}
                 </p>

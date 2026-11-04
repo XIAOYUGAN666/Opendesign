@@ -1,5 +1,28 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
 import { installKnowledgeFixture, BASE, DOC } from "./fixtures/knowledge";
+
+async function expectTokenStyle(
+  locator: Locator,
+  property: "color" | "background-color" | "height" | "padding-top",
+  token: string,
+) {
+  const resolved = await locator.evaluate(
+    (element, { property, token }) => {
+      const probe = document.createElement("span");
+      probe.style.setProperty(property, `var(${token})`);
+      element.append(probe);
+      const result = {
+        value: getComputedStyle(probe).getPropertyValue(property),
+        token: getComputedStyle(element).getPropertyValue(token).trim(),
+      };
+      probe.remove();
+      return result;
+    },
+    { property, token },
+  );
+  expect(resolved.token, `${token} is defined`).not.toBe("");
+  await expect(locator).toHaveCSS(property, resolved.value);
+}
 
 test("select menus keep their anchor and filter counts clear the scrollbar", async ({
   page,
@@ -55,7 +78,7 @@ test("select menus keep their anchor and filter counts clear the scrollbar", asy
   }
 });
 
-test("matches the approved prototype palette, control height and three-column catalogue", async ({
+test("uses ADS shared roles and preserves the three-column catalogue", async ({
   page,
 }) => {
   await installKnowledgeFixture(page);
@@ -66,17 +89,20 @@ test("matches the approved prototype palette, control height and three-column ca
     .first()
     .locator('[data-slot="card-header"] > span');
   await expect(folder).toBeVisible();
-  expect(await folder.evaluate((node) => getComputedStyle(node).color)).toBe(
-    "rgb(60, 93, 203)",
+  await expectTokenStyle(folder, "color", "--ds-icon-brand");
+  await expectTokenStyle(
+    folder,
+    "background-color",
+    "--ds-background-brand-subtlest",
   );
-  expect(
-    await folder.evaluate((node) => getComputedStyle(node).backgroundColor),
-  ).toBe("rgb(237, 241, 253)");
   const create = page.getByRole("button", { name: "新建知识库", exact: true });
-  expect((await create.boundingBox())!.height).toBe(38);
-  expect(
-    await create.evaluate((node) => getComputedStyle(node).backgroundColor),
-  ).toBe("rgb(32, 35, 41)");
+  await expectTokenStyle(create, "height", "--ds-space-400");
+  await expectTokenStyle(
+    create,
+    "background-color",
+    "--ds-background-brand-bold",
+  );
+  await expectTokenStyle(create, "color", "--ds-text-inverse");
   const grid = page.getByLabel("全部知识库", { exact: true });
   expect(
     await grid.evaluate(
@@ -86,9 +112,7 @@ test("matches the approved prototype palette, control height and three-column ca
   await create.click();
   const dialog = page.getByRole("dialog", { name: "新建知识库", exact: true });
   await expect.poll(async () => (await dialog.boundingBox())?.width).toBe(480);
-  expect(
-    await dialog.evaluate((node) => getComputedStyle(node).paddingTop),
-  ).toBe("24px");
+  await expectTokenStyle(dialog, "padding-top", "--ds-space-300");
 });
 
 test("Chinese composition, empty search and back preserve the list context", async ({
@@ -297,17 +321,117 @@ test("toast stack preserves operation identity", async ({ page }, testInfo) => {
     nodes.map((node) => node.getAttribute("data-operation-id")),
   );
   expect(new Set(ids).size).toBe(3);
-  await page.waitForTimeout(400);
-  const scales = await roots.evaluateAll((nodes) =>
-    nodes.map(
-      (node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).a,
-    ),
+  const group = page.getByRole("group", { name: "可关闭通知", exact: true });
+  const front = group.locator('[data-stack-position="front"]');
+  const second = group.locator('[data-stack-position="second"]');
+  const background = group.locator('[data-stack-position="background"]');
+  await expect(front).toContainText("更新启用状态成功");
+  await expect(second).toContainText("重新提交处理成功");
+  await expect(background).toBeHidden();
+  await expectTokenStyle(front, "background-color", "--ds-surface-overlay");
+  const offset = await second.evaluate((element) => {
+    const probe = document.createElement("span");
+    probe.style.translate = "0 var(--ds-space-200)";
+    element.append(probe);
+    const result = {
+      actual: getComputedStyle(element).translate,
+      expected: getComputedStyle(probe).translate,
+    };
+    probe.remove();
+    return result;
+  });
+  expect(offset.actual).toBe(offset.expected);
+  await front.hover();
+  await expect(background).toBeVisible();
+  const expanded = await Promise.all(
+    [front, second, background].map((item) => item.boundingBox()),
   );
-  expect(scales[0]).toBeGreaterThan(scales[1]);
-  expect(scales[1]).toBeGreaterThan(scales[2]);
+  expect(expanded[1]!.y).toBeGreaterThanOrEqual(
+    expanded[0]!.y + expanded[0]!.height,
+  );
+  expect(expanded[2]!.y).toBeGreaterThanOrEqual(
+    expanded[1]!.y + expanded[1]!.height,
+  );
+  await page.mouse.move(0, 400);
+  await expect(background).toBeHidden();
   await page.screenshot({ path: testInfo.outputPath("toast-stack.png") });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(roots).toHaveCount(3);
+  expect(
+    await roots.evaluateAll((nodes) =>
+      nodes.map((node) => node.getAttribute("data-operation-id")),
+    ),
+  ).toEqual(ids);
+});
+
+test("operation feedback gives eight seconds after hover and preserves critical IDs", async ({
+  page,
+}) => {
+  await installKnowledgeFixture(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install({ time: new Date("2026-11-04T00:00:00Z") });
+  await page.goto(`/knowledge?base=${BASE}`);
+  await page.clock.pauseAt(new Date("2026-11-04T01:00:00Z"));
+
+  const toggle = page.getByRole("switch", {
+    name: "启用 完整文档.pdf",
+    exact: true,
+  });
+  await toggle.click();
+  const roots = page.locator("[data-operation-id]");
+  await expect(roots).toHaveCount(1);
+  const success = roots.first();
+  await expect(success).toHaveAttribute("data-type", "success");
+  const successId = await success.getAttribute("data-operation-id");
+  await success.hover();
+  await page.clock.fastForward(16000);
+  await expect(success).toHaveAttribute("data-operation-id", successId!);
+  await expect(success).toContainText("更新启用状态成功");
+  await page.mouse.move(0, 400);
+  await page.clock.fastForward(7999);
+  await expect(success).toHaveAttribute("data-operation-id", successId!);
+  await expect(success).not.toHaveAttribute("data-ending-style");
+  await page.clock.fastForward(1);
+  await expect(
+    page.locator("[data-operation-id]:not([data-ending-style])"),
+  ).toHaveCount(0);
+  // Keep Base UI's exit lifecycle distinct from the eight-second deadline.
+  await page.clock.runFor(200);
+  await expect(roots).toHaveCount(0);
+
+  let releasePatch!: () => void;
+  const pendingPatch = new Promise<void>((resolve) => {
+    releasePatch = resolve;
+  });
+  await page.route(
+    `**/knowledge-bases/${BASE}/documents/${DOC}`,
+    async (route) => {
+      if (route.request().method() !== "PATCH") return route.fallback();
+      await pendingPatch;
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ detail: "fixture failure" }),
+      });
+    },
+  );
+  await toggle.click();
+  await expect(roots).toHaveCount(1);
+  const critical = roots.first();
+  await expect(critical).toHaveAttribute("data-type", "loading");
+  const criticalId = await critical.getAttribute("data-operation-id");
+  expect(criticalId).not.toBe(successId);
+  await page.clock.fastForward(16000);
+  await expect(critical).toHaveAttribute("data-type", "loading");
+  await expect(critical).toHaveAttribute("data-operation-id", criticalId!);
+  await expect(critical).not.toHaveAttribute("data-ending-style");
+  releasePatch();
+  await expect(critical).toHaveAttribute("data-type", "error");
+  await expect(critical).toContainText("更新启用状态失败，请重试");
+  await page.clock.fastForward(16000);
+  await expect(critical).toHaveAttribute("data-type", "error");
+  await expect(critical).toHaveAttribute("data-operation-id", criticalId!);
+  await expect(critical).not.toHaveAttribute("data-ending-style");
 });
 
 test("source dialog keeps both actions and full policy inside its width", async ({

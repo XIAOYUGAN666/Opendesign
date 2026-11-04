@@ -44,7 +44,7 @@ function ReadyChatHeader({
 
   return (
     <header className="flex h-12 shrink-0 items-center border-b border-border px-4">
-      <h1 className="min-w-0 truncate text-sm font-medium">
+      <h1 className="min-w-0 truncate text-heading-xxsmall">
         <ActiveThreadTitle />
       </h1>
       <div className="ml-auto flex shrink-0 items-center gap-2">

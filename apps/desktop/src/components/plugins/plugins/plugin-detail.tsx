@@ -238,7 +238,7 @@ export function PluginDetail({
       toast.add({
         title: pluginDetailErrorMessage(category),
         type: "error",
-        timeout: 6000,
+        timeout: 0,
       });
       setNotice({
         key: noticeIdentity,
@@ -380,15 +380,17 @@ export function PluginDetail({
             connected.softwareConnection?.state === "connected"
               ? "success"
               : "warning",
-          timeout:
-            connected.softwareConnection?.state === "connected" ? 3600 : 6000,
+          timeout: 0,
+          data: {
+            autoDismiss: connected.softwareConnection?.state === "connected",
+          },
         });
       } else toast.close(feedbackId);
     } catch (error) {
       toast.update(feedbackId, {
         title: "重新连接未完成，请检查状态",
         type: "error",
-        timeout: 6000,
+        timeout: 0,
       });
       showError(error, "reconnect");
     } finally {
@@ -500,7 +502,7 @@ export function PluginDetail({
     <article className="min-w-0">
       <aside aria-label="插件详情" className="flex min-w-0 flex-col gap-8">
         {pending?.key === identity && pending.intent === "update" ? (
-          <p role="status" className="text-sm text-muted-foreground">
+          <p role="status" className="text-body text-muted-foreground">
             正在检查最新版本并准备更新…
           </p>
         ) : null}
@@ -544,7 +546,7 @@ export function PluginDetail({
           />
         ) : null}
         {!plugin.enabled && current?.tools.activeThreadIds.length ? (
-          <p role="status" className="text-sm text-muted-foreground">
+          <p role="status" className="text-body text-muted-foreground">
             已关闭，现有任务仍在使用。关闭仅影响新任务。
           </p>
         ) : null}
@@ -594,7 +596,8 @@ export function PluginDetail({
                       toast.add({
                         title: plugin.enabled ? "插件已关闭" : "插件已启用",
                         type: "success",
-                        timeout: 3600,
+                        timeout: 0,
+                        data: { autoDismiss: true },
                       });
                     })
                   }
@@ -604,8 +607,8 @@ export function PluginDetail({
                     render={
                       <Button
                         aria-label="插件操作"
-                        variant="outline"
-                        size="catalog-action"
+                        variant="ghost"
+                        size="icon"
                         disabled={!!resourceBusy}
                       />
                     }
@@ -678,7 +681,7 @@ export function PluginDetail({
         {notice?.key === identity && notice.source !== "reconnect" ? (
           <div
             role="status"
-            className="flex flex-col gap-2 text-sm text-muted-foreground"
+            className="flex flex-col gap-2 text-body text-muted-foreground"
           >
             {notice.message}
             {notice.threadIds?.length === 0 &&
@@ -718,7 +721,7 @@ export function PluginDetail({
         <section aria-label="信息" className="space-y-3">
           <h3 className="font-medium">信息</h3>
           <Separator className="h-px w-full" />
-          <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm">
+          <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-3 text-body">
             {plugin.presentation.author ? (
               <>
                 <dt className="text-muted-foreground">开发者</dt>

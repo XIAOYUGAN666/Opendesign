@@ -340,7 +340,8 @@ export function LocalPackagesPageContent({
       toast.add({
         title: feedback,
         type: result.synced ? "success" : "info",
-        timeout: 3600,
+        timeout: 0,
+        data: { autoDismiss: result.synced },
       });
       setNotice(
         result.synced ? "更改已同步。" : "更改已保存，尚未同步到 Agent。",
@@ -351,7 +352,7 @@ export function LocalPackagesPageContent({
       toast.add({
         title: pluginOperationMessage(message(caught)),
         type: "error",
-        timeout: 6000,
+        timeout: 0,
       });
       await refresh();
     } finally {
@@ -391,7 +392,7 @@ export function LocalPackagesPageContent({
       if (previewEpoch.current === currentEpoch) {
         setPreview({ ...metadata, error: true });
         setError(message(caught));
-        toast.add({ title: "无法读取技能内容", type: "error", timeout: 6000 });
+        toast.add({ title: "无法读取技能内容", type: "error", timeout: 0 });
       }
     }
   };
@@ -428,7 +429,7 @@ export function LocalPackagesPageContent({
       if (previewEpoch.current === currentEpoch) {
         setPreview({ ...metadata, error: true });
         setError(message(caught));
-        toast.add({ title: "无法读取技能内容", type: "error", timeout: 6000 });
+        toast.add({ title: "无法读取技能内容", type: "error", timeout: 0 });
       }
     }
   };
@@ -445,7 +446,12 @@ export function LocalPackagesPageContent({
         );
         if (selectedRef.current === pack.packageId) setSelected(undefined);
         setNotice("技能包已卸载。");
-        toast.add({ title: "技能包已卸载", type: "success", timeout: 3600 });
+        toast.add({
+          title: "技能包已卸载",
+          type: "success",
+          timeout: 0,
+          data: { autoDismiss: true },
+        });
       } else if (result.package) {
         const pending = result.package;
         setPackages((items) =>
@@ -457,7 +463,7 @@ export function LocalPackagesPageContent({
         toast.add({
           title: "卸载结果尚待同步确认",
           type: "warning",
-          timeout: 6000,
+          timeout: 0,
         });
       }
       if (runtimeRefresh) await runtimeRefresh();
@@ -466,7 +472,7 @@ export function LocalPackagesPageContent({
       toast.add({
         title: pluginOperationMessage(message(caught)),
         type: "error",
-        timeout: 6000,
+        timeout: 0,
       });
       await refresh();
     } finally {
@@ -500,20 +506,20 @@ export function LocalPackagesPageContent({
               <header className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                   <Boxes
-                    className="size-10 rounded-lg bg-muted p-2"
+                    className="size-10 rounded-[var(--ds-radius-medium)] bg-muted p-2"
                     aria-hidden="true"
                   />
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h1 className="text-lg font-semibold">{title}</h1>
-                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <h1 className="text-heading-medium">{title}</h1>
+                      <span className="flex items-center gap-1 text-body-small text-muted-foreground">
                         <span
-                          className={`size-1.5 rounded-full ${current.enabled ? "bg-status-success" : "bg-muted-foreground/60"}`}
+                          className={`size-1.5 rounded-full ${current.enabled ? "bg-[var(--ds-icon-success)]" : "bg-[var(--ds-icon-subtle)]"}`}
                         />
                         {current.enabled ? "已启用" : "已停用"}
                       </span>
                     </div>
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-body text-muted-foreground">
                       {official?.description ?? current.skills[0]?.description}
                     </p>
                   </div>
@@ -528,7 +534,7 @@ export function LocalPackagesPageContent({
                           toast.add({
                             title: "取消结果尚未确认",
                             type: "error",
-                            timeout: 6000,
+                            timeout: 0,
                           }),
                         )
                     }
@@ -636,13 +642,13 @@ export function LocalPackagesPageContent({
                     >
                       <FileText
                         aria-hidden="true"
-                        className="mr-3 size-9 shrink-0 rounded-md bg-muted p-2"
+                        className="mr-3 size-9 shrink-0 rounded-[var(--ds-radius-small)] bg-muted p-2"
                       />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">
                           {skill.name}
                         </span>
-                        <span className="block truncate text-sm text-muted-foreground">
+                        <span className="block truncate text-body text-muted-foreground">
                           {skill.description}
                         </span>
                       </span>
@@ -669,7 +675,7 @@ export function LocalPackagesPageContent({
                 <section aria-label="信息" className="space-y-3">
                   <h2 className="font-medium">信息</h2>
                   <Separator />
-                  <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-y-3 text-sm">
+                  <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-y-3 text-body">
                     <dt className="text-muted-foreground">版本</dt>
                     <dd>{current.version}</dd>
                   </dl>
@@ -684,12 +690,12 @@ export function LocalPackagesPageContent({
               <header className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                   <Boxes
-                    className="size-10 rounded-lg bg-muted p-2"
+                    className="size-10 rounded-[var(--ds-radius-medium)] bg-muted p-2"
                     aria-hidden="true"
                   />
                   <div>
-                    <h1 className="text-lg font-semibold">{official.name}</h1>
-                    <p className="text-sm text-muted-foreground">
+                    <h1 className="text-heading-medium">{official.name}</h1>
+                    <p className="text-body text-muted-foreground">
                       {official.description}
                     </p>
                   </div>
@@ -704,7 +710,7 @@ export function LocalPackagesPageContent({
                           toast.add({
                             title: "取消结果尚未确认",
                             type: "error",
-                            timeout: 6000,
+                            timeout: 0,
                           }),
                         )
                     }
@@ -747,13 +753,13 @@ export function LocalPackagesPageContent({
                   >
                     <FileText
                       aria-hidden="true"
-                      className="mr-3 size-9 shrink-0 rounded-md bg-muted p-2"
+                      className="mr-3 size-9 shrink-0 rounded-[var(--ds-radius-small)] bg-muted p-2"
                     />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">
                         {skill.name}
                       </span>
-                      <span className="block truncate text-sm text-muted-foreground">
+                      <span className="block truncate text-body text-muted-foreground">
                         {skill.description}
                       </span>
                     </span>
@@ -764,7 +770,7 @@ export function LocalPackagesPageContent({
                 <section aria-label="信息" className="space-y-3">
                   <h2 className="font-medium">信息</h2>
                   <Separator />
-                  <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-y-3 text-sm">
+                  <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-y-3 text-body">
                     <dt className="text-muted-foreground">版本</dt>
                     <dd>{official.version}</dd>
                   </dl>
@@ -795,7 +801,7 @@ export function LocalPackagesPageContent({
               process.env.NEXT_PUBLIC_SKILL_E2E_FIXTURE === "1" ? (
                 <p
                   role="note"
-                  className="rounded-md border border-dashed p-3 text-sm"
+                  className="rounded-[var(--ds-radius-small)] border border-dashed p-3 text-body"
                 >
                   SKILL_E2E_FIXTURE_ONLY：确定性浏览器夹具不会执行原生安装、凭据或
                   Agent 操作。
@@ -858,7 +864,7 @@ export function LocalPackagesPageContent({
                                 toast.add({
                                   title: "安装请求未完成，请检查状态",
                                   type: "error",
-                                  timeout: 6000,
+                                  timeout: 0,
                                 }),
                               );
                           }}
@@ -871,7 +877,7 @@ export function LocalPackagesPageContent({
                                   toast.add({
                                     title: "取消结果尚未确认，请检查状态",
                                     type: "error",
-                                    timeout: 6000,
+                                    timeout: 0,
                                   }),
                                 );
                           }}
@@ -916,7 +922,7 @@ export function LocalPackagesPageContent({
             </>
           )}
           {notice ? (
-            <p role="status" className="text-sm text-muted-foreground">
+            <p role="status" className="text-body text-muted-foreground">
               {notice}
             </p>
           ) : null}

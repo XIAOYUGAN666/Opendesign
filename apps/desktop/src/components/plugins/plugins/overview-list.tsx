@@ -11,7 +11,7 @@ export function OverviewList({
     .filter(Boolean);
   if (!items.length) return null;
   return (
-    <ul className="flex flex-col gap-2 text-sm text-muted-foreground">
+    <ul className="flex flex-col gap-2 text-body text-muted-foreground">
       {items.map((item, index) => (
         <li key={`${index}:${item}`} className="flex items-start gap-2">
           <CircleArrowRight

@@ -119,6 +119,22 @@ test("automatic sorting and filtered views have no drag handles", () => {
     screen.queryByRole("button", { name: "拖动First" }),
   ).not.toBeInTheDocument();
 });
+
+test.each(["单行标题", "很长的知识库名称".repeat(12)])(
+  "keeps an independently reachable more action for %s",
+  async (name) => {
+    const callbacks = actions();
+    render(<KnowledgeList bases={[{ ...bases[0], name }]} {...callbacks} />);
+    const menu = screen.getByRole("button", { name: `${name}的操作` });
+    menu.focus();
+    expect(menu).toHaveFocus();
+    expect(menu).not.toHaveClass("opacity-0");
+    fireEvent.click(menu);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "删除" }));
+    expect(callbacks.onDelete).toHaveBeenCalledWith(bases[0].id);
+    expect(callbacks.onOpen).not.toHaveBeenCalled();
+  },
+);
 test("failed order persistence restores server order", async () => {
   const callbacks = actions();
   callbacks.onReorder.mockRejectedValue(new Error("Revision conflict"));

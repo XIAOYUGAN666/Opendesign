@@ -6,6 +6,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { useMemo } from "react";
+import userEvent from "@testing-library/user-event";
 import type { AssistantRuntime } from "@assistant-ui/react";
 import type { useLangChainStream } from "@assistant-ui/react-langchain";
 import { STREAM_CONTROLLER } from "@langchain/react";
@@ -104,15 +105,42 @@ const view = () => (
     <textarea aria-label="Composer" />
   </ApprovalPresentation>
 );
-it("opens a human approval dialog without making a decision when dismissed and can reopen it", () => {
+it("renders only actual approval cards with no dialog shell or extra actions", () => {
   mockInterrupts = [pending("human-approval")];
   render(view());
-  expect(screen.getByRole("dialog", { name: "审批工具操作" })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "稍后处理" }));
+  expect(document.querySelectorAll('[data-slot="approval-card"]')).toHaveLength(
+    1,
+  );
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.queryByText("审批工具操作")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", {
+      name: /稍后处理|结束任务|查看待审批|提交审批决定/,
+    }),
+  ).not.toBeInTheDocument();
+  expect(screen.getAllByRole("button")).toHaveLength(2);
+  expect(mockEndTask).not.toHaveBeenCalled();
+});
+it("keeps approval in the composer while Escape leaves real pending decisions unchanged and Tab reaches messages", async () => {
+  mockInterrupts = [pending("scoped-approval")];
+  const user = userEvent.setup();
+  render(
+    <main>
+      <button>查看消息详情</button>
+      <div data-testid="composer-region">{view()}</div>
+    </main>,
+  );
+  const region = screen.getByRole("region", { name: "待确认的操作" });
+  expect(screen.getByTestId("composer-region")).toContainElement(region);
+  expect(document.querySelector('[data-slot="dialog-overlay"]')).toBeNull();
+  expect(region).toHaveFocus();
+  await user.keyboard("{Escape}");
+  expect(region).toBeVisible();
+  await user.tab({ shift: true });
+  expect(screen.getByRole("button", { name: "查看消息详情" })).toHaveFocus();
   expect(mockRespond).not.toHaveBeenCalled();
   expect(mockRespondAll).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "查看待审批操作" }));
-  expect(screen.getByRole("dialog", { name: "审批工具操作" })).toBeVisible();
+  expect(mockEndTask).not.toHaveBeenCalled();
 });
 beforeEach(() => {
   mockThreadId = "thread-a";
@@ -149,10 +177,10 @@ it("keeps children only without current interrupts", () => {
   ).not.toBeInTheDocument();
 });
 
-it("shows a failed ordinary request without exposing its raw error or retrying", () => {
+it("leaves an ordinary request failure to its transcript owner without retrying", () => {
   mockRunError = new Error("private credential and server path");
   render(view());
-  expect(screen.getByRole("alert")).toHaveTextContent("运行请求失败");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(screen.getByRole("textbox")).toBeEnabled();
   expect(screen.queryByText(/private credential/)).not.toBeInTheDocument();
   expect(mockRefresh).not.toHaveBeenCalled();
@@ -160,11 +188,10 @@ it("shows a failed ordinary request without exposing its raw error or retrying",
   expect(mockEndTask).not.toHaveBeenCalled();
 });
 
-it("explains an expired plugin lease without claiming an engineering outcome", () => {
+it("does not duplicate a lease failure inside the composer owner", () => {
   mockRunError = new Error("409: leaseExpired");
   render(view());
-  expect(screen.getByRole("alert")).toHaveTextContent("插件连接状态已过期");
-  expect(screen.getByRole("alert")).toHaveTextContent("不要重复提交工程操作");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(screen.queryByText(/未执行|leaseExpired/)).not.toBeInTheDocument();
   expect(mockRefresh).not.toHaveBeenCalled();
 });
@@ -347,7 +374,9 @@ it("rehydrates the authoritative pending checkpoint once after a resume run erro
   expect(mockEndTask).not.toHaveBeenCalled();
   mockInterrupts = [pending("i1")]; // Only authoritative reload restores choices.
   result.rerender(view());
-  expect(screen.getByRole("button", { name: "结束任务" })).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "结束任务" }),
+  ).not.toBeInTheDocument();
 });
 
 it("does not refresh an unbound or still-loading thread error", () => {
@@ -496,10 +525,10 @@ it("submits every parallel interrupt in one response after all choices", async (
   expect(
     screen.queryByRole("button", { name: "提交审批决定" }),
   ).not.toBeInTheDocument();
-  fireEvent.click(screen.getAllByRole("button", { name: "允许一次" })[1]!);
-  await act(async () =>
-    fireEvent.click(screen.getByRole("button", { name: "提交审批决定" })),
-  );
+  await act(async () => {
+    fireEvent.click(screen.getAllByRole("button", { name: "允许一次" })[1]!);
+    fireEvent.click(screen.getAllByRole("button", { name: "允许一次" })[1]!);
+  });
   expect(mockRespondAll).toHaveBeenCalledTimes(1);
   expect(mockRespondAll).toHaveBeenCalledWith({
     i1: {
@@ -510,6 +539,31 @@ it("submits every parallel interrupt in one response after all choices", async (
     },
   });
   expect(mockRespond).not.toHaveBeenCalled();
+});
+it("retries a failed complete batch with the same ordered identities and locks duplicate final choices", async () => {
+  mockInterrupts = [pending("ordered", ["call-1", "call-2"])];
+  mockRespond.mockRejectedValueOnce(new Error("private-body"));
+  render(view());
+  fireEvent.click(screen.getAllByRole("button", { name: "拒绝" })[0]!);
+  expect(mockRespond).not.toHaveBeenCalled();
+  fireEvent.click(screen.getAllByRole("button", { name: "允许一次" })[1]!);
+  await screen.findByRole("alert");
+  expect(mockRespond).toHaveBeenCalledTimes(1);
+  expect(screen.getByText("已选择：拒绝")).toBeVisible();
+  expect(screen.queryByText("private-body")).not.toBeInTheDocument();
+  await act(async () => {
+    fireEvent.click(screen.getAllByRole("button", { name: "允许一次" })[1]!);
+    fireEvent.click(screen.getAllByRole("button", { name: "允许一次" })[1]!);
+  });
+  expect(mockRespond).toHaveBeenCalledTimes(2);
+  expect(mockRespond.mock.calls[1]).toEqual(mockRespond.mock.calls[0]);
+  expect(mockRespond.mock.calls[1]).toEqual([
+    { decisions: [{ type: "reject" }, { type: "approve" }] },
+    { interruptId: "ordered", namespace: [] },
+  ]);
+  expect(
+    screen.queryByRole("button", { name: "提交审批决定" }),
+  ).not.toBeInTheDocument();
 });
 it("keeps failed requests retryable without showing error bodies", async () => {
   mockInterrupts = [pending("i1")];
@@ -532,15 +586,10 @@ it("clears selections when the active Thread or interrupt changes", () => {
   mockInterrupts = [pending("i1", ["call-1", "call-2"])];
   const result = render(view());
   fireEvent.click(screen.getAllByRole("button", { name: "拒绝" })[0]!);
-  expect(screen.getAllByRole("button", { name: "拒绝" })[0]).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  expect(screen.getByText("已选择：拒绝")).toBeVisible();
   mockThreadId = "thread-b";
   result.rerender(view());
-  expect(
-    screen.getAllByRole("button", { name: "拒绝" })[0],
-  ).not.toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByText("已选择：拒绝")).not.toBeInTheDocument();
 });
 it("fails closed for mixed unsupported or duplicate interrupts", () => {
   mockInterrupts = [pending("i1"), { id: "unknown", value: { kind: "other" } }];
@@ -628,261 +677,6 @@ it("assigns the action owner to the real ancestor task, not other same-name task
   ).toBe(0);
 });
 
-it("ends the full paused interrupt group at its authoritative checkpoint without rejecting", async () => {
-  mockInterrupts = [pending("i2", ["call-2"]), pending("i1")];
-  const result = render(view());
-  await act(async () =>
-    fireEvent.click(screen.getByRole("button", { name: "结束任务" })),
-  );
-  expect(mockGetState).toHaveBeenCalledWith("thread-a");
-  expect(mockEndTask).toHaveBeenCalledWith({
-    threadId: "thread-a",
-    checkpointId: "cp-1",
-    interruptIds: ["i1", "i2"],
-    requestId: expect.any(String),
-  });
-  expect(mockRespond).not.toHaveBeenCalled();
-  expect(mockRespondAll).not.toHaveBeenCalled();
-  expect(mockRefresh).toHaveBeenCalledTimes(1);
-  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-  expect(screen.getAllByRole("button", { name: "拒绝" })[0]).toBeDisabled();
-  mockInterrupts = [];
-  result.rerender(view());
-  expect(screen.getByRole("textbox")).toBeInTheDocument();
-});
-
-it("locks Respond and new messages during ending and does not replay an unknown end", async () => {
-  mockInterrupts = [pending("i1")];
-  mockEndTask.mockImplementation(async (request) => ({
-    ...request,
-    status: "externalResultUnknown",
-  }));
-  render(view());
-  await act(async () =>
-    fireEvent.click(screen.getByRole("button", { name: "结束任务" })),
-  );
-  expect(screen.getByRole("status")).toHaveTextContent("核实");
-  expect(screen.getByRole("button", { name: "拒绝" })).toBeDisabled();
-  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "结束任务" }));
-  expect(mockEndTask).toHaveBeenCalledTimes(1);
-  expect(mockRefresh).not.toHaveBeenCalled();
-});
-
-it.each(["missing checkpoint", "changed group"])(
-  "rejects an end intent with %s",
-  async (reason) => {
-    mockInterrupts = [pending("i1")];
-    mockGetState.mockResolvedValue(
-      reason === "missing checkpoint"
-        ? { tasks: [{ interrupts: mockInterrupts }] }
-        : {
-            checkpoint: { checkpoint_id: "cp-new" },
-            tasks: [{ interrupts: [pending("i2")] }],
-          },
-    );
-    render(view());
-    await act(async () =>
-      fireEvent.click(screen.getByRole("button", { name: "结束任务" })),
-    );
-    expect(mockEndTask).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "拒绝" })).toBeEnabled();
-  },
-);
-
-it.each(["read", "end"])(
-  "discards late %s results after switching Thread",
-  async (stage) => {
-    let resolve!: (value: unknown) => void;
-    const delayed = new Promise((done) => {
-      resolve = done;
-    });
-    mockInterrupts = [pending("i1")];
-    const result = render(view());
-    // Complete the read-only SDK-projection check before delaying EndTask's own read.
-    await act(async () => {});
-    if (stage === "read") mockGetState.mockReturnValueOnce(delayed);
-    else mockEndTask.mockReturnValueOnce(delayed);
-    await act(async () =>
-      fireEvent.click(screen.getByRole("button", { name: "结束任务" })),
-    );
-    mockThreadId = "thread-b";
-    mockInterrupts = [pending("i2")];
-    result.rerender(view());
-    await act(async () =>
-      resolve(
-        stage === "read"
-          ? {
-              checkpoint: { checkpoint_id: "cp-1" },
-              tasks: [{ interrupts: [pending("i1")] }],
-            }
-          : { threadId: "thread-a", requestId: "old", status: "ended" },
-      ),
-    );
-    if (stage === "read") expect(mockEndTask).not.toHaveBeenCalled();
-    expect(mockRefresh).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "拒绝" })).toBeEnabled();
-  },
-);
-
-it("discards a late end after the connection runtime changes", async () => {
-  let resolve!: (value: unknown) => void;
-  mockInterrupts = [pending("i1")];
-  mockEndTask.mockReturnValueOnce(
-    new Promise((done) => {
-      resolve = done;
-    }),
-  );
-  const result = render(view());
-  await act(async () =>
-    fireEvent.click(screen.getByRole("button", { name: "结束任务" })),
-  );
-  const replacement = { endTask: jest.fn(), refresh: jest.fn() };
-  result.rerender(
-    <ApprovalPresentation taskRuntime={replacement}>
-      <textarea aria-label="Composer" />
-    </ApprovalPresentation>,
-  );
-  await act(async () =>
-    resolve({ status: "ended", threadId: "thread-a", requestId: "old" }),
-  );
-  expect(mockRefresh).not.toHaveBeenCalled();
-  expect(replacement.refresh).not.toHaveBeenCalled();
-});
-
-it("keeps transport-unknown and server-ending tasks locked without replay", async () => {
-  mockInterrupts = [pending("i1")];
-  mockEndTask.mockRejectedValueOnce(new Error("private-token"));
-  render(view());
-  await act(async () =>
-    fireEvent.click(screen.getByRole("button", { name: "结束任务" })),
-  );
-  expect(screen.getByRole("status")).toHaveTextContent("核实");
-  expect(screen.queryByText(/private-token/)).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "允许一次" })).toBeDisabled();
-  expect(mockRefresh).not.toHaveBeenCalled();
-});
-
-it.each([false, true])(
-  "continues only the exact accepted ending request when interrupts disappear=%s",
-  async (interruptsDisappear) => {
-    mockInterrupts = [pending("i1")];
-    mockEndTask.mockImplementationOnce(async (request) => ({
-      ...request,
-      status: "ending",
-    }));
-    const result = render(view());
-    await act(async () =>
-      fireEvent.click(screen.getByRole("button", { name: "结束任务" })),
-    );
-    const request = mockEndTask.mock.calls[0]![0];
-    expect(mockEndTask).toHaveBeenCalledTimes(1);
-    expect(mockRefresh).not.toHaveBeenCalled();
-    if (interruptsDisappear) {
-      mockInterrupts = [];
-      result.rerender(view());
-    }
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "拒绝" })).toBeDisabled();
-    const resume = screen.getByRole("button", { name: "继续结束任务" });
-    await act(async () => {
-      fireEvent.click(resume);
-      fireEvent.click(resume);
-    });
-    expect(mockEndTask).toHaveBeenCalledTimes(2);
-    expect(mockEndTask.mock.calls[1]![0]).toBe(request);
-    // One projection check and one exact EndTask admission read; Continue adds none.
-    expect(mockGetState).toHaveBeenCalledTimes(2);
-    expect(mockRefresh).toHaveBeenCalledTimes(1);
-    mockInterrupts = [];
-    result.rerender(view());
-    expect(screen.getByRole("textbox")).toBeInTheDocument();
-  },
-);
-
-it("never offers continuation after an accepted end becomes unknown", async () => {
-  mockInterrupts = [pending("i1")];
-  mockEndTask
-    .mockImplementationOnce(async (request) => ({
-      ...request,
-      status: "ending",
-    }))
-    .mockImplementationOnce(async (request) => ({
-      ...request,
-      status: "externalResultUnknown",
-    }));
-  render(view());
-  await act(async () =>
-    fireEvent.click(screen.getByRole("button", { name: "结束任务" })),
-  );
-  await act(async () =>
-    fireEvent.click(screen.getByRole("button", { name: "继续结束任务" })),
-  );
-  expect(
-    screen.queryByRole("button", { name: "继续结束任务" }),
-  ).not.toBeInTheDocument();
-  expect(screen.getByRole("status")).toHaveTextContent("核实");
-  expect(mockEndTask).toHaveBeenCalledTimes(2);
-  expect(mockRefresh).not.toHaveBeenCalled();
-});
-
-it("retries only authoritative reload after ended hydration fails", async () => {
-  mockInterrupts = [pending("i1")];
-  mockRefresh.mockImplementationOnce(async () => {
-    mockInterrupts = [];
-    throw new Error("load failed");
-  });
-  const result = render(view());
-  await act(async () =>
-    fireEvent.click(screen.getByRole("button", { name: "结束任务" })),
-  );
-  result.rerender(view());
-  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole("button", { name: "继续结束任务" }),
-  ).not.toBeInTheDocument();
-  await act(async () =>
-    fireEvent.click(screen.getByRole("button", { name: "重新加载任务状态" })),
-  );
-  expect(mockEndTask).toHaveBeenCalledTimes(1);
-  expect(mockRefresh).toHaveBeenCalledTimes(2);
-  expect(screen.getByRole("textbox")).toBeInTheDocument();
-});
-
-it.each(["Thread", "connection"])(
-  "discards a retained intent after leaving and returning to its %s",
-  async (identity) => {
-    mockInterrupts = [pending("i1")];
-    mockEndTask.mockImplementationOnce(async (request) => ({
-      ...request,
-      status: "ending",
-    }));
-    const result = render(view());
-    await act(async () =>
-      fireEvent.click(screen.getByRole("button", { name: "结束任务" })),
-    );
-    mockInterrupts = [];
-    if (identity === "Thread") mockThreadId = "thread-b";
-    result.rerender(
-      <ApprovalPresentation
-        taskRuntime={
-          identity === "connection" ? { ...taskRuntime } : taskRuntime
-        }
-      >
-        <textarea aria-label="Composer" />
-      </ApprovalPresentation>,
-    );
-    mockThreadId = "thread-a";
-    result.rerender(view());
-    expect(
-      screen.queryByRole("button", { name: "继续结束任务" }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole("textbox")).toBeInTheDocument();
-    expect(mockEndTask).toHaveBeenCalledTimes(1);
-  },
-);
-
 const recoveredRequest = {
   threadId: "thread-a",
   checkpointId: "original-checkpoint",
@@ -896,27 +690,26 @@ const recoveredResult = (
   requestId: recoveredRequest.requestId,
   status,
 });
-it("recovers an ending owner without interrupts and continues the exact accepted request", async () => {
+it("reads an already-ending owner without exposing a second termination control or replaying it", async () => {
   const readEndTask = jest.fn().mockResolvedValue({
     threadId: "thread-a",
     result: recoveredResult("ending"),
     continuation: recoveredRequest,
   });
-  const runtime = { ...taskRuntime, readEndTask };
   render(
-    <ApprovalPresentation taskRuntime={runtime}>
+    <ApprovalPresentation taskRuntime={{ ...taskRuntime, readEndTask }}>
       <textarea aria-label="Composer" />
     </ApprovalPresentation>,
   );
-  const continueButton = await screen.findByRole("button", {
-    name: "继续结束任务",
-  });
-  await act(async () => fireEvent.click(continueButton));
+  expect(
+    await screen.findByText("任务结束请求仍在结算，请先核实任务状态。"),
+  ).toBeInTheDocument();
   expect(readEndTask).toHaveBeenCalledTimes(1);
-  expect(readEndTask).toHaveBeenCalledWith("thread-a", expect.any(AbortSignal));
-  expect(mockEndTask).toHaveBeenCalledWith(recoveredRequest);
-  expect(mockGetState).not.toHaveBeenCalled();
-  expect(mockRefresh).toHaveBeenCalledTimes(1);
+  expect(
+    screen.queryByRole("button", { name: /结束任务/ }),
+  ).not.toBeInTheDocument();
+  expect(mockEndTask).not.toHaveBeenCalled();
+  expect(mockRespond).not.toHaveBeenCalled();
 });
 it("shows recovered unknown state without replay or approval submission", async () => {
   mockInterrupts = [pending("i1")];
@@ -1142,7 +935,7 @@ it("reads the owner again after navigating through an unhydrated other Thread", 
   mockLoading = false;
   result.rerender(element());
   expect(
-    await screen.findByRole("button", { name: "继续结束任务" }),
+    await screen.findByText("任务结束请求仍在结算，请先核实任务状态。"),
   ).toBeInTheDocument();
   expect(readEndTask).toHaveBeenCalledTimes(2);
 });

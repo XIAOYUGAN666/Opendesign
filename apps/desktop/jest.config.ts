@@ -19,6 +19,8 @@ const config: Config = {
 // Exercise the real Markdown and official LangChain view modules in jsdom.
 // Published ESM uses the existing Next/SWC transform rather than the CJS loader.
 const esmModules = [
+  "@tanstack[+/][^/]+",
+  "alien-signals",
   "@assistant-ui[+/]react-langchain",
   "@assistant-ui[+/]react-lexical",
   "@lexical[+/][^/]+",

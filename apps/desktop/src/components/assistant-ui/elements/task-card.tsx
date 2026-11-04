@@ -12,11 +12,7 @@ import { cn } from "@/lib/utils";
 import { mono, paper } from "./surfaces";
 
 export type TaskCardState =
-  | "working"
-  | "waiting"
-  | "done"
-  | "failed"
-  | "cancelled";
+  "working" | "waiting" | "done" | "failed" | "cancelled";
 
 const isRenderable = (node: ReactNode) =>
   node !== undefined && node !== null && node !== false && node !== true;
@@ -32,7 +28,10 @@ export function TaskStateIcon({
     return (
       <CheckIcon
         aria-hidden
-        className={cn("size-3.5 shrink-0 text-emerald-500", className)}
+        className={cn(
+          "size-3.5 shrink-0 text-[var(--ds-icon-success)]",
+          className,
+        )}
       />
     );
   }
@@ -130,7 +129,7 @@ export function TaskCard({
       >
         <TaskStateIcon state={state} />
         <span className="sr-only">{state}</span>
-        <span className="min-w-0 flex-1 truncate text-[13.5px]">{label}</span>
+        <span className="min-w-0 flex-1 truncate text-body">{label}</span>
         {meta !== undefined && (
           <span
             className={cn(
@@ -177,7 +176,7 @@ export function TaskCard({
       {isRenderable(result) && (
         <div
           data-slot="task-card-result"
-          className="border-border/60 text-foreground/70 border-t px-3.5 py-2 text-xs leading-relaxed"
+          className="border-border/60 text-[var(--ds-text)] border-t px-3.5 py-2 text-xs leading-relaxed"
         >
           {result}
         </div>

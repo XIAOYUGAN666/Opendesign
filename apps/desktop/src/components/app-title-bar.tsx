@@ -26,7 +26,7 @@ export function TitleBar({ controls: providedControls }: TitleBarProps = {}) {
   return (
     <header
       aria-label="窗口标题栏"
-      className="bg-card flex h-10 shrink-0 items-center border-b border-border"
+      className="bg-card flex h-[var(--window-titlebar-height)] shrink-0 items-center border-b border-border"
       data-tauri-drag-region
     >
       <div className="px-3 text-sm font-medium" data-tauri-drag-region>
@@ -61,7 +61,7 @@ export function TitleBar({ controls: providedControls }: TitleBarProps = {}) {
         </Button>
         <Button
           aria-label="关闭窗口"
-          className="h-full w-11 rounded-none hover:bg-destructive hover:text-white"
+          className="h-full w-11 rounded-none hover:bg-destructive hover:text-[var(--ds-text-inverse)]"
           onClick={() => void controls.close()}
           size="icon"
           variant="ghost"

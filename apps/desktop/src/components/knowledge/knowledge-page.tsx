@@ -10,6 +10,7 @@ import {
 import { useApiServerRuntime } from "@/components/api-server-provider";
 import { KnowledgeList } from "./catalog/knowledge-list";
 import { KnowledgeFormDialog } from "./catalog/knowledge-form-dialog";
+import { KnowledgeEmptyState } from "./catalog/knowledge-empty-state";
 import { KnowledgeHeader } from "./detail/knowledge-header";
 import { DocumentTable } from "./detail/document-table";
 import { SourceDialog } from "./ingestion/source-dialog";
@@ -18,7 +19,7 @@ import { DocumentReader } from "./reader/document-reader";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Toaster, toast } from "@/components/ui/toast";
+import { toast } from "@/components/ui/toast";
 import {
   Select,
   SelectTrigger,
@@ -66,11 +67,7 @@ class PartialOperation extends Error {
   }
 }
 export function KnowledgePage() {
-  return (
-    <Toaster>
-      <KnowledgeContent />
-    </Toaster>
-  );
+  return <KnowledgeContent />;
 }
 function KnowledgeContent() {
   const router = useRouter(),
@@ -127,7 +124,8 @@ function KnowledgeContent() {
         toast.update(id, {
           title: completed === false ? "已取消" : `${label}成功`,
           type: completed === false ? "info" : "success",
-          timeout: 3500,
+          timeout: 0,
+          data: { autoDismiss: true },
         });
       } catch (error) {
         toast.update(id, {
@@ -136,7 +134,7 @@ function KnowledgeContent() {
               ? `部分操作未完成：${error.count} 项`
               : `${label}失败，请重试`,
           type: error instanceof PartialOperation ? "warning" : "error",
-          timeout: 6000,
+          timeout: 0,
         });
         throw error;
       }
@@ -227,7 +225,7 @@ function KnowledgeContent() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-medium">
               全部知识库
-              <Badge variant="secondary">{catalog.bases.length}</Badge>
+              <Badge variant="count">{catalog.bases.length}</Badge>
             </div>
             <Select
               value={sort}
@@ -263,6 +261,10 @@ function KnowledgeContent() {
             </Button>
           ) : catalog.phase === "loading" && !catalog.bases.length ? (
             <Skeleton className="h-40" />
+          ) : !catalog.bases.length ? (
+            <KnowledgeEmptyState />
+          ) : !bases.length ? (
+            <KnowledgeEmptyState noMatch />
           ) : (
             <KnowledgeList
               bases={bases}
@@ -279,7 +281,11 @@ function KnowledgeContent() {
                 try {
                   await catalog.reorder(ids);
                 } catch (error) {
-                  toast.add({ title: "排序保存失败", type: "error" });
+                  toast.add({
+                    title: "排序保存失败",
+                    type: "error",
+                    timeout: 0,
+                  });
                   throw error;
                 }
               }}
@@ -322,6 +328,8 @@ function KnowledgeContent() {
                       toast.add({
                         title: "文件已接收，开始处理",
                         type: "info",
+                        timeout: 0,
+                        data: { autoDismiss: true },
                       });
                     }
                   }}
@@ -333,7 +341,12 @@ function KnowledgeContent() {
                     });
                     ingestions.upsert([job]);
                     await detail.reload();
-                    toast.add({ title: "来源已接收，开始处理", type: "info" });
+                    toast.add({
+                      title: "来源已接收，开始处理",
+                      type: "info",
+                      timeout: 0,
+                      data: { autoDismiss: true },
+                    });
                   }}
                 />
               }
@@ -433,6 +446,7 @@ function KnowledgeContent() {
           key={target.id}
           mode="rename"
           initialName={target.name}
+          draftId={target.id}
           open
           onOpenChange={(open) => {
             if (!open) setRename(null);

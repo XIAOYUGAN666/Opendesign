@@ -398,6 +398,14 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             update["workspace_draft"] = (
                 storage_value() if callable(storage_value) else None
             )
+            # Lazy workspace admission refreshes the existing run scope, while
+            # tool request state is only a request-local view. Publish that
+            # same authority together with its sealed draft before HITL pauses.
+            refreshed = getattr(self.workspace_scope, "effective_run_context", None)
+            if refreshed is not None:
+                update["effective_run_context"] = EffectiveRunContext.model_validate(
+                    refreshed
+                ).storage_value()
         return ExtendedModelResponse(
             model_response=response,
             command=Command(update=update),

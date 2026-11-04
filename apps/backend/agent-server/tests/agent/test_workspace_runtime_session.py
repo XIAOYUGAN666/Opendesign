@@ -154,9 +154,12 @@ class FakeApi:
         )
         self.task_commit_state: str | None = "applied"
         self.commit_requests: list[dict[str, object]] = []
+        self.stage_requests: list[dict[str, object]] = []
+        self.acquire_requests: list[dict[str, object]] = []
 
     async def acquire_workspace_run_lease(self, **_kwargs: object) -> WorkspaceLease:
         self.calls.append("acquire")
+        self.acquire_requests.append(_kwargs)
         return self.lease
 
     async def capture_workspace_snapshot(self, _lease_id: UUID) -> WorkspaceSnapshot:
@@ -223,8 +226,11 @@ class FakeApi:
         if self.apply_error is not None:
             raise WorkspaceExecutionSessionError(self.apply_error)
 
-    async def stage_workspace_task_overlay(self, _task_id: UUID, **kwargs: object):
+    async def stage_workspace_task_overlay(
+        self, _task_id: UUID, *, lease_id: UUID, **kwargs: object
+    ):
         self.calls.append("task-stage")
+        self.stage_requests.append({"lease_id": lease_id, **kwargs})
         operation = kwargs["operations"][0]
         return uuid4(), {
             operation.client_operation_id: (uuid4(), True)
@@ -428,14 +434,16 @@ async def test_pending_approval_seals_task_overlay_before_interrupting_lease() -
         result_sha256="a" * 64,
         result_size_bytes=6,
     )
+    physical_run_id, logical_run_id = uuid4(), uuid4()
+    assert physical_run_id != logical_run_id
     session = await WorkspaceExecutionSession.open_task(
         api=api,
         lifecycle=lifecycle,
         synchronizer=FakeSynchronizer(result(operation)),
         workspace_id=api.workspace_id,
         thread_id=api.thread_id,
-        run_id=uuid4(),
-        logical_run_id=uuid4(),
+        run_id=physical_run_id,
+        logical_run_id=logical_run_id,
         workspace_binding_version=1,
         network_mode="offline",
         permission_profile_revision=7,
@@ -448,6 +456,10 @@ async def test_pending_approval_seals_task_overlay_before_interrupting_lease() -
     assert reference.task_id == api.task_id
     assert reference.overlay_version == 1
     assert reference.interrupt_id == "approval-1"
+    assert api.acquire_requests[0]["run_id"] == physical_run_id
+    assert reference.logical_run_id == logical_run_id
+    assert api.stage_requests[0]["logical_run_id"] == logical_run_id
+    assert api.stage_requests[0].get("lease_id") == api.lease.lease_id
     assert api.calls[-4:] == ["task-stage", "task-upload", "task-seal", "interrupt"]
     assert "task-commit" not in api.calls
     assert lifecycle.interrupt_calls

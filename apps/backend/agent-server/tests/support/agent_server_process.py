@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
+import errno
 import json
 import os
+import re
 import secrets
 import shutil
 import signal
@@ -158,10 +160,78 @@ def _port_accepts_connections(port: int) -> bool:
         return connection.connect_ex(("127.0.0.1", port)) == 0
 
 
+def _windows_unavailable_tcp_ranges() -> tuple[tuple[int, int], ...]:
+    def query(kind: str) -> str:
+        return subprocess.run(
+            ["netsh.exe", "interface", "ipv4", "show", kind, "protocol=tcp"],
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=STOP_TIMEOUT_SECONDS,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        ).stdout
+
+    dynamic = [
+        int(value)
+        for value in re.findall(
+            r":\s*(\d+)\s*$", query("dynamicportrange"), re.MULTILINE
+        )
+    ]
+    if (
+        len(dynamic) != 2
+        or dynamic[0] < 1
+        or dynamic[1] < 1
+        or dynamic[0] + dynamic[1] - 1 > 65535
+    ):
+        raise RuntimeError("Cannot determine Windows dynamic TCP port range.")
+    excluded = query("excludedportrange")
+    if not re.search(r"^-{3,}", excluded, re.MULTILINE):
+        raise RuntimeError("Cannot determine Windows excluded TCP port ranges.")
+    ranges = [(dynamic[0], dynamic[0] + dynamic[1] - 1)]
+    for start_text, end_text in re.findall(
+        r"^\s*(\d+)\s+(\d+)\s*\*?\s*$", excluded, re.MULTILINE
+    ):
+        start, end = int(start_text), int(end_text)
+        if not 1 <= start <= end <= 65535:
+            raise RuntimeError("Invalid Windows excluded TCP port range.")
+        ranges.append((start, end))
+    return tuple(ranges)
+
+
 def _reserve_loopback_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-        listener.bind(("127.0.0.1", 0))
-        return int(listener.getsockname()[1])
+    if os.name != "nt":
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+            listener.bind(("127.0.0.1", 0))
+            return int(listener.getsockname()[1])
+
+    unavailable = _windows_unavailable_tcp_ranges()
+    candidates = [
+        port
+        for port in range(1024, 65536)
+        if not any(start <= port <= end for start, end in unavailable)
+    ]
+    if not candidates:
+        raise RuntimeError("No eligible Windows TCP port for a test server.")
+    offset = secrets.randbelow(len(candidates))
+    for index in range(len(candidates)):
+        port = candidates[(offset + index) % len(candidates)]
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+            # Windows REUSEADDR may steal another listener's address. Probe with
+            # exclusive ownership, outside outbound allocation/excluded ranges.
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            try:
+                listener.bind(("127.0.0.1", port))
+                listener.listen(1)
+            except OSError as error:
+                if error.errno not in {errno.EACCES, errno.EADDRINUSE, 10013, 10048}:
+                    raise
+                continue
+            # The CLI accepts only a numeric port, not this socket. This probe
+            # cannot promise atomic handoff; a later child bind failure surfaces.
+            return port
+    raise RuntimeError("No bindable Windows TCP port for a test server.")
 
 
 def _bounded_output(path: Path) -> str:

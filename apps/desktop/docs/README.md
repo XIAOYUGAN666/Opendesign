@@ -1,6 +1,6 @@
 # Desktop Host 文档
 
-最后文档复核：2026-10-07（核对 source/config/test 入口，未重新执行产品验收）
+最后文档复核：2026-11-04（核对设计系统三层、source/config/test 入口和实际右侧栏路径；完整产品验收状态分别记录）
 
 `apps/desktop` 是 OpenDesign 的 Windows Desktop Host。Next.js App Router Frontend 静态导出到 `out/`，由 Tauri v2 加载；Tauri 拥有窗口权限、开发态 Agent/API lifecycle 和插件 Host lifecycle。
 
@@ -25,6 +25,8 @@
 - [当前架构](architecture.md)：Root Layout、nested layout、Parallel Route、assistant-ui 与 runtime owner。
 - [Frontend 工程规范](frontend-engineering.md)：目录、依赖方向、Client Component 和验证门禁。
 - [Design System](design-system.md)：Tailwind、shadcn、assistant-ui、主题与组件来源。
+- [设计系统 Foundations](design-system-foundations.md)：ADS 基础准则、同源全量 token 参考与独立基础代码；组件层和页面采用的接通状态分别记录。
+- [设计系统 Components](design-system-components.md)：ADS 组件准则、共享 shadcn 基础组件的样式、状态、公共目录和验证范围。
 - [Tauri 工程规范](tauri-engineering.md)：Rust command、权限、process 和 IPC 边界。
 - [仓库当前架构](../../../docs/architecture/overview.md)：跨 Desktop、Agent Server、Provider 的所有权。
 
@@ -32,9 +34,9 @@
 
 ```text
 src/app/layout.tsx                         # 唯一 Root Layout
-src/app/(chat)/layout.tsx                  # children + @artifact named slot
+src/app/(chat)/layout.tsx                  # children + @sidepanel named slot
 src/app/(chat)/(conversation)/page.tsx     # `/` 对话页面
-src/app/(chat)/@artifact/page.tsx          # 产物占位页面
+src/app/(chat)/@sidepanel/page.tsx          # 按需只读子会话页面
 src/app/(knowledge)/knowledge/page.tsx     # `/knowledge` 知识库
 src/app/plugins/{layout,page}.tsx         # `/plugins` 插件目录
 src/app/plugins/skills/page.tsx           # `/plugins/skills` 技能目录
@@ -43,7 +45,7 @@ src/components/app-sidebar.tsx             # shadcn 主侧边栏与 Thread List
 src/components/MyAssistant.tsx             # 唯一 assistant-ui runtime/provider + Thread
 src/components/api-server-provider.tsx     # Workspace/Knowledge 共用 API lifecycle
 src/components/plugins/plugins/plugin-runtime-provider.tsx # 插件 Host 状态投影
-src/components/chat/                       # conversation/artifact route 组件
+src/components/chat/                       # conversation/sidepanel route 组件
 src/components/knowledge/                  # 知识库产品组合
 src/components/plugins/                    # 插件与技能产品组合
 src/hooks/use-agent-server-lifecycle.ts     # lifecycle presentation hook
@@ -71,7 +73,7 @@ Tauri development 会启动 Next dev；Desktop application setup 启动并在进
 
 ## 当前限制
 
-- 当前页面为 `/`、`/knowledge`、`/plugins`、`/plugins/skills`；Settings 和真实产物 data/preview 仍缺失。
+- 当前页面为 `/`、`/knowledge`、`/plugins`、`/plugins/skills`；Settings 和独立工程产物视图仍缺失。
 - Thread List、项目编辑、工具活动和 Approval Card 已有产品接线；附件、插件和技能的逐项成熟度及原生限制见[当前状态](../../../docs/status.md)。本页不把已有测试文件视为本轮测试通过。
 - 官方 Composer 引用菜单的读屏关联、大规模列表和原生输入兼容限制仍需按[工程规范](frontend-engineering.md#composer-引用组合与兼容边界)验收。
 - production packaging 与生产持久化不能由静态构建、浏览器 fixture 或受控重启替代。

@@ -97,10 +97,10 @@ test.describe("Next.js App Router chat", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
 
     await expect(
-      page.getByRole("complementary", { name: "产物区域" }),
+      page.getByRole("complementary", { name: "子智能体会话" }),
     ).toHaveCount(0);
     await expect(
-      page.getByRole("separator", { name: "调整对话与产物区域宽度" }),
+      page.getByRole("separator", { name: "调整对话与右侧栏宽度" }),
     ).toHaveCount(0);
 
     const appContentBox = await appContent.boundingBox();
@@ -277,9 +277,9 @@ test.describe("Next.js App Router chat", () => {
     const composer = page.getByRole("textbox", { name: "消息输入框" });
     const sendButton = page.getByRole("button", { name: "发送消息" });
     const stopButton = page.getByRole("button", { name: "停止生成" });
-    const artifact = page.getByRole("complementary", { name: "产物区域" });
+    const sidepanel = page.getByRole("complementary", { name: "子智能体会话" });
     const separator = page.getByRole("separator", {
-      name: "调整对话与产物区域宽度",
+      name: "调整对话与右侧栏宽度",
     });
 
     await expect(
@@ -290,7 +290,7 @@ test.describe("Next.js App Router chat", () => {
     ).toBeVisible();
     await expect(appContent).toBeVisible();
     await expect(conversation).toBeVisible();
-    await expect(artifact).toHaveCount(0);
+    await expect(sidepanel).toHaveCount(0);
     await expect(separator).toHaveCount(0);
     await expect(composer).toBeEnabled();
     await expect(sendButton).toBeDisabled();
@@ -325,19 +325,17 @@ test.describe("Next.js App Router chat", () => {
     await expect(stopButton).toHaveCount(0);
     await expect(composer).toBeEnabled();
 
-    await page.getByRole("button", { name: "打开产物区域" }).click();
-    await expect(artifact).toBeVisible();
-    await expect(artifact).toContainText(
-      "对话产生的文件和可审查结果将在这里显示。",
-    );
+    await page.getByRole("button", { name: "打开右侧栏" }).click();
+    await expect(sidepanel).toBeVisible();
+    await expect(sidepanel).toContainText("尚未选择子智能体");
     await expect(separator).toBeVisible();
 
-    const widthBefore = (await artifact.boundingBox())?.width;
+    const widthBefore = (await sidepanel.boundingBox())?.width;
     expect(widthBefore).toBeDefined();
     await separator.focus();
     await page.keyboard.press("ArrowLeft");
     await expect
-      .poll(async () => (await artifact.boundingBox())?.width)
+      .poll(async () => (await sidepanel.boundingBox())?.width)
       .not.toBe(widthBefore);
 
     await composer.fill("取消后再次发送");
@@ -454,9 +452,9 @@ test.describe("Next.js App Router chat", () => {
     const composer = page.getByRole("textbox", { name: "消息输入框" });
     const sendButton = page.getByRole("button", { name: "发送消息" });
     const navigation = page.getByRole("navigation", { name: "主导航" });
-    const artifact = page.getByRole("complementary", { name: "产物区域" });
+    const sidepanel = page.getByRole("complementary", { name: "子智能体会话" });
     const separator = page.getByRole("separator", {
-      name: "调整对话与产物区域宽度",
+      name: "调整对话与右侧栏宽度",
     });
 
     await composer.fill("侧边栏恢复测试");
@@ -487,7 +485,7 @@ test.describe("Next.js App Router chat", () => {
     await expect(
       conversation.locator('[data-slot="empty-state"]'),
     ).toBeVisible();
-    await expect(artifact).toHaveCount(0);
+    await expect(sidepanel).toHaveCount(0);
     await expect(separator).toHaveCount(0);
     await expect
       .poll(
@@ -505,7 +503,7 @@ test.describe("Next.js App Router chat", () => {
         .locator('[data-slot="aui_user-message-root"]')
         .getByText("侧边栏恢复测试", { exact: true }),
     ).toBeVisible();
-    await expect(artifact).toHaveCount(0);
+    await expect(sidepanel).toHaveCount(0);
     await expect(separator).toHaveCount(0);
 
     await page.reload();

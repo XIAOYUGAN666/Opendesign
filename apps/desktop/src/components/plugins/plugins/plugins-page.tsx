@@ -124,7 +124,7 @@ function PluginsPageContent() {
       <main className="h-full min-h-0">
         <div className="h-full min-h-0">
           {pluginFixtureLabel ? (
-            <p role="note" className="mb-4 text-sm text-muted-foreground">
+            <p role="note" className="mb-4 text-body text-muted-foreground">
               {pluginFixtureLabel}
             </p>
           ) : null}
@@ -207,7 +207,7 @@ function PluginsPageContent() {
           />
           {pluginFixtureLabel ? (
             <p
-              className="rounded-md border border-dashed p-3 text-sm"
+              className="rounded-[var(--ds-radius-small)] border border-dashed p-3 text-body"
               role="note"
             >
               {pluginFixtureLabel}

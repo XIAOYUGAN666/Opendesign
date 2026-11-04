@@ -142,9 +142,13 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
   const threadId = input?.threadId ?? stream?.threadId;
   const messages = useAuiState((state) => state.thread.messages);
   const runtimeRunning = useAuiState((state) => state.thread.isRunning);
+  const runtimeLoading = useAuiState((state) => state.thread.isLoading);
   const isRunning = input
     ? input.isRunning
     : runtimeRunning || !!stream?.isLoading;
+  const isLoading = input
+    ? input.isLoading
+    : runtimeLoading || !!stream?.isLoading;
   const rootPending = useLangChainInterrupts().length > 0;
   const rootError = useLangChainError();
   const pending = input ? input.pending : rootPending;
@@ -407,6 +411,7 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
       isRunning,
       pending,
       error,
+      isLoading,
       messages,
       lastUserIndex,
       latestRun,
@@ -419,6 +424,7 @@ function useDerivedRunFacts(input?: ActivityScopeInput) {
     isRunning,
     pending,
     error,
+    isLoading,
     messages,
     lastUserIndex,
     latestRun,
@@ -649,6 +655,28 @@ function formatRunElapsed(ms: number) {
     ? `${seconds}秒`
     : `${Math.floor(seconds / 60)}分${seconds % 60}秒`;
 }
+function RunRequestError({ error }: { error: unknown }) {
+  return (
+    <p
+      role="alert"
+      data-slot="run-request-error"
+      className="rounded-md border border-[var(--ds-border-danger)] bg-[var(--ds-background-danger)] p-3 text-body-small text-[var(--ds-text-danger)]"
+    >
+      {error instanceof Error && error.message === "409: leaseExpired"
+        ? "插件连接状态已过期，当前请求未完成。请先核实连接与任务状态，不要重复提交工程操作。"
+        : "运行请求失败，请先核实任务状态；工程结果未知时不要重复操作。"}
+    </p>
+  );
+}
+
+function hasRequestError(facts: Facts) {
+  return (
+    Boolean(facts.error) &&
+    !facts.isRunning &&
+    !facts.isLoading &&
+    !facts.pending
+  );
+}
 function ActivityFrame({
   run,
   facts,
@@ -736,6 +764,14 @@ function ActivityFrame({
           : formatRunElapsed(elapsed)
       }
       entries={entries}
+      attention={
+        hasRequestError(facts) &&
+        run === facts.latestRun &&
+        (!run.userMessageId ||
+          facts.messages[facts.lastUserIndex]?.id === run.userMessageId) ? (
+          <RunRequestError error={facts.error} />
+        ) : undefined
+      }
       open={lockedOpen || disclosure.isOpen(identity)}
       onOpenChange={(open) => {
         if (!lockedOpen) disclosure.setOpen(identity, open);
@@ -847,6 +883,19 @@ export function RootUserMessage({
         />
       ))}
       {pending && <PendingActivity />}
+      {index === facts.lastUserIndex &&
+        hosted.length === 0 &&
+        (!facts.latestRun || !!facts.latestRun.userMessageId) &&
+        hasRequestError(facts) && (
+          <RunActivity
+            status="error"
+            statusLabel="运行失败"
+            entries={[]}
+            open={false}
+            onOpenChange={() => {}}
+            attention={<RunRequestError error={facts.error} />}
+          />
+        )}
     </>
   );
 }
@@ -872,6 +921,16 @@ export function RunActivityHost({
     <>
       {run && !run.userMessageId && !facts.anchors.has(run.logicalRunId) && (
         <ActivityFrame run={run} facts={facts} disclosure={disclosure} />
+      )}
+      {!run && facts.lastUserIndex < 0 && hasRequestError(facts) && (
+        <RunActivity
+          status="error"
+          statusLabel="运行失败"
+          entries={[]}
+          open={false}
+          onOpenChange={() => {}}
+          attention={<RunRequestError error={facts.error} />}
+        />
       )}
       {children}
     </>

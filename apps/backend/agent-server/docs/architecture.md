@@ -88,7 +88,9 @@ protocol-v2 `input.respond` 在 Agent boundary 内转成官方 runs contract 并
 
 审批恢复只依赖同一 Thread 的冻结上下文、当前 binding 与可选 durable task/draft；默认权限变化不参与旧审批的授权判断。E2B 可按原冻结网络策略重建，保留实例不是恢复前提。决定 body 限制 64 KiB，内部 state response 限制 8 MiB；读取失败保持拒绝。
 
-本地 LangGraph dev runtime 的受控 checkpoint/restart 与生产崩溃持久性分开验证。同步 durability 不能证明断电时文件已落盘；生产 PostgreSQL persistence、多 worker CAS 和未知外部软件结果的恢复仍是独立门禁。
+Task overlay stage 请求同时携带当前 session 的 `leaseId` 与原任务的 `logicalRunId`：API 以明确 lease 校验 Thread／Workspace／binding 和活动状态，并将 stage 锚定到该 lease；逻辑 ID 只保持审批／草稿的任务身份。lease 的 `run_id` 是物理 Server run ID，恢复请求可产生新的物理 run，不要求其与逻辑 ID 相等，也不把它重写成逻辑 ID。`DraftReference.logical_run_id` 保留原逻辑任务，不用 lease ID 或当前物理 run 替代。
+
+以上审批恢复还要求原逻辑配置 scope 仍存在于当前 Agent 进程。页面刷新或重新打开 Thread 不销毁该 scope；关闭 Desktop／重启 Agent 后，即使 checkpoint 仍能读取，缺失的 opaque scope 也按当前合同拒绝恢复，不重新捕获最新配置代替原授权。早期 Phase 6 的受控重启记录是当时实现的历史证据，不能替代当前 scope 边界。同步 durability 也不能证明断电时文件已落盘；生产 PostgreSQL persistence、多 worker CAS 和未知外部软件结果的恢复仍是独立门禁。
 
 ## 根运行展示注释与工具证据
 

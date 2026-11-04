@@ -22,7 +22,8 @@ test("workspace edits retain the bound conversation and survive reload", async (
     .waitFor();
 
   await page.mouse.move(900, 100);
-  await expect(action).toHaveCSS("opacity", "0");
+  // Object actions remain visible without hover under the shared ADS policy.
+  await expect(action).toHaveCSS("opacity", "1");
   await region
     .getByRole("button", { name: "目录编辑验收", exact: true })
     .hover();

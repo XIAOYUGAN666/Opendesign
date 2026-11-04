@@ -14,7 +14,7 @@ async function addTypographyFixture(page: Page) {
     fixture.innerHTML = `
       <h1 data-testid="mixed-heading">OpenDesign 中文排版系统</h1>
       <p data-testid="mixed-body" class="leading-relaxed">
-        Noto Sans SC 负责界面与正文。This deliberately long mixed-language sentence verifies that 中文、English、数字 2026 与标点 can wrap safely inside a narrow Desktop viewport without causing page-level horizontal overflow.
+        Atlassian Sans 与系统中文回退共同呈现界面。This deliberately long mixed-language sentence verifies that 中文、English、数字 2026 与标点 can wrap safely inside a narrow Desktop viewport without causing page-level horizontal overflow.
       </p>
       <p>运行 <code data-testid="inline-code">pnpm run build</code> 验证构建。</p>
       <pre data-testid="code-block"><code>// 中文注释\nconst artifactId = "artifact_01";</code></pre>
@@ -27,6 +27,13 @@ test("self-hosts the design-system sans and mono fonts across themes and widths"
   page,
 }) => {
   const fontRequests: string[] = [];
+  await page.route(
+    /https?:\/\/(?!127\.0\.0\.1(?::|\/)|localhost(?::|\/)).+/u,
+    async (route) => {
+      if (route.request().resourceType() === "font") await route.abort();
+      else await route.continue();
+    },
+  );
   page.on("request", (request) => {
     if (request.resourceType() === "font") {
       fontRequests.push(request.url());
@@ -50,22 +57,40 @@ test("self-hosts the design-system sans and mono fonts across themes and widths"
     .getByTestId("inline-code")
     .evaluate((element) => getComputedStyle(element).fontFamily);
 
-  expect(titleFont).toMatch(/Noto Sans SC/iu);
-  expect(headingFont).toMatch(/Noto Sans SC/iu);
-  expect(inlineCodeFont).toMatch(/Geist Mono/iu);
-  expect(inlineCodeFont).toMatch(/Noto Sans SC/iu);
+  expect(titleFont).toMatch(/Atlassian Sans/iu);
+  expect(headingFont).toMatch(/Atlassian Sans/iu);
+  expect(inlineCodeFont).toMatch(/Atlassian Mono/iu);
+  const loadedFamilies = await page.evaluate(() =>
+    [...document.fonts]
+      .filter((face) => face.status === "loaded")
+      .map((face) => face.family),
+  );
+  expect(loadedFamilies).toContain("Atlassian Sans");
+  expect(loadedFamilies).toContain("Atlassian Mono");
   expect(fontRequests.length).toBeGreaterThan(0);
 
   for (const requestUrl of fontRequests) {
     const url = new URL(requestUrl);
     expect(url.origin).toBe(new URL(page.url()).origin);
-    // Next development serves self-hosted next/font assets from a virtual
-    // same-origin endpoint; the static export check separately locks the
-    // production `_next/static/media` artifact path.
+    // Next devtools loads its own font inside its shadow UI. This is not a
+    // product font: installed Next owns this exact development-only endpoint.
+    if (url.pathname === "/__nextjs_font/geist-latin.woff2") continue;
     expect(url.pathname).toMatch(
-      /^\/(?:_next\/static\/media|__nextjs_font)\/.+\.woff2$/u,
+      /^\/fonts\/atlassian\/atlassian-(?:sans|mono)\.woff2$/u,
     );
   }
+  expect(
+    fontRequests.some(
+      (url) =>
+        new URL(url).pathname === "/fonts/atlassian/atlassian-sans.woff2",
+    ),
+  ).toBe(true);
+  expect(
+    fontRequests.some(
+      (url) =>
+        new URL(url).pathname === "/fonts/atlassian/atlassian-mono.woff2",
+    ),
+  ).toBe(true);
 
   const narrowBody = page.getByTestId("mixed-body");
   await expect(narrowBody).toBeVisible();

@@ -103,6 +103,17 @@ def test_task_draft_abandon_is_a_forward_migration(postgres_url: str) -> None:
         }
         assert "abandoned" in after["workspace_task_overlay_stages_state_check"]
         assert "abandoned" in after["workspace_task_overlay_stages_sealed_at_check"]
+        columns = {
+            row["name"]: row for row in inspect(engine).get_columns("workspace_task_overlay_stages")
+        }
+        assert columns["lease_id"]["nullable"] is True
+        lease_fk = next(
+            row
+            for row in inspect(engine).get_foreign_keys("workspace_task_overlay_stages")
+            if row["name"] == "workspace_task_overlay_stages_lease_fk"
+        )
+        assert lease_fk["constrained_columns"] == ["lease_id"]
+        assert lease_fk["referred_table"] == "workspace_run_leases"
     finally:
         engine.dispose()
 

@@ -55,14 +55,14 @@ export function KnowledgeFilter({
           <Button
             variant="outline"
             size="icon"
-            className="relative data-popup-open:bg-accent data-popup-open:text-brand"
+            className="relative"
             aria-label="筛选"
           />
         }
       >
         <ListFilterIcon />
         {count ? (
-          <Badge className="absolute -top-1 -right-1 min-w-4 px-1">
+          <Badge variant="count" className="absolute -top-1 -right-1">
             {count}
           </Badge>
         ) : null}
@@ -74,9 +74,7 @@ export function KnowledgeFilter({
         <div className="flex max-h-80 min-h-0 flex-col gap-5 overflow-y-auto pr-3 [scrollbar-gutter:stable]">
           {groups.map((group) => (
             <FieldSet key={group.key} className="gap-2">
-              <FieldLegend className="mb-1 text-xs text-muted-foreground">
-                {group.label}
-              </FieldLegend>
+              <FieldLegend className="mb-1">{group.label}</FieldLegend>
               {group.options.map((option) => (
                 <Field
                   orientation="horizontal"
@@ -99,7 +97,7 @@ export function KnowledgeFilter({
                   />
                   <FieldLabel
                     htmlFor={`${id}-${group.key}-${option.value}`}
-                    className="flex flex-1 justify-between font-normal"
+                    className="flex flex-1 justify-between"
                   >
                     <span>{option.label}</span>
                     <span className="text-xs tabular-nums text-muted-foreground">

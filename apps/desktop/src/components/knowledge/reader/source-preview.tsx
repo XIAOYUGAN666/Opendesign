@@ -88,7 +88,7 @@ function PdfPage({
     <div
       ref={root}
       data-page-index={index}
-      className="relative mx-auto shrink-0 bg-white shadow-sm"
+      className="relative mx-auto shrink-0 bg-white shadow-[var(--ds-shadow-raised)]"
       style={{ width, height: (width * size.height) / size.width }}
     >
       <canvas ref={canvas} aria-label={`原文第 ${index + 1} 页`} />
@@ -114,7 +114,7 @@ function PdfPage({
           return (
             <span
               key={i}
-              className="pointer-events-none absolute border border-brand/60 bg-brand/15"
+              className="pointer-events-none absolute border border-[var(--ds-border-selected)] bg-[var(--ds-background-selected)]/50"
               style={{
                 left: `${(bbox[0] / x) * 100}%`,
                 top: `${(bbox[1] / y) * 100}%`,
@@ -348,7 +348,7 @@ export function SourcePreview({
           ).find((node) => node.getBoundingClientRect().bottom > top);
           if (current) setPage(Number(current.dataset.pageIndex));
         }}
-        className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto bg-muted/40 p-5"
+        className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto bg-muted p-5"
         aria-label="完整原文预览"
       >
         {error ? (

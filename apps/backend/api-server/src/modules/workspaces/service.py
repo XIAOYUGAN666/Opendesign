@@ -321,6 +321,19 @@ class WorkspaceService:
             )
             if stage is None:
                 raise WorkspaceTaskOverlayStageNotFound()
+            exact_lease = await session.scalar(
+                select(WorkspaceRunLease)
+                .where(WorkspaceRunLease.id == stage.lease_id)
+                .with_for_update()
+            )
+            if (
+                exact_lease is None
+                or exact_lease.workspace_id != task.workspace_id
+                or exact_lease.thread_id != task.thread_id
+                or exact_lease.workspace_binding_id != task.workspace_binding_id
+                or exact_lease.workspace_binding_version != task.workspace_binding_version
+            ):
+                raise WorkspaceRunLeaseStateMismatch()
             if stage.state == WorkspaceTaskOverlayStageState.ABANDONED:
                 if stage.abandoned_blob_keys is None:
                     raise WorkspaceTaskStageConflict()
@@ -366,10 +379,8 @@ class WorkspaceService:
                         )
                     ).all()
                 )
-                exact_lease = next(
-                    (lease for lease in leases if lease.run_id == request.logical_run_id), None
-                )
-                if exact_lease is None or any(
+                lease_ids = {lease.id for lease in leases}
+                if any(item.lease_id not in lease_ids for item in stages) or any(
                     lease.state
                     not in {
                         WorkspaceRunLeaseState.INTERRUPTED,
@@ -584,14 +595,18 @@ class WorkspaceService:
                 operations = await self._task_overlay_stage_operations(session, existing.id)
                 return self._to_task_overlay_stage_view(existing, operations)
             lease = await session.scalar(
-                select(WorkspaceRunLease).where(
-                    WorkspaceRunLease.workspace_id == task.workspace_id,
-                    WorkspaceRunLease.thread_id == task.thread_id,
-                    WorkspaceRunLease.workspace_binding_version == task.workspace_binding_version,
-                    WorkspaceRunLease.run_id == request.logical_run_id,
-                )
+                select(WorkspaceRunLease)
+                .where(WorkspaceRunLease.id == request.lease_id)
+                .with_for_update()
             )
-            if lease is None or lease.state != WorkspaceRunLeaseState.ACTIVE:
+            if (
+                lease is None
+                or lease.workspace_id != task.workspace_id
+                or lease.thread_id != task.thread_id
+                or lease.workspace_binding_id != task.workspace_binding_id
+                or lease.workspace_binding_version != task.workspace_binding_version
+                or lease.state != WorkspaceRunLeaseState.ACTIVE
+            ):
                 raise WorkspaceRunLeaseStateMismatch()
             if request.expected_overlay_version != task.overlay_version:
                 raise WorkspaceTaskVersionMismatch()
@@ -619,6 +634,7 @@ class WorkspaceService:
             stage = WorkspaceTaskOverlayStage(
                 id=uuid4(),
                 task_id=task.id,
+                lease_id=lease.id,
                 expected_overlay_version=request.expected_overlay_version,
                 logical_run_id=request.logical_run_id,
                 interrupt_id=request.interrupt_id,
@@ -932,6 +948,7 @@ class WorkspaceService:
         task_blobs_to_clear = False
         copied_change_blobs: set[str] = set()
         change_request: WorkspaceChangeSetCreate | None = None
+        sealed_draft: WorkspaceTaskDraftReference | None = None
         overlay_entries: tuple[WorkspaceTaskOverlayEntry, ...] = ()
         lease_id = request.lease_id
         try:
@@ -958,6 +975,16 @@ class WorkspaceService:
                     .where(WorkspaceChangeSet.lease_id == lease.id)
                     .with_for_update()
                 )
+                generation = lease.sandbox_generation
+                if generation is None and request.draft_reference is not None:
+                    sealed_draft = request.draft_reference
+                    if sealed_draft.overlay_version != request.expected_overlay_version:
+                        raise WorkspaceTaskVersionMismatch()
+                    generation = await self._validate_sealed_draft_commit(
+                        session, task, lease, sealed_draft, existing=existing
+                    )
+                elif generation is None and existing is not None:
+                    raise WorkspaceRunLeaseStateMismatch()
                 if existing is not None:
                     changes = await self._changes_for_set(session, existing.id)
                     overlay_entries = await self._task_overlay_entries(session, task.id)
@@ -991,7 +1018,7 @@ class WorkspaceService:
                     if (
                         lease.state != WorkspaceRunLeaseState.ACTIVE
                         or lease.snapshot_id is None
-                        or lease.sandbox_generation is None
+                        or generation is None
                     ):
                         raise WorkspaceRunLeaseStateMismatch()
                     snapshot = await session.scalar(
@@ -1047,7 +1074,7 @@ class WorkspaceService:
                             workspace_binding_version=binding.binding_version,
                             lease_id=lease.id,
                             snapshot_id=snapshot.id,
-                            sandbox_generation=lease.sandbox_generation,
+                            sandbox_generation=generation,
                             state=WorkspaceChangeSetState.CONFLICTED,
                             expires_at=now + _CHANGESET_RETENTION,
                         )
@@ -1154,7 +1181,7 @@ class WorkspaceService:
                                 )
                         change_request = WorkspaceChangeSetCreate(
                             snapshot_id=snapshot.id,
-                            sandbox_generation=lease.sandbox_generation,
+                            sandbox_generation=generation,
                             operations=request_operations,
                         )
         except Exception:
@@ -1175,7 +1202,11 @@ class WorkspaceService:
         if change_request is None:
             raise WorkspaceApplyRecoveryRequired()
 
-        changeset_view = await self.stage_workspace_changeset(lease_id, change_request)
+        changeset_view = await self._stage_workspace_changeset(
+            lease_id,
+            change_request,
+            sealed_draft=(task_id, sealed_draft) if sealed_draft is not None else None,
+        )
         return await self._continue_task_commit(
             task_id,
             lease_id,
@@ -1649,10 +1680,23 @@ class WorkspaceService:
         lease_id: UUID,
         request: WorkspaceChangeSetCreate,
     ) -> WorkspaceChangeSetView:
+        return await self._stage_workspace_changeset(lease_id, request)
+
+    async def _stage_workspace_changeset(
+        self,
+        lease_id: UUID,
+        request: WorkspaceChangeSetCreate,
+        *,
+        sealed_draft: tuple[UUID, WorkspaceTaskDraftReference] | None = None,
+    ) -> WorkspaceChangeSetView:
         request_specs = tuple(
             self._request_change_spec(operation) for operation in request.operations
         )
         async with self._session_factory() as session, session.begin():
+            task = None
+            if sealed_draft is not None:
+                task, workspace, binding = await self._lock_workspace_task(session, sealed_draft[0])
+                await self._validate_workspace_task(session, task, workspace, binding, self._now())
             lease = await session.scalar(
                 select(WorkspaceRunLease).where(WorkspaceRunLease.id == lease_id).with_for_update()
             )
@@ -1663,6 +1707,12 @@ class WorkspaceService:
                 .where(WorkspaceChangeSet.lease_id == lease.id)
                 .with_for_update()
             )
+            if sealed_draft is not None and task is not None:
+                source_generation = await self._validate_sealed_draft_commit(
+                    session, task, lease, sealed_draft[1], existing=existing
+                )
+                if source_generation != request.sandbox_generation:
+                    raise WorkspaceRunLeaseStateMismatch()
             if existing is not None:
                 changes = await self._changes_for_set(session, existing.id)
                 if (
@@ -1725,7 +1775,8 @@ class WorkspaceService:
             await session.flush()
             session.add_all(changes)
             lease.state = WorkspaceRunLeaseState.STAGING
-            lease.sandbox_generation = request.sandbox_generation
+            if sealed_draft is None:
+                lease.sandbox_generation = request.sandbox_generation
             await session.flush()
             if not changes:
                 result, _ = await self._complete_changeset_if_uploaded(session, changeset)
@@ -2832,6 +2883,154 @@ class WorkspaceService:
             state=snapshot.state,
             manifest_digest=snapshot.manifest_digest,
         )
+
+    async def _validate_sealed_draft_commit(
+        self,
+        session: AsyncSession,
+        task: WorkspaceTask,
+        lease: WorkspaceRunLease,
+        reference: WorkspaceTaskDraftReference,
+        *,
+        existing: WorkspaceChangeSet | None,
+    ) -> int:
+        """Prove sealed bytes' origin; never claim a sandbox for the new apply lease."""
+        stage = await session.scalar(
+            select(WorkspaceTaskOverlayStage)
+            .where(
+                WorkspaceTaskOverlayStage.task_id == task.id,
+                WorkspaceTaskOverlayStage.logical_run_id == reference.logical_run_id,
+                WorkspaceTaskOverlayStage.interrupt_id == reference.interrupt_id,
+                WorkspaceTaskOverlayStage.expected_overlay_version == reference.overlay_version - 1,
+            )
+            .with_for_update()
+        )
+        if (
+            reference.task_id != task.id
+            or stage is None
+            or stage.state != WorkspaceTaskOverlayStageState.SEALED
+            or stage.sealed_at is None
+            or stage.lease_id is None
+        ):
+            raise WorkspaceTaskOverlayStageNotFound()
+        leases = tuple(
+            (
+                await session.scalars(
+                    select(WorkspaceRunLease)
+                    .where(
+                        WorkspaceRunLease.workspace_id == task.workspace_id,
+                        WorkspaceRunLease.thread_id == task.thread_id,
+                        WorkspaceRunLease.workspace_binding_id == task.workspace_binding_id,
+                        WorkspaceRunLease.workspace_binding_version
+                        == task.workspace_binding_version,
+                    )
+                    .with_for_update()
+                )
+            ).all()
+        )
+        source = next((item for item in leases if item.id == stage.lease_id), None)
+        if (
+            source is None
+            or source.id == lease.id
+            or source.state != WorkspaceRunLeaseState.INTERRUPTED
+            or source.snapshot_id is None
+            or source.sandbox_generation is None
+            or source.sandbox_generation <= 0
+            or source.created_at > stage.sealed_at
+            or lease.id not in {item.id for item in leases}
+            or lease.sandbox_generation is not None
+            or lease.created_at < stage.sealed_at
+            or any(
+                item.id != lease.id
+                and item.state
+                not in {
+                    WorkspaceRunLeaseState.INTERRUPTED,
+                    WorkspaceRunLeaseState.COMPLETED,
+                    WorkspaceRunLeaseState.ABORTED,
+                }
+                for item in leases
+            )
+        ):
+            raise WorkspaceRunLeaseStateMismatch()
+        snapshots = tuple(
+            (
+                await session.scalars(
+                    select(WorkspaceSnapshot).where(
+                        WorkspaceSnapshot.id.in_([source.snapshot_id, lease.snapshot_id]),
+                        WorkspaceSnapshot.workspace_id == task.workspace_id,
+                        WorkspaceSnapshot.workspace_binding_id == task.workspace_binding_id,
+                        WorkspaceSnapshot.workspace_binding_version
+                        == task.workspace_binding_version,
+                        WorkspaceSnapshot.state == WorkspaceSnapshotState.COMMITTED,
+                    )
+                )
+            ).all()
+        )
+        by_id = {snapshot.id: snapshot for snapshot in snapshots}
+        current_snapshot = by_id.get(lease.snapshot_id) if lease.snapshot_id is not None else None
+        if (
+            source.snapshot_id not in by_id
+            or current_snapshot is None
+            or current_snapshot.created_at < stage.sealed_at
+            or by_id[source.snapshot_id].created_at > stage.sealed_at
+        ):
+            raise WorkspaceSnapshotNotFound()
+        changesets = tuple(
+            (
+                await session.scalars(
+                    select(WorkspaceChangeSet)
+                    .where(WorkspaceChangeSet.lease_id.in_([item.id for item in leases]))
+                    .with_for_update()
+                )
+            ).all()
+        )
+        if any(
+            item.lease_id != lease.id
+            and (
+                item.lease_id == source.id
+                or item.state
+                not in {
+                    WorkspaceChangeSetState.APPLIED,
+                    WorkspaceChangeSetState.ABANDONED,
+                    WorkspaceChangeSetState.EXPIRED,
+                }
+            )
+            for item in changesets
+        ):
+            raise WorkspaceTaskStageConflict()
+        entries = await self._task_overlay_entries(session, task.id)
+        applied_receipt = (
+            existing is not None
+            and existing.state == WorkspaceChangeSetState.APPLIED
+            and not entries
+            and task.overlay_version == reference.overlay_version + 1
+        )
+        if not applied_receipt and (
+            task.overlay_version != reference.overlay_version
+            or task.base_snapshot_id != current_snapshot.id
+        ):
+            raise WorkspaceTaskVersionMismatch()
+        if existing is None:
+            if lease.state != WorkspaceRunLeaseState.ACTIVE:
+                raise WorkspaceRunLeaseStateMismatch()
+        elif (
+            existing.snapshot_id != current_snapshot.id
+            or existing.sandbox_generation != source.sandbox_generation
+            or existing.state
+            not in {
+                WorkspaceChangeSetState.STAGING,
+                WorkspaceChangeSetState.READY,
+                WorkspaceChangeSetState.CONFLICTED,
+                WorkspaceChangeSetState.APPLIED,
+            }
+            or lease.state
+            != (
+                WorkspaceRunLeaseState.COMPLETED
+                if existing.state == WorkspaceChangeSetState.APPLIED
+                else WorkspaceRunLeaseState.STAGING
+            )
+        ):
+            raise WorkspaceRunLeaseStateMismatch()
+        return source.sandbox_generation
 
     async def _validate_task_draft(
         self,

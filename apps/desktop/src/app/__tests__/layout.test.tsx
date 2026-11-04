@@ -3,11 +3,6 @@ import type { ReactElement, ReactNode } from "react";
 
 import RootLayout, { metadata } from "@/app/layout";
 
-jest.mock("next/font/google", () => ({
-  Geist_Mono: () => ({ variable: "font-geist-mono-variable" }),
-  Noto_Sans_SC: () => ({ variable: "font-noto-sans-sc-variable" }),
-}));
-
 jest.mock("@/components/theme-provider", () => ({
   ThemeProvider: ({
     children,
@@ -64,9 +59,7 @@ describe("Next App Router root layout", () => {
     expect(layout.type).toBe("html");
     expect(layout.props.lang).toBe("zh-CN");
     expect(layout.props.suppressHydrationWarning).toBe(true);
-    expect(layout.props.className).toBe(
-      "font-noto-sans-sc-variable font-geist-mono-variable antialiased",
-    );
+    expect(layout.props.className).toBe("antialiased");
     expect(body.type).toBe("body");
     expect(metadata.title).toBe("OpenDesign");
 

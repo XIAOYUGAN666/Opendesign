@@ -129,7 +129,7 @@ const TaskTrayItem: FC<{ task: TaskState }> = ({ task }) => {
     <li
       data-slot="aui_task-tray-item"
       data-state={state}
-      className="flex items-center gap-2.5 rounded-lg py-2 pe-2.5 text-[13px]"
+      className="flex items-center gap-2.5 rounded-lg py-2 pe-2.5 text-body"
       style={{ paddingInlineStart: `${0.625 + task.depth * 0.75}rem` }}
     >
       <TaskStateIcon state={state} />
@@ -191,7 +191,7 @@ export const TaskTray: FC<{ className?: string }> = ({ className }) => {
     >
       <PopoverTrigger
         className={cn(
-          "focus-visible:ring-ring/50 cursor-pointer appearance-none rounded-full border-0 bg-transparent p-0 text-start focus-visible:ring-[3px] focus-visible:outline-none",
+          "focus-visible:ring-ring/50 cursor-pointer appearance-none rounded-full border-0 bg-transparent p-0 text-start focus-visible:ring-[length:var(--ds-border-width-focused)] focus-visible:outline-none",
           className,
         )}
       >

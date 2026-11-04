@@ -41,13 +41,11 @@ export function FullAccessWarningDialog({
         <div className="flex flex-col gap-5 p-6">
           <DialogHeader className="gap-3">
             <div className="flex items-start gap-3">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--ds-background-danger)] text-[var(--ds-icon-danger)]">
                 <TriangleAlertIcon aria-hidden="true" className="size-5" />
               </span>
               <div className="flex min-w-0 flex-col gap-2">
-                <DialogTitle className="text-lg">
-                  要开启完全访问权限吗？
-                </DialogTitle>
+                <DialogTitle>要开启完全访问权限吗？</DialogTitle>
                 <DialogDescription>
                   完全访问权限会让新运行按需使用联网执行环境，并自动执行已注册、已规范化且受项目边界约束的动作。
                   正在运行或等待审批的任务保留原权限。切回其他模式仅影响新运行；如需立即停止联网操作，请先停止相关任务。

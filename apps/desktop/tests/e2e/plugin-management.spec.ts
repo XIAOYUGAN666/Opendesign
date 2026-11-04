@@ -155,6 +155,25 @@ async function menuAction(page: Page, action: string) {
   await page.getByRole("menuitem", { name: action, exact: true }).click();
 }
 
+async function resolveCssValue(page: Page, property: string, value: string) {
+  return page.evaluate(
+    ({ property, value }) => {
+      const probe = document.createElement("div");
+      probe.style.position = "fixed";
+      probe.style.visibility = "hidden";
+      probe.style.outlineStyle = "solid";
+      probe.style.setProperty(property, value);
+      document.body.append(probe);
+      try {
+        return getComputedStyle(probe).getPropertyValue(property);
+      } finally {
+        probe.remove();
+      }
+    },
+    { property, value },
+  );
+}
+
 for (const [width, height] of [
   [1440, 900],
   [1024, 768],
@@ -198,8 +217,49 @@ for (const [width, height] of [
       expect(geometry[0].descriptionHeight).toBe(40);
       const first = cards.first();
       const before = await first.boundingBox();
-      await first.hover();
-      await expect(first).not.toHaveCSS("box-shadow", "none");
+      const cardAction = first.getByRole("button", {
+        name: "Dlubal RFEM",
+        exact: true,
+      });
+      const restingBackground = await cardAction.evaluate(
+        (element) => getComputedStyle(element).backgroundColor,
+      );
+      await cardAction.hover();
+      // The outline Item is flat. Its full-card public ghost Button owns
+      // interaction feedback; hover must change its surface without reflow.
+      await expect(cardAction).toHaveCSS(
+        "background-color",
+        await resolveCssValue(
+          page,
+          "background-color",
+          "var(--ds-background-neutral-subtle-hovered)",
+        ),
+      );
+      await expect(cardAction).not.toHaveCSS(
+        "background-color",
+        restingBackground,
+      );
+      expect(await first.boundingBox()).toEqual(before);
+      await page.keyboard.press("Tab");
+      await cardAction.focus();
+      await expect(cardAction).toBeFocused();
+      await expect(cardAction).toHaveCSS("outline-style", "solid");
+      await expect(cardAction).toHaveCSS(
+        "outline-width",
+        await resolveCssValue(
+          page,
+          "outline-width",
+          "var(--ds-border-width-focused)",
+        ),
+      );
+      await expect(cardAction).toHaveCSS(
+        "outline-color",
+        await resolveCssValue(
+          page,
+          "outline-color",
+          "var(--ds-border-focused)",
+        ),
+      );
       expect(await first.boundingBox()).toEqual(before);
       await page.getByRole("combobox", { name: "选择类别" }).click();
       await expect(
@@ -320,11 +380,30 @@ test("configured blank key save retains credential and never reconnects", async 
     ),
   ).toEqual([]);
   expect(await dialog.boundingBox()).toMatchObject({ width: 560 });
-  // Same shared Toast viewport measured in the native knowledge page.
+  // The one shared Toast viewport clears the title bar and follows its public
+  // width/layer contract; saving an empty field still retains the credential.
   const viewport = page.locator('[data-slot="toast-viewport"]');
-  await expect(viewport).toHaveCSS("top", "32px");
-  await expect(viewport).toHaveCSS("width", "360px");
-  await expect(viewport).toHaveCSS("z-index", "80");
+  await expect(viewport).toHaveCount(1);
+  await expect(viewport).toHaveCSS(
+    "top",
+    await resolveCssValue(
+      page,
+      "top",
+      "calc(var(--window-titlebar-height) + var(--ds-space-200))",
+    ),
+  );
+  await expect(viewport).toHaveCSS(
+    "width",
+    await resolveCssValue(
+      page,
+      "width",
+      "min(400px, calc(100vw - var(--ds-space-200) * 2))",
+    ),
+  );
+  await expect(viewport).toHaveCSS(
+    "z-index",
+    await resolveCssValue(page, "z-index", "var(--layer-toast)"),
+  );
   const toastBounds = await viewport.boundingBox();
   expect(
     Math.abs(

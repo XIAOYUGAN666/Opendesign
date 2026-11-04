@@ -50,16 +50,15 @@ export function PluginLinks({
       {Object.keys(ui.links).map((linkRole) => (
         <div
           key={linkRole}
-          className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-4 text-sm"
+          className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-4 text-body"
         >
           <span className="text-muted-foreground">
             {linkLabels[linkRole] ?? linkRole}
           </span>
           <Button
             aria-label={linkLabels[linkRole] ?? linkRole}
-            size="icon"
+            size="icon-sm"
             variant="ghost"
-            className="size-8"
             onClick={() => {
               setError(false);
               void client
@@ -76,7 +75,7 @@ export function PluginLinks({
         </div>
       ))}
       {error ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-body text-destructive">
           无法打开插件链接，请刷新后重试。
         </p>
       ) : null}

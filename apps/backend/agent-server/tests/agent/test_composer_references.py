@@ -54,12 +54,14 @@ async def test_preserves_system_blocks_messages_tools_and_resolves_trusted_skill
 
 
 @pytest.mark.asyncio
-async def test_plain_turn_bypasses_registry_and_does_not_inherit_selection(monkeypatch):
-    lookup = AsyncMock(side_effect=AssertionError("must not query"))
-    monkeypatch.setattr(factory, "get_plugin_runtime_composition", lookup)
+async def test_plain_turn_bypasses_catalog_and_does_not_inherit_selection():
+    class BombCatalog:
+        @property
+        def tools_by_adapter_name(self):
+            raise AssertionError("plain turn must not read frozen membership")
     req = request("hello")
     req.messages.insert(0, HumanMessage(content=":plugin[rhino]"))
-    assert await capture(req) is req
+    assert await capture(req, BombCatalog()) is req
 
 
 @pytest.mark.asyncio
@@ -105,18 +107,22 @@ async def test_imported_nested_metadata_cannot_impersonate_plugin_source():
 
 
 @pytest.mark.asyncio
-async def test_stale_generation_is_not_substituted(monkeypatch):
-    eligible = AsyncMock(return_value=[SimpleNamespace(packageId="rhino", connectorInstanceId="current", generation=2)])
-    monkeypatch.setattr(factory, "get_plugin_runtime_composition", lambda: SimpleNamespace(registry=SimpleNamespace(eligible=eligible)))
-    catalog = PluginToolCatalog({"read_status": SimpleNamespace(connector_instance_id="current", generation=1, approval_preference="ask", adapter_tool_name="read_status")})
+@pytest.mark.parametrize("package_id,preference,available", [
+    (None, "ask", True), ("other", "ask", True),
+    ("rhino", "block", True), ("rhino", "ask", False),
+])
+async def test_plugin_reference_requires_exact_frozen_authorized_membership(package_id, preference, available):
+    catalog = PluginToolCatalog({"read_status": SimpleNamespace(
+        connector_instance_id="retained", generation=1,
+        approval_preference=preference, adapter_tool_name="read_status",
+        plugin_identity=SimpleNamespace(packageId=package_id) if package_id else None)})
+    req = request(":plugin[rhino]").override(tools=[{"name": "read_status"}] if available else [])
     with pytest.raises(ValueError, match="重新选择"):
-        await capture(request(":plugin[rhino]"), catalog)
+        await capture(req, catalog)
 
 
 @pytest.mark.asyncio
-async def test_plugin_preference_preserves_other_authorized_tools(monkeypatch):
-    eligible = AsyncMock(return_value=[SimpleNamespace(packageId="rhino", connectorInstanceId="current", generation=2)])
-    monkeypatch.setattr(factory, "get_plugin_runtime_composition", lambda: SimpleNamespace(registry=SimpleNamespace(eligible=eligible)))
+async def test_plugin_preference_preserves_other_authorized_tools():
     catalog = PluginToolCatalog({"read_status": SimpleNamespace(connector_instance_id="current", generation=2, approval_preference="ask", adapter_tool_name="read_status", plugin_identity=SimpleNamespace(packageId="rhino"))})
     req = request(":plugin[malicious label]{name=rhino}")
     req = req.override(tools=[{"name": "read_status"}, {"name": "other_authorized"}])
@@ -127,9 +133,7 @@ async def test_plugin_preference_preserves_other_authorized_tools(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_composer_reference_survives_disable_in_old_scope(monkeypatch):
-    lookup = AsyncMock(side_effect=AssertionError("frozen catalog must own composer membership"))
-    monkeypatch.setattr(factory, "get_plugin_runtime_composition", lookup)
+async def test_composer_reference_uses_retained_scope_membership():
     catalog = PluginToolCatalog({"rhino__inspect": SimpleNamespace(
         connector_instance_id="retained", generation=1, approval_preference="ask",
         adapter_tool_name="rhino__inspect", plugin_identity=SimpleNamespace(packageId="rhino"))})

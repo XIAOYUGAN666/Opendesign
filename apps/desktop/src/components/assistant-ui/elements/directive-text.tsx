@@ -61,7 +61,7 @@ export function createDirectiveText(
               data-directive-type={seg.type}
               data-directive-id={seg.id}
               aria-label={`${seg.type}: ${seg.label}`}
-              className="aui-directive-chip gap-1 border-transparent bg-blue-50 px-1 py-0.5 text-sm font-medium leading-5 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+              className="aui-directive-chip gap-1 border-transparent bg-[var(--ds-background-selected)] px-1 py-0.5 text-sm font-medium leading-5 text-[var(--ds-text-selected)]"
             >
               {Icon && <Icon id={seg.id} className="size-3.5 shrink-0" />}
               {seg.label}

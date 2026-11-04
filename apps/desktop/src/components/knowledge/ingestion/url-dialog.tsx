@@ -59,7 +59,12 @@ export function UrlDialog({
     }
   }
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(value) => {
+        if (!pending) setOpen(value);
+      }}
+    >
       <DialogTrigger
         render={
           <Button
@@ -89,6 +94,7 @@ export function UrlDialog({
                 type="url"
                 inputMode="url"
                 autoComplete="url"
+                disabled={pending}
                 placeholder="https://example.com/document.pdf…"
                 value={url}
                 onChange={(event) => setUrl(event.target.value)}

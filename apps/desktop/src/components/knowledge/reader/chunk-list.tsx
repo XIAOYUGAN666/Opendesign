@@ -185,9 +185,9 @@ export function ChunkList({
         <div
           role="toolbar"
           aria-label="分块批量操作"
-          className="absolute bottom-16 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-xl border bg-popover p-2 shadow-lg"
+          className="absolute bottom-16 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-[var(--ds-radius-large)] border bg-popover p-2 shadow-[var(--ds-shadow-overlay)]"
         >
-          <Badge variant="secondary">已选择 {selected.size}</Badge>
+          <Badge variant="count">已选择 {selected.size}</Badge>
           {(["enable", "disable", "delete"] as const).map((action) => {
             const Icon =
               action === "enable"
@@ -282,7 +282,7 @@ function ChunkRow({
   return (
     <article
       data-chunk-id={row.chunkId}
-      className="flex min-w-0 flex-col gap-3 rounded-lg border p-4 transition-colors hover:bg-muted/30 data-[selected=true]:border-brand/50 data-[selected=true]:bg-accent/40"
+      className="flex min-w-0 flex-col gap-3 rounded-[var(--ds-radius-large)] border p-4 transition-colors hover:bg-[var(--ds-background-neutral-subtle-hovered)] data-[selected=true]:border-[var(--ds-border-selected)] data-[selected=true]:bg-[var(--ds-background-selected)]"
       data-selected={selected}
     >
       <header className="flex items-center justify-between gap-2">
@@ -292,7 +292,7 @@ function ChunkRow({
             checked={selected}
             onCheckedChange={onSelect}
           />
-          <Badge variant="secondary">{KIND_LABELS[row.pointKind]}</Badge>
+          <Badge variant="tag">{KIND_LABELS[row.pointKind]}</Badge>
           <span className="text-xs text-muted-foreground">
             {[
               ...new Set(

@@ -1,14 +1,17 @@
 import { expect, test } from "@playwright/test";
 
 const skills = [
-  { id: "package-0123456789abcdef--first", name: "First skill" },
-  { id: "package-0123456789abcdef--second", name: "Second skill" },
+  { id: "package-0000000000000000--example-0", name: "示例技能" },
+  { id: "package-0000000000000000--example-1", name: "Fixture 1" },
 ];
-const digest = `sha256:${"a".repeat(64)}`;
+const digest = `sha256:${"0".repeat(64)}`;
 
 test("adjacent plugin and skill references can be selected and sent", async ({
   page,
 }) => {
+  await page.addInitScript(() =>
+    sessionStorage.setItem("skill-e2e-catalog-size", "50"),
+  );
   const submissions: unknown[] = [];
   page.on("request", (request) => {
     if (
@@ -128,13 +131,13 @@ test("adjacent plugin and skill references can be selected and sent", async ({
   await page
     .getByRole("listbox", { name: "技能" })
     .getByRole("option")
-    .filter({ hasText: "First skill" })
+    .filter({ has: page.getByText("示例技能", { exact: true }) })
     .click();
   await input.pressSequentially("/");
   await page
     .getByRole("listbox", { name: "技能" })
     .getByRole("option")
-    .filter({ hasText: "Second skill" })
+    .filter({ has: page.getByText("Fixture 1", { exact: true }) })
     .click();
   await expect(input.locator('[data-directive-type="plugin"]')).toHaveCount(2);
   await expect(input.locator('[data-directive-type="skill"]')).toHaveCount(2);
@@ -157,7 +160,7 @@ test("adjacent plugin and skill references can be selected and sent", async ({
   ])
     expect(wire).toContain(reference);
   const user = page.locator('[data-slot="aui_user-message-root"]');
-  await expect(user).toContainText("Second skill");
+  await expect(user).toContainText("Fixture 1");
   await expect(page.getByRole("button", { name: "停止生成" })).toHaveCount(0);
   await user.hover();
   await user.getByRole("button", { name: "Edit", exact: true }).click();

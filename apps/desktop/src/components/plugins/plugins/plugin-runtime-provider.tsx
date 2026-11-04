@@ -99,7 +99,8 @@ function useCatalogRuntime() {
               : operation.state === "cancelled"
                 ? "info"
                 : "success",
-          timeout: operation.state === "failed" ? 6000 : 3600,
+          timeout: 0,
+          data: { autoDismiss: operation.state === "succeeded" },
         });
         cache.invalidate(
           (key) =>
@@ -118,14 +119,15 @@ function useCatalogRuntime() {
           toast.update(id, {
             title: `${label}成功`,
             type: "success",
-            timeout: 3600,
+            timeout: 0,
+            data: { autoDismiss: true },
           });
           return result;
         } catch (error) {
           toast.update(id, {
             title: `${label}未完成，请检查状态`,
             type: "error",
-            timeout: 6000,
+            timeout: 0,
           });
           throw error;
         }

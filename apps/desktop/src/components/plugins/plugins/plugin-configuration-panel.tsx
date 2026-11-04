@@ -351,7 +351,7 @@ function ConfigurationContent({
           toast.add({
             title: pluginConfigurationError(error),
             type: "error",
-            timeout: 6000,
+            timeout: 0,
           });
         }
       }
@@ -404,7 +404,12 @@ function ConfigurationContent({
         throw { category: "missingSecret" };
       if (valid(captured)) {
         setNotice("设置已保存");
-        toast.add({ title: "设置已保存", type: "success", timeout: 3600 });
+        toast.add({
+          title: "设置已保存",
+          type: "success",
+          timeout: 0,
+          data: { autoDismiss: true },
+        });
       }
     }, "save").finally(() => {
       for (const key of Object.keys(entered)) entered[key] = "";
@@ -439,7 +444,7 @@ function ConfigurationContent({
         </Button>
       )}
       {notice && !open ? (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p role="status" className="text-body text-muted-foreground">
           {notice}
         </p>
       ) : null}

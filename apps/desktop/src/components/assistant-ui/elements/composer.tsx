@@ -130,8 +130,8 @@ export function ComposerBar({
       data-drag-active={dragActive || undefined}
       className={cn(
         paper,
-        "flex w-full flex-col gap-2 rounded-[24px] p-2.5 transition-colors",
-        dragActive && "bg-blue-500/[0.04] dark:bg-blue-500/10",
+        "flex w-full flex-col gap-2 rounded-[var(--ds-radius-xxlarge)] p-2.5 transition-colors",
+        dragActive && "bg-[var(--ds-background-selected)]",
         className,
       )}
       {...props}
@@ -155,7 +155,7 @@ export function ComposerMenu({
         align === "start"
           ? "start-0 origin-bottom-left"
           : "end-0 origin-bottom-right",
-        "transition-[opacity,scale] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
+        "transition-[opacity,scale] duration-200 ease-out motion-reduce:transition-none",
         open
           ? "scale-100 opacity-100"
           : "pointer-events-none scale-[0.97] opacity-0",
@@ -177,7 +177,7 @@ export function ComposerMenuItem({
       data-slot="composer-menu-item"
       data-active={active || undefined}
       className={cn(
-        "flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-[13.5px] transition-colors",
+        "flex w-full items-center gap-2.5 rounded-[var(--ds-radius-medium)] px-2.5 py-2 text-body transition-colors",
         active ? field : "hover:bg-foreground/[0.04]",
         className,
       )}
@@ -196,13 +196,13 @@ export function ComposerCommandItem({
 }) {
   return (
     <ComposerMenuItem active={active} {...props}>
-      <command.icon className="text-foreground/35 size-3.5 shrink-0" />
+      <command.icon className="text-[var(--ds-text-subtle)] size-3.5 shrink-0" />
       <span className="font-medium">/{command.name}</span>
-      <span className="text-foreground/45 flex-1 truncate text-start text-xs">
+      <span className="text-[var(--ds-text-subtle)] flex-1 truncate text-start text-xs">
         {command.description}
       </span>
       {active && (
-        <kbd className="bg-foreground/[0.06] text-foreground/45 rounded px-1 font-mono text-[10px]">
+        <kbd className="bg-foreground/[0.06] text-[var(--ds-text-subtle)] rounded px-1 text-code">
           ↵
         </kbd>
       )}
@@ -220,11 +220,13 @@ export function ComposerPersonItem({
 }) {
   return (
     <ComposerMenuItem active={active} {...props}>
-      <span className="bg-foreground/[0.06] text-foreground/45 flex size-5 shrink-0 items-center justify-center rounded-full text-[9px] font-medium">
+      <span className="bg-foreground/[0.06] text-[var(--ds-text-subtle)] flex size-5 shrink-0 items-center justify-center rounded-full text-body-small font-medium">
         {person.name[0]}
       </span>
       <span className="flex-1 truncate text-start">{person.name}</span>
-      <span className={cn(mono, "text-foreground/35")}>{person.role}</span>
+      <span className={cn(mono, "text-[var(--ds-text-subtle)]")}>
+        {person.role}
+      </span>
     </ComposerMenuItem>
   );
 }
@@ -258,12 +260,12 @@ export function ComposerAttachmentChip({
       data-state={attachment.state}
       className={cn(
         field,
-        "relative flex items-center gap-2.5 overflow-hidden rounded-[14px] py-1.5 ps-1.5 pe-2.5",
+        "relative flex items-center gap-2.5 overflow-hidden rounded-[var(--ds-radius-large)] py-1.5 ps-1.5 pe-2.5",
         className,
       )}
       {...props}
     >
-      <span className="bg-background text-foreground/45 flex size-8 shrink-0 items-center justify-center rounded-[10px] dark:bg-white/10">
+      <span className="bg-background text-[var(--ds-text-subtle)] flex size-8 shrink-0 items-center justify-center rounded-[var(--ds-radius-medium)] dark:bg-[var(--ds-background-neutral)]">
         <Icon className="size-4" />
       </span>
       <span className="flex flex-col">
@@ -272,10 +274,10 @@ export function ComposerAttachmentChip({
         </span>
         <span
           className={cn(
-            "text-[11px]",
+            "text-body-small",
             attachment.state === "error"
-              ? "text-red-600/80 dark:text-red-400/80"
-              : "text-foreground/40",
+              ? "text-[var(--ds-text-danger)]"
+              : "text-[var(--ds-text-subtle)]",
           )}
         >
           {attachment.meta}
@@ -283,7 +285,7 @@ export function ComposerAttachmentChip({
       </span>
       <span className="ms-1 flex w-5 items-center justify-end">
         {attachment.state === "uploading" ? (
-          <Loader2Icon className="text-foreground/35 size-3.5 animate-spin motion-reduce:animate-none" />
+          <Loader2Icon className="text-[var(--ds-text-subtle)] size-3.5 animate-spin motion-reduce:animate-none" />
         ) : attachment.state === "done" && onRemove ? (
           <button
             type="button"
@@ -294,13 +296,13 @@ export function ComposerAttachmentChip({
             <XIcon />
           </button>
         ) : attachment.state === "done" ? (
-          <CheckIcon className="size-3.5 text-emerald-500" />
+          <CheckIcon className="size-3.5 text-[var(--ds-icon-success)]" />
         ) : null}
       </span>
       {attachment.state === "uploading" && (
         <span
           aria-hidden
-          className="absolute inset-x-0 bottom-0 h-0.5 bg-blue-500/70 transition-[width] duration-300 dark:bg-blue-400/70"
+          className="absolute inset-x-0 bottom-0 h-0.5 bg-[var(--ds-background-brand-bold)] transition-[width] duration-300"
           style={{ width: `${pct(attachment.progress ?? 0, 100)}%` }}
         />
       )}
@@ -324,7 +326,7 @@ export function ComposerInput({
         onSubmit?.();
       }}
       className={cn(
-        "placeholder:text-foreground/35 min-h-11 w-full bg-transparent px-3 text-[15px] caret-blue-500 outline-none dark:caret-blue-400",
+        "placeholder:text-[var(--ds-text-subtle)] min-h-11 w-full bg-transparent px-3 text-body-large caret-[var(--ds-text-brand)] outline-none",
         className,
       )}
       {...props}
@@ -351,7 +353,7 @@ export function ComposerVoice({
       {recording && (
         <span
           aria-hidden
-          className="size-1.5 animate-pulse rounded-full bg-blue-500 dark:bg-blue-400"
+          className="size-1.5 animate-pulse rounded-full bg-[var(--ds-background-brand-bold)]"
         />
       )}
       <div className="flex h-6 items-center gap-[3px]" aria-hidden>
@@ -367,11 +369,11 @@ export function ComposerVoice({
         ))}
       </div>
       {recording ? (
-        <span className={cn(mono, "text-foreground/40 tabular-nums")}>
+        <span className={cn(mono, "text-[var(--ds-text-subtle)] tabular-nums")}>
           0:{String(seconds).padStart(2, "0")}
         </span>
       ) : (
-        <ShimmerLabel className="text-foreground/55 relative text-[13px]">
+        <ShimmerLabel className="text-[var(--ds-text-subtle)] relative text-body">
           Transcribing
         </ShimmerLabel>
       )}
@@ -442,7 +444,7 @@ export function ComposerModelTrigger({
       aria-expanded={open}
       data-slot="composer-model-trigger"
       className={cn(
-        "text-foreground/55 hover:bg-foreground/[0.06] hover:text-foreground/90 dark:hover:bg-foreground/[0.09] flex h-8 items-center gap-1.5 rounded-full px-3 text-[12.5px] transition-colors",
+        "text-[var(--ds-text-subtle)] hover:bg-foreground/[0.06] hover:text-[var(--ds-text)] dark:hover:bg-foreground/[0.09] flex h-8 items-center gap-1.5 rounded-full px-3 text-body-small transition-colors",
         className,
       )}
       {...props}
@@ -464,7 +466,7 @@ export function ComposerModelItem({
   return (
     <ComposerMenuItem active={selected} {...props}>
       <span className="flex-1 text-start">{entry.name}</span>
-      <span className={cn(mono, "text-foreground/35 tabular-nums")}>
+      <span className={cn(mono, "text-[var(--ds-text-subtle)] tabular-nums")}>
         {entry.meta}
       </span>
       <span className="flex w-4 justify-end">
@@ -501,19 +503,21 @@ export function ComposerContext({
         className={cn(
           floating,
           "absolute end-0 bottom-full z-10 mb-2 flex w-60 origin-bottom-right flex-col gap-3.5 rounded-2xl p-4",
-          "transition-[opacity,scale] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
+          "transition-[opacity,scale] duration-200 ease-out motion-reduce:transition-none",
           "pointer-events-none scale-[0.97] opacity-0",
           "group-hover/ctx:pointer-events-auto group-hover/ctx:scale-100 group-hover/ctx:opacity-100",
           "group-focus-within/ctx:pointer-events-auto group-focus-within/ctx:scale-100 group-focus-within/ctx:opacity-100",
         )}
       >
         <div className="flex items-baseline justify-between">
-          <p className="text-[13.5px] font-medium">Context</p>
+          <p className="text-body font-medium">Context</p>
           <p
             className={cn(
               mono,
               "tabular-nums",
-              warn ? "text-red-500 dark:text-red-400" : "text-foreground/35",
+              warn
+                ? "text-[var(--ds-text-danger)]"
+                : "text-[var(--ds-text-subtle)]",
             )}
           >
             {Math.round(fraction * 100)}%
@@ -535,23 +539,30 @@ export function ComposerContext({
           {segments.map((segment) => (
             <div
               key={segment.label}
-              className="text-foreground/55 flex items-center gap-2.5 text-[13px]"
+              className="text-[var(--ds-text-subtle)] flex items-center gap-2.5 text-body"
             >
               <span
                 aria-hidden
                 className={cn("size-1.5 rounded-full", segment.className)}
               />
               <span className="flex-1">{segment.label}</span>
-              <span className={cn(mono, "text-foreground/40 tabular-nums")}>
+              <span
+                className={cn(
+                  mono,
+                  "text-[var(--ds-text-subtle)] tabular-nums",
+                )}
+              >
                 {segment.value}k
               </span>
             </div>
           ))}
         </div>
         <div className="bg-foreground/[0.06] h-px" />
-        <div className="text-foreground/55 flex items-center justify-between text-[13px]">
+        <div className="text-[var(--ds-text-subtle)] flex items-center justify-between text-body">
           <span>Total</span>
-          <span className={cn(mono, "text-foreground/40 tabular-nums")}>
+          <span
+            className={cn(mono, "text-[var(--ds-text-subtle)] tabular-nums")}
+          >
             {used}k / {usage.total}k
           </span>
         </div>
@@ -562,7 +573,7 @@ export function ComposerContext({
         className={cn(
           ghostButton,
           "size-8",
-          warn && "text-red-500 dark:text-red-400",
+          warn && "text-[var(--ds-text-danger)]",
         )}
       >
         <svg viewBox="0 0 16 16" className="size-4 -rotate-90" aria-hidden>
@@ -636,10 +647,10 @@ export function ComposerSend({
       aria-label={streaming ? "Stop generating" : "Send message"}
       data-slot="composer-send"
       className={cn(
-        "grid size-8 place-items-center rounded-full",
+        "grid size-8 place-items-center rounded-full disabled:bg-[var(--ds-background-disabled)] disabled:text-[var(--ds-text-disabled)]",
         streaming || !idle
           ? inkButton
-          : "bg-foreground/[0.06] text-foreground/30 dark:bg-foreground/[0.09] transition-colors",
+          : "bg-[var(--ds-background-disabled)] text-[var(--ds-text-disabled)] transition-colors",
         className,
       )}
       {...props}

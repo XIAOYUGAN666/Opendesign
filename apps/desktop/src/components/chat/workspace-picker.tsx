@@ -92,7 +92,7 @@ export function WorkspacePicker({
         >
           <Combobox.Popup
             aria-label="项目选择"
-            className="group/combobox-content w-[min(16.5rem,calc(100vw-1rem))] origin-(--transform-origin) overflow-hidden rounded-2xl bg-popover p-1.5 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
+            className="motion-reduce:animate-none! motion-reduce:transition-none! group/combobox-content w-[min(16.5rem,calc(100vw-1rem))] origin-(--transform-origin) overflow-hidden rounded-[var(--ds-radius-large)] bg-popover p-1.5 text-sm text-popover-foreground shadow-[var(--ds-shadow-overlay)] ring-1 ring-[var(--ds-border)] outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
           >
             <div className="relative mb-1">
               <Combobox.Input
@@ -118,7 +118,7 @@ export function WorkspacePicker({
                     key={workspace.id}
                     value={workspace}
                     disabled={!selectable}
-                    className="relative flex h-7 w-full cursor-default items-center gap-2 rounded-lg py-1 pr-8 pl-2 text-[13px] outline-none select-none data-highlighted:bg-muted data-selected:bg-muted data-disabled:pointer-events-none data-disabled:opacity-40"
+                    className="relative flex h-7 w-full cursor-default items-center gap-2 rounded-lg py-1 pr-8 pl-2 text-body-small outline-none select-none data-highlighted:bg-muted data-selected:bg-muted data-disabled:pointer-events-none data-disabled:opacity-40"
                   >
                     <Folder aria-hidden="true" className="size-4 shrink-0" />
                     <span className="min-w-0 flex-1 truncate">
@@ -137,7 +137,7 @@ export function WorkspacePicker({
             <div className="mt-1 border-t border-border/60 pt-1">
               <button
                 type="button"
-                className="flex h-7 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] outline-none hover:bg-muted focus-visible:bg-muted"
+                className="flex h-7 w-full items-center gap-2 rounded-lg px-2 text-left text-body-small outline-none hover:bg-muted focus-visible:bg-muted"
                 onClick={() => {
                   setOpen(false);
                   onCreateWorkspace();

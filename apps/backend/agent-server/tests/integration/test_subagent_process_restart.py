@@ -91,10 +91,13 @@ def test_child_transcript_and_run_facts_survive_real_server_restart(tmp_path, sc
             if terminal == "complete":
                 assert "RESTART_TOOL_RESULT" in str(before["messages"])
                 assert "RESTART_CHILD_ANSWER" in str(before["messages"])
+                # The 1.2s fixture delay is measured by independent wall-clock
+                # observations. Allow 50ms scheduling/clock granularity while
+                # still requiring the long tool and final answer above.
                 assert (
                     datetime.fromisoformat(summary["terminalAt"])
                     - datetime.fromisoformat(summary["startedAt"])
-                ).total_seconds() >= 1.2
+                ).total_seconds() >= 1.15
             # Wait for this disposable dev Store's own flush before forcing the
             # process tree down. This proves restart recovery, not power-loss fsync.
             store_file = tmp_path / ".langgraph_api/store.pckl"

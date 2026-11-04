@@ -905,6 +905,97 @@ describe("authoritative root activity composition", () => {
     ).toHaveAttribute("data-status", "error");
     expect(screen.getAllByText("运行失败")[0]).toBeVisible();
   });
+  it("places an unowned transport error on its actual run, preserving unknown-result guidance without raw details", () => {
+    records({ ...summary, userMessageId: "failed-user" });
+    mockError = new Error("private provider credential and server path");
+    const user = fromThreadMessageLike(
+      {
+        id: "failed-user",
+        role: "user",
+        content: "run",
+      },
+      "failed-user",
+      { type: "complete", reason: "stop" },
+    );
+    render(<Scope messages={[user]} />);
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("运行请求失败");
+    expect(alert).toHaveTextContent("工程结果未知时不要重复操作");
+    expect(alert.closest('[data-slot="run-activity"]')).not.toBeNull();
+    expect(alert.closest('[data-slot="tool-fallback-root"]')).toBeNull();
+    expect(screen.queryByText(/private provider/)).not.toBeInTheDocument();
+    expect(screen.getByText("composer outside")).not.toContainElement(alert);
+  });
+  it("anchors a failure before any run record to the submitted turn without inventing a tool", () => {
+    mockError = new Error("409: leaseExpired");
+    const user = fromThreadMessageLike(
+      {
+        id: "failed-user",
+        role: "user",
+        content: "run",
+      },
+      "failed-user",
+      { type: "complete", reason: "stop" },
+    );
+    render(<Scope messages={[user]} />);
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("插件连接状态已过期");
+    expect(alert).toHaveTextContent("不要重复提交工程操作");
+    expect(alert.closest('[data-slot="run-activity"]')).not.toBeNull();
+    expect(
+      document.querySelector('[data-slot="tool-fallback-root"]'),
+    ).toBeNull();
+  });
+  it("keeps two failed tool results at their actual tool-call owners without moving them to the composer", async () => {
+    const failed = fromThreadMessageLike(
+      {
+        id: "two-failures",
+        role: "assistant",
+        content: [
+          {
+            type: "tool-call",
+            toolName: "read_file",
+            toolCallId: "read-owner",
+            args: {},
+            argsText: "{}",
+            result: "Read operation unavailable.",
+            isError: true,
+          },
+          {
+            type: "tool-call",
+            toolName: "execute",
+            toolCallId: "execute-owner",
+            args: {},
+            argsText: "{}",
+            result: "Execution result unknown; verify before repeating.",
+            isError: true,
+          },
+        ],
+      },
+      "two-failures",
+      { type: "complete", reason: "stop" },
+    );
+    const user = userEvent.setup();
+    render(<Scope messages={[failed]} />);
+    const group = screen.getByRole("button", { name: /2 项失败/ });
+    if (group.getAttribute("aria-expanded") === "false")
+      await user.click(group);
+    const triggers = document.querySelectorAll(
+      '[data-slot="tool-fallback-trigger"]',
+    );
+    expect(triggers).toHaveLength(2);
+    for (const trigger of triggers) await user.click(trigger);
+    const read = screen
+      .getByText("Read operation unavailable.")
+      .closest('[data-slot="tool-fallback-root"]')!;
+    const execute = screen
+      .getByText("Execution result unknown; verify before repeating.")
+      .closest('[data-slot="tool-fallback-root"]')!;
+    expect(read).not.toBe(execute);
+    expect(read).not.toHaveTextContent("Execution result unknown");
+    expect(execute).not.toHaveTextContent("Read operation unavailable");
+    expect(screen.getAllByText("Error:")).toHaveLength(2);
+  });
   it("managed_missing_terminal_is_incomplete", () => {
     records(summary, source("answer", "answer"));
     render(<Scope messages={[message("answer", ["actual response"])]} />);

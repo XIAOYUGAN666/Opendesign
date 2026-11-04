@@ -1,20 +1,59 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ApprovalCard } from "../approval-card";
 
-it("renders only available actions and supports keyboard choices", async () => {
-  const onDeny = jest.fn(); const onAllowOnce = jest.fn();
-  render(<ApprovalCard state="request" command="安全摘要" title="操作" subtitle="确认" onDeny={onDeny} onAllowOnce={onAllowOnce} labels={{ deny: "拒绝", once: "允许一次" }} />);
+it("uses the official label props and renders only the supplied actions", async () => {
+  const onDeny = jest.fn();
+  const onAllowOnce = jest.fn();
+  render(
+    <ApprovalCard
+      state="request"
+      command="安全摘要"
+      title="操作"
+      subtitle="确认"
+      onDeny={onDeny}
+      onAllowOnce={onAllowOnce}
+      denyLabel="拒绝"
+      allowOnceLabel="允许一次"
+    />,
+  );
   expect(screen.getAllByRole("button")).toHaveLength(2);
-  const user = userEvent.setup(); await user.tab(); await user.keyboard("{Enter}");
+  expect(screen.getByRole("group", { name: "操作" })).toBeInTheDocument();
+  expect(
+    document.querySelector('[data-slot="approval-card-always-allow"]'),
+  ).toBeNull();
+  const user = userEvent.setup();
+  await user.tab();
+  await user.keyboard("{Enter}");
   expect(onDeny).toHaveBeenCalledTimes(1);
-  await user.tab(); await user.keyboard("{Enter}"); expect(onAllowOnce).toHaveBeenCalledTimes(1);
+  await user.tab();
+  await user.keyboard("{Enter}");
+  expect(onAllowOnce).toHaveBeenCalledTimes(1);
 });
 
-it("disables every action and announces selected state without claiming execution", () => {
+it("uses the official receipt focus when a real terminal state replaces the focused action", async () => {
   const onDeny = jest.fn();
-  render(<ApprovalCard state="request" command={"安全摘要".repeat(100)} title="操作" subtitle="确认" onDeny={onDeny} disabled selectedOption="deny" />);
-  const button = screen.getByRole("button"); expect(button).toBeDisabled();
-  expect(button).toHaveAttribute("aria-pressed", "true"); fireEvent.click(button);
-  expect(onDeny).not.toHaveBeenCalled(); expect(screen.queryByText(/Finished/)).not.toBeInTheDocument();
+  const props = {
+    command: "安全摘要",
+    title: "操作",
+    subtitle: "确认",
+    onDeny,
+    denyLabel: "拒绝",
+  };
+  const view = render(
+    <ApprovalCard {...props} state="request" description="已选择：拒绝" />,
+  );
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("group", { name: "操作" }),
+  ).toHaveAccessibleDescription("已选择：拒绝");
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "拒绝" }));
+  expect(onDeny).toHaveBeenCalledTimes(1);
+  view.rerender(
+    <ApprovalCard {...props} state="denied" statusLabel="已拒绝" />,
+  );
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("已拒绝");
+  expect(screen.getByRole("status")).toHaveFocus();
 });

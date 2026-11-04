@@ -1,5 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { TitleBar } from "@/components/app-title-bar";
 
@@ -46,6 +48,25 @@ describe("TitleBar", () => {
         );
       }),
     ).toBe(true);
+  });
+
+  test("uses the shared window titlebar height mapped to the 40px foundation space", () => {
+    render(<TitleBar />);
+    expect(screen.getByRole("banner", { name: "窗口标题栏" })).toHaveClass(
+      "h-[var(--window-titlebar-height)]",
+    );
+    const globals = readFileSync(
+      join(process.cwd(), "src/app/globals.css"),
+      "utf8",
+    );
+    const foundations = readFileSync(
+      join(process.cwd(), "src/styles/foundations.generated.css"),
+      "utf8",
+    );
+    expect(globals).toMatch(
+      /--window-titlebar-height:\s*var\(--ds-space-500\)/,
+    );
+    expect(foundations.match(/--ds-space-500:\s*([^;]+)/)?.[1]).toBe("2.5rem");
   });
 
   test("delegates window controls only through the narrow current-window API", async () => {

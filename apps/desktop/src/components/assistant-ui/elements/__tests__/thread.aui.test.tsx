@@ -92,7 +92,10 @@ function MockMessages({
 function MockGroupedParts({
   children,
 }: {
-  children: (info: { part: MessagePart; children: React.ReactNode }) => React.ReactNode;
+  children: (info: {
+    part: MessagePart;
+    children: React.ReactNode;
+  }) => React.ReactNode;
 }) {
   if (mockGroupedPartsMode !== "reasoning") return null;
 
@@ -125,11 +128,18 @@ jest.mock("@/components/assistant-ui/elements/empty-state", () => ({
     <div>{children}</div>
   ),
 }));
-jest.mock("@/components/assistant-ui/elements/file", () => ({ File: () => null }));
-jest.mock("@/components/assistant-ui/elements/follow-up-suggestions.aui", () => ({
-  ThreadFollowupSuggestions: () => null,
+jest.mock("@/components/assistant-ui/elements/file", () => ({
+  File: () => null,
 }));
-jest.mock("@/components/assistant-ui/elements/image", () => ({ Image: () => null }));
+jest.mock(
+  "@/components/assistant-ui/elements/follow-up-suggestions.aui",
+  () => ({
+    ThreadFollowupSuggestions: () => null,
+  }),
+);
+jest.mock("@/components/assistant-ui/elements/image", () => ({
+  Image: () => null,
+}));
 jest.mock("@/components/assistant-ui/elements/markdown-text", () => ({
   MarkdownText: () => null,
 }));
@@ -139,7 +149,9 @@ jest.mock("@/components/assistant-ui/elements/model-selector.aui", () => ({
 jest.mock("@/components/assistant-ui/elements/reasoning.aui", () => ({
   Reasoning: () => null,
   ReasoningContent: () => null,
-  ReasoningRoot: ({ children }: React.PropsWithChildren) => <div data-testid="official-reasoning-root">{children}</div>,
+  ReasoningRoot: ({ children }: React.PropsWithChildren) => (
+    <div data-testid="official-reasoning-root">{children}</div>
+  ),
   ReasoningText: () => null,
   ReasoningTrigger: () => null,
 }));
@@ -157,14 +169,23 @@ jest.mock("@/components/assistant-ui/elements/typing-indicator", () => ({
 }));
 jest.mock("@lobehub/icons", () => ({ ModelIcon: () => null }));
 jest.mock("@assistant-ui/react-lexical", () => ({
-  LexicalComposerInput: ({ submitMode, ...props }: Record<string, unknown>) =>
-    <textarea {...props} data-submit-mode={submitMode} />,
+  LexicalComposerInput: ({ submitMode, ...props }: Record<string, unknown>) => (
+    <textarea {...props} data-submit-mode={submitMode} />
+  ),
 }));
-jest.mock("@/components/assistant-ui/elements/composer-trigger-popover.aui", () => ({
-  ComposerTriggerPopover: ({ items = [] }: { items?: { label: string }[] }) =>
-    <span>{items.map((item) => item.label).join(", ")}</span>,
+jest.mock(
+  "@/components/assistant-ui/elements/composer-trigger-popover.aui",
+  () => ({
+    ComposerTriggerPopover: ({
+      items = [],
+    }: {
+      items?: { label: string }[];
+    }) => <span>{items.map((item) => item.label).join(", ")}</span>,
+  }),
+);
+jest.mock("@/components/assistant-ui/elements/directive-text.aui", () => ({
+  createDirectiveText: () => mockNull,
 }));
-jest.mock("@/components/assistant-ui/elements/directive-text.aui", () => ({ createDirectiveText: () => mockNull }));
 
 jest.mock("@assistant-ui/react", () => {
   const Primitive = mockPrimitive("div");
@@ -212,36 +233,60 @@ jest.mock("@assistant-ui/react", () => {
     },
     ThreadPrimitive: {
       Cancel: Button,
-      Messages: jest.requireActual<typeof import("react")>("react").memo(MockMessages),
+      Messages: jest
+        .requireActual<typeof import("react")>("react")
+        .memo(MockMessages),
       Root: Primitive,
       ScrollToBottom: Button,
       Viewport: MockThreadViewport,
       ViewportFooter: Primitive,
     },
     groupPartByType: () => () => [],
-    unstable_useMentionAdapter: ({ items }: { items: unknown[] }) => ({ items }),
-    unstable_useTriggerPopoverRootContext: () => ({ subscribeAria: () => () => {}, getActiveAria: () => null }),
+    unstable_useMentionAdapter: ({ items }: { items: unknown[] }) => ({
+      items,
+    }),
+    unstable_useTriggerPopoverRootContext: () => ({
+      subscribeAria: () => () => {},
+      getActiveAria: () => null,
+    }),
     useAuiState: (selector: (state: typeof mockState) => unknown) =>
       selector(mockState),
-    useAui: () => ({ message: () => ({ composer: () => ({ addAttachment: mockEditAddAttachment }) }) }),
+    useAui: () => ({
+      message: () => ({
+        composer: () => ({ addAttachment: mockEditAddAttachment }),
+      }),
+    }),
   };
 });
 
 import { Thread } from "@/components/assistant-ui/elements/thread.aui";
 
-it.each([true, false])("replaces all composer interactions through the generic wrapper (empty=%s)", (isEmpty) => {
-  mockState.thread.isEmpty = isEmpty;
-  render(<Thread components={{
-    ViewportFooterInteraction: () => <button>审批决定</button>,
-    ComposerActionBarLeading: () => <button>权限选择</button>,
-    ComposerFooter: () => <button>项目选择</button>,
-  }} />);
-  expect(screen.getByRole("button", { name: "审批决定" })).toBeInTheDocument();
-  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-  expect(screen.queryByTestId("model-selector")).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "权限选择" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "项目选择" })).not.toBeInTheDocument();
-});
+it.each([true, false])(
+  "replaces all composer interactions through the generic wrapper (empty=%s)",
+  (isEmpty) => {
+    mockState.thread.isEmpty = isEmpty;
+    render(
+      <Thread
+        components={{
+          ViewportFooterInteraction: () => <button>审批决定</button>,
+          ComposerActionBarLeading: () => <button>权限选择</button>,
+          ComposerFooter: () => <button>项目选择</button>,
+        }}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "审批决定" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("model-selector")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "权限选择" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "项目选择" }),
+    ).not.toBeInTheDocument();
+  },
+);
 
 describe("Thread generic composition", () => {
   test("composer gate and reference updates preserve the ordinary transcript render", () => {
@@ -250,7 +295,13 @@ describe("Thread generic composition", () => {
     const components = { AssistantMessage };
     const view = render(<Thread components={components} skillItems={[]} />);
     expect(AssistantMessage).toHaveBeenCalledTimes(1);
-    view.rerender(<Thread components={components} skillItems={[{ id: "new", type: "skill", label: "New skill" }]} sendDisabledReason="请选择项目" />);
+    view.rerender(
+      <Thread
+        components={components}
+        skillItems={[{ id: "new", type: "skill", label: "New skill" }]}
+        sendDisabledReason="请选择项目"
+      />,
+    );
     expect(screen.getByRole("button", { name: "发送消息" })).toBeDisabled();
     expect(AssistantMessage).toHaveBeenCalledTimes(1);
   });
@@ -259,11 +310,22 @@ describe("Thread generic composition", () => {
     mockState.message.composer.isEditing = true;
     const view = render(<Thread sendDisabledReason="请选择项目" />);
     expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
-    view.rerender(<Thread skillItems={[{ id: "new", type: "skill", label: "New skill" }]} />);
+    view.rerender(
+      <Thread
+        skillItems={[{ id: "new", type: "skill", label: "New skill" }]}
+      />,
+    );
     expect(screen.getByRole("button", { name: "Update" })).toBeEnabled();
-    expect(screen.getByLabelText("编辑消息")).toHaveAttribute("data-submit-mode", "enter");
-    const edit = document.querySelector('[data-slot="aui-edit-composer-shell"]')!;
-    expect(within(edit as HTMLElement).getByText("New skill")).toBeInTheDocument();
+    expect(screen.getByLabelText("编辑消息")).toHaveAttribute(
+      "data-submit-mode",
+      "enter",
+    );
+    const edit = document.querySelector(
+      '[data-slot="aui-edit-composer-shell"]',
+    )!;
+    expect(
+      within(edit as HTMLElement).getByText("New skill"),
+    ).toBeInTheDocument();
   });
   test("keeps the footer interaction owner mounted when the transcript becomes nonempty", () => {
     const mounted = jest.fn();
@@ -278,7 +340,10 @@ describe("Thread generic composition", () => {
     mockState.thread.isEmpty = true;
     const components = { ViewportFooterInteraction: Interaction };
     const view = render(<Thread components={components} />);
-    mockState = { ...mockState, thread: { ...mockState.thread, isEmpty: false } };
+    mockState = {
+      ...mockState,
+      thread: { ...mockState.thread, isEmpty: false },
+    };
     view.rerender(<Thread components={components} />);
     expect(mounted).toHaveBeenCalledTimes(1);
     expect(unmounted).not.toHaveBeenCalled();
@@ -313,6 +378,24 @@ describe("Thread generic composition", () => {
       expect.objectContaining({ autoScroll: true, turnAnchor: "top" }),
     );
   });
+  test("renders unanchored run activity in the transcript before the composer footer", () => {
+    render(
+      <Thread
+        components={{
+          TranscriptFooter: ({ label }: { label: string }) => <p>{label}</p>,
+          TranscriptFooterProps: { label: "run failure owner" },
+        }}
+      />,
+    );
+    const activity = screen.getByText("run failure owner");
+    const group = document.querySelector('[data-slot="aui_message-group"]');
+    const footer = document.querySelector(".aui-thread-viewport-footer");
+    expect(group).toContainElement(activity);
+    expect(footer).not.toContainElement(activity);
+    expect(activity.compareDocumentPosition(footer!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
 
   test("renders the workspace footer below the empty-thread composer only", () => {
     const view = render(
@@ -335,7 +418,9 @@ describe("Thread generic composition", () => {
     expect(input.compareDocumentPosition(composerFooter)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
-    expect(composerFooter.closest(".aui-composer-root")).not.toBeInTheDocument();
+    expect(
+      composerFooter.closest(".aui-composer-root"),
+    ).not.toBeInTheDocument();
 
     mockState = {
       ...mockState,
@@ -359,8 +444,14 @@ describe("Thread generic composition", () => {
     mockGroupedPartsMode = "reasoning";
     mockState.message.composer.isEditing = true;
     render(<Thread sendDisabledReason="请选择项目" />);
-    expect(screen.getByLabelText("编辑消息")).toHaveAttribute("data-submit-mode", "none");
-    expect(screen.getByLabelText("消息输入框")).toHaveAttribute("data-submit-mode", "none");
+    expect(screen.getByLabelText("编辑消息")).toHaveAttribute(
+      "data-submit-mode",
+      "none",
+    );
+    expect(screen.getByLabelText("消息输入框")).toHaveAttribute(
+      "data-submit-mode",
+      "none",
+    );
     expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "发送消息" })).toBeDisabled();
   });

@@ -285,6 +285,11 @@ describe("MyAssistant", () => {
     expect(mockUseStreamRuntime).toHaveBeenCalledTimes(1);
     const threadComponents = mockThreadProps.mock.calls.at(-1)![0].components;
     expect(threadComponents.AssistantMessage).toBeDefined();
+    expect(threadComponents.TranscriptFooter).toBeDefined();
+    expect(threadComponents.TranscriptFooterProps).toEqual({
+      disclosure: mockRunDisclosure,
+    });
+    expect(threadComponents.ViewportFooterInteractionProps).toBeUndefined();
     expect(threadComponents.TaskGroup).toBeUndefined();
     expect(mockUseStreamRuntime).toHaveBeenCalledWith({
       apiUrl: connection.agentServerUrl,
@@ -314,7 +319,7 @@ describe("MyAssistant", () => {
     );
   });
 
-  it("delegates end read-back to the same public Runtime without replacing its adapters", async () => {
+  it("keeps approval on the same public Runtime with no extra termination control", async () => {
     mockRenderApproval = true;
     mockAuiState = {
       ...newThreadAuiState,
@@ -360,21 +365,17 @@ describe("MyAssistant", () => {
       </MyAssistantProvider>,
     );
     const adapter = mockUseStreamRuntime.mock.calls[0]![0];
-    const endButton = await screen.findByRole("button", { name: "结束任务" });
-    await act(async () => fireEvent.click(endButton));
+    await screen.findByText("Runtime action");
+    expect(
+      screen.queryByRole("button", { name: "结束任务" }),
+    ).not.toBeInTheDocument();
     expect(mockReadEndTask).toHaveBeenCalledTimes(1);
     expect(mockReadEndTask).toHaveBeenCalledWith(
       "remote-thread",
       expect.any(AbortSignal),
     );
-    expect(mockEndTask).toHaveBeenCalledWith(
-      expect.objectContaining({
-        threadId: "remote-thread",
-        checkpointId: "cp-runtime",
-        interruptIds: ["i-runtime"],
-      }),
-    );
-    expect(mockReloadMainThread).toHaveBeenCalledTimes(1);
+    expect(mockEndTask).not.toHaveBeenCalled();
+    expect(mockReloadMainThread).not.toHaveBeenCalled();
     expect(
       mockUseStreamRuntime.mock.calls.every(([options]) => options === adapter),
     ).toBe(true);
