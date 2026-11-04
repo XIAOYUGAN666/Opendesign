@@ -202,7 +202,7 @@ function KnowledgeContent() {
       {!baseId ? (
         <div
           ref={viewport}
-          className="flex h-full flex-col gap-8 overflow-y-auto p-6 lg:p-10"
+          className="flex h-full flex-col gap-6 overflow-y-auto p-6 lg:p-10"
         >
           <KnowledgeHeader title="知识库">
             <InputGroup className="w-40 lg:w-60">
@@ -235,7 +235,11 @@ function KnowledgeContent() {
                 if (value) setSort(value);
               }}
             >
-              <SelectTrigger aria-label="知识库排序">
+              <SelectTrigger
+                size="sm"
+                className="min-w-30"
+                aria-label="知识库排序"
+              >
                 <SelectValue>
                   {sort === "manual"
                     ? "手动排序"

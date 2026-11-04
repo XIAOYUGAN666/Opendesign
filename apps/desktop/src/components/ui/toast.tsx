@@ -22,7 +22,7 @@ function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
     <ToastPrimitive.Viewport
       data-slot="toast-viewport"
       className={cn(
-        "pointer-events-none fixed inset-x-4 top-6 z-(--layer-toast) mx-auto w-auto max-w-sm outline-none",
+        "pointer-events-none fixed inset-x-4 top-8 z-(--layer-toast) mx-auto w-auto max-w-[360px] outline-none",
         className
       )}
       {...props}
@@ -35,13 +35,13 @@ function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
     <ToastPrimitive.Root
       data-slot="toast"
       className={cn(
-        "group/toast pointer-events-auto absolute right-0 top-0 z-[calc(1000-var(--toast-index))] w-full origin-top rounded-xl border bg-popover text-popover-foreground shadow-lg will-change-transform outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-        "[--gap:0.75rem] [--height:var(--toast-frontmost-height,var(--toast-height))] [--offset-y:calc(var(--toast-offset-y)+var(--toast-index)*var(--gap)+var(--toast-swipe-movement-y))] [--peek:0.75rem] [--scale:calc(max(0,1-(var(--toast-index)*0.06)))] [--shrink:calc(1-var(--scale))]",
+        "group/toast pointer-events-auto absolute right-0 top-0 z-[calc(1000-var(--toast-index))] w-full min-h-[50px] origin-top rounded-[9px] border bg-popover text-popover-foreground shadow-feedback will-change-transform outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+        "[--gap:9px] [--height:var(--toast-frontmost-height,var(--toast-height))] [--offset-y:calc(var(--toast-offset-y)+var(--toast-index)*var(--gap)+var(--toast-swipe-movement-y))] [--peek:10px] [--scale:calc(max(0,1-(var(--toast-index)*0.045)))] [--shrink:calc(1-var(--scale))]",
         "h-(--height) [transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)+var(--toast-index)*var(--peek)))_scale(var(--scale))] [transition:transform_350ms_cubic-bezier(0.22,1,0.36,1),opacity_350ms,height_150ms] motion-reduce:transition-none",
         "after:absolute after:top-full after:left-0 after:h-[calc(var(--gap)+1px)] after:w-full after:content-['']",
         "data-expanded:h-(--toast-height) data-expanded:[transform:translateX(var(--toast-swipe-movement-x))_translateY(var(--offset-y))]",
-        "data-limited:opacity-0 data-starting-style:[transform:translateY(-150%)] [&[data-stack-index='3']:not([data-expanded])]:pointer-events-none [&[data-stack-index='3']:not([data-expanded])]:opacity-0 [&[data-stack-index='4']:not([data-expanded])]:pointer-events-none [&[data-stack-index='4']:not([data-expanded])]:opacity-0",
-        "[&[data-ending-style]:not([data-limited]):not([data-swipe-direction])]:[transform:translateY(150%)]",
+        "data-limited:opacity-0 data-starting-style:opacity-0 data-starting-style:[transform:translateY(-18px)_scale(.96)] [&[data-stack-index='3']:not([data-expanded])]:pointer-events-none [&[data-stack-index='3']:not([data-expanded])]:opacity-0 [&[data-stack-index='4']:not([data-expanded])]:pointer-events-none [&[data-stack-index='4']:not([data-expanded])]:opacity-0",
+        "[&[data-ending-style]:not([data-limited]):not([data-swipe-direction])]:[transform:translateY(-15px)_scale(.96)]",
         "data-ending-style:data-[swipe-direction=down]:[transform:translateY(calc(var(--toast-swipe-movement-y)+150%))]",
         "data-ending-style:data-[swipe-direction=left]:[transform:translateX(calc(var(--toast-swipe-movement-x)-150%))_translateY(var(--offset-y))]",
         "data-ending-style:data-[swipe-direction=right]:[transform:translateX(calc(var(--toast-swipe-movement-x)+150%))_translateY(var(--offset-y))]",
@@ -50,6 +50,11 @@ function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
         "data-expanded:data-ending-style:data-[swipe-direction=left]:[transform:translateX(calc(var(--toast-swipe-movement-x)-150%))_translateY(var(--offset-y))]",
         "data-expanded:data-ending-style:data-[swipe-direction=right]:[transform:translateX(calc(var(--toast-swipe-movement-x)+150%))_translateY(var(--offset-y))]",
         "data-expanded:data-ending-style:data-[swipe-direction=up]:[transform:translateY(calc(var(--toast-swipe-movement-y)-150%))]",
+        "data-[type=success]:border-feedback-success-border data-[type=success]:bg-feedback-success data-[type=success]:text-feedback-success-foreground",
+        "data-[type=error]:border-feedback-error-border data-[type=error]:bg-feedback-error data-[type=error]:text-feedback-error-foreground",
+        "data-[type=warning]:border-feedback-error-border data-[type=warning]:bg-feedback-error data-[type=warning]:text-feedback-error-foreground",
+        "data-[type=info]:border-feedback-info-border data-[type=info]:bg-feedback-info data-[type=info]:text-feedback-info-foreground data-[type=loading]:border-feedback-info-border data-[type=loading]:bg-feedback-info data-[type=loading]:text-feedback-info-foreground",
+        "[&[data-stack-index='1']:not([data-expanded])]:opacity-[.88] [&[data-stack-index='2']:not([data-expanded])]:opacity-[.76]",
         className
       )}
       {...props}
@@ -62,7 +67,7 @@ function ToastContent({ className, ...props }: ToastPrimitive.Content.Props) {
     <ToastPrimitive.Content
       data-slot="toast-content"
       className={cn(
-        "flex h-full items-center gap-3 overflow-hidden p-4 transition-opacity duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] data-behind:opacity-0 data-expanded:opacity-100",
+        "flex h-full items-center gap-2.5 overflow-hidden px-3.5 py-[13px] transition-opacity duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] data-behind:opacity-0 data-expanded:opacity-100",
         className
       )}
       {...props}
@@ -74,7 +79,7 @@ function ToastTitle({ className, ...props }: ToastPrimitive.Title.Props) {
   return (
     <ToastPrimitive.Title
       data-slot="toast-title"
-      className={cn("text-sm font-medium", className)}
+      className={cn("text-[13px] leading-relaxed font-medium", className)}
       {...props}
     />
   )
@@ -183,7 +188,7 @@ function ToastList() {
   const { toasts } = ToastPrimitive.useToastManager()
 
   return toasts.map((toastItem, index) => (
-    <Toast key={toastItem.id} toast={toastItem} data-operation-id={toastItem.id} data-stack-index={index}>
+    <Toast key={toastItem.id} toast={toastItem} data-operation-id={toastItem.id} data-stack-index={index} data-type={toastItem.type}>
       <ToastContent>
         <ToastIcon type={toastItem.type} />
         <div className="flex min-w-0 flex-1 flex-col gap-1">

@@ -282,7 +282,7 @@ function ChunkRow({
   return (
     <article
       data-chunk-id={row.chunkId}
-      className="flex min-w-0 flex-col gap-3 rounded-lg border p-4 transition-colors hover:bg-muted/30 data-[selected=true]:border-primary/50 data-[selected=true]:bg-accent/40"
+      className="flex min-w-0 flex-col gap-3 rounded-lg border p-4 transition-colors hover:bg-muted/30 data-[selected=true]:border-brand/50 data-[selected=true]:bg-accent/40"
       data-selected={selected}
     >
       <header className="flex items-center justify-between gap-2">

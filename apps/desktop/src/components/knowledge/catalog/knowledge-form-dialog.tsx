@@ -68,7 +68,7 @@ export function KnowledgeFormDialog({
         <DialogTrigger
           render={
             <Button
-              size="sm"
+              size="default"
               variant={mode === "create" ? "default" : "outline"}
             />
           }

@@ -140,7 +140,7 @@ export function ChunkEditorDialog({
         if (!open && !pending) onClose();
       }}
     >
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-5xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[940px]">
         <DialogHeader>
           <DialogTitle>{chunk ? "编辑分块" : "新增分块"}</DialogTitle>
         </DialogHeader>

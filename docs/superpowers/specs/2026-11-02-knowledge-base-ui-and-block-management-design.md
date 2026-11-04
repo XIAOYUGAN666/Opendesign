@@ -22,6 +22,8 @@
 
 ### 1.2 设计基准与原型保存
 
+视觉以最终第 31 轮原型为准，旧中性主题不得覆盖该基线。全局 token 的角色、浅深色取值、控件和弹窗尺寸统一记录于 [Desktop Design System](../../../apps/desktop/docs/design-system.md#tokens-与主题)：深色主操作与蓝色交互强调分开定义，继续使用现有 shadcn Base Nova / Base UI owner。原型恢复与产品实现分开验证，不将可打开的原型当作产品验收结果。
+
 最终基准为第 31 轮 `knowledge-layout-v31.html`，包含第 29 轮状态区间距调整与第 31 轮统一返回箭头。历史版本仅解释讨论过程，不作为并行方案。
 
 本机原型位置：
@@ -40,11 +42,11 @@ C:/Users/我爱小鱼干/.codex/visualizations/2026/11/01/01a196f0-e923-7420-9dc
 
 ### 1.3 方案选择与裁决顺序
 
-| 方案 | 取舍与裁决 |
-| --- | --- |
-| 原有主侧栏后再放知识库目录侧栏 | 占用宽度、空白大，用户明确拒绝 |
-| 方案 A：卡片总览 → 库内文档整页 → 右侧区域内独立详情页 | 用户选择；保留导航上下文和内容宽度，作为唯一方案 |
-| 早期详情占满应用或用侧抽屉替代阅读工作区 | 后续明确要求详情只占主侧栏右侧；信息弹窗与阅读页分别承担概览和核对职责 |
+| 方案                                                   | 取舍与裁决                                                             |
+| ------------------------------------------------------ | ---------------------------------------------------------------------- |
+| 原有主侧栏后再放知识库目录侧栏                         | 占用宽度、空白大，用户明确拒绝                                         |
+| 方案 A：卡片总览 → 库内文档整页 → 右侧区域内独立详情页 | 用户选择；保留导航上下文和内容宽度，作为唯一方案                       |
+| 早期详情占满应用或用侧抽屉替代阅读工作区               | 后续明确要求详情只占主侧栏右侧；信息弹窗与阅读页分别承担概览和核对职责 |
 
 后文“已确认”指用户要求和最终原型；“设计补齐”指为形成可实施 spec 补充的语义，集中列于第 15 节，不能将其表述为用户逐项指定过的技术方案。
 
@@ -110,7 +112,16 @@ OpenDesign 现有应用壳层
 
 ### 3.3 手动拖动
 
-在手动排序下长按卡片后抓起，原型长按阈值约 420ms。抓起卡片悬浮于其他卡片上方，有阴影、轻微放大并跟随指针；原位置保留占位。相邻卡片平滑让位，松开后卡片落到新位置，类似手机桌面图标拖动。快速点击仍是进入知识库。
+2026-11-03 用户确认独立拖动手柄与推荐交互，覆盖旧整卡长按 420ms 方案。比较过整卡移动启动与独立手柄：前者抓取范围大但导航与排序仍竞争；后者分开导航、菜单和排序，用户选择后者。
+
+- 卡片正文单击进入，三点只打开菜单；正文不绑定拖动启动。
+- 手动排序且搜索为空时，悬停或聚焦显示独立 `GripVertical` 手柄；放在左边缘，与文件夹、名称中线对齐，命中区 28px，不挤动已有名称或三点。触屏始终可发现。其他排序或搜索中不提供拖动手柄。
+- 鼠标从手柄移动 6px 启动，无长按等待。触摸仅在手柄以 250ms 延迟、5px 容忍启动；其他区域可滚动。手柄普通点击不导航。
+- 独立浮层保持抓取点、水平无旋转，放大 1.02 倍与轻阴影；原位置淡占位。邻卡约 200ms 平滑让位，目标位置有清晰空位或边框反馈。
+- 松手后以约 180ms 动画落位，并只保存一次完整稳定 ID 顺序；失败恢复服务端顺序并提示。Escape 或落到有效区域外取消、不提交。
+- 手柄支持 Space／Enter 抓起与放下、方向键调整、Escape 取消并恢复焦点；减少动态效果时取消缩放与位移动画。
+
+交互使用 shadcn 官方 Dashboard 同类的 dnd-kit `DndContext / useSortable / DragOverlay`，替换旧自写 Pointer Events／RAF／WAAPI 排序引擎。沿用现有 `onReorder`、服务端权威顺序与失败反馈，不新增排序 store。参考：[shadcn 官方示例](https://ui.shadcn.com/examples/dashboard)、[Atlassian 设计规范](https://atlassian.design/components/pragmatic-drag-and-drop/design-guidelines/)、[dnd-kit 官方浮层](https://dndkit.com/legacy/api-documentation/draggable/drag-overlay/)。
 
 提供稳定 ID 排序持久化，成功后刷新或重开应用仍保持。失败恢复上一次服务端顺序并提示；取消拖动不改变顺序。自动排序下不隐式修改手动顺序。设计补齐：有搜索过滤时不拖动局部集合重写全局顺序，需清空搜索并选择手动排序；提供键盘可完成的等价位置调整，减少动态效果设置下取消缩放 / 大幅位移动画。
 
@@ -136,16 +147,16 @@ OpenDesign 现有应用壳层
 
 字段顺序固定：
 
-| 位置 | 字段 | 行为 |
-| --- | --- | --- |
-| 1 | 复选框 | 行选择，表头全选 / 部分选择态 |
-| 2 | 名称 | 真实格式图标 + 名称；表头排序图标；完成文档打开详情 |
-| 3 | 来源 | 本地文件、公开网页或现有安全来源类别 |
-| 4 | 分块数 | 当前已发布逻辑分块数量；尚无结果显示 `—`，真实零显示 `0` |
-| 5 | 状态 | 圆点与文字、进度、取消 / 重试及小眼睛；详见第 6 节 |
-| 6 | 上传时间 | 表头排序图标，使用来源首次接收时间，不随重试改成新的上传时间 |
-| 7 | 更新时间 | 表头排序图标，反映业务变更，不因轮询或进度刷新不断改变 |
-| 8 | 操作 | 启用开关在前、三点菜单在后 |
+| 位置 | 字段     | 行为                                                         |
+| ---- | -------- | ------------------------------------------------------------ |
+| 1    | 复选框   | 行选择，表头全选 / 部分选择态                                |
+| 2    | 名称     | 真实格式图标 + 名称；表头排序图标；完成文档打开详情          |
+| 3    | 来源     | 本地文件、公开网页或现有安全来源类别                         |
+| 4    | 分块数   | 当前已发布逻辑分块数量；尚无结果显示 `—`，真实零显示 `0`     |
+| 5    | 状态     | 圆点与文字、进度、取消 / 重试及小眼睛；详见第 6 节           |
+| 6    | 上传时间 | 表头排序图标，使用来源首次接收时间，不随重试改成新的上传时间 |
+| 7    | 更新时间 | 表头排序图标，反映业务变更，不因轮询或进度刷新不断改变       |
+| 8    | 操作     | 启用开关在前、三点菜单在后                                   |
 
 - 鼠标悬停文档行有轻微高亮；复选后保持明确选择底色，不将悬停等同已勾选。
 - 复选框常规可见，不靠点击文档名选择；开关、眼睛、菜单、排序和复选操作不触发详情跳转。
@@ -194,14 +205,14 @@ OpenDesign 现有应用壳层
 
 ### 6.1 状态机
 
-| 用户可见状态 | 含义 | 状态区动作 | 启用开关 / 打开名称 |
-| --- | --- | --- | --- |
-| 等待处理 | 来源已接收，等待处理资源 | 取消 | 没有已发布结果时禁用开关；名称打开信息 |
-| 处理中 | 准备、自动分段、解析、拼接、规范化、分块、向量及校验发布过程 | 取消 | 同上；显示真实进度或不定进度 |
-| 取消中 | 已受理取消，等待后端停止本次任务并结算 | 禁用的“取消中”占位 | 不可重复提交，不提前显示已取消 |
-| 可用 | 完整结果已校验并发布 | 无处理按钮，保留槽位 | 可启用 / 禁用；名称打开分块结果 |
-| 处理失败 | 本次处理失败，有安全原因及日志 | 可重试错误显示“重试”；需修正问题的错误说明处理方式 | 无结果不能启用；名称打开信息 |
-| 已取消 | 本次任务已结算，不再有发布权限 | 重新处理 | 重新排队，不复用旧任务回调 |
+| 用户可见状态 | 含义                                                         | 状态区动作                                         | 启用开关 / 打开名称                    |
+| ------------ | ------------------------------------------------------------ | -------------------------------------------------- | -------------------------------------- |
+| 等待处理     | 来源已接收，等待处理资源                                     | 取消                                               | 没有已发布结果时禁用开关；名称打开信息 |
+| 处理中       | 准备、自动分段、解析、拼接、规范化、分块、向量及校验发布过程 | 取消                                               | 同上；显示真实进度或不定进度           |
+| 取消中       | 已受理取消，等待后端停止本次任务并结算                       | 禁用的“取消中”占位                                 | 不可重复提交，不提前显示已取消         |
+| 可用         | 完整结果已校验并发布                                         | 无处理按钮，保留槽位                               | 可启用 / 禁用；名称打开分块结果        |
+| 处理失败     | 本次处理失败，有安全原因及日志                               | 可重试错误显示“重试”；需修正问题的错误说明处理方式 | 无结果不能启用；名称打开信息           |
+| 已取消       | 本次任务已结算，不再有发布权限                               | 重新处理                                           | 重新排队，不复用旧任务回调             |
 
 上传 / 下载传输过程与解析任务区分，用户能看到实际等待的是哪一阶段，但不因此恢复“待确认”。成功发布后默认启用；禁用是独立检索资格，不把“可用”改成处理失败。已有发布版本的维护失败可继续保留旧版本，显示维护结果并在信息中区分当前可用版本与最近任务，不能用失败覆盖有效内容事实。
 
@@ -292,17 +303,17 @@ OpenDesign 现有应用壳层
 
 ### 9.2 各类字段规则
 
-| 应用分类 / 来源形态 | 显示与可编辑内容 | 禁止制造的内容 |
-| --- | --- | --- |
-| 文本：段落、标题 | 对应实际正文、标题级别等原始结构；修正实际文字 | 给每条再造一个必填标题 |
-| 文本：列表、参考文献、目录 | 有序条目、层级和实际条目文本；保留来源子类型和顺序 | 打平后丢条目，或当作未归类 |
-| 图片：普通图片 | 原始资产只读；有图题 / 图注才提供对应文本编辑 | 必填“图片说明”、随机换图、编造 OCR 正文 |
-| 图片：印章 | 原始图像只读；有 `seal_content` 时编辑真实识别文字 | 给空识别结果造一段章内容或重画原章 |
-| 图表 | 真实图像及实际图题 / 注释；产物有 HTML 等结构内容时才编辑它 | 假设一定有数值数组并提供虚构数据编辑器 |
-| 表格 | 实际 HTML、表题 / 表注；保留 rowspan、colspan、嵌套关系，原图不变 | 用固定二维模板覆盖复杂原表或造空表正文 |
-| 公式 | 有 `math_content` / LaTeX 时编辑实际公式并安全预览；图像只读 | 从只有图像的公式猜出 LaTeX 或强制正文 |
-| 代码 / 算法 | 实际正文、语言、已有标题 / 注释；保留换行、空白和缩进 | 自动执行代码或用普通段落样式丢失结构 |
-| 辅助内容 | 实际页眉、页脚、页码、页边注、页脚注文字及原文位置 | 因辅助身份丢弃来源或推断正文 |
+| 应用分类 / 来源形态        | 显示与可编辑内容                                                  | 禁止制造的内容                          |
+| -------------------------- | ----------------------------------------------------------------- | --------------------------------------- |
+| 文本：段落、标题           | 对应实际正文、标题级别等原始结构；修正实际文字                    | 给每条再造一个必填标题                  |
+| 文本：列表、参考文献、目录 | 有序条目、层级和实际条目文本；保留来源子类型和顺序                | 打平后丢条目，或当作未归类              |
+| 图片：普通图片             | 原始资产只读；有图题 / 图注才提供对应文本编辑                     | 必填“图片说明”、随机换图、编造 OCR 正文 |
+| 图片：印章                 | 原始图像只读；有 `seal_content` 时编辑真实识别文字                | 给空识别结果造一段章内容或重画原章      |
+| 图表                       | 真实图像及实际图题 / 注释；产物有 HTML 等结构内容时才编辑它       | 假设一定有数值数组并提供虚构数据编辑器  |
+| 表格                       | 实际 HTML、表题 / 表注；保留 rowspan、colspan、嵌套关系，原图不变 | 用固定二维模板覆盖复杂原表或造空表正文  |
+| 公式                       | 有 `math_content` / LaTeX 时编辑实际公式并安全预览；图像只读      | 从只有图像的公式猜出 LaTeX 或强制正文   |
+| 代码 / 算法                | 实际正文、语言、已有标题 / 注释；保留换行、空白和缩进             | 自动执行代码或用普通段落样式丢失结构    |
+| 辅助内容                   | 实际页眉、页脚、页码、页边注、页脚注文字及原文位置                | 因辅助身份丢弃来源或推断正文            |
 
 可选字段缺失或为空是正常产物。纯图片、纯图表、纯公式图像、无识别文字印章可没有任何文本编辑区，仍可查看和启停。用户补充内容若以后显式支持，必须独立记录来源，不能冒充 MinerU 原始字段；本轮不恢复通用“图片说明”输入。
 
@@ -322,15 +333,15 @@ OpenDesign 现有应用壳层
 
 对已核对的 Content List V2，顶层映射完整如下：
 
-| 应用显示 / point_kind | MinerU 顶层类型 | 必须覆盖的代表形态 |
-| --- | --- | --- |
-| 文本 / `text_chunk` | `paragraph`、`title`、`list`、`index` | 段落、分级标题、普通列表、参考文献列表、目录 |
-| 图片 / `image` | `image`、`seal` | 纯图片、有图题图注图片、有 / 无识别文字印章 |
-| 图表 / `chart` | `chart` | 只有图像、带图题图注、存在解析 HTML 的图表 |
-| 表格 / `table` | `table` | 简单 / 复杂、合并单元格、嵌套、带表题表注、跨页续表 |
-| 公式 / `formula` | `equation_interline` | LaTeX、图像 + LaTeX、仅公式图像 |
-| 代码 / `code` | `code`、`algorithm` | 代码语言 / 缩进、算法正文、实际标题和注释 |
-| 辅助内容 / `auxiliary` | `page_header`、`page_footer`、`page_number`、`page_aside_text`、`page_footnote` | 五种独立页面辅助内容 |
+| 应用显示 / point_kind  | MinerU 顶层类型                                                                 | 必须覆盖的代表形态                                  |
+| ---------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------- |
+| 文本 / `text_chunk`    | `paragraph`、`title`、`list`、`index`                                           | 段落、分级标题、普通列表、参考文献列表、目录        |
+| 图片 / `image`         | `image`、`seal`                                                                 | 纯图片、有图题图注图片、有 / 无识别文字印章         |
+| 图表 / `chart`         | `chart`                                                                         | 只有图像、带图题图注、存在解析 HTML 的图表          |
+| 表格 / `table`         | `table`                                                                         | 简单 / 复杂、合并单元格、嵌套、带表题表注、跨页续表 |
+| 公式 / `formula`       | `equation_interline`                                                            | LaTeX、图像 + LaTeX、仅公式图像                     |
+| 代码 / `code`          | `code`、`algorithm`                                                             | 代码语言 / 缩进、算法正文、实际标题和注释           |
+| 辅助内容 / `auxiliary` | `page_header`、`page_footer`、`page_number`、`page_aside_text`、`page_footnote` | 五种独立页面辅助内容                                |
 
 以上为 16 种顶层类型。`simple_table` / `complex_table`、`text_list` / `reference_list` 属于子信息；`text`、`equation_inline`、`phonetic`、`md`、`code_inline` 是父内容中的 span，不另建内容类别。字段依据见 [MinerU 官方枚举](https://github.com/opendatalab/MinerU/blob/release-3.0.0/mineru/utils/enum_class.py) 与 [输出说明](https://github.com/opendatalab/MinerU/blob/release-3.0.0/docs/en/reference/output_files.md)。
 
@@ -354,10 +365,10 @@ OpenDesign 现有应用壳层
 
 沿用单一 `knowledge` collection，以 `knowledge_base_id` tenant scope 隔离；不为七类或每个知识库创建七套 collection。Qdrant payload 保存可过滤类别和关联元数据，named vectors 保存不同检索表示；二者职责不同，见 [Qdrant payload](https://qdrant.tech/documentation/manage-data/payload/) 和 [named vectors](https://qdrant.tech/documentation/manage-data/vectors/)。
 
-| 通道 | 输入资格 | 规则 |
-| --- | --- | --- |
-| `text_dense`、`text_sparse` | 实际存在、可用的正文 / 图题 / 图注 / OCR / 表格文字 / 公式文字等 | 不为纯图像填造描述，不给空文本生成伪向量 |
-| `multimodal_dense` | 已验证的真实图像、裁剪或经过明确资格检查的派生视觉资产 | 只有 HTML / LaTeX 不自动代表已有视觉输入；不得凭空假设资产存在 |
+| 通道                        | 输入资格                                                         | 规则                                                           |
+| --------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------- |
+| `text_dense`、`text_sparse` | 实际存在、可用的正文 / 图题 / 图注 / OCR / 表格文字 / 公式文字等 | 不为纯图像填造描述，不给空文本生成伪向量                       |
+| `multimodal_dense`          | 已验证的真实图像、裁剪或经过明确资格检查的派生视觉资产           | 只有 HTML / LaTeX 不自动代表已有视觉输入；不得凭空假设资产存在 |
 
 一个逻辑分块可对应一个含多 named vectors 的 point，或有关联的多个索引表示；页面只显示一次逻辑分块，不重复计数。资格允许的可检索分块至少有真实可用表示；缺少任何可索引表示属于覆盖校验问题，不能默默跳过并报告全部发布成功。模型和向量维度沿用已核定配置，不由此次 UI spec 更换。
 
@@ -420,24 +431,24 @@ OpenDesign 现有应用壳层
 
 ### 13.1 现状与本次变化
 
-| 现有 owner / 入口 | 已观察到的当前能力 | 本次仍需建设或修改 |
-| --- | --- | --- |
-| [knowledge-page.tsx](../../../apps/desktop/src/components/knowledge/knowledge-page.tsx)、catalog / detail 组件 | 静态 `/knowledge`、选库、现有目录与文档表、摄取列表、版本信息侧抽屉 | 总览 / 库内 / 阅读布局、统一控件与全部管理交互 |
-| [routes.py](../../../apps/backend/api-server/src/modules/knowledge/routes.py)、[schemas.py](../../../apps/backend/api-server/src/modules/knowledge/schemas.py) | 建库、列库、库详情 / PATCH（含 sort_order）、列文档 / 版本、任务 / 重试、URL intake、文档 / 库删除 | 安全原文与资产读取 / 下载、日志详情、文档改名 / 启停、分块列表 / 增删改 / 启停、批量和取消等缺少本 spec 所需 public 契约 |
-| [service.py](../../../apps/backend/api-server/src/modules/knowledge/service.py)、[enums.py](../../../apps/backend/api-server/src/modules/knowledge/enums.py) | 自动摄取流水线及 `segment_count > 5` 待确认门；枚举与 public policy 仍含确认规则 | 删除旧确认流程和测试任务，直接实现取消 / 重试结算与新管理修订，不做旧任务迁移 |
-| [normalize.py](../../../apps/backend/api-server/src/modules/knowledge/ingestion/stages/normalize.py)、[chunk.py](../../../apps/backend/api-server/src/modules/knowledge/ingestion/stages/chunk.py)、[indexing.py](../../../apps/backend/api-server/src/modules/knowledge/ingestion/stages/indexing.py) | 现有规范化、分块和三路表示；PointKind 仍有 `unknown`，分类存在首个关联块决定的路径 | 全类型适配、七类无遗漏、混并规则、纯图像 / 可选输入索引资格及覆盖校验 |
-| Tauri picker、现有 typed clients / hooks | 原生来源 intake、受控连接及服务端任务投影 | 扩展必要窄资产 / 保存意图，仍不把原始路径送给前端 |
+| 现有 owner / 入口                                                                                                                                                                                                                                                                                      | 已观察到的当前能力                                                                                 | 本次仍需建设或修改                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| [knowledge-page.tsx](../../../apps/desktop/src/components/knowledge/knowledge-page.tsx)、catalog / detail 组件                                                                                                                                                                                         | 静态 `/knowledge`、选库、现有目录与文档表、摄取列表、版本信息侧抽屉                                | 总览 / 库内 / 阅读布局、统一控件与全部管理交互                                                                           |
+| [routes.py](../../../apps/backend/api-server/src/modules/knowledge/routes.py)、[schemas.py](../../../apps/backend/api-server/src/modules/knowledge/schemas.py)                                                                                                                                         | 建库、列库、库详情 / PATCH（含 sort_order）、列文档 / 版本、任务 / 重试、URL intake、文档 / 库删除 | 安全原文与资产读取 / 下载、日志详情、文档改名 / 启停、分块列表 / 增删改 / 启停、批量和取消等缺少本 spec 所需 public 契约 |
+| [service.py](../../../apps/backend/api-server/src/modules/knowledge/service.py)、[enums.py](../../../apps/backend/api-server/src/modules/knowledge/enums.py)                                                                                                                                           | 自动摄取流水线及 `segment_count > 5` 待确认门；枚举与 public policy 仍含确认规则                   | 删除旧确认流程和测试任务，直接实现取消 / 重试结算与新管理修订，不做旧任务迁移                                            |
+| [normalize.py](../../../apps/backend/api-server/src/modules/knowledge/ingestion/stages/normalize.py)、[chunk.py](../../../apps/backend/api-server/src/modules/knowledge/ingestion/stages/chunk.py)、[indexing.py](../../../apps/backend/api-server/src/modules/knowledge/ingestion/stages/indexing.py) | 现有规范化、分块和三路表示；PointKind 仍有 `unknown`，分类存在首个关联块决定的路径                 | 全类型适配、七类无遗漏、混并规则、纯图像 / 可选输入索引资格及覆盖校验                                                    |
+| Tauri picker、现有 typed clients / hooks                                                                                                                                                                                                                                                               | 原生来源 intake、受控连接及服务端任务投影                                                          | 扩展必要窄资产 / 保存意图，仍不把原始路径送给前端                                                                        |
 
 此前类型核对发现 list / index / page_footnote 分类缺口、seal 独立处理缺口，以及 algorithm 等原子边界不足；本次要求完整修复并以当前接入版本样例验证，不能仅替换 UI 标签。原型里 27 个样例不代表后端已经支持这些新行为。
 
 ### 13.2 所有权与通信
 
-| Owner | 本设计职责 |
-| --- | --- |
-| Desktop Frontend | 页面组合、选择 / 草稿 / 搜索 / 筛选、局部 pending、可访问性和反馈；经现有 runtime-validated typed client / IPC 提交意图和投影状态 |
-| API Server knowledge module | 目录、文档 / 分块 / 版本、排序、修订 / 删除 / 取消事务、provider 调用、产物与覆盖、日志安全投影、索引与检索资格；拥有业务错误 |
-| Tauri Core | 现有生命周期、原生 picker、必要的窄原件保存 / 文件 intake 适配；不接管业务事务和解析状态 |
-| Agent Server | 继续经现有窄检索 API 使用知识库，不直连 Qdrant，不持有目录或编辑状态副本 |
+| Owner                       | 本设计职责                                                                                                                        |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Desktop Frontend            | 页面组合、选择 / 草稿 / 搜索 / 筛选、局部 pending、可访问性和反馈；经现有 runtime-validated typed client / IPC 提交意图和投影状态 |
+| API Server knowledge module | 目录、文档 / 分块 / 版本、排序、修订 / 删除 / 取消事务、provider 调用、产物与覆盖、日志安全投影、索引与检索资格；拥有业务错误     |
+| Tauri Core                  | 现有生命周期、原生 picker、必要的窄原件保存 / 文件 intake 适配；不接管业务事务和解析状态                                          |
+| Agent Server                | 继续经现有窄检索 API 使用知识库，不直连 Qdrant，不持有目录或编辑状态副本                                                          |
 
 沿用单一 API lifecycle provider、现有 public client 和静态导出路由；不新增 Next 服务端运行依赖、独立知识库 runtime、第二套权威 store 或新 deployable unit。详情导航只持有校验后的业务 ID 和允许的展示状态，不放原始路径、token、资产 key 或完整敏感 URL。当前静态 `/knowledge` 以经 UUID 校验的 `base / document` 恢复页面；读取和编辑版本来自 API 当前已发布快照，不让 URL 覆盖权威版本，不新增历史版本直接链接或动态路由。
 
@@ -459,25 +470,25 @@ OpenDesign 现有应用壳层
 
 正式开发后的验收按下列层次执行并分别记录。本轮只整理 spec，不重跑产品测试或声称以下目标已经通过。
 
-| 场景 | 必须满足 |
-| --- | --- |
-| 页面和导航 | 全程保留主侧栏；无第二侧栏和重复顶栏；总览 / 库内工具落点一致；两处返回同图标且回到正确上下文 |
-| 库卡片 | 无虚构描述；图标名称同排；悬停 / 聚焦三点；菜单操作正确；真实排序与刷新持久化 |
-| 拖动 | 长按抓起、悬浮、邻卡让位、落下；菜单不误触拖动，点击不误拖动；失败恢复、键盘与减少运动可用 |
-| 文档表 | 八列顺序、三项排序、hover / 选择、总量徽标、启用在三点前、菜单仅三项 |
-| 状态几何 | 等待 / 处理 / 失败 / 取消中 / 可用 / 已取消混合行同高；圆点文字紧邻，进度下置，动作近进度、眼睛固定，日期不远离 |
-| 来源与任务 | 原生 picker 取消无空条目；上传自动处理；多文件独立；无超过五段确认；分段页映射与拼接正确 |
-| 取消 / 竞争 | 取消、重试、删除和发布竞争得到确定结果；旧 attempt 不能复活；关闭页面任务可恢复，无 timer 假成功 |
-| 信息 | 无创建者；元信息真实、未知值不编造；底部安全日志可连续读取与恢复 |
-| 原文 | 完整来源独立可浏览；不靠点击分块切换文档；缩放、页码、跨页高亮和无坐标降级准确；预览内容不随编辑改写 |
-| 分块显示 | 七类一致；只有三类长内容省略；四种视觉 / 结构类型完整；分页 10 / 20 / 50 / 100，默认 10 |
-| 筛选 | 两页统一带计数样式；多选 OR / AND、草稿应用、清空、已选徽标、计数口径和零结果正确 |
-| 选择和并发 | 两种浮动栏在对应内容区中下方；只操作目标 ID；同时启停、编辑、删除互不全局锁定；乱序 / 失败不丢更改 |
-| 编辑和新增 | 无通用必填标题；固定既有类型和原文关联；字段与真实产物匹配；纯图无虚构文本；手工资产不冒充原件 |
-| 分类资格 | 16 种 V2 顶层、实际接入格式的表达、子类型 / span / 父子和可选字段均有资格夹具，无 unknown / 重复索引 / 只取首块；不为未使用的历史格式保留适配 |
-| 索引和修订 | 三 store 可恢复；纯图不补造文本；失败保留有效版；启停检索生效；旧引用保持事实；重解析不抹掉编辑 / 删除 |
-| 删除 / 下载 | 真实作用范围和逐项结果正确；取消确认不删除；验证 scoped 清理；下载是真实原件且无路径泄漏 |
-| 视觉和反馈 | 所有弹窗居中统一，选择器一致；提示独立更新、连续堆叠有动效；无冗余原型免责声明，必要说明保留 |
+| 场景         | 必须满足                                                                                                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 页面和导航   | 全程保留主侧栏；无第二侧栏和重复顶栏；总览 / 库内工具落点一致；两处返回同图标且回到正确上下文                                                                                        |
+| 库卡片       | 无虚构描述；图标名称同排；悬停 / 聚焦三点；菜单操作正确；真实排序与刷新持久化                                                                                                        |
+| 拖动         | 独立手柄移动 6px 抓起、水平浮层、邻卡让位、落下；菜单与正文点击不启动拖动；失败恢复、键盘与减少运动可用                                                                              |
+| 文档表       | 八列顺序、三项排序、hover / 选择、总量徽标、启用在三点前、菜单仅三项                                                                                                                 |
+| 状态几何     | 等待 / 处理 / 失败 / 取消中 / 可用 / 已取消混合行同高；圆点文字紧邻，进度下置，动作近进度、眼睛固定，日期不远离                                                                      |
+| 来源与任务   | 原生 picker 取消无空条目；上传自动处理；多文件独立；无超过五段确认；分段页映射与拼接正确                                                                                             |
+| 取消 / 竞争  | 取消、重试、删除和发布竞争得到确定结果；旧 attempt 不能复活；关闭页面任务可恢复，无 timer 假成功                                                                                     |
+| 信息         | 无创建者；元信息真实、未知值不编造；底部安全日志可连续读取与恢复                                                                                                                     |
+| 原文         | 完整来源独立可浏览；不靠点击分块切换文档；缩放、页码、跨页高亮和无坐标降级准确；预览内容不随编辑改写                                                                                 |
+| 分块显示     | 七类一致；只有三类长内容省略；四种视觉 / 结构类型完整；分页 10 / 20 / 50 / 100，默认 10                                                                                              |
+| 筛选         | 两页统一带计数样式；多选 OR / AND、草稿应用、清空、已选徽标、计数口径和零结果正确                                                                                                    |
+| 选择和并发   | 两种浮动栏在对应内容区中下方；只操作目标 ID；同时启停、编辑、删除互不全局锁定；乱序 / 失败不丢更改                                                                                   |
+| 编辑和新增   | 无通用必填标题；固定既有类型和原文关联；字段与真实产物匹配；纯图无虚构文本；手工资产不冒充原件                                                                                       |
+| 分类资格     | 16 种 V2 顶层、实际接入格式的表达、子类型 / span / 父子和可选字段均有资格夹具，无 unknown / 重复索引 / 只取首块；不为未使用的历史格式保留适配                                        |
+| 索引和修订   | 三 store 可恢复；纯图不补造文本；失败保留有效版；启停检索生效；旧引用保持事实；重解析不抹掉编辑 / 删除                                                                               |
+| 删除 / 下载  | 真实作用范围和逐项结果正确；取消确认不删除；验证 scoped 清理；下载是真实原件且无路径泄漏                                                                                             |
+| 视觉和反馈   | 所有弹窗居中统一，选择器一致；提示独立更新、连续堆叠有动效；无冗余原型免责声明，必要说明保留                                                                                         |
 | 开发阶段切换 | 旧 knowledge 测试元数据、应用产物和 scoped Qdrant 数据直接清理，无备份 / 归档 / 旧数据迁移；新结构重新摄取验证；废弃代码、路由、类型和专属测试移除，无兼容分支，未波及无关数据和源码 |
 
 证据必须分开：类型 / 单元 / 组件检查；真实浏览器布局与动效；新结构 PostgreSQL / artifact / Qdrant 集成及旧测试数据清理；真实 MinerU 各格式契约；原生 Tauri picker / 下载 / 导航；真实检索和修订竞争。mock 或一次成功调用不替代其他层次。第 1.4 节已授权的旧知识库测试数据可在实施时直接清理；常规真实存储 / provider 验收仍使用已授权的测试数据与 task-owned 环境，不将该授权扩大到无关数据。
@@ -512,20 +523,20 @@ OpenDesign 现有应用壳层
 
 本清单基于当前仓库路径核对。**本轮只将影响清单写进 spec；下列长期文档在正式实现对应能力时再更新。**现有事实不能预先改写为“新功能已实现”。跨模块文档仅修改与本次知识库行为有关的段落，保留无关任务的变更。
 
-| 项目文档 | 本次必须更新的内容 | 更新时机 / 事实依据 |
-| --- | --- | --- |
-| [当前状态](../../status.md) — `docs/status.md` | 知识库三级页面、文档和分块管理、七类、自动处理 / 取消 / 重试、原文预览 / 下载的实际成熟度；移除把五段确认门当作当前流程的描述；分别列出未接通项和验收限制 | 对应 code / configuration / test 已落地后，按真实证据逐项更新，不覆盖成笼统“全部完成” |
-| [API Server 架构](../../../apps/backend/api-server/docs/architecture.md) — `apps/backend/api-server/docs/architecture.md` | 新模型和 typed contract owner、七类与分块边界、资产读取、完整预览、日志、启停 / 修订 / 批量、取消发布竞争；删除旧确认流程与不再使用的 legacy 适配描述；说明新结构与测试数据直接重建 | 后端 schema / service / route 和相应验证落地时同步；链接权威源码，不在 Markdown 手写第二份 DTO |
-| [Desktop 架构](../../../apps/desktop/docs/architecture.md) — `apps/desktop/docs/architecture.md` | 卡片总览 / 库内 / 右侧阅读页组合，主侧栏边界、静态导航及返回恢复，已有单一 provider / client 的新查询和 mutation，局部操作投影及受控资产交互 | Frontend 与对应安全 client / IPC 接通时；删除旧双侧栏、信息侧抽屉和确认 UI 的当前实现描述 |
-| [Design System](../../../apps/desktop/docs/design-system.md) — `apps/desktop/docs/design-system.md` | 两页对齐节奏、固定状态区、统一返回图标 / 格式图标、带计数多选筛选、Select、居中弹窗、中上方堆叠提示、浮动批量栏、拖动与减少运动；提炼成可复用规则 | 组件行为和视觉验收落实后同步；不把某一套模拟数据的像素写成全部产品的固定布局 |
-| [Frontend 工程规范](../../../apps/desktop/docs/frontend-engineering.md) — `apps/desktop/docs/frontend-engineering.md` | 新允许的静态详情导航参数和校验、返回上下文、服务端权威状态 / 目标级 pending、同一官方组件与反馈机制；移除确认流程的过期工程描述 | 路由 / hooks / typed client 规则变化时同步；不引入第二 runtime 或业务 store |
-| [Frontend AGENTS](../../../apps/desktop/src/AGENTS.md) — `apps/desktop/src/AGENTS.md` | 当前规则仍列出 Knowledge 的 `confirm` 提交；正式实现后删除该旧职责，纳入新的文档 / 分块管理与受控预览 / 下载意图，继续约束无原始路径、无 Qdrant client、无原生文件拖放 | 新 contract 和 owner 确定并实现时同步；只保留硬规则，不把全套 spec 塞入 AGENTS |
-| [测试规范](../../development/testing.md) — `docs/development/testing.md` | 本次 Frontend / API / 必要 Tauri 的 focused 和完整门禁，七类与真实格式资格、独立并发、取消 / 发布竞争、资产安全、清空测试数据后重建、视觉 / 原生验收；替换废弃确认与旧分类测试说明 | 测试入口确定时更新可执行命令，结果与限制在实际运行后补齐 |
-| [Knowledge fixtures 说明](../../../apps/backend/api-server/tests/fixtures/knowledge/README.md) — `apps/backend/api-server/tests/fixtures/knowledge/README.md` | 最新 MinerU 契约夹具、16 类到七类映射、可选字段 / 纯图 / 复杂表 / 跨页案例及安全字段；删除已废弃旧行为的 fixture 说明，保留无敏感合成输入约束 | 新夹具与断言落地时同步；样例真实来源和覆盖范围可核对 |
-| [Provider / store 资格检查](../../../apps/backend/api-server/tests/compatibility/knowledge/README.md) — `apps/backend/api-server/tests/compatibility/knowledge/README.md` | 当前选定 MinerU 模式 / 输出资格、图像 / 文本输入覆盖、七类真实摄取、Qdrant 和完整原文资格、现有测试语料可直接删除的边界及重新摄取步骤；清理已失效的当前能力主张 | 新资格命令、夹具或 live 结果产生时同步；这里的 compatibility 是 provider / store 接口资格检查，不是为旧应用代码或数据保留兼容 |
-| [目标 API Server](../../architecture/target-api-server.md) — `docs/architecture/target-api-server.md` | 更新 Knowledge 管理 slice 的目标范围：分块管理、资产 / 下载、版本与检索资格，沿用三 store / API ownership；删除与本 spec 冲突的确认 / 旧数据保留目标 | 设计整体确认后更新目标段落；不能拿目标文档证明新能力已接通 |
-| [架构总览](../../architecture/overview.md) — `docs/architecture/overview.md` | 用简短摘要更新 Frontend 的文档 / 分块管理及 API 的新职责，补充必要窄资产 / 保存通信路径和安全边界；具体七类 / DTO 留给模块文档和权威 schema | owner 与通信接通后同步总览，不扩大到无关 Workspace / Agent / connector 职责 |
-| [Changelog](../../CHANGELOG.md) — `docs/CHANGELOG.md` | 按实际交付记录知识库 UI、文档 / 分块管理、自动处理和取消、七类及旧流程移除；开发环境清空测试数据和不兼容升级需明确，未实现内容不当作已发布功能 | 功能形成可交付变化时记录，不能在本轮 spec 整理阶段提前宣布发布 |
+| 项目文档                                                                                                                                                                  | 本次必须更新的内容                                                                                                                                                                  | 更新时机 / 事实依据                                                                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| [当前状态](../../status.md) — `docs/status.md`                                                                                                                            | 知识库三级页面、文档和分块管理、七类、自动处理 / 取消 / 重试、原文预览 / 下载的实际成熟度；移除把五段确认门当作当前流程的描述；分别列出未接通项和验收限制                           | 对应 code / configuration / test 已落地后，按真实证据逐项更新，不覆盖成笼统“全部完成”                                         |
+| [API Server 架构](../../../apps/backend/api-server/docs/architecture.md) — `apps/backend/api-server/docs/architecture.md`                                                 | 新模型和 typed contract owner、七类与分块边界、资产读取、完整预览、日志、启停 / 修订 / 批量、取消发布竞争；删除旧确认流程与不再使用的 legacy 适配描述；说明新结构与测试数据直接重建 | 后端 schema / service / route 和相应验证落地时同步；链接权威源码，不在 Markdown 手写第二份 DTO                                |
+| [Desktop 架构](../../../apps/desktop/docs/architecture.md) — `apps/desktop/docs/architecture.md`                                                                          | 卡片总览 / 库内 / 右侧阅读页组合，主侧栏边界、静态导航及返回恢复，已有单一 provider / client 的新查询和 mutation，局部操作投影及受控资产交互                                        | Frontend 与对应安全 client / IPC 接通时；删除旧双侧栏、信息侧抽屉和确认 UI 的当前实现描述                                     |
+| [Design System](../../../apps/desktop/docs/design-system.md) — `apps/desktop/docs/design-system.md`                                                                       | 两页对齐节奏、固定状态区、统一返回图标 / 格式图标、带计数多选筛选、Select、居中弹窗、中上方堆叠提示、浮动批量栏、拖动与减少运动；提炼成可复用规则                                   | 组件行为和视觉验收落实后同步；不把某一套模拟数据的像素写成全部产品的固定布局                                                  |
+| [Frontend 工程规范](../../../apps/desktop/docs/frontend-engineering.md) — `apps/desktop/docs/frontend-engineering.md`                                                     | 新允许的静态详情导航参数和校验、返回上下文、服务端权威状态 / 目标级 pending、同一官方组件与反馈机制；移除确认流程的过期工程描述                                                     | 路由 / hooks / typed client 规则变化时同步；不引入第二 runtime 或业务 store                                                   |
+| [Frontend AGENTS](../../../apps/desktop/src/AGENTS.md) — `apps/desktop/src/AGENTS.md`                                                                                     | 当前规则仍列出 Knowledge 的 `confirm` 提交；正式实现后删除该旧职责，纳入新的文档 / 分块管理与受控预览 / 下载意图，继续约束无原始路径、无 Qdrant client、无原生文件拖放              | 新 contract 和 owner 确定并实现时同步；只保留硬规则，不把全套 spec 塞入 AGENTS                                                |
+| [测试规范](../../development/testing.md) — `docs/development/testing.md`                                                                                                  | 本次 Frontend / API / 必要 Tauri 的 focused 和完整门禁，七类与真实格式资格、独立并发、取消 / 发布竞争、资产安全、清空测试数据后重建、视觉 / 原生验收；替换废弃确认与旧分类测试说明  | 测试入口确定时更新可执行命令，结果与限制在实际运行后补齐                                                                      |
+| [Knowledge fixtures 说明](../../../apps/backend/api-server/tests/fixtures/knowledge/README.md) — `apps/backend/api-server/tests/fixtures/knowledge/README.md`             | 最新 MinerU 契约夹具、16 类到七类映射、可选字段 / 纯图 / 复杂表 / 跨页案例及安全字段；删除已废弃旧行为的 fixture 说明，保留无敏感合成输入约束                                       | 新夹具与断言落地时同步；样例真实来源和覆盖范围可核对                                                                          |
+| [Provider / store 资格检查](../../../apps/backend/api-server/tests/compatibility/knowledge/README.md) — `apps/backend/api-server/tests/compatibility/knowledge/README.md` | 当前选定 MinerU 模式 / 输出资格、图像 / 文本输入覆盖、七类真实摄取、Qdrant 和完整原文资格、现有测试语料可直接删除的边界及重新摄取步骤；清理已失效的当前能力主张                     | 新资格命令、夹具或 live 结果产生时同步；这里的 compatibility 是 provider / store 接口资格检查，不是为旧应用代码或数据保留兼容 |
+| [目标 API Server](../../architecture/target-api-server.md) — `docs/architecture/target-api-server.md`                                                                     | 更新 Knowledge 管理 slice 的目标范围：分块管理、资产 / 下载、版本与检索资格，沿用三 store / API ownership；删除与本 spec 冲突的确认 / 旧数据保留目标                                | 设计整体确认后更新目标段落；不能拿目标文档证明新能力已接通                                                                    |
+| [架构总览](../../architecture/overview.md) — `docs/architecture/overview.md`                                                                                              | 用简短摘要更新 Frontend 的文档 / 分块管理及 API 的新职责，补充必要窄资产 / 保存通信路径和安全边界；具体七类 / DTO 留给模块文档和权威 schema                                         | owner 与通信接通后同步总览，不扩大到无关 Workspace / Agent / connector 职责                                                   |
+| [Changelog](../../CHANGELOG.md) — `docs/CHANGELOG.md`                                                                                                                     | 按实际交付记录知识库 UI、文档 / 分块管理、自动处理和取消、七类及旧流程移除；开发环境清空测试数据和不兼容升级需明确，未实现内容不当作已发布功能                                      | 功能形成可交付变化时记录，不能在本轮 spec 整理阶段提前宣布发布                                                                |
 
 当前 spec 自身也在文档范围内：`docs/superpowers/specs/2026-11-02-knowledge-base-ui-and-block-management-design.md`。讨论阶段持续吸收用户新裁决；实施后稳定结论进入上述长期事实源，spec 不取代当前架构与状态文档。
 
@@ -533,25 +544,25 @@ OpenDesign 现有应用壳层
 
 以下已列入核对范围，但不是无条件修改清单。后续计划确定是否触发，未触发就记录“无需修改”及理由，不为了增加文档数量而扩大工程范围。
 
-| 文档 | 触发条件与更新内容 |
-| --- | --- |
-| [Tauri AGENTS](../../../apps/desktop/src-tauri/AGENTS.md) — `apps/desktop/src-tauri/AGENTS.md`；[Tauri 工程规范](../../../apps/desktop/docs/tauri-engineering.md) — `apps/desktop/docs/tauri-engineering.md` | 新增窄原件保存、手工资产 intake 或相应 command / permission 时，更新允许的 IPC、职责、验证与路径不进入 WebView 规则。第 15.6 节当前拟定方案已触发本项，实施时须同步这两份文档 |
-| [API Server AGENTS](../../../apps/backend/api-server/AGENTS.md) — `apps/backend/api-server/AGENTS.md` | 若管理能力引入必须长期执行的新 owner / 安全 / 验证硬规则则更新。第 1.4 节一次性的开发测试清理授权留在本 spec 和后续计划，不改成所有测试都可清空业务数据库的永久例外 |
-| [Desktop README](../../../apps/desktop/README.md) — `apps/desktop/README.md`；[Desktop 文档入口](../../../apps/desktop/docs/README.md) — `apps/desktop/docs/README.md` | 若新 reader / preview / client 入口使现有目录导览、页面说明、启动命令或限制失真，则更新相应入口；`/knowledge` 未变不能据此新增一套动态路由文档 |
-| [开发环境](../../development/setup.md) — `docs/development/setup.md` | 若完整预览增加实际依赖、原生权限、构建或运行配置，补充安装 / 启动说明；本次不主动改 embedding 配置或增加独立服务 |
-| [Agent Server 架构](../../../apps/backend/agent-server/docs/architecture.md) — `apps/backend/agent-server/docs/architecture.md`；[参数与检索说明](../../../apps/backend/agent-server/app/agent/params/README.md) — `apps/backend/agent-server/app/agent/params/README.md` | 仅当七类 / 启停 / 修订变化实际影响 Agent 消费的证据 contract 或 citation 语义时，更新消费者说明；不因此增加 Agent 的管理或 Qdrant 访问职责 |
-| [文档地图](../../README.md) — `docs/README.md` | 若新增长期文档或移动 / 删除入口，同步导航和文档治理登记；本次 spec 不要求另建永久 feature 文档，也不要求把临时 Spec/Plan 登记为长期事实源 |
+| 文档                                                                                                                                                                                                                                                                      | 触发条件与更新内容                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Tauri AGENTS](../../../apps/desktop/src-tauri/AGENTS.md) — `apps/desktop/src-tauri/AGENTS.md`；[Tauri 工程规范](../../../apps/desktop/docs/tauri-engineering.md) — `apps/desktop/docs/tauri-engineering.md`                                                              | 新增窄原件保存、手工资产 intake 或相应 command / permission 时，更新允许的 IPC、职责、验证与路径不进入 WebView 规则。第 15.6 节当前拟定方案已触发本项，实施时须同步这两份文档 |
+| [API Server AGENTS](../../../apps/backend/api-server/AGENTS.md) — `apps/backend/api-server/AGENTS.md`                                                                                                                                                                     | 若管理能力引入必须长期执行的新 owner / 安全 / 验证硬规则则更新。第 1.4 节一次性的开发测试清理授权留在本 spec 和后续计划，不改成所有测试都可清空业务数据库的永久例外           |
+| [Desktop README](../../../apps/desktop/README.md) — `apps/desktop/README.md`；[Desktop 文档入口](../../../apps/desktop/docs/README.md) — `apps/desktop/docs/README.md`                                                                                                    | 若新 reader / preview / client 入口使现有目录导览、页面说明、启动命令或限制失真，则更新相应入口；`/knowledge` 未变不能据此新增一套动态路由文档                                |
+| [开发环境](../../development/setup.md) — `docs/development/setup.md`                                                                                                                                                                                                      | 若完整预览增加实际依赖、原生权限、构建或运行配置，补充安装 / 启动说明；本次不主动改 embedding 配置或增加独立服务                                                              |
+| [Agent Server 架构](../../../apps/backend/agent-server/docs/architecture.md) — `apps/backend/agent-server/docs/architecture.md`；[参数与检索说明](../../../apps/backend/agent-server/app/agent/params/README.md) — `apps/backend/agent-server/app/agent/params/README.md` | 仅当七类 / 启停 / 修订变化实际影响 Agent 消费的证据 contract 或 citation 语义时，更新消费者说明；不因此增加 Agent 的管理或 Qdrant 访问职责                                    |
+| [文档地图](../../README.md) — `docs/README.md`                                                                                                                                                                                                                            | 若新增长期文档或移动 / 删除入口，同步导航和文档治理登记；本次 spec 不要求另建永久 feature 文档，也不要求把临时 Spec/Plan 登记为长期事实源                                     |
 
 ### 15.5 旧设计记录与保持有效的基础文档
 
 以下旧记录已存在，会被后续开发读取，必须核对取代关系，不能让其中的旧确认门、旧分类、旧布局或保留旧测试数据方案继续充当执行要求：
 
-| 旧记录 | 本次处理要求 |
-| --- | --- |
-| [摄取 Spec](2026-09-09-knowledge-base-ingestion-design.md) — `docs/superpowers/specs/2026-09-09-knowledge-base-ingestion-design.md` | 被本 spec 改变的确认、分类和 UI 以新规则为准；若仍作为历史背景引用，入口明确标明对应部分已被取代 |
-| [检索 Spec](2026-09-15-knowledge-base-retrieval-design.md) — `docs/superpowers/specs/2026-09-15-knowledge-base-retrieval-design.md` | 七类、启停和修订造成的检索资格变化按新规则处理，旧验收证据不冒充新模型资格 |
+| 旧记录                                                                                                                                         | 本次处理要求                                                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| [摄取 Spec](2026-09-09-knowledge-base-ingestion-design.md) — `docs/superpowers/specs/2026-09-09-knowledge-base-ingestion-design.md`            | 被本 spec 改变的确认、分类和 UI 以新规则为准；若仍作为历史背景引用，入口明确标明对应部分已被取代             |
+| [检索 Spec](2026-09-15-knowledge-base-retrieval-design.md) — `docs/superpowers/specs/2026-09-15-knowledge-base-retrieval-design.md`            | 七类、启停和修订造成的检索资格变化按新规则处理，旧验收证据不冒充新模型资格                                   |
 | [摄取 Plan](../plans/2026-09-11-knowledge-base-ingestion-phase-1.md) — `docs/superpowers/plans/2026-09-11-knowledge-base-ingestion-phase-1.md` | 不是本次实施计划；其旧任务 / 接口 / 确认步骤不能为兼容而保留。稳定事实收敛后，按治理淘汰不再有作用的临时记录 |
-| [检索 Plan](../plans/2026-09-15-knowledge-base-retrieval-phase-2.md) — `docs/superpowers/plans/2026-09-15-knowledge-base-retrieval-phase-2.md` | 同样不沿用为本次开发清单；新功能的测试、数据和索引从最新资格基线重新建立 |
+| [检索 Plan](../plans/2026-09-15-knowledge-base-retrieval-phase-2.md) — `docs/superpowers/plans/2026-09-15-knowledge-base-retrieval-phase-2.md` | 同样不沿用为本次开发清单；新功能的测试、数据和索引从最新资格基线重新建立                                     |
 
 若淘汰旧 Spec/Plan，先同步有效入链和长期事实源，不留下断链，不另建备份 / archive 目录。历史记录的处理不构成为旧代码和测试数据提供兼容。用户后续已授权生成[本次配套计划](../plans/2026-11-02-knowledge-base-ui-and-block-management.md)，当前只编写计划，未执行其中任务。
 
@@ -815,17 +826,17 @@ D:/AI/Opendesign/apps/backend/api-server/tests/
 
 以下路径只有在实际依赖 / 官方生成 / 验证入口变化时才修改，不把“可能需要”当作创建授权。渲染和拖动库先核对现有能力，新增依赖只放所属 deployable unit。
 
-| 文件或位置 | 标记与触发条件 |
-| --- | --- |
-| `apps/desktop/pnpm-lock.yaml` | `[M 条件]` 官方 toast 或合格预览 / 拖动 / 公式渲染能力确需依赖变化；与该项目 package.json 同步 |
-| `apps/desktop/public/pdf.worker.min.mjs` | `[G+ 条件]` 若最终选择的浏览器 PDF renderer 需要独立 worker，在此由已锁定依赖复制 / 构建，不手写、不在线临时加载 |
-| `apps/desktop/next.config.mjs`、`apps/desktop/src/app/globals.css` | `[M 条件]` 仅新增依赖构建要求或官方组件 / 统一 theme token 必需；不在全局 CSS 堆原型页面样式 |
-| `apps/desktop/src/components/ui/` 现有官方文件 | `[M 条件]` 若统一行为确属已安装官方组件职责，先原位调整；除已列 toast 外，不创建第二套 Dialog / Select / Popover |
-| `apps/desktop/src-tauri/Cargo.toml`、`Cargo.lock` | `[M 条件]` 窄保存 / 传输确需现有 crate 的 feature 或依赖变化；不新增通用本机执行能力 |
-| `apps/backend/api-server/pyproject.toml`、`uv.lock` | `[M 条件]` 当前 provider / 预览或 schema 导出资格确需依赖变化；不建立仓库根 Python 环境 |
-| `apps/backend/api-server/src/infrastructure/config/settings.py` | `[M 条件]` 新预览 / 管理任务确需 typed policy；只放该 owner 配置，不把密钥 / 路径推给 WebView |
-| `apps/desktop/src-tauri/gen/schemas/` | `[生成更新条件]` 由 Tauri command / capability 工具产生的索引，按现有 tracked policy 处理，不手写 |
-| `scripts/check-docs.ps1` | `[M 条件]` 仅实际新增长期文档且需要治理登记时触发；本轮不需要新增永久 feature 文档 |
+| 文件或位置                                                         | 标记与触发条件                                                                                                   |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `apps/desktop/pnpm-lock.yaml`                                      | `[M 条件]` 官方 toast 或合格预览 / 拖动 / 公式渲染能力确需依赖变化；与该项目 package.json 同步                   |
+| `apps/desktop/public/pdf.worker.min.mjs`                           | `[G+ 条件]` 若最终选择的浏览器 PDF renderer 需要独立 worker，在此由已锁定依赖复制 / 构建，不手写、不在线临时加载 |
+| `apps/desktop/next.config.mjs`、`apps/desktop/src/app/globals.css` | `[M 条件]` 仅新增依赖构建要求或官方组件 / 统一 theme token 必需；不在全局 CSS 堆原型页面样式                     |
+| `apps/desktop/src/components/ui/` 现有官方文件                     | `[M 条件]` 若统一行为确属已安装官方组件职责，先原位调整；除已列 toast 外，不创建第二套 Dialog / Select / Popover |
+| `apps/desktop/src-tauri/Cargo.toml`、`Cargo.lock`                  | `[M 条件]` 窄保存 / 传输确需现有 crate 的 feature 或依赖变化；不新增通用本机执行能力                             |
+| `apps/backend/api-server/pyproject.toml`、`uv.lock`                | `[M 条件]` 当前 provider / 预览或 schema 导出资格确需依赖变化；不建立仓库根 Python 环境                          |
+| `apps/backend/api-server/src/infrastructure/config/settings.py`    | `[M 条件]` 新预览 / 管理任务确需 typed policy；只放该 owner 配置，不把密钥 / 路径推给 WebView                    |
+| `apps/desktop/src-tauri/gen/schemas/`                              | `[生成更新条件]` 由 Tauri command / capability 工具产生的索引，按现有 tracked policy 处理，不手写                |
+| `scripts/check-docs.ps1`                                           | `[M 条件]` 仅实际新增长期文档且需要治理登记时触发；本轮不需要新增永久 feature 文档                               |
 
 文档文件按第 15.3—15.5 节清单修改，其中新增的图标 `SOURCES.md` / `LICENSE` 已在资源树明确登记。后续计划若需要新的长期说明，必须先补文档地图和本清单；不把 spec / 原型的研究材料散放到 `docs`、`public` 或产品 `src`。
 
@@ -864,27 +875,27 @@ apps/backend/api-server/tests/
 
 本表只用于防止开发误回退；产品界面不展示这些讨论历史。
 
-| 已撤销或收敛的旧内容 | 本文唯一采用的结果 |
-| --- | --- |
-| 主侧栏 + 库目录侧栏 | 保留一个主侧栏，卡片 / 整页切换 |
-| 详情占整个应用、覆盖侧栏 | 只在主侧栏右侧左右阅读 |
-| 返回只有文字，或两处使用不同箭头 | 同一个左向 `Undo2` 图标 + 返回 |
-| 左上角的添加来源弹窗、横向错列弹窗 | 居中统一弹窗结构 |
-| 推断库描述、原型免责声明、改名后内容不变说明 | 删除冗余；必要披露 / 后果 / 错误保留 |
-| 库名下“文档数 · 最近更新” | 删除副标题，名称右侧总量小徽标 |
-| “切片”与“分块”混用 | 所有用户操作统一“分块” |
-| 底部“已定位……”常驻状态栏 | 删除；定位 / 高亮仍存在 |
-| 只展示选中分块涉及的原文页 | 原文可独立连续浏览全文 |
-| 每个分块必填标题 | 顶部类型 / 原文关联，下面实际内容 |
-| 按原始 MinerU 类型当产品分类、旧八类含 unknown | 完整映射七类，原始类型保留为 provenance |
-| 纯图片填虚构说明、任意换示意图、图表总有数值数组 | 只呈现 / 编辑真实产物字段和资产 |
-| 全部类别都省略、3 条 / 页 | 三类长内容省略；10 / 20 / 50 / 100 默认 10 |
-| 筛选单选、分块筛选另一个样式 | 两组多选与统一计数浮层 |
-| 整页 busy、多操作共用提示、单项操作清空所有选择 | 目标独立、结果不覆盖、保留无关上下文 |
-| 超过五段待确认、上传后手动再开始 | 自动分段 / 拼接 / 处理，无确认门 |
-| 状态文字随进度上移、按钮挨眼睛、宽度跳动 | 中央状态词、下置进度、动作紧随进度、眼睛独立固定 |
-| 初稿中的旧确认任务迁移、旧索引 / 分类回填和保留恢复数据 | 开发阶段直接清理旧 knowledge 测试数据及索引，不备份、不迁移，按新模型重新摄取 |
-| 为旧方案保留业务代码、旧 DTO / 路由、legacy fallback 或切换开关 | 直接删除被替代部分，以最新 spec 和当前实际 provider 契约为准 |
+| 已撤销或收敛的旧内容                                            | 本文唯一采用的结果                                                            |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| 主侧栏 + 库目录侧栏                                             | 保留一个主侧栏，卡片 / 整页切换                                               |
+| 详情占整个应用、覆盖侧栏                                        | 只在主侧栏右侧左右阅读                                                        |
+| 返回只有文字，或两处使用不同箭头                                | 同一个左向 `Undo2` 图标 + 返回                                                |
+| 左上角的添加来源弹窗、横向错列弹窗                              | 居中统一弹窗结构                                                              |
+| 推断库描述、原型免责声明、改名后内容不变说明                    | 删除冗余；必要披露 / 后果 / 错误保留                                          |
+| 库名下“文档数 · 最近更新”                                       | 删除副标题，名称右侧总量小徽标                                                |
+| “切片”与“分块”混用                                              | 所有用户操作统一“分块”                                                        |
+| 底部“已定位……”常驻状态栏                                        | 删除；定位 / 高亮仍存在                                                       |
+| 只展示选中分块涉及的原文页                                      | 原文可独立连续浏览全文                                                        |
+| 每个分块必填标题                                                | 顶部类型 / 原文关联，下面实际内容                                             |
+| 按原始 MinerU 类型当产品分类、旧八类含 unknown                  | 完整映射七类，原始类型保留为 provenance                                       |
+| 纯图片填虚构说明、任意换示意图、图表总有数值数组                | 只呈现 / 编辑真实产物字段和资产                                               |
+| 全部类别都省略、3 条 / 页                                       | 三类长内容省略；10 / 20 / 50 / 100 默认 10                                    |
+| 筛选单选、分块筛选另一个样式                                    | 两组多选与统一计数浮层                                                        |
+| 整页 busy、多操作共用提示、单项操作清空所有选择                 | 目标独立、结果不覆盖、保留无关上下文                                          |
+| 超过五段待确认、上传后手动再开始                                | 自动分段 / 拼接 / 处理，无确认门                                              |
+| 状态文字随进度上移、按钮挨眼睛、宽度跳动                        | 中央状态词、下置进度、动作紧随进度、眼睛独立固定                              |
+| 初稿中的旧确认任务迁移、旧索引 / 分类回填和保留恢复数据         | 开发阶段直接清理旧 knowledge 测试数据及索引，不备份、不迁移，按新模型重新摄取 |
+| 为旧方案保留业务代码、旧 DTO / 路由、legacy fallback 或切换开关 | 直接删除被替代部分，以最新 spec 和当前实际 provider 契约为准                  |
 
 ## 17. 资料与事实源
 

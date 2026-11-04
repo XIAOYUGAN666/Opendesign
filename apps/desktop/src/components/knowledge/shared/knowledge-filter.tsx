@@ -51,7 +51,14 @@ export function KnowledgeFilter({
       }}
     >
       <PopoverTrigger
-        render={<Button variant="outline" size="icon" aria-label="筛选" />}
+        render={
+          <Button
+            variant="outline"
+            size="icon"
+            className="relative data-popup-open:bg-accent data-popup-open:text-brand"
+            aria-label="筛选"
+          />
+        }
       >
         <ListFilterIcon />
         {count ? (
@@ -64,7 +71,7 @@ export function KnowledgeFilter({
         <PopoverHeader>
           <PopoverTitle>筛选</PopoverTitle>
         </PopoverHeader>
-        <div className="flex max-h-80 flex-col gap-5 overflow-y-auto">
+        <div className="flex max-h-80 min-h-0 flex-col gap-5 overflow-y-auto pr-3 [scrollbar-gutter:stable]">
           {groups.map((group) => (
             <FieldSet key={group.key} className="gap-2">
               <FieldLegend className="mb-1 text-xs text-muted-foreground">

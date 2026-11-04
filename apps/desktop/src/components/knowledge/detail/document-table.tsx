@@ -255,7 +255,7 @@ export function DocumentTable({
             <col className="w-32" />
             <col className="w-24" />
           </colgroup>
-          <TableHeader className="bg-muted/60">
+          <TableHeader className="bg-muted [&_th]:h-[46px] [&_th]:text-xs [&_th]:font-normal [&_th]:text-muted-foreground">
             <TableRow>
               <TableHead>
                 <Checkbox
@@ -367,7 +367,7 @@ export function DocumentTable({
                   </TableCell>
                   <TableCell>
                     <button
-                      className="flex w-full min-w-0 items-center gap-3 text-left outline-none hover:text-primary focus-visible:underline disabled:cursor-default disabled:text-muted-foreground"
+                      className="flex w-full min-w-0 items-center gap-3 text-left outline-none hover:text-brand focus-visible:underline disabled:cursor-default disabled:text-muted-foreground"
                       disabled={!document.currentVersionId}
                       title={document.displayName}
                       onClick={() => onOpen(document.id)}
@@ -398,7 +398,7 @@ export function DocumentTable({
                         <div className="absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-center justify-between gap-1">
                           <KnowledgeStatusBadge status={stage} />
                           {progress ? (
-                            <span className="text-[10px] tabular-nums text-primary">
+                            <span className="text-[10px] tabular-nums text-brand">
                               {job.progress}%
                             </span>
                           ) : null}

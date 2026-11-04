@@ -217,7 +217,7 @@ export function DocumentReader({
                   <SearchIcon />
                 </InputGroupAddon>
               </InputGroup>
-              <Button size="sm" onClick={() => setEditor({})}>
+              <Button onClick={() => setEditor({})}>
                 <PlusIcon />
                 新增分块
               </Button>

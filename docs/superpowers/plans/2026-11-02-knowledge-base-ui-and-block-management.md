@@ -48,25 +48,25 @@
 
 文件位置沿用 spec 15.6—15.9（含实施核定补充）；本计划将其责任锁定到以下任务，未列出的业务文件不自动授权修改：
 
-| 文件 / owner | 任务 |
-| --- | --- |
-| API `classification.py`、当前资格 fixtures / tests | 1、5 |
-| API `models.py`、`crud.py`、新 DDL、`scripts/reset_knowledge_dev_data.py` | 2、6、8 |
-| API `schemas.py`、`enums.py`、`routes.py`、`internal_routes.py`、现有 `service.py` | 3、4、6—9 |
-| API `scripts/export_knowledge_openapi.py`、`schema/knowledge-{public,internal}.openapi.json` | 3 |
-| Desktop `scripts/generate-knowledge-contracts.mjs`、`lib/api-server/knowledge-contract*.ts` / `knowledge.schema.generated.json`、Native `api_contract_generated.rs` | 3、10 |
-| API `ingestion/worker.py`、`pipeline.py`、`checkpoints.py`、`composition.py`、`interfaces/api/dependencies.py`、`infrastructure/app_factory.py` | 4、5、6 |
-| API `ingestion/stages/{parse,normalize,chunk,embed,indexing,coverage}.py`、`integrations/{mineru,qdrant}.py`、`retrieval/{snapshot,coordinator,contracts,evidence}.py` | 5、6、7 |
-| API `management.py`、`revisions.py`、`assets.py`、`previews.py`、`deletion.py`、`exceptions.py`、artifact store / manifest、既有 `infrastructure/middleware.py` | 6—8；middleware 只扩展受控 Range 所需 CORS |
-| Native `knowledge/{mod,commands,dialog,client,types}.rs`、`src/lib.rs`、`build.rs`、capability / generated permissions；Desktop `lib/desktop/knowledge.ts` | 3、9 |
-| Desktop `knowledge-page.tsx`、现有三个 Knowledge hooks、新 `use-knowledge-chunks.ts`、`knowledge-client.ts` | 10 |
-| Desktop 现有 `catalog/*`、`detail/knowledge-header.tsx` | 11 |
-| Desktop 现有 `detail/document-table.tsx`、新 `document-info-dialog.tsx`、`shared/{status-badge,delete-dialog,knowledge-filter,file-type-icon}.tsx`、官方 `ui/toast.tsx`、真实图标资源 | 12、13 |
-| Desktop `ingestion/source-panel.tsx → source-dialog.tsx`、现有 `url-dialog.tsx`；删除旧 `ingestion-list.tsx` / `oversize-dialog.tsx` / `document-details-sheet.tsx` 及旧专属测试 | 13 |
-| Desktop `reader/{document-reader,source-preview,chunk-list,chunk-content,chunk-editor-dialog}.tsx` | 14、15 |
-| spec 15.3—15.5 的长期文档、AGENTS、旧记录取代关系 | 对应任务同步，17 汇总对账 |
+| 文件 / owner                                                                                                                                                                          | 任务                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| API `classification.py`、当前资格 fixtures / tests                                                                                                                                    | 1、5                                       |
+| API `models.py`、`crud.py`、新 DDL、`scripts/reset_knowledge_dev_data.py`                                                                                                             | 2、6、8                                    |
+| API `schemas.py`、`enums.py`、`routes.py`、`internal_routes.py`、现有 `service.py`                                                                                                    | 3、4、6—9                                  |
+| API `scripts/export_knowledge_openapi.py`、`schema/knowledge-{public,internal}.openapi.json`                                                                                          | 3                                          |
+| Desktop `scripts/generate-knowledge-contracts.mjs`、`lib/api-server/knowledge-contract*.ts` / `knowledge.schema.generated.json`、Native `api_contract_generated.rs`                   | 3、10                                      |
+| API `ingestion/worker.py`、`pipeline.py`、`checkpoints.py`、`composition.py`、`interfaces/api/dependencies.py`、`infrastructure/app_factory.py`                                       | 4、5、6                                    |
+| API `ingestion/stages/{parse,normalize,chunk,embed,indexing,coverage}.py`、`integrations/{mineru,qdrant}.py`、`retrieval/{snapshot,coordinator,contracts,evidence}.py`                | 5、6、7                                    |
+| API `management.py`、`revisions.py`、`assets.py`、`previews.py`、`deletion.py`、`exceptions.py`、artifact store / manifest、既有 `infrastructure/middleware.py`                       | 6—8；middleware 只扩展受控 Range 所需 CORS |
+| Native `knowledge/{mod,commands,dialog,client,types}.rs`、`src/lib.rs`、`build.rs`、capability / generated permissions；Desktop `lib/desktop/knowledge.ts`                            | 3、9                                       |
+| Desktop `knowledge-page.tsx`、现有三个 Knowledge hooks、新 `use-knowledge-chunks.ts`、`knowledge-client.ts`                                                                           | 10                                         |
+| Desktop 现有 `catalog/*`、`detail/knowledge-header.tsx`                                                                                                                               | 11                                         |
+| Desktop 现有 `detail/document-table.tsx`、新 `document-info-dialog.tsx`、`shared/{status-badge,delete-dialog,knowledge-filter,file-type-icon}.tsx`、官方 `ui/toast.tsx`、真实图标资源 | 12、13                                     |
+| Desktop `ingestion/source-panel.tsx → source-dialog.tsx`、现有 `url-dialog.tsx`；删除旧 `ingestion-list.tsx` / `oversize-dialog.tsx` / `document-details-sheet.tsx` 及旧专属测试      | 13                                         |
+| Desktop `reader/{document-reader,source-preview,chunk-list,chunk-content,chunk-editor-dialog}.tsx`                                                                                    | 14、15                                     |
+| spec 15.3—15.5 的长期文档、AGENTS、旧记录取代关系                                                                                                                                     | 对应任务同步，17 汇总对账                  |
 
-计划新增测试均已在 spec 树登记；资格不足时只能修改登记的当前 fixtures / tests，不把真实任务 ZIP、token、原始路径或旧数据备份提交到仓库。新增依赖限定于 Desktop 的 `pdfjs-dist / dompurify / katex`；契约 Rust 生成可使用 Desktop dev dependency `quicktype-core`，TS 沿用已安装 `openapi-typescript` / AJV。不新增拖动库；现有 Pointer Events + Web Animations API 足够完成已验证的抓取 / FLIP 交互。
+计划新增测试均已在 spec 树登记；资格不足时只能修改登记的当前 fixtures / tests，不把真实任务 ZIP、token、原始路径或旧数据备份提交到仓库。新增依赖限定于 Desktop 的 `pdfjs-dist / dompurify / katex`；契约 Rust 生成可使用 Desktop dev dependency `quicktype-core`，TS 沿用已安装 `openapi-typescript` / AJV。2026-11-03 用户确认修订后，拖动依赖新增限定为 Desktop 的 `@dnd-kit/core@6.3.1 / @dnd-kit/sortable@10.0.0 / @dnd-kit/utilities@3.2.2`，取代旧自写引擎；不新增拖动状态仓库。
 
 **依赖与资源落点：** Task 3 精确锁定 contract dev dependency；Task 14 精确锁定 PDF / HTML / 公式依赖及 worker / 字体，更新 Desktop `package.json` / `pnpm-lock.yaml`。worker 由同版本 `pdfjs-dist/build/pdf.worker.min.mjs` 复制到 `public/pdf.worker.min.mjs`，复制命令放现有 package scripts，不另建一次性 bundler。Native 若为流式保存启用 reqwest feature，修改其 `Cargo.toml` / `Cargo.lock`；不扩大到 system process API。
 
@@ -89,35 +89,35 @@
 
 ### 2.2 后端函数与客户端方法
 
-| Owner | 精确接口与使用者 |
-| --- | --- |
-| `classification.py` | `classify_content(content_type: str, *, output_format: str, subtype: str | None = None) -> PointKind`；normalize / 手工创建校验使用 |
-| `KnowledgeService` | `get_base_order() -> KnowledgeBaseOrderView`；`reorder_bases(command: KnowledgeBaseOrderCommand, idempotency_key: UUID) -> KnowledgeBaseOrderView`；`patch_document(base_id: UUID, document_id: UUID, command: KnowledgeDocumentPatch, idempotency_key: UUID) -> KnowledgeDocumentDetailView`。OrderView 的 `order_revision` 为当前完整有序库 ID 的 SHA256；PUT 带 expected_order_revision，短目录事务核对完整 ID 集合与摘要，不增一份前端顺序 authority |
-| `KnowledgeService` | `list_chunks(base_id: UUID, document_id: UUID, query: KnowledgeChunkQuery) -> KnowledgeChunkPage`；`submit_chunk_mutation(base_id: UUID, document_id: UUID, command: KnowledgeChunkMutationCommand, idempotency_key: UUID) -> KnowledgeOperationView`；`get_operation(operation_id: UUID) -> KnowledgeOperationView` |
-| `management.py` | `admit_chunk_mutation(session: AsyncSession, *, base_id: UUID, document_id: UUID, command: KnowledgeChunkMutationCommand, idempotency_key: UUID) -> KnowledgeMutation`；只持久化 / 校验目标，由 service 在提交后 enqueue |
-| `revisions.py` | `KnowledgeRevisionPublisher(session_factory, artifact_root: Path, integrations: KnowledgeIntegrations).run_revision(operation_id: UUID) -> None`；`try_publish_revision(session: AsyncSession, *, operation_id: UUID, expected_current_version_id: UUID | None, candidate_version_id: UUID) -> bool`；同一 worker 调用绑定实例，无模块全局连接 / 状态 |
-| `KnowledgeService` | `cancel_ingestion(job_id: UUID, idempotency_key: UUID) -> KnowledgeIngestionView`；保留并更新 `retry_ingestion(job_id: UUID) -> KnowledgeIngestionView` |
-| `assets.py` | `resolve_asset(session: AsyncSession, *, base_id: UUID, document_id: UUID, version_id: UUID, asset_id: UUID) -> ResolvedKnowledgeAsset`；结果仅给 API / Tauri trusted code，含私有可读 locator |
-| `previews.py` | `prepare_preview(store: ArtifactStore, ids: ArtifactIds) -> KnowledgePreviewView`；真实来源 / 合格完整派生产物生成，不能从所选分块重排全文 |
-| Worker | 沿用 `enqueue(task_id: UUID) -> None`；dispatcher 在同一持久化域区分 ingestion 与 mutation，调用现有 pipeline 或 `run_revision`，不新增 worker 实例 |
-| `KnowledgeClient` | `getKnowledgeBaseOrder(options?)`、`reorderKnowledgeBases(request)`、`patchKnowledgeDocument(baseId, documentId, request)`、`listKnowledgeChunks(baseId, documentId, query, options?)`、`mutateKnowledgeChunks(baseId, documentId, command)`、`getKnowledgeOperation(operationId, options?)`、`cancelKnowledgeIngestion(jobId)`、`getKnowledgeDocumentInfo(baseId, documentId, options?)`、`getKnowledgePreview(baseId, documentId, versionId, options?)`；request / response 直接来自生成类型 |
-| `KnowledgeClient` | `getKnowledgeAssetRequest(baseId, documentId, versionId, assetId) -> { url, headers }` 只构造当前受控 API URL / 内存 public 鉴权，供 PDF.js Range；`readKnowledgeAsset(baseId, documentId, versionId, assetId, options?) -> Promise<Response>` 校验状态 / 媒体 headers 后流式消费，供图片 / HTML。不得把 header 写进 query、HTML、日志或存储 |
-| Native | `save_knowledge_document(knowledge_base_id, document_id, version_id)`；`pick_knowledge_chunk_image(knowledge_base_id, document_id, idempotency_key)`。所有 ID 为 UUID 字符串，保存目的路径 / 本机选择路径不进入 IPC 参数或返回值 |
+| Owner               | 精确接口与使用者                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `classification.py` | `classify_content(content_type: str, *, output_format: str, subtype: str                                                                                                                                                                                                                                                                                                                                                                                                                       | None = None) -> PointKind`；normalize / 手工创建校验使用                                    |
+| `KnowledgeService`  | `get_base_order() -> KnowledgeBaseOrderView`；`reorder_bases(command: KnowledgeBaseOrderCommand, idempotency_key: UUID) -> KnowledgeBaseOrderView`；`patch_document(base_id: UUID, document_id: UUID, command: KnowledgeDocumentPatch, idempotency_key: UUID) -> KnowledgeDocumentDetailView`。OrderView 的 `order_revision` 为当前完整有序库 ID 的 SHA256；PUT 带 expected_order_revision，短目录事务核对完整 ID 集合与摘要，不增一份前端顺序 authority                                       |
+| `KnowledgeService`  | `list_chunks(base_id: UUID, document_id: UUID, query: KnowledgeChunkQuery) -> KnowledgeChunkPage`；`submit_chunk_mutation(base_id: UUID, document_id: UUID, command: KnowledgeChunkMutationCommand, idempotency_key: UUID) -> KnowledgeOperationView`；`get_operation(operation_id: UUID) -> KnowledgeOperationView`                                                                                                                                                                           |
+| `management.py`     | `admit_chunk_mutation(session: AsyncSession, *, base_id: UUID, document_id: UUID, command: KnowledgeChunkMutationCommand, idempotency_key: UUID) -> KnowledgeMutation`；只持久化 / 校验目标，由 service 在提交后 enqueue                                                                                                                                                                                                                                                                       |
+| `revisions.py`      | `KnowledgeRevisionPublisher(session_factory, artifact_root: Path, integrations: KnowledgeIntegrations).run_revision(operation_id: UUID) -> None`；`try_publish_revision(session: AsyncSession, *, operation_id: UUID, expected_current_version_id: UUID                                                                                                                                                                                                                                        | None, candidate_version_id: UUID) -> bool`；同一 worker 调用绑定实例，无模块全局连接 / 状态 |
+| `KnowledgeService`  | `cancel_ingestion(job_id: UUID, idempotency_key: UUID) -> KnowledgeIngestionView`；保留并更新 `retry_ingestion(job_id: UUID) -> KnowledgeIngestionView`                                                                                                                                                                                                                                                                                                                                        |
+| `assets.py`         | `resolve_asset(session: AsyncSession, *, base_id: UUID, document_id: UUID, version_id: UUID, asset_id: UUID) -> ResolvedKnowledgeAsset`；结果仅给 API / Tauri trusted code，含私有可读 locator                                                                                                                                                                                                                                                                                                 |
+| `previews.py`       | `prepare_preview(store: ArtifactStore, ids: ArtifactIds) -> KnowledgePreviewView`；真实来源 / 合格完整派生产物生成，不能从所选分块重排全文                                                                                                                                                                                                                                                                                                                                                     |
+| Worker              | 沿用 `enqueue(task_id: UUID) -> None`；dispatcher 在同一持久化域区分 ingestion 与 mutation，调用现有 pipeline 或 `run_revision`，不新增 worker 实例                                                                                                                                                                                                                                                                                                                                            |
+| `KnowledgeClient`   | `getKnowledgeBaseOrder(options?)`、`reorderKnowledgeBases(request)`、`patchKnowledgeDocument(baseId, documentId, request)`、`listKnowledgeChunks(baseId, documentId, query, options?)`、`mutateKnowledgeChunks(baseId, documentId, command)`、`getKnowledgeOperation(operationId, options?)`、`cancelKnowledgeIngestion(jobId)`、`getKnowledgeDocumentInfo(baseId, documentId, options?)`、`getKnowledgePreview(baseId, documentId, versionId, options?)`；request / response 直接来自生成类型 |
+| `KnowledgeClient`   | `getKnowledgeAssetRequest(baseId, documentId, versionId, assetId) -> { url, headers }` 只构造当前受控 API URL / 内存 public 鉴权，供 PDF.js Range；`readKnowledgeAsset(baseId, documentId, versionId, assetId, options?) -> Promise<Response>` 校验状态 / 媒体 headers 后流式消费，供图片 / HTML。不得把 header 写进 query、HTML、日志或存储                                                                                                                                                   |
+| Native              | `save_knowledge_document(knowledge_base_id, document_id, version_id)`；`pick_knowledge_chunk_image(knowledge_base_id, document_id, idempotency_key)`。所有 ID 为 UUID 字符串，保存目的路径 / 本机选择路径不进入 IPC 参数或返回值                                                                                                                                                                                                                                                               |
 
 HTTP 使用现有 `/api/v1` 前缀，新增路径固定如下；静态 `/knowledge-bases/order` 必须先于库 UUID route 注册。
 
-| 方法 | public 路径 | 结果 |
-| --- | --- | --- |
-| GET / PUT | `/knowledge-bases/order` | 当前完整顺序 / 带摘要条件的原子重排 |
-| PATCH | `/knowledge-bases/{base_id}/documents/{document_id}` | 展示名 / 文档启用资格 |
-| GET | `/knowledge-bases/{base_id}/documents/{document_id}/info` | 安全文档信息和任务日志 |
-| GET | `/knowledge-bases/{base_id}/documents/{document_id}/chunks` | typed query 分页 / facets |
-| GET | `/knowledge-bases/{base_id}/documents/{document_id}/previews/{version_id}` | 完整来源预览元信息 |
-| GET | `/knowledge-bases/{base_id}/documents/{document_id}/versions/{version_id}/assets/{asset_id}` | 受控媒体 / JSON 内容资产，支持合格 Range |
-| POST | `/knowledge-bases/{base_id}/documents/{document_id}/chunk-mutations` | 新增 / 修改 / 启停 / 删除 / 批量，202 + operation |
-| POST | `/knowledge-bases/{base_id}/document-batch-operations` | 文档批量命令，202 + operation |
-| GET | `/knowledge-operations/{operation_id}` | 权威进度 / 逐项最终结果 |
-| POST | `/knowledge-ingestions/{job_id}/cancel` | 当前取消结算状态 |
+| 方法      | public 路径                                                                                  | 结果                                              |
+| --------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| GET / PUT | `/knowledge-bases/order`                                                                     | 当前完整顺序 / 带摘要条件的原子重排               |
+| PATCH     | `/knowledge-bases/{base_id}/documents/{document_id}`                                         | 展示名 / 文档启用资格                             |
+| GET       | `/knowledge-bases/{base_id}/documents/{document_id}/info`                                    | 安全文档信息和任务日志                            |
+| GET       | `/knowledge-bases/{base_id}/documents/{document_id}/chunks`                                  | typed query 分页 / facets                         |
+| GET       | `/knowledge-bases/{base_id}/documents/{document_id}/previews/{version_id}`                   | 完整来源预览元信息                                |
+| GET       | `/knowledge-bases/{base_id}/documents/{document_id}/versions/{version_id}/assets/{asset_id}` | 受控媒体 / JSON 内容资产，支持合格 Range          |
+| POST      | `/knowledge-bases/{base_id}/documents/{document_id}/chunk-mutations`                         | 新增 / 修改 / 启停 / 删除 / 批量，202 + operation |
+| POST      | `/knowledge-bases/{base_id}/document-batch-operations`                                       | 文档批量命令，202 + operation                     |
+| GET       | `/knowledge-operations/{operation_id}`                                                       | 权威进度 / 逐项最终结果                           |
+| POST      | `/knowledge-ingestions/{job_id}/cancel`                                                      | 当前取消结算状态                                  |
 
 原重试 / 删除路由保留当前职责、替换新 contract；旧 confirm route 删除。内部手工资产 intake 固定为 `POST /api/internal/v1/knowledge-bases/{base_id}/documents/{document_id}/image-intakes`，只接受 Tauri principal 和原生挑选的文件路径 / 幂等身份，路径不进入 public response。Agent router 仍只读检索。
 
@@ -393,44 +393,43 @@ HTTP 使用现有 `/api/v1` 前缀，新增路径固定如下；静态 `/knowled
 - [x] 同步 12 份必改文档、已触发 Tauri 文档、资源来源和旧 Spec/Plan 取代关系；必要导航 / 登记按 spec 条件更新。不提前声称未测能力。移除所有旧确认 route / enum / policy / DTO、旧 unknown / 首块分类、旧 UI 和专属 fixture；实际 Office binary 输入夹具不能因为目录叫 legacy 被误删。
 - [x] 执行 `graphify update .`（代码 AST，无 API 成本）、文档检查和最终 diff 对账；检查没有清理备份 / 升级兼容分支、未登记文件、重复 provider / worker / store 或 unrelated dirty 变更混入。按所选执行方式完成整次实现审查，只有全部必需项确已完成才声称完成；Git 提交 / push 仍按实际授权。
 
-
 ## 4. 最终验证命令与证据级别
 
 以下为原定验证入口；实际执行结果、范围外失败和未取得的外部证据见第 6 节。依赖服务按各 AGENTS 准备；live flag 缺失导致 skip 时不能记作 live 通过。完整 source / user 数据不用于删除测试。
 
-| cwd | 命令 | 要求 |
-| --- | --- | --- |
-| API | `uv run --frozen python scripts/export_knowledge_openapi.py --check` | schema 无漂移、无运行 secrets 读取 |
-| API | `uv run --frozen pytest tests/unit -q` | API unit 全量 |
-| API | `uv run --frozen pytest tests/integration -q` | disposable PostgreSQL integration；live opt-in 单列 |
-| API | `uv run --frozen pytest -q` | 完整测试，真实 skip / fail 明确记录 |
-| API | `uv run --frozen ruff format --check src tests`；`uv run --frozen ruff check src tests`；`uv run --frozen mypy src`；`uv lock --check` | format / lint / types / lock；新增 scripts 用同一 ruff 规则定向检查 |
+| cwd     | 命令                                                                                                                                                     | 要求                                                                |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| API     | `uv run --frozen python scripts/export_knowledge_openapi.py --check`                                                                                     | schema 无漂移、无运行 secrets 读取                                  |
+| API     | `uv run --frozen pytest tests/unit -q`                                                                                                                   | API unit 全量                                                       |
+| API     | `uv run --frozen pytest tests/integration -q`                                                                                                            | disposable PostgreSQL integration；live opt-in 单列                 |
+| API     | `uv run --frozen pytest -q`                                                                                                                              | 完整测试，真实 skip / fail 明确记录                                 |
+| API     | `uv run --frozen ruff format --check src tests`；`uv run --frozen ruff check src tests`；`uv run --frozen mypy src`；`uv lock --check`                   | format / lint / types / lock；新增 scripts 用同一 ruff 规则定向检查 |
 | Desktop | `pnpm run check:knowledge-contracts`；`pnpm run typecheck`；`pnpm test`；`pnpm run lint`；`pnpm run format:check`；`pnpm run build`；`pnpm run test:e2e` | 生成 / types / unit / quality / production static / 浏览器完整 gate |
-| Native | `cargo fmt --check`；`cargo test`；`cargo clippy --all-targets --all-features -- -D warnings` | Rust 质量与 port tests；不当作 Windows 真实操作证明 |
-| Repo | `pwsh -NoProfile -File scripts/check-docs.ps1`；`git diff --check` | 文档登记 / 链接 / whitespace，保留不相关问题归属 |
+| Native  | `cargo fmt --check`；`cargo test`；`cargo clippy --all-targets --all-features -- -D warnings`                                                            | Rust 质量与 port tests；不当作 Windows 真实操作证明                 |
+| Repo    | `pwsh -NoProfile -File scripts/check-docs.ps1`；`git diff --check`                                                                                       | 文档登记 / 链接 / whitespace，保留不相关问题归属                    |
 
 真实 provider / store 在 API 自己的 env 下用现有测试的 `RUN_KNOWLEDGE_PROVIDER_LIVE=1`、`RUN_KNOWLEDGE_QDRANT_LIVE=1` 显式启用，执行 `uv run --frozen pytest tests/compatibility/knowledge/test_mineru_contract.py tests/compatibility/knowledge/test_embedding_contracts.py tests/compatibility/knowledge/test_qdrant_contract.py tests/compatibility/knowledge/test_representative_corpus_live.py -q -ra`。只用无敏感合成输入与 task-owned collection；费用和错误记录遵循现有 live-test 安全输出规则，不在命令或本文写密钥。真实 Qdrant / MinerU 不可用时可以继续独立前端任务，但不能越过 Task 1 映射资格或声称整体验收完成。
 
 ## 5. Spec 覆盖对账与自审
 
-| Spec | 对应任务 |
-| --- | --- |
+| Spec                                           | 对应任务                                                    |
+| ---------------------------------------------- | ----------------------------------------------------------- |
 | 1.4 开发测试数据直接删除、无备份、旧代码无兼容 | 2 工具 / 模型；4 / 5 / 13 旧代码移除；17 实际切换和残留审查 |
-| 2 全局布局 / 术语 / 返回 | 10、11、13—16 |
-| 3 卡片、真实排序 / 拖动、菜单 | 8、11、12、16 |
-| 4 文档八列 / 筛选 / 选择 / 批量 / 下载 | 3、8—10、12、13、16 |
-| 5 来源 / 披露 / 类型图标 | 1、9、12、13 |
-| 6 自动处理 / 取消 / 状态 / 信息日志 | 3、4、8、10、13、16、17 |
-| 7 原文全文 / 左右联动 / 可信定位 | 1、7、9、14、16、17 |
-| 8 分块显示 / 七类 / 省略 / 分页 / 选择 | 5、6、10、12、15、16 |
-| 9 新增 / 编辑 / 真实字段与原图不变 | 1、3、6、7、9、15 |
-| 10 全类型映射 / 三路表示 / current provider | 1、3、5、17 |
-| 11 启停 / 版本 / 并发 / 删除 | 2、4—8、10、15、17 |
-| 12 统一控件 / 弹窗 / 独立堆叠反馈 | 11—13、15、16 |
-| 13 当前缺口 / owner / 安全 contract | 2—10、17 |
-| 14 验收矩阵 | 1—17，按证据级别记录 |
-| 15.3—15.8 文档与文件落点 | 文件地图、各任务 Files、17 对账 |
-| 16 被覆盖旧方案 | Global Constraints、4 / 5 / 11—15 / 17 |
+| 2 全局布局 / 术语 / 返回                       | 10、11、13—16                                               |
+| 3 卡片、真实排序 / 拖动、菜单                  | 8、11、12、16                                               |
+| 4 文档八列 / 筛选 / 选择 / 批量 / 下载         | 3、8—10、12、13、16                                         |
+| 5 来源 / 披露 / 类型图标                       | 1、9、12、13                                                |
+| 6 自动处理 / 取消 / 状态 / 信息日志            | 3、4、8、10、13、16、17                                     |
+| 7 原文全文 / 左右联动 / 可信定位               | 1、7、9、14、16、17                                         |
+| 8 分块显示 / 七类 / 省略 / 分页 / 选择         | 5、6、10、12、15、16                                        |
+| 9 新增 / 编辑 / 真实字段与原图不变             | 1、3、6、7、9、15                                           |
+| 10 全类型映射 / 三路表示 / current provider    | 1、3、5、17                                                 |
+| 11 启停 / 版本 / 并发 / 删除                   | 2、4—8、10、15、17                                          |
+| 12 统一控件 / 弹窗 / 独立堆叠反馈              | 11—13、15、16                                               |
+| 13 当前缺口 / owner / 安全 contract            | 2—10、17                                                    |
+| 14 验收矩阵                                    | 1—17，按证据级别记录                                        |
+| 15.3—15.8 文档与文件落点                       | 文件地图、各任务 Files、17 对账                             |
+| 16 被覆盖旧方案                                | Global Constraints、4 / 5 / 11—15 / 17                      |
 
 自审要求：逐一核对后续任务调用的类型 / 函数与 2.1—2.2 一致；每个任务有具体 red 场景和可执行 green 命令；五个 Review Focus 均有 owning tests；没有把实际云产物、真实 Native 或 production quality 留给模拟结果证明。任务签名若因已核定的 provider 字段变化调整，须同步前后任务及 generated contract，不另建第二套兼容接口。
 
@@ -438,40 +437,40 @@ HTTP 使用现有 `/api/v1` 前缀，新增路径固定如下；静态 `/knowled
 
 当前分支 `005-desktop-agent-product`，基点 `24b4d65d5439f887a45847a2a261ee2f86aa761b`。在当前会话直接实施，未使用子智能体或worktree；实施验证阶段未commit/push，随后按用户明确授权提交并推送到现有远程005分支。后续修改覆盖旧方案；本节取代之前“尚未清理/尚未接入/持续实施”等中间状态。步骤勾选表示对应交付及最终行为验证已完成；不把测试环境/定位器失败当作有效行为 red。低影响样式通过现有浏览器场景核对。
 
-| Task | 交付和当前结果 |
-| --- | --- |
-| 1 | 官方 SDK 实际 PDF 生命周期 1 项、格式/rich PDF 矩阵 17 项通过；实测 producer 3.4.4 的 10 类，另外 16 类映射/字段变体有合成契约覆盖，不冒充全部在线产出 |
-| 2 | 0010 单 head；定向无备份清理和越界/junction/MAX_PATH/中断重跑测试通过；实际旧知识语料已清空，17 张无关表与24个受保护文件未变 |
-| 3 | Pydantic/实际路由 → OpenAPI → TS/AJV 与 Native 子集同源生成，导出和 drift checks 通过；无旧确认别名 |
-| 4 | 上传自动处理/分段拼接，取消/重试代际与重启恢复；无待确认门，晚到结果不可复活 |
-| 5 | 唯一16→7分类，纯图不补正文，逻辑分块与向量计数分开，原始 SHA 不变 |
-| 6 | 持久化命令、候选/缓存、CAS/rebase、目标revision、空有效集合；物理 claim 与两连接池删除竞争回归通过 |
-| 7 | 四UUID scoped资产、精确Range206/416、安全HTML、完整PDF/图片；未取得合格Office完整派生物时明确 unavailable |
-| 8 | 全局手动顺序CAS、文档改名/启停、逐项batch、真实信息日志及journaled删除；不删除外部原始选择文件 |
-| 9 | 两个窄Native命令/权限/生成合同接线；8项保存/传输port行为包含取消、截断、错误摘要、保留原目标。OS对话框实际操作仍在Task17未勾选项 |
-| 10 | 单一client/hooks；chunk/document目标隔离、乱序响应及未知回执同一幂等键恢复，换连接后旧完成不清新pending |
-| 11 | 单主侧栏三级导航、卡片图标同行/hover菜单、420ms悬浮/邻卡FLIP、键盘排序和服务端顺序；返回保留页面条件 |
-| 12 | 同一带计数多选筛选、真实许可图标、官方居中弹窗和堆叠Toast；没有第二通知runtime |
-| 13 | 文档8列、状态固定槽、进度/取消/重试/眼睛、toggle/菜单、上传日期排序、批量与真实日志；删除旧侧抽屉/确认组件 |
-| 14 | 完整来源独立于分块筛选，PDF任务/Blob生命周期、真实页定位和缺bbox处理；窄窗口内容区可水平滚动，主侧栏保留 |
-| 15 | 七类真实字段编辑/新增/启停/删除，默认10与20/50/100分页；仅长文本/代码/辅助省略；稳定chunk ID保持其他行控件 |
-| 16 | 三份专项Playwright最终回归见下表；覆盖浅深/窄屏、拖动、状态几何、堆叠、多选和完整来源。没有复制原型运行时 |
-| 17 | 实际数据切换、live链路、长期文档、图谱及自审已执行；**原生系统文件对话框及长文档联合实测仍未完成，不能据此称全部17项验收完成** |
+| Task | 交付和当前结果                                                                                                                                         |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1    | 官方 SDK 实际 PDF 生命周期 1 项、格式/rich PDF 矩阵 17 项通过；实测 producer 3.4.4 的 10 类，另外 16 类映射/字段变体有合成契约覆盖，不冒充全部在线产出 |
+| 2    | 0010 单 head；定向无备份清理和越界/junction/MAX_PATH/中断重跑测试通过；实际旧知识语料已清空，17 张无关表与24个受保护文件未变                           |
+| 3    | Pydantic/实际路由 → OpenAPI → TS/AJV 与 Native 子集同源生成，导出和 drift checks 通过；无旧确认别名                                                    |
+| 4    | 上传自动处理/分段拼接，取消/重试代际与重启恢复；无待确认门，晚到结果不可复活                                                                           |
+| 5    | 唯一16→7分类，纯图不补正文，逻辑分块与向量计数分开，原始 SHA 不变                                                                                      |
+| 6    | 持久化命令、候选/缓存、CAS/rebase、目标revision、空有效集合；物理 claim 与两连接池删除竞争回归通过                                                     |
+| 7    | 四UUID scoped资产、精确Range206/416、安全HTML、完整PDF/图片；未取得合格Office完整派生物时明确 unavailable                                              |
+| 8    | 全局手动顺序CAS、文档改名/启停、逐项batch、真实信息日志及journaled删除；不删除外部原始选择文件                                                         |
+| 9    | 两个窄Native命令/权限/生成合同接线；8项保存/传输port行为包含取消、截断、错误摘要、保留原目标。OS对话框实际操作仍在Task17未勾选项                       |
+| 10   | 单一client/hooks；chunk/document目标隔离、乱序响应及未知回执同一幂等键恢复，换连接后旧完成不清新pending                                                |
+| 11   | 单主侧栏三级导航、卡片图标同行/hover菜单、420ms悬浮/邻卡FLIP、键盘排序和服务端顺序；返回保留页面条件                                                   |
+| 12   | 同一带计数多选筛选、真实许可图标、官方居中弹窗和堆叠Toast；没有第二通知runtime                                                                         |
+| 13   | 文档8列、状态固定槽、进度/取消/重试/眼睛、toggle/菜单、上传日期排序、批量与真实日志；删除旧侧抽屉/确认组件                                             |
+| 14   | 完整来源独立于分块筛选，PDF任务/Blob生命周期、真实页定位和缺bbox处理；窄窗口内容区可水平滚动，主侧栏保留                                               |
+| 15   | 七类真实字段编辑/新增/启停/删除，默认10与20/50/100分页；仅长文本/代码/辅助省略；稳定chunk ID保持其他行控件                                             |
+| 16   | 三份专项Playwright最终回归见下表；覆盖浅深/窄屏、拖动、状态几何、堆叠、多选和完整来源。没有复制原型运行时                                              |
+| 17   | 实际数据切换、live链路、长期文档、图谱及自审已执行；**原生系统文件对话框及长文档联合实测仍未完成，不能据此称全部17项验收完成**                         |
 
 ### 最终门禁与限制
 
-| 证据层 | 实际结果 |
-| --- | --- |
-| API完整pytest | `650 passed, 16 skipped, 3 warnings`，456.14秒；包含两连接池删除屏障修复后的完整复跑 |
-| API质量/合同 | Ruff check/format258文件、mypy107源码、uv lock及OpenAPI导出check通过。额外扩大到全部scripts的检查发现未改动附件exporter格式问题，未做范围外修改 |
-| 实际Provider/存储 | 新模型MinerU→OpenAI/OpenRouter→Qdrant发布、编辑后检索、全部禁用排除 `1 passed`，63.90秒；使用一次性DB/collection，不复用旧语料 |
-| Native | 完整单线程cargo test全部通过；fmt和默认all-targetsClippy通过。all-featuresClippy在未改动plugins/acceptance.rs:413的read_verified dead_code失败，保留限制 |
-| Desktop专项 | 知识库Jest17 suites/48 tests通过；三份专项Playwright最终11项通过；完整Jest120 suites/763 tests通过、1项未改动会话layout失败；静态构建通过 |
-| Desktop完整浏览器 | 80 passed / 3 skipped / 5 failed；未改动chat、composer引用、插件取消安装、deepseek reasoning路径失败，未改断言规避 |
-| Desktop质量 | TypeScript与静态构建通过；lint0errors/4个范围外warning；全量format在9个未改动文件失败（含基线tsconfig），本次修改文件单独格式化通过 |
-| PDF静态资源 | 6.4.299的198资源+worker共199文件逐字节相同，Apache许可匹配，无其他版本余留文件；未保留依赖发布时间策略例外 |
-| 开发数据 | 实际清理完成，无备份；MCP验收新增的唯一合成库另按精确UUID删除，deleted/404且真实Qdrant该scope为0points |
-| Tauri MCP | 真实3页完整PDF/原始图表、编辑/启停/新增、带计数多选筛选、真实信息日志、取消重试和重启恢复已验证；URL/localStorage无原件路径或Bearer持久化，console error查询为空 |
+| 证据层             | 实际结果                                                                                                                                                                                                               |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API完整pytest      | `650 passed, 16 skipped, 3 warnings`，456.14秒；包含两连接池删除屏障修复后的完整复跑                                                                                                                                   |
+| API质量/合同       | Ruff check/format258文件、mypy107源码、uv lock及OpenAPI导出check通过。额外扩大到全部scripts的检查发现未改动附件exporter格式问题，未做范围外修改                                                                        |
+| 实际Provider/存储  | 新模型MinerU→OpenAI/OpenRouter→Qdrant发布、编辑后检索、全部禁用排除 `1 passed`，63.90秒；使用一次性DB/collection，不复用旧语料                                                                                         |
+| Native             | 完整单线程cargo test全部通过；fmt和默认all-targetsClippy通过。all-featuresClippy在未改动plugins/acceptance.rs:413的read_verified dead_code失败，保留限制                                                               |
+| Desktop专项        | 知识库Jest17 suites/48 tests通过；三份专项Playwright最终11项通过；完整Jest120 suites/763 tests通过、1项未改动会话layout失败；静态构建通过                                                                              |
+| Desktop完整浏览器  | 80 passed / 3 skipped / 5 failed；未改动chat、composer引用、插件取消安装、deepseek reasoning路径失败，未改断言规避                                                                                                     |
+| Desktop质量        | TypeScript与静态构建通过；lint0errors/4个范围外warning；全量format在9个未改动文件失败（含基线tsconfig），本次修改文件单独格式化通过                                                                                    |
+| PDF静态资源        | 6.4.299的198资源+worker共199文件逐字节相同，Apache许可匹配，无其他版本余留文件；未保留依赖发布时间策略例外                                                                                                             |
+| 开发数据           | 实际清理完成，无备份；MCP验收新增的唯一合成库另按精确UUID删除，deleted/404且真实Qdrant该scope为0points                                                                                                                 |
+| Tauri MCP          | 真实3页完整PDF/原始图表、编辑/启停/新增、带计数多选筛选、真实信息日志、取消重试和重启恢复已验证；URL/localStorage无原件路径或Bearer持久化，console error查询为空                                                       |
 | 未取得的Native证明 | 用户明确禁止后续Computer Use；MCP只控制WebView/IPC，未操控Windows OS picker/save对话框。多选/取消、保存成功/取消/中断只有Rust port证明；超过五段的自动推进有API测试，但没有本轮长文档Windows联合实测，不冒充实际OS验收 |
 
 ### 文件和文档对账
@@ -498,3 +497,28 @@ HTTP 使用现有 `/api/v1` 前缀，新增路径固定如下；静态 `/knowled
 - [PDF.js API](https://mozilla.github.io/pdf.js/api/draft/module-pdfjsLib.html)：完整文档、授权网络 / Range、worker 与 loading / render task 生命周期。
 - [DOMPurify](https://github.com/cure53/DOMPurify)、[KaTeX options](https://katex.org/docs/options.html)：HTML active 内容处理与公式 `trust:false`；保留实际表格结构，不运行文档代码。
 - [Qdrant payload](https://qdrant.tech/documentation/manage-data/payload/)、[vectors](https://qdrant.tech/documentation/manage-data/vectors/)：类别与表示分离；现有 ADR 0011 和 qualified profile 继续约束实例配置。
+
+## 2026-11-03 独立拖动手柄修订
+
+用户确认 spec 第 3.3 节推荐交互，覆盖任务 11 及任务 16 中的整卡长按断言；以下历史 checkbox 代表原执行记录，不代表新验收。当前会话／分支执行、不使用子智能体、不提交、不推送；保留历史执行证据。
+
+- [x] 1. 同步 spec／设计系统，精确锁定 Desktop 的 dnd-kit 依赖，并在 `src/app/globals.css` 原位调轻已有 card-lift 阴影；不升级其他依赖或改动服务端。
+- [x] 2. 原位更新 `catalog/knowledge-list.tsx` 和相邻 `__tests__/knowledge-list.test.tsx`：先验证独立手柄、点击隔离、键盘排序／取消，再以 DndContext／useSortable／DragOverlay 替换自写引擎。同文件组合卡片和浮层，不新增产品文件。
+- [x] 3. 更新现有 `tests/e2e/knowledge-management.spec.ts`，覆盖 6px 启动、水平浮层、邻卡让位、松手一次持久化、Escape／无效区域取消、普通点击／菜单；保留弹窗回归。用 Tauri MCP 验证实际手柄显隐与键盘交互。
+- [x] 4. 运行 focused Jest／Playwright、TypeScript、ESLint／格式、文档／diff 检查并更新 graphify；仅在隔离副本构建，不与当前目录 dev 并行生产构建，不触碰无关工作或测试库数据。
+
+### 独立手柄执行证据与限制
+
+2026-11-03：精确依赖已添加；旧整卡定时器、Pointer capture、RAF 与手写邻卡动画已替换为 dnd-kit 组合。卡片正文导航／菜单／手柄分离，只有活动占位显示落点边框。未新增产品文件、后端改动或提交。
+
+- 新的 6 项 Jest 行为测试已观察失败后通过，覆盖手柄点击隔离、键盘排序、取消、禁用状态与失败恢复。TypeScript、focused ESLint／格式、文档与 diff 检查通过；graphify 已更新。
+- 知识库浏览器组合 20 项通过；最后仅将落点边框从让位卡片移到活动占位，再运行两项拖动／取消回归，通过。检查鼠标 6px 阈值、无旋转、一次完整顺序持久化、无效区域取消及正常导航，保留来源弹窗检查。
+- Tauri MCP 核对实际手柄 28px、默认隐藏／键盘聚焦显示；Space 抓起、1.02 倍无旋转浮层及 Escape 取消后焦点恢复。当前真实目录只有一个库，未创建额外库或修改真实顺序；多项换位与持久化的本轮证明来自浏览器夹具。
+- 全量 Jest：797 passed / 1 failed（原有 conversation layout 缺少 SidePanelProvider）。隔离副本生产构建在 CSS worker 接收阶段 timeout，未通过；不将源码／交互验证代替生产构建。副本的最后占位边框微调未再次触发完整构建。
+- 保留其他任务的侧栏／插件、生成文件与未跟踪工作；不提交、不推送、不清理真实库数据。
+
+### 2026-11-03 CSS 扫描边界修复
+
+此前的 CSS 处理超时／乱码 class 编译失败已进一步定位并修复。`globals.css` 采用 Tailwind 官方 `source("../")` 限定到 src，显式登记 tests/native；不再从工作目录自动扫描生成内容。隔离实验中，外部 capture 的非法 z-index class 会使默认扫描生成的 CSS 被 Lightning CSS 拒绝；限制源码范围后该 class 不进入产物，真实 Toast class 保留且 CSS 可解析。
+
+Tauri MCP 已核对编译错误消失、知识库正常显示；3 项样式／手柄／来源弹窗回归通过。同一隔离副本的生产构建成功（CSS 编译 2.1s，TypeScript 和静态导出完成），解除上节记录的 CSS 构建限制。此前全量 Jest 的聊天布局失败仍单独保留，不将其表述为此次修复。没有删除用户数据或清理其他任务缓存，没有提交／推送。

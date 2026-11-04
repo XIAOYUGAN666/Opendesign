@@ -48,7 +48,7 @@ export function SourceDialog({
         <PlusIcon data-icon="inline-start" />
         添加来源
       </DialogTrigger>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[85dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>添加来源</DialogTitle>
         </DialogHeader>
@@ -79,7 +79,7 @@ export function SourceDialog({
           </AlertDescription>
         </Alert>
         {policy ? (
-          <p className="text-xs leading-6 text-muted-foreground">
+          <p className="text-xs leading-6 wrap-anywhere text-muted-foreground">
             支持 {policy.acceptedExtensions.join("、")}。单次最多{" "}
             {policy.maxFilesPerSelection} 个文件；本地来源上限{" "}
             {new Intl.NumberFormat("zh-CN").format(

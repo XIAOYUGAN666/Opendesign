@@ -1,10 +1,10 @@
 "use client"
 
 import * as React from "react"
-import { useOverlayMenuLayer } from "./overlay-layer"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 
 import { cn } from "@/lib/utils"
+import { useOverlayMenuLayer } from "./overlay-layer"
 import { ChevronRightIcon, CheckIcon } from "lucide-react"
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {

@@ -223,9 +223,19 @@ function ReadyNewConversationButton() {
   const { reset } = useWorkspaceSelection();
   const pathname = usePathname();
   const router = useRouter();
+  const isNewThread = useAuiState(
+    (state) => state.threads.newThreadId === state.threads.mainThreadId,
+  );
+  const isActive = pathname === "/" && isNewThread;
   return (
     <SidebarMenuButton
-      render={<ThreadListPrimitive.New />}
+      isActive={isActive}
+      render={
+        <ThreadListPrimitive.New
+          data-active={isActive ? "" : undefined}
+          aria-current={isActive ? "page" : undefined}
+        />
+      }
       onClickCapture={(event) => {
         if (threadLoading) {
           event.preventDefault();

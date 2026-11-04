@@ -21,11 +21,11 @@ export function KnowledgeStatusBadge({ status }: { status: string }) {
       className={cn(
         "inline-flex items-center gap-1.5 whitespace-nowrap text-xs",
         label === "可用"
-          ? "text-emerald-700 dark:text-emerald-400"
+          ? "text-status-success"
           : label.includes("失败")
             ? "text-destructive"
             : label === "处理中"
-              ? "text-primary"
+              ? "text-brand"
               : "text-muted-foreground",
       )}
     >

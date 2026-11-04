@@ -2,6 +2,8 @@
 
 ## 统一线程读取
 
+主侧栏“新对话”仅在聊天路由 `/` 且 assistant-ui 的当前 Thread 为新 Thread 时选中；切到知识库或插件页时清除其选中样式与 `aria-current`，不改变共享 Runtime 的当前 Thread。选中状态直接组合路由与官方 Thread store，不额外持久化。
+
 页面只使用现有唯一 Runtime 内的加载协调器呈现 `loading / ready / failed`；侧栏和插件导航统一经过它。历史 hydration、结束回执及必要审批核对分别保留 owner，并行读取后才展示。隐藏内容不卸载读取逻辑；有效空线程不根据标题推断失败。只读总期限十秒，迟到结果校验 attempt/Thread 身份，失败后显式重读，不重发 run、审批或结束操作。SDK 将 state 404 当作可创建的 missing thread，因此页面还观察同一请求的安全状态元数据，将历史 Thread 的 404 送入统一失败页，不额外重复读取消息。
 
 Windows 所有 Agent clients 复用同一连接级原生 fetch 适配器，官方 SDK 保留协议处理；浏览器开发用浏览器 fetch。离开 Thread 不停止后台运行，使用官方 Remote Thread List 默认保留已访问 Runtime 的行为，不自定义“常用”判定或 LRU。普通切换复用历史，超过 150 毫秒才显示加载页；确认前目标内容不可交互。原位重读使用官方公开 controller hydrate，保留草稿和附件，不重挂载 Runtime。原生字节传输及其权限限制见 [ADR 0017](../../../docs/architecture/adr/0017-use-scoped-native-agent-http.md)。
@@ -154,6 +156,8 @@ Host 已确认 `notInstalled` 时，通用详情不再请求该包的 Agent 工�
 忙碌提示只使用 Agent package tools 的安全 `activeThreadIds` 导航投影，经官方 assistant-ui Thread 切换进入现有聊天。该列表来自同一 registry 的完整身份引用快照；没有 Thread ID 时准确显示无法定位，不把后台忙碌误判为空闲，不构造任务中心。详情异步错误先校验当前身份，再替换提示 token，防止旧 revision 失败吞掉当前任务入口。
 
 ## 字体与排版边界
+
+Tailwind 的扫描范围在 `src/app/globals.css` 通过官方 `source("../")` 显式限定为 `src`，唯一额外登记为 `tests/native` 的原生验收入口。不得依赖启动命令的当前目录自动扫描整个项目：临时构建目录、录屏／截图记录、生成文件和缓存可能包含被误识别的 class，进而生成非法 CSS。新增源码入口若位于这些范围外，应明确登记实际源码路径，不能把扫描根扩大到仓库或输出目录。该范围不限制 CSS 的正常 `@import` 或官方插件加载。
 
 `src/app/layout.tsx` 是字体定义 owner，只在这里调用 `Noto_Sans_SC` 与 `Geist_Mono`。Root Layout 在 `<html>` 组合两个 `.variable` class 与 `antialiased`；`src/app/globals.css` 通过 Tailwind CSS v4 `@theme inline` 将它们映射为 `font-sans`、`font-heading`、`font-mono`。不要在 page、component 或测试中再次调用相同 loader。
 

@@ -1,6 +1,6 @@
 # Desktop Design System
 
-最后文档复核：2026-10-07（核对 source/config/test 入口，未重新执行产品验收）
+最后文档复核：2026-11-02（知识库视觉基线与官方组件主题；各项验收以实际记录为准）
 
 Desktop 的 UI 基线是 Next.js App Router 的 Tailwind CSS v4、shadcn/ui Base Nova + Base UI，以及 assistant-ui 官方 Elements。本页基于现有 shadcn 主题层，统一 semantic colors、radius、字体、产品界面状态与视觉验收方法，不引入独立的组件文档平台。代码、registry 配置和可执行测试是当前事实源；设计稿只作为视觉参考，不替代运行证据。
 
@@ -10,7 +10,7 @@ Desktop 的 UI 基线是 Next.js App Router 的 Tailwind CSS v4、shadcn/ui Base
 
 知识库的卡片、文档表和原文/分块双栏共用标题及操作行节奏；返回统一 `Undo2` 与“返回”。格式图标按实际 MIME 使用带 MIT 许可的 vscode-icons。状态点紧邻文字，固定状态宽度及行高；可选进度位于下方，取消/重试靠进度，信息眼睛位于其后。批量栏位于所属内容区域中下方。
 
-筛选复用同一官方 Popover/Checkbox，带多选、计数、清空及应用，组内为或、组间为且。Dialog/AlertDialog 居中；保留必要风险/数据流说明，删除原型自述。Base UI/shadcn Toast 中上方按操作身份更新，三条折叠、五条展开，排序/搜索等即时动作不提示成功。卡片长按 420ms 浮起，邻卡让位并落下，键盘/reduced-motion 具有相同结果。省略模式仅折叠过长的文本、代码和辅助内容。
+筛选复用同一官方 Popover/Checkbox，带多选、计数、清空及应用，组内为或、组间为且。Dialog/AlertDialog 居中；保留必要风险/数据流说明，删除原型自述。Base UI/shadcn Toast 中上方按操作身份更新，三条折叠、五条展开，排序/搜索等即时动作不提示成功。卡片排序目标改为独立手柄：悬停／聚焦显示，鼠标移动 6px 启动；正文点击进入、三点打开菜单。水平浮层、邻卡让位、Escape 和键盘/reduced-motion 保持等价结果。省略模式仅折叠过长的文本、代码和辅助内容。
 
 2026-11-02 的知识库专项浏览器验收覆盖 1280×840 与 820×620、浅深主题、实际长按/邻卡动画、混合状态固定槽、提示顺序和七类分块。reader 在主侧栏右侧保持双栏，窄窗口通过内容区域水平滚动到达两侧工具栏；它不覆盖主侧栏，也不把主导航挪进 reader。Tauri MCP 已核对真实三页 PDF 和原始图表，不将合成页面截图当作全部系统缩放比例的证明。
 
@@ -27,7 +27,7 @@ OpenDesign 的界面应让工程师随时理解：正在处理哪个项目/会�
 
 对话消息视口贴底时持续跟随流式回答；用户上滑阅读较早内容时暂停，回到底部后恢复跟随。Composer 保持在 Thread viewport footer 内，最新回答显示在输入区上方。
 
-复用已有中性配色与字体层级。主要操作、普通操作、风险操作使用现有组件 variant；风险和失败同时有文字与图标，不能仅靠红色。只在内容确实独立时使用 Card，已有树、表格、列表和工具时间线保持各自容器模型；不为美观添加假指标、未接通按钮或营销区块。
+采用已确认的知识库第 31 轮原型配色与现有字体加载方式。主要操作、普通操作、风险操作使用现有组件 variant；风险和失败同时有文字与图标，不能仅靠红色。只在内容确实独立时使用 Card，已有树、表格、列表和工具时间线保持各自容器模型；不为美观添加假指标、未接通按钮或营销区块。
 
 ## Composer 技能／插件菜单
 
@@ -63,6 +63,21 @@ Todo 的局部组合也保留在 Elements 内：官方 `TodoList` 与产品 `Tod
 ## Tokens 与主题
 
 `src/app/globals.css` 定义 `background`、`foreground`、`card`、`muted`、`border`、`ring` 以及 sidebar family 的 semantic tokens。产品组件只使用这些 tokens，不把颜色值散落在 JSX 中。
+
+全局视觉角色以已确认的知识库第 31 轮原型为基准，取代旧中性主题。主操作 `primary` 保持深色／深色主题下的浅色；交互强调 `brand` 独立用于文件夹、勾选、开关、进度、定位和链接，不能把全部按钮改成蓝色。
+
+| 角色                     | 浅色                  | 深色                  |
+| ------------------------ | --------------------- | --------------------- |
+| background / foreground  | `#ffffff` / `#202329` | `#1c1d20` / `#e5e7ec` |
+| muted / muted-foreground | `#f7f8fa` / `#737985` | `#23252a` / `#9a9fab` |
+| border                   | `#e7e9ed`             | `#33363d`             |
+| brand / accent           | `#3c5dcb` / `#edf1fd` | `#9cadf9` / `#303951` |
+| sidebar / hover          | `#f8f9fb` / `#f5f7fb` | `#191a1d` / `#282b32` |
+| status-success           | `#377a59`             | `#8fcca9`             |
+
+成功、失败和一般反馈分别使用 `feedback-*` 的背景、前景和边框角色；阴影集中为 `elevation-*`，不在业务 JSX 散落原始颜色。默认操作和输入控件高 38px，紧凑控件／返回高 32px；控件圆角 6px、目录卡片 10px、Dialog／AlertDialog 14px。普通弹窗宽 480px、内边距 24px；分块编辑宽 940px，受可视区约束。官方 owner 内统一调整外观，保留 Base UI 的 Portal、焦点管理、关闭和键盘行为。
+
+目录默认三列，1200px 以下两列、800px 以下一列；卡片高 146px、间距 20px、文件夹底座 36px。2026-11-03 已确认目标改为 dnd-kit Sortable／DragOverlay 拥有传感器、碰撞与过渡，移除旧整卡长按和自写 Pointer Events／RAF／WAAPI 引擎。手柄位于左边缘，不挤动图标、名称或三点；浮层无旋转、缩放 1.02、落下约 180ms。只在松手提交完整 ID 顺序，取消不提交；实际完成与验证仍以源码和测试为准。
 
 主题由 shadcn Next.js 推荐的 `next-themes` 方案拥有：`ThemeProvider` 使用 `attribute="class"`、`defaultTheme="system"`、`enableSystem`、`disableTransitionOnChange`；Root `html` 使用 `suppressHydrationWarning`。`ModeToggle` 提供浅色、深色和跟随系统三个选项，浏览器可见的 class 与 reload 持久化由 Playwright 覆盖。
 
@@ -103,7 +118,7 @@ Root Layout 将两个 `.variable` class 与 `antialiased` 放在 `<html>`；Tail
 | Caption、metadata、duration | `text-xs`；数字按需使用 `tabular-nums`      |
 | Code block/inline code      | assistant-ui 官方比例，统一继承 `font-mono` |
 
-`components/ui/**` 与 `components/assistant-ui/elements/**` 仍由各自官方 registry 拥有。assistant-ui Markdown element map 是富文本排版 owner；其中 `text-[13px]`、`text-[0.85em]` 等上游特殊比例原样保留，不再叠加 shadcn Typeset。产品自有组件只使用上表中的官方 Tailwind scale，不新增任意像素字号。
+`components/ui/**` 与 `components/assistant-ui/elements/**` 仍由各自官方 registry 拥有。assistant-ui Markdown element map 是富文本排版 owner；其中 `text-[13px]`、`text-[0.85em]` 等上游特殊比例原样保留，不再叠加 shadcn Typeset。产品正文使用上表的 Tailwind scale；经确认的原型组件比例在官方 owner 中统一定义（例如弹窗标题 19px、操作反馈 13px），不得由各业务弹窗自行叠加。
 
 禁止在其他文件重复调用相同 font loader、安装 `@next/font`/`@fontsource`、添加 Google Fonts `<link>` 或 CSS CDN `@import`、手写 font metrics、建立第二套 Typography token，以及让 `--font-sans`/`--font-heading`/`--font-mono` 自引用。
 
@@ -198,6 +213,8 @@ pnpm exec shadcn info --json
 - 附件原生输入、插件/技能、真实 model 与工程软件的验证边界见[当前状态](../../../docs/status.md)及对应 native checklist，不能由 Jest/浏览器 fixture 代替。
 
 ## Portal 层级与插件交互
+
+Select 默认在触发器下方展开并右侧对齐，不按当前选中项覆盖触发器；长列表最大 320px，在窗口边缘由 Base UI 避让并保留内部滚动。知识库文档与分块共用筛选面板，滚动区域预留稳定滚动条槽，数量列与滚动条之间至少留出 12px。
 
 插件与知识库共用基础控件、Toast 和卡片 hover 阴影；插件路径与说明按钮采用 `soft-selected` 深灰 variant，不改变全局 primary。`selection-surface/foreground` 与 `catalog-card-hover-*` 在 globals.css 中同源声明，卡片动作槽使用 `catalog-action` 尺寸。
 

@@ -25,7 +25,7 @@ export function KnowledgeHeader({
           <Button
             variant="outline"
             size="sm"
-            className="h-8 shrink-0 gap-1.5 [&_svg]:size-3.5"
+            className="h-8 min-w-[76px] shrink-0 gap-1.5 [&_svg]:size-3.5"
             onClick={onBack}
           >
             <Undo2Icon data-icon="inline-start" />
@@ -53,7 +53,7 @@ export function KnowledgeHeader({
         ) : null}
       </div>
       {children ? (
-        <div className="flex shrink-0 items-center gap-2">{children}</div>
+        <div className="flex shrink-0 items-center gap-2.5">{children}</div>
       ) : null}
     </header>
   );

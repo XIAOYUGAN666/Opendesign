@@ -1,6 +1,96 @@
 import { test, expect } from "@playwright/test";
 import { installKnowledgeFixture, BASE, DOC } from "./fixtures/knowledge";
 
+test("select menus keep their anchor and filter counts clear the scrollbar", async ({
+  page,
+}) => {
+  await installKnowledgeFixture(page);
+  await page.setViewportSize({ width: 1280, height: 840 });
+  await page.goto("/knowledge");
+  const trigger = page.getByRole("combobox", { name: "知识库排序" });
+  const popup = page.getByRole("listbox");
+  for (const choice of ["按名称排序", "手动排序"]) {
+    await trigger.click();
+    await expect(popup).toBeVisible();
+    await expect
+      .poll(async () => {
+        const anchor = (await trigger.boundingBox())!;
+        const menu = (await popup.boundingBox())!;
+        return Math.abs(menu.x + menu.width - anchor.x - anchor.width);
+      })
+      .toBeLessThanOrEqual(1);
+    const anchor = (await trigger.boundingBox())!;
+    expect((await popup.boundingBox())!.y).toBeGreaterThanOrEqual(
+      anchor.y + anchor.height,
+    );
+    await page.getByRole("option", { name: choice, exact: true }).click();
+  }
+  for (const url of [
+    `/knowledge?base=${BASE}`,
+    `/knowledge?base=${BASE}&document=${DOC}`,
+  ]) {
+    await page.goto(url);
+    await page.getByRole("button", { name: "筛选", exact: true }).click();
+    const clearance = await page
+      .locator('[data-slot="popover-content"]')
+      .evaluate((panel) => {
+        const scroller = [...panel.querySelectorAll("div")].find(
+          (node) => getComputedStyle(node).overflowY === "auto",
+        )!;
+        const counts = [...scroller.querySelectorAll("label span:last-child")];
+        return {
+          gutter: getComputedStyle(scroller).scrollbarGutter,
+          gaps: counts.map(
+            (count) =>
+              scroller.getBoundingClientRect().left +
+              scroller.clientWidth -
+              count.getBoundingClientRect().right,
+          ),
+        };
+      });
+    expect(clearance.gutter).toBe("stable");
+    expect(clearance.gaps.length).toBeGreaterThan(0);
+    expect(Math.min(...clearance.gaps)).toBeGreaterThanOrEqual(12);
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("matches the approved prototype palette, control height and three-column catalogue", async ({
+  page,
+}) => {
+  await installKnowledgeFixture(page);
+  await page.setViewportSize({ width: 1280, height: 840 });
+  await page.goto("/knowledge");
+  const folder = page
+    .locator("[data-base-id]")
+    .first()
+    .locator('[data-slot="card-header"] > span');
+  await expect(folder).toBeVisible();
+  expect(await folder.evaluate((node) => getComputedStyle(node).color)).toBe(
+    "rgb(60, 93, 203)",
+  );
+  expect(
+    await folder.evaluate((node) => getComputedStyle(node).backgroundColor),
+  ).toBe("rgb(237, 241, 253)");
+  const create = page.getByRole("button", { name: "新建知识库", exact: true });
+  expect((await create.boundingBox())!.height).toBe(38);
+  expect(
+    await create.evaluate((node) => getComputedStyle(node).backgroundColor),
+  ).toBe("rgb(32, 35, 41)");
+  const grid = page.getByLabel("全部知识库", { exact: true });
+  expect(
+    await grid.evaluate(
+      (node) => getComputedStyle(node).gridTemplateColumns.split(" ").length,
+    ),
+  ).toBe(3);
+  await create.click();
+  const dialog = page.getByRole("dialog", { name: "新建知识库", exact: true });
+  await expect.poll(async () => (await dialog.boundingBox())?.width).toBe(480);
+  expect(
+    await dialog.evaluate((node) => getComputedStyle(node).paddingTop),
+  ).toBe("24px");
+});
+
 test("Chinese composition, empty search and back preserve the list context", async ({
   page,
 }) => {
@@ -76,31 +166,99 @@ test("card menu and library toolbar preserve the main sidebar", async ({
   await expect(page.getByRole("checkbox", { name: /PDF/ })).toBeVisible();
 });
 
-test("long press lifts cards, moves neighbours and settles persisted order", async ({
+test("drag handle activates by distance, moves neighbours and persists once", async ({
   page,
 }, testInfo) => {
   await installKnowledgeFixture(page);
-  await page.goto("/knowledge");
   await page.setViewportSize({ width: 1280, height: 840 });
-  const first = page.getByRole("link", { name: "木结构设计规范", exact: true }),
-    second = page.getByRole("link", { name: "连接节点资料", exact: true });
-  const a = await first.boundingBox(),
-    b = await second.boundingBox();
-  expect(a).not.toBeNull();
-  expect(b).not.toBeNull();
-  await page.mouse.move(a!.x + 80, a!.y + 70);
+  await page.goto("/knowledge");
+  const first = page.getByRole("link", { name: "木结构设计规范", exact: true });
+  const second = page.getByRole("link", { name: "连接节点资料", exact: true });
+  const handle = first.getByRole("button", {
+    name: "拖动木结构设计规范",
+    exact: true,
+  });
+  await expect(handle).toHaveCSS("opacity", "0");
+  await first.hover();
+  await expect(handle).toHaveCSS("opacity", "1");
+  const a = (await handle.boundingBox())!,
+    b = (await second.boundingBox())!;
+  let saves = 0;
+  page.on("request", (req) => {
+    if (req.method() === "PUT" && req.url().endsWith("/knowledge-bases/order"))
+      saves++;
+  });
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(450);
+  await page.mouse.move(a.x + a.width / 2 + 4, a.y + a.height / 2);
+  await expect(first).not.toHaveAttribute("data-drag-placeholder");
+  await page.mouse.move(a.x + a.width / 2 + 8, a.y + a.height / 2);
   await expect(first).toHaveAttribute("data-drag-placeholder", "true");
-  const neighbour = page.locator(`[data-base-id]`).filter({ has: second });
-  await page.mouse.move(b!.x + 80, b!.y + 70, { steps: 5 });
-  await page.screenshot({ path: testInfo.outputPath("drag-lift.png") });
+  await expect(handle).toHaveCSS("cursor", "grabbing");
+  const overlay = page.locator("[data-knowledge-drag-overlay]");
+  expect(
+    await overlay.evaluate(
+      (node) =>
+        new DOMMatrixReadOnly(getComputedStyle(node.parentElement!).transform)
+          .b,
+    ),
+  ).toBe(0);
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("");
+  await page.screenshot({ path: testInfo.outputPath("handle-drag.png") });
   await page.mouse.up();
   await expect(first).not.toHaveAttribute("data-drag-placeholder");
+  await expect.poll(() => saves).toBe(1);
   await page.reload();
-  const links = page.locator("[data-base-id]");
-  await expect(links.first()).toHaveAttribute("data-base-id", /aaaaaaaa/);
-  expect(await neighbour.count()).toBe(1);
+  await expect(page.locator("[data-base-id]").first()).toHaveAttribute(
+    "data-base-id",
+    /aaaaaaaa/,
+  );
+});
+
+test("card navigation and menus stay separate from handle drag cancellation", async ({
+  page,
+}) => {
+  await installKnowledgeFixture(page);
+  await page.goto("/knowledge");
+  let saves = 0;
+  page.on("request", (req) => {
+    if (req.method() === "PUT" && req.url().endsWith("/knowledge-bases/order"))
+      saves++;
+  });
+  const first = page.getByRole("link", { name: "木结构设计规范", exact: true });
+  await first.hover();
+  const handle = first.getByRole("button", {
+    name: "拖动木结构设计规范",
+    exact: true,
+  });
+  await handle.click();
+  await expect(page).not.toHaveURL(/base=/);
+  const a = (await handle.boundingBox())!;
+  await page.mouse.move(a.x + 14, a.y + 14);
+  await page.mouse.down();
+  await page.mouse.move(a.x + 70, a.y + 14, { steps: 3 });
+  await expect(first).toHaveAttribute("data-drag-placeholder", "true");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(first).not.toHaveAttribute("data-drag-placeholder");
+  expect(saves).toBe(0);
+  await handle.focus();
+  await page.keyboard.press("Space");
+  await expect(first).toHaveAttribute("data-drag-placeholder", "true");
+  await page.keyboard.press("Escape");
+  await expect(handle).toBeFocused();
+  await first.click();
+  await expect(page).toHaveURL(new RegExp(`base=${BASE}`));
+  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await first.hover();
+  const p = (await handle.boundingBox())!;
+  await page.mouse.move(p.x + 14, p.y + 14);
+  await page.mouse.down();
+  await page.mouse.move(10, 10, { steps: 6 });
+  await page.mouse.up();
+  await expect(first).not.toHaveAttribute("data-drag-placeholder");
+  expect(saves).toBe(0);
 });
 
 test("toolbars remain reachable in narrow and dark layouts", async ({
@@ -150,4 +308,38 @@ test("toast stack preserves operation identity", async ({ page }, testInfo) => {
   await page.screenshot({ path: testInfo.outputPath("toast-stack.png") });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(roots).toHaveCount(3);
+});
+
+test("source dialog keeps both actions and full policy inside its width", async ({
+  page,
+}) => {
+  await installKnowledgeFixture(page);
+  await page.goto(`/knowledge?base=${BASE}`);
+  for (const viewport of [
+    { width: 1492, height: 840 },
+    { width: 820, height: 620 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.getByRole("button", { name: "添加来源", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "添加来源", exact: true });
+    await expect(dialog).toBeVisible();
+    expect(
+      await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth),
+    ).toBe(true);
+    for (const name of ["选择本地文件", "添加网页链接", "关闭"]) {
+      const button = dialog.getByRole("button", { name, exact: true });
+      await expect(button).toBeVisible();
+      expect(
+        await button.evaluate((node) => {
+          const popup = node
+            .closest('[role="dialog"]')!
+            .getBoundingClientRect();
+          const rect = node.getBoundingClientRect();
+          return rect.left >= popup.left && rect.right <= popup.right;
+        }),
+      ).toBe(true);
+    }
+    await dialog.getByRole("button", { name: "关闭", exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+  }
 });

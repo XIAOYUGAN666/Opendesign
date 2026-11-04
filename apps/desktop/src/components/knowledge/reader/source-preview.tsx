@@ -114,7 +114,7 @@ function PdfPage({
           return (
             <span
               key={i}
-              className="pointer-events-none absolute border border-primary/60 bg-primary/15"
+              className="pointer-events-none absolute border border-brand/60 bg-brand/15"
               style={{
                 left: `${(bbox[0] / x) * 100}%`,
                 top: `${(bbox[1] / y) * 100}%`,
@@ -301,7 +301,7 @@ export function SourcePreview({
               }
             }}
           >
-            <SelectTrigger aria-label="原文页码">
+            <SelectTrigger size="sm" aria-label="原文页码">
               <SelectValue>{`第 ${page + 1} 页 / ${pageCount}`}</SelectValue>
             </SelectTrigger>
             <SelectContent>
@@ -323,7 +323,7 @@ export function SourcePreview({
             if (value) setZoom(value);
           }}
         >
-          <SelectTrigger aria-label="原文缩放">
+          <SelectTrigger size="sm" aria-label="原文缩放">
             <SelectValue>
               {zoom === "fit" ? "适合宽度" : `${zoom}%`}
             </SelectValue>

@@ -1,13 +1,13 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { KnowledgeList } from "@/components/knowledge/catalog/knowledge-list";
 import type { KnowledgeBaseSummary } from "@/lib/api-server/knowledge-contract";
 
-beforeAll(() =>
-  Object.defineProperty(window, "PointerEvent", {
-    value: MouseEvent,
-    configurable: true,
-  }),
-);
 const bases: KnowledgeBaseSummary[] = ["First", "Second"].map(
   (name, index) => ({
     id: `11111111-1111-4111-8111-11111111111${index}`,
@@ -26,52 +26,111 @@ const actions = () => ({
   onOpen: jest.fn(),
   onRename: jest.fn(),
   onDelete: jest.fn(),
-  onReorder: jest.fn(async () => undefined),
+  onReorder: jest.fn<Promise<void>, [string[]]>().mockResolvedValue(undefined),
 });
-
-test("starts drag only after long press", () => {
-  jest.useFakeTimers();
+beforeAll(() =>
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: jest.fn(),
+  }),
+);
+beforeEach(() => {
+  jest.spyOn(window, "matchMedia").mockReturnValue({
+    matches: true,
+    addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
+  } as unknown as MediaQueryList);
+  jest
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: HTMLElement) {
+      const index = bases.findIndex((base) => base.id === this.dataset.baseId);
+      const left = Math.max(0, index) * 320;
+      return {
+        x: left,
+        y: 0,
+        left,
+        top: 0,
+        right: left + 300,
+        bottom: 146,
+        width: 300,
+        height: 146,
+        toJSON: () => ({}),
+      };
+    });
+});
+afterEach(() => jest.restoreAllMocks());
+async function grab() {
+  const handle = screen.getByRole("button", { name: "拖动First" });
+  handle.focus();
+  fireEvent.keyDown(handle, { key: " ", code: "Space" });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  return handle;
+}
+test("card opens normally while only the independent handle can start sorting", () => {
   const callbacks = actions();
   render(<KnowledgeList bases={bases} manualEnabled {...callbacks} />);
-  const card = screen.getByRole("link", { name: "First" });
-  fireEvent.pointerDown(card, { button: 0, clientX: 10, clientY: 10 });
-  act(() => jest.advanceTimersByTime(419));
-  expect(card).not.toHaveAttribute("data-drag-placeholder");
-  act(() => jest.advanceTimersByTime(1));
-  expect(card).toHaveAttribute("data-drag-placeholder", "true");
-  fireEvent.pointerCancel(card);
+  fireEvent.click(screen.getByRole("button", { name: "拖动First" }));
+  expect(callbacks.onOpen).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("link", { name: "First" }));
+  expect(callbacks.onOpen).toHaveBeenCalledWith(bases[0].id);
+});
+test("keyboard sorting on the handle persists the complete order once", async () => {
+  const callbacks = actions();
+  render(<KnowledgeList bases={bases} manualEnabled {...callbacks} />);
+  await grab();
+  fireEvent.keyDown(document, { key: "ArrowRight", code: "ArrowRight" });
+  fireEvent.keyDown(document, { key: "Enter", code: "Enter" });
+  await waitFor(() =>
+    expect(callbacks.onReorder).toHaveBeenCalledWith([
+      bases[1].id,
+      bases[0].id,
+    ]),
+  );
+  expect(callbacks.onReorder).toHaveBeenCalledTimes(1);
+  expect(callbacks.onOpen).not.toHaveBeenCalled();
+});
+test("Escape cancels handle sorting without persisting or navigating", async () => {
+  const callbacks = actions();
+  render(<KnowledgeList bases={bases} manualEnabled {...callbacks} />);
+  await grab();
+  fireEvent.keyDown(document, { key: "ArrowRight", code: "ArrowRight" });
+  fireEvent.keyDown(document, { key: "Escape", code: "Escape" });
+  await waitFor(() =>
+    expect(document.querySelector("[data-drag-placeholder]")).toBeNull(),
+  );
   expect(callbacks.onReorder).not.toHaveBeenCalled();
-  jest.useRealTimers();
+  expect(callbacks.onOpen).not.toHaveBeenCalled();
 });
-
-test("keyboard reorder sends the complete order and menu does not navigate", async () => {
+test("menu rename does not navigate or begin sorting", async () => {
   const callbacks = actions();
   render(<KnowledgeList bases={bases} manualEnabled {...callbacks} />);
-  const card = screen.getByRole("link", { name: "First" });
-  fireEvent.keyDown(card, { key: " " });
-  fireEvent.keyDown(card, { key: "ArrowRight" });
-  await act(async () => fireEvent.keyDown(card, { key: "Enter" }));
-  expect(callbacks.onReorder).toHaveBeenCalledWith([bases[1].id, bases[0].id]);
   fireEvent.click(screen.getByRole("button", { name: "First的操作" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "重命名" }));
   expect(callbacks.onRename).toHaveBeenCalledWith(bases[0].id);
   expect(callbacks.onOpen).not.toHaveBeenCalled();
-});
-
-test("keeps manual order when searching", () => {
-  jest.useFakeTimers();
-  const callbacks = actions();
-  render(
-    <KnowledgeList
-      bases={bases.slice(0, 1)}
-      manualEnabled={false}
-      {...callbacks}
-    />,
-  );
-  const card = screen.getByRole("link", { name: "First" });
-  fireEvent.pointerDown(card, { button: 0 });
-  act(() => jest.advanceTimersByTime(500));
-  expect(card).not.toHaveAttribute("data-drag-placeholder");
   expect(callbacks.onReorder).not.toHaveBeenCalled();
-  jest.useRealTimers();
+});
+test("automatic sorting and filtered views have no drag handles", () => {
+  render(<KnowledgeList bases={bases} manualEnabled={false} {...actions()} />);
+  expect(
+    screen.queryByRole("button", { name: "拖动First" }),
+  ).not.toBeInTheDocument();
+});
+test("failed order persistence restores server order", async () => {
+  const callbacks = actions();
+  callbacks.onReorder.mockRejectedValue(new Error("Revision conflict"));
+  render(<KnowledgeList bases={bases} manualEnabled {...callbacks} />);
+  await grab();
+  fireEvent.keyDown(document, { key: "ArrowRight", code: "ArrowRight" });
+  fireEvent.keyDown(document, { key: "Enter", code: "Enter" });
+  await waitFor(() => expect(callbacks.onReorder).toHaveBeenCalledTimes(1));
+  await waitFor(() =>
+    expect(document.querySelector("[data-base-id]")).toHaveAttribute(
+      "data-base-id",
+      bases[0].id,
+    ),
+  );
 });
