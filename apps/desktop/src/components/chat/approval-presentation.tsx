@@ -17,6 +17,7 @@ import {
 } from "@assistant-ui/react-langchain";
 import { ApprovalCard } from "@/components/assistant-ui/elements/approval-card";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useThreadLoading } from "@/components/chat/thread-loading-context";
 import { useEndTaskRecovery } from "@/hooks/use-end-task-recovery";
 import {
@@ -40,6 +41,14 @@ export type ApprovalTaskRuntime = {
   ) => Promise<EndTaskState>;
   readonly refresh: () => Promise<void>;
 };
+
+function ApprovalLoading() {
+  return (
+    <div role="status" aria-label="正在读取审批状态" aria-busy="true">
+      <Skeleton className="h-32 w-full" />
+    </div>
+  );
+}
 
 function parseCurrentInterrupts(
   raw: readonly { readonly id?: string; readonly value?: unknown }[],
@@ -355,7 +364,7 @@ export function ApprovalPresentation({
     staleCheckpoint.userMessageId === userMessageId &&
     staleCheckpoint.key === interruptKey
   )
-    return threadLoading ? null : <p role="status">正在同步当前任务的审批…</p>;
+    return threadLoading ? null : <ApprovalLoading />;
   // Read the existing owner once after Thread hydration. This local readback is
   // neither a task store nor execution evidence and never dispatches a POST.
   if (
@@ -372,7 +381,7 @@ export function ApprovalPresentation({
       !recovered ||
       recovered === "loading"
     )
-      return threadLoading ? null : <p role="status">正在读取任务状态…</p>;
+      return threadLoading ? null : <ApprovalLoading />;
     if (recovered === "failed")
       return threadLoading ? null : (
         <section aria-label="任务状态">
@@ -398,7 +407,7 @@ export function ApprovalPresentation({
     // current interrupts remain authoritative; do not refresh repeatedly here.
   }
   if (raw.length === 0) return children;
-  if (loading) return threadLoading ? null : <p role="status">正在加载对话…</p>;
+  if (loading) return threadLoading ? null : <ApprovalLoading />;
   const interrupts = currentInterrupts;
   if (!interrupts)
     return coordinating ? null : (

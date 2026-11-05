@@ -70,7 +70,8 @@ describe("PermissionProfileSelector", () => {
         onSelect={jest.fn()}
       />,
     );
-    expect(screen.getByRole("status")).toHaveTextContent("正在读取权限设置");
+    expect(screen.getByRole("status")).toHaveAccessibleName("正在读取权限设置");
+    expect(screen.getByRole("status").textContent).toBe("");
 
     rerender(
       <PermissionProfileSelector

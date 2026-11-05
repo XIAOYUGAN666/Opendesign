@@ -4,6 +4,7 @@ import { useAuiState } from "@assistant-ui/react";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 
 import { useOptionalAgentServerRuntime } from "@/components/MyAssistant";
+import { ChatHeader } from "@/components/chat/chat-header";
 import { TaskPresentationProvider } from "@/components/chat/task-presentation";
 import {
   SidePanelProvider,
@@ -50,7 +51,15 @@ function ChatPanels({
     <div ref={host} className="h-full min-w-0">
       <ResizablePanelGroup className="h-full" orientation="horizontal">
         <ResizablePanel defaultSize="60%" minSize="24rem">
-          {children}
+          <section
+            aria-label="对话区域"
+            className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
+          >
+            <ChatHeader />
+            <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+              {children}
+            </div>
+          </section>
         </ResizablePanel>
         {sidepanelVisible && wide ? (
           <>

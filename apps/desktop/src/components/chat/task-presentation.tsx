@@ -27,6 +27,7 @@ import {
   useTaskElapsed,
 } from "@/components/assistant-ui/utils/task";
 import { ThreadItemLoader } from "./thread-item-loader";
+import { ThreadLoadSkeleton } from "./thread-load-view";
 import { useMessages } from "@langchain/react";
 import {
   Popover,
@@ -538,11 +539,11 @@ export function ScopedTaskMessages({
     >
       {children}
     </BoundTask>
+  ) : index.phase === "loading" ? (
+    <ThreadLoadSkeleton readOnly />
   ) : (
     <p role="status" className="p-4 text-sm text-muted-foreground">
-      {index.phase === "loading"
-        ? "正在读取子智能体记录…"
-        : "子智能体记录暂不可用"}
+      子智能体记录暂不可用
     </p>
   );
 }

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 
 import { MyAssistant, useAgentServerRuntime } from "@/components/MyAssistant";
-import ConversationPage from "@/app/(chat)/(conversation)/page";
+import ChatPage from "@/app/(chat)/page";
 
 jest.mock("@/components/MyAssistant", () => ({
   MyAssistant: jest.fn(() => <div data-testid="my-assistant" />),
@@ -12,7 +12,7 @@ const mockUseRuntime = jest.mocked(useAgentServerRuntime);
 const mockMyAssistant = jest.mocked(MyAssistant);
 const retry = jest.fn(async () => undefined);
 
-describe("Conversation page", () => {
+describe("Chat page", () => {
   beforeEach(() => {
     mockUseRuntime.mockReset();
     mockMyAssistant.mockClear();
@@ -20,19 +20,23 @@ describe("Conversation page", () => {
   });
 
   test.each([
-    ["selectingClient", "正在初始化桌面连接…"],
-    ["booting", "正在初始化 Agent Server…"],
-    ["startingAgentServer", "正在启动 Agent Server…"],
-    ["waitingForReadiness", "正在等待 Agent Server 就绪…"],
-  ] as const)("renders %s as a status", (phase, message) => {
+    "selectingClient",
+    "booting",
+    "startingAgentServer",
+    "waitingForReadiness",
+  ] as const)("renders %s as a text-free skeleton", (phase) => {
     mockUseRuntime.mockReturnValue({ state: { phase }, retry });
 
-    render(<ConversationPage />);
+    render(<ChatPage />);
 
-    const status = screen.getByRole("status");
-    expect(status).toHaveTextContent(message);
-    expect(status).toHaveTextContent("正在加载对话");
-    expect(document.querySelector('[data-slot="spinner"]')).toBeInTheDocument();
+    const status = screen.getByRole("status", { name: "正在加载对话" });
+    expect(status.textContent).toBe("");
+    expect(status).toHaveAttribute("aria-busy", "true");
+    expect(status.querySelector('[data-slot="skeleton"]')).toBeInTheDocument();
+    expect(
+      document.querySelector('[data-slot="spinner"]'),
+    ).not.toBeInTheDocument();
+    expect(mockMyAssistant).not.toHaveBeenCalled();
   });
 
   test.each([
@@ -95,7 +99,7 @@ describe("Conversation page", () => {
       retry,
     });
 
-    render(<ConversationPage />);
+    render(<ChatPage />);
 
     expect(screen.getByRole("alert")).toHaveTextContent(message);
     const button = screen.queryByRole("button", { name: "重新加载" });
@@ -121,7 +125,7 @@ describe("Conversation page", () => {
       retry,
     });
 
-    render(<ConversationPage />);
+    render(<ChatPage />);
 
     expect(mockMyAssistant).toHaveBeenCalledTimes(1);
   });

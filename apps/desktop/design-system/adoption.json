@@ -3,28 +3,14 @@
   "sourceSnapshot": "2026-11-04",
   "entries": [
     {
-      "file": "src/app/(chat)/(conversation)/__tests__/layout.test.tsx",
+      "file": "src/app/(chat)/__tests__/page.test.tsx",
       "classification": "test-support",
       "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },
     {
-      "file": "src/app/(chat)/(conversation)/__tests__/page.test.tsx",
-      "classification": "test-support",
-      "componentIds": [],
-      "exceptions": [],
-      "reviewed": true
-    },
-    {
-      "file": "src/app/(chat)/(conversation)/layout.tsx",
-      "classification": "presentation",
-      "componentIds": [],
-      "exceptions": [],
-      "reviewed": true
-    },
-    {
-      "file": "src/app/(chat)/(conversation)/page.tsx",
+      "file": "src/app/(chat)/page.tsx",
       "classification": "presentation",
       "componentIds": [],
       "exceptions": [],
@@ -3381,13 +3367,6 @@
         "S027",
         "S034"
       ],
-      "exceptions": [],
-      "reviewed": true
-    },
-    {
-      "file": "src/components/plugins/catalog-nav.tsx",
-      "classification": "presentation",
-      "componentIds": [],
       "exceptions": [],
       "reviewed": true
     },

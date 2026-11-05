@@ -3,8 +3,39 @@
 import type { PropsWithChildren } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useThreadLoading } from "./thread-loading-context";
+
+/** Presentation only: the existing runtime still owns readiness and recovery. */
+export function ThreadLoadSkeleton({
+  readOnly = false,
+}: {
+  readOnly?: boolean;
+}) {
+  return (
+    <div
+      role="status"
+      aria-label="正在加载对话"
+      aria-busy="true"
+      className="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col gap-8 overflow-hidden p-6"
+    >
+      <div className="flex min-h-0 flex-1 flex-col gap-8 overflow-hidden">
+        <Skeleton className="ml-auto h-10 w-2/5 shrink-0" />
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-4 w-11/12" />
+          <Skeleton className="h-4 w-4/5" />
+          <Skeleton className="h-4 w-3/5" />
+        </div>
+        <Skeleton className="ml-auto h-10 w-1/3 shrink-0" />
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-4 w-10/12" />
+          <Skeleton className="h-4 w-2/3" />
+        </div>
+      </div>
+      {!readOnly && <Skeleton className="h-28 w-full shrink-0" />}
+    </div>
+  );
+}
 
 export function ThreadLoadView({
   failed = false,
@@ -17,41 +48,23 @@ export function ThreadLoadView({
   reason?: string;
   onRetry?: () => void;
 }) {
+  if (!failed) return <ThreadLoadSkeleton />;
   return (
     <div className="grid h-full min-h-0 place-items-center p-6">
-      {failed ? (
-        <Alert className="max-w-md" variant="destructive">
-          <AlertTitle>对话加载失败</AlertTitle>
-          <AlertDescription>
-            {reason ?? "无法读取本地对话，请重新加载。"}
-          </AlertDescription>
-          {title && (
-            <p className="mt-2 truncate text-sm text-muted-foreground">
-              {title}
-            </p>
-          )}
-          {onRetry && (
-            <Button className="mt-3" variant="outline" onClick={onRetry}>
-              重新加载
-            </Button>
-          )}
-        </Alert>
-      ) : (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex max-w-md flex-col items-center gap-3 text-center"
-        >
-          <Spinner aria-hidden="true" role="presentation" />
-          <p>正在加载对话…</p>
-          {reason && <p className="text-sm text-muted-foreground">{reason}</p>}
-          {title && (
-            <p className="max-w-full truncate text-sm text-muted-foreground">
-              {title}
-            </p>
-          )}
-        </div>
-      )}
+      <Alert className="max-w-md" variant="destructive">
+        <AlertTitle>对话加载失败</AlertTitle>
+        <AlertDescription>
+          {reason ?? "无法读取本地对话，请重新加载。"}
+        </AlertDescription>
+        {title && (
+          <p className="mt-2 truncate text-sm text-muted-foreground">{title}</p>
+        )}
+        {onRetry && (
+          <Button className="mt-3" variant="outline" onClick={onRetry}>
+            重新加载
+          </Button>
+        )}
+      </Alert>
     </div>
   );
 }

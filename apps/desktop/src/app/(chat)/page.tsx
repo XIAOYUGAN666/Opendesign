@@ -4,13 +4,6 @@ import { MyAssistant, useAgentServerRuntime } from "@/components/MyAssistant";
 import { ThreadLoadView } from "@/components/chat/thread-load-view";
 import type { AgentServerClientError } from "@/lib/agent-server/agent-server-contract";
 
-const STATUS_MESSAGES = {
-  selectingClient: "正在初始化桌面连接…",
-  booting: "正在初始化 Agent Server…",
-  startingAgentServer: "正在启动 Agent Server…",
-  waitingForReadiness: "正在等待 Agent Server 就绪…",
-} as const;
-
 const ERROR_MESSAGES = {
   developmentEnvironmentUnavailable:
     "Agent Server 开发环境不可用。请完成开发环境配置后重新启动 OpenDesign。",
@@ -28,7 +21,7 @@ const ERROR_MESSAGES = {
     "127.0.0.1:2024 不是预期的 Agent Server。请检查端口占用后重试。",
 } satisfies Record<AgentServerClientError["category"], string>;
 
-export default function ConversationPage() {
+export default function ChatPage() {
   const { state, retry } = useAgentServerRuntime();
 
   if (state.phase === "ready") {
@@ -52,5 +45,5 @@ export default function ConversationPage() {
       />
     );
   }
-  return <ThreadLoadView reason={STATUS_MESSAGES[state.phase]} />;
+  return <ThreadLoadView />;
 }

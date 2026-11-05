@@ -13,6 +13,7 @@ import {
   EmptyDescription,
 } from "@/components/ui/empty";
 import { Button } from "@/components/ui/button";
+import { ThreadLoadSkeleton } from "@/components/chat/thread-load-view";
 function Transcript({
   input,
   viewKey,
@@ -70,9 +71,7 @@ export function SidePanelContent() {
     <ScopedTaskMessages selection={selection}>
       {({ activityInput, phase, retryRead }) =>
         phase === "loading" ? (
-          <p role="status" className="p-4 text-sm text-muted-foreground">
-            正在读取子智能体会话…
-          </p>
+          <ThreadLoadSkeleton readOnly />
         ) : phase === "unconfirmed" ? (
           <Empty>
             <EmptyHeader>

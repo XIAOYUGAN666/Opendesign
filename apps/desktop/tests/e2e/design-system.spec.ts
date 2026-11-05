@@ -2,6 +2,57 @@ import type { Locator } from "@playwright/test";
 import { test, expect } from "./fixtures/design-system";
 
 for (const dark of [false, true]) {
+  for (const width of [320, 1280]) {
+    test(`page and transcript loading use text-free skeletons (${dark ? "dark" : "light"}, ${width}px)`, async ({
+      page,
+      mountCase,
+    }) => {
+      await page.setViewportSize({ width, height: 600 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      for (const caseId of ["page-loading", "transcript-loading"]) {
+        if (caseId === "transcript-loading") {
+          await page.evaluate(() => {
+            (
+              window as unknown as { __unmountAds?: () => void }
+            ).__unmountAds?.();
+            document.querySelector('[data-testid="real-components"]')?.remove();
+          });
+        }
+        await mountCase(caseId);
+        await page.evaluate(
+          (value) => document.documentElement.classList.toggle("dark", value),
+          dark,
+        );
+        const status = page.getByRole("status", { name: "正在加载对话" });
+        await expect(status).toBeVisible();
+        await expect(status).toHaveAttribute("aria-busy", "true");
+        await expect(status).toHaveText("");
+        await expect(
+          status.locator('button, input, textarea, [tabindex="0"]'),
+        ).toHaveCount(0);
+        const placeholders = status.locator('[data-slot="skeleton"]');
+        await expect(placeholders.first()).toBeVisible();
+        expect(await placeholders.count()).toBeGreaterThan(4);
+        const appearance = await placeholders.first().evaluate((node) => ({
+          animation: getComputedStyle(node).animationName,
+          background: getComputedStyle(node).backgroundColor,
+        }));
+        expect(appearance.animation).toBe("none");
+        expect(appearance.background).not.toBe("rgba(0, 0, 0, 0)");
+        expect(
+          await status.evaluate((node) => node.scrollWidth <= node.clientWidth),
+        ).toBe(true);
+        const screenshotPath = test.info().outputPath(`${caseId}.png`);
+        await page
+          .getByTestId("real-components")
+          .screenshot({ path: screenshotPath });
+        await test.info().attach(`${caseId}.png`, { path: screenshotPath });
+      }
+    });
+  }
+}
+
+for (const dark of [false, true]) {
   test(`official approval receipt icons preserve their semantic colors (${dark ? "dark" : "light"})`, async ({
     page,
     mountCase,

@@ -2,7 +2,6 @@ import userEvent from "@testing-library/user-event";
 import { render, screen } from "@testing-library/react";
 
 import ChatLayout from "@/app/(chat)/layout";
-import ConversationLayout from "@/app/(chat)/(conversation)/layout";
 import { SIDEPANEL_VISIBILITY_STORAGE_KEY } from "@/lib/chat/sidepanel-visibility-preference";
 
 let mockThreadIsEmpty = false;
@@ -33,16 +32,31 @@ describe("Chat route layout", () => {
     window.localStorage.clear();
   });
 
+  test("provides a full-height chat region without an empty-thread header", () => {
+    mockThreadIsEmpty = true;
+
+    render(
+      <ChatLayout sidepanel={<aside>Side panel slot</aside>}>
+        <div>Chat child</div>
+      </ChatLayout>,
+    );
+
+    const region = screen.getByRole("region", { name: "对话区域" });
+    expect(region).toHaveClass("flex", "h-full", "min-h-0", "flex-col");
+    expect(region).not.toContainElement(screen.queryByRole("banner"));
+    expect(region).toContainElement(screen.getByText("Chat child"));
+  });
+
   test("does not render the artifact region before the agent server runtime is ready", () => {
     mockRuntimePhase = "booting";
 
     render(
       <ChatLayout sidepanel={<aside>Artifact slot</aside>}>
-        <section>Conversation slot</section>
+        <section>Chat slot</section>
       </ChatLayout>,
     );
 
-    expect(screen.getByText("Conversation slot")).toBeInTheDocument();
+    expect(screen.getByText("Chat slot")).toBeInTheDocument();
     expect(screen.queryByText("Artifact slot")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("separator", { name: "调整对话与右侧栏宽度" }),
@@ -52,16 +66,16 @@ describe("Chat route layout", () => {
     ).toHaveLength(1);
   });
 
-  test("does not render the artifact region for a new empty conversation", () => {
+  test("does not render the artifact region for a new empty chat", () => {
     mockThreadIsEmpty = true;
 
     render(
       <ChatLayout sidepanel={<aside>Artifact slot</aside>}>
-        <section>Conversation slot</section>
+        <section>Chat slot</section>
       </ChatLayout>,
     );
 
-    expect(screen.getByText("Conversation slot")).toBeInTheDocument();
+    expect(screen.getByText("Chat slot")).toBeInTheDocument();
     expect(screen.queryByText("Artifact slot")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("separator", { name: "调整对话与右侧栏宽度" }),
@@ -71,20 +85,18 @@ describe("Chat route layout", () => {
     ).toHaveLength(1);
   });
 
-  test("defaults to collapsed artifact region and toggles from conversation header", async () => {
+  test("defaults to collapsed artifact region and toggles from chat header", async () => {
     const user = userEvent.setup();
 
     render(
       <ChatLayout
         sidepanel={<aside aria-label="产物区域">Artifact slot</aside>}
       >
-        <ConversationLayout>
-          <section>Conversation slot</section>
-        </ConversationLayout>
+        <section>Chat slot</section>
       </ChatLayout>,
     );
 
-    expect(screen.getByText("Conversation slot")).toBeInTheDocument();
+    expect(screen.getByText("Chat slot")).toBeInTheDocument();
     expect(
       screen.queryByRole("complementary", { name: "产物区域" }),
     ).not.toBeInTheDocument();
@@ -117,9 +129,7 @@ describe("Chat route layout", () => {
       <ChatLayout
         sidepanel={<aside aria-label="产物区域">Artifact slot</aside>}
       >
-        <ConversationLayout>
-          <section>Conversation slot</section>
-        </ConversationLayout>
+        <section>Chat slot</section>
       </ChatLayout>,
     );
 
@@ -144,9 +154,7 @@ describe("Chat route layout", () => {
       <ChatLayout
         sidepanel={<aside aria-label="产物区域">Artifact slot</aside>}
       >
-        <ConversationLayout>
-          <section>Conversation slot</section>
-        </ConversationLayout>
+        <section>Chat slot</section>
       </ChatLayout>,
     );
 

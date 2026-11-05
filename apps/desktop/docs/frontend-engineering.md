@@ -83,10 +83,7 @@ src/
 │   └── (chat)/
 │       ├── layout.tsx
 │       ├── __tests__/layout.test.tsx
-│       ├── (conversation)/
-│       │   ├── layout.tsx
-│       │   ├── page.tsx
-│       │   └── __tests__/
+│       ├── page.tsx
 │       └── @sidepanel/
 │           ├── layout.tsx
 │           ├── page.tsx
@@ -131,7 +128,7 @@ src/
 
 - `src/app/layout.tsx` 是唯一 Root Layout，提供 metadata、`html`/`body`、global CSS、`ThemeProvider`、TitleBar、`MyAssistantProvider` 和 `SidebarProvider`；`AppSidebar` 固定在 TitleBar 下方。
 - `(chat)/layout.tsx` 使用 `children` 与 `@sidepanel`；空 Thread 隐藏右栏，内容容器达到 56rem 时使用 60/40 双栏、24/22rem 最小宽度，否则使用同一详情 Sheet。
-- `(conversation)/layout.tsx` 与 `@sidepanel/layout.tsx` 拥有各自 header/viewport。`ChatHeader` 复用官方 active thread state 并提供唯一任务选择入口；`SidePanelHeader` 只提供标题、只读标记和关闭。正文都组合 `ChatTranscript`，Thread 列最大宽 50rem，主 Composer 最大宽 48rem。
+- `(chat)/layout.tsx` 直接提供主区域的 header/viewport，并将 `(chat)/page.tsx` 作为隐式 children slot；`@sidepanel/layout.tsx` 提供右侧区域的 header/viewport。`ChatHeader` 复用官方 active thread state 并提供唯一任务选择入口；`SidePanelHeader` 只提供标题、只读标记和关闭。正文都组合 `ChatTranscript`，Thread 列最大宽 50rem，主 Composer 最大宽 48rem。
 - 默认使用 Server Component。需要 React hooks、browser/Tauri API、`next-themes` 或 assistant-ui runtime 的最小文件才添加 `"use client"`。
 - static export 不使用依赖 Next Node server 的服务器文件约定，也不运行 `next start`。
 
@@ -342,7 +339,7 @@ Prettier 的唯一配置入口是 Desktop 根 `.prettierrc.json`；保留当前�
 
 插件和技能包详情的概览将现有说明按行展示为分点；插件声明的能力标签位于分点下方，网站、支持等已声明链接位于信息区。未提供的说明或链接不凭空补充。
 
-子智能体与主会话统一使用 `ChatTranscript`。共享 `Thread` 的 `readOnly` capability 贯穿消息动作、工具审批与 Composer；`ReadonlyThreadProvider` 禁止写入仍须配合 UI capability，不能只隐藏输入框。scoped adapter 在进入只读 provider 前捕获根 stream／原生 task part，使用真实调用身份，不复制任务 registry；临时 discovery namespace 提升不改变选择键。`components/chat/conversation/` 已移除，标题组件为 `chat/chat-header.tsx`；App Router `(conversation)` group 保留。
+子智能体与主会话统一使用 `ChatTranscript`。共享 `Thread` 的 `readOnly` capability 贯穿消息动作、工具审批与 Composer；`ReadonlyThreadProvider` 禁止写入仍须配合 UI capability，不能只隐藏输入框。scoped adapter 在进入只读 provider 前捕获根 stream／原生 task part，使用真实调用身份，不复制任务 registry；临时 discovery namespace 提升不改变选择键。标题组件为 `chat/chat-header.tsx`；主页面直接位于 App Router `(chat)/page.tsx`，不再嵌套额外路由组。
 
 ### 插件与技能目录呈现
 

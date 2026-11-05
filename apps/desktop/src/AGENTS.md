@@ -4,7 +4,7 @@
 
 ## 所有权与目录
 
-- `app/` 是 routing-only：`layout.tsx`、`globals.css`、`(chat)` Route Group、`(conversation)` segment、`@sidepanel` Parallel Route、`page.tsx` 与就近 `__tests__/`。
+- `app/` 是 routing-only：`layout.tsx`、`globals.css`、`(chat)` Route Group、`@sidepanel` Parallel Route、`page.tsx` 与就近 `__tests__/`。
 - `components/app-title-bar.tsx` 放全局标题栏 UI；`components/MyAssistant.tsx` 放唯一的 assistant-ui LangGraph runtime/provider 与 Thread composition；`components/api-server-provider.tsx` 放 Workspace/Knowledge 共用的唯一 API lifecycle context；`lib/desktop/window.ts` 放 Tauri 窗口能力适配层；`components/app-sidebar.tsx` 放 shadcn 主侧边栏；`components/chat/**` 与 `components/knowledge/**` 分别放聊天和知识库 route 的产品组件。
 - `components/MyAssistant.tsx` 导出 Root Layout 使用的 `MyAssistantProvider`、对话页使用的 `MyAssistant` 以及同一 provider 下的窄状态 hooks；`components/assistant-ui/elements/` 与 `components/ui/` 保留官方 registry 文件及文件名。
 - `hooks/` 放官方 hooks、Agent/API lifecycle、Workspace 与 Knowledge server-authoritative hooks；`lib/api-server/` 放 Workspace/Knowledge 的 runtime-validated public clients；`lib/agent-server/` 放 typed lifecycle 与 Thread adapter；`lib/workspaces/` 放 Workspace selection/send gate；`lib/desktop/` 放跨组件复用的窄 Desktop/Tauri 能力适配器。
@@ -17,7 +17,7 @@
 - `src/app/layout.tsx` 是唯一 Root Layout，并声明 `html`、`body`、metadata、global CSS、`ThemeProvider` 与全局 Desktop shell。
 - `src/app/(chat)/layout.tsx` 直接接收隐式 `children` 和 `@sidepanel` named slot，用 shadcn Resizable 组成两个并列区域。
 - `src/app/(knowledge)/knowledge/page.tsx` 形成静态 `/knowledge`，用经校验的 `?base=<uuid>&document=<uuid>` 恢复选择，文档必须属于该库；不得创建动态 segment、第二 assistant runtime 或第二 API lifecycle owner。总览、库文档和 reader 均保留同一主侧栏，reader 只占右侧内容。
-- `(conversation)/layout.tsx` 与 `@sidepanel/layout.tsx` 只负责各自区域的 header/viewport；两个 page 分别拥有 `/` 的对话页面和只读子会话页面。
+- `(chat)/layout.tsx` 组合双栏并提供主区域的 header/viewport，`@sidepanel/layout.tsx` 提供右侧区域的 header/viewport；`(chat)/page.tsx` 和 `@sidepanel/page.tsx` 分别是 `/` 的主聊天页面和右侧只读子会话页面。
 - 默认使用 Server Component；hooks、browser/Tauri API、`next-themes` 或 assistant-ui runtime 的最小文件才使用 `"use client"`。
 - 保持 Next static export；不使用依赖 Node server 的服务器文件约定。
 

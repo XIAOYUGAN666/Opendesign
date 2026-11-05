@@ -6,6 +6,7 @@ import { UrlDialog } from "./url-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -94,7 +95,9 @@ export function SourceDialog({
             MB。
           </p>
         ) : (
-          <p className="text-sm text-muted-foreground">正在读取支持格式…</p>
+          <div role="status" aria-label="正在读取支持格式" aria-busy="true">
+            <Skeleton className="h-4 w-3/4" />
+          </div>
         )}
         {error ? <FieldError>{error}</FieldError> : null}
         <DialogFooter>

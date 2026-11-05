@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("workspace edits retain the bound conversation and survive reload", async ({
+test("workspace edits retain the bound chat and survive reload", async ({
   page,
 }) => {
   await page.goto("/");

@@ -31,19 +31,17 @@ apps/desktop/
 │   ├── app/                             # routing-only
 │   │   ├── layout.tsx                   # 唯一 Root Layout
 │   │   └── (chat)/                      # Route Group
-│   │       ├── layout.tsx               # children + @artifact
-│   │       ├── (conversation)/          # `/` conversation segment
-│   │       │   ├── layout.tsx
-│   │       │   └── page.tsx
-│   │       └── @artifact/                # Parallel Route slot
+│   │       ├── layout.tsx               # children + @sidepanel
+│   │       ├── page.tsx                 # `/` chat page
+│   │       └── @sidepanel/              # Parallel Route slot
 │   │           ├── layout.tsx
 │   │           └── page.tsx
 │   ├── components/
 │   │   ├── MyAssistant.tsx              # 唯一 assistant-ui runtime/provider + Thread composition
 │   │   ├── app-title-bar.tsx            # 全局窗口标题栏
 │   │   ├── app-sidebar.tsx              # 全局主导航与 Thread List
-│   │   ├── chat/conversation/           # 对话区域
-│   │   ├── chat/artifact/               # 产物区域
+│   │   ├── chat/                        # 对话区域
+│   │   ├── chat/sidepanel/             # 只读子会话区域
 │   │   ├── assistant-ui/elements/       # 官方 registry source
 │   │   └── ui/                          # shadcn registry source
 │   ├── hooks/

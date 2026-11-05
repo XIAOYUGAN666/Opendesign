@@ -15,16 +15,6 @@ const restrictedPathZones = [
     message:
       "Global app components must not depend on chat product components.",
   },
-  {
-    target: "./src/components/chat/conversation",
-    from: "./src/components/chat/artifact",
-    message: "Conversation components must not depend on Artifact components.",
-  },
-  {
-    target: "./src/components/chat/artifact",
-    from: "./src/components/chat/conversation",
-    message: "Artifact components must not depend on Conversation components.",
-  },
 ];
 
 export default defineConfig([

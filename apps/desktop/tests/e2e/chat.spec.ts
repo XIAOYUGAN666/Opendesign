@@ -27,21 +27,17 @@ test.describe("Next.js App Router chat", () => {
     await page.goto("/");
 
     const appContent = page.getByRole("main", { name: "应用内容" });
-    const conversation = page.getByRole("region", { name: "对话区域" });
-    const conversationViewport = conversation.locator(
-      '[data-slot="aui_thread-viewport"]',
-    );
+    const chat = page.getByRole("region", { name: "对话区域" });
+    const chatViewport = chat.locator('[data-slot="aui_thread-viewport"]');
     const composer = page.getByRole("textbox", { name: "消息输入框" });
     const sendButton = page.getByRole("button", { name: "发送消息" });
 
+    await expect(chat.locator('[data-slot="empty-state"]')).toBeVisible();
+    await expect(chat.locator('[data-slot="empty-state-greeting"]')).toHaveText(
+      "今天我能帮你做什么？",
+    );
     await expect(
-      conversation.locator('[data-slot="empty-state"]'),
-    ).toBeVisible();
-    await expect(
-      conversation.locator('[data-slot="empty-state-greeting"]'),
-    ).toHaveText("今天我能帮你做什么？");
-    await expect(
-      conversation.locator('[data-slot="empty-state-suggestions"]'),
+      chat.locator('[data-slot="empty-state-suggestions"]'),
     ).toHaveCount(0);
     await expect(composer).toHaveAttribute("aria-placeholder", "请输入消息…");
     await expect(sendButton).toBeDisabled();
@@ -58,17 +54,17 @@ test.describe("Next.js App Router chat", () => {
 
     const composerBar = composer.locator("xpath=ancestor::form");
     const wideComposerBox = await composerBar.boundingBox();
-    const wideConversationBox = await conversationViewport.boundingBox();
+    const wideChatBox = await chatViewport.boundingBox();
 
     expect(wideComposerBox).not.toBeNull();
-    expect(wideConversationBox).not.toBeNull();
+    expect(wideChatBox).not.toBeNull();
     expect(wideComposerBox!.width).toBeGreaterThanOrEqual(700);
     expect(wideComposerBox!.width).toBeLessThanOrEqual(768);
     expect(
       Math.abs(
         wideComposerBox!.x +
           wideComposerBox!.width / 2 -
-          (wideConversationBox!.x + wideConversationBox!.width / 2),
+          (wideChatBox!.x + wideChatBox!.width / 2),
       ),
     ).toBeLessThanOrEqual(2);
 
@@ -79,18 +75,16 @@ test.describe("Next.js App Router chat", () => {
       .toBeGreaterThanOrEqual(320);
 
     const narrowComposerBox = await composerBar.boundingBox();
-    const narrowConversationBox = await conversationViewport.boundingBox();
+    const narrowChatBox = await chatViewport.boundingBox();
     expect(narrowComposerBox).not.toBeNull();
-    expect(narrowConversationBox).not.toBeNull();
+    expect(narrowChatBox).not.toBeNull();
     expect(narrowComposerBox!.width).toBeLessThan(wideComposerBox!.width);
-    expect(narrowComposerBox!.width).toBeLessThanOrEqual(
-      narrowConversationBox!.width,
-    );
+    expect(narrowComposerBox!.width).toBeLessThanOrEqual(narrowChatBox!.width);
     expect(
       Math.abs(
         narrowComposerBox!.x +
           narrowComposerBox!.width / 2 -
-          (narrowConversationBox!.x + narrowConversationBox!.width / 2),
+          (narrowChatBox!.x + narrowChatBox!.width / 2),
       ),
     ).toBeLessThanOrEqual(2);
 
@@ -104,15 +98,13 @@ test.describe("Next.js App Router chat", () => {
     ).toHaveCount(0);
 
     const appContentBox = await appContent.boundingBox();
-    const conversationBox = await conversation.boundingBox();
+    const chatBox = await chat.boundingBox();
     expect(appContentBox).not.toBeNull();
-    expect(conversationBox).not.toBeNull();
-    expect(Math.abs(conversationBox!.x - appContentBox!.x)).toBeLessThanOrEqual(
+    expect(chatBox).not.toBeNull();
+    expect(Math.abs(chatBox!.x - appContentBox!.x)).toBeLessThanOrEqual(2);
+    expect(Math.abs(chatBox!.width - appContentBox!.width)).toBeLessThanOrEqual(
       2,
     );
-    expect(
-      Math.abs(conversationBox!.width - appContentBox!.width),
-    ).toBeLessThanOrEqual(2);
   });
 
   test("caps a long draft inside the composer and keeps the overflow scrollable", async ({
@@ -255,7 +247,7 @@ test.describe("Next.js App Router chat", () => {
     });
   });
 
-  test("renders the shell, streams a conversation, and keeps both named slots usable", async ({
+  test("renders the shell, streams a chat, and keeps both named slots usable", async ({
     page,
   }) => {
     let runStartRequestCount = 0;
@@ -273,7 +265,7 @@ test.describe("Next.js App Router chat", () => {
     await page.goto("/");
 
     const appContent = page.getByRole("main", { name: "应用内容" });
-    const conversation = page.getByRole("region", { name: "对话区域" });
+    const chat = page.getByRole("region", { name: "对话区域" });
     const composer = page.getByRole("textbox", { name: "消息输入框" });
     const sendButton = page.getByRole("button", { name: "发送消息" });
     const stopButton = page.getByRole("button", { name: "停止生成" });
@@ -289,7 +281,7 @@ test.describe("Next.js App Router chat", () => {
       page.getByRole("navigation", { name: "主导航" }),
     ).toBeVisible();
     await expect(appContent).toBeVisible();
-    await expect(conversation).toBeVisible();
+    await expect(chat).toBeVisible();
     await expect(sidepanel).toHaveCount(0);
     await expect(separator).toHaveCount(0);
     await expect(composer).toBeEnabled();
@@ -304,11 +296,9 @@ test.describe("Next.js App Router chat", () => {
     });
     await expect(sendButton).toBeEnabled();
     await composer.press("Enter");
-    await expect(conversation.locator('[data-slot="empty-state"]')).toHaveCount(
-      0,
-    );
+    await expect(chat.locator('[data-slot="empty-state"]')).toHaveCount(0);
     await expect(stopButton).toBeVisible();
-    const activity = conversation.locator('[data-slot="run-activity"]');
+    const activity = chat.locator('[data-slot="run-activity"]');
     await expect(activity).toHaveAttribute("data-status", "running");
     await expect(
       activity.locator('[data-slot="run-activity-heading"]'),
@@ -317,9 +307,7 @@ test.describe("Next.js App Router chat", () => {
       0,
     );
     await expect(activity.getByText("OpenD", { exact: true })).toBeVisible();
-    await expect(
-      conversation.locator('[data-slot="streaming-text"]'),
-    ).toHaveCount(0);
+    await expect(chat.locator('[data-slot="streaming-text"]')).toHaveCount(0);
     expect(runStartRequestCount).toBe(1);
     await stopButton.click();
     await expect(stopButton).toHaveCount(0);
@@ -341,11 +329,9 @@ test.describe("Next.js App Router chat", () => {
     await composer.fill("取消后再次发送");
     await sendButton.click();
     await expect(
-      conversation.getByText("取消后再次发送", { exact: true }),
+      chat.getByText("取消后再次发送", { exact: true }),
     ).toBeVisible();
-    await expect(
-      conversation.getByText(FULL_ANSWER, { exact: true }),
-    ).toBeVisible();
+    await expect(chat.getByText(FULL_ANSWER, { exact: true })).toBeVisible();
     await expect(activity).toHaveCount(2);
     await expect(activity.first()).not.toHaveAttribute(
       "data-status",
@@ -388,25 +374,21 @@ test.describe("Next.js App Router chat", () => {
     await page.goto("/");
     await selectBrowserWorkspace(page);
 
-    const conversation = page.getByRole("region", { name: "对话区域" });
+    const chat = page.getByRole("region", { name: "对话区域" });
     const composer = page.getByRole("textbox", { name: "消息输入框" });
     const sendButton = page.getByRole("button", { name: "发送消息" });
 
     await composer.fill("复制动作第一轮");
     await sendButton.click();
     await expect(
-      conversation.getByText(FULL_ANSWER, { exact: true }).last(),
+      chat.getByText(FULL_ANSWER, { exact: true }).last(),
     ).toBeVisible();
 
     await composer.fill("复制动作第二轮");
     await sendButton.click();
-    await expect(
-      conversation.getByText(FULL_ANSWER, { exact: true }),
-    ).toHaveCount(2);
+    await expect(chat.getByText(FULL_ANSWER, { exact: true })).toHaveCount(2);
 
-    const messages = conversation.locator(
-      '[data-slot="aui_assistant-message-root"]',
-    );
+    const messages = chat.locator('[data-slot="aui_assistant-message-root"]');
     await expect(messages).toHaveCount(2);
 
     for (const message of await messages.all()) {
@@ -448,7 +430,7 @@ test.describe("Next.js App Router chat", () => {
     await page.goto("/");
     await selectBrowserWorkspace(page);
 
-    const conversation = page.getByRole("region", { name: "对话区域" });
+    const chat = page.getByRole("region", { name: "对话区域" });
     const composer = page.getByRole("textbox", { name: "消息输入框" });
     const sendButton = page.getByRole("button", { name: "发送消息" });
     const navigation = page.getByRole("navigation", { name: "主导航" });
@@ -460,13 +442,11 @@ test.describe("Next.js App Router chat", () => {
     await composer.fill("侧边栏恢复测试");
     await sendButton.click();
     await expect(
-      conversation
+      chat
         .locator('[data-slot="aui_user-message-root"]')
         .getByText("侧边栏恢复测试", { exact: true }),
     ).toBeVisible();
-    await expect(
-      conversation.getByText(FULL_ANSWER, { exact: true }),
-    ).toBeVisible();
+    await expect(chat.getByText(FULL_ANSWER, { exact: true })).toBeVisible();
 
     const historyItem = navigation.getByRole("button", {
       name: /侧边栏恢复测试/u,
@@ -478,13 +458,11 @@ test.describe("Next.js App Router chat", () => {
       .and(navigation.locator('[data-slot="sidebar-menu-button"]'))
       .click();
     await expect(
-      conversation
+      chat
         .locator('[data-slot="aui_user-message-root"]')
         .getByText("侧边栏恢复测试", { exact: true }),
     ).toHaveCount(0);
-    await expect(
-      conversation.locator('[data-slot="empty-state"]'),
-    ).toBeVisible();
+    await expect(chat.locator('[data-slot="empty-state"]')).toBeVisible();
     await expect(sidepanel).toHaveCount(0);
     await expect(separator).toHaveCount(0);
     await expect
@@ -495,11 +473,9 @@ test.describe("Next.js App Router chat", () => {
       .toBeLessThanOrEqual(48);
 
     await historyItem.click();
-    await expect(conversation.locator('[data-slot="empty-state"]')).toHaveCount(
-      0,
-    );
+    await expect(chat.locator('[data-slot="empty-state"]')).toHaveCount(0);
     await expect(
-      conversation
+      chat
         .locator('[data-slot="aui_user-message-root"]')
         .getByText("侧边栏恢复测试", { exact: true }),
     ).toBeVisible();
@@ -512,13 +488,11 @@ test.describe("Next.js App Router chat", () => {
     ).toBeVisible();
     await historyItem.click();
     await expect(
-      conversation
+      chat
         .locator('[data-slot="aui_user-message-root"]')
         .getByText("侧边栏恢复测试", { exact: true }),
     ).toBeVisible();
-    await expect(
-      conversation.getByText(FULL_ANSWER, { exact: true }),
-    ).toBeVisible();
+    await expect(chat.getByText(FULL_ANSWER, { exact: true })).toBeVisible();
   });
 
   test("uses one failure page for an unreadable history and retries only the read", async ({
@@ -527,14 +501,12 @@ test.describe("Next.js App Router chat", () => {
     await page.goto("/");
     await selectBrowserWorkspace(page);
 
-    const conversation = page.getByRole("region", { name: "对话区域" });
+    const chat = page.getByRole("region", { name: "对话区域" });
     const navigation = page.getByRole("navigation", { name: "主导航" });
     const composer = page.getByRole("textbox", { name: "消息输入框" });
     await composer.fill("缺失状态测试");
     await page.getByRole("button", { name: "发送消息" }).click();
-    await expect(
-      conversation.getByText(FULL_ANSWER, { exact: true }),
-    ).toBeVisible();
+    await expect(chat.getByText(FULL_ANSWER, { exact: true })).toBeVisible();
     const historyItem = navigation.getByRole("button", {
       name: /缺失状态测试/u,
     });
@@ -555,29 +527,25 @@ test.describe("Next.js App Router chat", () => {
     await page.reload();
     await historyItem.click();
     await expect(
-      conversation.getByRole("alert").getByText("对话加载失败"),
+      chat.getByRole("alert").getByText("对话加载失败"),
     ).toBeVisible();
     expect(suppressedStates).toBeGreaterThan(0);
     await expect(composer).not.toBeVisible();
 
     await page.unroute("**/threads/*/state");
-    await conversation.getByRole("button", { name: "重新加载" }).click();
-    await expect(
-      conversation.getByText(FULL_ANSWER, { exact: true }),
-    ).toBeVisible();
+    await chat.getByRole("button", { name: "重新加载" }).click();
+    await expect(chat.getByText(FULL_ANSWER, { exact: true })).toBeVisible();
   });
 
-  test("shows a navigable conversation map only for a wide Thread container", async ({
+  test("shows a navigable chat map only for a wide Thread container", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1920, height: 900 });
     await page.goto("/");
     await selectBrowserWorkspace(page);
 
-    const conversation = page.getByRole("region", { name: "对话区域" });
-    const threadViewport = conversation.locator(
-      '[data-slot="aui_thread-viewport"]',
-    );
+    const chat = page.getByRole("region", { name: "对话区域" });
+    const threadViewport = chat.locator('[data-slot="aui_thread-viewport"]');
     const composer = page.getByRole("textbox", { name: "消息输入框" });
     const sendButton = page.getByRole("button", { name: "发送消息" });
     const firstTurnTitle = "导航地图第一轮";
@@ -593,16 +561,16 @@ test.describe("Next.js App Router chat", () => {
     await composer.fill(firstTurn);
     await sendButton.click();
     await expect(
-      conversation.getByText(FULL_ANSWER, { exact: true }).last(),
+      chat.getByText(FULL_ANSWER, { exact: true }).last(),
     ).toBeVisible();
 
     await composer.fill(secondTurn);
     await sendButton.click();
     await expect(
-      conversation.getByText(FULL_ANSWER, { exact: true }).last(),
+      chat.getByText(FULL_ANSWER, { exact: true }).last(),
     ).toBeVisible();
 
-    const map = conversation.getByRole("navigation", {
+    const map = chat.getByRole("navigation", {
       name: "Conversation map",
     });
     const ticks = map.getByRole("button");

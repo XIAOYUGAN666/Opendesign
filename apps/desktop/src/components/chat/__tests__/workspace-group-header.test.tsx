@@ -85,7 +85,7 @@ test("unlisted workspaces move their threads without changing bindings", () => {
   expect(restored.activeGroups[0]?.threads[0]?.custom?.workspaceId).toBe("a");
 });
 
-test("ungrouped conversations retain incremental pagination", () => {
+test("ungrouped chats retain incremental pagination", () => {
   const threads = Array.from({ length: 45 }, (_, index) => ({
     id: `thread-${index}`,
     remoteId: `thread-${index}`,

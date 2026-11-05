@@ -35,7 +35,7 @@
 ```text
 src/app/layout.tsx                         # 唯一 Root Layout
 src/app/(chat)/layout.tsx                  # children + @sidepanel named slot
-src/app/(chat)/(conversation)/page.tsx     # `/` 对话页面
+src/app/(chat)/page.tsx                    # `/` 对话页面
 src/app/(chat)/@sidepanel/page.tsx          # 按需只读子会话页面
 src/app/(knowledge)/knowledge/page.tsx     # `/knowledge` 知识库
 src/app/plugins/{layout,page}.tsx         # `/plugins` 插件目录
@@ -45,7 +45,7 @@ src/components/app-sidebar.tsx             # shadcn 主侧边栏与 Thread List
 src/components/MyAssistant.tsx             # 唯一 assistant-ui runtime/provider + Thread
 src/components/api-server-provider.tsx     # Workspace/Knowledge 共用 API lifecycle
 src/components/plugins/plugins/plugin-runtime-provider.tsx # 插件 Host 状态投影
-src/components/chat/                       # conversation/sidepanel route 组件
+src/components/chat/                       # chat/sidepanel route 组件
 src/components/knowledge/                  # 知识库产品组合
 src/components/plugins/                    # 插件与技能产品组合
 src/hooks/use-agent-server-lifecycle.ts     # lifecycle presentation hook

@@ -21,7 +21,7 @@
 - `hooks/`：官方 hooks、Agent Server lifecycle 与 Workspace catalog/selection/migration hooks；`lib/agent-server/`：typed lifecycle、Thread adapter 与 migration client；`lib/workspaces/`：Workspace API/selection/send gate；`lib/desktop/`：跨组件复用的 Desktop/Tauri 能力适配器。
 - `public/` 位于 Desktop 项目根目录，保存用户提供的真实静态资源，不创建假资源或 placeholder。
 
-只保留一个包含 `html`/`body` 的 `src/app/layout.tsx`。`(chat)/layout.tsx` 通过隐式 `children` 与 `@sidepanel` slot 组合对话和按需子会话区域；`(conversation)/layout.tsx` 与 `@sidepanel/layout.tsx` 提供各自区域布局。不要另建第二个 root layout、额外 runtime 文件或手写 router；唯一共享 runtime provider 是 `MyAssistant.tsx` 导出的 `MyAssistantProvider`。
+只保留一个包含 `html`/`body` 的 `src/app/layout.tsx`。`(chat)/layout.tsx` 通过隐式 `children` 与 `@sidepanel` slot 组合对话和按需子会话区域；主区域的 header/viewport 直接由 `(chat)/layout.tsx` 提供，`(chat)/page.tsx` 作为隐式 children slot；`@sidepanel/layout.tsx` 提供右侧区域布局。不要另建第二个 root layout、额外 runtime 文件或手写 router；唯一共享 runtime provider 是 `MyAssistant.tsx` 导出的 `MyAssistantProvider`。
 
 ## 官方组件 CLI 的 Windows 路径归位
 

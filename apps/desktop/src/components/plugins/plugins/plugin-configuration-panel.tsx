@@ -13,6 +13,7 @@ import Ajv2020, { type ValidateFunction } from "ajv/dist/2020";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Field,
   FieldDescription,
@@ -430,7 +431,13 @@ function ConfigurationContent({
   return (
     <section aria-label="连接凭据" className="flex flex-col gap-3">
       {hideTrigger ? null : !configuration ? (
-        <p role="status">{loadingError ?? "正在读取插件配置…"}</p>
+        loadingError ? (
+          <p role="alert">{loadingError}</p>
+        ) : (
+          <div role="status" aria-label="正在读取插件配置" aria-busy="true">
+            <Skeleton className="h-8 w-32" />
+          </div>
+        )
       ) : (
         <Button
           variant="outline"

@@ -64,14 +64,14 @@ Tauri v2
                           ├─ AppSidebar (fixed below TitleBar, 16rem/3rem icon collapse)
                           └─ SidebarInset
                               ├─ (chat)/layout.tsx
-                              │   ├─ (conversation)/layout.tsx → page.tsx
+                              │   ├─ page.tsx (implicit children slot)
                               │   │   └─ MyAssistant → assistant-ui Thread
                               │   └─ @sidepanel/layout.tsx → page.tsx
-                              │       └─ ArtifactHeader + ArtifactEmpty
+                              │       └─ SidePanelHeader + scoped read-only Thread
                               ├─ (knowledge)/knowledge/page.tsx → KnowledgePage
-                              └─ plugins/layout.tsx → CatalogNav
-                                  ├─ page.tsx → PluginsPage
-                                  └─ skills/page.tsx → SkillsPage
+                              └─ plugins/layout.tsx
+                                  ├─ page.tsx → PluginsPage → CatalogHeader
+                                  └─ skills/page.tsx → SkillsPage → CatalogHeader
 
 MyAssistantProvider ── useStreamRuntime + RemoteThreadListAdapter ──> Agent Server
 Workspace/Knowledge/attachment clients ── authenticated public HTTP ──> API Server
@@ -104,7 +104,7 @@ Windows 热重载的当前限制：启动配置已移除 `--no-reload`，但锁�
 - `src/app/(chat)/layout.tsx` 接收 `children` 与 `@sidepanel`，组合唯一 UI provider 和官方 shadcn 双栏／Sheet。空 Thread 隐藏右栏；非空 Thread 按开闭偏好展示。宽度与只读边界见本节下文。
 - `TitleBar` 位于全局 `SidebarProvider` 之上；`AppSidebar` 使用 shadcn `Sidebar` 的 `collapsible="icon"`，固定在标题栏下方，展开宽度为 `16rem`、收起宽度为 `3rem`。
 - `MyAssistant.tsx` 导出的 `MyAssistantProvider` 使用 `use-agent-server-lifecycle.ts` 观察 lifecycle；ready 后只创建一个带 `RemoteThreadListAdapter` 的官方 `useStreamRuntime`，同时提供给 `AppSidebar` 与对话页面。
-- `(chat)/(conversation)/layout.tsx` 提供主对话 header 与 viewport；`ChatHeader` 在 lifecycle ready 且 Thread 非空时，从官方 active thread state 读取标题。`page.tsx` 在 ready 后挂载 `MyAssistant`。
+- `(chat)/layout.tsx` 直接提供主聊天区域的 header 与 viewport，`(chat)/page.tsx` 是隐式 children slot；`ChatHeader` 在 lifecycle ready 且 Thread 非空时，从官方 active thread state 读取标题。`page.tsx` 在 ready 后挂载 `MyAssistant`。
 - `@sidepanel/layout.tsx` 组合只读标题、关闭按钮与详情；`sidepanel-content.tsx` 仅负责 scoped 绑定和空／读取状态，不复制聊天 renderer。
 - `(chat)` 是 Route Group，不改变 `/` URL；`@sidepanel` 是 Parallel Route slot，不形成 URL segment。
 - `plugins/layout.tsx` 以静态 Link 提供“插件／技能”二级导航；`plugins/page.tsx` 与 `plugins/skills/page.tsx` 分别形成 `/plugins`、`/plugins/skills`。两页使用唯一 `MyAssistantProvider` 与 SidebarProvider。卡片进入带面包屑的包详情页面，单项技能在弹窗中预览 Markdown；纯技能包显示在技能目录。

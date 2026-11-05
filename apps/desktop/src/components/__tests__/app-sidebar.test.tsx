@@ -194,7 +194,7 @@ describe("AppSidebar", () => {
     expect(header).toHaveClass("h-12");
   });
 
-  it("keeps new conversation in place but disables it while Agent Server has failed", () => {
+  it("keeps new chat in place but disables it while Agent Server has failed", () => {
     renderSidebar();
 
     expect(screen.getByRole("button", { name: "新对话" })).toBeDisabled();
@@ -205,7 +205,7 @@ describe("AppSidebar", () => {
     );
   });
 
-  it("places knowledge immediately below new conversation and marks the route active", () => {
+  it("places knowledge immediately below new chat and marks the route active", () => {
     mockUsePathname.mockReturnValue("/knowledge");
     renderSidebar();
 
@@ -228,7 +228,7 @@ describe("AppSidebar", () => {
     );
   });
 
-  it("renders an enabled new conversation action and loading skeleton when ready", () => {
+  it("renders an enabled new chat action and loading skeleton when ready", () => {
     renderSidebar("ready", "loading");
 
     expect(screen.getByRole("button", { name: "新对话" })).toBeEnabled();
@@ -393,7 +393,7 @@ describe("AppSidebar", () => {
     expect(screen.queryByText("审查对话-20")).not.toBeInTheDocument();
   });
 
-  it("navigates to conversation route and selects workspace when an existing thread is clicked from knowledge", () => {
+  it("navigates to chat route and selects workspace when an existing thread is clicked from knowledge", () => {
     const selectWorkspace = jest.fn();
     mockUsePathname.mockReturnValue("/knowledge");
     mockUseWorkspaceSelection.mockReturnValue({

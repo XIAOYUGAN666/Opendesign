@@ -1001,7 +1001,9 @@ describe("unified thread loading integration", () => {
     await waitFor(() => expect(mockReadEndTask).toHaveBeenCalledTimes(1));
     expect(screen.getByText("complete history")).not.toBeVisible();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
-    expect(await screen.findByRole("status")).toHaveTextContent("正在加载对话");
+    const status = await screen.findByRole("status", { name: "正在加载对话" });
+    expect(status.textContent).toBe("");
+    expect(status.querySelector('[data-slot="skeleton"]')).toBeInTheDocument();
     await act(async () => finishHistory());
     expect(screen.getByText("complete history")).not.toBeVisible();
     await act(async () =>

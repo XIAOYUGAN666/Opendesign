@@ -33,10 +33,10 @@ Tauri v2
               ├─ AppSidebar → New / Knowledge / Plugins / assistant-ui Thread List
               ├─ src/app/(knowledge)/knowledge/page.tsx → /knowledge
               └─ src/app/(chat)/layout.tsx
-                  ├─ children → (conversation)/layout.tsx → page.tsx (/)
+                  ├─ children → page.tsx (/)
                   │   └─ MyAssistant → assistant-ui Thread
-                  └─ @artifact → layout.tsx → page.tsx
-                      └─ ArtifactHeader + ArtifactEmpty
+                  └─ @sidepanel → layout.tsx → page.tsx
+                      └─ SidePanelHeader + scoped read-only Thread
 
 MyAssistantProvider ── official useStreamRuntime + LangGraph SDK/HTTP ──> Agent Server
 Windows SDK fetch ── scoped create/send/read/cancel IPC ──> Tauri reqwest ── direct loopback ──> Agent Server

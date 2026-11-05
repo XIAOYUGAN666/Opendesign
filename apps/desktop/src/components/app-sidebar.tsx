@@ -167,21 +167,21 @@ export function AppSidebar() {
         <SidebarTrigger className="ml-auto" />
       </SidebarHeader>
       <SidebarContent>
-        <NewConversationGroup ready={isReady} />
+        <NewChatGroup ready={isReady} />
         <WorkspaceHistoryGroup phase={state.phase} />
       </SidebarContent>
     </Sidebar>
   );
 }
 
-function NewConversationGroup({ ready }: { ready: boolean }) {
+function NewChatGroup({ ready }: { ready: boolean }) {
   const pathname = usePathname();
   return (
     <SidebarGroup>
       <SidebarMenu>
         <SidebarMenuItem>
           {ready ? (
-            <ReadyNewConversationButton />
+            <ReadyNewChatButton />
           ) : (
             <SidebarMenuButton
               disabled
@@ -218,7 +218,7 @@ function NewConversationGroup({ ready }: { ready: boolean }) {
   );
 }
 
-function ReadyNewConversationButton() {
+function ReadyNewChatButton() {
   const threadLoading = useThreadLoading();
   const { reset } = useWorkspaceSelection();
   const pathname = usePathname();

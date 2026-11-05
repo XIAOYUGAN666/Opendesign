@@ -15,8 +15,7 @@ apps/desktop/
 │   │   ├── plugins/skills/page.tsx        # `/plugins/skills`
 │   │   └── (chat)/
 │   │       ├── layout.tsx                   # children + @sidepanel Resizable
-│   │       ├── (conversation)/layout.tsx    # 对话区域布局
-│   │       ├── (conversation)/page.tsx      # `/` 对话页面
+│   │       ├── page.tsx                     # `/` 聊天页面
 │   │       └── @sidepanel/{layout,page}.tsx  # 只读子智能体会话区域
 │   ├── components/
 │   │   ├── MyAssistant.tsx               # 唯一 runtime/provider 与官方 Thread

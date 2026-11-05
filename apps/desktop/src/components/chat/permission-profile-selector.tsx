@@ -25,7 +25,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Spinner } from "@/components/ui/spinner";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { ApplicationPermissionProfileState } from "@/hooks/use-application-permission-profile";
 import type { PermissionProfile } from "@/lib/agent-server/permission-profile-contract";
 import {
@@ -98,15 +98,9 @@ export function PermissionProfileSelector({
 
   if (state.phase === "loading") {
     return (
-      <Badge
-        variant="outline"
-        role="status"
-        aria-live="polite"
-        aria-label="正在读取权限设置"
-      >
-        <Spinner data-icon="inline-start" aria-hidden="true" />
-        正在读取权限设置
-      </Badge>
+      <div role="status" aria-live="polite" aria-label="正在读取权限设置">
+        <Skeleton className="h-6 w-28" />
+      </div>
     );
   }
   if (state.phase === "unavailable") {

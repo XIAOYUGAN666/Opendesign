@@ -16,7 +16,7 @@ OpenDesign Desktop 使用 ADS 的设计基础和组件指导，以现有 Next.js
 | `/plugins/skills` | 技能包及内容、导入／删除／信任相关流程                         | 原有技能包与 Host owner                                                |
 | 项目树            | 项目分组、会话、展开和更多操作                                 | Workspace API 与官方 thread-list adapter；隐藏项目不停止运行或解除绑定 |
 
-真实路由目录是 `(chat)/@sidepanel`；它与 `(conversation)` 是同一路由的并列区域。路由只负责组合，不把数据、权限、安装或消息状态迁入基础组件。标题栏保留 OpenDesign 品牌、主题选择和原生窗口操作。
+主聊天页面是 `(chat)/page.tsx`，右侧并行路由为 `(chat)/@sidepanel`；`(chat)/layout.tsx` 将隐式 `children` 与命名 `sidepanel` slot 组合为并列区域。路由只负责组合，不把数据、权限、安装或消息状态迁入基础组件。标题栏保留 OpenDesign 品牌、主题选择和原生窗口操作。
 
 页面级操作、对象操作、选择后批量操作、行内编辑各留在现有分组。层级统一通过标题、表面、文字和公共控件变体表达；不将所有动作升级为主按钮。搜索、筛选、刷新和添加保持原来的关系与行为。长名称允许截断时，完整名称和更多操作仍须可达。
 
@@ -73,6 +73,10 @@ next-themes 是唯一 Light／Dark／System 主题 owner。页面、Portal、菜
 
 ## 界面状态与反馈
 
+启动应用、切换页面或会话、读取页面内容时，使用共享 Skeleton，按目标区域的消息、输入区、卡片或表单结构占位；保留已可用的导航和页面框架。加载界面不显示“初始化连接”“等待 Agent Server 就绪”等实现细节，也不以可见“加载中”文字替代结构占位。该无可见文字要求是本项目的产品决定；形状与尺寸、token 和动效遵循 [ADS Skeleton Usage](https://atlassian.design/components/skeleton/usage)。加载区域使用简洁的可访问名称及 `aria-busy`，占位本身不可聚焦，减少动态效果时停止 pulse。加载结束由实际 owner 的 readiness／读取结果决定，不延长等待来展示动画，不修改原有 runtime、恢复和交互 gate。
+
+读取失败、无权限、状态未知与真实空态分别使用必要说明和实际可用动作，不能永久显示 Skeleton。保存、安装、生成、执行与审批提交属于操作过程，沿各自 owner 的真实反馈机制，不用 Skeleton 隐去重要结果或用户需要处理的信息。
+
 消息内容和分类优先遵循 [ADS 消息指导](design-system-foundations.md#content)及[反馈组件](design-system-components.md#feedback)。上下文提示用 InlineMessage／Popover，区域持续说明用 Section message，全局重要提示按适用 Banner；短通知用现有 Base UI Toast 实现 Flag。
 
 全应用共享一个 Toaster 和同一个公开 manager，宿主在 Root Layout 主题内；页面不重复挂 Provider。位置为已批准的中上方适配，其他生命周期、类型、动作、分组和可访问性继续遵守官方指导。
@@ -122,7 +126,7 @@ next-themes 是唯一 Light／Dark／System 主题 owner。页面、Portal、菜
 
 Foundation 生成、来源与文档检查已建立；623 个参考记录中 586 个当前启用，其余实验／品牌／UNSAFE 记录的限制见第一层。52 个共享 UI owner、334 条官方目录去向及真实 import 可静态对账；这些数字不代表官网所有未来内容或全产品原生验收。
 
-三层文档、独立基础代码、共享组件和现有前端接入已落地，`adoption.json` 登记 276 个当前前端／验证文件；route import 图核对了主目录中 32 个基础 UI 家族的 owner 已有实际消费者，子条目与 metadata 采用状态保持保守，不据此推断所有变体都已进入页面。当前最终单元检查：Jest 138 个套件 907 项、TypeScript、lint（4 条既有 warning）及生产静态构建通过；来源／生成检查与浏览器套件按当前来源记录分别核对。来源／生成 Node 检查 29 项通过；共享组件的真实 Chrome 用例 28 项通过，最终 browser-mode 58 项全部通过，知识库专用 fixture 22 项全部通过。最终标准套件 127 项通过／2 项 live Provider 用例按配置跳过。此前失败命令保留为中间记录；旧契约、瞬时文本断言和回执颜色问题已分别定位并修复，最终整套结果不覆盖历史失败事实。
+三层文档、独立基础代码、共享组件和现有前端接入已落地，`adoption.json` 登记 273 个当前前端／验证文件；route import 图核对了主目录中 32 个基础 UI 家族的 owner 已有实际消费者，子条目与 metadata 采用状态保持保守，不据此推断所有变体都已进入页面。当前最终单元检查：Jest 138 个套件 907 项、TypeScript、lint（4 条既有 warning）及生产静态构建通过；来源／生成检查与浏览器套件按当前来源记录分别核对。来源／生成 Node 检查 29 项通过；共享组件的真实 Chrome 用例 28 项通过，最终 browser-mode 58 项全部通过，知识库专用 fixture 22 项全部通过。最终标准套件 127 项通过／2 项 live Provider 用例按配置跳过。此前失败命令保留为中间记录；旧契约、瞬时文本断言和回执颜色问题已分别定位并修复，最终整套结果不覆盖历史失败事实。
 
 实际 Windows Tauri 已验证插件目录／详情／技能弹窗、字体／主题、窗口操作、窄窗、Unicode 搜索输入与原生选择器关闭后的无虚假成功状态；取消自动化调用曾报告 geometry 错误，后续独立枚举确认窗口关闭。续验已恢复本机原有 PostgreSQL／Qdrant 容器，API 与 Agent ready，既有知识库恢复读取；原超时由数据库未启动引起，无需放宽 timeout 或改迁移。搜索框和 assistant-ui 聊天框已通过真实拼音候选／composition 及系统剪切粘贴；当前模型完成一条禁止工具／文件操作的文本验收消息。详见[原生清单](../tests/e2e/official-assistant-ui-tauri-checklist.md#ads-设计系统接入的原生复核2026-11-04)。随后隔离原生验收完成官方 RFEM 0.1.3 签名安装和静态技能包信任导入，均保持停用、无 Key，正常重启状态保留。新官方 ApprovalCard 完成拒绝／一次／会话授权、刷新后精确恢复、重复点击单提交、一次执行后拒绝余项；真实 API／Agent 配合受控模型和 E2B 边界，只写入精确的合成测试文件。窄窗 871×611、WebView 100%／125%／150% zoom、系统主题媒体及减少动态效果已复核；CDP 媒体模拟不代表修改 Windows 全局设置。整个 Agent 进程重启后缺失冻结 scope 时必须拒绝恢复，不能将历史回放当作可续跑。未新增 MinerU／Qdrant 业务或真实工程软件写入验收。
 

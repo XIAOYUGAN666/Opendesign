@@ -8,7 +8,7 @@ test("browser development mode loads history and streams through the explicit Ag
 }) => {
   await page.goto("/");
 
-  const conversation = page.getByRole("region", { name: "对话区域" });
+  const chat = page.getByRole("region", { name: "对话区域" });
   const composer = page.getByRole("textbox", { name: "消息输入框" });
   const sendButton = page.getByRole("button", { name: "发送消息" });
   const navigation = page.getByRole("navigation", { name: "主导航" });
@@ -33,13 +33,11 @@ test("browser development mode loads history and streams through the explicit Ag
   await sendButton.click();
 
   await expect(
-    conversation
+    chat
       .locator(".aui-user-message-content")
       .getByText("浏览器模式历史验证", { exact: true }),
   ).toBeVisible();
-  await expect(
-    conversation.getByText(FULL_ANSWER, { exact: true }),
-  ).toBeVisible();
+  await expect(chat.getByText(FULL_ANSWER, { exact: true })).toBeVisible();
 
   const historyItem = navigation.getByRole("button", {
     name: /浏览器模式历史验证/u,
@@ -52,7 +50,7 @@ test("browser development mode loads history and streams through the explicit Ag
   await expect(historyItem).toBeVisible();
 });
 
-test("new conversation is selected only on the fresh conversation page", async ({
+test("new chat is selected only on the fresh chat page", async ({
   page,
 }, testInfo) => {
   test.setTimeout(90_000);
@@ -60,12 +58,12 @@ test("new conversation is selected only on the fresh conversation page", async (
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
   const navigation = page.getByRole("navigation", { name: "主导航" });
-  const newConversation = navigation.getByRole("button", {
+  const newChat = navigation.getByRole("button", {
     name: "新对话",
     exact: true,
   });
-  await expect(newConversation).toBeEnabled();
-  await expect(newConversation).toHaveAttribute("data-active");
+  await expect(newChat).toBeEnabled();
+  await expect(newChat).toHaveAttribute("data-active");
 
   for (const name of ["知识库", "插件"]) {
     await navigation.getByRole("link", { name, exact: true }).click();
@@ -78,14 +76,14 @@ test("new conversation is selected only on the fresh conversation page", async (
     await expect(
       navigation.getByRole("link", { name, exact: true }),
     ).toHaveAttribute("data-active");
-    await expect(newConversation).not.toHaveAttribute("data-active");
-    await expect(newConversation).not.toHaveAttribute("aria-current");
+    await expect(newChat).not.toHaveAttribute("data-active");
+    await expect(newChat).not.toHaveAttribute("aria-current");
     await page.mouse.move(800, 400);
     await page.screenshot({ path: testInfo.outputPath(`${name}.png`) });
-    await newConversation.click();
+    await newChat.click();
     await expect(page).toHaveURL(/\/$/);
-    await expect(newConversation).toHaveAttribute("data-active");
-    await expect(newConversation).toHaveAttribute("aria-current");
+    await expect(newChat).toHaveAttribute("data-active");
+    await expect(newChat).toHaveAttribute("aria-current");
   }
   expect(errors).toEqual([]);
 });

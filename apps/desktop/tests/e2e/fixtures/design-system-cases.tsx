@@ -41,6 +41,10 @@ import {
 import { Toaster, createToastManager } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  ThreadLoadSkeleton,
+  ThreadLoadView,
+} from "@/components/chat/thread-load-view";
+import {
   Combobox,
   ComboboxInput,
   ComboboxContent,
@@ -95,6 +99,19 @@ function SelectCase() {
 function Cases({ id }: { id: string }) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [manager] = useState(() => createToastManager());
+  if (id === "page-loading" || id === "transcript-loading")
+    return (
+      <div className="h-full w-full min-w-0">
+        {id === "page-loading" ? (
+          <ThreadLoadView
+            title="会话标题"
+            reason="正在等待 Agent Server 就绪…"
+          />
+        ) : (
+          <ThreadLoadSkeleton readOnly />
+        )}
+      </div>
+    );
   if (id === "approval-receipts")
     return (
       <>

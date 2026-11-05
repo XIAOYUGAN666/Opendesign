@@ -241,7 +241,7 @@ it("does not remount the new Run stream using a checkpoint from the previous use
   const result = render(view());
   await waitFor(() => expect(mockGetState).toHaveBeenCalledTimes(1));
   expect(
-    await screen.findByText("正在同步当前任务的审批…"),
+    await screen.findByRole("status", { name: "正在读取审批状态" }),
   ).toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "允许一次" }),
@@ -947,7 +947,7 @@ function loadingContext(
     state: {
       attempt: 1,
       targetId: "thread-a",
-      title: "conversation",
+      title: "chat",
       phase: "loading",
       requiresRecovery: true,
     },

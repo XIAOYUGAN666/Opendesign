@@ -221,7 +221,7 @@ describe("WorkspaceThreadTree", () => {
     expect(onExpandMoreWorkspace).toHaveBeenCalledTimes(1);
   });
 
-  test("hides a closed workspace's conversations until that workspace is opened", () => {
+  test("hides a closed workspace's chats until that workspace is opened", () => {
     mockThreadItems = [makeThread("thread-1", "审查一")];
     const workspace = makeWorkspace();
     const projection = workspaceThreadProjection({
