@@ -115,12 +115,14 @@
 **Files:** 修改 `API/src/modules/knowledge/models.py`、`schemas.py`、`retrieval/contracts.py`、`retrieval/profile.py`、`artifacts/manifest.py`；Alembic 在 `API/migrations/versions/` 生成新 revision；新建 `API/tests/integration/test_knowledge_canonical.py`。
 **Interfaces:** API 定义 `SourceRevision`、`CanonicalRevision`、`IndexGeneration`、`EvidenceLocator`（canonical revision + block ID + typed source location）、`RepresentationProfile`。新建 `API/src/modules/knowledge/publication.py`：`publish_generation(manifest: GenerationManifest, *, expected_catalog_revision: int) -> PublishedGeneration` async；manifest 引用源/canonical/profile/high-water mark。
 
-- [ ] 写 `test_reparse_creates_new_identity`、`test_publication_cas_rejects_stale_writer`、`test_rollback_keeps_assets`；断言相同原件新 parser 不覆盖旧块、失败发布不暴露半索引。
-- [ ] API 运行 `uv run --frozen pytest -q tests/integration/test_knowledge_canonical.py`，在 disposable PostgreSQL 验证 RED。
-- [ ] 真实开发库变更前先保存可取得的安全旧基线、核对旧知识 scope/资产归属并排空写入，使用当前业务删除 owner 清理已授权旧测试知识，验证向量、knowledge 记录及派生资产清理回执；正常权限/生命周期接口不足的维护动作限临时脚本并立即回收。随后才对开发库执行已在 disposable PostgreSQL 通过的 migration。原件、聊天、其他业务表和密钥保留；清理失败停在其 journal 恢复，不引入旧数据解析兼容层。
-- [ ] 实现模型/manifest/CAS、typed source location、关系及 coverage 状态；body/图像留 artifact，PostgreSQL 存关系和元数据，Qdrant 是派生索引。历史 Alembic 文件不删除或重写，不添加旧 runtime 兼容读取。
-- [ ] 重跑 GREEN；先在临时数据库验证 migration，再在已清理的开发知识 schema 应用，保护非知识表。删除旧阶段专用 reset 脚本或将其所需安全校验归回既有删除 owner，不保留硬编码旧表/collection清单的第二删除实现。
-- [ ] 步骤 P；commit `feat(knowledge): version canonical evidence and publication`。
+- [x] 写 `test_reparse_creates_new_identity`、`test_publication_cas_rejects_stale_writer`、`test_rollback_keeps_assets`；断言相同原件新 parser 不覆盖旧块、失败发布不暴露半索引。
+- [x] API 运行 `uv run --frozen pytest -q tests/integration/test_knowledge_canonical.py`，在 disposable PostgreSQL 验证 RED。
+- [x] 真实开发库变更前先保存可取得的安全旧基线、核对旧知识 scope/资产归属并排空写入，使用当前业务删除 owner 清理已授权旧测试知识，验证向量、knowledge 记录及派生资产清理回执；正常权限/生命周期接口不足的维护动作限临时脚本并立即回收。随后才对开发库执行已在 disposable PostgreSQL 通过的 migration。原件、聊天、其他业务表和密钥保留；清理失败停在其 journal 恢复，不引入旧数据解析兼容层。
+- [x] 实现模型/manifest/CAS、typed source location、关系及 coverage 状态；body/图像留 artifact，PostgreSQL 存关系和元数据，Qdrant 是派生索引。历史 Alembic 文件不删除或重写，不添加旧 runtime 兼容读取。
+- [x] 重跑 GREEN；先在临时数据库验证 migration，再在已清理的开发知识 schema 应用，保护非知识表。删除旧阶段专用 reset 脚本或将其所需安全校验归回既有删除 owner，不保留硬编码旧表/collection清单的第二删除实现。
+- [x] 步骤 P；commit `feat(knowledge): version canonical evidence and publication`。
+
+执行记录：身份/发布实现 `e76d9ae5`，独立审查修复 `63ac3e50`；复审关闭正文资产依赖及目录祖先链接两项问题。一次完成的 API 全量为 714 passed / 23 skipped（3 个既有警告），修复后真实 PostgreSQL/文件系统 focused 55 passed（1 个既有警告）。经现有删除 owner 清理旧测试知识后，向量/托管文件/staging 均为 0；原手册 SHA 与 18 个非知识表行数未变，保留删除 journal/tombstone。开发 schema 已从 0011 升级 e5d4966e2ece；不回填旧语料。新发布服务为内部基础能力，生产摄取接线及跨写入一致性仍归 T4/T5。发布前已合入远端同期独立文档改动。
 
 ## Task 3：结构解析、页图与统一表示构建
 
