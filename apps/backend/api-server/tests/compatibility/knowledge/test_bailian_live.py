@@ -18,7 +18,7 @@ pytestmark = [
 ]
 
 
-async def test_four_beijing_models() -> None:
+async def test_four_beijing_models(record_property) -> None:
     os.environ["LANGCHAIN_TRACING_V2"] = "false"
     os.environ["LANGSMITH_TRACING"] = "false"
     config = dotenv_values(".env.bailian.local")
@@ -38,5 +38,18 @@ async def test_four_beijing_models() -> None:
         assert "a" in rerank.scores, rerank.failures
         vl_rerank = await provider.rerank(query, (picture,), visual=True)
         assert "i" in vl_rerank.scores, vl_rerank.failures
+        for name, batch in (
+            ("text", text),
+            ("visual", visual),
+            ("rerank", rerank),
+            ("visual_rerank", vl_rerank),
+        ):
+            observation = batch.observation
+            assert observation is not None and observation.request_count == 1
+            record_property(name + "_retries", observation.retry_count)
+            for field in ("input_tokens", "image_tokens", "total_tokens"):
+                record_property(
+                    name + "_" + field + "_available", getattr(observation, field) is not None
+                )
     finally:
         await provider.close()

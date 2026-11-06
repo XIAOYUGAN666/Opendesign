@@ -110,8 +110,17 @@ def test_dotenv_load_independent_of_cwd(tmp_path, monkeypatch) -> None:
     values = make_settings().model_dump()
     values.pop("dashscope_api_key", None)
     monkeypatch.delenv("DASHSCOPE_API_KEY", raising=False)
+    with pytest.raises(ValueError, match="conflicting private dotenv") as exc:
+        Settings(**values)
+    assert "private-file-key" not in str(exc.value) and "private-overlay-key" not in str(exc.value)
+    (config / ".env.bailian.local").write_text(
+        "DASHSCOPE_API_KEY=private-file-key\n", encoding="utf-8"
+    )
     loaded = Settings(**values)
-    assert loaded.dashscope_api_key.get_secret_value() == "private-overlay-key"
+    assert loaded.dashscope_api_key.get_secret_value() == "private-file-key"
+    (config / ".env.bailian.local").write_text(
+        "DASHSCOPE_API_KEY=private-overlay-key\n", encoding="utf-8"
+    )
     monkeypatch.setenv("DASHSCOPE_API_KEY", "process-key")
     assert Settings(**values).dashscope_api_key.get_secret_value() == "process-key"
     monkeypatch.setenv("DASHSCOPE_API_KEY", " ")
@@ -126,3 +135,28 @@ def test_beijing_settings_fixed_region_and_empty_key() -> None:
     assert settings.knowledge_bailian_region == "cn-beijing"
     with pytest.raises(ValidationError):
         make_settings(knowledge_bailian_region="ap-southeast-1")
+
+
+def test_dotenv_conflict_detection_is_case_insensitive(tmp_path, monkeypatch) -> None:
+    paths = (tmp_path / ".env", tmp_path / ".env.bailian.local")
+    paths[0].write_text("dashscope_api_key=one\n", encoding="utf-8")
+    paths[1].write_text("DASHSCOPE_API_KEY=two\n", encoding="utf-8")
+    monkeypatch.setitem(Settings.model_config, "env_file", paths)
+    monkeypatch.delenv("DASHSCOPE_API_KEY", raising=False)
+    values = make_settings().model_dump()
+    values.pop("dashscope_api_key", None)
+    with pytest.raises(ValueError, match="conflicting private dotenv"):
+        Settings(**values)
+
+
+def test_dotenv_detects_conflicting_resolved_values(tmp_path, monkeypatch) -> None:
+    paths = (tmp_path / ".env", tmp_path / ".env.bailian.local")
+    paths[0].write_text("SOURCE_KEY=one\nDASHSCOPE_API_KEY=${SOURCE_KEY}\n", encoding="utf-8")
+    paths[1].write_text("SOURCE_KEY=two\nDASHSCOPE_API_KEY=${SOURCE_KEY}\n", encoding="utf-8")
+    monkeypatch.setitem(Settings.model_config, "env_file", paths)
+    monkeypatch.delenv("DASHSCOPE_API_KEY", raising=False)
+    monkeypatch.delenv("SOURCE_KEY", raising=False)
+    values = make_settings().model_dump()
+    values.pop("dashscope_api_key", None)
+    with pytest.raises(ValueError, match="conflicting private dotenv"):
+        Settings(**values)

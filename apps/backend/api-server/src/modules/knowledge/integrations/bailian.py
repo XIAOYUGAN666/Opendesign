@@ -5,15 +5,22 @@ from __future__ import annotations
 import asyncio
 import base64
 import io
+import json
 import math
 import re
+import unicodedata
 from typing import Any, cast
 
 import httpx
 from PIL import Image, UnidentifiedImageError
 from pydantic import SecretStr
 
-from src.modules.knowledge.composition import EmbeddingBatch, EmbeddingInput, RerankBatch
+from src.modules.knowledge.composition import (
+    EmbeddingBatch,
+    EmbeddingInput,
+    ProviderObservation,
+    RerankBatch,
+)
 from src.modules.knowledge.provider_policy import BEIJING_PROFILE as PROFILE
 
 
@@ -38,24 +45,37 @@ class BailianProvider:
 
     async def _post(
         self, path: str, payload: dict[str, Any]
-    ) -> tuple[dict[str, Any] | None, str | None]:
+    ) -> tuple[dict[str, Any] | None, str | None, ProviderObservation]:
+        model = payload["model"]
+        encoded = self._serialize(payload)
+        if len(encoded) > PROFILE.max_request_bytes:
+            return None, "provider_input_too_large", ProviderObservation(model)
         for attempt in range(3):
             try:
                 response = await self._client.post(
                     self._base + path,
-                    json=payload,
-                    headers={"Authorization": "Bearer " + self._key.get_secret_value()},
+                    content=encoded,
+                    headers={
+                        "Authorization": "Bearer " + self._key.get_secret_value(),
+                        "Content-Type": "application/json",
+                    },
                 )
                 if response.is_success:
                     try:
                         data = response.json()
+                        if isinstance(data, dict):
+                            return data, None, self._observation(model, attempt, data)
                         return (
-                            (data, None)
-                            if isinstance(data, dict)
-                            else (None, "provider_output_invalid")
+                            None,
+                            "provider_output_invalid",
+                            self._observation(model, attempt, None),
                         )
                     except ValueError:
-                        return None, "provider_output_invalid"
+                        return (
+                            None,
+                            "provider_output_invalid",
+                            self._observation(model, attempt, None),
+                        )
                 status = response.status_code
                 category = (
                     "provider_auth_failed"
@@ -67,12 +87,57 @@ class BailianProvider:
                     else "provider_request_invalid"
                 )
                 if status != 429 and status < 500:
-                    return None, category
+                    return None, category, self._observation(model, attempt, None)
             except httpx.RequestError:
                 category = "provider_unavailable"
             if attempt < 2:
                 await asyncio.sleep(self._retry_delay * (2**attempt))
-        return None, category
+        return None, category, self._observation(model, 2, None)
+
+    @staticmethod
+    def _serialize(payload: dict[str, Any]) -> bytes:
+        return json.dumps(
+            payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+        ).encode("utf-8")
+
+    @staticmethod
+    def _observation(model: str, retries: int, data: dict[str, Any] | None) -> ProviderObservation:
+        usage = data.get("usage") if data else None
+
+        def count(name: str) -> int | None:
+            value = usage.get(name) if isinstance(usage, dict) else None
+            if name == "input_tokens" and value is None and isinstance(usage, dict):
+                value = usage.get("prompt_tokens")
+            return (
+                value
+                if isinstance(value, int)
+                and not isinstance(value, bool)
+                and 0 <= value <= 1_000_000_000
+                else None
+            )
+
+        return ProviderObservation(
+            model, 1, retries, count("input_tokens"), count("image_tokens"), count("total_tokens")
+        )
+
+    @staticmethod
+    def _merge(left: ProviderObservation, right: ProviderObservation) -> ProviderObservation:
+        def add(a: int, b: int) -> int:
+            return min(a + b, 1_000_000_000)
+
+        def usage(a: int | None, b: int | None) -> int | None:
+            if left.request_count == 0:
+                return b
+            return add(a, b) if a is not None and b is not None else None
+
+        return ProviderObservation(
+            left.model,
+            add(left.request_count, right.request_count),
+            add(left.retry_count, right.retry_count),
+            usage(left.input_tokens, right.input_tokens),
+            usage(left.image_tokens, right.image_tokens),
+            usage(left.total_tokens, right.total_tokens),
+        )
 
     @staticmethod
     def _unique(items: tuple[EmbeddingInput, ...]) -> None:
@@ -95,8 +160,19 @@ class BailianProvider:
         return None
 
     @staticmethod
-    def _invalid(item: EmbeddingInput, *, visual: bool) -> str | None:
-        if (item.text is not None and len(item.text.encode("utf-8")) > 8192) or (
+    def _token_bound(item: EmbeddingInput) -> int:
+        # NFD is a conservative bound on the UTF-8 bytes after the tokenizer's NFC
+        # normalization. Byte-level BPE can only merge those bytes. The reserve is
+        # an application guard for framing, not a measurement of the cloud template.
+        return (
+            len(unicodedata.normalize("NFD", item.text).encode("utf-8")) + 128
+            if item.text is not None
+            else 8000
+        )
+
+    @staticmethod
+    def _invalid(item: EmbeddingInput, *, visual: bool, token_limit: int) -> str | None:
+        if (item.text is not None and BailianProvider._token_bound(item) > token_limit) or (
             item.image is not None and len(item.image) > 4_000_000
         ):
             return "provider_input_too_large"
@@ -138,10 +214,10 @@ class BailianProvider:
         duplicated: set[int] = set()
         for row in rows:
             if not isinstance(row, dict):
-                continue
+                return {}, {item.id: "provider_output_invalid" for item in items}
             index = row.get(index_field)
             if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < len(items):
-                continue
+                return {}, {item.id: "provider_output_invalid" for item in items}
             key = items[index].id
             if index in seen or index in duplicated:
                 duplicated.add(index)
@@ -181,8 +257,14 @@ class BailianProvider:
         vectors: dict[str, tuple[float, ...]] = {}
         failures: dict[str, str] = {}
         pending: list[EmbeddingInput] = []
+        model = PROFILE.visual_model if visual else PROFILE.text_model
+        observation = ProviderObservation(model)
         for item in items:
-            error = self._invalid(item, visual=visual)
+            error = self._invalid(
+                item,
+                visual=visual,
+                token_limit=PROFILE.visual_text_token_limit if visual else PROFILE.text_token_limit,
+            )
             if error:
                 failures[item.id] = error
             else:
@@ -192,7 +274,7 @@ class BailianProvider:
         current: list[EmbeddingInput] = []
         size = 0
         for item in pending:
-            item_size = len((item.text or "").encode("utf-8")) + len(item.image or b"") * 2
+            item_size = self._token_bound(item)
             if current and (visual or len(current) >= 10 or size + item_size > 8192):
                 batches.append(tuple(current))
                 current, size = [], 0
@@ -218,7 +300,8 @@ class BailianProvider:
                     },
                 }
                 path = "/services/embeddings/text-embedding/text-embedding"
-            data, error = await self._post(path, payload)
+            data, error, observed = await self._post(path, payload)
+            observation = self._merge(observation, observed)
             result, failed = self._collect(
                 batch,
                 data,
@@ -229,7 +312,7 @@ class BailianProvider:
             )
             vectors.update(result)
             failures.update(failed)
-        return EmbeddingBatch(vectors, failures)
+        return EmbeddingBatch(vectors, failures, observation)
 
     async def embed_text(self, items: tuple[EmbeddingInput, ...], *, query: bool) -> EmbeddingBatch:
         return await self._embed(items, query=query, visual=False)
@@ -245,41 +328,67 @@ class BailianProvider:
         self._unique(items)
         failures: dict[str, str] = {}
         scores: dict[str, float] = {}
-        query_error = self._invalid(query, visual=visual)
+        model = PROFILE.visual_rerank_model if visual else PROFILE.rerank_model
+        observation = ProviderObservation(model)
+        token_limit = PROFILE.visual_rerank_token_limit if visual else PROFILE.rerank_token_limit
+        request_limit = (
+            PROFILE.visual_rerank_request_token_limit
+            if visual
+            else PROFILE.rerank_request_token_limit
+        )
+        query_error = self._invalid(query, visual=visual, token_limit=token_limit)
         if query_error:
-            return RerankBatch(scores, {item.id: query_error for item in items})
+            return RerankBatch(scores, {item.id: query_error for item in items}, observation)
         pending = []
         for item in items:
-            error = self._invalid(item, visual=visual)
+            error = self._invalid(item, visual=visual, token_limit=token_limit)
             if error:
                 failures[item.id] = error
             else:
                 pending.append(item)
-        batches: list[tuple[EmbeddingInput, ...]] = []
-        current: list[EmbeddingInput] = []
-        size = 0
-        for item in pending:
-            item_size = len(item.image or b"") * 2 + len((item.text or "").encode("utf-8"))
-            if current and (len(current) >= 10 or size + item_size > 8_000_000):
-                batches.append(tuple(current))
-                current, size = [], 0
-            current.append(item)
-            size += item_size
-        if current:
-            batches.append(tuple(current))
-        for batch in batches:
-            payload = {
-                "model": PROFILE.visual_rerank_model if visual else PROFILE.rerank_model,
+
+        def make_payload(batch: list[EmbeddingInput]) -> dict[str, Any]:
+            return {
+                "model": model,
                 "input": {
                     "query": self._content(query) if visual else query.text,
                     "documents": [self._content(item) if visual else item.text for item in batch],
                 },
                 "parameters": {"return_documents": False},
             }
-            data, error = await self._post("/services/rerank/text-rerank/text-rerank", payload)
+
+        batches: list[list[EmbeddingInput]] = []
+        current: list[EmbeddingInput] = []
+        tokens = 0
+        for item in pending:
+            item_tokens = self._token_bound(query) + self._token_bound(item)
+            if (
+                item_tokens > request_limit
+                or len(self._serialize(make_payload([item]))) > PROFILE.max_request_bytes
+            ):
+                failures[item.id] = "provider_input_too_large"
+                continue
+            candidate = [*current, item]
+            if current and (
+                len(candidate) > 10
+                or tokens + item_tokens > request_limit
+                or len(self._serialize(make_payload(candidate))) > PROFILE.max_request_bytes
+            ):
+                batches.append(current)
+                current, tokens = [], 0
+            current.append(item)
+            tokens += item_tokens
+        if current:
+            batches.append(current)
+        for batch in batches:
+            payload = make_payload(batch)
+            data, error, observed = await self._post(
+                "/services/rerank/text-rerank/text-rerank", payload
+            )
+            observation = self._merge(observation, observed)
             result, failed = self._collect(
-                batch, data, error, field="results", index_field="index", dimensions=None
+                tuple(batch), data, error, field="results", index_field="index", dimensions=None
             )
             scores.update(result)
             failures.update(failed)
-        return RerankBatch(scores, failures)
+        return RerankBatch(scores, failures, observation)

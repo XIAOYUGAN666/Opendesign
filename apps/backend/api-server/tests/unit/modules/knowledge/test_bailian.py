@@ -230,3 +230,230 @@ async def test_invalid_image_bytes_rejected_without_request() -> None:
         assert result.failures == {"bad": "provider_input_invalid"}
     finally:
         await api.close()
+
+
+async def test_rerank_token_budget_rejects_large_and_counts_query_per_document() -> None:
+    batches = []
+
+    def respond(request):
+        body = json.loads(request.content)
+        batches.append(len(body["input"]["documents"]))
+        return httpx.Response(
+            200,
+            json={
+                "output": {
+                    "results": [{"index": i, "relevance_score": 0.5} for i in range(batches[-1])]
+                }
+            },
+        )
+
+    api = provider(respond)
+    try:
+        result = await api.rerank(
+            EmbeddingInput("q", text="q" * 3000),
+            tuple(EmbeddingInput(str(i), text="d" * 500) for i in range(10)),
+            visual=False,
+        )
+        assert len(result.scores) == 10 and len(batches) > 1
+        result = await api.rerank(
+            EmbeddingInput("q", text="q"),
+            (EmbeddingInput("too-long", text="x" * 4001),),
+            visual=False,
+        )
+        assert result.failures == {"too-long": "provider_input_too_large"}
+    finally:
+        await api.close()
+
+
+async def test_rerank_serialized_limit_counts_image_query_and_candidate() -> None:
+    import random
+
+    b = io.BytesIO()
+    Image.frombytes("RGB", (1024, 1024), random.Random(42).randbytes(1024 * 1024 * 3)).save(
+        b, format="PNG"
+    )
+    image = b.getvalue()
+    api = provider(lambda request: pytest.fail("oversize request reached provider"))
+    try:
+        result = await api.rerank(
+            EmbeddingInput("q", image=image, mime_type="image/png"),
+            (EmbeddingInput("a", image=image, mime_type="image/png"),),
+            visual=True,
+        )
+        assert result.failures == {"a": "provider_input_too_large"}
+    finally:
+        await api.close()
+
+
+@pytest.mark.parametrize(
+    "extra", [None, {}, {"text_index": 99}, {"text_index": True}, {"text_index": "0"}]
+)
+async def test_unassignable_response_row_invalidates_batch(extra) -> None:
+    api = provider(
+        lambda request: httpx.Response(
+            200,
+            json={"output": {"embeddings": [{"text_index": 0, "embedding": [0.1] * 2048}, extra]}},
+        )
+    )
+    try:
+        result = await api.embed_text((EmbeddingInput("a", text="A"),), query=True)
+        assert not result.vectors and result.failures == {"a": "provider_output_invalid"}
+    finally:
+        await api.close()
+
+
+async def test_safe_usage_and_retry_observation(caplog) -> None:
+    attempts = 0
+
+    def respond(request):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return httpx.Response(429, json={"secret": "synthetic-unit-key"})
+        return httpx.Response(
+            200,
+            json={
+                "output": {"embeddings": [{"text_index": 0, "embedding": [0.1] * 2048}]},
+                "usage": {
+                    "input_tokens": 3,
+                    "image_tokens": 2,
+                    "total_tokens": 5,
+                    "secret": "synthetic-unit-key",
+                },
+            },
+        )
+
+    api = provider(respond)
+    try:
+        result = await api.embed_text(
+            (EmbeddingInput("a", text="private synthetic input"),), query=True
+        )
+        obs = result.observation
+        assert obs.model == "text-embedding-v4" and obs.request_count == 1 and obs.retry_count == 1
+        assert obs.input_tokens == 3 and obs.image_tokens == 2 and obs.total_tokens == 5
+        assert (
+            "synthetic-unit-key" not in repr(obs) + caplog.text
+            and "private synthetic input" not in repr(obs) + caplog.text
+        )
+    finally:
+        await api.close()
+
+
+@pytest.mark.parametrize("raw", [b"not json", b"[]"])
+async def test_invalid_response_json_is_safe_failure(raw):
+    api = provider(lambda request: httpx.Response(200, content=raw))
+    try:
+        result = await api.embed_text((EmbeddingInput("a", text="A"),), query=False)
+        assert result.failures == {"a": "provider_output_invalid"}
+    finally:
+        await api.close()
+
+
+async def test_missing_or_invalid_usage_is_unknown_not_zero() -> None:
+    api = provider(
+        lambda request: httpx.Response(
+            200,
+            json={
+                "output": {"embeddings": [{"text_index": 0, "embedding": [0.1] * 2048}]},
+                "usage": {"input_tokens": -1, "total_tokens": True},
+            },
+        )
+    )
+    try:
+        result = await api.embed_text((EmbeddingInput("a", text="A"),), query=False)
+        assert result.observation.input_tokens is None and result.observation.total_tokens is None
+    finally:
+        await api.close()
+
+
+async def test_visual_query_and_document_use_same_official_default_payload() -> None:
+    payloads = []
+
+    def respond(request):
+        payloads.append(json.loads(request.content))
+        return httpx.Response(
+            200, json={"output": {"embeddings": [{"index": 0, "embedding": [0.1] * 2560}]}}
+        )
+
+    api = provider(respond)
+    try:
+        item = (EmbeddingInput("a", text="synthetic"),)
+        await api.embed_visual(item, query=True)
+        await api.embed_visual(item, query=False)
+        assert payloads[0] == payloads[1]
+        assert (
+            "instruct" not in payloads[0]["parameters"]
+            and "text_type" not in payloads[0]["parameters"]
+        )
+    finally:
+        await api.close()
+
+
+async def test_rerank_extra_index_invalidates_whole_batch() -> None:
+    api = provider(
+        lambda request: httpx.Response(
+            200,
+            json={
+                "output": {
+                    "results": [
+                        {"index": 0, "relevance_score": 0.5},
+                        {"index": 7, "relevance_score": 0.9},
+                    ]
+                }
+            },
+        )
+    )
+    try:
+        result = await api.rerank(
+            EmbeddingInput("q", text="query"), (EmbeddingInput("a", text="document"),), visual=False
+        )
+        assert result.scores == {} and result.failures == {"a": "provider_output_invalid"}
+    finally:
+        await api.close()
+
+
+async def test_usage_aggregates_across_requests_and_failed_retry():
+    attempts = 0
+
+    def respond(request):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return httpx.Response(503)
+        body = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "output": {
+                    "embeddings": [
+                        {"text_index": i, "embedding": [0.1] * 2048}
+                        for i in range(len(body["input"]["texts"]))
+                    ]
+                },
+                "usage": {"prompt_tokens": 3, "total_tokens": 3},
+            },
+        )
+
+    api = provider(respond)
+    try:
+        result = await api.embed_text(
+            tuple(EmbeddingInput(str(i), text="A") for i in range(11)), query=False
+        )
+        assert result.observation.request_count == 2 and result.observation.retry_count == 1
+        assert result.observation.input_tokens == 6 and result.observation.total_tokens == 6
+        assert result.observation.image_tokens is None
+    finally:
+        await api.close()
+
+
+async def test_token_bound_accounts_for_unicode_canonical_expansion() -> None:
+    api = provider(lambda request: pytest.fail("over-limit normalized text reached provider"))
+    try:
+        result = await api.rerank(
+            EmbeddingInput("q", text="Q"),
+            (EmbeddingInput("a", text="\u0344" * 1100),),
+            visual=False,
+        )
+        assert result.failures == {"a": "provider_input_too_large"}
+    finally:
+        await api.close()

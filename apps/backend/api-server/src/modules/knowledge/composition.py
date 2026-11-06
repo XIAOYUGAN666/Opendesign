@@ -32,15 +32,27 @@ class EmbeddingInput:
 
 
 @dataclass(frozen=True, slots=True)
+class ProviderObservation:
+    model: str
+    request_count: int = 0
+    retry_count: int = 0
+    input_tokens: int | None = None
+    image_tokens: int | None = None
+    total_tokens: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class EmbeddingBatch:
     vectors: dict[str, tuple[float, ...]]
     failures: dict[str, str]
+    observation: ProviderObservation | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class RerankBatch:
     scores: dict[str, float]
     failures: dict[str, str]
+    observation: ProviderObservation | None = None
 
 
 class EmbeddingUsage(BaseModel):

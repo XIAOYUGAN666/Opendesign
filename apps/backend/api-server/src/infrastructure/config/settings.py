@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from ipaddress import ip_address
 from pathlib import Path
 from secrets import compare_digest
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
+from dotenv import dotenv_values
 from pydantic import AnyHttpUrl, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -32,6 +34,29 @@ class Settings(BaseSettings):
         extra="forbid",
         enable_decoding=False,
     )
+
+    def __init__(self, **values: Any) -> None:
+        files = values.get("_env_file", self.model_config.get("env_file"))
+        explicit = "dashscope_api_key" in values or any(
+            name.casefold() == "dashscope_api_key" for name in os.environ
+        )
+        if not explicit and isinstance(files, (tuple, list)) and len(files) == 2:
+
+            def secret(path: Path | str) -> str | None:
+                entries = dotenv_values(path)
+                return next(
+                    (
+                        value
+                        for name, value in reversed(entries.items())
+                        if name.casefold() == "dashscope_api_key"
+                    ),
+                    None,
+                )
+
+            first, second = secret(files[0]), secret(files[1])
+            if first and first.strip() and second and second.strip() and first != second:
+                raise ValueError("conflicting private dotenv configuration")
+        super().__init__(**values)
 
     database_url: SecretStr
     api_server_public_token: SecretStr
@@ -193,4 +218,4 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()  # type: ignore[call-arg]  # Required values are loaded from the workspace .env.
+    return Settings()  # Required values are loaded from the workspace .env.
