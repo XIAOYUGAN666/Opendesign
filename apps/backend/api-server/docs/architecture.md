@@ -77,7 +77,7 @@ Task 15 orchestration 已提供严格 stage transition/checkpoint schema、Postg
 其中既有 MinerU stage 会在自己的事务中持久化 submission、processing 与 artifacts-saved 状态；pipeline 只接受其返回的已验证目标 stage，若数据库处于其他 stage 仍 fail closed，避免把合法恢复误判为并发冲突或放宽任意跨阶段推进。
 恢复执行前，pipeline 的必需 checkpoint verifier 会重新验证当前 stage 完整 checkpoint 声明的 immutable artifact 路径、长度和 SHA-256；需要 embedding cache 的 stage 还要求唯一 job-owned hash 匹配文件。coverage 已验证并删除 cache 后，历史 embedding checkpoint 不会反向要求该临时文件复活。验证失败持久化为 `artifact_integrity_failed`，不会继续调用 provider 或 Qdrant。
 
-Deletion coordinator 在任何 external mutation 前以 PostgreSQL transaction 冻结 base/document、全部 version roots 与活动 ingestion staging roots，并将写入关闭；同 scope 的 transaction advisory lock 防止重复 journal，job advisory lock 串行恢复。活动 ingestion 先进入安全 terminal state，删除流程等待其 pipeline session lock 释放，再执行带 base/document filter 的 Qdrant delete、`wait=true` acknowledgement 与 exact count=0 验证。之后只解析 journal 中严格匹配 owner UUID 的 `artifacts/{base}/{document}/{version}` 和 `staging/{job}`，拒绝 link/path escape，并幂等移除。各外部步骤的完成位单独提交；失败只暴露 `delete_incomplete`，重启先恢复 deletion 再恢复 ingestion，最终 transaction 才墓碑 document/base 和清空 current version。公开重复 DELETE 重放同一安全 journal view。
+Deletion coordinator 在任何 external mutation 前以 PostgreSQL transaction 冻结 base/document、全部 version roots 与该范围全部 ingestion staging roots，并将写入关闭；同 scope 的 transaction advisory lock 防止重复 journal，job advisory lock 串行恢复。活动 ingestion 先进入安全 terminal state，已终态任务保持原状态，删除流程等待其 pipeline session lock 释放，再执行带 base/document filter 的 Qdrant delete、`wait=true` acknowledgement 与 exact count=0 验证。之后只解析 journal 中严格匹配 owner UUID 的 `artifacts/{base}/{document}/{version}` 和 `staging/{job}`，拒绝 link/path escape，并幂等移除。各外部步骤的完成位单独提交；失败只暴露 `delete_incomplete`，重启先恢复 deletion 再恢复 ingestion，最终 transaction 才墓碑 document/base 和清空 current version。公开重复 DELETE 重放同一安全 journal view。
 
 后续在另一套已发布的隔离原生库上，对手册 PDF 第 24 页的正确 point-key 做了显式只读诊断：点存在于 Qdrant；短问句在默认三路/单路前八条均未命中，单路 text dense 放宽至前 30 条可命中而三路放宽仍漏；不预填答案、仅加“胶合木构件/受力/计算”术语的问句在默认前八条即命中正确点。真实 Luna 经测试专用 API 的同题回答与原生 Tauri 同题回答均匹配该页出处。它证明 query adaptation 在这一题比改全局融合更有效，不构成全部查询的 point-key gold 或 release profile 选择；API 仍固定自己的 scoped snapshot、Qdrant filter 与 RRF，不把 Qdrant 读取权限移入子代理。
 
@@ -91,10 +91,9 @@ Deletion coordinator 在任何 external mutation 前以 PostgreSQL transaction �
 以及稳定分块身份、按版本分块内容和持久化 mutation 三张表。分块行含稳定阅读顺序和
 版本内唯一内容资产 ID，较大正文由受控 JSON 资产读取。迁移测试在独立空库验证单 head、
 往返升级、复合归属与 revision 约束和 Workspace 保留。
-开发清理工具 `scripts/reset_knowledge_dev_data.py` 默认 dry-run，仅允许显式 development
-目录下固定 knowledge 子目录、已知知识库表及经 tenant 核对的专用 collection。
-`--execute` 要求先停止应用写入，不生成备份；拒绝 junction/符号链接和未知归属。
-2026-11-02 已在实际开发目标执行定向清理并升级 0010：旧知识库测试行、应用知识副本和专用索引直接删除，无备份；17 张无关表及 24 个受保护文件校验不变。provider model cache 不属于语料，继续保留。验收新增的合成库使用其精确 UUID 清理，不重复全库重置。
+开发语料删除由同一业务 deletion coordinator 执行并保留 journal；不得使用独立的硬编码表或 collection 清理器。旧测试语料的托管源副本清理前必须先核对保留原件，未知归属应阻止清理。
+
+Canonical 和 generation 的 PostgreSQL 数据模型提供 source/canonical 身份、typed location、不可变快照与 generation manifest；发布事务按 catalog revision 和 high-water mark CAS 切换指针，校验 manifest、映射和受控资产，并保留旧代以便回滚。此事务目前仅为内部原语，尚未接入现有摄取、检索、全部 mutation/删除屏障或新的向量发布链；因此不能以该 schema 或事务宣称跨存储一致性和生产 readiness。后续接线必须使所有内容和可见性变更参与 durable journal/high-water mark，并覆盖各代资产删除与保留。
 
 当前分块管理 public routes 已接入同一持久化 worker。候选版本在锁外准备；发布用短事务
 比较 current-version，目标 revision 未变时可重放到新版本。已验证表示由不可变管理清单

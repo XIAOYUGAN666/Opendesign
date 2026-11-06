@@ -48,7 +48,7 @@ def test_document_deletion_journals_scope_and_finishes_all_stores(
     command.upgrade(_config(postgres_url), "head")
     _clear(postgres_url)
     engine = create_engine(postgres_url)
-    base_id, document_id, version_id, ingestion_id = uuid4(), uuid4(), uuid4(), uuid4()
+    base_id, document_id, version_id, ingestion_id, terminal_id = (uuid4() for _ in range(5))
     with engine.begin() as connection:
         connection.execute(
             text("INSERT INTO knowledge_bases (id,name,state) VALUES (:id,'Base','active')"),
@@ -93,12 +93,31 @@ def test_document_deletion_journals_scope_and_finishes_all_stores(
                 "key": uuid4(),
             },
         )
+        connection.execute(
+            text(
+                "INSERT INTO knowledge_ingestion_jobs "
+                "(id,knowledge_base_id,document_id,version_id,source_kind,idempotency_key,"
+                "display_name,stage,progress,attempt,terminal_at) "
+                "VALUES (:id,:base,:document,:version,'local_file',:key,'beam.pdf',"
+                "'published',100,1,CURRENT_TIMESTAMP)"
+            ),
+            {
+                "id": terminal_id,
+                "base": base_id,
+                "document": document_id,
+                "version": version_id,
+                "key": uuid4(),
+            },
+        )
     store = ArtifactStore(tmp_path / "knowledge", max_source_bytes=1024)
     ids = ArtifactIds(base_id, document_id, version_id)
     store.write_immutable(ids, PurePosixPath("source/original.pdf"), BytesIO(b"safe"))
     ingestion_staging = store.root / "staging" / str(ingestion_id)
     ingestion_staging.mkdir(parents=True)
     (ingestion_staging / "private.cache").write_bytes(b"private")
+    terminal_staging = store.root / "staging" / str(terminal_id)
+    terminal_staging.mkdir(parents=True)
+    (terminal_staging / "private.cache").write_bytes(b"private")
     vectors = _VectorStore()
     coordinator = KnowledgeDeletionCoordinator(
         create_session_factory(_settings(postgres_url, tmp_path)), store, vectors
@@ -141,11 +160,13 @@ def test_document_deletion_journals_scope_and_finishes_all_stores(
     assert document.state == "deleted" and document.current_version_id is None
     assert journal[:5] == ("deleted", True, True, True, True)
     assert journal.target_version_ids_json == [str(version_id)]
-    assert journal.artifact_roots_json == [
+    assert set(journal.artifact_roots_json) == {
         f"artifacts/{base_id}/{document_id}/{version_id}",
         f"staging/{ingestion_id}",
-    ]
+        f"staging/{terminal_id}",
+    }
     assert not ingestion_staging.exists()
+    assert not terminal_staging.exists()
     assert ingestion.stage == "terminal_failed"
     assert ingestion.safe_error_category == "delete_incomplete"
     assert ingestion.terminal_at is not None

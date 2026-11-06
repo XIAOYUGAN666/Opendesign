@@ -421,23 +421,22 @@ class KnowledgeDeletionCoordinator:
                 .where(
                     KnowledgeIngestionJob.knowledge_base_id == knowledge_base_id,
                     KnowledgeIngestionJob.document_id == document_id,
-                    KnowledgeIngestionJob.stage.not_in(
-                        {
-                            IngestionStage.PUBLISHED,
-                            IngestionStage.DUPLICATE,
-                            IngestionStage.TERMINAL_FAILED,
-                        }
-                    ),
                 )
+                .order_by(KnowledgeIngestionJob.id)
                 .with_for_update()
             )
         ).all()
         now = datetime.now(UTC)
         for item in rows:
-            item.stage = IngestionStage.TERMINAL_FAILED
-            item.safe_error_category = KnowledgeErrorCategory.DELETE_INCOMPLETE
-            item.full_source_url_private = None
-            item.terminal_at = now
+            if item.stage not in {
+                IngestionStage.PUBLISHED,
+                IngestionStage.DUPLICATE,
+                IngestionStage.TERMINAL_FAILED,
+            }:
+                item.stage = IngestionStage.TERMINAL_FAILED
+                item.safe_error_category = KnowledgeErrorCategory.DELETE_INCOMPLETE
+                item.full_source_url_private = None
+                item.terminal_at = now
         return tuple(item.id for item in rows)
 
     async def _await_ingestion_quiescence(self, job: KnowledgeDeletionJob) -> None:

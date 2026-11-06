@@ -5,6 +5,20 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
+class RepresentationProfile(BaseModel):
+    """Immutable representation settings frozen with each generation."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    version: str = Field(min_length=1, max_length=128)
+    text_embedding_model: Literal["text-embedding-v4"] = "text-embedding-v4"
+    text_dimensions: Literal[2048] = 2048
+    visual_embedding_model: Literal["qwen3-vl-embedding"] = "qwen3-vl-embedding"
+    visual_dimensions: Literal[2560] = 2560
+    sparse_model: Literal["qdrant-bm25-multilingual"] = "qdrant-bm25-multilingual"
+    chunking_version: str = Field(min_length=1, max_length=128)
+
+
 class KnowledgeRetrievalProfileV1(BaseModel):
     """Fixed API-owned limits; never deserialize this from a search request."""
 

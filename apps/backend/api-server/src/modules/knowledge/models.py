@@ -20,7 +20,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from src.infrastructure.database.base import Base
 from src.modules.knowledge.enums import (
@@ -514,3 +514,131 @@ class KnowledgeMutation(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class SourceRevision(Base):
+    __tablename__ = "knowledge_source_revisions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["document_id", "knowledge_base_id"],
+            ["knowledge_documents.id", "knowledge_documents.knowledge_base_id"],
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "char_length(sha256) = 64 AND size_bytes > 0",
+            name="knowledge_source_revision_measurement",
+        ),
+    )
+    id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
+    knowledge_base_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    document_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    artifact_ref: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CanonicalRevision(Base):
+    __tablename__ = "knowledge_canonical_revisions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["source_revision_id"], ["knowledge_source_revisions.id"], ondelete="RESTRICT"
+        ),
+        CheckConstraint(
+            "char_length(manifest_sha256) = 64", name="knowledge_canonical_manifest_sha"
+        ),
+        UniqueConstraint("id", "source_revision_id", name="knowledge_canonical_source_unique"),
+    )
+    id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
+    source_revision_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)
+    parser_version: Mapped[str] = mapped_column(String(255), nullable=False)
+    normalizer_version: Mapped[str] = mapped_column(String(255), nullable=False)
+    manifest_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CanonicalBlock(Base):
+    __tablename__ = "knowledge_canonical_blocks"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["canonical_revision_id"], ["knowledge_canonical_revisions.id"], ondelete="RESTRICT"
+        ),
+        CheckConstraint("char_length(content_sha256) = 64", name="knowledge_canonical_block_sha"),
+        CheckConstraint(
+            "jsonb_typeof(source_location_json) = 'object'",
+            name="knowledge_canonical_block_location_object",
+        ),
+    )
+    canonical_revision_id: Mapped[UUID] = mapped_column(
+        PostgresUUID(as_uuid=True), primary_key=True
+    )
+    block_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
+    source_location_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    artifact_ref: Mapped[str] = mapped_column(Text, nullable=False)
+
+    @validates("source_location_json")
+    def validate_source_location(self, _key: str, value: dict[str, Any]) -> dict[str, Any]:
+        from pydantic import TypeAdapter
+
+        from src.modules.knowledge.retrieval.contracts import SourceLocation
+
+        return TypeAdapter(SourceLocation).validate_python(value).model_dump(mode="json")
+
+
+class IndexGeneration(Base):
+    __tablename__ = "knowledge_index_generations"
+    __table_args__ = (
+        CheckConstraint(
+            "state IN ('building','ready','published','superseded','failed')",
+            name="knowledge_generation_state",
+        ),
+        CheckConstraint(
+            "char_length(manifest_sha256) = 64 AND jsonb_typeof(manifest_json) = 'object'",
+            name="knowledge_generation_manifest",
+        ),
+    )
+    id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
+    manifest_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    manifest_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False, server_default="building")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class KnowledgeGenerationCatalog(Base):
+    __tablename__ = "knowledge_generation_catalog"
+    __table_args__ = (
+        CheckConstraint(
+            "id = 1 AND revision >= 0 AND high_water_mark >= 0",
+            name="knowledge_generation_catalog_singleton",
+        ),
+        ForeignKeyConstraint(
+            ["current_generation_id"], ["knowledge_index_generations.id"], ondelete="RESTRICT"
+        ),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    revision: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    high_water_mark: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    current_generation_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True))
+
+
+class GenerationCanonicalRevision(Base):
+    __tablename__ = "knowledge_generation_canonical_revisions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["generation_id"], ["knowledge_index_generations.id"], ondelete="RESTRICT"
+        ),
+        ForeignKeyConstraint(
+            ["canonical_revision_id", "source_revision_id"],
+            [
+                "knowledge_canonical_revisions.id",
+                "knowledge_canonical_revisions.source_revision_id",
+            ],
+            ondelete="RESTRICT",
+        ),
+    )
+    generation_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
+    canonical_revision_id: Mapped[UUID] = mapped_column(
+        PostgresUUID(as_uuid=True), primary_key=True
+    )
+    source_revision_id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), nullable=False)

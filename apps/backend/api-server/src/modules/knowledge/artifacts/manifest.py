@@ -4,7 +4,12 @@ import hashlib
 import json
 from dataclasses import asdict, dataclass
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING, BinaryIO
+from typing import TYPE_CHECKING, BinaryIO, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from src.modules.knowledge.retrieval.profile import RepresentationProfile
 
 if TYPE_CHECKING:
     from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactStore
@@ -12,6 +17,60 @@ if TYPE_CHECKING:
 from src.modules.knowledge.artifacts.path_policy import validate_relative_path
 
 _CHUNK_BYTES = 1024 * 1024
+
+
+class GenerationSource(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    source_revision_id: UUID
+    canonical_revision_id: UUID
+
+
+class GenerationArtifact(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    knowledge_base_id: UUID
+    document_id: UUID
+    version_id: UUID
+    relative_path: str
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    size_bytes: int = Field(ge=0)
+
+
+class GenerationManifest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    generation_id: UUID
+    profile: RepresentationProfile
+    high_water_mark: int = Field(ge=0)
+    canonical_revisions: tuple[GenerationSource, ...]
+    coverage: Literal["complete", "partial"]
+    coverage_gaps: tuple[str, ...] = ()
+    asset_refs: tuple[GenerationArtifact, ...]
+
+    @model_validator(mode="after")
+    def validate_manifest(self) -> GenerationManifest:
+        if len({x.canonical_revision_id for x in self.canonical_revisions}) != len(
+            self.canonical_revisions
+        ):
+            raise ValueError("duplicate canonical revision")
+        if len({x.source_revision_id for x in self.canonical_revisions}) != len(
+            self.canonical_revisions
+        ):
+            raise ValueError("multiple canonical revisions for one source")
+        if self.coverage == "partial" and not self.coverage_gaps:
+            raise ValueError("partial coverage must identify gaps")
+        if self.coverage == "complete" and self.coverage_gaps:
+            raise ValueError("complete coverage cannot contain gaps")
+        for ref in self.asset_refs:
+            validate_relative_path(PurePosixPath(ref.relative_path))
+        if len(set(self.asset_refs)) != len(self.asset_refs):
+            raise ValueError("duplicate asset reference")
+        return self
+
+    @property
+    def sha256(self) -> str:
+        value = json.dumps(
+            self.model_dump(mode="json"), ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
+        return hashlib.sha256(value.encode()).hexdigest()
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from math import isfinite
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.alias_generators import to_camel
 
 
@@ -15,6 +16,79 @@ class RetrievalWireModel(BaseModel):
         frozen=True,
         str_strip_whitespace=True,
     )
+
+
+class PageLocation(RetrievalWireModel):
+    kind: Literal["page"]
+    physical_page: int = Field(ge=1)
+    printed_label: str | None = None
+    region: PageRegion | None = None
+
+
+class PageRegion(RetrievalWireModel):
+    bbox: tuple[float, float, float, float]
+    coordinate_space: Literal["normalized_1000", "normalized_1", "page_points"]
+    rotation_degrees: Literal[0, 90, 180, 270] = 0
+
+    @model_validator(mode="after")
+    def valid_region(self) -> PageRegion:
+        left, top, right, bottom = self.bbox
+        if not all(isfinite(value) for value in self.bbox) or left >= right or top >= bottom:
+            raise ValueError("invalid region")
+        if self.coordinate_space != "page_points":
+            maximum = 1 if self.coordinate_space == "normalized_1" else 1000
+            if min(self.bbox) < 0 or max(self.bbox) > maximum:
+                raise ValueError("region outside coordinate space")
+        return self
+
+
+class SlideLocation(RetrievalWireModel):
+    kind: Literal["slide"]
+    slide_number: int = Field(ge=1)
+    object_id: str | None = None
+
+
+class SheetLocation(RetrievalWireModel):
+    kind: Literal["sheet"]
+    sheet_name: str = Field(min_length=1, max_length=255)
+    cell_range: str | None = None
+
+
+class DocumentLocation(RetrievalWireModel):
+    kind: Literal["document"]
+    paragraph: int = Field(ge=1)
+
+
+class UnknownLocation(RetrievalWireModel):
+    kind: Literal["unknown"]
+
+
+class WebLocation(RetrievalWireModel):
+    kind: Literal["web"]
+    fragment: str | None = Field(default=None, max_length=255)
+
+
+class ImageLocation(RetrievalWireModel):
+    kind: Literal["image"]
+    region: PageRegion | None = None
+
+
+SourceLocation = Annotated[
+    PageLocation
+    | SlideLocation
+    | SheetLocation
+    | DocumentLocation
+    | WebLocation
+    | ImageLocation
+    | UnknownLocation,
+    Field(discriminator="kind"),
+]
+
+
+class EvidenceLocator(RetrievalWireModel):
+    canonical_revision_id: UUID
+    block_id: UUID
+    location: SourceLocation
 
 
 SnapshotId = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
