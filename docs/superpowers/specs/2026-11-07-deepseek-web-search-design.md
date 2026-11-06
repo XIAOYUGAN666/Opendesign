@@ -2,7 +2,7 @@
 
 日期：2026-11-07
 
-状态：用户已于 2026-11-07 批准定稿；进入实施计划阶段。本文件不证明功能已实现或真实服务已验收。
+状态：用户已于 2026-11-07 批准最新方案并授权按计划实施；实施中。本文件不证明功能已实现或真实服务已验收。
 
 工作范围：Agent Server、Desktop Frontend、documentation/testing。
 
@@ -13,13 +13,15 @@
 已确认：
 
 - 使用 DeepSeek 独立 Search / Fetch API。
+- Search/Fetch 与 DeepSeek 模型调用允许复用同一份 DeepSeek 官方 API Key，不要求用户新建搜索专用 Key。配置项、存放位置和读取入口可按现有职责分别安排；搜索凭据不随当前聊天模型切换，使用其他主模型时仍调用固定的 DeepSeek 搜索服务。
 - 在 Agent Server 内定义异步 LangChain 工具，经官方 `create_deep_agent(tools=...)` 注册；这不是新增 MCP connector，也不是给模型声明厂商原生搜索。
 - 在 Composer 的加号菜单增加“联网搜索”开关。开关仅决定是否提供联网功能；开启不构成搜索或正文读取的执行批准。
 - 加号菜单固定分为上下两区：顶部“上传附件”操作，点击直接进入原文件选择流程；下方“功能”区放联网搜索开关。布局与交互使用成熟组件的官方分组菜单模式。
 - 联网工具按现有请求批准、自动审查、完全访问三档审批模式执行。
 - 按全新能力开发。删除旧搜索实现及其专属依赖、配置读取、接线、过滤逻辑和测试；不保留兼容层、旧参数映射、双轨实现或其他提供商 fallback。
+- 工具实现复用现有 `app/agent/params/tools/`，配置复用其 `environment.py`；凭据沿用 Agent Server 自己的环境文件，不为该功能另建工具根目录或配置目录。
 
-设计与计划阶段只形成文档，不安装依赖、不修改产品代码、不调用计费搜索接口、不清理用户数据。
+设计与计划阶段已经结束；本次实施已获用户授权，按任务验证、独立审查、单独提交并推送。用户允许子智能体，但禁止其使用 Astra。真实计费服务仍须满足下文显式 opt-in，不清理用户数据。
 
 ## 2. Approaches
 
@@ -44,6 +46,20 @@
 Frontend 继续通过官方 LangGraph SDK/HTTP 提交运行意图。Agent Server 通过 HTTPS 调用固定 DeepSeek 官方 API，不跨项目 import，不从前端接收 API key、服务地址、header 或代理参数。
 
 工具通过 LangChain 官方 `@tool`、Pydantic 参数校验与 Deep Agents `tools=` 扩展。这里的“内部 LangChain 工具”是应用内定义的普通工具，不宣称 LangChain 已自带可直接实例化的 DeepSeek Search / Fetch 工具类。
+
+### 3.1 既有目录与配置归属
+
+按现有 `create_deep_agent` 参数适配层组织实现，不创建 `app/web_tools/`、`app.settings`、横向 services 包或新的功能配置文件夹：
+
+| 现有目录内的文件 | 职责 |
+| --- | --- |
+| `app/agent/params/tools/environment.py` | 保持工具配置 owner；使用 `ToolEnvironment` / `load_tool_environment()` 解析搜索所用的 DeepSeek 官方凭据及初始超时、大小预算，最终删除旧供应商字段与读取 |
+| `app/agent/params/tools/schemas.py` | 新工具输入、结果、artifact 与公开网页 URL 校验 |
+| `app/agent/params/tools/client.py` | DeepSeek 固定接口的有界异步 HTTP 与 client 借用、关闭逻辑 |
+| `app/agent/params/tools/web.py` | 两个异步 LangChain 工具及面向模型的结果投影 |
+| `app/agent/params/tools/factory.py` / `__init__.py` | 前者保持唯一 `create_tools_param()` 构造入口；后者只作 import facade |
+
+当前计划由工具配置入口读取 Agent Server 既有 `.env` 中的 `DEEPSEEK_SEARCH_API_KEY`，`.env.example` 只保留空占位。这个名称只区分配置用途，值可直接使用 DeepSeek 模型调用所用的同一份官方 API Key；不要求另外创建或使用不同的密钥，也不强制将两个配置项、存储位置或读取模块合并。工具读取的是服务端固定搜索配置，不从当前聊天模型选择中动态取得凭据。最终不再读取旧搜索供应商 key。HTTP client 由现有 Agent app lifespan 装配，不增加独立服务或 Provider lifecycle 层。
 
 ## 4. 工具与服务契约
 
@@ -136,7 +152,9 @@ Fetch 结果保留输入来源 URL、标题、抓取时间、正文总字符数�
 
 DeepSeek origin 和 endpoint 固定；TLS 校验开启，API 请求禁止 redirect，不允许模型控制 header、代理或认证。默认不读取环境代理，避免秘密 bearer 被未经设计的代理路径接收。单次调用初始总截止 30 秒，连接截止 5 秒；不得把 per-read timeout 当作总截止。
 
-在 Agent Server 私有、Git 忽略的 `.env` 配置独立用途变量 `DEEPSEEK_SEARCH_API_KEY`。值使用 DeepSeek 官方普通 API key；不需要选择 DeepSeek 作为推理模型，也不从模型配置模块读取凭据或在缺失时回退其他 key。tracked 配置示例只含变量名及空占位。
+Search/Fetch 使用 DeepSeek 官方普通 API Key，与 DeepSeek 模型 API 使用相同的 bearer 认证；可直接复用用户已有的那一份官方 Key，无需创建搜索专用 Key。配置入口与密钥值是两个不同的决定：当前计划使用 Agent Server 私有、Git 忽略的 `.env` 和 `tools/environment.py` 提供搜索配置；即使模型侧另有配置项或读取入口，也允许两边使用同一份密钥，不校验或要求它们不同。tracked 配置示例只含变量名、空占位和“可复用已有 DeepSeek 官方 Key”的说明。
+
+搜索凭据的选择独立于当前聊天模型。将主模型从 DeepSeek 切换到 OpenAI 或其他供应商、切换会话或调整推理参数，都不会替换、清空或移除已配置的 DeepSeek 搜索凭据；联网开关仍按其会话规则重置。仅配置搜索凭据也不要求用户配置或启用 DeepSeek 主模型。密钥本身不进入 Runtime Context、checkpoint、审批参数或公开工具输出。
 
 密钥缺失仅使 Search/Fetch 不可执行，不能阻止普通回答、模型切换、知识库或启动整个 Agent。已开启联网时返回明确的配置不可用工具错误，不默默表现为空结果。Frontend 不获得 key、环境值或可读回秘密的设置接口。
 
@@ -164,6 +182,8 @@ Frontend 通过现有工具呈现与安全 Markdown 链接展示结果/引用，
 
 只删除能确认专属于旧搜索的内容。模型、审批、附件、知识库、工程插件与用户私密数据不作为清理对象；不读取或批量迁移用户秘密文件，不 stage/format 无关现有 worktree 修改。
 
+后续获准实施时，直接在本任务与当前 `005-desktop-agent-product` 分支工作，不新建隔离分支、worktree 或新聊天。与其他任务并行时，保留它们的 tracked/untracked 修改与暂存内容；每完成计划中的一个任务，验证后只提交该任务改动，并以非强制方式推送到 `origin/005-desktop-agent-product`。提交前复核 index 与任务 diff，推送前核对远端推进；只用正常同步处理共同分支，不覆盖其他任务提交，也不自动 stash/reset/clean。冲突涉及他人未提交工作时先协调，不把它纳入本任务提交。
+
 实现同步更新 Agent Server 架构、开发配置与验证文档、Frontend 的真实行为说明与当前状态。新增外部读取 action 与开关/审批分离的长期决定应在 ADR 及目标边界中记录；完成前不把本设计写成当前能力。typed public contract 变化必须从 owning Python source 生成/对账。
 
 ## 9. 验收与验证
@@ -171,6 +191,7 @@ Frontend 通过现有工具呈现与安全 Markdown 链接展示结果/引用，
 ### 9.1 确定性验收
 
 - 两个工具经官方 LangChain/Deep Agents 路径注册，OpenAI 与 DeepSeek 模型适配器看到同一工具 contract，注册不依赖模型供应商或型号。
+- 用同一份合成 DeepSeek 官方 Key 配置模型调用与 Search/Fetch，两个入口均能使用它，不要求另建搜索 Key；改变当前聊天模型后，两工具仍使用原服务端搜索凭据。分别配置用途入口也能工作；测试不得把合成或真实密钥带入日志、stream、artifact 或公开 schema。
 - 联网开关 × 三档审批的六格矩阵全部覆盖；关闭、拒绝、reviewer 失败/超时、无凭据、非法参数及 permit/claim 失败时供应商请求均为零。
 - approve/resume 仅执行原参数一次；换 query、URL、范围、tool call、Thread 或 profile identity 的 stale/replay 被拒绝；旧 grant 不扩大为通用联网授权。
 - 已有 Workspace-bound run 中可联网但零 E2B 创建；通用子图继续使用原审批边界，知识库研究员不能调用两工具。
@@ -186,7 +207,7 @@ Frontend 通过现有工具呈现与安全 Markdown 链接展示结果/引用，
 
 以显式 opt-in、有限预算的 live checks 验证 DeepSeek Search/Fetch。代表问题覆盖中英文官方文档、API 签名、代码示例、版本说明、已知 URL、无结果及长页面；记录真实官方来源命中、正文可用、代码/链接保留、时延和请求量。
 
-至少以 OpenAI 和 DeepSeek 两种主模型完成搜索 → 按实际模式审批/审查 → 读取正文 → 带来源回答，证明工具与模型解耦。真实 automatic reviewer、DeepSeek 服务和 Windows Tauri 菜单/审批分别验收，不由 mock 或浏览器 fixture 推导。
+至少以 OpenAI 和 DeepSeek 两种主模型完成搜索 → 按实际模式审批/审查 → 读取正文 → 带来源回答，证明工具与模型解耦。DeepSeek 主模型与搜索使用同一份已有官方 Key；切换主模型后搜索继续使用原凭据，不为验收额外创建搜索专用 Key。其他供应商主模型仍需其自身凭据。真实 automatic reviewer、DeepSeek 服务和 Windows Tauri 菜单/审批分别验收，不由 mock 或浏览器 fixture 推导。
 
 实现完成时执行 Agent Server focused 与 full suite：
 
@@ -198,13 +219,15 @@ uv run python -m pytest -q
 
 Frontend 按作用域执行 owning tests 和全量 `typecheck`、`test`、`lint`、`format:check`、`build`、`test:e2e`；运行真实渲染、菜单交互与适用的 Windows Tauri 验收。只报告实际执行项与限制。
 
-文档在仓库根执行 `pwsh -NoProfile -File scripts/check-docs.ps1`，受影响 path 执行 `git diff --check`。实际修改产品代码后按仓库规则执行 `graphify update .`；本轮仅文档不重建图。
+文档在仓库根执行 `pwsh -NoProfile -File scripts/check-docs.ps1`，受影响 path 执行 `git diff --check`。实际修改产品代码后按仓库规则执行 `graphify update .`。
 
 ## 10. 实现者可自行决定的细节
 
 本文中的默认关闭、会话内 Composer 意图、新字段/环境变量名、字符分页和初始预算由设计者提出，并随本设计获得整体批准，不表述为用户逐项指定。后续行为变更应先更新设计。
 
-在不改变上述行为的前提下，实现者决定模块内部拆分、HTTP client 的 lifespan 装配位置、现有菜单组件的细微尺寸、测试 double 和文件命名。两区结构、条目顺序和成熟组件路线已固定；不得自行改变开关/审批关系、添加 Provider fallback、扩大子智能体权限或恢复旧兼容路径。
+复用同一份 DeepSeek 官方 Key、无需新建搜索专用 Key，以及搜索凭据不随聊天模型切换，是用户明确补充的要求。配置项与读取入口可各按现有架构安排，不能把配置职责分离误写成密钥值必须分离。
+
+在不改变上述行为的前提下，实现者决定既定文件内的函数拆分、现有菜单组件的细微尺寸和测试 double。工具/配置归属及文件地图、现有 app lifespan 装配、当前分支执行方式、两区结构、条目顺序和成熟组件路线已固定；不得自行另建功能目录、改变开关/审批关系、添加 Provider fallback、扩大子智能体权限或恢复旧兼容路径。
 
 ## 11. 事实源
 
