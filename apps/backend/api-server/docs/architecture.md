@@ -93,6 +93,8 @@ Deletion coordinator 在任何 external mutation 前以 PostgreSQL transaction �
 往返升级、复合归属与 revision 约束和 Workspace 保留。
 开发语料删除由同一业务 deletion coordinator 执行并保留 journal；不得使用独立的硬编码表或 collection 清理器。旧测试语料的托管源副本清理前必须先核对保留原件，未知归属应阻止清理。
 
+CanonicalBlock 的 `content_sha256` 是其 `artifact_ref` 指向的完整正文文件字节 SHA-256；发布要求该路径、作用域和摘要与已逐字节校验的 generation asset 一致。Task 3 生产正文时须遵守此契约，完整语义规范化仍属后续工作。
+
 Canonical 和 generation 的 PostgreSQL 数据模型提供 source/canonical 身份、typed location、不可变快照与 generation manifest；发布事务按 catalog revision 和 high-water mark CAS 切换指针，校验 manifest、映射和受控资产，并保留旧代以便回滚。此事务目前仅为内部原语，尚未接入现有摄取、检索、全部 mutation/删除屏障或新的向量发布链；因此不能以该 schema 或事务宣称跨存储一致性和生产 readiness。后续接线必须使所有内容和可见性变更参与 durable journal/high-water mark，并覆盖各代资产删除与保留。
 
 当前分块管理 public routes 已接入同一持久化 worker。候选版本在锁外准备；发布用短事务

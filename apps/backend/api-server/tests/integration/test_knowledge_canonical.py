@@ -159,6 +159,7 @@ def test_rollback_keeps_assets(setup_catalog, tmp_path: Path):
         GenerationSource,
     )
     from src.modules.knowledge.models import (
+        CanonicalBlock,
         CanonicalRevision,
         GenerationCanonicalRevision,
         IndexGeneration,
@@ -244,6 +245,15 @@ def test_rollback_keeps_assets(setup_catalog, tmp_path: Path):
             )
         )
         s.flush()
+        s.add(
+            CanonicalBlock(
+                canonical_revision_id=canonical,
+                block_id=uuid4(),
+                source_location_json={"kind": "unknown"},
+                content_sha256=record.sha256,
+                artifact_ref=str(record.relative_path),
+            )
+        )
         s.add_all(
             [
                 IndexGeneration(
@@ -403,3 +413,151 @@ def test_sealing_serializes_late_block_insert(setup_catalog):
             )
             == 0
         )
+
+
+@pytest.mark.parametrize("fault", ["unlisted", "missing", "corrupt", "mismatch", "linked_base"])
+def test_publication_rejects_unverified_block_body(setup_catalog, tmp_path: Path, fault):
+    from sqlalchemy.orm import Session
+
+    from src.modules.knowledge.artifacts.manifest import (
+        GenerationArtifact,
+        GenerationManifest,
+        GenerationSource,
+    )
+    from src.modules.knowledge.models import (
+        CanonicalBlock,
+        CanonicalRevision,
+        GenerationCanonicalRevision,
+        IndexGeneration,
+        KnowledgeGenerationCatalog,
+        SourceRevision,
+    )
+    from src.modules.knowledge.publication import GenerationNotReady, PublicationService
+
+    engine, factory, base, document = setup_catalog
+    source, canonical, generation, previous = uuid4(), uuid4(), uuid4(), uuid4()
+    store = ArtifactStore(tmp_path / "knowledge", max_source_bytes=1024)
+    ids = ArtifactIds(base, document, canonical)
+    original = store.write_immutable(ids, PurePosixPath("source/original"), BytesIO(b"source"))
+    canon_manifest = store.write_immutable(
+        ids, PurePosixPath("manifests/canonical.json"), BytesIO(b"manifest")
+    )
+    body = store.write_immutable(ids, PurePosixPath("derived/body"), BytesIO(b"body"))
+    records = (
+        (original, canon_manifest) if fault == "unlisted" else (original, canon_manifest, body)
+    )
+    assets = tuple(
+        GenerationArtifact(
+            knowledge_base_id=base,
+            document_id=document,
+            version_id=canonical,
+            relative_path=str(r.relative_path),
+            size_bytes=r.size_bytes,
+            sha256=r.sha256,
+        )
+        for r in records
+    )
+    manifest = GenerationManifest(
+        generation_id=generation,
+        profile=PROFILE,
+        high_water_mark=0,
+        canonical_revisions=(
+            GenerationSource(source_revision_id=source, canonical_revision_id=canonical),
+        ),
+        coverage="complete",
+        asset_refs=assets,
+    )
+    with Session(engine) as s, s.begin():
+        s.add(
+            SourceRevision(
+                id=source,
+                knowledge_base_id=base,
+                document_id=document,
+                sha256=original.sha256,
+                size_bytes=original.size_bytes,
+                artifact_ref=str(original.relative_path),
+            )
+        )
+        s.flush()
+        s.add(
+            CanonicalRevision(
+                id=canonical,
+                source_revision_id=source,
+                parser_version="v1",
+                normalizer_version="v1",
+                manifest_sha256=canon_manifest.sha256,
+            )
+        )
+        s.flush()
+        s.add(
+            CanonicalBlock(
+                canonical_revision_id=canonical,
+                block_id=uuid4(),
+                source_location_json={"kind": "unknown"},
+                artifact_ref=str(body.relative_path),
+                content_sha256="f" * 64 if fault == "mismatch" else body.sha256,
+            )
+        )
+        s.add(
+            IndexGeneration(
+                id=previous, manifest_json={}, manifest_sha256="a" * 64, state="published"
+            )
+        )
+        s.flush()
+        s.get(KnowledgeGenerationCatalog, 1).current_generation_id = previous
+        s.add(
+            IndexGeneration(
+                id=generation,
+                manifest_json=manifest.model_dump(mode="json"),
+                manifest_sha256=manifest.sha256,
+                state="building",
+            )
+        )
+        s.flush()
+        s.add(
+            GenerationCanonicalRevision(
+                generation_id=generation, canonical_revision_id=canonical, source_revision_id=source
+            )
+        )
+        s.flush()
+        s.get(IndexGeneration, generation).state = "ready"
+    path = store.version_root(ids) / "derived" / "body"
+    if fault in {"missing", "corrupt"}:
+        path.chmod(0o666)
+        if fault == "missing":
+            path.unlink()
+        else:
+            path.write_bytes(b"bad!")
+    if fault == "linked_base":
+        import os
+        import subprocess
+
+        base_path = store.root / "artifacts" / str(base)
+        external = tmp_path / "external"
+        base_path.rename(external)
+        sentinel = external / "sentinel"
+        sentinel.write_bytes(b"untouched")
+        if os.name == "nt":
+            subprocess.run(
+                ["cmd", "/c", "mklink", "/J", str(base_path), str(external)],
+                check=True,
+                capture_output=True,
+            )
+        else:
+            base_path.symlink_to(external, target_is_directory=True)
+    with (
+        asyncio.Runner(loop_factory=uvicorn_selector_event_loop_factory) as runner,
+        pytest.raises(GenerationNotReady),
+    ):
+        runner.run(
+            PublicationService(factory, store).publish_generation(
+                manifest, expected_catalog_revision=0
+            )
+        )
+    with Session(engine) as s:
+        catalog = s.get(KnowledgeGenerationCatalog, 1)
+        assert (catalog.revision, catalog.current_generation_id) == (0, previous)
+        assert s.get(IndexGeneration, previous).state == "published"
+        assert s.get(IndexGeneration, generation).state == "ready"
+    if fault == "linked_base":
+        assert sentinel.read_bytes() == b"untouched"

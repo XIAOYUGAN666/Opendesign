@@ -217,3 +217,79 @@ def test_visual_read_rejects_mime_spoof_and_symlink(tmp_path) -> None:
             expected_asset_sha256=image.sha256,
             max_bytes=1024,
         )
+
+
+@pytest.mark.parametrize(
+    "ancestor", ["artifacts", "base", "document", "canonical", "staging", "job"]
+)
+def test_linked_owned_ancestors_are_rejected_before_read_or_delete(tmp_path, ancestor) -> None:
+    import subprocess
+
+    store = ArtifactStore(tmp_path / "knowledge", max_source_bytes=1024)
+    ids, job = _ids(), uuid4()
+    external = tmp_path / "external"
+    external.mkdir()
+    sentinel = external / "sentinel"
+    sentinel.write_bytes(b"untouched")
+    root = store.root
+    paths = {
+        "artifacts": root / "artifacts",
+        "base": root / "artifacts" / str(ids.knowledge_base_id),
+        "document": root / "artifacts" / str(ids.knowledge_base_id) / str(ids.document_id),
+        "canonical": store.version_root(ids),
+        "staging": root / "staging",
+        "job": root / "staging" / str(job),
+    }
+    link = paths[ancestor]
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if link.exists():
+        link.rmdir()
+    if os.name == "nt":
+        subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link), str(external)], check=True, capture_output=True
+        )
+    else:
+        link.symlink_to(external, target_is_directory=True)
+    if ancestor in {"staging", "job"}:
+        if ancestor == "staging":
+            (external / str(job)).mkdir()
+        with pytest.raises(ArtifactStoreError):
+            store.discard_job_staging(job)
+    else:
+        suffix = paths["canonical"].relative_to(link)
+        target = external / suffix / "derived" / "body"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"body")
+        import hashlib
+
+        from src.modules.knowledge.artifacts.store import ArtifactReference
+
+        reference = ArtifactReference(
+            ids, PurePosixPath("derived/body"), 4, hashlib.sha256(b"body").hexdigest()
+        )
+        with pytest.raises(ArtifactStoreError):
+            store.open_verified(reference)
+        with pytest.raises(ArtifactStoreError):
+            store.delete_version_tree(ids)
+    assert sentinel.read_bytes() == b"untouched"
+
+
+@pytest.mark.parametrize("anchor", ["knowledge", "corpus"])
+def test_linked_corpus_anchor_is_rejected(tmp_path, anchor) -> None:
+    import subprocess
+
+    external = tmp_path / "outside"
+    external.mkdir()
+    sentinel = external / "sentinel"
+    sentinel.write_bytes(b"untouched")
+    link = tmp_path / ("knowledge" if anchor == "knowledge" else "corpus")
+    if os.name == "nt":
+        subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link), str(external)], check=True, capture_output=True
+        )
+    else:
+        link.symlink_to(external, target_is_directory=True)
+    root = link if anchor == "knowledge" else link / "knowledge"
+    with pytest.raises(ArtifactStoreError):
+        ArtifactStore(root, max_source_bytes=1024)
+    assert sentinel.read_bytes() == b"untouched"

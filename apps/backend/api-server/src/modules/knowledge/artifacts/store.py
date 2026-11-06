@@ -81,14 +81,39 @@ class ArtifactStore:
     ) -> None:
         if max_source_bytes < 1 or reserve_multiplier < 1:
             raise ValueError("artifact budgets must be positive")
-        self.root = root.resolve()
+        self.root = Path(os.path.abspath(root))
         if self.root.name.casefold() != "knowledge":
             raise ValueError("artifact root must be the dedicated knowledge directory")
         self.max_source_bytes = max_source_bytes
         self._free_bytes = free_bytes or (lambda path: shutil.disk_usage(path).free)
         self.reserve_multiplier = reserve_multiplier
+        self._guard_owned_path(self.root)
         for name in ("artifacts", "staging", "quarantine"):
+            self._guard_owned_path(self.root / name)
             _filesystem_path(self.root / name).mkdir(parents=True, exist_ok=True)
+
+    def _guard_owned_path(self, target: Path) -> None:
+        """Reject links before resolution, then require the target inside the corpus."""
+        try:
+            parts = target.relative_to(self.root.parent).parts
+            current = self.root.parent
+            for segment in (None, *parts):
+                if segment is not None:
+                    current /= segment
+                try:
+                    metadata = current.lstat()
+                except FileNotFoundError:
+                    continue
+                if stat.S_ISLNK(metadata.st_mode) or getattr(
+                    metadata, "st_file_attributes", 0
+                ) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0):
+                    raise ArtifactStoreError("artifact path links are forbidden")
+            resolved_root = self.root.resolve()
+            resolved_target = target.resolve()
+            if resolved_target != resolved_root and resolved_root not in resolved_target.parents:
+                raise ArtifactStoreError("artifact path escapes corpus")
+        except (OSError, ValueError):
+            raise ArtifactStoreError("artifact path unavailable") from None
 
     def version_root(self, ids: ArtifactIds) -> Path:
         return (
@@ -318,6 +343,8 @@ class ArtifactStore:
             _filesystem_path(self.root / "staging" / str(job_id)).rmdir()
 
     def discard_job_staging(self, job_id: UUID) -> None:
+        candidate = self.root / "staging" / str(job_id)
+        self._guard_owned_path(candidate)
         staging_root = (self.root / "staging").resolve()
         candidate = staging_root / str(job_id)
         if candidate.is_symlink():
@@ -377,6 +404,8 @@ class ArtifactStore:
     def open_verified(self, reference: ArtifactReference) -> BinaryIO:
         relative = validate_relative_path(reference.relative_path)
         path = self.version_root(reference.ids).joinpath(*relative.parts)
+        self._guard_owned_path(path)
+        _require_private_regular_file(self.version_root(reference.ids), path)
         source = _filesystem_path(path).open("rb")
         digest = hashlib.sha256()
         size = 0
@@ -412,6 +441,8 @@ class ArtifactStore:
         version_root = self.version_root(ids)
         manifest_path = version_root / "manifests" / "publication.json"
         asset_path = version_root.joinpath(*relative.parts)
+        self._guard_owned_path(manifest_path)
+        self._guard_owned_path(asset_path)
         _require_private_regular_file(version_root, manifest_path)
         _require_private_regular_file(version_root, asset_path)
         try:
@@ -460,6 +491,7 @@ class ArtifactStore:
             raise ArtifactStoreError("visual asset unavailable") from None
 
     def delete_version_tree(self, ids: ArtifactIds) -> None:
+        self._guard_owned_path(self.version_root(ids))
         artifacts_root = (self.root / "artifacts").resolve()
         target = self.version_root(ids).resolve()
         expected = (

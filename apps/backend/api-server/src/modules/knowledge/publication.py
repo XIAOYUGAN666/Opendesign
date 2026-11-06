@@ -13,9 +13,9 @@ from src.modules.knowledge.artifacts.store import (
     ArtifactReference,
     ArtifactStore,
     ArtifactStoreError,
-    _require_private_regular_file,
 )
 from src.modules.knowledge.models import (
+    CanonicalBlock,
     CanonicalRevision,
     GenerationCanonicalRevision,
     IndexGeneration,
@@ -60,8 +60,6 @@ class PublicationService:
                 artifact.sha256,
             )
             try:
-                root = self.store.version_root(ref.ids)
-                _require_private_regular_file(root, root.joinpath(*ref.relative_path.parts))
                 with self.store.open_verified(ref):
                     pass
             except (ArtifactStoreError, OSError, ValueError):
@@ -136,6 +134,27 @@ class PublicationService:
                     for item in artifacts
                 ):
                     raise GenerationNotReady("canonical manifest integrity is not established")
+            for canonical_id, _source_id in rows:
+                source, _canonical = sources[(canonical_id, _source_id)]
+                blocks = (
+                    await session.scalars(
+                        select(CanonicalBlock).where(
+                            CanonicalBlock.canonical_revision_id == canonical_id
+                        )
+                    )
+                ).all()
+                for block in blocks:
+                    if not any(
+                        item.knowledge_base_id == source.knowledge_base_id
+                        and item.document_id == source.document_id
+                        and item.version_id == canonical_id
+                        and item.relative_path == block.artifact_ref
+                        and item.sha256 == block.content_sha256
+                        for item in manifest.asset_refs
+                    ):
+                        raise GenerationNotReady(
+                            "canonical block body integrity is not established"
+                        )
             for artifact in manifest.asset_refs:
                 source_id = owners.get(
                     (artifact.knowledge_base_id, artifact.document_id, artifact.version_id)
