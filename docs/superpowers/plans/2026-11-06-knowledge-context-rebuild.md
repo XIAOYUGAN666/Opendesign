@@ -2,20 +2,20 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 从单本原生 PDF 建立结构化与页面/区域视觉双通道，实现可溯源、可恢复的检索研究及主智能体多模态上下文交付。
+**Goal:** 面向 MinerU 精准云 API 支持的全部文档类型建立结构化与来源视觉双通道，实现可溯源、可恢复的摄取、检索研究及主智能体多模态上下文交付；指定 PDF 仅为真实业务验收样本。
 
 **Architecture:** API Server 独占摄取、canonical evidence、Qdrant、百炼 adapter、版本/可见性与研究读快照。Agent Server 以官方 StateGraph/CompiledSubAgent 规划研究并交付 KnowledgeContext，父子 model middleware 临时注入真实图像。Desktop/Tauri 沿既有 UI、原生文件选择和 lifecycle 接口接通，不建立第二运行时。
 
 **Tech Stack:** Python/FastAPI/PostgreSQL/Qdrant Docker、MinerU 云 API、百炼北京 embedding/rerank、LangGraph/Deep Agents/OpenAI Responses、Next.js/assistant-ui/Tauri、pytest/Jest、Tauri MCP。
 
-**Spec:** [知识上下文设计 V7](../specs/2026-11-06-knowledge-multimodal-read-design.md)。必须同时阅读；本文是待执行计划，所有复选框初始未完成。
+**Spec:** [知识上下文设计 V8](../specs/2026-11-06-knowledge-multimodal-read-design.md)。必须同时阅读；本文是待执行计划，实施任务尚未完成。
 
 ## Global Constraints
 
-- 型号固定：MinerU 云 `vlm`；`text-embedding-v4` / 2048；`qwen3-vl-embedding` / 2560；`qwen3-rerank`；`qwen3-vl-rerank`；知识子图 `gpt-6-luna` / `reasoning.effort=medium` / Responses。不提供子模型选择，不自动升级型号/档位。
+- 型号固定：MinerU 精准云 API 非 HTML 使用 `vlm`、HTML 使用 `MinerU-HTML`；`text-embedding-v4` / 2048；`qwen3-vl-embedding` / 2560；`qwen3-rerank`；`qwen3-vl-rerank`；知识子图 `gpt-6-luna` / `reasoning.effort=medium` / Responses。覆盖云端全部支持格式，不以本地开源版/轻量接口列表冒充云支持。不提供子模型选择，不自动升级型号/档位。
 - 百炼北京业务空间 `ws-sxgonkqqich0792u`；API 私有 `.env.bailian.local` 的 `DASHSCOPE_API_KEY` 已填写。禁止读取后打印、进入提交、模型、WebView、trace。费用由平台控制，只设技术边界并记录安全使用量。
 - Qdrant full-text BM25 `multilingual` + `scoring=true` + exact fields；服务端最低 v1.20.0。已查运行 `qdrant_opendesign` v1.19.1，实施时核验最新稳定版并锁镜像 digest/SDK lock，不能依赖浮动 latest。无本地模型/FastEmbed 推理。
-- 唯一真实入库样本是用户指定资料目录中的 `胶合木设计手册（2025版）.pdf`；路径由原生选择器提交，仅本地操作者持有。不得批量导入其余七本 PDF 或 Markdown。原件不删除、不改写；跨文档和其他格式只使用隔离合成 fixtures。
+- 唯一真实业务入库样本是用户指定资料目录中的 `胶合木设计手册（2025版）.pdf`；路径由原生选择器提交，仅本地操作者持有。不得批量导入其余七本 PDF 或 Markdown。原件不删除、不改写。其他格式使用隔离合成 fixtures，但必须运行真实 MinerU API 和原生应用测试，不能仅 mock 解析即宣称支持。
 - 开发态允许删除本应用旧测试知识及派生记录；不兼容旧检索实现、旧 schema、旧 provider fallback。保留新系统代际一致性/恢复能力；不能误删业务数据库、历史聊天、其他 Docker 资源、API keys 或用户已有变更。
 - 正常发布和清理的权威 owner 为 API，Agent 不直连 Qdrant/私有 artifact。保持现有 action gate、auth、scope、tool-call 配对与官方 checkpoint，不复制 runtime。
 - 主分支发布目标唯一为 `origin/005-desktop-agent-product`。每个任务完成即检查、独立 commit、push、远端 SHA 核验，不等全部任务完成才推送；不 force push、不全量 stage。
@@ -65,7 +65,7 @@
 - [x] 核对业务空间、单文件测试、每任务推送及清理边界已纳入 spec/plan。
 - [x] 自查 spec §1–13 与下方任务映射；确认所有 API/Agent 接口均有定义与消费任务。
 - [x] 运行 docs checker 与本次文件 whitespace 检查；不重复运行未改代码的业务测试。既有 checker 自测 fixture 缺文件问题不视为新方案通过证据。
-- [ ] 仅提交 spec + plan：`docs: plan knowledge context rebuild`，按步骤 P 的推送规则发布至 005。
+- [x] 仅提交 spec + plan：`docs: plan knowledge context rebuild`，已以 `accdcf38` 推送至 005 并核对远端 SHA；本次格式范围修订另作独立文档提交。
 
 ## Task 1：北京云 adapter 与明确配置加载
 
@@ -100,6 +100,18 @@
 - [ ] 重跑 GREEN，补损坏/密码/超限、HTML 外部资源不自动请求、宏/公式不执行测试。整页渲染不引入本地推理模型。
 - [ ] 步骤 P；commit `feat(knowledge): unify structured and visual representations`。
 
+## Task 3A：MinerU 全格式适配与原生来源语义
+
+**Files:** 新建 `API/src/modules/knowledge/representation/formats.py`、`office.py`、`html.py`、`images.py`；修改 `provider_policy.py`、`ingestion/sources/local_file.py`、`ingestion/sources/url.py`、`integrations/mineru.py`、`ingestion/stages/parse.py`、`normalize.py`、`previews.py`、`scripts/export_knowledge_openapi.py`；新建 `API/tests/unit/modules/knowledge/test_format_capabilities.py`、`test_format_normalization.py`、`API/tests/compatibility/knowledge/test_mineru_format_matrix.py`。
+**Interfaces:** API 定义 `FormatCapability(extension, mime_types, parser_route, source_location_kind, visual_capability, validation_status)`；`resolve_format(name: str, signature: bytes) -> FormatCapability`；`normalize_format_output(source: SourceRevision, output: ParserOutput, capability: FormatCapability) -> CanonicalRevision`。`ParserOutput` 为按实际云结果区分的 typed union；T3 builder 消费统一 canonical，不假定都有 page/bbox。
+
+- [ ] 写参数化失败测试覆盖 `.pdf/.png/.jpg/.jpeg/.jp2/.webp/.gif/.bmp/.doc/.docx/.ppt/.pptx/.xls/.xlsx/.html`：HTML 路由为 `MinerU-HTML`，其余为 `vlm`；伪造后缀拒绝、别名单独验证、混合批次分路后 ID 不串绑。
+- [ ] 写 `test_spreadsheet_preserves_sheet_range_formula_and_cached_value`、`test_slide_objects_and_notes_coverage`、`test_word_paragraph_survives_render_mapping`、`test_html_anchor_and_assets_do_not_execute_external_content`、`test_gif_unparsed_frames_are_coverage_gap`；缺失来源信息返回 unknown/partial，不能伪造成功。
+- [ ] API 运行 `uv run --frozen pytest -q tests/unit/modules/knowledge/test_format_capabilities.py tests/unit/modules/knowledge/test_format_normalization.py`，确认 RED 后实现 format registry、专用输出 normalizer/来源视觉适配；XLS/XLSX 保留单元格语义，不把打印页当源位置。
+- [ ] 重跑 GREEN。生成能力响应供 picker/UI 共用，避免后缀名单漂移。旧 DOC/PPT/XLS 与现代格式均使用有效样本，不能改扩展名冒充；URL 来源沿既有安全入口和原件快照，不跟随文档指令请求外链。
+- [ ] 用显式 opt-in `RUN_KNOWLEDGE_LIVE=1` 执行 `uv run --frozen pytest -q tests/compatibility/knowledge/test_mineru_format_matrix.py`：逐扩展名合成样本真实提交/轮询/下载/normalize；记录格式、parser版本、结构与视觉覆盖，不打印凭据/CDN授权URL。不支持的官方新增格式记录差距并补适配，不能静默缩小全格式目标。
+- [ ] 步骤 P；commit `feat(knowledge): support MinerU cloud document format matrix`。后续 T4/T6/T7/T9 均以每个格式族的 canonical fixture 做参数化测试，确保不仅解析成功，还能索引、精读和交付。
+
 ## Task 4：新 Qdrant schema 与 durable ingestion 接通
 
 **Files:** 修改 `API/src/modules/knowledge/integrations/qdrant.py`、`ingestion/stages/embed.py`、`indexing.py`、`ingestion/pipeline.py`、`worker.py`、`composition.py`；测试 `API/tests/unit/modules/knowledge/test_new_index_profile.py`、`API/tests/integration/test_knowledge_ingestion_recovery.py`。
@@ -130,6 +142,7 @@
 - [ ] 写 `test_exact_page_skips_embedding`、`test_printed_page_ambiguity_returns_candidates`、`test_long_table_cursor_no_gap_or_duplicate`、`test_count_evidence_not_representation`、`test_read_checks_current_visibility`。
 - [ ] API 运行 `uv run --frozen pytest -q tests/unit/modules/knowledge/test_knowledge_read_browse.py tests/integration/test_knowledge_read_auth.py` 验证 RED。
 - [ ] 实现目录/精读/邻接/有限聚合；逐项安全引用取图，不接受模型路径/任意URL/任意SQL。研究 context 由 runtime 注入，HTTP 只允许既有 Agent principal。现有 exporter 只导出 public/Tauri internal router，须为 `agent_knowledge_router` 新增独立 `schema/knowledge-agent.openapi.json` 导出，生成 Agent consumer/check 模式；不把私有认证数据加入 schema。
+- [ ] 参数化验证 Word 章节/段落、PPT 幻灯片/对象、Excel 工作表/单元格、HTML anchor 和图片区域的 read/browse；无固定页格式不能被要求提供 PDF 页码，聚合保留计数口径和原始值。
 - [ ] GREEN；API `uv run python scripts/export_knowledge_openapi.py --check`，Agent `uv run python scripts/generate_knowledge_contracts.py --check`；schema 变化同步消费者，无旧 DTO 双轨。
 - [ ] 步骤 P；commit `feat(knowledge): add scoped read and browse contracts`。
 
@@ -179,16 +192,17 @@
 
 ## Task 11：Desktop 原生状态及证据呈现
 
-**Files:** 修改 `DESKTOP/src/components/knowledge/knowledge-page.tsx`、`shared/status-badge.tsx`、`reader/document-reader.tsx`、`src/lib/api-server/knowledge-client.ts`、`src/components/chat/task-presentation.tsx`；新建 `src/components/chat/knowledge-context.tsx` 及 `__tests__/knowledge-context.test.tsx`；更新 generated knowledge contracts。
+**Files:** 修改 `DESKTOP/src/components/knowledge/knowledge-page.tsx`、`shared/status-badge.tsx`、`reader/document-reader.tsx`、`reader/source-preview.tsx`、`src/lib/api-server/knowledge-client.ts`、`src/components/chat/task-presentation.tsx`、`src-tauri/src/knowledge/commands.rs`；新建 `src/components/chat/knowledge-context.tsx` 及 `__tests__/knowledge-context.test.tsx`；更新 generated knowledge contracts。
 **Interfaces:** `KnowledgeContextView({ context, sourceStatus }: KnowledgeContextViewProps)` 只投影 Agent 生成 schema；使用既有 task call ID/只读子会话，无第二状态 store。API 摄取状态由生成 DTO 驱动。
 
 - [ ] 写 Jest：`renders_partial_ingestion_without_ready_claim`、`renders_sources_conditions_gaps_and_revoked_state`、`does_not_expose_internal_json_or_local_path`，无子模型选择器。
 - [ ] Desktop `pnpm test -- --runInBand src/components/chat/__tests__/knowledge-context.test.tsx src/components/knowledge` 验证 RED。
 - [ ] 使用现有 assistant-ui/shadcn 扩展点实现；修改前逐 hunk 避开已有 knowledge-page/document-reader 用户变更。源图预览沿现有受控读取，禁止通用文件读取 IPC。
+- [ ] UI/picker 消费 T3A 生成的能力列表，核查原生 `pick_knowledge_files` 的拥有文件并修改其名单来源；按 typed location 呈现页、幻灯片、工作表/单元格或章节，不将非 PDF 送入 pdfjs。测试允许格式、准确定位、不可预览时结构阅读仍可用，Tauri 改动执行完整 Rust gate。
 - [ ] `pnpm run generate:knowledge-contracts`、`pnpm run check:knowledge-contracts`、focused Jest GREEN；类型/构建检查。浏览器测试只作为补充。
 - [ ] 步骤 P；commit `feat(desktop): present knowledge coverage and evidence`。
 
-## Task 12：授权开发库重建、单文件入库与 Tauri MCP 验收
+## Task 12：开发库重建、单书业务与全格式 Tauri MCP 验收
 
 **Files:** 修改既有 `API/scripts/reset_knowledge_dev_data.py`（如确有缺失，复用删除 owner）；新建 `DESKTOP/tests/e2e/knowledge-context-tauri-checklist.md`，长期 testing/setup 文档同步。
 **Interfaces:** 不新增测试专用产品入口；应用原生 picker→API→worker→Qdrant→Agent 是唯一验收链路。现有脚本先读取参数与安全校验，再使用已授权测试 scope；不手写跨库盲删。
@@ -198,8 +212,9 @@
 - [ ] 用 Tauri MCP `driver_session` 连接运行中的真实应用，通过 `ipc_get_backend_state`/`manage_window` 确认应用和窗口；端口由当前启动信息发现，不把 9223 写成必然。连接失败先用 `get_setup_instructions` 排查已安装 bridge，不改成浏览器假验收。
 - [ ] 用 MCP WebView 操作打开原生选择器，只有系统文件对话框必要时用 Computer Use 选择指定手册。核对恰好一份入库、来源 hash、页/块/视觉覆盖和 ready/partial 原因；不可用 JS 注入假响应。
 - [ ] 从真实 Composer 发起：第6页办公楼图片、指定公式及符号/条件、跨页表格、全文导航/枚举、无答案、多轮追问。页标签以原件核对，不能预先假定截图页号正确。用 MCP DOM/截图、受控请求计数和 evidence IDs 共同证明子/父实际接收图像。
+- [ ] 在隔离测试知识库通过同一 Tauri MCP 原生流程导入 T3A 有效合成样本，至少每种格式族验证一条“上传→解析→索引→精确读取/检索→子/父交付”真实链路；所有扩展名的云提交能力由 T3A 逐项证明。Word/PPT/Excel/HTML/图片分别核对来源与图表内容，不以 PDF 通过抵消其他族失败；隔离样本不扩大用户真实资料导入范围。
 - [ ] 验证取消、重启恢复、相同来源重入库幂等、删除/禁用和图像不可用。破坏性场景使用隔离合成资料；手册作为交付后的有效测试知识保留，不因“清垃圾”删除。
-- [ ] 记录 live provider、真实 Tauri、合成失败测试各自证据与限制；若 native 未通过，任务不得记为完成。步骤 P；commit `test(knowledge): verify native single PDF retrieval workflow`。
+- [ ] 记录 live provider、真实 Tauri、格式矩阵及合成失败测试各自证据与限制；若 native 或受支持格式主链路未通过，任务不得记为完成。步骤 P；commit `test(knowledge): verify native multi-format context workflow`。
 
 ## Task 13：质量验收与部署 profile 定稿
 
@@ -207,6 +222,7 @@
 **Interfaces:** gold 仅保存安全文件标识/hash/页区域与问题/必要证据定位，不提交整本 PDF/完整解析正文；`evaluate_context(run: EvaluatedResearch, gold: GoldCase) -> QualityReport` 属评测，不进入产品 runtime。
 
 - [ ] 建立单书真实人工核对题及隔离合成题，覆盖 spec 查询类型/模态；单书 held-out 按章节与近重复问题组隔离，不声称跨文档泛化。200–500 是启动建议，不为凑数量伪造人工 gold。
+- [ ] 增加按格式族分层报告：MinerU 解析结构保真、可定位证据召回、完整读取与父上下文交付；数值/单位/表头、文档章节、幻灯片/单元格定位分别设 deterministic gate。云支持格式有未接通项即记未完成，不降低为“仅 PDF 发布”。
 - [ ] API `uv run --frozen pytest -q tests/evaluation/knowledge_retrieval`，Agent `uv run python -m pytest -q tests/evals/test_knowledge_retrieval_eval.py`；分别报告解析、ANN exact、candidate Recall、排序、条件完整性、父上下文/最终答案，不能单一平均分掩盖失败。
 - [ ] 消融候选50/100/200、词法/dense/visual、RRF/DBSF、rerank和邻接展开；据此冻结 profile 参数/技术预算/并发/P95 目标。Recall@100 目标总体≥0.95、主要子类≥0.90，枚举/权限/公式单位关键项按 spec 独立 gate；未达标修正后重跑受影响项，不换贵模型掩盖。
 - [ ] 最终 Tauri MCP 复验冻结 profile 下真实单书用例；不复用旧 profile 的通过记录。记录成本用量但不追加预算选择。
@@ -228,7 +244,7 @@
 | Spec 范围 | 任务 |
 | --- | --- |
 | 目标、开发替换、唯一测试文件 | T0、T12、T14 |
-| 结构/视觉摄取、类型、来源、统一修订 | T2–T4 |
+| 结构/视觉摄取、全部云格式、原生来源、统一修订 | T2、T3、T3A、T4；T6/T9/T11/T12/T13 跨格式消费与验收 |
 | 北京配置、模型、Qdrant、版本及能力 | T1、T4、T12 |
 | 精确/语义/视觉/枚举、多阶段排序 | T6–T8 |
 | 子图、充分性、主子上下文和临时图片 | T8–T10 |
@@ -236,4 +252,4 @@
 | UI、真实 Tauri、质量 gate | T11–T13 |
 | 每任务远端发布、全部完成清理 | 所有任务步骤 P、T14 |
 
-实施依赖顺序 T1→T2→T3→T4→T5→T6→T7→T8→T9→T10→T11→T12→T13→T14；不得把跨 owner 未接通的任务误记为完整产品上线。任务独立提交允许审查和恢复，但最终完成必须同时满足 spec gate、真实 Tauri/provider、无旧兼容 runtime、本次垃圾清理及远端 SHA 核对。任何外部 gate 未运行或失败均显式报告，不能以计划中的复选框代替测试事实。
+实施依赖顺序 T1→T2→T3→T3A→T4→T5→T6→T7→T8→T9→T10→T11→T12→T13→T14，共15个实施任务；不得把跨 owner 未接通的任务误记为完整产品上线。任务独立提交允许审查和恢复，但最终完成必须同时满足 spec gate、全格式真实 Tauri/provider、无旧兼容 runtime、本次垃圾清理及远端 SHA 核对。任何外部 gate 未运行或失败均显式报告，不能以计划中的复选框代替测试事实。
