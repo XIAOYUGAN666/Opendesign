@@ -111,3 +111,15 @@ session advisory claim 必须在同一物理连接解锁，不能先 commit 将�
 支持单段 Range；HTML 不加载外链或执行文档脚本。原始路径和私有向量缓存不进入 public DTO。
 
 依据 [ADR 0008](../../../../docs/architecture/adr/0008-use-operator-managed-postgresql-for-phase-1.md)，开发 migration 使用 operator-managed local PostgreSQL 18 的 `opendesign` database。它的 connection URL 只存在于 ignored local `.env`。integration test 通过 shell-only maintenance URL 在同一 instance 创建和删除 `api_server_test_<UUID>` 临时 database；fixture 拒绝将测试指向应用 database。Phase 3 real Tauri acceptance 使用独立的一次性容器/数据库和 Tauri app-local private data dir，未迁移或写入正式 database，完成后也未留下 `workspace-sync` 测试 blob。api-server、Tauri 和版本控制均不负责 PostgreSQL provisioning、credential、backup 或 restore。
+
+### Beijing provider preparation
+
+The API owns private Beijing Model Studio settings and a direct HTTP adapter for
+`text-embedding-v4` (2048), `qwen3-vl-embedding` (2560), `qwen3-rerank` and
+`qwen3-vl-rerank`. The API-root `.env` and `.env.bailian.local` are resolved
+independently of the process working directory, with process environment taking
+precedence. Image bytes are validated and passed as HTTPS inline data only for
+the duration of a call. This adapter is preparation for the new knowledge stack;
+the existing worker and its readiness remain on their existing integration bundle
+until the later production wiring. An explicit synthetic live probe verifies the
+four provider contracts, not end-to-end knowledge retrieval.

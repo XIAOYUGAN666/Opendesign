@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, Self
 from uuid import UUID
@@ -21,6 +21,26 @@ from src.modules.knowledge.integrations.mineru import (
 
 if TYPE_CHECKING:
     from src.modules.knowledge.integrations.qdrant import KnowledgePoint, PointVerification
+
+
+@dataclass(frozen=True, slots=True)
+class EmbeddingInput:
+    id: str
+    text: str | None = field(default=None, repr=False)
+    image: bytes | None = field(default=None, repr=False)
+    mime_type: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class EmbeddingBatch:
+    vectors: dict[str, tuple[float, ...]]
+    failures: dict[str, str]
+
+
+@dataclass(frozen=True, slots=True)
+class RerankBatch:
+    scores: dict[str, float]
+    failures: dict[str, str]
 
 
 class EmbeddingUsage(BaseModel):

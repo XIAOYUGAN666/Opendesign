@@ -24,7 +24,14 @@ def resolve_api_server_data_dir(value: str | None) -> Path:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="forbid", enable_decoding=False)
+    model_config = SettingsConfigDict(
+        env_file=(
+            Path(__file__).resolve().parents[3] / ".env",
+            Path(__file__).resolve().parents[3] / ".env.bailian.local",
+        ),
+        extra="forbid",
+        enable_decoding=False,
+    )
 
     database_url: SecretStr
     api_server_public_token: SecretStr
@@ -41,6 +48,9 @@ class Settings(BaseSettings):
     api_server_environment: Literal["development", "production"] = "development"
     api_server_allowed_origins: tuple[str, ...]
     api_server_allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost", "testserver")
+    dashscope_api_key: SecretStr | None = None
+    knowledge_bailian_workspace_id: Literal["ws-sxgonkqqich0792u"] = "ws-sxgonkqqich0792u"
+    knowledge_bailian_region: Literal["cn-beijing"] = "cn-beijing"
     mineru_token: SecretStr | None = None
     knowledge_mineru_proxy_url: SecretStr | None = None
     knowledge_mineru_cdn_addresses: tuple[str, ...] = ()
@@ -97,6 +107,7 @@ class Settings(BaseSettings):
         return self
 
     @field_validator(
+        "dashscope_api_key",
         "mineru_token",
         "openai_api_key",
         "openrouter_api_key",
@@ -162,6 +173,10 @@ class Settings(BaseSettings):
         ):
             raise ValueError("Qdrant URL must be an unambiguous loopback HTTP origin")
         return value
+
+    @property
+    def knowledge_bailian_configured(self) -> bool:
+        return bool(self.dashscope_api_key)
 
     @property
     def knowledge_ingestion_configured(self) -> bool:
