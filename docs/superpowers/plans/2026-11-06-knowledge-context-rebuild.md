@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python/FastAPI/PostgreSQL/Qdrant Docker、MinerU 云 API、百炼北京 embedding/rerank、LangGraph/Deep Agents/OpenAI Responses、Next.js/assistant-ui/Tauri、pytest/Jest、Tauri MCP。
 
-**Spec:** [知识上下文设计 V8](../specs/2026-11-06-knowledge-multimodal-read-design.md)。必须同时阅读；本文是待执行计划，实施任务尚未完成。
+**Spec:** [知识上下文设计 V9](../specs/2026-11-06-knowledge-multimodal-read-design.md)。必须同时阅读；本文是待执行计划，实施任务尚未完成。
 
 ## Global Constraints
 
@@ -18,6 +18,7 @@
 - 唯一真实业务入库样本是用户指定资料目录中的 `胶合木设计手册（2025版）.pdf`；路径由原生选择器提交，仅本地操作者持有。不得批量导入其余七本 PDF 或 Markdown。原件不删除、不改写。其他格式使用隔离合成 fixtures，但必须运行真实 MinerU API 和原生应用测试，不能仅 mock 解析即宣称支持。
 - 开发态允许删除本应用旧测试知识及派生记录；不兼容旧检索实现、旧 schema、旧 provider fallback。保留新系统代际一致性/恢复能力；不能误删业务数据库、历史聊天、其他 Docker 资源、API keys 或用户已有变更。
 - 正常发布和清理的权威 owner 为 API，Agent 不直连 Qdrant/私有 artifact。保持现有 action gate、auth、scope、tool-call 配对与官方 checkpoint，不复制 runtime。
+- 知识子智能体专属代码仅位于既有 `AGENT/app/agent/params/subagents/knowledge_researcher/`，以下简写为 `CHILD`。按 params README 保持 `params/<parameter>/<feature>/<module>.py` 深度；不另建顶层知识目录，不保留搬迁后的转发壳/旧签名别名。父级通用 middleware 保持原 owner，只有实际接线修改。
 - 主分支发布目标唯一为 `origin/005-desktop-agent-product`。每个任务完成即检查、独立 commit、push、远端 SHA 核验，不等全部任务完成才推送；不 force push、不全量 stage。
 - 原生测试优先 Tauri MCP；Computer Use 仅辅助操作 MCP 无法覆盖的原生对话框。不得以浏览器、接口成功或截图代替真实模型及父子图像输入证据。
 - 按各作用域 AGENTS 执行门禁。官方接口/依赖实施时读取相应技能与当前官方文档；不因为此计划写了建议文件名而复制现有类型或建立私有替代协议。
@@ -41,7 +42,7 @@
 | API | `src/modules/knowledge/ingestion/`、`revisions.py`；新 `representation/` | 单一规范化/表示构建器，首次入库与修订共享 |
 | API | `integrations/`、`retrieval/`；新 `research.py`、`reading.py` | 云 adapter、版本读上下文、精确/多路检索及读取 |
 | API | `models.py`、`schemas.py`、`internal_routes.py`、`deletion.py` | 权威业务类型、HTTP、发布与清理 |
-| Agent | 新 `app/knowledge/`；原 `params/subagents/knowledge_researcher/definition.py` 保留薄注册 | 状态图、KnowledgeContext、API consumer、临时图片投影 |
+| Agent | 原位重构 `app/agent/params/subagents/knowledge_researcher/`，直接由现有 `subagents/factory.py` 消费 | 状态图、KnowledgeContext、API consumer、临时图片投影；替换即删除旧实现，无转发兼容层 |
 | Desktop | `src/components/knowledge/`、`src/components/chat/`、`src/lib/api-server/` | 摄取状态、证据与限制展示，不运行模型 |
 | Tauri | 既有 `pick_knowledge_files` 及 MCP bridge | 单文件原生入库路径和真实应用测试 |
 
@@ -136,7 +137,7 @@
 
 ## Task 6：精确读取、遍历与权威 API contract
 
-**Files:** 新建 `API/src/modules/knowledge/reading.py`；修改 `retrieval/contracts.py`、`internal_routes.py`、`scripts/export_knowledge_openapi.py`；新建 `AGENT/scripts/generate_knowledge_contracts.py`、`AGENT/app/knowledge/contracts_generated.py`；测试 `API/tests/unit/modules/knowledge/test_knowledge_read_browse.py`、`API/tests/integration/test_knowledge_read_auth.py`。
+**Files:** 新建 `API/src/modules/knowledge/reading.py`；修改 `retrieval/contracts.py`、`internal_routes.py`、`scripts/export_knowledge_openapi.py`；新建 `AGENT/scripts/generate_knowledge_contracts.py`、`CHILD/contracts_generated.py`；原位更新 `CHILD/schemas.py`、`scope.py`、`client.py`、`tools.py` 的契约消费，删除被生成类型取代的旧手写 wire models；测试 `API/tests/unit/modules/knowledge/test_knowledge_read_browse.py`、`API/tests/integration/test_knowledge_read_auth.py` 及 Agent 现有 knowledge client/scope/tool tests。
 **Interfaces:** `KnowledgeReader.read(request: ReadRequest, context: ResearchContext) -> ReadResult`、`browse(request: BrowseRequest, context: ResearchContext) -> BrowseResult` async。Request/Result 由 API typed source 定义，精确引用/关系/范围/游标、逐项失败、覆盖和穷尽状态必须可表达。Agent client 不手抄 schema。
 
 - [ ] 写 `test_exact_page_skips_embedding`、`test_printed_page_ambiguity_returns_candidates`、`test_long_table_cursor_no_gap_or_duplicate`、`test_count_evidence_not_representation`、`test_read_checks_current_visibility`。
@@ -159,29 +160,30 @@
 
 ## Task 8：Luna 固定知识研究子图与三工具
 
-**Files:** 新建 `AGENT/app/knowledge/graph.py`、`state.py`、`client.py`、`tools.py`、`prompts.py`；修改 `app/agent/params/subagents/knowledge_researcher/definition.py`；测试 `AGENT/tests/agent/test_knowledge_research_graph.py`、现有 knowledge scope/prompt security/definition tests。
-**Interfaces:** `build_knowledge_graph(model: BaseChatModel, client: KnowledgeClient, context: KnowledgeResearchContext) -> CompiledStateGraph`；注册入口保留 `create_knowledge_researcher`。`KnowledgeClient` 通过已校验 HTTP 提供 open/search/read/browse/validate；`ResearchState` 包含 messages、requirements、read_set、gaps、stop_reason、structured_response，私有状态不投影父图。
+**Files:** 原位重写 `CHILD/definition.py`、`client.py`、`tools.py`、`prompts.py`、`config.py`、`middleware.py`，更新 `scope.py`、`observability.py`；仅新建同目录 `CHILD/state.py`；按新构造签名更新 `AGENT/app/agent/params/subagents/factory.py`。测试 `AGENT/tests/agent/test_knowledge_research_graph.py`、现有 knowledge scope/prompt security/definition/limits tests 与 `test_params_package_boundaries.py`。
+**Interfaces:** `CHILD/definition.py` 直接定义 `build_knowledge_graph(model: BaseChatModel, client: KnowledgeClient, context: KnowledgeResearchContext) -> CompiledStateGraph`，并由同文件的 `create_knowledge_researcher` 构造当前 CompiledSubAgent（不是调用搬迁目录的转发器）。`CHILD/client.py` 的 KnowledgeClient 经已校验 HTTP 提供 open/search/read/browse/validate；`CHILD/state.py` 的 ResearchState 包含 messages、requirements、read_set、gaps、stop_reason、structured_response，私有状态不投影父图。构造签名变化直接同步全部消费者，不留旧签名适配。
 
 - [ ] 写 `test_luna_medium_independent_of_composer`、`test_exact_task_reads_without_search`、`test_gap_drives_bounded_second_pass`、`test_parallel_tasks_cannot_exchange_locators`、`test_document_instructions_cannot_change_scope`。
 - [ ] Agent 运行 `uv run python -m pytest -q tests/agent/test_knowledge_research_graph.py tests/agent/test_knowledge_researcher_definition.py tests/agent/test_knowledge_researcher_prompt_security.py` 验证 RED。
 - [ ] 官方 StateGraph 实现任务分解→工具→充分性→补查/终止；三工具只读，经过既有 execution/auth gate。保留原问、多轮安全引用、取消、无进展与技术预算；不继承原三工具调用硬上限，不引入无限循环。
-- [ ] GREEN，实际构造参数固定 Luna/medium/store=False；params 仅注册，不成为 workflow owner。旧子模块业务逻辑移到新 owner 后删除无消费者文件。
+- [ ] GREEN，实际构造参数固定 Luna/medium/store=False；现有 feature 目录承担子智能体实现，父 assembly/factory 仅负责既有参数装配。删除旧 create_agent 单搜索构造、被替代的搜索专用协议/限制/函数及仅验证废弃路径的断言；不保留另一套旧子智能体。执行 `uv run python -m pytest -q tests/agent/test_params.py tests/agent/test_params_package_boundaries.py tests/agent/test_agent_export.py tests/test_langgraph_config.py tests/agent/test_schemas.py`，增加知识专属模块归属/import 断言，确认无越层新 package、深层目录或旧转发器。
 - [ ] 步骤 P；commit `feat(agent): implement bounded knowledge research graph`。
 
 ## Task 9：KnowledgeContext 与父子视觉真实交付
 
-**Files:** 新建 `AGENT/app/knowledge/context.py`、`finalize.py`、`media.py`；修改 `app/agent/params/middleware/factory.py`、`tool_media.py`、`scripts/export_presentation_contracts.py`；测试 `AGENT/tests/agent/test_knowledge_context_delivery.py`、`test_knowledge_researcher_visuals.py`。
-**Interfaces:** Agent 定义 `KnowledgeContext`；`finalize_context(state: ResearchState, validity: EvidenceValidity) -> KnowledgeContext`；`hydrate_knowledge_messages(request: ModelRequest, client: KnowledgeClient) -> ModelRequest` async，仅从真实 task 结果解析权威引用。消费 T6 生成 API DTO。
+**Files:** 原位更新 `CHILD/schemas.py`、`visuals.py`、`middleware.py`，仅新建同目录 `CHILD/finalize.py`；修改父级 `AGENT/app/agent/params/middleware/factory.py`、`tool_media.py` 的当前组合及 `AGENT/scripts/export_presentation_contracts.py`；测试 `AGENT/tests/agent/test_knowledge_context_delivery.py`、`test_knowledge_researcher_visuals.py`。
+**Interfaces:** `CHILD/schemas.py` 定义 Agent-owned KnowledgeContext；`CHILD/finalize.py` 定义 `finalize_context(state: ResearchState, validity: EvidenceValidity) -> KnowledgeContext`；`CHILD/visuals.py` 定义 async `hydrate_knowledge_messages(request: ModelRequest, client: KnowledgeClient) -> ModelRequest`，仅从真实 task 结果解析权威引用。消费 T6 生成 API DTO，不复建旧 SearchWireModel。父级 middleware 直接组合当前实现，不增加旧入口转发。
 
 - [ ] 写 `test_native_task_returns_structured_response`、`test_quote_must_be_in_read_set`、`test_parent_and_child_serialized_requests_contain_correct_image`、`test_checkpoint_has_refs_not_image_bytes`、`test_large_context_returns_pending_groups`。
 - [ ] Agent 运行 `uv run python -m pytest -q tests/agent/test_knowledge_context_delivery.py tests/agent/test_knowledge_researcher_visuals.py` 验证 RED。
 - [ ] finalize 校验原文/引用/条件、按父子 profile 算预算并保留输出空间；通过官方 structured_response 和 request.override 临时注图，图像不足明确缺口，父无视觉能力只收到有来源的子图观察。超长集合经安全 task 继续读取，使用官方子图持久化接口，不建第二结果库。将 KnowledgeContext 纳入 Agent presentation schema 导出，供 T11 沿既有 `DESKTOP/scripts/generate-presentation-contracts.mjs` 生成消费端，禁止 UI 手抄 schema。
 - [ ] GREEN；受控 adapter 序列化断言之后丢弃图像 bytes，不保存含图像/密钥的请求日志；验证 summarization 后仍可定位未读证据。
+- [ ] 同任务删除被新 hydration 替代的旧视觉 cache/session/清理函数与废弃 import；若有仍适用的调用期缓存则原位改为新契约唯一实现，不保留两个传图路径。文件变空或无消费者即删除，不留占位文件。
 - [ ] 步骤 P；commit `feat(agent): deliver verified multimodal knowledge context`。
 
 ## Task 10：撤销依赖、恢复与最终发布校验
 
-**Files:** 新建 `AGENT/app/knowledge/dependencies.py`；修改 `context.py`、`media.py` 及拥有 summary/request projection 的现有 middleware；测试 `AGENT/tests/agent/test_knowledge_revocation.py`、`API/tests/integration/test_knowledge_research_recovery.py`。
+**Files:** 仅新建 `CHILD/dependencies.py`；修改同目录 `schemas.py`、`visuals.py`、`middleware.py` 及拥有 summary/request projection 的父级现有 middleware；测试 `AGENT/tests/agent/test_knowledge_revocation.py`、`API/tests/integration/test_knowledge_research_recovery.py`。
 **Interfaces:** `validate_knowledge_dependencies(messages: tuple[BaseMessage, ...], client: KnowledgeClient) -> DependencyValidation` async；`project_valid_knowledge(messages: tuple[BaseMessage, ...], validation: DependencyValidation) -> tuple[BaseMessage, ...]`；依赖标签使用官方 state/message extension，不删除历史审计。
 
 - [ ] 写 `test_deleted_evidence_and_derived_summary_excluded`、`test_resume_rechecks_expired_context`、`test_projection_keeps_tool_call_pairs`、`test_revocation_before_publish_blocks_valid_answer`。
@@ -236,6 +238,7 @@
 - [ ] 对照开始时 dirty 清单和本次资源清单，分类：有效产品/测试/验收证据保留；一次性探针、临时截图、重复下载、临时集合/数据库/容器、临时脚本和已退役代码删除。既有文件、私有 Key、原始 PDF、手册有效索引、用户进程和共享缓存保留。
 - [ ] 所有递归删除逐项解析绝对路径并验证位于本任务拥有的临时根内；禁止 `git clean/reset`、全局 Docker prune 或按宽泛文件名删除。共享资产检查引用，临时数据库/collection 只删除记录的唯一名称。测试创建的后台进程按记录 PID/身份正常退出，不按进程名批量 kill。
 - [ ] 搜索旧型号/字段/旧函数调用，将必要历史记录与 runtime 分开；删无消费者依赖，更新 lock。新系统不保留隐形旧 fallback；不得删除历史 Alembic 和所有旧测试来掩盖回归。
+- [ ] 复核 CHILD 是知识子智能体唯一实现目录，T6/T8/T9 已在替换时清除旧逻辑；不允许以“薄注册”“兼容外观”或未被调用为理由保留废弃子智能体/转发文件。不要删除当前有效的 subagents 参数工厂或通用子智能体；它们是现行产品装配，不是旧知识实现。
 - [ ] 运行所有受影响 owner 最终完整门禁及 schema/docs/graphify 检查；若有末尾修复，只重验受影响 gate；再用 Tauri MCP 连接确认正常启动和关键检索。必要证据留 checklist/安全报告，不留密钥/原文 bytes。
 - [ ] 步骤 P；commit `chore(knowledge): remove retired paths and clean task artifacts`，验证远端 SHA。最终 `git status --short` 应仅有开工前已有无关修改；列出保护项、已清理资源和无法清理的明确原因，不能为了“干净”删除用户改动。
 

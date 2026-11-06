@@ -1,6 +1,6 @@
 # 知识上下文系统：摄取、Qdrant 检索与主子智能体交付重构
 
-状态：V8，产品覆盖 MinerU 云端官方支持的全部解析文档类型，单本 PDF 仅为真实业务验收样本；用户已确认总体方案、云端模型及北京地域、Luna / medium，并授权必要的 Qdrant 升级、旧测试知识清理和旧检索实现移除；未实施。2026-11-06。
+状态：V9，知识子智能体在既有所属目录内原位重构，替换即删除废弃实现；产品覆盖 MinerU 云端官方支持的全部解析文档类型，单本 PDF 仅为真实业务验收样本；模型、地域、升级及旧测试数据清理约束已确认；未实施。2026-11-06。
 
 本稿取代同路径 V1 的局部“检索＋精确读取”方案。用户已明确要求以质量和完整性优先，允许大幅重构整个上传与检索往返链路；不以最小改动为目标。2026-11-06 用户明确选择“结构化文档＋页面/区域视觉双通道、多阶段检索、Agent 检查证据充分性”及本稿总体链路。第 6、8 节的组合已选定，实测决定是否达到发布门槛；重新选型须另行明确决定，性能与质量数字不能提前写成已验证结果。
 
@@ -273,7 +273,9 @@ Query expansion、多查询和分解是有界策略，不每题无条件开启�
 
 ## 8. 知识子图与工具边界
 
-建议在 Agent Server 独立知识模块实现官方 StateGraph，再以 CompiledSubAgent 接入现有 Deep Agents task；params/subagents 只负责注册/适配，不放另一个运行时或 workflow router。无需复制 checkpoint、worker、task 并发或取消机制。
+知识子智能体全部专属实现归既有 `app/agent/params/subagents/knowledge_researcher/`，在该目录内使用官方 StateGraph 和 CompiledSubAgent；遵循 [params 目录规则](../../../apps/backend/agent-server/app/agent/params/README.md)的 feature 层级，不另设顶层知识 package 或迁出实现再留下转发壳。`definition.py` 原位构造新子图及 CompiledSubAgent，`subagents/factory.py` 继续作为现行官方 subagents 参数装配入口，直接消费新实现。复用现有 client/config/tools/prompts/scope/schemas/middleware/visuals/observability 的职责位置；必要的新模块平铺在同一 feature 目录，不增加横向 shared/services 或更深目录。官方子图构造属于 subagents 扩展点，不复制 checkpoint、worker、task 并发或取消运行时。
+
+无用的旧子智能体代码在对应替换任务内删除：包括旧协议模型、旧仅搜索流程、失效限制、旧图像传递路径和无消费者文件/依赖/断言；不保留旧工厂别名、旧签名转发或 fallback。现有有用文件可以原位改写，保留文件名不等于保留旧逻辑。父模型 middleware 的现行组合与通用 tool media 仍在各自 owner；知识专属实现引用该子智能体目录，不因主图消费就再建一套知识模块。目录与 import boundary 必须纳入验收。
 
 知识子图的默认及唯一产品配置固定为 `gpt-6-luna` / `medium`，通过官方 Responses 路径调用；不继承 Composer 主模型选择，不显示子智能体模型或推理档位选择器，也不自动切换到 Terra/Astra 或提高到 high/max。原配置为 Luna / low，实施只在该子图的权威配置处调整；保留官方 `store=False` 与本地 checkpoint 重建方式。模型暂不可用时按统一重试/partial/失败规则处理，不能以更昂贵模型兜底。提供测试依赖注入不等于开放产品手动选型。
 
