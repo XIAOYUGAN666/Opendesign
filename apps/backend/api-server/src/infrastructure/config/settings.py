@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from ipaddress import ip_address
 from pathlib import Path
 from secrets import compare_digest
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
+from dotenv import dotenv_values
 from pydantic import AnyHttpUrl, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -24,7 +26,37 @@ def resolve_api_server_data_dir(value: str | None) -> Path:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="forbid", enable_decoding=False)
+    model_config = SettingsConfigDict(
+        env_file=(
+            Path(__file__).resolve().parents[3] / ".env",
+            Path(__file__).resolve().parents[3] / ".env.bailian.local",
+        ),
+        extra="forbid",
+        enable_decoding=False,
+    )
+
+    def __init__(self, **values: Any) -> None:
+        files = values.get("_env_file", self.model_config.get("env_file"))
+        explicit = "dashscope_api_key" in values or any(
+            name.casefold() == "dashscope_api_key" for name in os.environ
+        )
+        if not explicit and isinstance(files, (tuple, list)) and len(files) == 2:
+
+            def secret(path: Path | str) -> str | None:
+                entries = dotenv_values(path)
+                return next(
+                    (
+                        value
+                        for name, value in reversed(entries.items())
+                        if name.casefold() == "dashscope_api_key"
+                    ),
+                    None,
+                )
+
+            first, second = secret(files[0]), secret(files[1])
+            if first and first.strip() and second and second.strip() and first != second:
+                raise ValueError("conflicting private dotenv configuration")
+        super().__init__(**values)
 
     database_url: SecretStr
     api_server_public_token: SecretStr
@@ -41,6 +73,9 @@ class Settings(BaseSettings):
     api_server_environment: Literal["development", "production"] = "development"
     api_server_allowed_origins: tuple[str, ...]
     api_server_allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost", "testserver")
+    dashscope_api_key: SecretStr | None = None
+    knowledge_bailian_workspace_id: Literal["ws-sxgonkqqich0792u"] = "ws-sxgonkqqich0792u"
+    knowledge_bailian_region: Literal["cn-beijing"] = "cn-beijing"
     mineru_token: SecretStr | None = None
     knowledge_mineru_proxy_url: SecretStr | None = None
     knowledge_mineru_cdn_addresses: tuple[str, ...] = ()
@@ -97,6 +132,7 @@ class Settings(BaseSettings):
         return self
 
     @field_validator(
+        "dashscope_api_key",
         "mineru_token",
         "openai_api_key",
         "openrouter_api_key",
@@ -164,6 +200,10 @@ class Settings(BaseSettings):
         return value
 
     @property
+    def knowledge_bailian_configured(self) -> bool:
+        return bool(self.dashscope_api_key)
+
+    @property
     def knowledge_ingestion_configured(self) -> bool:
         return all((self.mineru_token, self.openai_api_key, self.openrouter_api_key))
 
@@ -178,4 +218,4 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()  # type: ignore[call-arg]  # Required values are loaded from the workspace .env.
+    return Settings()  # Required values are loaded from the workspace .env.

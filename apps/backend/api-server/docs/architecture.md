@@ -111,3 +111,41 @@ session advisory claim 必须在同一物理连接解锁，不能先 commit 将�
 支持单段 Range；HTML 不加载外链或执行文档脚本。原始路径和私有向量缓存不进入 public DTO。
 
 依据 [ADR 0008](../../../../docs/architecture/adr/0008-use-operator-managed-postgresql-for-phase-1.md)，开发 migration 使用 operator-managed local PostgreSQL 18 的 `opendesign` database。它的 connection URL 只存在于 ignored local `.env`。integration test 通过 shell-only maintenance URL 在同一 instance 创建和删除 `api_server_test_<UUID>` 临时 database；fixture 拒绝将测试指向应用 database。Phase 3 real Tauri acceptance 使用独立的一次性容器/数据库和 Tauri app-local private data dir，未迁移或写入正式 database，完成后也未留下 `workspace-sync` 测试 blob。api-server、Tauri 和版本控制均不负责 PostgreSQL provisioning、credential、backup 或 restore。
+
+### Beijing provider preparation
+
+The API owns private Beijing Model Studio settings and a direct HTTP adapter for
+`text-embedding-v4` (2048), `qwen3-vl-embedding` (2560), `qwen3-rerank` and
+`qwen3-vl-rerank`. The API-root `.env` and `.env.bailian.local` are resolved
+independently of the process working directory, with process environment taking
+precedence. Image bytes are validated and passed as HTTPS inline data only for
+the duration of a call. This adapter is preparation for the new knowledge stack;
+the existing worker and its readiness remain on their existing integration bundle
+until the later production wiring. An explicit synthetic live probe verifies the
+four provider contracts, not end-to-end knowledge retrieval.
+
+The Beijing adapter applies separate input guards: the published per-item limits
+are 8192 tokens for text embedding, 32000 for visual embedding text, 4000 for
+text rerank, and 8000 for visual rerank. For text it upper-bounds byte-level BPE
+content tokens with the UTF-8 length of its canonical decomposition, reserving
+128 tokens per item for framing; the aggregate text-embedding budget is 8192,
+and local text-rerank budget is 16000. Rerank accounting charges the query for
+each document. Visual rerank reserves the full 8000-token per-item allowance for
+an image and uses the published 120000-token request ceiling. Image tokens and
+provider-side template tokens are not measured locally: the reserve is a guard,
+not proof of the cloud's actual tokenization. An over-limit cloud rejection is
+reported as a safe request error rather than retried or called complete. Exact
+serialized UTF-8 JSON, including the repeated query and inline Base64, must fit
+8,000,000 bytes before sending; oversized items fail without truncation. See the
+[embedding limits](https://help.aliyun.com/zh/model-studio/embedding),
+[rerank limits](https://help.aliyun.com/zh/model-studio/text-rerank-api), and
+[Qwen byte-level tokenizer implementation](https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen2/tokenization_qwen2.py).
+
+The visual embedding API supports an optional `instruct` parameter, but does not
+specify a query/document task type. This adapter uses the same official default
+without instruction for either visual role; the `query` argument denotes the
+caller role and does not claim an optimized or different provider encoding.
+Text embedding continues to send the official `text_type` query/document value.
+Returned batches expose bounded model, request and retry counts, and validated
+usage counters; an absent or invalid provider counter remains unknown. They do
+not contain provider response bodies, endpoints, credentials or input content.

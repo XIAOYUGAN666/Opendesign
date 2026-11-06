@@ -95,3 +95,24 @@ QDRANT_WRITE_POLICY = QdrantWritePolicy(
     max_batch_points=64,
     max_parallel_writes=2,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class BeijingProfile:
+    region: str = "cn-beijing"
+    text_dimensions: int = 2048
+    visual_dimensions: int = 2560
+    text_model: str = "text-embedding-v4"
+    visual_model: str = "qwen3-vl-embedding"
+    rerank_model: str = "qwen3-rerank"
+    visual_rerank_model: str = "qwen3-vl-rerank"
+    text_token_limit: int = 8192
+    visual_text_token_limit: int = 32000
+    rerank_token_limit: int = 4000
+    visual_rerank_token_limit: int = 8000
+    rerank_request_token_limit: int = 16000
+    visual_rerank_request_token_limit: int = 120000
+    max_request_bytes: int = 8_000_000
+
+
+BEIJING_PROFILE = BeijingProfile()

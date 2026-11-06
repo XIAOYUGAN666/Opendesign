@@ -101,12 +101,14 @@
 **Files:** 修改 `API/src/infrastructure/config/settings.py`、`API/src/modules/knowledge/provider_policy.py`、`composition.py`、`API/pyproject.toml`、`API/uv.lock`；新建 `API/src/modules/knowledge/integrations/bailian.py`；测试 `API/tests/unit/modules/knowledge/test_bailian.py`、`API/tests/unit/infrastructure/test_settings.py`。
 **Interfaces:** 新建 `EmbeddingInput(id: str, text: str | None, image: bytes | None, mime_type: str | None)`、`EmbeddingBatch(vectors: dict[str, tuple[float, ...]], failures: dict[str, str])`、`RerankBatch(scores: dict[str, float], failures: dict[str, str])`；`BailianProvider.embed_text(items: tuple[EmbeddingInput, ...], *, query: bool) -> EmbeddingBatch`、`embed_visual(...) -> EmbeddingBatch`、`rerank(query: EmbeddingInput, items: tuple[EmbeddingInput, ...], *, visual: bool) -> RerankBatch` 均 async。字节仅调用期存在，不作为持久 DTO。
 
-- [ ] 写失败测试：`test_beijing_profile_dimensions` 断言 2048/2560；`test_reordered_result_keeps_identity`；`test_missing_duplicate_nonfinite_outputs_fail_item`；`test_inline_image_no_local_url_or_log_bytes`；`test_dotenv_load_independent_of_cwd`，环境变量优先、空 Key 明确不可用。
-- [ ] 在 API 根运行 `uv run --frozen pytest -q tests/unit/modules/knowledge/test_bailian.py tests/unit/infrastructure/test_settings.py`，确认预期失败。
-- [ ] 实现官方 DashScope HTTP/SDK adapter、按条数/token/字节分批、有界重试/取消、错误分类；Settings 以 API 配置根定位私有文件，声明业务空间及北京地域。不要从 Key 推断地域，不打印 endpoint 内凭据。使用最新稳定且实测兼容的 SDK，更新 lock。
-- [ ] 重跑相同命令通过；用合成文本/PNG 建立显式 opt-in `API/tests/compatibility/knowledge/test_bailian_live.py`（`RUN_KNOWLEDGE_LIVE=1` 才运行），验证四个模型实际接受请求，禁用内容 tracing。
-- [ ] 在确定 canonical 格式前，沿现有 MinerUClient 对每个格式族各运行一个无敏感样本探针，确认当前返回的 source-location、content-list/JSON、图像资产、Office notes/cells/formula 与 HTML 字段；保留安全结构断言，不把供应商未返回字段当成可用能力。完整扩展名验证仍归 T3A。真实 SDK 中缺失的所需 contract 先升级到官方稳定兼容组合并锁定，不加猜测字段或本地 parser runtime。
-- [ ] 步骤 P；commit `feat(knowledge): add Beijing cloud retrieval providers`。
+- [x] 写失败测试：`test_beijing_profile_dimensions` 断言 2048/2560；`test_reordered_result_keeps_identity`；`test_missing_duplicate_nonfinite_outputs_fail_item`；`test_inline_image_no_local_url_or_log_bytes`；`test_dotenv_load_independent_of_cwd`，环境变量优先、空 Key 明确不可用。
+- [x] 在 API 根运行 `uv run --frozen pytest -q tests/unit/modules/knowledge/test_bailian.py tests/unit/infrastructure/test_settings.py`，确认预期失败。
+- [x] 实现官方 DashScope HTTP/SDK adapter、按条数/token/字节分批、有界重试/取消、错误分类；Settings 以 API 配置根定位私有文件，声明业务空间及北京地域。不要从 Key 推断地域，不打印 endpoint 内凭据。使用最新稳定且实测兼容的 SDK，更新 lock。
+- [x] 重跑相同命令通过；用合成文本/PNG 建立显式 opt-in `API/tests/compatibility/knowledge/test_bailian_live.py`（`RUN_KNOWLEDGE_LIVE=1` 才运行），验证四个模型实际接受请求，禁用内容 tracing。
+- [x] 在确定 canonical 格式前，沿现有 MinerUClient 对每个格式族各运行一个无敏感样本探针，确认当前返回的 source-location、content-list/JSON、图像资产、Office notes/cells/formula 与 HTML 字段；保留安全结构断言，不把供应商未返回字段当成可用能力。完整扩展名验证仍归 T3A。真实 SDK 中缺失的所需 contract 先升级到官方稳定兼容组合并锁定，不加猜测字段或本地 parser runtime。
+- [x] 步骤 P；commit `feat(knowledge): add Beijing cloud retrieval providers`。
+
+执行记录：云 adapter 基础实现 `5a81977b`，独立审查后的边界修复 `5e60bf00`，复审关闭 F1–F5。四个百炼模型合成调用通过；API focused 40 passed，unit 493 passed / 3 skipped（最后 dotenv 插值校验另有 focused 覆盖）。原全量 692 passed / 23 skipped / 1 跨服务超时，补齐隔离 Agent 环境后该项独立重跑通过。MinerU PDF/图片/Word/PPT/Excel 已取得结果；HTML 两次有界探测仍 pending，已有任务 ID 匹配且未返回 ZIP。此项仅完成能力探测及未知状态记录，HTML 实际输出和全扩展名验收继续作为 T3A/T12 的必过门槛，不代表全格式已交付。HTTP 使用现有锁定 httpx，无新增 SDK 依赖。生产组合切换和旧 provider 删除归 T4。
 
 ## Task 2：canonical 身份、profile 与可恢复发布模型
 
