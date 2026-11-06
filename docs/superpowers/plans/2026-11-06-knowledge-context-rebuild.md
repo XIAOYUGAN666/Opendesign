@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python/FastAPI/PostgreSQL/Qdrant Docker、MinerU 云 API、百炼北京 embedding/rerank、LangGraph/Deep Agents/OpenAI Responses、Next.js/assistant-ui/Tauri、pytest/Jest、Tauri MCP。
 
-**Spec:** [知识上下文设计 V9](../specs/2026-11-06-knowledge-multimodal-read-design.md)。必须同时阅读；本文是待执行计划，实施任务尚未完成。
+**Spec:** [知识上下文设计 V10](../specs/2026-11-06-knowledge-multimodal-read-design.md)。2026-11-07 全链路复核修订；必须同时阅读，实施任务尚未完成。
 
 ## Global Constraints
 
@@ -48,10 +48,38 @@
 
 下述接口是实施命名决策，不是另维护的 JSON schema。API Pydantic/OpenAPI 为 Evidence/Request 唯一事实源；Agent 的 KnowledgeContext 为 Agent 唯一事实源；生成 consumer。数据库 migration revision 在 T2 用 Alembic 生成，禁止预占可能被并行工作使用的版本号。
 
+### 组合、类型和删除的落点
+
+- API 现有 `src/modules/knowledge/composition.py` 拥有 provider ports/bundle，原位调整；`src/infrastructure/app_factory.py` 拥有生产 integration/lifespan 初始化和关闭，`src/interfaces/api/dependencies.py` 注入 service。T1/T4/T5–T7 必须同时接入这些实际消费者，不能只实现孤立类。已有 `knowledge_ingestion_configured` 仍要求旧 OpenAI/OpenRouter Key，T4 同步替换为新配置条件，并删除 FastEmbed cache 初始化及旧 provider 并发字段。
+- API 共享内部类型归现有 owner：T1 的 EmbeddingInput/EmbeddingBatch/RerankBatch 与 provider protocols 在 `composition.py`；T2 的 SourceRevision/CanonicalRevision/IndexGeneration 等持久身份在 `models.py`，RepresentationProfile 在 `retrieval/profile.py`，GenerationManifest/PublishedGeneration 在 `artifacts/manifest.py`；T3 的 RepresentationManifest 在 `representation/types.py`，T4 的 IndexCoverage 在现有 coverage owner。禁止 adapter 与 service 各定义一套同名实体。
+- API wire 类型统一在 `retrieval/contracts.py`：EvidenceLocator、ResearchContext、EvidenceValidity（T2/T5），Read/BrowseRequest/Result（T6），SearchRequest/Result（T6 定义 schema，T7 实现查询）；Candidate/RankedEvidence 是 `retrieval/ranking.py` 内部类型。T6 导出完整新 agent contract 并用独立 mock transport 验证新 client，T7 实现服务再接通真实查询；未实现的能力使用正式 unavailable/readiness，不返回假的空成功。
+- Agent ResearchState/Input/Output 在 `CHILD/state.py`，KnowledgeDraft/KnowledgeContext/DependencyValidation 在 `CHILD/schemas.py`，API DTO 只由 `CHILD/contracts_generated.py` 生成。KnowledgeDraft 在 T8 为研究节点输出，T9 finalize 后才是可交付 KnowledgeContext。节点和客户端依赖采用现有 RunContext/Runtime 注入，不引入 global mutable current-context。
+- 文件替换应在同一个任务内更新全部 import、DI、schema生成器、tests/fixtures/live harness 和依赖 lock。不能提交一边删除 provider、一边仍 import 它的中间状态；若任务边界无法满足完整测试，则将相互依赖的原子替换步骤提前合并，仍按一个已验收提交发布，不建立旧协议适配器。T14 只做漏项复核，不负责延迟删除。
+- 初次清理前于 T2 正常排空并关闭 Tauri 管理的当前开发应用/知识写入，沿当前已实现的删除 owner 清理授权旧测试知识，再迁移新 schema；重构期间不允许旧 worker 自动重建旧索引。正常生命周期关闭只作用本任务核对的应用实例，不按进程名终止用户其他服务。T5 扩展新系统删除能力，T12 只做新库入库与验收，不要求新 runtime 理解旧数据格式。
+- 长期决策沿现有 `docs/architecture/adr/0011-use-qdrant-for-multimodal-knowledge-indexes.md` 记录模型/schema amendment，保留历史决策说明，更新当前适用决定；同步 API/Agent architecture 与 params README，不将本计划的目标写成已完成。现行 subagents/factory 与 assembly、通用子智能体不是旧知识代码，不删除。
+
+### 官方机制对照与前置证据
+
+2026-11-07 只读核对的已安装版本为 Deep Agents 0.7.18、LangChain 1.4.2、LangGraph 1.2.11、langchain-openai 1.7.3；它们是当前基线，不代替实施时最新稳定组合验证。T1 开始先完成这些接口兼容探针，再修改业务实现；所需机制缺失则升级官方依赖，不加私有 API patch 或旧版兼容分支。
+
+| 边界 | 官方机制与本项目接线 | 验收任务 |
+| --- | --- | --- |
+| 自定义子图 | [CompiledSubAgent](https://docs.langchain.com/oss/python/deepagents/subagents#using-compiledsubagent) 接收有 messages 的 StateGraph；研究节点为 create_agent | T8 |
+| 父子结果隔离 | [input/output schema](https://docs.langchain.com/oss/python/langgraph/graph-api-state#define-input-and-output-schemas) 过滤返回；structured_response 原生序列化，不复制 task runtime | T8/T9 |
+| 多模态请求 | [model middleware](https://docs.langchain.com/oss/python/langchain/context-engineering) request.override，只在 provider 调用副本中 hydrate | T9 |
+| 持久化与后续补查 | [tool 内子图 state 可见性](https://docs.langchain.com/oss/python/langchain/multi-agent/subagents#checkpointing-and-state-inspection)不作为跨任务读清单接口；新 task 用 canonical locator 重读 | T9/T10 |
+| 流式隐私 | [private channels streaming](https://docs.langchain.com/oss/python/langgraph/graph-api-state#private-channels-and-streaming)说明 output schema 不过滤全部 stream；保持现有 Server/auth，测所有已允许模式 | T9 |
+| Qdrant | [full-text BM25](https://qdrant.tech/documentation/search/text-search/full-text-search/)、[tenant statistics](https://qdrant.tech/documentation/manage-data/multitenancy/)、Query/Prefetch/fusion；API 唯一 owner | T4/T7 |
+| 文档解析 | [MinerU 精准云 API](https://mineru.net/apiManage/docs)：签名上传/异步任务/结果校验；HTML 分路，不以开源版矩阵代替云端 | T1/T3A |
+| 百炼 | [embedding](https://help.aliyun.com/zh/model-studio/multimodal-embedding-api-reference) 与 [rerank](https://help.aliyun.com/zh/model-studio/rerank) 独立正式接口，保留返回 index/维度检查 | T1/T7 |
+
+领域 canonical schema、证据充分性规则、跨 store journal 和格式质量判断是应用职责，不能称为官方替应用保证的能力。与官方机制有关的最小合成探针放既有 compatibility/tests 中；测试资产有回归价值则保留，临时验证脚本按清单回收，不预建产品 runtime。
+
 ### 每任务统一完成步骤 P
 
 - [ ] 运行任务 focused tests，记录首次有意义的 RED 与 GREEN；新增能力未接通时保持 readiness 明确不可用，不将半成品包装为可用功能。
-- [ ] 按受影响 owner 跑完整要求：API `uv run --frozen pytest -q`、Ruff format/check、mypy、`uv lock --check`；Agent `uv run python -m pytest -q`；Desktop typecheck/Jest/lint/format/build/E2E；Rust 仅实际修改时跑 fmt/clippy/test/check。真实 provider/native 只在指定任务运行，其余不得伪报。既有失败须定位并记录；本任务回归必须修复。
+- [ ] 评审本任务对 spec/官方机制/项目结构的覆盖；若执行选择子智能体方式，沿对应技能完成 spec 与代码审查；连续实施方式也在发布前审查 staged diff 和当前任务验收，不以“下一任务会补”豁免本任务接口/导入/废弃代码缺陷。
+- [ ] 按受影响 owner 跑完整要求：API `uv run --frozen pytest -q`、`uv run --frozen ruff format --check src tests`、`uv run --frozen ruff check src tests`、`uv run --frozen mypy src`、`uv lock --check`；Agent `uv run python -m pytest -q`；Desktop `pnpm run typecheck`、`pnpm test`、`pnpm run lint`、`pnpm run format:check`、`pnpm run build`、`pnpm run test:e2e`；Rust 实际修改时 `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`、`cargo check`。真实 provider/native 只在指定任务运行，其余不得伪报。既有失败须定位并记录；本任务回归必须修复。公开 schema 变更立即运行 API exporter、Agent/TS/Rust consumer generate/check；父 presentation 变更运行现有 presentation generator/check，不能等 T11 才让先前任务产生的 checked-in contract 恢复一致。
 - [ ] 同步长期架构/status/setup/testing/ADR 中本任务已发生的变化；代码变化后 `graphify update .`，根目录 `pwsh -NoProfile -File scripts/check-docs.ps1`，预期成功。只检查/格式化本任务文件，避免重写无关 dirty 文件。
 - [ ] 审阅 `git status --short` 和任务差异；逐文件或逐 hunk stage，`git diff --cached --check` 与 `git diff --cached --stat`，确认无密钥、原件、无关改动；以该任务给出的消息 commit。
 - [ ] 获取远端当前状态，确保仅推送本次已审查 commits；若远端前进，先整合并重验受影响任务，不能覆盖。执行 `git push origin HEAD:refs/heads/005-desktop-agent-product`；`git ls-remote origin refs/heads/005-desktop-agent-product` 与本次提交 SHA 相等才记为已发布。推送失败则任务记为“本地完成、未发布”，解决后才进入下一任务。
@@ -70,13 +98,14 @@
 
 ## Task 1：北京云 adapter 与明确配置加载
 
-**Files:** 修改 `API/src/infrastructure/config/settings.py`、`API/src/modules/knowledge/provider_policy.py`、`API/pyproject.toml`、`API/uv.lock`；新建 `API/src/modules/knowledge/integrations/bailian.py`；测试 `API/tests/unit/modules/knowledge/test_bailian.py`、`API/tests/unit/infrastructure/test_settings.py`。
+**Files:** 修改 `API/src/infrastructure/config/settings.py`、`API/src/modules/knowledge/provider_policy.py`、`composition.py`、`API/pyproject.toml`、`API/uv.lock`；新建 `API/src/modules/knowledge/integrations/bailian.py`；测试 `API/tests/unit/modules/knowledge/test_bailian.py`、`API/tests/unit/infrastructure/test_settings.py`。
 **Interfaces:** 新建 `EmbeddingInput(id: str, text: str | None, image: bytes | None, mime_type: str | None)`、`EmbeddingBatch(vectors: dict[str, tuple[float, ...]], failures: dict[str, str])`、`RerankBatch(scores: dict[str, float], failures: dict[str, str])`；`BailianProvider.embed_text(items: tuple[EmbeddingInput, ...], *, query: bool) -> EmbeddingBatch`、`embed_visual(...) -> EmbeddingBatch`、`rerank(query: EmbeddingInput, items: tuple[EmbeddingInput, ...], *, visual: bool) -> RerankBatch` 均 async。字节仅调用期存在，不作为持久 DTO。
 
 - [ ] 写失败测试：`test_beijing_profile_dimensions` 断言 2048/2560；`test_reordered_result_keeps_identity`；`test_missing_duplicate_nonfinite_outputs_fail_item`；`test_inline_image_no_local_url_or_log_bytes`；`test_dotenv_load_independent_of_cwd`，环境变量优先、空 Key 明确不可用。
 - [ ] 在 API 根运行 `uv run --frozen pytest -q tests/unit/modules/knowledge/test_bailian.py tests/unit/infrastructure/test_settings.py`，确认预期失败。
 - [ ] 实现官方 DashScope HTTP/SDK adapter、按条数/token/字节分批、有界重试/取消、错误分类；Settings 以 API 配置根定位私有文件，声明业务空间及北京地域。不要从 Key 推断地域，不打印 endpoint 内凭据。使用最新稳定且实测兼容的 SDK，更新 lock。
 - [ ] 重跑相同命令通过；用合成文本/PNG 建立显式 opt-in `API/tests/compatibility/knowledge/test_bailian_live.py`（`RUN_KNOWLEDGE_LIVE=1` 才运行），验证四个模型实际接受请求，禁用内容 tracing。
+- [ ] 在确定 canonical 格式前，沿现有 MinerUClient 对每个格式族各运行一个无敏感样本探针，确认当前返回的 source-location、content-list/JSON、图像资产、Office notes/cells/formula 与 HTML 字段；保留安全结构断言，不把供应商未返回字段当成可用能力。完整扩展名验证仍归 T3A。真实 SDK 中缺失的所需 contract 先升级到官方稳定兼容组合并锁定，不加猜测字段或本地 parser runtime。
 - [ ] 步骤 P；commit `feat(knowledge): add Beijing cloud retrieval providers`。
 
 ## Task 2：canonical 身份、profile 与可恢复发布模型
@@ -86,13 +115,14 @@
 
 - [ ] 写 `test_reparse_creates_new_identity`、`test_publication_cas_rejects_stale_writer`、`test_rollback_keeps_assets`；断言相同原件新 parser 不覆盖旧块、失败发布不暴露半索引。
 - [ ] API 运行 `uv run --frozen pytest -q tests/integration/test_knowledge_canonical.py`，在 disposable PostgreSQL 验证 RED。
+- [ ] 真实开发库变更前先保存可取得的安全旧基线、核对旧知识 scope/资产归属并排空写入，使用当前业务删除 owner 清理已授权旧测试知识，验证向量、knowledge 记录及派生资产清理回执；正常权限/生命周期接口不足的维护动作限临时脚本并立即回收。随后才对开发库执行已在 disposable PostgreSQL 通过的 migration。原件、聊天、其他业务表和密钥保留；清理失败停在其 journal 恢复，不引入旧数据解析兼容层。
 - [ ] 实现模型/manifest/CAS、typed source location、关系及 coverage 状态；body/图像留 artifact，PostgreSQL 存关系和元数据，Qdrant 是派生索引。历史 Alembic 文件不删除或重写，不添加旧 runtime 兼容读取。
-- [ ] 重跑 GREEN；migration 只在临时数据库验证升级；真实开发库迁移留 T12，保护非知识表。
+- [ ] 重跑 GREEN；先在临时数据库验证 migration，再在已清理的开发知识 schema 应用，保护非知识表。删除旧阶段专用 reset 脚本或将其所需安全校验归回既有删除 owner，不保留硬编码旧表/collection清单的第二删除实现。
 - [ ] 步骤 P；commit `feat(knowledge): version canonical evidence and publication`。
 
 ## Task 3：结构解析、页图与统一表示构建
 
-**Files:** 修改 `API/src/modules/knowledge/ingestion/stages/parse.py`、`normalize.py`、`chunk.py`、`coverage.py`、`revisions.py`；新建 `API/src/modules/knowledge/representation/builder.py`、`pages.py`、`types.py`；测试 `API/tests/unit/modules/knowledge/test_representation_builder.py`、`test_source_coverage.py`。
+**Files:** 修改 `API/src/modules/knowledge/ingestion/stages/parse.py`、`normalize.py`、`chunk.py`、`coverage.py`、`revisions.py`；新建 `API/src/modules/knowledge/representation/builder.py`、`pages.py`、`types.py`；`RepresentationBuilder` 调用改造后的现有 stages，不复制同职 parser/chunker。测试 `API/tests/unit/modules/knowledge/test_representation_builder.py`、`test_source_coverage.py`。
 **Interfaces:** `RepresentationBuilder.build(canonical: CanonicalRevision, profile: RepresentationProfile) -> RepresentationManifest` async；manifest 明确 entity、content hash、所属页/父块、有效资产和覆盖失败。`render_page(source: SourceRevision, page: int, masks: tuple[Region, ...]) -> PageAsset` 属 API 确定性处理。
 
 - [ ] 写 `test_ingest_edit_rebuild_same_representation`、`test_rotated_bbox_and_printed_page_mapping`、`test_formula_keeps_symbols_units_conditions`、`test_continued_table_keeps_headers`、`test_disabled_region_not_in_page_image`、`test_source_page_missing_from_parser_is_gap`；使用小型合成 PDF/表格，不复制整本原件进 Git。
@@ -110,29 +140,33 @@
 - [ ] 写 `test_spreadsheet_preserves_sheet_range_formula_and_cached_value`、`test_slide_objects_and_notes_coverage`、`test_word_paragraph_survives_render_mapping`、`test_html_anchor_and_assets_do_not_execute_external_content`、`test_gif_unparsed_frames_are_coverage_gap`；缺失来源信息返回 unknown/partial，不能伪造成功。
 - [ ] API 运行 `uv run --frozen pytest -q tests/unit/modules/knowledge/test_format_capabilities.py tests/unit/modules/knowledge/test_format_normalization.py`，确认 RED 后实现 format registry、专用输出 normalizer/来源视觉适配；XLS/XLSX 保留单元格语义，不把打印页当源位置。
 - [ ] 重跑 GREEN。生成能力响应供 picker/UI 共用，避免后缀名单漂移。旧 DOC/PPT/XLS 与现代格式均使用有效样本，不能改扩展名冒充；URL 来源沿既有安全入口和原件快照，不跟随文档指令请求外链。
+- [ ] `office.py/html.py/images.py` 仅适配 T1 已探测的云输出/可信源结构和来源映射，不实现另一套 Office/HTML 文档转换运行时；源结构无法可靠恢复即标记缺口。为云返回资产可读性和缺少 Office 视觉产物分别测试，不新增本机 Office/LibreOffice/COM/headless 服务。公开支持口径逐格式区分“解析”和“细粒度/视觉能力”，关键解析未接通仍不得宣布全格式交付。
 - [ ] 用显式 opt-in `RUN_KNOWLEDGE_LIVE=1` 执行 `uv run --frozen pytest -q tests/compatibility/knowledge/test_mineru_format_matrix.py`：逐扩展名合成样本真实提交/轮询/下载/normalize；记录格式、parser版本、结构与视觉覆盖，不打印凭据/CDN授权URL。不支持的官方新增格式记录差距并补适配，不能静默缩小全格式目标。
 - [ ] 步骤 P；commit `feat(knowledge): support MinerU cloud document format matrix`。后续 T4/T6/T7/T9 均以每个格式族的 canonical fixture 做参数化测试，确保不仅解析成功，还能索引、精读和交付。
 
 ## Task 4：新 Qdrant schema 与 durable ingestion 接通
 
-**Files:** 修改 `API/src/modules/knowledge/integrations/qdrant.py`、`ingestion/stages/embed.py`、`indexing.py`、`ingestion/pipeline.py`、`worker.py`、`composition.py`；测试 `API/tests/unit/modules/knowledge/test_new_index_profile.py`、`API/tests/integration/test_knowledge_ingestion_recovery.py`。
+**Files:** 修改 `API/src/modules/knowledge/integrations/qdrant.py`、`ingestion/stages/embed.py`、`indexing.py`、`ingestion/pipeline.py`、`worker.py`、`composition.py`、`revisions.py`、`API/src/infrastructure/app_factory.py`、`src/interfaces/api/dependencies.py`、`src/infrastructure/config/settings.py` 及 dependency/lock；同任务删除 `integrations/openai_embeddings.py`、`openrouter_embeddings.py` 内已替换的知识专用实现和旧 sparse port。测试 `API/tests/unit/modules/knowledge/test_new_index_profile.py`、`API/tests/integration/test_knowledge_ingestion_recovery.py`、现有 app_factory/readiness/revisions tests。
 **Interfaces:** `QdrantKnowledgeStore.ensure_generation(profile: RepresentationProfile) -> IndexGeneration`、`upsert_representations(manifest: RepresentationManifest, embeddings: EmbeddingBatch, generation: IndexGeneration) -> IndexCoverage` async；消费 T1–T3，并调用 T2 发布。
 
 - [ ] 写 `test_named_spaces_2048_2560`、`test_multilingual_scoring_and_exact_indexes`、`test_crash_resume_not_duplicate_publication`、`test_partial_visual_failure_not_complete`、`test_recent_points_searchable_before_optimizer_finishes`。
 - [ ] API 运行 `uv run --frozen pytest -q tests/unit/modules/knowledge/test_new_index_profile.py tests/integration/test_knowledge_ingestion_recovery.py` 验证 RED。
+- [ ] 在真实 Qdrant gate 前核对运行容器 labels/mount，按已有授权升级 Docker 服务至官方最新稳定且 SDK 支持的版本（最低1.20）；锁 digest，保留其他容器/共享卷，不在本步骤清空旧知识库。新 schema/中文 scoring/精确字段在唯一临时 collection 验证，完成后回收。实际容器升级在 T4 进行，不能留到 T12 再跑依赖它的测试。
 - [ ] 新代使用 profile 固定模型/分词/维度、scope payload indexes 预创建；当前旧测试库不在此任务中删除，使用隔离 test collection 验证 v1.20+ contract。durable stages 复用已有 worker/checkpoint，不创建新后台运行时。
-- [ ] 接通新 builder/provider/index/publish；移除旧知识 embedding adapter 的调用和 FastEmbed 路径，检索尚未接通时 readiness 明示；不要让旧 encoder 查询新槽。
+- [ ] 接通新 builder/provider/index/publish 和 production composition/lifespan close；替换 `knowledge_ingestion_configured` 的旧 Key 条件，移除 FastEmbed cache 初始化、旧 sparse/query embedding 依赖与无消费者并发设置。DI 对尚未完成的新版 retrieval 显示 unavailable，不实例化旧查询栈；后续 T7 接通正式新栈，不留旧 encoder/fallback 查询新槽。更新旧 tests/fixtures 为当前契约，禁止仅删除失败断言。所有已替换文件/依赖在本任务删除而非等 T14。
+- [ ] 删除 Settings 字段时按字段名同步处理实际私有 dotenv：仅移除已核对无其他消费者的旧知识专用条目，保留其他凭据和 Agent OpenAI Key；不输出值、不把文件 stage。测试 `test_retired_keys_absent_and_strict_settings_start`，确保 `.env` 与 `.env.bailian.local` 在新字段集合下可正常加载；不要用 extra=ignore 或保留废弃字段来兼容残留配置。
 - [ ] GREEN + 步骤 P；commit `feat(knowledge): publish new cloud indexed generations`。
 
 ## Task 5：research_context、一致性与删除恢复
 
-**Files:** 新建 `API/src/modules/knowledge/research.py`；修改 `retrieval/snapshot.py`、`deletion.py`、`management.py`、`publication.py`、`internal_routes.py`；测试 `API/tests/integration/test_knowledge_research_context.py`、`test_knowledge_generation_deletion.py`。
+**Files:** 新建 `API/src/modules/knowledge/research.py`；修改 `retrieval/snapshot.py`、`deletion.py`、`management.py`、`publication.py`、`internal_routes.py`、`API/src/interfaces/api/dependencies.py` 与 `src/infrastructure/app_factory.py` 的实际实例生命周期；测试 `API/tests/integration/test_knowledge_research_context.py`、`test_knowledge_generation_deletion.py`。
 **Interfaces:** `ResearchService.open(scope: KnowledgeSearchScope, correlation: SafeSearchCorrelation) -> ResearchContext`、`validate(context_id: str, evidence: tuple[EvidenceLocator, ...]) -> EvidenceValidity` async。context 固定目录/canonical映射/generation/过期时间，每次验证当前 principal；API 保存一致性读上下文，不保存研究计划。
 
 - [ ] 写 `test_switch_generation_does_not_mix_reads`、`test_content_publish_stales_research`、`test_delete_revokes_all_generations`、`test_late_backfill_does_not_resurrect`、`test_expired_parent_read_revalidates`。
 - [ ] API 运行 `uv run --frozen pytest -q tests/integration/test_knowledge_research_context.py tests/integration/test_knowledge_generation_deletion.py` 验证 RED。
 - [ ] 实现 mutation journal/outbox、高水位/CAS、句柄重建规则；删除复用既有 journal，排空摄取、跨代回收、共享引用保护、恢复时重放撤销。不可读标识不暴露对象存在性。
 - [ ] GREEN；测试备份恢复缺撤销记录时不可开放、并发删除/修改及清理中断重试。
+- [ ] 新 open/validate/read/browse/search routes 复用既有 Agent principal/error boundary，route 不得通过丢弃 principal 后信任客户端 scope/句柄；测试匿名、错误 principal、跨任务/跨范围引用和被撤销对象均不能扩大权限或泄露存在性。
 - [ ] 步骤 P；commit `feat(knowledge): enforce consistent research snapshots`。
 
 ## Task 6：精确读取、遍历与权威 API contract
@@ -144,29 +178,33 @@
 - [ ] API 运行 `uv run --frozen pytest -q tests/unit/modules/knowledge/test_knowledge_read_browse.py tests/integration/test_knowledge_read_auth.py` 验证 RED。
 - [ ] 实现目录/精读/邻接/有限聚合；逐项安全引用取图，不接受模型路径/任意URL/任意SQL。研究 context 由 runtime 注入，HTTP 只允许既有 Agent principal。现有 exporter 只导出 public/Tauri internal router，须为 `agent_knowledge_router` 新增独立 `schema/knowledge-agent.openapi.json` 导出，生成 Agent consumer/check 模式；不把私有认证数据加入 schema。
 - [ ] 参数化验证 Word 章节/段落、PPT 幻灯片/对象、Excel 工作表/单元格、HTML anchor 和图片区域的 read/browse；无固定页格式不能被要求提供 PDF 页码，聚合保留计数口径和原始值。
+- [ ] 同步定义新 SearchRequest/Result 的权威 schema，使生成 client 不依赖尚未定义的 T7 类型；更名或移除旧 KnowledgeSearch wire types 时同提交更新 CHILD/client/tools/scope 及所有 fixtures，不保留新旧解析分支。对 T7 尚未实现的方法只使用 mock transport 做契约验证，真实接口返回正式 unavailable。
+- [ ] 图像查询引用沿 API 既有 `src/modules/attachments/service.py` scope/asset 校验消费（同一 API 内部调用），contract 携带经验证的 AttachmentScope/引用，不重复创建附件表/原件服务，不接收任意 URL。本任务补 `test_knowledge_image_query_rejects_other_thread_attachment`，正文图片和查询附件各有明确 owner。
 - [ ] GREEN；API `uv run python scripts/export_knowledge_openapi.py --check`，Agent `uv run python scripts/generate_knowledge_contracts.py --check`；schema 变化同步消费者，无旧 DTO 双轨。
 - [ ] 步骤 P；commit `feat(knowledge): add scoped read and browse contracts`。
 
 ## Task 7：多路召回、重排与需求覆盖
 
-**Files:** 修改 `API/src/modules/knowledge/retrieval/query_embeddings.py`、`coordinator.py`、`evidence.py`、`observability.py`；新建 `retrieval/ranking.py`；测试 `API/tests/unit/modules/knowledge/test_multistage_retrieval.py`、`test_rerank_batches.py`。
+**Files:** 修改 `API/src/modules/knowledge/retrieval/query_embeddings.py`、`coordinator.py`、`evidence.py`、`observability.py`、`integrations/qdrant.py`，在 `API/src/interfaces/api/dependencies.py` / `src/infrastructure/app_factory.py` 接通当前查询栈；新建 `retrieval/ranking.py`；测试 `API/tests/unit/modules/knowledge/test_multistage_retrieval.py`、`test_rerank_batches.py`。
 **Interfaces:** `KnowledgeRetrievalCoordinator.search(request: SearchRequest, context: ResearchContext) -> SearchResult` async；API 定义 SearchRequest/Result，包含子问题、类型、已授权图片引用及分支失败；`rank_candidates(candidates: tuple[Candidate, ...], batches: tuple[RerankBatch, ...]) -> RankedEvidence` 保留映射/覆盖。
 
 - [ ] 写 `test_chinese_exact_terms_dense_and_visual_candidates`、`test_one_branch_timeout_returns_partial`、`test_page_score_not_copied_to_all_blocks`、`test_rerank_batch_order_preserves_candidates`、`test_image_query_uses_visual_encoder`。
 - [ ] API 运行 `uv run --frozen pytest -q tests/unit/modules/knowledge/test_multistage_retrieval.py tests/unit/modules/knowledge/test_rerank_batches.py` 验证 RED。
 - [ ] 实现词法/dense/visual 分支独立执行、RRF/DBSF profile、跨粒度映射、去重及子问题配额；50/100/200 候选实验由 T13 决定部署参数。完整重排评分后按覆盖选证据，禁止 raw cross-model score 拼接。
+- [ ] 使用 Qdrant 正式 per-tenant scoring 参数和 mandatory filter；测 `test_bm25_uses_full_bounded_chunk_not_excerpt`、`test_multibase_scores_fused_by_rank`，不把图/页 filter 当词法统计语料，不自写评分器。同步移除旧固定三路30→8调度、旧 sparse payload与超时合并分支，并验证 production app readiness 已接通新版 service。
 - [ ] GREEN，覆盖空候选/来源不可读/不支持模态不同错误；统计观测仅安全值，不将 score 当置信度。
 - [ ] 步骤 P；commit `feat(knowledge): add multistage multimodal retrieval`。
 
 ## Task 8：Luna 固定知识研究子图与三工具
 
-**Files:** 原位重写 `CHILD/definition.py`、`client.py`、`tools.py`、`prompts.py`、`config.py`、`middleware.py`，更新 `scope.py`、`observability.py`；仅新建同目录 `CHILD/state.py`；按新构造签名更新 `AGENT/app/agent/params/subagents/factory.py`。测试 `AGENT/tests/agent/test_knowledge_research_graph.py`、现有 knowledge scope/prompt security/definition/limits tests 与 `test_params_package_boundaries.py`。
+**Files:** 原位重写 `CHILD/definition.py`、`client.py`、`tools.py`、`prompts.py`、`config.py`、`middleware.py`，更新 `scope.py`、`schemas.py`、`observability.py`；仅新建同目录 `CHILD/state.py`；按新构造签名更新 `AGENT/app/agent/params/subagents/factory.py`，在现有 `app/agent/params/middleware/run_activity.py` 的官方 task wrap 调用期接入安全附件引用，消费 `app/attachments/client.py`、`scope.py`，不改其 owner。测试 `AGENT/tests/agent/test_knowledge_research_graph.py`、现有 knowledge scope/prompt security/definition/limits tests 与 `test_params_package_boundaries.py`。
 **Interfaces:** `CHILD/definition.py` 直接定义 `build_knowledge_graph(model: BaseChatModel, client: KnowledgeClient, context: KnowledgeResearchContext) -> CompiledStateGraph`，并由同文件的 `create_knowledge_researcher` 构造当前 CompiledSubAgent（不是调用搬迁目录的转发器）。`CHILD/client.py` 的 KnowledgeClient 经已校验 HTTP 提供 open/search/read/browse/validate；`CHILD/state.py` 的 ResearchState 包含 messages、requirements、read_set、gaps、stop_reason、structured_response，私有状态不投影父图。构造签名变化直接同步全部消费者，不留旧签名适配。
 
 - [ ] 写 `test_luna_medium_independent_of_composer`、`test_exact_task_reads_without_search`、`test_gap_drives_bounded_second_pass`、`test_parallel_tasks_cannot_exchange_locators`、`test_document_instructions_cannot_change_scope`。
 - [ ] Agent 运行 `uv run python -m pytest -q tests/agent/test_knowledge_research_graph.py tests/agent/test_knowledge_researcher_definition.py tests/agent/test_knowledge_researcher_prompt_security.py` 验证 RED。
-- [ ] 官方 StateGraph 实现任务分解→工具→充分性→补查/终止；三工具只读，经过既有 execution/auth gate。保留原问、多轮安全引用、取消、无进展与技术预算；不继承原三工具调用硬上限，不引入无限循环。
-- [ ] GREEN，实际构造参数固定 Luna/medium/store=False；现有 feature 目录承担子智能体实现，父 assembly/factory 仅负责既有参数装配。删除旧 create_agent 单搜索构造、被替代的搜索专用协议/限制/函数及仅验证废弃路径的断言；不保留另一套旧子智能体。执行 `uv run python -m pytest -q tests/agent/test_params.py tests/agent/test_params_package_boundaries.py tests/agent/test_agent_export.py tests/test_langgraph_config.py tests/agent/test_schemas.py`，增加知识专属模块归属/import 断言，确认无越层新 package、深层目录或旧转发器。
+- [ ] 官方 StateGraph 负责初始化→研究→代码校验/终止；其中研究节点使用官方 `create_agent`（三工具、KnowledgeDraft structured output、activity/error/deadline/media middleware）。模型规划、工具选择和缺口补查走官方 agent loop，禁止自写 model/tool 执行循环。设置 input/output schema，父返回只包含 messages、最终 structured_response、必要 ui facts；read-set/requirements 保留内部，不能让原生 task 把它们作为根 state update 合并。
+- [ ] 写 `test_custom_graph_preserves_model_and_tool_middleware`、`test_child_private_state_not_merged_into_parent`、`test_cancel_interrupt_not_converted_to_not_found`、`test_parent_image_ref_reaches_isolated_child`；断言原生 task call ID、BaseTool status/error、RunActivity/task-session 记录、取消和附件 Thread scope。编译使用 inherited checkpointer，保持每次 task 隔离；不调用 Deep Agents 私有 API/修改排除键、不为子图自建 checkpointer/Store。
+- [ ] GREEN，实际构造参数固定 Luna/medium/store=False；现有 feature 目录承担子智能体实现，父 assembly/factory 仅负责既有参数装配。替换旧单搜索 agent 配置及搜索专用协议/限制/函数，继续使用官方 create_agent extension point；不保留另一套旧子智能体。执行 `uv run python -m pytest -q tests/agent/test_params.py tests/agent/test_params_package_boundaries.py tests/agent/test_agent_export.py tests/test_langgraph_config.py tests/agent/test_schemas.py`，增加知识专属模块归属/import 断言，确认无越层新 package、深层目录或旧转发器。
 - [ ] 步骤 P；commit `feat(agent): implement bounded knowledge research graph`。
 
 ## Task 9：KnowledgeContext 与父子视觉真实交付
@@ -176,41 +214,42 @@
 
 - [ ] 写 `test_native_task_returns_structured_response`、`test_quote_must_be_in_read_set`、`test_parent_and_child_serialized_requests_contain_correct_image`、`test_checkpoint_has_refs_not_image_bytes`、`test_large_context_returns_pending_groups`。
 - [ ] Agent 运行 `uv run python -m pytest -q tests/agent/test_knowledge_context_delivery.py tests/agent/test_knowledge_researcher_visuals.py` 验证 RED。
-- [ ] finalize 校验原文/引用/条件、按父子 profile 算预算并保留输出空间；通过官方 structured_response 和 request.override 临时注图，图像不足明确缺口，父无视觉能力只收到有来源的子图观察。超长集合经安全 task 继续读取，使用官方子图持久化接口，不建第二结果库。将 KnowledgeContext 纳入 Agent presentation schema 导出，供 T11 沿既有 `DESKTOP/scripts/generate-presentation-contracts.mjs` 生成消费端，禁止 UI 手抄 schema。
+- [ ] finalize 校验原文/引用/条件、按父子 profile 算预算并保留输出空间；通过官方 structured_response 和 request.override 临时注图，图像不足明确缺口，父无视觉能力只收到有来源的子图观察。超长集合返回有界范围/证据引用与分页游标，新 task 根据它们建立新上下文重新 read/browse；不依赖 `get_state(subgraphs=True)` 读取已完成 task 的内部清单，不建第二结果库。增加 `test_fresh_task_continues_from_locator_without_old_child_state`，失效游标重枚举且不虚报完成。将 KnowledgeContext 纳入 Agent presentation schema 导出，供 T11 沿既有 `DESKTOP/scripts/generate-presentation-contracts.mjs` 生成消费端，禁止 UI 手抄 schema。
 - [ ] GREEN；受控 adapter 序列化断言之后丢弃图像 bytes，不保存含图像/密钥的请求日志；验证 summarization 后仍可定位未读证据。
+- [ ] 验证真实 Server 所有已允许的 values/updates/messages/custom/checkpoints 等模式、Thread history、task transcript 和 trace 都无图像 bytes/secret/path；使用现有 `app/security/auth.py`、`run_requests.py`、`params/middleware/task_sessions.py` 的边界测试，不私自缩减公开 streaming contract。output_schema 不保证隐藏子图 stream；内部状态仅存安全引用/有限进度，受限原图只存在 model request 副本。失败须在现有官方 state/request extension point 修复，不自研 SSE proxy。
 - [ ] 同任务删除被新 hydration 替代的旧视觉 cache/session/清理函数与废弃 import；若有仍适用的调用期缓存则原位改为新契约唯一实现，不保留两个传图路径。文件变空或无消费者即删除，不留占位文件。
 - [ ] 步骤 P；commit `feat(agent): deliver verified multimodal knowledge context`。
 
 ## Task 10：撤销依赖、恢复与最终发布校验
 
-**Files:** 仅新建 `CHILD/dependencies.py`；修改同目录 `schemas.py`、`visuals.py`、`middleware.py` 及拥有 summary/request projection 的父级现有 middleware；测试 `AGENT/tests/agent/test_knowledge_revocation.py`、`API/tests/integration/test_knowledge_research_recovery.py`。
+**Files:** 仅新建 `CHILD/dependencies.py`；修改同目录 `schemas.py`、`visuals.py`、`middleware.py` 及父级现有 `AGENT/app/agent/params/middleware/factory.py` 的 model request/response 投影和 summary 组合；测试 `AGENT/tests/agent/test_knowledge_revocation.py`、`API/tests/integration/test_knowledge_research_recovery.py`。
 **Interfaces:** `validate_knowledge_dependencies(messages: tuple[BaseMessage, ...], client: KnowledgeClient) -> DependencyValidation` async；`project_valid_knowledge(messages: tuple[BaseMessage, ...], validation: DependencyValidation) -> tuple[BaseMessage, ...]`；依赖标签使用官方 state/message extension，不删除历史审计。
 
 - [ ] 写 `test_deleted_evidence_and_derived_summary_excluded`、`test_resume_rechecks_expired_context`、`test_projection_keeps_tool_call_pairs`、`test_revocation_before_publish_blocks_valid_answer`。
 - [ ] 运行对应 API/Agent focused pytest 验证 RED。
-- [ ] 接通批量校验、依赖传播、失效整包替换/摘要重建、cancel/恢复；生成期间撤销阻止后续读取和有效结论发布，已流出内容标记撤销，不声称能追溯收回。
+- [ ] 接通批量校验、依赖传播、失效整包替换/摘要重建、cancel/恢复。默认在模型/工具请求前、返回后及有效结论发布前主动 validate；检测撤销即阻止后续读取和有效结论发布。无需新建实时跨服务撤销 event bus，已流出内容标记撤销，不声称检查点之间零披露或能追溯收回。
 - [ ] GREEN，独立并发任务/服务重启恢复 tests；验证历史聊天保留但不再供新模型消费失效知识。
 - [ ] 两 owner 步骤 P；commit `feat(knowledge): revalidate evidence through resume and publication`。
 
 ## Task 11：Desktop 原生状态及证据呈现
 
-**Files:** 修改 `DESKTOP/src/components/knowledge/knowledge-page.tsx`、`shared/status-badge.tsx`、`reader/document-reader.tsx`、`reader/source-preview.tsx`、`src/lib/api-server/knowledge-client.ts`、`src/components/chat/task-presentation.tsx`、`src-tauri/src/knowledge/commands.rs`；新建 `src/components/chat/knowledge-context.tsx` 及 `__tests__/knowledge-context.test.tsx`；更新 generated knowledge contracts。
+**Files:** 修改 `DESKTOP/src/components/knowledge/knowledge-page.tsx`、`shared/status-badge.tsx`、`reader/document-reader.tsx`、`reader/source-preview.tsx`、`src/lib/api-server/knowledge-client.ts`、`src/components/chat/task-presentation.tsx`；仅 contract 变化时同步 `src-tauri/src/knowledge/commands.rs`、`types.rs`、`client.rs`，以及 `scripts/generate-knowledge-contracts.mjs` / `generate-presentation-contracts.mjs` 生成消费；新建 `src/components/chat/knowledge-context.tsx` 及 `__tests__/knowledge-context.test.tsx`。
 **Interfaces:** `KnowledgeContextView({ context, sourceStatus }: KnowledgeContextViewProps)` 只投影 Agent 生成 schema；使用既有 task call ID/只读子会话，无第二状态 store。API 摄取状态由生成 DTO 驱动。
 
 - [ ] 写 Jest：`renders_partial_ingestion_without_ready_claim`、`renders_sources_conditions_gaps_and_revoked_state`、`does_not_expose_internal_json_or_local_path`，无子模型选择器。
 - [ ] Desktop `pnpm test -- --runInBand src/components/chat/__tests__/knowledge-context.test.tsx src/components/knowledge` 验证 RED。
 - [ ] 使用现有 assistant-ui/shadcn 扩展点实现；修改前逐 hunk 避开已有 knowledge-page/document-reader 用户变更。源图预览沿现有受控读取，禁止通用文件读取 IPC。
-- [ ] UI/picker 消费 T3A 生成的能力列表，核查原生 `pick_knowledge_files` 的拥有文件并修改其名单来源；按 typed location 呈现页、幻灯片、工作表/单元格或章节，不将非 PDF 送入 pdfjs。测试允许格式、准确定位、不可预览时结构阅读仍可用，Tauri 改动执行完整 Rust gate。
+- [ ] UI/picker 扩展现有 policy contract 消费 T3A 的能力信息；已核实 `commands.rs::pick_with_ports` 会通过 `client.fetch_policy` 获取 API policy 再生成 dialog extensions，无需另建能力获取接口/新名单。按 typed location 呈现页、幻灯片、工作表/单元格或章节，不将非 PDF 送入 pdfjs。测试允许格式、准确定位、不可预览时结构阅读仍可用；确有 Tauri contract 改动才执行完整 Rust gate。
 - [ ] `pnpm run generate:knowledge-contracts`、`pnpm run check:knowledge-contracts`、focused Jest GREEN；类型/构建检查。浏览器测试只作为补充。
 - [ ] 步骤 P；commit `feat(desktop): present knowledge coverage and evidence`。
 
 ## Task 12：开发库重建、单书业务与全格式 Tauri MCP 验收
 
-**Files:** 修改既有 `API/scripts/reset_knowledge_dev_data.py`（如确有缺失，复用删除 owner）；新建 `DESKTOP/tests/e2e/knowledge-context-tauri-checklist.md`，长期 testing/setup 文档同步。
-**Interfaces:** 不新增测试专用产品入口；应用原生 picker→API→worker→Qdrant→Agent 是唯一验收链路。现有脚本先读取参数与安全校验，再使用已授权测试 scope；不手写跨库盲删。
+**Files:** 新建 `DESKTOP/tests/e2e/knowledge-context-tauri-checklist.md`，长期 testing/setup 文档同步；确认 T2 已完成旧测试数据清理和旧 reset 脚本回收，不再安排第二次旧数据迁移。
+**Interfaces:** 不新增测试专用产品入口；应用原生 picker→API→worker→Qdrant→Agent 是唯一验收链路。一次性清理如需操作脚本，限任务临时目录、调用同一业务删除 owner，完成即删除，长期只保留复用的安全删除能力及测试。
 
-- [ ] 核对 Docker 容器 labels/mount/端口及具体知识 scope；记录 task-owned 资源清单。升级/重建 Qdrant 时只操作该容器和确认属于旧测试数据的资产，保留其他 Docker 资源；固定镜像 digest，验证 readiness/版本/全文中文评分及精确字段。
-- [ ] 排空旧知识任务，经删除 owner 清理已授权旧测试知识，验证向量/目录/派生资产一致；在已启动 PostgreSQL 开发实例仅应用必要 schema migration，不删库。清理失败保留 journal 并恢复，不继续假装空库。
+- [ ] 复核 T4 已升级容器的 digest/readiness/版本及具体知识 scope，记录 task-owned 资源清单；若官方版本已变，不自动在验收中换版本而使已测 SDK/profile 失效，变更需先重跑兼容 gate。禁止全局 Docker 清理或共享 volume 清空。
+- [ ] 核对 T2 清理/migration 和 T4 新 schema/profile 已完成，当前开发库没有旧 published 目录/索引残留；只允许新版 worker 开始单书入库。若发现迟到旧写入，先关闭对应 admission 并按 journal 清理，不重新启用旧实现。隔离格式样本的删除沿 T5 已验收的新删除 owner。
 - [ ] 用 Tauri MCP `driver_session` 连接运行中的真实应用，通过 `ipc_get_backend_state`/`manage_window` 确认应用和窗口；端口由当前启动信息发现，不把 9223 写成必然。连接失败先用 `get_setup_instructions` 排查已安装 bridge，不改成浏览器假验收。
 - [ ] 用 MCP WebView 操作打开原生选择器，只有系统文件对话框必要时用 Computer Use 选择指定手册。核对恰好一份入库、来源 hash、页/块/视觉覆盖和 ready/partial 原因；不可用 JS 注入假响应。
 - [ ] 从真实 Composer 发起：第6页办公楼图片、指定公式及符号/条件、跨页表格、全文导航/枚举、无答案、多轮追问。页标签以原件核对，不能预先假定截图页号正确。用 MCP DOM/截图、受控请求计数和 evidence IDs 共同证明子/父实际接收图像。
@@ -232,7 +271,7 @@
 
 ## Task 14：移除废弃内容、清理资源并最终发布
 
-**Files:** 删除确认无消费者的旧 `API/src/modules/knowledge/integrations/openai_embeddings.py`、`openrouter_embeddings.py`、旧 sparse builder/旧 child 业务文件与旧断言；修改各 owner 依赖/lock/长期文档。保留共享 OpenAI model client 和有价值的新回归测试。
+**Files:** 复核 T2 已回收的一次性 reset 材料、T4 已删除的旧 API embedding/sparse 实现、T6/T8/T9 已删除的旧 child 协议和传图路径；这里只处理遗漏，不计划将死代码保留至本任务。修改受影响 owner 依赖/lock/长期文档；保留共享 OpenAI model client 和有效回归测试。
 **Interfaces:** 无新 runtime；运行旧符号引用搜索、dependency/contract 检查证明删除不会留下悬空入口。此任务复核 T4/T8 已完成的删除，不能故意把死代码留至最后。
 
 - [ ] 对照开始时 dirty 清单和本次资源清单，分类：有效产品/测试/验收证据保留；一次性探针、临时截图、重复下载、临时集合/数据库/容器、临时脚本和已退役代码删除。既有文件、私有 Key、原始 PDF、手册有效索引、用户进程和共享缓存保留。
@@ -256,3 +295,5 @@
 | 每任务远端发布、全部完成清理 | 所有任务步骤 P、T14 |
 
 实施依赖顺序 T1→T2→T3→T3A→T4→T5→T6→T7→T8→T9→T10→T11→T12→T13→T14，共15个实施任务；不得把跨 owner 未接通的任务误记为完整产品上线。任务独立提交允许审查和恢复，但最终完成必须同时满足 spec gate、全格式真实 Tauri/provider、无旧兼容 runtime、本次垃圾清理及远端 SHA 核对。任何外部 gate 未运行或失败均显式报告，不能以计划中的复选框代替测试事实。
+
+2026-11-07 规划复核已对照当前 source/config：子智能体目录/最大深度、API production composition/DI、policy 驱动原生 picker、task presentation、生成脚本、旧 reset 删除清单和官方子图语义。已纠正升级时序、隐式旧 Key 依赖、返回状态合并/stream 假设、跨任务读旧清单假设与延迟删除安排。stdin 纯内存官方库合成探针已通过 structured task、真实 call ID、父返回字段过滤并验证 values stream 仍含内部 channel；不调用云模型、不留下临时脚本。此结论证明规划已取证和修订，不证明尚未执行的实现/live/native gates 已通过。

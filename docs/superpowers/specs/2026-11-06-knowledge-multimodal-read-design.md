@@ -1,6 +1,6 @@
 # 知识上下文系统：摄取、Qdrant 检索与主子智能体交付重构
 
-状态：V9，知识子智能体在既有所属目录内原位重构，替换即删除废弃实现；产品覆盖 MinerU 云端官方支持的全部解析文档类型，单本 PDF 仅为真实业务验收样本；模型、地域、升级及旧测试数据清理约束已确认；未实施。2026-11-06。
+状态：V10，2026-11-07 完成结构、官方扩展点及任务依赖复核；知识子智能体在既有所属目录内原位重构，替换即删除废弃实现；覆盖 MinerU 精准云 API 全格式，单本 PDF 仅为真实业务样本；未实施。
 
 本稿取代同路径 V1 的局部“检索＋精确读取”方案。用户已明确要求以质量和完整性优先，允许大幅重构整个上传与检索往返链路；不以最小改动为目标。2026-11-06 用户明确选择“结构化文档＋页面/区域视觉双通道、多阶段检索、Agent 检查证据充分性”及本稿总体链路。第 6、8 节的组合已选定，实测决定是否达到发布门槛；重新选型须另行明确决定，性能与质量数字不能提前写成已验证结果。
 
@@ -112,6 +112,8 @@ API 负责确定性的检索、重排 provider 调用、关系读取、版本及
 
 初次摄取、重试、人工修订、部分重解析、批量重建使用同一个 representation builder。变动通过依赖关系使相关正文、图像描述、向量、父摘要和缓存失效；不能只重嵌入被编辑的孤立文字。
 
+统一 builder 取代现有两条表示路径，不再并存第二套 parser/chunker。格式适配沿既有 `ingestion/sources`、`stages/parse.py`、`stages/normalize.py` 扩展；新增表示模块只承担共享表示构建、来源映射与视觉派生。云输出中的 slide object、备注、Excel 公式/缓存值等属于须探测的字段，不假设供应商一定返回；确定性源结构校验仅在安全读取对应格式可取得时补全，保留 provenance，缺失项明确标注。Office 视觉优先使用云结果的合法资产，无法取得时报告该项视觉缺口，不启动本机 Office/LibreOffice/COM/headless 转换服务来补造完整支持。
+
 ### 5.2 解析质量和视觉路径并行
 
 产品范围是 MinerU 云端精准解析 API 支持的全部文档的摄取与运用，不限定 PDF，也不能把“其他格式有 fixture”理解为仅承诺 PDF 产品能力。2026-11-06 核对 [MinerU 云 API 文档](https://mineru.net/apiManage/docs)后，以下构成实施支持基线；上线前重新核对官方接口范围并记录能力矩阵版本。开源本地版、轻量 API 和精准云 API 的格式列表不能互相替代；本项目使用精准云 API 保留结构结果，不降级为仅 Markdown 的轻量接口。
@@ -163,6 +165,8 @@ API 负责确定性的检索、重排 provider 调用、关系读取、版本及
 同一 evidence entity 的多个表示可用 named vectors；page、section、block 是不同粒度实体，带明确 representation_kind、canonical identity、parent、来源位置、内容 hash、schema/profile version。不同粒度得分不能直接等价相加；页面候选须定位到对应证据或保留为页面级证据，不能将页面分数复制给该页所有 block。
 
 payload 存安全定位、可检索字段和必要摘要，不存原图 base64、完整 ZIP 或原件。需要精读的全部内容从 API 规范化事实源读取。对 filter/group 字段建立相应 payload index；提前创建，以支持 filtered search。scope 下的 IDF/平均长度统计与精确页 filter 分开定义，不能每查一页就把该页当成整个语言统计语料。
+
+BM25 的被检索 text payload 使用完整的有界检索单元，不能仅索引展示用截断摘录；超限由 builder 拆分并保留实体关系。使用 Qdrant 官方 per-tenant scoring/statistics 与 mandatory tenant filter，验证单库和多库查询的统计范围；多库可按库执行、再按排名融合，不混加不同语料 raw BM25 分数。中文与混合标识默认保留否定词、编号和单位，不套英文停用词/词干设置。上述属于服务端正式 TextQuery/index/search 参数，不自写第二套 BM25 评分器。
 
 ### 6.2 明确采用的云端组合
 
@@ -283,6 +287,12 @@ Query expansion、多查询和分解是有界策略，不每题无条件开启�
 
 子图步骤：解析研究任务 → 生成有界计划 → 调用确定性工具 → 判断证据相关性和充分性 → 定点读取/多模态核对 → 缺口驱动再检索 → 校验并交付。结构性检查由代码完成，模型判断与证据内容一并接受质量评测。child state 声明 messages、structured_response 和 private research state；中间候选/推理状态不泄漏父图。
 
+具体官方组合固定为：外层 StateGraph 负责初始化研究句柄、确定性校验及最终输出；研究节点使用官方 `create_agent`，绑定三工具、Luna / medium、现有 activity/error/deadline/request-media middleware 和研究草稿 structured output。禁止在自写循环里直接 `model.ainvoke` 或手工调用 tool 函数而绕过 BaseTool/ToolRuntime/middleware。使用独立 input/output schema，输出只允许 `messages`、最终 `structured_response` 和现有必要 `ui` facts；内部 read-set/requirements 不作为根图 state update 返回。不修改 Deep Agents 私有 excluded-key 集合或自建 task wrapper。参照 [官方 CompiledSubAgent](https://docs.langchain.com/oss/python/deepagents/subagents#using-compiledsubagent)与 [LangGraph input/output schema](https://docs.langchain.com/oss/python/langgraph/graph-api-state#define-input-and-output-schemas)。
+
+私有 schema 只隔离 graph 输入/返回，不能据此声称隐藏 SSE。官方 [private channels and streaming](https://docs.langchain.com/oss/python/langgraph/graph-api-state#private-channels-and-streaming)明确 values/updates 可能包含内部状态；本项目还需对实际允许的 stream modes、task transcript、trace 和 checkpoint 分别验证。图状态仅保存安全引用、已公开证据文本和有限研究进度，不保存图像 bytes、凭据、私有路径或原始隐藏推理；现有 stream/auth contract 不为掩盖泄漏而私自变更。中间可展示过程沿现有 ui/task presentation，不能把 output_schema 当全通道隐私过滤器。
+
+图片查询的接线必须覆盖主→子：沿现有附件 scope/client 取得当前 Thread 授权的附件引用，经官方 task middleware 在调用期注入知识任务，不假设隔离 child 自动继承父图片。子工具只能以校验后的附件引用向 API 请求图像检索，API 复核 attachment scope 并从既有附件 owner 读取；不创建第二附件 store 或要求模型传 bytes/URL。恢复后附件撤销/过期立即进入缺口。
+
 建议提供三个语义清晰的只读工具，而非让模型编写数据库查询：
 
 - `search_knowledge`：搜索资料、解析文档/章节定位、提交有界子查询和类型约束；scope 与算法 profile 由服务端决定。
@@ -337,7 +347,7 @@ KnowledgeContext 至少表达：
 
 图片传递另行处理：JSON 中的引用不是模型图像。子图读取后经官方 request.override 注入标准 text/image blocks，checkpoint 仅留安全引用。父模型需要看图时，由 Agent 的 model middleware 验证来自实际知识 task 的 KnowledgeContext，按引用重新通过 API hydrate，在父模型请求副本中注入图像；不解析任意用户文本假冒引用、不继承子图内存缓存。父模型无图像能力时明确交付已验证的子图视觉结论及限制，不能宣称父模型看过图。
 
-上下文预算按当前父/子 model profile 分别计算，保留输出空间，并区分文本 token、图像数量/分辨率和请求字节限制。先按需求覆盖选择完整证据组，再压缩解释性文字；公式、单位、条件和表头不得为凑预算静默截断。超大证据集提供有界 KnowledgeContext 摘要、明确 omitted/pending 范围和可重读引用，完整证据清单保存在既有子图持久化状态中。父智能体通过知识 task 再次委托指定需求/范围，携带经 runtime 校验的既有安全引用；不假设新 child 继承上一 child 的内存或历史，须重建/校验研究上下文并重新读取证据。按需回读旧清单只通过官方子图持久化接口及所属 task 身份，不新增结果数据库或无限制的主智能体数据库工具；父调用失败/超预算仍保留缺口。不能将一次未装入全部上下文的概览声称为已完成全量阅读。
+上下文预算按当前父/子 model profile 分别计算，保留输出空间，并区分文本 token、图像数量/分辨率和请求字节限制。先按需求覆盖选择完整证据组，再压缩解释性文字；公式、单位、条件和表头不得为凑预算静默截断。超大证据集提供有界 KnowledgeContext 摘要、明确 omitted/pending 范围、文档/章节/证据引用及可校验分页游标。完整已读清单可留在当次 child checkpoint 作审计/恢复，但不作为新调用可直接取得的结果数据库。父智能体再通过原生 task 委托具体范围，新 child 根据返回的安全定位和需求建立/验证研究上下文并重新 read/browse；句柄或游标失效时重新枚举，不能悄悄跳过。官方 [tool 内子图状态可见性限制](https://docs.langchain.com/oss/python/langchain/multi-agent/subagents#checkpointing-and-state-inspection)不保证 `get_state(subgraphs=True)` 可枚举已完成 task 子图，因此不依赖它读取旧完整清单，不新建持久化会话/结果服务。父调用失败/超预算保留缺口；未装入全部上下文不声称已完成全量阅读。
 
 父模型的视觉输入由 evidence 的任务用途及实际视觉判断需要决定，不能凭随意布尔值宣称“需要时自动可见”。需观察的小字/公式使用保留来源映射的区域裁剪和分批读取，记录缩放/可读性限制，不能仅以模糊缩略图判为已核验。验证必须捕获 provider adapter 序列化后的受控测试请求，证明图像确实进入目标父/子模型输入；工具面板显示图片、返回 image ref 或中间 message 有 image block 均不足以单独证明端到端可用。
 
@@ -357,6 +367,8 @@ embedding/视觉/reranker 分支独立 timeout、retry、并发限流和熔断�
 
 父模型消费延迟超过句柄期限时，API 重新校验整个证据包的版本和可见性；仍有效才续建读取上下文，否则重新研究或交付明确缺口。模型输入前和最终发布前各有校验点；运行中收到撤销事件应取消后续读取和生成，最终发布校验失败则不得发布为有效结论。已流出的 token/既有历史回答不能保证被追溯收回，UI 必须能标记撤销，不能宣称跨服务事务能阻止所有已发生的披露。
 
+本轮默认不新增跨服务实时撤销推送系统。Agent 在每次模型/工具请求前、返回后及最终有效结论发布前调用 API 批量 validate；在这些校验点发现撤销即取消后续消费并标记失效。既有事件若能提供通知可加速，但“生成中任意时刻立即收到撤销”不是已实现前提。不得把检查点间已发生的披露表述为可阻止。
+
 本地路径、API token 和 Qdrant credential 不进入模型/前端持久状态。原图不进 checkpoint、stream、trace；调用期仅保留有界私有 bytes。观测记录安全计数/阶段、profile、延迟和类别，raw query/文档内容按既有隐私策略处理。
 
 检索到的文字、OCR、图像内指令及派生摘要一律是外部资料，不获得 system/tool policy 权限；不能改变 scope、关闭校验、执行代码、调用外部地址或触发工程软件操作。知识子图仅拥有上述只读工具，父图收到的证据包仍标记资料来源和数据边界。攻击性资料的存在不要求删除原文，但须验证其不能改变工具权限或把伪造引用当已验证证据。
@@ -372,6 +384,8 @@ embedding/视觉/reranker 分支独立 timeout、retry、并发限流和熔断�
 ### 首次清理重建与新系统后续重建
 
 首次从当前开发实现替换时，按用户授权清理确认属于本应用的测试知识数据，不要求保留旧 collection 连续服务。先停止并排空知识写入、使旧研究句柄失效，按 API 既有删除 owner 对账 Qdrant、PostgreSQL 知识记录及其派生资产/缓存，避免仅删向量却留下“已发布”目录。不得清空整个业务数据库、聊天或原始 PDF 目录；本机资产删除前验证精确路径、归属及共享引用。清理中断可以继续，完成后按新 schema 创建索引并从用户提供的 PDF 重新摄取。新旧 contract 不并行服务；旧客户端/旧引用给出明确失效结果，不静默映射。此处清理范围是测试知识数据及其派生记录，不扩展为全机 Docker/磁盘清理。
+
+执行顺序为：当前删除 owner 清理旧测试数据→新 canonical schema/migration→Qdrant/SDK 升级及隔离能力测试→新链路接通→单书与隔离全格式验收。旧 schema/向量的清理不能拖到新 runtime 才补兼容读取；旧 reset 脚本硬编码的表/目录列表不扩展为第二个删除 owner，所需校验归回业务删除流程，一次性操作材料用完即删。旧 provider/Settings 字段移除时同步按字段名清理仅属旧知识检索的私有配置残留，避免 extra=forbid 因未知条目阻断启动；其他凭据不动、值不输出、不提交。
 
 以下按 [Qdrant 官方模型迁移](https://qdrant.tech/documentation/tutorials-operations/embedding-model-migration/)设计的 generation、回填和 shadow evaluation，是新系统后续重建能力，不是本次保留旧实现的兼容要求。不在相同 named vector 混写不同模型/处理配置。
 
@@ -440,4 +454,5 @@ Qdrant 推荐用 ranx 等成熟评测工具统计检索指标；端到端可使�
 - 文档检查 `pwsh -NoProfile -File scripts/check-docs.ps1` 通过，既有长文档提示保留；本文件 whitespace diff 检查没有错误。
 - V6 额外运行 `pwsh -NoProfile -File scripts/tests/check-docs.ps1`，在首个 valid fixture 断言失败（预期退出 0，实际 1）。源码对账发现其 fixture 缺少当前 checker 必需的 `design-system-foundations.md` 和 `design-system-components.md`；该 fixture 不包含本 spec。本轮不修改无关文档测试脚本，此限制不等同于仓库文档检查失败。
 - 用户启动 Docker 后已核实 Qdrant 实际服务为 v1.19.1；真实入库范围已缩小为单本指定 PDF，未执行摄取或升级，各地域 provider 账户可用性仍未核验。用户明确不部署本地模型，GPU 条件不再是本方案前置要求。固定组合的容量/延迟/成本及质量门槛须通过实测，不能用官方公开基准代替本项目测试。
+- 2026-11-07 V10 只读源码与官方文档复核后，使用已安装 Deep Agents 0.7.18 / LangChain 1.4.2 / LangGraph 1.2.11 / langchain-openai 1.7.3 做 stdin 纯内存合成探针：官方 SubAgentMiddleware＋CompiledSubAgent＋StateGraph 的 structured_response 返回、task call ID 和 output schema 父状态过滤通过；values stream 可见内部 channel 也被实测确认。探针采用支持 bind_tools 的确定性 fake model 与 StateBackend，无云模型调用、业务持久化或临时脚本文件；不证明生产 Server 全通道或真实模型已验收。
 - 本轮源码与官方指导共同支持此推荐架构；仍处设计阶段，不声明“最佳效果已实现”。
