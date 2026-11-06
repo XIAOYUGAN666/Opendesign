@@ -72,6 +72,12 @@ const definitions: Record<
     action: "搜索了网页",
     verb: "搜索网页",
   },
+  web_fetch: {
+    Icon: Globe,
+    category: "web",
+    action: "读取了网页",
+    verb: "读取网页",
+  },
   search_knowledge: {
     Icon: Database,
     category: "knowledge",

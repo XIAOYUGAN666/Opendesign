@@ -1,0 +1,248 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {
+  AuiConfig,
+  Tools,
+  defineToolkit,
+  AssistantRuntimeProvider,
+  MessagePrimitive,
+  ThreadPrimitive,
+  useExternalStoreRuntime,
+  fromThreadMessageLike,
+} from "@assistant-ui/react";
+import { WebReadToolUI } from "@/components/assistant-ui/elements/tool-ui/web-read-tool-ui";
+import type { WebReadArtifactV1 } from "@/lib/agent-server/generated/web-tool-artifact";
+
+const config = AuiConfig({
+  tools: Tools({
+    toolkit: defineToolkit({
+      web_search: { type: "backend", render: WebReadToolUI },
+      web_fetch: { type: "backend", render: WebReadToolUI },
+    }),
+  }),
+});
+const fetchedAt = "2026-11-07T03:00:00Z";
+const search: WebReadArtifactV1 = {
+  kind: "web-read",
+  version: 1,
+  result: {
+    operation: "search",
+    query: "LangGraph 文档",
+    fetched_at: fetchedAt,
+    results: [
+      {
+        title: "LangChain 文档",
+        url: "https://docs.langchain.com/",
+        snippet: "真实摘要",
+        published_at: null,
+      },
+    ],
+  },
+};
+const raw =
+  "开头  保留空格\n\n```python\n  print('你好')\n\n```\n[官方链接](https://docs.langchain.com/)\n";
+const fetchArtifact: WebReadArtifactV1 = {
+  kind: "web-read",
+  version: 1,
+  result: {
+    operation: "fetch",
+    url: "https://docs.langchain.com/",
+    title: "正文",
+    content: raw,
+    fetched_at: fetchedAt,
+    content_sha256: "a".repeat(64),
+    total_chars: 1000,
+    start_char: 20,
+    end_char: 20 + Array.from(raw).length,
+    next_start_char: 20 + Array.from(raw).length,
+  },
+};
+function Message() {
+  return (
+    <MessagePrimitive.Root>
+      <MessagePrimitive.Parts />
+    </MessagePrimitive.Root>
+  );
+}
+function Scope({
+  artifact,
+  isError = false,
+  incomplete = false,
+  result = "模型可见摘要",
+}: {
+  artifact?: unknown;
+  isError?: boolean;
+  incomplete?: boolean;
+  result?: string;
+}) {
+  const message = fromThreadMessageLike(
+    {
+      role: "assistant",
+      content: [
+        {
+          type: "tool-call",
+          toolName: artifact === search ? "web_search" : "web_fetch",
+          toolCallId: "web-call",
+          args: {},
+          argsText: "{}",
+          result: incomplete ? undefined : result,
+          artifact,
+          isError,
+          ...(incomplete
+            ? {
+                status: {
+                  type: "incomplete" as const,
+                  reason: "error" as const,
+                  error: "明确失败",
+                },
+              }
+            : {}),
+        },
+      ],
+    },
+    "message",
+    incomplete
+      ? { type: "incomplete", reason: "error", error: "明确失败" }
+      : { type: "complete", reason: "stop" },
+  );
+  const messages = [message];
+  const runtime = useExternalStoreRuntime({
+    messages,
+    isRunning: false,
+    onNew: async () => {},
+  });
+  return (
+    <AssistantRuntimeProvider runtime={runtime} config={config}>
+      <ThreadPrimitive.Messages components={{ Message }} />
+    </AssistantRuntimeProvider>
+  );
+}
+async function open() {
+  await userEvent.setup().click(screen.getByRole("button", { name: /网页/ }));
+}
+it("test_search_sources_have_real_safe_links", async () => {
+  render(<Scope artifact={search} />);
+  await open();
+  expect(screen.getByRole("link", { name: "LangChain 文档" })).toHaveAttribute(
+    "href",
+    "https://docs.langchain.com/",
+  );
+  expect(screen.getByText("真实摘要")).toBeVisible();
+  expect(screen.getByText("发布日期未知")).toBeVisible();
+  expect(screen.queryByText("2026-11-07 发布")).not.toBeInTheDocument();
+});
+it("test_fetch_preserves_code_and_reports_range", async () => {
+  const { container } = render(<Scope artifact={fetchArtifact} />);
+  await open();
+  expect(screen.getByText(/还有内容/)).toBeVisible();
+  expect(screen.getByText(/20.*1000/)).toBeVisible();
+  expect(screen.getByText(new RegExp(fetchedAt))).toBeVisible();
+  expect(screen.getByText(new RegExp("a".repeat(64)))).toBeVisible();
+  expect(screen.getByRole("link", { name: "官方链接" })).toHaveAttribute(
+    "href",
+    "https://docs.langchain.com/",
+  );
+  await userEvent.setup().click(screen.getByText("Markdown 原文"));
+  expect(
+    container.querySelector('[data-slot="web-read-raw"]')?.textContent,
+  ).toBe(raw);
+  expect(container.querySelector("code")?.textContent).toContain(
+    "  print('你好')\n",
+  );
+});
+it.each([{ isError: true }, { incomplete: true }])(
+  "test_errors_and_untrusted_markdown_are_not_success %j",
+  async (state) => {
+    render(
+      <Scope artifact={search} result="web_response_too_large" {...state} />,
+    );
+    await open();
+    expect(screen.getByText("失败")).toBeVisible();
+    expect(
+      screen.getByText(state.isError ? "web_response_too_large" : "明确失败"),
+    ).toBeVisible();
+    expect(screen.queryByText("真实摘要")).not.toBeInTheDocument();
+    expect(screen.queryByText("没有找到匹配结果")).not.toBeInTheDocument();
+  },
+);
+it("renders untrusted Markdown without HTML execution, unsafe links or remote assets", async () => {
+  const content =
+    '<script>alert(1)</script>\n<img src="https://evil.example/html.png">\n\n![外部图](https://evil.example/image.png)\n[坏链接](javascript:alert(1))\n[凭据](https://user:pass@evil.example/)\n[本地](file:///C:/secret)\n[好链接](https://docs.langchain.com/)';
+  const { container } = render(
+    <Scope
+      artifact={{
+        ...fetchArtifact,
+        result: { ...fetchArtifact.result, content },
+      }}
+    />,
+  );
+  await open();
+  expect(
+    container.querySelector(
+      "script, img, iframe, video, audio, source, object, embed",
+    ),
+  ).toBeNull();
+  expect(
+    screen.getAllByRole("link").map((link) => link.getAttribute("href")),
+  ).toEqual(["https://docs.langchain.com/", "https://docs.langchain.com/"]);
+  expect(screen.getByText("坏链接")).toBeVisible();
+});
+it("distinguishes empty search, EOF, and invalid/legacy evidence", async () => {
+  const view = render(
+    <Scope
+      artifact={{ ...search, result: { ...search.result, results: [] } }}
+    />,
+  );
+  await open();
+  expect(screen.getByText("没有找到匹配结果")).toBeVisible();
+  view.unmount();
+  const eof = render(
+    <Scope
+      artifact={{
+        ...fetchArtifact,
+        result: {
+          ...fetchArtifact.result,
+          content: "",
+          start_char: 1000,
+          end_char: 1000,
+          next_start_char: null,
+        },
+      }}
+    />,
+  );
+  await open();
+  expect(screen.getByText(/EOF/)).toBeVisible();
+  expect(screen.queryByText(/已读完整页面/)).not.toBeInTheDocument();
+  eof.unmount();
+  render(
+    <Scope
+      artifact={{ results: [{ title: "旧来源", url: "https://old.example/" }] }}
+    />,
+  );
+  await open();
+  expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  expect(screen.getByText(/无法验证网页证据/)).toBeVisible();
+});
+it("does not make unsafe source URLs clickable", async () => {
+  render(
+    <Scope
+      artifact={{
+        ...search,
+        result: {
+          ...search.result,
+          results: [
+            {
+              title: "危险来源",
+              url: "javascript:alert(1)",
+              snippet: "原始摘要",
+              published_at: null,
+            },
+          ],
+        },
+      }}
+    />,
+  );
+  await open();
+  expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  expect(screen.getByText("危险来源")).toBeVisible();
+});

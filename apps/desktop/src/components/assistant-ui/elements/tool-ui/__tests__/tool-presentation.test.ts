@@ -1,4 +1,16 @@
 import { presentTool } from "@/components/assistant-ui/elements/tool-ui/tool-presentation";
+import { Globe } from "lucide-react";
+it.each([
+  ["web_search", "已搜索网页"],
+  ["web_fetch", "已读取网页"],
+])("presents %s as the web operation", (toolName, title) => {
+  expect(
+    presentTool({ toolName, status: { type: "complete" } }, {}),
+  ).toMatchObject({ category: "web", Icon: Globe, title });
+  expect(
+    presentTool({ toolName, status: { type: "complete" }, isError: true }, {}),
+  ).toMatchObject({ category: "web", Icon: Globe, failed: true });
+});
 it("keeps the operation stable across failure and stops historical shimmer", () => {
   const scope = { liveRunning: true };
   const running = presentTool(

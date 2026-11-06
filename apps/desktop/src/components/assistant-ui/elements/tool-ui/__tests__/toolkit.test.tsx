@@ -14,6 +14,7 @@ import { ThreadReadOnlyContext } from "@/components/assistant-ui/elements/thread
 import { ToolUIContextProvider } from "@/components/assistant-ui/elements/tool-ui/tool-ui-context";
 import { createToolUIToolkit } from "@/components/assistant-ui/elements/tool-ui/toolkit";
 import { ToolFallbackRouter } from "@/components/assistant-ui/elements/tool-ui/tool-fallback-router";
+import { convertLangChainBaseMessage } from "@assistant-ui/react-langchain";
 const Owner = () => <div>original owner</div>;
 const config = AuiConfig({
   tools: Tools({
@@ -32,10 +33,53 @@ function Message() {
 function Scope({
   child = false,
   pending = false,
+  webTool,
 }: {
   child?: boolean;
   pending?: boolean;
+  webTool?: "web_search" | "web_fetch";
 }) {
+  const artifact = {
+    kind: "web-read",
+    version: 1,
+    result:
+      webTool === "web_search"
+        ? {
+            operation: "search",
+            query: "typed evidence",
+            results: [
+              {
+                title: "真实来源",
+                url: "https://docs.langchain.com/",
+                snippet: "检索摘要",
+                published_at: null,
+              },
+            ],
+            fetched_at: "2026-11-07T03:00:00Z",
+          }
+        : {
+            operation: "fetch",
+            title: "真实来源",
+            url: "https://docs.langchain.com/",
+            content: "网页正文",
+            fetched_at: "2026-11-07T03:00:00Z",
+            content_sha256: "a".repeat(64),
+            total_chars: 4,
+            start_char: 0,
+            end_char: 4,
+            next_start_char: null,
+          },
+  };
+  const converted = convertLangChainBaseMessage({
+    _getType: () => "tool",
+    name: webTool,
+    tool_call_id: "c",
+    content: "模型摘要不含来源",
+    artifact,
+    status: "success",
+  });
+  if (converted.role !== "tool")
+    throw new Error("Expected official tool conversion");
   const messages = [
     fromThreadMessageLike(
       {
@@ -44,11 +88,18 @@ function Scope({
         content: [
           {
             type: "tool-call",
-            toolName: "execute",
+            toolName: webTool ?? "execute",
             toolCallId: "c",
             args: { command: "synthetic check" },
             argsText: '{"command":"synthetic check"}',
             result: pending ? undefined : "actual output",
+            ...(webTool
+              ? {
+                  result: converted.result,
+                  artifact: converted.artifact,
+                  isError: converted.isError,
+                }
+              : {}),
           },
         ],
       },
@@ -82,6 +133,35 @@ function Scope({
     </AssistantRuntimeProvider>
   );
 }
+it.each(["web_search", "web_fetch"] as const)(
+  "renders %s artifact preserved by official LangChain conversion through the registered toolkit",
+  async (webTool) => {
+    render(<Scope webTool={webTool} />);
+    await userEvent.setup().click(screen.getByRole("button", { name: /网页/ }));
+    expect(screen.getByRole("link", { name: "真实来源" })).toHaveAttribute(
+      "href",
+      "https://docs.langchain.com/",
+    );
+    expect(screen.queryByText("模型摘要不含来源")).not.toBeInTheDocument();
+  },
+);
+it("preserves standard ToolMessage failure and artifact in the official converter", () => {
+  const artifact = { kind: "web-read", version: 1 };
+  expect(
+    convertLangChainBaseMessage({
+      _getType: () => "tool",
+      content: "web_response_too_large",
+      artifact,
+      tool_call_id: "c",
+      status: "error",
+    }),
+  ).toMatchObject({
+    role: "tool",
+    result: "web_response_too_large",
+    artifact,
+    isError: true,
+  });
+});
 it("resolves a backend renderer through the existing official provider without executing a tool", async () => {
   render(<Scope />);
   await userEvent.setup().click(screen.getByRole("button", { name: /已运行/ }));
