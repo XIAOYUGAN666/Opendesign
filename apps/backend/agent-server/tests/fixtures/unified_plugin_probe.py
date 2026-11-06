@@ -768,6 +768,7 @@ if os.environ.get("P02_AGENT_ROOT"):
         thread = str(cfg.get("thread_id", uuid4()))
         scope = p02_scopes.get(thread, {"logical": str(uuid4()), "mode": "normal"})
         effective = EffectiveRunContext(
+            web_access_enabled=False,
             thread_id=UUID(thread),
             logical_run_id=UUID(scope["logical"]),
             workspace_id=UUID("00000000-0000-0000-0000-000000000001"),

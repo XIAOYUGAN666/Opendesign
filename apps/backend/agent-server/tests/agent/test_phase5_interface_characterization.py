@@ -192,6 +192,6 @@ def test_phase4_production_code_has_no_network_mutation_or_host_fallback() -> No
     assert set(AgentRuntimeContext.model_fields) == {
         "model",
         "reasoning_effort",
-        "web_search_enabled",
+        "web_access_enabled",
         "user_time_zone",
     }

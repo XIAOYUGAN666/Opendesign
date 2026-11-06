@@ -96,6 +96,7 @@ async def test_real_offline_approval_recompiles_reconnects_and_dispatches_once()
             workspace_binding_version=1, network_mode="offline", permission_profile_revision=7,
         )
         frozen = EffectiveRunContext(
+            web_access_enabled=False,
             thread_id=api.thread_id, logical_run_id=uuid4(), workspace_id=api.workspace_id,
             workspace_binding_version=1, workspace_snapshot_id=session.snapshot.snapshot_id,
             workspace_run_lease_id=session.lease.lease_id, sandbox_generation=session.managed.record.generation,

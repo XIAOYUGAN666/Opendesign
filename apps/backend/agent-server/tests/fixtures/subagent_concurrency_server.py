@@ -78,7 +78,7 @@ async def _fixture_generic_pending(self, thread_id):
         scope = resolve_logical_scope(reference, thread_id)
         _, binding = await authorization._bound_thread_metadata(thread_id)
         profile = scope.permission_profile
-        effective = EffectiveRunContext(thread_id=thread_id, logical_run_id=scope.logical_run_id,
+        effective = EffectiveRunContext(web_access_enabled=False, thread_id=thread_id, logical_run_id=scope.logical_run_id,
             plugin_scope_ref=scope.reference, workspace_id=binding.workspace_id,
             workspace_binding_version=binding.workspace_binding_version,
             permission_profile=profile.profile, permission_profile_revision=profile.revision,

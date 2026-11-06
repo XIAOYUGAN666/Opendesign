@@ -63,6 +63,30 @@ async def _capture_permission_profile():
         )
 
 
+def _validated_runtime_context(kwargs):
+    from pydantic import ValidationError
+    from app.agent.params.context_schema import AgentRuntimeContext
+    from app.agent.params.middleware.runtime.context import coerce_runtime_context
+
+    # Official Runs.create copies the user's configurable values into context
+    # before adding server-reserved keys. Never validate internal config as Context.
+    if "context" in kwargs:
+        value = kwargs["context"]
+    else:
+        config = kwargs.get("config") or {}
+        if not isinstance(config, dict):
+            raise ValueError("INVALID_RUN_CONFIG")
+        configurable = config.get("configurable", {})
+        if not isinstance(configurable, dict):
+            raise ValueError("INVALID_RUN_CONFIG")
+        public_keys = set(AgentRuntimeContext.model_fields) | {"web_search_enabled"}
+        value = {key: item for key, item in configurable.items() if key in public_keys}
+    try:
+        return coerce_runtime_context(value)
+    except ValidationError:
+        raise ValueError("INVALID_RUNTIME_CONTEXT") from None
+
+
 async def _admit_plugin_scope(thread_id, kwargs, value):
     from app.agent.approval_state import ApprovalStateClient
     from app.agent.plugin_runtime.run_scope import (
@@ -78,6 +102,7 @@ async def _admit_plugin_scope(thread_id, kwargs, value):
         load_permission_profile_control_environment,
     )
 
+    context = _validated_runtime_context(kwargs)
     configurable = kwargs["config"].setdefault("configurable", {})
     metadata = value.get("metadata")
     if metadata is None:
@@ -97,14 +122,20 @@ async def _admit_plugin_scope(thread_id, kwargs, value):
         scope = resolve_logical_scope(
             pending.effective_run_context.plugin_scope_ref, thread_id
         )
-        if scope.logical_run_id != pending.effective_run_context.logical_run_id:
+        if (
+            scope.logical_run_id != pending.effective_run_context.logical_run_id
+            or scope.web_access_enabled
+            != pending.effective_run_context.web_access_enabled
+        ):
             from app.agent.plugin_runtime.registry import PluginRuntimeError
 
             raise PluginRuntimeError("scopeUnavailable")
     else:
         await settle_existing_scopes(thread_id)
         profile = await _capture_permission_profile()
-        scope = await capture_logical_scope(thread_id, uuid4())
+        scope = await capture_logical_scope(
+            thread_id, uuid4(), web_access_enabled=context.web_access_enabled
+        )
         try:
             scope = replace(scope, permission_profile=profile)
             get_plugin_runtime_composition().logical_scopes[scope.reference] = scope
@@ -442,6 +473,7 @@ async def deny_thread_run(
         if isinstance(command, Mapping):
             validate_client_presentation_state(command.get("update"))
         validate_public_stream_mode(kwargs.get("stream_mode"))
+        _validated_runtime_context(kwargs)
     except ValueError as error:
         raise Auth.exceptions.HTTPException(
             status_code=422, detail=str(error)

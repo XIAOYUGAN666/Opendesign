@@ -211,6 +211,7 @@ def _profile(profile: str, revision: int) -> ApplicationPermissionProfile:
 
 def _context() -> EffectiveRunContext:
     return EffectiveRunContext(
+        web_access_enabled=False,
         thread_id=uuid4(),
         logical_run_id=uuid4(),
         workspace_id=uuid4(),
@@ -518,7 +519,7 @@ async def test_graph_factory_restores_frozen_draft_and_opens_workspace_lazily(
     monkeypatch.setattr(agent_module, "WorkspaceSynchronizer", lambda _api: object())
     monkeypatch.setattr(agent_module, "WorkspaceExecutionSession", Session)
     monkeypatch.setattr(agent_module, "resolve_logical_scope", lambda *_: SimpleNamespace(
-        logical_run_id=context.logical_run_id, reference=context.plugin_scope_ref))
+        logical_run_id=context.logical_run_id, reference=context.plugin_scope_ref, web_access_enabled=context.web_access_enabled))
 
     async with agent_module.open_workspace_execution(
         config={

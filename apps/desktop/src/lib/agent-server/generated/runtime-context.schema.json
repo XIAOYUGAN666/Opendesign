@@ -1,0 +1,55 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "model": {
+      "anyOf": [
+        {
+          "enum": [
+            "deepseek:deepseek-flash",
+            "deepseek:deepseek-v4-pro",
+            "openai:gpt-6-luna",
+            "openai:gpt-6.1-terra"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model"
+    },
+    "reasoning_effort": {
+      "anyOf": [
+        {
+          "enum": ["none", "low", "medium", "high", "xhigh", "max"],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reasoning Effort"
+    },
+    "web_access_enabled": {
+      "default": false,
+      "title": "Web Access Enabled",
+      "type": "boolean"
+    },
+    "user_time_zone": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "User Time Zone"
+    }
+  },
+  "title": "AgentRuntimeContext",
+  "type": "object"
+}

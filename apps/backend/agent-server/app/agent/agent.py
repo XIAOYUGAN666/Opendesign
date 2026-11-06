@@ -90,6 +90,7 @@ async def open_workspace_execution(*, config: RunnableConfig, runtime: ServerRun
             thread_id=thread_id,
             logical_run_id=scope.logical_run_id,
             plugin_scope_ref=scope.reference,
+            web_access_enabled=scope.web_access_enabled,
             workspace_id=resolved.binding.workspace_id,
             workspace_binding_version=resolved.binding.workspace_binding_version,
             sandbox_network_mode=network_mode_for_profile(profile.profile),
@@ -143,7 +144,10 @@ async def open_workspace_execution(*, config: RunnableConfig, runtime: ServerRun
             pending=pending,
         )
         effective_run_context = resolution.effective_run_context
-        if effective_run_context.plugin_scope_ref != scope.reference:
+        if (
+            effective_run_context.plugin_scope_ref != scope.reference
+            or effective_run_context.web_access_enabled != scope.web_access_enabled
+        ):
             from app.agent.plugin_runtime.registry import PluginRuntimeError
             raise PluginRuntimeError("scopeUnavailable")
         timing = RuntimeTiming(run_id=run_id, thread_id=thread_id)

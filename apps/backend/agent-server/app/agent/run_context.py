@@ -13,7 +13,8 @@ class EffectiveRunContext(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
 
-    schema_version: Literal[2] = Field(default=2, alias="schemaVersion")
+    schema_version: Literal[3] = Field(default=3, alias="schemaVersion")
+    web_access_enabled: bool = Field(alias="webAccessEnabled", strict=True)
     thread_id: UUID = Field(alias="threadId")
     logical_run_id: UUID = Field(alias="logicalRunId")
     workspace_id: UUID = Field(alias="workspaceId")
@@ -48,6 +49,7 @@ class EffectiveRunContext(BaseModel):
 
         value = {
             "schemaVersion": self.schema_version,
+            "webAccessEnabled": self.web_access_enabled,
             "threadId": str(self.thread_id),
             "logicalRunId": str(self.logical_run_id),
             "workspaceId": str(self.workspace_id),

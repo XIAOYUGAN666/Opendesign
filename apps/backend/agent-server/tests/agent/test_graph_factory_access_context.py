@@ -66,7 +66,7 @@ async def test_inspection_and_execution_factories_have_identical_production_topo
     monkeypatch.setenv("API_SERVER_URL", "http://127.0.0.1:8001")
     monkeypatch.setenv("API_SERVER_AGENT_TOKEN", "fixture")
     monkeypatch.setattr(agent_module, "get_skill_runtime_registry", lambda: (_ for _ in ()).throw(AssertionError("must not capture")))
-    context = EffectiveRunContext(thread_id=uuid4(), logical_run_id=uuid4(), workspace_id=uuid4(),
+    context = EffectiveRunContext(web_access_enabled=False, thread_id=uuid4(), logical_run_id=uuid4(), workspace_id=uuid4(),
         workspace_binding_version=1, permission_profile="ask_user", permission_profile_revision=1,
         reviewer_route="human", plugin_scope_ref="ps_" + "a" * 32)
     scope = SimpleNamespace(reference=context.plugin_scope_ref, thread_id=context.thread_id,
@@ -101,6 +101,7 @@ async def test_execution_factory_uses_one_opened_session_and_its_task_scoped_bac
     backend = object()
     session = SimpleNamespace(backend=backend)
     effective_run_context = EffectiveRunContext(
+        web_access_enabled=False,
         thread_id=uuid4(),
         logical_run_id=uuid4(),
         workspace_id=uuid4(),

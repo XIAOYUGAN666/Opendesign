@@ -12,7 +12,7 @@ class AgentRuntimeContext(BaseModel):
 
     model: ModelId | None = None
     reasoning_effort: ReasoningEffort | None = None
-    web_search_enabled: bool = False
+    web_access_enabled: bool = False
     user_time_zone: str | None = None
 
     @field_validator("user_time_zone")

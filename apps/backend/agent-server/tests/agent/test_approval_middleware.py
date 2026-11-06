@@ -63,6 +63,7 @@ class ToolRequest:
 
 def effective(profile: str = "ask_user") -> dict[str, object]:
     return EffectiveRunContext(
+        web_access_enabled=False,
         thread_id=uuid4(),
         logical_run_id=uuid4(),
         workspace_id=uuid4(),

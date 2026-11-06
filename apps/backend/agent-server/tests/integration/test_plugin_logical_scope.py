@@ -173,7 +173,7 @@ async def test_factory_finally_keeps_hitl_scope_and_next_message_captures_latest
     @asynccontextmanager
     async def open_workspace(*, config, runtime):
         scope = run_scope.resolve_logical_scope(config["configurable"][run_scope.PLUGIN_SCOPE_KEY], thread)
-        effective = EffectiveRunContext(thread_id=thread, logical_run_id=scope.logical_run_id,
+        effective = EffectiveRunContext(web_access_enabled=False, thread_id=thread, logical_run_id=scope.logical_run_id,
             workspace_id=workspace, workspace_binding_version=1, permission_profile="ask_user",
             permission_profile_revision=profile.revision, reviewer_route="human", plugin_scope_ref=scope.reference)
         yield production.OpenWorkspaceExecution(SimpleNamespace(backend=None, finish_if_started=ignore), effective)

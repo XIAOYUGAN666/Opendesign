@@ -36,6 +36,7 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
     if runtime.execution_runtime is not None:
         cfg = config["configurable"]
         effective = EffectiveRunContext(
+            web_access_enabled=False,
             thread_id=UUID(cfg["thread_id"]),
             logical_run_id=UUID(cfg["run_id"]),
             workspace_id=UUID(int=1),

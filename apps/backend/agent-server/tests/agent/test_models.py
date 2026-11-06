@@ -300,7 +300,7 @@ async def test_runtime_model_middleware_metadata_allowlist_excludes_full_runtime
             context=AgentRuntimeContext(
                 model="openai:gpt-6-luna",
                 reasoning_effort="low",
-                web_search_enabled=True,
+                web_access_enabled=True,
                 user_time_zone="America/New_York",
             )
         )
@@ -325,7 +325,7 @@ async def test_runtime_model_middleware_metadata_allowlist_excludes_full_runtime
         "America/New_York",
         "2026-07-17T14:02:50-04:00",
         "user_time_zone",
-        "web_search_enabled",
+        "web_access_enabled",
         "api-key",
         "http://endpoint.example",
         "thread-id",

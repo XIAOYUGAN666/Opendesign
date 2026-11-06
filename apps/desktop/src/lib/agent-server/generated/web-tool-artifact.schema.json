@@ -1,0 +1,181 @@
+{
+  "$defs": {
+    "WebFetchResult": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "const": "fetch",
+          "default": "fetch",
+          "title": "Operation",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "content": {
+          "maxLength": 20000,
+          "title": "Content",
+          "type": "string"
+        },
+        "fetched_at": {
+          "format": "date-time",
+          "title": "Fetched At",
+          "type": "string"
+        },
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "total_chars": {
+          "minimum": 0,
+          "title": "Total Chars",
+          "type": "integer"
+        },
+        "start_char": {
+          "minimum": 0,
+          "title": "Start Char",
+          "type": "integer"
+        },
+        "end_char": {
+          "minimum": 0,
+          "title": "End Char",
+          "type": "integer"
+        },
+        "next_start_char": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Start Char"
+        }
+      },
+      "required": [
+        "url",
+        "title",
+        "content",
+        "fetched_at",
+        "content_sha256",
+        "total_chars",
+        "start_char",
+        "end_char"
+      ],
+      "title": "WebFetchResult",
+      "type": "object"
+    },
+    "WebSearchResult": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "const": "search",
+          "default": "search",
+          "title": "Operation",
+          "type": "string"
+        },
+        "query": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Query",
+          "type": "string"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/$defs/WebSearchResultItem"
+          },
+          "maxItems": 10,
+          "title": "Results",
+          "type": "array"
+        },
+        "fetched_at": {
+          "format": "date-time",
+          "title": "Fetched At",
+          "type": "string"
+        }
+      },
+      "required": ["query", "results", "fetched_at"],
+      "title": "WebSearchResult",
+      "type": "object"
+    },
+    "WebSearchResultItem": {
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "snippet": {
+          "maxLength": 1500,
+          "title": "Snippet",
+          "type": "string"
+        },
+        "published_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Published At"
+        }
+      },
+      "required": ["title", "url", "snippet"],
+      "title": "WebSearchResultItem",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "const": "web-read",
+      "default": "web-read",
+      "title": "Kind",
+      "type": "string"
+    },
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "result": {
+      "discriminator": {
+        "mapping": {
+          "fetch": "#/$defs/WebFetchResult",
+          "search": "#/$defs/WebSearchResult"
+        },
+        "propertyName": "operation"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/WebSearchResult"
+        },
+        {
+          "$ref": "#/$defs/WebFetchResult"
+        }
+      ],
+      "title": "Result"
+    }
+  },
+  "required": ["result"],
+  "title": "WebReadArtifactV1",
+  "type": "object"
+}

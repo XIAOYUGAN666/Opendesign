@@ -136,6 +136,7 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
         thread_id, run_id = _run_identifiers(config)
         _, binding = await authorization._bound_thread_metadata(thread_id)
         effective = EffectiveRunContext(
+            web_access_enabled=False,
             thread_id=thread_id,
             logical_run_id=run_id,
             workspace_id=binding.workspace_id,

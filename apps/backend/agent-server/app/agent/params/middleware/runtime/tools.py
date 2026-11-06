@@ -5,10 +5,10 @@ from typing import TypeVar
 
 from langchain.agents.middleware import ModelRequest, ModelResponse, wrap_model_call
 
-from app.agent.params.middleware.runtime.context import coerce_runtime_context
+from app.agent.run_context import EffectiveRunContext
 
 WEB_SEARCH_TOOL_NAME = "web_search"
-OPTIONAL_NATIVE_TOOL_NAMES = frozenset({WEB_SEARCH_TOOL_NAME})
+OPTIONAL_NATIVE_TOOL_NAMES = frozenset({WEB_SEARCH_TOOL_NAME, "web_fetch"})
 
 ToolT = TypeVar("ToolT")
 
@@ -19,9 +19,9 @@ def _tool_name(tool: object) -> str:
 
 def select_runtime_tools(
     tools: Sequence[ToolT],
-    runtime_context: object,
+    effective: EffectiveRunContext | None,
 ) -> list[ToolT]:
-    if coerce_runtime_context(runtime_context).web_search_enabled:
+    if isinstance(effective, EffectiveRunContext) and effective.web_access_enabled:
         return list(tools)
     return [
         tool
@@ -30,7 +30,7 @@ def select_runtime_tools(
     ]
 
 
-def create_runtime_tool_selection_middleware():
+def create_runtime_tool_selection_middleware(effective: EffectiveRunContext | None = None):
     @wrap_model_call
     async def runtime_tool_selector(
         request: ModelRequest,
@@ -38,7 +38,7 @@ def create_runtime_tool_selection_middleware():
     ) -> ModelResponse:
         filtered_tools = select_runtime_tools(
             request.tools,
-            request.runtime.context,
+            effective,
         )
         return await handler(request.override(tools=filtered_tools))
 

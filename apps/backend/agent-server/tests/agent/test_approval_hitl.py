@@ -59,6 +59,7 @@ async def test_official_hitl_keeps_original_arguments_and_rejects_without_execut
     thread = uuid4()
     config = {"configurable": {"thread_id": str(thread)}}
     context = EffectiveRunContext(
+        web_access_enabled=False,
         thread_id=thread,
         logical_run_id=uuid4(),
         workspace_id=uuid4(),
@@ -104,6 +105,7 @@ async def test_thread_grant_is_server_issued_and_applies_to_next_exact_action():
 
     thread = uuid4()
     context = EffectiveRunContext(
+        web_access_enabled=False,
         thread_id=thread,
         logical_run_id=uuid4(),
         workspace_id=uuid4(),

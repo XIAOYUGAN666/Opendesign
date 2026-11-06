@@ -17,6 +17,7 @@ from langgraph.types import Command, interrupt
 
 def authority():
     return EffectiveRunContext(
+        web_access_enabled=False,
         thread_id=uuid4(),
         logical_run_id=uuid4(),
         workspace_id=uuid4(),

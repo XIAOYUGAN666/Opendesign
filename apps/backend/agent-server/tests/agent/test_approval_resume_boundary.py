@@ -192,6 +192,7 @@ async def test_state_read_failure_logs_only_safe_http_status(
 
 def effective(thread_id: UUID) -> EffectiveRunContext:
     return EffectiveRunContext(
+        web_access_enabled=False,
         thread_id=thread_id,
         logical_run_id=uuid4(),
         workspace_id=uuid4(),

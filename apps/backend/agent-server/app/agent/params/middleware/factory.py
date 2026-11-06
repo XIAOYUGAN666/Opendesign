@@ -165,7 +165,7 @@ def create_middleware_param(
     middleware = [
         RunActivityMiddleware(effective_run_context=effective_run_context, plugin_catalog=plugin_catalog),
         TodoListMiddleware(),
-        create_runtime_tool_selection_middleware(),
+        create_runtime_tool_selection_middleware(effective_run_context),
         create_tool_retry_middleware(),
         FileChangeMiddleware(),
         approval,

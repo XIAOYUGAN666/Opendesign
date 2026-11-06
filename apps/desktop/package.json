@@ -20,6 +20,8 @@
     "check:attachment-contracts": "node scripts/generate-attachment-contracts.mjs --check",
     "generate:media-result-contracts": "node scripts/generate-media-result-contracts.mjs",
     "check:media-result-contracts": "node scripts/generate-media-result-contracts.mjs --check",
+    "generate:web-tool-contracts": "node scripts/generate-web-tool-contracts.mjs",
+    "check:web-tool-contracts": "node scripts/generate-web-tool-contracts.mjs --check",
     "lint": "eslint .",
     "test": "jest --runInBand",
     "test:e2e": "playwright test",

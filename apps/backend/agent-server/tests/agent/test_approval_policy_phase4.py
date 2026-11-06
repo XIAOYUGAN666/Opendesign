@@ -11,6 +11,7 @@ from app.agent.run_context import EffectiveRunContext, reviewer_route_for_profil
 
 def effective(profile: str, network_mode: str | None = None) -> EffectiveRunContext:
     return EffectiveRunContext(
+        web_access_enabled=False,
         thread_id=uuid4(),
         logical_run_id=uuid4(),
         workspace_id=uuid4(),

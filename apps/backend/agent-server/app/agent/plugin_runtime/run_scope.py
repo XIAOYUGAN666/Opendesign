@@ -147,11 +147,28 @@ class LogicalPluginScope:
     _resources: AsyncExitStack = field(repr=False, compare=False)
     _plugins: tuple[CapturedPluginInput, ...] = field(default=(), repr=False)
     permission_profile: object | None = field(default=None, repr=False)
+    web_access_enabled: bool = False
     _cleanup_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False, compare=False)
 
 
-async def capture_logical_scope(thread_id: UUID, logical_run_id: UUID) -> LogicalPluginScope:
+async def capture_logical_scope(
+    thread_id: UUID, logical_run_id: UUID, *, web_access_enabled: bool = False
+) -> LogicalPluginScope:
+    if type(web_access_enabled) is not bool:
+        raise ValueError("INVALID_RUNTIME_CONTEXT")
     composition = get_plugin_runtime_composition()
+
+    def existing_scope():
+        return next(
+            (scope for scope in composition.logical_scopes.values()
+             if scope.thread_id == thread_id and scope.logical_run_id == logical_run_id),
+            None,
+        )
+
+    existing = existing_scope()
+    if existing is not None:
+        await composition.registry.require_open_scope(existing.reference)
+        return existing
     adapter = composition.capture_scope_inputs
     if adapter is None:
         raise PluginRuntimeError("scopePreparationUnavailable")
@@ -194,13 +211,35 @@ async def capture_logical_scope(thread_id: UUID, logical_run_id: UUID) -> Logica
             raise
         plugins = tuple(CapturedPluginInput(configuration._publication, plugin.descriptor.model_copy(deep=True),
             configuration.selection) for plugin, configuration in zip(inputs.plugins, callable_configurations, strict=True))
-        scope = LogicalPluginScope(reference, thread_id, logical_run_id, tuple(frozen), PluginToolCatalog(), skills, stack, plugins)
+        scope = LogicalPluginScope(reference, thread_id, logical_run_id, tuple(frozen), PluginToolCatalog(), skills, stack, plugins,
+            web_access_enabled=web_access_enabled)
+        # A concurrent capture may have completed while resources were acquired.
+        # Keep its first admitted intent and close this still-owned candidate.
+        existing = existing_scope()
         composition.logical_scopes[reference] = scope
+        if existing is not None:
+            await composition.registry.require_open_scope(existing.reference)
+
+            async def close_duplicate():
+                await composition.registry.close_scope(reference)
+                await _release_scope_resources(scope)
+
+            cleanup = asyncio.create_task(close_duplicate())
+            try:
+                await asyncio.shield(cleanup)
+            except asyncio.CancelledError:
+                await _finish_cleanup(cleanup)
+                # Cleanup finished; the outer cancellation path must not close
+                # the same skills snapshot a second time.
+                skills = None
+                raise
+            return existing
         return scope
     except BaseException as error:
         skills = skills or getattr(error, "snapshot", None)
         if skills is not None:
-            retained = LogicalPluginScope(reference, thread_id, logical_run_id, tuple(frozen), PluginToolCatalog(), skills, stack, plugins)
+            retained = LogicalPluginScope(reference, thread_id, logical_run_id, tuple(frozen), PluginToolCatalog(), skills, stack, plugins,
+                web_access_enabled=web_access_enabled)
             # Publish the owner before the first cleanup await, including lock
             # acquisition. Repeated cancellation cannot orphan its exact path.
             composition.logical_scopes[reference] = retained

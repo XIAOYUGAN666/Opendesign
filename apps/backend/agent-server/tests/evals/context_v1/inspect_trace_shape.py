@@ -84,7 +84,7 @@ async def _run_probe() -> dict[str, Any]:
                 "run_name": PROBE_NAME,
                 "tags": ["context-v1-shape"],
             },
-            context=AgentRuntimeContext(web_search_enabled=False),
+            context=AgentRuntimeContext(web_access_enabled=False),
         )
     wait_for_all_tracers()
     client = Client()
