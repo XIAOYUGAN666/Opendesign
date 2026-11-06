@@ -21,8 +21,8 @@ dependencies = [
   "pytest>=8.2.0",
   "pytest-asyncio>=0.24.0",
   "tzdata>=2024.1",
-  "langchain-tavily>=0.2.18",
   "openai>=2.45.0",
+  "langchain-deepseek==1.1.0",
 ]
 
 [dependency-groups]

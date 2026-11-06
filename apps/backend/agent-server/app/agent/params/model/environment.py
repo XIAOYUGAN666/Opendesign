@@ -17,12 +17,8 @@ class MissingModelEnvironmentError(RuntimeError):
 
 
 def load_model_environment() -> ModelEnvironment:
-    required = ("OPENAI_API_KEY", "DEEPSEEK_API_KEY")
-    missing = tuple(name for name in required if not os.getenv(name, "").strip())
-    if missing:
-        raise MissingModelEnvironmentError(missing)
-
-    return ModelEnvironment(
-        openai_api_key=os.environ["OPENAI_API_KEY"],
-        deepseek_api_key=os.environ["DEEPSEEK_API_KEY"],
-    )
+    openai_key = os.getenv("OPENAI_API_KEY", "").strip()
+    deepseek_key = os.getenv("DEEPSEEK_API_KEY", "").strip()
+    if not openai_key and not deepseek_key:
+        raise MissingModelEnvironmentError(("OPENAI_API_KEY", "DEEPSEEK_API_KEY"))
+    return ModelEnvironment(openai_api_key=openai_key, deepseek_api_key=deepseek_key)

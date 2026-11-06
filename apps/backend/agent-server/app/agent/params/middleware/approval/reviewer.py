@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent.params.middleware.approval.redaction import redact_for_review, sanitize_reason
 from app.agent.params.middleware.approval.types import ActionIdentity, RiskCode
-from app.agent.params.model.environment import ModelEnvironment
+from app.agent.params.model.environment import MissingModelEnvironmentError, ModelEnvironment
 
 ReviewStatus = Literal["reviewing", "approved", "denied", "timed_out", "failed", "aborted"]
 _REVIEW_TIMEOUT_SECONDS = 30
@@ -54,7 +54,26 @@ class ReviewOutcome:
     safe_reason: str
 
 
+class _LazyReviewer:
+    """Construct the existing reviewer only for an actual automatic review."""
+
+    def __init__(self, environment: ModelEnvironment) -> None:
+        self._environment = environment
+        self._reviewer: Any | None = None
+
+    async def ainvoke(self, messages: object) -> Any:
+        if self._reviewer is None:
+            self._reviewer = _build_reviewer(self._environment)
+        return await self._reviewer.ainvoke(messages)
+
+
 def create_reviewer(model_environment: ModelEnvironment) -> Any:
+    return _LazyReviewer(model_environment)
+
+
+def _build_reviewer(model_environment: ModelEnvironment) -> Any:
+    if not model_environment.deepseek_api_key.strip():
+        raise MissingModelEnvironmentError(("DEEPSEEK_API_KEY",))
     model = init_chat_model(
         "deepseek-flash",
         model_provider="deepseek",

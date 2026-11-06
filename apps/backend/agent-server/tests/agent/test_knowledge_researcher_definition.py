@@ -1,3 +1,5 @@
+import pytest
+
 from uuid import UUID
 
 from app.agent.params.model.environment import ModelEnvironment
@@ -146,3 +148,38 @@ async def test_child_run_deadline_is_private_but_persisted_for_resume(
     assert isinstance(
         checkpoint.checkpoint["channel_values"]["knowledge_deadline"], float
     )
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["sync", "async"])
+async def test_researcher_missing_openai_key_fails_only_on_model_call_without_http(monkeypatch, mode):
+    from unittest.mock import AsyncMock, Mock
+    from app.agent.params.model.environment import MissingModelEnvironmentError
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    model = definition.create_luna_research_model(ModelEnvironment("", "synthetic-deepseek"))
+    sync_send, async_send = Mock(), AsyncMock()
+    monkeypatch.setattr(model.root_client._client, "send", sync_send)
+    monkeypatch.setattr(model.root_async_client._client, "send", async_send)
+    with pytest.raises(MissingModelEnvironmentError) as error:
+        if mode == "sync":
+            model.invoke([HumanMessage(content="synthetic")])
+        else:
+            await model.ainvoke([HumanMessage(content="synthetic")])
+    assert error.value.missing == ("OPENAI_API_KEY",)
+    sync_send.assert_not_called()
+    async_send.assert_not_called()
+
+@pytest.mark.asyncio
+async def test_missing_openai_key_fails_when_knowledge_child_is_invoked(monkeypatch):
+    from unittest.mock import AsyncMock, Mock
+    from app.agent.params.model.environment import MissingModelEnvironmentError
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    model = definition.create_luna_research_model(ModelEnvironment("", "synthetic-deepseek"))
+    sync_send, async_send = Mock(), AsyncMock()
+    monkeypatch.setattr(model.root_client._client, "send", sync_send)
+    monkeypatch.setattr(model.root_async_client._client, "send", async_send)
+    child = definition.create_knowledge_researcher(model_environment=ModelEnvironment("", "synthetic-deepseek"), context=KnowledgeResearchContext(), model=model)
+    with pytest.raises(MissingModelEnvironmentError) as error:
+        await child["runnable"].ainvoke({"messages": [HumanMessage(content="synthetic knowledge question")]})
+    assert error.value.missing == ("OPENAI_API_KEY",)
+    sync_send.assert_not_called()
+    async_send.assert_not_called()

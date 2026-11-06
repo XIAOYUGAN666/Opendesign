@@ -20,6 +20,8 @@ _READONLY_TOOLS = frozenset(
         "view_file",
         "inspect_file",
         "fetch_web_page",
+        "web_search",
+        "web_fetch",
         "search_knowledge",
         "get_knowledge_detail",
         "list_knowledge",

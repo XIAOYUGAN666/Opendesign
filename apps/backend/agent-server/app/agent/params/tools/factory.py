@@ -1,6 +1,7 @@
-from __future__ import annotations
+from langchain_core.tools import BaseTool
 
 
-def create_tools_param() -> list:
-    # Web tools are assembled here when their approved execution gate is ready.
-    return []
+def create_tools_param() -> list[BaseTool]:
+    from app.agent.params.tools.web import web_fetch, web_search
+
+    return [web_search, web_fetch]

@@ -30,6 +30,7 @@ from app.control_api.skill_runtime import routes as skill_runtime_routes
 from app.agent.params.skills.registry import get_skill_runtime_registry
 from app.agent.inspection import get_inspection_graph
 from app.workspaces.http_client import workspace_http_client_lifespan
+from app.agent.params.tools.client import web_tool_client_lifespan
 from app.workspace_runtime.sandbox.owner_lock import (
     AgentSandboxOwnerLock,
     AgentSandboxOwnerLockError,
@@ -80,7 +81,7 @@ async def _lifespan(app: Starlette) -> AsyncIterator[None]:
     reconciler_task: asyncio.Task[None] | None = None
     app.state.sandbox_reconciler_task = None
     try:
-        async with workspace_http_client_lifespan():
+        async with workspace_http_client_lifespan(), web_tool_client_lifespan():
             try:
                 app.state.skill_runtime = get_skill_runtime_registry()
                 policy = SandboxRetentionPolicy.from_environment(os.environ)

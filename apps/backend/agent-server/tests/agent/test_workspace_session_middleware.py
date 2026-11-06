@@ -189,3 +189,22 @@ async def test_workspace_skill_read_returns_file_without_creating_e2b(tmp_path: 
     assert result.file_data is not None
     assert "example-skill" in result.file_data["content"].lower()
     assert scope.started is False
+
+@pytest.mark.asyncio
+async def test_workspace_web_tools_do_not_open_e2b():
+    from types import SimpleNamespace
+    class Session:
+        ensures = 0
+        async def ensure_workspace(self):
+            self.ensures += 1
+        async def finish(self, **kwargs):
+            self.finished = kwargs
+    session = Session()
+    middleware = WorkspaceSessionMiddleware(session)
+    async def handle(request):
+        return "ok"
+    for name in ("web_search", "web_fetch"):
+        await middleware.awrap_tool_call(SimpleNamespace(tool_call={"name": name, "args": {}}), handle)
+    await middleware.aafter_agent({}, object())
+    assert session.ensures == 0
+    assert session.finished["has_mutations"] is False

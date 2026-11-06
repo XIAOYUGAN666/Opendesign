@@ -7,7 +7,7 @@ from langchain_openai import ChatOpenAI
 
 from app.agent.params.middleware.run_activity import RunActivityMiddleware
 from app.agent.params.model.catalog import MODEL_INIT_KWARGS
-from app.agent.params.model.environment import ModelEnvironment
+from app.agent.params.model.environment import MissingModelEnvironmentError, ModelEnvironment
 from app.agent.params.subagents.knowledge_researcher.client import KnowledgeSearchClient
 from app.agent.params.subagents.knowledge_researcher.middleware import (
     create_knowledge_middleware,
@@ -30,9 +30,12 @@ KNOWLEDGE_SUBAGENT_NAME = "knowledge-researcher"
 
 def create_luna_research_model(model_environment: ModelEnvironment) -> ChatOpenAI:
     """Use the official Responses transport required for Luna reasoning + tools."""
+    def missing_openai_key() -> str:
+        raise MissingModelEnvironmentError(("OPENAI_API_KEY",))
+
     return ChatOpenAI(
         model="gpt-6-luna",
-        api_key=model_environment.openai_api_key,
+        api_key=model_environment.openai_api_key if model_environment.openai_api_key.strip() else missing_openai_key,
         **{
             **MODEL_INIT_KWARGS["openai:gpt-6-luna"],
             "reasoning": {"effort": "low", "summary": "detailed"},

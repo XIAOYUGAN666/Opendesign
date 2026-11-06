@@ -56,12 +56,14 @@ def assemble_agent_params(
     plugin_catalog = (
         plugin_catalog if plugin_catalog is not None else PluginToolCatalog()
     )
-    tools = [] if workspace_execution else create_tools_param()
+    tools = create_tools_param()
     tools = [*tools, *plugin_catalog.tools]
     subagents = create_subagents_param(
         plugin_catalog=plugin_catalog,
         model_environment=model_environment,
         effective_run_context=effective_run_context,
+        workspace_scope=workspace_scope,
+        logger=logger,
         skills_sources=skills_sources
         if skills_sources is not None
         else create_skills_param(),

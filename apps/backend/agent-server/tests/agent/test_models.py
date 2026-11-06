@@ -38,7 +38,7 @@ def test_model_ids_match_spec_order() -> None:
     )
 
 
-def test_model_environment_requires_both_fixed_agent_provider_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_model_environment_requires_at_least_one_provider_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
 
@@ -388,3 +388,45 @@ async def test_runtime_model_middleware_binds_deepseek_reasoning_effort(monkeypa
     assert fake_model.bound_kwargs == {"reasoning_effort": "max"}
     assert config["metadata"]["context.model"] == "deepseek:deepseek-v4-pro"
     assert config["metadata"]["context.reasoning_effort"] == "max"
+
+
+@pytest.mark.parametrize("provider,key_name,model_id", [
+    ("openai", "OPENAI_API_KEY", "openai:gpt-6-luna"),
+    ("deepseek", "DEEPSEEK_API_KEY", "deepseek:deepseek-flash"),
+])
+def test_selected_model_requires_its_own_key_not_other_provider_or_search(provider, key_name, model_id, monkeypatch):
+    monkeypatch.setenv("DEEPSEEK_SEARCH_API_KEY", "synthetic-search")
+    other_key = "DEEPSEEK_API_KEY" if provider == "openai" else "OPENAI_API_KEY"
+    monkeypatch.setenv(other_key, "synthetic-other")
+    monkeypatch.delenv(key_name, raising=False)
+    env = load_model_environment()
+    with pytest.raises(MissingModelEnvironmentError) as error:
+        create_model(model_id, env)
+    assert error.value.missing == (key_name,)
+
+def test_bootstrap_model_remains_deepseek_when_its_key_is_missing():
+    from app.agent.params.model.factory import create_model_param
+    model = create_model_param(model_environment=ModelEnvironment(openai_api_key="synthetic-openai", deepseek_api_key=""))
+    assert isinstance(model, DeepSeekResponses)
+    assert model.model == "deepseek-flash"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["sync", "async"])
+async def test_missing_deepseek_bootstrap_key_fails_on_call_without_http(monkeypatch, mode):
+    from unittest.mock import AsyncMock, Mock
+    from langchain_core.messages import HumanMessage
+    from app.agent.params.model.factory import create_model_param
+    model = create_model_param(model_environment=ModelEnvironment(openai_api_key="synthetic-openai", deepseek_api_key=""))
+    assert isinstance(model, DeepSeekResponses)
+    sync_send, async_send = Mock(), AsyncMock()
+    monkeypatch.setattr(model.client._client, "send", sync_send)
+    monkeypatch.setattr(model.async_client._client, "send", async_send)
+    with pytest.raises(MissingModelEnvironmentError) as error:
+        if mode == "sync":
+            model.invoke([HumanMessage(content="synthetic")])
+        else:
+            await model.ainvoke([HumanMessage(content="synthetic")])
+    assert error.value.missing == ("DEEPSEEK_API_KEY",)
+    sync_send.assert_not_called()
+    async_send.assert_not_called()

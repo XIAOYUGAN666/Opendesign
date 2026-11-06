@@ -72,13 +72,20 @@ def review_call(index: int = 0) -> ReviewCallInput:
     )
 
 
-def test_reviewer_uses_tool_free_structured_output(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.asyncio
+async def test_reviewer_uses_tool_free_structured_output(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import AsyncMock
     model, structured = Mock(), Mock()
+    structured.ainvoke = AsyncMock(return_value={"parsed": None})
     model.with_structured_output.return_value = structured
     init = Mock(return_value=model)
     monkeypatch.setattr("app.agent.params.middleware.approval.reviewer.init_chat_model", init)
 
-    assert create_reviewer(ModelEnvironment(openai_api_key="o", deepseek_api_key="d")) is structured
+    reviewer = create_reviewer(ModelEnvironment(openai_api_key="o", deepseek_api_key="d"))
+    init.assert_not_called()
+    await reviewer.ainvoke([])
+    await reviewer.ainvoke([])
+    assert structured.ainvoke.await_count == 2
     init.assert_called_once_with(
         "deepseek-flash",
         model_provider="deepseek",

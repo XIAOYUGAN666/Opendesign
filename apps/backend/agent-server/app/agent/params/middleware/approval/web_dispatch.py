@@ -16,6 +16,7 @@ from typing import Any
 from langchain_core.callbacks import AsyncCallbackManagerForToolRun
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import StructuredTool
+from pydantic import PrivateAttr
 
 from app.agent.params.middleware.approval.normalizer import ActionNormalizer
 from app.agent.params.middleware.approval.types import (
@@ -37,6 +38,8 @@ class _DispatchProof:
     action: NormalizedAction
     owner: asyncio.Task[Any]
     executor: asyncio.Task[Any] | None = None
+    handoff_owner: asyncio.Task[Any] | None = None
+    handoff_created: bool = False
     active: bool = True
     reserved: bool = False
     consumed: bool = False
@@ -98,6 +101,9 @@ def consume_web_dispatch(tool_name: str, arguments: Mapping[str, object]) -> Non
 
 
 class _GuardedWebTool(StructuredTool):
+    # Set only on a gate-created, per-request instance; never on catalog tools.
+    _handoff_proof: _DispatchProof | None = PrivateAttr(default=None)
+
     async def ainvoke(
         self, input: Any, config: RunnableConfig | None = None, **kwargs: Any,
     ) -> Any:
@@ -107,13 +113,19 @@ class _GuardedWebTool(StructuredTool):
             or not proof.active
             or proof.reserved
             or proof.consumed
-            or asyncio.current_task() is not proof.owner
+            or (self._handoff_proof is not proof and (proof.handoff_created or asyncio.current_task() is not proof.owner))
             or not isinstance(input, dict)
             or input.get("type") != "tool_call"
             or input.get("name") != proof.action.tool_name
             or input.get("id") != proof.identity.tool_call_id
         ):
             raise WebDispatchError()
+        if self._handoff_proof is proof:
+            # The explicit private capability is passed only through the trusted
+            # per-call middleware chain. Ambient copied context is insufficient.
+            if proof.handoff_owner is not None:
+                raise WebDispatchError()
+            proof.handoff_owner = asyncio.current_task()
         return await super().ainvoke(input, config=config, **kwargs)
 
     def _arun(
@@ -132,7 +144,7 @@ class _GuardedWebTool(StructuredTool):
             or not proof.active
             or proof.reserved
             or proof.consumed
-            or asyncio.current_task() is not proof.owner
+            or asyncio.current_task() is not (proof.handoff_owner if self._handoff_proof is proof else proof.owner)
             or args
             or kwargs.get("tool_call_id") != proof.identity.tool_call_id
             or not _matches(proof, self.name, parameters)
@@ -172,3 +184,30 @@ def guard_web_dispatch_tool(tool: StructuredTool) -> StructuredTool:
     return _GuardedWebTool(**{
         name: getattr(tool, name) for name in StructuredTool.model_fields
     })
+
+
+def handoff_web_dispatch_tool(tool: StructuredTool) -> StructuredTool:
+    """Create a single-use tool capability for the admitted request chain.
+
+    Only the claim-owning task can make it. It is not put in graph state,
+    configuration, model input, or the global tool catalog.
+    """
+    proof = _proof.get()
+    if (
+        not isinstance(tool, _GuardedWebTool)
+        or tool._handoff_proof is not None
+        or proof is None
+        or not proof.active
+        or proof.reserved
+        or proof.consumed
+        or proof.handoff_created
+        or asyncio.current_task() is not proof.owner
+        or tool.name != proof.action.tool_name
+    ):
+        raise WebDispatchError()
+    private = _GuardedWebTool(**{
+        name: getattr(tool, name) for name in StructuredTool.model_fields
+    })
+    private._handoff_proof = proof
+    proof.handoff_created = True
+    return private

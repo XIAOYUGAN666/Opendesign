@@ -40,7 +40,7 @@ MODEL_ENV = ModelEnvironment(openai_api_key="openai", deepseek_api_key="deepseek
 def _agent_test_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DEEPSEEK_API_KEY", "deepseek-test")
     monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
-    monkeypatch.setenv("TAVILY_API_KEY", "tavily-test")
+    monkeypatch.setenv("DEEPSEEK_SEARCH_API_KEY", "synthetic-search")
 
 
 def _assemble_params(monkeypatch: pytest.MonkeyPatch):
@@ -133,7 +133,7 @@ def test_params_include_official_deep_agent_kwargs(
     assert set(params) == ACTIVE_CREATE_DEEP_AGENT_PARAM_NAMES
     assert params["model"] is not None
     tool_names = [tool.name for tool in params["tools"]]
-    assert tool_names == ["web_search"]
+    assert tool_names == ["web_search", "web_fetch"]
     assert "read_context_status" not in tool_names
     assert "search_workspace_knowledge" not in tool_names
     assert params["context_schema"].__name__ == "AgentRuntimeContext"
@@ -200,14 +200,14 @@ def test_params_include_official_deep_agent_kwargs(
     assert "backend" in params
 
 
-def test_params_omit_web_search_when_tavily_is_unconfigured(
+def test_params_keep_web_tools_when_search_is_unconfigured(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
+    monkeypatch.delenv("DEEPSEEK_SEARCH_API_KEY", raising=False)
 
     params = _assemble_params(monkeypatch)
 
-    assert "web_search" not in [tool.name for tool in params["tools"]]
+    assert {"web_search", "web_fetch"} <= {tool.name for tool in params["tools"]}
 
 
 def test_empty_plugin_catalog_keeps_the_approval_gate() -> None:

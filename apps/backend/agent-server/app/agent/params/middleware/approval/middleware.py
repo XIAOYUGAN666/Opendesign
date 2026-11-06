@@ -30,7 +30,7 @@ from app.agent.params.middleware.approval.interrupts import (
 from app.agent.params.middleware.approval.normalizer import ActionNormalizer
 from app.agent.params.middleware.approval.policy import PermissionPolicy
 from app.agent.params.middleware.approval.presentation import safe_display_for
-from app.agent.params.middleware.approval.web_dispatch import bind_web_dispatch
+from app.agent.params.middleware.approval.web_dispatch import bind_web_dispatch, handoff_web_dispatch_tool
 from app.agent.params.middleware.approval.reviewer import (
     ReviewCallInput,
     ReviewOutcome,
@@ -592,6 +592,12 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             try:
                 if action.kind == "web_read":
                     with bind_web_dispatch(action, identity, enabled=effective.web_access_enabled):
+                        # ToolNode consumes the explicit per-call override. This
+                        # capability stays in the trusted middleware request chain.
+                        tool = getattr(request, "tool", None)
+                        override = getattr(request, "override", None)
+                        if tool is not None and callable(override):
+                            return await handler(override(tool=handoff_web_dispatch_tool(tool)))
                         return await handler(request)
                 return await handler(request)
             except PluginAdmissionError as error:

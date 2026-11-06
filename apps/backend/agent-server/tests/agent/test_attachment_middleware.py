@@ -110,7 +110,7 @@ async def test_product_graph_selects_model_before_attachment_and_official_filesy
     from app.agent.params.model.environment import ModelEnvironment
     from app.agent.params.context_schema.schema import AgentRuntimeContext
 
-    monkeypatch.setenv("TAVILY_API_KEY", "fixture")
+    monkeypatch.setenv("DEEPSEEK_SEARCH_API_KEY", "synthetic-search")
     identifier = uuid4()
     scope = AttachmentScope(workspace_id=uuid4(), thread_id=uuid4(), workspace_binding_version=1)
     payload = (

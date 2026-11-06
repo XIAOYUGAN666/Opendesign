@@ -8,11 +8,13 @@ import hashlib
 import json
 import re
 from datetime import datetime, timezone
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Literal
 
 import httpx
 
-from .environment import ToolEnvironment
+from .environment import ToolEnvironment, load_tool_environment
 from .schemas import (
     WebFetchInput,
     WebFetchResult,
@@ -261,3 +263,38 @@ class DeepSeekWebClient:
             403: "authentication_failed", 404: "extraction_failed" if operation == "fetch" else "upstream_unavailable",
             408: "timeout", 413: "response_too_large", 429: "rate_limited",
         }.get(status, "upstream_unavailable")
+
+# The application lifespan owns the pool; request/graph tasks on the same loop
+# borrow it even when ASGI does not propagate the lifespan task context.
+_active_web_client: tuple[asyncio.AbstractEventLoop, httpx.AsyncClient] | None = None
+
+
+def _new_web_http_client() -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        transport=httpx.AsyncHTTPTransport(retries=0, trust_env=False, verify=True),
+        trust_env=False, follow_redirects=False, verify=True,
+    )
+
+
+@asynccontextmanager
+async def web_tool_client_lifespan() -> AsyncIterator[None]:
+    global _active_web_client
+    if _active_web_client is not None:
+        raise RuntimeError("web client lifespan already active")
+    client = _new_web_http_client()
+    _active_web_client = (asyncio.get_running_loop(), client)
+    try:
+        yield
+    finally:
+        _active_web_client = None
+        await client.aclose()
+
+
+@asynccontextmanager
+async def borrow_web_client() -> AsyncIterator[DeepSeekWebClient]:
+    active = _active_web_client
+    if active is not None and active[0] is asyncio.get_running_loop():
+        yield DeepSeekWebClient(active[1], load_tool_environment())
+    else:
+        async with _new_web_http_client() as client:
+            yield DeepSeekWebClient(client, load_tool_environment())

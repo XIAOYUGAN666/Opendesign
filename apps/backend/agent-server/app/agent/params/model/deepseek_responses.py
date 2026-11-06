@@ -22,6 +22,8 @@ from langchain_core.utils.function_calling import convert_to_openai_tool
 from openai.types.responses import ResponseStreamEvent
 from pydantic import Field, SecretStr, model_validator
 
+from app.agent.params.model.environment import MissingModelEnvironmentError
+
 
 def _input_content(content: str | list) -> str | list[dict]:
     if isinstance(content, str):
@@ -232,16 +234,23 @@ class DeepSeekResponses(BaseChatModel):
 
     @model_validator(mode="after")
     def create_clients(self):
+        key = self.api_key.get_secret_value()
+
+        def missing_key() -> str:
+            raise MissingModelEnvironmentError(("DEEPSEEK_API_KEY",))
+
+        async def missing_key_async() -> str:
+            raise MissingModelEnvironmentError(("DEEPSEEK_API_KEY",))
+
         kwargs = {
-            "api_key": self.api_key.get_secret_value(),
             "base_url": self.base_url,
             "timeout": self.timeout,
             "max_retries": self.max_retries,
         }
         if self.client is None:
-            self.client = openai.OpenAI(**kwargs)
+            self.client = openai.OpenAI(api_key=key if key.strip() else missing_key, **kwargs)
         if self.async_client is None:
-            self.async_client = openai.AsyncOpenAI(**kwargs)
+            self.async_client = openai.AsyncOpenAI(api_key=key if key.strip() else missing_key_async, **kwargs)
         return self
 
     @property
