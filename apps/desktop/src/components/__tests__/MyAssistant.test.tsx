@@ -15,6 +15,8 @@ import {
   useAgentServerRuntime,
   useThreadListStatus,
   ThreadLoadingRuntime,
+  useAgentWebAccess,
+  useAgentModelSelection,
 } from "@/components/MyAssistant";
 import { ThreadLoadBoundary } from "@/components/chat/thread-load-view";
 import { useThreadLoading } from "@/components/chat/thread-loading-context";
@@ -108,13 +110,14 @@ const mockCreateRemoteThreadListAdapter = jest.fn((options?: unknown) => {
 jest.mock("@/components/assistant-ui/elements/thread.aui", () => ({
   Thread: ({
     components,
+    ...options
   }: {
     components?: {
       ComposerFooter?: React.ComponentType;
       ViewportFooterInteraction?: React.ComponentType<React.PropsWithChildren>;
     };
   }) => {
-    mockThreadProps({ components });
+    mockThreadProps({ components, ...options });
     const ComposerFooter = components?.ComposerFooter;
     const Interaction = components?.ViewportFooterInteraction;
     return (
@@ -217,6 +220,29 @@ function RuntimeConsumer() {
   );
 }
 
+const webAccessRenders: boolean[] = [];
+function ComposerOptionsConsumer() {
+  const webAccess = useAgentWebAccess();
+  const { setSelection } = useAgentModelSelection();
+  webAccessRenders.push(webAccess.enabled);
+  return (
+    <>
+      <output aria-label="联网意图">{String(webAccess.enabled)}</output>
+      <button onClick={() => webAccess.setEnabled(true)}>启用联网</button>
+      <button
+        onClick={() =>
+          setSelection({
+            model: "openai:gpt-6-luna",
+            reasoningEffort: "medium",
+          })
+        }
+      >
+        切换模型
+      </button>
+    </>
+  );
+}
+
 describe("MyAssistant", () => {
   const newThreadAuiState = {
     thread: { isEmpty: true, isLoading: false, messages: [] },
@@ -309,14 +335,73 @@ describe("MyAssistant", () => {
         }),
       },
     });
-    await waitFor(() =>
-      expect(setRunConfig).toHaveBeenLastCalledWith({
-        custom: {
+    expect(mockThreadProps.mock.calls.at(-1)![0]).toMatchObject({
+      modelSelection: {
+        selection: {
           model: "deepseek:deepseek-flash",
-          reasoning_effort: "high",
+          reasoningEffort: "high",
         },
-      }),
+      },
+      webAccess: { enabled: false, setEnabled: expect.any(Function) },
+    });
+    // Configuration is assembled once by each actual Composer scope; the
+    // real SDK main/edit submission contract is covered in composer-web-access.
+    expect(setRunConfig).not.toHaveBeenCalled();
+  });
+
+  it("test_thread_activation_resets_without_leaking_previous_true_or_resetting_on_remote_assignment", () => {
+    const view = render(
+      <MyAssistantProvider>
+        <ComposerOptionsConsumer />
+      </MyAssistantProvider>,
     );
+    expect(screen.getByLabelText("联网意图")).toHaveTextContent("false");
+    fireEvent.click(screen.getByText("启用联网"));
+    fireEvent.click(screen.getByText("切换模型"));
+    expect(screen.getByLabelText("联网意图")).toHaveTextContent("true");
+    mockAuiState = {
+      ...newThreadAuiState,
+      threads: {
+        ...newThreadAuiState.threads,
+        threadItems: [
+          { ...newThreadAuiState.threads.threadItems[0], remoteId: "remote-a" },
+        ],
+      },
+    };
+    view.rerender(
+      <MyAssistantProvider>
+        <ComposerOptionsConsumer />
+      </MyAssistantProvider>,
+    );
+    expect(screen.getByLabelText("联网意图")).toHaveTextContent("true");
+    for (const id of ["thread-b", "new-thread"]) {
+      webAccessRenders.length = 0;
+      mockAuiState = {
+        ...newThreadAuiState,
+        threads: {
+          ...newThreadAuiState.threads,
+          mainThreadId: id,
+          threadItems: [{ ...newThreadAuiState.threads.threadItems[0], id }],
+        },
+      };
+      view.rerender(
+        <MyAssistantProvider>
+          <ComposerOptionsConsumer />
+        </MyAssistantProvider>,
+      );
+      expect(webAccessRenders.length).toBeGreaterThan(0);
+      expect(webAccessRenders.every((enabled) => !enabled)).toBe(true);
+      expect(screen.getByLabelText("联网意图")).toHaveTextContent("false");
+    }
+    fireEvent.click(screen.getByText("启用联网"));
+    view.unmount();
+    render(
+      <MyAssistantProvider>
+        <ComposerOptionsConsumer />
+      </MyAssistantProvider>,
+    );
+    expect(screen.getByLabelText("联网意图")).toHaveTextContent("false");
+    expect(JSON.stringify(localStorage)).not.toContain("web_access");
   });
 
   it("keeps approval on the same public Runtime with no extra termination control", async () => {

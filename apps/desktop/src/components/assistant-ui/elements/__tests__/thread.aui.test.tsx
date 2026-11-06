@@ -29,6 +29,7 @@ let mockState = {
 
 let mockGroupedPartsMode: "default" | "reasoning" = "default";
 const mockEditAddAttachment = jest.fn().mockResolvedValue(undefined);
+const mockSetRunConfig = jest.fn();
 const mockViewportProps = jest.fn();
 
 function MockAuiIf({
@@ -252,8 +253,12 @@ jest.mock("@assistant-ui/react", () => {
     useAuiState: (selector: (state: typeof mockState) => unknown) =>
       selector(mockState),
     useAui: () => ({
+      thread: { composer: () => ({ setRunConfig: mockSetRunConfig }) },
       message: () => ({
-        composer: () => ({ addAttachment: mockEditAddAttachment }),
+        composer: () => ({
+          addAttachment: mockEditAddAttachment,
+          setRunConfig: mockSetRunConfig,
+        }),
       }),
     }),
   };

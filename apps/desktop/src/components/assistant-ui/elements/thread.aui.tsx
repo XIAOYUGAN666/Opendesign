@@ -56,9 +56,20 @@ import {
   paper,
 } from "@/components/assistant-ui/elements/surfaces";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { paths as AgentAttachmentPaths } from "@/lib/agent-server/attachments-contract.generated";
+import { createComposerRunConfig } from "@/lib/agent-server/composer-run-config";
 import { ModelIcon } from "@lobehub/icons";
 import {
   ActionBarPrimitive,
@@ -87,6 +98,8 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   MicIcon,
+  GlobeIcon,
+  PaperclipIcon,
   PencilIcon,
   PlusIcon,
   SquareIcon,
@@ -156,7 +169,13 @@ export type ThreadProps = ReferenceProps & {
   components?: ThreadComponents | undefined;
   autoFocus?: boolean | undefined;
   modelSelection?: ComposerModelSelectionState | undefined;
+  webAccess?: ComposerWebAccessState | undefined;
   sendDisabledReason?: string | undefined;
+};
+
+export type ComposerWebAccessState = {
+  readonly enabled: boolean;
+  readonly setEnabled: (enabled: boolean) => void;
 };
 
 type AgentModelId = NonNullable<
@@ -258,7 +277,7 @@ const ThreadComponentsContext =
   createContext<ThreadComponents>(EMPTY_COMPONENTS);
 
 type EditComposerOptions = ReferenceProps &
-  Pick<ThreadProps, "sendDisabledReason">;
+  Pick<ThreadProps, "sendDisabledReason" | "modelSelection" | "webAccess">;
 const EditComposerContext = createContext<EditComposerOptions>({});
 const renderMessage = () => <ThreadMessage />;
 
@@ -296,6 +315,7 @@ export const Thread: FC<ThreadProps> = ({
   readOnly = false,
   viewportPreferences,
   modelSelection,
+  webAccess,
   sendDisabledReason,
   ...references
 }) => {
@@ -310,6 +330,7 @@ export const Thread: FC<ThreadProps> = ({
           isEmpty={isEmpty}
           autoFocus={autoFocus}
           modelSelection={modelSelection}
+          webAccess={webAccess}
           sendDisabledReason={sendDisabledReason}
         />
       </ThreadComponentsContext.Provider>
@@ -323,6 +344,7 @@ const ThreadRoot: FC<
     isEmpty: boolean;
     autoFocus: boolean;
     modelSelection?: ComposerModelSelectionState;
+    webAccess?: ComposerWebAccessState;
     sendDisabledReason?: string;
   }
 > = ({
@@ -330,6 +352,7 @@ const ThreadRoot: FC<
   viewportPreferences,
   autoFocus,
   modelSelection,
+  webAccess,
   sendDisabledReason,
   ...references
 }) => {
@@ -393,6 +416,8 @@ const ThreadRoot: FC<
       pluginsError,
       onRefreshReferences,
       sendDisabledReason,
+      modelSelection,
+      webAccess,
     }),
     [
       skillItems,
@@ -403,6 +428,8 @@ const ThreadRoot: FC<
       pluginsError,
       onRefreshReferences,
       sendDisabledReason,
+      modelSelection,
+      webAccess,
     ],
   );
 
@@ -481,6 +508,7 @@ const ThreadRoot: FC<
                       {...references}
                       autoFocus={autoFocus}
                       modelSelection={modelSelection}
+                      webAccess={webAccess}
                       sendDisabledReason={sendDisabledReason}
                       actionBarLeading={ComposerActionBarLeading}
                       footer={ComposerFooterComponent}
@@ -494,6 +522,7 @@ const ThreadRoot: FC<
                       {...references}
                       autoFocus={autoFocus}
                       modelSelection={modelSelection}
+                      webAccess={webAccess}
                       sendDisabledReason={sendDisabledReason}
                       actionBarLeading={ComposerActionBarLeading}
                     />
@@ -680,6 +709,7 @@ const Composer: FC<
   ReferenceProps & {
     autoFocus: boolean;
     modelSelection?: ComposerModelSelectionState;
+    webAccess?: ComposerWebAccessState;
     sendDisabledReason?: string;
     actionBarLeading?: ComponentType;
     footer?: ComponentType;
@@ -687,6 +717,7 @@ const Composer: FC<
 > = ({
   autoFocus,
   modelSelection,
+  webAccess,
   sendDisabledReason,
   actionBarLeading,
   footer: Footer,
@@ -694,6 +725,21 @@ const Composer: FC<
 }) => {
   const captureAttachmentInput = useCaptureAttachmentInput();
   const pasteAttachmentInput = usePasteAttachmentInput();
+  const aui = useAui();
+  const model = modelSelection?.selection.model;
+  const reasoningEffort = modelSelection?.selection.reasoningEffort;
+  const webEnabled = webAccess?.enabled;
+  useLayoutEffect(() => {
+    if (model === undefined && webEnabled === undefined) return;
+    aui.thread.composer().setRunConfig(
+      createComposerRunConfig({
+        model,
+        reasoning_effort: reasoningEffort,
+        web_access_enabled: webEnabled ?? false,
+        user_time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
+    );
+  }, [aui, model, reasoningEffort, webEnabled]);
   return (
     <div
       data-slot="aui-composer-shell"
@@ -735,6 +781,7 @@ const Composer: FC<
             />
             <ComposerAction
               modelSelection={modelSelection}
+              webAccess={webAccess}
               sendDisabledReason={sendDisabledReason}
               actionBarLeading={actionBarLeading}
             />
@@ -748,14 +795,15 @@ const Composer: FC<
 
 const ComposerAction: FC<{
   modelSelection?: ComposerModelSelectionState;
+  webAccess?: ComposerWebAccessState;
   sendDisabledReason?: string;
   actionBarLeading?: ComponentType;
 }> = ({
   modelSelection,
+  webAccess,
   sendDisabledReason,
   actionBarLeading: ActionBarLeading,
 }) => {
-  const captureAttachmentInput = useCaptureAttachmentInput();
   const canSend = useAuiState((s) => s.composer.canSend);
   return (
     <div className="aui-composer-action-wrapper relative flex min-w-0 items-center gap-2">
@@ -767,18 +815,7 @@ const ComposerAction: FC<{
           data-slot="aui-composer-attachment-slot"
           className="flex size-8 shrink-0 items-center justify-center"
         >
-          <AuiIf condition={(s) => s.thread.capabilities.attachments}>
-            <ComposerPrimitive.AddAttachment
-              onClickCapture={captureAttachmentInput}
-              aria-label="添加附件"
-              className={cn(
-                ghostButton,
-                "size-8 disabled:pointer-events-none disabled:opacity-30",
-              )}
-            >
-              <PlusIcon className="size-4" />
-            </ComposerPrimitive.AddAttachment>
-          </AuiIf>
+          <ComposerAddMenu webAccess={webAccess} />
         </div>
         {ActionBarLeading ? <ActionBarLeading /> : null}
       </div>
@@ -837,6 +874,63 @@ const ComposerAction: FC<{
         </span>
       ) : null}
     </div>
+  );
+};
+
+const ComposerAddMenu: FC<{ webAccess?: ComposerWebAccessState }> = ({
+  webAccess,
+}) => {
+  const captureAttachmentInput = useCaptureAttachmentInput();
+  const attachments = useAuiState((s) => s.thread.capabilities.attachments);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label="添加附件和功能"
+        className={cn(ghostButton, "size-8")}
+      >
+        <PlusIcon className="size-4" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start" className="w-52">
+        {attachments ? (
+          <>
+            <DropdownMenuGroup>
+              <DropdownMenuItem
+                nativeButton
+                render={
+                  <ComposerPrimitive.AddAttachment
+                    onClickCapture={captureAttachmentInput}
+                  />
+                }
+              >
+                <PaperclipIcon />
+                上传附件
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>功能</DropdownMenuLabel>
+          <DropdownMenuCheckboxItem
+            checked={webAccess?.enabled ?? false}
+            onCheckedChange={webAccess?.setEnabled}
+            disabled={!webAccess}
+            closeOnClick={false}
+          >
+            <GlobeIcon />
+            联网搜索
+          </DropdownMenuCheckboxItem>
+          <AuiIf condition={(s) => s.thread.isRunning}>
+            <p
+              role="note"
+              className="px-1.5 py-1 text-xs text-[var(--ds-text-subtle)]"
+            >
+              仅影响下一次发送
+            </p>
+          </AuiIf>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 };
 
@@ -1128,11 +1222,31 @@ const UserActionBar: FC = () => {
   );
 };
 
-const EditComposer: FC<
-  ReferenceProps & Pick<ThreadProps, "sendDisabledReason">
-> = ({ sendDisabledReason, ...references }) => {
+const EditComposer: FC<EditComposerOptions> = ({
+  sendDisabledReason,
+  modelSelection,
+  webAccess,
+  ...references
+}) => {
   const aui = useAui();
   const captureAttachmentInput = useCaptureAttachmentInput();
+  const model = modelSelection?.selection.model;
+  const reasoningEffort = modelSelection?.selection.reasoningEffort;
+  const webEnabled = webAccess?.enabled;
+  useLayoutEffect(() => {
+    if (model === undefined && webEnabled === undefined) return;
+    aui
+      .message()
+      .composer()
+      .setRunConfig(
+        createComposerRunConfig({
+          model,
+          reasoning_effort: reasoningEffort,
+          web_access_enabled: webEnabled ?? false,
+          user_time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        }),
+      );
+  }, [aui, model, reasoningEffort, webEnabled]);
   return (
     <MessagePrimitive.Root
       data-slot="aui_edit-composer-wrapper"
@@ -1174,13 +1288,7 @@ const EditComposer: FC<
               />
             </ComposerPrimitive.AttachmentDropzone>
             <div className="aui-edit-composer-footer mx-2.5 mb-2.5 flex items-center gap-1.5 self-end">
-              <ComposerPrimitive.AddAttachment
-                onClickCapture={captureAttachmentInput}
-                aria-label="添加附件到编辑消息"
-                render={<Button variant="ghost" size="sm" />}
-              >
-                <PlusIcon className="size-4" />
-              </ComposerPrimitive.AddAttachment>
+              <ComposerAddMenu webAccess={webAccess} />
               <ComposerPrimitive.Cancel
                 render={
                   <Button

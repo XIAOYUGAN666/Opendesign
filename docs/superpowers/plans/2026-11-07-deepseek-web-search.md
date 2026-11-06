@@ -183,7 +183,7 @@ assert search_key_missing_does_not_break_agent_startup
 - `Thread` 的可选 `webAccess` prop 使用该类型，传到主/编辑 Composer。内部共享 `ComposerAddMenu` 只组合已安装 DropdownMenu 与 `ComposerPrimitive.AddAttachment`，不创建新的公共 wrapper 文件。
 - `createComposerRunConfig(context: AgentRuntimeContext) -> {custom: AgentRuntimeContext}` 统一组装当前模型、reasoning、web intent 及已有时区输入。主 Composer 用 `aui.thread.composer().setRunConfig(...)`，编辑 Composer 用其当前 message scope 的 `aui.message().composer().setRunConfig(...)`；每个作用域只有一个 options 写入点，不能让模型/联网两个 effect 相互覆盖，也不能让编辑器沿用原消息的旧开关。
 
-- [ ] **Step 1: 写失败测试**：`test_plus_menu_sections_and_direct_attachment`、`test_checkbox_stays_open_without_sending`、`test_no_attachment_capability_keeps_web_feature`、`test_model_and_web_intent_do_not_overwrite_each_other`、`test_thread_activation_resets_and_edit_uses_current_intent`。使用真实 Base UI/assistant-ui primitive；仅 mock 文件选择与真实网络边界。
+- [ ] **Step 1: 写失败测试**：`test_plus_menu_sections_and_direct_attachment`、`test_checkbox_stays_open_without_sending`、`test_no_attachment_capability_keeps_web_feature`、`test_model_and_web_intent_do_not_overwrite_each_other`、`test_thread_activation_resets_and_edit_uses_current_intent`。Base UI 菜单、assistant-ui Composer/runtime、`useStreamRuntime`、SDK send/resume 与联网状态保持真实；可 mock 文件选择、真实网络边界及不参与行为的呈现叶子（厂商图标或未使用的 diff renderer）。不得 mock 菜单、runtime、validator 或网络成功结果。Task 7 的真实浏览器验证完整且未替换的呈现；不为图标 barrel 的无关导入递归扩展 Jest 解析与 transform。
 
 ```tsx
 expect(screen.getByRole("menuitem", { name: "上传附件" })).toBeVisible();

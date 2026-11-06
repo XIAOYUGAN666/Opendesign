@@ -75,6 +75,7 @@ import {
 import {
   type ThreadComponents,
   type ThreadProps,
+  type ComposerWebAccessState,
 } from "@/components/assistant-ui/elements/thread.aui";
 import { CreateWorkspaceDialog } from "@/components/chat/create-workspace-dialog";
 import { useApiServerRuntime } from "@/components/api-server-provider";
@@ -204,6 +205,9 @@ const AgentServerThreadListContext = createContext<
 const AgentModelSelectionContext = createContext<
   AgentModelSelectionState | undefined
 >(undefined);
+const AgentWebAccessContext = createContext<ComposerWebAccessState | undefined>(
+  undefined,
+);
 const ApplicationPermissionProfileContext = createContext<
   ApplicationPermissionProfileController | undefined
 >(undefined);
@@ -347,7 +351,7 @@ function readPersistedModelSelections(): Record<string, AgentModelSelection> {
 }
 
 function AgentModelSelectionProvider({ children }: PropsWithChildren) {
-  const aui = useAui();
+  const mainThreadId = useAuiState((state) => state.threads.mainThreadId);
   const activeThread = useAuiState((state) =>
     state.threads.threadItems.find(
       (thread) => thread.id === state.threads.mainThreadId,
@@ -359,6 +363,24 @@ function AgentModelSelectionProvider({ children }: PropsWithChildren) {
   const [persistedSelections, setPersistedSelections] = useState<
     Record<string, AgentModelSelection>
   >(readPersistedModelSelections);
+  const [webIntent, setWebIntent] = useState({
+    threadId: mainThreadId,
+    enabled: false,
+  });
+  // Reset on activation, including A → B → A, before descendants render.
+  // A local thread acquiring its remote ID is still the same activation.
+  if (webIntent.threadId !== mainThreadId) {
+    setWebIntent({ threadId: mainThreadId, enabled: false });
+  }
+  const webEnabled = webIntent.threadId === mainThreadId && webIntent.enabled;
+  const setWebEnabled = useCallback(
+    (enabled: boolean) => setWebIntent({ threadId: mainThreadId, enabled }),
+    [mainThreadId],
+  );
+  const webAccess = useMemo<ComposerWebAccessState>(
+    () => ({ enabled: webEnabled, setEnabled: setWebEnabled }),
+    [webEnabled, setWebEnabled],
+  );
 
   const threadId = activeThread?.id;
   const remoteId = activeThread?.remoteId;
@@ -386,15 +408,6 @@ function AgentModelSelectionProvider({ children }: PropsWithChildren) {
   );
 
   useEffect(() => {
-    aui.thread.composer().setRunConfig({
-      custom: {
-        model: selection.model,
-        reasoning_effort: selection.reasoningEffort,
-      },
-    });
-  }, [aui, selection]);
-
-  useEffect(() => {
     if (typeof window === "undefined") return;
 
     try {
@@ -418,7 +431,9 @@ function AgentModelSelectionProvider({ children }: PropsWithChildren) {
 
   return (
     <AgentModelSelectionContext.Provider value={contextValue}>
-      {children}
+      <AgentWebAccessContext.Provider value={webAccess}>
+        {children}
+      </AgentWebAccessContext.Provider>
     </AgentModelSelectionContext.Provider>
   );
 }
@@ -1110,6 +1125,7 @@ function AssistantThreadListStatusProvider({
 
 export function MyAssistant() {
   const modelSelection = useAgentModelSelection();
+  const webAccess = useAgentWebAccess();
   const disclosure = useRunActivityDisclosure();
   const rawInterrupts = useLangChainInterrupts();
   const messages = useAuiState((state) => state.thread.messages);
@@ -1266,6 +1282,7 @@ export function MyAssistant() {
             externallyOwnedToolCallIds={ownedToolCallIds}
             {...references}
             modelSelection={modelSelection}
+            webAccess={webAccess}
             components={components}
             sendDisabledReason={sendGate.allowed ? undefined : sendGate.reason}
           />
@@ -1298,6 +1315,16 @@ export function useAgentModelSelection(): AgentModelSelectionState {
   if (!context) {
     throw new Error(
       "useAgentModelSelection must be used within MyAssistantProvider.",
+    );
+  }
+  return context;
+}
+
+export function useAgentWebAccess(): ComposerWebAccessState {
+  const context = useContext(AgentWebAccessContext);
+  if (!context) {
+    throw new Error(
+      "useAgentWebAccess must be used within MyAssistantProvider.",
     );
   }
   return context;
