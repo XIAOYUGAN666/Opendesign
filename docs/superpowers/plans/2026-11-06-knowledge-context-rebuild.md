@@ -124,9 +124,11 @@
 
 执行记录：身份/发布实现 `e76d9ae5`，独立审查修复 `63ac3e50`；复审关闭正文资产依赖及目录祖先链接两项问题。一次完成的 API 全量为 714 passed / 23 skipped（3 个既有警告），修复后真实 PostgreSQL/文件系统 focused 55 passed（1 个既有警告）。经现有删除 owner 清理旧测试知识后，向量/托管文件/staging 均为 0；原手册 SHA 与 18 个非知识表行数未变，保留删除 journal/tombstone。开发 schema 已从 0011 升级 e5d4966e2ece；不回填旧语料。新发布服务为内部基础能力，生产摄取接线及跨写入一致性仍归 T4/T5。发布前已合入远端同期独立文档改动。
 
+执行边界修订（2026-11-07，基于实际 owner 接线）：T3 与 T4 合为一个原子实现、审查和推送任务。当前摄取由 `ingestion/pipeline.py` 组装 stage，编辑由 `src/modules/knowledge/revisions.py` 直接嵌入旧版本、embedding 和发布协议；两者尚无 source→canonical producer。T3 同时实现下列 T4 的生产组合、durable ingestion、Qdrant 升级与旧实现删除，统一实际初次/编辑/重试入口，禁止另立 detached builder 或临时旧协议适配。以下保留 T4 细项作为合并任务验收清单，不再另行重复实现。T3A 在合并任务后完成全格式适配及扩展名实测，并补齐新索引的各格式族参数化验收；随后继续 T5。最终范围、云端型号、全格式/原生/质量门槛均不降低。合并任务完成前，两项均不得记作已验收。
+
 ## Task 3：结构解析、页图与统一表示构建
 
-**Files:** 修改 `API/src/modules/knowledge/ingestion/stages/parse.py`、`normalize.py`、`chunk.py`、`coverage.py`、`revisions.py`；新建 `API/src/modules/knowledge/representation/builder.py`、`pages.py`、`types.py`；`RepresentationBuilder` 调用改造后的现有 stages，不复制同职 parser/chunker。测试 `API/tests/unit/modules/knowledge/test_representation_builder.py`、`test_source_coverage.py`。
+**Files:** 修改 `API/src/modules/knowledge/ingestion/stages/parse.py`、`normalize.py`、`chunk.py`、`coverage.py` 及 `API/src/modules/knowledge/revisions.py`；新建 `API/src/modules/knowledge/representation/builder.py`、`pages.py`、`types.py`；`RepresentationBuilder` 调用改造后的现有 stages，不复制同职 parser/chunker。测试 `API/tests/unit/modules/knowledge/test_representation_builder.py`、`test_source_coverage.py`。
 **Interfaces:** `RepresentationBuilder.build(canonical: CanonicalRevision, profile: RepresentationProfile) -> RepresentationManifest` async；manifest 明确 entity、content hash、所属页/父块、有效资产和覆盖失败。`render_page(source: SourceRevision, page: int, masks: tuple[Region, ...]) -> PageAsset` 属 API 确定性处理。
 
 - [ ] 写 `test_ingest_edit_rebuild_same_representation`、`test_rotated_bbox_and_printed_page_mapping`、`test_formula_keeps_symbols_units_conditions`、`test_continued_table_keeps_headers`、`test_disabled_region_not_in_page_image`、`test_source_page_missing_from_parser_is_gap`；使用小型合成 PDF/表格，不复制整本原件进 Git。
@@ -146,7 +148,7 @@
 - [ ] 重跑 GREEN。生成能力响应供 picker/UI 共用，避免后缀名单漂移。旧 DOC/PPT/XLS 与现代格式均使用有效样本，不能改扩展名冒充；URL 来源沿既有安全入口和原件快照，不跟随文档指令请求外链。
 - [ ] `office.py/html.py/images.py` 仅适配 T1 已探测的云输出/可信源结构和来源映射，不实现另一套 Office/HTML 文档转换运行时；源结构无法可靠恢复即标记缺口。为云返回资产可读性和缺少 Office 视觉产物分别测试，不新增本机 Office/LibreOffice/COM/headless 服务。公开支持口径逐格式区分“解析”和“细粒度/视觉能力”，关键解析未接通仍不得宣布全格式交付。
 - [ ] 用显式 opt-in `RUN_KNOWLEDGE_LIVE=1` 执行 `uv run --frozen pytest -q tests/compatibility/knowledge/test_mineru_format_matrix.py`：逐扩展名合成样本真实提交/轮询/下载/normalize；记录格式、parser版本、结构与视觉覆盖，不打印凭据/CDN授权URL。不支持的官方新增格式记录差距并补适配，不能静默缩小全格式目标。
-- [ ] 步骤 P；commit `feat(knowledge): support MinerU cloud document format matrix`。后续 T4/T6/T7/T9 均以每个格式族的 canonical fixture 做参数化测试，确保不仅解析成功，还能索引、精读和交付。
+- [ ] 步骤 P；commit `feat(knowledge): support MinerU cloud document format matrix`。T3A 对已合入 T3 的 T4 索引实现，以及后续 T6/T7/T9，均以每个格式族的 canonical fixture 做参数化测试，确保不仅解析成功，还能索引、精读和交付。
 
 ## Task 4：新 Qdrant schema 与 durable ingestion 接通
 
