@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Mapping
+from urllib.parse import unquote
 
 from app.agent.params.middleware.approval.grants import GrantDescriptor
 from app.agent.params.middleware.approval.redaction import redact_for_review
@@ -13,6 +15,10 @@ _QUOTED_WINDOWS_PATH = re.compile(
     r"""(?i)(["'])(?:file:///?[a-z]:[\\/]|[a-z]:[\\/]|\\\\)[^"'\r\n]*\1"""
 )
 _WINDOWS_PATH = re.compile(r"""(?i)(?:file:///?[a-z]:[\\/]|[a-z]:[\\/]|\\\\)[^\s"']+""")
+_LOCAL_PATH = re.compile(
+    r"(?i)(?:file://|(?<![/\w])/(?:workspace|attachments|skills|memories|home|users|tmp|var|etc|mnt|root|private|opt|run|proc|dev|media|data|usr|volumes)(?:/|\b))"
+)
+_WEB_WINDOWS_PATH = re.compile(r"(?i)(?:file:///?[a-z]:[\\/]|(?<![a-z0-9])[a-z]:[\\/]|\\\\)")
 _REASONS = {
     "HUMAN_REVIEW_REQUIRED": "该操作需要你的明确决定。",
     "PROMPT_INJECTION": "该操作包含需要人工确认的风险。",
@@ -46,6 +52,49 @@ def safe_display_for(*, tool_call: Mapping[str, object], action: NormalizedActio
 
     from app.agent.params.middleware.approval.interrupts import ApprovalDisplay
 
+    if action.kind == "web_read":
+        payload = action.normalized_payload
+        if payload.get("provider") != "deepseek":
+            return None
+        search = action.tool_name == "web_search" and payload.get("operation") == "search"
+        fetch = action.tool_name == "web_fetch" and payload.get("operation") == "fetch"
+        target = payload.get("query" if search else "url")
+        if not (search or fetch) or not isinstance(target, str) or not target.strip():
+            return None
+        # Never turn a secret/path into a redacted but still executable action.
+        # Check escaped forms too; this is a bounded hard deny, not a DLP claim.
+        decoded = target
+        for _ in range(3):
+            decoded = unquote(decoded)
+        if any(
+            redact_for_review(text) != text
+            or _URL_CREDENTIALS.search(text)
+            or _WEB_WINDOWS_PATH.search(text)
+            or _LOCAL_PATH.search(text)
+            or any(unicodedata.category(char) in {"Cc", "Cf", "Cs"} for char in text)
+            for text in (target, decoded)
+        ):
+            return None
+        if search:
+            detail = f"查询：{target} · 结果数量：{payload.get('count')}"
+        else:
+            start = payload.get("start_char")
+            size = payload.get("max_chars")
+            if type(start) is not int or type(size) is not int:
+                return None
+            # Keep the entire host visible and bound the remaining path/query.
+            preview = target if len(target) <= 380 else target[:379] + "…"
+            try:
+                detail = f"网页：{preview} · 字符起点：{start} · 最多：{size} 字符"
+            except ValueError:
+                return None
+        if len(detail) > 512:
+            return None
+        return ApprovalDisplay(
+            title="联网搜索" if search else "读取网页",
+            summary="将此查询发送给 DeepSeek。" if search else "将此网页 URL 发送给 DeepSeek 并读取指定字符范围。",
+            detail=detail,
+        )
     if action.kind == "execute":
         args = tool_call.get("args")
         command = args.get("command") if isinstance(args, dict) else None
@@ -104,5 +153,5 @@ def grant_display_for(grant_descriptor: GrantDescriptor):
 
     return ApprovalGrantDisplay(
         descriptor_hash=descriptor_hash_for(grant_descriptor),
-        display="仅在本对话的当前离线执行上下文中允许这一精确操作",
+        display="仅在本对话的当前执行上下文中允许这一精确操作",
     )

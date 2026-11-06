@@ -747,6 +747,7 @@ async def test_unauthenticated_body_is_not_read(monkeypatch) -> None:
         "execution_permits",
         "thread_approval_grants",
         "pending_permission_actions",
+        "web_dispatch_proof",
     ],
 )
 @pytest.mark.parametrize("protocol", [False, True])

@@ -10,6 +10,7 @@ from app.agent.params.middleware.approval.grants import (
     matches_thread_grant,
 )
 from app.agent.params.middleware.approval.types import NormalizedAction
+from app.agent.params.middleware.approval.presentation import safe_display_for
 from app.agent.run_context import EffectiveRunContext
 from app.permission_profile.types import PermissionProfile
 
@@ -53,7 +54,12 @@ class PermissionPolicy:
                 )
                 else PermissionPolicyDecision("deny", "CONTROL_ACTION_DENIED", None)
             )
-        if action.kind not in {"file_read", "file_write", "execute", "mcp"}:
+        if action.kind == "web_read":
+            if not effective.web_access_enabled:
+                return PermissionPolicyDecision("deny", "WEB_ACCESS_DISABLED", None)
+            if safe_display_for(tool_call={}, action=action) is None:
+                return PermissionPolicyDecision("deny", "WEB_ARGUMENTS_UNSAFE", None)
+        if action.kind not in {"file_read", "file_write", "execute", "mcp", "web_read"}:
             return PermissionPolicyDecision("deny", "ACTION_UNNORMALIZABLE", None)
         if action.kind == "mcp" and action.tool_identity is None:
             return PermissionPolicyDecision("deny", "MCP_IDENTITY_UNAVAILABLE", None)
@@ -68,7 +74,9 @@ class PermissionPolicy:
             return PermissionPolicyDecision(
                 "allow", "THREAD_GRANT_MATCHED", matching_grant.descriptor
             )
-        if action.kind in {"file_read", "file_write"} or action.risk == "read_only":
+        if action.kind != "web_read" and (
+            action.kind in {"file_read", "file_write"} or action.risk == "read_only"
+        ):
             return PermissionPolicyDecision("allow", "BASELINE_ACTION_ALLOWED", None)
         if profile == "full_access":
             return PermissionPolicyDecision("allow", "FULL_ACCESS_POLICY_BRANCH", None)

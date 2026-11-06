@@ -154,3 +154,24 @@ async def test_reconstructed_gate_never_repeats_a_durable_side_effect_claim(cras
     with pytest.raises(ExecutionGateError, match="EXECUTION_RESULT_UNKNOWN"):
         await gate.dispatch(action=action, identity=identity, permit=restored_permit, handler=handler)
     assert calls == (0 if crash_at == "claim" else 1)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("prior_state", ["claimed", "completed", "unknown"])
+async def test_web_any_existing_attempt_is_not_replayed(prior_state):
+    action = ActionNormalizer().normalize({"name": "web_search", "args": {"query": "official docs"}})
+    _, original_identity = action_and_identity()
+    identity = replace(original_identity, normalized_action_hash=action.normalized_action_hash)
+    store = Store()
+    repository = ExecutionAttemptRepository(store)
+    permit = ExecutionPermit.issue(permit_id=uuid4(), identity=identity)
+    await repository.claim(identity=identity, permit_id=permit.permit_id)
+    for value in store.values.values():
+        value["state"] = prior_state
+    calls = 0
+    async def handler():
+        nonlocal calls
+        calls += 1
+    with pytest.raises(ExecutionGateError, match="EXECUTION_RESULT_UNKNOWN"):
+        await ExecutionGate(repository).dispatch(action=action, identity=identity, permit=permit, handler=handler)
+    assert calls == 0

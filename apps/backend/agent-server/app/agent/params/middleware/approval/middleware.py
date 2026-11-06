@@ -29,6 +29,8 @@ from app.agent.params.middleware.approval.interrupts import (
 )
 from app.agent.params.middleware.approval.normalizer import ActionNormalizer
 from app.agent.params.middleware.approval.policy import PermissionPolicy
+from app.agent.params.middleware.approval.presentation import safe_display_for
+from app.agent.params.middleware.approval.web_dispatch import bind_web_dispatch
 from app.agent.params.middleware.approval.reviewer import (
     ReviewCallInput,
     ReviewOutcome,
@@ -44,6 +46,8 @@ from app.agent.plugin_runtime.catalog import PluginToolCatalog
 from app.agent.plugin_runtime.execution_gate import PluginAdmissionError
 from app.agent.plugin_runtime.registry import PluginRuntimeError
 from app.agent.params.model.environment import ModelEnvironment
+from app.agent.params.tools.client import WebToolError
+from app.agent.params.tools.environment import ToolEnvironment, load_tool_environment
 from app.agent.run_context import EffectiveRunContext
 
 
@@ -91,10 +95,12 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
         reviewer: Any | None = None,
         logger: logging.Logger | None = None,
         workspace_scope: object | None = None,
+        tool_environment: ToolEnvironment | None = None,
     ) -> None:
         self.registry_service = registry_service or _EmptyRegistryService()
         self.reviewer = reviewer
         self.workspace_scope = workspace_scope
+        self.tool_environment = tool_environment or load_tool_environment()
         if self.reviewer is None and model_environment is not None:
             from app.agent.params.middleware.approval.reviewer import create_reviewer
 
@@ -106,6 +112,8 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
         # cannot acquire a permit; live identity is checked again before dispatch.
         names = {
             "execute",
+            "web_search",
+            "web_fetch",
             *getattr(self.registry_service, "tools_by_adapter_name", {}),
         }
         self.hitl = HumanInTheLoopMiddleware(
@@ -123,6 +131,19 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                 for name in names
             }
         )
+
+    def _web_preflight(self, tool_call: Mapping[str, object], effective: EffectiveRunContext) -> None:
+        if tool_call.get("name") not in {"web_search", "web_fetch"}:
+            return
+        if not effective.web_access_enabled:
+            raise ActionNormalizationError("WEB_ACCESS_DISABLED")
+
+    def _web_credentials(self, action: NormalizedAction) -> None:
+        if action.kind != "web_read":
+            return
+        key = self.tool_environment.deepseek_search_api_key
+        if key is None or not key.get_secret_value().strip():
+            raise ActionNormalizationError("not_configured")
 
     def _effective(self, state: Mapping[str, object]) -> EffectiveRunContext | None:
         value = state.get("effective_run_context")
@@ -266,15 +287,18 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                 continue
             seen_ids.add(call_id)
             try:
+                self._web_preflight(tool_call, effective)
                 action = self.normalizer.normalize(
                     tool_call,
                     mcp_registry=registry,
                     network_mode=effective.sandbox_network_mode,
                 )
+                self._web_credentials(action)
                 identity = self._identity(effective, tool_call, action)
             except (ActionNormalizationError, ValueError) as error:
                 category = error.category if isinstance(error, ActionNormalizationError) and error.category in {
                     "ACTION_UNREGISTERED", "ACTION_ARGUMENTS_INVALID", "ACTION_PATH_INVALID", "ACTION_UNNORMALIZABLE",
+                    "WEB_ACCESS_DISABLED", "not_configured", "invalid_parameters", "url_not_allowed",
                 } else "ACTION_UNNORMALIZABLE"
                 self.logger.warning("permission evaluation denied stage=normalization category=%s", category)
                 evaluations.append(
@@ -283,7 +307,7 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                         action=None,
                         identity=None,
                         route="deny",
-                        reason_code="ACTION_UNNORMALIZABLE",
+                        reason_code=category if tool_call.get("name") in {"web_search", "web_fetch"} else "ACTION_UNNORMALIZABLE",
                     )
                 )
                 continue
@@ -329,6 +353,19 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                     }
                 )
             elif decision.route == "review":
+                review_action = action.storage_value()
+                if action.kind == "web_read":
+                    display = safe_display_for(tool_call=tool_call, action=action)
+                    if display is None:
+                        evaluation["route"] = "deny"
+                        evaluation["reasonCode"] = "APPROVAL_DISPLAY_UNAVAILABLE"
+                        continue
+                    review_action = {
+                        "kind": action.kind, "toolName": action.tool_name,
+                        "normalizedActionHash": action.normalized_action_hash,
+                        "provider": "deepseek", "operation": action.normalized_payload["operation"],
+                        "display": display.model_dump(mode="json"),
+                    }
                 review_evaluations.append(evaluation)
                 review_inputs.append(
                     ReviewCallInput(
@@ -336,7 +373,7 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
                             request.state.get("messages") or []
                         ),
                         workspace_display_name=str(effective.workspace_id),
-                        normalized_action=action.storage_value(),
+                        normalized_action=review_action,
                         action_identity=identity,
                     )
                 )
@@ -519,14 +556,21 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             request.runtime
         )
         try:
+            self._web_preflight(tool_call, effective)
             registry = self._scope_registry(registry, effective)
             action = self.normalizer.normalize(
                 tool_call,
                 mcp_registry=registry,
                 network_mode=effective.sandbox_network_mode,
             )
+            self._web_credentials(action)
             identity = self._identity(effective, tool_call, action)
-        except (ActionNormalizationError, ValueError, PluginRuntimeError):
+        except ActionNormalizationError as error:
+            category = error.category if error.category in {
+                "WEB_ACCESS_DISABLED", "not_configured", "invalid_parameters", "url_not_allowed",
+            } else "PERMISSION_REVIEW_REQUIRED"
+            return _safe_tool_error(tool_call, category)
+        except (ValueError, PluginRuntimeError):
             return _safe_tool_error(tool_call, "PERMISSION_REVIEW_REQUIRED")
         if self._is_user_denied(request.state, identity):
             return _safe_tool_error(tool_call, "PERMISSION_ACTION_DENIED")
@@ -546,6 +590,9 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
 
         async def invoke_admitted_tool():
             try:
+                if action.kind == "web_read":
+                    with bind_web_dispatch(action, identity, enabled=effective.web_access_enabled):
+                        return await handler(request)
                 return await handler(request)
             except PluginAdmissionError as error:
                 # Only the local wrapper can issue this before MCP dispatch.
@@ -563,3 +610,8 @@ class ApprovalPolicyMiddleware(AgentMiddleware[ApprovalMiddlewareState, object])
             )
         except ExecutionGateError as error:
             return _safe_tool_error(tool_call, error.category)
+        except WebToolError as error:
+            category = error.category
+            if error.outcome == "unknown":
+                category += "; EXECUTION_RESULT_UNKNOWN"
+            return _safe_tool_error(tool_call, category)

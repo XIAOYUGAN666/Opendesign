@@ -4,6 +4,10 @@ import hashlib
 from collections.abc import Mapping
 from typing import Literal, Protocol
 
+from pydantic import ValidationError
+
+from app.agent.params.tools.schemas import WebFetchInput, WebSearchInput
+
 from app.agent.params.middleware.approval.types import (
     ActionNormalizationError,
     NormalizedAction,
@@ -133,6 +137,21 @@ class ActionNormalizer:
         args = tool_call.get("args")
         if not isinstance(name, str) or not name:
             raise ActionNormalizationError("ACTION_UNREGISTERED")
+        if name in {"web_search", "web_fetch"}:
+            schema = WebSearchInput if name == "web_search" else WebFetchInput
+            try:
+                parameters = schema.model_validate(args).model_dump()
+            except ValidationError as error:
+                category = "url_not_allowed" if any(
+                    item["loc"] == ("url",) and item["type"] == "value_error"
+                    for item in error.errors()
+                ) else "invalid_parameters"
+                raise ActionNormalizationError(category) from None
+            return _action(
+                kind="web_read", tool_name=name,
+                payload={"provider": "deepseek", "operation": "search" if name == "web_search" else "fetch", **parameters},
+                risk="read_only",
+            )
         if name == "ls":
             values = _strict_args(args, required={"path"}, optional=set())
             return _action(

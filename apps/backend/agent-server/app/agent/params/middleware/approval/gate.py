@@ -10,6 +10,7 @@ from langchain_core.messages import ToolMessage
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent.params.middleware.approval.audit import AuditRecorder
+from app.agent.params.tools.client import WebToolError
 from app.agent.params.middleware.approval.types import (
     ActionIdentity,
     NormalizedAction,
@@ -180,26 +181,49 @@ class ExecutionGate:
         if action.normalized_action_hash != identity.normalized_action_hash or not permit.matches(identity):
             self._audit.record(identity=identity, route="deny", status="blocked", reason_code="PERMIT_INVALID")
             raise ExecutionGateError("PERMISSION_PERMIT_INVALID")
-        if action.kind not in {"file_write", "execute", "mcp"}:
+        if action.kind not in {"file_write", "execute", "mcp", "web_read"}:
             result = await handler()
             self._audit.record(identity=identity, route="allow", status="completed", reason_code="READ_ONLY")
             return result
         attempt = await self._repository.claim(identity=identity, permit_id=permit.permit_id)
         self._audit.record(identity=identity, route="allow", status="claimed", reason_code="SIDE_EFFECT")
         try:
-            result = await handler()
-        except BaseException as error:
+            try:
+                result = await handler()
+            except WebToolError as error:
+                if action.kind != "web_read" or error.outcome == "unknown":
+                    await self._repository.mark_unknown(identity=identity, attempt=attempt)
+                    self._audit.record(identity=identity, route="allow", status="unknown", reason_code=error.category)
+                else:
+                    try:
+                        await self._repository.complete(identity=identity, attempt=attempt, result_status="tool_error")
+                    except ExecutionGateError:
+                        await self._repository.mark_unknown(identity=identity, attempt=attempt)
+                        self._audit.record(identity=identity, route="allow", status="unknown", reason_code=error.category)
+                        raise WebToolError(error.category, "unknown") from error
+                    self._audit.record(identity=identity, route="allow", status="completed", reason_code=error.category)
+                # The safe provider category and unknown dispatch fact travel together.
+                raise
+            except asyncio.CancelledError:
+                raise
+            except BaseException as error:
+                await self._repository.mark_unknown(identity=identity, attempt=attempt)
+                self._audit.record(identity=identity, route="allow", status="unknown", reason_code="HANDLER_EXCEPTION")
+                raise ExecutionGateError("EXECUTION_RESULT_UNKNOWN") from error
+            status: Literal["succeeded", "tool_error"] = (
+                "tool_error" if isinstance(result, ToolMessage) and result.status == "error" else "succeeded"
+            )
+            try:
+                await self._repository.complete(identity=identity, attempt=attempt, result_status=status)
+            except ExecutionGateError as error:
+                await self._repository.mark_unknown(identity=identity, attempt=attempt)
+                self._audit.record(identity=identity, route="allow", status="unknown", reason_code="COMPLETION_UNAVAILABLE")
+                raise ExecutionGateError("EXECUTION_RESULT_UNKNOWN") from error
+            self._audit.record(identity=identity, route="allow", status="completed", reason_code=status)
+            return result
+        except asyncio.CancelledError:
+            # Cancellation can interrupt the provider or any post-claim Store
+            # finalization. Retain one cleanup path around the whole phase.
             await self._repository.mark_unknown(identity=identity, attempt=attempt)
-            self._audit.record(identity=identity, route="allow", status="unknown", reason_code="HANDLER_EXCEPTION")
-            raise ExecutionGateError("EXECUTION_RESULT_UNKNOWN") from error
-        status: Literal["succeeded", "tool_error"] = (
-            "tool_error" if isinstance(result, ToolMessage) and result.status == "error" else "succeeded"
-        )
-        try:
-            await self._repository.complete(identity=identity, attempt=attempt, result_status=status)
-        except ExecutionGateError as error:
-            await self._repository.mark_unknown(identity=identity, attempt=attempt)
-            self._audit.record(identity=identity, route="allow", status="unknown", reason_code="COMPLETION_UNAVAILABLE")
-            raise ExecutionGateError("EXECUTION_RESULT_UNKNOWN") from error
-        self._audit.record(identity=identity, route="allow", status="completed", reason_code=status)
-        return result
+            self._audit.record(identity=identity, route="allow", status="unknown", reason_code="CANCELLED")
+            raise

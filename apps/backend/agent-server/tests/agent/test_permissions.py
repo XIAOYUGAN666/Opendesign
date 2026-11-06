@@ -107,3 +107,11 @@ async def test_protected_memory_write_is_rejected_without_changing_disk(
 
     assert any("permission" in str(message.content).lower() for message in tool_messages)
     assert memory_path.read_text(encoding="utf-8") == original_memory
+
+
+def test_web_search_does_not_expand_task_delegation_permission():
+    from app.agent.params.middleware.approval.normalizer import ActionNormalizer
+    from app.agent.params.middleware.approval.types import ActionNormalizationError
+    for subagent_type in ("general-purpose", "web-researcher", "web_search"):
+        with pytest.raises(ActionNormalizationError):
+            ActionNormalizer().normalize({"name": "task", "args": {"description": "search the web", "subagent_type": subagent_type}})
