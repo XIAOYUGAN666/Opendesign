@@ -112,7 +112,7 @@ Agent 广泛定向运行有 547 passed、1 个 Windows 子进程超时；full py
 | Knowledge Desktop UI | 已实现并接通 | 静态 `/knowledge`、typed client/hooks、catalog/detail/intake/progress/delete UI、Jest/Playwright/real Tauri | native picker、公开 URL、恢复、发布、分段确认与删除已实测 |
 | Knowledge ingestion pipeline | 已实现、部分验证 | source/canonical/generation、云 MinerU/百炼、结构与视觉表示、原子发布/恢复/删除 | 16 个扩展名通过隔离入库矩阵，Tauri MCP 验证格式 policy。真实手册的桌面入库和检索交付待验收 |
 | Knowledge Qdrant index | 部分实现 | 全局 generation collection、2048/2560 dense、native multilingual BM25/exact、bounded write/readback/delete | 旧三向量 schema 已退役；当前物理 generation primitive 与产品发布分开验收 |
-| Agent Knowledge retrieval | 部分实现 | Agent internal API 支持 research context、精确读取、分页及验证取图。搜索入口返回 retrieval_unavailable | 多阶段召回/重排及父子视觉交付仍待实施 |
+| Agent Knowledge retrieval | 部分实现 | Agent internal API 支持 research context、精确读取、分页、验证取图和多阶段召回/重排 | 新研究子图、父子视觉交付及业务验收仍待实施 |
 | Phase 3 offline Workspace execution | 部分实现 | Thread task/overlay API、Agent lazy backend/reconciler、Desktop selected-Thread readiness；API/Agent/Desktop deterministic tests | 缺少本轮真实 PostgreSQL、完整离线 Workspace 执行与 Tauri WebView 验收；有效测量 policy 未配置；无 host fallback |
 | Phase 5 Full Access online generation | 部分实现 | Agent transition/recovery tests、live offline+online E2B（先前 lifecycle）、permission E2E、Phase 5 real Tauri checklist；2026-09-24 当前 Thread task 真实 E2B 完成清理与网络姿态验收 | Full Access 仅是在线 E2B 与已注册工具范围；新 Thread-scoped 在线完成清理已过真实 E2B；完整 profile transition 与真实 Tauri 未复验；approval presentation 由 Phase 6 提供 |
 
@@ -128,7 +128,7 @@ API Server 已实现 source/canonical/global-generation 写入主线、完整原
 
 representation manifest 通过 scoped artifact 引用绑定完整正文，避免整本文字重复内嵌突破 metadata 上限；使用前检查完整文件 SHA 和 input digest。当前 profile 同时限制 token、UTF-8 envelope 和请求批次，完整公式/表格行不截断。dense 或索引项不可用时记录明确 coverage gap，不能把 partial 表述为 complete。修改、禁用、删除后的来源像素也必须经过有效内容检查。
 
-组合、真实临时 PostgreSQL 和合成 provider 测试已覆盖恢复、claim 竞争、跨文档发布、完整性拒绝和删除回执。Business API 的 research context 和精确读取已通过隔离 PostgreSQL 回归，覆盖等价换代、内容变更、删除竞争、过期复验、长表分页、跨线程附件拒绝和 PNG 哈希。现有 `search_knowledge` 仍收到 `retrieval_unavailable`。多阶段召回/重排、Luna 固定子图和父子视觉交付待接通。
+组合、真实临时 PostgreSQL 和合成 provider 测试已覆盖恢复、claim 竞争、跨文档发布、完整性拒绝和删除回执。Business API 的 research context 和精确读取已通过隔离 PostgreSQL 回归，覆盖等价换代、内容变更、删除竞争、过期复验、长表分页、跨线程附件拒绝和 PNG 哈希。新的多阶段 API 已通过合成 provider 和真实 Qdrant 专项，旧 `search_knowledge` 仍收到 `retrieval_unavailable`。Luna 固定子图和父子视觉交付待接通。
 
 Desktop 保留原有知识库目录、管理和原生 picker 边界。API 合同经现有生成器进入 TypeScript/Rust，版本展示采用 canonical/source 校验信息，未知 point count 保持 null。16 个 MinerU 扩展名已用合成源文件、真实云端归档和隔离 PostgreSQL 验证入库。其中 5 个使用本轮真实调用，11 个使用此前校验过的云端归档回放。格式矩阵用测试端口验证 embedding 与向量边界。真实 Tauri owned-child 已验证来源弹窗读取 16 种格式。单份胶合木手册的原生摄取、知识研究交付及质量 gold 待验收。旧评测历史保留于 [基线](../apps/backend/api-server/tests/evaluation/knowledge_retrieval/baseline-v1.json)，release profile 仍未选定。
 

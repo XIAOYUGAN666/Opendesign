@@ -14,6 +14,7 @@ from src.interfaces.api.dependencies import (
     get_attachment_service,
     get_knowledge_reader,
     get_knowledge_research,
+    get_knowledge_retrieval,
     get_knowledge_service,
 )
 from src.modules.attachments.service import AttachmentService
@@ -28,6 +29,7 @@ from src.modules.knowledge.retrieval.contracts import (
     ResearchOpenRequest,
     ResearchValidateRequest,
 )
+from src.modules.knowledge.retrieval.coordinator import KnowledgeRetrievalCoordinator
 from src.modules.knowledge.retrieval.read_contracts import (
     BrowseRequest,
     BrowseResult,
@@ -136,11 +138,19 @@ async def search_research_evidence(
     principal: AgentPrincipal,
     service: ResearchOwner,
     attachments: AttachmentOwner,
+    retrieval: Annotated[KnowledgeRetrievalCoordinator | None, Depends(get_knowledge_retrieval)],
 ) -> SearchResult:
     context = await service.load(context_id, request.correlation, principal=principal)
-    if request.image is not None:
-        await read_query_image(attachments, request.image, context)
-    raise KnowledgeSearchFailure("retrieval_unavailable")
+    image = await read_query_image(attachments, request.image, context) if request.image else None
+    if retrieval is None:
+        raise KnowledgeSearchFailure("retrieval_unavailable")
+
+    async def guard() -> None:
+        await service.load(context_id, request.correlation, principal=principal)
+
+    result = await retrieval.search(request, context, image=image, guard=guard)
+    await guard()
+    return result
 
 
 @router.post(

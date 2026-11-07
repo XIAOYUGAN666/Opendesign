@@ -127,6 +127,18 @@ async def test_native_bm25_two_dense_immediate_search_and_scoped_delete(tmp_path
         assert len(lexical.points) == 1 and lexical.points[0].score > 0
         assert lexical.points[0].payload["search_text"] == manifest.units[0].searchable_text
         assert lexical.points[0].payload["identifiers"] == ["E"]
+        actual_recall = await store.recall(
+            generation_id=generation,
+            profile_sha256=manifest.profile.sha256,
+            base_id=base,
+            canonical_ids=(manifest.canonical_revision_id,),
+            branch="lexical",
+            query="胶合木",
+            limit=50,
+        )
+        assert [point.representation_id for point in actual_recall] == [
+            manifest.units[0].representation_id
+        ]
         for slot, dimensions in (("text_dense", 2048), ("visual_dense", 2560)):
             result = await client.query_points(
                 owned[0], query=[0.1] * dimensions, using=slot, query_filter=scope

@@ -84,6 +84,12 @@ class EmbeddingPort(Protocol):
     ) -> EmbeddingBatch: ...
 
 
+class RerankPort(Protocol):
+    async def rerank(
+        self, query: EmbeddingInput, items: tuple[EmbeddingInput, ...], *, visual: bool
+    ) -> RerankBatch: ...
+
+
 class VectorStorePort(Protocol):
     async def ensure_generation(
         self, *, generation_id: UUID, profile: RepresentationProfile
@@ -111,6 +117,7 @@ class KnowledgeIntegrations:
     mineru: MinerUPort
     embeddings: EmbeddingPort
     vector_store: VectorStorePort
+    reranker: RerankPort | None = None
 
 
 def representation_vector_space(

@@ -7,7 +7,8 @@ import hashlib
 import json
 import math
 import re
-from typing import Any, cast
+from dataclasses import dataclass
+from typing import Any, Literal, cast
 from uuid import UUID, uuid5
 
 from qdrant_client import models
@@ -24,6 +25,7 @@ from src.modules.knowledge.representation.types import (
     RepresentationManifest,
     RepresentationUnit,
 )
+from src.modules.knowledge.retrieval.contracts import SourceLocation
 from src.modules.knowledge.retrieval.profile import RepresentationProfile, canonical_json_bytes
 
 
@@ -31,6 +33,15 @@ class QdrantIntegrationError(RuntimeError):
     def __init__(self, category: KnowledgeErrorCategory) -> None:
         self.category = category
         super().__init__(category.value)
+
+
+RecallBranch = Literal["lexical", "text_dense", "visual_dense", "exact"]
+
+
+@dataclass(frozen=True, slots=True)
+class RecallPoint:
+    canonical_id: UUID
+    representation_id: UUID
 
 
 def generation_collection(generation_id: UUID) -> str:
@@ -72,10 +83,15 @@ _PAYLOAD_INDEXES: dict[str, Any] = {
             "math_type",
             "section_path",
             "block_type",
+            "sheet_name",
+            "slide_object_id",
+            "web_fragment",
         )
     },
     "effective": models.PayloadSchemaType.BOOL,
     "physical_page": models.PayloadSchemaType.INTEGER,
+    "slide_number": models.PayloadSchemaType.INTEGER,
+    "paragraph": models.PayloadSchemaType.INTEGER,
     "search_text": models.TextIndexParams(
         type=models.TextIndexType.TEXT, tokenizer=models.TokenizerType.MULTILINGUAL, scoring=True
     ),
@@ -294,15 +310,32 @@ def _payload(
     }
     if unit.parent_entity_id is not None:
         payload["parent_entity_id"] = str(unit.parent_entity_id)
-    if location.kind == "page":
-        payload["physical_page"] = location.physical_page
-        if location.printed_label is not None:
-            payload["printed_label"] = location.printed_label
+    payload.update(_exact_location(location))
     # Only predefined exact indexes cross this boundary; no raw provider projection.
     for key in ("identifiers", "language", "math_type", "section_path", "block_type"):
         if key in unit.exact_fields:
             payload[key] = list(unit.exact_fields[key])
     return payload
+
+
+def _exact_location(location: SourceLocation) -> dict[str, str | int]:
+    if location.kind == "page":
+        result: dict[str, str | int] = {"physical_page": location.physical_page}
+        if location.printed_label is not None:
+            result["printed_label"] = location.printed_label
+        return result
+    if location.kind == "slide":
+        result = {"slide_number": location.slide_number}
+        if location.object_id is not None:
+            result["slide_object_id"] = location.object_id
+        return result
+    if location.kind == "sheet":
+        return {"sheet_name": location.sheet_name}
+    if location.kind == "document":
+        return {"paragraph": location.paragraph}
+    if location.kind == "web" and location.fragment is not None:
+        return {"web_fragment": location.fragment}
+    return {}
 
 
 def _points(
@@ -386,6 +419,107 @@ class QdrantKnowledgeStore:
         self._writers = asyncio.Semaphore(QDRANT_WRITE_POLICY.max_parallel_writes)
         self._profiles: dict[UUID, str] = {}
 
+    async def recall(
+        self,
+        *,
+        generation_id: UUID,
+        profile_sha256: str,
+        base_id: UUID,
+        canonical_ids: tuple[UUID, ...],
+        branch: RecallBranch,
+        query: str | tuple[float, ...] | tuple[str, ...],
+        location: SourceLocation | None = None,
+        limit: int,
+    ) -> tuple[RecallPoint, ...]:
+        if not canonical_ids:
+            return ()
+        if not 1 <= limit <= 200 or not re.fullmatch(r"[0-9a-f]{64}", profile_sha256):
+            raise ValueError("invalid recall scope or limit")
+        corpus = generation_scope(base_id, generation_id)
+        conditions = [
+            *(corpus.must or []),
+            models.FieldCondition(
+                key="profile_sha256", match=models.MatchValue(value=profile_sha256)
+            ),
+            models.FieldCondition(
+                key="canonical_revision_id",
+                match=models.MatchAny(any=[str(value) for value in canonical_ids]),
+            ),
+        ]
+        location_fields = _exact_location(location) if location is not None else {}
+        conditions.extend(
+            models.FieldCondition(key=key, match=models.MatchValue(value=value))
+            for key, value in location_fields.items()
+        )
+        needle: models.TextQuery | list[float] | None
+        params = None
+        using = None
+        if branch == "lexical":
+            if not isinstance(query, str) or not query.strip():
+                raise ValueError("missing lexical query")
+            needle = models.TextQuery(text=query)
+            using = "search_text"
+            params = models.SearchParams(idf=models.IdfCorpusParams(corpus=corpus))
+        elif branch == "exact":
+            if not isinstance(query, tuple) or not all(isinstance(value, str) for value in query):
+                raise ValueError("invalid exact query")
+            if query:
+                terms = [str(value) for value in query]
+                conditions.append(
+                    models.FieldCondition(key="identifiers", match=models.MatchAny(any=terms))
+                )
+            elif not location_fields:
+                raise ValueError("missing exact query")
+            needle = None
+        else:
+            if (
+                not isinstance(query, tuple)
+                or not query
+                or not all(isinstance(value, float) and math.isfinite(value) for value in query)
+            ):
+                raise ValueError("invalid dense query")
+            needle = [float(value) for value in query]
+            using = branch
+        fields = [
+            "knowledge_base_id",
+            "generation_id",
+            "profile_sha256",
+            "canonical_revision_id",
+            "representation_id",
+            "effective",
+        ]
+        response = await self.client.query_points(
+            generation_collection(generation_id),
+            query=needle,
+            using=using,
+            query_filter=models.Filter(must=conditions),
+            search_params=params,
+            with_payload=fields,
+            with_vectors=False,
+            limit=limit,
+        )
+        allowed = set(canonical_ids)
+        found = []
+        for point in response.points:
+            payload = point.payload or {}
+            try:
+                canonical_id = UUID(payload["canonical_revision_id"])
+                representation_id = UUID(payload["representation_id"])
+                if (
+                    payload["knowledge_base_id"] != str(base_id)
+                    or payload["generation_id"] != str(generation_id)
+                    or payload["profile_sha256"] != profile_sha256
+                    or payload["effective"] is not True
+                    or canonical_id not in allowed
+                    or str(point.id)
+                    != str(representation_point_id(generation_id, representation_id))
+                ):
+                    raise ValueError("recall result escaped scope")
+            except (KeyError, TypeError, ValueError, AttributeError):
+                raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_UNAVAILABLE) from None
+            found.append(RecallPoint(canonical_id, representation_id))
+        return tuple(found)
+
     async def verify_server_capability(self) -> None:
         """Read server information without allocating logical or physical data."""
         try:
@@ -395,6 +529,15 @@ class QdrantKnowledgeStore:
         version = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:\+[A-Za-z0-9.-]+)?", info.version)
         if version is None or tuple(map(int, version.groups())) < (1, 20, 0):
             raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_SCHEMA_MISMATCH)
+
+    async def verify_generation_for_recall(
+        self, generation_id: UUID, profile: RepresentationProfile
+    ) -> None:
+        try:
+            info = await self.client.get_collection(generation_collection(generation_id))
+        except Exception:  # noqa: BLE001 -- SDK transport inputs remain private.
+            raise QdrantIntegrationError(KnowledgeErrorCategory.QDRANT_UNAVAILABLE) from None
+        _schema(info, profile, generation_id)
 
     async def ensure_generation(
         self, *, generation_id: UUID, profile: RepresentationProfile

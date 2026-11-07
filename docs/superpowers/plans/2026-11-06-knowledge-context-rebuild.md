@@ -201,7 +201,7 @@ Task 5 已接通独立 Agent internal HTTP 和 PostgreSQL research lease。真�
 - [ ] GREEN；API `uv run python scripts/export_knowledge_openapi.py --check`，Agent `uv run python scripts/generate_knowledge_contracts.py --check`；schema 变化同步消费者，无旧 DTO 双轨。
 - [ ] 步骤 P；commit `feat(knowledge): add scoped read and browse contracts`。
 
-精确读取、长表游标、跨 Thread 图片拒绝和 scoped PNG 返回由真实临时 PostgreSQL/API 专项验证（13 项通过）。新的 Agent internal OpenAPI 只导出研究句柄接口，生成 client 通过 mock transport 验证（9 项通过）。生产新搜索入口返回正式 unavailable。现有单搜索子图和旧调用随实际消费者切换移除。API 与 Agent 全量回归已启动，原生业务验收由 Task 12 执行。
+精确读取、长表游标、跨 Thread 图片拒绝和 scoped PNG 返回由真实临时 PostgreSQL/API 专项验证（13 项通过）。新的 Agent internal OpenAPI 只导出研究句柄接口，生成 client 通过 mock transport 验证（9 项通过）。现有单搜索子图和旧调用随实际消费者切换移除。Agent 全量 1579 项通过、69 项跳过。API 全量回归已启动，原生业务验收由 Task 12 执行。
 
 ## Task 7：多路召回、重排与需求覆盖
 
@@ -214,6 +214,8 @@ Task 5 已接通独立 Agent internal HTTP 和 PostgreSQL research lease。真�
 - [ ] 使用 Qdrant 正式 per-tenant scoring 参数和 mandatory filter；测 `test_bm25_uses_full_bounded_chunk_not_excerpt`、`test_multibase_scores_fused_by_rank`，不把图/页 filter 当词法统计语料，不自写评分器。同步移除旧固定三路30→8调度、旧 sparse payload与超时合并分支，并验证 production app readiness 已接通新版 service。
 - [ ] GREEN，覆盖空候选/来源不可读/不支持模态不同错误；统计观测仅安全值，不将 score 当置信度。
 - [ ] 步骤 P；commit `feat(knowledge): add multistage multimodal retrieval`。
+
+多路召回及映射使用 scoped 过滤和按名次融合。RRF 是初始部署配置，DBSF 对照与候选预算继续由 Task 13 质量验收决定。API 专项 63 项通过，覆盖分支超时、图像查询编码和页级候选定位。真实 Qdrant 原生 gate 已通过，随机临时 collection 已回收。真实资料、百炼重排和 Luna 业务闭环由 Task 12 验收。
 
 ## Task 8：Luna 固定知识研究子图与三工具
 

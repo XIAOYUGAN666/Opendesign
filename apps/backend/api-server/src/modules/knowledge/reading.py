@@ -105,7 +105,7 @@ async def read_query_image(
 
 
 @dataclass(frozen=True, slots=True)
-class _DocumentEvidence:
+class DocumentEvidence:
     manifest: CanonicalManifest
     bodies: tuple[CanonicalBody, ...]
 
@@ -117,7 +117,7 @@ class _DocumentEvidence:
         )
 
 
-def _kind(body: CanonicalBody) -> EvidenceKind:
+def evidence_kind(body: CanonicalBody) -> EvidenceKind:
     match body.block.type.casefold():
         case "image" | "figure" | "picture":
             return "image"
@@ -157,7 +157,13 @@ class KnowledgeReader:
             raise ArtifactStoreError("artifact changed during read")
         return data
 
-    async def _load(self, member: ResearchMember) -> _DocumentEvidence:
+    def read_verified_png(self, receipt: GenerationArtifact) -> bytes:
+        data = self._read_artifact(receipt, limit=_MAX_QUERY_IMAGE_BYTES)
+        if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ArtifactStoreError("visual bytes mismatch")
+        return data
+
+    async def load_document(self, member: ResearchMember) -> DocumentEvidence:
         async with self._sessions() as session:
             row = await session.get(CanonicalRevision, member.canonical_revision_id)
             if row is None or (row.document_id, row.source_revision_id) != (
@@ -171,7 +177,7 @@ class KnowledgeReader:
         bodies = await asyncio.to_thread(
             lambda: tuple(self._canonical.read_body(block) for block in manifest.blocks)
         )
-        return _DocumentEvidence(
+        return DocumentEvidence(
             manifest,
             tuple(
                 sorted(
@@ -181,7 +187,7 @@ class KnowledgeReader:
             ),
         )
 
-    async def _representations(
+    async def load_representations(
         self, member: ResearchMember, context: ResearchContext
     ) -> RepresentationManifest:
         if context.generation_id is None:
@@ -224,7 +230,7 @@ class KnowledgeReader:
     async def read(self, request: ReadRequest, context: ResearchContext) -> ReadResult:
         by_document = {member.document_id: member for member in context.members}
         by_canonical = {member.canonical_revision_id: member for member in context.members}
-        documents: dict[UUID, _DocumentEvidence] = {}
+        documents: dict[UUID, DocumentEvidence] = {}
         representations: dict[UUID, RepresentationManifest] = {}
         items = []
         blocks_remaining = 32
@@ -244,13 +250,13 @@ class KnowledgeReader:
                 continue
             try:
                 if member.document_id not in documents:
-                    documents[member.document_id] = await self._load(member)
+                    documents[member.document_id] = await self.load_document(member)
                 document = documents[member.document_id]
                 representation = None
                 if request.include_visual or isinstance(target, PrintedPageReadTarget):
                     if member.document_id not in representations:
                         try:
-                            representations[member.document_id] = await self._representations(
+                            representations[member.document_id] = await self.load_representations(
                                 member, context
                             )
                         except (ArtifactStoreError, OSError, ValueError):
@@ -281,7 +287,7 @@ class KnowledgeReader:
         if member is None or visual.size_bytes > _MAX_QUERY_IMAGE_BYTES:
             raise KnowledgeSearchFailure("invalid_visual_asset")
         try:
-            representation = await self._representations(member, context)
+            representation = await self.load_representations(member, context)
             unit = next(
                 (
                     unit
@@ -296,10 +302,7 @@ class KnowledgeReader:
             ref = unit.content_reference
             if (ref.sha256, ref.size_bytes) != (visual.sha256, visual.size_bytes):
                 raise ValueError("visual receipt mismatch")
-            data = await asyncio.to_thread(self._read_artifact, ref, limit=_MAX_QUERY_IMAGE_BYTES)
-            if not data.startswith(b"\x89PNG\r\n\x1a\n"):
-                raise ValueError("visual bytes mismatch")
-            return data
+            return await asyncio.to_thread(self.read_verified_png, ref)
         except (ArtifactStoreError, OSError, ValueError):
             raise KnowledgeSearchFailure("invalid_visual_asset") from None
 
@@ -307,7 +310,7 @@ class KnowledgeReader:
     def _read_target(
         request: ReadRequest,
         target: ReadTarget,
-        document: _DocumentEvidence,
+        document: DocumentEvidence,
         representation: RepresentationManifest | None,
         *,
         block_limit: int,
@@ -337,7 +340,7 @@ class KnowledgeReader:
                     )
                 location = PageLocation(kind="page", physical_page=candidates[0].physical_page)
             bodies = tuple(
-                body for body in document.bodies if _matches_body_location(location, body)
+                body for body in document.bodies if matches_body_location(location, body)
             )
         subset = bodies[:block_limit]
         lookup = (
@@ -441,7 +444,7 @@ class KnowledgeReader:
             gaps.add("document_budget_exhausted")
         for member in members[:128]:
             try:
-                document = await self._load(member)
+                document = await self.load_document(member)
             except (ArtifactStoreError, OSError, ValueError):
                 gaps.add("evidence_unavailable")
                 continue
@@ -449,10 +452,10 @@ class KnowledgeReader:
                 gaps.add("source_inventory_incomplete")
             sections: set[tuple[str, ...]] = set()
             for body in document.bodies:
-                kind = _kind(body)
+                kind = evidence_kind(body)
                 if request.block_kind is not None and request.block_kind != kind:
                     continue
-                if request.location is not None and not _matches_body_location(
+                if request.location is not None and not matches_body_location(
                     request.location, body
                 ):
                     continue
@@ -521,13 +524,13 @@ class KnowledgeReader:
         self, request: BrowseRequest, context: ResearchContext, member: ResearchMember, offset: int
     ) -> BrowseResult:
         try:
-            document = await self._load(member)
+            document = await self.load_document(member)
         except (ArtifactStoreError, OSError, ValueError):
             return BrowseResult(status="unavailable", coverage="unknown")
         body = next(
             (body for body in document.bodies if document.locator(body) == request.table), None
         )
-        if body is None or _kind(body) != "table":
+        if body is None or evidence_kind(body) != "table":
             return BrowseResult(status="unavailable", coverage="unknown")
         rows = table_rows(body.block.text or "", body.block.structure, body.block.text_format)
         if rows is None:
@@ -576,14 +579,14 @@ class KnowledgeReader:
         )
 
 
-def _matches_body_location(location: SourceLocation, body: CanonicalBody) -> bool:
+def matches_body_location(location: SourceLocation, body: CanonicalBody) -> bool:
     return any(
         matches_location(location, actual) for actual in (body.location, *body.declared_locations)
     )
 
 
 def _read_block(
-    document: _DocumentEvidence,
+    document: DocumentEvidence,
     body: CanonicalBody,
     offset: int,
     relations: dict[UUID, CanonicalBody],
@@ -601,7 +604,7 @@ def _read_block(
             native.append(item)
     return EvidenceBlock(
         locator=document.locator(body),
-        kind=_kind(body),
+        kind=evidence_kind(body),
         text=text[offset:limit],
         text_format=block.text_format,
         text_offset=offset,
