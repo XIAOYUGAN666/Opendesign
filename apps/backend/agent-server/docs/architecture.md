@@ -114,7 +114,7 @@ Python 是根注释及 `sources` 来源展示的唯一 typed source，`scripts/e
 
 ## Runtime Context 与 model
 
-`AgentRuntimeContext` 是 strict schema，当前字段为 `model`、`reasoning_effort`、`web_search_enabled` 和 `user_time_zone`。Desktop 将 Composer 的 `runConfig.custom.model` 与 `reasoning_effort` 通过 assistant-ui LangChain transport 发送为 LangGraph configurable runtime context；permission profile 绝不属于这个 client-controlled context。model catalog 与模型服务 credentials 仍只由 `app/agent/params/model/` 和本项目 `.env` 管理，不提供模型目录 endpoint 或前端 snapshot。unknown model/unsupported reasoning effort 会 validation failure，不 silent fallback。
+`AgentRuntimeContext` 是 strict schema，字段为 `model`、`reasoning_effort`、`web_access_enabled` 和 `user_time_zone`。Desktop 将合并的 Composer `runConfig.custom` 经官方 transport 发送。服务端冻结联网意图；permission profile 不属于 client-controlled context。model catalog 与模型 credentials 仍归 `app/agent/params/model/`；搜索配置归 tools owner，可填同一官方 Key。unknown model/unsupported reasoning effort 明确失败，不 silent fallback。官方协议的传输标记与经核对的 Thread 身份在 admission 边界处理，不进入应用 Context。
 
 ## Thread、checkpoint 与持久化
 
@@ -249,3 +249,7 @@ Remove-Item Env:RUN_E2B_LIVE_TESTS
 Store 读取通过现有 Auth hook 限定为可用绑定 Thread 的摘要搜索和指定会话读取，UI 不能写入、删除或列举整个 namespace。typed source 随 presentation contract 一起生成。前端实时展示沿用 assistant-ui 官方 discovery／scoped messages／ReadonlyThreadProvider。
 
 `tests/integration/test_subagent_process_restart.py` 真正启动、停止并重新启动本地 Agent Server，逐值验证成功、失败及取消的摘要和完整会话。测试等待一次本地 dev Store 的落盘后终止进程；它证明进程重启恢复，不证明断电 fsync 或生产 PostgreSQL。
+
+## 内置联网读取
+
+工具及私有配置归 tools 参数 owner，经官方 LangChain/Deep Agents 注册。冻结 web_access_enabled 与既有 web_read policy/permit/claim 独立判断；通过后才调用固定 DeepSeek Search/Fetch，不访问 Workspace、不创建 E2B，不扩大知识研究员权限。结果使用标准 ToolMessage artifact；无旧供应商 fallback。决定见 [ADR 0018](../../../../docs/architecture/adr/0018-use-gated-model-independent-web-tools.md)。

@@ -26,7 +26,7 @@ uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024
 | 来源 | 当前 contract |
 | --- | --- |
 | langgraph.json | 仅注册 agent，由 ./app/agent/agent.py:agent 导出，并加载 .env。 |
-| .env.example | 记录不含 credential 的 model、E2B 与 LangSmith environment variable。TAVILY_API_KEY 在 runtime 可选；没有它不注册 native web_search tool。 |
+| .env.example | 记录不含 credential 的 model、E2B、LangSmith 与搜索配置。DEEPSEEK_SEARCH_API_KEY 可复用模型已有官方 Key；缺失不影响启动，调用时返回未配置。 |
 | app/agent/plugin_runtime | 校验 Host snapshot、按 connector generation 创建 `langchain.mcp.MCPAdapter`，并直接发现标准 MCP tools。 |
 | app/agent/params/coverage.py | 记录哪些官方 create_deep_agent(...) parameter 处于 active、default 或 runtime-owned 状态。 |
 
@@ -51,3 +51,7 @@ suite 覆盖 graph export、parameter boundary、Runtime Context、model/native-
 - [系统架构](../../../../docs/architecture/overview.md)
 - [开发环境](../../../../docs/development/setup.md)
 - [测试](../../../../docs/development/testing.md)
+
+## 联网配置
+
+在本服务私有 .env 的 DEEPSEEK_SEARCH_API_KEY 中填已有 DeepSeek 官方 Key，可与模型使用同一份，无需新建搜索专用 Key。搜索不随聊天模型切换；缺搜索凭据只影响两项工具。仅实际调用的模型/reviewer 要求相应凭据。

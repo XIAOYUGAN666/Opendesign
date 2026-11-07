@@ -294,3 +294,9 @@ Frontend 复用唯一插件 runtime、官方引用 adapter 和 `iconMap`，不�
 ### 目录查询与安装操作投影
 
 Desktop 插件根 provider 聚合 connector 与独立技能包的展示快照、操作进度和内存查询缓存；它不拥有签名信任、文件事务、凭据或 Agent 权限。官方技能安装/更新返回与插件相同的 Host operation 句柄，按 operation ID/revision 查询、订阅、取消，终态后从各自 owner 重读。包内技能保留父包身份，不重复出现在市场。分类来自 Host 校验的 interface 元数据，缺失分类不由前端硬编码推断。
+
+## 联网 Composer 意图
+
+现有 MyAssistant owner 提供模型和联网意图；主/编辑 Composer 各只有一个合并配置写入点。Base UI 分组加号菜单上方上传、下方功能开关，开关会话内默认关闭，不持久化。Frontend 不持有搜索 Key，不复制 pending authority；生成 artifact 经官方转换器呈现，Markdown 禁止自动图片请求。
+
+停止操作先经官方 SDK 查询绑定会话中唯一 running/pending Run，核对 Thread/Run 身份并等待标准取消确认，再执行官方 runtime 清理。该读取只服务当前停止意图，不保存第二份运行状态；歧义、失败、切换会话或连接后的过期响应不能触发其他 Run 的取消。按钮沿用 Composer primitive 和既有样式，未确认的停止显示安全错误，不能以界面 idle 推断服务端取消。

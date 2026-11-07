@@ -21,7 +21,7 @@
 - 按全新能力开发。删除旧搜索实现及其专属依赖、配置读取、接线、过滤逻辑和测试；不保留兼容层、旧参数映射、双轨实现或其他提供商 fallback。
 - 工具实现复用现有 `app/agent/params/tools/`，配置复用其 `environment.py`；凭据沿用 Agent Server 自己的环境文件，不为该功能另建工具根目录或配置目录。
 
-设计与计划阶段已经结束；本次实施已获用户授权，按任务验证、独立审查、单独提交并推送。用户允许子智能体，但禁止其使用 Astra。真实计费服务仍须满足下文显式 opt-in，不清理用户数据。
+设计与计划阶段已经结束；本次实施已获用户授权，按任务验证、单独提交并推送。Task 1–6 保留已有独立审查；用户最新要求剩余任务由当前会话直接实施与自检，不再使用子智能体。真实计费服务仍须满足下文显式 opt-in，不清理用户数据。
 
 ## 2. Approaches
 
@@ -217,7 +217,7 @@ uv run python -m pytest -q tests/agent tests/test_langgraph_config.py tests/sett
 uv run python -m pytest -q
 ```
 
-Frontend 按作用域执行 owning tests 和全量 `typecheck`、`test`、`lint`、`format:check`、`build`、`test:e2e`；运行真实渲染、菜单交互与适用的 Windows Tauri 验收。只报告实际执行项与限制。
+Frontend 按作用域执行 owning tests 和本次相关静态检查、渲染及菜单交互验证。用户最新要求停止全量测试，后续仅做相关验证；Windows Tauri 与真实外部服务按条件单独记录。只报告实际执行项与限制。
 
 文档在仓库根执行 `pwsh -NoProfile -File scripts/check-docs.ps1`，受影响 path 执行 `git diff --check`。实际修改产品代码后按仓库规则执行 `graphify update .`。
 
@@ -244,4 +244,6 @@ Frontend 按作用域执行 owning tests 和全量 `typecheck`、`test`、`lint`
 - [ADR 0006：权限模式](../../architecture/adr/0006-use-an-application-global-permission-profile.md)
 - [ADR 0012：action-bound gate](../../architecture/adr/0012-gate-model-tools-with-action-bound-permits.md)
 
-官方 API 事实核对日期为 2026-11-07；本轮未执行真实 DeepSeek 请求或产品实现测试。
+官方 API 事实核对日期为 2026-11-07；实施后的确定性产品测试及限制见当前状态和测试文档，真实 DeepSeek 计费请求尚未执行。
+
+本轮验证按用户最新要求只执行相关 focused 检查；不再运行全量测试，保护并行任务。历史已执行的全量结果与外部/原生未验证项分别记录。

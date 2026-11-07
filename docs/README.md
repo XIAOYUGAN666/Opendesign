@@ -126,3 +126,5 @@ pwsh -NoProfile -File scripts/check-docs.ps1
 Git 保存历史。应从工作树删除过时、重复和已完成的任务文档，而不是建立 archive 目录；确有历史调查需要时再从 Git 取回。活动 Spec 和 Plan 是临时工作记录，已接受的决策与操作事实进入长期文档后即应移除。
 
 - [docs/architecture/plugin-delivery.md](architecture/plugin-delivery.md)
+
+- [docs/architecture/adr/0018-use-gated-model-independent-web-tools.md](architecture/adr/0018-use-gated-model-independent-web-tools.md)

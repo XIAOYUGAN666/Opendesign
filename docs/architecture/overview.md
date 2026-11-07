@@ -115,3 +115,5 @@ RFEM 0.1.1、Rhino 0.1.15 与正式市场序号 1 已公开并通过匿名下载
 - Phase 3 offline Workspace read/write、Phase 4–5 application-global profile/permit gate/online generation rotation 与 Phase 6 Approval Card/user resume 已接通；Phase 6 于 2026-09-14 按受控生命周期边界完成，real Tauri 验证 Ask deny/once/thread、受控重启 hydration/same-generation reconnect 与快速重复提交，real reviewer 和 offline+online E2B gate 保留各自证据。任意硬杀、断电或主机崩溃下的最新 checkpoint 保证属于独立 production-persistence 范围，需要 PostgreSQL-backed、production-like Agent Server persistence/lifecycle 验收。MCP/RFEM production execution、Windows host execution 与后台 task worker 仍未实现。真实 busy transition 未在 WebView 强制，deterministic integration tests 覆盖该边界。
 
 详见 [当前状态](../status.md)、[Desktop 架构](../../apps/desktop/docs/architecture.md) 和 [目标架构](target-architecture.md)。
+
+联网 Search/Fetch 由 Agent Server 的既有 tools 参数 owner 通过固定 HTTPS 接口执行；Desktop 只提交冻结前的意图并呈现标准结果，无新增搜索 runtime unit。参见 [ADR 0018](adr/0018-use-gated-model-independent-web-tools.md)。

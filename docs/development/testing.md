@@ -467,3 +467,28 @@ Desktop 对应 focused tests 为 `task-index.test.tsx`、`scoped-task-read.test.
 同日原生补验从 API Server 本地 `.env` 的 loopback PostgreSQL 配置在 helper 内存中派生 maintenance 连接，仅创建、迁移及删除独立 `api_server_test_<uuid>`；未使用业务库。以独立 app identifier/data 启动真实 API/Agent 和当前生产静态导出，完成官方 RFEM 0.1.3（171,802,422 bytes）的取消清理、完整签名安装、默认停用、正常退出／重启不重放，以及 Windows picker 的取消、静态技能预览／显式信任／启停／卸载。导入和卸载未刷新共享目录的原生反例补为两项 RED→GREEN；对应组件／lifecycle focused Jest 36 passed。生产前端重新构建，native helper 使用相对 `frontendDist` 指向该次自有静态输出，不能误用旧 `out/`。只执行官方 WebView zoom 的 100%／125%／150%（无横向溢出），未改变系统 DPI。Key presence 未配置，且 slot 不按 app identifier 隔离，故不写假 Key；配置后空保存、旧版跨版本更新取消、硬杀和真实工程连接仍按各自 checklist 保留限制。
 
 Windows Agent 测试进程的 loopback 端口由 [test helper](../../apps/backend/agent-server/tests/support/agent_server_process.py)选择：只读查询当前 TCP dynamic／excluded ranges，排除这些候选并使用 exclusive bind／listen 探测，避开出站临时端口和已有 listener。CLI 仍只接受端口号，探测关闭到子进程 bind 之间不保证原子交接；真实 bind／readiness 失败继续直接暴露，不通过自动重启、放宽超时或修改 Windows 设置掩盖。跨平台及 Windows 分支验证见[端口测试](../../apps/backend/agent-server/tests/settings/test_agent_server_process_ports.py)。
+
+## 内置联网 Search/Fetch
+
+本次收尾按用户要求仅运行工具、门禁、Runtime Context、请求与恢复边界的相关测试，以及 Desktop 的菜单、配置和结果展示测试。仓库通用的完整 suite 命令仍见前文；本轮不再运行，不能用单次工具调用或相关测试结果宣称全量通过。
+
+真实 HTTP/SDK 与浏览器使用 Agent 自有解释器和受控入口：
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.support.run_web_tools_hermetic --phase isolation
+.\.venv\Scripts\python.exe -m tests.support.run_web_tools_hermetic --phase boundary
+.\.venv\Scripts\python.exe -m tests.support.run_web_tools_hermetic --phase acceptance
+.\.venv\Scripts\python.exe -m tests.support.run_web_tools_hermetic --phase browser
+```
+
+需要本机 Docker 和已缓存的 postgres:18。入口固定测试目标，创建一次性 loopback/tmpfs 容器，使用临时 cwd、显式环境、Python 路径限制与 Windows Job；这不是 OS 网络沙箱。只清理本次容器和已确认停止的进程/目录。数据库管理 URL 不进入 Agent/Frontend。默认直接收集该集成模块会跳过并提示受控入口，不把跳过计作通过。浏览器使用真实 SDK/runtime/UI，截图和脱敏 trace 存仓库外；不证明真实 Provider 或 Tauri。
+
+新联网浏览器入口使用当前 Next 默认 Turbopack、独立 tsconfig 和构建目录，清理时在 Windows Job 归零后恢复本次生成的 next-env。此选择用于避开本机 Webpack 开发脚本发送阶段的内存/进程退出；既有其他 responses 验收命令保持 Webpack。
+
+Windows 资源紧张时顺序执行完整 Agent suite、构建和浏览器 suite；测试子进程使用 `OPENBLAS_NUM_THREADS=1`、`OMP_NUM_THREADS=1`、`MKL_NUM_THREADS=1`，浏览器构建限制 Node heap 与 Rayon 线程。资源分配失败和 Docker 接口不可用单列为环境限制，不能写作产品通过，也不得停止其他任务的服务来换取门禁结果。
+
+官方 Python SDK 恢复的 `raise_error` 仅允许严格布尔；取消仅支持空正文及锁定 SDK 的精确中性 null 形式，其他状态/config/update/goto 不被扩展。官方文件式 Auth 与规范导入共享单一请求 ContextVar。协议层复制到 Context 的 Thread ID 必须匹配鉴权 Thread；编辑重发的 checkpoint ID 必须是规范 UUID 且与原 config 一致，交由框架继续校验检查点归属，不能作为应用 Runtime Context 字段接受。
+
+`tests/live/test_web_tools.py` 默认跳过。显式 `RUN_WEB_SEARCH_LIVE_TESTS=1` 并配置已有官方搜索 Key 后，单次完整运行最多两次 Search、两次 Fetch，包含代码与可用续页检查，不自动重试。真实双主模型联合验收还要求 `RUN_WEB_AGENT_LIVE_TESTS=1` 和相应主模型配置，必须另记实际审批、搜索、正文与引用证据；本轮未执行，服务组件检查不能替代联合验收。原生步骤见 [Tauri 清单](../../apps/desktop/tests/e2e/web-search-tauri-checklist.md)。
+
+2026-11-07 收尾遵循用户“仅本次相关测试”的要求：Agent 十二个相关文件 337 passed / 1 beta warning，Desktop 七套 72 passed，组件 live 3 skipped。早前 Agent 全量 1575 passed / 69 skipped / 3 setup errors，错误为 Windows 测试进程树捕获；标准浏览器全量 145 passed / 3 failed / 5 skipped，失败为未改动的引用交互与 Toast 用例。全量未通过，不再重跑或改动并行任务；最终五个相关标准浏览器场景通过，付费 Provider 与原生验收仍未执行。

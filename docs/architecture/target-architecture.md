@@ -112,3 +112,5 @@ api-server 负责 business validation/authorization/database error；Tauri 负�
 - 若目标需要改变 deployment、security 或 process ownership，先记录范围、代价、回退方式并更新 ADR/本文；能力落地且有 executable verification 后再更新当前文档。
 
 相关事实源：[当前架构](overview.md)、[Desktop 架构](../../apps/desktop/docs/architecture.md)、[Frontend 工程规范](../../apps/desktop/docs/frontend-engineering.md)、[Tauri 工程规范](../../apps/desktop/docs/tauri-engineering.md) 和 [目标 API Server](target-api-server.md)。
+
+通用联网读取保持 Agent Server 工具扩展点归属，使用现有审批、claim 和标准工具结果；不进入工程 MCP Connector 或 Business API，也不授予 E2B shell 全网权限。[决定](adr/0018-use-gated-model-independent-web-tools.md)与当前实现证据分别维护。

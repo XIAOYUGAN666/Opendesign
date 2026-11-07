@@ -41,6 +41,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_mode = "auto"
 markers = [
+  "live_web_tools: explicit RUN_WEB_SEARCH_LIVE_TESTS=1; billable official Search/Fetch component checks",
   "live_e2b: requires RUN_E2B_LIVE_TESTS=1 and E2B_API_KEY; creates billable hosted sandboxes",
   "live_e2b_online: additionally requires RUN_E2B_ONLINE_LIVE_TESTS=1; creates billable online hosted sandboxes",
   "live_e2b_approval: additionally requires RUN_E2B_APPROVAL_LIVE_TESTS=1; creates billable offline hosted sandboxes",

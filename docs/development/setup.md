@@ -181,3 +181,7 @@ uv run --frozen pytest tests/unit -q
 uv run --frozen pytest tests/integration -q
 uv run --frozen alembic current
 ```
+
+## DeepSeek 联网工具
+
+Agent Server 私有 `.env` 使用 `DEEPSEEK_SEARCH_API_KEY=` 空占位，填写已有的 DeepSeek 官方 Key，可与模型使用同一份，无需另外创建；配置入口可分开。其他主模型也使用此固定搜索配置。搜索默认关闭，前端加号功能区开启后仍按当前审批模式判断。主模型只要求实际所选 provider 的凭据；未配置的自动 reviewer 在真正审查时失败并拒绝执行。
