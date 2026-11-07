@@ -10,11 +10,16 @@ from src.infrastructure.auth.principals import (
     require_agent_principal,
     require_tauri_principal,
 )
-from src.interfaces.api.dependencies import get_knowledge_service
+from src.interfaces.api.dependencies import get_knowledge_research, get_knowledge_service
 from src.modules.knowledge.exceptions import KnowledgeSearchFailure
+from src.modules.knowledge.research import ResearchService
 from src.modules.knowledge.retrieval.contracts import (
+    EvidenceValidity,
     KnowledgeSearchRequest,
     KnowledgeSearchResponse,
+    ResearchContextView,
+    ResearchOpenRequest,
+    ResearchValidateRequest,
 )
 from src.modules.knowledge.schemas import (
     KnowledgeImageIntakeRequest,
@@ -31,6 +36,33 @@ router = APIRouter(
 )
 
 agent_knowledge_router = APIRouter(prefix="/knowledge", include_in_schema=False)
+
+AgentPrincipal = Annotated[Principal, Depends(require_agent_principal)]
+ResearchOwner = Annotated[ResearchService, Depends(get_knowledge_research)]
+
+
+@agent_knowledge_router.post(
+    "/research-contexts", response_model=ResearchContextView, status_code=201
+)
+async def open_research_context(
+    request: ResearchOpenRequest, principal: AgentPrincipal, service: ResearchOwner
+) -> ResearchContextView:
+    context = await service.open(request.scope, request.correlation, principal=principal)
+    return ResearchContextView(id=context.id, expires_at=context.expires_at)
+
+
+@agent_knowledge_router.post(
+    "/research-contexts/{context_id}/validate", response_model=EvidenceValidity
+)
+async def validate_research_context(
+    context_id: UUID,
+    request: ResearchValidateRequest,
+    principal: AgentPrincipal,
+    service: ResearchOwner,
+) -> EvidenceValidity:
+    return await service.validate(
+        context_id, request.evidence, request.correlation, principal=principal
+    )
 
 
 @router.post(

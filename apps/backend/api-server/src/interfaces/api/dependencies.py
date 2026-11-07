@@ -12,6 +12,8 @@ from src.modules.attachments.extraction import ExtractionService
 from src.modules.attachments.schemas import AttachmentScope
 from src.modules.attachments.service import AttachmentService
 from src.modules.common.exceptions import ApiContractViolation
+from src.modules.knowledge.exceptions import KnowledgeSearchFailure
+from src.modules.knowledge.research import ResearchService
 from src.modules.knowledge.service import KnowledgeService
 from src.modules.workspaces.service import WorkspaceService
 
@@ -59,4 +61,11 @@ def get_knowledge_service(request: Request) -> KnowledgeService:
     service = getattr(request.app.state, "knowledge_service", None)
     if not isinstance(service, KnowledgeService):
         raise ApiContractViolation()
+    return service
+
+
+def get_knowledge_research(request: Request) -> ResearchService:
+    service = getattr(request.app.state, "knowledge_research", None)
+    if not isinstance(service, ResearchService):
+        raise KnowledgeSearchFailure("retrieval_unavailable")
     return service

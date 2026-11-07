@@ -185,6 +185,8 @@ API 按 53 批执行回归。修订过的 fixture 独立重跑，覆盖当前 ch
 - [ ] 新 open/validate/read/browse/search routes 复用既有 Agent principal/error boundary，route 不得通过丢弃 principal 后信任客户端 scope/句柄；测试匿名、错误 principal、跨任务/跨范围引用和被撤销对象均不能扩大权限或泄露存在性。
 - [ ] 步骤 P；commit `feat(knowledge): enforce consistent research snapshots`。
 
+Task 5 已接通独立 Agent internal HTTP 和 PostgreSQL research lease。真实临时 PostgreSQL 的研究上下文、generation、删除联合回归 62 项通过，新增晚到发布和校验中删除用例重跑通过。API 全量单测 644 项通过、3 项跳过。串行 API 全量回归已启动，完整结果待记录。原生端到端交互在 Task 12 验收。
+
 ## Task 6：精确读取、遍历与权威 API contract
 
 **Files:** 新建 `API/src/modules/knowledge/reading.py`；修改 `retrieval/contracts.py`、`internal_routes.py`、`scripts/export_knowledge_openapi.py`；新建 `AGENT/scripts/generate_knowledge_contracts.py`、`CHILD/contracts_generated.py`；原位更新 `CHILD/schemas.py`、`scope.py`、`client.py`、`tools.py` 的契约消费，删除被生成类型取代的旧手写 wire models；测试 `API/tests/unit/modules/knowledge/test_knowledge_read_browse.py`、`API/tests/integration/test_knowledge_read_auth.py` 及 Agent 现有 knowledge client/scope/tool tests。

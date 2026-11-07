@@ -46,6 +46,7 @@ from src.modules.knowledge.integrations.qdrant import QdrantKnowledgeStore
 from src.modules.knowledge.publication import PublicationService
 from src.modules.knowledge.representation.builder import RepresentationBuilder
 from src.modules.knowledge.representation.canonical import CanonicalReader, CanonicalWriter
+from src.modules.knowledge.research import ResearchService
 from src.modules.knowledge.retrieval.profile import production_representation_profile
 from src.modules.knowledge.revisions import KnowledgeRevisionPublisher
 from src.modules.knowledge.service import KnowledgeService, resume_source_under_claim
@@ -301,6 +302,11 @@ def create_app(
                     deletion_coordinator=deletion,
                 )
                 app.state.knowledge_service = service
+                app.state.knowledge_research = ResearchService(
+                    app.state.session_factory,
+                    store,
+                    restore_watermark_floor=active_settings.knowledge_restore_watermark_floor,
+                )
                 app.state.knowledge_integrations = integrations
                 app.state.knowledge_worker = worker
                 await service.recover_stale_local_staging()
@@ -333,6 +339,7 @@ def create_app(
                 yield
             finally:
                 app.state.knowledge_ready = False
+                app.state.knowledge_research = None
 
     app = FastAPI(
         docs_url="/docs" if development else None,
@@ -352,6 +359,7 @@ def create_app(
     app.state.knowledge_artifact_root = app.state.api_server_data_dir / "knowledge"
     app.state.knowledge_integrations = knowledge_integrations
     app.state.knowledge_service = None
+    app.state.knowledge_research = None
     app.state.knowledge_ready = False
     app.state.knowledge_max_source_bytes = active_settings.knowledge_max_source_bytes
     app.state.knowledge_url_source_router_factory = knowledge_url_source_router_factory

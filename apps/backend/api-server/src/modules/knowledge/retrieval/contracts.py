@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from math import isfinite
 from typing import Annotated, Literal
 from uuid import UUID
@@ -119,6 +120,36 @@ class SafeSearchCorrelation(RetrievalWireModel):
     thread_id: CorrelationId | None = None
     run_id: CorrelationId | None = None
     task_tool_call_id: CorrelationId | None = None
+
+
+class ResearchOpenRequest(RetrievalWireModel):
+    scope: KnowledgeSearchScope
+    correlation: SafeSearchCorrelation
+
+
+class ResearchContextView(RetrievalWireModel):
+    id: UUID
+    expires_at: datetime
+
+
+class ResearchValidateRequest(RetrievalWireModel):
+    correlation: SafeSearchCorrelation
+    evidence: tuple[EvidenceLocator, ...] = Field(max_length=256)
+
+
+class EvidenceValidity(RetrievalWireModel):
+    status: Literal["valid", "unavailable"]
+    context_id: UUID | None = None
+    expires_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def validate_handle(self) -> EvidenceValidity:
+        if self.status == "valid":
+            if self.context_id is None or self.expires_at is None:
+                raise ValueError("valid evidence requires a current research handle")
+        elif self.context_id is not None or self.expires_at is not None:
+            raise ValueError("unavailable evidence cannot grant a research handle")
+        return self
 
 
 class KnowledgeSearchRequest(RetrievalWireModel):

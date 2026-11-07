@@ -10,6 +10,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     FetchedValue,
+    ForeignKey,
     ForeignKeyConstraint,
     Index,
     Integer,
@@ -556,6 +557,26 @@ class KnowledgeGenerationCatalog(Base):
     revision: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
     high_water_mark: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
     current_generation_id: Mapped[UUID | None] = mapped_column(PostgresUUID(as_uuid=True))
+
+
+class KnowledgeResearchLease(Base):
+    __tablename__ = "knowledge_research_leases"
+    __table_args__ = (
+        CheckConstraint("principal = 'agent-internal'", name="knowledge_research_lease_principal"),
+        CheckConstraint(
+            "jsonb_typeof(snapshot_json) = 'object'", name="knowledge_research_lease_snapshot"
+        ),
+        Index("knowledge_research_lease_expiry_idx", "expires_at"),
+        Index("knowledge_research_lease_generation_idx", "generation_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgresUUID(as_uuid=True), primary_key=True)
+    principal: Mapped[str] = mapped_column(String(32), nullable=False)
+    generation_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("knowledge_index_generations.id", ondelete="RESTRICT")
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    snapshot_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
 
 
 class GenerationCanonicalRevision(Base):

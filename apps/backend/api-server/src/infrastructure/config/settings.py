@@ -83,6 +83,7 @@ class Settings(BaseSettings):
     qdrant_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:6333")
     qdrant_api_key: SecretStr | None = None
     knowledge_max_source_bytes: int = Field(default=2_147_483_648, ge=1)
+    knowledge_restore_watermark_floor: int = Field(default=0, ge=0, le=9_223_372_036_854_775_807)
     knowledge_worker_concurrency: int = Field(default=2, ge=1, le=8)
     knowledge_mineru_concurrency: int = Field(default=2, ge=1, le=8)
 

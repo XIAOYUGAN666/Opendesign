@@ -79,6 +79,8 @@ Tauri 启动 API child 时会为该 app lifetime 覆盖 principal 并传入 app-
 
 Knowledge 运行前由 operator 单独启动 loopback Qdrant 1.20+，并把 `QDRANT_URL` 指向该实例。API 先只读探测 server capability，再校验每个全局 generation collection 的 2048/2560 dense spaces、native multilingual BM25 和 exact indexes；未知 schema 拒绝使用，仅带自有 durable preparation marker 的中断创建可以恢复。应用写入限制为 8 MiB/64 points 和两个共享 writer。首次启动或 migration 变更后先在明确的数据归属和 writer 前提下执行 `uv run --frozen alembic upgrade head`，再检查 `/ok` 的 configuration/composition readiness；它不证明具体任务或检索可用。Desktop 不自动 provision PostgreSQL/Qdrant，live tests 只使用唯一自有测试 collection。
 
+恢复知识库备份前，从独立于备份的权威运维记录取得最后确认的删除与可见性 journal 高水位，将其配置为 API 私有环境的 `KNOWLEDGE_RESTORE_WATERMARK_FLOOR`，并恢复对应 journal。低于该值或缺失 journal 事实时 research context 拒绝服务。恢复时取不到该记录，应保持恢复实例离线。
+
 ## 启动 Desktop
 
 ### Workspace 命名升级
