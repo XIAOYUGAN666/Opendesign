@@ -9,11 +9,9 @@ import pytest
 from pydantic import SecretStr
 
 from src.modules.knowledge.artifacts.store import ArtifactStore
-from src.modules.knowledge.enums import KnowledgeErrorCategory
+from src.modules.knowledge.enums import KnowledgeErrorCategory, SourceKind
 from src.modules.knowledge.ingestion.sources.url import (
-    DirectFileSource,
     HttpHop,
-    PublicWebPageSource,
     UrlSourceError,
     UrlSourceRouter,
 )
@@ -141,7 +139,7 @@ async def test_direct_download_revalidates_redirect_and_stages_verified_bytes(
         store=ArtifactStore(tmp_path / "knowledge", max_source_bytes=1024),
     )
     prepared = await router.prepare(SecretStr("https://example.com/start.pdf?q=private"), uuid4())
-    assert isinstance(prepared, DirectFileSource)
+    assert prepared.source_kind == SourceKind.DIRECT_FILE_URL
     assert prepared.staged.sha256
     assert prepared.display_url == "https://cdn.example/final.pdf"
     assert "private" not in repr(prepared)
@@ -154,18 +152,20 @@ async def test_direct_download_revalidates_redirect_and_stages_verified_bytes(
 
 
 @pytest.mark.asyncio
-async def test_web_page_does_not_become_a_generic_body_proxy(tmp_path: Path) -> None:
-    response = FakeResponse(HttpHop(200, {"content-type": "text/html"}), (b"private",))
+async def test_web_page_has_one_verified_source_snapshot(tmp_path: Path) -> None:
+    html = b"<html><body>Page evidence</body></html>"
+    response = FakeResponse(HttpHop(200, {"content-type": "text/html"}), (html,))
     router = UrlSourceRouter(
         resolver=FakeResolver({"example.com": ("93.184.216.34",)}),
         transport=FakeTransport([response]),
         store=ArtifactStore(tmp_path / "knowledge", max_source_bytes=1024),
     )
     prepared = await router.prepare(SecretStr("https://example.com/page?q=private"), uuid4())
-    assert isinstance(prepared, PublicWebPageSource)
-    assert prepared.canonical_url.get_secret_value().endswith("?q=private")
+    assert prepared.source_kind == SourceKind.WEB_PAGE
+    assert prepared.staged.path.read_bytes() == html
+    assert prepared.staged.suffix == ".html"
+    assert prepared.display_url == "https://example.com/page"
     assert "private" not in repr(prepared)
-    assert not list((tmp_path / "knowledge" / "staging").rglob("*.download"))
 
 
 @pytest.mark.asyncio

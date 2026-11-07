@@ -7,16 +7,15 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import BinaryIO, Literal, cast
+from typing import BinaryIO, cast
 from urllib.parse import urlsplit
-from uuid import uuid4
 
 import httpx
 from pydantic import SecretStr
 
 from src.modules.knowledge.artifacts.store import _filesystem_path
 from src.modules.knowledge.enums import KnowledgeErrorCategory
-from src.modules.knowledge.ingestion.sources.url import HttpTransportPort, PublicWebPageSource
+from src.modules.knowledge.ingestion.sources.url import HttpTransportPort
 from src.modules.knowledge.provider_policy import ARCHIVE_POLICY
 
 
@@ -47,18 +46,11 @@ class SourceSegmentInput:
 
 @dataclass(frozen=True, slots=True)
 class MinerUSubmission:
-    kind: Literal["batch", "url"]
     data_id: str
-    batch_id: str | None = None
-    task_id: str | None = None
+    batch_id: str
 
     def private_checkpoint(self) -> dict[str, str]:
-        values = {"kind": self.kind, "dataId": self.data_id}
-        if self.batch_id is not None:
-            values["batchId"] = self.batch_id
-        if self.task_id is not None:
-            values["taskId"] = self.task_id
-        return values
+        return {"kind": "batch", "dataId": self.data_id, "batchId": self.batch_id}
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,68 +111,29 @@ class MinerUClient:
             raise MinerUProviderError(self._sdk_error_category(error)) from None
         if not batch_id:
             raise MinerUProviderError(KnowledgeErrorCategory.MINERU_PARSE_FAILED)
-        return MinerUSubmission("batch", segment.data_id, batch_id=batch_id)
-
-    async def submit_webpage(self, source: PublicWebPageSource) -> MinerUSubmission:
-        data_id = uuid4().hex
-        response = await self._request(
-            "POST",
-            "https://mineru.net/api/v4/extract/task",
-            json={
-                "url": source.canonical_url.get_secret_value(),
-                "model_version": "MinerU-HTML",
-                "data_id": data_id,
-            },
-        )
-        body = self._body(response)
-        data = body.get("data")
-        task_id = data.get("task_id") if isinstance(data, dict) else None
-        if not isinstance(task_id, str) or not task_id:
-            raise MinerUProviderError(KnowledgeErrorCategory.MINERU_PARSE_FAILED)
-        return MinerUSubmission("url", data_id, task_id=task_id)
-
-    @staticmethod
-    def url_submission(task_id: str, data_id: str) -> MinerUSubmission:
-        return MinerUSubmission("url", data_id, task_id=task_id)
+        return MinerUSubmission(segment.data_id, batch_id)
 
     async def poll(self, submission: MinerUSubmission) -> MinerUStatus:
-        if submission.kind == "url" and submission.task_id:
-            response = await self._request(
-                "GET",
-                f"https://mineru.net/api/v4/extract/task/{submission.task_id}",
-            )
-            body = self._body(response)
-            raw = body.get("data")
-            if not isinstance(raw, dict) or raw.get("task_id") != submission.task_id:
-                raise MinerUProviderError(KnowledgeErrorCategory.MINERU_OUTPUT_INVALID)
-        elif submission.kind == "batch" and submission.batch_id:
-            response = await self._request(
-                "GET",
-                f"https://mineru.net/api/v4/extract-results/batch/{submission.batch_id}",
-            )
-            body = self._body(response)
-            data = body.get("data")
-            if not isinstance(data, dict) or data.get("batch_id") != submission.batch_id:
-                raise MinerUProviderError(KnowledgeErrorCategory.MINERU_OUTPUT_INVALID)
-            rows = data.get("extract_result")
-            matches = (
-                [
-                    row
-                    for row in rows
-                    if isinstance(row, dict) and row.get("data_id") == submission.data_id
-                ]
-                if isinstance(rows, list)
-                else []
-            )
-            if not matches:
-                return MinerUStatus(MinerUState.PENDING, 0)
-            if len(matches) != 1:
-                raise MinerUProviderError(KnowledgeErrorCategory.MINERU_OUTPUT_INVALID)
-            raw = matches[0]
-        else:
+        response = await self._request(
+            "GET",
+            f"https://mineru.net/api/v4/extract-results/batch/{submission.batch_id}",
+        )
+        data = self._body(response).get("data")
+        if not isinstance(data, dict) or data.get("batch_id") != submission.batch_id:
             raise MinerUProviderError(KnowledgeErrorCategory.MINERU_OUTPUT_INVALID)
-        if raw.get("data_id") != submission.data_id:
+        rows = data.get("extract_result")
+        if not isinstance(rows, list):
             raise MinerUProviderError(KnowledgeErrorCategory.MINERU_OUTPUT_INVALID)
+        matches = [
+            row
+            for row in rows
+            if isinstance(row, dict) and row.get("data_id") == submission.data_id
+        ]
+        if not matches:
+            return MinerUStatus(MinerUState.PENDING, 0)
+        if len(matches) != 1:
+            raise MinerUProviderError(KnowledgeErrorCategory.MINERU_OUTPUT_INVALID)
+        raw = matches[0]
         state = str(raw.get("state", "")).lower()
         if state in {"failed", "error"}:
             raise MinerUProviderError(self._provider_failure_category(raw))

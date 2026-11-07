@@ -26,13 +26,12 @@ from src.modules.knowledge.artifacts.store import (
     _filesystem_path,
 )
 from src.modules.knowledge.composition import MinerUPort
-from src.modules.knowledge.enums import IngestionStage, KnowledgeErrorCategory, SourceKind
+from src.modules.knowledge.enums import IngestionStage, KnowledgeErrorCategory
 from src.modules.knowledge.ingestion.checkpoints import (
     CheckpointArtifact,
     load_operation_checkpoint,
     write_operation_checkpoint,
 )
-from src.modules.knowledge.ingestion.sources.url import PublicWebPageSource
 from src.modules.knowledge.integrations.mineru import (
     MinerUProviderError,
     MinerUState,
@@ -91,19 +90,7 @@ class MinerUParseStage:
     ) -> MinerUStageResult:
         if not segments:
             raise ValueError("at least one source segment is required")
-        return await self._run(
-            job_id, ids, tuple((item, False) for item in segments), generation=generation
-        )
-
-    async def run_webpage(
-        self,
-        job_id: UUID,
-        ids: ArtifactIds,
-        source: PublicWebPageSource,
-        *,
-        generation: UUID | None = None,
-    ) -> MinerUStageResult:
-        return await self._run(job_id, ids, ((source, True),), generation=generation)
+        return await self._run(job_id, ids, segments, generation=generation)
 
     async def resume(
         self,
@@ -113,79 +100,16 @@ class MinerUParseStage:
         segments: tuple[SourceSegmentInput, ...] | None = None,
         generation: UUID | None = None,
     ) -> MinerUStageResult:
-        job = await self._load(job_id, generation)
-        if (
-            job.knowledge_base_id != ids.knowledge_base_id
-            or job.document_id != ids.document_id
-            or job.candidate_canonical_id != ids.version_id
-        ):
-            raise MinerUStageError(KnowledgeErrorCategory.MINERU_PARSE_FAILED)
-        if job.source_kind != SourceKind.WEB_PAGE:
-            # The caller reloads the complete prepared manifest through the
-            # existing verified source loader; a partial submission journal is
-            # never an authoritative source inventory.
-            if segments is None:
-                raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
-            return await self._run(
-                job_id, ids, tuple((s, False) for s in segments), generation=job.generation
-            )
-        if segments is not None:
+        # A partial submission journal cannot replace the verified source manifest.
+        if segments is None:
             raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
-        if job.stage == IngestionStage.ARTIFACTS_SAVED:
-            expected = self._webpage_data_ids(job)
-            return self._restored_result(job, ids, expected_data_ids=expected)
-        if job.stage not in {
-            IngestionStage.MINERU_SUBMITTED,
-            IngestionStage.MINERU_PROCESSING,
-            IngestionStage.RETRYABLE_FAILED,
-        }:
-            raise MinerUStageError(KnowledgeErrorCategory.MINERU_PARSE_FAILED)
-        submissions = self._restore_submissions(job.provider_request_ids_json)
-        if set(submissions) != self._webpage_data_ids(job):
-            raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
-        all_records: list[ArtifactRecord] = []
-        try:
-            for submission in submissions.values():
-                await self._wait(job_id, submission, job.generation)
-                await self._load(job_id, job.generation)
-                html_source = PurePosixPath(job.display_name).suffix.casefold() in {
-                    ".html",
-                    ".htm",
-                }
-                all_records.extend(
-                    await self._save_segment(
-                        job_id,
-                        ids,
-                        submission,
-                        submission.kind == "url" or html_source,
-                    )
-                )
-            manifest = ArtifactManifest(tuple(all_records))
-            manifest_record = self.store.write_immutable(
-                ids,
-                PurePosixPath("manifests/mineru.json"),
-                BytesIO(manifest.to_bytes()),
-            )
-            all_records.append(manifest_record)
-            await self._persist_saved(
-                job_id, manifest_record.sha256, tuple(all_records), job.generation
-            )
-            # _save_segment removes only its exact scratch directory. Other
-            # operation-owned caches/recovery evidence remain for their owner.
-            return MinerUStageResult(manifest_record.sha256, tuple(all_records))
-        except MinerUProviderError as error:
-            await self._persist_failure(job_id, error.category, job.generation)
-            raise MinerUStageError(error.category) from None
-        except (ArchiveExtractionError, ArtifactStoreError, OSError):
-            category = KnowledgeErrorCategory.MINERU_OUTPUT_INVALID
-            await self._persist_failure(job_id, category, job.generation)
-            raise MinerUStageError(category) from None
+        return await self._run(job_id, ids, segments, generation=generation)
 
     async def _run(
         self,
         job_id: UUID,
         ids: ArtifactIds,
-        sources: tuple[tuple[SourceSegmentInput | PublicWebPageSource, bool], ...],
+        sources: tuple[SourceSegmentInput, ...],
         *,
         generation: UUID | None = None,
     ) -> MinerUStageResult:
@@ -222,28 +146,25 @@ class MinerUParseStage:
             raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
         all_records: list[ArtifactRecord] = []
         try:
-            for source, is_webpage in sources:
+            for source in sources:
                 await self._load(job_id, job.generation)
-                data_id = self._data_id(source)
+                data_id = source.data_id
                 submission = submissions.get(data_id)
                 if submission is None:
-                    submission = (
-                        await self.mineru.submit_webpage(source)
-                        if isinstance(source, PublicWebPageSource)
-                        else await self.mineru.submit_file(source)
-                    )
+                    submission = await self.mineru.submit_file(source)
                     if submission.data_id != data_id:
                         raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
                     submissions[data_id] = submission
-                    await self._persist_submitted(job_id, submissions, job.generation)
+                    await self._persist_submitted(
+                        job_id, submissions, job.generation, model=source.model
+                    )
                 await self._wait(job_id, submission, job.generation)
                 await self._load(job_id, job.generation)
-                html_file = isinstance(source, SourceSegmentInput) and source.model == "html"
                 records = await self._save_segment(
                     job_id,
                     ids,
                     submission,
-                    is_webpage or html_file,
+                    source.model == "html",
                 )
                 all_records.extend(records)
             if set(submissions) != expected_data_ids:
@@ -394,14 +315,22 @@ class MinerUParseStage:
             return job
 
     async def _persist_submitted(
-        self, job_id: UUID, submissions: dict[str, MinerUSubmission], generation: UUID | None = None
+        self,
+        job_id: UUID,
+        submissions: dict[str, MinerUSubmission],
+        generation: UUID,
+        *,
+        model: str,
     ) -> None:
         async with self.session_factory.begin() as session:
             job = await self._locked_job(session, job_id, generation)
             job.provider_request_ids_json = {
                 "mineru": {key: value.private_checkpoint() for key, value in submissions.items()}
             }
-            job.provider_models_json = {"mineru": "official-precision-api-v4"}
+            job.provider_models_json = {
+                "mineru": "official-precision-api-v4",
+                "mineru_route": "MinerU-HTML" if model == "html" else "vlm",
+            }
             loaded = await load_operation_checkpoint(session, job_id)
             write_operation_checkpoint(
                 job, loaded.checkpoint.model_copy(update={"stage": IngestionStage.MINERU_SUBMITTED})
@@ -409,7 +338,6 @@ class MinerUParseStage:
             job.stage = IngestionStage.MINERU_SUBMITTED
             job.progress = max(job.progress, 25)
             job.safe_error_category = None
-            job.full_source_url_private = None
 
     async def _persist_processing(
         self, job_id: UUID, provider_progress: int, generation: UUID | None = None
@@ -482,7 +410,6 @@ class MinerUParseStage:
             job.finished_at = datetime.now(UTC)
             job.safe_error_category = category
             if not retryable:
-                job.full_source_url_private = None
                 job.terminal_at = datetime.now(UTC)
 
     @staticmethod
@@ -520,56 +447,35 @@ class MinerUParseStage:
         for key, item in raw.items():
             if not isinstance(key, str) or not isinstance(item, dict):
                 continue
-            kind = item.get("kind")
             data_id = item.get("dataId")
             batch_id = item.get("batchId")
-            task_id = item.get("taskId")
-            if kind not in {"batch", "url"} or not isinstance(data_id, str):
+            if (
+                set(item) != {"kind", "dataId", "batchId"}
+                or item.get("kind") != "batch"
+                or not isinstance(data_id, str)
+                or not isinstance(batch_id, str)
+                or not batch_id
+            ):
                 continue
-            restored[key] = MinerUSubmission(
-                kind,
-                data_id,
-                batch_id=batch_id if isinstance(batch_id, str) else None,
-                task_id=task_id if isinstance(task_id, str) else None,
-            )
+            restored[key] = MinerUSubmission(data_id, batch_id)
         return restored
-
-    @staticmethod
-    def _data_id(source: SourceSegmentInput | PublicWebPageSource) -> str:
-        return (
-            source.identity_sha256[:32]
-            if isinstance(source, PublicWebPageSource)
-            else source.data_id
-        )
-
-    @staticmethod
-    def _webpage_data_ids(job: KnowledgeIngestionJob) -> frozenset[str]:
-        if job.source_url_sha256 is None:
-            raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
-        return frozenset((job.source_url_sha256[:32],))
 
     def _expected_sources(
         self,
         job: KnowledgeIngestionJob,
-        sources: tuple[tuple[SourceSegmentInput | PublicWebPageSource, bool], ...],
+        sources: tuple[SourceSegmentInput, ...],
     ) -> frozenset[str]:
-        ids = tuple(self._data_id(source) for source, _ in sources)
-        if not sources or len(set(ids)) != len(ids):
-            raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
-        if all(
-            isinstance(source, SourceSegmentInput) and not webpage for source, webpage in sources
+        ids = frozenset(source.data_id for source in sources)
+        count = job.checkpoint_json.get("segmentCount")
+        if (
+            len(ids) != len(sources)
+            or isinstance(count, bool)
+            or not isinstance(count, int)
+            or count < 0
+            or len(ids) != max(1, count)
         ):
-            count = job.checkpoint_json.get("segmentCount")
-            if (
-                isinstance(count, bool)
-                or not isinstance(count, int)
-                or count < 0
-                or len(ids) != max(1, count)
-            ):
-                raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
-        elif len(sources) != 1 or not isinstance(sources[0][0], PublicWebPageSource):
             raise MinerUStageError(KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED)
-        return frozenset(ids)
+        return ids
 
     def _restored_result(
         self, job: KnowledgeIngestionJob, ids: ArtifactIds, *, expected_data_ids: frozenset[str]

@@ -5,7 +5,6 @@ import inspect
 from pathlib import Path
 
 from src.modules.knowledge.composition import MinerUPort
-from src.modules.knowledge.ingestion.sources.url import PublicWebPageSource
 from src.modules.knowledge.integrations.mineru import (
     MinerUArtifactSet,
     MinerUStatus,
@@ -25,10 +24,6 @@ class ConcurrencyLimitedMinerU:
     async def submit_file(self, segment: SourceSegmentInput) -> MinerUSubmission:
         async with self._semaphore:
             return await self.delegate.submit_file(segment)
-
-    async def submit_webpage(self, source: PublicWebPageSource) -> MinerUSubmission:
-        async with self._semaphore:
-            return await self.delegate.submit_webpage(source)
 
     async def poll(self, submission: MinerUSubmission) -> MinerUStatus:
         async with self._semaphore:

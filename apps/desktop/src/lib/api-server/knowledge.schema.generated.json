@@ -1124,6 +1124,54 @@
         "title": "KnowledgeFacet",
         "type": "object"
       },
+      "KnowledgeFormatCapabilityView": {
+        "additionalProperties": false,
+        "properties": {
+          "extension": {
+            "pattern": "^\\.[a-z0-9]{1,15}$",
+            "title": "Extension",
+            "type": "string"
+          },
+          "mimeType": {
+            "maxLength": 127,
+            "minLength": 3,
+            "title": "Mimetype",
+            "type": "string"
+          },
+          "nativeLocationKind": {
+            "enum": [
+              "page",
+              "image",
+              "document",
+              "slide",
+              "sheet",
+              "web",
+              "unknown"
+            ],
+            "title": "Nativelocationkind",
+            "type": "string"
+          },
+          "parserRoute": {
+            "enum": ["vlm", "MinerU-HTML"],
+            "title": "Parserroute",
+            "type": "string"
+          },
+          "visualCapability": {
+            "enum": ["page_and_region", "source_image", "provider_assets"],
+            "title": "Visualcapability",
+            "type": "string"
+          }
+        },
+        "required": [
+          "extension",
+          "mimeType",
+          "parserRoute",
+          "nativeLocationKind",
+          "visualCapability"
+        ],
+        "title": "KnowledgeFormatCapabilityView",
+        "type": "object"
+      },
       "KnowledgeFormulaContent": {
         "additionalProperties": false,
         "properties": {
@@ -1184,9 +1232,13 @@
       "KnowledgeIngestionPolicyView": {
         "additionalProperties": false,
         "properties": {
-          "acceptedExtensions": {
-            "items": { "type": "string" },
-            "title": "Acceptedextensions",
+          "formats": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeFormatCapabilityView"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Formats",
             "type": "array"
           },
           "maxFilesPerSelection": {
@@ -1216,7 +1268,7 @@
           }
         },
         "required": [
-          "acceptedExtensions",
+          "formats",
           "maxFilesPerSelection",
           "maxLocalSourceBytes",
           "providerSubmissionBytes",

@@ -17,7 +17,6 @@ from src.infrastructure.database.session import create_session_factory
 from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactStore
 from src.modules.knowledge.enums import KnowledgeErrorCategory
 from src.modules.knowledge.ingestion.pipeline import _pipeline_job
-from src.modules.knowledge.ingestion.sources.url import PublicWebPageSource
 from src.modules.knowledge.ingestion.stages.parse import MinerUParseStage, MinerUStageError
 from src.modules.knowledge.integrations.mineru import (
     MinerUArtifactSet,
@@ -44,11 +43,7 @@ class FakeMinerU:
 
     async def submit_file(self, segment: SourceSegmentInput) -> MinerUSubmission:
         self.submit_count += 1
-        return MinerUSubmission("batch", segment.data_id, batch_id="batch-safe")
-
-    async def submit_webpage(self, source: PublicWebPageSource) -> MinerUSubmission:
-        self.submit_count += 1
-        return MinerUSubmission("url", source.identity_sha256[:32], task_id="task-safe")
+        return MinerUSubmission(segment.data_id, "batch-safe")
 
     async def poll(self, submission: MinerUSubmission) -> MinerUStatus:
         del submission

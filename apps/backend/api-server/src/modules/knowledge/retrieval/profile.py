@@ -48,11 +48,13 @@ class RepresentationProfile(BaseModel):
         "fragments-current-visual-v2"
     )
     parser_contract_version: str = Field(default="mineru-cloud-v1", min_length=1, max_length=128)
-    normalizer_version: str = Field(default="normalized-v1", min_length=1, max_length=128)
+    normalizer_version: str = Field(default="normalized-native-v2", min_length=1, max_length=128)
     text_query_task: Literal["query"] = "query"
     text_document_task: Literal["document"] = "document"
     text_preprocessing_version: str = Field(default="utf8-v1", min_length=1, max_length=128)
-    visual_preprocessing_version: str = Field(default="page-image-v1", min_length=1, max_length=128)
+    visual_preprocessing_version: str = Field(
+        default="verified-raster-v2", min_length=1, max_length=128
+    )
     tokenizer: Literal["multilingual"] = "multilingual"
     full_text_scoring: Literal[True] = True
     chunk_budget: int = Field(default=1024, ge=128, le=32000)

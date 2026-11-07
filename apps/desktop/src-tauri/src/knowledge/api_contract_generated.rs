@@ -50,7 +50,7 @@ pub struct KnowledgeImageIntakeView {
 #[serde(deny_unknown_fields)]
 #[serde(rename_all = "camelCase")]
 pub struct KnowledgeIngestionPolicyView {
-    pub accepted_extensions: Vec<String>,
+    pub formats: Vec<KnowledgeFormatCapabilityView>,
 
     pub max_files_per_selection: i64,
 
@@ -61,6 +61,64 @@ pub struct KnowledgeIngestionPolicyView {
     pub provider_submission_bytes: i64,
 
     pub provider_submission_pages: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
+pub struct KnowledgeFormatCapabilityView {
+    pub extension: String,
+
+    pub mime_type: String,
+
+    pub native_location_kind: Nativelocationkind,
+
+    pub parser_route: Parserroute,
+
+    pub visual_capability: Visualcapability,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[serde(rename_all = "snake_case")]
+pub enum Nativelocationkind {
+    Document,
+
+    Image,
+
+    Page,
+
+    Sheet,
+
+    Slide,
+
+    Unknown,
+
+    Web,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[serde(rename_all = "snake_case")]
+pub enum Parserroute {
+    #[serde(rename = "MinerU-HTML")]
+    MinerUHtml,
+
+    Vlm,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[serde(rename_all = "snake_case")]
+pub enum Visualcapability {
+    #[serde(rename = "page_and_region")]
+    PageAndRegion,
+
+    #[serde(rename = "provider_assets")]
+    ProviderAssets,
+
+    #[serde(rename = "source_image")]
+    SourceImage,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

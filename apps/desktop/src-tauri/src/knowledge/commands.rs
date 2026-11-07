@@ -203,14 +203,21 @@ mod tests {
     };
 
     fn policy() -> KnowledgeIngestionPolicy {
-        KnowledgeIngestionPolicy {
-            accepted_extensions: vec![".pdf".to_string()],
-            max_files_per_selection: 20,
-            max_local_source_bytes: 1,
-            provider_submission_bytes: 1,
-            provider_submission_pages: 1,
-            pdf_auto_segmentation: true,
-        }
+        serde_json::from_value(serde_json::json!({
+            "formats": [{
+                "extension": ".pdf",
+                "mimeType": "application/pdf",
+                "parserRoute": "vlm",
+                "nativeLocationKind": "page",
+                "visualCapability": "page_and_region"
+            }],
+            "maxFilesPerSelection": 20,
+            "maxLocalSourceBytes": 1,
+            "providerSubmissionBytes": 1,
+            "providerSubmissionPages": 1,
+            "pdfAutoSegmentation": true
+        }))
+        .expect("valid fixture policy")
     }
 
     struct PanicDialog;

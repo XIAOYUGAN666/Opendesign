@@ -8,6 +8,7 @@ documented 200-file maximum. Archive budgets follow the plan's bounded formulas.
 from dataclasses import dataclass
 from pathlib import PurePath
 
+from src.modules.knowledge.representation.formats import FORMATS
 from src.modules.knowledge.retrieval.profile import RepresentationProfile
 
 
@@ -36,26 +37,7 @@ class MinerUProviderPolicy:
 
 
 MINERU_POLICY = MinerUProviderPolicy(
-    accepted_extensions=frozenset(
-        {
-            ".pdf",
-            ".png",
-            ".jpg",
-            ".jpeg",
-            ".jp2",
-            ".webp",
-            ".gif",
-            ".bmp",
-            ".doc",
-            ".docx",
-            ".ppt",
-            ".pptx",
-            ".html",
-            ".htm",
-            ".xls",
-            ".xlsx",
-        }
-    ),
+    accepted_extensions=frozenset(capability.extension for capability in FORMATS),
     max_submission_bytes=200_000_000,
     max_submission_pages=200,
     max_batch_files=20,

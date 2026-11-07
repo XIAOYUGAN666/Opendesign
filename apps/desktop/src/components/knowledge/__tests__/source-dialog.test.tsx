@@ -1,7 +1,15 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { SourceDialog } from "@/components/knowledge/ingestion/source-dialog";
 const policy = {
-  acceptedExtensions: [".pdf", ".png"],
+  formats: [
+    {
+      extension: ".pdf",
+      mimeType: "application/pdf",
+      parserRoute: "vlm" as const,
+      nativeLocationKind: "page" as const,
+      visualCapability: "page_and_region" as const,
+    },
+  ],
   maxFilesPerSelection: 20 as const,
   maxLocalSourceBytes: 2147483648,
   providerSubmissionBytes: 52428800,
@@ -19,7 +27,7 @@ test("centred source dialog preserves necessary processor disclosure without ret
   fireEvent.click(screen.getByRole("button", { name: "添加来源" }));
   const dialog = await screen.findByRole("dialog", { name: "添加来源" });
   expect(
-    within(dialog).getByText(/MinerU；文本发送至 OpenAI/),
+    within(dialog).getByText(/百炼北京地域处理用于索引的文本与图像/),
   ).toBeInTheDocument();
   expect(
     within(dialog).getByRole("button", { name: "选择本地文件" }),

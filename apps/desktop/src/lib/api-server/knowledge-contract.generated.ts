@@ -997,6 +997,29 @@ export interface components {
       /** Value */
       value: string;
     };
+    /** KnowledgeFormatCapabilityView */
+    KnowledgeFormatCapabilityView: {
+      /** Extension */
+      extension: string;
+      /** Mimetype */
+      mimeType: string;
+      /**
+       * Nativelocationkind
+       * @enum {string}
+       */
+      nativeLocationKind:
+        "page" | "image" | "document" | "slide" | "sheet" | "web" | "unknown";
+      /**
+       * Parserroute
+       * @enum {string}
+       */
+      parserRoute: "vlm" | "MinerU-HTML";
+      /**
+       * Visualcapability
+       * @enum {string}
+       */
+      visualCapability: "page_and_region" | "source_image" | "provider_assets";
+    };
     /** KnowledgeFormulaContent */
     KnowledgeFormulaContent: {
       /**
@@ -1032,8 +1055,8 @@ export interface components {
     };
     /** KnowledgeIngestionPolicyView */
     KnowledgeIngestionPolicyView: {
-      /** Acceptedextensions */
-      acceptedExtensions: string[];
+      /** Formats */
+      formats: components["schemas"]["KnowledgeFormatCapabilityView"][];
       /**
        * Maxfilesperselection
        * @constant

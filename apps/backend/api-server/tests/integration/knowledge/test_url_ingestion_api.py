@@ -112,23 +112,20 @@ def test_public_url_ingestion_is_safe_and_idempotent(postgres_url: str, tmp_path
 
     engine = create_engine(postgres_url)
     with engine.connect() as connection:
-        private_url, url_hash = connection.execute(
-            text(
-                "SELECT full_source_url_private, source_url_sha256 "
-                "FROM knowledge_ingestion_jobs WHERE id=:id"
-            ),
+        url_hash = connection.execute(
+            text("SELECT source_url_sha256 FROM knowledge_ingestion_jobs WHERE id=:id"),
             {"id": item["id"]},
-        ).one()
+        ).scalar_one()
     engine.dispose()
-    assert private_url is None
     assert len(url_hash) == 64
 
 
-def test_web_page_reports_unavailable_without_proxying_body(
+def test_web_page_commits_a_private_snapshot_without_echoing_url_query(
     postgres_url: str, tmp_path: Path
 ) -> None:
     command.upgrade(_config(postgres_url), "head")
-    response = FakeResponse(HttpHop(200, {"content-type": "text/html"}), (b"private body",))
+    body = b"<html><body>Source evidence</body></html>"
+    response = FakeResponse(HttpHop(200, {"content-type": "text/html"}), (body,))
 
     def router_factory(store: ArtifactStore) -> UrlSourceRouter:
         return UrlSourceRouter(
@@ -150,10 +147,9 @@ def test_web_page_reports_unavailable_without_proxying_body(
         )
         assert accepted.status_code == 201
         assert accepted.json()["sourceKind"] == "web_page"
-        assert accepted.json()["stage"] == "terminal_failed"
-        assert accepted.json()["errorCategory"] == "webpage_output_incomplete"
+        assert accepted.json()["stage"] == "source_prepared"
         assert "private" not in accepted.text
-        assert response.chunks == (b"private body",)
+        assert response.chunks == (body,)
 
     artifact_text = "".join(
         path.read_text(encoding="utf-8")

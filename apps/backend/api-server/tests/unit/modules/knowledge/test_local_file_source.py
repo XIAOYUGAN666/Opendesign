@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import io
 import os
-import zipfile
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -16,42 +14,16 @@ from src.modules.knowledge.enums import KnowledgeErrorCategory
 from src.modules.knowledge.ingestion.sources.local_file import LocalFileSource, LocalFileSourceError
 from src.modules.knowledge.provider_policy import MINERU_POLICY
 from src.modules.knowledge.schemas import LocalFileIngestionRequest
+from tests.compatibility.knowledge.fixtures import format_rows, make_format
 
-
-def _zip_bytes(marker: str) -> bytes:
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as target:
-        target.writestr("[Content_Types].xml", "<Types/>")
-        target.writestr(f"{marker}/document.xml", "<root/>")
-    return buffer.getvalue()
-
-
-VALID_BYTES = {
-    ".pdf": b"%PDF-1.7\n",
-    ".png": b"\x89PNG\r\n\x1a\nrest",
-    ".jpg": b"\xff\xd8\xffrest",
-    ".jpeg": b"\xff\xd8\xffrest",
-    ".jp2": b"\x00\x00\x00\x0cjP  \r\n\x87\n",
-    ".webp": b"RIFF\x04\x00\x00\x00WEBP",
-    ".gif": b"GIF89arest",
-    ".bmp": b"BMrest",
-    ".doc": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1rest",
-    ".ppt": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1rest",
-    ".xls": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1rest",
-    ".docx": _zip_bytes("word"),
-    ".pptx": _zip_bytes("ppt"),
-    ".xlsx": _zip_bytes("xl"),
-    ".html": b"<!doctype html><html><body>safe</body></html>",
-    ".htm": b"<html><body>safe</body></html>",
-}
+_PDF_HEADER = b"%PDF-1.7\n"
 
 
 def test_every_qualified_extension_requires_matching_content(tmp_path: Path) -> None:
-    assert set(VALID_BYTES) == set(MINERU_POLICY.accepted_extensions)
-    source = LocalFileSource(ArtifactStore(tmp_path / "knowledge", max_source_bytes=1024 * 1024))
-    for suffix, data in VALID_BYTES.items():
-        path = tmp_path / f"fixture{suffix}"
-        path.write_bytes(data)
+    assert {row["extension"] for row in format_rows()} == MINERU_POLICY.accepted_extensions
+    source = LocalFileSource(ArtifactStore(tmp_path / "knowledge", max_source_bytes=16 * 1024**2))
+    for row in format_rows():
+        path = make_format(row, tmp_path)
         staged = source.stage(uuid4(), str(path))
         assert staged.display_name == path.name
         assert staged.source_identity_sha256
@@ -77,7 +49,7 @@ def test_empty_symlink_and_request_ordinals_fail_closed(tmp_path: Path) -> None:
     assert empty_error.value.category is KnowledgeErrorCategory.FILE_EMPTY
 
     target = tmp_path / "target.pdf"
-    target.write_bytes(VALID_BYTES[".pdf"])
+    target.write_bytes(_PDF_HEADER)
     link = tmp_path / "link.pdf"
     try:
         link.symlink_to(target)
@@ -141,7 +113,7 @@ def test_storage_limits_map_to_safe_categories(
     expected: str,
 ) -> None:
     selected = tmp_path / "private-budget.pdf"
-    selected.write_bytes(VALID_BYTES[".pdf"])
+    selected.write_bytes(_PDF_HEADER)
     source = LocalFileSource(store(tmp_path / "knowledge"))
     with pytest.raises(LocalFileSourceError) as raised:
         source.stage(uuid4(), str(selected))
@@ -153,7 +125,7 @@ def test_source_copy_errors_and_identity_normalization_are_safe(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     selected = tmp_path / "PRIVATE.pdf"
-    selected.write_bytes(VALID_BYTES[".pdf"])
+    selected.write_bytes(_PDF_HEADER)
     store = ArtifactStore(tmp_path / "knowledge", max_source_bytes=1024)
     source = LocalFileSource(store)
 
@@ -170,7 +142,7 @@ def test_source_copy_errors_and_identity_normalization_are_safe(
     monkeypatch.undo()
     upper = source.stage(uuid4(), str(selected))
     lower_path = tmp_path / "private.pdf"
-    lower_path.write_bytes(VALID_BYTES[".pdf"])
+    lower_path.write_bytes(_PDF_HEADER)
     lower = source.stage(uuid4(), str(lower_path))
     assert upper.source_identity_sha256 == lower.source_identity_sha256
 

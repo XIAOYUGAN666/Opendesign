@@ -78,7 +78,6 @@ export function parseKnowledgeSchema<K extends keyof Schemas>(
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const UTC_TIMESTAMP_PATTERN = /(?:Z|\+00:00)$/u;
-const EXTENSION_PATTERN = /^\.[a-z0-9]{1,15}$/u;
 
 function record(value: unknown, keys: readonly string[], label: string) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -157,46 +156,20 @@ function text(value: unknown, min: number, max: number, label: string) {
 export function parseKnowledgeIngestionPolicy(
   value: unknown,
 ): KnowledgeIngestionPolicy {
-  parseKnowledgeSchema("KnowledgeIngestionPolicyView", value);
-  const item = record(
-    value,
-    [
-      "acceptedExtensions",
-      "maxFilesPerSelection",
-      "maxLocalSourceBytes",
-      "providerSubmissionBytes",
-      "providerSubmissionPages",
-      "pdfAutoSegmentation",
-    ],
-    "knowledge ingestion policy",
-  );
-  if (!Array.isArray(item.acceptedExtensions)) {
-    throw new Error("Invalid knowledge ingestion policy");
-  }
-  const acceptedExtensions = item.acceptedExtensions;
+  const policy = parseKnowledgeSchema("KnowledgeIngestionPolicyView", value);
   if (
-    acceptedExtensions.length === 0 ||
-    acceptedExtensions.length > 64 ||
-    acceptedExtensions.some(
-      (extension) =>
-        typeof extension !== "string" || !EXTENSION_PATTERN.test(extension),
-    ) ||
-    acceptedExtensions.some(
-      (extension, index) =>
-        index > 0 && acceptedExtensions[index - 1] >= extension,
-    ) ||
-    item.maxFilesPerSelection !== 20 ||
-    item.pdfAutoSegmentation !== true
+    policy.formats.some(
+      (format, index) =>
+        index > 0 && policy.formats[index - 1].extension >= format.extension,
+    )
   ) {
     throw new Error("Invalid knowledge ingestion policy");
   }
   return {
-    acceptedExtensions: [...acceptedExtensions] as string[],
-    maxFilesPerSelection: 20,
-    maxLocalSourceBytes: integer(item.maxLocalSourceBytes, 1),
-    providerSubmissionBytes: integer(item.providerSubmissionBytes, 1),
-    providerSubmissionPages: integer(item.providerSubmissionPages, 1),
-    pdfAutoSegmentation: true,
+    ...policy,
+    maxLocalSourceBytes: integer(policy.maxLocalSourceBytes, 1),
+    providerSubmissionBytes: integer(policy.providerSubmissionBytes, 1),
+    providerSubmissionPages: integer(policy.providerSubmissionPages, 1),
   };
 }
 

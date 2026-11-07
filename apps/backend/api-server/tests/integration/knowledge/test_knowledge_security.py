@@ -28,7 +28,10 @@ def test_knowledge_routes_require_public_bearer_and_openapi_is_safe(
             headers={"authorization": "Bearer public-token-for-integration-tests"},
         )
         assert policy.status_code == 200
-        assert policy.json()["acceptedExtensions"] == sorted(policy.json()["acceptedExtensions"])
+        formats = policy.json()["formats"]
+        assert [item["extension"] for item in formats] == sorted(
+            item["extension"] for item in formats
+        )
         assert (
             client.get(
                 "/api/v1/knowledge-ingestion-policy",

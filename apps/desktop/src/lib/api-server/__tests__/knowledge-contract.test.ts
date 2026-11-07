@@ -69,7 +69,15 @@ describe("knowledge public contracts", () => {
   test("parses exact policy, catalog and detail DTOs", () => {
     expect(
       parseKnowledgeIngestionPolicy({
-        acceptedExtensions: [".docx", ".pdf"],
+        formats: [
+          {
+            extension: ".pdf",
+            mimeType: "application/pdf",
+            parserRoute: "vlm",
+            nativeLocationKind: "page",
+            visualCapability: "page_and_region",
+          },
+        ],
         maxFilesPerSelection: 20,
         maxLocalSourceBytes: 1024,
         providerSubmissionBytes: 512,

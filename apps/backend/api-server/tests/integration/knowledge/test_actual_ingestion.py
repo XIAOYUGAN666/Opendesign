@@ -53,7 +53,7 @@ class MinerU:
 
     async def submit_file(self, segment):
         self.submits += 1
-        return MinerUSubmission("batch", segment.data_id, batch_id="synthetic")
+        return MinerUSubmission(segment.data_id, "synthetic")
 
     async def poll(self, submission):
         return MinerUStatus(MinerUState.SUCCEEDED, 100)
@@ -776,15 +776,11 @@ def test_only_known_native_mapping_is_published(postgres_url, tmp_path, kind):
                 Image.new("RGB", (10, 10), "blue").save(output, format="PNG")
                 suffix, mime = ".png", "image/png"
             else:
-                with zipfile.ZipFile(output, "w") as archive:
-                    archive.writestr(
-                        "[Content_Types].xml",
-                        '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
-                    )
-                    archive.writestr(
-                        "word/document.xml",
-                        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>',
-                    )
+                from docx import Document
+
+                document = Document()
+                document.add_paragraph("Independent native paragraph")
+                document.save(output)
                 suffix, mime = (
                     ".docx",
                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -811,11 +807,17 @@ def test_only_known_native_mapping_is_published(postgres_url, tmp_path, kind):
                     ).checkpoint.generation_reservation
                     assert reservation.ready_manifest.coverage == "partial"
                 else:
-                    assert job.stage == IngestionStage.TERMINAL_FAILED
-                    assert job.safe_error_category == "mineru_output_unsupported"
-                    assert canonical is None
-                    assert job.checkpoint_json["mineruArtifacts"]
-                    assert provider.calls == vectors.upserts == 0
+                    assert job.stage == IngestionStage.PUBLISHED
+                    manifest = await reader.load_manifest(canonical)
+                    assert {block.location.kind for block in manifest.blocks} == {
+                        "document",
+                        "unknown",
+                    }
+                    assert manifest.inventory.status == "partial"
+                    assert (
+                        "provider_output_without_exact_native_location" in manifest.inventory.gaps
+                    )
+                    assert provider.calls and vectors.upserts
             assert mineru.submits == 1
         finally:
             await engine.dispose()
@@ -1240,8 +1242,8 @@ def test_multisegment_resume_submits_missing_prepared_segments_once(
             assert len(expected) == 3 and len(set(expected)) == 3
             persist = runner.parse_stage._persist_submitted
 
-            async def crash_after_submission(job_id, submissions, generation):
-                await persist(job_id, submissions, generation)
+            async def crash_after_submission(job_id, submissions, generation, *, model):
+                await persist(job_id, submissions, generation, model=model)
                 if len(submissions) == crash_after:
                     raise asyncio.CancelledError
 

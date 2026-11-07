@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any, Protocol
 from uuid import UUID, uuid4, uuid5
 
@@ -67,8 +67,6 @@ from src.modules.knowledge.ingestion.sources.pdf_segments import (
     non_pdf_oversize_category,
 )
 from src.modules.knowledge.ingestion.sources.url import (
-    DirectFileSource,
-    PublicWebPageSource,
     UrlSourceError,
     UrlSourceRouter,
 )
@@ -93,6 +91,7 @@ from src.modules.knowledge.models import (
 from src.modules.knowledge.previews import prepare_preview
 from src.modules.knowledge.provider_policy import MINERU_POLICY
 from src.modules.knowledge.representation.canonical import CanonicalReader, CanonicalWriter
+from src.modules.knowledge.representation.formats import FORMATS
 from src.modules.knowledge.schemas import (
     DeletionView,
     KnowledgeBaseCreate,
@@ -113,6 +112,7 @@ from src.modules.knowledge.schemas import (
     KnowledgeDocumentView,
     KnowledgeDownloadView,
     KnowledgeFacet,
+    KnowledgeFormatCapabilityView,
     KnowledgeImageIntakeRequest,
     KnowledgeImageIntakeView,
     KnowledgeIngestionPolicyView,
@@ -890,7 +890,16 @@ class KnowledgeService:
 
     def get_ingestion_policy(self) -> KnowledgeIngestionPolicyView:
         return KnowledgeIngestionPolicyView(
-            accepted_extensions=tuple(sorted(MINERU_POLICY.accepted_extensions)),
+            formats=tuple(
+                KnowledgeFormatCapabilityView(
+                    extension=capability.extension,
+                    mime_type=capability.mime_type,
+                    parser_route=capability.parser_route,
+                    native_location_kind=capability.location_kind,
+                    visual_capability=capability.visual_capability,
+                )
+                for capability in sorted(FORMATS, key=lambda item: item.extension)
+            ),
             max_files_per_selection=20,
             max_local_source_bytes=self.store.max_source_bytes,
             provider_submission_bytes=MINERU_POLICY.max_submission_bytes,
@@ -1150,25 +1159,15 @@ class KnowledgeService:
                 idempotency_key,
                 error.category,
             )
-        if isinstance(prepared, DirectFileSource):
-            accepted = await self._commit_staged_source(
-                knowledge_base_id,
-                job_id,
-                idempotency_key,
-                prepared.staged,
-                store,
-                source_kind=SourceKind.DIRECT_FILE_URL,
-                display_url=prepared.display_url,
-                full_source_url_private=None,
-            )
-        else:
-            accepted = await self._commit_web_page(
-                knowledge_base_id,
-                job_id,
-                idempotency_key,
-                prepared,
-                store,
-            )
+        accepted = await self._commit_staged_source(
+            knowledge_base_id,
+            job_id,
+            idempotency_key,
+            prepared.staged,
+            store,
+            source_kind=prepared.source_kind,
+            display_url=prepared.display_url,
+        )
         if accepted.stage == IngestionStage.SOURCE_PREPARED:
             await self._enqueue(accepted.id)
         return accepted
@@ -1214,7 +1213,6 @@ class KnowledgeService:
             item.safe_error_category = None
             item.finished_at = now
             item.terminal_at = now
-            item.full_source_url_private = None
             await session.flush()
             await session.refresh(item)
             return self._ingestion_view(item)
@@ -1366,7 +1364,6 @@ class KnowledgeService:
             store,
             source_kind=SourceKind.LOCAL_FILE,
             display_url=None,
-            full_source_url_private=None,
         )
 
     async def _commit_staged_source(
@@ -1379,7 +1376,6 @@ class KnowledgeService:
         *,
         source_kind: SourceKind,
         display_url: str | None,
-        full_source_url_private: str | None,
     ) -> KnowledgeIngestionView:
         async with operation_claim(self.session_factory, job_id, wait=True):
             return await self._reserve_staged_source(
@@ -1390,7 +1386,6 @@ class KnowledgeService:
                 store,
                 source_kind=source_kind,
                 display_url=display_url,
-                full_source_url_private=full_source_url_private,
             )
 
     async def _reserve_staged_source(
@@ -1403,7 +1398,6 @@ class KnowledgeService:
         *,
         source_kind: SourceKind,
         display_url: str | None,
-        full_source_url_private: str | None,
     ) -> KnowledgeIngestionView:
         async with self.session_factory.begin() as session:
             base = await session.scalar(
@@ -1504,7 +1498,6 @@ class KnowledgeService:
                 display_name=staged.display_name,
                 stage=IngestionStage.ACCEPTED,
                 progress=0,
-                full_source_url_private=full_source_url_private,
                 checkpoint_json={
                     "intake": {
                         "sha256": staged.sha256,
@@ -1523,27 +1516,6 @@ class KnowledgeService:
         self, job_id: UUID, store: ArtifactStore, *, staged: StagedSource | None = None
     ) -> KnowledgeIngestionView:
         return await _finish_source_intake(self.session_factory, store, job_id, staged=staged)
-
-    async def _commit_web_page(
-        self,
-        knowledge_base_id: UUID,
-        job_id: UUID,
-        job_key: UUID,
-        prepared: PublicWebPageSource,
-        store: ArtifactStore,
-    ) -> KnowledgeIngestionView:
-        # T3A must establish trusted HTML bytes; a URL hash is not a source revision.
-        return await self._record_rejected_url(
-            knowledge_base_id, job_id, job_key, KnowledgeErrorCategory.WEBPAGE_OUTPUT_INCOMPLETE
-        )
-
-    @staticmethod
-    def _web_display_name(display_url: str) -> str:
-        from urllib.parse import urlsplit
-
-        parsed = urlsplit(display_url)
-        name = Path(parsed.path).name or parsed.hostname or "Web page"
-        return name[:255]
 
     @staticmethod
     def _segment_metadata(page_count: int, segments: tuple[SourceSegment, ...]) -> bytes:
@@ -1851,7 +1823,6 @@ async def _finish_source_intake(
             job.stage = IngestionStage.TERMINAL_FAILED
             job.safe_error_category = KnowledgeErrorCategory.ARTIFACT_INTEGRITY_FAILED
             job.terminal_at = datetime.now(UTC)
-            job.full_source_url_private = None
             await session.flush()
             await session.refresh(job)
             return KnowledgeService._ingestion_view(job)
@@ -1866,7 +1837,6 @@ async def _finish_source_intake(
             source_mime_type=source_record.media_type,
         )
         source_kind = SourceKind(job.source_kind)
-        full_source_url_private = job.full_source_url_private
         source = await CanonicalWriter(session_factory, store).register_source(
             session,
             source_revision_id=uuid4(),
@@ -1959,7 +1929,6 @@ async def _finish_source_intake(
             "sourceSizeBytes": staged.size_bytes,
         }
         job.expected_counts_json = {"segmentCount": segment_count}
-        job.full_source_url_private = full_source_url_private if terminal_at is None else None
         job.source_url_sha256 = (
             staged.source_identity_sha256 if source_kind != SourceKind.LOCAL_FILE else None
         )

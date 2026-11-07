@@ -17,27 +17,16 @@ from aiohttp.abc import AbstractResolver, ResolveResult
 from pydantic import SecretStr
 
 from src.modules.knowledge.artifacts.store import ArtifactStore, ArtifactStoreError, StagedSource
-from src.modules.knowledge.enums import KnowledgeErrorCategory
+from src.modules.knowledge.enums import KnowledgeErrorCategory, SourceKind
 from src.modules.knowledge.ingestion.sources.local_file import LocalFileSource
-from src.modules.knowledge.provider_policy import MINERU_POLICY
+from src.modules.knowledge.representation.formats import (
+    FormatCapability,
+    format_for_mime,
+    format_for_name,
+)
 
 _REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 _HTML_MEDIA_TYPES = frozenset({"text/html", "application/xhtml+xml"})
-_MEDIA_SUFFIXES = {
-    "application/pdf": ".pdf",
-    "application/msword": ".doc",
-    "application/vnd.ms-excel": ".xls",
-    "application/vnd.ms-powerpoint": ".ppt",
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
-    "image/bmp": ".bmp",
-    "image/gif": ".gif",
-    "image/jp2": ".jp2",
-    "image/jpeg": ".jpg",
-    "image/png": ".png",
-    "image/webp": ".webp",
-}
 
 
 class UrlSourceError(RuntimeError):
@@ -85,21 +74,10 @@ class HttpTransportPort(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
-class DirectFileSource:
+class PreparedUrlSource:
     staged: StagedSource
-    canonical_url: SecretStr
     display_url: str
-    identity_sha256: str
-
-
-@dataclass(frozen=True, slots=True)
-class PublicWebPageSource:
-    canonical_url: SecretStr
-    display_url: str
-    identity_sha256: str
-
-
-PreparedUrlSource = DirectFileSource | PublicWebPageSource
+    source_kind: SourceKind
 
 
 class _PinnedResolver(AbstractResolver):
@@ -233,13 +211,7 @@ class UrlSourceRouter:
                     raise UrlSourceError(KnowledgeErrorCategory.WEBPAGE_FETCH_FAILED)
 
                 media_type = self._media_type(response.hop.headers)
-                if media_type in _HTML_MEDIA_TYPES:
-                    return PublicWebPageSource(
-                        current.canonical_url,
-                        current.display_url,
-                        current.identity_sha256,
-                    )
-                return await self._stage_direct_file(response, current, media_type, job_id)
+                return await self._stage_snapshot(response, current, media_type, job_id)
             finally:
                 await response.close()
 
@@ -270,21 +242,23 @@ class UrlSourceRouter:
             port,
         )
 
-    async def _stage_direct_file(
+    async def _stage_snapshot(
         self,
         response: HttpResponsePort,
         source: PreflightUrl,
         media_type: str,
         job_id: UUID,
-    ) -> DirectFileSource:
+    ) -> PreparedUrlSource:
         assert self.store is not None
-        suffix, display_name = self._file_metadata(source, response.hop.headers, media_type)
+        capability, display_name = self._file_metadata(source, response.hop.headers, media_type)
         content_length = self._content_length(response.hop.headers)
         if content_length is not None and content_length > self.store.max_source_bytes:
             raise UrlSourceError(KnowledgeErrorCategory.URL_DOWNLOAD_TOO_LARGE)
 
         try:
-            staged = await self.store.stage_stream(job_id, response.iter_bytes(), suffix)
+            staged = await self.store.stage_stream(
+                job_id, response.iter_bytes(), capability.extension
+            )
         except ArtifactStoreError as error:
             category = LocalFileSource.safe_error_category(error)
             if category is KnowledgeErrorCategory.SOURCE_EXCEEDS_LOCAL_LIMIT:
@@ -293,19 +267,19 @@ class UrlSourceRouter:
         try:
             with staged.path.open("rb") as stream:
                 prefix = stream.read(65_536)
-            if not LocalFileSource.matches_signature(staged.path, suffix, prefix):
-                raise UrlSourceError(KnowledgeErrorCategory.UNSUPPORTED_FILE_TYPE)
+                stream.seek(0)
+                if not capability.signature(stream, prefix):
+                    raise UrlSourceError(KnowledgeErrorCategory.UNSUPPORTED_FILE_TYPE)
             staged = replace(
                 staged,
                 display_name=display_name,
                 source_identity_sha256=source.identity_sha256,
-                source_mime_type=media_type or staged.source_mime_type,
+                source_mime_type=capability.mime_type,
             )
-            return DirectFileSource(
+            return PreparedUrlSource(
                 staged,
-                source.canonical_url,
                 source.display_url,
-                source.identity_sha256,
+                SourceKind.WEB_PAGE if capability.family == "html" else SourceKind.DIRECT_FILE_URL,
             )
         except UrlSourceError:
             self.store.discard_staged(staged)
@@ -332,19 +306,21 @@ class UrlSourceRouter:
         source: PreflightUrl,
         headers: dict[str, str],
         media_type: str,
-    ) -> tuple[str, str]:
+    ) -> tuple[FormatCapability, str]:
         filename = cls._content_disposition_filename(headers.get("content-disposition", ""))
         if not filename:
             filename = Path(unquote(urlsplit(source.display_url).path)).name
-        suffix = Path(filename).suffix.lower() if filename else ""
-        if suffix not in MINERU_POLICY.accepted_extensions:
-            suffix = _MEDIA_SUFFIXES.get(media_type, "")
-        if suffix not in MINERU_POLICY.accepted_extensions:
+        capability = format_for_name(filename)
+        if media_type in _HTML_MEDIA_TYPES and (capability is None or capability.family != "html"):
+            capability = format_for_name("webpage.html")
+        elif capability is None:
+            capability = format_for_mime(media_type)
+        if capability is None:
             raise UrlSourceError(KnowledgeErrorCategory.UNSUPPORTED_FILE_TYPE)
-        safe_name = LocalFileSource.safe_display_name(filename or f"download{suffix}")
-        if Path(safe_name).suffix.lower() != suffix:
-            safe_name = f"download{suffix}"
-        return suffix, safe_name
+        safe_name = LocalFileSource.safe_display_name(filename)
+        if format_for_name(safe_name) != capability:
+            safe_name = f"download{capability.extension}"
+        return capability, safe_name
 
     @staticmethod
     def _content_disposition_filename(value: str) -> str:

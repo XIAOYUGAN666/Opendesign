@@ -15,7 +15,11 @@ def test_ingestion_policy_is_derived_from_qualified_policy(tmp_path) -> None:
         ArtifactStore(tmp_path / "knowledge", max_source_bytes=2_147_483_648),
     )
     view = service.get_ingestion_policy()
-    assert view.accepted_extensions == tuple(sorted(MINERU_POLICY.accepted_extensions))
+    assert tuple(item.extension for item in view.formats) == tuple(
+        sorted(MINERU_POLICY.accepted_extensions)
+    )
+    html = next(item for item in view.formats if item.extension == ".html")
+    assert html.parser_route == "MinerU-HTML" and html.native_location_kind == "web"
     assert view.max_files_per_selection == MINERU_POLICY.max_batch_files == 20
     assert view.max_local_source_bytes == 2_147_483_648
     assert view.provider_submission_bytes == MINERU_POLICY.max_submission_bytes

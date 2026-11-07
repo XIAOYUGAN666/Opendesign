@@ -269,7 +269,6 @@ class KnowledgeDeletionCoordinator:
                 item.cancel_requested_at = now
                 item.safe_error_category = KnowledgeErrorCategory.DELETE_INCOMPLETE
                 item.terminal_at = now
-                item.full_source_url_private = None
                 write_operation_checkpoint(
                     item, loaded.checkpoint.model_copy(update={"stage": item.stage})
                 )

@@ -14,11 +14,12 @@ from pydantic import SecretStr
 
 import src.modules.knowledge.integrations.mineru as mineru_module
 from src.modules.knowledge.enums import KnowledgeErrorCategory
-from src.modules.knowledge.ingestion.sources.url import AioHttpPinnedTransport, PublicWebPageSource
+from src.modules.knowledge.ingestion.sources.url import AioHttpPinnedTransport
 from src.modules.knowledge.integrations.mineru import (
     MinerUClient,
     MinerUProviderError,
     MinerUState,
+    MinerUSubmission,
     SourceSegmentInput,
 )
 
@@ -62,53 +63,43 @@ async def test_file_submission_preserves_batch_and_caller_data_identity(tmp_path
     submitter = FakeSubmitter()
     client = MinerUClient(SecretStr("secret"), file_submitter=submitter)
     submission = await client.submit_file(SourceSegmentInput(source, "segment-safe", "vlm"))
-    assert submission.kind == "batch"
     assert submission.batch_id == "batch-safe"
     assert submission.data_id == "segment-safe"
-    assert submission.task_id is None
     assert "secret" not in repr(client)
     assert submitter.calls == [(source, "vlm", "segment-safe")]
 
 
 @pytest.mark.asyncio
-async def test_webpage_submit_and_poll_use_official_tagged_identity() -> None:
-    data_id: str | None = None
+async def test_mixed_format_submissions_keep_parser_route_and_identity(tmp_path: Path) -> None:
+    submitter = FakeSubmitter()
+    client = MinerUClient(SecretStr("secret"), file_submitter=submitter)
+    pdf = SourceSegmentInput(tmp_path / "source.pdf", "pdf-data", "vlm")
+    html = SourceSegmentInput(tmp_path / "source.html", "html-data", "html")
+    try:
+        results = await asyncio.gather(client.submit_file(pdf), client.submit_file(html))
+    finally:
+        await client.close()
+    assert {result.data_id for result in results} == {"pdf-data", "html-data"}
+    assert set(submitter.calls) == {(pdf.path, "vlm", "pdf-data"), (html.path, "html", "html-data")}
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        nonlocal data_id
-        if request.method == "POST":
-            body = request.content.decode()
-            assert "token=private" in body
-            data_id = request.content.decode().split('"data_id":"', 1)[1].split('"', 1)[0]
-            return httpx.Response(200, json={"code": 0, "data": {"task_id": "task-safe"}})
-        return httpx.Response(
-            200,
-            json={
-                "code": 0,
-                "data": {
-                    "task_id": "task-safe",
-                    "data_id": data_id,
-                    "state": "done",
-                    "full_zip_url": "https://cdn-mineru.openxlab.org.cn/result.zip",
-                },
+
+def _batch_done() -> httpx.Response:
+    return httpx.Response(
+        200,
+        json={
+            "code": 0,
+            "data": {
+                "batch_id": "batch-safe",
+                "extract_result": [
+                    {
+                        "data_id": "data-safe",
+                        "state": "done",
+                        "full_zip_url": "https://cdn-mineru.openxlab.org.cn/result.zip",
+                    }
+                ],
             },
-        )
-
-    api = httpx.AsyncClient(transport=httpx.MockTransport(handler), trust_env=False)
-    client = MinerUClient(SecretStr("secret"), api=api)
-    source = PublicWebPageSource(
-        SecretStr("https://example.com/page?token=private"),
-        "https://example.com/page",
-        "a" * 64,
+        },
     )
-    submission = await client.submit_webpage(source)
-    status = await client.poll(submission)
-    await client.close()
-    assert submission.kind == "url" and submission.task_id == "task-safe"
-    assert status.state is MinerUState.SUCCEEDED
-    assert status.artifact_url is not None
-    assert "private" not in repr(source)
-    assert "result.zip" not in repr(status)
 
 
 @pytest.mark.asyncio
@@ -135,9 +126,7 @@ async def test_http_failures_map_once_without_raw_response(
     )
     client = MinerUClient(SecretStr("secret"), api=api)
     with pytest.raises(MinerUProviderError) as raised:
-        await client.submit_webpage(
-            PublicWebPageSource(SecretStr("https://example.com"), "https://example.com/", "a" * 64)
-        )
+        await client.poll(MinerUSubmission("data-safe", "batch-safe"))
     await client.close()
     assert raised.value.category is category
     assert raised.value.retry_after_seconds == (7 if status_code == 429 else None)
@@ -148,23 +137,12 @@ async def test_http_failures_map_once_without_raw_response(
 async def test_save_all_rejects_corrupt_archive(tmp_path: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "mineru.net":
-            return httpx.Response(
-                200,
-                json={
-                    "code": 0,
-                    "data": {
-                        "task_id": "task-safe",
-                        "data_id": "data-safe",
-                        "state": "done",
-                        "full_zip_url": "https://cdn-mineru.openxlab.org.cn/result.zip",
-                    },
-                },
-            )
+            return _batch_done()
         return httpx.Response(200, content=b"not a zip")
 
     api = httpx.AsyncClient(transport=httpx.MockTransport(handler), trust_env=False)
     client = MinerUClient(SecretStr("secret"), api=api)
-    submission = client.url_submission("task-safe", "data-safe")
+    submission = MinerUSubmission("data-safe", "batch-safe")
     with pytest.raises(MinerUProviderError) as raised:
         await client.save_all(submission, tmp_path / "output")
     await client.close()
@@ -176,26 +154,13 @@ async def test_save_all_rejects_corrupt_archive(tmp_path: Path) -> None:
 async def test_save_all_keeps_complete_raw_zip_without_forwarding_auth(tmp_path: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "mineru.net":
-            return httpx.Response(
-                200,
-                json={
-                    "code": 0,
-                    "data": {
-                        "task_id": "task-safe",
-                        "data_id": "data-safe",
-                        "state": "done",
-                        "full_zip_url": "https://cdn-mineru.openxlab.org.cn/result.zip",
-                    },
-                },
-            )
+            return _batch_done()
         assert "authorization" not in request.headers
         return httpx.Response(200, content=_valid_zip())
 
     api = httpx.AsyncClient(transport=httpx.MockTransport(handler), trust_env=False)
     client = MinerUClient(SecretStr("secret"), api=api)
-    result = await client.save_all(
-        client.url_submission("task-safe", "data-safe"), tmp_path / "output"
-    )
+    result = await client.save_all(MinerUSubmission("data-safe", "batch-safe"), tmp_path / "output")
     await client.close()
     assert result.raw_archive.read_bytes() == _valid_zip()
 
@@ -209,24 +174,13 @@ async def test_save_all_removes_partial_archive_after_transport_failure(tmp_path
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "mineru.net":
-            return httpx.Response(
-                200,
-                json={
-                    "code": 0,
-                    "data": {
-                        "task_id": "task-safe",
-                        "data_id": "data-safe",
-                        "state": "done",
-                        "full_zip_url": "https://cdn-mineru.openxlab.org.cn/result.zip",
-                    },
-                },
-            )
+            return _batch_done()
         return httpx.Response(200, stream=BrokenStream())
 
     api = httpx.AsyncClient(transport=httpx.MockTransport(handler), trust_env=False)
     client = MinerUClient(SecretStr("secret"), api=api)
     with pytest.raises(MinerUProviderError) as raised:
-        await client.save_all(client.url_submission("task-safe", "data-safe"), tmp_path / "output")
+        await client.save_all(MinerUSubmission("data-safe", "batch-safe"), tmp_path / "output")
     await client.close()
     assert raised.value.category is KnowledgeErrorCategory.MINERU_UNAVAILABLE
     assert not list((tmp_path / "output").glob("raw-result.*"))

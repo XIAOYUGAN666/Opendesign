@@ -110,7 +110,7 @@ Agent 广泛定向运行有 547 passed、1 个 Windows 子进程超时；full py
 | Windows production packaging | 部分实现 | RFEM frozen private CPython 双构建/独立验证、SBOM、publisher-v1 签名、公开 fixed-HTTPS GitHub Release；Rhino v0.1.2 双构建/独立验证、`rhino-publisher-v1` 签名、[公开固定 HTTPS Release](https://github.com/XIAOYUGAN666/rhino-mcp-releases/releases/tag/plugin-rhino-v0.1.2)、匿名下载摘要复验及 bundled catalog 信任测试 | 发布与匿名复验已通过；Rhino v0.1.2 本机工具操作、更新与完整生命周期证据仍开放；RFEM 的生产与 live 证据不外推到 Rhino |
 | Business API | 已实现并接通 | `apps/backend/api-server/`、Alembic `0006` head、PostgreSQL integration、API/Tauri smoke | 已覆盖 Workspace 与 Phase 3 Workspace sync；user/account/RBAC、Approval Card 仍缺失，permission profile 由 Agent Server 所有 |
 | Knowledge Desktop UI | 已实现并接通 | 静态 `/knowledge`、typed client/hooks、catalog/detail/intake/progress/delete UI、Jest/Playwright/real Tauri | native picker、公开 URL、恢复、发布、分段确认与删除已实测 |
-| Knowledge ingestion pipeline | 部分实现 | source/canonical/generation、云 MinerU/百炼、结构与视觉表示、原子发布/恢复/删除 | 新组合与临时 PostgreSQL focused 验证通过；全格式、单书及原生验收待完成 |
+| Knowledge ingestion pipeline | 已实现、部分验证 | source/canonical/generation、云 MinerU/百炼、结构与视觉表示、原子发布/恢复/删除 | 16 个扩展名通过隔离入库矩阵，Tauri MCP 验证格式 policy。真实手册的桌面入库和检索交付待验收 |
 | Knowledge Qdrant index | 部分实现 | 全局 generation collection、2048/2560 dense、native multilingual BM25/exact、bounded write/readback/delete | 旧三向量 schema 已退役；当前物理 generation primitive 与产品发布分开验收 |
 | Agent Knowledge retrieval | 缺失 | 旧查询 owner 已移除；hidden Agent-only API 明确返回 retrieval_unavailable | research context、精确读取、多阶段召回/重排及父子视觉交付仍待实施 |
 | Phase 3 offline Workspace execution | 部分实现 | Thread task/overlay API、Agent lazy backend/reconciler、Desktop selected-Thread readiness；API/Agent/Desktop deterministic tests | 缺少本轮真实 PostgreSQL、完整离线 Workspace 执行与 Tauri WebView 验收；有效测量 policy 未配置；无 host fallback |
@@ -130,7 +130,7 @@ representation manifest 通过 scoped artifact 引用绑定完整正文，避免
 
 组合、真实临时 PostgreSQL 和合成 provider 测试已覆盖恢复、claim 竞争、跨文档发布、完整性拒绝和删除回执；这不代表整套计划已验收。旧 `search_knowledge` 所依赖的 hidden API 当前安全返回 `retrieval_unavailable`。research context、一致性读取、多阶段召回/重排、Luna 固定子图和父子视觉交付尚未接通，不得把旧原生单题闭环或历史页命中率描述为新链路能力。
 
-Desktop 保留原有知识库目录、管理和原生 picker 边界。API 合同经现有生成器进入 TypeScript/Rust，版本展示采用 canonical/source 校验信息，未知 point count 保持 null。新的真实 Tauri owned-child、MinerU 所有支持格式、单份胶合木手册及质量 gold 的验收仍需另行完成；其他七份原始资料不在测试入库范围。旧评测历史保留于 [基线](../apps/backend/api-server/tests/evaluation/knowledge_retrieval/baseline-v1.json)，release profile 仍未选定。
+Desktop 保留原有知识库目录、管理和原生 picker 边界。API 合同经现有生成器进入 TypeScript/Rust，版本展示采用 canonical/source 校验信息，未知 point count 保持 null。16 个 MinerU 扩展名已用合成源文件、真实云端归档和隔离 PostgreSQL 验证入库。其中 5 个使用本轮真实调用，11 个使用此前校验过的云端归档回放。格式矩阵用测试端口验证 embedding 与向量边界。真实 Tauri owned-child 已验证来源弹窗读取 16 种格式。单份胶合木手册的原生摄取、知识研究交付及质量 gold 待验收。旧评测历史保留于 [基线](../apps/backend/api-server/tests/evaluation/knowledge_retrieval/baseline-v1.json)，release profile 仍未选定。
 
 ## 统一插件当前边界（实现已进入源码；制品更新与实机验收未完成）
 

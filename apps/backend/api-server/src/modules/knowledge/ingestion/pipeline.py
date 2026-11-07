@@ -6,14 +6,15 @@ representation, embedding, indexing and publication remain their existing owners
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
-from io import BytesIO
 from pathlib import PurePosixPath
-from uuid import UUID
+from uuid import UUID, uuid5
+from zipfile import BadZipFile
 
-from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.modules.knowledge import crud
@@ -71,7 +72,16 @@ from src.modules.knowledge.representation.canonical import (
     CanonicalWriter,
     canonical_from_normalized,
 )
+from src.modules.knowledge.representation.formats import (
+    FormatCapability,
+    NativeSource,
+    format_for_name,
+)
+from src.modules.knowledge.representation.html import read_html_source
+from src.modules.knowledge.representation.images import read_image_inventory
 from src.modules.knowledge.representation.mineru import MinerUArtifactLoader, MinerUSourceLoader
+from src.modules.knowledge.representation.native import project_native_source
+from src.modules.knowledge.representation.office import read_office_source
 from src.modules.knowledge.retrieval.contracts import (
     ImageLocation,
     PageLocation,
@@ -106,8 +116,6 @@ class PipelineJob:
     checkpoint_json: dict[str, object]
     source_kind: SourceKind
     display_name: str
-    source_url_sha256: str | None = None
-    full_source_url_private: SecretStr | None = field(default=None, repr=False)
 
     @property
     def ids(self) -> ArtifactIds:
@@ -129,8 +137,6 @@ def _pipeline_job(job: KnowledgeIngestionJob) -> PipelineJob:
         dict(job.checkpoint_json),
         SourceKind(job.source_kind),
         job.display_name,
-        job.source_url_sha256,
-        SecretStr(job.full_source_url_private) if job.full_source_url_private else None,
     )
 
 
@@ -184,10 +190,6 @@ class DefaultPipelineStageRunner:
             IngestionStage.MINERU_SUBMITTED,
             IngestionStage.MINERU_PROCESSING,
         }:
-            if job.source_kind == SourceKind.WEB_PAGE:
-                raise PipelineStageFailure(
-                    KnowledgeErrorCategory.WEBPAGE_OUTPUT_INCOMPLETE, retryable=False
-                )
             if job.stage == IngestionStage.SOURCE_PREPARED:
                 await self.parse_stage.run_files(
                     job.id, job.ids, self.sources.load_files(job), generation=job.generation
@@ -250,7 +252,6 @@ class DefaultPipelineStageRunner:
                 now = datetime.now(UTC)
                 row.stage, row.progress = IngestionStage.PUBLISHED, 100
                 row.safe_error_category = None
-                row.full_source_url_private = None
                 row.finished_at = row.terminal_at = now
                 write_operation_checkpoint(
                     row, loaded.checkpoint.model_copy(update={"stage": IngestionStage.PUBLISHED})
@@ -290,7 +291,14 @@ class DefaultPipelineStageRunner:
             )
         with self.store.open_verified(reference) as stream:
             original = stream.read(self.store.max_source_bytes + 1)
-        if source.source_mime_type == "application/pdf":
+        capability = format_for_name(reference.relative_path.name)
+        if capability is None:
+            raise PipelineStageFailure(
+                KnowledgeErrorCategory.MINERU_OUTPUT_UNSUPPORTED, retryable=False
+            )
+        pages: tuple[int, ...] = ()
+        source_image = None
+        if capability.family == "pdf":
             pages = inventory_pdf_pages(original, max_bytes=self.store.max_source_bytes)
             inventory = SourceInventory(
                 objects=tuple(
@@ -303,43 +311,23 @@ class DefaultPipelineStageRunner:
                 status="verified",
                 gaps=(),
             )
-            source_image = None
-        elif source.source_mime_type in {"image/png", "image/jpeg", "image/webp"}:
-            from PIL import Image
-
-            with Image.open(BytesIO(original)) as image:
-                image.verify()
-            inventory = SourceInventory(
-                objects=(SourceObject(object_key="image", location=ImageLocation(kind="image")),),
-                status="verified",
-                gaps=(),
-            )
+        elif capability.family == "image":
+            inventory = await asyncio.to_thread(read_image_inventory, original)
             source_image = AssetReference(
                 relative_path=str(reference.relative_path),
                 size_bytes=reference.size_bytes,
                 sha256=reference.sha256,
             )
-            pages = ()
-        else:
-            # Native Office/HTML locations require T3A adapters. Keep prepared
-            # source and saved raw output for a future explicitly typed retry.
-            raise PipelineStageFailure(
-                KnowledgeErrorCategory.MINERU_OUTPUT_UNSUPPORTED, retryable=False
-            )
         inputs = self.artifacts.load(job, loaded.checkpoint)
-        result = MinerUNormalizer(
-            job.candidate_canonical_id, inputs.assets, source_image=source_image
-        ).normalize(inputs.representations)
-        if source.source_mime_type == "application/pdf":
-            source_page_gaps(pages, result.blocks)
-        if not result.blocks:
+        blocks = (
+            MinerUNormalizer(job.candidate_canonical_id, inputs.assets, source_image=source_image)
+            .normalize(inputs.representations)
+            .blocks
+        )
+        if not blocks:
             raise PipelineStageFailure(
                 KnowledgeErrorCategory.MINERU_OUTPUT_INVALID, retryable=False
             )
-        bodies = tuple(
-            canonical_from_normalized(block, location=_location(block, pdf=bool(pages)))
-            for block in result.blocks
-        )
         assets = tuple(
             ArtifactReference(
                 job.ids, PurePosixPath(item.relative_path), item.size_bytes, item.sha256
@@ -348,6 +336,34 @@ class DefaultPipelineStageRunner:
             if PurePosixPath(item.relative_path).parts[0] in {"mineru", "derived", "source"}
             and item.relative_path != str(reference.relative_path)
         )
+        if capability.family in {"pdf", "image"}:
+            if pages:
+                source_page_gaps(pages, blocks)
+            if source_image is not None and not any(source_image in b.asset_refs for b in blocks):
+                original_image = NormalizedBlock(
+                    block_id=uuid5(job.candidate_canonical_id, "native/source-image"),
+                    source_format="native",
+                    source_pointer="source/image",
+                    type="image",
+                    reading_order=len(blocks),
+                    asset_refs=(source_image,),
+                    raw_block={"type": "image", "source_sha256": reference.sha256},
+                    raw_block_sha256=hashlib.sha256(
+                        ("source/image/" + reference.sha256).encode()
+                    ).hexdigest(),
+                )
+                blocks = (*blocks, original_image)
+            bodies = tuple(
+                canonical_from_normalized(block, location=_location(block, pdf=bool(pages)))
+                for block in blocks
+            )
+        else:
+            native, conversion_sha = await asyncio.to_thread(
+                self._read_native, original, capability, assets
+            )
+            inventory, bodies = project_native_source(
+                job.candidate_canonical_id, native, blocks, converted_artifact_sha256=conversion_sha
+            )
         # Source/artifact loading and normalization can be expensive. Refresh
         # the authoritative attempt/cancellation before materializing files.
         async with self.sessions() as session:
@@ -365,6 +381,32 @@ class DefaultPipelineStageRunner:
             parent_canonical_revision_id=parent.id if parent else None,
         )
         await self._persist_canonical(job, manifest)
+
+    def _read_native(
+        self, original: bytes, capability: FormatCapability, assets: tuple[ArtifactReference, ...]
+    ) -> tuple[NativeSource, str | None]:
+        if capability.family == "html":
+            return read_html_source(original), None
+        if capability.family not in {"word", "slides", "spreadsheet"}:
+            raise ValueError("native office family expected")
+        conversion_sha = None
+        if capability.extension in {".doc", ".ppt", ".xls"}:
+            converted = [
+                asset
+                for asset in assets
+                if asset.relative_path.parts[:1] == ("mineru",)
+                and asset.relative_path.parts[2:3] == ("extracted",)
+                and asset.relative_path.suffix.casefold() == capability.extension + "x"
+            ]
+            if len(converted) != 1:
+                return NativeSource((), ("mineru_conversion_unavailable",)), None
+            with self.store.open_verified(converted[0]) as stream:
+                original = stream.read(self.store.max_source_bytes + 1)
+            conversion_sha = converted[0].sha256
+        try:
+            return read_office_source(original, family=capability.family), conversion_sha
+        except (BadZipFile, KeyError, ValueError, OSError):
+            return NativeSource((), ("office_native_source_unreadable",)), conversion_sha
 
     async def _persist_canonical(self, job: PipelineJob, manifest: CanonicalManifest) -> None:
         async with self.sessions.begin() as session:
@@ -555,7 +597,7 @@ class KnowledgePipeline:
             row.stage, row.safe_error_category = stage, error.category
             row.finished_at = datetime.now(UTC)
             if not error.retryable:
-                row.terminal_at, row.full_source_url_private = row.finished_at, None
+                row.terminal_at = row.finished_at
 
     async def _cleanup(self, job_id: UUID) -> None:
         # Exact trusted B records only. Orphans and canonical/parser files remain

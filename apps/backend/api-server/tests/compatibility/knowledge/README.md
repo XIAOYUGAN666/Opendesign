@@ -15,6 +15,8 @@ uv lock --check
 
 Configure `MINERU_TOKEN` and `DASHSCOPE_API_KEY` only in the API runtime's private environment. Bailian uses the Beijing endpoint and configured business workspace. `RUN_KNOWLEDGE_LIVE=1` enables the four-model synthetic Bailian probe. `RUN_KNOWLEDGE_PROVIDER_LIVE=1` enables MinerU source/precision probes. `RUN_KNOWLEDGE_QDRANT_LIVE=1` enables `test_generation_qdrant_live.py`, which creates unique generation collections on operator-managed loopback Qdrant and removes only those owned collections. The public product collection is never a live fixture.
 
+With `RUN_KNOWLEDGE_LIVE=1` and an isolated PostgreSQL test environment, `test_mineru_format_matrix.py` exercises the current ingestion pipeline for every registered extension. It uploads synthetic files to the real MinerU service, normalizes the returned archive and verifies native location and visual representation coverage. Embedding and vector effects use test ports in this matrix. The independent live Qdrant and Bailian probes verify those services.
+
 Provider responses, tokens, vectors, signed download URLs and source bodies must stay out of terminal/JUnit output. Live probes use the safe reporting boundary; do not enable `-s`, live logging or `--showlocals`. The offline subprocess regression checks output suppression. Synthetic fixtures belong to pytest's isolated roots. A contract probe does not establish recall quality, a selected release profile, native Tauri interaction or the user's handbook ingestion.
 
 ## Evidence and release boundaries

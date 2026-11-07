@@ -183,23 +183,21 @@ export async function installKnowledgeFixture(page: Page) {
     if (!p.includes("knowledge")) return route.fallback();
     if (p.endsWith("knowledge-ingestion-policy"))
       return json(route, {
-        acceptedExtensions: [
-          ".bmp",
-          ".doc",
-          ".docx",
-          ".gif",
-          ".htm",
-          ".html",
-          ".jp2",
-          ".jpeg",
-          ".jpg",
-          ".pdf",
-          ".png",
-          ".ppt",
-          ".pptx",
-          ".webp",
-          ".xls",
-          ".xlsx",
+        formats: [
+          {
+            extension: ".html",
+            mimeType: "text/html",
+            parserRoute: "MinerU-HTML",
+            nativeLocationKind: "web",
+            visualCapability: "provider_assets",
+          },
+          {
+            extension: ".pdf",
+            mimeType: "application/pdf",
+            parserRoute: "vlm",
+            nativeLocationKind: "page",
+            visualCapability: "page_and_region",
+          },
         ],
         maxFilesPerSelection: 20,
         maxLocalSourceBytes: 2147483648,

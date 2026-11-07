@@ -18,5 +18,7 @@ test("automatic processing offers cancel and retry without a confirmation gate",
     page.getByRole("dialog", { name: "添加来源", exact: true }),
   ).toBeVisible();
   await expect(page.getByText(/超过.*需确认/)).toHaveCount(0);
-  await expect(page.getByText(/MinerU；文本发送至 OpenAI/)).toBeVisible();
+  await expect(
+    page.getByText(/百炼北京地域处理用于索引的文本与图像/),
+  ).toBeVisible();
 });

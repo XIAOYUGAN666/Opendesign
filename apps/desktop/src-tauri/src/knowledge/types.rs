@@ -68,19 +68,20 @@ pub use super::api_contract_generated::{
 
 impl KnowledgeIngestionPolicy {
     pub(crate) fn validate(self) -> Result<Self, KnowledgeCommandError> {
-        let valid_extensions = !self.accepted_extensions.is_empty()
-            && self.accepted_extensions.len() <= 64
+        let valid_extensions = !self.formats.is_empty()
+            && self.formats.len() <= 64
             && self
-                .accepted_extensions
+                .formats
                 .windows(2)
-                .all(|pair| pair[0] < pair[1])
-            && self.accepted_extensions.iter().all(|extension| {
+                .all(|pair| pair[0].extension < pair[1].extension)
+            && self.formats.iter().all(|format| {
+                let extension = &format.extension;
                 extension.len() >= 2
                     && extension.len() <= 16
                     && extension.starts_with('.')
                     && extension[1..]
                         .bytes()
-                        .all(|byte| byte.is_ascii_alphanumeric())
+                        .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
             });
         if !valid_extensions
             || self.max_files_per_selection != 20
@@ -97,9 +98,9 @@ impl KnowledgeIngestionPolicy {
     }
 
     pub(crate) fn dialog_extensions(&self) -> Vec<&str> {
-        self.accepted_extensions
+        self.formats
             .iter()
-            .map(|extension| &extension[1..])
+            .map(|format| &format.extension[1..])
             .collect()
     }
 
@@ -107,7 +108,11 @@ impl KnowledgeIngestionPolicy {
         path.extension()
             .and_then(|extension| extension.to_str())
             .map(|extension| format!(".{extension}").to_ascii_lowercase())
-            .is_some_and(|extension| self.accepted_extensions.binary_search(&extension).is_ok())
+            .is_some_and(|extension| {
+                self.formats
+                    .binary_search_by(|format| format.extension.cmp(&extension))
+                    .is_ok()
+            })
     }
 }
 
@@ -152,7 +157,13 @@ mod tests {
 
     fn policy_json() -> serde_json::Value {
         serde_json::json!({
-            "acceptedExtensions": [".docx", ".pdf"],
+            "formats": [{
+                "extension": ".pdf",
+                "mimeType": "application/pdf",
+                "parserRoute": "vlm",
+                "nativeLocationKind": "page",
+                "visualCapability": "page_and_region"
+            }],
             "maxFilesPerSelection": 20,
             "maxLocalSourceBytes": 1,
             "providerSubmissionBytes": 1,
@@ -181,7 +192,7 @@ mod tests {
         assert_eq!(error.category, KnowledgeErrorCategory::ContractViolation);
 
         let mut unsafe_extension = policy_json();
-        unsafe_extension["acceptedExtensions"] = serde_json::json!(["../pdf"]);
+        unsafe_extension["formats"][0]["extension"] = serde_json::json!("../pdf");
         assert!(
             serde_json::from_value::<KnowledgeIngestionPolicy>(unsafe_extension)
                 .expect("parse unsafe extension policy")

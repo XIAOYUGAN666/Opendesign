@@ -150,10 +150,6 @@ class KnowledgeIngestionJob(Base):
             name="knowledge_ingestion_jobs_source_url_sha256",
         ),
         CheckConstraint(
-            "terminal_at IS NULL OR full_source_url_private IS NULL",
-            name="knowledge_ingestion_jobs_terminal_url_cleared",
-        ),
-        CheckConstraint(
             "jsonb_typeof(checkpoint_json) = 'object' AND "
             "jsonb_typeof(provider_request_ids_json) = 'object' AND "
             "jsonb_typeof(provider_models_json) = 'object' AND "
@@ -216,7 +212,6 @@ class KnowledgeIngestionJob(Base):
     checkpoint_json: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'{}'::jsonb")
     )
-    full_source_url_private: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_url_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     provider_request_ids_json: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'{}'::jsonb")

@@ -22,6 +22,7 @@ from src.modules.knowledge.ingestion.stages.normalize import (
     SourceFormat,
 )
 from src.modules.knowledge.integrations.mineru import SourceSegmentInput
+from src.modules.knowledge.representation.formats import format_for_name
 
 if TYPE_CHECKING:
     from src.modules.knowledge.ingestion.pipeline import PipelineJob
@@ -91,6 +92,9 @@ class MinerUSourceLoader:
             if len(sources) != 1:
                 raise ValueError("source artifact identity is ambiguous")
             source = sources[0]
+            capability = format_for_name(source.relative_path)
+            if capability is None:
+                raise ValueError("unsupported verified source format")
             source_path = self.store.verified_path(
                 ArtifactReference(
                     ids, PurePosixPath(source.relative_path), source.size_bytes, source.sha256
@@ -100,12 +104,7 @@ class MinerUSourceLoader:
                 SourceSegmentInput(
                     source_path,
                     source.sha256[:32],
-                    (
-                        "html"
-                        if PurePosixPath(source.relative_path).suffix.casefold()
-                        in {".html", ".htm"}
-                        else "vlm"
-                    ),
+                    ("html" if capability.parser_route == "MinerU-HTML" else "vlm"),
                 ),
             )
         except PipelineStageFailure:
@@ -218,6 +217,8 @@ class MinerUNormalizationInputs:
 def _content_list_blocks(
     payload: object,
     filename: str,
+    *,
+    page_layout: bool = True,
 ) -> tuple[list[dict[str, object]], SourceFormat]:
     if not isinstance(payload, list) or not payload:
         raise TypeError("MinerU content list is invalid")
@@ -233,7 +234,8 @@ def _content_list_blocks(
             raise TypeError("MinerU content list page is invalid")
         for item in page:
             block = dict(item)
-            block.setdefault("page_idx", page_index)
+            if page_layout:
+                block.setdefault("page_idx", page_index)
             blocks.append(block)
     if not blocks:
         raise TypeError("MinerU content list is empty")
@@ -431,6 +433,8 @@ class MinerUArtifactLoader:
     def load(self, job: PipelineJob, checkpoint: IngestionCheckpoint) -> MinerUNormalizationInputs:
         try:
             ids = ArtifactIds(job.knowledge_base_id, job.document_id, job.candidate_canonical_id)
+            capability = format_for_name(job.display_name)
+            html_source = capability is not None and capability.family == "html"
             page_ownership = self.source_loader.load_page_ownership(job)
             assets: dict[str, AssetReference] = {}
             middle_by_segment: dict[str, object] = {}
@@ -481,7 +485,9 @@ class MinerUArtifactLoader:
                 ):
                     continue
                 payload = json.loads(self._read(ids, artifact))
-                blocks, source_format = _content_list_blocks(payload, filename)
+                blocks, source_format = _content_list_blocks(
+                    payload, filename, page_layout=not html_source
+                )
                 pages = {
                     page
                     for item in blocks
@@ -519,7 +525,6 @@ class MinerUArtifactLoader:
                         ),
                     )
                 )
-            html_source = PurePosixPath(job.display_name).suffix.casefold() in {".html", ".htm"}
             if not representations and (job.source_kind == SourceKind.WEB_PAGE or html_source):
                 markdown_records = tuple(
                     artifact

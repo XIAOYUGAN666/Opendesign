@@ -17,7 +17,7 @@ from src.modules.knowledge.artifacts.manifest import (
     GenerationArtifact,
     generation_artifact,
 )
-from src.modules.knowledge.artifacts.store import ArtifactStore
+from src.modules.knowledge.artifacts.store import ArtifactReference, ArtifactStore
 from src.modules.knowledge.ingestion.stages.chunk import KnowledgeChunker
 from src.modules.knowledge.ingestion.stages.coverage import inventory_pdf_pages, source_page_gaps
 from src.modules.knowledge.models import CanonicalRevision, SourceRevision
@@ -454,15 +454,24 @@ class RepresentationBuilder:
             if body.block.type not in {"image", "chart", "table", "formula", "equation"}:
                 continue
             location = body.location
-            if body.replacement_visual is not None:
+            if body.replacement_visual is not None or (
+                source.source_mime_type != "application/pdf"
+                and body.source_pixels_current
+                and body.block.asset_refs
+            ):
                 for asset_ordinal, asset in enumerate(body.block.asset_refs):
-                    from src.modules.knowledge.artifacts.store import ArtifactReference
-
-                    rendered_ref = PageRenderer(self._store).render_image(
-                        ArtifactReference(
-                            ids, PurePosixPath(asset.relative_path), asset.size_bytes, asset.sha256
+                    try:
+                        rendered_ref = PageRenderer(self._store).render_image(
+                            ArtifactReference(
+                                ids,
+                                PurePosixPath(asset.relative_path),
+                                asset.size_bytes,
+                                asset.sha256,
+                            )
                         )
-                    )
+                    except PageRenderingError:
+                        gaps.append(f"region_visual_unavailable:{body.block.block_id}")
+                        continue
                     with self._store.open_verified(_reference(rendered_ref)) as stream:
                         data = stream.read()
                     add(
@@ -477,7 +486,11 @@ class RepresentationBuilder:
                         reference=rendered_ref,
                         exact={
                             "block_type": (body.block.type,),
-                            "visual_origin": ("verified_replacement",),
+                            "visual_origin": (
+                                "verified_replacement"
+                                if body.replacement_visual is not None
+                                else "verified_source_asset",
+                            ),
                         },
                     )
                 continue

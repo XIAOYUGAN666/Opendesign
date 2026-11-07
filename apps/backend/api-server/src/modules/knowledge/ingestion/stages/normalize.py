@@ -12,12 +12,13 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 from src.modules.knowledge.enums import KnowledgeErrorCategory
 
-SourceFormat = Literal["content_list_v2", "content_list", "middle", "derived"]
+SourceFormat = Literal["content_list_v2", "content_list", "middle", "derived", "native"]
 _SOURCE_PRIORITY: dict[SourceFormat, int] = {
     "content_list_v2": 0,
     "content_list": 1,
     "middle": 2,
     "derived": 3,
+    "native": 4,
 }
 _KNOWN_TYPES = {
     "text",

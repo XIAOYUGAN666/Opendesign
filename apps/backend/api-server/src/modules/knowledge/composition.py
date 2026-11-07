@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 from uuid import UUID
 
-from src.modules.knowledge.ingestion.sources.url import PublicWebPageSource
 from src.modules.knowledge.integrations.mineru import (
     MinerUArtifactSet,
     MinerUStatus,
@@ -67,8 +66,6 @@ class RerankBatch:
 
 class MinerUPort(Protocol):
     async def submit_file(self, segment: SourceSegmentInput) -> MinerUSubmission: ...
-
-    async def submit_webpage(self, source: PublicWebPageSource) -> MinerUSubmission: ...
 
     async def poll(self, submission: MinerUSubmission) -> MinerUStatus: ...
 

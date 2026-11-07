@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import time
 import zipfile
 from pathlib import Path
@@ -30,6 +31,7 @@ from src.modules.knowledge.integrations.mineru import (
 )
 from src.modules.knowledge.models import KnowledgeIngestionJob
 from src.modules.knowledge.representation.types import IndexCoverage
+from tests.compatibility.knowledge.fixtures import BODY_LINES, format_rows, make_format
 from tests.integration.knowledge.test_knowledge_catalog_api import _config, _settings
 
 PUBLIC_HEADERS = {"authorization": "Bearer public-token-for-integration-tests"}
@@ -44,10 +46,7 @@ class _SuccessfulMinerU:
     async def submit_file(self, segment):
         assert segment.model == "vlm"
         self.submissions += 1
-        return MinerUSubmission("batch", segment.data_id, batch_id="batch")
-
-    async def submit_webpage(self, source):
-        raise AssertionError("webpage submission is outside this test")
+        return MinerUSubmission(segment.data_id, "batch")
 
     async def poll(self, submission):
         return MinerUStatus(MinerUState.SUCCEEDED, 100)
@@ -184,6 +183,81 @@ def _accept(client, source):
     )
     assert response.status_code == 200, response.json()
     return base_id, response.json()[0]
+
+
+@pytest.mark.parametrize(
+    ("extension", "location_kind"),
+    [
+        (".bmp", "image"),
+        (".docx", "document"),
+        (".pptx", "slide"),
+        (".xlsx", "sheet"),
+        (".html", "web"),
+    ],
+)
+def test_native_family_upload_reaches_canonical_and_index(
+    postgres_url, tmp_path, extension, location_kind
+):
+    command.upgrade(_config(postgres_url), "head")
+    row = next(item for item in format_rows() if item["extension"] == extension)
+    source = make_format(row, tmp_path)
+    if extension == ".html":
+        source.write_text(
+            '<html><body><p id="span">Verified span</p></body></html>', encoding="utf-8"
+        )
+    original_sha = hashlib.sha256(source.read_bytes()).hexdigest()
+
+    class FormatMinerU(_SuccessfulMinerU):
+        async def submit_file(self, segment):
+            assert segment.model == ("html" if extension == ".html" else "vlm")
+            assert hashlib.sha256(segment.path.read_bytes()).hexdigest() == original_sha
+            self.submissions += 1
+            return MinerUSubmission(segment.data_id, "verified-format")
+
+        async def save_all(self, submission, destination):
+            destination.mkdir(parents=True)
+            archive = destination / "result.zip"
+            with zipfile.ZipFile(archive, "w") as target:
+                target.writestr("full.md", "Verified format fixture")
+                if extension == ".html":
+                    target.writestr("main.html", "<p>Verified span</p>")
+                    target.writestr(
+                        "content_list.json",
+                        json.dumps(
+                            [
+                                [
+                                    {
+                                        "type": "paragraph",
+                                        "content": [{"c": "Verified span", "t": "text"}],
+                                    }
+                                ]
+                            ]
+                        ),
+                    )
+                else:
+                    target.writestr(
+                        "document_content_list.json",
+                        json.dumps([{"type": "text", "page_idx": 0, "text": BODY_LINES[0]}]),
+                    )
+            return MinerUArtifactSet(archive)
+
+    integrations = KnowledgeIntegrations(FormatMinerU(), _Embeddings(), _VerifiedVectorStore())
+    with TestClient(
+        create_app(_settings(postgres_url, tmp_path), knowledge_integrations=integrations)
+    ) as client:
+        _base, job = _accept(client, source)
+        _await_stage(client, job["id"], "published")
+    points = list(integrations.vector_store.points.values())[-1]
+    assert points and integrations.mineru.submissions == 1
+    assert any(unit.location.kind == location_kind for unit in points.values())
+    assert not any(unit.location.kind == "page" for unit in points.values())
+    if extension == ".html":
+        assert any(
+            unit.location.kind == "web" and unit.location.fragment == "span"
+            for unit in points.values()
+        )
+    if extension == ".bmp":
+        assert integrations.embeddings.visual_calls > 0
 
 
 @pytest.mark.parametrize(

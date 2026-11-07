@@ -24,6 +24,11 @@ from src.modules.knowledge.enums import (
     KnowledgeErrorCategory,
     SourceKind,
 )
+from src.modules.knowledge.representation.formats import (
+    NativeLocationKind,
+    ParserRoute,
+    VisualCapability,
+)
 
 
 class KnowledgeSchema(BaseModel):
@@ -138,8 +143,16 @@ class KnowledgeIngestionView(KnowledgeSchema):
     updated_at: datetime
 
 
+class KnowledgeFormatCapabilityView(KnowledgeSchema):
+    extension: str = Field(pattern=r"^\.[a-z0-9]{1,15}$")
+    mime_type: str = Field(min_length=3, max_length=127)
+    parser_route: ParserRoute
+    native_location_kind: NativeLocationKind
+    visual_capability: VisualCapability
+
+
 class KnowledgeIngestionPolicyView(KnowledgeSchema):
-    accepted_extensions: tuple[str, ...]
+    formats: tuple[KnowledgeFormatCapabilityView, ...] = Field(min_length=1, max_length=64)
     max_files_per_selection: Literal[20]
     max_local_source_bytes: int = Field(gt=0)
     provider_submission_bytes: int = Field(gt=0)

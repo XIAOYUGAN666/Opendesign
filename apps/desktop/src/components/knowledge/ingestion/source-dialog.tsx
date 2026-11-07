@@ -81,14 +81,14 @@ export function SourceDialog({
           <InfoIcon />
           <AlertTitle>来源将由外部 AI 服务处理</AlertTitle>
           <AlertDescription>
-            源数据发送至 MinerU；文本发送至 OpenAI；视觉输入经 OpenRouter 发送至
-            Google。索引与保留产物存放在本机。
+            MinerU
+            解析来源，百炼北京地域处理用于索引的文本与图像。索引与保留产物存放在本机。
           </AlertDescription>
         </Alert>
         {policy ? (
           <p className="text-body-small wrap-anywhere text-muted-foreground">
-            支持 {policy.acceptedExtensions.join("、")}。单次最多{" "}
-            {policy.maxFilesPerSelection} 个文件；本地来源上限{" "}
+            支持 {policy.formats.map((format) => format.extension).join("、")}
+            。单次最多 {policy.maxFilesPerSelection} 个文件；本地来源上限{" "}
             {new Intl.NumberFormat("zh-CN").format(
               policy.maxLocalSourceBytes / 1024 / 1024,
             )}{" "}

@@ -33,7 +33,7 @@
 
 ## 执行基线、文件布局与发布约定
 
-本轮规划起点 HEAD/远端均为 `59e2ef5162f13786b916076971044bfe4202fce4`。执行时重查，不能假定仍一致。已有 Desktop tracked/untracked 修改必须保留；记录路径和初始 diff，接触同文件时区分用户已有 hunk。若使用隔离 worktree，执行时遵循 using-git-worktrees；私有配置需由 owner 明确加载，不复制入 Git。
+本轮规划起点 HEAD/远端均为 `59e2ef5162f13786b916076971044bfe4202fce4`。在 `D:\AI\Opendesign` 原目录的本地 `005-desktop-agent-product` 分支实施和提交，每次发布后核对本地 HEAD 与远端实际 SHA。保留已有 tracked/untracked 改动并排除在任务提交外，接触同文件时区分用户已有 hunk。私有配置由 owner 加载并留在 Git 之外。
 
 路径缩写仅用于本计划：`API=apps/backend/api-server`，`AGENT=apps/backend/agent-server`，`DESKTOP=apps/desktop`。以下列出的是相对于这些根的精确目标路径；新增文件标注“新建”。实施前读取各模块 architecture、目标 API 架构及最近 AGENTS。不得移动不属于本任务的业务模块。
 
@@ -151,6 +151,10 @@ Task 3 和 Task 4 共用一次发布。canonical、表示清单、索引、修�
 - [ ] `office.py/html.py/images.py` 仅适配 T1 已探测的云输出/可信源结构和来源映射，不实现另一套 Office/HTML 文档转换运行时；源结构无法可靠恢复即标记缺口。为云返回资产可读性和缺少 Office 视觉产物分别测试，不新增本机 Office/LibreOffice/COM/headless 服务。公开支持口径逐格式区分“解析”和“细粒度/视觉能力”，关键解析未接通仍不得宣布全格式交付。
 - [ ] 用显式 opt-in `RUN_KNOWLEDGE_LIVE=1` 执行 `uv run --frozen pytest -q tests/compatibility/knowledge/test_mineru_format_matrix.py`：逐扩展名合成样本真实提交/轮询/下载/normalize；记录格式、parser版本、结构与视觉覆盖，不打印凭据/CDN授权URL。不支持的官方新增格式记录差距并补适配，不能静默缩小全格式目标。
 - [ ] 步骤 P；commit `feat(knowledge): support MinerU cloud document format matrix`。T3A 对已合入 T3 的 T4 索引实现，以及后续 T6/T7/T9，均以每个格式族的 canonical fixture 做参数化测试，确保不仅解析成功，还能索引、精读和交付。
+
+格式注册表已驱动 API 验签、MinerU 路由和生成的 TypeScript/Rust policy。16 个扩展名已通过隔离摄取，其中 5 个为本轮真实云端调用，11 个为带输入及归档 SHA 校验的真实云端归档回放。格式测试的 embedding 和向量端口为确定性测试实现。Tauri MCP 已从真实 API 读取全格式 policy，关闭窗口后确认隔离数据库已回收。
+
+切回原目录后，API 格式专项 63 项通过、1 项跳过，浏览器摄取用例通过。旧目录的 API 全量运行在撤销工作树前中止，已出现的两项失败均在原目录单独重跑通过。全量 Desktop Jest 仍有一项合成器 Web 访问断言失败。真实手册端到端验收由 Task 12 执行。
 
 ## Task 4：新 Qdrant schema 与 durable ingestion 接通
 

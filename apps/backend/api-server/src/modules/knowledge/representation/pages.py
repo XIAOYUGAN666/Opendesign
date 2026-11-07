@@ -15,13 +15,14 @@ from threading import Lock
 from typing import Any
 
 import pypdfium2 as pdfium  # type: ignore[import-untyped]
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 from pypdf import PdfReader
 
 from src.modules.knowledge.artifacts.manifest import GenerationArtifact, generation_artifact
 from src.modules.knowledge.artifacts.store import ArtifactIds, ArtifactReference, ArtifactStore
 from src.modules.knowledge.ingestion.stages.coverage import inventory_pdf_pages
 from src.modules.knowledge.models import SourceRevision
+from src.modules.knowledge.representation.images import RASTER_DECODERS
 from src.modules.knowledge.representation.types import PageAsset, PageTransform
 from src.modules.knowledge.retrieval.contracts import PageLocation, PageRegion, SourceLocation
 from src.modules.knowledge.retrieval.profile import canonical_json_bytes
@@ -148,19 +149,25 @@ class PageRenderer:
         return locations
 
     def render_image(self, reference: ArtifactReference) -> GenerationArtifact:
-        """The actual verified replacement pixels, never an original-page crop."""
+        """Materialize a PNG from a verified standalone raster asset."""
         if reference.size_bytes > self._store.max_source_bytes:
             raise PageRenderingError("visual_render_budget")
-        with self._store.open_verified(reference) as stream, Image.open(stream) as image:
-            if image.width * image.height > _MAX_PIXELS or image.format not in {
-                "PNG",
-                "JPEG",
-                "WEBP",
-            }:
-                raise PageRenderingError("visual_render_unavailable")
-            image.load()
-            output = BytesIO()
-            image.save(output, format="PNG", optimize=False, compress_level=9)
+        try:
+            with (
+                self._store.open_verified(reference) as stream,
+                Image.open(stream, formats=RASTER_DECODERS) as image,
+            ):
+                if image.width * image.height > _MAX_PIXELS:
+                    raise PageRenderingError("visual_render_budget")
+                output = BytesIO()
+                with (
+                    ImageOps.exif_transpose(image) as oriented,
+                    oriented.convert("RGBA" if oriented.has_transparency_data else "RGB") as clean,
+                ):
+                    clean.info.clear()
+                    clean.save(output, format="PNG", optimize=False, compress_level=9)
+        except (OSError, ValueError, Image.DecompressionBombError):
+            raise PageRenderingError("visual_render_unavailable") from None
         data = output.getvalue()
         digest = hashlib.sha256(data).hexdigest()
         record = self._store.write_immutable(
